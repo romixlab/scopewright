@@ -1,0 +1,18 @@
+[package]
+name = "sw_devices_ui"
+description = "The device list with identify, the info panel, the settings editor and firmware update"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actions = { workspace = true }
+sw_devices = { workspace = true }
+sw_dfu = { workspace = true }
+
+[lints]
+workspace = true

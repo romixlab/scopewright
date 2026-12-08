@@ -1,0 +1,18 @@
+[package]
+name = "sw_gpio"
+description = "GPIO banks: mode, level, pull and speed per pin, edges on a track"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_capture = { workspace = true }
+sw_devices = { workspace = true }
+sw_items = { workspace = true }
+
+[lints]
+workspace = true

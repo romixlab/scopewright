@@ -1,0 +1,13 @@
+[package]
+name = "sw_clock"
+description = "Device time mapped onto the host clock, so tracks of several devices align"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true

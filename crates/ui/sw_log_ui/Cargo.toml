@@ -1,0 +1,17 @@
+[package]
+name = "sw_log_ui"
+description = "The device log view: lines with level and source, filters, jump to the timeline"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actions = { workspace = true }
+sw_log = { workspace = true }
+
+[lints]
+workspace = true

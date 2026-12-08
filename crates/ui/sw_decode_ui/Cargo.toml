@@ -1,0 +1,18 @@
+[package]
+name = "sw_decode_ui"
+description = "Decoders attached to tracks, their parameters, and decoded items as tables"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actions = { workspace = true }
+sw_capture = { workspace = true }
+sw_decode = { workspace = true }
+
+[lints]
+workspace = true

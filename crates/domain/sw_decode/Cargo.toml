@@ -1,0 +1,18 @@
+[package]
+name = "sw_decode"
+description = "The decoder host: the registry of decoders, attaching one to tracks, running it in the app or in a worker"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_capture = { workspace = true }
+sw_decode_api = { workspace = true }
+sw_items = { workspace = true }
+
+[lints]
+workspace = true

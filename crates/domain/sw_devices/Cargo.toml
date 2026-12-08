@@ -1,0 +1,17 @@
+[package]
+name = "sw_devices"
+description = "Devices found through the WireWeaver hub: the list, labels, identity, firmware and board info, connection state"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actions = { workspace = true }
+sw_settings = { workspace = true }
+
+[lints]
+workspace = true

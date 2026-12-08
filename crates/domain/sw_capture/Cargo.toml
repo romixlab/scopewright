@@ -1,0 +1,18 @@
+[package]
+name = "sw_capture"
+description = "A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_clock = { workspace = true }
+sw_devices = { workspace = true }
+sw_items = { workspace = true }
+
+[lints]
+workspace = true

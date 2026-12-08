@@ -1,0 +1,17 @@
+[package]
+name = "sw_gpio_ui"
+description = "The GPIO pin table: mode, level, pull and speed per pin, read and set"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actions = { workspace = true }
+sw_gpio = { workspace = true }
+
+[lints]
+workspace = true

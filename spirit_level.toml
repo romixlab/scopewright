@@ -1,7 +1,9 @@
 # spirit_level configuration: https://github.com/romixlab/spirit_level (book: configuration)
-# The big tier with the agent and egui add-ons and both units sets. Scopewright started from an empty workspace,
+# The big tier with the agent add-on and both units sets; crates.toml adds the ui and egui tiers per crate. Scopewright started from an empty workspace,
 # so lints that only warn in the shipped tiers deny here: there is no backlog to work off.
-extends = ["big", "ai", "egui", "units-strict", "units-paranoid"]
+extends = ["big", "ai", "units-strict", "units-paranoid"]
+# The crate map: layers, each crate's layer, allowed edges and tiers. The crates that draw add ui and egui there.
+map-file = "crates.toml"
 
 # Units: every quantity, index, count and duration typed, inside function bodies too (owner, 8 Dec 2026)
 [lints.exact-units-quantity]
@@ -347,42 +349,3 @@ skip = ["CHANGELOG.md", "FEATURES.md", "AGENTS.md", "CLAUDE.md"]
 
 # Shown strings come from the translation catalogue (PLAT-3). Off until the catalogue crate exists; then deny.
 # [lints.ui-locale-strings]
-
-# The crate map: layers bottom up, each crate's layer; the graph lints check cargo's graph against it.
-[map.layers.contracts]
-desc = "Item types on tracks and action types, as wire_weaver types only: no I/O, no egui"
-allow = ["contracts"]
-
-[map.layers.foundation]
-desc = "Paths per release channel and typed settings"
-allow = ["contracts", "foundation"]
-
-[map.layers.domain]
-desc = "Devices, capture into tracks, the decoder host and the per-bus models: no egui"
-allow = ["contracts", "foundation", "domain"]
-
-[map.layers.decoders]
-desc = "One small producer crate per chip or protocol, usable in process or as a worker"
-allow = ["contracts", "foundation", "domain", "decoders"]
-
-[map.layers.ui]
-desc = "egui panels over the domain crates"
-allow = ["contracts", "foundation", "domain", "ui"]
-
-[map.layers.product]
-desc = "The app shell, the thin binary and the CLI"
-allow = ["contracts", "foundation", "domain", "decoders", "ui", "product"]
-
-[map.layers.tests]
-desc = "Test support: a fake device, a fixed clock, the headless UI harness"
-allow = ["contracts", "foundation", "domain", "decoders", "ui", "tests"]
-
-[map.crates]
-scopewright = { layer = "product" }
-
-# Sibling repos by git, no pin (Cargo.lock fixes the commit); role: the lowest layer that may use the crate
-[map.external]
-ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
-ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
-ve_shell = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
-ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }

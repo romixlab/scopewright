@@ -1,0 +1,17 @@
+[package]
+name = "sw_pcap"
+description = "pcap and pcapng files read into a track of frames"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_capture = { workspace = true }
+sw_items = { workspace = true }
+
+[lints]
+workspace = true

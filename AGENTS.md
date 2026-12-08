@@ -28,19 +28,27 @@ refactors and typo fixes need no entry.
 ## Layout
 
 A Cargo workspace with a virtual root. Crates sit in `crates/<layer>/<crate>`, the folder named after the crate,
-prefix `sw_` (the binary crate is `scopewright`). `spirit_level.toml` declares the layers and each crate's layer,
-and `spl check` holds cargo's graph to it:
+prefix `sw_` (the binary crate is `scopewright`). [crates.toml](crates.toml) is the crate map: the layers, and per
+crate its layer, description, allowed dependencies and extra spirit_level tiers. `spl check` holds cargo's graph to
+it.
 
-| Layer | Holds |
-|---|---|
-| `contracts` | item types on tracks and action types, as wire_weaver types only |
-| `foundation` | paths per release channel, typed settings |
-| `domain` | devices, capture into tracks, the decoder host, per-bus models; no egui |
-| `decoders` | one small crate per chip or protocol |
-| `ui` | egui panels over the domain crates |
-| `product` | the app shell, the thin binary, the CLI |
-| `tests` | test support: a fake device, a fixed clock, the UI harness |
+| Layer | Holds | May depend on |
+|---|---|---|
+| `contracts` | types stored on tracks or crossing a process boundary | `contracts` |
+| `foundation` | paths, typed settings, register maps | and `foundation` |
+| `domain` | devices, capture, the decoder host, one model crate per bus or device; no egui | and `domain` |
+| `decoders` | one small crate per chip or protocol | `contracts`, `foundation`, `decoders` |
+| `ui` | egui panels over the domain crates | all but `decoders`, `product`, `tests` |
+| `product` | the app and the decoder worker | all but `tests` |
+| `tests` | a fake device, the UI harness; dev-dependencies only | all but `product` |
 
+- Most crates are shells: the map reserves name, layer and edges, and `lib.rs` names each planned dependency with
+  `use x as _;`. Fill the shell a feature belongs to instead of growing a neighbour.
+- A new crate or a new edge goes into `crates.toml` first, then into the manifests. `spl check --fix` rewrites the
+  README crate table.
+- A decoder never sees the domain or egui, so the same crate runs in the app and in `sw_worker`.
+- Crates that draw carry `tiers = ["ui", "egui"]` in the map; the others are not held to the UI lints.
+- A `contract = true` crate exports `VERSION` and keeps `schema/v<VERSION>.json`; raise both together.
 - A model crate comes before its `_ui` crate. What a CLI, a worker or a test needs never depends on egui.
 - A wrong edge is fixed by moving the code, never by widening a layer's `allow`.
 - A new crate has a README, a `description`, crate docs, `[lints] workspace = true`, `publish = false`, and takes

@@ -1,0 +1,20 @@
+[package]
+name = "sw_worker"
+description = "The decoder worker: a process that runs decoders outside the app, so a bad packet ends one worker and not the session"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_decode_api = { workspace = true }
+sw_decode_bq769x2 = { workspace = true }
+sw_decode_dbc = { workspace = true }
+sw_decode_usb_pd = { workspace = true }
+sw_items = { workspace = true }
+
+[lints]
+workspace = true

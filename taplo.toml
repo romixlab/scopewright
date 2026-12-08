@@ -4,3 +4,11 @@
 # as wide as the Rust code (rustfmt.toml), indented as the manifests already are
 column_width = 140
 indent_string = "    "
+
+# crates.toml keeps one crate per line: an array inside an inline table stays on its line
+[[rule]]
+include = ["crates.toml"]
+
+[rule.formatting]
+array_auto_expand = false
+array_auto_collapse = true

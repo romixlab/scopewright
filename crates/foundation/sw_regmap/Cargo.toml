@@ -1,0 +1,16 @@
+[package]
+name = "sw_regmap"
+description = "Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_items = { workspace = true }
+
+[lints]
+workspace = true

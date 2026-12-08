@@ -24,6 +24,46 @@ ve_shell = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = f
 ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # Headless UI tests: clicks, typing, AccessKit queries and wgpu image snapshots
 egui_kittest = { version = "0.36", default-features = false }
+# The workspace's own crates, as crates.toml lists them
+sw_actions = { path = "crates/contracts/sw_actions" }
+sw_adc = { path = "crates/domain/sw_adc" }
+sw_can = { path = "crates/domain/sw_can" }
+sw_can_ui = { path = "crates/ui/sw_can_ui" }
+sw_capture = { path = "crates/domain/sw_capture" }
+sw_clock = { path = "crates/domain/sw_clock" }
+sw_decode = { path = "crates/domain/sw_decode" }
+sw_decode_api = { path = "crates/contracts/sw_decode_api" }
+sw_decode_bq769x2 = { path = "crates/decoders/sw_decode_bq769x2" }
+sw_decode_dbc = { path = "crates/decoders/sw_decode_dbc" }
+sw_decode_ui = { path = "crates/ui/sw_decode_ui" }
+sw_decode_usb_pd = { path = "crates/decoders/sw_decode_usb_pd" }
+sw_devices = { path = "crates/domain/sw_devices" }
+sw_devices_ui = { path = "crates/ui/sw_devices_ui" }
+sw_dfu = { path = "crates/domain/sw_dfu" }
+sw_fake_device = { path = "crates/tests/sw_fake_device" }
+sw_gpio = { path = "crates/domain/sw_gpio" }
+sw_gpio_ui = { path = "crates/ui/sw_gpio_ui" }
+sw_i2c = { path = "crates/domain/sw_i2c" }
+sw_i2c_ui = { path = "crates/ui/sw_i2c_ui" }
+sw_import_csv = { path = "crates/domain/sw_import_csv" }
+sw_import_ui = { path = "crates/ui/sw_import_ui" }
+sw_items = { path = "crates/contracts/sw_items" }
+sw_log = { path = "crates/domain/sw_log" }
+sw_log_ui = { path = "crates/ui/sw_log_ui" }
+sw_net = { path = "crates/domain/sw_net" }
+sw_net_ui = { path = "crates/ui/sw_net_ui" }
+sw_paths = { path = "crates/foundation/sw_paths" }
+sw_pcap = { path = "crates/domain/sw_pcap" }
+sw_portwright = { path = "crates/domain/sw_portwright" }
+sw_portwright_ui = { path = "crates/ui/sw_portwright_ui" }
+sw_regmap = { path = "crates/foundation/sw_regmap" }
+sw_regmap_ui = { path = "crates/ui/sw_regmap_ui" }
+sw_settings = { path = "crates/foundation/sw_settings" }
+sw_timeline_ui = { path = "crates/ui/sw_timeline_ui" }
+sw_tree = { path = "crates/domain/sw_tree" }
+sw_tree_ui = { path = "crates/ui/sw_tree_ui" }
+sw_uart = { path = "crates/domain/sw_uart" }
+sw_uart_ui = { path = "crates/ui/sw_uart_ui" }
 
 [profile.dev]
 opt-level = 1 # debug builds run faster

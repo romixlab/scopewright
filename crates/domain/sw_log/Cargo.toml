@@ -1,0 +1,18 @@
+[package]
+name = "sw_log"
+description = "Device logs as a text track, defmt frames decoded with the firmware's table"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_capture = { workspace = true }
+sw_devices = { workspace = true }
+sw_items = { workspace = true }
+
+[lints]
+workspace = true

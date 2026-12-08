@@ -1,0 +1,16 @@
+[package]
+name = "sw_dfu"
+description = "Firmware update over a device's own update interface, with the image checked before anything is written"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_devices = { workspace = true }
+
+[lints]
+workspace = true

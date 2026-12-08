@@ -1,0 +1,16 @@
+[package]
+name = "sw_regmap_ui"
+description = "The register and bit-field editor over a register map"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_regmap = { workspace = true }
+
+[lints]
+workspace = true

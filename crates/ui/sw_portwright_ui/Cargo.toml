@@ -1,0 +1,17 @@
+[package]
+name = "sw_portwright_ui"
+description = "Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actions = { workspace = true }
+sw_portwright = { workspace = true }
+
+[lints]
+workspace = true

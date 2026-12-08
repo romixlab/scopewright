@@ -1,0 +1,18 @@
+[package]
+name = "sw_decode_bq769x2"
+description = "Texas Instruments BQ769x2 battery monitors: direct commands and subcommands decoded from I2C transactions"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_decode_api = { workspace = true }
+sw_items = { workspace = true }
+sw_regmap = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "sw_ui_testkit"
+description = "The headless UI harness: a window with the app's theme, fixed build info, image snapshots"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_fake_device = { workspace = true }
+
+[lints]
+workspace = true

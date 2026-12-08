@@ -1,0 +1,17 @@
+[package]
+name = "sw_timeline_ui"
+description = "The timeline panel: tracks of every source on one time axis, on eventfull's widgets"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actions = { workspace = true }
+sw_capture = { workspace = true }
+
+[lints]
+workspace = true

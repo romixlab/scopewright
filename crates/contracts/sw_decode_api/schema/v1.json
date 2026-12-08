@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sw_decode_api",
+  "description": "The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder host and a worker.",
+  "version": 1,
+  "$defs": {}
+}

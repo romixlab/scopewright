@@ -1,0 +1,18 @@
+[package]
+name = "sw_import_ui"
+description = "The import windows: file choice, column mapping, preview"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actions = { workspace = true }
+sw_import_csv = { workspace = true }
+sw_pcap = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "sw_decode_usb_pd"
+description = "USB Power Delivery: messages and their data objects decoded from raw frames"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_decode_api = { workspace = true }
+sw_items = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "sw_net_ui"
+description = "Network panels: the packet list, the detail tree, flows"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actions = { workspace = true }
+sw_net = { workspace = true }
+
+[lints]
+workspace = true

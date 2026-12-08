@@ -1,0 +1,16 @@
+[package]
+name = "sw_decode_api"
+description = "The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder host and a worker"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_items = { workspace = true }
+
+[lints]
+workspace = true

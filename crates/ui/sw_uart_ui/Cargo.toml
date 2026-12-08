@@ -1,0 +1,17 @@
+[package]
+name = "sw_uart_ui"
+description = "The UART terminal: received text with escape codes, send, line settings"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actions = { workspace = true }
+sw_uart = { workspace = true }
+
+[lints]
+workspace = true

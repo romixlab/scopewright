@@ -1,0 +1,17 @@
+[package]
+name = "sw_can_ui"
+description = "CAN panels: the frame table, send and periodic messages"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actions = { workspace = true }
+sw_can = { workspace = true }
+
+[lints]
+workspace = true

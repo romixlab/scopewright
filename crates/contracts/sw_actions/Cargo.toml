@@ -1,0 +1,16 @@
+[package]
+name = "sw_actions"
+description = "What one feature asks of another (show this item, open this device, send these bytes), so features never depend on each other"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_items = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "sw_settings"
+description = "Typed app settings, saved and loaded so that old files keep loading"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_paths = { workspace = true }
+
+[lints]
+workspace = true
