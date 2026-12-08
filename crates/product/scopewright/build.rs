@@ -45,10 +45,10 @@ fn git_sha() -> String {
     let Some(sha) = git(&["rev-parse", "--short", "HEAD"]) else {
         return "unknown".into();
     };
-    // Exits non-zero when the index or the worktree differs from HEAD.
-    match git(&["diff-index", "--quiet", "HEAD", "--"]) {
-        None => format!("{sha}-dirty"),
-        Some(_) => sha,
+    // `status` refreshes the index first, so a file whose time changed but whose content did not is not dirty.
+    match git(&["status", "--porcelain"]) {
+        Some(changes) if changes.is_empty() => sha,
+        _ => format!("{sha}-dirty"),
     }
 }
 
