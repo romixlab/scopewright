@@ -50,8 +50,11 @@ it.
 - The contracts, `sw_regmap` and every decoder are `no_std` (`core` and `alloc`) and build for wasm, so they also
   run in firmware and as sandboxed plugins. `spl check` builds them for `thumbv7em-none-eabihf` and wasm32.
 - Crates that draw carry `tiers = ["ui", "egui"]` in the map; the others are not held to the UI lints.
-- Every crate but `scopewright`, `sw_worker` and the `tests` layer builds for wasm32 (PLAT-6): no `std::fs`, threads,
-  `std::time::Instant` or tokio there. Files come in as bytes, tasks start through the one spawn wrapper.
+- The native app is the product; the web build (PLAT-6) is a subset of it. Native code uses what serves it best:
+  threads, rayon, tokio, files, processes. Never slow or simplify the native path for the web.
+- Every crate but `scopewright`, `sw_worker` and the `tests` layer must compile for wasm32, nothing more. A part
+  that needs the OS sits behind `cfg(not(target_arch = "wasm32"))`; on the web that function is absent and the UI
+  shows it disabled with the reason. rayon's `par_iter` is fine everywhere: on wasm32 it runs on the calling thread.
 - A `contract = true` crate exports `VERSION` and keeps `schema/v<VERSION>.json`; raise both together.
 - A model crate comes before its `_ui` crate. What a CLI, a worker or a test needs never depends on egui.
 - A wrong edge is fixed by moving the code, never by widening a layer's `allow`.

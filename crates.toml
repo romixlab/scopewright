@@ -11,8 +11,8 @@
 #   contract - true: its types cross a process boundary or are stored; it exports VERSION and keeps a schema snapshot
 #   no_std   - builds without std (core and alloc only); with wasm, checked for a bare-metal and the wasm target, so
 #              the types and decoders run in a worker, in firmware or as a sandboxed plugin
-#   wasm     - builds for wasm32-unknown-unknown: every crate but the native binary, the worker process and test
-#              support, so the web build (Portwright's NCM start page and WebUSB page) is the same code
+#   wasm     - compiles for wasm32-unknown-unknown: every crate but the native binary, the worker process and test
+#              support. Native comes first: an OS-only part is cfg'd out on wasm32, never written for the web
 #   tiers    - spirit_level tiers that hold the crate beside the project's own: ui and egui for crates that draw
 #
 # Names: prefix `sw_`. A model crate has no suffix and no egui; its panels are the crate of the same name with `_ui`.
