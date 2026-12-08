@@ -1,0 +1,29 @@
+{
+  "template": {
+    "name": "egui-app",
+    "version": "0.53.3",
+    "commit": "26d9795",
+    "dirty": false
+  },
+  "answers": {
+    "name": "scopewright",
+    "app_id": "scopewright",
+    "display_name": "Scopewright",
+    "author": "Roman Isaikin",
+    "layout": "plain",
+    "renderer": "wgpu",
+    "theme": true,
+    "vhrd_egui": "git"
+  },
+  "adopted": false,
+  "upgrades": [],
+  "rejected": [],
+  "nuances": [
+    "The crate lives in a workspace (crates/product/scopewright): root files (justfile, AGENTS.md, FEATURES.md, CHANGELOG.md, README.md, deploy/) are the workspace's, not the template's.",
+    "vhrd_egui comes by https git from [workspace.dependencies], not by ssh.",
+    "build.rs is vhrd_egui ve_demo's worktree-safe one with the commit time, not the template's clock-reading one.",
+    "App::new takes the BuildInfo from main, so the UI snapshot does not move with the commit.",
+    "No Windows AttachConsole: the workspace forbids unsafe code (FEATURES.md PLAT-4).",
+    "The template's click-counter demo is removed; the content is an empty state."
+  ]
+}

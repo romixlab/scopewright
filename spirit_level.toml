@@ -1,0 +1,387 @@
+# spirit_level configuration: https://github.com/romixlab/spirit_level (book: configuration)
+# The big tier with the agent and egui add-ons and both units sets. Scopewright started from an empty workspace,
+# so lints that only warn in the shipped tiers deny here: there is no backlog to work off.
+extends = ["big", "ai", "egui", "units-strict", "units-paranoid"]
+
+# Units: every quantity, index, count and duration typed, inside function bodies too (owner, 8 Dec 2026)
+[lints.exact-units-quantity]
+level = "deny"
+reason = "units: raised from the tier level for a workspace without a backlog"
+
+[lints.exact-units-bounds]
+level = "deny"
+reason = "units: raised from the tier level for a workspace without a backlog"
+
+[lints.exact-units-plain-number]
+level = "deny"
+reason = "units: raised from the tier level for a workspace without a backlog"
+
+[lints.exact-units-in-bodies]
+level = "deny"
+reason = "units: raised from the tier level for a workspace without a backlog"
+
+[lints.unit-suffix]
+level = "deny"
+reason = "units: raised from the tier level for a workspace without a backlog"
+
+# Panics and errors: a new workspace has no backlog, so library code returns errors from the first commit
+[lints.panic-in-library]
+level = "deny"
+reason = "panics and errors: raised from the tier level for a workspace without a backlog"
+
+[lints.print-in-library]
+level = "deny"
+reason = "panics and errors: raised from the tier level for a workspace without a backlog"
+
+[lints.error-enum-growth]
+level = "deny"
+reason = "panics and errors: raised from the tier level for a workspace without a backlog"
+
+[lints.unbounded-read]
+level = "deny"
+reason = "panics and errors: raised from the tier level for a workspace without a backlog"
+
+[lints.compound-assert]
+level = "deny"
+reason = "panics and errors: raised from the tier level for a workspace without a backlog"
+
+[lints.assert-message]
+level = "deny"
+reason = "panics and errors: raised from the tier level for a workspace without a backlog"
+
+[lints.float-partial-cmp-unwrap]
+level = "deny"
+reason = "panics and errors: raised from the tier level for a workspace without a backlog"
+
+# UI: the rules of the vhrd_egui guide hold from the first panel
+[lints.ui-raw-spawn]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.ui-blocking-call]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.ui-colour-literal]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.ui-size-literal]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.ui-disabled-without-reason]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.ui-destructive-unconfirmed]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.ui-more-count]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.ui-debug-text]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.egui-shared-theme]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.egui-id-in-loop]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.egui-repaint-every-frame]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.ui-unwrap-external-data]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.egui-panel-api]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.egui-checklist-menu]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.ui-tooltip-repeats-label]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+[lints.ui-hover-text]
+level = "deny"
+reason = "ui: raised from the tier level for a workspace without a backlog"
+
+# Shared state: one lock at a time, no poisoned-lock unwraps
+[lints.nested-locks]
+level = "deny"
+reason = "shared state: raised from the tier level for a workspace without a backlog"
+
+[lints.lock-unwrap]
+level = "deny"
+reason = "shared state: raised from the tier level for a workspace without a backlog"
+
+[lints.thread-local-state]
+level = "deny"
+reason = "shared state: raised from the tier level for a workspace without a backlog"
+
+# Tests: one test binary per crate, fakes gated, every decoder's fuzz corpus replayed, a fix brings its test
+[lints.test-binaries]
+level = "deny"
+reason = "tests: raised from the tier level for a workspace without a backlog"
+
+[lints.test-support-gated]
+level = "deny"
+reason = "tests: raised from the tier level for a workspace without a backlog"
+
+[lints.fuzz-corpus-test]
+level = "deny"
+reason = "tests: raised from the tier level for a workspace without a backlog"
+
+[lints.fix-without-test]
+level = "deny"
+reason = "tests: raised from the tier level for a workspace without a backlog"
+
+[lints.test-lines]
+level = "deny"
+reason = "tests: raised from the tier level for a workspace without a backlog"
+
+# Structure and API: a small public surface, no dead or near-copied code
+[lints.dead-pub]
+level = "deny"
+reason = "structure and api: raised from the tier level for a workspace without a backlog"
+
+[lints.pub-surface]
+level = "deny"
+reason = "structure and api: raised from the tier level for a workspace without a backlog"
+
+[lints.module-graph-scc]
+level = "deny"
+reason = "structure and api: raised from the tier level for a workspace without a backlog"
+
+[lints.build-info-env]
+level = "deny"
+reason = "structure and api: raised from the tier level for a workspace without a backlog"
+
+[lints.near-duplicate-fns]
+level = "deny"
+reason = "structure and api: raised from the tier level for a workspace without a backlog"
+
+[lints.crate-dir-name]
+level = "deny"
+reason = "structure and api: raised from the tier level for a workspace without a backlog"
+
+[lints.publish-false]
+level = "deny"
+reason = "structure and api: raised from the tier level for a workspace without a backlog"
+
+[lints.feature-docs]
+level = "deny"
+reason = "structure and api: raised from the tier level for a workspace without a backlog"
+
+[lints.dead-features]
+level = "deny"
+reason = "structure and api: raised from the tier level for a workspace without a backlog"
+
+[lints.macro-crate-suffix]
+level = "deny"
+reason = "structure and api: raised from the tier level for a workspace without a backlog"
+
+# Dependencies: advisories and unused dependencies fail the check
+[lints.audit-vulnerabilities]
+level = "deny"
+reason = "dependencies: raised from the tier level for a workspace without a backlog"
+
+[lints.audit-unsound]
+level = "deny"
+reason = "dependencies: raised from the tier level for a workspace without a backlog"
+
+[lints.audit-unmaintained]
+level = "deny"
+reason = "dependencies: raised from the tier level for a workspace without a backlog"
+
+[lints.audit-yanked]
+level = "deny"
+reason = "dependencies: raised from the tier level for a workspace without a backlog"
+
+[lints.shear-unused-deps]
+level = "deny"
+reason = "dependencies: raised from the tier level for a workspace without a backlog"
+
+[lints.shear-misplaced-deps]
+level = "deny"
+reason = "dependencies: raised from the tier level for a workspace without a backlog"
+
+# Repo: the standard recipes, CI, licences and commit rules
+[lints.ci-workflow]
+level = "deny"
+reason = "repo: raised from the tier level for a workspace without a backlog"
+
+[lints.justfile-recipes]
+level = "deny"
+reason = "repo: raised from the tier level for a workspace without a backlog"
+
+[lints.justfile-simple]
+level = "deny"
+reason = "repo: raised from the tier level for a workspace without a backlog"
+
+[lints.package-license]
+level = "deny"
+reason = "repo: raised from the tier level for a workspace without a backlog"
+
+[lints.changelog-unreleased]
+level = "deny"
+reason = "repo: raised from the tier level for a workspace without a backlog"
+
+[lints.commit-tested-line]
+level = "deny"
+reason = "repo: raised from the tier level for a workspace without a backlog"
+
+[lints.commit-mixed-move]
+level = "deny"
+reason = "repo: raised from the tier level for a workspace without a backlog"
+
+[lints.rustfmt-unformatted]
+level = "deny"
+reason = "repo: raised from the tier level for a workspace without a backlog"
+
+[lints.profile-defaults]
+level = "deny"
+reason = "repo: raised from the tier level for a workspace without a backlog"
+
+[lints.profile-no-lto]
+level = "deny"
+reason = "repo: raised from the tier level for a workspace without a backlog"
+
+[lints.build-script-clock]
+level = "deny"
+reason = "repo: raised from the tier level for a workspace without a backlog"
+
+[lints.edition-latest]
+level = "deny"
+reason = "repo: raised from the tier level for a workspace without a backlog"
+
+# Size limits below the tier defaults (function 150 lines and complexity 15, file 1,000 lines, crate 20,000 lines)
+[lints.function-lines]
+level = "deny"
+max-lines = 80
+reason = "small units from the start: a new workspace has nothing over the limit (owner, 8 Dec 2026)"
+
+[lints.function-complexity]
+level = "deny"
+max = 10
+reason = "small units from the start: a new workspace has nothing over the limit (owner, 8 Dec 2026)"
+
+[lints.module-lines]
+level = "deny"
+max-lines = 600
+reason = "small units from the start: a new workspace has nothing over the limit (owner, 8 Dec 2026)"
+
+[lints.crate-lines]
+level = "deny"
+max-lines = 8000
+reason = "small units from the start: a new workspace has nothing over the limit (owner, 8 Dec 2026)"
+
+# The windowing stack's native pieces; none is built from bundled C sources of a library
+[lints.no-sys-crates]
+allow = ["cc", "objc-sys", "pkg-config", "rayon-core", "wasm-bindgen-shared"]
+reason = "winit and wgpu need them for native windowing; rayon-core and wasm-bindgen-shared set `links` only to keep one copy in a graph; named in AGENTS.md"
+expires = "2027-06-30"
+
+# No workspace-hack crate until the workspace has enough crates to measure what it saves
+[lints.hakari-generate]
+level = "allow"
+reason = "one crate so far: nothing for a workspace-hack to unify"
+expires = "2027-03-31"
+
+[lints.hakari-manage-deps]
+level = "allow"
+reason = "no workspace-hack here (hakari-generate)"
+expires = "2027-03-31"
+
+[lints.abbreviation-first-use]
+known = [
+    "ADC",
+    "API",
+    "CAN",
+    "CC",
+    "CI",
+    "CLI",
+    "CPU",
+    "CSV",
+    "DBC",
+    "GPIO",
+    "GPU",
+    "I2C",
+    "ID",
+    "LED",
+    "MIT",
+    "OK",
+    "OS",
+    "PC",
+    "PD",
+    "PNG",
+    "README",
+    "SBU",
+    "SHA",
+    "SVG",
+    "TOML",
+    "UART",
+    "UI",
+    "URL",
+    "USB",
+    "VBUS",
+]
+reason = "the tier's defaults that fit, then the bus and connector terms every reader of a protocol analyzer knows"
+
+[docs]
+# Status emoji and long reference lines are these files' format
+skip = ["CHANGELOG.md", "FEATURES.md", "AGENTS.md", "CLAUDE.md"]
+
+# Shown strings come from the translation catalogue (PLAT-3). Off until the catalogue crate exists; then deny.
+# [lints.ui-locale-strings]
+
+# The crate map: layers bottom up, each crate's layer; the graph lints check cargo's graph against it.
+[map.layers.contracts]
+desc = "Item types on tracks and action types, as wire_weaver types only: no I/O, no egui"
+allow = ["contracts"]
+
+[map.layers.foundation]
+desc = "Paths per release channel and typed settings"
+allow = ["contracts", "foundation"]
+
+[map.layers.domain]
+desc = "Devices, capture into tracks, the decoder host and the per-bus models: no egui"
+allow = ["contracts", "foundation", "domain"]
+
+[map.layers.decoders]
+desc = "One small producer crate per chip or protocol, usable in process or as a worker"
+allow = ["contracts", "foundation", "domain", "decoders"]
+
+[map.layers.ui]
+desc = "egui panels over the domain crates"
+allow = ["contracts", "foundation", "domain", "ui"]
+
+[map.layers.product]
+desc = "The app shell, the thin binary and the CLI"
+allow = ["contracts", "foundation", "domain", "decoders", "ui", "product"]
+
+[map.layers.tests]
+desc = "Test support: a fake device, a fixed clock, the headless UI harness"
+allow = ["contracts", "foundation", "domain", "decoders", "ui", "tests"]
+
+[map.crates]
+scopewright = { layer = "product" }
+
+# Sibling repos by git, no pin (Cargo.lock fixes the commit); role: the lowest layer that may use the crate
+[map.external]
+ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
+ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
+ve_shell = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
+ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Placeholder icon in the brand colours: replace with the app's own, then `just icon` for the PNG -->
+  <rect width="256" height="256" rx="48" fill="#0f0f10"/>
+  <rect x="40" y="40" width="176" height="176" rx="24" fill="none" stroke="#118ea1" stroke-width="12"/>
+  <text x="128" y="166" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="112" font-weight="600" fill="#f24c44">S</text>
+</svg>

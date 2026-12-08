@@ -1,0 +1,36 @@
+[package]
+name = "scopewright"
+description = "Scopewright: a protocol analyzer and device bench for I2C, UART, GPIO, power and USB PD traffic on a timeline"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+# build.rs sets GIT_SHA and BUILD_TIME for --version and the build-info label
+
+[dependencies]
+eframe = { workspace = true, features = [
+    "wgpu",          # the rendering backend: eventfull draws on wgpu only
+    "default_fonts", # egui's built-in faces stay as the fallback behind the brand fonts
+    "persistence",   # Settings survive restarts (eframe storage, app.ron)
+    "wayland",
+    "x11",
+] }
+egui = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+ve_basics = { workspace = true }
+# eframe options safe on Wayland: vsync off there, where a hidden window would block the event loop (vhrd_egui PLT-11)
+ve_native = { workspace = true, features = ["wgpu"] }
+# the return from hidden or swapped out: presence, prefetch, the warm gate (vhrd_egui CHR-32)
+ve_shell = { workspace = true }
+ve_theme = { workspace = true }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["eframe", "snapshot", "wgpu"] }
+
+[lints]
+workspace = true

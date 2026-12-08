@@ -1,0 +1,10 @@
+# cargo-audit: advisories accepted with a reason (spirit_level's audit-* lints read this file)
+
+[advisories]
+ignore = [
+    # zbus's crates, pulled by accesskit_unix (AT-SPI on Linux) through egui-winit; unmaintained notices, no
+    # vulnerability. They go with accesskit's move to the maintained zbus line.
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0371",
+    "RUSTSEC-2026-0372",
+]

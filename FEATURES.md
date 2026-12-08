@@ -1,0 +1,72 @@
+# Scopewright features and roadmap
+
+This file is the single source of truth for what Scopewright does, what is broken and what is planned.
+[CHANGELOG.md](CHANGELOG.md) records what changed and when; this file records the current state.
+
+## How to use this file
+
+- **Status** of each item: ✅ done · 🚧 in progress (the note says what is missing) · 🐛 has known bugs · 📋 planned ·
+  💡 idea · ⛔ blocked (the note says on what).
+- **IDs** (`DEV-2`, `I2C-1`) are stable: never renumber or reuse one. New items take the next free number of their
+  area. Use the ID in commit messages, CHANGELOG entries and code `TODO`s (`// TODO(DEV-2): ...`).
+- When finishing work, update the item in the same commit: mark it ✅ and add a pointer to the code. Obsolete items
+  move to *Dropped and superseded* with a one-line reason.
+- The first scope is everything the Portwright dongle supports. Items marked `later` come after it.
+
+## Platform (`PLAT`)
+
+- ✅ **PLAT-1 App window**: top bar with build info and the app menu, saved settings, startup crash guard,
+  `--version`, launcher entry (`crates/product/scopewright`).
+- 📋 **PLAT-2 App shell**: tiles of panels, side panels, settings and about windows, on vhrd_egui's `ve_app`.
+- 📋 **PLAT-3 Translations**: every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then
+  denies literals.
+- 📋 **PLAT-4 `--version` on Windows**: a release build has no console, so the line is lost there.
+- 📋 **PLAT-5 Packages**: Linux first (Arch, Debian), then Windows and macOS. `later`
+- 📋 **PLAT-6 wasm build**. `later`
+
+## Devices (`DEV`)
+
+- 📋 **DEV-1 Device list**: devices found through the WireWeaver hub, with label, serial number and firmware
+  version; identify a device by its LEDs; connect and disconnect.
+- 📋 **DEV-2 Device info**: firmware, board, last reset, counters, device log.
+- 📋 **DEV-3 Device settings**: read, edit and reset the settings a device declares.
+- 📋 **DEV-4 Firmware update** over the device's own update interface.
+- 📋 **DEV-5 Generic device view**: the API tree from introspection; call any method, read and write any property,
+  watch any stream.
+- 📋 **DEV-6 Device clock**: device time mapped onto the host clock, so tracks of several devices align.
+
+## Power (`PWR`)
+
+- 📋 **PWR-1 Power switches**: plug VBUS, header VBUS and the relay; power cycle with an off time.
+- 📋 **PWR-2 Power meter**: voltage, current and power as live tracks; totals with reset; window and deadband.
+- 📋 **PWR-3 Plug state**: data path, orientation, CC, SBU owner and level, hub state.
+- 📋 **PWR-4 USB PD**: source offers, the contract in force, PD messages as a decoded track.
+
+## Buses (`UART`, `I2C`, `GPIO`, `ADC`)
+
+- 📋 **UART-1 Terminal**: received bytes as text with escape codes, send, line settings.
+- 📋 **UART-2 Bytes on the timeline**, split into chunks by time.
+- 📋 **I2C-1 Commander**: read, write and write-read transactions, saved per device.
+- 📋 **I2C-2 Transactions on the timeline**.
+- 📋 **GPIO-1 Pin table**: mode, level, pull and speed per pin, read and set.
+- 📋 **GPIO-2 Edges on the timeline**.
+- 📋 **ADC-1 Channels as tracks**.
+
+## Timeline and decoding (`TL`, `DEC`)
+
+- 📋 **TL-1 Timeline**: tracks of every source on one time axis, on eventfull's store and widgets.
+- 📋 **TL-2 Button and switch events** of a device on the timeline.
+- 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
+- 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
+
+## Later areas
+
+- 📋 **CAN-1 CAN**: frames on the timeline, send, DBC. `later`
+- 📋 **FILE-1 Import**: CSV for CAN and I2C captures. `later`
+- 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
+  display filter. `later`
+- 📋 **SCR-1 Scripting and a CLI** over the same libraries. `later`
+
+## Dropped and superseded
+
+None yet.

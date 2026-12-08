@@ -1,0 +1,64 @@
+# cargo-deny policy: the licences this workspace accepts in its dependency tree.
+
+[licenses]
+# Exactly the licences the tree uses; a new one needs a look before it joins.
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "MIT",
+    "OFL-1.1",                        # egui's fonts
+    "Ubuntu-font-1.0",                # egui's fonts
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+
+[graph]
+# The platforms Scopewright builds for; crates only Redox, Android, iOS or UEFI pull in are not judged.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "wasm32-unknown-unknown",
+]
+
+[advisories]
+ignore = [
+    # zbus's crates, pulled by accesskit_unix (AT-SPI on Linux) through egui-winit: unmaintained notices, no
+    # vulnerability. They go with accesskit's move to the maintained zbus line.
+    { id = "RUSTSEC-2026-0370", reason = "zvariant via accesskit_unix; goes with accesskit's next release" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names via accesskit_unix; goes with accesskit's next release" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive via accesskit_unix; goes with accesskit's next release" },
+]
+
+[sources]
+# Sibling repos come by git (vhrd_egui); every other crate from crates.io.
+unknown-git = "deny"
+unknown-registry = "deny"
+allow-org = { github = ["vhrdtech"] }
+
+[bans]
+multiple-versions = "warn"
+skip-tree = [
+    # eframe 0.36's window stack: winit 0.30 still takes the older calloop, rustix, smithay-client-toolkit, objc2 and
+    # windows-sys that egui's own crates have moved past.
+    { crate = "winit@0.30.13", reason = "eframe 0.36 pins winit 0.30; goes with eframe's move to winit 0.31" },
+]
+skip = [
+    { crate = "hashbrown@0.16.1", reason = "accesskit_consumer 0.35 and gpu-allocator 0.28 require it; goes with their next releases" },
+    # accesskit's platform adapters each pin their own accesskit_consumer: 0.36 on Linux, 0.38 on Windows and macOS
+    { crate = "accesskit_consumer@0.38.0", reason = "accesskit_windows and accesskit_macos require it; goes with accesskit_unix's next release" },
+    { crate = "accesskit_consumer@0.35.0", reason = "kittest 0.4 (egui_kittest, tests only) requires it; goes with kittest's next release" },
+    { crate = "rustc-hash@1.1.0", reason = "naga and wgpu-core 30 require it; goes with wgpu's move to rustc-hash 2" },
+    # ve_theme renders its SVG icons with resvg 0.45, whose usvg and tiny-skia take the older kurbo and png
+    { crate = "kurbo@0.11.3", reason = "resvg 0.45 (ve_theme's icons) requires it; goes with vhrd_egui's move to a newer resvg" },
+    { crate = "png@0.17.16", reason = "tiny-skia 0.11 (resvg 0.45, ve_theme's icons) requires it; goes with tiny-skia's next release" },
+    { crate = "miniz_oxide@0.8.9", reason = "png 0.17 and 0.18 require it beside flat2's 0.9; goes with png's next release" },
+]

@@ -1,0 +1,8 @@
+# The binary Scopewright installs, as binkeep's list format: `just install` puts this file as the user's drop-in
+# and installs the set from target/deploy. Without binkeep, `just install` falls back to `cargo install`.
+
+[[set.scopewright.bin]]
+name = "scopewright"
+kind = "gui"
+desktop = "deploy/scopewright.desktop"
+icon = "deploy/scopewright.svg"

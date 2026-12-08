@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Scopewright
+Comment=Protocol analyzer and device bench
+Exec=scopewright
+Icon=scopewright
+Terminal=false
+Categories=Development;Electronics;
+StartupWMClass=scopewright

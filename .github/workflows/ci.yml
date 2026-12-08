@@ -1,0 +1,56 @@
+name: CI
+
+# The checks of `just lint` and `just test`, one job each.
+
+on:
+  push:
+    # next is the integration branch: main moves to it only after its checks pass
+    branches: [main, next]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    name: just lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the commit lints read the history back to main
+          fetch-depth: 0
+      - name: Install the toolchain of rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,cargo-binstall
+      - name: Install spl, spirit_level's CLI
+        run: cargo install --locked --git https://github.com/romixlab/spirit_level spirit_level_cli
+      - name: Install the tools the lints call
+        run: spl tools needed --spec --missing | xargs -r cargo binstall -y
+      - run: just lint
+
+  test:
+    name: just test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install lavapipe, the CPU Vulkan rasteriser of the snapshot tests
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libxkbcommon-dev libwayland-dev
+      - name: Install the toolchain of rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,cargo-nextest
+      - run: just test
