@@ -343,6 +343,10 @@ known = [
 ]
 reason = "the tier's defaults that fit, then the bus and connector terms every reader of a protocol analyzer knows"
 
+[lints.crate-table]
+file = "ARCHITECTURE.md"
+reason = "the README stays about using Scopewright; the crate table belongs with the layers"
+
 [docs]
 # Status emoji and long reference lines are these files' format
 skip = ["CHANGELOG.md", "FEATURES.md", "AGENTS.md", "CLAUDE.md"]

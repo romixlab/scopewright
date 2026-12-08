@@ -32,20 +32,12 @@ prefix `sw_` (the binary crate is `scopewright`). [crates.toml](crates.toml) is 
 crate its layer, description, allowed dependencies and extra spirit_level tiers. `spl check` holds cargo's graph to
 it.
 
-| Layer | Holds | May depend on |
-|---|---|---|
-| `contracts` | types stored on tracks or crossing a process boundary | `contracts` |
-| `foundation` | paths, typed settings, register maps | and `foundation` |
-| `domain` | devices, capture, the decoder host, one model crate per bus or device; no egui | and `domain` |
-| `decoders` | one small crate per chip or protocol | `contracts`, `foundation`, `decoders` |
-| `ui` | egui panels over the domain crates | all but `decoders`, `product`, `tests` |
-| `product` | the app and the decoder worker | all but `tests` |
-| `tests` | a fake device, the UI harness; dev-dependencies only | all but `product` |
+[ARCHITECTURE.md](ARCHITECTURE.md) explains the layers and holds the generated crate table.
 
 - Most crates are shells: the map reserves name, layer and edges, and `lib.rs` names each planned dependency with
   `use x as _;`. Fill the shell a feature belongs to instead of growing a neighbour.
 - A new crate or a new edge goes into `crates.toml` first, then into the manifests. `spl check --fix` rewrites the
-  README crate table.
+  crate table in ARCHITECTURE.md.
 - A decoder never sees the domain or egui, so the same crate runs in the app and in `sw_worker`.
 - The contracts, `sw_regmap` and every decoder are `no_std` (`core` and `alloc`) and build for wasm, so they also
   run in firmware and as sandboxed plugins. `spl check` builds them for `thumbv7em-none-eabihf` and wasm32.
