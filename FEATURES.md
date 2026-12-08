@@ -28,6 +28,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Published per device API version. Every crate but the native binary, the worker and test support compiles for
     wasm32 (`crates.toml`).
   - Blocked upstream: vhrd_egui's `ve_shell` reaches `rustix` on wasm32.
+- ✅ **PLAT-7 Logo**: the S drawn as one trace in VHRD red; window and launcher icon from
+  `deploy/scopewright.svg` (`just icon`), README header in light and dark (`.github/scopewright-wordmark*.svg`).
 
 ## Devices (`DEV`)
 

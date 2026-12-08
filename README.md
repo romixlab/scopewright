@@ -1,4 +1,9 @@
-# Scopewright
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/scopewright-wordmark-dark.svg">
+    <img alt="Scopewright" src=".github/scopewright-wordmark.svg" height="64">
+  </picture>
+</h1>
 
 [![CI](https://github.com/romixlab/scopewright/actions/workflows/ci.yml/badge.svg)](https://github.com/romixlab/scopewright/actions/workflows/ci.yml)
 
