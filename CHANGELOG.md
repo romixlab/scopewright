@@ -8,4 +8,4 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - App window with a top bar, build info, saved settings, a startup crash guard and `--version` (PLAT-1).
-- Scopewright logo: a red trace S as window and launcher icon, and a README header (PLAT-7).
+- Scopewright logo: a rising edge with trigger arrows as window and launcher icon, and a README header (PLAT-7).

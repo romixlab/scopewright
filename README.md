@@ -1,7 +1,7 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/trace-s/wordmark-dark.svg">
-    <img alt="Scopewright" src="assets/logo/trace-s/wordmark.svg" height="64">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/trigger/wordmark-dark.svg">
+    <img alt="Scopewright" src="assets/logo/trigger/wordmark.svg" height="64">
   </picture>
 </h1>
 
