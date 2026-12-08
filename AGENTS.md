@@ -47,6 +47,8 @@ it.
 - A new crate or a new edge goes into `crates.toml` first, then into the manifests. `spl check --fix` rewrites the
   README crate table.
 - A decoder never sees the domain or egui, so the same crate runs in the app and in `sw_worker`.
+- The contracts, `sw_regmap` and every decoder are `no_std` (`core` and `alloc`) and build for wasm, so they also
+  run in firmware and as sandboxed plugins. `spl check` builds them for `thumbv7em-none-eabihf` and wasm32.
 - Crates that draw carry `tiers = ["ui", "egui"]` in the map; the others are not held to the UI lints.
 - A `contract = true` crate exports `VERSION` and keeps `schema/v<VERSION>.json`; raise both together.
 - A model crate comes before its `_ui` crate. What a CLI, a worker or a test needs never depends on egui.

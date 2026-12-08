@@ -9,6 +9,9 @@
 #   desc     - the Cargo.toml description, written once here
 #   deps     - the workspace crates it may depend on; an edge that is not listed fails `just lint`
 #   contract - true: its types cross a process boundary or are stored; it exports VERSION and keeps a schema snapshot
+#   no_std   - builds without std (core and alloc only); with wasm, checked for a bare-metal and the wasm target, so
+#              the types and decoders run in a worker, in firmware or as a sandboxed plugin
+#   wasm     - builds for wasm32-unknown-unknown
 #   tiers    - spirit_level tiers that hold the crate beside the project's own: ui and egui for crates that draw
 #
 # Names: prefix `sw_`. A model crate has no suffix and no egui; its panels are the crate of the same name with `_ui`.
@@ -58,14 +61,14 @@ sw_worker = ["egui", "eframe", "wgpu", "winit"]
 [crates]
 
 # --- contracts
-sw_items = { layer = "contracts", contract = true, desc = "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields", deps = [] }
-sw_decode_api = { layer = "contracts", contract = true, desc = "The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder host and a worker", deps = ["sw_items"] }
+sw_items = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields", deps = [] }
+sw_decode_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder host and a worker", deps = ["sw_items"] }
 sw_actions = { layer = "contracts", desc = "What one feature asks of another (show this item, open this device, send these bytes), so features never depend on each other", deps = ["sw_items"] }
 
 # --- foundation
 sw_paths = { layer = "foundation", desc = "Config, data and cache folders per release channel", deps = [] }
 sw_settings = { layer = "foundation", desc = "Typed app settings, saved and loaded so that old files keep loading", deps = ["sw_paths"] }
-sw_regmap = { layer = "foundation", desc = "Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor", deps = ["sw_items"] }
+sw_regmap = { layer = "foundation", no_std = true, wasm = true, desc = "Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor", deps = ["sw_items"] }
 
 # --- domain: devices (DEV)
 sw_devices = { layer = "domain", desc = "Devices found through the WireWeaver hub: the list, labels, identity, firmware and board info, connection state", deps = ["sw_actions", "sw_settings"] }
@@ -92,9 +95,9 @@ sw_pcap = { layer = "domain", desc = "pcap and pcapng files read into a track of
 sw_net = { layer = "domain", desc = "Network traffic over dissected layers: flows by their 5-tuple, reassembly, display filters", deps = ["sw_capture", "sw_decode", "sw_items"] }
 
 # --- decoders
-sw_decode_usb_pd = { layer = "decoders", desc = "USB Power Delivery: messages and their data objects decoded from raw frames", deps = ["sw_decode_api", "sw_items"] }
-sw_decode_bq769x2 = { layer = "decoders", desc = "Texas Instruments BQ769x2 battery monitors: direct commands and subcommands decoded from I2C transactions", deps = ["sw_decode_api", "sw_items", "sw_regmap"] }
-sw_decode_dbc = { layer = "decoders", desc = "CAN signals decoded from frames with a DBC file", deps = ["sw_decode_api", "sw_items"] }
+sw_decode_usb_pd = { layer = "decoders", no_std = true, wasm = true, desc = "USB Power Delivery: messages and their data objects decoded from raw frames", deps = ["sw_decode_api", "sw_items"] }
+sw_decode_bq769x2 = { layer = "decoders", no_std = true, wasm = true, desc = "Texas Instruments BQ769x2 battery monitors: direct commands and subcommands decoded from I2C transactions", deps = ["sw_decode_api", "sw_items", "sw_regmap"] }
+sw_decode_dbc = { layer = "decoders", no_std = true, wasm = true, desc = "CAN signals decoded from frames with a DBC file", deps = ["sw_decode_api", "sw_items"] }
 
 # --- ui
 sw_devices_ui = { layer = "ui", tiers = ["ui", "egui"], desc = "The device list with identify, the info panel, the settings editor and firmware update", deps = ["sw_devices", "sw_dfu", "sw_actions"] }

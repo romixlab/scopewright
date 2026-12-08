@@ -1,6 +1,8 @@
 //! The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder
 //! host and a worker.
 
+#![no_std]
+
 /// The contract's version: raised with every change of its schema snapshot (`schema/v{VERSION}.json`).
 pub const VERSION: u32 = 1;
 
