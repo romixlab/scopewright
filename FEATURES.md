@@ -22,9 +22,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   denies literals.
 - 📋 **PLAT-4 `--version` on Windows**: a release build has no console, so the line is lost there.
 - 📋 **PLAT-5 Packages**: Linux first (Arch, Debian), then Windows and macOS. `later`
-- 📋 **PLAT-6 Web build**: the app for wasm32 in two bundles, published per device API version. WebGPU serves https
-  pages, WebGL2 a device's http start page. Every crate but the native binary, the worker and test support builds
-  for wasm32 (`crates.toml`), so a feature works on the web from its first commit. Blocked upstream: vhrd_egui's
+- 📋 **PLAT-6 Web build**: the app for wasm32 as one bundle with both wgpu backends, published per device API
+  version. It takes WebGPU where the page offers it and WebGL2 elsewhere, such as a device's http start page.
+  `?renderer=webgpu` or `?renderer=webgl` and a setting force one, as rerun's web viewer does. Every crate but the
+  native binary, the worker and test support builds for wasm32 (`crates.toml`). Blocked upstream: vhrd_egui's
   `ve_shell` reaches `rustix` on wasm32.
 
 ## Devices (`DEV`)
