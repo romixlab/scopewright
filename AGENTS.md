@@ -50,6 +50,8 @@ it.
 - The contracts, `sw_regmap` and every decoder are `no_std` (`core` and `alloc`) and build for wasm, so they also
   run in firmware and as sandboxed plugins. `spl check` builds them for `thumbv7em-none-eabihf` and wasm32.
 - Crates that draw carry `tiers = ["ui", "egui"]` in the map; the others are not held to the UI lints.
+- Every crate but `scopewright`, `sw_worker` and the `tests` layer builds for wasm32 (PLAT-6): no `std::fs`, threads,
+  `std::time::Instant` or tokio there. Files come in as bytes, tasks start through the one spawn wrapper.
 - A `contract = true` crate exports `VERSION` and keeps `schema/v<VERSION>.json`; raise both together.
 - A model crate comes before its `_ui` crate. What a CLI, a worker or a test needs never depends on egui.
 - A wrong edge is fixed by moving the code, never by widening a layer's `allow`.

@@ -11,7 +11,8 @@
 #   contract - true: its types cross a process boundary or are stored; it exports VERSION and keeps a schema snapshot
 #   no_std   - builds without std (core and alloc only); with wasm, checked for a bare-metal and the wasm target, so
 #              the types and decoders run in a worker, in firmware or as a sandboxed plugin
-#   wasm     - builds for wasm32-unknown-unknown
+#   wasm     - builds for wasm32-unknown-unknown: every crate but the native binary, the worker process and test
+#              support, so the web build (Portwright's NCM start page and WebUSB page) is the same code
 #   tiers    - spirit_level tiers that hold the crate beside the project's own: ui and egui for crates that draw
 #
 # Names: prefix `sw_`. A model crate has no suffix and no egui; its panels are the crate of the same name with `_ui`.
@@ -63,36 +64,36 @@ sw_worker = ["egui", "eframe", "wgpu", "winit"]
 # --- contracts
 sw_items = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields", deps = [] }
 sw_decode_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder host and a worker", deps = ["sw_items"] }
-sw_actions = { layer = "contracts", desc = "What one feature asks of another (show this item, open this device, send these bytes), so features never depend on each other", deps = ["sw_items"] }
+sw_actions = { layer = "contracts", wasm = true, desc = "What one feature asks of another (show this item, open this device, send these bytes), so features never depend on each other", deps = ["sw_items"] }
 
 # --- foundation
-sw_paths = { layer = "foundation", desc = "Config, data and cache folders per release channel", deps = [] }
-sw_settings = { layer = "foundation", desc = "Typed app settings, saved and loaded so that old files keep loading", deps = ["sw_paths"] }
+sw_paths = { layer = "foundation", wasm = true, desc = "Config, data and cache folders per release channel", deps = [] }
+sw_settings = { layer = "foundation", wasm = true, desc = "Typed app settings, saved and loaded so that old files keep loading", deps = ["sw_paths"] }
 sw_regmap = { layer = "foundation", no_std = true, wasm = true, desc = "Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor", deps = ["sw_items"] }
 
 # --- domain: devices (DEV)
-sw_devices = { layer = "domain", desc = "Devices found through the WireWeaver hub: the list, labels, identity, firmware and board info, connection state", deps = ["sw_actions", "sw_settings"] }
-sw_tree = { layer = "domain", desc = "A device's interface tree from introspection: call any method, read and write any property, watch any stream", deps = ["sw_devices"] }
-sw_dfu = { layer = "domain", desc = "Firmware update over a device's own update interface, with the image checked before anything is written", deps = ["sw_devices"] }
-sw_clock = { layer = "domain", desc = "Device time mapped onto the host clock, so tracks of several devices align", deps = [] }
+sw_devices = { layer = "domain", wasm = true, desc = "Devices found through the WireWeaver hub: the list, labels, identity, firmware and board info, connection state", deps = ["sw_actions", "sw_settings"] }
+sw_tree = { layer = "domain", wasm = true, desc = "A device's interface tree from introspection: call any method, read and write any property, watch any stream", deps = ["sw_devices"] }
+sw_dfu = { layer = "domain", wasm = true, desc = "Firmware update over a device's own update interface, with the image checked before anything is written", deps = ["sw_devices"] }
+sw_clock = { layer = "domain", wasm = true, desc = "Device time mapped onto the host clock, so tracks of several devices align", deps = [] }
 
 # --- domain: capture and decoding (TL, DEC)
-sw_capture = { layer = "domain", desc = "A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items", deps = ["sw_items", "sw_clock", "sw_devices"] }
-sw_decode = { layer = "domain", desc = "The decoder host: the registry of decoders, attaching one to tracks, running it in the app or in a worker", deps = ["sw_decode_api", "sw_items", "sw_capture"] }
+sw_capture = { layer = "domain", wasm = true, desc = "A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items", deps = ["sw_items", "sw_clock", "sw_devices"] }
+sw_decode = { layer = "domain", wasm = true, desc = "The decoder host: the registry of decoders, attaching one to tracks, running it in the app or in a worker", deps = ["sw_decode_api", "sw_items", "sw_capture"] }
 
 # --- domain: one crate per standard interface (UART, I2C, GPIO, ADC) and per device
-sw_uart = { layer = "domain", desc = "UART ports: line settings, send, received bytes as chunks on a track", deps = ["sw_devices", "sw_capture", "sw_items"] }
-sw_i2c = { layer = "domain", desc = "I2C buses: read, write and write-read transactions, saved command lists, transactions on a track", deps = ["sw_devices", "sw_capture", "sw_items"] }
-sw_gpio = { layer = "domain", desc = "GPIO banks: mode, level, pull and speed per pin, edges on a track", deps = ["sw_devices", "sw_capture", "sw_items"] }
-sw_adc = { layer = "domain", desc = "Analog-to-digital converter channels as series tracks", deps = ["sw_devices", "sw_capture", "sw_items"] }
-sw_log = { layer = "domain", desc = "Device logs as a text track, defmt frames decoded with the firmware's table", deps = ["sw_devices", "sw_capture", "sw_items"] }
-sw_portwright = { layer = "domain", desc = "Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers", deps = ["sw_devices", "sw_capture", "sw_items"] }
+sw_uart = { layer = "domain", wasm = true, desc = "UART ports: line settings, send, received bytes as chunks on a track", deps = ["sw_devices", "sw_capture", "sw_items"] }
+sw_i2c = { layer = "domain", wasm = true, desc = "I2C buses: read, write and write-read transactions, saved command lists, transactions on a track", deps = ["sw_devices", "sw_capture", "sw_items"] }
+sw_gpio = { layer = "domain", wasm = true, desc = "GPIO banks: mode, level, pull and speed per pin, edges on a track", deps = ["sw_devices", "sw_capture", "sw_items"] }
+sw_adc = { layer = "domain", wasm = true, desc = "Analog-to-digital converter channels as series tracks", deps = ["sw_devices", "sw_capture", "sw_items"] }
+sw_log = { layer = "domain", wasm = true, desc = "Device logs as a text track, defmt frames decoded with the firmware's table", deps = ["sw_devices", "sw_capture", "sw_items"] }
+sw_portwright = { layer = "domain", wasm = true, desc = "Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers", deps = ["sw_devices", "sw_capture", "sw_items"] }
 
 # --- domain: later areas (CAN, FILE, NET)
-sw_can = { layer = "domain", desc = "CAN buses: frames on a track, send, periodic messages", deps = ["sw_devices", "sw_capture", "sw_items"] }
-sw_import_csv = { layer = "domain", desc = "Captures from CSV files: column mapping with a preview, rows written as items", deps = ["sw_capture", "sw_items"] }
-sw_pcap = { layer = "domain", desc = "pcap and pcapng files read into a track of frames", deps = ["sw_capture", "sw_items"] }
-sw_net = { layer = "domain", desc = "Network traffic over dissected layers: flows by their 5-tuple, reassembly, display filters", deps = ["sw_capture", "sw_decode", "sw_items"] }
+sw_can = { layer = "domain", wasm = true, desc = "CAN buses: frames on a track, send, periodic messages", deps = ["sw_devices", "sw_capture", "sw_items"] }
+sw_import_csv = { layer = "domain", wasm = true, desc = "Captures from CSV files: column mapping with a preview, rows written as items", deps = ["sw_capture", "sw_items"] }
+sw_pcap = { layer = "domain", wasm = true, desc = "pcap and pcapng files read into a track of frames", deps = ["sw_capture", "sw_items"] }
+sw_net = { layer = "domain", wasm = true, desc = "Network traffic over dissected layers: flows by their 5-tuple, reassembly, display filters", deps = ["sw_capture", "sw_decode", "sw_items"] }
 
 # --- decoders
 sw_decode_usb_pd = { layer = "decoders", no_std = true, wasm = true, desc = "USB Power Delivery: messages and their data objects decoded from raw frames", deps = ["sw_decode_api", "sw_items"] }
@@ -100,21 +101,21 @@ sw_decode_bq769x2 = { layer = "decoders", no_std = true, wasm = true, desc = "Te
 sw_decode_dbc = { layer = "decoders", no_std = true, wasm = true, desc = "CAN signals decoded from frames with a DBC file", deps = ["sw_decode_api", "sw_items"] }
 
 # --- ui
-sw_devices_ui = { layer = "ui", tiers = ["ui", "egui"], desc = "The device list with identify, the info panel, the settings editor and firmware update", deps = ["sw_devices", "sw_dfu", "sw_actions"] }
-sw_tree_ui = { layer = "ui", tiers = ["ui", "egui"], desc = "The generic device view: the interface tree with calls, property editors and stream watchers", deps = ["sw_tree", "sw_actions"] }
-sw_timeline_ui = { layer = "ui", tiers = ["ui", "egui"], desc = "The timeline panel: tracks of every source on one time axis, on eventfull's widgets", deps = ["sw_capture", "sw_actions"] }
-sw_decode_ui = { layer = "ui", tiers = ["ui", "egui"], desc = "Decoders attached to tracks, their parameters, and decoded items as tables", deps = ["sw_decode", "sw_capture", "sw_actions"] }
-sw_regmap_ui = { layer = "ui", tiers = ["ui", "egui"], desc = "The register and bit-field editor over a register map", deps = ["sw_regmap"] }
-sw_uart_ui = { layer = "ui", tiers = ["ui", "egui"], desc = "The UART terminal: received text with escape codes, send, line settings", deps = ["sw_uart", "sw_actions"] }
-sw_i2c_ui = { layer = "ui", tiers = ["ui", "egui"], desc = "The I2C commander: transactions to send, saved per device, with the register editor", deps = ["sw_i2c", "sw_regmap_ui", "sw_actions"] }
-sw_gpio_ui = { layer = "ui", tiers = ["ui", "egui"], desc = "The GPIO pin table: mode, level, pull and speed per pin, read and set", deps = ["sw_gpio", "sw_actions"] }
-sw_log_ui = { layer = "ui", tiers = ["ui", "egui"], desc = "The device log view: lines with level and source, filters, jump to the timeline", deps = ["sw_log", "sw_actions"] }
-sw_portwright_ui = { layer = "ui", tiers = ["ui", "egui"], desc = "Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers", deps = ["sw_portwright", "sw_actions"] }
+sw_devices_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device list with identify, the info panel, the settings editor and firmware update", deps = ["sw_devices", "sw_dfu", "sw_actions"] }
+sw_tree_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The generic device view: the interface tree with calls, property editors and stream watchers", deps = ["sw_tree", "sw_actions"] }
+sw_timeline_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The timeline panel: tracks of every source on one time axis, on eventfull's widgets", deps = ["sw_capture", "sw_actions"] }
+sw_decode_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Decoders attached to tracks, their parameters, and decoded items as tables", deps = ["sw_decode", "sw_capture", "sw_actions"] }
+sw_regmap_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The register and bit-field editor over a register map", deps = ["sw_regmap"] }
+sw_uart_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The UART terminal: received text with escape codes, send, line settings", deps = ["sw_uart", "sw_actions"] }
+sw_i2c_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The I2C commander: transactions to send, saved per device, with the register editor", deps = ["sw_i2c", "sw_regmap_ui", "sw_actions"] }
+sw_gpio_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The GPIO pin table: mode, level, pull and speed per pin, read and set", deps = ["sw_gpio", "sw_actions"] }
+sw_log_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device log view: lines with level and source, filters, jump to the timeline", deps = ["sw_log", "sw_actions"] }
+sw_portwright_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers", deps = ["sw_portwright", "sw_actions"] }
 
 # --- ui: later areas
-sw_can_ui = { layer = "ui", tiers = ["ui", "egui"], desc = "CAN panels: the frame table, send and periodic messages", deps = ["sw_can", "sw_actions"] }
-sw_import_ui = { layer = "ui", tiers = ["ui", "egui"], desc = "The import windows: file choice, column mapping, preview", deps = ["sw_import_csv", "sw_pcap", "sw_actions"] }
-sw_net_ui = { layer = "ui", tiers = ["ui", "egui"], desc = "Network panels: the packet list, the detail tree, flows", deps = ["sw_net", "sw_actions"] }
+sw_can_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "CAN panels: the frame table, send and periodic messages", deps = ["sw_can", "sw_actions"] }
+sw_import_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The import windows: file choice, column mapping, preview", deps = ["sw_import_csv", "sw_pcap", "sw_actions"] }
+sw_net_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Network panels: the packet list, the detail tree, flows", deps = ["sw_net", "sw_actions"] }
 
 # --- product
 scopewright = { layer = "product", tiers = ["ui", "egui"], deps = ["sw_adc", "sw_can_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_devices_ui", "sw_gpio_ui", "sw_i2c_ui", "sw_import_ui", "sw_log_ui", "sw_net_ui", "sw_portwright_ui", "sw_regmap_ui", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui"] }

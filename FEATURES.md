@@ -22,7 +22,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   denies literals.
 - 📋 **PLAT-4 `--version` on Windows**: a release build has no console, so the line is lost there.
 - 📋 **PLAT-5 Packages**: Linux first (Arch, Debian), then Windows and macOS. `later`
-- 📋 **PLAT-6 wasm build**. `later`
+- 📋 **PLAT-6 Web build**: the app for wasm32 in two bundles, published per device API version. WebGPU serves https
+  pages, WebGL2 a device's http start page. Every crate but the native binary, the worker and test support builds
+  for wasm32 (`crates.toml`), so a feature works on the web from its first commit. Blocked upstream: vhrd_egui's
+  `ve_shell` reaches `rustix` on wasm32.
 
 ## Devices (`DEV`)
 
@@ -34,6 +37,8 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **DEV-5 Generic device view**: the API tree from introspection; call any method, read and write any property,
   watch any stream.
 - 📋 **DEV-6 Device clock**: device time mapped onto the host clock, so tracks of several devices align.
+- 📋 **DEV-7 Devices in the browser**: a device's own start page reaches it over same-origin WebSocket. The https
+  page reaches it over WebUSB in Chromium. The bundle picks the transport at start.
 
 ## Power (`PWR`)
 
