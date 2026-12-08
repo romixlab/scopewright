@@ -4,14 +4,52 @@
 
 [![spirit level](.github/spl-badge.svg)](https://spl.vhrd.tech/tiers/big/)
 
-Scopewright is a protocol analyzer and device bench. It records I2C, UART, GPIO, power and USB PD traffic from
-WireWeaver devices, shows it on one timeline, decodes it, and sends commands back.
+Scopewright is a protocol analyzer and test bench for embedded and networked systems. It records what happens on
+the wires of a system and shows everything on one timeline. It decodes the traffic into readable events and lets
+you send commands back.
 
-The first device it supports is [Portwright](https://github.com/vhrdtech/portwright), a USB Type-C dongle with a
-hub, UART, I2C, GPIO, ADC, a power switch and a power meter.
+## What it is for
 
-The project is at its start: the window opens and nothing else works yet. [FEATURES.md](FEATURES.md) lists what
-works and what is planned, and [CHANGELOG.md](CHANGELOG.md) records each change.
+Debugging a system often means watching several things at once: a serial bus, a power rail, a log, a network
+link. Each usually has its own tool and its own clock. Scopewright puts them on one time axis. You can then
+see that a current spike came just after a certain I2C write, or which packet preceded a reset.
+
+It is built for these kinds of work:
+
+- **Debugging and bring-up:** watch buses, pins and power while the firmware runs, and poke the device by hand.
+- **Reverse engineering:** capture unknown traffic, try decodings, and name what you find.
+- **Observation and history:** record for hours, then search and compare what happened.
+- **Control:** send transactions, switch power, set pins, from the same window that shows the result.
+
+## What it records
+
+Scopewright treats every source the same way: as tracks of timed events or samples.
+
+- **Serial buses:** I2C, UART, SPI, CAN.
+- **Signals:** GPIO edges, analog channels, voltage, current and power.
+- **USB Power Delivery:** offers, contracts and messages.
+- **Network packets:** captures from files or live links.
+- **Logs:** device logs and text streams.
+- **Imported captures:** files from other tools, placed on the same timeline.
+
+Decoders turn raw tracks into higher-level ones: bytes into frames, transactions into named register accesses,
+packets into flows. A decoder is a small crate, so adding a chip or a protocol does not touch the rest.
+
+## Devices
+
+Scopewright talks to hardware through [WireWeaver](https://github.com/vhrdtech/wire_weaver), a wire format and
+device interface for small microcontrollers. A WireWeaver device describes its own interface, so Scopewright can
+show any such device without knowing it in advance. For the interfaces it knows, it adds dedicated panels.
+
+The first supported device is [Portwright](https://github.com/vhrdtech/portwright), a USB Type-C dongle. It
+has a hub, UART, I2C, GPIO, an analog-to-digital converter, a power switch and a power meter. Other adapters and
+importers follow.
+
+## Status
+
+The project is at its start. The window opens, and nothing in the lists above works yet.
+[FEATURES.md](FEATURES.md) lists what works and what is planned, and [CHANGELOG.md](CHANGELOG.md) records each
+change.
 
 ## Run
 
@@ -26,7 +64,7 @@ just launcher    # desktop launcher entry and icon
 <!-- spirit-level:crates -->
 | Crate | Layer | Description |
 |---|---|---|
-| [`scopewright`](crates/product/scopewright) | product | Scopewright: a protocol analyzer and device bench for I2C, UART, GPIO, power and USB PD traffic on a timeline |
+| [`scopewright`](crates/product/scopewright) | product | The Scopewright app: a protocol analyzer and test bench that shows buses, signals, power and packets on one timeline |
 <!-- /spirit-level:crates -->
 
 ## Development

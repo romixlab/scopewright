@@ -1,6 +1,6 @@
 [package]
 name = "scopewright"
-description = "Scopewright: a protocol analyzer and device bench for I2C, UART, GPIO, power and USB PD traffic on a timeline"
+description = "The Scopewright app: a protocol analyzer and test bench that shows buses, signals, power and packets on one timeline"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true

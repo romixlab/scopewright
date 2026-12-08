@@ -329,6 +329,7 @@ known = [
     "PNG",
     "README",
     "SBU",
+    "SPI",
     "SHA",
     "SVG",
     "TOML",
