@@ -111,19 +111,21 @@ fn the_sources_tab_shows_the_empty_tree() {
     assert_alone(&h, Page::Session);
 }
 
-/// The open-widget menu lists none of vhrd_egui's own widgets.
+/// The open-widget menu offers the app's panels, the timeline among the session's, and none of vhrd_egui's own.
 #[test]
-fn no_widget_is_offered_to_open() {
+fn the_open_widget_menu_offers_the_timeline() {
     let h = app();
-    let open = h
+    let open: Vec<(&str, &str)> = h
         .state()
         .shell()
         .chrome()
         .options()
         .actions
         .iter()
-        .filter(|a| a.id().starts_with("view.open_widget."));
-    assert_eq!(open.count(), 0);
+        .filter(|a| a.id().starts_with("view.open_widget."))
+        .map(|a| (a.menu_group(), a.title()))
+        .collect();
+    assert_eq!(open, [("View/Open widget/session", "Timeline")]);
 }
 
 #[test]

@@ -86,7 +86,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: each tape is a run of the session's store in memory (`sw_capture::Captures`).
   - Done: an act is a `sw_items::act` span on its actor's track, labelled Who, the actor named in the store
     (`sw_session/src/who.rs`). `actors.acts` reads them back from the store.
-  - Missing: the timeline draws them; placement next to the device tracks, once those are recorded (TL-1).
+  - Done: the timeline panel draws each act on its actor's lane, named by its command, coloured by its outcome
+    (`sw_timeline_ui`). Its tooltip says who acted, on what authority, with which arguments and effects.
+  - Missing: placement next to the device tracks, once those are recorded (TL-1).
 - 📋 **AI-9 Agent paths confined**: the session's file commands (open, save, export, import) pass an agent's paths
   through `sw_actors::confine`, so an agent reads and writes only inside the app's folders.
 
@@ -122,7 +124,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 ## Timeline and decoding (`TL`, `DEC`)
 
-- 📋 **TL-1 Timeline**: tracks of every source on one time axis, on eventfull's store and widgets.
+- 🚧 **TL-1 Timeline**: tracks of every source on one time axis, on eventfull's store and widgets.
+  - Done: the Timeline widget draws the tracks of the session's store, following session time (`sw_timeline_ui`).
+  - Missing: the device tracks; the widget open on the Session page by default.
 - 📋 **TL-2 Button and switch events** of a device on the timeline.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.

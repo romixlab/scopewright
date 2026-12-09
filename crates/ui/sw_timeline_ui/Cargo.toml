@@ -10,8 +10,32 @@ license.workspace = true
 publish = false
 
 [dependencies]
+egui = { workspace = true }
+eventfull_gpu = { workspace = true }
+eventfull_time = { workspace = true }
+eventfull_timeline = { workspace = true }
+eventfull_view = { workspace = true }
+exact_units = { workspace = true }
+inventory = { workspace = true }
+serde = { workspace = true }
 sw_api = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
+sw_commands = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_panels = { workspace = true }
+typetag = { workspace = true }
+ve_widget = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+eventfull_headless = { workspace = true }
+futures-lite = { workspace = true }
+sw_actors = { workspace = true }
+sw_fake_device = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time"] }
 
 [lints]
 workspace = true

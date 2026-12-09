@@ -129,7 +129,7 @@ sw_inspector_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "T
 sw_actors_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The Agents panel: connected agents, their commands, pending approvals, grants and the stop button", deps = ["sw_actors", "sw_api"] }
 sw_devices_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device list with identify, the info panel, the settings editor and firmware update", deps = ["sw_devices", "sw_dfu", "sw_api"] }
 sw_tree_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The generic device view: the interface tree with calls, property editors and stream watchers", deps = ["sw_tree", "sw_api"] }
-sw_timeline_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The timeline panel: tracks of every source on one time axis, on eventfull's widgets", deps = ["sw_capture", "sw_api"] }
+sw_timeline_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The timeline panel: tracks of every source on one time axis, on eventfull's widgets", deps = ["sw_capture", "sw_api", "sw_api_types", "sw_commands", "sw_items", "sw_panels", "sw_actors", "sw_fake_device"] }
 sw_decode_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Decoders attached to tracks, their parameters, and decoded items as tables", deps = ["sw_decode", "sw_capture", "sw_api"] }
 sw_regmap_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The register and bit-field editor over a register map", deps = ["sw_regmap"] }
 sw_uart_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The UART terminal: received text with escape codes, send, line settings", deps = ["sw_uart", "sw_api"] }
@@ -166,6 +166,10 @@ ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_widget = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 eventfull_core = { git = "https://github.com/vhrdtech/eventfull", role = "contracts" }
 eventfull_store = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_gpu = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
+eventfull_headless = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
+eventfull_timeline = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
+eventfull_view = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_time = { git = "https://github.com/vhrdtech/eventfull", role = "contracts" }
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", role = "domain" }
 ww_version = { git = "https://github.com/vhrdtech/ww_base", role = "contracts" }

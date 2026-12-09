@@ -1,0 +1,117 @@
+//! The timeline panel in a headless egui with wgpu: the person's power cycle of PW-1 through the session's commands
+//! draws as a span on the person's lane of the Who track.
+//!
+//! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
+
+use egui::vec2;
+use egui_kittest::{Harness, SnapshotOptions};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
+use sw_actors::{Actors, Settings, actor_id};
+use sw_api::Scopewright as _;
+use sw_api_types::SessionTime;
+use sw_commands::{Clock, Commands};
+use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
+use sw_timeline_ui::TimelinePanel;
+use ve_widget::Widget as _;
+use ve_widget::context::Context;
+use wire_weaver::CallContext;
+use wire_weaver::call::BoxFuture;
+use ww_si::{Millis, Nanos};
+
+/// The person at the app.
+const PERSON: &str = "ada";
+const SIZE: [f32; 2] = [900.0, 360.0];
+/// Session time when the person cycles PW-1: 2 s in.
+const CYCLE_AT_NS: i64 = 2_000_000_000;
+/// How far the session clock moves at each reading: the cycle's span, start to answer, is one step.
+const STEP_NS: i64 = 1_500_000_000;
+
+/// A session clock that moves [STEP_NS] at each reading after the test starts it, so the act has a width and no real
+/// time decides what is drawn.
+struct SteppingClock {
+    now_ns: AtomicI64,
+    step_ns: AtomicI64,
+}
+
+impl Clock for SteppingClock {
+    fn now(&self) -> SessionTime {
+        let step = self.step_ns.load(Ordering::SeqCst);
+        SessionTime::new(Nanos::new(self.now_ns.fetch_add(step, Ordering::SeqCst)))
+    }
+
+    fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
+        self.now_ns.fetch_max(at.raw(), Ordering::SeqCst);
+        Box::pin(core::future::ready(()))
+    }
+}
+
+struct State {
+    panel: TimelinePanel,
+    cx: Context,
+}
+
+/// The session with PW-1 mounted, the person's cycle of it done, and the clock held after it.
+fn cycled() -> Commands {
+    let clock = Arc::new(SteppingClock { now_ns: AtomicI64::new(0), step_ns: AtomicI64::new(0) });
+    let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
+    let commands = Commands::new(Arc::new(actors), clock.clone(), [7; 16]);
+    let index = commands.mount("PW-1", Arc::new(FakePortwright::new())).expect("PW-1 is a role");
+    let served = commands.clone().served();
+    let cx = CallContext::local();
+    clock.now_ns.store(CYCLE_AT_NS, Ordering::SeqCst);
+    clock.step_ns.store(STEP_NS, Ordering::SeqCst);
+    futures_lite::future::block_on(async {
+        let slot = served.devices(&cx, index).await.expect("PW-1 is there");
+        let args = vbus_cycle_args(Millis::new(500)).expect("the arguments serialize");
+        slot.call(&cx, &vbus_cycle_path(), args).await.expect("the cycle runs");
+    });
+    clock.step_ns.store(0, Ordering::SeqCst);
+    commands
+}
+
+fn harness(commands: Commands) -> Harness<'static, State> {
+    let (builder, render_state) = eventfull_headless::gpu_harness();
+    let cx = sw_panels::context(commands, Some(render_state));
+    let mut panel = TimelinePanel::default();
+    panel.init(&cx);
+    builder
+        .with_size(vec2(SIZE[0], SIZE[1]))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(|ui, s: &mut State| s.panel.ui(ui, &s.cx, egui::Id::new("timeline")), State { panel, cx })
+}
+
+/// Steps until the timeline drew what the store holds.
+fn settle(h: &mut Harness<'_, State>) {
+    for _ in 0..32 {
+        h.step();
+        if h.state().panel.settled() {
+            h.step();
+            return;
+        }
+    }
+    panic!("the timeline did not settle: {:?}", h.state().panel.error());
+}
+
+/// command-api.md section 7, the last variant: the person's own cycle is an act on the person's lane of the Who
+/// track, drawn on the timeline beside the session's other tracks.
+#[test]
+fn the_persons_cycle_draws_on_their_lane_of_the_who_track() {
+    let commands = cycled();
+    let lane = commands.who_lane(actor_id(PERSON)).expect("the person's act opened their lane");
+    let mut h = harness(commands);
+    settle(&mut h);
+    assert_eq!(h.state().panel.error(), None);
+    let rect = h.state().panel.lane_rect(lane).expect("the person's lane is on screen");
+    assert!(rect.width() > 0.0, "the lane has room: {rect:?}");
+    h.snapshot_options("who_track", &SnapshotOptions::default());
+}
+
+/// The open-widget menu offers the timeline under the session's widgets.
+#[test]
+fn the_timeline_registers_itself_as_a_session_widget() {
+    let info = inventory::iter::<ve_widget::WidgetInfo>().find(|info| info.base_title == "Timeline");
+    let info = info.expect("the timeline is registered");
+    assert_eq!(info.group_path, "session");
+    assert_eq!((info.spawn_fn)().base_title(), "Timeline");
+}

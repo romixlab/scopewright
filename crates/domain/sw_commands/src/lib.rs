@@ -27,7 +27,7 @@ pub use unserved::Unserved;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use sw_actors::Actors;
-use sw_api_types::{ActViewOwned, ActorKind, SessionTime};
+use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionTime, TrackId};
 use sw_capture::Captures;
 use sw_session::{Doer, Tapes};
 use wire_weaver::authorize::Authorized;
@@ -135,6 +135,17 @@ impl Commands {
     /// The actors the gate asks.
     pub fn actors(&self) -> &Arc<Actors> {
         &self.shared.actors
+    }
+
+    /// The session's time now, on its clock.
+    pub fn now(&self) -> SessionTime {
+        self.shared.clock.now()
+    }
+
+    /// The track of `actor`'s lane on the Who track of the newest tape it acted on.
+    pub fn who_lane(&self, actor: ActorId) -> Option<TrackId> {
+        let tapes = self.shared.tapes();
+        tapes.list().iter().rev().find_map(|tape| tape.who()?.lane(actor))
     }
 
     /// The store the tapes are written to, for the timeline to read.
