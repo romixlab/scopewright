@@ -3,6 +3,9 @@
 //! Transient state: made at start, never saved. Every panel shares the one [Session]: a panel calls the commands
 //! through [Session::served] as the person, on `ConnectionId::LOCAL`, and reads track data from
 //! [Session::commands].
+//!
+//! A widget of another crate cannot name [Session]: the widgets' shared context holds its [Commands] instead
+//! (`sw_panels`), which the widget takes in `Widget::init`. Every [Served] made from them passes the same gate.
 
 use std::sync::Arc;
 use sw_actors::{Actors, Settings};

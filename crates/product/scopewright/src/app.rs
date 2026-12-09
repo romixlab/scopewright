@@ -25,8 +25,8 @@ const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
 #[serde(default)]
 pub struct Settings {}
 
-/// The shell's options for Scopewright: the pages' actions, both side panels from the app, no widget of
-/// vhrd_egui's own in the open-widget menu.
+/// The shell's options for Scopewright: the pages' actions, both side panels from the app; the open-widget menu
+/// offers every widget the app links.
 pub fn options(build: BuildInfo) -> ShellOptions {
     ShellOptions::new(DISPLAY_NAME, build)
         .description(
@@ -35,7 +35,6 @@ pub fn options(build: BuildInfo) -> ShellOptions {
         )
         .actions(pages::actions())
         .slot_panels(true, true)
-        .widget_filter(|_| false)
 }
 
 /// The eframe app.
@@ -71,7 +70,8 @@ impl App {
             None => options,
         };
         let settings = cc.storage.and_then(|s| eframe::get_value(s, eframe::APP_KEY)).unwrap_or_default();
-        let cx = ve_widget::context::Context::new(Box::new(()));
+        // Every widget takes the session's commands from the shared context.
+        let cx = sw_panels::context(session.commands().clone());
         let shell = Shell::new(cc, cx, options);
         if let Some(moved) = guard.as_ref().and_then(|g| g.recovered.as_ref()) {
             shell.messages().push(Message::new(

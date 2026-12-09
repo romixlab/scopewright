@@ -64,3 +64,12 @@ fn the_inspector_says_nothing_is_selected() {
     h.get_by_label(sw_inspector_ui::INSPECTOR_TITLE);
     h.get_by_label("Nothing selected");
 }
+
+/// Every widget reaches the window's session: the shared context holds its commands, with the same actors.
+#[test]
+fn the_widgets_context_holds_the_sessions_commands() {
+    let h = app();
+    let commands = sw_panels::commands(h.state().shell().context()).expect("the session's commands");
+    let session = h.state().session().commands();
+    assert!(std::sync::Arc::ptr_eq(commands.actors(), session.actors()), "the one session, not a copy");
+}

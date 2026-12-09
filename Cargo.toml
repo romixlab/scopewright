@@ -103,6 +103,7 @@ sw_regmap_ui = { path = "crates/ui/sw_regmap_ui" }
 sw_serve = { path = "crates/faces/sw_serve" }
 sw_session = { path = "crates/domain/sw_session" }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }
+sw_panels = { path = "crates/ui/sw_panels" }
 sw_session_ui = { path = "crates/ui/sw_session_ui" }
 sw_settings = { path = "crates/foundation/sw_settings" }
 sw_timeline_ui = { path = "crates/ui/sw_timeline_ui" }

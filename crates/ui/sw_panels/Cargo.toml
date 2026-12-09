@@ -1,0 +1,20 @@
+[package]
+name = "sw_panels"
+description = "What every panel shares: the session's commands, handed to each widget through its context"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_commands = { workspace = true }
+ve_widget = { workspace = true }
+
+[dev-dependencies]
+sw_actors = { workspace = true }
+
+[lints]
+workspace = true

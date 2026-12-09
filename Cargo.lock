@@ -3091,6 +3091,7 @@ dependencies = [
  "sw_inspector_ui",
  "sw_log_ui",
  "sw_net_ui",
+ "sw_panels",
  "sw_portwright_ui",
  "sw_regmap_ui",
  "sw_serve",
@@ -3106,7 +3107,6 @@ dependencies = [
  "ve_native",
  "ve_os",
  "ve_theme",
- "ve_widget",
 ]
 
 [[package]]
@@ -3829,6 +3829,15 @@ version = "0.4.0"
 dependencies = [
  "sw_api",
  "sw_net",
+]
+
+[[package]]
+name = "sw_panels"
+version = "0.4.0"
+dependencies = [
+ "sw_actors",
+ "sw_commands",
+ "ve_widget",
 ]
 
 [[package]]
