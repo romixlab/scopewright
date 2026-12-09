@@ -22,7 +22,7 @@ use ww_api::prelude::*;
 use ww_keyed as _;
 
 /// The version of the command API's contract, the number of its snapshot `schema/v{VERSION}.json`.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 ww_codegen!(crate::ScopewrightApi, bundle = "with_docs");
 

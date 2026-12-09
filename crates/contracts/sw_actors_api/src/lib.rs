@@ -108,5 +108,7 @@ pub enum ActorsError {
     NotAPerson,
     /// The approval was already answered, expired or withdrawn.
     NotPending,
+    /// A person cannot be stopped; the stop is for agents and tools.
+    IsAPerson,
 }
 ww_api::api_error!(ActorsError);
