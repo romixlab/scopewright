@@ -89,7 +89,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   MCP face. Portwright's MCP server at launch (`sw_serve`).
 - 🚧 **AI-7 Areas served**: `sw_commands` serves `session`, `capture`, `hub`, `view`, `layouts` and `library` through
   the domain crates. Done: `view` and `layouts` (`sw_commands/src/view.rs`, `layouts.rs`). The others answer
-  `unimplemented` (`sw_commands/src/unserved`).
+  `unimplemented` (`sw_commands/src/unserved`). `library` waits for the decoder contract and a register-map model
+  (PLAT-12).
 - 🚧 **AI-8 Who track on the timeline**: the acts kept in the eventfull store as spans of the Who track, drawn on
   the timeline next to the tracks they touched.
   - Done: each tape is a run of the session's store in memory (`sw_capture::Captures`).
