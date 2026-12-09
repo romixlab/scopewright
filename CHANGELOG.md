@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-09
+
 ### Added
 
 - Layout files: save, load, rename, delete, export and import layouts; an agent's files stay in the layouts folder (PLAT-9, AI-9).
