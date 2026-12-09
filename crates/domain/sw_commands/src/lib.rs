@@ -15,6 +15,7 @@ mod devices;
 mod gate;
 mod held;
 mod latest;
+mod layouts;
 mod root;
 mod unserved;
 mod view;
@@ -24,6 +25,7 @@ pub use actors::ActorsArea;
 pub use clock::SystemClock;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use gate::{BINDINGS_MAX, Gate};
+pub use layouts::LayoutsArea;
 pub use unserved::Unserved;
 pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
 
@@ -32,18 +34,19 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use sw_actors::Actors;
 use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionTime, TrackId};
 use sw_capture::Captures;
+use sw_layouts::Current;
 use sw_session::{Doer, Tapes, View};
 use sw_view_api::{ActivityOwned, PresenceOwned, ViewError};
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Authorized;
 use wire_weaver::call::BoxFuture;
 use wire_weaver::slot::MountBackend;
+use ww_api::prelude::MaxLen;
 use ww_self::ApiBundleOwned;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_decode as _;
 use sw_devices as _;
-use sw_layouts as _;
 
 /// The session's clock, given to [Commands] so tests run on a clock of their own.
 pub trait Clock: Send + Sync {
@@ -69,6 +72,8 @@ struct Shared {
     clock: Arc<dyn Clock>,
     tapes: Mutex<Tapes>,
     view: Mutex<View>,
+    layout: Mutex<Current>,
+    files: Mutex<Option<Arc<layouts::Files>>>,
     /// The callers that follow the presence of actors in the view.
     presence: Mutex<latest::Watchers<PresenceOwned, PRESENCE_WATCHERS_MAX>>,
     devices: devices::Devices,
@@ -126,6 +131,8 @@ impl Commands {
             clock,
             tapes: Mutex::new(Tapes::new(captures, record)),
             view: Mutex::new(view),
+            layout: Mutex::default(),
+            files: Mutex::default(),
             presence: Mutex::default(),
             devices: devices::Devices::default(),
             bindings: Mutex::new(gate::Bindings::default()),
@@ -182,6 +189,17 @@ impl Commands {
         self.shared.tapes().captures().clone()
     }
 
+    /// Keeps the saved layouts in `folders`, and confines an agent's layout files to its layouts folder.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn use_folders(&self, folders: sw_paths::Folders) {
+        *locked(&self.shared.files) = Some(Arc::new(layouts::Files::new(folders)));
+    }
+
+    /// Sets the kinds of widget the app has, which `layouts.open_widget` opens.
+    pub fn set_widget_kinds(&self, kinds: impl IntoIterator<Item = String>) {
+        locked(&self.shared.layout).set_kinds(kinds);
+    }
+
     /// Sets what `actor` does, as a face sees it from the actor's calls, and tells the callers that follow the
     /// presence.
     ///
@@ -203,6 +221,20 @@ impl Commands {
 /// The connection a call came on, as the actors know it.
 fn connection(cx: &CallContext) -> sw_actors::Connection {
     sw_actors::Connection(cx.connection.0)
+}
+
+/// Argument `arg` of the call (from 0) is invalid, for `reason`, cut to the length a reason takes.
+fn invalid<E>(arg: u8, reason: &str) -> wire_weaver::call::CallError<E> {
+    const REASON_MAX: usize = 64;
+    let end = reason
+        .char_indices()
+        .map(|(at, c)| at + c.len_utf8())
+        .take_while(|&end| end <= REASON_MAX)
+        .last()
+        .unwrap_or(0);
+    let reason = MaxLen::new(reason[..end].to_owned()).expect("cut to REASON_MAX");
+    let arg = ww_si::Index::new(arg);
+    wire_weaver::call::CallError::Common(ww_api::ww_error::CommonErrorOwned::InvalidArgument { arg, reason })
 }
 
 /// The state behind `mutex`; a panic while another holder had it poisoned it, and this one panics too.

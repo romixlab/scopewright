@@ -2,6 +2,7 @@
 //! the ways a held call ends.
 
 mod held;
+mod layouts;
 mod view;
 
 use std::sync::Arc;
@@ -43,6 +44,8 @@ struct Bench {
     served: Arc<Served>,
     device: Arc<FakePortwright>,
     index: u32,
+    /// The app's folders, a scratch folder.
+    root: tempfile::TempDir,
 }
 
 impl Bench {
@@ -57,10 +60,13 @@ impl Bench {
         };
         actors.join(AGENT, &joining, clock.now()).expect("the agent joins");
         let commands = Commands::new(Arc::new(actors), clock, [7; 16]);
+        let root = tempfile::tempdir().expect("a scratch folder");
+        commands.use_folders(sw_paths::Folders::under(root.path().to_owned()));
+        commands.set_widget_kinds(["terminal".to_owned()]);
         let device = Arc::new(FakePortwright::new());
         let index = commands.mount("PW-1", device.clone()).expect("PW-1 is a role");
         let served = Arc::new(commands.clone().served());
-        Self { commands, served, device, index }
+        Self { commands, served, device, index, root }
     }
 
     fn person() -> CallContext {
@@ -102,6 +108,13 @@ impl Bench {
             tokio::task::yield_now().await;
         }
         panic!("no approval was asked for");
+    }
+
+    /// Answers the next approval asked for: once.
+    async fn approve_next(&self) {
+        let approval = self.pending().await.remove(0);
+        let answer = sw_api_types::AnswerOwned::Once;
+        self.served.actors().answer(&Self::person(), approval.id, answer).await.expect("the person answers");
     }
 
     /// Every act on the Who track.

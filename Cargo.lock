@@ -3833,9 +3833,11 @@ dependencies = [
  "sw_layouts",
  "sw_layouts_api",
  "sw_library_api",
+ "sw_paths",
  "sw_session",
  "sw_session_api",
  "sw_view_api",
+ "tempfile",
  "tokio",
  "wire_weaver",
  "ww_api",
@@ -4013,8 +4015,13 @@ dependencies = [
 name = "sw_layouts"
 version = "0.6.0"
 dependencies = [
+ "serde",
+ "serde_json",
+ "sw_api_types",
  "sw_layouts_api",
  "sw_paths",
+ "tempfile",
+ "ww_si",
 ]
 
 [[package]]

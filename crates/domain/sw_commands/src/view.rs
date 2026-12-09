@@ -1,6 +1,6 @@
 //! `view`: the shared view of the session, held by `sw_session`.
 
-use crate::Shared;
+use crate::{Shared, invalid};
 use std::sync::Arc;
 use sw_api_types::{CursorId, EntryRef, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackRef, ViewStateOwned};
 use sw_session::{Cursor, Mover, Pointer};
@@ -8,8 +8,6 @@ use sw_view_api::{MARKER_NAME_MAX, MarkerKind, NOTE_MAX, PresenceOwned, ViewErro
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
 use ww_api::prelude::MaxLen;
-use ww_api::ww_error::CommonErrorOwned;
-use ww_si::Index;
 
 /// Most callers that follow the presence at once; one more replaces the oldest.
 pub const PRESENCE_WATCHERS_MAX: usize = 16;
@@ -88,10 +86,4 @@ impl sw_view_api::View for ViewArea<'_> {
         let stream = crate::locked(&self.shared.presence).watch(now);
         Ok(Ok(((), Box::pin(stream))))
     }
-}
-
-/// Argument `arg` of the call (from 0) is invalid, for `reason`.
-fn invalid(arg: u8, reason: &str) -> CallError<ViewError> {
-    let reason = MaxLen::new(reason.to_owned()).expect("a short reason");
-    CallError::Common(CommonErrorOwned::InvalidArgument { arg: Index::new(arg), reason })
 }

@@ -47,9 +47,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   command API behind its gate with the logged-in person as its first actor, on the host's clock
   (`scopewright/src/session.rs`, `sw_commands::SystemClock`). Every widget takes its commands from the shared
   context (`sw_panels`). Missing: projects, saving, several sessions.
-- 📋 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
+- 🚧 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
   widget state. Layouts are files. They name sources by role; pinning a role to one device is optional
-  (`sw_layouts`).
+  (`sw_layouts`). Done: layout files with their widgets, saved, loaded, exported and imported through the `layouts`
+  commands. Missing: the app shell's arrangement in the file, role pins, and the menu and palette entries.
 - 📋 **PLAT-10 Demo session**: a fake Portwright records into a session, so the app can be tried without a device.
   The empty session's *Try the demo* turns on with it.
 - 📋 **PLAT-11 Captures page**: saved sessions and imported files, to open, compare and export.
@@ -87,8 +88,8 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **AI-6 Headless host**: `scopewright serve` holds a session without a window for benches and CI, with the same
   MCP face. Portwright's MCP server at launch (`sw_serve`).
 - 🚧 **AI-7 Areas served**: `sw_commands` serves `session`, `capture`, `hub`, `view`, `layouts` and `library` through
-  the domain crates. Done: `view` (`sw_commands/src/view.rs`). The others answer `unimplemented`
-  (`sw_commands/src/unserved`).
+  the domain crates. Done: `view` and `layouts` (`sw_commands/src/view.rs`, `layouts.rs`). The others answer
+  `unimplemented` (`sw_commands/src/unserved`).
 - 🚧 **AI-8 Who track on the timeline**: the acts kept in the eventfull store as spans of the Who track, drawn on
   the timeline next to the tracks they touched.
   - Done: each tape is a run of the session's store in memory (`sw_capture::Captures`).
@@ -99,8 +100,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Missing: placement next to the device tracks, once those are recorded (TL-1).
 - 📋 **AI-13 Actors change feed**: the Agents panel follows the actors area's changes as they happen, instead of
   reading it every 500 ms (`sw_actors_ui`).
-- 📋 **AI-9 Agent paths confined**: the session's file commands (open, save, export, import) pass an agent's paths
-  through `sw_actors::confine`, so an agent reads and writes only inside the app's folders.
+- 🚧 **AI-9 Agent paths confined**: the file commands (open, save, export, import) pass an agent's paths through
+  `sw_actors::confine`. An agent reads and writes only inside the app's folders. Done: layout export and import stay
+  in the layouts folder (`sw_commands/src/layouts.rs`). Missing: project open and save.
 - 📋 **AI-10 Change feed**: `session.changes` streams what changed in the session, never the data. It resumes from a
   cursor; a resume from before the kept changes starts with a gap. Today it answers `unimplemented`
   (`sw_commands/src/unserved/session.rs`).

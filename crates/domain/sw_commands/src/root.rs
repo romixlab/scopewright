@@ -2,6 +2,7 @@
 
 use crate::Commands;
 use crate::actors::ActorsArea;
+use crate::layouts::LayoutsArea;
 use crate::unserved::Unserved;
 use crate::view::ViewArea;
 use std::sync::Arc;
@@ -16,7 +17,7 @@ impl sw_api::Scopewright for Commands {
     type Capture<'a> = Unserved;
     type Hub<'a> = Unserved;
     type View<'a> = ViewArea<'a>;
-    type Layouts<'a> = Unserved;
+    type Layouts<'a> = LayoutsArea<'a>;
     type Library<'a> = Unserved;
     type Actors<'a> = ActorsArea<'a>;
 
@@ -36,8 +37,8 @@ impl sw_api::Scopewright for Commands {
         ViewArea::new(&self.shared)
     }
 
-    fn layouts(&self) -> Unserved {
-        Unserved
+    fn layouts(&self) -> LayoutsArea<'_> {
+        LayoutsArea::new(&self.shared)
     }
 
     fn library(&self) -> Unserved {

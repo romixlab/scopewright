@@ -14,6 +14,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A Timeline widget draws the session's tracks; each act shows as a span on its actor's Who lane (TL-1, AI-8).
 - The Agents panel: answer waiting calls, grant for the session, stop agents, revoke grants, edit the policy (AI-3).
 - A call waiting for an answer counts and blinks on the Agents tab and shows in the bottom bar (AI-3).
+- Layout files: save, load, rename, delete, export and import layouts; an agent's files stay in the layouts folder (PLAT-9, AI-9).
 - The `view` commands: agents read the shared view, point, and follow the presence of actors (AI-5, AI-7).
 
 ### Fixed

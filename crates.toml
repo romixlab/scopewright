@@ -84,7 +84,7 @@ sw_actors_api = { layer = "contracts", no_std = true, wasm = true, desc = "Actor
 # --- foundation
 sw_paths = { layer = "foundation", wasm = true, desc = "Config, data and cache folders per release channel", deps = [] }
 sw_settings = { layer = "foundation", wasm = true, desc = "Typed app settings, saved and loaded so that old files keep loading", deps = ["sw_paths"] }
-sw_layouts = { layer = "foundation", wasm = true, desc = "Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses", deps = ["sw_paths", "sw_layouts_api"] }
+sw_layouts = { layer = "foundation", wasm = true, desc = "Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses", deps = ["sw_paths", "sw_api_types", "sw_layouts_api"] }
 sw_regmap = { layer = "foundation", no_std = true, wasm = true, desc = "Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor", deps = ["sw_items"] }
 
 # --- domain: devices (DEV)
@@ -100,7 +100,7 @@ sw_decode = { layer = "domain", wasm = true, desc = "The decoder host: the regis
 # --- domain: sessions, actors and commands (PLAT, AI)
 sw_session = { layer = "domain", wasm = true, desc = "Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file", deps = ["sw_api_types", "sw_session_api", "sw_view_api", "sw_items", "sw_capture", "sw_devices", "sw_decode", "sw_layouts"] }
 sw_actors = { layer = "domain", wasm = true, desc = "Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch", deps = ["sw_actors_api", "sw_api_types"] }
-sw_commands = { layer = "domain", wasm = true, desc = "Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor", deps = ["sw_api", "sw_api_types", "sw_actors", "sw_actors_api", "sw_session", "sw_session_api", "sw_capture", "sw_capture_api", "sw_devices", "sw_devices_api", "sw_decode", "sw_layouts", "sw_layouts_api", "sw_library_api", "sw_view_api"] }
+sw_commands = { layer = "domain", wasm = true, desc = "Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor", deps = ["sw_api", "sw_api_types", "sw_actors", "sw_actors_api", "sw_session", "sw_session_api", "sw_capture", "sw_capture_api", "sw_devices", "sw_devices_api", "sw_decode", "sw_layouts", "sw_layouts_api", "sw_library_api", "sw_paths", "sw_view_api"] }
 sw_link = { layer = "domain", wasm = true, desc = "Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another machine, later a session served elsewhere", deps = ["sw_decode_api"] }
 
 # --- domain: one crate per standard interface (UART, I2C, GPIO, ADC) and per device
