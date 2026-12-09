@@ -1,0 +1,113 @@
+//! Ids of sessions, tapes, tracks, devices and sources.
+
+use ww_api::prelude::*;
+
+use crate::time::{SessionTime, TimeRange};
+
+use eventfull_core::{EntryRef, ItemRef, RunId, TrackId};
+
+/// Longest role name, in bytes.
+pub const ROLE_MAX: usize = 32;
+/// Longest hub device key, in bytes.
+pub const DEVICE_KEY_MAX: usize = 128;
+/// Longest product name, in bytes.
+pub const PRODUCT_MAX: usize = 32;
+/// Longest path of a source in its device's API, in bytes.
+pub const SOURCE_PATH_MAX: usize = 128;
+
+/// A session: an open project in a tab or window.
+///
+/// The process numbers sessions from 1 and never reuses a number while it runs.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
+pub struct SessionId(pub u32);
+
+/// A tape of a session: its eventfull run.
+pub type TapeId = RunId;
+
+/// A track of a tape.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
+pub struct TrackRef {
+    /// The tape the track is on.
+    pub tape: TapeId,
+    /// The track within the tape.
+    pub track: TrackId,
+}
+
+/// A device role: "PW-1", "PW-2", also the device's mount name under `devices`.
+///
+/// ASCII letters, digits and '-', at most [ROLE_MAX] bytes; [role_is_valid] checks a text.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq, Hash))]
+pub struct Role<'i>(pub MaxLen<&'i str, ROLE_MAX>);
+
+/// Whether `text` is a valid role: 1 to [ROLE_MAX] bytes of ASCII letters, digits and '-'.
+#[must_use]
+pub fn role_is_valid(text: &str) -> bool {
+    !text.is_empty() && text.len() <= ROLE_MAX && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// The hub's stable device key: `usb:<vid>:<pid>:<serial>[:<iface>]`, at most [DEVICE_KEY_MAX] bytes.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq, Hash))]
+pub struct DeviceKey<'i>(pub MaxLen<&'i str, DEVICE_KEY_MAX>);
+
+/// How a role finds its device.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct RoleBinding<'i> {
+    /// The role.
+    pub role: Role<'i>,
+    /// The product the role takes, "portwright": the first one to connect becomes PW-1, the next PW-2.
+    pub product: MaxLen<&'i str, PRODUCT_MAX>,
+    /// The device bound now; `None` while no matching device is connected.
+    pub device: Option<DeviceKey<'i>>,
+    /// The role takes only this device, saved in the layout and the project; unpinned, any device of the product.
+    pub pinned: bool,
+}
+
+/// A source: one thing a widget is bound to and the Sources tree lists, "PW-1 UART0".
+///
+/// The role plus a path in that device's API. A tape's own source has the role of the tape ("tape-2").
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq, Hash))]
+pub struct SourceRef<'i> {
+    /// The device or tape the source belongs to.
+    pub role: Role<'i>,
+    /// The path in the device's API: "uart[0]", "plug.pd".
+    pub path: MaxLen<&'i str, SOURCE_PATH_MAX>,
+}
+
+/// What a command can point at.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = unib32)]
+pub enum Target<'i> {
+    /// A point in time.
+    Time(SessionTime),
+    /// A span of time.
+    Range(TimeRange),
+    /// One item of a track.
+    Item(ItemRef),
+    /// A whole track.
+    Track(TrackRef),
+    /// A comment, marker or other user item.
+    Entry(EntryRef),
+    /// A source.
+    Source(SourceRef<'i>),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ROLE_MAX, role_is_valid};
+
+    #[test]
+    fn roles_are_short_ascii_names() {
+        assert!(role_is_valid("PW-1"));
+        assert!(role_is_valid("dut"));
+        assert!(role_is_valid(&"a".repeat(ROLE_MAX)));
+    }
+
+    #[test]
+    fn other_role_names_are_refused() {
+        assert!(!role_is_valid(""));
+        assert!(!role_is_valid(&"a".repeat(ROLE_MAX + 1)));
+        assert!(!role_is_valid("PW 1"));
+        assert!(!role_is_valid("PW_1"));
+        assert!(!role_is_valid("PW-ä"));
+        assert!(!role_is_valid("devices.PW-1"));
+    }
+}

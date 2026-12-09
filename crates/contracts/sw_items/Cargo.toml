@@ -1,6 +1,6 @@
 [package]
 name = "sw_items"
-description = "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields"
+description = "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -8,6 +8,9 @@ rust-version.workspace = true
 repository.workspace = true
 license.workspace = true
 publish = false
+
+[dependencies]
+sw_api_types = { workspace = true }
 
 [lints]
 workspace = true

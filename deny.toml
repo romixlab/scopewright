@@ -39,10 +39,11 @@ ignore = [
 ]
 
 [sources]
-# Sibling repos come by git (vhrd_egui); every other crate from crates.io.
+# Sibling repos come by git (vhrd_egui, wire_weaver and the crates it takes from romixlab: shrink_wrap, exact_units);
+# every other crate from crates.io.
 unknown-git = "deny"
 unknown-registry = "deny"
-allow-org = { github = ["vhrdtech"] }
+allow-org = { github = ["vhrdtech", "romixlab"] }
 
 [bans]
 multiple-versions = "warn"

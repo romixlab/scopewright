@@ -1,6 +1,6 @@
 [package]
 name = "sw_session"
-description = "Projects, tapes and sessions: the sources of a session, the Who track, the saved project file"
+description = "Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -16,6 +16,7 @@ sw_devices = { workspace = true }
 sw_items = { workspace = true }
 sw_layouts = { workspace = true }
 sw_session_api = { workspace = true }
+sw_view_api = { workspace = true }
 
 [lints]
 workspace = true

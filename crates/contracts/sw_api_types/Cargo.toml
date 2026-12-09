@@ -1,0 +1,29 @@
+[package]
+name = "sw_api_types"
+description = "Types every area of the command API shares: ids, session time, targets, selection, actors, policies, approvals, errors"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the types (wire_weaver docs/evolution/versions.md): w0, the design line, until the command API
+# crosses a process boundary in a release (AI-6)
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[features]
+default = ["std"]
+# std in the dependencies and the owned forms of the types (`SelectionOwned`); off, the types need only core and alloc
+std = ["ww_api/std", "ww_si/std", "ww_self/std", "eventfull_core/std"]
+
+[dependencies]
+eventfull_core = { workspace = true }
+ww_api = { workspace = true }
+ww_self = { workspace = true }
+ww_si = { workspace = true, features = ["time", "counting"] }
+
+[lints]
+workspace = true

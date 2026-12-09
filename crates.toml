@@ -68,17 +68,18 @@ sw_serve = ["egui", "eframe", "wgpu", "winit"]
 [crates]
 
 # --- contracts
-sw_items = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields", deps = [] }
+sw_items = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track", deps = ["sw_api_types"] }
+sw_api_types = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Types every area of the command API shares: ids, session time, targets, selection, actors, policies, approvals, errors", deps = [] }
 sw_decode_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder host and a worker", deps = ["sw_items"] }
 
-sw_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area, each with its effect", deps = ["sw_session_api", "sw_capture_api", "sw_devices_api", "sw_view_api", "sw_layouts_api", "sw_library_api", "sw_actors_api"] }
-sw_session_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Session commands: open, save and close projects, add tapes and sources, attach decoders, comments", deps = ["sw_items"] }
-sw_capture_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Capture commands: record, stop, and bounded reads of tracks: summaries, items over a range, measurements", deps = ["sw_items"] }
-sw_devices_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Device commands: list, label, identify, connect; each device's own API is mounted under its role", deps = [] }
-sw_view_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "The shared view: selection, cursors, visible range and markers, the same for a person and an agent", deps = ["sw_items"] }
-sw_layouts_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role", deps = [] }
-sw_library_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Library commands: decoders, register maps, DBC files and command lists the app knows", deps = [] }
-sw_actors_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Actors, policies by effect, grants and approvals: who may do what without asking", deps = [] }
+sw_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area, each with its effect", deps = ["sw_api_types", "sw_session_api", "sw_capture_api", "sw_devices_api", "sw_view_api", "sw_layouts_api", "sw_library_api", "sw_actors_api"] }
+sw_session_api = { layer = "contracts", no_std = true, wasm = true, desc = "Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed", deps = ["sw_api_types"] }
+sw_capture_api = { layer = "contracts", no_std = true, wasm = true, desc = "Capture commands: record, stop, and bounded reads of tracks: summaries, items over a range, measurements", deps = ["sw_api_types"] }
+sw_devices_api = { layer = "contracts", no_std = true, wasm = true, desc = "Hub commands: the devices found, roles bound to them, label, connect, identify; each device's own API is mounted at the root under its role", deps = ["sw_api_types"] }
+sw_view_api = { layer = "contracts", no_std = true, wasm = true, desc = "The shared view: selection, cursors, visible range, markers and pointers, the same for a person and an agent", deps = ["sw_api_types"] }
+sw_layouts_api = { layer = "contracts", no_std = true, wasm = true, desc = "Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role", deps = ["sw_api_types"] }
+sw_library_api = { layer = "contracts", no_std = true, wasm = true, desc = "Library commands: decoders, register maps, DBC files and command lists the app knows", deps = ["sw_api_types"] }
+sw_actors_api = { layer = "contracts", no_std = true, wasm = true, desc = "Actors, policies by effect, grants and approvals: who may do what without asking", deps = ["sw_api_types"] }
 
 # --- foundation
 sw_paths = { layer = "foundation", wasm = true, desc = "Config, data and cache folders per release channel", deps = [] }
@@ -97,7 +98,7 @@ sw_capture = { layer = "domain", wasm = true, desc = "A capture: the eventfull r
 sw_decode = { layer = "domain", wasm = true, desc = "The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine", deps = ["sw_decode_api", "sw_items", "sw_capture", "sw_link"] }
 
 # --- domain: sessions, actors and commands (PLAT, AI)
-sw_session = { layer = "domain", wasm = true, desc = "Projects, tapes and sessions: the sources of a session, the Who track, the saved project file", deps = ["sw_session_api", "sw_items", "sw_capture", "sw_devices", "sw_decode", "sw_layouts"] }
+sw_session = { layer = "domain", wasm = true, desc = "Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file", deps = ["sw_session_api", "sw_view_api", "sw_items", "sw_capture", "sw_devices", "sw_decode", "sw_layouts"] }
 sw_actors = { layer = "domain", wasm = true, desc = "Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch", deps = ["sw_actors_api"] }
 sw_commands = { layer = "domain", wasm = true, desc = "Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor", deps = ["sw_api", "sw_actors", "sw_session", "sw_capture", "sw_devices", "sw_decode", "sw_layouts", "sw_view_api"] }
 sw_link = { layer = "domain", wasm = true, desc = "Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another machine, later a session served elsewhere", deps = ["sw_decode_api"] }
@@ -162,3 +163,9 @@ ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_os = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_widget = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
+eventfull_core = { git = "https://github.com/vhrdtech/eventfull", role = "contracts" }
+ww_api = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" }
+ww_json = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" }
+ww_keyed = { git = "https://github.com/vhrdtech/ww_base", role = "contracts" }
+ww_self = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" }
+ww_si = { git = "https://github.com/vhrdtech/ww_base", role = "contracts" }

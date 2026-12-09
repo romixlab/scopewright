@@ -1,0 +1,1552 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sw_api_types",
+  "description": "Types every area of the command API shares: ids, session time, targets, selection, actors, policies, approvals, errors",
+  "version": 1,
+  "$defs": {
+    "ActView": {
+      "type": "object",
+      "properties": {
+        "span": {
+          "$ref": "#/$defs/TimeRange",
+          "description": "From the call's start to its answer."
+        },
+        "actor": {
+          "$ref": "#/$defs/ActorId",
+          "description": "Who called."
+        },
+        "approver": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ActorId"
+            }
+          ],
+          "description": "Who approved, when a person did."
+        },
+        "via": {
+          "$ref": "#/$defs/Authority",
+          "description": "What allowed it."
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Role"
+            }
+          ],
+          "description": "The device's role."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The command's path. At most 256 bytes of UTF-8."
+        },
+        "args": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The JSON text of the arguments, cut at [ARGS_TEXT_MAX]. At most 1024 bytes of UTF-8."
+        },
+        "effects": {
+          "$ref": "#/$defs/Effects",
+          "description": "The command's effects."
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome",
+          "description": "How it ended."
+        }
+      },
+      "required": [
+        "span",
+        "actor",
+        "via",
+        "path",
+        "args",
+        "effects",
+        "outcome"
+      ],
+      "additionalProperties": false,
+      "description": "One act on hardware, as the Who track keeps it.",
+      "title": "ActView"
+    },
+    "ActorId": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740992
+        },
+        {
+          "type": "string",
+          "pattern": "^-?[0-9]+$"
+        }
+      ],
+      "description": "Who acts: a person, an agent or a tool, by a stable hash of its name ([ActorDef]). An integer from 0 to 18446744073709551615: a number up to ±2^53, a decimal string beyond.",
+      "x-range": [
+        "0",
+        "18446744073709551615"
+      ],
+      "title": "ActorId"
+    },
+    "ActorInfo": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ActorId",
+          "description": "The actor's id, a hash of its name."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The name, unique per process: \"roman\", \"claude-code#2\". At most 128 bytes of UTF-8."
+        },
+        "kind": {
+          "$ref": "#/$defs/ActorKind",
+          "description": "Person, agent or tool; a script is a tool."
+        },
+        "face": {
+          "$ref": "#/$defs/Face",
+          "description": "How it reaches the session."
+        },
+        "client": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The MCP client's name and version."
+        },
+        "since": {
+          "type": "string",
+          "description": "When it arrived. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "stopped": {
+          "type": "boolean",
+          "description": "The stop switch is on for this actor."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "face",
+        "since",
+        "stopped"
+      ],
+      "additionalProperties": false,
+      "description": "An actor known to the process.",
+      "title": "ActorInfo"
+    },
+    "ActorKind": {
+      "oneOf": [
+        {
+          "const": "Person"
+        },
+        {
+          "const": "Agent"
+        },
+        {
+          "const": "Tool"
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What kind of actor.",
+      "title": "ActorKind"
+    },
+    "ActorMatch": {
+      "oneOf": [
+        {
+          "const": "Any",
+          "description": "Every actor."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Kind": {
+              "$ref": "#/$defs/ActorKind"
+            }
+          },
+          "required": [
+            "Kind"
+          ],
+          "additionalProperties": false,
+          "description": "Every actor of a kind."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "One": {
+              "$ref": "#/$defs/ActorId"
+            }
+          },
+          "required": [
+            "One"
+          ],
+          "additionalProperties": false,
+          "description": "One actor."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which actors a rule matches.",
+      "title": "ActorMatch"
+    },
+    "Answer": {
+      "oneOf": [
+        {
+          "const": "Once",
+          "description": "Allow this call only."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Grant": {
+              "type": "object",
+              "properties": {
+                "ends": {
+                  "$ref": "#/$defs/GrantEnd",
+                  "description": "When the grant ends."
+                }
+              },
+              "required": [
+                "ends"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Grant"
+          ],
+          "additionalProperties": false,
+          "description": "Allow this call and grant the same until `ends`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Refuse": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "Why, shown to the caller. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Refuse"
+          ],
+          "additionalProperties": false,
+          "description": "Refuse the call."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A person's answer to an approval.",
+      "title": "Answer"
+    },
+    "Approval": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ApprovalId",
+          "description": "Its id."
+        },
+        "actor": {
+          "$ref": "#/$defs/ActorId",
+          "description": "Who called."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The command's path. At most 256 bytes of UTF-8."
+        },
+        "args": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The JSON text of the arguments. At most 1024 bytes of UTF-8."
+        },
+        "effects": {
+          "$ref": "#/$defs/Effects",
+          "description": "The command's effects."
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Role"
+            }
+          ],
+          "description": "The device's role."
+        },
+        "asked": {
+          "type": "string",
+          "description": "When the call asked. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "expires": {
+          "type": "string",
+          "description": "When it expires unanswered. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "state": {
+          "$ref": "#/$defs/ApprovalState",
+          "description": "Where it stands."
+        }
+      },
+      "required": [
+        "id",
+        "actor",
+        "path",
+        "args",
+        "effects",
+        "asked",
+        "expires",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "A call held until a person answers.",
+      "title": "Approval"
+    },
+    "ApprovalId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "An approval, numbered by the session.",
+      "title": "ApprovalId"
+    },
+    "ApprovalState": {
+      "oneOf": [
+        {
+          "const": "Pending",
+          "description": "Waiting for a person."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Approved": {
+              "type": "object",
+              "properties": {
+                "by": {
+                  "$ref": "#/$defs/ActorId",
+                  "description": "The person."
+                },
+                "grant": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/GrantId"
+                    }
+                  ],
+                  "description": "The grant made with it."
+                }
+              },
+              "required": [
+                "by"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Approved"
+          ],
+          "additionalProperties": false,
+          "description": "A person approved it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Refused": {
+              "type": "object",
+              "properties": {
+                "by": {
+                  "$ref": "#/$defs/ActorId",
+                  "description": "The person."
+                },
+                "why": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "Why. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "by",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Refused"
+          ],
+          "additionalProperties": false,
+          "description": "A person refused it."
+        },
+        {
+          "const": "Expired",
+          "description": "Nobody answered in time."
+        },
+        {
+          "const": "Withdrawn",
+          "description": "The asking call went away."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where an approval stands.",
+      "title": "ApprovalState"
+    },
+    "Authority": {
+      "oneOf": [
+        {
+          "const": "Policy",
+          "description": "The policy allowed it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Grant": {
+              "$ref": "#/$defs/GrantId"
+            }
+          },
+          "required": [
+            "Grant"
+          ],
+          "additionalProperties": false,
+          "description": "A grant allowed it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Approval": {
+              "$ref": "#/$defs/ApprovalId"
+            }
+          },
+          "required": [
+            "Approval"
+          ],
+          "additionalProperties": false,
+          "description": "A person approved it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What allowed an act.",
+      "title": "Authority"
+    },
+    "CursorId": {
+      "oneOf": [
+        {
+          "const": "Playhead",
+          "description": "Where playback and the live edge stand."
+        },
+        {
+          "const": "A",
+          "description": "The first measurement cursor."
+        },
+        {
+          "const": "B",
+          "description": "The second measurement cursor."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "One of the view's cursors.",
+      "title": "CursorId"
+    },
+    "Cursors": {
+      "type": "object",
+      "properties": {
+        "playhead": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "The playhead."
+        },
+        "a": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "Cursor A."
+        },
+        "b": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "Cursor B."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "Where the view's cursors stand; `None` for a cursor not placed.",
+      "title": "Cursors"
+    },
+    "Decision": {
+      "oneOf": [
+        {
+          "const": "Allow",
+          "description": "The call runs."
+        },
+        {
+          "const": "Ask",
+          "description": "A person is asked first."
+        },
+        {
+          "const": "Refuse",
+          "description": "The call is refused."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a rule decides for a call; Refuse wins over Ask, Ask over Allow.",
+      "title": "Decision"
+    },
+    "DeviceKey": {
+      "type": "string",
+      "maxLength": 128,
+      "description": "The hub's stable device key: `usb:<vid>:<pid>:<serial>[:<iface>]`, at most [DEVICE_KEY_MAX] bytes. At most 128 bytes of UTF-8.",
+      "title": "DeviceKey"
+    },
+    "DeviceMatch": {
+      "oneOf": [
+        {
+          "const": "Any",
+          "description": "Every command."
+        },
+        {
+          "const": "App",
+          "description": "Commands that reach no device."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Role": {
+              "$ref": "#/$defs/Role"
+            }
+          },
+          "required": [
+            "Role"
+          ],
+          "additionalProperties": false,
+          "description": "Commands that reach the device of this role."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which commands a rule or grant matches by the device they reach.",
+      "title": "DeviceMatch"
+    },
+    "Effects": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "The effects of an API item (API-58), a set of bits: what a call, a property write or a sink's data does to the device and the world around it. `#[effect(..)]` on the item, or on its trait for every item without one.  An empty set means none was declared: a property read, a const and a stream open are [Effects::READ] by their kind ([ApiItemOwned::effects](crate::ApiItemOwned::effects)). A bit this build doesn't know (an effect added later) is kept; [Effects::unknown] has them, and a consumer treats such a set as the most restrictive case.",
+      "title": "Effects"
+    },
+    "EntryRef": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Fact": {
+              "$ref": "#/$defs/FactRef"
+            }
+          },
+          "required": [
+            "Fact"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Project": {
+              "$ref": "#/$defs/ProjectRef"
+            }
+          },
+          "required": [
+            "Project"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "One entry, on a run's facts track or on the project track.",
+      "title": "EntryRef"
+    },
+    "Face": {
+      "oneOf": [
+        {
+          "const": "Ui",
+          "description": "The app's own windows."
+        },
+        {
+          "const": "Mcp",
+          "description": "An MCP session."
+        },
+        {
+          "const": "Script",
+          "description": "A script."
+        },
+        {
+          "const": "Remote",
+          "description": "A remote client over a network."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How an actor reaches the session.",
+      "title": "Face"
+    },
+    "FactRef": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "ordinal": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740992
+            },
+            {
+              "type": "string",
+              "pattern": "^-?[0-9]+$"
+            }
+          ],
+          "description": "An integer from 0 to 18446744073709551615: a number up to ±2^53, a decimal string beyond.",
+          "x-range": [
+            "0",
+            "18446744073709551615"
+          ]
+        }
+      },
+      "required": [
+        "run",
+        "ordinal"
+      ],
+      "additionalProperties": false,
+      "description": "One entry of a run's facts track: its place among the run's [Entry] records in track order, from 0.",
+      "title": "FactRef"
+    },
+    "Grant": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/GrantId",
+          "description": "Its id."
+        },
+        "spec": {
+          "$ref": "#/$defs/GrantSpec",
+          "description": "What it covers."
+        },
+        "by": {
+          "$ref": "#/$defs/ActorId",
+          "description": "The person who granted it."
+        }
+      },
+      "required": [
+        "id",
+        "spec",
+        "by"
+      ],
+      "additionalProperties": false,
+      "description": "A grant: turns Ask into Allow for its actor, devices and effects, never Refuse.",
+      "title": "Grant"
+    },
+    "GrantEnd": {
+      "oneOf": [
+        {
+          "const": "SessionEnd",
+          "description": "With the session."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Calls": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "Calls"
+          ],
+          "additionalProperties": false,
+          "description": "After this many calls."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "At": {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          },
+          "required": [
+            "At"
+          ],
+          "additionalProperties": false,
+          "description": "At this time."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "When a grant ends.",
+      "title": "GrantEnd"
+    },
+    "GrantId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "A grant, numbered by the session.",
+      "title": "GrantId"
+    },
+    "GrantSpec": {
+      "type": "object",
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorId",
+          "description": "The actor it lets act."
+        },
+        "device": {
+          "$ref": "#/$defs/DeviceMatch",
+          "description": "The devices it covers."
+        },
+        "effects": {
+          "$ref": "#/$defs/Effects",
+          "description": "The effects it covers."
+        },
+        "ends": {
+          "$ref": "#/$defs/GrantEnd",
+          "description": "When it ends."
+        }
+      },
+      "required": [
+        "actor",
+        "device",
+        "effects",
+        "ends"
+      ],
+      "additionalProperties": false,
+      "description": "What a person asks to grant.",
+      "title": "GrantSpec"
+    },
+    "ItemRef": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "#/$defs/RunId"
+        },
+        "track": {
+          "$ref": "#/$defs/TrackId"
+        },
+        "ordinal": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740992
+            },
+            {
+              "type": "string",
+              "pattern": "^-?[0-9]+$"
+            }
+          ],
+          "description": "An integer from 0 to 18446744073709551615: a number up to ±2^53, a decimal string beyond.",
+          "x-range": [
+            "0",
+            "18446744073709551615"
+          ]
+        }
+      },
+      "required": [
+        "run",
+        "track",
+        "ordinal"
+      ],
+      "additionalProperties": false,
+      "description": "One item of a stored track: its run, track and ordinal (0 is the first item). Stable while the run exists: a deep link, a `based_on` reference, an anchor's optional exact item.",
+      "title": "ItemRef"
+    },
+    "LimitError": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "TooMany": {
+              "type": "object",
+              "properties": {
+                "max": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The most allowed."
+                }
+              },
+              "required": [
+                "max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "TooMany"
+          ],
+          "additionalProperties": false,
+          "description": "More than {max} at once."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "RangeTooWide": {
+              "type": "object",
+              "properties": {
+                "max": {
+                  "type": "string",
+                  "description": "The widest allowed. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns.",
+                  "x-quantity": "fixed",
+                  "x-unit": "ns",
+                  "x-storage": "i64"
+                }
+              },
+              "required": [
+                "max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "RangeTooWide"
+          ],
+          "additionalProperties": false,
+          "description": "A time range wider than {max}."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A request beyond a limit.",
+      "title": "LimitError"
+    },
+    "LookupError": {
+      "oneOf": [
+        {
+          "const": "NoSession",
+          "description": "No session is open on this connection."
+        },
+        {
+          "const": "UnknownTape",
+          "description": "No such tape in the session."
+        },
+        {
+          "const": "UnknownTrack",
+          "description": "No such track on the tape."
+        },
+        {
+          "const": "UnknownItem",
+          "description": "No such item on the track."
+        },
+        {
+          "const": "UnknownRole",
+          "description": "No device role of that name."
+        },
+        {
+          "const": "UnknownSource",
+          "description": "No such source."
+        },
+        {
+          "const": "UnknownEntry",
+          "description": "No such entry in the project."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A reference that names nothing.",
+      "title": "LookupError"
+    },
+    "Outcome": {
+      "oneOf": [
+        {
+          "const": "Ok",
+          "description": "It succeeded."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The error's text. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "It failed with this error."
+        },
+        {
+          "const": "Denied",
+          "description": "The gate refused it."
+        },
+        {
+          "const": "Cancelled",
+          "description": "The caller cancelled it."
+        },
+        {
+          "const": "TimedOut",
+          "description": "It ran out of time."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How an act ended.",
+      "title": "Outcome"
+    },
+    "Policy": {
+      "type": "object",
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Rule"
+          },
+          "maxItems": 64,
+          "description": "The rules in order, at most [POLICY_RULES_MAX], the built-in default last."
+        }
+      },
+      "required": [
+        "rules"
+      ],
+      "additionalProperties": false,
+      "description": "The rules that decide calls: the first match per effect, the strictest decision over a call's effects.",
+      "title": "Policy"
+    },
+    "ProjectId": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^([0-9a-fA-F]{2})*$",
+          "minLength": 32,
+          "maxLength": 32
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "minItems": 16,
+          "maxItems": 16
+        }
+      ],
+      "description": "One project: 16 random bytes given when it is created, new for a project saved under another name. 16 bytes: a hex string of 32 digits, or a list of 16 numbers 0 to 255.",
+      "title": "ProjectId"
+    },
+    "ProjectRef": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "ordinal": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740992
+            },
+            {
+              "type": "string",
+              "pattern": "^-?[0-9]+$"
+            }
+          ],
+          "description": "An integer from 0 to 18446744073709551615: a number up to ±2^53, a decimal string beyond.",
+          "x-range": [
+            "0",
+            "18446744073709551615"
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "ordinal"
+      ],
+      "additionalProperties": false,
+      "description": "One entry of a project track: its place among the project's [Entry] records in track order, from 0.",
+      "title": "ProjectRef"
+    },
+    "Role": {
+      "type": "string",
+      "maxLength": 32,
+      "description": "A device role: \"PW-1\", \"PW-2\", also the device's mount name under `devices`.  ASCII letters, digits and '-', at most [ROLE_MAX] bytes; [role_is_valid] checks a text. At most 32 bytes of UTF-8.",
+      "title": "Role"
+    },
+    "RoleBinding": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/Role",
+          "description": "The role."
+        },
+        "product": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The product the role takes, \"portwright\": the first one to connect becomes PW-1, the next PW-2. At most 32 bytes of UTF-8."
+        },
+        "device": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DeviceKey"
+            }
+          ],
+          "description": "The device bound now; `None` while no matching device is connected."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "The role takes only this device, saved in the layout and the project; unpinned, any device of the product."
+        }
+      },
+      "required": [
+        "role",
+        "product",
+        "pinned"
+      ],
+      "additionalProperties": false,
+      "description": "How a role finds its device.",
+      "title": "RoleBinding"
+    },
+    "Rule": {
+      "type": "object",
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorMatch",
+          "description": "The actors it matches."
+        },
+        "device": {
+          "$ref": "#/$defs/DeviceMatch",
+          "description": "The devices it matches."
+        },
+        "effects": {
+          "$ref": "#/$defs/Effects",
+          "description": "It matches a call that has any of these effects."
+        },
+        "decision": {
+          "$ref": "#/$defs/Decision",
+          "description": "What it decides."
+        }
+      },
+      "required": [
+        "actor",
+        "device",
+        "effects",
+        "decision"
+      ],
+      "additionalProperties": false,
+      "description": "One rule of a policy.",
+      "title": "Rule"
+    },
+    "RunId": {
+      "type": "object",
+      "properties": {
+        "record": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{2})*$",
+              "minLength": 32,
+              "maxLength": 32
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "minItems": 16,
+              "maxItems": 16
+            }
+          ],
+          "description": "16 bytes: a hex string of 32 digits, or a list of 16 numbers 0 to 255."
+        },
+        "nonce": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740992
+            },
+            {
+              "type": "string",
+              "pattern": "^-?[0-9]+$"
+            }
+          ],
+          "description": "An integer from 0 to 18446744073709551615: a number up to ±2^53, a decimal string beyond.",
+          "x-range": [
+            "0",
+            "18446744073709551615"
+          ]
+        }
+      },
+      "required": [
+        "record",
+        "nonce"
+      ],
+      "additionalProperties": false,
+      "description": "One producer run's output (R4): the first 16 bytes of SHA-256 over the shrink_wrap bytes of its [RunRecord](crate::RunRecord), and a nonce.  The nonce is 0 in deterministic mode, so a seeded run gets the same id every time; otherwise it is unique to the writer (random 64 bits), so two machines running the same record don't make one id with two contents.",
+      "title": "RunId"
+    },
+    "Selection": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ItemRef"
+          },
+          "maxItems": 256,
+          "description": "The selected items, at most [SELECTION_MAX]."
+        },
+        "range": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The selected time range."
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "maxItems": 64,
+          "description": "The selected tracks, at most [TRACKS_SHOWN_MAX]."
+        }
+      },
+      "required": [
+        "items",
+        "tracks"
+      ],
+      "additionalProperties": false,
+      "description": "The selected items, time range and tracks.",
+      "title": "Selection"
+    },
+    "SessionClock": {
+      "type": "null",
+      "description": "The session's timeline, whose zero is known only at run time.",
+      "title": "SessionClock"
+    },
+    "SessionId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "A session: an open project in a tab or window.  The process numbers sessions from 1 and never reuses a number while it runs.",
+      "title": "SessionId"
+    },
+    "SessionZero": {
+      "type": "null",
+      "description": "The zero of a session's timeline: the start of its first tape, saved in the project.",
+      "title": "SessionZero"
+    },
+    "SourceRef": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/Role",
+          "description": "The device or tape the source belongs to."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The path in the device's API: \"uart[0]\", \"plug.pd\". At most 128 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "role",
+        "path"
+      ],
+      "additionalProperties": false,
+      "description": "A source: one thing a widget is bound to and the Sources tree lists, \"PW-1 UART0\".  The role plus a path in that device's API. A tape's own source has the role of the tape (\"tape-2\").",
+      "title": "SourceRef"
+    },
+    "Target": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Time": {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          },
+          "required": [
+            "Time"
+          ],
+          "additionalProperties": false,
+          "description": "A point in time."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Range": {
+              "$ref": "#/$defs/TimeRange"
+            }
+          },
+          "required": [
+            "Range"
+          ],
+          "additionalProperties": false,
+          "description": "A span of time."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Item": {
+              "$ref": "#/$defs/ItemRef"
+            }
+          },
+          "required": [
+            "Item"
+          ],
+          "additionalProperties": false,
+          "description": "One item of a track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Track": {
+              "$ref": "#/$defs/TrackRef"
+            }
+          },
+          "required": [
+            "Track"
+          ],
+          "additionalProperties": false,
+          "description": "A whole track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Entry": {
+              "$ref": "#/$defs/EntryRef"
+            }
+          },
+          "required": [
+            "Entry"
+          ],
+          "additionalProperties": false,
+          "description": "A comment, marker or other user item."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Source": {
+              "$ref": "#/$defs/SourceRef"
+            }
+          },
+          "required": [
+            "Source"
+          ],
+          "additionalProperties": false,
+          "description": "A source."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a command can point at.",
+      "title": "Target"
+    },
+    "TimeRange": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "string",
+          "description": "The first instant in the range. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "end": {
+          "type": "string",
+          "description": "The first instant after the range, never before `start`. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": false,
+      "description": "A half-open span of session time, from `start` up to `end`.",
+      "title": "TimeRange"
+    },
+    "TrackId": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740992
+        },
+        {
+          "type": "string",
+          "pattern": "^-?[0-9]+$"
+        }
+      ],
+      "description": "The 64-bit id of a [TrackIdentity]: ww_tape's [track_id] of its key and dimensions. An integer from 0 to 18446744073709551615: a number up to ±2^53, a decimal string beyond.",
+      "x-range": [
+        "0",
+        "18446744073709551615"
+      ],
+      "title": "TrackId"
+    },
+    "TrackRef": {
+      "type": "object",
+      "properties": {
+        "tape": {
+          "$ref": "#/$defs/RunId",
+          "description": "The tape the track is on."
+        },
+        "track": {
+          "$ref": "#/$defs/TrackId",
+          "description": "The track within the tape."
+        }
+      },
+      "required": [
+        "tape",
+        "track"
+      ],
+      "additionalProperties": false,
+      "description": "A track of a tape.",
+      "title": "TrackRef"
+    },
+    "ViewState": {
+      "type": "object",
+      "properties": {
+        "selection": {
+          "$ref": "#/$defs/Selection",
+          "description": "What is selected."
+        },
+        "cursors": {
+          "$ref": "#/$defs/Cursors",
+          "description": "Where the cursors stand."
+        },
+        "visible": {
+          "$ref": "#/$defs/VisibleRange",
+          "description": "What the view shows."
+        },
+        "layout": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The name of the layout loaded."
+        },
+        "focus": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/WidgetRef"
+            }
+          ],
+          "description": "The widget with keyboard focus."
+        }
+      },
+      "required": [
+        "selection",
+        "cursors",
+        "visible"
+      ],
+      "additionalProperties": false,
+      "description": "The whole shared view of a session.",
+      "title": "ViewState"
+    },
+    "VisibleRange": {
+      "type": "object",
+      "properties": {
+        "range": {
+          "$ref": "#/$defs/TimeRange",
+          "description": "The time range shown."
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "maxItems": 64,
+          "description": "The tracks shown, top to bottom, at most [TRACKS_SHOWN_MAX]."
+        }
+      },
+      "required": [
+        "range",
+        "tracks"
+      ],
+      "additionalProperties": false,
+      "description": "The time range and tracks the view shows.",
+      "title": "VisibleRange"
+    },
+    "WidgetRef": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The kind of widget: \"timeline\", \"terminal\", \"inspector\". At most 32 bytes of UTF-8."
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/SourceRef"
+            }
+          ],
+          "description": "The source it is bound to."
+        },
+        "instance": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Which of the widgets of this kind and source, from 0."
+        }
+      },
+      "required": [
+        "kind",
+        "instance"
+      ],
+      "additionalProperties": false,
+      "description": "A widget of the layout.",
+      "title": "WidgetRef"
+    }
+  }
+}
