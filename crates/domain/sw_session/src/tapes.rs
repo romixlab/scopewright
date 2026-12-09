@@ -67,6 +67,7 @@ pub struct ActRef {
     /// The tape whose Who track holds the act.
     pub tape: TapeId,
     /// The act's index on the track.
+    // spirit-level: allow(exact-units-plain-number) the item index of an eventfull track, a plain u64 there
     pub index: u64,
 }
 
