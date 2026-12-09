@@ -33,7 +33,6 @@ std = [
 local = [
     "std",
     "dep:wire_weaver",
-    "dep:exact_units",
     "sw_actors_api/local",
     "sw_capture_api/local",
     "sw_devices_api/local",
@@ -45,8 +44,6 @@ local = [
 
 [dependencies]
 wire_weaver = { workspace = true, features = ["std"], optional = true }
-# TODO(P2401#9dec-1901): named by the generated argument structs of the local trait, until they name it by our path
-exact_units = { workspace = true, optional = true }
 sw_api_types = { workspace = true }
 sw_actors_api = { workspace = true }
 sw_capture_api = { workspace = true }
@@ -60,7 +57,6 @@ ww_keyed = { workspace = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
-ww_si = { workspace = true, features = ["time", "counting"] }
 ww_json = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
 

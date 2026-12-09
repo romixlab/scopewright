@@ -3,6 +3,8 @@
 
 use crate::model::{bundle, named};
 use std::fmt::Debug;
+use sw_api::sw_api_types::ww_si::units::{Event, Item};
+use sw_api::sw_api_types::ww_si::{Count, Nanos, Seq};
 use sw_api::sw_api_types::{
     AnswerOwned, GrantEnd, LimitError, LookupError, OutcomeOwned, RoleOwned, SessionId, SessionTime, SourceRefOwned, TargetOwned,
     TimeRange, TrackRef,
@@ -13,8 +15,6 @@ use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 use ww_json::Codec;
 use ww_self::ValueOwned;
-use ww_si::units::{Event, Item};
-use ww_si::{Count, Nanos, Seq};
 
 fn at(nanos: i64) -> SessionTime {
     SessionTime::new(Nanos::new(nanos))

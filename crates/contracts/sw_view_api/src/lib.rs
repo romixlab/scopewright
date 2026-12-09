@@ -127,9 +127,6 @@ pub enum ViewError {
 ww_api::api_error!(ViewError);
 
 /// `View`, the area as an async trait that `sw_commands` implements.
-// TODO(P2401#9dec-1901): the generated local trait names exact_units by its own path, not this crate's.
-#[cfg(feature = "local")]
-use exact_units as _;
 #[cfg(feature = "local")]
 mod local {
     wire_weaver::ww_codegen!(crate::ViewApi, local_trait = "View");

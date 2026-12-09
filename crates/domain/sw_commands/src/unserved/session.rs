@@ -3,7 +3,8 @@
 use super::Unserved;
 use sw_api_types::eventfull_core;
 use wire_weaver::CallContext;
-use wire_weaver::call::Error;
+use wire_weaver::call::{Error, ItemStream};
+use wire_weaver::stream::{Cursor, Positioned};
 
 impl sw_session_api::Session for Unserved {
     async fn list(&self, _cx: &CallContext) -> Result<wire_weaver::shrink_wrap::MaxLen<Vec<sw_session_api::SessionInfoOwned>, 16>, Error> {
@@ -183,5 +184,18 @@ impl sw_session_api::Session for Unserved {
         _job: sw_session_api::JobId,
     ) -> Result<(), wire_weaver::call::CallError<sw_session_api::SessionError>> {
         Err(Error::unimplemented("session.cancel_job").into())
+    }
+
+    // TODO(AI-10): stream the session's changes from sw_session.
+    async fn changes(
+        &self,
+        _cx: &CallContext,
+        _after: Option<sw_session_api::Revision>,
+    ) -> Result<Result<((), ItemStream<Positioned<sw_session_api::Change>>), sw_session_api::SessionError>, Error> {
+        Err(Error::unimplemented("session.changes"))
+    }
+
+    async fn changes_resume(&self, _cx: &CallContext, _cursor: Cursor) -> Result<ItemStream<Positioned<sw_session_api::Change>>, Error> {
+        Err(Error::unimplemented("session.changes_resume"))
     }
 }

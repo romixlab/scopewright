@@ -98,6 +98,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   reading it every 500 ms (`sw_actors_ui`).
 - 📋 **AI-9 Agent paths confined**: the session's file commands (open, save, export, import) pass an agent's paths
   through `sw_actors::confine`, so an agent reads and writes only inside the app's folders.
+- 📋 **AI-10 Change feed**: `session.changes` streams what changed in the session, never the data. It resumes from a
+  cursor; a resume from before the kept changes starts with a gap. Today it answers `unimplemented`
+  (`sw_commands/src/unserved/session.rs`).
 - 📋 **AI-11 Streams over MCP**: an agent follows a stream or feeds a sink by path, as MCP resources or a
   `changes_since` read. Needs counted, reliable streams by path from wire_weaver.
 - 📋 **AI-12 MCP hosted**: the app serves the MCP face on stdio or a local socket, so a running Scopewright takes

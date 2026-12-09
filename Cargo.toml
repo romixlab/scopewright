@@ -52,8 +52,6 @@ ww_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = f
 ww_keyed = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
 ww_self = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
-# ww_si's units by their own crate: a local trait's generated argument structs name them by it (TODO(P2401#9dec-1901))
-exact_units = { git = "https://github.com/romixlab/exact_units", default-features = false }
 # A held approval's answer: a oneshot future, on any executor and on wasm32
 futures-channel = { version = "0.3", default-features = false, features = ["std"] }
 # The waker of the window that watches the waiting calls, set and woken without a lock

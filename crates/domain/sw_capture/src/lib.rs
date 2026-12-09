@@ -9,9 +9,9 @@ use eventfull_core::{
 };
 use eventfull_store::{EventsWriter, MemoryBound, RunOptions, Store, StoreError, StoreOptions, StoreWriter, describe};
 use eventfull_time::{Clock, ClockError, ClockKey, ClockOrigin, Rate};
-use exact_units::units::Byte;
-use exact_units::{Count, Magnitude};
 use std::sync::Arc;
+use ww_si::units::Byte;
+use ww_si::{Count, Magnitude};
 use ww_tape::{ClockNum, DimensionOwned, Segment, TrackDefOwned, TrackNum, TrackRepeat};
 use ww_version::{FullVersionOwned, VersionOwned};
 

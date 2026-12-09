@@ -22,6 +22,8 @@ pub use ids::*;
 pub use time::*;
 pub use view::*;
 pub use ww_self::Effects;
+/// The crate of the session's time and counts: callers build [SessionTime] and the counted values with it.
+pub use ww_si;
 
 /// The version of the shared types' contract, the number of its snapshot `schema/v{VERSION}.json`.
 pub const VERSION: u32 = 1;
