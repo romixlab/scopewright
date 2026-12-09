@@ -40,7 +40,7 @@ pub const NAME_MAX: usize = 64;
 pub const VALUE_TEXT_MAX: usize = 256;
 
 /// Commands that record and read tracks of the caller's session.
-#[ww_trait]
+#[ww_trait(local = "Capture")]
 pub trait CaptureApi {
     /// Starts recording onto a new tape.
     #[effect(edit)]
@@ -411,3 +411,11 @@ pub enum CaptureError {
     NotMeasurable,
 }
 ww_api::api_error!(CaptureError);
+
+/// `Capture`, the area as an async trait that `sw_commands` implements.
+#[cfg(feature = "local")]
+mod local {
+    wire_weaver::ww_codegen!(crate::CaptureApi, local_trait = "Capture");
+}
+#[cfg(feature = "local")]
+pub use local::{Capture, CaptureDyn};

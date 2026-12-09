@@ -18,8 +18,11 @@ wire = "w0.0"
 default = ["std"]
 # std in the dependencies and the owned forms of the types; off, the types need only core and alloc
 std = ["sw_api_types/std", "ww_api/std", "ww_si/std"]
+# The area as a local trait, `Capture`, that sw_commands implements (AI-1)
+local = ["std", "dep:wire_weaver"]
 
 [dependencies]
+wire_weaver = { workspace = true, features = ["std"], optional = true }
 sw_api_types = { workspace = true }
 ww_api = { workspace = true }
 ww_si = { workspace = true, features = ["time", "counting"] }

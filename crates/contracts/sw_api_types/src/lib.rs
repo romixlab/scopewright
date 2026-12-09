@@ -15,6 +15,8 @@ mod view;
 
 pub use actors::*;
 pub use errors::*;
+/// The crate of the shared ids: a local trait's generated code names them by this path.
+pub use eventfull_core;
 pub use eventfull_core::{ActorId, ActorKind, EntryRef, ItemRef, ProjectId, RunId, TrackId};
 pub use ids::*;
 pub use time::*;

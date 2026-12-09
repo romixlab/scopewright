@@ -26,7 +26,7 @@ const TRACKS_MAX: usize = 64;
 const _: () = assert!(TRACKS_MAX == TRACKS_SHOWN_MAX, "the view shows as many tracks as a selection holds");
 
 /// Commands on the shared view of the caller's session.
-#[ww_trait]
+#[ww_trait(local = "View")]
 pub trait ViewApi {
     /// The whole view: selection, cursors, visible range, layout and focus.
     #[effect(read)]
@@ -125,3 +125,11 @@ pub enum ViewError {
     NotFollowed,
 }
 ww_api::api_error!(ViewError);
+
+/// `View`, the area as an async trait that `sw_commands` implements.
+#[cfg(feature = "local")]
+mod local {
+    wire_weaver::ww_codegen!(crate::ViewApi, local_trait = "View");
+}
+#[cfg(feature = "local")]
+pub use local::{View, ViewDyn};

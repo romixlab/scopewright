@@ -19,7 +19,7 @@ pub const APPROVALS_MAX: usize = 64;
 pub const ACTS_MAX: usize = 200;
 
 /// Commands on the actors of the process and what they may do.
-#[ww_trait]
+#[ww_trait(local = "Actors")]
 pub trait ActorsApi {
     /// The caller.
     #[effect(read)]
@@ -112,3 +112,11 @@ pub enum ActorsError {
     IsAPerson,
 }
 ww_api::api_error!(ActorsError);
+
+/// `Actors`, the area as an async trait that `sw_commands` implements.
+#[cfg(feature = "local")]
+mod local {
+    wire_weaver::ww_codegen!(crate::ActorsApi, local_trait = "Actors");
+}
+#[cfg(feature = "local")]
+pub use local::{Actors, ActorsDyn};

@@ -23,7 +23,7 @@ pub const LOCATION_MAX: usize = 64;
 pub const LABEL_MAX: usize = 64;
 
 /// Commands on the devices the WireWeaver hub finds and the roles bound to them.
-#[ww_trait]
+#[ww_trait(local = "Hub")]
 pub trait HubApi {
     /// The devices the hub finds, at most [DEVICES_MAX].
     #[effect(read)]
@@ -123,3 +123,11 @@ pub enum HubError {
     NoHub,
 }
 ww_api::api_error!(HubError);
+
+/// `Hub`, the area as an async trait that `sw_commands` implements.
+#[cfg(feature = "local")]
+mod local {
+    wire_weaver::ww_codegen!(crate::HubApi, local_trait = "Hub");
+}
+#[cfg(feature = "local")]
+pub use local::{Hub, HubDyn};

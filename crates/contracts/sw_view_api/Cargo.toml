@@ -18,8 +18,13 @@ wire = "w0.0"
 default = ["std"]
 # std in the dependencies and the owned forms of the types; off, the types need only core and alloc
 std = ["sw_api_types/std", "ww_api/std"]
+# The area as a local trait, `View`, that sw_commands implements (AI-1)
+local = ["std", "dep:wire_weaver", "dep:exact_units"]
 
 [dependencies]
+wire_weaver = { workspace = true, features = ["std"], optional = true }
+# TODO(P2401#9dec-1901): named by the generated argument structs of the local trait, until they name it by our path
+exact_units = { workspace = true, optional = true }
 sw_api_types = { workspace = true }
 ww_api = { workspace = true }
 

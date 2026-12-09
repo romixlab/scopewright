@@ -27,7 +27,7 @@ pub const PARAMS_MODEL_MAX: usize = 16_384;
 pub const PARAMS_HASH_LEN: usize = 8;
 
 /// Commands that read the library of decoders and register maps.
-#[ww_trait]
+#[ww_trait(local = "Library")]
 pub trait LibraryApi {
     /// The decoders, at most [DECODERS_MAX].
     #[effect(read)]
@@ -136,3 +136,11 @@ pub enum LibraryError {
     UnknownRegister,
 }
 ww_api::api_error!(LibraryError);
+
+/// `Library`, the area as an async trait that `sw_commands` implements.
+#[cfg(feature = "local")]
+mod local {
+    wire_weaver::ww_codegen!(crate::LibraryApi, local_trait = "Library");
+}
+#[cfg(feature = "local")]
+pub use local::{Library, LibraryDyn};

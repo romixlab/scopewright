@@ -208,7 +208,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
  "x11rb",
 ]
 
@@ -1232,7 +1232,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2120,7 +2120,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3017,7 +3017,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3442,6 +3442,7 @@ name = "sw_actors_api"
 version = "0.3.0"
 dependencies = [
  "sw_api_types",
+ "wire_weaver",
  "ww_api",
 ]
 
@@ -3466,6 +3467,7 @@ dependencies = [
 name = "sw_api"
 version = "0.3.0"
 dependencies = [
+ "exact_units",
  "serde_json",
  "sw_actors_api",
  "sw_api_types",
@@ -3475,6 +3477,7 @@ dependencies = [
  "sw_library_api",
  "sw_session_api",
  "sw_view_api",
+ "wire_weaver",
  "ww_api",
  "ww_json",
  "ww_keyed",
@@ -3523,6 +3526,7 @@ name = "sw_capture_api"
 version = "0.3.0"
 dependencies = [
  "sw_api_types",
+ "wire_weaver",
  "ww_api",
  "ww_si",
 ]
@@ -3609,6 +3613,7 @@ name = "sw_devices_api"
 version = "0.3.0"
 dependencies = [
  "sw_api_types",
+ "wire_weaver",
  "ww_api",
 ]
 
@@ -3632,7 +3637,13 @@ dependencies = [
 name = "sw_fake_device"
 version = "0.3.0"
 dependencies = [
+ "exact_units",
+ "futures-lite",
  "sw_items",
+ "wire_weaver",
+ "ww_api",
+ "ww_self",
+ "ww_si",
 ]
 
 [[package]]
@@ -3717,6 +3728,7 @@ name = "sw_layouts_api"
 version = "0.3.0"
 dependencies = [
  "sw_api_types",
+ "wire_weaver",
  "ww_api",
 ]
 
@@ -3725,6 +3737,7 @@ name = "sw_library_api"
 version = "0.3.0"
 dependencies = [
  "sw_api_types",
+ "wire_weaver",
  "ww_api",
 ]
 
@@ -3832,6 +3845,7 @@ dependencies = [
 name = "sw_session"
 version = "0.3.0"
 dependencies = [
+ "sw_api_types",
  "sw_capture",
  "sw_decode",
  "sw_devices",
@@ -3839,6 +3853,8 @@ dependencies = [
  "sw_layouts",
  "sw_session_api",
  "sw_view_api",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
@@ -3846,6 +3862,7 @@ name = "sw_session_api"
 version = "0.3.0"
 dependencies = [
  "sw_api_types",
+ "wire_weaver",
  "ww_api",
  "ww_si",
 ]
@@ -3918,7 +3935,9 @@ dependencies = [
 name = "sw_view_api"
 version = "0.3.0"
 dependencies = [
+ "exact_units",
  "sw_api_types",
+ "wire_weaver",
  "ww_api",
 ]
 
@@ -3966,7 +3985,7 @@ dependencies = [
  "getrandom",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4896,7 +4915,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5176,15 +5195,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "wire_weaver"
+version = "0.6.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#2be8331180d730f2b0e388031daa865d65fe58ce"
+dependencies = [
+ "exact_units",
+ "futures-channel",
+ "futures-core",
+ "shrink_wrap",
+ "ww_api",
+ "ww_self",
+ "ww_trace_context",
+ "ww_version",
+]
+
+[[package]]
 name = "wire_weaver_core"
 version = "0.6.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#8e838c566278b84fbc70f1ea98a52278446066f7"
+source = "git+https://github.com/vhrdtech/wire_weaver#2be8331180d730f2b0e388031daa865d65fe58ce"
 dependencies = [
  "anyhow",
  "cargo_toml",
  "convert_case",
  "exact_units",
- "hex",
  "proc-macro2",
  "quote",
  "regex",
@@ -5202,7 +5235,7 @@ dependencies = [
 [[package]]
 name = "wire_weaver_derive"
 version = "0.6.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#8e838c566278b84fbc70f1ea98a52278446066f7"
+source = "git+https://github.com/vhrdtech/wire_weaver#2be8331180d730f2b0e388031daa865d65fe58ce"
 dependencies = [
  "anyhow",
  "cargo_toml",
@@ -5221,7 +5254,7 @@ dependencies = [
 [[package]]
 name = "ww_api"
 version = "0.6.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#8e838c566278b84fbc70f1ea98a52278446066f7"
+source = "git+https://github.com/vhrdtech/wire_weaver#2be8331180d730f2b0e388031daa865d65fe58ce"
 dependencies = [
  "exact_units",
  "shrink_wrap",
@@ -5252,7 +5285,7 @@ dependencies = [
 [[package]]
 name = "ww_json"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#8e838c566278b84fbc70f1ea98a52278446066f7"
+source = "git+https://github.com/vhrdtech/wire_weaver#2be8331180d730f2b0e388031daa865d65fe58ce"
 dependencies = [
  "serde_json",
  "shrink_wrap",
@@ -5274,7 +5307,7 @@ dependencies = [
 [[package]]
 name = "ww_lz4"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#8e838c566278b84fbc70f1ea98a52278446066f7"
+source = "git+https://github.com/vhrdtech/wire_weaver#2be8331180d730f2b0e388031daa865d65fe58ce"
 dependencies = [
  "lz4_flex",
 ]
@@ -5291,7 +5324,7 @@ dependencies = [
 [[package]]
 name = "ww_quantity"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#8e838c566278b84fbc70f1ea98a52278446066f7"
+source = "git+https://github.com/vhrdtech/wire_weaver#2be8331180d730f2b0e388031daa865d65fe58ce"
 dependencies = [
  "shrink_wrap",
  "ww_numeric",
@@ -5302,7 +5335,7 @@ dependencies = [
 [[package]]
 name = "ww_self"
 version = "0.3.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#8e838c566278b84fbc70f1ea98a52278446066f7"
+source = "git+https://github.com/vhrdtech/wire_weaver#2be8331180d730f2b0e388031daa865d65fe58ce"
 dependencies = [
  "anyhow",
  "exact_units",
@@ -5330,10 +5363,11 @@ dependencies = [
 [[package]]
 name = "ww_snapshots"
 version = "0.6.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#8e838c566278b84fbc70f1ea98a52278446066f7"
+source = "git+https://github.com/vhrdtech/wire_weaver#2be8331180d730f2b0e388031daa865d65fe58ce"
 dependencies = [
  "anyhow",
  "elsa",
+ "hex",
  "ron",
  "rustc-stable-hash",
  "semver",
@@ -5365,6 +5399,14 @@ source = "git+https://github.com/vhrdtech/ww_tape#098478aca0891d921cd3f876cd3c19
 dependencies = [
  "crc",
  "lz4_flex",
+]
+
+[[package]]
+name = "ww_trace_context"
+version = "0.1.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#2be8331180d730f2b0e388031daa865d65fe58ce"
+dependencies = [
+ "shrink_wrap",
 ]
 
 [[package]]

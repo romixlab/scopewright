@@ -46,3 +46,12 @@ pub trait ScopewrightApi {
     /// Each connected device's own API, keyed by its role: `devices.PW-1`.
     mounts!(devices);
 }
+
+/// `Scopewright`, the root as an async trait that `sw_commands` implements, and `ScopewrightByPath`, the same
+/// reached by path with the bytes of arguments: what a face that has JSON calls.
+#[cfg(feature = "local")]
+mod local {
+    wire_weaver::ww_codegen!(crate::ScopewrightApi, local_trait = "Scopewright");
+}
+#[cfg(feature = "local")]
+pub use local::{Scopewright, ScopewrightByPath, ScopewrightDyn};

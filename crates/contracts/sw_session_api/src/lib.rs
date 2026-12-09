@@ -229,7 +229,7 @@ pub enum ChangeKind {
 }
 
 /// Commands on the sessions of the process and on the caller's session.
-#[ww_trait]
+#[ww_trait(local = "Session")]
 pub trait SessionApi {
     /// The sessions open in the process, at most [SESSIONS_MAX].
     #[effect(read)]
@@ -380,3 +380,11 @@ pub enum SessionError {
     UnknownJob,
 }
 ww_api::api_error!(SessionError);
+
+/// `Session`, the area as an async trait that `sw_commands` implements.
+#[cfg(feature = "local")]
+mod local {
+    wire_weaver::ww_codegen!(crate::SessionApi, local_trait = "Session");
+}
+#[cfg(feature = "local")]
+pub use local::{Session, SessionDyn};

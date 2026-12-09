@@ -30,10 +30,13 @@ egui_kittest = { version = "0.36", default-features = false }
 # wire_weaver, its base types and eventfull by git, no pin (Cargo.lock fixes the commit): the command API's traits,
 # effects, quantities, mount names, and the ids of runs, tracks, items and actors it shares with eventfull
 eventfull_core = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+wire_weaver = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_keyed = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
 ww_self = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
+# ww_si's units by their own crate: a local trait's generated argument structs name them by it (TODO(P2401#9dec-1901))
+exact_units = { git = "https://github.com/romixlab/exact_units", default-features = false }
 # A held approval's answer: a oneshot future, on any executor and on wasm32
 futures-channel = { version = "0.3", default-features = false, features = ["std"] }
 # Scratch folders in tests

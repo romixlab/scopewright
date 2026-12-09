@@ -13,7 +13,7 @@ pub const LAYOUTS_MAX: usize = 128;
 pub const LAYOUT_PATH_MAX: usize = 1024;
 
 /// Commands on the layouts of the app and the widgets of the current one.
-#[ww_trait]
+#[ww_trait(local = "Layouts")]
 pub trait LayoutsApi {
     /// The saved layouts, at most [LAYOUTS_MAX].
     #[effect(read)]
@@ -106,3 +106,11 @@ pub enum LayoutError {
     PathRefused,
 }
 ww_api::api_error!(LayoutError);
+
+/// `Layouts`, the area as an async trait that `sw_commands` implements.
+#[cfg(feature = "local")]
+mod local {
+    wire_weaver::ww_codegen!(crate::LayoutsApi, local_trait = "Layouts");
+}
+#[cfg(feature = "local")]
+pub use local::{Layouts, LayoutsDyn};
