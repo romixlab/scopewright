@@ -31,7 +31,6 @@ ve_dash = { workspace = true }
 ve_native = { workspace = true, features = ["wgpu"] }
 # the pages' icons: Phosphor glyphs
 ve_theme = { workspace = true, features = ["phosphor"] }
-# the widgets' shared context the shell's tiles hand on
 # The panels, the in-process decoders and the headless host the app links, as crates.toml lists them
 sw_actors = { workspace = true }
 sw_actors_ui = { workspace = true }
