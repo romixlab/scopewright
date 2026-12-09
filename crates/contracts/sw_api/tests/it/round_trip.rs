@@ -19,6 +19,7 @@ fn sample(ty: &TypeOwned, bundle: &ApiBundleOwned, depth: usize, filled: bool) -
             let inner = bundle.get_ty(type_idx.0).expect("the type is in the bundle").0;
             sample(inner, bundle, depth + 1, filled)
         }
+        // TODO(AI-1): take the default once it reads back to the same bytes (wire_weaver P2401#9dec-1843).
         TypeOwned::Struct(item) if item.ident == "AnyQuantity" => {
             Codec::new(bundle).from_json(&json!("3.3 V"), ty).expect("3.3 V is a quantity")
         }
