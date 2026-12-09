@@ -41,9 +41,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   (`assets/logo/trigger/`). `deploy/scopewright.svg` is the window and launcher icon (`just icon`); the README header
   comes in light and dark. The earlier trace S stays in `assets/logo/trace-s/`.
 
-- 📋 **PLAT-8 Projects, tapes and sessions**: a tape is one recording, a project holds tapes, devices, decoders,
+- 🚧 **PLAT-8 Projects, tapes and sessions**: a tape is one recording, a project holds tapes, devices, decoders,
   comments and its last layout. Each open project is a session in a tab, or in its own window. One timeline shows
-  tracks of several tapes, aligned by time or by a marker (`sw_session`).
+  tracks of several tapes, aligned by time or by a marker (`sw_session`). Done: the window holds one session, the
+  command API behind its gate with the logged-in person as its first actor, on the host's clock
+  (`scopewright/src/session.rs`, `sw_commands::SystemClock`). Every widget takes its commands from the shared
+  context (`sw_panels`). Missing: projects, saving, several sessions.
 - 📋 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
   widget state. Layouts are files. They name sources by role; pinning a role to one device is optional
   (`sw_layouts`).
@@ -73,15 +76,21 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🚧 **AI-4 Who track**: every action on hardware, with its actor, on the timeline next to what followed. A passive
   capture has none. Done: each device call that acts lands as an act with its actor, approver, authority and
   outcome on the Who track of the tape, or of a bench tape outside a recording (`sw_session/src/tapes.rs`,
-  `sw_commands/src/acting.rs`); `actors.acts` reads them. Missing: the acts as spans on the timeline (AI-8).
+  `sw_commands/src/acting.rs`); `actors.acts` reads them. The acts are spans in the store (AI-8).
 - 📋 **AI-5 Shared view**: selection, cursors and visible range belong to the session, so an agent sees what the
   person sees and can point at items.
 - 📋 **AI-6 Headless host**: `scopewright serve` holds a session without a window for benches and CI, with the same
   MCP face. Portwright's MCP server at launch (`sw_serve`).
 - 📋 **AI-7 Areas served**: `sw_commands` serves `session`, `capture`, `hub`, `view`, `layouts` and `library` through
   the domain crates; today they answer `unimplemented` (`sw_commands/src/unserved`).
-- 📋 **AI-8 Who track on the timeline**: the acts kept in the eventfull store as spans of the Who track, drawn on
+- 🚧 **AI-8 Who track on the timeline**: the acts kept in the eventfull store as spans of the Who track, drawn on
   the timeline next to the tracks they touched.
+  - Done: each tape is a run of the session's store in memory (`sw_capture::Captures`).
+  - Done: an act is a `sw_items::act` span on its actor's track, labelled Who, the actor named in the store
+    (`sw_session/src/who.rs`). `actors.acts` reads them back from the store.
+  - Done: the timeline panel draws each act on its actor's lane, named by its command, coloured by its outcome
+    (`sw_timeline_ui`). Its tooltip says who acted, on what authority, with which arguments and effects.
+  - Missing: placement next to the device tracks, once those are recorded (TL-1).
 - 📋 **AI-9 Agent paths confined**: the session's file commands (open, save, export, import) pass an agent's paths
   through `sw_actors::confine`, so an agent reads and writes only inside the app's folders.
 - 📋 **AI-11 Streams over MCP**: an agent follows a stream or feeds a sink by path, as MCP resources or a
@@ -121,7 +130,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 ## Timeline and decoding (`TL`, `DEC`)
 
-- 📋 **TL-1 Timeline**: tracks of every source on one time axis, on eventfull's store and widgets.
+- 🚧 **TL-1 Timeline**: tracks of every source on one time axis, on eventfull's store and widgets.
+  - Done: the Timeline widget draws the tracks of the session's store, following session time (`sw_timeline_ui`).
+  - Missing: the device tracks; the widget open on the Session page by default.
 - 📋 **TL-2 Button and switch events** of a device on the timeline.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.

@@ -1,7 +1,221 @@
 //! A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into
 //! items.
+//!
+//! Written so far: [Captures], the session's eventfull [Store] in memory on the host clock, and [Capture], one run
+//! being written, to which a track of items is added at any time ([Capture::add_events]).
+
+use eventfull_core::{
+    Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, WireVersion,
+};
+use eventfull_store::{EventsWriter, MemoryBound, RunOptions, Store, StoreError, StoreOptions, StoreWriter, describe};
+use eventfull_time::{Clock, ClockError, ClockKey, ClockOrigin, Rate};
+use exact_units::units::Byte;
+use exact_units::{Count, Magnitude};
+use std::sync::Arc;
+use ww_tape::{ClockNum, DimensionOwned, Segment, TrackDefOwned, TrackNum, TrackRepeat};
+use ww_version::{FullVersionOwned, VersionOwned};
+
+pub use eventfull_core::{ActorDefOwned, ActorKind, CallOwned, TrackHints};
+pub use eventfull_store;
+pub use eventfull_time::{Tick, TickSpan};
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_clock as _;
 use sw_devices as _;
 use sw_items as _;
+
+/// Most bytes the store in memory holds; past it the oldest pieces of every run go.
+pub const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);
+/// The key of the host clock every track of the session is on: 1 GHz, from the session's start.
+pub const HOST_CLOCK: ClockKey = ClockKey(0x5357_486f_7374);
+/// The root of the keys of the session's own tracks ([Capture::add_events]).
+const TRACK_KEY_ROOT: u64 = 0x5357_5472_6163_6b73;
+/// The producer every run of a session names.
+const PRODUCER: &str = "scopewright";
+
+/// A capture could not be made or written.
+#[derive(Debug)]
+pub enum CaptureError {
+    /// The store refused.
+    Store(StoreError),
+    /// The host clock could not be made.
+    Clock(ClockError),
+}
+
+impl core::fmt::Display for CaptureError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            CaptureError::Store(_) => f.write_str("the capture store refused"),
+            CaptureError::Clock(_) => f.write_str("the host clock could not be made"),
+        }
+    }
+}
+
+impl core::error::Error for CaptureError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            CaptureError::Store(e) => Some(e),
+            CaptureError::Clock(e) => Some(e),
+        }
+    }
+}
+
+impl From<StoreError> for CaptureError {
+    fn from(e: StoreError) -> Self {
+        CaptureError::Store(e)
+    }
+}
+
+/// The session's captures: one eventfull store, its runs on the host clock.
+#[derive(Clone)]
+pub struct Captures {
+    store: Arc<Store>,
+    clock: Clock,
+}
+
+impl Captures {
+    /// A store in memory of at most [STORE_MAX].
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError] when the store or the clock cannot be made.
+    pub fn in_memory() -> Result<Self, CaptureError> {
+        let bound = MemoryBound { bytes_max: STORE_MAX.get() };
+        // Nothing of a store in memory outlives the process, so its ids and wall times need not be unique.
+        let store = Store::memory(StoreOptions::deterministic(), bound)?;
+        let rate = Rate::new(Magnitude::pow10(9));
+        let clock = Clock::with_tick_resolution(HOST_CLOCK, ClockOrigin::Boot, rate, "host".into()).map_err(CaptureError::Clock)?;
+        Ok(Self { store: Arc::new(store), clock })
+    }
+
+    /// The store, for readers and the timeline.
+    pub fn store(&self) -> &Arc<Store> {
+        &self.store
+    }
+
+    /// The host clock: one tick a nanosecond of session time.
+    pub fn clock(&self) -> &Clock {
+        &self.clock
+    }
+
+    /// Begins a run, told from the session's other runs by `nonce`.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store refuses the run, such as one of the same nonce.
+    pub fn begin(&self, nonce: u64) -> Result<Capture, CaptureError> {
+        let options = RunOptions { nonce, ..RunOptions::deterministic() };
+        let mut writer = self.store.begin_run(&record(), options)?;
+        let clock = writer.add_clock(&self.clock)?;
+        Ok(Capture { writer, clock })
+    }
+
+    /// Names `actor` in the store, so items and lanes show its name.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store refuses the call.
+    pub fn define_actor(&self, actor: ActorDefOwned) -> Result<(), CaptureError> {
+        self.store.call(CallOwned::DefineActor(actor))?;
+        Ok(())
+    }
+}
+
+/// The record of every run of a session: Scopewright of this version.
+fn record() -> RunRecordOwned {
+    let version = VersionOwned::new(
+        env!("CARGO_PKG_VERSION_MAJOR").parse().unwrap_or(0),
+        env!("CARGO_PKG_VERSION_MINOR").parse().unwrap_or(0),
+        env!("CARGO_PKG_VERSION_PATCH").parse().unwrap_or(0),
+    );
+    RunRecordOwned {
+        producer: ProducerOwned {
+            id: PRODUCER.into(),
+            version: FullVersionOwned::new(PRODUCER.into(), version),
+            git_sha: String::new(),
+        },
+        settings: None,
+        inputs: Vec::new(),
+        covers: None,
+        application: None,
+        aliases: Vec::new(),
+    }
+}
+
+/// The shape of an events track: where it sits, what it holds.
+#[derive(Clone, Copy, Debug)]
+pub struct EventsTrack<'a> {
+    /// The track's label, also the first segment of its key.
+    pub label: &'a str,
+    /// What tells it from the other tracks of its label, in ascending order of name.
+    pub dimensions: &'a [(&'a str, &'a str)],
+    /// The crate of its item type.
+    pub item_crate: &'a str,
+    /// The item type's path in that crate.
+    pub item_path: &'a str,
+    /// Spans (start and end) or instants.
+    pub spans: bool,
+}
+
+impl EventsTrack<'_> {
+    fn def(&self, number: u32, clock: u32) -> TrackDefOwned {
+        let mut segments = vec![Segment::Name(self.label)];
+        segments.extend(self.dimensions.iter().map(|(_, value)| Segment::Name(value)));
+        TrackDefOwned {
+            number: TrackNum::new(number),
+            key: ww_tape::track_key(TRACK_KEY_ROOT, &segments),
+            clock: ClockNum::new(clock),
+            dimensions: self
+                .dimensions
+                .iter()
+                .map(|(name, value)| DimensionOwned { name: (*name).into(), value: (*value).into() })
+                .collect(),
+            items: ItemsOwned::ShrinkWrap(TypeRefOwned {
+                bundle: Vec::new(),
+                krate: FullVersionOwned::new(self.item_crate.into(), VersionOwned::new(0, 0, 0)),
+                path: self.item_path.into(),
+                wire: Some(WireVersion::new(1, 0)),
+            }),
+            label: self.label.into(),
+            repeat: TrackRepeat::Stream,
+            kind: TrackKindOwned::Events(EventsDef {
+                ends: if self.spans { Ends::Spans } else { Ends::Instants },
+                flags: false,
+            }),
+            owner: [0; 32],
+            relations: Vec::new(),
+            defined_twice: false,
+        }
+    }
+}
+
+/// One run being written.
+pub struct Capture {
+    writer: StoreWriter,
+    clock: u32,
+}
+
+impl Capture {
+    /// The run's id.
+    pub fn id(&self) -> RunId {
+        self.writer.id()
+    }
+
+    /// Adds an events track of `shape`, placed as `hints` say. Returns its id and its writer.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store refuses the track, such as one of the same label and dimensions.
+    pub fn add_events(&mut self, shape: &EventsTrack<'_>, hints: TrackHints) -> Result<(TrackId, EventsWriter), CaptureError> {
+        let def = shape.def(self.writer.next_track_number()?, self.clock);
+        let id = describe::track_def_id(&def);
+        self.writer.hint(id, hints)?;
+        let events = self.writer.add_events_track(&def)?;
+        Ok((id, events))
+    }
+
+    /// The run as its readers in this process see it now: sealed chunks and open items.
+    pub fn snapshot(&self) -> eventfull_store::RunSnapshot {
+        self.writer.live().snapshot()
+    }
+}

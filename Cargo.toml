@@ -14,6 +14,10 @@ default-members = ["crates/product/scopewright"]
 [workspace.dependencies]
 eframe = { version = "0.36", default-features = false }
 egui = { version = "0.36", default-features = false }
+# The wgpu render state eframe hands out, for what draws on the GPU
+egui-wgpu = { version = "0.36", default-features = false }
+# Its backend on the web, where eframe's defaults are off
+wgpu = { version = "30", default-features = false }
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "ansi", "std"] }
@@ -25,11 +29,24 @@ ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = 
 ve_os = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_widget = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# A widget registers itself in the open-widget menu and is saved by its type name
+inventory = { version = "0.3", default-features = false }
+typetag = { version = "0.2", default-features = false }
 # Headless UI tests: clicks, typing, AccessKit queries and wgpu image snapshots
 egui_kittest = { version = "0.36", default-features = false }
 # wire_weaver, its base types and eventfull by git, no pin (Cargo.lock fixes the commit): the command API's traits,
 # effects, quantities, mount names, and the ids of runs, tracks, items and actors it shares with eventfull
 eventfull_core = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_gpu = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_headless = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# The store of every tape's runs and tracks, and its time types
+eventfull_store = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_time = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_timeline = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_view = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# A track's definition on a tape, and the versions of the item types it names
+ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
+ww_version = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
 wire_weaver = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_keyed = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
@@ -80,7 +97,7 @@ sw_i2c_ui = { path = "crates/ui/sw_i2c_ui" }
 sw_import_csv = { path = "crates/domain/sw_import_csv" }
 sw_import_ui = { path = "crates/ui/sw_import_ui" }
 sw_inspector_ui = { path = "crates/ui/sw_inspector_ui" }
-sw_items = { path = "crates/contracts/sw_items" }
+sw_items = { path = "crates/contracts/sw_items", default-features = false }
 sw_layouts = { path = "crates/foundation/sw_layouts" }
 sw_layouts_api = { path = "crates/contracts/sw_layouts_api", default-features = false }
 sw_library_api = { path = "crates/contracts/sw_library_api", default-features = false }
@@ -99,6 +116,7 @@ sw_regmap_ui = { path = "crates/ui/sw_regmap_ui" }
 sw_serve = { path = "crates/faces/sw_serve" }
 sw_session = { path = "crates/domain/sw_session" }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }
+sw_panels = { path = "crates/ui/sw_panels" }
 sw_session_ui = { path = "crates/ui/sw_session_ui" }
 sw_settings = { path = "crates/foundation/sw_settings" }
 sw_timeline_ui = { path = "crates/ui/sw_timeline_ui" }

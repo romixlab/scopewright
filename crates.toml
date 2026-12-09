@@ -123,12 +123,13 @@ sw_decode_bq769x2 = { layer = "decoders", no_std = true, wasm = true, desc = "Te
 sw_decode_dbc = { layer = "decoders", no_std = true, wasm = true, desc = "CAN signals decoded from frames with a DBC file", deps = ["sw_decode_api", "sw_items"] }
 
 # --- ui
+sw_panels = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "What every panel shares: the session's commands and the wgpu render state, handed to each widget through its context", deps = ["sw_commands"] }
 sw_session_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The Sources tree, the record controls and the session tabs", deps = ["sw_session", "sw_api"] }
 sw_inspector_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The inspector of the selection and the item table, driven by the shared view", deps = ["sw_capture", "sw_api"] }
 sw_actors_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The Agents panel: connected agents, their commands, pending approvals, grants and the stop button", deps = ["sw_actors", "sw_api"] }
 sw_devices_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device list with identify, the info panel, the settings editor and firmware update", deps = ["sw_devices", "sw_dfu", "sw_api"] }
 sw_tree_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The generic device view: the interface tree with calls, property editors and stream watchers", deps = ["sw_tree", "sw_api"] }
-sw_timeline_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The timeline panel: tracks of every source on one time axis, on eventfull's widgets", deps = ["sw_capture", "sw_api"] }
+sw_timeline_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The timeline panel: tracks of every source on one time axis, on eventfull's widgets", deps = ["sw_capture", "sw_api", "sw_api_types", "sw_commands", "sw_items", "sw_panels", "sw_actors", "sw_fake_device"] }
 sw_decode_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Decoders attached to tracks, their parameters, and decoded items as tables", deps = ["sw_decode", "sw_capture", "sw_api"] }
 sw_regmap_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The register and bit-field editor over a register map", deps = ["sw_regmap"] }
 sw_uart_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The UART terminal: received text with escape codes, send, line settings", deps = ["sw_uart", "sw_api"] }
@@ -147,7 +148,7 @@ sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and ba
 sw_serve = { layer = "faces", desc = "The host of a session without a window: the commands, the MCP face, later the local socket; scopewright serve", deps = ["sw_commands", "sw_mcp", "sw_link"] }
 
 # --- product
-scopewright = { layer = "product", tiers = ["ui", "egui"], deps = ["sw_actors_ui", "sw_inspector_ui", "sw_serve", "sw_session_ui", "sw_adc", "sw_can_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_devices_ui", "sw_gpio_ui", "sw_i2c_ui", "sw_import_ui", "sw_log_ui", "sw_net_ui", "sw_portwright_ui", "sw_regmap_ui", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui"] }
+scopewright = { layer = "product", tiers = ["ui", "egui"], deps = ["sw_actors", "sw_actors_ui", "sw_commands", "sw_inspector_ui", "sw_panels", "sw_serve", "sw_session_ui", "sw_adc", "sw_can_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_devices_ui", "sw_gpio_ui", "sw_i2c_ui", "sw_import_ui", "sw_log_ui", "sw_net_ui", "sw_portwright_ui", "sw_regmap_ui", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui"] }
 sw_worker = { layer = "product", desc = "The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session", deps = ["sw_decode_api", "sw_items", "sw_link", "sw_decode_usb_pd", "sw_decode_bq769x2", "sw_decode_dbc"] }
 
 # --- tests
@@ -164,6 +165,14 @@ ve_os = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_widget = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 eventfull_core = { git = "https://github.com/vhrdtech/eventfull", role = "contracts" }
+eventfull_store = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_gpu = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
+eventfull_headless = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
+eventfull_timeline = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
+eventfull_view = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_time = { git = "https://github.com/vhrdtech/eventfull", role = "contracts" }
+ww_tape = { git = "https://github.com/vhrdtech/ww_tape", role = "domain" }
+ww_version = { git = "https://github.com/vhrdtech/ww_base", role = "contracts" }
 wire_weaver = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" }
 ww_json = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" }

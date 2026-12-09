@@ -5,6 +5,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- The window holds a session: the command API behind its gate, with the logged-in person as its first actor (PLAT-8).
+- Acts are spans in the session's eventfull store, one Who track per actor, the actor named there (AI-8).
+- A Timeline widget draws the session's tracks; each act shows as a span on its actor's Who lane (TL-1, AI-8).
+
 ## [0.5.0] - 2026-12-09
 
 ### Added

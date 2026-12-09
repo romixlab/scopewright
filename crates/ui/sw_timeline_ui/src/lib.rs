@@ -1,5 +1,168 @@
-//! The timeline panel: tracks of every source on one time axis, on eventfull's widgets.
+//! The timeline panel (TL-1): the tracks of the session's store on one time axis, drawn by eventfull's timeline. The
+//! Who track shows each act on hardware as a span on its actor's lane (AI-8).
+//!
+//! The panel is a `ve_widget` widget: the shell's open-widget menu offers it, and it takes the session's commands and
+//! the wgpu render state from the widgets' context (`sw_panels`).
+
+mod act;
+
+use eventfull_gpu::GpuLanes;
+use eventfull_timeline::theme::{self, Theme};
+use eventfull_timeline::widget::{Frame, Timeline};
+use eventfull_view::arrange::NarrowRuler;
+use eventfull_view::{LayoutOwned, ViewState, Window, WindowError};
+use exact_units::{Millis, Secs};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use std::time::Duration;
+use sw_api_types::TrackId;
+use sw_capture::{Tick, TickSpan};
+use sw_commands::Commands;
+use ve_widget::context::Context;
+use ve_widget::ve_frame::Status;
+use ve_widget::{FrameSpec, Widget, WidgetInfo};
+
+pub use act::decoders;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_api as _;
-use sw_capture as _;
+
+/// The widget's entry in the open-widget menu.
+const INFO: WidgetInfo = WidgetInfo {
+    base_title: "Timeline",
+    group_path: "session",
+    tags: &["timeline", "tracks", "who", "acts"],
+    spawn_fn: || Box::new(TimelinePanel::default()),
+};
+inventory::submit!(INFO);
+
+/// The session time a fresh panel shows.
+const WINDOW_SPAN: Secs<u32> = Secs::new(10);
+/// How often a panel that follows the session's time redraws while nothing else moves.
+const FOLLOW_REPAINT: Millis<u64> = Millis::new(100);
+/// The reference clock's name in the ruler's head.
+const CLOCK_NAME: &str = "session time · 1 ns";
+
+/// The timeline panel: every track of the session's store, following the session's time until a pan or zoom lets go.
+#[derive(Default, Serialize, Deserialize)]
+pub struct TimelinePanel {
+    /// Transient: the session, taken from the context in [Widget::init].
+    #[serde(skip)]
+    commands: Option<Commands>,
+    /// Transient: built at the first frame, once egui's context is at hand.
+    #[serde(skip)]
+    drawn: Option<Drawn>,
+    /// Transient: why the last frame drew nothing.
+    #[serde(skip)]
+    error: Option<String>,
+}
+
+/// What the panel draws with: the timeline, its view and layout, and the lane bodies on the GPU.
+struct Drawn {
+    timeline: Timeline,
+    view: ViewState,
+    layout: LayoutOwned,
+    /// The span bars' painter; none without a wgpu render state, when only the labels draw.
+    lanes: Option<GpuLanes>,
+}
+
+impl Drawn {
+    fn new(commands: &Commands, ctx: &egui::Context, cx: &Context) -> Result<Self, WindowError> {
+        let captures = commands.captures();
+        let clock = captures.clock().clone();
+        let window = Window::new(eventfull_time::AxisAnchor::new(clock.key(), Tick(0)), 0.0, f64::from(WINDOW_SPAN.get()))?;
+        let mut view = ViewState::new(clock, window)?;
+        view.set_following(true)?;
+        // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched, once those are recorded.
+        let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
+        timeline.set_decoders(Arc::new(decoders()));
+        let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
+        Ok(Self { timeline, view, layout: LayoutOwned::new("session"), lanes })
+    }
+
+    fn show(&mut self, ui: &mut egui::Ui, now: Tick) -> Result<(), String> {
+        self.view.follow_to(now).map_err(|e| e.to_string())?;
+        let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
+        let frame = Frame {
+            title: "Session",
+            clock_name: CLOCK_NAME,
+            markers: &[],
+            run: TickSpan::new(Tick(0), now),
+            narrow_ruler: NarrowRuler::AsSet,
+        };
+        let rect = ui.available_rect_before_wrap();
+        let lanes = self.lanes.as_mut().map(|l| l as &mut dyn eventfull_timeline::surface::SurfaceProvider);
+        self.timeline
+            .show(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes)
+            .map_err(|e| e.to_string())?;
+        ui.advance_cursor_after_rect(rect);
+        Ok(())
+    }
+}
+
+impl TimelinePanel {
+    /// Where `track`'s lane is on screen, when the last frame drew it.
+    pub fn lane_rect(&self, track: TrackId) -> Option<egui::Rect> {
+        self.drawn.as_ref()?.timeline.lane_rect(track)
+    }
+
+    /// Whether the last frame drew what the store holds, its reads done.
+    pub fn settled(&self) -> bool {
+        self.drawn.as_ref().is_some_and(|d| d.timeline.settled())
+    }
+
+    /// Why the last frame drew nothing, if it did not.
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+}
+
+#[typetag::serde]
+impl Widget for TimelinePanel {
+    fn init(&mut self, cx: &Context) {
+        self.commands = sw_panels::commands(cx);
+    }
+
+    fn base_title(&self) -> &'static str {
+        INFO.base_title
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &Context, _id: egui::Id) {
+        let Some(commands) = &self.commands else {
+            ui.label("No session: the timeline shows the tracks of an open session.");
+            return;
+        };
+        if !theme::install_fonts(ui.ctx()) {
+            ui.ctx().request_repaint();
+            return;
+        }
+        if self.drawn.is_none() {
+            match Drawn::new(commands, ui.ctx(), cx) {
+                Ok(drawn) => self.drawn = Some(drawn),
+                Err(e) => self.error = Some(e.to_string()),
+            }
+        }
+        let Some(drawn) = &mut self.drawn else { return };
+        let now = Tick(commands.now().raw());
+        self.error = drawn.show(ui, now).err();
+        if let Some(error) = &self.error {
+            ui.label(format!("The timeline could not draw: {error}"));
+        }
+        if drawn.view.transport().holds() {
+            ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
+        }
+    }
+
+    fn frame_spec(&self) -> FrameSpec {
+        let led = match (&self.error, self.drawn.as_ref().map(|d| d.lanes.is_some())) {
+            (Some(error), _) => Some((Status::Crit, error.clone())),
+            (None, Some(false)) => Some((Status::Warn, "no GPU: lanes show their labels only".to_owned())),
+            _ => None,
+        };
+        FrameSpec {
+            led,
+            about: "The session's tracks on one time axis. The Who track shows each act on hardware, a lane per actor.".to_owned(),
+            ..FrameSpec::default()
+        }
+    }
+}

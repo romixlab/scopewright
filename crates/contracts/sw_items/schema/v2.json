@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sw_items",
+  "description": "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track.",
+  "version": 2,
+  "items": {
+    "sw_items::Act": {
+      "description": "One act on hardware: a span item of a tape's Who track, from the call's start to its answer. One track per actor, labelled Who, with the dimension actor.",
+      "ends": "spans",
+      "dimensions": ["actor"],
+      "value": {
+        "$ref": "../../sw_api_types/schema/v1.json#/$defs/ActView"
+      }
+    }
+  },
+  "$defs": {}
+}

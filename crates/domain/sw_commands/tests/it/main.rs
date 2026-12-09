@@ -168,6 +168,33 @@ async fn the_persons_cycle_runs_on_the_policy() {
     assert_eq!(act.via, sw_api_types::Authority::Policy);
 }
 
+/// An act is a span on its actor's lane of the tape's run in the store, the actor named there.
+#[tokio::test(start_paused = true)]
+async fn an_act_is_a_span_on_its_actors_lane_in_the_store() {
+    let bench = Bench::new();
+    let cx = Bench::person();
+    let slot = bench.served.devices(&cx, bench.index).await.expect("PW-1 is there");
+    let args = vbus_cycle_args(Millis::new(200)).expect("the arguments serialize");
+    slot.call(&cx, &vbus_cycle_path(), args).await.expect("the cycle runs");
+
+    let captures = bench.commands.captures();
+    let store = captures.store();
+    let snapshot = store.snapshot().expect("the store reads");
+    let tracks: Vec<_> = snapshot.runs.values().flat_map(|run| run.tracks.values()).collect();
+    let [track] = tracks.as_slice() else {
+        panic!("one Who lane: {}", tracks.len())
+    };
+    let read = track.items(None, store.cache()).expect("the lane reads");
+    let [item] = read.items.as_slice() else {
+        panic!("one act: {}", read.items.len())
+    };
+    let acts = bench.acts().await;
+    assert_eq!((item.start, item.end), (acts[0].span.start.raw(), acts[0].span.end.raw()), "the span is the act's");
+    let state = store.project().state();
+    let named: Vec<_> = state.actors.values().map(|actor| (actor.name.as_str(), actor.kind)).collect();
+    assert_eq!(named, [("roman", ActorKind::Person)]);
+}
+
 /// A read of the device is no act and asks nobody.
 #[tokio::test(start_paused = true)]
 async fn an_agents_read_runs_and_leaves_no_act() {

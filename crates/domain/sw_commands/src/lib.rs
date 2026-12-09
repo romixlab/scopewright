@@ -9,6 +9,8 @@
 
 mod acting;
 mod actors;
+#[cfg(not(target_arch = "wasm32"))]
+mod clock;
 mod devices;
 mod gate;
 mod held;
@@ -16,6 +18,8 @@ mod root;
 mod unserved;
 
 pub use actors::ActorsArea;
+#[cfg(not(target_arch = "wasm32"))]
+pub use clock::SystemClock;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use gate::{BINDINGS_MAX, Gate};
 pub use unserved::Unserved;
@@ -23,15 +27,15 @@ pub use unserved::Unserved;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use sw_actors::Actors;
-use sw_api_types::{ActViewOwned, SessionTime};
-use sw_session::Tapes;
+use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionTime, TrackId};
+use sw_capture::Captures;
+use sw_session::{Doer, Tapes};
 use wire_weaver::authorize::Authorized;
 use wire_weaver::call::BoxFuture;
 use wire_weaver::slot::MountBackend;
 use ww_self::ApiBundleOwned;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
-use sw_capture as _;
 use sw_decode as _;
 use sw_devices as _;
 use sw_layouts as _;
@@ -72,20 +76,33 @@ impl Shared {
 
     /// Writes `act` on the Who track of the current tape, opening a bench tape outside a recording.
     fn record(&self, act: ActViewOwned) {
+        // An actor gone before its act is written is named by its id.
+        let info = self.actors.get(act.actor);
+        let fallback = format!("actor {:016x}", act.actor.0);
+        let doer = match &info {
+            Some(info) => Doer { name: info.name.as_str(), kind: info.kind },
+            None => Doer { name: &fallback, kind: ActorKind::Tool },
+        };
         // A full set of tapes keeps the act off the track; the session shows the tape limit, not each act.
-        if self.tapes().record_act(act).is_err() {
+        if self.tapes().record_act(&act, doer).is_err() {
             self.unrecorded.fetch_add(1, Ordering::Relaxed);
         }
     }
 }
 
 impl Commands {
-    /// The command API over `actors`, on `clock`, its tapes in the record `record`.
+    /// The command API over `actors`, on `clock`, its tapes in a store in memory, numbered from `record`.
     pub fn new(actors: Arc<Actors>, clock: Arc<dyn Clock>, record: [u8; 16]) -> Self {
+        let captures = Captures::in_memory().expect("a store in memory of a fixed bound opens");
+        Self::with_captures(actors, clock, captures, record)
+    }
+
+    /// [Self::new] with the tapes in `captures`.
+    pub fn with_captures(actors: Arc<Actors>, clock: Arc<dyn Clock>, captures: Captures, record: [u8; 16]) -> Self {
         let shared = Shared {
             actors,
             clock,
-            tapes: Mutex::new(Tapes::new(record)),
+            tapes: Mutex::new(Tapes::new(captures, record)),
             devices: devices::Devices::default(),
             bindings: Mutex::new(gate::Bindings::default()),
             unrecorded: AtomicU64::new(0),
@@ -123,6 +140,22 @@ impl Commands {
     /// The clock the session runs on.
     pub fn clock(&self) -> &Arc<dyn Clock> {
         &self.shared.clock
+    }
+
+    /// The session's time now, on its clock.
+    pub fn now(&self) -> SessionTime {
+        self.shared.clock.now()
+    }
+
+    /// The track of `actor`'s lane on the Who track of the newest tape it acted on.
+    pub fn who_lane(&self, actor: ActorId) -> Option<TrackId> {
+        let tapes = self.shared.tapes();
+        tapes.list().iter().rev().find_map(|tape| tape.who()?.lane(actor))
+    }
+
+    /// The store the tapes are written to, for the timeline to read.
+    pub fn captures(&self) -> Captures {
+        self.shared.tapes().captures().clone()
     }
 
     /// Acts that could not be written because the tapes were full.
