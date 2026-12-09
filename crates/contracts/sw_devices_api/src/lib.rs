@@ -4,7 +4,7 @@
 //! device's own API is mounted at the root under its role, `devices.PW-1`, not here.
 #![cfg_attr(not(feature = "std"), no_std)]
 
-use sw_api_types::{DeviceKey, LimitError, LookupError, Role, RoleBinding};
+use sw_api_types::{DeviceKey, LimitError, LookupError, PRODUCT_MAX, Role, RoleBinding};
 #[cfg(feature = "std")]
 use sw_api_types::{DeviceKeyOwned, RoleOwned};
 use ww_api::prelude::*;
@@ -13,8 +13,6 @@ use ww_api::prelude::*;
 pub const DEVICES_MAX: usize = 64;
 /// Most roles of a session.
 pub const ROLES_MAX: usize = 32;
-/// Longest product name, in bytes.
-pub const PRODUCT_MAX: usize = 32;
 /// Longest serial number, in bytes.
 pub const SERIAL_MAX: usize = 64;
 /// Longest API name and version, in bytes: "portwright_api@0.8.0".

@@ -13,31 +13,12 @@ mod ids;
 mod time;
 mod view;
 
-// Named, not globbed: wire_weaver's model walker follows only named re-exports.
-pub use actors::{
-    ACTOR_NAME_MAX, APPROVALS_OPEN_MAX, ARGS_TEXT_MAX, ActView, ActorInfo, ActorMatch, Answer, Approval, ApprovalId, ApprovalState,
-    Authority, CLIENT_MAX, Decision, DeviceMatch, Face, Grant, GrantEnd, GrantId, GrantSpec, Outcome, PATH_MAX, POLICY_RULES_MAX, Policy,
-    REASON_MAX, Rule,
-};
-#[cfg(feature = "std")]
-pub use actors::{
-    ActViewOwned, ActorInfoOwned, AnswerOwned, ApprovalOwned, ApprovalStateOwned, DeviceMatchOwned, GrantOwned, GrantSpecOwned,
-    OutcomeOwned, PolicyOwned, RuleOwned,
-};
-pub use errors::{LimitError, LookupError};
+pub use actors::*;
+pub use errors::*;
 pub use eventfull_core::{ActorId, ActorKind, EntryRef, ItemRef, ProjectId, RunId, TrackId};
-pub use ids::{
-    DEVICE_KEY_MAX, DeviceKey, PRODUCT_MAX, ROLE_MAX, Role, RoleBinding, SOURCE_PATH_MAX, SessionId, SourceRef, TapeId, Target, TrackRef,
-    role_is_valid,
-};
-#[cfg(feature = "std")]
-pub use ids::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, SourceRefOwned, TargetOwned};
-pub use time::{EndBeforeStart, SessionClock, SessionSpan, SessionTime, SessionZero, TimeRange};
-pub use view::{
-    CursorId, Cursors, LAYOUT_NAME_MAX, SELECTION_MAX, Selection, TRACKS_SHOWN_MAX, ViewState, VisibleRange, WIDGET_KIND_MAX, WidgetRef,
-};
-#[cfg(feature = "std")]
-pub use view::{SelectionOwned, ViewStateOwned, VisibleRangeOwned, WidgetRefOwned};
+pub use ids::*;
+pub use time::*;
+pub use view::*;
 pub use ww_self::Effects;
 
 /// The version of the shared types' contract, the number of its snapshot `schema/v{VERSION}.json`.

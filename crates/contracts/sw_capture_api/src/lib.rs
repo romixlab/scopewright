@@ -6,7 +6,7 @@
 
 #[cfg(feature = "std")]
 use sw_api_types::SourceRefOwned;
-use sw_api_types::{ItemRef, LimitError, LookupError, SessionSpan, SessionTime, SourceRef, TapeId, TimeRange, TrackRef};
+use sw_api_types::{ItemRef, LimitError, LookupError, SessionSpan, SessionTime, SourceRef, TAPE_NAME_MAX, TapeId, TimeRange, TrackRef};
 use ww_api::prelude::*;
 #[cfg(feature = "std")]
 use ww_si::AnyQuantityOwned;
@@ -38,8 +38,6 @@ pub const ITEM_DETAIL_MAX: usize = 16_384;
 pub const NAME_MAX: usize = 64;
 /// Longest field value text, in bytes.
 pub const VALUE_TEXT_MAX: usize = 256;
-/// Longest tape name, in bytes.
-pub const TAPE_NAME_MAX: usize = 64;
 
 /// Commands that record and read tracks of the caller's session.
 #[ww_trait]

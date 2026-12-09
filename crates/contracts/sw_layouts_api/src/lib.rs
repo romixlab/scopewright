@@ -4,15 +4,11 @@
 //! never loads a layout by itself; `load` is a person's or an agent's command.
 #![cfg_attr(not(feature = "std"), no_std)]
 
-use sw_api_types::{LimitError, LookupError, SourceRef, WidgetRef};
+use sw_api_types::{LAYOUT_NAME_MAX, LimitError, LookupError, SourceRef, WIDGET_KIND_MAX, WidgetRef};
 use ww_api::prelude::*;
 
 /// Most layouts listed.
 pub const LAYOUTS_MAX: usize = 128;
-/// Longest layout name, in bytes.
-pub const LAYOUT_NAME_MAX: usize = 64;
-/// Longest widget kind, in bytes.
-pub const WIDGET_KIND_MAX: usize = 32;
 /// Longest layout file path, in bytes.
 pub const LAYOUT_PATH_MAX: usize = 1024;
 

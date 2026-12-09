@@ -11,7 +11,7 @@ const SAMPLE_DEPTH_MAX: usize = 6;
 
 /// A value of `ty`. `filled`: every option set, one element in every list and text in every string, so the JSON
 /// covers more than the empty value does. An enum takes its first variant, a result its `Ok`; [variants] covers
-/// the others. A quantity is 3.3 V: its JSON is text with a unit, which a structural default is not.
+/// the others. A quantity is 3.3 V, read from its JSON: its default writes `0` but reads back as other bytes.
 fn sample(ty: &TypeOwned, bundle: &ApiBundleOwned, depth: usize, filled: bool) -> ValueOwned {
     let filled = filled && depth < SAMPLE_DEPTH_MAX;
     match ty {

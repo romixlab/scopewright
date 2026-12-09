@@ -7,7 +7,7 @@
 #[cfg(feature = "std")]
 use sw_api_types::SourceRefOwned;
 use sw_api_types::{
-    ActorId, ApprovalId, EntryRef, LimitError, LookupError, SessionId, SessionTime, SourceRef, TapeId, Target, TimeRange, TrackRef,
+    ActorId, ApprovalId, EntryRef, LimitError, LookupError, SessionId, SessionTime, SourceRef, TAPE_NAME_MAX, TapeId, Target, TimeRange, TrackRef,
 };
 use ww_api::prelude::*;
 use ww_si::units::{Event, Item};
@@ -29,8 +29,6 @@ pub const DECODER_INPUTS_MAX: usize = 8;
 pub const TAGS_MAX: usize = 8;
 /// Longest session name, in bytes.
 pub const SESSION_NAME_MAX: usize = 64;
-/// Longest tape name, in bytes.
-pub const TAPE_NAME_MAX: usize = 64;
 /// Longest project path, in bytes.
 pub const PROJECT_PATH_MAX: usize = 1024;
 /// Longest source name, in bytes.

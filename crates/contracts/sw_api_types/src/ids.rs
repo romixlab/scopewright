@@ -12,6 +12,8 @@ pub const ROLE_MAX: usize = 32;
 pub const DEVICE_KEY_MAX: usize = 128;
 /// Longest product name, in bytes.
 pub const PRODUCT_MAX: usize = 32;
+/// Longest tape name, in bytes.
+pub const TAPE_NAME_MAX: usize = 64;
 /// Longest path of a source in its device's API, in bytes.
 pub const SOURCE_PATH_MAX: usize = 128;
 
