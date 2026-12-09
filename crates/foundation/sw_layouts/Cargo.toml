@@ -1,0 +1,17 @@
+[package]
+name = "sw_layouts"
+description = "Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_layouts_api = { workspace = true }
+sw_paths = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,6 +1,6 @@
 [package]
-name = "sw_actions"
-description = "What one feature asks of another (show this item, open this device, send these bytes), so features never depend on each other"
+name = "sw_session_api"
+description = "Session commands: open, save and close projects, add tapes and sources, attach decoders, comments"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true

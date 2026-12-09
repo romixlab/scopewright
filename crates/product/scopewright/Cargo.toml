@@ -28,7 +28,8 @@ ve_native = { workspace = true, features = ["wgpu"] }
 # the return from hidden or swapped out: presence, prefetch, the warm gate (vhrd_egui CHR-32)
 ve_shell = { workspace = true }
 ve_theme = { workspace = true }
-# The panels and the in-process decoders the app links, as crates.toml lists them
+# The panels, the in-process decoders and the headless host the app links, as crates.toml lists them
+sw_actors_ui = { workspace = true }
 sw_adc = { workspace = true }
 sw_can_ui = { workspace = true }
 sw_decode = { workspace = true }
@@ -40,13 +41,19 @@ sw_devices_ui = { workspace = true }
 sw_gpio_ui = { workspace = true }
 sw_i2c_ui = { workspace = true }
 sw_import_ui = { workspace = true }
+sw_inspector_ui = { workspace = true }
 sw_log_ui = { workspace = true }
 sw_net_ui = { workspace = true }
 sw_portwright_ui = { workspace = true }
 sw_regmap_ui = { workspace = true }
+sw_session_ui = { workspace = true }
 sw_timeline_ui = { workspace = true }
 sw_tree_ui = { workspace = true }
 sw_uart_ui = { workspace = true }
+
+# The headless host and its MCP face are native only: the web build has no server (PLAT-6)
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+sw_serve = { workspace = true }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["eframe", "snapshot", "wgpu"] }

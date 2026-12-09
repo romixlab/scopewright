@@ -1,0 +1,16 @@
+[package]
+name = "sw_view_api"
+description = "The shared view: selection, cursors, visible range and markers, the same for a person and an agent"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_items = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "sw_capture_api"
+description = "Capture commands: record, stop, and bounded reads of tracks: summaries, items over a range, measurements"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_items = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,13 @@
+[package]
+name = "sw_devices_api"
+description = "Device commands: list, label, identify, connect; each device's own API is mounted under its role"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true

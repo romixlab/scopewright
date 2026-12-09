@@ -15,6 +15,7 @@ pub const APP_ID: &str = "scopewright";
 pub const DISPLAY_NAME: &str = "Scopewright";
 
 // The edges of the crate map; each `as _` goes once code names the crate.
+use sw_actors_ui as _;
 use sw_adc as _;
 use sw_can_ui as _;
 use sw_decode as _;
@@ -26,10 +27,14 @@ use sw_devices_ui as _;
 use sw_gpio_ui as _;
 use sw_i2c_ui as _;
 use sw_import_ui as _;
+use sw_inspector_ui as _;
 use sw_log_ui as _;
 use sw_net_ui as _;
 use sw_portwright_ui as _;
 use sw_regmap_ui as _;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_serve as _;
+use sw_session_ui as _;
 use sw_timeline_ui as _;
 use sw_tree_ui as _;
 use sw_uart_ui as _;

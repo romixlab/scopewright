@@ -1,0 +1,16 @@
+[package]
+name = "sw_actors"
+description = "Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actors_api = { workspace = true }
+
+[lints]
+workspace = true

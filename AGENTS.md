@@ -44,10 +44,15 @@ it.
 - Crates that draw carry `tiers = ["ui", "egui"]` in the map; the others are not held to the UI lints.
 - The native app is the product; the web build (PLAT-6) is a subset of it. Native code uses what serves it best:
   threads, rayon, tokio, files, processes. Never slow or simplify the native path for the web.
-- Every crate but `scopewright`, `sw_worker` and the `tests` layer must compile for wasm32, nothing more. A part
-  that needs the OS sits behind `cfg(not(target_arch = "wasm32"))`; on the web that function is absent and the UI
-  shows it disabled with the reason. rayon's `par_iter` is fine everywhere: on wasm32 it runs on the calling thread.
+- Every crate but `scopewright`, `sw_worker`, the `faces` and the `tests` layer must compile for wasm32, nothing
+  more. A part that needs the OS sits behind `cfg(not(target_arch = "wasm32"))`; on the web that function is absent
+  and the UI shows it disabled with the reason. rayon's `par_iter` is fine everywhere: on wasm32 it runs on the calling thread.
 - A `contract = true` crate exports `VERSION` and keeps `schema/v<VERSION>.json`; raise both together.
+- Every action is a command of `sw_api` with its effect (AI-1). A panel, the palette and a shortcut call the
+  command; they never change the domain directly, so an agent over MCP can do the same. Reads of track data may go
+  to the domain crates.
+- The session runs in the app's process, but its API must also work across a process boundary: remote workers, a
+  served session. So commands take and return wire_weaver types only.
 - A model crate comes before its `_ui` crate. What a CLI, a worker or a test needs never depends on egui.
 - A wrong edge is fixed by moving the code, never by widening a layer's `allow`.
 - A new crate has a README, a `description`, crate docs, `[lints] workspace = true`, `publish = false`, and takes

@@ -1,0 +1,23 @@
+[package]
+name = "sw_commands"
+description = "Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actors = { workspace = true }
+sw_api = { workspace = true }
+sw_capture = { workspace = true }
+sw_decode = { workspace = true }
+sw_devices = { workspace = true }
+sw_layouts = { workspace = true }
+sw_session = { workspace = true }
+sw_view_api = { workspace = true }
+
+[lints]
+workspace = true

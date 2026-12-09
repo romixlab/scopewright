@@ -1,0 +1,13 @@
+[package]
+name = "sw_library_api"
+description = "Library commands: decoders, register maps, DBC files and command lists the app knows"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true

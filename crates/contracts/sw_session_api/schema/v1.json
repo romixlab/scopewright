@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sw_session_api",
+  "description": "Session commands: open, save and close projects, add tapes and sources, attach decoders, comments.",
+  "version": 1,
+  "$defs": {}
+}

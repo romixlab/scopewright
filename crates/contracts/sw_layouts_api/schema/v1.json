@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sw_layouts_api",
+  "description": "Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role.",
+  "version": 1,
+  "$defs": {}
+}

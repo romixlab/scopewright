@@ -1,0 +1,16 @@
+[package]
+name = "sw_link"
+description = "Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another machine, later a session served elsewhere"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_decode_api = { workspace = true }
+
+[lints]
+workspace = true

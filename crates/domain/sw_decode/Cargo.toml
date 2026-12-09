@@ -1,6 +1,6 @@
 [package]
 name = "sw_decode"
-description = "The decoder host: the registry of decoders, attaching one to tracks, running it in the app or in a worker"
+description = "The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -13,6 +13,7 @@ publish = false
 sw_capture = { workspace = true }
 sw_decode_api = { workspace = true }
 sw_items = { workspace = true }
+sw_link = { workspace = true }
 
 [lints]
 workspace = true

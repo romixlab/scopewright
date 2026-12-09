@@ -322,7 +322,9 @@ known = [
     "GPU",
     "I2C",
     "ID",
+    "JSON",
     "LED",
+    "MCP",
     "MIT",
     "OK",
     "OS",
@@ -341,7 +343,7 @@ known = [
     "USB",
     "VBUS",
 ]
-reason = "the tier's defaults that fit, then the bus and connector terms every reader of a protocol analyzer knows"
+reason = "the tier's defaults that fit, the bus and connector terms every reader of a protocol analyzer knows, and MCP, the protocol AI agents use"
 
 [lints.crate-table]
 file = "ARCHITECTURE.md"

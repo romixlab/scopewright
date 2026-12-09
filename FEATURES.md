@@ -17,7 +17,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 - ✅ **PLAT-1 App window**: top bar with build info and the app menu, saved settings, startup crash guard,
   `--version`, launcher entry (`crates/product/scopewright`).
-- 📋 **PLAT-2 App shell**: tiles of panels, side panels, settings and about windows, on vhrd_egui's `ve_app`.
+- 📋 **PLAT-2 App shell**: on vhrd_egui's `ve_app`. Four pages: Session, Devices, Library and Captures. The left
+  panel holds the pages and the Sources tree, the right panel the inspector of the selection. Panels sit in tiles,
+  float or move to another window. An empty session offers connect, open and a demo.
 - 📋 **PLAT-3 Translations**: every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then
   denies literals.
 - 📋 **PLAT-4 `--version` on Windows**: a release build has no console, so the line is lost there.
@@ -31,6 +33,29 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **PLAT-7 Logo**: a rising edge caught by the two trigger arrows, in red, black and grey
   (`assets/logo/trigger/`). `deploy/scopewright.svg` is the window and launcher icon (`just icon`); the README header
   comes in light and dark. The earlier trace S stays in `assets/logo/trace-s/`.
+
+- 📋 **PLAT-8 Projects, tapes and sessions**: a tape is one recording, a project holds tapes, devices, decoders,
+  comments and its last layout. Each open project is a session in a tab, or in its own window. One timeline shows
+  tracks of several tapes, aligned by time or by a marker (`sw_session`).
+- 📋 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
+  widget state. Layouts are files. They name sources by role; pinning a role to one device is optional
+  (`sw_layouts`).
+
+## Agents (`AI`)
+
+- 📋 **AI-1 Command API**: every action is a command of one wire_weaver API (`sw_api`), with a typed input, a typed
+  result and an effect. The panels, the palette, the command line and MCP all call it (`sw_commands`).
+- 📋 **AI-2 MCP**: list, describe, execute and batch over the command API, with bounded reads of tracks. The schema
+  and the JSON come from the API types, nothing per command (`sw_mcp`).
+- 📋 **AI-3 Policies by effect**: per actor, device and effect, a command runs, asks or is refused. A person may
+  approve one action, grant a device for the session, or let an agent run fully on its own. One stop button revokes
+  every grant (`sw_actors`, `sw_actors_ui`).
+- 📋 **AI-4 Who track**: every action on hardware, with its actor, on the timeline next to what followed. A passive
+  capture has none.
+- 📋 **AI-5 Shared view**: selection, cursors and visible range belong to the session, so an agent sees what the
+  person sees and can point at items.
+- 📋 **AI-6 Headless host**: `scopewright serve` holds a session without a window for benches and CI, with the same
+  MCP face. Portwright's MCP server at launch (`sw_serve`).
 
 ## Devices (`DEV`)
 
@@ -68,6 +93,8 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **TL-2 Button and switch events** of a device on the timeline.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
+- 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
+  (`sw_link`). The session stays in the app's process.
 
 ## Later areas
 
@@ -75,7 +102,7 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **FILE-1 Import**: CSV for CAN and I2C captures. `later`
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
-- 📋 **SCR-1 Scripting and a CLI** over the same libraries. `later`
+- 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`
 
 ## Dropped and superseded
 

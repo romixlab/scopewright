@@ -1,0 +1,13 @@
+[package]
+name = "sw_layouts_api"
+description = "Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true

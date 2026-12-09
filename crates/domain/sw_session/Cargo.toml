@@ -1,0 +1,21 @@
+[package]
+name = "sw_session"
+description = "Projects, tapes and sessions: the sources of a session, the Who track, the saved project file"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_capture = { workspace = true }
+sw_decode = { workspace = true }
+sw_devices = { workspace = true }
+sw_items = { workspace = true }
+sw_layouts = { workspace = true }
+sw_session_api = { workspace = true }
+
+[lints]
+workspace = true

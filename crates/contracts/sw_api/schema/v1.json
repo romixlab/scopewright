@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sw_api",
+  "description": "The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area, each with its effect.",
+  "version": 1,
+  "$defs": {}
+}

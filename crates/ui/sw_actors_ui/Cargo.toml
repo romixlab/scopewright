@@ -1,0 +1,17 @@
+[package]
+name = "sw_actors_ui"
+description = "The Agents panel: connected agents, their commands, pending approvals, grants and the stop button"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actors = { workspace = true }
+sw_api = { workspace = true }
+
+[lints]
+workspace = true

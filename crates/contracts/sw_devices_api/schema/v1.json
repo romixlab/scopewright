@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sw_devices_api",
+  "description": "Device commands: list, label, identify, connect; each device's own API is mounted under its role.",
+  "version": 1,
+  "$defs": {}
+}

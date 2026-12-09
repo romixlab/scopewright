@@ -10,7 +10,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_actions = { workspace = true }
+sw_api = { workspace = true }
 sw_capture = { workspace = true }
 sw_decode = { workspace = true }
 

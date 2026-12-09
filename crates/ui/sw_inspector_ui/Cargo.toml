@@ -1,0 +1,17 @@
+[package]
+name = "sw_inspector_ui"
+description = "The inspector of the selection and the item table, driven by the shared view"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_api = { workspace = true }
+sw_capture = { workspace = true }
+
+[lints]
+workspace = true

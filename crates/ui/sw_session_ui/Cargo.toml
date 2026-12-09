@@ -1,0 +1,17 @@
+[package]
+name = "sw_session_ui"
+description = "The Sources tree, the record controls and the session tabs"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_api = { workspace = true }
+sw_session = { workspace = true }
+
+[lints]
+workspace = true

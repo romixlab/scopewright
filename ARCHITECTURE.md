@@ -31,6 +31,7 @@ depend on. [spirit_level](https://github.com/romixlab/spirit_level) checks the r
 | `domain` | devices, capture, the decoder host, one crate per bus or device; no user interface | the layers above, `domain` |
 | `decoders` | one small crate per chip or protocol | `contracts`, `foundation`, `decoders` |
 | `ui` | egui panels over the domain crates | all but `decoders`, `product`, `tests` |
+| `faces` | ways in from outside the window: the MCP face and the headless host | `contracts`, `foundation`, `domain`, `faces` |
 | `product` | the app and the decoder worker | all but `tests` |
 | `tests` | a fake device and the headless UI harness, for tests only | all but `product` |
 
@@ -38,10 +39,37 @@ A feature comes in pairs: a model crate without a user interface, then a `_ui` c
 commander, for example, is `sw_i2c` (transactions, saved command lists) and `sw_i2c_ui` (the window that sends
 them). A command-line tool, the worker and the tests use the model crate and never pull in egui.
 
+## Commands, agents and MCP
+
+Every action is a command of one [wire_weaver](https://github.com/vhrdtech/wire_weaver) API, `sw_api`. It has one
+part per area (session, capture, devices, view, layouts, library, actors), each in its own `_api` crate. A command
+has a typed input, a typed result and an effect: read, edit, actuate, reset, destructive. Each device in the session
+is mounted under its role with its own API, so a Portwright's power switch is a command too.
+
+```mermaid
+flowchart LR
+    panels[Panels, palette, shortcuts] --> api
+    cli[Command line] --> api
+    agent[Agent over MCP] --> mcp[sw_mcp] --> api
+    api[sw_api] --> commands[sw_commands]
+    commands -- policy by effect --> actors[sw_actors]
+    commands --> domain[Session, capture, decoders]
+    commands --> devices[Devices, each under its role]
+```
+
+- The panels, the palette, the shortcuts, the command line and MCP all call the same API. What a person can do, an
+  agent can do.
+- `sw_commands` implements the API. It checks each call against the caller's policy (`sw_actors`): by actor, device
+  and effect, a command runs, waits for a person's approval, or is refused. Full auto is a policy too.
+- `sw_mcp` turns the API into MCP tools through wire_weaver's JSON codec and schema. JSON exists only at that edge.
+- `sw_serve` holds a session without a window, for benches and CI. The app links it to serve MCP while it runs.
+- Actions on hardware land on the Who track with their actor, next to what they caused.
+
 ## Where decoders run
 
 A decoder sees only the contracts and the register maps. It never sees the domain crates or egui. The same decoder
-crate therefore runs inside the app, or in `sw_worker`, a separate process. A worker keeps a malformed packet from
+crate therefore runs inside the app, or in `sw_worker`, a separate process on this PC or on another machine
+(`sw_link`). A worker keeps a malformed packet from
 taking down the whole session: the worker ends, the app reports it, and the capture goes on.
 
 The contracts, `sw_regmap` and every decoder build without the standard library (`no_std`, with `core` and
@@ -67,46 +95,63 @@ Scopewright builds on sibling projects, taken by git:
 <!-- spirit-level:crates -->
 | Crate | Layer | Description |
 |---|---|---|
-| [`sw_actions`](crates/contracts/sw_actions) | contracts | What one feature asks of another (show this item, open this device, send these bytes), so features never depend on each other |
+| [`sw_actors_api`](crates/contracts/sw_actors_api) | contracts | Actors, policies by effect, grants and approvals: who may do what without asking |
+| [`sw_api`](crates/contracts/sw_api) | contracts | The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area, each with its effect |
+| [`sw_capture_api`](crates/contracts/sw_capture_api) | contracts | Capture commands: record, stop, and bounded reads of tracks: summaries, items over a range, measurements |
 | [`sw_decode_api`](crates/contracts/sw_decode_api) | contracts | The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder host and a worker |
+| [`sw_devices_api`](crates/contracts/sw_devices_api) | contracts | Device commands: list, label, identify, connect; each device's own API is mounted under its role |
 | [`sw_items`](crates/contracts/sw_items) | contracts | Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields |
+| [`sw_layouts_api`](crates/contracts/sw_layouts_api) | contracts | Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role |
+| [`sw_library_api`](crates/contracts/sw_library_api) | contracts | Library commands: decoders, register maps, DBC files and command lists the app knows |
+| [`sw_session_api`](crates/contracts/sw_session_api) | contracts | Session commands: open, save and close projects, add tapes and sources, attach decoders, comments |
+| [`sw_view_api`](crates/contracts/sw_view_api) | contracts | The shared view: selection, cursors, visible range and markers, the same for a person and an agent |
+| [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_paths`](crates/foundation/sw_paths) | foundation | Config, data and cache folders per release channel |
 | [`sw_regmap`](crates/foundation/sw_regmap) | foundation | Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor |
 | [`sw_settings`](crates/foundation/sw_settings) | foundation | Typed app settings, saved and loaded so that old files keep loading |
+| [`sw_actors`](crates/domain/sw_actors) | domain | Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch |
 | [`sw_adc`](crates/domain/sw_adc) | domain | Analog-to-digital converter channels as series tracks |
 | [`sw_can`](crates/domain/sw_can) | domain | CAN buses: frames on a track, send, periodic messages |
 | [`sw_capture`](crates/domain/sw_capture) | domain | A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items |
 | [`sw_clock`](crates/domain/sw_clock) | domain | Device time mapped onto the host clock, so tracks of several devices align |
-| [`sw_decode`](crates/domain/sw_decode) | domain | The decoder host: the registry of decoders, attaching one to tracks, running it in the app or in a worker |
+| [`sw_commands`](crates/domain/sw_commands) | domain | Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor |
+| [`sw_decode`](crates/domain/sw_decode) | domain | The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine |
 | [`sw_devices`](crates/domain/sw_devices) | domain | Devices found through the WireWeaver hub: the list, labels, identity, firmware and board info, connection state |
 | [`sw_dfu`](crates/domain/sw_dfu) | domain | Firmware update over a device's own update interface, with the image checked before anything is written |
 | [`sw_gpio`](crates/domain/sw_gpio) | domain | GPIO banks: mode, level, pull and speed per pin, edges on a track |
 | [`sw_i2c`](crates/domain/sw_i2c) | domain | I2C buses: read, write and write-read transactions, saved command lists, transactions on a track |
 | [`sw_import_csv`](crates/domain/sw_import_csv) | domain | Captures from CSV files: column mapping with a preview, rows written as items |
+| [`sw_link`](crates/domain/sw_link) | domain | Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another machine, later a session served elsewhere |
 | [`sw_log`](crates/domain/sw_log) | domain | Device logs as a text track, defmt frames decoded with the firmware's table |
 | [`sw_net`](crates/domain/sw_net) | domain | Network traffic over dissected layers: flows by their 5-tuple, reassembly, display filters |
 | [`sw_pcap`](crates/domain/sw_pcap) | domain | pcap and pcapng files read into a track of frames |
 | [`sw_portwright`](crates/domain/sw_portwright) | domain | Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers |
+| [`sw_session`](crates/domain/sw_session) | domain | Projects, tapes and sessions: the sources of a session, the Who track, the saved project file |
 | [`sw_tree`](crates/domain/sw_tree) | domain | A device's interface tree from introspection: call any method, read and write any property, watch any stream |
 | [`sw_uart`](crates/domain/sw_uart) | domain | UART ports: line settings, send, received bytes as chunks on a track |
 | [`sw_decode_bq769x2`](crates/decoders/sw_decode_bq769x2) | decoders | Texas Instruments BQ769x2 battery monitors: direct commands and subcommands decoded from I2C transactions |
 | [`sw_decode_dbc`](crates/decoders/sw_decode_dbc) | decoders | CAN signals decoded from frames with a DBC file |
 | [`sw_decode_usb_pd`](crates/decoders/sw_decode_usb_pd) | decoders | USB Power Delivery: messages and their data objects decoded from raw frames |
+| [`sw_actors_ui`](crates/ui/sw_actors_ui) | ui | The Agents panel: connected agents, their commands, pending approvals, grants and the stop button |
 | [`sw_can_ui`](crates/ui/sw_can_ui) | ui | CAN panels: the frame table, send and periodic messages |
 | [`sw_decode_ui`](crates/ui/sw_decode_ui) | ui | Decoders attached to tracks, their parameters, and decoded items as tables |
 | [`sw_devices_ui`](crates/ui/sw_devices_ui) | ui | The device list with identify, the info panel, the settings editor and firmware update |
 | [`sw_gpio_ui`](crates/ui/sw_gpio_ui) | ui | The GPIO pin table: mode, level, pull and speed per pin, read and set |
 | [`sw_i2c_ui`](crates/ui/sw_i2c_ui) | ui | The I2C commander: transactions to send, saved per device, with the register editor |
 | [`sw_import_ui`](crates/ui/sw_import_ui) | ui | The import windows: file choice, column mapping, preview |
+| [`sw_inspector_ui`](crates/ui/sw_inspector_ui) | ui | The inspector of the selection and the item table, driven by the shared view |
 | [`sw_log_ui`](crates/ui/sw_log_ui) | ui | The device log view: lines with level and source, filters, jump to the timeline |
 | [`sw_net_ui`](crates/ui/sw_net_ui) | ui | Network panels: the packet list, the detail tree, flows |
 | [`sw_portwright_ui`](crates/ui/sw_portwright_ui) | ui | Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers |
 | [`sw_regmap_ui`](crates/ui/sw_regmap_ui) | ui | The register and bit-field editor over a register map |
+| [`sw_session_ui`](crates/ui/sw_session_ui) | ui | The Sources tree, the record controls and the session tabs |
 | [`sw_timeline_ui`](crates/ui/sw_timeline_ui) | ui | The timeline panel: tracks of every source on one time axis, on eventfull's widgets |
 | [`sw_tree_ui`](crates/ui/sw_tree_ui) | ui | The generic device view: the interface tree with calls, property editors and stream watchers |
 | [`sw_uart_ui`](crates/ui/sw_uart_ui) | ui | The UART terminal: received text with escape codes, send, line settings |
+| [`sw_mcp`](crates/faces/sw_mcp) | faces | The MCP face: list, describe, execute and batch over the command API, JSON only at this edge |
+| [`sw_serve`](crates/faces/sw_serve) | faces | The host of a session without a window: the commands, the MCP face, later the local socket; scopewright serve |
 | [`scopewright`](crates/product/scopewright) | product | The Scopewright app: a protocol analyzer and test bench that shows buses, signals, power and packets on one timeline |
-| [`sw_worker`](crates/product/sw_worker) | product | The decoder worker: a process that runs decoders outside the app, so a bad packet ends one worker and not the session |
+| [`sw_worker`](crates/product/sw_worker) | product | The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session |
 | [`sw_fake_device`](crates/tests/sw_fake_device) | tests | A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware |
 | [`sw_ui_testkit`](crates/tests/sw_ui_testkit) | tests | The headless UI harness: a window with the app's theme, fixed build info, image snapshots |
 <!-- /spirit-level:crates -->

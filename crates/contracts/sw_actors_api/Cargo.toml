@@ -1,0 +1,13 @@
+[package]
+name = "sw_actors_api"
+description = "Actors, policies by effect, grants and approvals: who may do what without asking"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true

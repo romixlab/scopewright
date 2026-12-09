@@ -10,7 +10,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_actions = { workspace = true }
+sw_api = { workspace = true }
 sw_i2c = { workspace = true }
 sw_regmap_ui = { workspace = true }
 

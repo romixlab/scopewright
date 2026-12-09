@@ -1,0 +1,16 @@
+[package]
+name = "sw_mcp"
+description = "The MCP face: list, describe, execute and batch over the command API, JSON only at this edge"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_api = { workspace = true }
+
+[lints]
+workspace = true

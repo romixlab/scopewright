@@ -1,0 +1,9 @@
+//! Session commands: open, save and close projects, add tapes and sources, attach decoders, comments.
+
+#![no_std]
+
+/// The contract's version: raised with every change of its schema snapshot (`schema/v{VERSION}.json`).
+pub const VERSION: u32 = 1;
+
+// The edges of the crate map; each `as _` goes once code names the crate.
+use sw_items as _;

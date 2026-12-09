@@ -1,0 +1,22 @@
+[package]
+name = "sw_api"
+description = "The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area, each with its effect"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actors_api = { workspace = true }
+sw_capture_api = { workspace = true }
+sw_devices_api = { workspace = true }
+sw_layouts_api = { workspace = true }
+sw_library_api = { workspace = true }
+sw_session_api = { workspace = true }
+sw_view_api = { workspace = true }
+
+[lints]
+workspace = true

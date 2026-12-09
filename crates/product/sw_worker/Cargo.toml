@@ -1,6 +1,6 @@
 [package]
 name = "sw_worker"
-description = "The decoder worker: a process that runs decoders outside the app, so a bad packet ends one worker and not the session"
+description = "The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -15,6 +15,7 @@ sw_decode_bq769x2 = { workspace = true }
 sw_decode_dbc = { workspace = true }
 sw_decode_usb_pd = { workspace = true }
 sw_items = { workspace = true }
+sw_link = { workspace = true }
 
 [lints]
 workspace = true
