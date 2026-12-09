@@ -1,0 +1,83 @@
+//! `list` and `describe`: the app's commands and each mounted device's, from their models.
+
+use crate::Bench;
+use serde_json::{Value, json};
+
+fn paths(page: &Value) -> Vec<&str> {
+    page["commands"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|entry| entry["path"].as_str().expect("a path"))
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_tools_carry_their_hints() {
+    let bench = Bench::new().await;
+    let tools = bench.client.peer().list_all_tools().await.expect("tools");
+    let hint = |name: &str| {
+        let tool = tools.iter().find(|tool| tool.name == name).expect("the tool is listed");
+        let annotations = tool.annotations.as_ref().expect("annotated");
+        (annotations.read_only_hint, annotations.destructive_hint)
+    };
+    assert_eq!(hint("list"), (Some(true), Some(false)));
+    assert_eq!(hint("describe"), (Some(true), Some(false)));
+    assert_eq!(hint("query"), (Some(true), Some(false)));
+    assert_eq!(hint("execute"), (Some(false), Some(true)));
+    assert_eq!(hint("batch"), (Some(false), Some(true)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn list_names_the_app_commands_and_the_devices() {
+    let bench = Bench::new().await;
+    let page = bench.ok("list", json!({})).await;
+    let all = paths(&page);
+    assert!(all.contains(&"capture.items"), "app commands: {all:?}");
+    assert!(all.contains(&"actors.me"), "app commands: {all:?}");
+    let devices = bench.ok("list", json!({ "prefix": "devices.PW-1" })).await;
+    let entries = devices["commands"].as_array().expect("a list");
+    let cycle = entries
+        .iter()
+        .find(|entry| entry["path"] == "devices.PW-1.plug.vbus_cycle")
+        .expect("the device's command");
+    assert_eq!(cycle["effects"], json!(["actuate"]));
+    assert_eq!(cycle["kind"], "method");
+    assert!(paths(&devices).contains(&"devices.PW-1"), "the device itself: {:?}", paths(&devices));
+}
+
+#[tokio::test(start_paused = true)]
+async fn list_pages_with_after() {
+    let bench = Bench::new().await;
+    let whole = bench.ok("list", json!({})).await;
+    let first = bench.ok("list", json!({ "limit": 3 })).await;
+    assert_eq!(paths(&first), paths(&whole)[..3]);
+    let second = bench.ok("list", json!({ "limit": 3, "after": first["next"] })).await;
+    assert_eq!(paths(&second), paths(&whole)[3..6]);
+}
+
+/// command-api.md section 7, step 1.
+#[tokio::test(start_paused = true)]
+async fn describe_gives_the_schema_and_the_effects() {
+    let bench = Bench::new().await;
+    let described = bench.ok("describe", json!({ "path": "devices.PW-1.plug.vbus_cycle" })).await;
+    assert_eq!(described["effects"], json!(["actuate"]));
+    assert_eq!(described["tool"], "execute");
+    assert!(described["arguments"]["properties"]["off"].is_object(), "the argument's schema: {described}");
+    assert!(described["result"].is_object(), "the result's schema: {described}");
+    let read = bench.ok("describe", json!({ "path": "actors.me" })).await;
+    assert_eq!(read["tool"], "query");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_wrong_path_says_what_is_there() {
+    let bench = Bench::new().await;
+    let unknown = bench.error("describe", json!({ "path": "capture.nope" })).await;
+    assert!(unknown.contains("capture.nope") && unknown.contains("items"), "{unknown}");
+    let area = bench.error("describe", json!({ "path": "capture" })).await;
+    assert!(area.contains("an area"), "{area}");
+    let role = bench.error("describe", json!({ "path": "devices.PW-9.plug.vbus" })).await;
+    assert!(role.contains("PW-9"), "{role}");
+    let bad = bench.error("describe", json!({ "path": "capture..items" })).await;
+    assert!(bad.contains("segment"), "{bad}");
+}

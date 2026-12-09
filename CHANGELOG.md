@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- MCP face: agents list, describe, query, execute and batch commands by path, each call through the gate (AI-2).
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

@@ -1,0 +1,403 @@
+//! The MCP session: its actor, its tools, and the progress it sends while a call waits for a person.
+
+use crate::calls::{self, Request, Tool};
+use crate::{FaceError, Root, catalogue};
+use core::future::Future;
+use core::pin::pin;
+use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, InitializeRequestParams, InitializeResult,
+    JsonObject, ListToolsResult, PaginatedRequestParams, ProgressNotificationParam, ProgressToken, ServerCapabilities, ServerConfig,
+    Tool as McpTool, ToolAnnotations,
+};
+use rmcp::service::{RequestContext, RoleServer, ServerInitializeError};
+use rmcp::transport::IntoTransport;
+use rmcp::{ErrorData, ServerHandler, ServiceExt as _};
+use serde_json::{Value, json};
+use std::sync::{Arc, OnceLock};
+use sw_actors::{Actors, Connection, JoinError, Joining, clipped};
+use sw_api::sw_actors_api::ApprovalFilter;
+use sw_api_types::{ACTOR_NAME_MAX, ActorId, ActorKind, CLIENT_MAX, Face, SessionSpan};
+use sw_commands::{Clock, Commands};
+use wire_weaver::{CallContext, ConnectionId, SpanId, TraceContext, TraceFlags, TraceId};
+use ww_si::Nanos;
+
+/// How often a call that waits sends a progress notification, so the client keeps it open.
+pub const PROGRESS_EVERY: SessionSpan = Nanos::new(5_000_000_000);
+
+/// The first connection number the face gives a session; those below are the host's.
+const CONNECTION_FIRST: u32 = 1 << 16;
+
+/// Most connection numbers a session tries before it gives up joining.
+const JOIN_TRIES_MAX: u32 = 8;
+
+/// The name of an agent whose client names none the actors take.
+const NAME_UNNAMED: &str = "mcp-client";
+
+/// Room left in an actor's name for the `#N` the actors add.
+const NAME_NUMBER_ROOM: usize = 8;
+
+/// The MCP face over a command API: serves one session per byte stream.
+#[derive(Clone)]
+pub struct McpFace {
+    shared: Arc<Shared>,
+}
+
+/// What every session of a face shares.
+struct Shared {
+    root: Root,
+    actors: Arc<Actors>,
+    clock: Arc<dyn Clock>,
+    next_connection: AtomicU32,
+}
+
+/// Why a session ended badly.
+#[derive(Debug)]
+pub enum ServeError {
+    /// The client did not open the session.
+    Initialize(Box<ServerInitializeError>),
+    /// The session's task failed.
+    Session(tokio::task::JoinError),
+}
+
+impl core::fmt::Display for ServeError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Initialize(error) => write!(f, "the MCP session did not open: {error}"),
+            Self::Session(error) => write!(f, "the MCP session failed: {error}"),
+        }
+    }
+}
+
+impl core::error::Error for ServeError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Initialize(error) => Some(error.as_ref()),
+            Self::Session(error) => Some(error),
+        }
+    }
+}
+
+impl McpFace {
+    /// The face of `commands`, which it serves behind their gate.
+    pub fn new(commands: &Commands) -> Self {
+        let root = Root::new(commands.clone().served()).with_api(sw_commands::api());
+        let shared = Shared {
+            root,
+            actors: commands.actors().clone(),
+            clock: commands.clock().clone(),
+            next_connection: AtomicU32::new(CONNECTION_FIRST),
+        };
+        Self { shared: Arc::new(shared) }
+    }
+
+    /// Serves one MCP session over `transport` until the client closes it; its actor leaves then, and the approvals
+    /// it waits for are withdrawn.
+    ///
+    /// # Errors
+    ///
+    /// [ServeError] when the client does not open the session or the session's task fails.
+    pub async fn serve<T, E, A>(&self, transport: T) -> Result<(), ServeError>
+    where
+        T: IntoTransport<RoleServer, E, A>,
+        E: core::error::Error + Send + Sync + 'static,
+    {
+        let joined = Arc::new(Joined { actors: self.shared.actors.clone(), on: OnceLock::new() });
+        let session = Session {
+            shared: self.shared.clone(),
+            joined: joined.clone(),
+            calls: AtomicU64::new(0),
+        };
+        let running = session.serve(transport).await.map_err(|error| ServeError::Initialize(Box::new(error)))?;
+        let quit = running.waiting().await;
+        joined.leave();
+        quit.map(drop).map_err(ServeError::Session)
+    }
+}
+
+/// The actor a session joined as, which leaves when the session ends.
+struct Joined {
+    actors: Arc<Actors>,
+    on: OnceLock<(Connection, ActorId)>,
+}
+
+impl Joined {
+    fn leave(&self) {
+        if let Some((connection, _)) = self.on.get() {
+            self.actors.leave(*connection);
+        }
+    }
+}
+
+impl Drop for Joined {
+    fn drop(&mut self) {
+        self.leave();
+    }
+}
+
+/// One MCP session: the handler rmcp calls.
+struct Session {
+    shared: Arc<Shared>,
+    joined: Arc<Joined>,
+    /// Calls made so far, which number each call's trace.
+    calls: AtomicU64,
+}
+
+impl Session {
+    /// Joins the actors as an agent named after `client`, on a fresh connection.
+    fn join(&self, client: &Implementation) -> Result<(Connection, ActorId), ErrorData> {
+        let name = clipped(&printable(&client.name), ACTOR_NAME_MAX - NAME_NUMBER_ROOM);
+        let name = if name.is_empty() { NAME_UNNAMED.to_owned() } else { name };
+        let text = clipped(&printable(&format!("{} {}", client.name, client.version)), CLIENT_MAX);
+        let joining = Joining {
+            name: &name,
+            kind: ActorKind::Agent,
+            face: Face::Mcp,
+            client: Some(&text),
+        };
+        let mut last = JoinError::ConnectionInUse;
+        for _try in 0..JOIN_TRIES_MAX {
+            let connection = Connection(self.shared.next_connection.fetch_add(1, Ordering::Relaxed));
+            match self.shared.actors.join(connection, &joining, self.shared.clock.now()) {
+                Ok(actor) => return Ok((connection, actor)),
+                Err(JoinError::ConnectionInUse) => last = JoinError::ConnectionInUse,
+                Err(error) => return Err(ErrorData::invalid_request(format!("could not join the session: {error}"), None)),
+            }
+        }
+        Err(ErrorData::internal_error(format!("could not join the session: {last}"), None))
+    }
+
+    /// A context for one call: the session's connection and a fresh trace, which the gate keys the call's approval by.
+    fn context(&self, connection: Connection) -> CallContext {
+        let call = self.calls.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut trace_id = [0; 16];
+        trace_id[..4].copy_from_slice(&connection.0.to_le_bytes());
+        trace_id[4..12].copy_from_slice(&call.to_le_bytes());
+        trace_id[12..].copy_from_slice(b"mcp1");
+        let trace = TraceContext {
+            trace_id: TraceId(trace_id),
+            parent_id: SpanId(call.to_le_bytes()),
+            flags: TraceFlags::SAMPLED,
+        };
+        let mut cx = CallContext::local().with_connection(ConnectionId(connection.0));
+        cx.trace = Some(trace);
+        cx
+    }
+
+    async fn run(&self, connection: Connection, name: &str, args: &JsonObject) -> Result<Value, FaceError> {
+        let root = &self.shared.root;
+        let cx = self.context(connection);
+        match name {
+            "list" => list(root, &cx, args).await,
+            "describe" => describe(root, &cx, args).await,
+            "query" => call(root, &cx, Tool::Query, args).await,
+            "execute" => call(root, &cx, Tool::Execute, args).await,
+            "batch" => calls::batch(root, args, || self.context(connection)).await,
+            _ => Err(FaceError::Request("no such tool: `list`, `describe`, `query`, `execute` and `batch` are")),
+        }
+    }
+
+    /// `work`, with a progress notification on `token` every [PROGRESS_EVERY] while it runs.
+    async fn with_progress<F: Future>(&self, work: F, token: Option<ProgressToken>, context: &RequestContext<RoleServer>) -> F::Output {
+        let mut work = pin!(work);
+        let Some(token) = token else { return work.await };
+        let clock = &self.shared.clock;
+        let mut ticks = 0_u32;
+        loop {
+            let Some(at) = clock.now().checked_add(PROGRESS_EVERY) else {
+                return work.await;
+            };
+            tokio::select! {
+                out = &mut work => return out,
+                () = clock.sleep_until(at) => {}
+            }
+            ticks = ticks.saturating_add(1);
+            let note = ProgressNotificationParam::new(token.clone(), f64::from(ticks)).with_message(self.waiting_on());
+            // A client that stopped listening still gets its call's answer, or its cancel ends the call.
+            if context.peer.notify_progress(note).await.is_err() {
+                return work.await;
+            }
+        }
+    }
+
+    /// What the session's call waits for, in words.
+    fn waiting_on(&self) -> String {
+        let Some((_, actor)) = self.joined.on.get() else {
+            return String::from("running");
+        };
+        let filter = ApprovalFilter { actor: Some(*actor), pending: true };
+        match self.shared.actors.approvals(filter, self.shared.clock.now()).first() {
+            Some(approval) => format!("waiting for approval #{} in the Agents panel", approval.id.0),
+            None => String::from("running"),
+        }
+    }
+}
+
+/// `text` without control characters, so a client's name cannot fake lines in a panel.
+fn printable(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control()).collect()
+}
+
+/// The `list` tool: a page of the commands under `prefix`.
+async fn list(root: &Root, cx: &CallContext, args: &JsonObject) -> Result<Value, FaceError> {
+    let prefix = optional_str(args, "prefix")?.unwrap_or_default();
+    catalogue::list(root, cx, prefix, optional_str(args, "after")?, limit_of(args)?).await
+}
+
+/// The `describe` tool: one command with its schemas.
+async fn describe(root: &Root, cx: &CallContext, args: &JsonObject) -> Result<Value, FaceError> {
+    let path = optional_str(args, "path")?.ok_or(FaceError::Request("`path` is a string"))?;
+    catalogue::describe(&catalogue::resolve(root, cx, path).await?)
+}
+
+/// The `query` and `execute` tools: one call.
+async fn call(root: &Root, cx: &CallContext, tool: Tool, args: &JsonObject) -> Result<Value, FaceError> {
+    calls::call(root, cx, tool, &Request::of(args)?).await
+}
+
+/// The `limit` of a `list`,[LIST_PAGE_MAX](catalogue::LIST_PAGE_MAX) when absent.
+fn limit_of(args: &JsonObject) -> Result<usize, FaceError> {
+    let Some(limit) = args.get("limit") else {
+        return Ok(catalogue::LIST_PAGE_MAX);
+    };
+    let limit = limit.as_u64().ok_or(FaceError::Request("`limit` is a count"))?;
+    Ok(usize::try_from(limit).unwrap_or(catalogue::LIST_PAGE_MAX).min(catalogue::LIST_PAGE_MAX))
+}
+
+fn optional_str<'a>(args: &'a JsonObject, key: &'static str) -> Result<Option<&'a str>, FaceError> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text)),
+        Some(_) => Err(FaceError::Request("`prefix`, `after` and `path` are strings")),
+    }
+}
+
+impl ServerHandler for Session {
+    fn get_info(&self) -> ServerConfig {
+        let capabilities = ServerCapabilities::builder().enable_tools().build();
+        InitializeResult::new(capabilities)
+            .with_server_info(Implementation::new("scopewright", env!("CARGO_PKG_VERSION")))
+            .with_instructions(INSTRUCTIONS)
+    }
+
+    async fn initialize(
+        &self,
+        request: InitializeRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<InitializeResult, ErrorData> {
+        if self.joined.on.get().is_none() {
+            let joined = self.join(&request.client_info)?;
+            if self.joined.on.set(joined).is_err() {
+                self.shared.actors.leave(joined.0);
+            }
+        }
+        context.peer.set_peer_info(request.clone());
+        self.negotiate_initialize(&request)
+    }
+
+    async fn list_tools(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, ErrorData> {
+        Ok(ListToolsResult::with_all_items(tools()))
+    }
+
+    async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
+        let Some((connection, _)) = self.joined.on.get().copied() else {
+            return Err(ErrorData::invalid_request("the session is not initialized", None));
+        };
+        let args = request.arguments.unwrap_or_default();
+        let token = context.meta.get_progress_token();
+        let work = self.with_progress(self.run(connection, &request.name, &args), token, &context);
+        // A cancelled request drops the call: an approval it waits for is withdrawn and nothing runs.
+        let outcome = tokio::select! {
+            outcome = work => outcome,
+            () = context.ct.cancelled() => return Err(ErrorData::invalid_request("the call was cancelled", None)),
+        };
+        let result = match outcome {
+            Ok(json) => CallToolResult::success(vec![ContentBlock::text(json.to_string())]),
+            Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),
+        };
+        Ok(result.into())
+    }
+}
+
+/// What the server tells an agent about itself when the session opens.
+const INSTRUCTIONS: &str = "Scopewright's command API. `list` names the commands by dotted path, `describe` gives one \
+command's JSON Schema and effects, `query` runs a read, `execute` runs any command, `batch` runs several in order. A \
+command a person must approve waits until they answer in the Agents panel; progress notifications name the approval.";
+
+fn tools() -> Vec<McpTool> {
+    let call = json!({
+        "path": { "type": "string", "description": "The command's dotted path, as `list` names it." },
+        "args": { "type": "object", "description": "A method's arguments by name, as `describe` gives their schema." },
+        "value": { "description": "A property's new value; leave it out to read the property." }
+    });
+    let read = ToolAnnotations::new().read_only(true).destructive(false);
+    let acting = ToolAnnotations::new().read_only(false).destructive(true);
+    vec![
+        tool(
+            "list",
+            "Lists the commands by dotted path with their effects and a summary; pages with `after`.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "prefix": { "type": "string", "description": "Only paths that start with it: `capture`, `devices.PW-1`." },
+                    "after": { "type": "string", "description": "The `next` of the page before." },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": catalogue::LIST_PAGE_MAX }
+                }
+            }),
+            read.clone(),
+        ),
+        tool(
+            "describe",
+            "Describes one command: its kind, effects, docs and the JSON Schema of its arguments and result.",
+            json!({
+                "type": "object",
+                "properties": { "path": call["path"] },
+                "required": ["path"]
+            }),
+            read.clone(),
+        ),
+        tool(
+            "query",
+            "Runs a command that only reads, or reads a property; refuses any other.",
+            json!({
+                "type": "object", "properties": call, "required": ["path"]
+            }),
+            read,
+        ),
+        tool(
+            "execute",
+            "Runs any command, or writes a property with `value`. One that acts may wait for a person's approval.",
+            json!({
+                "type": "object", "properties": call, "required": ["path"]
+            }),
+            acting.clone(),
+        ),
+        tool(
+            "batch",
+            "Runs up to 32 calls in order, stopping at the first that fails.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "calls": {
+                        "type": "array",
+                        "maxItems": calls::BATCH_MAX,
+                        "items": { "type": "object", "properties": call, "required": ["path"] }
+                    }
+                },
+                "required": ["calls"]
+            }),
+            acting,
+        ),
+    ]
+}
+
+fn tool(name: &'static str, description: &'static str, schema: Value, annotations: ToolAnnotations) -> McpTool {
+    let Value::Object(schema) = schema else {
+        unreachable!("each tool's schema is written as an object")
+    };
+    McpTool::new(name, description, Arc::new(schema)).with_annotations(annotations)
+}

@@ -143,7 +143,7 @@ sw_import_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The 
 sw_net_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Network panels: the packet list, the detail tree, flows", deps = ["sw_net", "sw_api"] }
 
 # --- faces
-sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and batch over the command API, JSON only at this edge", deps = ["sw_api"] }
+sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and batch over the command API, JSON only at this edge", deps = ["sw_api", "sw_api_types", "sw_actors", "sw_commands"] }
 sw_serve = { layer = "faces", desc = "The host of a session without a window: the commands, the MCP face, later the local socket; scopewright serve", deps = ["sw_commands", "sw_mcp", "sw_link"] }
 
 # --- product

@@ -10,7 +10,25 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_api = { workspace = true }
+# The protocol as a server, over any byte stream a host gives it (stdio, a local socket)
+rmcp = { workspace = true, features = ["server", "transport-async-rw"] }
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_commands = { workspace = true }
+# Races a call against its progress ticks and the client's cancel
+tokio = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_json = { workspace = true }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+# The tests drive the face as an agent's MCP client does, over an in-memory pipe
+rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
+sw_fake_device = { workspace = true }
+tokio = { workspace = true, features = ["io-util"] }
 
 [lints]
 workspace = true

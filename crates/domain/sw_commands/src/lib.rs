@@ -120,6 +120,11 @@ impl Commands {
         &self.shared.actors
     }
 
+    /// The clock the session runs on.
+    pub fn clock(&self) -> &Arc<dyn Clock> {
+        &self.shared.clock
+    }
+
     /// Acts that could not be written because the tapes were full.
     pub fn unrecorded(&self) -> u64 {
         self.shared.unrecorded.load(Ordering::Relaxed)
@@ -131,8 +136,8 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().expect("a panic while the state was held poisoned it")
 }
 
-/// The model of `ScopewrightApi`, decoded once, for the gate to read app commands' arguments with.
-fn api() -> Arc<ApiBundleOwned> {
+/// The model of `ScopewrightApi`, decoded once: the gate reads app commands' arguments with it, a face its schema.
+pub fn api() -> Arc<ApiBundleOwned> {
     static API: OnceLock<Arc<ApiBundleOwned>> = OnceLock::new();
     API.get_or_init(|| {
         let mut bundle =

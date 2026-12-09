@@ -1,0 +1,138 @@
+//! The MCP face as an agent's client drives it: an rmcp client over an in-memory pipe, the command API behind its
+//! gate, a fake Portwright under role `PW-1` and the person at the app.
+
+mod calls;
+mod catalogue;
+mod held;
+
+use rmcp::model::{
+    CallToolRequestParams, CallToolResult, ClientCapabilities, ClientConfig, Implementation, NumberOrString, ProgressNotificationParam,
+    ProgressToken, RequestParamsMeta as _,
+};
+use rmcp::service::{NotificationContext, RunningService};
+use rmcp::{ClientHandler, RoleClient, ServiceExt as _};
+use serde_json::{Value, json};
+use std::sync::Arc;
+use std::time::Duration;
+use sw_actors::{Actors, Settings};
+use sw_api::Scopewright as _;
+use sw_api::sw_actors_api::{Actors as _, ApprovalFilter};
+use sw_api_types::{ApprovalOwned, SessionTime};
+use sw_commands::{Clock, Commands, Served};
+use sw_fake_device::FakePortwright;
+use sw_mcp::McpFace;
+use tokio::sync::mpsc;
+use tokio::time::Instant;
+use wire_weaver::CallContext;
+use wire_weaver::call::BoxFuture;
+use ww_si::Nanos;
+
+/// Most progress notifications a test client keeps unread.
+const NOTES_MAX: usize = 64;
+
+/// Bytes the in-memory pipe buffers each way.
+const PIPE_BYTES: usize = 64 * 1024;
+
+/// The session clock on tokio's clock, which the tests pause.
+struct TokioClock {
+    zero: Instant,
+}
+
+impl Clock for TokioClock {
+    fn now(&self) -> SessionTime {
+        let nanos = i64::try_from(self.zero.elapsed().as_nanos()).expect("a test runs for less than 292 years");
+        SessionTime::new(Nanos::new(nanos))
+    }
+
+    fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
+        let nanos = u64::try_from(at.raw()).unwrap_or(0);
+        Box::pin(tokio::time::sleep_until(self.zero + Duration::from_nanos(nanos)))
+    }
+}
+
+/// The agent's MCP client: it names itself and keeps the progress notifications it gets.
+struct Agent {
+    notes: mpsc::Sender<ProgressNotificationParam>,
+}
+
+impl ClientHandler for Agent {
+    fn get_info(&self) -> ClientConfig {
+        ClientConfig::new(ClientCapabilities::default(), Implementation::new("claude-code", "2.1.0"))
+    }
+
+    async fn on_progress(&self, params: ProgressNotificationParam, _context: NotificationContext<RoleClient>) {
+        self.notes.try_send(params).expect("the test reads its notes");
+    }
+}
+
+/// The app with a fake Portwright under `PW-1`, and an agent connected over MCP.
+struct Bench {
+    served: Arc<Served>,
+    device: Arc<FakePortwright>,
+    client: RunningService<RoleClient, Agent>,
+    notes: mpsc::Receiver<ProgressNotificationParam>,
+    face: tokio::task::JoinHandle<Result<(), sw_mcp::ServeError>>,
+}
+
+impl Bench {
+    async fn new() -> Self {
+        let clock = Arc::new(TokioClock { zero: Instant::now() });
+        let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
+        let commands = Commands::new(Arc::new(actors), clock, [7; 16]);
+        let device = Arc::new(FakePortwright::new());
+        commands.mount("PW-1", device.clone()).expect("PW-1 is a role");
+        let served = Arc::new(commands.clone().served());
+        let face = McpFace::new(&commands);
+        let (server_io, client_io) = tokio::io::duplex(PIPE_BYTES);
+        let face = tokio::spawn(async move { face.serve(server_io).await });
+        let (notes_tx, notes) = mpsc::channel(NOTES_MAX);
+        let client = Agent { notes: notes_tx }.serve(client_io).await.expect("the session opens");
+        Self { served, device, client, notes, face }
+    }
+
+    /// The tool `name` with `args`; its result, a tool error included.
+    async fn call(&self, name: &'static str, args: Value) -> CallToolResult {
+        self.client.peer().call_tool(params(name, args)).await.expect("the tool answers")
+    }
+
+    /// The JSON a tool answered with; panics on a tool error.
+    async fn ok(&self, name: &'static str, args: Value) -> Value {
+        let result = self.call(name, args).await;
+        assert_ne!(result.is_error, Some(true), "{name} failed: {}", text(&result));
+        serde_json::from_str(&text(&result)).expect("a tool answers JSON")
+    }
+
+    /// The text of a tool's error; panics when the tool succeeded.
+    async fn error(&self, name: &'static str, args: Value) -> String {
+        let result = self.call(name, args).await;
+        assert_eq!(result.is_error, Some(true), "{name} succeeded: {}", text(&result));
+        text(&result)
+    }
+
+    /// The approvals still pending.
+    async fn pending(&self) -> Vec<ApprovalOwned> {
+        let filter = ApprovalFilter { actor: None, pending: true };
+        let pending = self.served.actors().approvals(&CallContext::local(), filter).await.expect("readable");
+        pending.into_inner()
+    }
+}
+
+/// The parameters of a call of tool `name`, with a progress token.
+fn params(name: &'static str, args: Value) -> CallToolRequestParams {
+    let Value::Object(args) = args else {
+        panic!("a tool's arguments are an object")
+    };
+    let mut params = CallToolRequestParams::new(name).with_arguments(args);
+    params.set_progress_token(ProgressToken(NumberOrString::Number(1)));
+    params
+}
+
+/// The text a tool answered.
+fn text(result: &CallToolResult) -> String {
+    result.content.iter().filter_map(|block| block.as_text()).map(|text| text.text.as_str()).collect()
+}
+
+/// `devices.PW-1.plug.vbus_cycle` for 500 ms, as an agent writes it.
+fn cycle() -> Value {
+    json!({ "path": "devices.PW-1.plug.vbus_cycle", "args": { "off": "500 ms" } })
+}

@@ -1,6 +1,19 @@
 # sw_mcp
 
-The MCP face: list, describe, execute and batch over the command API, JSON only at this edge.
+The MCP face: an agent lists, describes and calls the command API over the Model Context Protocol.
 
-Layer `faces`. Not written yet: the crate map (`crates.toml` at the root) reserves its name, its layer and its
-dependencies.
+Layer `faces`. `McpFace::serve` runs one MCP session on a byte stream the host hands it (rmcp, JSON-RPC):
+
+- The session joins the actors as an agent, named from the client's `clientInfo` with a `#N` suffix. It takes a
+  connection of its own and leaves when the stream ends, which withdraws its pending approvals.
+- Every call, a read of a model included, goes through the gate as that agent.
+- Five tools: `list`, `describe`, `query` (reads only), `execute` and `batch` (at most 32 calls, in order, stopping
+  at the first error).
+- A command is a dotted path: `capture.items`, `devices.PW-1.plug.vbus_cycle`, `devices.PW-1.uart[0].send`.
+- The JSON and the JSON Schema come from the API's model and each device's through `ww_json`. A call is a request
+  by path, so nothing is written per command.
+- A reply over 64 KiB of JSON is refused, never cut.
+- A call held for a person's approval sends a progress notification every 5 s naming the approval. A client's
+  cancel drops the call and withdraws the approval.
+
+Streams and sinks are not reachable over MCP yet (AI-11), and no host serves the face outside tests yet (AI-12).

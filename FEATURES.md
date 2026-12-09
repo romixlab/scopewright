@@ -60,8 +60,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   the device mounts. A JSON round trip checks every command, and `sw_api/schema/v2.json` holds their schema
   (`sw_api/tests/it`). `sw_commands` serves the root behind the gate (`Served`) and mounts devices by role
   (`devices.<role>`); the areas it does not serve yet are AI-7.
-- 📋 **AI-2 MCP**: list, describe, execute and batch over the command API, with bounded reads of tracks. The schema
-  and the JSON come from the API types, nothing per command (`sw_mcp`).
+- ✅ **AI-2 MCP**: list, describe, query, execute and batch over the command API by dotted path, devices included
+  (`sw_mcp`). The schema and the JSON come from the API's model through `ww_json`, nothing per command. Each
+  session is an agent actor, and every call goes through the gate as it. A held call reports its approval as
+  progress, and a reply over 64 KiB is refused (`sw_mcp/tests/it`).
 - 🚧 **AI-3 Policies by effect**: per actor, device and effect, a command runs, asks or is refused. A person may
   approve one action, grant a device for the session, or let an agent run fully on its own. One stop button revokes
   every grant (`sw_actors`, `sw_actors_ui`). Done: the policy with the owner default, grants, approvals held up to 5
@@ -82,6 +84,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   the timeline next to the tracks they touched.
 - 📋 **AI-9 Agent paths confined**: the session's file commands (open, save, export, import) pass an agent's paths
   through `sw_actors::confine`, so an agent reads and writes only inside the app's folders.
+- 📋 **AI-11 Streams over MCP**: an agent follows a stream or feeds a sink by path, as MCP resources or a
+  `changes_since` read. Needs counted, reliable streams by path from wire_weaver.
+- 📋 **AI-12 MCP hosted**: the app serves the MCP face on stdio or a local socket, so a running Scopewright takes
+  agents (`sw_mcp::McpFace::serve`).
 
 ## Devices (`DEV`)
 
