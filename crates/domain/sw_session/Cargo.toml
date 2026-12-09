@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+sw_api_types = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
 sw_decode = { workspace = true }
 sw_devices = { workspace = true }
@@ -17,6 +19,9 @@ sw_items = { workspace = true }
 sw_layouts = { workspace = true }
 sw_session_api = { workspace = true }
 sw_view_api = { workspace = true }
+
+[dev-dependencies]
+ww_si = { workspace = true, features = ["std", "time"] }
 
 [lints]
 workspace = true
