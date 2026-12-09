@@ -1,8 +1,7 @@
 //! `actors`: who is connected, the policy, grants, approvals, the stop switch and the acts on the Who track.
 
-use crate::Shared;
+use crate::{Shared, connection};
 use std::sync::Arc;
-use sw_actors::Connection;
 use sw_actors_api::{ACTORS_MAX, ACTS_MAX, APPROVALS_MAX, ActorsError, ApprovalFilter, GRANTS_MAX};
 use sw_api_types::{
     ActViewOwned, ActorId, ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, GrantId, GrantOwned, GrantSpecOwned, PolicyOwned,
@@ -21,11 +20,6 @@ impl<'a> ActorsArea<'a> {
     pub(crate) fn new(shared: &'a Arc<Shared>) -> Self {
         Self { shared }
     }
-}
-
-/// The connection a call came on, as the actors know it.
-fn connection(cx: &CallContext) -> Connection {
-    Connection(cx.connection.0)
 }
 
 /// At most `MAX` of `items`, the first ones.

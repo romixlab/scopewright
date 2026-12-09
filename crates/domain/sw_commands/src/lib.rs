@@ -14,8 +14,10 @@ mod clock;
 mod devices;
 mod gate;
 mod held;
+mod latest;
 mod root;
 mod unserved;
+mod view;
 
 pub use actors::ActorsArea;
 #[cfg(not(target_arch = "wasm32"))]
@@ -23,13 +25,16 @@ pub use clock::SystemClock;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use gate::{BINDINGS_MAX, Gate};
 pub use unserved::Unserved;
+pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use sw_actors::Actors;
 use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionTime, TrackId};
 use sw_capture::Captures;
-use sw_session::{Doer, Tapes};
+use sw_session::{Doer, Tapes, View};
+use sw_view_api::{ActivityOwned, PresenceOwned, ViewError};
+use wire_weaver::CallContext;
 use wire_weaver::authorize::Authorized;
 use wire_weaver::call::BoxFuture;
 use wire_weaver::slot::MountBackend;
@@ -63,6 +68,9 @@ struct Shared {
     actors: Arc<Actors>,
     clock: Arc<dyn Clock>,
     tapes: Mutex<Tapes>,
+    view: Mutex<View>,
+    /// The callers that follow the presence of actors in the view.
+    presence: Mutex<latest::Watchers<PresenceOwned, PRESENCE_WATCHERS_MAX>>,
     devices: devices::Devices,
     bindings: Mutex<gate::Bindings>,
     /// Acts that could not be written because the tapes were full.
@@ -72,6 +80,16 @@ struct Shared {
 impl Shared {
     fn tapes(&self) -> MutexGuard<'_, Tapes> {
         locked(&self.tapes)
+    }
+
+    fn view(&self) -> MutexGuard<'_, View> {
+        locked(&self.view)
+    }
+
+    /// Gives the presence in the view to every caller that follows it.
+    fn publish_presence(&self) {
+        let now = self.view().presence();
+        locked(&self.presence).publish(&now);
     }
 
     /// Writes `act` on the Who track of the current tape, opening a bench tape outside a recording.
@@ -99,10 +117,16 @@ impl Commands {
 
     /// [Self::new] with the tapes in `captures`.
     pub fn with_captures(actors: Arc<Actors>, clock: Arc<dyn Clock>, captures: Captures, record: [u8; 16]) -> Self {
+        let mut view = View::default();
+        if let Ok(person) = actors.me(sw_actors::Connection(wire_weaver::ConnectionId::LOCAL.0)) {
+            view.set_person(person.id);
+        }
         let shared = Shared {
             actors,
             clock,
             tapes: Mutex::new(Tapes::new(captures, record)),
+            view: Mutex::new(view),
+            presence: Mutex::default(),
             devices: devices::Devices::default(),
             bindings: Mutex::new(gate::Bindings::default()),
             unrecorded: AtomicU64::new(0),
@@ -158,10 +182,27 @@ impl Commands {
         self.shared.tapes().captures().clone()
     }
 
+    /// Sets what `actor` does, as a face sees it from the actor's calls, and tells the callers that follow the
+    /// presence.
+    ///
+    /// # Errors
+    ///
+    /// [ViewError::Limit] when as many other actors are present as the view holds.
+    pub fn set_activity(&self, actor: sw_api_types::ActorId, activity: ActivityOwned) -> Result<(), ViewError> {
+        self.shared.view().set_activity(actor, activity)?;
+        self.shared.publish_presence();
+        Ok(())
+    }
+
     /// Acts that could not be written because the tapes were full.
     pub fn unrecorded(&self) -> u64 {
         self.shared.unrecorded.load(Ordering::Relaxed)
     }
+}
+
+/// The connection a call came on, as the actors know it.
+fn connection(cx: &CallContext) -> sw_actors::Connection {
+    sw_actors::Connection(cx.connection.0)
 }
 
 /// The state behind `mutex`; a panic while another holder had it poisoned it, and this one panics too.

@@ -3,6 +3,7 @@
 use crate::Commands;
 use crate::actors::ActorsArea;
 use crate::unserved::Unserved;
+use crate::view::ViewArea;
 use std::sync::Arc;
 use wire_weaver::call::{Error, ItemStream};
 use wire_weaver::slot::{MountBackend, SlotView};
@@ -14,7 +15,7 @@ impl sw_api::Scopewright for Commands {
     type Session<'a> = Unserved;
     type Capture<'a> = Unserved;
     type Hub<'a> = Unserved;
-    type View<'a> = Unserved;
+    type View<'a> = ViewArea<'a>;
     type Layouts<'a> = Unserved;
     type Library<'a> = Unserved;
     type Actors<'a> = ActorsArea<'a>;
@@ -31,8 +32,8 @@ impl sw_api::Scopewright for Commands {
         Unserved
     }
 
-    fn view(&self) -> Unserved {
-        Unserved
+    fn view(&self) -> ViewArea<'_> {
+        ViewArea::new(&self.shared)
     }
 
     fn layouts(&self) -> Unserved {

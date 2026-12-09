@@ -1,0 +1,297 @@
+//! The shared view: what the person sees, and where each actor points.
+//!
+//! The selection, the cursors and the visible range are the person's. An agent or a tool moves them only while the
+//! person follows it (Q7); its own pointer it sets at any time. View state is transient: never logged, undone or
+//! saved, except the layout's view settings.
+
+use std::collections::{BTreeMap, BTreeSet};
+use sw_api_types::{
+    ActorId, ActorKind, CursorId, Cursors, LAYOUT_NAME_MAX, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackRef, ViewStateOwned,
+    VisibleRangeOwned, WidgetRefOwned,
+};
+use sw_view_api::{ActivityOwned, NOTE_MAX, PRESENCE_MAX, PresenceEntryOwned, PresenceOwned, ViewError};
+use ww_api::prelude::MaxLen;
+use ww_si::Nanos;
+
+/// Who moves the view: the actor and its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mover {
+    /// The actor.
+    pub actor: ActorId,
+    /// What it is: a person moves the view at any time.
+    pub kind: ActorKind,
+}
+
+/// A cursor of the view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cursor {
+    /// The playhead.
+    Playhead,
+    /// Cursor A of a measurement.
+    A,
+    /// Cursor B of a measurement.
+    B,
+}
+
+impl Cursor {
+    /// The cursor `id` names; `None` for one this build does not know.
+    pub fn of(id: CursorId) -> Option<Self> {
+        match id {
+            CursorId::Playhead => Some(Self::Playhead),
+            CursorId::A => Some(Self::A),
+            CursorId::B => Some(Self::B),
+            CursorId::Unknown(_) => None,
+        }
+    }
+}
+
+/// Where an actor points, with its note.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pointer {
+    /// What it points at.
+    pub target: TargetOwned,
+    /// What it says about it.
+    pub note: Option<MaxLen<String, NOTE_MAX>>,
+}
+
+/// One actor's presence: its pointer and what it does.
+#[derive(Clone, Debug)]
+struct Present {
+    pointer: Option<Pointer>,
+    activity: ActivityOwned,
+}
+
+/// The view of one session.
+#[derive(Debug)]
+pub struct View {
+    state: ViewStateOwned,
+    /// The agents and tools whose moves the person's view takes.
+    followed: BTreeSet<ActorId>,
+    /// Each actor's pointer and activity, at most [PRESENCE_MAX].
+    present: BTreeMap<ActorId, Present>,
+    /// The person's actor, whose presence looks at the visible range.
+    person: Option<ActorId>,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        let zero = SessionTime::new(Nanos::new(0));
+        let state = ViewStateOwned {
+            selection: SelectionOwned { items: empty(), range: None, tracks: empty() },
+            cursors: Cursors { playhead: None, a: None, b: None },
+            visible: VisibleRangeOwned { range: TimeRange { start: zero, end: zero }, tracks: empty() },
+            layout: None,
+            focus: None,
+        };
+        Self {
+            state,
+            followed: BTreeSet::new(),
+            present: BTreeMap::new(),
+            person: None,
+        }
+    }
+}
+
+impl View {
+    /// The view as the person sees it.
+    pub fn get(&self) -> &ViewStateOwned {
+        &self.state
+    }
+
+    /// Selects `selection`.
+    ///
+    /// # Errors
+    ///
+    /// [ViewError::NotFollowed] for an agent or a tool the person does not follow.
+    pub fn select(&mut self, by: Mover, selection: SelectionOwned) -> Result<(), ViewError> {
+        self.may_move(by)?;
+        self.state.selection = selection;
+        Ok(())
+    }
+
+    /// Sets `cursor` to `at`, or clears it.
+    ///
+    /// # Errors
+    ///
+    /// [ViewError::NotFollowed] for an agent or a tool the person does not follow.
+    pub fn set_cursor(&mut self, by: Mover, cursor: Cursor, at: Option<SessionTime>) -> Result<(), ViewError> {
+        self.may_move(by)?;
+        let cursors = &mut self.state.cursors;
+        match cursor {
+            Cursor::Playhead => cursors.playhead = at,
+            Cursor::A => cursors.a = at,
+            Cursor::B => cursors.b = at,
+        }
+        Ok(())
+    }
+
+    /// Shows `range`, and `tracks` top to bottom when given.
+    ///
+    /// # Errors
+    ///
+    /// [ViewError::NotFollowed] for an agent or a tool the person does not follow.
+    pub fn show(&mut self, by: Mover, range: TimeRange, tracks: Option<Vec<TrackRef>>) -> Result<(), ViewError> {
+        self.may_move(by)?;
+        self.state.visible.range = range;
+        if let Some(tracks) = tracks {
+            self.state.visible.tracks = MaxLen::new(tracks).map_err(|_| too_many(sw_api_types::TRACKS_SHOWN_MAX))?;
+        }
+        Ok(())
+    }
+
+    /// Names the layout the view is in; `None` when none is loaded.
+    pub fn set_layout(&mut self, name: Option<MaxLen<String, LAYOUT_NAME_MAX>>) {
+        self.state.layout = name;
+    }
+
+    /// Gives the keyboard focus to `widget`, or to none.
+    pub fn set_focus(&mut self, widget: Option<WidgetRefOwned>) {
+        self.state.focus = widget;
+    }
+
+    /// Takes the moves of `actor` into the person's view, or stops taking them.
+    pub fn follow(&mut self, actor: ActorId, on: bool) {
+        if on {
+            self.followed.insert(actor);
+        } else {
+            self.followed.remove(&actor);
+        }
+    }
+
+    /// Whether the person follows `actor`.
+    pub fn follows(&self, actor: ActorId) -> bool {
+        self.followed.contains(&actor)
+    }
+
+    /// Sets the pointer of `actor`, or takes it away.
+    ///
+    /// # Errors
+    ///
+    /// [ViewError::Limit] when [PRESENCE_MAX] other actors are present.
+    pub fn point(&mut self, actor: ActorId, pointer: Option<Pointer>) -> Result<(), ViewError> {
+        self.present_mut(actor)?.pointer = pointer;
+        Ok(())
+    }
+
+    /// Where `actor` points.
+    pub fn pointer(&self, actor: ActorId) -> Option<&Pointer> {
+        self.present.get(&actor).and_then(|present| present.pointer.as_ref())
+    }
+
+    /// Sets what `actor` does: idle, reading, waiting for an approval, running a command.
+    ///
+    /// # Errors
+    ///
+    /// [ViewError::Limit] when [PRESENCE_MAX] other actors are present.
+    pub fn set_activity(&mut self, actor: ActorId, activity: ActivityOwned) -> Result<(), ViewError> {
+        self.present_mut(actor)?.activity = activity;
+        Ok(())
+    }
+
+    /// Names the person, present from now on and looking at the visible range.
+    pub fn set_person(&mut self, person: ActorId) {
+        self.person = Some(person);
+        self.present.entry(person).or_insert(Present { pointer: None, activity: ActivityOwned::Idle });
+    }
+
+    /// Takes `actor` out of the view: its pointer, its activity and the person's follow.
+    pub fn leave(&mut self, actor: ActorId) {
+        self.present.remove(&actor);
+        self.followed.remove(&actor);
+    }
+
+    /// Every present actor: its pointer, what it looks at and what it does.
+    pub fn presence(&self) -> PresenceOwned {
+        let entries = self.present.iter().take(PRESENCE_MAX).map(|(actor, present)| PresenceEntryOwned {
+            actor: *actor,
+            pointer: present.pointer.as_ref().map(|pointer| pointer.target.clone()),
+            looking_at: (self.person == Some(*actor)).then_some(self.state.visible.range),
+            activity: present.activity.clone(),
+        });
+        PresenceOwned {
+            actors: MaxLen::new(entries.collect()).expect("taken up to PRESENCE_MAX"),
+        }
+    }
+
+    fn may_move(&self, by: Mover) -> Result<(), ViewError> {
+        if by.kind == ActorKind::Person || self.followed.contains(&by.actor) {
+            Ok(())
+        } else {
+            Err(ViewError::NotFollowed)
+        }
+    }
+
+    fn present_mut(&mut self, actor: ActorId) -> Result<&mut Present, ViewError> {
+        if !self.present.contains_key(&actor) && self.present.len() >= PRESENCE_MAX {
+            return Err(too_many(PRESENCE_MAX));
+        }
+        Ok(self.present.entry(actor).or_insert(Present { pointer: None, activity: ActivityOwned::Idle }))
+    }
+}
+
+fn empty<T, const MAX: usize>() -> MaxLen<Vec<T>, MAX> {
+    MaxLen::new(Vec::new()).expect("an empty list fits")
+}
+
+fn too_many(max: usize) -> ViewError {
+    let max = u32::try_from(max).expect("a view limit fits u32");
+    ViewError::Limit { limit: sw_api_types::LimitError::TooMany { max } }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PERSON: Mover = Mover { actor: ActorId(1), kind: ActorKind::Person };
+    const AGENT: Mover = Mover { actor: ActorId(2), kind: ActorKind::Agent };
+
+    fn at(nanos: i64) -> SessionTime {
+        SessionTime::new(Nanos::new(nanos))
+    }
+
+    #[test]
+    fn the_person_moves_the_view() {
+        let mut view = View::default();
+        view.set_cursor(PERSON, Cursor::A, Some(at(5))).expect("a person moves the view");
+        view.show(PERSON, TimeRange { start: at(0), end: at(10) }, None).expect("a person moves the view");
+        assert_eq!(view.get().cursors.a, Some(at(5)));
+        assert_eq!(view.get().visible.range.end, at(10));
+    }
+
+    #[test]
+    fn an_agent_moves_the_view_only_while_followed() {
+        let mut view = View::default();
+        assert_eq!(view.set_cursor(AGENT, Cursor::Playhead, Some(at(1))), Err(ViewError::NotFollowed));
+        assert_eq!(view.get().cursors.playhead, None, "a refused move changes nothing");
+        view.follow(AGENT.actor, true);
+        view.set_cursor(AGENT, Cursor::Playhead, Some(at(1))).expect("followed");
+        view.follow(AGENT.actor, false);
+        let selection = SelectionOwned { items: empty(), range: None, tracks: empty() };
+        assert_eq!(view.select(AGENT, selection), Err(ViewError::NotFollowed));
+    }
+
+    #[test]
+    fn an_agent_points_without_being_followed() {
+        let mut view = View::default();
+        view.set_person(PERSON.actor);
+        let pointer = Pointer { target: TargetOwned::Time(at(7)), note: None };
+        view.point(AGENT.actor, Some(pointer.clone())).expect("room");
+        let presence = view.presence();
+        let entries: Vec<_> = presence.actors.iter().map(|entry| (entry.actor, entry.pointer.clone(), entry.looking_at)).collect();
+        let visible = view.get().visible.range;
+        assert_eq!(entries, vec![(PERSON.actor, None, Some(visible)), (AGENT.actor, Some(pointer.target), None)]);
+        view.leave(AGENT.actor);
+        assert_eq!(view.presence().actors.len(), 1);
+    }
+
+    #[test]
+    fn presence_holds_at_most_its_limit() {
+        let mut view = View::default();
+        for actor in 0..PRESENCE_MAX as u64 {
+            view.set_activity(ActorId(actor), ActivityOwned::Idle).expect("room");
+        }
+        let one_more = view.set_activity(ActorId(PRESENCE_MAX as u64), ActivityOwned::Idle);
+        assert!(matches!(one_more, Err(ViewError::Limit { .. })));
+        view.set_activity(ActorId(0), ActivityOwned::Reading).expect("a present actor stays");
+    }
+}

@@ -6,7 +6,6 @@ mod hub;
 mod layouts;
 mod library;
 mod session;
-mod view;
 
 /// An area whose commands answer `unimplemented`.
 pub struct Unserved;
