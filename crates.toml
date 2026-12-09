@@ -147,7 +147,7 @@ sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and ba
 sw_serve = { layer = "faces", desc = "The host of a session without a window: the commands, the MCP face, later the local socket; scopewright serve", deps = ["sw_commands", "sw_mcp", "sw_link"] }
 
 # --- product
-scopewright = { layer = "product", tiers = ["ui", "egui"], deps = ["sw_actors_ui", "sw_inspector_ui", "sw_serve", "sw_session_ui", "sw_adc", "sw_can_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_devices_ui", "sw_gpio_ui", "sw_i2c_ui", "sw_import_ui", "sw_log_ui", "sw_net_ui", "sw_portwright_ui", "sw_regmap_ui", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui"] }
+scopewright = { layer = "product", tiers = ["ui", "egui"], deps = ["sw_actors", "sw_actors_ui", "sw_commands", "sw_inspector_ui", "sw_serve", "sw_session_ui", "sw_adc", "sw_can_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_devices_ui", "sw_gpio_ui", "sw_i2c_ui", "sw_import_ui", "sw_log_ui", "sw_net_ui", "sw_portwright_ui", "sw_regmap_ui", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui"] }
 sw_worker = { layer = "product", desc = "The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session", deps = ["sw_decode_api", "sw_items", "sw_link", "sw_decode_usb_pd", "sw_decode_bq769x2", "sw_decode_dbc"] }
 
 # --- tests

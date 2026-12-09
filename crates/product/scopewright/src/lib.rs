@@ -1,14 +1,17 @@
 //! Scopewright: the app window.
 //!
 //! The window is [`App`]: vhrd_egui's app shell with the four [`pages`] in the left panel, the Sources tree beside
-//! them and the inspector on the right (PLAT-2). `main.rs` only parses `--version`, sets up logging and opens it.
+//! them and the inspector on the right (PLAT-2). Every panel shares the window's [`Session`]: the command API
+//! behind its gate. `main.rs` only parses `--version`, sets up logging and opens it.
 //! The crate started from the `vhrd_egui` app template; `ve_app.json` records the template version and answers
 //! for later upgrades.
 
 pub mod app;
 pub mod pages;
+pub mod session;
 
 pub use app::{App, options};
+pub use session::Session;
 
 /// Window class and storage id. Matches `StartupWMClass` in `deploy/scopewright.desktop`, so the taskbar
 /// shows the right icon, and names the folder eframe keeps `app.ron` in.

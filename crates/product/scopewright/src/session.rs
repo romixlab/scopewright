@@ -1,0 +1,82 @@
+//! The window's session: the command API behind its gate, the actors with the person at the window, the tapes.
+//!
+//! Transient state: made at start, never saved. Every panel shares the one [Session]: a panel calls the commands
+//! through [Session::served] as the person, on `ConnectionId::LOCAL`, and reads track data from
+//! [Session::commands].
+
+use std::sync::Arc;
+use sw_actors::{Actors, Settings};
+use sw_commands::{Clock, Commands, Served, SystemClock};
+
+/// The person's name when the system gives none that can be an actor's.
+pub const PERSON_FALLBACK: &str = "person";
+
+/// The command API of the window's session, shared by every panel.
+#[derive(Clone)]
+pub struct Session {
+    commands: Commands,
+    served: Arc<Served>,
+}
+
+impl Session {
+    /// A session on the host's clock with the person `name` at the window, its tapes under the record `record`.
+    ///
+    /// A name that cannot be an actor's (empty, too long) makes the person [PERSON_FALLBACK].
+    pub fn new(name: &str, record: [u8; 16]) -> Self {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
+        let actors = Actors::new(name, Settings::default(), clock.now())
+            .or_else(|_| Actors::new(PERSON_FALLBACK, Settings::default(), clock.now()))
+            .expect("the fallback name is a valid actor name");
+        let commands = Commands::new(Arc::new(actors), clock, record);
+        let served = Arc::new(commands.clone().served());
+        Self { commands, served }
+    }
+
+    /// The session of the person logged in to the system, under a record new to this start.
+    pub fn for_this_user() -> Self {
+        let name = std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_default();
+        Self::new(&name, fresh_record())
+    }
+
+    /// The command API as panels call it: every call passes the gate.
+    pub fn served(&self) -> &Arc<Served> {
+        &self.served
+    }
+
+    /// The implementation behind the gate: the actors, the devices, the tapes to read.
+    pub fn commands(&self) -> &Commands {
+        &self.commands
+    }
+}
+
+/// A record id no other start shares: the wall clock's nanoseconds, the process id in the last bytes.
+fn fresh_record() -> [u8; 16] {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    let mut record = nanos.to_le_bytes();
+    for (byte, pid) in record[12..].iter_mut().zip(std::process::id().to_le_bytes()) {
+        *byte ^= pid;
+    }
+    record
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_actors::actor_id;
+
+    #[test]
+    fn the_person_at_the_window_is_the_sessions_first_actor() {
+        let session = Session::new("roman", [1; 16]);
+        let actors = session.commands().actors().list();
+        assert_eq!(actors.len(), 1);
+        assert_eq!(actors[0].id, actor_id("roman"));
+    }
+
+    #[test]
+    fn a_name_that_cannot_be_an_actors_falls_back() {
+        let session = Session::new("", [1; 16]);
+        assert_eq!(session.commands().actors().list()[0].id, actor_id(PERSON_FALLBACK));
+    }
+}

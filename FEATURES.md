@@ -41,9 +41,11 @@ This file is the single source of truth for what Scopewright does, what is broke
   (`assets/logo/trigger/`). `deploy/scopewright.svg` is the window and launcher icon (`just icon`); the README header
   comes in light and dark. The earlier trace S stays in `assets/logo/trace-s/`.
 
-- 📋 **PLAT-8 Projects, tapes and sessions**: a tape is one recording, a project holds tapes, devices, decoders,
+- 🚧 **PLAT-8 Projects, tapes and sessions**: a tape is one recording, a project holds tapes, devices, decoders,
   comments and its last layout. Each open project is a session in a tab, or in its own window. One timeline shows
-  tracks of several tapes, aligned by time or by a marker (`sw_session`).
+  tracks of several tapes, aligned by time or by a marker (`sw_session`). Done: the window holds one session, the
+  command API behind its gate with the logged-in person as its first actor, on the host's clock
+  (`scopewright/src/session.rs`, `sw_commands::SystemClock`). Missing: projects, saving, several sessions.
 - 📋 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
   widget state. Layouts are files. They name sources by role; pinning a role to one device is optional
   (`sw_layouts`).

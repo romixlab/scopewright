@@ -34,9 +34,12 @@ ve_theme = { workspace = true, features = ["phosphor"] }
 # the widgets' shared context the shell's tiles hand on
 ve_widget = { workspace = true }
 # The panels, the in-process decoders and the headless host the app links, as crates.toml lists them
+sw_actors = { workspace = true }
 sw_actors_ui = { workspace = true }
 sw_adc = { workspace = true }
 sw_can_ui = { workspace = true }
+# the session: its commands behind the gate, the actors, the tapes
+sw_commands = { workspace = true }
 sw_decode = { workspace = true }
 sw_decode_bq769x2 = { workspace = true }
 sw_decode_dbc = { workspace = true }

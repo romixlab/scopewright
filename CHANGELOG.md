@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- The window holds a session: the command API behind its gate, with the logged-in person as its first actor (PLAT-8).
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

@@ -15,6 +15,7 @@ use ve_theme::topbar::Logo;
 
 use crate::DISPLAY_NAME;
 use crate::pages::{self, LEFT_TITLE, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TAB};
+use crate::session::Session;
 
 /// The app's icon, also its mark in the top bar.
 const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
@@ -41,6 +42,8 @@ pub fn options(build: BuildInfo) -> ShellOptions {
 pub struct App {
     shell: Shell,
     settings: Settings,
+    /// Transient: a new session each start.
+    session: Session,
     guard: Option<StartupGuard>,
     /// The top bar's mark; the texture lives as long as this handle.
     _logo: Option<TextureHandle>,
@@ -57,6 +60,11 @@ impl App {
 
     /// [`Self::new`] on the shell's `options`, such as [`options`] made the same on every machine for a test.
     pub fn with_options(cc: &eframe::CreationContext<'_>, guard: Option<StartupGuard>, options: ShellOptions) -> Self {
+        Self::with_session(cc, guard, options, Session::for_this_user())
+    }
+
+    /// [`Self::with_options`] over `session`, such as one with a fixed person and record for a test.
+    pub fn with_session(cc: &eframe::CreationContext<'_>, guard: Option<StartupGuard>, options: ShellOptions, session: Session) -> Self {
         let logo = ve_basics::load_icon(&cc.egui_ctx, "scopewright-logo", ICON_PNG);
         let options = match &logo {
             Some(texture) => options.logo(Logo::Image(ImageSource::Texture(SizedTexture::from_handle(texture)))),
@@ -75,7 +83,12 @@ impl App {
                 ),
             ));
         }
-        Self { shell, settings, guard, _logo: logo }
+        Self { shell, settings, session, guard, _logo: logo }
+    }
+
+    /// The window's session: the command API every panel calls.
+    pub fn session(&self) -> &Session {
+        &self.session
     }
 
     /// The shell, to read the page shown and the panels.

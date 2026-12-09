@@ -9,6 +9,8 @@
 
 mod acting;
 mod actors;
+#[cfg(not(target_arch = "wasm32"))]
+mod clock;
 mod devices;
 mod gate;
 mod held;
@@ -16,6 +18,8 @@ mod root;
 mod unserved;
 
 pub use actors::ActorsArea;
+#[cfg(not(target_arch = "wasm32"))]
+pub use clock::SystemClock;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use gate::{BINDINGS_MAX, Gate};
 pub use unserved::Unserved;
