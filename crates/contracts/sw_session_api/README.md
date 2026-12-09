@@ -1,6 +1,9 @@
 # sw_session_api
 
-Session commands: open, save and close projects, add tapes and sources, attach decoders, comments.
+Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed.
 
-Layer `contracts`. Not written yet: the crate map (`crates.toml` at the root) reserves its name, its layer and its
-dependencies.
+Layer `contracts`. One area of the command API, a `#[ww_trait]` that `sw_api`'s `ScopewrightApi` mounts as `session`.
+Each command carries its effect, takes and returns wire_weaver types only, and answers in bounded size: every list has a
+named `_MAX`. The area's error enum wraps `LookupError` and `LimitError` of `sw_api_types`.
+
+`no_std` with `alloc`; the `std` feature adds the owned forms of the types.

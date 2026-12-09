@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- Command API: seven areas of typed commands with effects, and the JSON Schema of every command (AI-1).
+
 ## [0.2.0] - 2026-12-09
 
 ### Added

@@ -1,6 +1,112 @@
-//! Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role.
+//! Layout commands: list, load, save and share layouts, open and close widgets.
+//!
+//! [LayoutsApi] is the `layouts` area of the command API root (`sw_api`). `sw_layouts` does the work. The app
+//! never loads a layout by itself; `load` is a person's or an agent's command.
+#![cfg_attr(not(feature = "std"), no_std)]
 
-#![no_std]
+use sw_api_types::{LimitError, LookupError, SourceRef, WidgetRef};
+use ww_api::prelude::*;
 
-/// The contract's version: raised with every change of its schema snapshot (`schema/v{VERSION}.json`).
-pub const VERSION: u32 = 1;
+/// Most layouts listed.
+pub const LAYOUTS_MAX: usize = 128;
+/// Longest layout name, in bytes.
+pub const LAYOUT_NAME_MAX: usize = 64;
+/// Longest widget kind, in bytes.
+pub const WIDGET_KIND_MAX: usize = 32;
+/// Longest layout file path, in bytes.
+pub const LAYOUT_PATH_MAX: usize = 1024;
+
+/// Commands on the layouts of the app and the widgets of the current one.
+#[ww_trait]
+pub trait LayoutsApi {
+    /// The saved layouts, at most [LAYOUTS_MAX].
+    #[effect(read)]
+    fn list() -> Result<MaxLen<RefVec<'i, LayoutInfo<'i>>, LAYOUTS_MAX>, LayoutError>;
+
+    /// The layout loaded now.
+    #[effect(read)]
+    fn current() -> Result<LayoutInfo<'i>, LayoutError>;
+
+    /// Loads a saved layout.
+    #[effect(edit)]
+    fn load(name: MaxLen<&'i str, LAYOUT_NAME_MAX>) -> Result<(), LayoutError>;
+
+    /// Saves the current layout under a new name; refuses a name in use.
+    #[effect(persist)]
+    fn save(name: MaxLen<&'i str, LAYOUT_NAME_MAX>) -> Result<(), LayoutError>;
+
+    /// Saves the current layout over a saved one.
+    #[effect(persist, destructive)]
+    fn replace(name: MaxLen<&'i str, LAYOUT_NAME_MAX>) -> Result<(), LayoutError>;
+
+    /// Renames a saved layout.
+    #[effect(persist)]
+    fn rename(name: MaxLen<&'i str, LAYOUT_NAME_MAX>, to: MaxLen<&'i str, LAYOUT_NAME_MAX>) -> Result<(), LayoutError>;
+
+    /// Deletes a saved layout.
+    #[effect(persist, destructive)]
+    fn delete(name: MaxLen<&'i str, LAYOUT_NAME_MAX>) -> Result<(), LayoutError>;
+
+    /// Writes a saved layout to a file.
+    #[effect(persist)]
+    fn export(name: MaxLen<&'i str, LAYOUT_NAME_MAX>, path: MaxLen<&'i str, LAYOUT_PATH_MAX>) -> Result<(), LayoutError>;
+
+    /// Reads a layout file into the saved layouts.
+    #[effect(persist)]
+    fn import(path: MaxLen<&'i str, LAYOUT_PATH_MAX>) -> Result<LayoutInfo<'i>, LayoutError>;
+
+    /// Opens a widget in the current layout, bound to a source.
+    #[effect(edit)]
+    fn open_widget(kind: MaxLen<&'i str, WIDGET_KIND_MAX>, source: Option<SourceRef<'i>>) -> Result<WidgetRef<'i>, LayoutError>;
+
+    /// Closes a widget of the current layout.
+    #[effect(edit)]
+    fn close_widget(widget: WidgetRef<'i>) -> Result<(), LayoutError>;
+}
+
+/// A layout.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct LayoutInfo<'i> {
+    /// Its name.
+    pub name: MaxLen<&'i str, LAYOUT_NAME_MAX>,
+    /// It is the one loaded now.
+    pub current: bool,
+    /// The loaded layout has changes not saved.
+    pub unsaved: bool,
+}
+
+/// Why a layout command failed.
+#[derive_shrink_wrap(
+    borrowed,
+    owned(feature = "std"),
+    derive(Debug, Clone, Copy, PartialEq, Eq),
+    ww_repr = unib32,
+    display
+)]
+pub enum LayoutError {
+    /// {lookup}
+    Lookup {
+        /// What was not found.
+        lookup: LookupError,
+    },
+    /// {limit}
+    Limit {
+        /// The limit passed.
+        limit: LimitError,
+    },
+    /// No layout of that name.
+    UnknownLayout,
+    /// A layout of that name exists.
+    Exists,
+    /// No widget of that kind.
+    UnknownWidgetKind,
+    /// No such widget in the current layout.
+    UnknownWidget,
+    /// The file could not be read or written.
+    Io,
+    /// The file is not a Scopewright layout.
+    NotALayout,
+    /// The path lies outside the folders the caller may use.
+    PathRefused,
+}
+ww_api::api_error!(LayoutError);

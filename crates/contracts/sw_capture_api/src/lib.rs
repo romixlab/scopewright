@@ -1,9 +1,415 @@
 //! Capture commands: record, stop, and bounded reads of tracks: summaries, items over a range, measurements.
+//!
+//! [CaptureApi] is the `capture` area of the command API root (`sw_api`). `sw_capture` does the work. Every read
+//! answers in at most [READ_REPLY_MAX] bytes of JSON; no command returns a whole track.
+#![cfg_attr(not(feature = "std"), no_std)]
 
-#![no_std]
+#[cfg(feature = "std")]
+use sw_api_types::SourceRefOwned;
+use sw_api_types::{ItemRef, LimitError, LookupError, SessionSpan, SessionTime, SourceRef, TapeId, TimeRange, TrackRef};
+use ww_api::prelude::*;
+#[cfg(feature = "std")]
+use ww_si::AnyQuantityOwned;
+use ww_si::units::{Byte, Item, Sample};
+use ww_si::{AnyQuantity, Count, Millis};
 
-/// The contract's version: raised with every change of its schema snapshot (`schema/v{VERSION}.json`).
-pub const VERSION: u32 = 1;
+/// Largest answer of a read, in bytes of JSON.
+pub const READ_REPLY_MAX: usize = 65_536;
+/// Most sources one recording names.
+pub const RECORD_SOURCES_MAX: usize = 64;
+/// Most tracks one page lists.
+pub const TRACKS_PAGE_MAX: usize = 100;
+/// Most items one page holds.
+// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
+pub const ITEMS_PAGE_MAX: usize = 200;
+/// Most tracks one live stream follows.
+pub const LIVE_TRACKS_MAX: usize = 16;
+/// Most item types or values a summary lists.
+pub const STATS_TOP_MAX: usize = 16;
+/// Most item type names one filter takes.
+pub const FILTER_TYPES_MAX: usize = 8;
+/// Most decoded fields of one item.
+pub const FIELDS_MAX: usize = 64;
+/// Longest one-line text of an item, in bytes.
+pub const ITEM_LINE_MAX: usize = 256;
+/// Largest payload of one item's detail, in bytes; a larger one is cut.
+pub const ITEM_DETAIL_MAX: usize = 16_384;
+/// Longest track, type, field or value name, in bytes.
+pub const NAME_MAX: usize = 64;
+/// Longest field value text, in bytes.
+pub const VALUE_TEXT_MAX: usize = 256;
+/// Longest tape name, in bytes.
+pub const TAPE_NAME_MAX: usize = 64;
 
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_items as _;
+/// Commands that record and read tracks of the caller's session.
+#[ww_trait]
+pub trait CaptureApi {
+    /// Starts recording onto a new tape.
+    #[effect(edit)]
+    fn record(spec: RecordSpec<'i>) -> Result<TapeId, CaptureError>;
+
+    /// Stops recording.
+    #[effect(edit)]
+    fn stop() -> Result<StoppedTape<'i>, CaptureError>;
+
+    /// Whether the session records.
+    #[effect(read)]
+    fn state() -> Result<CaptureState, CaptureError>;
+
+    /// One page of the session's tracks, after the track `after`.
+    #[effect(read)]
+    fn tracks(filter: TrackFilter<'i>, after: Option<TrackRef>, limit: u16) -> Result<TrackPage<'i>, CaptureError>;
+
+    /// What a track holds over a time range, or over all of it.
+    #[effect(read)]
+    fn summary(track: TrackRef, range: Option<TimeRange>) -> Result<TrackSummary<'i>, CaptureError>;
+
+    /// One page of a track's items.
+    #[effect(read)]
+    fn items(query: ItemQuery<'i>) -> Result<ItemPage<'i>, CaptureError>;
+
+    /// One item with its decoded fields and payload.
+    #[effect(read)]
+    fn item(item: ItemRef) -> Result<ItemDetail<'i>, CaptureError>;
+
+    /// The item in effect at a time: the last one at or before it.
+    #[effect(read)]
+    fn value_at(track: TrackRef, at: SessionTime) -> Result<Option<ItemView<'i>>, CaptureError>;
+
+    /// Measures a track over a time range.
+    #[effect(read)]
+    fn measure(track: TrackRef, range: TimeRange, measure: Measure) -> Result<Measurement<'i>, CaptureError>;
+
+    /// How tracks grow while recording, at most once per `every`; the latest value per track wins.
+    #[effect(read)]
+    #[stream(TrackTick)]
+    fn live(tracks: MaxLen<RefVec<'i, TrackRef>, LIVE_TRACKS_MAX>, every: Millis<u32>) -> Result<(), CaptureError>;
+}
+
+/// What to record.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct RecordSpec<'i> {
+    /// The sources to record; `None` records every live source.
+    pub sources: Option<MaxLen<RefVec<'i, SourceRef<'i>>, RECORD_SOURCES_MAX>>,
+    /// The tape's name; `None` names it "tape-N".
+    pub name: Option<MaxLen<&'i str, TAPE_NAME_MAX>>,
+}
+
+/// A tape that stopped recording.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct StoppedTape<'i> {
+    /// The tape.
+    pub tape: TapeId,
+    /// Its name.
+    pub name: MaxLen<&'i str, TAPE_NAME_MAX>,
+    /// The time range it covers.
+    pub range: TimeRange,
+}
+
+/// Whether the session records.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum CaptureState {
+    /// Nothing records.
+    Idle,
+    /// A tape records.
+    Recording {
+        /// The tape.
+        tape: TapeId,
+        /// When it started.
+        since: SessionTime,
+    },
+}
+
+/// Which tracks to list.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct TrackFilter<'i> {
+    /// Only tracks of this tape.
+    pub tape: Option<TapeId>,
+    /// Only tracks of this source.
+    pub source: Option<SourceRef<'i>>,
+    /// Only tracks whose name holds this text.
+    pub name: Option<MaxLen<&'i str, NAME_MAX>>,
+}
+
+/// How a track's items lie in time.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum TrackKind {
+    /// Items at instants: messages, events.
+    Points,
+    /// Items with a start and an end.
+    Spans,
+    /// Samples of a value.
+    Series,
+    /// A value that holds until the next one.
+    State,
+}
+
+/// A track as a list shows it.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct TrackInfo<'i> {
+    /// The track.
+    pub track: TrackRef,
+    /// The source it comes from.
+    pub source: Option<SourceRef<'i>>,
+    /// Its name.
+    pub name: MaxLen<&'i str, NAME_MAX>,
+    /// How its items lie in time.
+    pub kind: TrackKind,
+}
+
+/// One page of tracks.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct TrackPage<'i> {
+    /// The tracks, at most [TRACKS_PAGE_MAX].
+    pub tracks: MaxLen<RefVec<'i, TrackInfo<'i>>, TRACKS_PAGE_MAX>,
+    /// The cursor of the next page; `None` after the last.
+    pub next: Option<TrackRef>,
+}
+
+/// How many items of one type.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct TypeCount<'i> {
+    /// The item type's name.
+    pub name: MaxLen<&'i str, NAME_MAX>,
+    /// How many items of it.
+    pub items: Count<Item, u64>,
+}
+
+/// How long a state track held one value.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct Dwell<'i> {
+    /// The value's text.
+    pub value: MaxLen<&'i str, NAME_MAX>,
+    /// The total time it held.
+    pub total: SessionSpan,
+}
+
+/// Statistics by the kind of track.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq), ww_repr = u4)]
+pub enum KindStats<'i> {
+    /// Of a series.
+    Series {
+        /// The smallest sample.
+        min: AnyQuantity<'i>,
+        /// The largest sample.
+        max: AnyQuantity<'i>,
+        /// The mean over time.
+        mean: AnyQuantity<'i>,
+    },
+    /// Of points: the most frequent item types.
+    Points {
+        /// At most [STATS_TOP_MAX], most first.
+        by_type: MaxLen<RefVec<'i, TypeCount<'i>>, STATS_TOP_MAX>,
+    },
+    /// Of a state track: the values held longest.
+    State {
+        /// At most [STATS_TOP_MAX], longest first.
+        by_value: MaxLen<RefVec<'i, Dwell<'i>>, STATS_TOP_MAX>,
+    },
+    /// Of spans.
+    Spans {
+        /// The longest span.
+        longest: SessionSpan,
+        /// All spans together.
+        total: SessionSpan,
+    },
+}
+
+/// What a track holds.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
+pub struct TrackSummary<'i> {
+    /// The track as a list shows it.
+    pub info: TrackInfo<'i>,
+    /// How many items it holds in the range.
+    pub items: Count<Item, u64>,
+    /// When its first item lies.
+    pub first: Option<SessionTime>,
+    /// When its last item lies.
+    pub last: Option<SessionTime>,
+    /// Statistics by its kind.
+    pub stats: KindStats<'i>,
+}
+
+/// How to compare a decoded field.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum FieldOp {
+    /// Equal.
+    Eq,
+    /// Not equal.
+    Ne,
+    /// Less than.
+    Lt,
+    /// Greater than.
+    Gt,
+    /// The value's text holds the text.
+    Contains,
+}
+
+/// A test on one decoded field: "msg.type == Request".
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct FieldTest<'i> {
+    /// The field's path.
+    pub field: MaxLen<&'i str, NAME_MAX>,
+    /// The comparison.
+    pub op: FieldOp,
+    /// The value's text.
+    pub value: MaxLen<&'i str, NAME_MAX>,
+}
+
+/// Which items to read.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct ItemFilter<'i> {
+    /// Only items of these types; empty: every type.
+    pub types: MaxLen<RefVec<'i, MaxLen<&'i str, NAME_MAX>>, FILTER_TYPES_MAX>,
+    /// Only items whose one-line text holds this text.
+    pub text: Option<MaxLen<&'i str, NAME_MAX>>,
+    /// Only items whose field passes this test.
+    pub field: Option<FieldTest<'i>>,
+}
+
+/// How much of each item to read.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum Detail {
+    /// The one-line text.
+    Line,
+    /// The one-line text and the decoded fields.
+    Fields,
+}
+
+/// One page of a track's items.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct ItemQuery<'i> {
+    /// The track.
+    pub track: TrackRef,
+    /// The time range.
+    pub range: TimeRange,
+    /// Which items.
+    pub filter: ItemFilter<'i>,
+    /// The page starts after this item.
+    pub after: Option<ItemRef>,
+    /// The most items to return, at most [ITEMS_PAGE_MAX].
+    pub limit: u16,
+    /// How much of each item.
+    pub detail: Detail,
+}
+
+/// One decoded field.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct Field<'i> {
+    /// Its path: "msg.type".
+    pub name: MaxLen<&'i str, NAME_MAX>,
+    /// Its value as text.
+    pub value: MaxLen<&'i str, VALUE_TEXT_MAX>,
+}
+
+/// One item as a page shows it.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct ItemView<'i> {
+    /// The item.
+    pub item: ItemRef,
+    /// When it lies.
+    pub at: SessionTime,
+    /// When it ends, for a span.
+    pub end: Option<SessionTime>,
+    /// The inspector's one-line text.
+    pub line: MaxLen<&'i str, ITEM_LINE_MAX>,
+    /// The decoded fields, when asked for.
+    pub fields: Option<MaxLen<RefVec<'i, Field<'i>>, FIELDS_MAX>>,
+}
+
+/// One page of items.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct ItemPage<'i> {
+    /// The items, at most [ITEMS_PAGE_MAX].
+    pub items: MaxLen<RefVec<'i, ItemView<'i>>, ITEMS_PAGE_MAX>,
+    /// The cursor of the next page; `None` after the last.
+    pub next: Option<ItemRef>,
+    /// How many items pass the filter in the range.
+    pub in_range: Count<Item, u64>,
+}
+
+/// One item in full.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct ItemDetail<'i> {
+    /// The item with its decoded fields.
+    pub view: ItemView<'i>,
+    /// The raw payload, cut at [ITEM_DETAIL_MAX].
+    pub payload: MaxLen<RefVec<'i, u8>, ITEM_DETAIL_MAX>,
+    /// The payload's whole size; larger than `payload` when cut.
+    pub payload_size: Count<Byte, u32>,
+}
+
+/// What to measure over a range.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum Measure {
+    /// The mean over time.
+    Mean,
+    /// The smallest value.
+    Min,
+    /// The largest value.
+    Max,
+    /// The root mean square.
+    Rms,
+    /// The integral over time: charge from current, energy from power.
+    Integral,
+    /// How many items.
+    Count,
+    /// The time the items cover.
+    Duration,
+    /// Items per second.
+    Rate,
+}
+
+/// A measurement over a range.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
+pub struct Measurement<'i> {
+    /// The value in its unit: volts for a mean of a voltage, coulombs for an integral of a current.
+    pub value: AnyQuantity<'i>,
+    /// How many samples it took.
+    pub samples: Count<Sample, u64>,
+    /// The range it covers.
+    pub range: TimeRange,
+}
+
+/// How a track grew.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct TrackTick {
+    /// The track.
+    pub track: TrackRef,
+    /// How many items it holds now.
+    pub items: Count<Item, u64>,
+    /// When its last item lies.
+    pub last: Option<SessionTime>,
+    /// Its last item: read `items` after it.
+    pub last_item: Option<ItemRef>,
+}
+
+/// Why a capture command failed.
+#[derive_shrink_wrap(
+    borrowed,
+    owned(feature = "std"),
+    derive(Debug, Clone, Copy, PartialEq, Eq),
+    ww_repr = unib32,
+    display
+)]
+pub enum CaptureError {
+    /// {lookup}
+    Lookup {
+        /// What was not found.
+        lookup: LookupError,
+    },
+    /// {limit}
+    Limit {
+        /// The limit passed.
+        limit: LimitError,
+    },
+    /// The session already records.
+    Recording,
+    /// The session does not record.
+    NotRecording,
+    /// No live source to record.
+    NoSources,
+    /// The track holds no values to measure that way.
+    NotMeasurable,
+}
+ww_api::api_error!(CaptureError);

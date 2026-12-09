@@ -1,9 +1,383 @@
-//! Session commands: open, save and close projects, add tapes and sources, attach decoders, comments.
+//! Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the
+//! change feed.
+//!
+//! [SessionApi] is the `session` area of the command API root (`sw_api`). `sw_session` does the work.
+#![cfg_attr(not(feature = "std"), no_std)]
 
-#![no_std]
+#[cfg(feature = "std")]
+use sw_api_types::SourceRefOwned;
+use sw_api_types::{
+    ActorId, ApprovalId, EntryRef, LimitError, LookupError, SessionId, SessionTime, SourceRef, TapeId, Target, TimeRange, TrackRef,
+};
+use ww_api::prelude::*;
+use ww_si::units::{Event, Item};
+use ww_si::{Count, Millis, Permille, Seq};
 
-/// The contract's version: raised with every change of its schema snapshot (`schema/v{VERSION}.json`).
-pub const VERSION: u32 = 1;
+/// Most sessions one process keeps open.
+pub const SESSIONS_MAX: usize = 16;
+/// Most tapes of a session.
+pub const TAPES_MAX: usize = 64;
+/// Most sources of a session.
+pub const SOURCES_MAX: usize = 256;
+/// Most jobs listed.
+pub const JOBS_MAX: usize = 32;
+/// Most entries one edit or delete takes.
+pub const ENTRIES_MAX: usize = 64;
+/// Most sources one decoder takes as input.
+pub const DECODER_INPUTS_MAX: usize = 8;
+/// Most tags of a comment.
+pub const TAGS_MAX: usize = 8;
+/// Longest session name, in bytes.
+pub const SESSION_NAME_MAX: usize = 64;
+/// Longest tape name, in bytes.
+pub const TAPE_NAME_MAX: usize = 64;
+/// Longest project path, in bytes.
+pub const PROJECT_PATH_MAX: usize = 1024;
+/// Longest source name, in bytes.
+pub const SOURCE_NAME_MAX: usize = 64;
+/// Longest decoder id, in bytes.
+pub const DECODER_ID_MAX: usize = 64;
+/// Longest serialized decoder parameters, in bytes.
+pub const DECODER_PARAMS_MAX: usize = 4096;
+/// Length of a decoder parameters type's hash, in bytes.
+pub const PARAMS_HASH_LEN: usize = 8;
+/// Longest comment, in bytes.
+pub const COMMENT_MAX: usize = 4096;
+/// Longest tag, in bytes.
+pub const TAG_MAX: usize = 32;
+/// Longest command path of a job, in bytes.
+pub const JOB_PATH_MAX: usize = 256;
+/// Longest job phase text, in bytes.
+pub const JOB_PHASE_MAX: usize = 64;
+/// Longest job error text, in bytes.
+pub const JOB_ERROR_MAX: usize = 256;
 
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_items as _;
+/// The path of a project file; native only, the web build answers `Unsupported`.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct ProjectPath<'i>(pub MaxLen<&'i str, PROJECT_PATH_MAX>);
+
+/// A session as the session list shows it.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct SessionInfo<'i> {
+    /// Its id.
+    pub id: SessionId,
+    /// Its name: the project's file name, or the name given to `new`.
+    pub name: MaxLen<&'i str, SESSION_NAME_MAX>,
+    /// Where its project was opened or last saved.
+    pub path: Option<ProjectPath<'i>>,
+    /// It has changes not saved.
+    pub unsaved: bool,
+}
+
+/// A tape of the session.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct TapeInfo<'i> {
+    /// Its id.
+    pub tape: TapeId,
+    /// Its name: "tape-2", or one given by `rename_tape`.
+    pub name: MaxLen<&'i str, TAPE_NAME_MAX>,
+    /// Where it starts on the session's timeline.
+    pub start: SessionTime,
+    /// Where it ends; `None` while it records.
+    pub end: Option<SessionTime>,
+}
+
+/// What a source is.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum SourceKind {
+    /// A bus or port of a device: UART, I2C, GPIO.
+    Port,
+    /// A measurement of a device: power, an ADC channel.
+    Meter,
+    /// A decoder's output.
+    Decoded,
+    /// A track of a tape that has no live device.
+    Tape,
+}
+
+/// A source of the session.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct SourceInfo<'i> {
+    /// The source.
+    pub source: SourceRef<'i>,
+    /// Its name as the Sources tree shows it: "PW-1 UART0".
+    pub name: MaxLen<&'i str, SOURCE_NAME_MAX>,
+    /// What it is.
+    pub kind: SourceKind,
+    /// Its device is connected now.
+    pub live: bool,
+}
+
+/// A decoder's parameters: the bytes of its own parameters type and that type's hash.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct DecoderParams<'i> {
+    /// The hash of the parameters type, from `library.decoder`.
+    pub type_hash: [u8; PARAMS_HASH_LEN],
+    /// The serialized parameters.
+    pub bytes: MaxLen<RefVec<'i, u8>, DECODER_PARAMS_MAX>,
+}
+
+/// A decoder attached to sources, numbered by the session.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
+pub struct AttachmentId(pub u32);
+
+/// A job, numbered by the session.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
+pub struct JobId(pub u32);
+
+/// A decoder attached, with the job decoding the stored data.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct Attached {
+    /// The attachment.
+    pub attachment: AttachmentId,
+    /// The job decoding stored data; `None` when there is none.
+    pub job: Option<JobId>,
+}
+
+/// Where a job stands.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
+pub enum JobState<'i> {
+    /// It runs.
+    Running,
+    /// It finished.
+    Done,
+    /// It failed.
+    Failed {
+        /// The error's text.
+        error: MaxLen<&'i str, JOB_ERROR_MAX>,
+    },
+    /// It was cancelled.
+    Cancelled,
+}
+
+/// A long command running in the background.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct JobInfo<'i> {
+    /// Its id.
+    pub id: JobId,
+    /// The command that started it.
+    pub path: MaxLen<&'i str, JOB_PATH_MAX>,
+    /// Who started it.
+    pub actor: ActorId,
+    /// How much is done.
+    pub done: Permille<u16>,
+    /// What it does now: "decoding", "writing".
+    pub phase: MaxLen<&'i str, JOB_PHASE_MAX>,
+    /// Where it stands.
+    pub state: JobState<'i>,
+}
+
+/// Most changes the session keeps for a resume; a resume from before them gets [ChangeKind::Gap] first.
+pub const CHANGES_KEPT_MAX: usize = 4096;
+
+/// Appends to one track while recording fold into one change per this time.
+pub const CHANGE_FOLD: Millis<u32> = Millis::new(250);
+
+/// A point in a session's change feed.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct Revision {
+    /// The session.
+    pub session: SessionId,
+    /// The change's position: rises by one per change.
+    pub seq: Seq<Event, u64>,
+}
+
+/// One change of the session.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct Change {
+    /// Its revision.
+    pub rev: Revision,
+    /// What changed.
+    pub what: ChangeKind,
+}
+
+/// What changed; the reader follows with a bounded read.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = unib32)]
+pub enum ChangeKind {
+    /// The tapes: read `session.tapes` again.
+    Tapes,
+    /// The sources: read `session.sources` again.
+    Sources,
+    /// The capture state: read `capture.state` again.
+    Capture,
+    /// Items were added to a track.
+    Items {
+        /// The track.
+        track: TrackRef,
+        /// The time range they cover.
+        range: TimeRange,
+        /// How many were added.
+        added: Count<Item, u32>,
+    },
+    /// A comment, marker or edit.
+    Entry(EntryRef),
+    /// The shared view.
+    View,
+    /// The layout.
+    Layout,
+    /// The devices found.
+    Devices,
+    /// The roles and their devices.
+    Roles,
+    /// An approval was asked or answered.
+    Approval(ApprovalId),
+    /// The grants.
+    Grants,
+    /// The actors.
+    Actors,
+    /// The resume point is gone: read everything again.
+    Gap,
+}
+
+/// Commands on the sessions of the process and on the caller's session.
+#[ww_trait]
+pub trait SessionApi {
+    /// The sessions open in the process, at most [SESSIONS_MAX].
+    #[effect(read)]
+    fn list() -> MaxLen<RefVec<'i, SessionInfo<'i>>, SESSIONS_MAX>;
+
+    /// The caller's session.
+    #[effect(read)]
+    fn current() -> Result<SessionInfo<'i>, SessionError>;
+
+    /// Binds the caller's connection to a session.
+    #[effect(edit)]
+    fn attach(session: SessionId) -> Result<(), SessionError>;
+
+    /// Opens a new, empty session and binds the caller to it.
+    #[effect(edit)]
+    fn new(name: MaxLen<&'i str, SESSION_NAME_MAX>) -> Result<SessionId, SessionError>;
+
+    /// Opens a project file in a new session and binds the caller to it.
+    #[effect(edit)]
+    fn open(path: ProjectPath<'i>) -> Result<SessionId, SessionError>;
+
+    /// Saves the session's project where it was opened or last saved.
+    #[effect(persist)]
+    fn save() -> Result<(), SessionError>;
+
+    /// Saves the session's project to a new file; refuses a file that exists.
+    #[effect(persist)]
+    fn save_as(path: ProjectPath<'i>) -> Result<(), SessionError>;
+
+    /// Closes the session; refuses unsaved changes.
+    #[effect(edit)]
+    fn close() -> Result<(), SessionError>;
+
+    /// Closes the session and drops its unsaved changes.
+    #[effect(destructive)]
+    fn discard_and_close() -> Result<(), SessionError>;
+
+    /// The session's tapes, at most [TAPES_MAX].
+    #[effect(read)]
+    fn tapes() -> Result<MaxLen<RefVec<'i, TapeInfo<'i>>, TAPES_MAX>, SessionError>;
+
+    /// Renames a tape.
+    #[effect(edit)]
+    fn rename_tape(tape: TapeId, name: MaxLen<&'i str, TAPE_NAME_MAX>) -> Result<(), SessionError>;
+
+    /// Removes a tape and its tracks from the session.
+    #[effect(destructive)]
+    fn remove_tape(tape: TapeId) -> Result<(), SessionError>;
+
+    /// The session's sources, at most [SOURCES_MAX].
+    #[effect(read)]
+    fn sources() -> Result<MaxLen<RefVec<'i, SourceInfo<'i>>, SOURCES_MAX>, SessionError>;
+
+    /// Attaches a decoder to sources; decoding stored data runs as a job.
+    #[effect(edit, job)]
+    fn attach_decoder(
+        decoder: MaxLen<&'i str, DECODER_ID_MAX>,
+        inputs: MaxLen<RefVec<'i, SourceRef<'i>>, DECODER_INPUTS_MAX>,
+        params: DecoderParams<'i>,
+    ) -> Result<Attached, SessionError>;
+
+    /// Detaches a decoder and drops the tracks it made.
+    #[effect(edit)]
+    fn detach_decoder(attachment: AttachmentId) -> Result<(), SessionError>;
+
+    /// Adds a comment on a target.
+    #[effect(edit)]
+    fn comment(
+        target: Target<'i>,
+        text: MaxLen<&'i str, COMMENT_MAX>,
+        tags: MaxLen<RefVec<'i, MaxLen<&'i str, TAG_MAX>>, TAGS_MAX>,
+    ) -> Result<EntryRef, SessionError>;
+
+    /// Changes the text of user items: comments and markers.
+    #[effect(edit)]
+    fn edit_items(entries: MaxLen<RefVec<'i, EntryRef>, ENTRIES_MAX>, text: MaxLen<&'i str, COMMENT_MAX>) -> Result<(), SessionError>;
+
+    /// Deletes user items.
+    #[effect(edit)]
+    fn delete_items(entries: MaxLen<RefVec<'i, EntryRef>, ENTRIES_MAX>) -> Result<(), SessionError>;
+
+    /// Undoes the caller's own last entry.
+    #[effect(edit)]
+    fn undo() -> Result<(), SessionError>;
+
+    /// Redoes the caller's own last undone entry.
+    #[effect(edit)]
+    fn redo() -> Result<(), SessionError>;
+
+    /// Reverts an entry of any actor.
+    #[effect(edit)]
+    fn revert(entry: EntryRef) -> Result<(), SessionError>;
+
+    /// The session's jobs, running and recently ended, at most [JOBS_MAX].
+    #[effect(read)]
+    fn jobs() -> Result<MaxLen<RefVec<'i, JobInfo<'i>>, JOBS_MAX>, SessionError>;
+
+    /// One job.
+    #[effect(read)]
+    fn job(job: JobId) -> Result<JobInfo<'i>, SessionError>;
+
+    /// Cancels a job; a dropped connection never does.
+    #[effect(edit)]
+    fn cancel_job(job: JobId) -> Result<(), SessionError>;
+
+    /// The session's changes after `after`, or from now on: what changed, never the data.
+    #[effect(read)]
+    #[stream(Change, reliable)]
+    fn changes(after: Option<Revision>) -> Result<(), SessionError>;
+}
+
+/// Why a session command failed.
+#[derive_shrink_wrap(
+    borrowed,
+    owned(feature = "std"),
+    derive(Debug, Clone, Copy, PartialEq, Eq),
+    ww_repr = unib32,
+    display
+)]
+pub enum SessionError {
+    /// {lookup}
+    Lookup {
+        /// What was not found.
+        lookup: LookupError,
+    },
+    /// {limit}
+    Limit {
+        /// The limit passed.
+        limit: LimitError,
+    },
+    /// No file at that path.
+    NotFound,
+    /// A file exists at that path.
+    Exists,
+    /// The file could not be read or written.
+    Io,
+    /// The file is not a Scopewright project.
+    NotAProject,
+    /// The path lies outside the folders the caller may use.
+    PathRefused,
+    /// Nothing to undo or redo.
+    NothingToUndo,
+    /// No such decoder.
+    UnknownDecoder,
+    /// The parameters do not match the decoder's parameters type.
+    WrongParams,
+    /// No such job or attachment.
+    UnknownJob,
+}
+ww_api::api_error!(SessionError);

@@ -9,8 +9,20 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+# Wire version of the types (wire_weaver docs/evolution/versions.md): w0, the design line, until the command API
+# crosses a process boundary in a release (AI-6)
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[features]
+default = ["std"]
+# std in the dependencies and the owned forms of the types; off, the types need only core and alloc
+std = ["sw_api_types/std", "ww_api/std", "ww_si/std"]
+
 [dependencies]
-sw_items = { workspace = true }
+sw_api_types = { workspace = true }
+ww_api = { workspace = true }
+ww_si = { workspace = true, features = ["time", "counting"] }
 
 [lints]
 workspace = true

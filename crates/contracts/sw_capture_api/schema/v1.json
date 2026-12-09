@@ -1,7 +1,0 @@
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "sw_capture_api",
-  "description": "Capture commands: record, stop, and bounded reads of tracks: summaries, items over a range, measurements.",
-  "version": 1,
-  "$defs": {}
-}

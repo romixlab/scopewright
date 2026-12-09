@@ -54,8 +54,11 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 ## Agents (`AI`)
 
-- 📋 **AI-1 Command API**: every action is a command of one wire_weaver API (`sw_api`), with a typed input, a typed
-  result and an effect. The panels, the palette, the command line and MCP all call it (`sw_commands`).
+- 🚧 **AI-1 Command API**: every action is a command of one wire_weaver API (`sw_api`), with a typed input, a typed
+  result and an effect. The panels, the palette, the command line and MCP all call it (`sw_commands`). Done: the
+  shared types (`sw_api_types`), the seven areas' traits (`crates/contracts/sw_*_api`) and the root `ScopewrightApi`
+  with the device mounts. A JSON round trip checks every command, and `sw_api/schema/v2.json` holds their schema
+  (`sw_api/tests/it`). Missing: the gate with policies and approvals, and the implementation in `sw_commands`.
 - 📋 **AI-2 MCP**: list, describe, execute and batch over the command API, with bounded reads of tracks. The schema
   and the JSON come from the API types, nothing per command (`sw_mcp`).
 - 📋 **AI-3 Policies by effect**: per actor, device and effect, a command runs, asks or is refused. A person may

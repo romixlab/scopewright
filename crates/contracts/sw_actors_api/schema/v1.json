@@ -1,7 +1,0 @@
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "sw_actors_api",
-  "description": "Actors, policies by effect, grants and approvals: who may do what without asking.",
-  "version": 1,
-  "$defs": {}
-}

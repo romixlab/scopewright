@@ -1,7 +1,0 @@
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "sw_library_api",
-  "description": "Library commands: decoders, register maps, DBC files and command lists the app knows.",
-  "version": 1,
-  "$defs": {}
-}

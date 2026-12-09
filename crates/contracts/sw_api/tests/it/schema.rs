@@ -1,0 +1,125 @@
+//! The JSON Schema snapshots: `sw_api/schema/v{VERSION}.json` describes every command, `sw_api_types/schema/
+//! v{VERSION}.json` the shared types. Both are what `ww_json` accepts. `UPDATE_SNAPSHOTS=1` writes them.
+
+use crate::model::{bundle, items, scopewright_types};
+use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+use std::path::Path;
+use ww_json::schema::{item_schemas, type_schema};
+use ww_self::TypeOwned;
+
+const SCHEMA_DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
+const TYPES_DESCRIPTION: &str =
+    "Types every area of the command API shares: ids, session time, targets, selection, actors, policies, approvals, errors";
+
+/// Moves a schema's `$defs` into `defs`, which the whole document shares; a name never stands for two schemas.
+fn hoist(mut schema: Value, defs: &mut BTreeMap<String, Value>) -> Value {
+    let object = schema.as_object_mut().expect("a schema is an object");
+    object.remove("$schema");
+    if let Some(Value::Object(own)) = object.remove("$defs") {
+        for (name, def) in own {
+            if let Some(known) = defs.get(&name) {
+                assert_eq!(known, &def, "two schemas named {name}");
+            }
+            defs.insert(name, def);
+        }
+    }
+    schema
+}
+
+fn api_document() -> Value {
+    let bundle = bundle();
+    let mut defs = BTreeMap::new();
+    let mut entries = Map::new();
+    for (path, item) in items(bundle) {
+        let schemas = item_schemas(item, bundle).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let mut entry = Map::new();
+        if let Some(description) = schemas.description {
+            entry.insert("description".to_owned(), Value::String(description));
+        }
+        let effects: Vec<&str> = item.effects().names().collect();
+        if !effects.is_empty() {
+            entry.insert("effects".to_owned(), json!(effects));
+        }
+        let parts = [
+            ("arguments", schemas.arguments),
+            ("result", schemas.result),
+            ("value", schemas.value),
+            ("write_error", schemas.write_error),
+        ];
+        for (key, schema) in parts {
+            if let Some(schema) = schema {
+                entry.insert(key.to_owned(), hoist(schema, &mut defs));
+            }
+        }
+        entries.insert(path, Value::Object(entry));
+    }
+    json!({
+        "$schema": SCHEMA_DIALECT,
+        "title": "sw_api",
+        "description": env!("CARGO_PKG_DESCRIPTION"),
+        "version": sw_api::VERSION,
+        "items": entries,
+        "$defs": defs,
+    })
+}
+
+fn types_document() -> Value {
+    let bundle = bundle();
+    let mut defs = BTreeMap::new();
+    for (idx, name, _) in scopewright_types(bundle) {
+        if name.starts_with("sw_api_types::") {
+            let schema = type_schema(&TypeOwned::OutOfLine { type_idx: idx.into() }, bundle).unwrap_or_else(|e| panic!("{name}: {e}"));
+            hoist(schema, &mut defs);
+        }
+    }
+    json!({
+        "$schema": SCHEMA_DIALECT,
+        "title": "sw_api_types",
+        "description": TYPES_DESCRIPTION,
+        "version": sw_api::sw_api_types::VERSION,
+        "$defs": defs,
+    })
+}
+
+/// Compares `document` with the snapshot at `path`, or writes it there when `UPDATE_SNAPSHOTS` is set.
+fn snapshot(path: &Path, document: &Value) {
+    let text = serde_json::to_string_pretty(document).expect("JSON writes") + "\n";
+    if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
+        std::fs::write(path, &text).expect("the snapshot writes");
+        return;
+    }
+    let kept =
+        std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}; `UPDATE_SNAPSHOTS=1 just test` writes it", path.display()));
+    assert!(
+        kept == text,
+        "{} differs from the model: raise VERSION for a new snapshot, or run with UPDATE_SNAPSHOTS=1 before it reaches main",
+        path.display()
+    );
+}
+
+#[test]
+fn the_command_schema_matches_its_snapshot() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("schema");
+    snapshot(&dir.join(format!("v{}.json", sw_api::VERSION)), &api_document());
+}
+
+#[test]
+fn the_shared_types_schema_matches_its_snapshot() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../sw_api_types/schema");
+    snapshot(&dir.join(format!("v{}.json", sw_api::sw_api_types::VERSION)), &types_document());
+}
+
+#[test]
+fn every_command_has_a_description_and_effects() {
+    let document = api_document();
+    for (path, entry) in document["items"].as_object().expect("items are an object") {
+        if path.ends_with("_keys") {
+            continue;
+        }
+        assert!(entry.get("description").is_some(), "{path} has no description");
+        if entry.get("arguments").is_some() {
+            assert!(entry.get("effects").is_some(), "{path} has no effects");
+        }
+    }
+}
