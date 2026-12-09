@@ -1,0 +1,104 @@
+//! The panel's words for actors, effects, devices, decisions and times.
+
+use std::time::Duration;
+use sw_api::sw_api_types::{
+    ActorId, ActorInfoOwned, ActorKind, ActorMatch, Decision, DeviceMatchOwned, Effects, Face, GrantEnd, SessionTime,
+};
+use ww_si::prefix::Nano;
+
+/// The name of actor `id` among `actors`, or its id where it is not known.
+pub(crate) fn actor_name(actors: &[ActorInfoOwned], id: ActorId) -> String {
+    actors
+        .iter()
+        .find(|a| a.id == id)
+        .map_or_else(|| format!("actor {:016x}", id.0), |a| a.name.as_str().to_owned())
+}
+
+/// "person", "agent", "tool".
+pub(crate) fn kind(kind: ActorKind) -> &'static str {
+    match kind {
+        ActorKind::Person => "person",
+        ActorKind::Agent => "agent",
+        ActorKind::Tool => "tool",
+        ActorKind::Unknown(_) => "unknown kind",
+    }
+}
+
+/// How an actor reaches the session, in words.
+pub(crate) fn face(face: Face) -> &'static str {
+    match face {
+        Face::Ui => "the app's window",
+        Face::Mcp => "MCP",
+        Face::Script => "a script",
+        Face::Remote => "a remote client",
+        Face::Unknown(_) => "an unknown way",
+    }
+}
+
+/// Which actors a rule matches, in words.
+pub(crate) fn actor_match(actors: &[ActorInfoOwned], actor: ActorMatch) -> String {
+    match actor {
+        ActorMatch::Any => "anyone".to_owned(),
+        ActorMatch::Kind(k) => format!("every {}", kind(k)),
+        ActorMatch::One(id) => actor_name(actors, id),
+        ActorMatch::Unknown(_) => "an unknown match".to_owned(),
+    }
+}
+
+/// Which devices a rule or grant matches, in words.
+pub(crate) fn device(device: &DeviceMatchOwned) -> String {
+    match device {
+        DeviceMatchOwned::Any => "any device".to_owned(),
+        DeviceMatchOwned::App => "the app".to_owned(),
+        DeviceMatchOwned::Role(role) => role.0.as_str().to_owned(),
+        DeviceMatchOwned::Unknown(_) => "an unknown device match".to_owned(),
+    }
+}
+
+/// A decision's name, "Allow", and what it does to a call.
+pub(crate) fn decision(decision: Decision) -> (&'static str, &'static str) {
+    match decision {
+        Decision::Allow => ("Allow", "The call runs at once"),
+        Decision::Ask => ("Ask", "The call waits until a person answers it here"),
+        Decision::Refuse => ("Refuse", "The call is refused"),
+        Decision::Unknown(_) => ("Unknown", "A decision this build does not know; it counts as Refuse"),
+    }
+}
+
+/// What one effect means, for its tooltip.
+pub(crate) fn effect_help(effect: Effects) -> &'static str {
+    const HELP: [(Effects, &str); 9] = [
+        (Effects::READ, "read: changes nothing"),
+        (Effects::EDIT, "edit: changes state that can be undone or overwritten: a setpoint, a mode"),
+        (Effects::PERSIST, "persist: writes non-volatile storage, survives a reboot"),
+        (Effects::DESTRUCTIVE, "destructive: loses data: an erase, a factory reset"),
+        (Effects::PERMANENT, "permanent: an irreversible hardware change: fuses, OTP"),
+        (Effects::OUTBOUND, "outbound: reaches outside: sends on a bus, publishes"),
+        (Effects::ACTUATE, "actuate: switches power or outputs, moves things"),
+        (Effects::RESET, "reset: reboots the device or drops the link"),
+        (Effects::JOB, "job: starts work that outlives the call"),
+    ];
+    HELP.iter()
+        .find(|(bit, _)| *bit == effect)
+        .map_or("an effect this build does not know: counts as destructive", |(_, help)| help)
+}
+
+/// When a grant ends, in words.
+pub(crate) fn grant_end(ends: GrantEnd, now: SessionTime) -> String {
+    match ends {
+        GrantEnd::SessionEnd => "until the session ends".to_owned(),
+        GrantEnd::Calls(n) => format!("for {n} calls"),
+        GrantEnd::At(at) => format!("for {}", left(now, at)),
+        GrantEnd::Unknown(_) => "until an end this build does not know".to_owned(),
+    }
+}
+
+/// The time from `now` to `until` as minutes and seconds: "4:05"; "0:00" once past.
+pub(crate) fn left(now: SessionTime, until: SessionTime) -> String {
+    let span = until
+        .checked_diff(now)
+        .and_then(|span| span.to::<Nano, u64>())
+        .map_or(Duration::ZERO, Duration::from);
+    let whole = span.as_secs();
+    format!("{}:{:02}", whole / 60, whole % 60)
+}

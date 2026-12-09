@@ -10,8 +10,26 @@ license.workspace = true
 publish = false
 
 [dependencies]
+egui = { workspace = true }
+# the built-in policy, for the editor's Reset to default
 sw_actors = { workspace = true }
-sw_api = { workspace = true }
+# the command API's local traits: the panel calls the actors area through the gate, as an agent would
+sw_api = { workspace = true, features = ["local"] }
+# hover links between an approval, its actor and its grants; the folded list of answered approvals
+ve_basics = { workspace = true }
+# the order buttons' glyphs and the brand fonts: Phosphor
+ve_theme = { workspace = true, features = ["phosphor"] }
+# CallContext and the errors of a call through a local trait
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+# typed durations: the refresh and blink periods, an approval's time left
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+futures-lite = { workspace = true }
+sw_commands = { workspace = true }
+sw_fake_device = { workspace = true }
 
 [lints]
 workspace = true

@@ -3471,8 +3471,18 @@ dependencies = [
 name = "sw_actors_ui"
 version = "0.4.0"
 dependencies = [
+ "egui",
+ "egui_kittest",
+ "futures-lite",
  "sw_actors",
  "sw_api",
+ "sw_commands",
+ "sw_fake_device",
+ "ve_basics",
+ "ve_theme",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
