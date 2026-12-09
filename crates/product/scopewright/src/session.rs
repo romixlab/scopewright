@@ -26,7 +26,11 @@ impl Session {
     ///
     /// A name that cannot be an actor's (empty, too long) makes the person [PERSON_FALLBACK].
     pub fn new(name: &str, record: [u8; 16]) -> Self {
-        let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
+        Self::on_clock(name, record, Arc::new(SystemClock::new()))
+    }
+
+    /// [Self::new] on `clock`, such as one a test moves.
+    pub fn on_clock(name: &str, record: [u8; 16], clock: Arc<dyn Clock>) -> Self {
         let actors = Actors::new(name, Settings::default(), clock.now())
             .or_else(|_| Actors::new(PERSON_FALLBACK, Settings::default(), clock.now()))
             .expect("the fallback name is a valid actor name");

@@ -64,6 +64,12 @@ sw_serve = { workspace = true }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["eframe", "snapshot", "wgpu"] }
+# an agent's call that waits for the person, polled by the Agents tab's test
+futures-lite = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+sw_fake_device = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
 # a clock that does not move, for the frame readout of the snapshots
 ve_basics = { workspace = true, features = ["test-support"] }
 # a fake resume probe and prefetcher, so neither the process's faults nor its memory decide a test

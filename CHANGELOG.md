@@ -10,6 +10,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The window holds a session: the command API behind its gate, with the logged-in person as its first actor (PLAT-8).
 - Acts are spans in the session's eventfull store, one Who track per actor, the actor named there (AI-8).
 - A Timeline widget draws the session's tracks; each act shows as a span on its actor's Who lane (TL-1, AI-8).
+- The Agents panel: answer waiting calls, grant for the session, stop agents, revoke grants, edit the policy (AI-3).
+- A call waiting for an answer counts and blinks on the Agents tab and shows in the bottom bar (AI-3).
+
+### Fixed
+
+- A policy can no longer lock the person out of answering, granting, editing it, or anyone out of stopping (AI-3).
 
 ## [0.5.0] - 2026-12-09
 

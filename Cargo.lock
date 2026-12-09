@@ -3295,10 +3295,12 @@ dependencies = [
  "eframe",
  "egui",
  "egui_kittest",
+ "futures-lite",
  "serde",
  "sw_actors",
  "sw_actors_ui",
  "sw_adc",
+ "sw_api",
  "sw_can_ui",
  "sw_commands",
  "sw_decode",
@@ -3307,6 +3309,7 @@ dependencies = [
  "sw_decode_ui",
  "sw_decode_usb_pd",
  "sw_devices_ui",
+ "sw_fake_device",
  "sw_gpio_ui",
  "sw_i2c_ui",
  "sw_import_ui",
@@ -3329,6 +3332,8 @@ dependencies = [
  "ve_native",
  "ve_os",
  "ve_theme",
+ "wire_weaver",
+ "ww_si",
 ]
 
 [[package]]
@@ -3683,6 +3688,7 @@ dependencies = [
 name = "sw_actors"
 version = "0.5.0"
 dependencies = [
+ "atomic-waker",
  "futures-channel",
  "sw_actors_api",
  "sw_api_types",
@@ -3704,8 +3710,23 @@ dependencies = [
 name = "sw_actors_ui"
 version = "0.5.0"
 dependencies = [
+ "egui",
+ "egui_kittest",
+ "futures-lite",
+ "inventory",
+ "serde",
  "sw_actors",
  "sw_api",
+ "sw_commands",
+ "sw_fake_device",
+ "sw_panels",
+ "typetag",
+ "ve_basics",
+ "ve_theme",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]

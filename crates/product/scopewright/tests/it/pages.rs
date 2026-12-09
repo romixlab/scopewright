@@ -113,9 +113,9 @@ fn the_sources_tab_shows_the_empty_tree() {
 
 /// The open-widget menu offers the app's panels, the timeline among the session's, and none of vhrd_egui's own.
 #[test]
-fn the_open_widget_menu_offers_the_timeline() {
+fn the_open_widget_menu_offers_the_app_s_panels() {
     let h = app();
-    let open: Vec<(&str, &str)> = h
+    let mut open: Vec<(&str, &str)> = h
         .state()
         .shell()
         .chrome()
@@ -125,7 +125,10 @@ fn the_open_widget_menu_offers_the_timeline() {
         .filter(|a| a.id().starts_with("view.open_widget."))
         .map(|a| (a.menu_group(), a.title()))
         .collect();
-    assert_eq!(open, [("View/Open widget/session", "Timeline")]);
+    open.sort();
+    assert!(open.contains(&("View/Open widget/session", "Timeline")), "{open:?}");
+    assert!(open.iter().any(|(_, title)| *title == sw_actors_ui::AGENTS_TITLE), "{open:?}");
+    assert_eq!(open.len(), 2, "{open:?}");
 }
 
 #[test]

@@ -5,7 +5,7 @@ use crate::Shared;
 use crate::held;
 use std::collections::VecDeque;
 use std::sync::Arc;
-use sw_actors::{Call, Connection, Device, Ruling, clipped, counted};
+use sw_actors::{Call, Connection, Device, Rights, Ruling, clipped, counted};
 use sw_api_types::{ARGS_TEXT_MAX, ActViewOwned, ActorId, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionTime, TimeRange};
 use wire_weaver::CallContext;
 use wire_weaver::authorize::{Access, Authorize, Denied, Mounted, Pending, Resource, Verdict};
@@ -24,8 +24,11 @@ const ACTING: Effects = Effects::ACTUATE
     .union(Effects::PERSIST)
     .union(Effects::OUTBOUND);
 
-/// The calls of `actors` only a person may make, whatever the policy says.
-const PERSON_ONLY: [&str; 4] = ["set_policy", "grant", "answer", "resume"];
+/// The calls of `actors` that give rights: only a person may make them, whatever the policy says.
+const GIVES: [&str; 4] = ["set_policy", "grant", "answer", "resume"];
+
+/// The calls of `actors` that only take rights away: any actor may make them, whatever the policy says.
+const TAKES_AWAY: [&str; 2] = ["stop", "revoke"];
 
 /// Decides each call of the command API with the actors.
 pub struct Gate {
@@ -47,7 +50,7 @@ impl Authorize for Gate {
             path: &asked.path,
             args: &asked.args,
             effects: asked.effects,
-            person_only: asked.person_only,
+            rights: asked.rights,
         };
         match self.shared.actors.rule(&call, asked.start) {
             Ruling::Allow { actor, via } => {
@@ -76,7 +79,7 @@ pub(crate) struct Asked {
     args: String,
     /// What the call counts as.
     effects: Effects,
-    person_only: bool,
+    rights: Rights,
     /// A device call that acts on hardware: it gets an act.
     acting: bool,
     key: BindingKey,
@@ -100,7 +103,7 @@ impl Asked {
         let acting = role.is_some() && effects.bits() & ACTING.bits() != 0;
         Asked {
             args: args_text(resource),
-            person_only: person_only(resource),
+            rights: rights(resource),
             acting,
             key: BindingKey::of(cx, &path),
             role,
@@ -258,12 +261,17 @@ fn args_text(resource: &Resource<'_>) -> String {
     }
 }
 
-/// Whether only a person may make the call: the `actors` commands that change who may do what.
-fn person_only(resource: &Resource<'_>) -> bool {
+/// How the call touches the actors' rights: the `actors` commands that give or take them pass hard rules, not the
+/// policy.
+fn rights(resource: &Resource<'_>) -> Rights {
     let Some(items) = resource.items else {
-        return false;
+        return Rights::Policy;
     };
     let area = items.first().map(|step| step.ident);
     let item = items.last().map(|step| step.ident);
-    area == Some("actors") && item.is_some_and(|item| PERSON_ONLY.contains(&item))
+    match (area, item) {
+        (Some("actors"), Some(item)) if items.len() == 2 && GIVES.contains(&item) => Rights::Gives,
+        (Some("actors"), Some(item)) if items.len() == 2 && TAKES_AWAY.contains(&item) => Rights::TakesAway,
+        _ => Rights::Policy,
+    }
 }

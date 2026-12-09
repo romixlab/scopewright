@@ -14,8 +14,10 @@ use ve_theme::Tone;
 use ve_theme::topbar::Logo;
 
 use crate::DISPLAY_NAME;
-use crate::pages::{self, LEFT_TITLE, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TAB};
+use crate::pages::{self, AGENTS_TAB, LEFT_TITLE, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TAB};
 use crate::session::Session;
+use std::sync::Arc;
+use sw_actors_ui::{AgentsWidget, Waiting};
 
 /// The app's icon, also its mark in the top bar.
 const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
@@ -43,6 +45,8 @@ pub struct App {
     settings: Settings,
     /// Transient: a new session each start.
     session: Session,
+    /// Transient: the calls that wait for the person, for the Agents tab and the bottom bar.
+    waiting: Waiting,
     guard: Option<StartupGuard>,
     /// The top bar's mark; the texture lives as long as this handle.
     _logo: Option<TextureHandle>,
@@ -83,7 +87,10 @@ impl App {
                 ),
             ));
         }
-        Self { shell, settings, session, guard, _logo: logo }
+        let commands = session.commands().clone();
+        let now = Arc::new(move || commands.now());
+        let waiting = Waiting::new(session.commands().actors().clone(), now, &cc.egui_ctx);
+        Self { shell, settings, session, waiting, guard, _logo: logo }
     }
 
     /// The window's session: the command API every panel calls.
@@ -128,17 +135,26 @@ impl eframe::App for App {
         for page in Page::ALL {
             self.shell.actions_mut().set_checked(page.action_id(), page == shown);
         }
+        for notice in self.waiting.poll(ui.ctx()) {
+            self.shell.messages().push(Message::new(notice.tone, notice.text));
+        }
+        let agents_here = self.shell.page_widgets(self.shell.page()).any(sw_actors_ui::is_agents);
+        let mut open_agents = false;
+        let waiting = &self.waiting;
         let places = pages::places(|key| self.shell.is_page_empty(key));
         let slots = Slots::new()
-            .left_tabs(LEFT_TITLE, pages::left_tabs(), |ui, tab| {
-                if tab == SOURCES_TAB {
-                    sw_session_ui::sources(ui);
-                }
+            .left_tabs(LEFT_TITLE, pages::left_tabs(waiting.tab_badge(ui.ctx())), |ui, tab| match tab {
+                SOURCES_TAB => sw_session_ui::sources(ui),
+                AGENTS_TAB => open_agents |= waiting.tab_ui(ui, agents_here),
+                _ => {}
             })
             .nav(PAGES_TITLE, places, pages::empty)
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
             .palette_group(PAGES_GROUP, '@', pages::palette());
         let out = self.shell.show(ui, slots);
+        if open_agents {
+            self.shell.open_widget(Box::new(AgentsWidget::default()));
+        }
         if let Some(page) = Self::picked(&out) {
             self.show_page(page);
             // This frame's centre still shows the page left.

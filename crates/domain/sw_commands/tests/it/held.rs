@@ -139,3 +139,27 @@ async fn an_agent_cannot_answer_its_own_approval() {
     assert!(answered.is_err(), "only a person answers");
     call.abort();
 }
+
+/// A policy that refuses everything, the person's own calls too, still lets the person answer and restore it: the
+/// gate takes the `actors` commands past the policy.
+#[tokio::test(start_paused = true)]
+async fn a_policy_that_refuses_all_cannot_lock_the_person_out() {
+    let bench = Bench::new();
+    let call = bench.agent_cycles();
+    let approval = bench.pending().await.remove(0);
+    let actors = bench.served.actors();
+    let nothing = sw_api_types::PolicyOwned { rules: MaxLen::new(Vec::new()).expect("empty") };
+    actors.set_policy(&Bench::person(), nothing).await.expect("the person sets it");
+
+    let why = MaxLen::new("not now".to_owned()).expect("short");
+    actors
+        .answer(&Bench::person(), approval.id, AnswerOwned::Refuse { why })
+        .await
+        .expect("the person still answers");
+    assert_eq!(call.await.expect("the task ends").expect_err("refused").kind(), ErrorKind::Denied);
+    actors.stop(&Bench::agent(), None).await.expect("anyone may still stop every agent");
+    actors
+        .set_policy(&Bench::person(), sw_actors::default_policy())
+        .await
+        .expect("the person still restores the default");
+}

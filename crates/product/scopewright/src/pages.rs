@@ -22,6 +22,9 @@ pub(crate) const LEFT_TITLE: &str = "Left panel";
 /// The Sources tab's id on the left panel's rail.
 pub(crate) const SOURCES_TAB: &str = "sources";
 
+/// The Agents tab's id on the left panel's rail.
+pub(crate) const AGENTS_TAB: &str = "agents";
+
 /// The Pages tab's id on the left panel's rail.
 pub(crate) const PAGES_TAB: &str = "pages";
 
@@ -186,14 +189,17 @@ pub(crate) fn places(is_empty: impl Fn(&str) -> bool) -> Vec<Tab> {
         .collect()
 }
 
-/// The left panel's tabs: the pages and the Sources tree.
-pub(crate) fn left_tabs() -> Vec<Tab> {
+/// The left panel's tabs: the pages, the Sources tree, and the Agents tab with the count of calls that wait.
+pub(crate) fn left_tabs(waiting: u32) -> Vec<Tab> {
     vec![
         Tab::new(PAGES_TAB, ph::LIST, PAGES_TITLE)
             .summary("The pages: Session, Devices, Library, Captures")
             .places(),
         Tab::new(SOURCES_TAB, ph::TREE_STRUCTURE, sw_session_ui::SOURCES_TITLE)
             .summary("The session's devices and captures, with their interfaces and tracks"),
+        Tab::new(AGENTS_TAB, ph::ROBOT, sw_actors_ui::AGENTS_TITLE)
+            .summary("The calls of agents and tools that wait for your answer; opens the Agents panel")
+            .count(waiting),
     ]
 }
 

@@ -1,0 +1,203 @@
+//! The calls that wait for the person, each a card with Approve once, Grant for this session and Refuse, and the
+//! answered ones under a fold.
+
+use crate::model::{Command, Shown};
+use crate::{Ask, actors, blink, is_pending, text};
+use egui::{CornerRadius, Frame, Margin, RichText, Stroke, TextEdit, TextWrapMode, Ui};
+use sw_api::sw_api_types::{
+    ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Effects, GrantEnd, REASON_MAX, SessionTime,
+};
+use ve_theme::{Tokens, Tone, UiExt as _};
+use ww_api::prelude::MaxLen;
+
+/// The width of the field for a refusal's reason.
+const REASON_WIDTH_POINTS: f32 = 160.0;
+
+/// The reasons typed for refusing the calls that wait, kept while each waits.
+#[derive(Debug, Default)]
+pub(crate) struct Reasons {
+    typed: Vec<(ApprovalId, String)>,
+}
+
+impl Reasons {
+    /// The reason typed for `id`, empty at first.
+    fn of(&mut self, id: ApprovalId) -> &mut String {
+        let at = match self.typed.iter().position(|(a, _)| *a == id) {
+            Some(at) => at,
+            None => {
+                self.typed.push((id, String::new()));
+                self.typed.len() - 1
+            }
+        };
+        &mut self.typed[at].1
+    }
+
+    /// Forgets the reasons of calls that no longer wait.
+    pub(crate) fn keep(&mut self, approvals: &[ApprovalOwned]) {
+        self.typed.retain(|(id, _)| approvals.iter().any(|a| a.id == *id && is_pending(&a.state)));
+    }
+}
+
+/// "Waiting for you": a card per call that waits, newest first.
+pub(crate) fn waiting(ui: &mut Ui, shown: &Shown, now: SessionTime, reasons: &mut Reasons, asks: &mut Vec<Ask>) {
+    let waiting: Vec<&ApprovalOwned> = shown.approvals.iter().filter(|a| is_pending(&a.state)).collect();
+    ui.section_header(
+        format!("Waiting for you ({})", waiting.len()),
+        "Calls the policy says to ask about. Each waits until you answer it, or it expires and is refused",
+    );
+    if waiting.is_empty() {
+        ui.muted_label("No call waits. A call the policy marks Ask waits here for your answer.");
+        return;
+    }
+    let lit = blink(ui);
+    for approval in waiting {
+        ui.push_id(approval.id.0, |ui| {
+            let reason = reasons.of(approval.id);
+            card(ui, &shown.actors, approval, now, reason, lit, asks);
+        });
+        ui.add_space(Tokens::of_ui(ui).space.s);
+    }
+}
+
+fn card(
+    ui: &mut Ui,
+    actors: &[ActorInfoOwned],
+    approval: &ApprovalOwned,
+    now: SessionTime,
+    reason: &mut String,
+    lit: bool,
+    asks: &mut Vec<Ask>,
+) {
+    let t = Tokens::of_ui(ui);
+    let edge = if lit { t.colors.warn } else { t.colors.line };
+    Frame::new()
+        .fill(t.colors.surface_raised)
+        .stroke(Stroke::new(t.stroke.thick, edge))
+        .corner_radius(CornerRadius::same(t.radius.m))
+        .inner_margin(Margin::same(t.space.m as i8))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            head(ui, actors, approval, now);
+            what(ui, approval);
+            answers(ui, actors, approval, reason, asks);
+        });
+}
+
+fn head(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, now: SessionTime) {
+    ui.horizontal_wrapped(|ui| {
+        actors::name(ui, actors, approval.actor);
+        ui.badge("waiting", Tone::Warn, "This call waits for your answer");
+        ui.muted_label(format!("{} left", text::left(now, approval.expires)))
+            .on_hover_text("Minutes and seconds until the call expires unanswered and is refused");
+    });
+}
+
+fn what(ui: &mut Ui, approval: &ApprovalOwned) {
+    ui.label(RichText::new(approval.path.as_str()).monospace()).on_hover_text("The command it called");
+    if !approval.args.as_str().is_empty() {
+        ui.label(RichText::new(approval.args.as_str()).monospace())
+            .on_hover_text("The command's arguments, as JSON");
+    }
+    ui.horizontal_wrapped(|ui| {
+        let device = approval.role.as_ref().map_or("the app".to_owned(), |r| r.0.as_str().to_owned());
+        ui.muted_label(format!("on {device}")).on_hover_text("The device the command goes to");
+        effects(ui, approval.effects);
+    });
+}
+
+/// A badge per effect of `set`, each saying what it means.
+pub(crate) fn effects(ui: &mut Ui, set: Effects) {
+    for (bit, name) in Effects::NAMED {
+        if set.contains(bit) {
+            ui.badge(name, Tone::Neutral, text::effect_help(bit));
+        }
+    }
+    if !set.unknown().is_empty() {
+        ui.badge(set.unknown().to_string(), Tone::Crit, text::effect_help(set.unknown()));
+    }
+}
+
+fn answers(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, reason: &mut String, asks: &mut Vec<Ask>) {
+    let who = text::actor_name(actors, approval.actor);
+    let path = approval.path.as_str();
+    ui.horizontal_wrapped(|ui| {
+        // a button too wide for the line moves to the next one whole, its text never broken
+        ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
+        if ui.primary_button("Approve once", "Runs this call only; the next one like it asks again").clicked() {
+            let what = format!("Approve {path} for {who}");
+            asks.push(Ask { command: Command::Answer(approval.id, AnswerOwned::Once), what });
+        }
+        let device = approval.role.as_ref().map_or("the app", |r| r.0.as_str());
+        let allow = format!(
+            "Runs this call, and lets {who} make calls with the effects that asked on {device} without asking \
+             until the session ends. Revoke it under Grants"
+        );
+        let effects = approval.effects;
+        if ui.button(format!("Grant {device} {effects} for this session")).on_hover_text(allow).clicked() {
+            let answer = AnswerOwned::Grant { ends: GrantEnd::SessionEnd };
+            asks.push(Ask {
+                command: Command::Answer(approval.id, answer),
+                what: format!("Grant {device} to {who}"),
+            });
+        }
+        let field = TextEdit::singleline(reason).hint_text("Why refused (optional)").char_limit(REASON_MAX);
+        ui.add(field.desired_width(REASON_WIDTH_POINTS))
+            .on_hover_text("The reason the agent gets with the refusal");
+        if ui.danger_button("Refuse", "Refuses this call; the agent gets your reason").clicked() {
+            let why = MaxLen::new(sw_actors::clipped(reason, REASON_MAX)).expect("clipped to REASON_MAX");
+            let answer = AnswerOwned::Refuse { why };
+            asks.push(Ask {
+                command: Command::Answer(approval.id, answer),
+                what: format!("Refuse {path} for {who}"),
+            });
+        }
+    });
+}
+
+/// The answered, expired and withdrawn calls, under a fold.
+pub(crate) fn answered(ui: &mut Ui, shown: &Shown) {
+    let answered: Vec<&ApprovalOwned> = shown.approvals.iter().filter(|a| !is_pending(&a.state)).collect();
+    if answered.is_empty() {
+        return;
+    }
+    let header = format!("{} answered calls", answered.len());
+    ve_basics::fold_rest(ui, "sw_actors_ui::answered", header, |ui| {
+        for approval in answered {
+            ui.push_id(approval.id.0, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    actors::name(ui, &shown.actors, approval.actor);
+                    ui.label(RichText::new(approval.path.as_str()).monospace()).on_hover_text("The command it called");
+                    let (tone, said, help) = outcome(&shown.actors, &approval.state);
+                    ui.badge(said, tone, help);
+                });
+            });
+        }
+    })
+    .0
+    .on_hover_text("Calls that asked earlier in this session, newest first, and how each ended");
+}
+
+fn outcome(actors: &[ActorInfoOwned], state: &ApprovalStateOwned) -> (Tone, String, String) {
+    match state {
+        ApprovalStateOwned::Pending => (Tone::Warn, "waiting".to_owned(), "Waits for an answer".to_owned()),
+        ApprovalStateOwned::Approved { by, grant } => {
+            let by = text::actor_name(actors, *by);
+            let help = match grant {
+                Some(_) => format!("{by} approved it and allowed the same for the session"),
+                None => format!("{by} approved this call once"),
+            };
+            (Tone::Good, "approved".to_owned(), help)
+        }
+        ApprovalStateOwned::Refused { by, why } => {
+            let by = text::actor_name(actors, *by);
+            (Tone::Crit, "refused".to_owned(), format!("{by} refused it: {}", why.as_str()))
+        }
+        ApprovalStateOwned::Expired => (Tone::Off, "expired".to_owned(), "Nobody answered in time; refused".to_owned()),
+        ApprovalStateOwned::Withdrawn => (
+            Tone::Off,
+            "withdrawn".to_owned(),
+            "The call went away before an answer, or its agent was stopped".to_owned(),
+        ),
+        ApprovalStateOwned::Unknown(_) => (Tone::Neutral, "unknown".to_owned(), "A state this build does not know".to_owned()),
+    }
+}
