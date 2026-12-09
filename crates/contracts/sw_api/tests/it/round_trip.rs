@@ -2,7 +2,6 @@
 //! to the same bytes.
 
 use crate::model::{bundle, items, scopewright_types};
-use serde_json::json;
 use ww_json::Codec;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ArgumentOwned, FieldsOwned, FieldsValueOwned, TypeOwned, ValueOwned};
 
@@ -11,7 +10,7 @@ const SAMPLE_DEPTH_MAX: usize = 6;
 
 /// A value of `ty`. `filled`: every option set, one element in every list and text in every string, so the JSON
 /// covers more than the empty value does. An enum takes its first variant, a result its `Ok`; [variants] covers
-/// the others. A quantity is 3.3 V, read from its JSON: its default writes `0` but reads back as other bytes.
+/// the others.
 fn sample(ty: &TypeOwned, bundle: &ApiBundleOwned, depth: usize, filled: bool) -> ValueOwned {
     let filled = filled && depth < SAMPLE_DEPTH_MAX;
     match ty {
@@ -19,10 +18,8 @@ fn sample(ty: &TypeOwned, bundle: &ApiBundleOwned, depth: usize, filled: bool) -
             let inner = bundle.get_ty(type_idx.0).expect("the type is in the bundle").0;
             sample(inner, bundle, depth + 1, filled)
         }
-        // TODO(AI-1): take the default once it reads back to the same bytes (wire_weaver P2401#9dec-1843).
-        TypeOwned::Struct(item) if item.ident == "AnyQuantity" => {
-            Codec::new(bundle).from_json(&json!("3.3 V"), ty).expect("3.3 V is a quantity")
-        }
+        // A quantity's fields hang together (its unit decides its value's form): it takes its default, `0`.
+        TypeOwned::Struct(item) if item.ident == "AnyQuantity" => ValueOwned::default(ty, bundle).expect("a quantity has a default"),
         TypeOwned::String if filled => ValueOwned::String("PW-1".to_owned()),
         TypeOwned::MaxLen { ty, .. } | TypeOwned::Box(ty) => sample(ty, bundle, depth + 1, filled),
         TypeOwned::Vec(inner) if filled => ValueOwned::Vec(vec![sample(inner, bundle, depth + 1, filled)]),

@@ -9,36 +9,50 @@
 
 mod acting;
 mod actors;
+mod capture;
 #[cfg(not(target_arch = "wasm32"))]
 mod clock;
 mod devices;
 mod gate;
 mod held;
+mod hub;
+mod latest;
+mod layouts;
 mod root;
+mod session;
 mod unserved;
+mod view;
 
 pub use actors::ActorsArea;
+pub use capture::CaptureArea;
 #[cfg(not(target_arch = "wasm32"))]
 pub use clock::SystemClock;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use gate::{BINDINGS_MAX, Gate};
+pub use hub::HubArea;
+pub use layouts::LayoutsArea;
+pub use session::{SESSION, SessionArea, UNTITLED};
 pub use unserved::Unserved;
+pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use sw_actors::Actors;
 use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionTime, TrackId};
 use sw_capture::Captures;
-use sw_session::{Doer, Tapes};
+use sw_devices::{HubPort, Roles};
+use sw_layouts::Current;
+use sw_session::{Doer, Tapes, View};
+use sw_view_api::{ActivityOwned, PresenceOwned, ViewError};
+use wire_weaver::CallContext;
 use wire_weaver::authorize::Authorized;
 use wire_weaver::call::BoxFuture;
 use wire_weaver::slot::MountBackend;
+use ww_api::prelude::MaxLen;
 use ww_self::ApiBundleOwned;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_decode as _;
-use sw_devices as _;
-use sw_layouts as _;
 
 /// The session's clock, given to [Commands] so tests run on a clock of their own.
 pub trait Clock: Send + Sync {
@@ -63,7 +77,16 @@ struct Shared {
     actors: Arc<Actors>,
     clock: Arc<dyn Clock>,
     tapes: Mutex<Tapes>,
+    view: Mutex<View>,
+    layout: Mutex<Current>,
+    files: Mutex<Option<Arc<layouts::Files>>>,
+    /// The callers that follow the presence of actors in the view.
+    presence: Mutex<latest::Watchers<PresenceOwned, PRESENCE_WATCHERS_MAX>>,
     devices: devices::Devices,
+    /// The WireWeaver hub, once the app gave one.
+    hub: Mutex<Option<Arc<dyn HubPort>>>,
+    /// The session's roles and the project's labels of devices.
+    roles: Mutex<Roles>,
     bindings: Mutex<gate::Bindings>,
     /// Acts that could not be written because the tapes were full.
     unrecorded: AtomicU64,
@@ -72,6 +95,16 @@ struct Shared {
 impl Shared {
     fn tapes(&self) -> MutexGuard<'_, Tapes> {
         locked(&self.tapes)
+    }
+
+    fn view(&self) -> MutexGuard<'_, View> {
+        locked(&self.view)
+    }
+
+    /// Gives the presence in the view to every caller that follows it.
+    fn publish_presence(&self) {
+        let now = self.view().presence();
+        locked(&self.presence).publish(&now);
     }
 
     /// Writes `act` on the Who track of the current tape, opening a bench tape outside a recording.
@@ -99,11 +132,21 @@ impl Commands {
 
     /// [Self::new] with the tapes in `captures`.
     pub fn with_captures(actors: Arc<Actors>, clock: Arc<dyn Clock>, captures: Captures, record: [u8; 16]) -> Self {
+        let mut view = View::default();
+        if let Ok(person) = actors.me(sw_actors::Connection(wire_weaver::ConnectionId::LOCAL.0)) {
+            view.set_person(person.id);
+        }
         let shared = Shared {
             actors,
             clock,
             tapes: Mutex::new(Tapes::new(captures, record)),
+            view: Mutex::new(view),
+            layout: Mutex::default(),
+            files: Mutex::default(),
+            presence: Mutex::default(),
             devices: devices::Devices::default(),
+            hub: Mutex::default(),
+            roles: Mutex::default(),
             bindings: Mutex::new(gate::Bindings::default()),
             unrecorded: AtomicU64::new(0),
         };
@@ -123,8 +166,12 @@ impl Commands {
     ///
     /// [MountError] for a role that isn't one, and past [DEVICES_MAX] roles.
     pub fn mount(&self, role: &str, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
-        let acting = acting::Acting::new(backend, Arc::downgrade(&self.shared), role);
-        self.shared.devices.mount(role, Arc::new(acting))
+        mount(&self.shared, role, backend)
+    }
+
+    /// Reaches the WireWeaver hub through `port`: `hub` commands list its devices and connect them under roles.
+    pub fn use_hub(&self, port: Arc<dyn HubPort>) {
+        *locked(&self.shared.hub) = Some(port);
     }
 
     /// Takes the device under `role` out; its index stays the role's.
@@ -158,10 +205,58 @@ impl Commands {
         self.shared.tapes().captures().clone()
     }
 
+    /// Keeps the saved layouts in `folders`, and confines an agent's layout files to its layouts folder.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn use_folders(&self, folders: sw_paths::Folders) {
+        *locked(&self.shared.files) = Some(Arc::new(layouts::Files::new(folders)));
+    }
+
+    /// Sets the kinds of widget the app has, which `layouts.open_widget` opens.
+    pub fn set_widget_kinds(&self, kinds: impl IntoIterator<Item = String>) {
+        locked(&self.shared.layout).set_kinds(kinds);
+    }
+
+    /// Sets what `actor` does, as a face sees it from the actor's calls, and tells the callers that follow the
+    /// presence.
+    ///
+    /// # Errors
+    ///
+    /// [ViewError::Limit] when as many other actors are present as the view holds.
+    pub fn set_activity(&self, actor: sw_api_types::ActorId, activity: ActivityOwned) -> Result<(), ViewError> {
+        self.shared.view().set_activity(actor, activity)?;
+        self.shared.publish_presence();
+        Ok(())
+    }
+
     /// Acts that could not be written because the tapes were full.
     pub fn unrecorded(&self) -> u64 {
         self.shared.unrecorded.load(Ordering::Relaxed)
     }
+}
+
+/// Mounts `backend` under `role`, each call that acts landing on the Who track: see [Commands::mount].
+fn mount(shared: &Arc<Shared>, role: &str, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
+    let acting = acting::Acting::new(backend, Arc::downgrade(shared), role);
+    shared.devices.mount(role, Arc::new(acting))
+}
+
+/// The connection a call came on, as the actors know it.
+fn connection(cx: &CallContext) -> sw_actors::Connection {
+    sw_actors::Connection(cx.connection.0)
+}
+
+/// Argument `arg` of the call (from 0) is invalid, for `reason`, cut to the length a reason takes.
+fn invalid<E>(arg: u8, reason: &str) -> wire_weaver::call::CallError<E> {
+    const REASON_MAX: usize = 64;
+    let end = reason
+        .char_indices()
+        .map(|(at, c)| at + c.len_utf8())
+        .take_while(|&end| end <= REASON_MAX)
+        .last()
+        .unwrap_or(0);
+    let reason = MaxLen::new(reason[..end].to_owned()).expect("cut to REASON_MAX");
+    let arg = ww_si::Index::new(arg);
+    wire_weaver::call::CallError::Common(ww_api::ww_error::CommonErrorOwned::InvalidArgument { arg, reason })
 }
 
 /// The state behind `mutex`; a panic while another holder had it poisoned it, and this one panics too.

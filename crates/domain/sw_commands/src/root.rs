@@ -2,7 +2,12 @@
 
 use crate::Commands;
 use crate::actors::ActorsArea;
+use crate::capture::CaptureArea;
+use crate::hub::HubArea;
+use crate::layouts::LayoutsArea;
+use crate::session::SessionArea;
 use crate::unserved::Unserved;
+use crate::view::ViewArea;
 use std::sync::Arc;
 use wire_weaver::call::{Error, ItemStream};
 use wire_weaver::slot::{MountBackend, SlotView};
@@ -11,32 +16,32 @@ use wire_weaver::{CallContext, ValidIndicesOwned};
 use ww_keyed::KeyEvent;
 
 impl sw_api::Scopewright for Commands {
-    type Session<'a> = Unserved;
-    type Capture<'a> = Unserved;
-    type Hub<'a> = Unserved;
-    type View<'a> = Unserved;
-    type Layouts<'a> = Unserved;
+    type Session<'a> = SessionArea<'a>;
+    type Capture<'a> = CaptureArea<'a>;
+    type Hub<'a> = HubArea<'a>;
+    type View<'a> = ViewArea<'a>;
+    type Layouts<'a> = LayoutsArea<'a>;
     type Library<'a> = Unserved;
     type Actors<'a> = ActorsArea<'a>;
 
-    fn session(&self) -> Unserved {
-        Unserved
+    fn session(&self) -> SessionArea<'_> {
+        SessionArea::new(&self.shared)
     }
 
-    fn capture(&self) -> Unserved {
-        Unserved
+    fn capture(&self) -> CaptureArea<'_> {
+        CaptureArea::new(&self.shared)
     }
 
-    fn hub(&self) -> Unserved {
-        Unserved
+    fn hub(&self) -> HubArea<'_> {
+        HubArea::new(&self.shared)
     }
 
-    fn view(&self) -> Unserved {
-        Unserved
+    fn view(&self) -> ViewArea<'_> {
+        ViewArea::new(&self.shared)
     }
 
-    fn layouts(&self) -> Unserved {
-        Unserved
+    fn layouts(&self) -> LayoutsArea<'_> {
+        LayoutsArea::new(&self.shared)
     }
 
     fn library(&self) -> Unserved {

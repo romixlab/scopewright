@@ -24,6 +24,7 @@ sw_devices_api = { workspace = true, features = ["local"] }
 sw_layouts = { workspace = true }
 sw_layouts_api = { workspace = true, features = ["local"] }
 sw_library_api = { workspace = true, features = ["local"] }
+sw_paths = { workspace = true }
 sw_session = { workspace = true }
 sw_session_api = { workspace = true, features = ["local"] }
 sw_view_api = { workspace = true, features = ["local"] }
@@ -35,7 +36,9 @@ ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
+tempfile = { workspace = true }
 tokio = { workspace = true }
 
 [lints]

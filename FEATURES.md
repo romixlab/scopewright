@@ -43,13 +43,16 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 - 🚧 **PLAT-8 Projects, tapes and sessions**: a tape is one recording, a project holds tapes, devices, decoders,
   comments and its last layout. Each open project is a session in a tab, or in its own window. One timeline shows
-  tracks of several tapes, aligned by time or by a marker (`sw_session`). Done: the window holds one session, the
-  command API behind its gate with the logged-in person as its first actor, on the host's clock
-  (`scopewright/src/session.rs`, `sw_commands::SystemClock`). Every widget takes its commands from the shared
-  context (`sw_panels`). Missing: projects, saving, several sessions.
-- 📋 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
+  tracks of several tapes, aligned by time or by a marker (`sw_session`).
+  - Done: the window holds one session, the command API behind its gate with the logged-in person as its first
+    actor, on the host's clock (`scopewright/src/session.rs`, `sw_commands::SystemClock`).
+  - Done: every widget takes its commands from the shared context (`sw_panels`).
+  - Done: tapes are named, renamed and removed (`sw_session/src/tapes.rs`, `sw_commands/src/session.rs`).
+  - Missing: projects, saving, several sessions, comments and undo.
+- 🚧 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
   widget state. Layouts are files. They name sources by role; pinning a role to one device is optional
-  (`sw_layouts`).
+  (`sw_layouts`). Done: layout files with their widgets, saved, loaded, exported and imported through the `layouts`
+  commands. Missing: the app shell's arrangement in the file, role pins, and the menu and palette entries.
 - 📋 **PLAT-10 Demo session**: a fake Portwright records into a session, so the app can be tried without a device.
   The empty session's *Try the demo* turns on with it.
 - 📋 **PLAT-11 Captures page**: saved sessions and imported files, to open, compare and export.
@@ -80,12 +83,20 @@ This file is the single source of truth for what Scopewright does, what is broke
   capture has none. Done: each device call that acts lands as an act with its actor, approver, authority and
   outcome on the Who track of the tape, or of a bench tape outside a recording (`sw_session/src/tapes.rs`,
   `sw_commands/src/acting.rs`); `actors.acts` reads them. The acts are spans in the store (AI-8).
-- 📋 **AI-5 Shared view**: selection, cursors and visible range belong to the session, so an agent sees what the
-  person sees and can point at items.
+- 🚧 **AI-5 Shared view**: selection, cursors and visible range belong to the session, so an agent sees what the
+  person sees and can point at items. Done: the view and the presence of actors (`sw_session/src/view.rs`). An agent
+  points at any time but moves the view only while the person follows it. Missing: a command to follow an agent,
+  markers (PLAT-8) and the view in the timeline.
 - 📋 **AI-6 Headless host**: `scopewright serve` holds a session without a window for benches and CI, with the same
   MCP face. Portwright's MCP server at launch (`sw_serve`).
-- 📋 **AI-7 Areas served**: `sw_commands` serves `session`, `capture`, `hub`, `view`, `layouts` and `library` through
-  the domain crates; today they answer `unimplemented` (`sw_commands/src/unserved`).
+- 🚧 **AI-7 Areas served**: `sw_commands` serves `session`, `capture`, `hub`, `view`, `layouts` and `library` through
+  the domain crates.
+  - Done: `view`, `layouts` and `hub` (`sw_commands/src/view.rs`, `layouts.rs`, `hub.rs`).
+  - Done: `session` lists the one session, its tapes and its jobs, renames and removes tapes (`session.rs`).
+    `capture` gives the recording state and stops a recording (`capture.rs`).
+  - Missing: commands that wait for their feature answer `unimplemented` and name it in a `TODO`. Projects,
+    comments and undo wait for PLAT-8, sources, recording and reads of tracks for TL-1, decoders for DEC-1.
+  - Missing: `library` waits for the decoder contract and a register-map model (PLAT-12).
 - 🚧 **AI-8 Who track on the timeline**: the acts kept in the eventfull store as spans of the Who track, drawn on
   the timeline next to the tracks they touched.
   - Done: each tape is a run of the session's store in memory (`sw_capture::Captures`).
@@ -96,8 +107,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Missing: placement next to the device tracks, once those are recorded (TL-1).
 - 📋 **AI-13 Actors change feed**: the Agents panel follows the actors area's changes as they happen, instead of
   reading it every 500 ms (`sw_actors_ui`).
-- 📋 **AI-9 Agent paths confined**: the session's file commands (open, save, export, import) pass an agent's paths
-  through `sw_actors::confine`, so an agent reads and writes only inside the app's folders.
+- 🚧 **AI-9 Agent paths confined**: the file commands (open, save, export, import) pass an agent's paths through
+  `sw_actors::confine`. An agent reads and writes only inside the app's folders. Done: layout export and import stay
+  in the layouts folder (`sw_commands/src/layouts.rs`). Missing: project open and save.
+- 📋 **AI-10 Change feed**: `session.changes` streams what changed in the session, never the data. It resumes from a
+  cursor; a resume from before the kept changes starts with a gap. Today it answers `unimplemented`
+  (`sw_commands/src/session.rs`).
 - 📋 **AI-11 Streams over MCP**: an agent follows a stream or feeds a sink by path, as MCP resources or a
   `changes_since` read. Needs counted, reliable streams by path from wire_weaver.
 - 📋 **AI-12 MCP hosted**: the app serves the MCP face on stdio or a local socket, so a running Scopewright takes
@@ -105,8 +120,10 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 ## Devices (`DEV`)
 
-- 📋 **DEV-1 Device list**: devices found through the WireWeaver hub, with label, serial number and firmware
-  version; identify a device by its LEDs; connect and disconnect.
+- 🚧 **DEV-1 Device list**: devices found through the WireWeaver hub, with label, serial number and firmware
+  version; identify a device by its LEDs; connect and disconnect. Done: the `hub` commands over a hub port, with
+  roles, pins and labels (`sw_devices`, `sw_commands/src/hub.rs`). Missing: the port to the running hub, the panel,
+  and roles named on arrival.
 - 📋 **DEV-2 Device info**: firmware, board, last reset, counters, device log.
 - 📋 **DEV-3 Device settings**: read, edit and reset the settings a device declares.
 - 📋 **DEV-4 Firmware update** over the device's own update interface.

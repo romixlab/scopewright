@@ -7,11 +7,11 @@
 use eventfull_core::{
     Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, WireVersion,
 };
-use eventfull_store::{EventsWriter, MemoryBound, RunOptions, Store, StoreError, StoreOptions, StoreWriter, describe};
+use eventfull_store::{CloseAs, EventsWriter, MemoryBound, RunOptions, Store, StoreError, StoreOptions, StoreWriter, describe};
 use eventfull_time::{Clock, ClockError, ClockKey, ClockOrigin, Rate};
-use exact_units::units::Byte;
-use exact_units::{Count, Magnitude};
 use std::sync::Arc;
+use ww_si::units::Byte;
+use ww_si::{Count, Magnitude};
 use ww_tape::{ClockNum, DimensionOwned, Segment, TrackDefOwned, TrackNum, TrackRepeat};
 use ww_version::{FullVersionOwned, VersionOwned};
 
@@ -212,6 +212,16 @@ impl Capture {
         self.writer.hint(id, hints)?;
         let events = self.writer.add_events_track(&def)?;
         Ok((id, events))
+    }
+
+    /// Ends the run for `why` before it was complete: what it wrote stays, and nothing more is written.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store cannot seal what the run held.
+    pub fn abort(mut self, why: &str) -> Result<(), CaptureError> {
+        self.writer.close(CloseAs::Aborted { why })?;
+        Ok(())
     }
 
     /// The run as its readers in this process see it now: sealed chunks and open items.

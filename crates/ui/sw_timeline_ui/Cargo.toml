@@ -15,7 +15,6 @@ eventfull_gpu = { workspace = true }
 eventfull_time = { workspace = true }
 eventfull_timeline = { workspace = true }
 eventfull_view = { workspace = true }
-exact_units = { workspace = true }
 inventory = { workspace = true }
 serde = { workspace = true }
 sw_api = { workspace = true }

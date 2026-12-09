@@ -6,14 +6,16 @@ acts on hardware per actor.
 Layer `domain`. `Commands` implements the root of `sw_api`; `Commands::served` wraps it behind its `Gate` as
 `Served`, the form every caller reaches:
 
-- The gate asks `sw_actors` about each call, with the caller's connection, the device's role, the dotted path,
-  the arguments as JSON text and the effects from the API's model. A call without known effects counts as
+- The gate asks `sw_actors` about each call. It passes the caller's connection, the device's role, the dotted
+  path, the arguments as JSON text and the effects from the API's model. A call without known effects counts as
   destructive.
 - An allowed call runs at once. An asked call waits on an approval until a person answers, the approval expires
-  or the caller gives up; an approved call runs on the approver's authority (the principal the device sees).
-- A device is mounted under a role (`Commands::mount`) and reached as `devices.<role>`. A call on it that
-  actuates, resets, persists, destroys, is permanent or goes outbound lands on the Who track as an act: who
-  called, who approved, what let it run, how it ended. A refused or expired call lands there too.
-- `actors` is served here. The other areas answer `unimplemented` until they are served (AI-7).
+  or the caller gives up. An approved call runs on the approver's authority (the principal the device sees).
+- A device is mounted under a role (`Commands::mount`, or `hub.connect` through the hub port of `use_hub`) and
+  reached as `devices.<role>`. Each call on it that acts on hardware or beyond lands on the Who track as an act.
+  The act names who called, who approved, what let it run and how it ended. A refused or expired call lands there
+  too.
+- `actors`, `view`, `layouts` and `hub` are served here. The other areas answer `unimplemented` until they are
+  served (AI-7).
 
 The clock is a `Clock` the caller passes in, so tests run on paused time.

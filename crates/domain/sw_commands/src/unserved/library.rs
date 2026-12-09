@@ -1,4 +1,6 @@
 //! `library`, every command refused as not served yet.
+// TODO(PLAT-12): serve the decoders from sw_decode once the decoder contract exists (DEC-1).
+// TODO(PLAT-12): serve the register maps from sw_regmap once it models bit fields, enumerations and scaling.
 
 use super::Unserved;
 use wire_weaver::CallContext;

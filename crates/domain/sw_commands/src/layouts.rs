@@ -1,0 +1,205 @@
+//! `layouts`: the saved layouts on the shelf of `sw_layouts`, and the widgets of the current one.
+//!
+//! The current layout is behind a lock; the files are read and written with no lock held. An agent's export and
+//! import paths are confined to the layouts folder (AI-9), which holds the saved layouts in a folder of their own.
+
+use crate::{Shared, invalid, locked};
+use std::sync::Arc;
+use sw_api_types::{LAYOUT_NAME_MAX, LimitError, SourceRefOwned, WIDGET_KIND_MAX, WidgetRefOwned};
+use sw_layouts::{Current, LayoutName, LayoutsError, Shelf, Source, Widget};
+use sw_layouts_api::{LAYOUT_PATH_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned};
+use sw_paths::Folders;
+use wire_weaver::CallContext;
+use wire_weaver::call::{CallError, Error};
+use ww_api::prelude::MaxLen;
+
+/// A layout name as the commands take it.
+type Name = MaxLen<String, LAYOUT_NAME_MAX>;
+/// A file path as the commands take it.
+type Path = MaxLen<String, LAYOUT_PATH_MAX>;
+/// What a layouts command answers.
+type Reply<T> = Result<T, CallError<LayoutError>>;
+
+/// The saved layouts and where agents may read and write layout files.
+pub(crate) struct Files {
+    folders: Folders,
+    shelf: Shelf,
+}
+
+impl Files {
+    pub(crate) fn new(folders: Folders) -> Self {
+        let shelf = Shelf::new(folders.saved_layouts());
+        Self { folders, shelf }
+    }
+}
+
+/// The `layouts` area, as [Commands](crate::Commands) serves it.
+pub struct LayoutsArea<'a> {
+    shared: &'a Arc<Shared>,
+}
+
+impl<'a> LayoutsArea<'a> {
+    pub(crate) fn new(shared: &'a Arc<Shared>) -> Self {
+        Self { shared }
+    }
+
+    fn current(&self) -> std::sync::MutexGuard<'_, Current> {
+        locked(&self.shared.layout)
+    }
+
+    /// The layout files, or why there are none.
+    fn files(&self) -> Result<Arc<Files>, CallError<LayoutError>> {
+        locked(&self.shared.files)
+            .clone()
+            .ok_or_else(|| Error::unavailable("no folder for layout files").into())
+    }
+
+    /// The path the caller may use for `path`: a person's as given, an agent's inside the layouts folder.
+    fn confined(&self, cx: &CallContext, files: &Files, path: &str) -> Reply<std::path::PathBuf> {
+        let me = self.shared.actors.me(crate::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        std::fs::create_dir_all(files.folders.layouts()).map_err(|e| api(LayoutsError::Io(e), 0))?;
+        sw_actors::confine(me.kind, &files.folders.layouts(), path).map_err(|_refused| CallError::Api(LayoutError::PathRefused))
+    }
+
+    /// Tells the view the name of the current layout.
+    fn name_view(&self) {
+        let name = self.current().name().map(|name| MaxLen::new(name.as_str().to_owned()).expect("a layout name fits"));
+        self.shared.view().set_layout(name);
+    }
+
+    /// Saves the current layout as `name`, a new name with `add`, an existing one without.
+    async fn store(&self, name: &Name, add: bool) -> Reply<()> {
+        let name = layout_name(name, 0)?;
+        let files = self.files()?;
+        let layout = self.current().layout().clone();
+        let stored = if add {
+            files.shelf.add(&name, &layout)
+        } else {
+            files.shelf.replace(&name, &layout)
+        };
+        stored.map_err(|e| api(e, 0))?;
+        self.current().saved(name);
+        self.name_view();
+        Ok(())
+    }
+}
+
+impl sw_layouts_api::Layouts for LayoutsArea<'_> {
+    async fn list(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<LayoutInfoOwned>, LAYOUTS_MAX>> {
+        let names = self.files()?.shelf.names().map_err(|e| api(e, 0))?;
+        let current = self.current();
+        let infos = names
+            .iter()
+            .take(LAYOUTS_MAX)
+            .map(|name| info(name.as_str(), current.name() == Some(name), &current));
+        Ok(MaxLen::new(infos.collect()).expect("at most LAYOUTS_MAX"))
+    }
+
+    async fn current(&self, _cx: &CallContext) -> Reply<LayoutInfoOwned> {
+        let current = self.current();
+        let name = current.name().map_or("", LayoutName::as_str);
+        Ok(info(name, true, &current))
+    }
+
+    async fn load(&self, _cx: &CallContext, name: Name) -> Reply<()> {
+        let name = layout_name(&name, 0)?;
+        let layout = self.files()?.shelf.read(&name).map_err(|e| api(e, 0))?;
+        self.current().loaded(name, layout);
+        self.name_view();
+        Ok(())
+    }
+
+    async fn save(&self, _cx: &CallContext, name: Name) -> Reply<()> {
+        self.store(&name, true).await
+    }
+
+    async fn replace(&self, _cx: &CallContext, name: Name) -> Reply<()> {
+        self.store(&name, false).await
+    }
+
+    async fn rename(&self, _cx: &CallContext, name: Name, to: Name) -> Reply<()> {
+        let (from, to) = (layout_name(&name, 0)?, layout_name(&to, 1)?);
+        self.files()?.shelf.rename(&from, &to).map_err(|e| api(e, 1))?;
+        self.current().renamed(&from, to);
+        self.name_view();
+        Ok(())
+    }
+
+    async fn delete(&self, _cx: &CallContext, name: Name) -> Reply<()> {
+        let name = layout_name(&name, 0)?;
+        self.files()?.shelf.delete(&name).map_err(|e| api(e, 0))?;
+        self.current().deleted(&name);
+        self.name_view();
+        Ok(())
+    }
+
+    async fn export(&self, cx: &CallContext, name: Name, path: Path) -> Reply<()> {
+        let name = layout_name(&name, 0)?;
+        let files = self.files()?;
+        let to = self.confined(cx, &files, &path)?;
+        files.shelf.export(&name, &to).map_err(|e| api(e, 1))
+    }
+
+    async fn import(&self, cx: &CallContext, path: Path) -> Reply<LayoutInfoOwned> {
+        let files = self.files()?;
+        let from = self.confined(cx, &files, &path)?;
+        let name = files.shelf.import(&from).map_err(|e| api(e, 0))?;
+        Ok(info(name.as_str(), false, &self.current()))
+    }
+
+    async fn open_widget(
+        &self,
+        _cx: &CallContext,
+        kind: MaxLen<String, WIDGET_KIND_MAX>,
+        source: Option<SourceRefOwned>,
+    ) -> Reply<WidgetRefOwned> {
+        let widget = self.current().open_widget(&kind, source.clone().map(source_of)).map_err(|e| api(e, 0))?;
+        Ok(WidgetRefOwned { kind, source, instance: widget.instance })
+    }
+
+    async fn close_widget(&self, _cx: &CallContext, widget: WidgetRefOwned) -> Reply<()> {
+        let widget = Widget {
+            kind: widget.kind.into_inner(),
+            source: widget.source.map(source_of),
+            instance: widget.instance,
+        };
+        self.current().close_widget(&widget).map_err(|e| api(e, 0))
+    }
+}
+
+/// `name`, argument `arg` of the call, as a layout name.
+fn layout_name(name: &Name, arg: u8) -> Reply<LayoutName> {
+    LayoutName::new(name).map_err(|e| invalid(arg, &e.to_string()))
+}
+
+/// The layout `name` as the commands show it, beside `current`.
+fn info(name: &str, is_current: bool, current: &Current) -> LayoutInfoOwned {
+    LayoutInfoOwned {
+        name: MaxLen::new(name.to_owned()).expect("a layout name fits"),
+        current: is_current,
+        unsaved: is_current && current.unsaved(),
+    }
+}
+
+/// `source` as a layout keeps it.
+fn source_of(source: SourceRefOwned) -> Source {
+    Source { role: source.role.0.into_inner(), path: source.path.into_inner() }
+}
+
+/// `e` as the commands answer it; a bad name is argument `arg` of the call.
+fn api(e: LayoutsError, arg: u8) -> CallError<LayoutError> {
+    let error = match e {
+        LayoutsError::Name(e) => return invalid(arg, &e.to_string()),
+        LayoutsError::Unknown => LayoutError::UnknownLayout,
+        LayoutsError::Exists => LayoutError::Exists,
+        LayoutsError::TooMany { max } => {
+            let max = u32::try_from(max).expect("a small limit fits u32");
+            LayoutError::Limit { limit: LimitError::TooMany { max } }
+        }
+        LayoutsError::UnknownKind => LayoutError::UnknownWidgetKind,
+        LayoutsError::UnknownWidget => LayoutError::UnknownWidget,
+        LayoutsError::Io(_) => LayoutError::Io,
+        LayoutsError::Format(_) => LayoutError::NotALayout,
+    };
+    CallError::Api(error)
+}

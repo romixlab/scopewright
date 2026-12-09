@@ -1,1 +1,54 @@
 //! Config, data and cache folders per release channel.
+//!
+//! [Folders] names the folders of the app under one root. The binary chooses the root, one per release channel;
+//! a test chooses a scratch folder. Nothing here touches the disk.
+
+use std::path::{Path, PathBuf};
+
+/// The folders of the app, under one root.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Folders {
+    root: PathBuf,
+}
+
+impl Folders {
+    /// The folders under `root`.
+    pub fn under(root: PathBuf) -> Self {
+        Self { root }
+    }
+
+    /// The root every folder lies in.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Layout files going in and out of the app; an agent's layout files stay in here.
+    pub fn layouts(&self) -> PathBuf {
+        self.root.join("layouts")
+    }
+
+    /// The saved layouts, one file each, inside [Self::layouts].
+    pub fn saved_layouts(&self) -> PathBuf {
+        self.layouts().join("saved")
+    }
+
+    /// The projects the app saves; an agent's project files stay in here.
+    pub fn projects(&self) -> PathBuf {
+        self.root.join("projects")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Folders;
+    use std::path::PathBuf;
+
+    #[test]
+    fn each_folder_lies_under_the_root() {
+        let folders = Folders::under(PathBuf::from("/data/scopewright"));
+        assert!(folders.layouts().starts_with(folders.root()), "layouts under the root");
+        assert!(folders.saved_layouts().starts_with(folders.layouts()), "saved layouts with the layout files");
+        assert!(folders.projects().starts_with(folders.root()), "projects under the root");
+        assert_ne!(folders.layouts(), folders.projects(), "two folders");
+    }
+}

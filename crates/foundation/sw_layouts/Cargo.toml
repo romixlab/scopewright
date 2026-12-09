@@ -10,8 +10,13 @@ license.workspace = true
 publish = false
 
 [dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+sw_api_types = { workspace = true }
 sw_layouts_api = { workspace = true }
 sw_paths = { workspace = true }
+tempfile = { workspace = true }
+ww_si = { workspace = true, features = ["std", "information"] }
 
 [lints]
 workspace = true

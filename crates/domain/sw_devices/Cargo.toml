@@ -9,9 +9,14 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# FakeHub, a WireWeaver hub in memory, for the tests of the crates that reach the hub
+test-support = []
+
 [dependencies]
-sw_api = { workspace = true }
+sw_api = { workspace = true, features = ["std"] }
 sw_settings = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true
