@@ -1,0 +1,70 @@
+//! The root of the command API: its areas, and the devices mounted under their roles.
+
+use crate::Commands;
+use crate::actors::ActorsArea;
+use crate::unserved::Unserved;
+use std::sync::Arc;
+use wire_weaver::call::{Error, ItemStream};
+use wire_weaver::slot::{MountBackend, SlotView};
+use wire_weaver::ww_api::mount::MountNameOwned;
+use wire_weaver::{CallContext, ValidIndicesOwned};
+use ww_keyed::KeyEvent;
+
+impl sw_api::Scopewright for Commands {
+    type Session<'a> = Unserved;
+    type Capture<'a> = Unserved;
+    type Hub<'a> = Unserved;
+    type View<'a> = Unserved;
+    type Layouts<'a> = Unserved;
+    type Library<'a> = Unserved;
+    type Actors<'a> = ActorsArea<'a>;
+
+    fn session(&self) -> Unserved {
+        Unserved
+    }
+
+    fn capture(&self) -> Unserved {
+        Unserved
+    }
+
+    fn hub(&self) -> Unserved {
+        Unserved
+    }
+
+    fn view(&self) -> Unserved {
+        Unserved
+    }
+
+    fn layouts(&self) -> Unserved {
+        Unserved
+    }
+
+    fn library(&self) -> Unserved {
+        Unserved
+    }
+
+    fn actors(&self) -> ActorsArea<'_> {
+        ActorsArea::new(&self.shared)
+    }
+
+    async fn devices(&self, _cx: &CallContext, index: u32) -> Result<SlotView<'_>, Error> {
+        let cell = self.shared.devices.slot(index)?;
+        Ok(SlotView::new(cell as Arc<dyn MountBackend>))
+    }
+
+    async fn devices_valid_indices(&self, _cx: &CallContext) -> Result<ValidIndicesOwned, Error> {
+        Ok(self.shared.devices.valid_indices())
+    }
+
+    async fn devices_index_of(&self, _cx: &CallContext, key: MountNameOwned) -> Result<Option<u32>, Error> {
+        Ok(self.shared.devices.index_of(&key.0))
+    }
+
+    async fn devices_key(&self, _cx: &CallContext, index: u32) -> Result<MountNameOwned, Error> {
+        self.shared.devices.key(index)
+    }
+
+    async fn devices_keys(&self, _cx: &CallContext) -> Result<ItemStream<KeyEvent<u32, MountNameOwned>>, Error> {
+        Ok(self.shared.devices.keys())
+    }
+}

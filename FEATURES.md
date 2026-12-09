@@ -54,22 +54,32 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 ## Agents (`AI`)
 
-- 🚧 **AI-1 Command API**: every action is a command of one wire_weaver API (`sw_api`), with a typed input, a typed
-  result and an effect. The panels, the palette, the command line and MCP all call it (`sw_commands`). Done: the
-  shared types (`sw_api_types`), the seven areas' traits (`crates/contracts/sw_*_api`) and the root `ScopewrightApi`
-  with the device mounts. A JSON round trip checks every command, and `sw_api/schema/v2.json` holds their schema
-  (`sw_api/tests/it`). Missing: the gate with policies and approvals, and the implementation in `sw_commands`.
-- 📋 **AI-2 MCP**: list, describe, execute and batch over the command API, with bounded reads of tracks. The schema
-  and the JSON come from the API types, nothing per command (`sw_mcp`).
-- 📋 **AI-3 Policies by effect**: per actor, device and effect, a command runs, asks or is refused. A person may
+- ✅ **AI-1 Command API**: every action is a command of one wire_weaver API (`sw_api`), with a typed input, a typed
+  result and an effect. The panels, the palette, the command line and MCP all call it (`sw_commands`). The shared
+  types (`sw_api_types`), the seven areas' traits (`crates/contracts/sw_*_api`) and the root `ScopewrightApi` with
+  the device mounts. A JSON round trip checks every command, and `sw_api/schema/v2.json` holds their schema
+  (`sw_api/tests/it`). `sw_commands` serves the root behind the gate (`Served`) and mounts devices by role
+  (`devices.<role>`); the areas it does not serve yet are AI-7.
+- 🚧 **AI-3 Policies by effect**: per actor, device and effect, a command runs, asks or is refused. A person may
   approve one action, grant a device for the session, or let an agent run fully on its own. One stop button revokes
-  every grant (`sw_actors`, `sw_actors_ui`).
-- 📋 **AI-4 Who track**: every action on hardware, with its actor, on the timeline next to what followed. A passive
-  capture has none.
+  every grant (`sw_actors`, `sw_actors_ui`). Done: the policy with the owner default, grants, approvals held up to 5
+  minutes, the stop switch and path confinement (`sw_actors`), and the gate that asks them on every call and runs
+  an approved call for the approver (`sw_commands/src/gate.rs`, `held.rs`). Command-api.md section 7 runs as a test
+  (`sw_commands/tests/it`). Missing: the approval and policy panels (`sw_actors_ui`).
+- 🚧 **AI-4 Who track**: every action on hardware, with its actor, on the timeline next to what followed. A passive
+  capture has none. Done: each device call that acts lands as an act with its actor, approver, authority and
+  outcome on the Who track of the tape, or of a bench tape outside a recording (`sw_session/src/tapes.rs`,
+  `sw_commands/src/acting.rs`); `actors.acts` reads them. Missing: the acts as spans on the timeline (AI-8).
 - 📋 **AI-5 Shared view**: selection, cursors and visible range belong to the session, so an agent sees what the
   person sees and can point at items.
 - 📋 **AI-6 Headless host**: `scopewright serve` holds a session without a window for benches and CI, with the same
   MCP face. Portwright's MCP server at launch (`sw_serve`).
+- 📋 **AI-7 Areas served**: `sw_commands` serves `session`, `capture`, `hub`, `view`, `layouts` and `library` through
+  the domain crates; today they answer `unimplemented` (`sw_commands/src/unserved`).
+- 📋 **AI-8 Who track on the timeline**: the acts kept in the eventfull store as spans of the Who track, drawn on
+  the timeline next to the tracks they touched.
+- 📋 **AI-9 Agent paths confined**: the session's file commands (open, save, export, import) pass an agent's paths
+  through `sw_actors::confine`, so an agent reads and writes only inside the app's folders.
 
 ## Devices (`DEV`)
 

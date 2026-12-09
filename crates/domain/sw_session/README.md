@@ -2,5 +2,6 @@
 
 Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file.
 
-Layer `domain`. Not written yet: the crate map (`crates.toml` at the root) reserves its name, its layer and its
-dependencies.
+Layer `domain`. Done so far: `Tapes`, the tapes of one session. An act on hardware goes on the Who track of the
+tape being recorded, or of a bench tape opened for it outside a recording. `Tapes::acts` reads them back by time
+range and actor, with a limit.

@@ -10,14 +10,33 @@ license.workspace = true
 publish = false
 
 [dependencies]
+futures-channel = { workspace = true }
+futures-lite = { workspace = true }
 sw_actors = { workspace = true }
-sw_api = { workspace = true }
+sw_actors_api = { workspace = true, features = ["local"] }
+sw_api = { workspace = true, features = ["local"] }
+sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
+sw_capture_api = { workspace = true, features = ["local"] }
 sw_decode = { workspace = true }
 sw_devices = { workspace = true }
+sw_devices_api = { workspace = true, features = ["local"] }
 sw_layouts = { workspace = true }
+sw_layouts_api = { workspace = true, features = ["local"] }
+sw_library_api = { workspace = true, features = ["local"] }
 sw_session = { workspace = true }
-sw_view_api = { workspace = true }
+sw_session_api = { workspace = true, features = ["local"] }
+sw_view_api = { workspace = true, features = ["local"] }
+# The gate renders a call's arguments as JSON text for the approval (feature json)
+wire_weaver = { workspace = true, features = ["std", "json"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_keyed = { workspace = true }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+sw_fake_device = { workspace = true }
+tokio = { workspace = true }
 
 [lints]
 workspace = true

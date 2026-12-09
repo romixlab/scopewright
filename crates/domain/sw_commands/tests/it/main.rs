@@ -1,0 +1,179 @@
+//! The command API through its gate, against a fake Portwright: the worked example of command-api.md section 7 and
+//! the ways a held call ends.
+
+mod held;
+
+use std::sync::Arc;
+use std::time::Duration;
+use sw_actors::{Actors, Connection, Joining, Settings, actor_id};
+use sw_actors_api::{Actors as _, ApprovalFilter};
+use sw_api::Scopewright as _;
+use sw_api_types::{ActViewOwned, ActorId, ActorKind, ApprovalOwned, Face, OutcomeOwned, SessionTime, TimeRange};
+use sw_commands::{Clock, Commands, Served};
+use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
+use tokio::time::Instant;
+use wire_weaver::call::{BoxFuture, Error};
+use wire_weaver::{CallContext, ConnectionId};
+use ww_si::{Millis, Nanos};
+
+/// The session clock on tokio's clock, which the tests pause.
+struct TokioClock {
+    zero: Instant,
+}
+
+impl Clock for TokioClock {
+    fn now(&self) -> SessionTime {
+        let nanos = i64::try_from(self.zero.elapsed().as_nanos()).expect("a test runs for less than 292 years");
+        SessionTime::new(Nanos::new(nanos))
+    }
+
+    fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
+        let nanos = u64::try_from(at.raw()).unwrap_or(0);
+        Box::pin(tokio::time::sleep_until(self.zero + Duration::from_nanos(nanos)))
+    }
+}
+
+/// The connection of agent `claude-code#1`.
+const AGENT: Connection = Connection(1);
+
+/// The person at the app, agent `claude-code#1` on [AGENT] and a fake Portwright under role `PW-1`.
+struct Bench {
+    commands: Commands,
+    served: Arc<Served>,
+    device: Arc<FakePortwright>,
+    index: u32,
+}
+
+impl Bench {
+    fn new() -> Self {
+        let clock = Arc::new(TokioClock { zero: Instant::now() });
+        let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
+        let joining = Joining {
+            name: "claude-code",
+            kind: ActorKind::Agent,
+            face: Face::Mcp,
+            client: None,
+        };
+        actors.join(AGENT, &joining, clock.now()).expect("the agent joins");
+        let commands = Commands::new(Arc::new(actors), clock, [7; 16]);
+        let device = Arc::new(FakePortwright::new());
+        let index = commands.mount("PW-1", device.clone()).expect("PW-1 is a role");
+        let served = Arc::new(commands.clone().served());
+        Self { commands, served, device, index }
+    }
+
+    fn person() -> CallContext {
+        CallContext::local()
+    }
+
+    fn agent() -> CallContext {
+        CallContext::local().with_connection(ConnectionId(AGENT.0))
+    }
+
+    fn person_id() -> ActorId {
+        actor_id("roman")
+    }
+
+    fn agent_id() -> ActorId {
+        actor_id("claude-code#1")
+    }
+
+    /// The agent's `devices.PW-1.plug.vbus_cycle(500 ms)`, running on its own task.
+    fn agent_cycles(&self) -> tokio::task::JoinHandle<Result<Vec<u8>, Error>> {
+        let served = self.served.clone();
+        let index = self.index;
+        tokio::spawn(async move {
+            let cx = Self::agent();
+            let slot = served.devices(&cx, index).await?;
+            let args = vbus_cycle_args(Millis::new(500)).expect("the arguments serialize");
+            slot.call(&cx, &vbus_cycle_path(), args).await
+        })
+    }
+
+    /// The approvals still pending, once the agent's call asked for one.
+    async fn pending(&self) -> Vec<ApprovalOwned> {
+        let filter = ApprovalFilter { actor: None, pending: true };
+        for _ in 0..100 {
+            let pending = self.served.actors().approvals(&Self::person(), filter.clone()).await.expect("readable");
+            if !pending.is_empty() {
+                return pending.into_inner();
+            }
+            tokio::task::yield_now().await;
+        }
+        panic!("no approval was asked for");
+    }
+
+    /// Every act on the Who track.
+    async fn acts(&self) -> Vec<ActViewOwned> {
+        let all = TimeRange::new(SessionTime::new(Nanos::new(0)), SessionTime::new(Nanos::new(i64::MAX))).expect("a range");
+        let acts = self.served.actors().acts(&Self::person(), all, None, 200).await.expect("readable");
+        acts.into_inner()
+    }
+}
+
+/// command-api.md section 7: the agent asks, the policy asks, the person approves, the device cycles on the
+/// person's authority and the act names both.
+#[tokio::test(start_paused = true)]
+async fn an_approved_cycle_runs_for_the_approver_and_names_both() {
+    let bench = Bench::new();
+    let call = bench.agent_cycles();
+    let pending = bench.pending().await;
+    let [approval] = pending.as_slice() else {
+        panic!("one approval: {pending:?}")
+    };
+    assert_eq!(approval.actor, Bench::agent_id());
+    assert_eq!(approval.path.as_str(), "devices.PW-1.plug.vbus_cycle");
+    assert!(approval.args.contains("500"), "the arguments show: {:?}", approval.args);
+
+    let answer = sw_api_types::AnswerOwned::Once;
+    bench
+        .served
+        .actors()
+        .answer(&Bench::person(), approval.id, answer)
+        .await
+        .expect("the person answers");
+    let reply = call.await.expect("the task ends");
+    assert!(reply.is_ok(), "the cycle runs: {reply:?}");
+
+    let cycles = bench.device.cycles();
+    let [cycle] = cycles.as_slice() else {
+        panic!("one cycle: {cycles:?}")
+    };
+    assert_eq!(cycle.principal.map(|p| p.0), Some(Bench::person_id().0), "it ran on the person's authority");
+
+    let acts = bench.acts().await;
+    let [act] = acts.as_slice() else { panic!("one act: {acts:?}") };
+    assert_eq!(act.actor, Bench::agent_id());
+    assert_eq!(act.approver, Some(Bench::person_id()));
+    assert_eq!(act.via, sw_api_types::Authority::Approval(approval.id));
+    assert_eq!(act.role.as_ref().map(|r| r.0.as_str()), Some("PW-1"));
+    assert_eq!(act.path.as_str(), "devices.PW-1.plug.vbus_cycle");
+    assert_eq!(act.outcome, OutcomeOwned::Ok);
+    assert_eq!(bench.commands.unrecorded(), 0);
+}
+
+/// The person's own cycle runs at once, on the policy, and is an act of theirs.
+#[tokio::test(start_paused = true)]
+async fn the_persons_cycle_runs_on_the_policy() {
+    let bench = Bench::new();
+    let cx = Bench::person();
+    let slot = bench.served.devices(&cx, bench.index).await.expect("PW-1 is there");
+    let args = vbus_cycle_args(Millis::new(200)).expect("the arguments serialize");
+    slot.call(&cx, &vbus_cycle_path(), args).await.expect("the cycle runs");
+
+    let acts = bench.acts().await;
+    let [act] = acts.as_slice() else { panic!("one act: {acts:?}") };
+    assert_eq!(act.actor, Bench::person_id());
+    assert_eq!(act.approver, None);
+    assert_eq!(act.via, sw_api_types::Authority::Policy);
+}
+
+/// A read of the device is no act and asks nobody.
+#[tokio::test(start_paused = true)]
+async fn an_agents_read_runs_and_leaves_no_act() {
+    let bench = Bench::new();
+    let cx = Bench::agent();
+    let slot = bench.served.devices(&cx, bench.index).await.expect("PW-1 is there");
+    slot.read(&cx, &sw_fake_device::vbus_path()).await.expect("the agent reads");
+    assert!(bench.acts().await.is_empty());
+}

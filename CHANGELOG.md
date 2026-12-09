@@ -5,6 +5,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- Policies by effect, grants, approvals held up to five minutes and a stop switch for agents (AI-3).
+- Every command call passes a gate; an agent's asked call waits for a person and runs as the approver (AI-3).
+- Devices mount by role as `devices.<role>` in the command API (AI-1).
+- Acts on hardware land on the Who track with actor, approver and outcome, on a bench tape outside recordings (AI-4).
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

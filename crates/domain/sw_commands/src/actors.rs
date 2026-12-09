@@ -1,0 +1,94 @@
+//! `actors`: who is connected, the policy, grants, approvals, the stop switch and the acts on the Who track.
+
+use crate::Shared;
+use std::sync::Arc;
+use sw_actors::Connection;
+use sw_actors_api::{ACTORS_MAX, ACTS_MAX, APPROVALS_MAX, ActorsError, ApprovalFilter, GRANTS_MAX};
+use sw_api_types::{
+    ActViewOwned, ActorId, ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, GrantId, GrantOwned, GrantSpecOwned, PolicyOwned,
+    TimeRange,
+};
+use wire_weaver::CallContext;
+use wire_weaver::call::{CallError, Error};
+use ww_api::prelude::MaxLen;
+
+/// The `actors` area, as [Commands](crate::Commands) serves it.
+pub struct ActorsArea<'a> {
+    shared: &'a Arc<Shared>,
+}
+
+impl<'a> ActorsArea<'a> {
+    pub(crate) fn new(shared: &'a Arc<Shared>) -> Self {
+        Self { shared }
+    }
+}
+
+/// The connection a call came on, as the actors know it.
+fn connection(cx: &CallContext) -> Connection {
+    Connection(cx.connection.0)
+}
+
+/// At most `MAX` of `items`, the first ones.
+fn first<T, const MAX: usize>(mut items: Vec<T>) -> MaxLen<Vec<T>, MAX> {
+    items.truncate(MAX);
+    MaxLen::new(items).expect("truncated to MAX")
+}
+
+impl sw_actors_api::Actors for ActorsArea<'_> {
+    async fn me(&self, cx: &CallContext) -> Result<ActorInfoOwned, CallError<ActorsError>> {
+        self.shared.actors.me(connection(cx)).map_err(CallError::Api)
+    }
+
+    async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<ActorInfoOwned>, ACTORS_MAX>, Error> {
+        Ok(first(self.shared.actors.list()))
+    }
+
+    async fn policy(&self, _cx: &CallContext) -> Result<PolicyOwned, Error> {
+        Ok(self.shared.actors.policy())
+    }
+
+    async fn set_policy(&self, cx: &CallContext, policy: PolicyOwned) -> Result<(), CallError<ActorsError>> {
+        self.shared.actors.set_policy(connection(cx), policy).map_err(CallError::Api)
+    }
+
+    async fn grants(&self, _cx: &CallContext) -> Result<MaxLen<Vec<GrantOwned>, GRANTS_MAX>, Error> {
+        Ok(first(self.shared.actors.grants(self.shared.clock.now())))
+    }
+
+    async fn grant(&self, cx: &CallContext, spec: GrantSpecOwned) -> Result<GrantId, CallError<ActorsError>> {
+        let now = self.shared.clock.now();
+        self.shared.actors.grant(connection(cx), spec, now).map_err(CallError::Api)
+    }
+
+    async fn revoke(&self, cx: &CallContext, grant: GrantId) -> Result<(), CallError<ActorsError>> {
+        self.shared.actors.revoke(connection(cx), grant).map_err(CallError::Api)
+    }
+
+    async fn approvals(&self, _cx: &CallContext, filter: ApprovalFilter) -> Result<MaxLen<Vec<ApprovalOwned>, APPROVALS_MAX>, Error> {
+        Ok(first(self.shared.actors.approvals(filter, self.shared.clock.now())))
+    }
+
+    async fn answer(&self, cx: &CallContext, approval: ApprovalId, answer: AnswerOwned) -> Result<(), CallError<ActorsError>> {
+        let now = self.shared.clock.now();
+        self.shared.actors.answer(connection(cx), approval, answer, now).map_err(CallError::Api)
+    }
+
+    async fn stop(&self, cx: &CallContext, actor: Option<ActorId>) -> Result<(), CallError<ActorsError>> {
+        self.shared.actors.stop(connection(cx), actor).map_err(CallError::Api)
+    }
+
+    async fn resume(&self, cx: &CallContext, actor: ActorId) -> Result<(), CallError<ActorsError>> {
+        self.shared.actors.resume(connection(cx), actor).map_err(CallError::Api)
+    }
+
+    async fn acts(
+        &self,
+        _cx: &CallContext,
+        range: TimeRange,
+        actor: Option<ActorId>,
+        limit: u16,
+    ) -> Result<MaxLen<Vec<ActViewOwned>, ACTS_MAX>, CallError<ActorsError>> {
+        let limit = usize::from(limit).min(ACTS_MAX);
+        Ok(first(self.shared.tapes().acts(range, actor, limit)))
+    }
+}

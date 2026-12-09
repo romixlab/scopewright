@@ -1,0 +1,269 @@
+//! The gate: every call through [Served](crate::Served) asks the actors first, and a device call that acts on
+//! hardware leaves what let it run for the act its device writes.
+
+use crate::Shared;
+use crate::held;
+use std::collections::VecDeque;
+use std::sync::Arc;
+use sw_actors::{Call, Connection, Device, Ruling, clipped, counted};
+use sw_api_types::{ARGS_TEXT_MAX, ActViewOwned, ActorId, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionTime, TimeRange};
+use wire_weaver::CallContext;
+use wire_weaver::authorize::{Access, Authorize, Denied, Mounted, Pending, Resource, Verdict};
+use ww_api::prelude::MaxLen;
+use ww_self::ApiBundleOwned;
+
+/// Most rulings kept for device calls on their way to the device; one more drops the oldest, whose act is then
+/// written without them.
+pub const BINDINGS_MAX: usize = 256;
+
+/// The effects that make a device call an act on the Who track.
+const ACTING: Effects = Effects::ACTUATE
+    .union(Effects::RESET)
+    .union(Effects::DESTRUCTIVE)
+    .union(Effects::PERMANENT)
+    .union(Effects::PERSIST)
+    .union(Effects::OUTBOUND);
+
+/// The calls of `actors` only a person may make, whatever the policy says.
+const PERSON_ONLY: [&str; 4] = ["set_policy", "grant", "answer", "resume"];
+
+/// Decides each call of the command API with the actors.
+pub struct Gate {
+    shared: Arc<Shared>,
+}
+
+impl Gate {
+    pub(crate) fn new(shared: Arc<Shared>) -> Self {
+        Self { shared }
+    }
+}
+
+impl Authorize for Gate {
+    fn check(&self, cx: &CallContext, resource: &Resource<'_>) -> Verdict {
+        let asked = Asked::of(&self.shared, cx, resource);
+        let call = Call {
+            connection: Connection(cx.connection.0),
+            device: asked.role.as_deref().map_or(Device::App, Device::Role),
+            path: &asked.path,
+            args: &asked.args,
+            effects: asked.effects,
+            person_only: asked.person_only,
+        };
+        match self.shared.actors.rule(&call, asked.start) {
+            Ruling::Allow { actor, via } => {
+                asked.bind(&self.shared, actor, None, via);
+                Verdict::Allow
+            }
+            Ruling::Refuse { actor, why } => {
+                if let Some(actor) = actor {
+                    asked.ended(&self.shared, actor, OutcomeOwned::Denied);
+                }
+                Verdict::Deny(Denied::because(why.to_string()))
+            }
+            Ruling::Held { actor, approval, expires, waiter } => {
+                let held = held::Held { actor, approval, expires, waiter };
+                Verdict::Pending(Pending::new(held::wait(self.shared.clone(), asked, held)))
+            }
+        }
+    }
+}
+
+/// A call as the gate asked the actors about it.
+pub(crate) struct Asked {
+    /// The role of the device it reaches, `None` for an app command.
+    role: Option<String>,
+    path: String,
+    args: String,
+    /// What the call counts as.
+    effects: Effects,
+    person_only: bool,
+    /// A device call that acts on hardware: it gets an act.
+    acting: bool,
+    key: BindingKey,
+    pub(crate) start: SessionTime,
+}
+
+impl Asked {
+    fn of(shared: &Shared, cx: &CallContext, resource: &Resource<'_>) -> Self {
+        let effects = counted(match resource.access {
+            Access::Read | Access::Observe | Access::Introspect => Effects::READ,
+            Access::Call | Access::Write | Access::Stream => resource.effects(),
+        });
+        let role = resource.mount.and_then(device_index).and_then(|at| shared.devices.role(at));
+        let path = match (resource.mount, &role) {
+            (Some(mount), Some(role)) => {
+                let below = resource.path.and_then(|path| path.get(mount.api_path.len()..)).unwrap_or_default();
+                device_path(role, mount.api, below)
+            }
+            _ => app_path(resource),
+        };
+        let acting = role.is_some() && effects.bits() & ACTING.bits() != 0;
+        Asked {
+            args: args_text(resource),
+            person_only: person_only(resource),
+            acting,
+            key: BindingKey::of(cx, &path),
+            role,
+            path,
+            effects,
+            start: shared.clock.now(),
+        }
+    }
+
+    /// Leaves what let the call run for the device's act.
+    pub(crate) fn bind(self, shared: &Shared, actor: ActorId, approver: Option<ActorId>, via: Authority) {
+        if !self.acting {
+            return;
+        }
+        let binding = Binding {
+            actor,
+            approver,
+            via,
+            start: self.start,
+            args: self.args,
+            effects: self.effects,
+        };
+        crate::locked(&shared.bindings).put(self.key, binding);
+    }
+
+    /// Writes the act of a call that ended before it ran: refused, timed out.
+    pub(crate) fn ended(self, shared: &Shared, actor: ActorId, outcome: OutcomeOwned) {
+        if !self.acting {
+            return;
+        }
+        let binding = Binding {
+            actor,
+            approver: None,
+            via: Authority::Policy,
+            start: self.start,
+            args: self.args,
+            effects: self.effects,
+        };
+        shared.record(binding.act(self.role.as_deref(), &self.path, shared.clock.now(), outcome));
+    }
+}
+
+/// What let a device call run, from the gate to the act its device writes.
+#[derive(Debug, Clone)]
+pub(crate) struct Binding {
+    pub(crate) actor: ActorId,
+    pub(crate) approver: Option<ActorId>,
+    pub(crate) via: Authority,
+    pub(crate) start: SessionTime,
+    pub(crate) args: String,
+    pub(crate) effects: Effects,
+}
+
+impl Binding {
+    /// The act of the call at `path` on the device under `role`, ended at `end` with `outcome`.
+    pub(crate) fn act(&self, role: Option<&str>, path: &str, end: SessionTime, outcome: OutcomeOwned) -> ActViewOwned {
+        let span = TimeRange::new(self.start, end.max(self.start)).expect("the end is at or after the start");
+        ActViewOwned {
+            span,
+            actor: self.actor,
+            approver: self.approver,
+            via: self.via,
+            role: role.and_then(|role| MaxLen::new(role.to_owned()).ok()).map(RoleOwned),
+            path: MaxLen::new(clipped(path, PATH_MAX)).expect("clipped to PATH_MAX"),
+            args: MaxLen::new(clipped(&self.args, ARGS_TEXT_MAX)).expect("clipped to ARGS_TEXT_MAX"),
+            effects: self.effects,
+            outcome,
+        }
+    }
+}
+
+/// Which call a binding is for: the connection, the caller's trace and the path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BindingKey {
+    connection: u32,
+    trace: Option<[u8; 16]>,
+    path: String,
+}
+
+impl BindingKey {
+    pub(crate) fn of(cx: &CallContext, path: &str) -> Self {
+        let trace = cx.trace.map(|trace| trace.trace_id.0);
+        Self { connection: cx.connection.0, trace, path: path.to_owned() }
+    }
+}
+
+/// The bindings of device calls the gate let through, oldest first, at most [BINDINGS_MAX].
+#[derive(Debug, Default)]
+pub(crate) struct Bindings {
+    queue: VecDeque<(BindingKey, Binding)>,
+}
+
+impl Bindings {
+    fn put(&mut self, key: BindingKey, binding: Binding) {
+        if self.queue.len() >= BINDINGS_MAX {
+            self.queue.pop_front();
+        }
+        self.queue.push_back((key, binding));
+    }
+
+    /// The oldest binding for `key`, taken out.
+    pub(crate) fn take(&mut self, key: &BindingKey) -> Option<Binding> {
+        let at = self.queue.iter().position(|(k, _)| k == key)?;
+        self.queue.remove(at).map(|(_, binding)| binding)
+    }
+}
+
+/// The index of the device a request into a mount slot goes to: the root's only slots are `devices[]`, so the
+/// slot's path is the id of `devices`, the index, then the id of the slot's `api`.
+// spirit-level: allow(exact-units-plain-number) the index of the generated devices[] array, a plain u32 on the wire
+fn device_index(mount: Mounted<'_>) -> Option<u32> {
+    mount.api_path.get(1).copied()
+}
+
+/// The dotted path of a call on the device under `role`, at `path` in its API `api`: `devices.PW-1.plug.vbus_cycle`;
+/// item ids stand in for names the model doesn't have.
+pub(crate) fn device_path(role: &str, api: Option<&ApiBundleOwned>, path: &[u32]) -> String {
+    let mut text = format!("devices.{role}");
+    match api.and_then(|api| api.item_chain(path)) {
+        Some(chain) => {
+            for (item, index) in chain {
+                text.push('.');
+                text.push_str(&item.ident);
+                if let Some(index) = index {
+                    text.push_str(&format!("[{index}]"));
+                }
+            }
+        }
+        None => path.iter().for_each(|id| text.push_str(&format!(".#{id}"))),
+    }
+    text
+}
+
+/// The dotted path of an app command, from its items: `actors.answer`.
+fn app_path(resource: &Resource<'_>) -> String {
+    let Some(items) = resource.items else {
+        return String::from("?");
+    };
+    let names: Vec<String> = items
+        .iter()
+        .map(|step| match step.index {
+            Some(index) => format!("{}[{index}]", step.ident),
+            None => step.ident.to_owned(),
+        })
+        .collect();
+    names.join(".")
+}
+
+/// The call's arguments as JSON text for the approval, or why they cannot be shown.
+fn args_text(resource: &Resource<'_>) -> String {
+    match resource.payload_text(ARGS_TEXT_MAX) {
+        Ok(Some(text)) => text.text,
+        Ok(None) => String::new(),
+        Err(e) => format!("(arguments not readable: {e})"),
+    }
+}
+
+/// Whether only a person may make the call: the `actors` commands that change who may do what.
+fn person_only(resource: &Resource<'_>) -> bool {
+    let Some(items) = resource.items else {
+        return false;
+    };
+    let area = items.first().map(|step| step.ident);
+    let item = items.last().map(|step| step.ident);
+    area == Some("actors") && item.is_some_and(|item| PERSON_ONLY.contains(&item))
+}
