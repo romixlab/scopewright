@@ -142,6 +142,11 @@ impl Commands {
         self.shared.tapes().captures().clone()
     }
 
+    /// The session's time now, on its clock.
+    pub fn now(&self) -> SessionTime {
+        self.shared.clock.now()
+    }
+
     /// Acts that could not be written because the tapes were full.
     pub fn unrecorded(&self) -> u64 {
         self.shared.unrecorded.load(Ordering::Relaxed)
