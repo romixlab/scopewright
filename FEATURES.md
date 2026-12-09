@@ -60,6 +60,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   the device mounts. A JSON round trip checks every command, and `sw_api/schema/v2.json` holds their schema
   (`sw_api/tests/it`). `sw_commands` serves the root behind the gate (`Served`) and mounts devices by role
   (`devices.<role>`); the areas it does not serve yet are AI-7.
+- 📋 **AI-2 MCP**: list, describe, execute and batch over the command API, with bounded reads of tracks. The schema
+  and the JSON come from the API types, nothing per command (`sw_mcp`).
 - 🚧 **AI-3 Policies by effect**: per actor, device and effect, a command runs, asks or is refused. A person may
   approve one action, grant a device for the session, or let an agent run fully on its own. One stop button revokes
   every grant (`sw_actors`, `sw_actors_ui`). Done: the policy with the owner default, grants, approvals held up to 5
