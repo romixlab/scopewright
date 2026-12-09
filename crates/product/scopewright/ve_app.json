@@ -10,7 +10,7 @@
     "app_id": "scopewright",
     "display_name": "Scopewright",
     "author": "Roman Isaikin",
-    "layout": "plain",
+    "layout": "shell",
     "renderer": "wgpu",
     "theme": true,
     "vhrd_egui": "git"
@@ -24,6 +24,7 @@
     "build.rs is vhrd_egui ve_demo's worktree-safe one with the commit time, not the template's clock-reading one.",
     "App::new takes the BuildInfo from main, so the UI snapshot does not move with the commit.",
     "No Windows AttachConsole: the workspace forbids unsafe code (FEATURES.md PLAT-4).",
-    "The template's click-counter demo is removed; the content is an empty state."
+    "The template's click-counter demo is removed; the content is an empty state.",
+    "Moved from the plain layout to the shell layout by hand for PLAT-2: four pages in Slots::nav inside a left_tabs panel, the Inspector as the right slot, no open-widget entries (widget_filter)."
   ]
 }

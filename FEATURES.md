@@ -17,9 +17,16 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 - ✅ **PLAT-1 App window**: top bar with build info and the app menu, saved settings, startup crash guard,
   `--version`, launcher entry (`crates/product/scopewright`).
-- 📋 **PLAT-2 App shell**: on vhrd_egui's `ve_app`. Four pages: Session, Devices, Library and Captures. The left
-  panel holds the pages and the Sources tree, the right panel the inspector of the selection. Panels sit in tiles,
-  float or move to another window. An empty session offers connect, open and a demo.
+- ✅ **PLAT-2 App shell**: on vhrd_egui's `ve_app`. Four pages: Session (the default), Devices, Library and
+  Captures, each with tiles of its own. A pane sits in the page's tiles, floats, or moves to an OS window: alone, or
+  into that window's tiles. The layout saves each place.
+  - The left panel has two tabs: Pages and the Sources tree. The right panel is the Inspector.
+  - Pages: the list, the View menu with Ctrl+1 to Ctrl+4, and the palette's `@` group.
+  - An empty page says what will appear there. The empty session offers connect, open and the demo, each disabled
+    with the feature that brings it.
+  - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs`; `sw_session_ui::sources`,
+    `sw_inspector_ui::inspector`. Tests: `tests/it/pages.rs`, `tests/it/ui.rs`, snapshots `tests/snapshots/page_*.png`
+    and `sources_tab.png`.
 - 📋 **PLAT-3 Translations**: every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then
   denies literals.
 - 📋 **PLAT-4 `--version` on Windows**: a release build has no console, so the line is lost there.
@@ -40,6 +47,10 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
   widget state. Layouts are files. They name sources by role; pinning a role to one device is optional
   (`sw_layouts`).
+- 📋 **PLAT-10 Demo session**: a fake Portwright records into a session, so the app can be tried without a device.
+  The empty session's *Try the demo* turns on with it.
+- 📋 **PLAT-11 Captures page**: saved sessions and imported files, to open, compare and export.
+- 📋 **PLAT-12 Library page**: decoders, register maps, DBC files, saved command lists and layout presets.
 
 ## Agents (`AI`)
 

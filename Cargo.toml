@@ -18,10 +18,13 @@ serde = { version = "1", default-features = false, features = ["derive", "std"] 
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "ansi", "std"] }
 # vhrd_egui by git: one egui version for the whole stack (vhrd_egui PLT-1), Cargo.lock pins the commit
+ve_app = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
-ve_shell = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+ve_os = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+ve_widget = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # Headless UI tests: clicks, typing, AccessKit queries and wgpu image snapshots
 egui_kittest = { version = "0.36", default-features = false }
 # The workspace's own crates, as crates.toml lists them

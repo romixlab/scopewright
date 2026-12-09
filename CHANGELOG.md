@@ -9,3 +9,5 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - App window with a top bar, build info, saved settings, a startup crash guard and `--version` (PLAT-1).
 - Scopewright logo: a rising edge with trigger arrows as window and launcher icon, and a README header (PLAT-7).
+- App shell with four pages, Pages and Sources tabs on the left and the Inspector on the right (PLAT-2).
+- Empty pages say what will appear; the session offers connect, open and demo, disabled with reasons (PLAT-2).

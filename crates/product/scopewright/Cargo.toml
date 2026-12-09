@@ -22,12 +22,17 @@ egui = { workspace = true }
 serde = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
+# the app shell: top and bottom bars, side panels, pages with tiles of their own, palette, settings (PLAT-2)
+ve_app = { workspace = true }
 ve_basics = { workspace = true }
+# the bottom bar's messages: the notice of a start that failed
+ve_dash = { workspace = true }
 # eframe options safe on Wayland: vsync off there, where a hidden window would block the event loop (vhrd_egui PLT-11)
 ve_native = { workspace = true, features = ["wgpu"] }
-# the return from hidden or swapped out: presence, prefetch, the warm gate (vhrd_egui CHR-32)
-ve_shell = { workspace = true }
-ve_theme = { workspace = true }
+# the pages' icons: Phosphor glyphs
+ve_theme = { workspace = true, features = ["phosphor"] }
+# the widgets' shared context the shell's tiles hand on
+ve_widget = { workspace = true }
 # The panels, the in-process decoders and the headless host the app links, as crates.toml lists them
 sw_actors_ui = { workspace = true }
 sw_adc = { workspace = true }
@@ -57,6 +62,10 @@ sw_serve = { workspace = true }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["eframe", "snapshot", "wgpu"] }
+# a clock that does not move, for the frame readout of the snapshots
+ve_basics = { workspace = true, features = ["test-support"] }
+# a fake resume probe and prefetcher, so neither the process's faults nor its memory decide a test
+ve_os = { workspace = true, features = ["fakes"] }
 
 [lints]
 workspace = true

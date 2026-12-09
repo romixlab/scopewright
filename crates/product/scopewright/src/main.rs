@@ -1,4 +1,4 @@
-//! Entry point: `--version`, logging, the eframe window.
+//! Entry point: `--version`, logging, the crash guard, the eframe window.
 
 // Hide the console window on Windows in release.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -43,13 +43,6 @@ fn main() -> eframe::Result {
         // vsync off on Wayland, where a hidden window would block the event loop (vhrd_egui PLT-11)
         ..ve_native::native_options()
     };
-    eframe::run_native(
-        APP_ID,
-        options,
-        Box::new(move |cc| {
-            ve_theme::setup(&cc.egui_ctx); // brand fonts, dark and light styles (vhrd_egui THEM-1)
-            ve_basics::setup_labels(&cc.egui_ctx); // labels are not selectable; copyable_label opts in
-            Ok(Box::new(App::new(cc, Some(guard), info)))
-        }),
-    )
+    // spirit-level: allow(egui-shared-theme) ve_app::Shell::new installs the shared theme (ve_theme::Look)
+    eframe::run_native(APP_ID, options, Box::new(move |cc| Ok(Box::new(App::new(cc, Some(guard), info)))))
 }

@@ -155,7 +155,10 @@ sw_ui_testkit = { layer = "tests", tiers = ["ui", "egui"], desc = "The headless 
 
 # Sibling repos by git, no pin (Cargo.lock fixes the commit); role: the lowest layer that may use the crate
 [external]
+ve_app = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
+ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
-ve_shell = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
+ve_os = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
+ve_widget = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }

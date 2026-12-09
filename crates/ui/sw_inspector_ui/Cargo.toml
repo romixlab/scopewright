@@ -10,8 +10,10 @@ license.workspace = true
 publish = false
 
 [dependencies]
+egui = { workspace = true }
 sw_api = { workspace = true }
 sw_capture = { workspace = true }
+ve_theme = { workspace = true }
 
 [lints]
 workspace = true

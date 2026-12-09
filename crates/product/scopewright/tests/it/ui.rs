@@ -1,14 +1,16 @@
-//! Headless UI tests through `egui_kittest`: the real `App`, widgets found through `AccessKit`, wgpu image snapshots.
+//! Headless UI tests through `egui_kittest`: the real `App` in its shell, widgets found through `AccessKit`, wgpu
+//! image snapshots.
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
 use egui::vec2;
 use egui_kittest::{Harness, kittest::Queryable};
+use ve_basics::perf::{ManualClock, Recorder, RingRecorder, Settings};
 
 use scopewright::{App, DISPLAY_NAME};
 
 /// A build that never changes, so the snapshot does not move with the commit or the clock.
-const BUILD: ve_basics::BuildInfo = ve_basics::BuildInfo {
+pub const BUILD: ve_basics::BuildInfo = ve_basics::BuildInfo {
     name: "scopewright",
     version: "0.0.0",
     git_sha: "0000000",
@@ -17,37 +19,48 @@ const BUILD: ve_basics::BuildInfo = ve_basics::BuildInfo {
     commit_unix: None,
 };
 
-/// The app at a fixed window size, with the same setup `main` does.
-fn harness() -> Harness<'static, App> {
-    Harness::builder().with_size(vec2(900.0, 600.0)).build_eframe(|cc| {
-        ve_theme::setup(&cc.egui_ctx);
-        ve_basics::setup_labels(&cc.egui_ctx);
-        App::new(cc, None, BUILD)
-    })
+/// The app's options made the same on every machine and run: a fixed build, the brand colours whatever the
+/// desktop theme, no window controls, nothing saved, the frame readout on a clock that does not move.
+fn fixed() -> ve_app::ShellOptions {
+    let mut options = scopewright::options(BUILD);
+    options.shell.desktop_theme = None;
+    // Neither the desktop's Hyprland nor the machine's memory pressure decides a test.
+    options.shell.resume.hyprland = false;
+    options.shell.resume.pressure = None;
+    // Nor the process's faults and swap, nor a prefetch of its memory.
+    options.shell.resume_guard = Some(
+        ve_app::ve_shell::ResumeGuard::new(options.shell.resume)
+            .with_probe(Box::new(ve_os::resume::FakeProbe::new()))
+            .with_prefetcher(ve_os::resume::Prefetcher::fake().0),
+    );
+    let rec = RingRecorder::with_clock(Settings::default(), ManualClock::new()).expect("valid settings");
+    options.persist(false).desktop(ve_theme::topbar::Desktop::Tiling).recorder(Recorder::new(rec))
+}
+
+/// The app at a fixed window size, settled.
+pub fn app() -> Harness<'static, App> {
+    let mut h = Harness::builder()
+        .with_size(vec2(1100.0, 700.0))
+        .build_eframe(|cc| App::with_options(cc, None, fixed()));
+    h.run_steps(4);
+    h
 }
 
 #[test]
 fn shows_name_and_build_info() {
-    let mut h = harness();
-    h.run();
+    let mut h = app();
     h.get_by_label(DISPLAY_NAME);
     // the version badge opens the app menu: name, build, reset storage to defaults
     h.get_by_label(ve_basics::BADGE_HOVER).click();
-    h.run();
+    h.run_steps(2);
     h.get_by_label(BUILD.version);
     h.get_by_label("Reset storage to defaults…");
 }
 
+/// The right panel is the inspector, empty with nothing selected.
 #[test]
-fn empty_state_says_no_device() {
-    let mut h = harness();
-    h.run();
-    h.get_by_label("No device connected");
-}
-
-#[test]
-fn main_window_snapshot() {
-    let mut h = harness();
-    h.run();
-    h.snapshot("main_window");
+fn the_inspector_says_nothing_is_selected() {
+    let h = app();
+    h.get_by_label(sw_inspector_ui::INSPECTOR_TITLE);
+    h.get_by_label("Nothing selected");
 }

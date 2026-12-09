@@ -973,6 +973,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "egui_tiles"
+version = "0.17.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "87147a0a2f03415a3082a92dba79062912d70d555f2495a54d16a7be2c81ac55"
+dependencies = [
+ "ahash",
+ "egui",
+ "itertools",
+ "log",
+ "serde",
+]
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1063,6 +1076,17 @@ name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
+
+[[package]]
+name = "erased-serde"
+version = "0.4.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e59b668157f32d3459d4bd634861a06ffa2503a461ca5f0916b9f0252605e66"
+dependencies = [
+ "serde",
+ "serde_core",
+ "typeid",
+]
 
 [[package]]
 name = "errno"
@@ -2822,10 +2846,13 @@ dependencies = [
  "sw_uart_ui",
  "tracing",
  "tracing-subscriber",
+ "ve_app",
  "ve_basics",
+ "ve_dash",
  "ve_native",
- "ve_shell",
+ "ve_os",
  "ve_theme",
+ "ve_widget",
 ]
 
 [[package]]
@@ -3338,8 +3365,10 @@ dependencies = [
 name = "sw_inspector_ui"
 version = "0.1.0"
 dependencies = [
+ "egui",
  "sw_api",
  "sw_capture",
+ "ve_theme",
 ]
 
 [[package]]
@@ -3485,8 +3514,10 @@ dependencies = [
 name = "sw_session_ui"
 version = "0.1.0"
 dependencies = [
+ "egui",
  "sw_api",
  "sw_session",
+ "ve_theme",
 ]
 
 [[package]]
@@ -3819,6 +3850,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bc7d623258602320d5c55d1bc22793b57daff0ec7efc270ea7d55ce1d5f5471c"
 
 [[package]]
+name = "typetag"
+version = "0.2.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c90e86058a30d42a1a928dfb4b49bb33c98c3a2b4909492e6b0881cd94798ec2"
+dependencies = [
+ "erased-serde",
+ "inventory",
+ "once_cell",
+ "serde",
+ "typetag-impl",
+]
+
+[[package]]
+name = "typetag-impl"
+version = "0.2.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f153acc4e99a5f2a5aefa09fb078be54e26271b2813f6041200b224c098d8328"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "uds_windows"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3889,12 +3944,44 @@ dependencies = [
 [[package]]
 name = "ve_alloc_count"
 version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#85be0c640cafb4b0ed3c8472b0a0a3a2fc842293"
+source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+
+[[package]]
+name = "ve_app"
+version = "0.53.4"
+source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+dependencies = [
+ "eframe",
+ "egui",
+ "egui_tiles",
+ "inventory",
+ "log",
+ "serde",
+ "serde_json",
+ "typetag",
+ "ve_basics",
+ "ve_dash",
+ "ve_frame",
+ "ve_native",
+ "ve_pinch",
+ "ve_shell",
+ "ve_theme",
+ "ve_widget",
+]
+
+[[package]]
+name = "ve_backdrop"
+version = "0.53.4"
+source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+dependencies = [
+ "egui",
+ "ve_theme",
+]
 
 [[package]]
 name = "ve_basics"
 version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#85be0c640cafb4b0ed3c8472b0a0a3a2fc842293"
+source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
 dependencies = [
  "egui",
  "image",
@@ -3907,7 +3994,7 @@ dependencies = [
 [[package]]
 name = "ve_dash"
 version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#85be0c640cafb4b0ed3c8472b0a0a3a2fc842293"
+source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
 dependencies = [
  "egui",
  "serde",
@@ -3916,9 +4003,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "ve_frame"
+version = "0.53.4"
+source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+dependencies = [
+ "egui",
+ "serde",
+ "ve_backdrop",
+ "ve_dash",
+ "ve_theme",
+]
+
+[[package]]
+name = "ve_macro"
+version = "0.53.4"
+source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+dependencies = [
+ "proc-macro2",
+ "quote",
+]
+
+[[package]]
 name = "ve_native"
 version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#85be0c640cafb4b0ed3c8472b0a0a3a2fc842293"
+source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
 dependencies = [
  "eframe",
  "egui",
@@ -3927,7 +4035,7 @@ dependencies = [
 [[package]]
 name = "ve_os"
 version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#85be0c640cafb4b0ed3c8472b0a0a3a2fc842293"
+source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
 dependencies = [
  "egui",
  "rustix 1.1.6",
@@ -3935,9 +4043,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ve_pinch"
+version = "0.53.4"
+source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+dependencies = [
+ "eframe",
+ "egui",
+ "log",
+ "raw-window-handle",
+ "rustix 1.1.6",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+]
+
+[[package]]
 name = "ve_shell"
 version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#85be0c640cafb4b0ed3c8472b0a0a3a2fc842293"
+source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
 dependencies = [
  "egui",
  "log",
@@ -3952,7 +4075,7 @@ dependencies = [
 [[package]]
 name = "ve_theme"
 version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#85be0c640cafb4b0ed3c8472b0a0a3a2fc842293"
+source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
 dependencies = [
  "egui",
  "egui-phosphor",
@@ -3961,6 +4084,21 @@ dependencies = [
  "serde",
  "serde_json",
  "ve_basics",
+]
+
+[[package]]
+name = "ve_widget"
+version = "0.53.4"
+source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+dependencies = [
+ "egui",
+ "erased-serde",
+ "inventory",
+ "tokio",
+ "typetag",
+ "ve_basics",
+ "ve_frame",
+ "ve_macro",
 ]
 
 [[package]]
