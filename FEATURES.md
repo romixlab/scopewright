@@ -43,10 +43,12 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 - 🚧 **PLAT-8 Projects, tapes and sessions**: a tape is one recording, a project holds tapes, devices, decoders,
   comments and its last layout. Each open project is a session in a tab, or in its own window. One timeline shows
-  tracks of several tapes, aligned by time or by a marker (`sw_session`). Done: the window holds one session, the
-  command API behind its gate with the logged-in person as its first actor, on the host's clock
-  (`scopewright/src/session.rs`, `sw_commands::SystemClock`). Every widget takes its commands from the shared
-  context (`sw_panels`). Missing: projects, saving, several sessions.
+  tracks of several tapes, aligned by time or by a marker (`sw_session`).
+  - Done: the window holds one session, the command API behind its gate with the logged-in person as its first
+    actor, on the host's clock (`scopewright/src/session.rs`, `sw_commands::SystemClock`).
+  - Done: every widget takes its commands from the shared context (`sw_panels`).
+  - Done: tapes are named, renamed and removed (`sw_session/src/tapes.rs`, `sw_commands/src/session.rs`).
+  - Missing: projects, saving, several sessions, comments and undo.
 - 🚧 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
   widget state. Layouts are files. They name sources by role; pinning a role to one device is optional
   (`sw_layouts`). Done: layout files with their widgets, saved, loaded, exported and imported through the `layouts`
@@ -88,9 +90,13 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **AI-6 Headless host**: `scopewright serve` holds a session without a window for benches and CI, with the same
   MCP face. Portwright's MCP server at launch (`sw_serve`).
 - 🚧 **AI-7 Areas served**: `sw_commands` serves `session`, `capture`, `hub`, `view`, `layouts` and `library` through
-  the domain crates. Done: `view`, `layouts` and `hub` (`sw_commands/src/view.rs`, `layouts.rs`, `hub.rs`). The
-  others answer `unimplemented` (`sw_commands/src/unserved`). `library` waits for the decoder contract and a
-  register-map model (PLAT-12).
+  the domain crates.
+  - Done: `view`, `layouts` and `hub` (`sw_commands/src/view.rs`, `layouts.rs`, `hub.rs`).
+  - Done: `session` lists the one session, its tapes and its jobs, renames and removes tapes (`session.rs`).
+    `capture` gives the recording state and stops a recording (`capture.rs`).
+  - Missing: commands that wait for their feature answer `unimplemented` and name it in a `TODO`. Projects,
+    comments and undo wait for PLAT-8, sources, recording and reads of tracks for TL-1, decoders for DEC-1.
+  - Missing: `library` waits for the decoder contract and a register-map model (PLAT-12).
 - 🚧 **AI-8 Who track on the timeline**: the acts kept in the eventfull store as spans of the Who track, drawn on
   the timeline next to the tracks they touched.
   - Done: each tape is a run of the session's store in memory (`sw_capture::Captures`).
@@ -106,7 +112,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   in the layouts folder (`sw_commands/src/layouts.rs`). Missing: project open and save.
 - 📋 **AI-10 Change feed**: `session.changes` streams what changed in the session, never the data. It resumes from a
   cursor; a resume from before the kept changes starts with a gap. Today it answers `unimplemented`
-  (`sw_commands/src/unserved/session.rs`).
+  (`sw_commands/src/session.rs`).
 - 📋 **AI-11 Streams over MCP**: an agent follows a stream or feeds a sink by path, as MCP resources or a
   `changes_since` read. Needs counted, reliable streams by path from wire_weaver.
 - 📋 **AI-12 MCP hosted**: the app serves the MCP face on stdio or a local socket, so a running Scopewright takes

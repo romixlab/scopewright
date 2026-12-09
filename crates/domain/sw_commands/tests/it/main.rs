@@ -4,6 +4,7 @@
 mod held;
 mod hub;
 mod layouts;
+mod session;
 mod view;
 
 use std::sync::Arc;

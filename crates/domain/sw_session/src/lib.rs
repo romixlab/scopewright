@@ -16,4 +16,3 @@ pub use who::{Doer, WHO_LANES_MAX, WhoError, WhoTrack};
 use sw_decode as _;
 use sw_devices as _;
 use sw_layouts as _;
-use sw_session_api as _;

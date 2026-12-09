@@ -16,6 +16,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A call waiting for an answer counts and blinks on the Agents tab and shows in the bottom bar (AI-3).
 - Layout files: save, load, rename, delete, export and import layouts; an agent's files stay in the layouts folder (PLAT-9, AI-9).
 - The `hub` commands: devices the WireWeaver hub finds, bound to roles, pinned, labelled, connected and blinked (DEV-1, AI-7).
+- The `session` and `capture` commands: list, rename and remove tapes, the recording state, jobs (PLAT-8, AI-7).
 - The `view` commands: agents read the shared view, point, and follow the presence of actors (AI-5, AI-7).
 
 ### Fixed

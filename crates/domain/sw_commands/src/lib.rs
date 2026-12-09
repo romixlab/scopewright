@@ -9,6 +9,7 @@
 
 mod acting;
 mod actors;
+mod capture;
 #[cfg(not(target_arch = "wasm32"))]
 mod clock;
 mod devices;
@@ -18,16 +19,19 @@ mod hub;
 mod latest;
 mod layouts;
 mod root;
+mod session;
 mod unserved;
 mod view;
 
 pub use actors::ActorsArea;
+pub use capture::CaptureArea;
 #[cfg(not(target_arch = "wasm32"))]
 pub use clock::SystemClock;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use gate::{BINDINGS_MAX, Gate};
 pub use hub::HubArea;
 pub use layouts::LayoutsArea;
+pub use session::{SESSION, SessionArea, UNTITLED};
 pub use unserved::Unserved;
 pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
 
