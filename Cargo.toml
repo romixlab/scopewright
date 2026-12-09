@@ -29,6 +29,9 @@ ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = 
 ve_os = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_widget = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# A widget's registration: its saved form by type name, and its entry in the open-widget menu (ve_widget)
+inventory = { version = "0.3", default-features = false }
+typetag = { version = "0.2", default-features = false }
 # Headless UI tests: clicks, typing, AccessKit queries and wgpu image snapshots
 egui_kittest = { version = "0.36", default-features = false }
 # wire_weaver, its base types and eventfull by git, no pin (Cargo.lock fixes the commit): the command API's traits,

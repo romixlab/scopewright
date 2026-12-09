@@ -6,6 +6,8 @@
 mod answers;
 mod policy;
 mod stop;
+mod waiting;
+mod widget;
 
 use egui::vec2;
 use egui_kittest::Harness;

@@ -58,7 +58,7 @@ impl<T> Calls<T> {
 }
 
 /// Wakes the UI: the next frame polls the calls again.
-struct Repaint(egui::Context);
+pub(crate) struct Repaint(pub(crate) egui::Context);
 
 impl Wake for Repaint {
     fn wake(self: Arc<Self>) {

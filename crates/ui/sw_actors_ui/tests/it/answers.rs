@@ -3,10 +3,9 @@
 use crate::{Bench, poll};
 use egui_kittest::kittest::Queryable;
 use sw_api::sw_api_types::ApprovalStateOwned;
-use ve_theme::Tone;
 
 #[test]
-fn a_held_call_shows_a_card_and_a_notice() {
+fn a_held_call_shows_a_card() {
     let bench = Bench::new();
     let _call = bench.agent_cycles();
     let mut h = bench.harness();
@@ -14,13 +13,7 @@ fn a_held_call_shows_a_card_and_a_notice() {
     h.get_by_label("Waiting for you (1)");
     h.get_by_label("devices.PW-1.plug.vbus_cycle");
     h.get_by_label("Approve once");
-    assert_eq!(h.state().waiting(), 1, "the tab's count");
-    let notices = h.state_mut().take_notices();
-    let [notice] = notices.as_slice() else {
-        panic!("one notice: {notices:?}")
-    };
-    assert_eq!(notice.tone, Tone::Warn);
-    assert!(notice.text.contains("claude-code#1"), "the notice names the agent: {}", notice.text);
+    assert_eq!(h.state().waiting(), 1);
     h.snapshot("agents_waiting");
 }
 

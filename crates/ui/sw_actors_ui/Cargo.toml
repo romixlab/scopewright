@@ -11,6 +11,13 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
+# the panel as a widget of the app's tiles: its entry in the open-widget menu, its saved form
+inventory = { workspace = true }
+serde = { workspace = true }
+typetag = { workspace = true }
+ve_widget = { workspace = true }
+# the session's commands, taken from the widgets' context
+sw_panels = { workspace = true }
 # the built-in policy, for the editor's Reset to default
 sw_actors = { workspace = true }
 # the command API's local traits: the panel calls the actors area through the gate, as an agent would
