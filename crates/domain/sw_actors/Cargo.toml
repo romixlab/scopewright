@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# the waker of the window that watches the waiting calls, woken without a second lock
+atomic-waker = { workspace = true }
 futures-channel = { workspace = true }
 sw_actors_api = { workspace = true, features = ["std"] }
 sw_api_types = { workspace = true, features = ["std"] }

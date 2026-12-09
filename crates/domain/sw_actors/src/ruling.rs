@@ -114,42 +114,43 @@ impl Actors {
     /// Decides a call: allowed by the policy or a grant, held for a person's answer, or refused.
     pub fn rule(&self, call: &Call<'_>, now: SessionTime) -> Ruling {
         let wait = self.settings.approval_wait;
-        let mut state = self.lock();
-        let Some(actor) = state.registry.on(call.connection).cloned() else {
-            return Ruling::Refuse {
-                actor: None,
-                why: Refusal::NoActor { connection: call.connection },
+        self.change(|state| {
+            let Some(actor) = state.registry.on(call.connection).cloned() else {
+                return Ruling::Refuse {
+                    actor: None,
+                    why: Refusal::NoActor { connection: call.connection },
+                };
             };
-        };
-        let refuse = |why| Ruling::Refuse { actor: Some(actor.id), why };
-        match call.rights {
-            Rights::Gives if actor.kind != ActorKind::Person => return refuse(Refusal::NeedsPerson),
-            Rights::Gives | Rights::TakesAway => return Ruling::Allow { actor: actor.id, via: Authority::Policy },
-            Rights::Policy => {}
-        }
-        let effects = policy::counted(call.effects);
-        if actor.stopped && effects != Effects::READ {
-            return refuse(Refusal::Stopped);
-        }
-        let decided = policy::decide(&state.policy, &actor, call.device, effects);
-        match decided.decision {
-            Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },
-            Decision::Refuse | Decision::Unknown(_) => refuse(Refusal::Policy { effects }),
-            Decision::Ask => match state.grants.cover(actor.id, call.device, decided.asked, now) {
-                Some(grant) => Ruling::Allow { actor: actor.id, via: Authority::Grant(grant) },
-                None => hold(&mut state, call, (actor.id, effects, decided.asked), now, wait),
-            },
-        }
+            let refuse = |why| Ruling::Refuse { actor: Some(actor.id), why };
+            match call.rights {
+                Rights::Gives if actor.kind != ActorKind::Person => return refuse(Refusal::NeedsPerson),
+                Rights::Gives | Rights::TakesAway => return Ruling::Allow { actor: actor.id, via: Authority::Policy },
+                Rights::Policy => {}
+            }
+            let effects = policy::counted(call.effects);
+            if actor.stopped && effects != Effects::READ {
+                return refuse(Refusal::Stopped);
+            }
+            let decided = policy::decide(&state.policy, &actor, call.device, effects);
+            match decided.decision {
+                Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },
+                Decision::Refuse | Decision::Unknown(_) => refuse(Refusal::Policy { effects }),
+                Decision::Ask => match state.grants.cover(actor.id, call.device, decided.asked, now) {
+                    Some(grant) => Ruling::Allow { actor: actor.id, via: Authority::Grant(grant) },
+                    None => hold(state, call, (actor.id, effects, decided.asked), now, wait),
+                },
+            }
+        })
     }
 
     /// Settles a held call as expired: its wait ran out.
     pub fn expire(&self, approval: ApprovalId) {
-        self.lock().approvals.expire(approval);
+        self.change(|state| state.approvals.expire(approval));
     }
 
     /// Settles a held call as withdrawn: its caller gave up waiting.
     pub fn withdraw(&self, approval: ApprovalId) {
-        self.lock().approvals.withdraw(approval);
+        self.change(|state| state.approvals.withdraw(approval));
     }
 }
 

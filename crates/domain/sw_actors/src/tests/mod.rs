@@ -206,3 +206,36 @@ fn no_policy_locks_the_person_out_of_the_actors_commands() {
     assert!(matches!(stop, Ruling::Allow { .. }), "a stopped agent may still stop: {stop:?}");
     assert_eq!(refusal(actors.rule(&app(AGENT, Effects::EDIT, Rights::Gives), at(2))), Refusal::NeedsPerson);
 }
+
+/// Counts its wakes.
+struct Wakes(std::sync::atomic::AtomicUsize);
+
+impl std::task::Wake for Wakes {
+    fn wake(self: std::sync::Arc<Self>) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn a_call_that_starts_or_stops_waiting_moves_the_generation_and_wakes() {
+    let actors = bench();
+    let wakes = std::sync::Arc::new(Wakes(std::sync::atomic::AtomicUsize::new(0)));
+    actors.wake_on_waiting(std::task::Waker::from(wakes.clone()));
+    let woken = || wakes.0.load(std::sync::atomic::Ordering::SeqCst);
+    let start = actors.waiting_generation();
+
+    let read = Call { effects: Effects::READ, ..cycle(AGENT) };
+    assert!(matches!(actors.rule(&read, at(1)), Ruling::Allow { .. }), "the policy allows a read");
+    assert_eq!((actors.waiting_generation(), woken()), (start, 0), "an allowed call waits for nobody");
+
+    let Ruling::Held { approval, .. } = actors.rule(&cycle(AGENT), at(1)) else {
+        panic!("held for a person")
+    };
+    assert_ne!(actors.waiting_generation(), start, "a call started waiting");
+    assert_eq!(woken(), 1);
+
+    let held = actors.waiting_generation();
+    actors.answer(Connection::LOCAL, approval, AnswerOwned::Once, at(2)).expect("the person answers");
+    assert_ne!(actors.waiting_generation(), held, "the call stopped waiting");
+    assert_eq!(woken(), 2);
+}

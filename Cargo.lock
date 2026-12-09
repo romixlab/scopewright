@@ -3450,6 +3450,7 @@ dependencies = [
 name = "sw_actors"
 version = "0.4.0"
 dependencies = [
+ "atomic-waker",
  "futures-channel",
  "sw_actors_api",
  "sw_api_types",

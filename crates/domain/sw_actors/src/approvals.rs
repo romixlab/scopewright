@@ -61,6 +61,8 @@ pub(crate) struct Taken {
 pub(crate) struct Approvals {
     held: Vec<Held>,
     last_id: u32,
+    /// Moves on every approval opened or settled.
+    changes: u64,
 }
 
 impl Approvals {
@@ -84,7 +86,13 @@ impl Approvals {
             reply: Some(reply),
         });
         self.forget_settled();
+        self.changes = self.changes.wrapping_add(1);
         Some((id, waiter))
+    }
+
+    /// A number that moves on every approval opened or settled.
+    pub(crate) fn changes(&self) -> u64 {
+        self.changes
     }
 
     /// Settles a pending approval: its state becomes `state` and the waiting call hears `settled`.
@@ -98,11 +106,13 @@ impl Approvals {
             // The gate may have gone already (its caller dropped the call); nobody is left to hear it then.
             reply.send(settled).ok();
         }
-        Ok(Taken {
+        let taken = Taken {
             actor: held.approval.actor,
             device: held.device.clone(),
             asked: held.asked,
-        })
+        };
+        self.changes = self.changes.wrapping_add(1);
+        Ok(taken)
     }
 
     /// What a grant made from a pending approval would cover.
