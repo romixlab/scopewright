@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - The window holds a session: the command API behind its gate, with the logged-in person as its first actor (PLAT-8).
+- Acts are spans in the session's eventfull store, one Who track per actor, the actor named there (AI-8).
 
 ## [0.4.0] - 2026-12-09
 

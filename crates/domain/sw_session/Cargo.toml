@@ -15,7 +15,7 @@ ww_api = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
 sw_decode = { workspace = true }
 sw_devices = { workspace = true }
-sw_items = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
 sw_layouts = { workspace = true }
 sw_session_api = { workspace = true }
 sw_view_api = { workspace = true }
