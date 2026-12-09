@@ -78,7 +78,7 @@ sw_i2c_ui = { path = "crates/ui/sw_i2c_ui" }
 sw_import_csv = { path = "crates/domain/sw_import_csv" }
 sw_import_ui = { path = "crates/ui/sw_import_ui" }
 sw_inspector_ui = { path = "crates/ui/sw_inspector_ui" }
-sw_items = { path = "crates/contracts/sw_items" }
+sw_items = { path = "crates/contracts/sw_items", default-features = false }
 sw_layouts = { path = "crates/foundation/sw_layouts" }
 sw_layouts_api = { path = "crates/contracts/sw_layouts_api", default-features = false }
 sw_library_api = { path = "crates/contracts/sw_library_api", default-features = false }
