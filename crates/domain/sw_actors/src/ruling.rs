@@ -23,8 +23,20 @@ pub struct Call<'a> {
     pub args: &'a str,
     /// The effects it declares; [policy::counted] decides what they count as.
     pub effects: Effects,
-    /// Whether only a person may make it, whatever the policy says.
-    pub person_only: bool,
+    /// How it touches the actors' rights, which decides whether the policy is asked at all.
+    pub rights: Rights,
+}
+
+/// How a call touches what actors may do. The hard rules for the `actors` commands come before the policy, so no
+/// policy can lock the person out of answering, granting, resuming or editing it, nor anyone out of a stop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rights {
+    /// An ordinary call: the policy decides.
+    Policy,
+    /// It changes who may do what (set a policy, grant, answer, resume): a person's runs, anyone else's is refused.
+    Gives,
+    /// It only takes rights away (stop, revoke): it runs for any actor, a stopped one too.
+    TakesAway,
 }
 
 /// The answer to a [Call].
@@ -110,8 +122,10 @@ impl Actors {
             };
         };
         let refuse = |why| Ruling::Refuse { actor: Some(actor.id), why };
-        if call.person_only && actor.kind != ActorKind::Person {
-            return refuse(Refusal::NeedsPerson);
+        match call.rights {
+            Rights::Gives if actor.kind != ActorKind::Person => return refuse(Refusal::NeedsPerson),
+            Rights::Gives | Rights::TakesAway => return Ruling::Allow { actor: actor.id, via: Authority::Policy },
+            Rights::Policy => {}
         }
         let effects = policy::counted(call.effects);
         if actor.stopped && effects != Effects::READ {

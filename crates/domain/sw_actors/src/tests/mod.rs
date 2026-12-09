@@ -1,6 +1,6 @@
 //! The actors as the gate and the commands use them, and the helpers the module tests share.
 
-use crate::{Actors, Call, Connection, Device, Joining, Refusal, Ruling, Settings, Settled, actor_id};
+use crate::{Actors, Call, Connection, Device, Joining, Refusal, Rights, Ruling, Settings, Settled, actor_id};
 use sw_actors_api::{ActorsError, ApprovalFilter};
 use sw_api_types::{
     ActorInfoOwned, ActorKind, AnswerOwned, ApprovalStateOwned, Authority, Effects, Face, GrantEnd, RoleOwned, SessionTime,
@@ -59,7 +59,7 @@ fn cycle(connection: Connection) -> Call<'static> {
         path: "devices.PW-1.plug.vbus_cycle",
         args: "off_ms: 500",
         effects: Effects::ACTUATE,
-        person_only: false,
+        rights: Rights::Policy,
     }
 }
 
@@ -151,7 +151,7 @@ fn hard_rules_come_before_the_policy() {
     let actors = bench();
     let set_policy = Call {
         effects: Effects::PERSIST,
-        person_only: true,
+        rights: Rights::Gives,
         device: Device::App,
         ..cycle(AGENT)
     };
@@ -179,4 +179,30 @@ fn leaving_withdraws_the_open_approvals() {
     assert_eq!(waiter.try_recv().expect("sent"), Some(Settled::Stopped));
     assert!(actors.me(AGENT).is_err());
     assert_eq!(actors.get(agent().id).map(|a| a.name), Some(agent().name), "still known for its acts");
+}
+
+/// A policy that refuses everything still lets the person edit it and answer, and anyone stop or revoke: the
+/// `actors` commands never pass the policy.
+#[test]
+fn no_policy_locks_the_person_out_of_the_actors_commands() {
+    let actors = bench();
+    let nothing = sw_api_types::PolicyOwned { rules: MaxLen::new(Vec::new()).expect("empty") };
+    actors.set_policy(Connection::LOCAL, nothing).expect("the person sets it");
+    let app = |connection, effects, rights| Call { device: Device::App, effects, rights, ..cycle(connection) };
+    for (effects, rights) in [
+        (Effects::PERSIST, Rights::Gives),
+        (Effects::EDIT, Rights::Gives),
+        (Effects::EDIT, Rights::TakesAway),
+    ] {
+        let ruling = actors.rule(&app(Connection::LOCAL, effects, rights), at(1));
+        assert!(matches!(ruling, Ruling::Allow { .. }), "{rights:?} runs for the person: {ruling:?}");
+    }
+    assert!(matches!(
+        refusal(actors.rule(&app(Connection::LOCAL, Effects::EDIT, Rights::Policy), at(1))),
+        Refusal::Policy { .. }
+    ));
+    actors.stop(Connection::LOCAL, Some(agent().id)).expect("stopped");
+    let stop = actors.rule(&app(AGENT, Effects::EDIT, Rights::TakesAway), at(2));
+    assert!(matches!(stop, Ruling::Allow { .. }), "a stopped agent may still stop: {stop:?}");
+    assert_eq!(refusal(actors.rule(&app(AGENT, Effects::EDIT, Rights::Gives), at(2))), Refusal::NeedsPerson);
 }

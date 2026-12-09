@@ -17,7 +17,7 @@ pub use approvals::{Settled, Waiter};
 pub use paths::{PathRefused, confine};
 pub use policy::{Device, counted, default_policy};
 pub use registry::{ACTORS_KEPT_MAX, Connection, JoinError, Joining, actor_id};
-pub use ruling::{Call, Refusal, Ruling, clipped};
+pub use ruling::{Call, Refusal, Rights, Ruling, clipped};
 
 use std::sync::{Mutex, MutexGuard};
 use sw_actors_api::{ACTORS_MAX, ActorsError, ApprovalFilter};

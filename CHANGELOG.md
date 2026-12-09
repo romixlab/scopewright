@@ -10,6 +10,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The window holds a session: the command API behind its gate, with the logged-in person as its first actor (PLAT-8).
 - Acts are spans in the session's eventfull store, one Who track per actor, the actor named there (AI-8).
 
+### Fixed
+
+- A policy can no longer lock the person out of answering, granting, editing it, or anyone out of stopping (AI-3).
+
 ## [0.4.0] - 2026-12-09
 
 ### Added
