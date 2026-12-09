@@ -9,8 +9,17 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+# Wire version of the fake's API: w0, a test API that never leaves the process
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
 [dependencies]
 sw_items = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time"] }
+futures-lite = { workspace = true }
 
 [lints]
 workspace = true
