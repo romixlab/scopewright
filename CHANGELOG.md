@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
 ### Added
 
 - Policies by effect, grants, approvals held up to five minutes and a stop switch for agents (AI-3).
