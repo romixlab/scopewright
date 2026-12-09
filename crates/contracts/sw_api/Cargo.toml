@@ -32,7 +32,8 @@ std = [
 # The root as a local trait, `Scopewright`, with every area's and `ScopewrightByPath`: what sw_commands implements
 local = [
     "std",
-    "dep:wire_weaver", "dep:exact_units",
+    "dep:wire_weaver",
+    "dep:exact_units",
     "sw_actors_api/local",
     "sw_capture_api/local",
     "sw_devices_api/local",

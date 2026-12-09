@@ -49,6 +49,9 @@ pub trait ScopewrightApi {
 
 /// `Scopewright`, the root as an async trait that `sw_commands` implements, and `ScopewrightByPath`, the same
 /// reached by path with the bytes of arguments: what a face that has JSON calls.
+// TODO(P2401#9dec-1901): the generated local trait names exact_units by its own path, not this crate's.
+#[cfg(feature = "local")]
+use exact_units as _;
 #[cfg(feature = "local")]
 mod local {
     wire_weaver::ww_codegen!(crate::ScopewrightApi, local_trait = "Scopewright");
