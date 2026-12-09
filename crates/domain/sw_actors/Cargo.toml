@@ -10,7 +10,14 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_actors_api = { workspace = true }
+futures-channel = { workspace = true }
+sw_actors_api = { workspace = true, features = ["std"] }
+sw_api_types = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

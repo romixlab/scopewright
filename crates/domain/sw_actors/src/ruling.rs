@@ -1,0 +1,186 @@
+//! The gate's question to the actors: may this call run, and on whose authority.
+
+use crate::approvals::{Opening, Waiter};
+use crate::policy::{self, Device};
+use crate::registry::Connection;
+use crate::{Actors, State};
+use sw_api_types::{
+    ARGS_TEXT_MAX, ActorId, ActorKind, ApprovalId, ApprovalOwned, ApprovalStateOwned, Authority, Decision, DeviceMatchOwned, Effects,
+    PATH_MAX, RoleOwned, SessionSpan, SessionTime,
+};
+use ww_api::prelude::MaxLen;
+
+/// A call the gate asks about.
+#[derive(Debug, Clone, Copy)]
+pub struct Call<'a> {
+    /// The connection it came on.
+    pub connection: Connection,
+    /// The app, or the device it reaches.
+    pub device: Device<'a>,
+    /// Its dotted path, as the approval shows it.
+    pub path: &'a str,
+    /// Its arguments as text, as the approval shows them.
+    pub args: &'a str,
+    /// The effects it declares; [policy::counted] decides what they count as.
+    pub effects: Effects,
+    /// Whether only a person may make it, whatever the policy says.
+    pub person_only: bool,
+}
+
+/// The answer to a [Call].
+#[derive(Debug)]
+pub enum Ruling {
+    /// It runs now.
+    Allow {
+        /// Who calls.
+        actor: ActorId,
+        /// What lets it.
+        via: Authority,
+    },
+    /// It waits for a person's answer.
+    Held {
+        /// Who calls.
+        actor: ActorId,
+        /// The approval opened for it.
+        approval: ApprovalId,
+        /// When the approval expires.
+        expires: SessionTime,
+        /// The answer, when it comes.
+        waiter: Waiter,
+    },
+    /// It is refused.
+    Refuse {
+        /// Who called, if the connection has an actor.
+        actor: Option<ActorId>,
+        /// Why.
+        why: Refusal,
+    },
+}
+
+/// Why a call was refused before it ran.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// No actor joined on the connection.
+    NoActor {
+        /// The connection.
+        connection: Connection,
+    },
+    /// Only a person may make the call.
+    NeedsPerson,
+    /// The actor is stopped; it may only read.
+    Stopped,
+    /// The policy refuses these effects.
+    Policy {
+        /// The effects the call counts as.
+        effects: Effects,
+    },
+    /// The actor already waits on as many approvals as it may.
+    Overloaded,
+    /// The path is longer than an approval holds.
+    PathTooLong,
+    /// The session clock is past the range an expiry can be written in.
+    Clock,
+}
+
+impl core::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::NoActor { connection } => write!(f, "no actor on connection {}", connection.0),
+            Self::NeedsPerson => f.write_str("needs a person"),
+            Self::Stopped => f.write_str("the actor is stopped"),
+            Self::Policy { effects } => write!(f, "the policy refuses {effects:?}"),
+            Self::Overloaded => write!(f, "{} approvals are open already", sw_api_types::APPROVALS_OPEN_MAX),
+            Self::PathTooLong => write!(f, "the path is longer than {PATH_MAX} bytes"),
+            Self::Clock => f.write_str("the session clock is out of range"),
+        }
+    }
+}
+
+impl core::error::Error for Refusal {}
+
+impl Actors {
+    /// Decides a call: allowed by the policy or a grant, held for a person's answer, or refused.
+    pub fn rule(&self, call: &Call<'_>, now: SessionTime) -> Ruling {
+        let wait = self.settings.approval_wait;
+        let mut state = self.lock();
+        let Some(actor) = state.registry.on(call.connection).cloned() else {
+            return Ruling::Refuse {
+                actor: None,
+                why: Refusal::NoActor { connection: call.connection },
+            };
+        };
+        let refuse = |why| Ruling::Refuse { actor: Some(actor.id), why };
+        if call.person_only && actor.kind != ActorKind::Person {
+            return refuse(Refusal::NeedsPerson);
+        }
+        let effects = policy::counted(call.effects);
+        if actor.stopped && effects != Effects::READ {
+            return refuse(Refusal::Stopped);
+        }
+        let decided = policy::decide(&state.policy, &actor, call.device, effects);
+        match decided.decision {
+            Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },
+            Decision::Refuse | Decision::Unknown(_) => refuse(Refusal::Policy { effects }),
+            Decision::Ask => match state.grants.cover(actor.id, call.device, decided.asked, now) {
+                Some(grant) => Ruling::Allow { actor: actor.id, via: Authority::Grant(grant) },
+                None => hold(&mut state, call, (actor.id, effects, decided.asked), now, wait),
+            },
+        }
+    }
+
+    /// Settles a held call as expired: its wait ran out.
+    pub fn expire(&self, approval: ApprovalId) {
+        self.lock().approvals.expire(approval);
+    }
+
+    /// Settles a held call as withdrawn: its caller gave up waiting.
+    pub fn withdraw(&self, approval: ApprovalId) {
+        self.lock().approvals.withdraw(approval);
+    }
+}
+
+/// Opens an approval for the call of `actor` counting as `effects`, of which `asked` asked.
+fn hold(
+    state: &mut State,
+    call: &Call<'_>,
+    (actor, effects, asked): (ActorId, Effects, Effects),
+    now: SessionTime,
+    wait: SessionSpan,
+) -> Ruling {
+    let refuse = |why| Ruling::Refuse { actor: Some(actor), why };
+    let Some(expires) = now.checked_add(wait) else {
+        return refuse(Refusal::Clock);
+    };
+    let Ok(path) = MaxLen::new(call.path.to_owned()) else {
+        return refuse(Refusal::PathTooLong);
+    };
+    let role = match call.device {
+        Device::App => None,
+        Device::Role(name) => MaxLen::new(name.to_owned()).ok().map(RoleOwned),
+    };
+    let device = role.clone().map_or(DeviceMatchOwned::App, DeviceMatchOwned::Role);
+    let approval = ApprovalOwned {
+        id: ApprovalId(0),
+        actor,
+        path,
+        args: MaxLen::new(clipped(call.args, ARGS_TEXT_MAX)).expect("clipped to ARGS_TEXT_MAX"),
+        effects,
+        role,
+        asked: now,
+        expires,
+        state: ApprovalStateOwned::Pending,
+    };
+    match state.approvals.open(Opening { approval, device, asked }, now) {
+        Some((approval, waiter)) => Ruling::Held { actor, approval, expires, waiter },
+        None => refuse(Refusal::Overloaded),
+    }
+}
+
+/// `text` cut at a character boundary to at most `max` bytes.
+pub fn clipped(text: &str, max: usize) -> String {
+    let mut end = text.len().min(max);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text.get(..end).unwrap_or_default().to_owned()
+}

@@ -99,7 +99,7 @@ sw_decode = { layer = "domain", wasm = true, desc = "The decoder host: the regis
 
 # --- domain: sessions, actors and commands (PLAT, AI)
 sw_session = { layer = "domain", wasm = true, desc = "Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file", deps = ["sw_session_api", "sw_view_api", "sw_items", "sw_capture", "sw_devices", "sw_decode", "sw_layouts"] }
-sw_actors = { layer = "domain", wasm = true, desc = "Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch", deps = ["sw_actors_api"] }
+sw_actors = { layer = "domain", wasm = true, desc = "Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch", deps = ["sw_actors_api", "sw_api_types"] }
 sw_commands = { layer = "domain", wasm = true, desc = "Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor", deps = ["sw_api", "sw_actors", "sw_session", "sw_capture", "sw_devices", "sw_decode", "sw_layouts", "sw_view_api"] }
 sw_link = { layer = "domain", wasm = true, desc = "Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another machine, later a session served elsewhere", deps = ["sw_decode_api"] }
 

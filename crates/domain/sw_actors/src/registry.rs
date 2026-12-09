@@ -1,0 +1,243 @@
+//! The actors of the process and the connections they call on.
+
+use sw_api_types::{ACTOR_NAME_MAX, ActorId, ActorInfoOwned, ActorKind, CLIENT_MAX, Face, SessionTime};
+use ww_api::prelude::MaxLen;
+
+/// Most actors kept, the departed included, so the acts of a departed actor still name it.
+pub const ACTORS_KEPT_MAX: usize = 256;
+
+/// A connection of a face, by wire_weaver's `ConnectionId` number; the app's own windows use 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Connection(pub u32);
+
+impl Connection {
+    /// The app's own windows, wire_weaver's `ConnectionId::LOCAL`.
+    pub const LOCAL: Self = Self(0);
+}
+
+/// An actor arriving on a connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Joining<'a> {
+    /// A person's name as is; an agent's or a tool's base name, to which the process adds `#N`.
+    pub name: &'a str,
+    /// Person, agent or tool.
+    pub kind: ActorKind,
+    /// How it reaches the session.
+    pub face: Face,
+    /// An MCP client's name and version.
+    pub client: Option<&'a str>,
+}
+
+/// Why an actor could not join.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JoinError {
+    /// As many actors are connected as the process lists.
+    TooMany {
+        /// The limit.
+        max: usize,
+    },
+    /// The name is empty or longer than [ACTOR_NAME_MAX] bytes with its number.
+    BadName,
+    /// The client text is longer than [CLIENT_MAX] bytes.
+    BadClient,
+    /// A connected person has that name.
+    NameInUse,
+    /// The connection already has an actor.
+    ConnectionInUse,
+}
+
+impl core::fmt::Display for JoinError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::TooMany { max } => write!(f, "{max} actors are connected already"),
+            Self::BadName => write!(f, "the name is empty or longer than {ACTOR_NAME_MAX} bytes"),
+            Self::BadClient => write!(f, "the client text is longer than {CLIENT_MAX} bytes"),
+            Self::NameInUse => f.write_str("a connected person has that name"),
+            Self::ConnectionInUse => f.write_str("the connection already has an actor"),
+        }
+    }
+}
+
+impl core::error::Error for JoinError {}
+
+/// The id of the actor named `name`: the 64-bit FNV-1a hash of its bytes, the same in every process.
+pub fn actor_id(name: &str) -> ActorId {
+    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    ActorId(name.bytes().fold(OFFSET, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(PRIME)))
+}
+
+struct Entry {
+    info: ActorInfoOwned,
+    connection: Option<Connection>,
+}
+
+/// The actors known to the process, connected or departed.
+#[derive(Default)]
+pub(crate) struct Registry {
+    entries: Vec<Entry>,
+    /// The last number given to a base name (`claude-code` → 2 after `claude-code#2`); never reused.
+    numbers: Vec<(String, u32)>,
+}
+
+impl Registry {
+    pub(crate) fn join(
+        &mut self,
+        connection: Connection,
+        joining: &Joining<'_>,
+        connected_max: usize,
+        now: SessionTime,
+    ) -> Result<ActorId, JoinError> {
+        if self.entries.iter().any(|e| e.connection == Some(connection)) {
+            return Err(JoinError::ConnectionInUse);
+        }
+        if self.connected().count() >= connected_max {
+            return Err(JoinError::TooMany { max: connected_max });
+        }
+        let name = self.name_for(joining)?;
+        let client = joining.client.map(|c| MaxLen::new(c.to_owned())).transpose().map_err(|_| JoinError::BadClient)?;
+        let id = actor_id(&name);
+        let name = MaxLen::new(name).map_err(|_| JoinError::BadName)?;
+        let info = ActorInfoOwned {
+            id,
+            name,
+            kind: joining.kind,
+            face: joining.face,
+            client,
+            since: now,
+            stopped: false,
+        };
+        self.entries.retain(|e| e.info.id != id);
+        self.forget_departed();
+        self.entries.push(Entry { info, connection: Some(connection) });
+        Ok(id)
+    }
+
+    /// The name an arriving actor gets: a person's as given, unique among the connected; an agent's or a tool's
+    /// with the next number of its base name.
+    fn name_for(&mut self, joining: &Joining<'_>) -> Result<String, JoinError> {
+        if joining.name.is_empty() || joining.name.len() > ACTOR_NAME_MAX {
+            return Err(JoinError::BadName);
+        }
+        if joining.kind == ActorKind::Person {
+            if self.connected().any(|e| e.info.name.as_str() == joining.name) {
+                return Err(JoinError::NameInUse);
+            }
+            return Ok(joining.name.to_owned());
+        }
+        let number = match self.numbers.iter_mut().find(|(base, _)| base == joining.name) {
+            Some((_, last)) => {
+                *last += 1;
+                *last
+            }
+            None => {
+                self.numbers.push((joining.name.to_owned(), 1));
+                1
+            }
+        };
+        let name = format!("{}#{number}", joining.name);
+        if name.len() > ACTOR_NAME_MAX {
+            return Err(JoinError::BadName);
+        }
+        Ok(name)
+    }
+
+    /// Drops the oldest departed actors past [ACTORS_KEPT_MAX].
+    fn forget_departed(&mut self) {
+        while self.entries.len() >= ACTORS_KEPT_MAX {
+            let Some(oldest) = self.entries.iter().position(|e| e.connection.is_none()) else {
+                return;
+            };
+            self.entries.remove(oldest);
+        }
+    }
+
+    /// Unbinds the connection; returns the actor that was on it.
+    pub(crate) fn leave(&mut self, connection: Connection) -> Option<ActorId> {
+        let entry = self.entries.iter_mut().find(|e| e.connection == Some(connection))?;
+        entry.connection = None;
+        Some(entry.info.id)
+    }
+
+    pub(crate) fn on(&self, connection: Connection) -> Option<&ActorInfoOwned> {
+        self.entries.iter().find(|e| e.connection == Some(connection)).map(|e| &e.info)
+    }
+
+    pub(crate) fn get(&self, id: ActorId) -> Option<&ActorInfoOwned> {
+        self.entries.iter().find(|e| e.info.id == id).map(|e| &e.info)
+    }
+
+    pub(crate) fn get_mut(&mut self, id: ActorId) -> Option<&mut ActorInfoOwned> {
+        self.entries.iter_mut().find(|e| e.info.id == id).map(|e| &mut e.info)
+    }
+
+    pub(crate) fn connected_infos(&self) -> impl Iterator<Item = &ActorInfoOwned> {
+        self.connected().map(|e| &e.info)
+    }
+
+    pub(crate) fn all_mut(&mut self) -> impl Iterator<Item = &mut ActorInfoOwned> {
+        self.entries.iter_mut().map(|e| &mut e.info)
+    }
+
+    fn connected(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.iter().filter(|e| e.connection.is_some())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Connection, JoinError, Joining, Registry, actor_id};
+    use crate::tests::at;
+    use sw_api_types::{ActorKind, Face};
+
+    fn agent(name: &str) -> Joining<'_> {
+        Joining {
+            name,
+            kind: ActorKind::Agent,
+            face: Face::Mcp,
+            client: Some("claude-code 3.1"),
+        }
+    }
+
+    #[test]
+    fn agents_are_numbered_and_never_reuse_a_number() {
+        let mut registry = Registry::default();
+        let a = registry.join(Connection(17), &agent("claude-code"), 8, at(0)).expect("joins");
+        assert_eq!(registry.get(a).expect("known").name.as_str(), "claude-code#1");
+        registry.leave(Connection(17));
+        let b = registry.join(Connection(18), &agent("claude-code"), 8, at(1)).expect("joins");
+        assert_eq!(registry.get(b).expect("known").name.as_str(), "claude-code#2");
+        assert_eq!(b, actor_id("claude-code#2"));
+        assert!(registry.get(a).is_some(), "a departed actor is still known");
+        assert!(registry.on(Connection(17)).is_none(), "its connection is unbound");
+    }
+
+    #[test]
+    fn a_connection_holds_one_actor_and_the_count_is_bounded() {
+        let mut registry = Registry::default();
+        registry.join(Connection(1), &agent("a"), 2, at(0)).expect("joins");
+        assert_eq!(registry.join(Connection(1), &agent("b"), 2, at(0)), Err(JoinError::ConnectionInUse));
+        registry.join(Connection(2), &agent("b"), 2, at(0)).expect("joins");
+        assert_eq!(registry.join(Connection(3), &agent("c"), 2, at(0)), Err(JoinError::TooMany { max: 2 }));
+    }
+
+    #[test]
+    fn a_connected_persons_name_is_taken() {
+        let mut registry = Registry::default();
+        let roman = Joining {
+            name: "roman",
+            kind: ActorKind::Person,
+            face: Face::Ui,
+            client: None,
+        };
+        registry.join(Connection::LOCAL, &roman, 8, at(0)).expect("joins");
+        assert_eq!(registry.join(Connection(5), &roman, 8, at(0)), Err(JoinError::NameInUse));
+        assert_eq!(registry.join(Connection(5), &agent(""), 8, at(0)), Err(JoinError::BadName));
+    }
+
+    #[test]
+    fn the_id_is_a_stable_hash_of_the_name() {
+        assert_eq!(actor_id("").0, 0xcbf2_9ce4_8422_2325, "FNV-1a's offset basis");
+        assert_ne!(actor_id("roman"), actor_id("roman#1"));
+    }
+}

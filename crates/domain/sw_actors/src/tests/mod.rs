@@ -1,0 +1,182 @@
+//! The actors as the gate and the commands use them, and the helpers the module tests share.
+
+use crate::{Actors, Call, Connection, Device, Joining, Refusal, Ruling, Settings, Settled, actor_id};
+use sw_actors_api::{ActorsError, ApprovalFilter};
+use sw_api_types::{
+    ActorInfoOwned, ActorKind, AnswerOwned, ApprovalStateOwned, Authority, Effects, Face, GrantEnd, RoleOwned, SessionTime,
+};
+use ww_api::prelude::MaxLen;
+use ww_si::Nanos;
+
+/// The session time `seconds` after its zero.
+pub(crate) fn at(seconds: i64) -> SessionTime {
+    SessionTime::new(Nanos::new(seconds * 1_000_000_000))
+}
+
+pub(crate) fn role(name: &str) -> RoleOwned {
+    RoleOwned(MaxLen::new(name.to_owned()).expect("a short role"))
+}
+
+fn info(name: &str, kind: ActorKind, face: Face) -> ActorInfoOwned {
+    ActorInfoOwned {
+        id: actor_id(name),
+        name: MaxLen::new(name.to_owned()).expect("short"),
+        kind,
+        face,
+        client: None,
+        since: at(0),
+        stopped: false,
+    }
+}
+
+pub(crate) fn person() -> ActorInfoOwned {
+    info("roman", ActorKind::Person, Face::Ui)
+}
+
+pub(crate) fn agent() -> ActorInfoOwned {
+    info("claude-code#1", ActorKind::Agent, Face::Mcp)
+}
+
+const AGENT: Connection = Connection(17);
+
+/// The person at the app and agent `claude-code#1` on connection 17; an approval waits 300 s.
+fn bench() -> Actors {
+    let actors = Actors::new("roman", Settings::default(), at(0)).expect("the person joins");
+    let joining = Joining {
+        name: "claude-code",
+        kind: ActorKind::Agent,
+        face: Face::Mcp,
+        client: None,
+    };
+    actors.join(AGENT, &joining, at(0)).expect("the agent joins");
+    actors
+}
+
+fn cycle(connection: Connection) -> Call<'static> {
+    Call {
+        connection,
+        device: Device::Role("PW-1"),
+        path: "devices.PW-1.plug.vbus_cycle",
+        args: "off_ms: 500",
+        effects: Effects::ACTUATE,
+        person_only: false,
+    }
+}
+
+fn refusal(ruling: Ruling) -> Refusal {
+    match ruling {
+        Ruling::Refuse { why, .. } => why,
+        other => panic!("refused, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_agents_actuate_waits_for_the_persons_approval() {
+    let actors = bench();
+    let Ruling::Held { actor, approval, expires, mut waiter } = actors.rule(&cycle(AGENT), at(1)) else {
+        panic!("held for a person");
+    };
+    assert_eq!((actor, expires), (agent().id, at(301)));
+    let pending = actors.approvals(ApprovalFilter { actor: None, pending: true }, at(2));
+    assert_eq!(pending.first().map(|a| (a.id, a.args.as_str())), Some((approval, "off_ms: 500")));
+    let refused = actors.answer(AGENT, approval, AnswerOwned::Once, at(2));
+    assert_eq!(refused, Err(ActorsError::NotAPerson), "an agent cannot answer its own call");
+    actors.answer(Connection::LOCAL, approval, AnswerOwned::Once, at(3)).expect("answered");
+    assert_eq!(waiter.try_recv().expect("sent"), Some(Settled::Approved { by: person().id, grant: None }));
+}
+
+#[test]
+fn a_grant_from_an_answer_lets_the_next_calls_through() {
+    let actors = bench();
+    let Ruling::Held { approval, .. } = actors.rule(&cycle(AGENT), at(1)) else {
+        panic!("held")
+    };
+    let answer = AnswerOwned::Grant { ends: GrantEnd::Calls(1) };
+    actors.answer(Connection::LOCAL, approval, answer, at(2)).expect("answered");
+    let Ruling::Allow { via: Authority::Grant(_), .. } = actors.rule(&cycle(AGENT), at(3)) else {
+        panic!("the grant covers the next call");
+    };
+    assert!(matches!(actors.rule(&cycle(AGENT), at(4)), Ruling::Held { .. }), "one call only");
+}
+
+#[test]
+fn a_refusal_names_the_person_and_why() {
+    let actors = bench();
+    let Ruling::Held { approval, mut waiter, .. } = actors.rule(&cycle(AGENT), at(1)) else {
+        panic!("held")
+    };
+    let why = MaxLen::new("not now".to_owned()).expect("short");
+    actors.answer(Connection::LOCAL, approval, AnswerOwned::Refuse { why }, at(2)).expect("answered");
+    let settled = waiter.try_recv().expect("sent");
+    let expected = Settled::Refused {
+        by: person().id,
+        name: "roman".to_owned(),
+        why: "not now".to_owned(),
+    };
+    assert_eq!(settled, Some(expected));
+}
+
+#[test]
+fn an_answer_after_the_wait_is_too_late() {
+    let actors = bench();
+    let Ruling::Held { approval, mut waiter, .. } = actors.rule(&cycle(AGENT), at(1)) else {
+        panic!("held")
+    };
+    let late = actors.answer(Connection::LOCAL, approval, AnswerOwned::Once, at(301));
+    assert_eq!(late, Err(ActorsError::NotPending));
+    assert_eq!(waiter.try_recv().expect("sent"), Some(Settled::Expired));
+}
+
+#[test]
+fn a_stopped_agent_may_only_read() {
+    let actors = bench();
+    let Ruling::Held { mut waiter, approval, .. } = actors.rule(&cycle(AGENT), at(1)) else {
+        panic!("held")
+    };
+    actors.stop(AGENT, None).expect("anyone may stop");
+    assert_eq!(waiter.try_recv().expect("sent"), Some(Settled::Stopped));
+    let listed = actors.approvals(ApprovalFilter { actor: None, pending: false }, at(2));
+    assert!(matches!(listed.first().map(|a| (a.id, &a.state)), Some((id, ApprovalStateOwned::Refused { .. })) if id == approval));
+    assert_eq!(refusal(actors.rule(&cycle(AGENT), at(2))), Refusal::Stopped);
+    let read = Call { effects: Effects::READ, ..cycle(AGENT) };
+    assert!(matches!(actors.rule(&read, at(2)), Ruling::Allow { .. }));
+    assert_eq!(actors.resume(AGENT, agent().id), Err(ActorsError::NotAPerson));
+    assert_eq!(actors.stop(AGENT, Some(person().id)), Err(ActorsError::IsAPerson));
+    actors.resume(Connection::LOCAL, agent().id).expect("resumed");
+    assert!(matches!(actors.rule(&cycle(AGENT), at(3)), Ruling::Held { .. }));
+}
+
+#[test]
+fn hard_rules_come_before_the_policy() {
+    let actors = bench();
+    let set_policy = Call {
+        effects: Effects::PERSIST,
+        person_only: true,
+        device: Device::App,
+        ..cycle(AGENT)
+    };
+    assert_eq!(refusal(actors.rule(&set_policy, at(1))), Refusal::NeedsPerson);
+    let unbound = refusal(actors.rule(&cycle(Connection(99)), at(1)));
+    assert_eq!(unbound, Refusal::NoActor { connection: Connection(99) });
+    assert_eq!(unbound.to_string(), "no actor on connection 99");
+    let unknown_effect = Call { effects: Effects::NONE, ..cycle(AGENT) };
+    assert!(matches!(actors.rule(&unknown_effect, at(1)), Ruling::Held { .. }), "counted as destructive: asked");
+    let permanent = Call { effects: Effects::PERMANENT, ..cycle(AGENT) };
+    assert!(matches!(refusal(actors.rule(&permanent, at(1))), Refusal::Policy { .. }));
+    assert!(matches!(
+        actors.rule(&cycle(Connection::LOCAL), at(1)),
+        Ruling::Allow { via: Authority::Policy, .. }
+    ));
+}
+
+#[test]
+fn leaving_withdraws_the_open_approvals() {
+    let actors = bench();
+    let Ruling::Held { mut waiter, .. } = actors.rule(&cycle(AGENT), at(1)) else {
+        panic!("held")
+    };
+    actors.leave(AGENT);
+    assert_eq!(waiter.try_recv().expect("sent"), Some(Settled::Stopped));
+    assert!(actors.me(AGENT).is_err());
+    assert_eq!(actors.get(agent().id).map(|a| a.name), Some(agent().name), "still known for its acts");
+}
