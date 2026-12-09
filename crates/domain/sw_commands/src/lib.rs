@@ -14,6 +14,7 @@ mod clock;
 mod devices;
 mod gate;
 mod held;
+mod hub;
 mod latest;
 mod layouts;
 mod root;
@@ -25,6 +26,7 @@ pub use actors::ActorsArea;
 pub use clock::SystemClock;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use gate::{BINDINGS_MAX, Gate};
+pub use hub::HubArea;
 pub use layouts::LayoutsArea;
 pub use unserved::Unserved;
 pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
@@ -34,6 +36,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use sw_actors::Actors;
 use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionTime, TrackId};
 use sw_capture::Captures;
+use sw_devices::{HubPort, Roles};
 use sw_layouts::Current;
 use sw_session::{Doer, Tapes, View};
 use sw_view_api::{ActivityOwned, PresenceOwned, ViewError};
@@ -46,7 +49,6 @@ use ww_self::ApiBundleOwned;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_decode as _;
-use sw_devices as _;
 
 /// The session's clock, given to [Commands] so tests run on a clock of their own.
 pub trait Clock: Send + Sync {
@@ -77,6 +79,10 @@ struct Shared {
     /// The callers that follow the presence of actors in the view.
     presence: Mutex<latest::Watchers<PresenceOwned, PRESENCE_WATCHERS_MAX>>,
     devices: devices::Devices,
+    /// The WireWeaver hub, once the app gave one.
+    hub: Mutex<Option<Arc<dyn HubPort>>>,
+    /// The session's roles and the project's labels of devices.
+    roles: Mutex<Roles>,
     bindings: Mutex<gate::Bindings>,
     /// Acts that could not be written because the tapes were full.
     unrecorded: AtomicU64,
@@ -135,6 +141,8 @@ impl Commands {
             files: Mutex::default(),
             presence: Mutex::default(),
             devices: devices::Devices::default(),
+            hub: Mutex::default(),
+            roles: Mutex::default(),
             bindings: Mutex::new(gate::Bindings::default()),
             unrecorded: AtomicU64::new(0),
         };
@@ -154,8 +162,12 @@ impl Commands {
     ///
     /// [MountError] for a role that isn't one, and past [DEVICES_MAX] roles.
     pub fn mount(&self, role: &str, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
-        let acting = acting::Acting::new(backend, Arc::downgrade(&self.shared), role);
-        self.shared.devices.mount(role, Arc::new(acting))
+        mount(&self.shared, role, backend)
+    }
+
+    /// Reaches the WireWeaver hub through `port`: `hub` commands list its devices and connect them under roles.
+    pub fn use_hub(&self, port: Arc<dyn HubPort>) {
+        *locked(&self.shared.hub) = Some(port);
     }
 
     /// Takes the device under `role` out; its index stays the role's.
@@ -216,6 +228,12 @@ impl Commands {
     pub fn unrecorded(&self) -> u64 {
         self.shared.unrecorded.load(Ordering::Relaxed)
     }
+}
+
+/// Mounts `backend` under `role`, each call that acts landing on the Who track: see [Commands::mount].
+fn mount(shared: &Arc<Shared>, role: &str, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
+    let acting = acting::Acting::new(backend, Arc::downgrade(shared), role);
+    shared.devices.mount(role, Arc::new(acting))
 }
 
 /// The connection a call came on, as the actors know it.

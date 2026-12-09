@@ -88,9 +88,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **AI-6 Headless host**: `scopewright serve` holds a session without a window for benches and CI, with the same
   MCP face. Portwright's MCP server at launch (`sw_serve`).
 - 🚧 **AI-7 Areas served**: `sw_commands` serves `session`, `capture`, `hub`, `view`, `layouts` and `library` through
-  the domain crates. Done: `view` and `layouts` (`sw_commands/src/view.rs`, `layouts.rs`). The others answer
-  `unimplemented` (`sw_commands/src/unserved`). `library` waits for the decoder contract and a register-map model
-  (PLAT-12).
+  the domain crates. Done: `view`, `layouts` and `hub` (`sw_commands/src/view.rs`, `layouts.rs`, `hub.rs`). The
+  others answer `unimplemented` (`sw_commands/src/unserved`). `library` waits for the decoder contract and a
+  register-map model (PLAT-12).
 - 🚧 **AI-8 Who track on the timeline**: the acts kept in the eventfull store as spans of the Who track, drawn on
   the timeline next to the tracks they touched.
   - Done: each tape is a run of the session's store in memory (`sw_capture::Captures`).
@@ -114,8 +114,10 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 ## Devices (`DEV`)
 
-- 📋 **DEV-1 Device list**: devices found through the WireWeaver hub, with label, serial number and firmware
-  version; identify a device by its LEDs; connect and disconnect.
+- 🚧 **DEV-1 Device list**: devices found through the WireWeaver hub, with label, serial number and firmware
+  version; identify a device by its LEDs; connect and disconnect. Done: the `hub` commands over a hub port, with
+  roles, pins and labels (`sw_devices`, `sw_commands/src/hub.rs`). Missing: the port to the running hub, the panel,
+  and roles named on arrival.
 - 📋 **DEV-2 Device info**: firmware, board, last reset, counters, device log.
 - 📋 **DEV-3 Device settings**: read, edit and reset the settings a device declares.
 - 📋 **DEV-4 Firmware update** over the device's own update interface.

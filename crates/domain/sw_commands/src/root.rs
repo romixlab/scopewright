@@ -2,6 +2,7 @@
 
 use crate::Commands;
 use crate::actors::ActorsArea;
+use crate::hub::HubArea;
 use crate::layouts::LayoutsArea;
 use crate::unserved::Unserved;
 use crate::view::ViewArea;
@@ -15,7 +16,7 @@ use ww_keyed::KeyEvent;
 impl sw_api::Scopewright for Commands {
     type Session<'a> = Unserved;
     type Capture<'a> = Unserved;
-    type Hub<'a> = Unserved;
+    type Hub<'a> = HubArea<'a>;
     type View<'a> = ViewArea<'a>;
     type Layouts<'a> = LayoutsArea<'a>;
     type Library<'a> = Unserved;
@@ -29,8 +30,8 @@ impl sw_api::Scopewright for Commands {
         Unserved
     }
 
-    fn hub(&self) -> Unserved {
-        Unserved
+    fn hub(&self) -> HubArea<'_> {
+        HubArea::new(&self.shared)
     }
 
     fn view(&self) -> ViewArea<'_> {

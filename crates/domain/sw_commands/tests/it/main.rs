@@ -2,6 +2,7 @@
 //! the ways a held call ends.
 
 mod held;
+mod hub;
 mod layouts;
 mod view;
 
@@ -44,6 +45,8 @@ struct Bench {
     served: Arc<Served>,
     device: Arc<FakePortwright>,
     index: u32,
+    /// The WireWeaver hub, in memory, with no device plugged in.
+    hub: Arc<sw_devices::FakeHub>,
     /// The app's folders, a scratch folder.
     root: tempfile::TempDir,
 }
@@ -65,8 +68,10 @@ impl Bench {
         commands.set_widget_kinds(["terminal".to_owned()]);
         let device = Arc::new(FakePortwright::new());
         let index = commands.mount("PW-1", device.clone()).expect("PW-1 is a role");
+        let hub = Arc::new(sw_devices::FakeHub::new());
+        commands.use_hub(hub.clone());
         let served = Arc::new(commands.clone().served());
-        Self { commands, served, device, index, root }
+        Self { commands, served, device, index, hub, root }
     }
 
     fn person() -> CallContext {

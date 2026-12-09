@@ -3903,6 +3903,7 @@ version = "0.6.0"
 dependencies = [
  "sw_api",
  "sw_settings",
+ "wire_weaver",
 ]
 
 [[package]]

@@ -36,6 +36,7 @@ ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true }

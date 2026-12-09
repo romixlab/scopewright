@@ -1,8 +1,7 @@
 //! The areas the session does not serve yet: each command answers `unimplemented`.
-// TODO(AI-7): serve session, capture and hub through sw_commands.
+// TODO(AI-7): serve session and capture through sw_commands.
 
 mod capture;
-mod hub;
 mod library;
 mod session;
 
