@@ -65,12 +65,15 @@ This file is the single source of truth for what Scopewright does, what is broke
   (`devices.<role>`); the areas it does not serve yet are AI-7.
 - 📋 **AI-2 MCP**: list, describe, execute and batch over the command API, with bounded reads of tracks. The schema
   and the JSON come from the API types, nothing per command (`sw_mcp`).
-- 🚧 **AI-3 Policies by effect**: per actor, device and effect, a command runs, asks or is refused. A person may
-  approve one action, grant a device for the session, or let an agent run fully on its own. One stop button revokes
-  every grant (`sw_actors`, `sw_actors_ui`). Done: the policy with the owner default, grants, approvals held up to 5
-  minutes, the stop switch and path confinement (`sw_actors`), and the gate that asks them on every call and runs
-  an approved call for the approver (`sw_commands/src/gate.rs`, `held.rs`). Command-api.md section 7 runs as a test
-  (`sw_commands/tests/it`). Missing: the approval and policy panels (`sw_actors_ui`).
+- ✅ **AI-3 Policies by effect**: per actor, device and effect, a command runs, asks or is refused. A person may
+  approve one action, grant a device for the session, or let an agent run fully on its own.
+  - The policy, grants, approvals held up to 5 minutes, the stop switch and path confinement live in `sw_actors`.
+    The gate asks them on every call (`sw_commands/src/gate.rs`, `held.rs`).
+  - The Agents panel, a widget, answers waiting calls, lists actors and grants, edits the policy and holds the one
+    stop button (`sw_actors_ui`).
+  - A call that starts to wait wakes the window: the Agents tab on the rail counts and blinks, and the bottom bar
+    names the call (`sw_actors_ui/src/waiting.rs`).
+  - Command-api.md section 7 runs as a test (`sw_commands/tests/it`, `sw_actors_ui/tests/it`).
 - 🚧 **AI-4 Who track**: every action on hardware, with its actor, on the timeline next to what followed. A passive
   capture has none. Done: each device call that acts lands as an act with its actor, approver, authority and
   outcome on the Who track of the tape, or of a bench tape outside a recording (`sw_session/src/tapes.rs`,
@@ -87,6 +90,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: an act is a `sw_items::act` span on its actor's track, labelled Who, the actor named in the store
     (`sw_session/src/who.rs`). `actors.acts` reads them back from the store.
   - Missing: the timeline draws them; placement next to the device tracks, once those are recorded (TL-1).
+- 📋 **AI-13 Actors change feed**: the Agents panel follows the actors area's changes as they happen, instead of
+  reading it every 500 ms (`sw_actors_ui`).
 - 📋 **AI-9 Agent paths confined**: the session's file commands (open, save, export, import) pass an agent's paths
   through `sw_actors::confine`, so an agent reads and writes only inside the app's folders.
 

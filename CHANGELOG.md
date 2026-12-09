@@ -9,6 +9,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - The window holds a session: the command API behind its gate, with the logged-in person as its first actor (PLAT-8).
 - Acts are spans in the session's eventfull store, one Who track per actor, the actor named there (AI-8).
+- The Agents panel: answer waiting calls, grant for the session, stop agents, revoke grants, edit the policy (AI-3).
+- A call waiting for an answer counts and blinks on the Agents tab and shows in the bottom bar (AI-3).
 
 ### Fixed
 

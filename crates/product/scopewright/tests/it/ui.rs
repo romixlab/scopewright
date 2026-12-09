@@ -7,6 +7,7 @@ use egui::vec2;
 use egui_kittest::{Harness, kittest::Queryable};
 use ve_basics::perf::{ManualClock, Recorder, RingRecorder, Settings};
 
+use scopewright::session::Session;
 use scopewright::{App, DISPLAY_NAME};
 
 /// A build that never changes, so the snapshot does not move with the commit or the clock.
@@ -39,9 +40,14 @@ fn fixed() -> ve_app::ShellOptions {
 
 /// The app at a fixed window size, settled.
 pub fn app() -> Harness<'static, App> {
+    app_on(Session::new("roman", [1; 16]))
+}
+
+/// [app] over `session`, such as one an agent joined.
+pub fn app_on(session: Session) -> Harness<'static, App> {
     let mut h = Harness::builder()
         .with_size(vec2(1100.0, 700.0))
-        .build_eframe(|cc| App::with_options(cc, None, fixed()));
+        .build_eframe(|cc| App::with_session(cc, None, fixed(), session));
     h.run_steps(4);
     h
 }

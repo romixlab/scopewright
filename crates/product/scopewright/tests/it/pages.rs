@@ -111,19 +111,21 @@ fn the_sources_tab_shows_the_empty_tree() {
     assert_alone(&h, Page::Session);
 }
 
-/// The open-widget menu lists none of vhrd_egui's own widgets.
+/// The open-widget menu lists the app's own widgets and none of vhrd_egui's.
 #[test]
-fn no_widget_is_offered_to_open() {
+fn the_app_s_widgets_are_offered_to_open() {
     let h = app();
-    let open = h
+    let open: Vec<&str> = h
         .state()
         .shell()
         .chrome()
         .options()
         .actions
         .iter()
-        .filter(|a| a.id().starts_with("view.open_widget."));
-    assert_eq!(open.count(), 0);
+        .filter(|a| a.id().starts_with("view.open_widget."))
+        .map(|a| a.title())
+        .collect();
+    assert_eq!(open, [sw_actors_ui::AGENTS_TITLE]);
 }
 
 #[test]
