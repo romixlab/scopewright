@@ -3835,9 +3835,11 @@ dependencies = [
 name = "sw_panels"
 version = "0.4.0"
 dependencies = [
+ "egui-wgpu",
  "sw_actors",
  "sw_commands",
  "ve_widget",
+ "wgpu",
 ]
 
 [[package]]

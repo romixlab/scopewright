@@ -1,6 +1,6 @@
 [package]
 name = "sw_panels"
-description = "What every panel shares: the session's commands, handed to each widget through its context"
+description = "What every panel shares: the session's commands and the wgpu render state, handed to each widget through its context"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -9,9 +9,21 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+# wgpu is named only for its web backend's feature (below)
+[package.metadata.cargo-shear]
+ignored = ["wgpu"]
+
 [dependencies]
+# The window's render state, handed to what draws on the GPU
+egui-wgpu = { workspace = true }
 sw_commands = { workspace = true }
 ve_widget = { workspace = true }
+
+# wgpu's web backend, its types Send on the single-threaded web as eframe's defaults make them: without both,
+# egui-wgpu does not build for wasm32 and the render state cannot sit in the shared context
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+egui-wgpu = { workspace = true, features = ["fragile-send-sync-non-atomic-wasm"] }
+wgpu = { workspace = true, features = ["webgpu"] }
 
 [dev-dependencies]
 sw_actors = { workspace = true }

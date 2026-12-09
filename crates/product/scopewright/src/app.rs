@@ -70,8 +70,8 @@ impl App {
             None => options,
         };
         let settings = cc.storage.and_then(|s| eframe::get_value(s, eframe::APP_KEY)).unwrap_or_default();
-        // Every widget takes the session's commands from the shared context.
-        let cx = sw_panels::context(session.commands().clone());
+        // Every widget takes the session's commands and the render state from the shared context.
+        let cx = sw_panels::context(session.commands().clone(), cc.wgpu_render_state.clone());
         let shell = Shell::new(cc, cx, options);
         if let Some(moved) = guard.as_ref().and_then(|g| g.recovered.as_ref()) {
             shell.messages().push(Message::new(

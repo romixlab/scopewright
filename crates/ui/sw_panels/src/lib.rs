@@ -1,15 +1,24 @@
-//! What every panel shares: the session's commands, handed to each widget through its context.
+//! What every panel shares: the session's commands and the wgpu render state, handed to each widget through its
+//! context.
 //!
-//! The app builds the widgets' shared context with [context]; a widget of any `_ui` crate takes the commands in
-//! `Widget::init` with [commands]. A panel calls the command API through [Commands::served], so every call passes
-//! the gate; it may read track data from [Commands::captures].
+//! The app builds the widgets' shared context with [context]; a widget of any `_ui` crate takes what it needs in
+//! `Widget::init` with [commands] and [render_state]. A panel calls the command API through [Commands::served], so
+//! every call passes the gate; it may read track data from [Commands::captures].
 
+use egui_wgpu::RenderState;
 use sw_commands::Commands;
 use ve_widget::context::Context;
 
-/// The widgets' shared context, holding the session's `commands`.
-pub fn context(commands: Commands) -> Context {
-    Context::new(Box::new(commands))
+/// What the context holds.
+struct Shared {
+    commands: Commands,
+    render_state: Option<RenderState>,
+}
+
+/// The widgets' shared context, holding the session's `commands` and the window's wgpu `render_state`, when it
+/// draws through wgpu.
+pub fn context(commands: Commands, render_state: Option<RenderState>) -> Context {
+    Context::new(Box::new(Shared { commands, render_state }))
 }
 
 /// The session's commands in the widgets' context `cx`.
@@ -17,7 +26,15 @@ pub fn context(commands: Commands) -> Context {
 /// `None` when `cx` was not made by [context], or while something writes it.
 pub fn commands(cx: &Context) -> Option<Commands> {
     let user = cx.user.try_read().ok()?;
-    user.downcast_ref::<Commands>().cloned()
+    user.downcast_ref::<Shared>().map(|shared| shared.commands.clone())
+}
+
+/// The window's wgpu render state in the widgets' context `cx`, for what draws on the GPU.
+///
+/// `None` when the window draws without wgpu, when `cx` was not made by [context], or while something writes it.
+pub fn render_state(cx: &Context) -> Option<RenderState> {
+    let user = cx.user.try_read().ok()?;
+    user.downcast_ref::<Shared>().and_then(|shared| shared.render_state.clone())
 }
 
 #[cfg(test)]
@@ -32,8 +49,9 @@ mod tests {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let made = Commands::new(Arc::new(actors), clock, [1; 16]);
-        let taken = commands(&context(made.clone())).expect("the commands");
+        let taken = commands(&context(made.clone(), None)).expect("the commands");
         assert!(Arc::ptr_eq(taken.actors(), made.actors()), "the same session, not a copy");
         assert!(commands(&Context::new(Box::new(()))).is_none(), "another context holds none");
+        assert!(render_state(&context(made, None)).is_none(), "a window without wgpu has none");
     }
 }
