@@ -1,0 +1,224 @@
+// sw_items 0.7.0 traits and types, saved by `ww api save`.
+// Do not edit, bump the crate version and save a new snapshot instead.
+// shrink_wrap sha256: 226eaf691b14880b16ea24946f4e953c9dbc1206af7d02a6428e916581dd3102
+(magic: 2837124336, ww_self_version: (major: 0, minor: 9, patch: 0), root: (docs: [
+    "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register",
+    "accesses, decoded fields, acts on the Who track.",
+    "",
+    "An item type is named as eventfull names one, by crate and path ([ITEMS_CRATE] and the type\'s path). Written so",
+    "far: the [act] on hardware, a span item of the Who track (AI-8).",
+    "",
+    "Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes",
+    "only as wire_weaver\'s evolution rules allow (its docs, `evolution/versions.md`). It names no type of a crate on",
+    "the design line `w0`, such as the command API\'s.",
+], crate_idx: 0, trait_name: "sw_items", items: [], compact_id: None, meta: None), types: [
+    SkippedFullVersion(crate_idx: 1, type_name: "ActorId", signature: [
+        118,
+        142,
+        62,
+        179,
+        129,
+        185,
+        198,
+        198,
+        203,
+        25,
+        180,
+        249,
+        174,
+        36,
+        168,
+        197,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "Fixed", signature: [
+        39,
+        178,
+        53,
+        34,
+        97,
+        14,
+        160,
+        86,
+        112,
+        38,
+        154,
+        64,
+        64,
+        128,
+        27,
+        14,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "Unbounded", signature: [
+        163,
+        17,
+        172,
+        236,
+        159,
+        77,
+        136,
+        72,
+        182,
+        248,
+        162,
+        21,
+        113,
+        96,
+        177,
+        36,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "prefix::Nano", signature: [
+        198,
+        41,
+        50,
+        255,
+        95,
+        108,
+        21,
+        50,
+        35,
+        162,
+        88,
+        159,
+        74,
+        154,
+        188,
+        76,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "units::Second", signature: [
+        174,
+        215,
+        225,
+        154,
+        170,
+        32,
+        130,
+        223,
+        39,
+        67,
+        123,
+        132,
+        65,
+        116,
+        105,
+        158,
+    ]),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "One act on hardware, as a tape\'s Who track stores it.",
+    ], ident: "Act", generics: [], fields: Named([
+        (ident: Some("start"), default: None, since: None, ty: Instance(type_idx: 1, args: [
+            Type(OutOfLine(type_idx: 4)),
+            Type(OutOfLine(type_idx: 3)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 2)),
+        ]), docs: [
+            "When the call started, from the session\'s zero.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("end"), default: None, since: None, ty: Instance(type_idx: 1, args: [
+            Type(OutOfLine(type_idx: 4)),
+            Type(OutOfLine(type_idx: 3)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 2)),
+        ]), docs: [
+            "When it was answered, from the session\'s zero; never before `start`.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("actor"), default: None, since: None, ty: OutOfLine(type_idx: 0), docs: [
+            "Who called.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("approver"), default: None, since: None, ty: Option(some_ty: OutOfLine(type_idx: 0)), docs: [
+            "Who approved, when a person did.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("via"), default: None, since: None, ty: OutOfLine(type_idx: 6), docs: [
+            "What allowed it.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("role"), default: None, since: None, ty: Option(some_ty: MaxLen(max_len: Fixed(32), ty: String)), docs: [
+            "The role of the device acted on.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("path"), default: None, since: None, ty: MaxLen(max_len: Fixed(256), ty: String), docs: [
+            "The command\'s path.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("args"), default: None, since: None, ty: MaxLen(max_len: Fixed(1024), ty: String), docs: [
+            "The JSON text of the arguments, cut at [ARGS_TEXT_MAX].",
+        ], slot: None, series_opaque: false),
+        (ident: Some("effects"), default: None, since: None, ty: OutOfLine(type_idx: 7), docs: [
+            "The command\'s effects.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("outcome"), default: None, since: None, ty: OutOfLine(type_idx: 8), docs: [
+            "How it ended.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "act",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "What allowed an act.",
+    ], ident: "Authority", generics: [], variants: [
+        (docs: [
+            "The policy allowed it.",
+        ], ident: "Policy", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "A grant allowed it.",
+        ], ident: "Grant", fields: Unnamed([
+            (ident: None, default: None, since: None, ty: OutOfLine(type_idx: 9), docs: [], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+        (docs: [
+            "A person approved it.",
+        ], ident: "Approval", fields: Unnamed([
+            (ident: None, default: None, since: None, ty: OutOfLine(type_idx: 10), docs: [], slot: None, series_opaque: false),
+        ]), discriminant: 2, since: None),
+    ], path: Some([
+        "act",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "The effects a command declares: the bits of wire_weaver\'s `ww_self::Effects` (read, edit, persist, destructive,",
+        "permanent, outbound, actuate, reset, from bit 0 up).",
+    ], ident: "Effects", generics: [], fields: Unnamed([
+        (ident: None, default: None, since: None, ty: NumericAny(Base(UNib32)), docs: [], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "act",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "How an act ended.",
+    ], ident: "Outcome", generics: [], variants: [
+        (docs: [
+            "It succeeded.",
+        ], ident: "Ok", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "It failed with this error.",
+        ], ident: "Failed", fields: Named([
+            (ident: Some("error"), default: None, since: None, ty: MaxLen(max_len: Fixed(256), ty: String), docs: [
+                "The error\'s text.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+        (docs: [
+            "The gate refused it.",
+        ], ident: "Denied", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "The caller cancelled it.",
+        ], ident: "Cancelled", fields: Unit, discriminant: 3, since: None),
+        (docs: [
+            "It ran out of time.",
+        ], ident: "TimedOut", fields: Unit, discriminant: 4, since: None),
+    ], path: Some([
+        "act",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "A grant, by the number the session gave it.",
+    ], ident: "GrantNumber", generics: [], fields: Unnamed([
+        (ident: None, default: None, since: None, ty: NumericAny(Base(U32)), docs: [], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "act",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "An approval, by the number the session gave it.",
+    ], ident: "ApprovalNumber", generics: [], fields: Unnamed([
+        (ident: None, default: None, since: None, ty: NumericAny(Base(U32)), docs: [], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "act",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+], traits: [], ext_crates: [
+    (crate_id: "sw_items", version: (major: 0, minor: 7, patch: 0, pre: None, build: None)),
+    (crate_id: "eventfull_core", version: (major: 0, minor: 84, patch: 2, pre: None, build: None)),
+    (crate_id: "exact_units", version: (major: 0, minor: 1, patch: 1, pre: None, build: None)),
+], root_omitted: None, wire: Some((line: 1, revision: 0)), ext_wire: Some([
+    Some((line: 1, revision: 0)),
+    Some((line: 4, revision: 2)),
+]), settings: None)

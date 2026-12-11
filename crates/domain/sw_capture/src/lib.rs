@@ -13,7 +13,7 @@ use std::sync::Arc;
 use ww_si::units::Byte;
 use ww_si::{Count, Magnitude};
 use ww_tape::{ClockNum, DimensionOwned, Segment, TrackDefOwned, TrackNum, TrackRepeat};
-use ww_version::{FullVersionOwned, VersionOwned};
+use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 
 pub use eventfull_core::{ActorDefOwned, ActorKind, CallOwned, TrackHints};
 pub use eventfull_store;
@@ -149,10 +149,12 @@ pub struct EventsTrack<'a> {
     pub label: &'a str,
     /// What tells it from the other tracks of its label, in ascending order of name.
     pub dimensions: &'a [(&'a str, &'a str)],
-    /// The crate of its item type.
-    pub item_crate: &'a str,
+    /// The crate of its item type, with that crate's version.
+    pub item_crate: FullVersion<'a>,
     /// The item type's path in that crate.
     pub item_path: &'a str,
+    /// The wire version of the item type's crate: a stable line, `w1.0` or later, as the store refuses `w0`.
+    pub item_wire: WireVersion,
     /// Spans (start and end) or instants.
     pub spans: bool,
 }
@@ -172,9 +174,9 @@ impl EventsTrack<'_> {
                 .collect(),
             items: ItemsOwned::ShrinkWrap(TypeRefOwned {
                 bundle: Vec::new(),
-                krate: FullVersionOwned::new(self.item_crate.into(), VersionOwned::new(0, 0, 0)),
+                krate: self.item_crate.make_owned(),
                 path: self.item_path.into(),
-                wire: Some(WireVersion::new(1, 0)),
+                wire: Some(self.item_wire),
             }),
             label: self.label.into(),
             repeat: TrackRepeat::Stream,

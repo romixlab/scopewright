@@ -4009,7 +4009,10 @@ dependencies = [
 name = "sw_items"
 version = "0.7.0"
 dependencies = [
- "sw_api_types",
+ "eventfull_core",
+ "wire_weaver_evolution",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
@@ -5673,6 +5676,22 @@ dependencies = [
  "wire_weaver_core",
  "ww_global",
  "ww_snapshots",
+]
+
+[[package]]
+name = "wire_weaver_evolution"
+version = "0.6.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#1af4590b5c8a0aa4b6262e5784d9be3e88bde7a8"
+dependencies = [
+ "exact_units",
+ "ron",
+ "serde",
+ "shrink_wrap",
+ "wire_weaver_core",
+ "ww_numeric",
+ "ww_self",
+ "ww_snapshots",
+ "ww_version",
 ]
 
 [[package]]

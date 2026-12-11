@@ -391,6 +391,26 @@ mod tests {
     }
 
     #[test]
+    fn an_act_is_stored_as_the_items_type_on_its_stable_wire_line_and_reads_back() {
+        use sw_api_types::eventfull_core::ItemsOwned;
+        use sw_items::act::{ACT_PATH, WHO_LABEL};
+
+        let mut tapes = tapes();
+        tapes.record_act(&act(1, 10), doer("one")).expect("recorded");
+        let run = tapes.tapes[0].capture.id();
+        let described = tapes.captures.store().described(run).expect("the run is described");
+        let who = described.tracks.values().find(|def| def.label == WHO_LABEL).expect("the Who track is described");
+        let ItemsOwned::ShrinkWrap(ty) = &who.items else {
+            panic!("the Who track holds typed items: {:?}", who.items)
+        };
+        assert_eq!(ty.path, ACT_PATH);
+        assert_eq!(ty.krate, sw_items::ITEMS_VERSION.make_owned(), "the crate is named with its own version");
+        assert_eq!(ty.wire, Some(sw_items::WIRE), "the track states the items' wire line");
+        assert!(!sw_items::WIRE.is_design_line(), "a stored type is on a stable line");
+        assert_eq!(tapes.acts(all(), None, 10), [act(1, 10)], "the act reads back whole");
+    }
+
+    #[test]
     fn a_tape_is_named_in_order_and_spans_its_recording() {
         let mut tapes = tapes();
         tapes.record_act(&act(1, 10), doer("one")).expect("a bench tape");

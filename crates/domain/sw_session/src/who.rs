@@ -1,12 +1,17 @@
 //! The Who track: one span per act on hardware, on a track of the tape's run per actor, the lane of that actor.
+//!
+//! The command API's [ActViewOwned] is on the design line `w0`; a tape stores the act as `sw_items::act::Act`, on a
+//! stable wire line. The two convert here, the one place that knows both.
 
 use std::collections::BTreeMap;
-use sw_api_types::{ActViewOwned, ActorId, ActorKind, TimeRange, TrackId};
+use sw_api_types::{ActViewOwned, ActorId, ActorKind, ApprovalId, Authority, GrantId, OutcomeOwned, RoleOwned};
+use sw_api_types::{Effects, SessionTime, TimeRange, TrackId};
 use sw_capture::eventfull_store::{ChunkCache, EventsWriter, RunSnapshot};
 use sw_capture::{Capture, EventsTrack, Tick, TrackHints};
-use sw_items::ITEMS_CRATE;
-use sw_items::act::{ACT_PATH, ACTOR_DIMENSION, WHO_LABEL};
+use sw_items::act::{self as stored, ACT_PATH, ACTOR_DIMENSION, ActOwned, WHO_LABEL};
+use sw_items::{ITEMS_VERSION, WIRE};
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
+use ww_si::Nanos;
 
 /// Most actors with a lane on one tape's Who track; an act of one more is not written.
 pub const WHO_LANES_MAX: usize = 64;
@@ -86,7 +91,7 @@ impl WhoTrack {
     ///
     /// [WhoError] when the lane cannot be added or the item cannot be written.
     pub fn push(&mut self, capture: &mut Capture, act: &ActViewOwned, doer: Doer<'_>) -> Result<bool, WhoError> {
-        let payload = act.to_ww_bytes_owned().map_err(WhoError::Encode)?;
+        let payload = stored_act(act).to_ww_bytes_owned().map_err(WhoError::Encode)?;
         let added = !self.lanes.contains_key(&act.actor);
         if added {
             if self.lanes.len() >= WHO_LANES_MAX {
@@ -95,8 +100,9 @@ impl WhoTrack {
             let shape = EventsTrack {
                 label: WHO_LABEL,
                 dimensions: &[(ACTOR_DIMENSION, doer.name)],
-                item_crate: ITEMS_CRATE,
+                item_crate: ITEMS_VERSION,
                 item_path: ACT_PATH,
+                item_wire: WIRE,
                 spans: true,
             };
             let (track, writer) = capture.add_events(&shape, TrackHints::default()).map_err(WhoError::Capture)?;
@@ -120,7 +126,9 @@ impl WhoTrack {
             for track in runs.filter_map(|run| run.tracks.get(&lane.track)) {
                 // a chunk that fails its check ends the read; the acts before it are still shown
                 let Ok(read) = track.items(span, cache) else { continue };
-                let decoded = read.items.iter().filter_map(|item| ActViewOwned::from_ww_bytes_owned(&item.payload).ok());
+                // an item that does not decode is left out, as one of a later revision with a new variant
+                let decoded = read.items.iter().filter_map(|item| ActOwned::from_ww_bytes_owned(&item.payload).ok());
+                let decoded = decoded.filter_map(view_act);
                 acts.extend(decoded.filter(|act| act.span.start < range.end && range.start <= act.span.end));
             }
         }
@@ -142,4 +150,60 @@ impl WhoTrack {
     pub fn is_empty(&self) -> bool {
         self.acts == 0
     }
+}
+
+/// `act` as a tape stores it.
+fn stored_act(act: &ActViewOwned) -> ActOwned {
+    ActOwned {
+        start: Nanos::new(act.span.start.raw()),
+        end: Nanos::new(act.span.end.raw()),
+        actor: act.actor,
+        approver: act.approver,
+        via: match act.via {
+            Authority::Policy => stored::Authority::Policy,
+            Authority::Grant(GrantId(n)) => stored::Authority::Grant(stored::GrantNumber(n)),
+            Authority::Approval(ApprovalId(n)) => stored::Authority::Approval(stored::ApprovalNumber(n)),
+            Authority::Unknown(at) => stored::Authority::Unknown(at),
+        },
+        role: act.role.as_ref().map(|role| role.0.clone()),
+        path: act.path.clone(),
+        args: act.args.clone(),
+        effects: stored::Effects(act.effects.0),
+        outcome: match &act.outcome {
+            OutcomeOwned::Ok => stored::OutcomeOwned::Ok,
+            OutcomeOwned::Failed { error } => stored::OutcomeOwned::Failed { error: error.clone() },
+            OutcomeOwned::Denied => stored::OutcomeOwned::Denied,
+            OutcomeOwned::Cancelled => stored::OutcomeOwned::Cancelled,
+            OutcomeOwned::TimedOut => stored::OutcomeOwned::TimedOut,
+            OutcomeOwned::Unknown(at) => stored::OutcomeOwned::Unknown(*at),
+        },
+    }
+}
+
+/// The act a tape stored, as the command API shows it; None when its span ends before it starts.
+fn view_act(act: ActOwned) -> Option<ActViewOwned> {
+    let span = TimeRange::new(SessionTime::new(act.start), SessionTime::new(act.end)).ok()?;
+    Some(ActViewOwned {
+        span,
+        actor: act.actor,
+        approver: act.approver,
+        via: match act.via {
+            stored::Authority::Policy => Authority::Policy,
+            stored::Authority::Grant(stored::GrantNumber(n)) => Authority::Grant(GrantId(n)),
+            stored::Authority::Approval(stored::ApprovalNumber(n)) => Authority::Approval(ApprovalId(n)),
+            stored::Authority::Unknown(at) => Authority::Unknown(at),
+        },
+        role: act.role.map(RoleOwned),
+        path: act.path,
+        args: act.args,
+        effects: Effects(act.effects.0),
+        outcome: match act.outcome {
+            stored::OutcomeOwned::Ok => OutcomeOwned::Ok,
+            stored::OutcomeOwned::Failed { error } => OutcomeOwned::Failed { error },
+            stored::OutcomeOwned::Denied => OutcomeOwned::Denied,
+            stored::OutcomeOwned::Cancelled => OutcomeOwned::Cancelled,
+            stored::OutcomeOwned::TimedOut => OutcomeOwned::TimedOut,
+            stored::OutcomeOwned::Unknown(at) => OutcomeOwned::Unknown(at),
+        },
+    })
 }

@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sw_items",
+  "description": "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track.",
+  "version": 3,
+  "wire": "w1.0",
+  "items": {
+    "sw_items::act::Act": {
+      "description": "One act on hardware: a span item of a tape's Who track, from the call's start to its answer. One track per actor, labelled Who, with the dimension actor.",
+      "ends": "spans",
+      "dimensions": ["actor"],
+      "value": {
+        "$ref": "#/$defs/Act"
+      }
+    }
+  },
+  "$defs": {
+    "Act": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "description": "When the call started, in ns from the session's zero."
+        },
+        "end": {
+          "type": "integer",
+          "description": "When its answer came, in ns from the session's zero."
+        },
+        "actor": {
+          "$ref": "../../sw_api_types/schema/v1.json#/$defs/ActorId",
+          "description": "Who called."
+        },
+        "approver": {
+          "anyOf": [{ "type": "null" }, { "$ref": "../../sw_api_types/schema/v1.json#/$defs/ActorId" }],
+          "description": "Who approved, when a person did."
+        },
+        "via": {
+          "$ref": "#/$defs/Authority",
+          "description": "What allowed it."
+        },
+        "role": {
+          "anyOf": [{ "type": "null" }, { "type": "string", "maxLength": 32 }],
+          "description": "The device's role. At most 32 bytes of UTF-8."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The command's path. At most 256 bytes of UTF-8."
+        },
+        "args": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The arguments as text. At most 1024 bytes of UTF-8."
+        },
+        "effects": {
+          "$ref": "../../sw_api_types/schema/v1.json#/$defs/Effects",
+          "description": "The command's declared effects, the bits of ww_self::Effects."
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome",
+          "description": "How it ended."
+        }
+      },
+      "required": ["start", "end", "actor", "approver", "via", "role", "path", "args", "effects", "outcome"],
+      "additionalProperties": false,
+      "title": "Act"
+    },
+    "Authority": {
+      "oneOf": [
+        { "const": "Policy", "description": "The policy allowed it." },
+        {
+          "type": "object",
+          "properties": { "Grant": { "type": "integer", "minimum": 0, "maximum": 4294967295 } },
+          "required": ["Grant"],
+          "additionalProperties": false,
+          "description": "A grant allowed it, by its number."
+        },
+        {
+          "type": "object",
+          "properties": { "Approval": { "type": "integer", "minimum": 0, "maximum": 4294967295 } },
+          "required": ["Approval"],
+          "additionalProperties": false,
+          "description": "A person approved it, by the approval's number."
+        }
+      ],
+      "description": "What allowed an act.",
+      "title": "Authority"
+    },
+    "Outcome": {
+      "oneOf": [
+        { "const": "Ok", "description": "It succeeded." },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "error": { "type": "string", "maxLength": 256, "description": "The error's text. At most 256 bytes of UTF-8." }
+              },
+              "required": ["error"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["Failed"],
+          "additionalProperties": false,
+          "description": "It failed with this error."
+        },
+        { "const": "Denied", "description": "The gate refused it." },
+        { "const": "Cancelled", "description": "The caller cancelled it." },
+        { "const": "TimedOut", "description": "It ran out of time." }
+      ],
+      "description": "How an act ended.",
+      "title": "Outcome"
+    }
+  }
+}

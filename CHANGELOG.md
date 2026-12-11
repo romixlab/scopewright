@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Changed
+
+- Tapes store acts of the Who track as their own type on stable wire line w1.0 (AI-8).
+
 ## [0.7.0] - 2026-12-09
 
 ### Added

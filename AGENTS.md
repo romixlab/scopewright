@@ -130,6 +130,7 @@ Work happens on a branch off `next`, the integration branch; `main` moves only b
 
 One version for the workspace. Work commits add CHANGELOG entries under `[Unreleased]` without a bump; a release
 turns them into the next version's section. `--version` prints the version, the git SHA and the commit time.
+A release also saves the API snapshot of each crate of stored types (`just api-snapshots`, `sw_items` today).
 
 ## Template upgrades
 

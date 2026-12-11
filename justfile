@@ -28,6 +28,10 @@ run:
 snapshots:
     UPDATE_SNAPSHOTS=1 cargo nextest run --workspace --all-targets
 
+# Save the API snapshot of each crate of stored types at a release (then commit their api_snapshots/*.ron)
+api-snapshots:
+    WW_API_SAVE=1 cargo nextest run -p sw_items -E 'test(evolution)'
+
 # Re-render the window icon from deploy/scopewright.svg
 icon:
     rsvg-convert -w 256 -h 256 deploy/scopewright.svg -o crates/product/scopewright/assets/icon_256.png

@@ -9,13 +9,23 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+# Wire version of the item types (wire_weaver docs/evolution/versions.md): tapes store them, so a stable line; a
+# change bumps it as the evolution test in tests/it asks
+[package.metadata.wire_weaver]
+wire = "w1.0"
+
 [features]
 default = ["std"]
 # The owned forms of the items (`ActOwned`); off, the items need only core and alloc
-std = ["sw_api_types/std"]
+std = ["ww_api/std", "eventfull_core/std", "ww_si/std"]
 
 [dependencies]
-sw_api_types = { workspace = true }
+eventfull_core = { workspace = true }
+ww_api = { workspace = true }
+ww_si = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+wire_weaver_evolution = { workspace = true, features = ["source"] }
 
 [lints]
 workspace = true

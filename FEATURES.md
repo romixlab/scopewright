@@ -102,6 +102,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: each tape is a run of the session's store in memory (`sw_capture::Captures`).
   - Done: an act is a `sw_items::act` span on its actor's track, labelled Who, the actor named in the store
     (`sw_session/src/who.rs`). `actors.acts` reads them back from the store.
+  - Done: the stored act is `sw_items::act::Act`, its own type on wire line `w1.0` with an API snapshot and an
+    evolution test (`sw_items/tests/it`). The call API's `ActView` stays on `w0`; `who.rs` converts.
   - Done: the timeline panel draws each act on its actor's lane, named by its command, coloured by its outcome
     (`sw_timeline_ui`). Its tooltip says who acted, on what authority, with which arguments and effects.
   - Missing: placement next to the device tracks, once those are recorded (TL-1).

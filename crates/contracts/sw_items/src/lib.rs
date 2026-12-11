@@ -3,29 +3,25 @@
 //!
 //! An item type is named as eventfull names one, by crate and path ([ITEMS_CRATE] and the type's path). Written so
 //! far: the [act] on hardware, a span item of the Who track (AI-8).
+//!
+//! Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes
+//! only as wire_weaver's evolution rules allow (its docs, `evolution/versions.md`). It names no type of a crate on
+//! the design line `w0`, such as the command API's.
 
-#![no_std]
+#![cfg_attr(not(feature = "std"), no_std)]
+
+pub mod act;
+
+use ww_api::ww_version::{FullVersion, WireVersion};
 
 /// The crate that names every item type here: the first half of an eventfull item type.
 pub const ITEMS_CRATE: &str = "sw_items";
 
+/// The crate's name and version, as a track names the crate of its item type.
+pub const ITEMS_VERSION: FullVersion<'static> = ww_api::full_version!();
+
+/// The wire version of every item type here, as `[package.metadata.wire_weaver]` in `Cargo.toml` declares it.
+pub const WIRE: WireVersion = ww_api::wire_version!();
+
 /// The contract's version: raised with every change of its schema snapshot (`schema/v{VERSION}.json`).
-pub const VERSION: u32 = 2;
-
-pub mod act {
-    //! One act on hardware: a span item of a tape's Who track, from the call's start to its answer.
-    //!
-    //! The payload is an [Act], `sw_api_types::ActView`, in shrink_wrap bytes. It holds its span too, so an act read alone, without the
-    //! item's times, is whole.
-
-    pub use sw_api_types::ActView as Act;
-    #[cfg(feature = "std")]
-    pub use sw_api_types::ActViewOwned as ActOwned;
-
-    /// The type's path in [ITEMS_CRATE](crate::ITEMS_CRATE): `sw_items::Act`.
-    pub const ACT_PATH: &str = "Act";
-    /// The label of every Who track; each actor's track adds its name as the dimension [ACTOR_DIMENSION].
-    pub const WHO_LABEL: &str = "Who";
-    /// The dimension that tells one actor's Who track from another's: the actor's name.
-    pub const ACTOR_DIMENSION: &str = "actor";
-}
+pub const VERSION: u32 = 3;

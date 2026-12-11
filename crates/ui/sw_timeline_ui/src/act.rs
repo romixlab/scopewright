@@ -4,9 +4,9 @@ use eventfull_view::Texts;
 use eventfull_view::card::Mark;
 use eventfull_view::decode::{Decoder, Decoders, ItemType, Tooltip};
 use std::sync::Arc;
-use sw_api_types::{ActViewOwned, Authority, OutcomeOwned};
+use sw_api_types::Effects;
 use sw_items::ITEMS_CRATE;
-use sw_items::act::ACT_PATH;
+use sw_items::act::{ACT_PATH, ActOwned, Authority, OutcomeOwned};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 
 /// Colour category of an act that succeeded.
@@ -23,11 +23,11 @@ pub fn decoders() -> Decoders {
     decoders
 }
 
-/// Reads an act's payload: an [ActViewOwned] in shrink_wrap bytes.
+/// Reads an act's payload: an [ActOwned] in shrink_wrap bytes, as the Who track stores it.
 struct ActDecoder;
 
-fn act_of(payload: &[u8]) -> Option<ActViewOwned> {
-    ActViewOwned::from_ww_bytes_owned(payload).ok()
+fn act_of(payload: &[u8]) -> Option<ActOwned> {
+    ActOwned::from_ww_bytes_owned(payload).ok()
 }
 
 /// The command's last part: `vbus_cycle` of `devices.PW-1.plug.vbus_cycle`.
@@ -72,7 +72,7 @@ impl Decoder for ActDecoder {
             out.row("error", format_args!("{}", error.as_str()));
         }
         if let Some(role) = &act.role {
-            out.row("device", format_args!("{}", role.0.as_str()));
+            out.row("device", format_args!("{}", role.as_str()));
         }
         out.row("actor", format_args!("{:016x}", act.actor.0));
         match act.via {
@@ -84,7 +84,7 @@ impl Decoder for ActDecoder {
         if let Some(approver) = act.approver {
             out.row("approved by", format_args!("{:016x}", approver.0));
         }
-        out.row("effects", format_args!("{}", act.effects));
+        out.row("effects", format_args!("{}", Effects(act.effects.0)));
         if !act.args.as_str().is_empty() {
             out.row("arguments", format_args!("{}", act.args.as_str()));
         }
@@ -94,22 +94,22 @@ impl Decoder for ActDecoder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_api_types::{ActorId, Effects, SessionTime, TimeRange};
+    use sw_api_types::ActorId;
     use ww_api::prelude::MaxLen;
     use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
     use ww_si::Nanos;
 
     fn payload(outcome: OutcomeOwned) -> Vec<u8> {
-        let at = SessionTime::new(Nanos::new(5));
-        let act = ActViewOwned {
-            span: TimeRange { start: at, end: at },
+        let act = ActOwned {
+            start: Nanos::new(5),
+            end: Nanos::new(5),
             actor: ActorId(1),
             approver: None,
             via: Authority::Policy,
             role: None,
             path: MaxLen::new("devices.PW-1.plug.vbus_cycle".to_owned()).expect("short"),
             args: MaxLen::new(String::new()).expect("empty"),
-            effects: Effects::ACTUATE,
+            effects: sw_items::act::Effects(Effects::ACTUATE.0),
             outcome,
         };
         act.to_ww_bytes_owned().expect("the act encodes")
