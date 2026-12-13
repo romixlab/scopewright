@@ -97,8 +97,9 @@ to deny: the workspace started empty, so there is no backlog.
 - Channels are bounded. UI code never blocks: device I/O runs elsewhere and is polled per frame.
 - Decoders and importers parse untrusted input: each has a fuzz target with its corpus in git.
 - No bundled C and no `-sys` crate without a reason written here. Those in the graph today come with the
-  windowing stack (winit, wgpu) and, on macOS alone, with nusb (`io-kit-sys`, the bindings to IOKit for USB). They are
-  listed in `spirit_level.toml`.
+  windowing stack (winit, wgpu) and, on macOS alone, with nusb (`io-kit-sys`, the bindings to IOKit for USB). The tests of the real hub
+  also build `aws-lc-sys`, the C crypto of wire_weaver's snapshot fetch, until 13 Jun 2027. They are listed in
+  `spirit_level.toml`.
 
 ## UI conventions
 
