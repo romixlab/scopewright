@@ -57,6 +57,10 @@ pub trait HubApi {
     #[effect(edit)]
     fn disconnect(role: Role<'i>) -> Result<(), HubError>;
 
+    /// Takes a role out of the session; its device, if any, keeps no role until it arrives again.
+    #[effect(edit)]
+    fn remove(role: Role<'i>) -> Result<(), HubError>;
+
     /// Blinks a role's device so a person can find it on the bench.
     #[effect(actuate)]
     fn identify(role: Role<'i>) -> Result<(), HubError>;

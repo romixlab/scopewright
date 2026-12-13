@@ -101,6 +101,30 @@ fn a_pin_needs_a_device() {
 }
 
 #[test]
+fn a_role_is_removed() {
+    let mut roles = Roles::default();
+    assert_eq!(roles.remove("pw0"), Err(RolesError::UnknownRole));
+    roles.bind("pw0", &portwright("A")).expect("a new role");
+    roles.remove("pw0").expect("a role of that name");
+    assert_eq!(roles.bindings().len(), 0);
+    assert_eq!(roles.remove("pw0"), Err(RolesError::UnknownRole), "gone already");
+}
+
+#[test]
+fn a_renamed_roles_old_name_stays_until_removed() {
+    let mut roles = Roles::default();
+    roles.bind("dut", &portwright("A")).expect("a new name");
+    roles.bind("dut2", &portwright("A")).expect("renamed again");
+    let left: Vec<_> = roles.bindings().iter().map(|binding| binding.role.as_str()).collect();
+    assert_eq!(left, ["dut", "dut2"], "dut stays, without A");
+    assert_eq!(roles.device("dut"), Err(RolesError::Unbound));
+
+    roles.remove("dut").expect("a role of that name");
+    let left: Vec<_> = roles.bindings().iter().map(|binding| binding.role.as_str()).collect();
+    assert_eq!(left, ["dut2"]);
+}
+
+#[test]
 fn a_label_is_set_and_removed() {
     let mut roles = Roles::default();
     roles.set_label(&key("A"), Some("left bench".to_owned())).expect("room for a label");

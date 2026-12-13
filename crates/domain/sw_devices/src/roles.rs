@@ -168,6 +168,18 @@ impl Roles {
         Ok(())
     }
 
+    /// Takes `role` out of the session; its device, if any, keeps no role until [Self::resolve] sees it again.
+    ///
+    /// # Errors
+    ///
+    /// [RolesError::UnknownRole] for no role of that name.
+    pub fn remove(&mut self, role: &str) -> Result<(), RolesError> {
+        let at = self.bindings.iter().position(|binding| binding.role == role).ok_or(RolesError::UnknownRole)?;
+        self.bindings.remove(at);
+        self.revision = self.revision.next();
+        Ok(())
+    }
+
     /// Sets the project's label of the device of `key`; `None` removes it.
     ///
     /// # Errors

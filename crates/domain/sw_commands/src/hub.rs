@@ -171,6 +171,15 @@ impl sw_devices_api::Hub for HubArea<'_> {
         let key = self.device_of(port.as_ref(), &role.0).await?;
         port.identify(&key).await.map_err(port_error)
     }
+
+    async fn remove(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
+        let seating = {
+            let mut roles = self.state();
+            roles.remove(&role.0).map_err(roles_error)?;
+            Seating::of(&roles)
+        };
+        Ok(seat(self.shared, &seating).map_err(mount_error)?)
+    }
 }
 
 fn state_of(presence: Presence) -> DeviceState {

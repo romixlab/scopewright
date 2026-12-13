@@ -171,6 +171,26 @@ async fn an_open_device_stays_mounted_under_the_role_it_has() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_removed_role_leaves_the_session() {
+    let bench = Bench::new();
+    let (b1, _) = plug(&bench, "B1");
+    let hub = bench.served.hub();
+    let cx = Bench::person();
+    hub.bind(&cx, role("dut"), key(&b1)).await.expect("a found device");
+    hub.bind(&cx, role("dut2"), key(&b1)).await.expect("renamed again");
+    let roles = hub.roles(&cx).await.expect("readable").into_inner();
+    let dut = roles.iter().find(|r| r.role.0.as_str() == "dut").expect("the old role stays");
+    assert_eq!(dut.device, None, "the device left dut for dut2");
+
+    hub.remove(&cx, role("dut")).await.expect("a role of that name");
+    let roles = hub.roles(&cx).await.expect("readable").into_inner();
+    assert!(roles.iter().all(|r| r.role.0.as_str() != "dut"), "dut is gone");
+
+    let unknown = hub.remove(&cx, role("dut")).await;
+    assert_eq!(refused(unknown), Some(HubError::Lookup { lookup: LookupError::UnknownRole }));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_role_that_took_another_device_does_not_reach_the_first() {
     let bench = Bench::new();
     let (a, first) = plug(&bench, "A");
