@@ -83,3 +83,19 @@ async fn a_list_of_no_entries_is_refused() {
     let refused = bench.error("list", json!({ "limit": 0 })).await;
     assert!(refused.contains("at least 1"), "{refused}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_client_that_opens_no_session_is_let_go() {
+    let bench = Bench::new().await;
+    let (stream, _client) = tokio::io::duplex(64);
+    let ended = bench.mcp.serve(stream).await;
+    assert!(matches!(ended, Err(sw_mcp::ServeError::Silent)), "{ended:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_message_of_several_megabytes_is_refused_and_the_session_stays() {
+    let bench = Bench::new().await;
+    let call = bench.client.peer().call_tool(crate::params("query", json!({ "path": "x".repeat(4 << 20) })));
+    call.await.expect_err("too long a message");
+    bench.ok("query", json!({ "path": "actors.me" })).await;
+}

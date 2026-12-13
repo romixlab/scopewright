@@ -1,0 +1,90 @@
+//! The socket the window takes agents on (AI-12): a connected agent joins the window's session, and a socket that is
+//! off or cannot be made. `scopewright mcp` carries an agent's stdio to it.
+
+use egui_kittest::kittest::Queryable as _;
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::os::unix::net::UnixStream;
+use std::process::{Command, Stdio};
+use sw_serve::{Window, running};
+use sw_settings::McpSettings;
+
+use crate::ui::app;
+
+/// What an agent sends first, and the answer it waits for.
+const INITIALIZE: &str = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-code","version":"2.1.0"}}}"#;
+
+#[test]
+fn an_agent_on_the_socket_joins_the_windows_session() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let mut h = app();
+    h.state_mut().take_agents(McpSettings::default(), Ok(folder.path().join("scopewright")));
+    let [window] = running(&folder.path().join("scopewright"))[..] else {
+        panic!("one window listens")
+    };
+    assert_eq!(Some(window), Window::new(1));
+    let mut agent = UnixStream::connect(window.socket(&folder.path().join("scopewright"))).expect("the socket opens");
+    writeln!(agent, "{INITIALIZE}").expect("sent");
+    let mut answer = String::new();
+    BufReader::new(&agent).read_line(&mut answer).expect("an answer");
+    assert!(answer.contains("\"result\""), "{answer}");
+    let actors = h.state().session().commands().actors().list();
+    assert!(actors.iter().any(|actor| actor.name.starts_with("claude-code")), "{actors:?}");
+}
+
+#[test]
+fn a_socket_turned_off_is_not_made() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let mut h = app();
+    let off = McpSettings { socket: false, ..McpSettings::default() };
+    h.state_mut().take_agents(off, Ok(folder.path().join("scopewright")));
+    assert!(!folder.path().join("scopewright").exists(), "nothing is touched");
+}
+
+#[test]
+fn a_socket_that_cannot_be_made_is_a_warning() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let file = folder.path().join("scopewright");
+    std::fs::write(&file, "not a folder").expect("written");
+    let mut h = app();
+    h.state_mut().take_agents(McpSettings::default(), Ok(file));
+    h.run_steps(4);
+    h.get_by_label_contains("Agents cannot connect");
+}
+
+#[test]
+fn scopewright_mcp_carries_an_agents_stdio_to_the_window() {
+    let runtime = tempfile::tempdir().expect("a scratch folder");
+    let mut h = app();
+    let dir = runtime.path().join("ww").join("scopewright");
+    std::fs::create_dir(runtime.path().join("ww")).expect("a folder");
+    h.state_mut().take_agents(McpSettings::default(), Ok(dir));
+    let mut bridge = Command::new(env!("CARGO_BIN_EXE_scopewright"))
+        .args(["mcp", "--window", "1"])
+        .env("WW_RUNTIME_DIR", runtime.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("the program starts");
+    let mut stdin = bridge.stdin.take().expect("its stdin");
+    writeln!(stdin, "{INITIALIZE}").expect("sent");
+    let mut answer = String::new();
+    BufReader::new(bridge.stdout.take().expect("its stdout")).read_line(&mut answer).expect("an answer");
+    assert!(answer.starts_with('{') && answer.contains("\"result\""), "only the protocol on stdout: {answer}");
+    drop(stdin);
+    assert!(bridge.wait().expect("it ends").success(), "the agent closed stdin: a good end");
+}
+
+#[test]
+fn scopewright_mcp_without_a_running_window_says_so() {
+    let runtime = tempfile::tempdir().expect("a scratch folder");
+    let ran = Command::new(env!("CARGO_BIN_EXE_scopewright"))
+        .arg("mcp")
+        .env("WW_RUNTIME_DIR", runtime.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("the program starts");
+    assert!(!ran.status.success());
+    assert!(ran.stdout.is_empty(), "stdout is the protocol's alone");
+    let error = String::from_utf8_lossy(&ran.stderr);
+    assert_eq!(error.trim_end(), "scopewright: no running Scopewright takes agents: start the app first");
+}

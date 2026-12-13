@@ -1,0 +1,93 @@
+//! The bridge from stdio to a running app's socket, for an agent that starts its MCP server as a program.
+
+use crate::window::{Window, socket_dir};
+use std::io;
+use std::path::Path;
+use tokio::io::{AsyncRead, AsyncWrite, copy};
+use ww_local_socket::Stream;
+
+/// Bridges this process's stdin and stdout to the running app until the agent closes stdin: to window `window`, or
+/// to the lowest-numbered one that answers.
+///
+/// # Errors
+///
+/// When no window answers, or it closes before the agent does.
+pub fn stdio(window: Option<Window>) -> Result<(), BridgeError> {
+    let dir = socket_dir().map_err(BridgeError::Folder)?;
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(BridgeError::Lost)?;
+    let ended = runtime.block_on(bridge(&dir, window, tokio::io::stdin(), tokio::io::stdout()));
+    // A read of stdin cannot be cancelled: its thread ends with the process.
+    runtime.shutdown_background();
+    ended
+}
+
+/// [stdio] over `input` and `output` to a socket in `dir`.
+///
+/// The end of `input` ends the bridge at once, as MCP closes a stdio server; answers still on their way are lost.
+///
+/// # Errors
+///
+/// As [stdio].
+pub async fn bridge<I, O>(dir: &Path, window: Option<Window>, mut input: I, mut output: O) -> Result<(), BridgeError>
+where
+    I: AsyncRead + Unpin,
+    O: AsyncWrite + Unpin,
+{
+    let stream = open(dir, window).await?.into_inner();
+    let (mut from_app, mut to_app) = tokio::io::split(stream);
+    tokio::select! {
+        sent = copy(&mut input, &mut to_app) => sent.map(drop).map_err(BridgeError::Lost),
+        answered = copy(&mut from_app, &mut output) => Err(answered.map_or_else(BridgeError::Lost, |_| BridgeError::Closed)),
+    }
+}
+
+/// A connection to `window` in `dir`, or to the first that answers.
+async fn open(dir: &Path, window: Option<Window>) -> Result<Stream, BridgeError> {
+    let windows = Window::all().filter(|one| window.is_none_or(|window| window == *one));
+    for one in windows {
+        match ww_local_socket::connect(&one.socket(dir)).await {
+            Ok((stream, _)) => return Ok(stream),
+            // No such window, or the socket file of one that crashed.
+            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused) => {}
+            Err(error) => return Err(BridgeError::Connect(error)),
+        }
+    }
+    Err(BridgeError::NoWindow(window))
+}
+
+/// Why the bridge ended badly.
+#[derive(Debug)]
+pub enum BridgeError {
+    /// The folder of the sockets cannot be used.
+    Folder(io::Error),
+    /// No window answers, or not the one asked for.
+    NoWindow(Option<Window>),
+    /// A window's socket did not let this process in.
+    Connect(io::Error),
+    /// The window closed.
+    Closed,
+    /// A read or a write failed.
+    Lost(io::Error),
+}
+
+impl core::fmt::Display for BridgeError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Folder(error) => write!(f, "the folder of the sockets cannot be used: {error}"),
+            Self::NoWindow(None) => write!(f, "no running Scopewright takes agents: start the app first"),
+            Self::NoWindow(Some(window)) => write!(f, "no running Scopewright takes agents as window {window}"),
+            Self::Connect(error) => write!(f, "Scopewright's socket did not open: {error}"),
+            Self::Closed => write!(f, "Scopewright closed the connection"),
+            Self::Lost(error) => write!(f, "the connection to Scopewright was lost: {error}"),
+        }
+    }
+}
+
+impl core::error::Error for BridgeError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Folder(error) | Self::Connect(error) | Self::Lost(error) => Some(error),
+            Self::NoWindow(_) | Self::Closed => None,
+        }
+    }
+}

@@ -1,6 +1,6 @@
 [package]
 name = "sw_serve"
-description = "The host of a session without a window: the commands, the MCP face, later the local socket; scopewright serve"
+description = "The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -10,9 +10,26 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# connections and failures in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
 sw_commands = { workspace = true }
 sw_link = { workspace = true }
 sw_mcp = { workspace = true }
+# The host's own thread, and the copies of the bridge
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "rt-multi-thread", "sync", "time"] }
+# Sockets only this user opens, with the peer checked at accept
+ww_local_socket = { workspace = true, features = ["socket"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+# an agent's MCP client, over the real socket
+rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+sw_fake_device = { workspace = true }
+sw_settings = { workspace = true }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

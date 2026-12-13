@@ -5,6 +5,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- `scopewright mcp` connects an agent such as Claude Code to the running app (AI-12).
+- Each window takes agents on a local socket that only its own user can open (AI-12).
+- `--help`, and completion in bash, zsh and fish (AI-12).
+
 ### Changed
 
 - The MCP `list` gives up to 1000 commands a page and `batch` runs up to 256 calls, both adjustable (AI-2).

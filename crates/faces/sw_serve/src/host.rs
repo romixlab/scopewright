@@ -1,0 +1,162 @@
+//! The socket of a running app: agents connect to it, each to a session of its own.
+
+use crate::marks;
+use crate::window::Window;
+use core::time::Duration;
+use std::fs::{File, TryLockError};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use sw_mcp::McpFace;
+use tokio::runtime::{Builder, Runtime};
+use tokio::sync::Semaphore;
+use ww_local_socket::{Listener, Peer, PeerPolicy, Stream};
+use ww_si::Millis;
+
+/// Most MCP sessions open at once; a connection over it is closed unanswered.
+pub const SESSIONS_MAX: usize = 32;
+
+/// The pause after a failed accept, so a lasting failure (no file handles left) does not spin.
+const ACCEPT_PAUSE: Millis<u32> = Millis::new(200);
+
+/// Serves an MCP face on a socket of this PC that only its own user can open, on a thread of its own.
+///
+/// Dropping it closes the socket and ends every session: their actors leave, and the approvals they wait for are
+/// withdrawn.
+#[derive(Debug)]
+pub struct McpHost {
+    /// Taken by the drop alone.
+    runtime: Option<Runtime>,
+    window: Window,
+    socket: PathBuf,
+}
+
+impl McpHost {
+    /// Serves `face` on the first free window's socket in `dir`, which is made when missing, for this user only.
+    ///
+    /// # Errors
+    ///
+    /// When `dir` belongs to someone else, every window's number is taken, or the socket cannot be made.
+    pub fn start(face: McpFace, dir: &Path) -> Result<Self, HostError> {
+        ww_local_socket::dir_with(dir, &PeerPolicy::SameUser).map_err(HostError::Folder)?;
+        let (window, lock) = claim(dir)?;
+        let runtime = Builder::new_multi_thread()
+            .worker_threads(1)
+            .thread_name("sw-mcp")
+            .enable_all()
+            .build()
+            .map_err(HostError::Thread)?;
+        let socket = window.socket(dir);
+        // A socket file that is still there is one of a window that crashed: the lock says no other holds it.
+        let listener = {
+            let _in = runtime.enter();
+            ww_local_socket::listen(&socket, true).map_err(HostError::Listen)?
+        };
+        runtime.spawn(accept(face, lock, listener));
+        marks::listening(window);
+        Ok(Self { runtime: Some(runtime), window, socket })
+    }
+
+    /// The window's number, which `scopewright mcp --window` takes.
+    pub fn window(&self) -> Window {
+        self.window
+    }
+
+    /// The socket agents connect to.
+    pub fn socket(&self) -> &Path {
+        &self.socket
+    }
+}
+
+impl Drop for McpHost {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.runtime.take() {
+            // The window closes without waiting for a session.
+            runtime.shutdown_background();
+        }
+    }
+}
+
+/// The first window's number free in `dir`, held by the lock on its file as long as the file is open.
+fn claim(dir: &Path) -> Result<(Window, File), HostError> {
+    for window in Window::all() {
+        let file = File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(window.lock(dir))
+            .map_err(HostError::Folder)?;
+        match file.try_lock() {
+            Ok(()) => return Ok((window, file)),
+            Err(TryLockError::WouldBlock) => {}
+            Err(TryLockError::Error(error)) => return Err(HostError::Folder(error)),
+        }
+    }
+    Err(HostError::Full)
+}
+
+/// Takes connections until the runtime ends.
+///
+/// `_lock` is declared before `listener`, so it goes after it: the socket file is gone before another window may
+/// claim its number.
+async fn accept(face: McpFace, _lock: File, listener: Listener) {
+    let sessions = Arc::new(Semaphore::new(SESSIONS_MAX));
+    loop {
+        match listener.accept().await {
+            Ok((stream, peer)) => match sessions.clone().try_acquire_owned() {
+                Ok(permit) => {
+                    let face = face.clone();
+                    tokio::spawn(async move {
+                        serve(&face, stream, &peer).await;
+                        drop(permit);
+                    });
+                }
+                Err(_) => marks::full(&peer),
+            },
+            Err(error) => {
+                marks::not_accepted(&error);
+                tokio::time::sleep(Duration::from(ACCEPT_PAUSE)).await;
+            }
+        }
+    }
+}
+
+/// One connection's session, from its opening to its end.
+async fn serve(face: &McpFace, stream: Stream, peer: &Peer) {
+    marks::connected(peer);
+    let how = face.serve(stream.into_inner()).await;
+    marks::ended(peer, &how);
+}
+
+/// Why the app takes no agents.
+#[derive(Debug)]
+pub enum HostError {
+    /// The folder of the sockets cannot be used, or is not this user's.
+    Folder(io::Error),
+    /// Every window's number is taken.
+    Full,
+    /// The host's thread did not start.
+    Thread(io::Error),
+    /// The socket was not made.
+    Listen(io::Error),
+}
+
+impl core::fmt::Display for HostError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Folder(error) => write!(f, "the folder of the sockets cannot be used: {error}"),
+            Self::Full => write!(f, "{} windows take agents already", crate::WINDOWS_MAX),
+            Self::Thread(error) => write!(f, "the thread for agents did not start: {error}"),
+            Self::Listen(error) => write!(f, "the socket was not made: {error}"),
+        }
+    }
+}
+
+impl core::error::Error for HostError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Folder(error) | Self::Thread(error) | Self::Listen(error) => Some(error),
+            Self::Full => None,
+        }
+    }
+}

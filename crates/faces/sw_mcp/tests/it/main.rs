@@ -72,6 +72,7 @@ impl ClientHandler for Agent {
 struct Bench {
     served: Arc<Served>,
     device: Arc<FakePortwright>,
+    mcp: McpFace,
     client: RunningService<RoleClient, Agent>,
     notes: mpsc::Receiver<ProgressNotificationParam>,
     face: tokio::task::JoinHandle<Result<(), sw_mcp::ServeError>>,
@@ -90,12 +91,13 @@ impl Bench {
         let device = Arc::new(FakePortwright::new());
         commands.mount("pw0", device.clone()).expect("pw0 is a role");
         let served = Arc::new(commands.clone().served());
-        let face = McpFace::new(&commands, settings);
+        let mcp = McpFace::new(&commands, settings);
+        let face = mcp.clone();
         let (server_io, client_io) = tokio::io::duplex(PIPE_BYTES);
         let face = tokio::spawn(async move { face.serve(server_io).await });
         let (notes_tx, notes) = mpsc::channel(NOTES_MAX);
         let client = Agent { notes: notes_tx }.serve(client_io).await.expect("the session opens");
-        Self { served, device, client, notes, face }
+        Self { served, device, mcp, client, notes, face }
     }
 
     /// The tool `name` with `args`; its result, a tool error included.

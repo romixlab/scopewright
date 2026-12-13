@@ -20,7 +20,7 @@ mod marks;
 mod path;
 mod server;
 
-pub use server::{McpFace, PROGRESS_EVERY, ServeError};
+pub use server::{McpFace, OPEN_WAIT_MAX, PROGRESS_EVERY, ServeError};
 
 use catalogue::LookupError;
 use core::num::NonZeroUsize;

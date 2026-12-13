@@ -134,8 +134,17 @@ This file is the single source of truth for what Scopewright does, what is broke
   (`sw_commands/src/session.rs`).
 - 📋 **AI-11 Streams over MCP**: an agent follows a stream or feeds a sink by path, as MCP resources or a
   `changes_since` read. Needs counted, reliable streams by path from wire_weaver.
-- 📋 **AI-12 MCP hosted**: the app serves the MCP face on stdio or a local socket, so a running Scopewright takes
-  agents (`sw_mcp::McpFace::serve`).
+- ✅ **AI-12 MCP hosted**: a running Scopewright takes agents over MCP. `claude mcp add scopewright -- scopewright mcp`
+  connects Claude Code.
+  - Each window listens on a socket of its own, `ww/scopewright/mcp_N.sock` in the user's runtime folder
+    (`sw_serve/src/host.rs`). The setting `mcp.socket` turns it off; it is on by default.
+  - Only the same user gets in: a folder of mode 0700, a socket of mode 0600, the peer's user checked at each accept.
+    On Windows it is a named pipe with that user as its one access entry.
+  - Each connection is an agent actor of its own, behind the gate with its policies and approvals.
+  - `scopewright mcp` carries stdio to a window's socket (`sw_serve/src/bridge.rs`). It holds no session, so it has
+    no way around the gate.
+  - Bounds: 32 sessions at once, 30 s to open one, 1 MiB a message.
+  - Tests: `sw_serve/tests/it`, `scopewright/tests/it/agents_socket.rs`.
 
 ## Devices (`DEV`)
 

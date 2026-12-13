@@ -57,6 +57,17 @@ impl Session {
         Ok(())
     }
 
+    /// Takes agents over MCP on a socket in `dir` that only this user opens, with the limits of `settings`, until the
+    /// host is dropped. Each is an actor of this session behind its gate.
+    ///
+    /// # Errors
+    ///
+    /// When the socket cannot be made, or its folder is not this user's.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn take_agents(&self, settings: sw_settings::McpSettings, dir: &std::path::Path) -> Result<sw_serve::McpHost, sw_serve::HostError> {
+        sw_serve::McpHost::start(sw_mcp::McpFace::new(&self.commands, settings), dir)
+    }
+
     /// The command API as panels call it: every call passes the gate.
     pub fn served(&self) -> &Arc<Served> {
         &self.served

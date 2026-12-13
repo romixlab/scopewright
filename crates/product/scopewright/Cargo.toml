@@ -61,6 +61,13 @@ sw_uart_ui = { workspace = true }
 # The headless host and its MCP face are native only: the web build has no server (PLAT-6)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sw_serve = { workspace = true }
+sw_mcp = { workspace = true }
+sw_settings = { workspace = true }
+# The command line and its completion
+clap = { workspace = true }
+clap_complete = { workspace = true }
+vc_complete = { workspace = true }
+vc_ui = { workspace = true }
 # the port to the WireWeaver hub of this PC's user
 sw_devices = { workspace = true }
 # The log is a folder of files, and the console prints what libraries report through tracing (PLAT-15)

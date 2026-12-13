@@ -50,6 +50,9 @@ pub struct App {
     /// Transient: the calls that wait for the person, for the Agents tab and the bottom bar.
     waiting: Waiting,
     guard: Option<StartupGuard>,
+    /// Transient: the socket agents connect to, open as long as the window.
+    #[cfg(not(target_arch = "wasm32"))]
+    agents: Option<sw_serve::McpHost>,
     /// The top bar's mark; the texture lives as long as this handle.
     _logo: Option<TextureHandle>,
 }
@@ -68,10 +71,13 @@ impl App {
         let session = Session::for_this_user();
         #[cfg(not(target_arch = "wasm32"))]
         let found = session.find_devices();
-        let app = Self::with_session(cc, guard, options, session);
+        let mut app = Self::with_session(cc, guard, options, session);
         #[cfg(not(target_arch = "wasm32"))]
-        if let Err(error) = found {
-            app.warn(format!("No device is found: the port to the WireWeaver hub did not start: {error}"));
+        {
+            if let Err(error) = found {
+                app.warn(format!("No device is found: the port to the WireWeaver hub did not start: {error}"));
+            }
+            app.take_agents(sw_settings::Settings::default().mcp, sw_serve::socket_dir());
         }
         app
     }
@@ -100,7 +106,29 @@ impl App {
         let commands = session.commands().clone();
         let now = Arc::new(move || commands.now());
         let waiting = Waiting::new(session.commands().actors().clone(), now, &cc.egui_ctx);
-        Self { shell, settings, session, waiting, guard, _logo: logo }
+        Self {
+            shell,
+            settings,
+            session,
+            waiting,
+            guard,
+            #[cfg(not(target_arch = "wasm32"))]
+            agents: None,
+            _logo: logo,
+        }
+    }
+
+    /// Takes agents on a socket in `dir` when `settings` turns it on; a socket that does not open is a warning.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn take_agents(&mut self, settings: sw_settings::McpSettings, dir: std::io::Result<std::path::PathBuf>) {
+        if !settings.socket {
+            return;
+        }
+        let host = dir.map_err(sw_serve::HostError::Folder).and_then(|dir| self.session.take_agents(settings, &dir));
+        match host {
+            Ok(host) => self.agents = Some(host),
+            Err(error) => self.warn(format!("Agents cannot connect: {error}")),
+        }
     }
 
     /// Shows `text` as a warning in the bottom bar's messages.

@@ -1,26 +1,33 @@
-//! Entry point: `--version`, the log, the crash guard, the eframe window.
+//! Entry point: the command line, then the log, the crash guard and the eframe window, or the MCP bridge.
 
 // Hide the console window on Windows in release.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cli;
+
+use cli::Command;
+use core::error::Error;
 use logweaver_marks::Text;
 use scopewright::logging::{self, Log};
 use scopewright::{APP_ID, App, DISPLAY_NAME};
+use ve_basics::BuildInfo;
 
 /// The window at first start, in points.
 const WINDOW: egui::Vec2 = egui::vec2(1100.0, 700.0);
 /// The smallest window the layout still works in, in points.
 const WINDOW_MIN: egui::Vec2 = egui::vec2(480.0, 320.0);
 
-fn main() -> eframe::Result {
-    let info = ve_basics::build_info!();
-    if std::env::args().any(|a| a == "--version" || a == "-V") {
-        #[expect(clippy::print_stdout, reason = "--version is the binary's one line on stdout")]
-        {
-            println!("{} {} ({}, commit {})", info.name, info.version, info.git_sha, info.build_time);
-        }
-        return Ok(());
-    }
+fn main() -> vc_ui::Exit {
+    let build = ve_basics::build_info!();
+    let ran: Result<(), Box<dyn Error>> = match cli::parse(&build).command {
+        None => window(build).map_err(Into::into),
+        Some(Command::Mcp { window }) => sw_serve::stdio(window).map_err(Into::into),
+    };
+    vc_ui::finish("scopewright", ran, |_| None)
+}
+
+/// Runs the app until its window closes.
+fn window(info: BuildInfo) -> eframe::Result {
     // The log starts before the rest, so a start that fails is in it; without it the app still runs, and says so.
     let log = logging::install_bridges().and_then(|()| Log::start(eframe::storage_dir(APP_ID)));
     let no_log = log.as_ref().err().map(|error| format!("This run keeps no log: {error}"));

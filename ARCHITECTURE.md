@@ -151,7 +151,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_tree_ui`](crates/ui/sw_tree_ui) | ui | The generic device view: the interface tree with calls, property editors and stream watchers |
 | [`sw_uart_ui`](crates/ui/sw_uart_ui) | ui | The UART terminal: received text with escape codes, send, line settings |
 | [`sw_mcp`](crates/faces/sw_mcp) | faces | The MCP face: list, describe, execute and batch over the command API, JSON only at this edge |
-| [`sw_serve`](crates/faces/sw_serve) | faces | The host of a session without a window: the commands, the MCP face, later the local socket; scopewright serve |
+| [`sw_serve`](crates/faces/sw_serve) | faces | The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window |
 | [`scopewright`](crates/product/scopewright) | product | The Scopewright app: a protocol analyzer and test bench that shows buses, signals, power and packets on one timeline |
 | [`sw_worker`](crates/product/sw_worker) | product | The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session |
 | [`sw_fake_device`](crates/tests/sw_fake_device) | tests | A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware |

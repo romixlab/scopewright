@@ -2,7 +2,7 @@
 //!
 //! The window is [`App`]: vhrd_egui's app shell with the four [`pages`] in the left panel, the Sources tree beside
 //! them and the inspector on the right (PLAT-2). Every panel shares the window's [`Session`]: the command API
-//! behind its gate. `main.rs` only parses `--version`, starts the log ([`logging`]) and opens it.
+//! behind its gate. `main.rs` parses the command line, starts the log ([`logging`]) and opens it.
 //! The crate started from the `vhrd_egui` app template; `ve_app.json` records the template version and answers
 //! for later upgrades.
 
@@ -39,8 +39,6 @@ use sw_log_ui as _;
 use sw_net_ui as _;
 use sw_portwright_ui as _;
 use sw_regmap_ui as _;
-#[cfg(not(target_arch = "wasm32"))]
-use sw_serve as _;
 use sw_timeline_ui as _;
 use sw_tree_ui as _;
 use sw_uart_ui as _;

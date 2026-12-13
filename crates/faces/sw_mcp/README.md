@@ -17,4 +17,4 @@ Layer `faces`. `McpFace::serve` runs one MCP session on a byte stream the host h
 - A call held for a person's approval sends a progress notification every 5 s naming the approval. A client's
   cancel drops the call and withdraws the approval.
 
-Streams and sinks are not reachable over MCP yet (AI-11), and no host serves the face outside tests yet (AI-12).
+Streams and sinks are not reachable over MCP yet (AI-11). `sw_serve` hosts the face on a local socket and stdio.

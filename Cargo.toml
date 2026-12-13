@@ -19,6 +19,20 @@ egui-wgpu = { version = "0.36", default-features = false }
 # Its backend on the web, where eframe's defaults are off
 wgpu = { version = "30", default-features = false }
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
+# The command line of scopewright: clap, and vhrd_cli's completion with live values, colour and error line
+clap = { version = "4.6", default-features = false, features = [
+    "std",
+    "color",
+    "derive",
+    "error-context",
+    "help",
+    "string",
+    "suggestions",
+    "usage",
+] }
+clap_complete = { version = "4.6", default-features = false, features = ["unstable-dynamic"] }
+vc_complete = { git = "https://github.com/vhrdtech/vhrd_cli", default-features = false }
+vc_ui = { git = "https://github.com/vhrdtech/vhrd_cli", default-features = false }
 # The app's own log (PLAT-15): marks in every crate, the run they are written to, and the bridges that record what
 # libraries log through tracing and log. In the https form, as the eventfull crates name it, so one copy is built
 logweaver = { git = "https://github.com/romixlab/logweaver", default-features = false }
@@ -60,9 +74,10 @@ ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = fals
 ww_version = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
 wire_weaver = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 wire_weaver_client = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+# User-only sockets: the MCP host, and the hub of the tests
+ww_local_socket = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # The real hub and a device in the test's process, for the tests of the hub port
 ww_hub = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
-ww_local_socket = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 tests_common = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_hub_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_indication = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }

@@ -1,6 +1,23 @@
-//! The host of a session without a window: the commands, the MCP face, later the local socket; scopewright serve.
+//! The hosts of the MCP face: how an agent on this PC reaches a running Scopewright.
+//!
+//! - [McpHost]: the socket the app listens on, one per window. Only its own user can open it: it lies in a folder of
+//!   mode 0700, has mode 0600, and the system's word on who connects is checked at each accept (on Windows, a named
+//!   pipe with that user as its one access entry).
+//! - [stdio]: the bridge behind `scopewright mcp`, for an agent that starts its MCP server as a program. It only
+//!   copies bytes to the socket, so the app's gate, policies and approvals rule it like any connection.
+//!
+//! Each connection is a session of [sw_mcp::McpFace], so an agent actor of its own.
+
+mod bridge;
+mod host;
+mod marks;
+mod window;
+
+pub use bridge::{BridgeError, bridge, stdio};
+pub use host::{HostError, McpHost, SESSIONS_MAX};
+pub use window::{WINDOWS_MAX, Window, WindowError, running, socket_dir};
 
 // The edges of the crate map; each `as _` goes once code names the crate.
+// TODO(AI-6): the session without a window names them.
 use sw_commands as _;
 use sw_link as _;
-use sw_mcp as _;

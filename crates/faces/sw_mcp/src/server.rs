@@ -7,13 +7,14 @@ use core::future::Future;
 use core::num::NonZeroUsize;
 use core::pin::pin;
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use core::time::Duration;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, InitializeRequestParams, InitializeResult,
     JsonObject, ListToolsResult, PaginatedRequestParams, ProgressNotificationParam, ProgressToken, ServerCapabilities, ServerConfig,
     Tool as McpTool, ToolAnnotations,
 };
 use rmcp::service::{RequestContext, RoleServer, ServerInitializeError};
-use rmcp::transport::IntoTransport;
+use rmcp::transport::async_rw::AsyncRwTransport;
 use rmcp::{ErrorData, ServerHandler, ServiceExt as _};
 use serde_json::{Value, json};
 use std::borrow::Cow;
@@ -23,11 +24,18 @@ use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api_types::{ACTOR_NAME_MAX, ActorId, ActorKind, CLIENT_MAX, Face, SessionSpan};
 use sw_commands::{Clock, Commands};
 use sw_settings::{McpSettings, ReplySize};
+use tokio::io::{AsyncRead, AsyncWrite};
 use wire_weaver::{CallContext, ConnectionId, SpanId, TraceContext, TraceFlags, TraceId};
-use ww_si::Nanos;
+use ww_si::{Nanos, Secs};
 
 /// How often a call that waits sends a progress notification, so the client keeps it open.
 pub const PROGRESS_EVERY: SessionSpan = Nanos::new(5_000_000_000);
+
+/// How long a client may take to open its session: one that says nothing does not hold a connection.
+pub const OPEN_WAIT_MAX: Secs<u32> = Secs::new(30);
+
+/// Most bytes of one message from a client: a longer one is thrown away as it arrives, and answered with an error.
+const MESSAGE_MAX: usize = 1024 * 1024;
 
 /// The first connection number the face gives a session; those below are the host's.
 const CONNECTION_FIRST: u32 = 1 << 16;
@@ -59,6 +67,8 @@ struct Shared {
 /// Why a session ended badly.
 #[derive(Debug)]
 pub enum ServeError {
+    /// The client did not open the session within [OPEN_WAIT_MAX].
+    Silent,
     /// The client did not open the session.
     Initialize(Box<ServerInitializeError>),
     /// The session's task failed.
@@ -68,6 +78,7 @@ pub enum ServeError {
 impl core::fmt::Display for ServeError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
+            Self::Silent => write!(f, "the client did not open an MCP session within {OPEN_WAIT_MAX}"),
             Self::Initialize(error) => write!(f, "the MCP session did not open: {error}"),
             Self::Session(error) => write!(f, "the MCP session failed: {error}"),
         }
@@ -77,6 +88,7 @@ impl core::fmt::Display for ServeError {
 impl core::error::Error for ServeError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
+            Self::Silent => None,
             Self::Initialize(error) => Some(error.as_ref()),
             Self::Session(error) => Some(error),
         }
@@ -97,24 +109,30 @@ impl McpFace {
         Self { shared: Arc::new(shared) }
     }
 
-    /// Serves one MCP session over `transport` until the client closes it; its actor leaves then, and the approvals
-    /// it waits for are withdrawn.
+    /// Serves one MCP session over `stream` until the client closes it; its actor leaves then, and the approvals
+    /// it waits for are withdrawn. Dropping the future ends the session the same way.
+    ///
+    /// The client has [OPEN_WAIT_MAX] to open the session. A message over 1 MiB is refused unread.
     ///
     /// # Errors
     ///
-    /// [ServeError] when the client does not open the session or the session's task fails.
-    pub async fn serve<T, E, A>(&self, transport: T) -> Result<(), ServeError>
+    /// When the client does not open the session with `initialize`, or the session's task failed.
+    pub async fn serve<S>(&self, stream: S) -> Result<(), ServeError>
     where
-        T: IntoTransport<RoleServer, E, A>,
-        E: core::error::Error + Send + Sync + 'static,
+        S: AsyncRead + AsyncWrite + Send + 'static,
     {
+        let (read, write) = tokio::io::split(stream);
+        let transport = AsyncRwTransport::new_server(read, write).with_max_line_length(MESSAGE_MAX);
         let joined = Arc::new(Joined { actors: self.shared.actors.clone(), on: OnceLock::new() });
         let session = Session {
             shared: self.shared.clone(),
             joined: joined.clone(),
             calls: AtomicU64::new(0),
         };
-        let running = session.serve(transport).await.map_err(|error| ServeError::Initialize(Box::new(error)))?;
+        let running = tokio::time::timeout(Duration::from(OPEN_WAIT_MAX), session.serve(transport))
+            .await
+            .map_err(|_| ServeError::Silent)?
+            .map_err(|error| ServeError::Initialize(Box::new(error)))?;
         let quit = running.waiting().await;
         joined.leave();
         quit.map(drop).map_err(ServeError::Session)
