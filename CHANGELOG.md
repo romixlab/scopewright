@@ -5,6 +5,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Changed
+
+- The timeline's bottom bar holds eventfull's selection tools (TL-1).
+- Stored acts move to wire line w1.1 (AI-8).
+
 ## [0.8.0] - 2026-12-11
 
 ### Changed
