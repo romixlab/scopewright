@@ -256,7 +256,9 @@ fn invalid<E>(arg: u8, reason: &str) -> wire_weaver::call::CallError<E> {
         .unwrap_or(0);
     let reason = MaxLen::new(reason[..end].to_owned()).expect("cut to REASON_MAX");
     let arg = ww_si::Index::new(arg);
-    wire_weaver::call::CallError::Common(ww_api::ww_error::CommonErrorOwned::InvalidArgument { arg, reason: ww_api::ww_error::DetailOwned::Text(reason) }.into())
+    wire_weaver::call::CallError::Common(
+        ww_api::ww_error::CommonErrorOwned::InvalidArgument { arg, reason: ww_api::ww_error::DetailOwned::Text(reason) }.into(),
+    )
 }
 
 /// The state behind `mutex`; a panic while another holder had it poisoned it, and this one panics too.

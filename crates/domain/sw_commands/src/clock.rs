@@ -31,8 +31,8 @@ impl Default for SystemClock {
 impl Clock for SystemClock {
     fn now(&self) -> SessionTime {
         // A session would have to run for 292 years to pass i64 nanoseconds.
-        let nanos = i64::try_from(self.zero.elapsed().as_nanos()).unwrap_or(i64::MAX);
-        SessionTime::new(Nanos::new(nanos))
+        let elapsed = i64::try_from(self.zero.elapsed().as_nanos()).map_or(Nanos::new(i64::MAX), Nanos::new);
+        SessionTime::new(elapsed)
     }
 
     /// Ready once `at` is reached. When no thread can be started it is ready at once, so a held call times out
