@@ -3,5 +3,9 @@
 A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into
 items.
 
-Layer `domain`. Not written yet: the crate map (`crates.toml` at the root) reserves its name, its layer and its
-dependencies.
+- `Captures`: the session's eventfull store in memory, on the host clock.
+- `Capture`: one run being written, to which tracks are added at any time.
+- `DeviceSource`: a stream of a device, whose track takes its key and layout from the device's API.
+- `Recorder`: one future that writes the items of every stream of a recording until it is dropped.
+
+Layer `domain`.

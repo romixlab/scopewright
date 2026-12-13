@@ -74,6 +74,8 @@ eventfull_timeline = { git = "https://github.com/vhrdtech/eventfull", default-fe
 eventfull_view = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
+# The key and the layout of a device stream's track, from the device's API
+ww_tape_bundle = { git = "https://github.com/vhrdtech/ww_tools", default-features = false }
 ww_version = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
 wire_weaver = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 wire_weaver_client = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }

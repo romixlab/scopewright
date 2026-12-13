@@ -1,0 +1,131 @@
+//! `capture.record`: opens the sources asked for and writes their items on the current tape until the recording stops.
+
+use crate::sources::{Streaming, streaming};
+use crate::{Shared, invalid, marks};
+use std::sync::Arc;
+use sw_api_types::{LimitError, LookupError, SourceRefOwned, TAPE_NAME_MAX, TapeId};
+use sw_capture::{DeviceSource, Now, OpenStream, Tick};
+use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordSpecOwned};
+use sw_devices::DeviceStream;
+use sw_session::TapeError;
+use wire_weaver::CallContext;
+use wire_weaver::by_path::{ByPath as _, PathOp};
+use wire_weaver::call::{CallError, Error, ItemStream};
+use ww_api::prelude::MaxLen;
+
+/// What the background work that writes a recording is called.
+const RECORDER: &str = "sw-recorder";
+
+/// A source to record: a stream of a device.
+struct Picked<'a> {
+    device: &'a Streaming,
+    stream: &'a DeviceStream,
+}
+
+/// Records what `spec` asks for; a source it names must open, one of "every live source" that does not is logged and
+/// left out.
+pub(crate) async fn record(shared: &Arc<Shared>, cx: &CallContext, spec: RecordSpecOwned) -> Result<TapeId, CallError<CaptureError>> {
+    if shared.tapes().recording().is_some() {
+        return Err(CallError::Api(CaptureError::Recording));
+    }
+    if spec.name.as_ref().is_some_and(|name| name.trim().is_empty()) {
+        return Err(invalid(0, "a tape name is not blank"));
+    }
+    let devices = streaming(shared, cx).await;
+    let picked = match &spec.sources {
+        Some(sources) => named(&devices, sources).map_err(CallError::Api)?,
+        None => every(&devices).map_err(CallError::Api)?,
+    };
+    let mut streams = Vec::with_capacity(picked.len());
+    for source in picked {
+        match source.open(cx).await {
+            Ok(items) => streams.push(OpenStream { source: source.source(), items }),
+            Err(error) if spec.sources.is_some() => return Err(error.into()),
+            Err(error) => marks::not_opened(&source.device.role, &source.stream.name, &error),
+        }
+    }
+    if streams.is_empty() {
+        return Err(CallError::Api(CaptureError::NoSources));
+    }
+    start(shared, spec.name, streams)
+}
+
+/// Starts writing `streams` on the current tape.
+fn start(
+    shared: &Arc<Shared>,
+    name: Option<MaxLen<String, TAPE_NAME_MAX>>,
+    streams: Vec<OpenStream>,
+) -> Result<TapeId, CallError<CaptureError>> {
+    let clock = shared.clock.clone();
+    let now: Now = Arc::new(move || Tick(clock.now().raw()));
+    shared.change_tapes(|tapes| {
+        let (tape, work) = tapes.start_recording(shared.clock.now(), name, streams, now).map_err(tape_error)?;
+        if let Err(error) = shared.tasks.spawn(RECORDER, work) {
+            // Nothing writes the tape: it stays, empty, and the session records no more.
+            tapes.stop_recording(shared.clock.now());
+            return Err(Error::internal(format!("the recorder did not start: {error}")).into());
+        }
+        Ok(tape)
+    })
+}
+
+impl Picked<'_> {
+    fn source(&self) -> DeviceSource {
+        DeviceSource {
+            role: self.device.role.clone(),
+            api: self.device.api.clone(),
+            hash: self.device.hash.clone(),
+            stream: self.stream.clone(),
+        }
+    }
+
+    async fn open(&self, cx: &CallContext) -> Result<ItemStream<Vec<u8>>, Error> {
+        let opened = self.device.device.request(cx, &self.stream.path, PathOp::Open(Vec::new())).await?;
+        opened.into_stream()
+    }
+}
+
+/// The sources named, each once.
+fn named<'a>(devices: &'a [Streaming], sources: &[SourceRefOwned]) -> Result<Vec<Picked<'a>>, CaptureError> {
+    let mut picked = Vec::with_capacity(sources.len());
+    for (at, source) in sources.iter().enumerate() {
+        if sources.iter().take(at).any(|earlier| earlier == source) {
+            continue;
+        }
+        let device = devices.iter().find(|device| device.role == source.role.0.as_str());
+        let device = device.ok_or(CaptureError::Lookup { lookup: LookupError::UnknownRole })?;
+        let stream = device.streams.iter().find(|stream| stream.name == source.path.as_str());
+        let stream = stream.ok_or(CaptureError::Lookup { lookup: LookupError::UnknownSource })?;
+        if stream.blocked.is_some() {
+            return Err(CaptureError::NotRecordable);
+        }
+        picked.push(Picked { device, stream });
+    }
+    Ok(picked)
+}
+
+/// Every source that can be recorded.
+fn every(devices: &[Streaming]) -> Result<Vec<Picked<'_>>, CaptureError> {
+    let streams = devices.iter().flat_map(|device| device.streams.iter().map(move |stream| Picked { device, stream }));
+    let picked: Vec<_> = streams.filter(|source| source.stream.blocked.is_none()).collect();
+    if picked.len() > RECORD_SOURCES_MAX {
+        return Err(too_many(RECORD_SOURCES_MAX));
+    }
+    Ok(picked)
+}
+
+fn too_many(max: usize) -> CaptureError {
+    let max = u32::try_from(max).expect("a limit fits u32");
+    CaptureError::Limit { limit: LimitError::TooMany { max } }
+}
+
+fn tape_error(error: TapeError) -> CallError<CaptureError> {
+    match error {
+        TapeError::Recording => CallError::Api(CaptureError::Recording),
+        TapeError::TooMany { max } => CallError::Api(too_many(max)),
+        error => {
+            marks::not_recorded(&error);
+            Error::internal(error.to_string()).into()
+        }
+    }
+}

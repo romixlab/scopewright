@@ -1,9 +1,13 @@
 //! A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into
 //! items.
 //!
-//! Written so far: [Captures], the session's eventfull [Store] on the host clock, in memory or, natively, in a project
-//! file ([Captures::open], [Captures::transfer]), and [Capture], one run being written, to which a track of items is
-//! added at any time ([Capture::add_events]).
+//! [Captures] is the session's eventfull [Store] on the host clock, in memory or, natively, in a project file
+//! ([Captures::open], [Captures::transfer]). [Capture] is one run being written, to which a track is added at any
+//! time: one of the session's own items ([Capture::add_events]), or a device stream's ([Capture::add_device]).
+//! [Recorder] writes the items of the streams of a recording on their tracks.
+
+mod device;
+mod record;
 
 use eventfull_core::{
     ActorId, Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, WireVersion,
@@ -18,13 +22,14 @@ use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 #[cfg(not(target_arch = "wasm32"))]
 use {eventfull_store::ProjectOptions, std::path::Path};
 
+pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};
 pub use eventfull_store;
 pub use eventfull_time::{Tick, TickSpan};
+pub use record::{Input, Now, OpenStream, Recorder, RecorderTask};
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_clock as _;
-use sw_devices as _;
 use sw_items as _;
 
 /// Most bytes the store in memory holds; past it the oldest pieces of every run go.
@@ -45,6 +50,8 @@ pub enum CaptureError {
     Store(StoreError),
     /// The host clock could not be made.
     Clock(ClockError),
+    /// A device stream has no track.
+    Device(DeviceTrackError),
 }
 
 impl core::fmt::Display for CaptureError {
@@ -52,6 +59,7 @@ impl core::fmt::Display for CaptureError {
         match self {
             CaptureError::Store(_) => f.write_str("the capture store refused"),
             CaptureError::Clock(_) => f.write_str("the host clock could not be made"),
+            CaptureError::Device(_) => f.write_str("a device stream has no track"),
         }
     }
 }
@@ -61,6 +69,7 @@ impl core::error::Error for CaptureError {
         match self {
             CaptureError::Store(e) => Some(e),
             CaptureError::Clock(e) => Some(e),
+            CaptureError::Device(e) => Some(e),
         }
     }
 }
@@ -275,6 +284,33 @@ impl Capture {
     pub fn close(mut self) -> Result<(), CaptureError> {
         self.writer.close(CloseAs::Closed)?;
         Ok(())
+    }
+
+    /// Adds the track of the device stream `source`. Returns its id and its writer; a track the run has already goes
+    /// on.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Device] when the device's API does not tell the track. [CaptureError::Store] when the store
+    /// refuses it, or something writes it already.
+    pub fn add_device(&mut self, source: &DeviceSource) -> Result<(TrackId, EventsWriter), CaptureError> {
+        let def = source.def(self.writer.next_track_number()?, self.clock).map_err(CaptureError::Device)?;
+        let id = describe::track_def_id(&def);
+        let parked = self.writer.track_number(id).and_then(|number| self.writer.events(number));
+        let events = match parked {
+            Some(events) => events,
+            None => self.writer.add_events_track(&def)?,
+        };
+        Ok((id, events))
+    }
+
+    /// Makes everything written final: a reader finds each item by its place from then on.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store cannot write it.
+    pub fn seal(&self) -> Result<(), CaptureError> {
+        Ok(self.writer.seal_all()?)
     }
 
     /// Ends the run for `why` before it was complete: what it wrote stays, and nothing more is written.

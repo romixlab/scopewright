@@ -1,0 +1,37 @@
+//! The session's background work on threads of its own, for the app and the headless host.
+
+use crate::Tasks;
+use wire_weaver::call::BoxFuture;
+
+/// Runs each piece of work on a thread named after it, until the work is done.
+///
+/// The work is a running recording, one at a time, so the threads stay few.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Threads;
+
+impl Tasks for Threads {
+    fn spawn(&self, name: &str, work: BoxFuture<'static, ()>) -> std::io::Result<()> {
+        // The work ends by itself, so nothing joins the thread.
+        std::thread::Builder::new()
+            .name(name.to_owned())
+            .spawn(move || futures_lite::future::block_on(work))
+            .map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn work_runs_on_a_thread_of_its_name() {
+        let (sender, receiver) = futures_channel::oneshot::channel();
+        let work = Box::pin(async move {
+            let name = std::thread::current().name().map(str::to_owned);
+            sender.send(name).expect("the test waits");
+        });
+        Threads.spawn("sw-test", work).expect("a thread starts");
+        let name = futures_lite::future::block_on(receiver).expect("the work ran");
+        assert_eq!(name.as_deref(), Some("sw-test"), "a debugger tells what the thread does");
+    }
+}

@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 use sw_actors::{Actors, Settings};
-use sw_commands::{Clock, Commands, Served, SystemClock};
+use sw_commands::{Clock, Commands, Served, SystemClock, Threads};
 
 /// The person's name when the system gives none that can be an actor's.
 pub const PERSON_FALLBACK: &str = "person";
@@ -32,7 +32,7 @@ impl Session {
     /// [Self::new] on `clock`, such as one a test moves.
     pub fn on_clock(name: &str, record: [u8; 16], clock: Arc<dyn Clock>) -> Self {
         let actors = person(name, clock.as_ref());
-        Self::over(Commands::new(Arc::new(actors), clock, record))
+        Self::over(Commands::new(Arc::new(actors), clock, Arc::new(Threads), record))
     }
 
     /// [Self::new] on files under `root`, the app's data folder: its project and the saved layouts lie there
@@ -46,7 +46,7 @@ impl Session {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
         let actors = person(name, clock.as_ref());
         let folders = sw_paths::Folders::under(root);
-        Ok(Self::over(Commands::on_files(Arc::new(actors), clock, folders, record)?))
+        Ok(Self::over(Commands::on_files(Arc::new(actors), clock, Arc::new(Threads), folders, record)?))
     }
 
     /// The session of the person logged in to the system, under a record new to this start: on files under `root`

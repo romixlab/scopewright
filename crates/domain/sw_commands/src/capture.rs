@@ -1,7 +1,4 @@
-//! `capture`: whether the session records, through [sw_session::Tapes].
-//!
-//! No source is live until the session records device ports (TL-1), so `record` finds nothing to record. The reads
-//! of tracks answer `unimplemented` until the tracks they read are recorded.
+//! `capture`: records the session's sources onto its tapes, through [sw_session::Tapes].
 
 use crate::Shared;
 use crate::session::tape_name;
@@ -31,15 +28,8 @@ impl<'a> CaptureArea<'a> {
 }
 
 impl sw_capture_api::Capture for CaptureArea<'_> {
-    async fn record(&self, _cx: &CallContext, spec: RecordSpecOwned) -> Reply<TapeId> {
-        if self.shared.tapes().recording().is_some() {
-            return Err(CallError::Api(CaptureError::Recording));
-        }
-        match spec.sources {
-            // TODO(TL-1): record the device ports the session reaches.
-            Some(_) => Err(Error::unimplemented("capture.record of named sources").into()),
-            None => Err(CallError::Api(CaptureError::NoSources)),
-        }
+    async fn record(&self, cx: &CallContext, spec: RecordSpecOwned) -> Reply<TapeId> {
+        crate::record::record(self.shared, cx, spec).await
     }
 
     async fn stop(&self, _cx: &CallContext) -> Reply<StoppedTapeOwned> {

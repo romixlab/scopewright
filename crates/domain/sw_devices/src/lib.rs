@@ -18,7 +18,8 @@ pub use fake::FakeHub;
 pub use port::{Follower, Found, HubPort, PortError, Presence, Route};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
 pub use streams::{
-    Blocked, DEPTH_MAX, DeviceStream, DeviceStreams, ELEMENTS_MAX, LEVELS_MAX, PATH_MAX, STREAMS_MAX, StreamsError, device_streams,
+    Blocked, DEPTH_MAX, DeviceStream, DeviceStreams, ELEMENTS_MAX, ElementKey, LEVELS_MAX, PATH_MAX, STREAMS_MAX, StreamsError,
+    device_streams,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use ww_hub::{HubAt, WwHub};

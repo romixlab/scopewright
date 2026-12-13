@@ -113,7 +113,7 @@ fn stored_tape(tape: &Tape) -> TapeOwned {
 
 #[cfg(test)]
 mod tests {
-    use crate::fixtures::{act, all, at, doer, name};
+    use crate::fixtures::{act, all, at, doer, name, start};
     use crate::{TapeError, TapeKind, Tapes};
     use std::path::Path;
     use sw_capture::Captures;
@@ -126,7 +126,7 @@ mod tests {
 
     /// A recorded tape renamed and a bench tape, both with acts, their runs closed and stored.
     fn two_tapes(tapes: &mut Tapes) {
-        let first = tapes.start_recording(at(10)).expect("a tape");
+        let first = start(tapes, at(10)).expect("a tape");
         tapes.record_act(&act(1, 15), doer("agent-a")).expect("an act");
         tapes.stop_recording(at(30)).expect("it recorded");
         tapes.rename(first, name("plug test")).expect("a tape of the session");
@@ -190,7 +190,7 @@ mod tests {
     #[test]
     fn runs_do_not_close_while_a_recording_runs() {
         let mut tapes = Tapes::new(Captures::in_memory().expect("a store in memory"), [7; 16]);
-        tapes.start_recording(at(10)).expect("a tape");
+        start(&mut tapes, at(10)).expect("a tape");
         assert!(matches!(tapes.close_runs(at(20)), Err(TapeError::Recording)));
         assert_eq!(tapes.recording().map(|(_, since)| since), Some(at(10)), "the recording goes on");
     }

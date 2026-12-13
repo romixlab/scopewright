@@ -6,6 +6,7 @@ use wire_weaver::by_path::{ByPath, PathOp};
 use wire_weaver::call::{Error, ErrorKind};
 use wire_weaver::ww_api::prelude::{DeserializeShrinkWrapOwned, ShrinkWrapError, UNib32};
 use wire_weaver::{CallContext, ValidIndicesOwned};
+use ww_self::keys::KEY;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, Delivery, TrackLayout};
 
 /// Most streams listed of one device.
@@ -48,6 +49,15 @@ impl core::fmt::Display for Blocked {
     }
 }
 
+/// The key of one element of a keyed array: what names the element wherever it sits in the array.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ElementKey {
+    /// Where the element's index stands in the path.
+    pub at: usize,
+    /// The key as the device encodes it.
+    pub key: Vec<u8>,
+}
+
 /// One stream of a device.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceStream {
@@ -55,6 +65,8 @@ pub struct DeviceStream {
     pub name: String,
     /// The path of a request: item ids, an array's index after the array's id.
     pub path: Vec<u32>,
+    /// The keys of the elements of keyed arrays on the path, in the order of the path.
+    pub keys: Vec<ElementKey>,
     /// Its items are samples of numbers (`#[track(series)]`), not events.
     pub series: bool,
     /// Why a recording cannot open it; `None` when it can.
@@ -116,9 +128,39 @@ struct Level<'a> {
     level: &'a ApiLevelOwned,
     /// The items this device leaves out.
     omitted: &'a [UNib32],
+    place: Place,
+    depth: usize,
+}
+
+/// Where a level or an item stands in a device's API.
+#[derive(Clone, Default)]
+struct Place {
     name: String,
     path: Vec<u32>,
-    depth: usize,
+    keys: Vec<ElementKey>,
+}
+
+impl Place {
+    /// `item` of the level here.
+    fn item(&self, item: &ApiItemOwned) -> Self {
+        let name = if self.name.is_empty() {
+            item.ident.clone()
+        } else {
+            format!("{}.{}", self.name, item.ident)
+        };
+        let mut path = self.path.clone();
+        path.push(item.id.0);
+        Self { name, path, keys: self.keys.clone() }
+    }
+
+    /// Element `index` of the array here, named by `key` where the array is keyed.
+    fn element(&self, index: u32, key: Option<Vec<u8>>) -> Self {
+        let mut place = self.clone();
+        place.name = format!("{}[{index}]", self.name);
+        place.keys.extend(key.map(|key| ElementKey { at: self.path.len(), key }));
+        place.path.push(index);
+        place
+    }
 }
 
 /// Lists the streams `device` serves, reading for `cx` which elements its arrays have.
@@ -132,8 +174,8 @@ pub async fn device_streams(device: &(impl ByPath + ?Sized), cx: &CallContext) -
     while let Some(at) = walk.next_level()? {
         let present = at.level.items.iter().filter(|item| !at.omitted.contains(&item.id));
         for item in present.filter(|item| leads_to_streams(&item.kind)) {
-            for (name, path) in places(device, cx, &at, item).await? {
-                walk.take(item, name, path, at.depth + 1)?;
+            for place in places(device, cx, &at, item).await? {
+                walk.take(item, place, at.depth + 1)?;
             }
         }
     }
@@ -155,8 +197,7 @@ impl<'a> Walk<'a> {
         let root = Level {
             level: &api.root,
             omitted: api.root_omitted.as_deref().unwrap_or_default(),
-            name: String::new(),
-            path: Vec::new(),
+            place: Place::default(),
             depth: 1,
         };
         Self { api, todo: vec![root], walked: 0, streams: Vec::new() }
@@ -171,13 +212,13 @@ impl<'a> Walk<'a> {
         Ok(next)
     }
 
-    /// Takes `item` at `path`, `depth` levels down: a level to walk, or a stream.
-    fn take(&mut self, item: &'a ApiItemOwned, name: String, path: Vec<u32>, depth: usize) -> Result<(), StreamsError> {
-        if let Some(level) = level_of(self.api, item, &name, &path, depth)? {
+    /// Takes `item` at `place`, `depth` levels down: a level to walk, or a stream.
+    fn take(&mut self, item: &'a ApiItemOwned, place: Place, depth: usize) -> Result<(), StreamsError> {
+        if let Some(level) = level_of(self.api, item, &place, depth)? {
             self.todo.push(level);
             return Ok(());
         }
-        self.streams.extend(stream(self.api, item, name, path)?);
+        self.streams.extend(stream(self.api, item, place)?);
         if self.streams.len() > STREAMS_MAX {
             return Err(StreamsError::TooLarge { what: "streams", max: STREAMS_MAX });
         }
@@ -193,50 +234,58 @@ fn leads_to_streams(kind: &ApiItemKindOwned) -> bool {
     )
 }
 
-/// The names and paths `item` of the level `at` stands at: one, or one per element of an array.
+/// Where `item` of the level `at` stands: one place, or one per element of an array.
 async fn places(
     device: &(impl ByPath + ?Sized),
     cx: &CallContext,
     at: &Level<'_>,
     item: &ApiItemOwned,
-) -> Result<Vec<(String, Vec<u32>)>, StreamsError> {
-    let name = if at.name.is_empty() {
-        item.ident.clone()
-    } else {
-        format!("{}.{}", at.name, item.ident)
-    };
-    let mut path = at.path.clone();
-    path.push(item.id.0);
+) -> Result<Vec<Place>, StreamsError> {
+    let place = at.place.item(item);
     if !item.is_array() {
-        return Ok(vec![(name, path)]);
+        return Ok(vec![place]);
     }
-    let answer = match device.request(cx, &path, PathOp::Read).await {
+    let answer = match device.request(cx, &place.path, PathOp::Read).await {
         Ok(answer) => answer.into_bytes().map_err(StreamsError::Device)?,
         // An optional array this device leaves out has no elements.
         Err(e) if e.kind() == ErrorKind::Unimplemented => return Ok(Vec::new()),
         Err(e) => return Err(StreamsError::Device(e)),
     };
     let elements = ValidIndicesOwned::from_ww_bytes_owned(&answer).map_err(StreamsError::Decode)?;
-    let place = |index: u32| {
-        let mut path = path.clone();
-        path.push(index);
-        (format!("{name}[{index}]"), path)
-    };
-    let places: Vec<_> = elements.iter().take(ELEMENTS_MAX + 1).map(place).collect();
-    if places.len() > ELEMENTS_MAX {
+    let elements: Vec<u32> = elements.iter().take(ELEMENTS_MAX + 1).collect();
+    if elements.len() > ELEMENTS_MAX {
         return Err(StreamsError::TooLarge { what: "elements in one array", max: ELEMENTS_MAX });
+    }
+    let keys = keys_of(at, item).map(|keys| at.place.item(keys).path);
+    let mut places = Vec::with_capacity(elements.len());
+    for index in elements {
+        let key = match &keys {
+            Some(keys) => Some(element_key(device, cx, keys, index).await?),
+            None => None,
+        };
+        places.push(place.element(index, key));
     }
     Ok(places)
 }
 
+/// The companion of the level `at` that keeps the keys of `array`; `None` for an array without keys.
+fn keys_of<'a>(at: &Level<'a>, array: &ApiItemOwned) -> Option<&'a ApiItemOwned> {
+    let level = at.level;
+    level
+        .items
+        .iter()
+        .find(|item| matches!(&item.kind, ApiItemKindOwned::Keys { of, .. } if *of == array.id))
+}
+
+/// The key of element `index`, from the companion at `keys`.
+async fn element_key(device: &(impl ByPath + ?Sized), cx: &CallContext, keys: &[u32], index: u32) -> Result<Vec<u8>, StreamsError> {
+    let path = [keys, &[KEY, index]].concat();
+    let answer = device.request(cx, &path, PathOp::Read).await.map_err(StreamsError::Device)?;
+    answer.into_bytes().map_err(StreamsError::Device)
+}
+
 /// The level a trait item opens, within [DEPTH_MAX]; `None` for an item that is no level.
-fn level_of<'a>(
-    api: &'a ApiBundleOwned,
-    item: &'a ApiItemOwned,
-    name: &str,
-    path: &[u32],
-    depth: usize,
-) -> Result<Option<Level<'a>>, StreamsError> {
+fn level_of<'a>(api: &'a ApiBundleOwned, item: &'a ApiItemOwned, place: &Place, depth: usize) -> Result<Option<Level<'a>>, StreamsError> {
     let ApiItemKindOwned::Trait { trait_idx, omitted } = &item.kind else {
         return Ok(None);
     };
@@ -245,17 +294,11 @@ fn level_of<'a>(
     }
     let level = api.get_trait(trait_idx.0).map_err(|e| StreamsError::Api(e.to_string()))?;
     let omitted = omitted.as_deref().unwrap_or_default();
-    Ok(Some(Level {
-        level,
-        omitted,
-        name: name.to_owned(),
-        path: path.to_vec(),
-        depth,
-    }))
+    Ok(Some(Level { level, omitted, place: place.clone(), depth }))
 }
 
-/// `item` as a stream at `path`; `None` for one that is none.
-fn stream(api: &ApiBundleOwned, item: &ApiItemOwned, name: String, path: Vec<u32>) -> Result<Option<DeviceStream>, StreamsError> {
+/// `item` as a stream at `place`; `None` for one that is none.
+fn stream(api: &ApiBundleOwned, item: &ApiItemOwned, place: Place) -> Result<Option<DeviceStream>, StreamsError> {
     let opens = match &item.kind {
         ApiItemKindOwned::Stream { is_up: true, .. } => None,
         ApiItemKindOwned::StreamFn { delivery, args, batched, .. } => {
@@ -269,6 +312,7 @@ fn stream(api: &ApiBundleOwned, item: &ApiItemOwned, name: String, path: Vec<u32
         }
         _ => return Ok(None),
     };
+    let Place { name, path, keys } = place;
     if name.len() > PATH_MAX {
         return Err(StreamsError::TooLarge { what: "bytes in a stream's path", max: PATH_MAX });
     }
@@ -278,5 +322,6 @@ fn stream(api: &ApiBundleOwned, item: &ApiItemOwned, name: String, path: Vec<u32
         .as_ref()
         .and_then(|meta| meta.track.as_ref())
         .is_some_and(|track| track.layout == TrackLayout::Series);
-    Ok(Some(DeviceStream { name, path, series, blocked: unstable.or(opens) }))
+    let blocked = unstable.or(opens);
+    Ok(Some(DeviceStream { name, path, keys, series, blocked }))
 }

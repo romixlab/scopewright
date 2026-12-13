@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use sw_actors::{Actors, Settings};
 use sw_api::sw_actors_api::ApprovalFilter;
-use sw_commands::{Clock as _, Commands, SystemClock};
+use sw_commands::{Clock as _, Commands, SystemClock, Threads};
 use sw_fake_device::FakePortwright;
 use sw_mcp::McpFace;
 use sw_serve::{McpHost, Window};
@@ -34,7 +34,7 @@ impl Bench {
     fn new() -> Self {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("person", Settings::default(), clock.now()).expect("the person joins");
-        let commands = Commands::new(Arc::new(actors), clock, [7; 16]);
+        let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
         let device = Arc::new(FakePortwright::new());
         commands.mount("pw0", device.clone()).expect("pw0 is a role");
         let folder = tempfile::tempdir().expect("a scratch folder");

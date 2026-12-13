@@ -13,7 +13,14 @@ publish = false
 eventfull_core = { workspace = true, features = ["std"] }
 eventfull_store = { workspace = true }
 eventfull_time = { workspace = true, features = ["std"] }
+futures-channel = { workspace = true }
+futures-lite = { workspace = true }
+# spans and events in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
 ww_tape = { workspace = true, features = ["std"] }
+ww_tape_bundle = { workspace = true }
 ww_version = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["information", "counting"] }
 sw_clock = { workspace = true }

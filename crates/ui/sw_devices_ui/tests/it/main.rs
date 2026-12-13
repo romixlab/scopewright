@@ -13,7 +13,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use std::sync::Arc;
 use sw_actors::{Actors, Settings};
 use sw_api::sw_api_types::SessionTime;
-use sw_commands::{Clock, Commands};
+use sw_commands::{Clock, Commands, Threads};
 use sw_devices::{FakeHub, HubPort};
 use sw_devices_ui::{Api, DevicesPanel};
 use sw_fake_device::FakePortwright;
@@ -37,7 +37,7 @@ impl Clock for StillClock {
 fn session() -> Commands {
     let clock: Arc<dyn Clock> = Arc::new(StillClock);
     let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
-    Commands::new(Arc::new(actors), clock, [7; 16])
+    Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16])
 }
 
 /// A session that reaches `hub`.

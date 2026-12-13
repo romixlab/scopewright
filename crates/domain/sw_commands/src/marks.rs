@@ -127,3 +127,25 @@ pub(crate) fn no_streams(role: &str, error: &StreamsError) {
         error: str = Text::format(format_args!("{error}")).as_str()
     );
 }
+
+/// The stream `stream` of the device under `role` is left out of a recording of every source because of `error`.
+pub(crate) fn not_opened(role: &str, stream: &str, error: &wire_weaver::call::Error) {
+    logweaver_marks::warn!(
+        name: "record.not_opened",
+        "{role} {stream} is not recorded: {error}",
+        role: str = role,
+        stream: str = head(stream, PATH_HEAD_MAX),
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// A recording did not start because of `error`; its causes follow it.
+pub(crate) fn not_recorded(error: &TapeError) {
+    let cause = core::error::Error::source(error).map_or_else(String::new, ToString::to_string);
+    logweaver_marks::warn!(
+        name: "record.not_started",
+        "the recording did not start: {error}: {cause}",
+        error: str = Text::format(format_args!("{error}")).as_str(),
+        cause: str = Text::format(format_args!("{cause}")).as_str()
+    );
+}

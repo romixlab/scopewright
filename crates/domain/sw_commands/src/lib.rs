@@ -22,9 +22,12 @@ mod latest;
 mod layouts;
 mod marks;
 mod project;
+mod record;
 mod root;
 mod session;
 mod sources;
+#[cfg(not(target_arch = "wasm32"))]
+mod tasks;
 mod unserved;
 mod view;
 
@@ -39,6 +42,8 @@ pub use hub::HubArea;
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, LayoutsArea};
 pub use project::{EXTENSION, ProjectError};
 pub use session::{SESSION, SessionArea, UNTITLED};
+#[cfg(not(target_arch = "wasm32"))]
+pub use tasks::Threads;
 pub use unserved::Unserved;
 pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
 
@@ -72,6 +77,16 @@ pub trait Clock: Send + Sync {
     fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()>;
 }
 
+/// Runs the session's background work, given to [Commands] so tests run it on a runtime of their own.
+pub trait Tasks: Send + Sync {
+    /// Runs `work`, called `name`, until it is done, off the caller's thread.
+    ///
+    /// # Errors
+    ///
+    /// When the work cannot be started, such as on a host out of threads.
+    fn spawn(&self, name: &str, work: BoxFuture<'static, ()>) -> std::io::Result<()>;
+}
+
 /// The command API as callers reach it: [Commands] behind its [Gate].
 pub type Served = Authorized<Commands, Arc<Gate>>;
 
@@ -85,6 +100,7 @@ pub struct Commands {
 struct Shared {
     actors: Arc<Actors>,
     clock: Arc<dyn Clock>,
+    tasks: Arc<dyn Tasks>,
     tapes: Mutex<Tapes>,
     /// The record of the process, which numbers the runs of the tapes.
     record: [u8; 16],
@@ -201,14 +217,15 @@ impl Shared {
 }
 
 impl Commands {
-    /// The command API over `actors`, on `clock`, its tapes in a store in memory, numbered from `record`.
-    pub fn new(actors: Arc<Actors>, clock: Arc<dyn Clock>, record: [u8; 16]) -> Self {
+    /// The command API over `actors`, on `clock`, its background work run by `tasks`, its tapes in a store in memory,
+    /// numbered from `record`.
+    pub fn new(actors: Arc<Actors>, clock: Arc<dyn Clock>, tasks: Arc<dyn Tasks>, record: [u8; 16]) -> Self {
         let captures = Captures::in_memory().expect("a store in memory of a fixed bound opens");
-        Self::with_captures(actors, clock, captures, record)
+        Self::with_captures(actors, clock, tasks, captures, record)
     }
 
     /// [Self::new] with the tapes in `captures`.
-    pub fn with_captures(actors: Arc<Actors>, clock: Arc<dyn Clock>, captures: Captures, record: [u8; 16]) -> Self {
+    pub fn with_captures(actors: Arc<Actors>, clock: Arc<dyn Clock>, tasks: Arc<dyn Tasks>, captures: Captures, record: [u8; 16]) -> Self {
         let mut view = View::default();
         if let Ok(person) = actors.me(sw_actors::Connection(wire_weaver::ConnectionId::LOCAL.0)) {
             view.set_person(person.id);
@@ -217,6 +234,7 @@ impl Commands {
             actors,
             feed: feed::Feed::new(clock.clone(), record),
             clock,
+            tasks,
             tapes: Mutex::new(Tapes::new(captures, record)),
             record,
             project: Mutex::default(),
@@ -255,13 +273,14 @@ impl Commands {
     pub fn on_files(
         actors: Arc<Actors>,
         clock: Arc<dyn Clock>,
+        tasks: Arc<dyn Tasks>,
         folders: sw_paths::Folders,
         record: [u8; 16],
     ) -> Result<Self, ProjectError> {
         let mut project = project::Project::new(folders.clone(), record);
         let (captures, scratch) = project.untitled()?;
         project.settle(None, Some(scratch));
-        let commands = Self::with_captures(actors, clock, captures, record);
+        let commands = Self::with_captures(actors, clock, tasks, captures, record);
         *locked(&commands.shared.project) = Some(project);
         commands.use_folders(folders);
         Ok(commands)

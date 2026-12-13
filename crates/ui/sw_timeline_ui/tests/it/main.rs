@@ -11,7 +11,7 @@ use sw_actors::{Actors, Settings, actor_id};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::Session as _;
 use sw_api_types::SessionTime;
-use sw_commands::{Clock, Commands};
+use sw_commands::{Clock, Commands, Threads};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use sw_timeline_ui::TimelinePanel;
 use ve_widget::Widget as _;
@@ -59,7 +59,7 @@ struct State {
 fn cycled() -> Commands {
     let clock = Arc::new(SteppingClock { now_ns: AtomicI64::new(0), step_ns: AtomicI64::new(0) });
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
-    let commands = Commands::new(Arc::new(actors), clock.clone(), [7; 16]);
+    let commands = Commands::new(Arc::new(actors), clock.clone(), Arc::new(Threads), [7; 16]);
     let index = commands.mount("pw0", Arc::new(FakePortwright::new())).expect("pw0 is a role");
     let served = commands.clone().served();
     let cx = CallContext::local();

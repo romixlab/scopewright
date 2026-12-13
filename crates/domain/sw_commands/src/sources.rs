@@ -2,6 +2,7 @@
 //! `capture.record` opens them.
 
 use crate::{Shared, marks};
+use std::sync::Arc;
 use sw_actors::clipped;
 use sw_api_types::{RoleOwned, SourceRefOwned};
 use sw_devices::{Blocked, DeviceStream, device_streams};
@@ -10,10 +11,15 @@ use wire_weaver::CallContext;
 use wire_weaver::slot::{MountBackend as _, MountCell};
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_api::prelude::MaxLen;
+use ww_self::ApiBundleOwned;
 
 /// A device under a role with its streams.
 pub(crate) struct Streaming {
     pub(crate) role: String,
+    pub(crate) device: Arc<MountCell>,
+    pub(crate) api: Arc<ApiBundleOwned>,
+    /// The hash of `api`; empty when the device tells none.
+    pub(crate) hash: Vec<u8>,
     pub(crate) streams: Vec<DeviceStream>,
 }
 
@@ -21,19 +27,21 @@ pub(crate) struct Streaming {
 pub(crate) async fn streaming(shared: &Shared, cx: &CallContext) -> Vec<Streaming> {
     let mut all = Vec::new();
     for (role, device) in shared.devices.mounted() {
-        if !is_up(&device) {
-            continue;
-        }
+        let Some(hash) = api_hash(&device) else { continue };
         match device_streams(&*device, cx).await {
-            Ok(found) => all.push(Streaming { role, streams: found.streams }),
+            Ok(found) => all.push(Streaming { role, device, api: found.api, hash, streams: found.streams }),
             Err(e) => marks::no_streams(&role, &e),
         }
     }
     all
 }
 
-fn is_up(device: &MountCell) -> bool {
-    matches!(device.presence(), MountPresenceOwned::Up { .. })
+/// The hash of the API `device` serves; `None` while nothing is there, or in a state of a later wire version.
+fn api_hash(device: &MountCell) -> Option<Vec<u8>> {
+    match device.presence() {
+        MountPresenceOwned::Up { hash, .. } => Some(hash.no_docs.hash),
+        MountPresenceOwned::Absent | MountPresenceOwned::Unknown(_) => None,
+    }
 }
 
 /// `stream` of the device under `role`, as `session.sources` lists it.

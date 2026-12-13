@@ -8,6 +8,7 @@ mod hub;
 mod layouts;
 mod marks;
 mod project;
+mod record;
 mod session;
 mod sources;
 mod view;
@@ -18,7 +19,7 @@ use sw_actors::{Actors, Connection, Joining, Settings, actor_id};
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActViewOwned, ActorId, ActorKind, ApprovalOwned, Face, OutcomeOwned, SessionTime, TimeRange};
-use sw_commands::{Clock, Commands, Served};
+use sw_commands::{Clock, Commands, Served, Tasks};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use tokio::time::Instant;
 use wire_weaver::call::{BoxFuture, Error};
@@ -42,6 +43,16 @@ impl Clock for TokioClock {
     }
 }
 
+/// Background work on the test's runtime, so it goes on only while the test waits.
+struct TokioTasks;
+
+impl Tasks for TokioTasks {
+    fn spawn(&self, _name: &str, work: BoxFuture<'static, ()>) -> std::io::Result<()> {
+        tokio::spawn(work);
+        Ok(())
+    }
+}
+
 /// The connection of agent `claude-code#1`.
 const AGENT: Connection = Connection(1);
 
@@ -60,7 +71,7 @@ struct Bench {
 impl Bench {
     fn new() -> Self {
         Self::made(|actors, clock, root| {
-            let commands = Commands::new(actors, clock, [7; 16]);
+            let commands = Commands::new(actors, clock, Arc::new(TokioTasks), [7; 16]);
             commands.use_folders(sw_paths::Folders::under(root.to_owned()));
             commands
         })
@@ -69,7 +80,8 @@ impl Bench {
     /// The bench with its session on files under its scratch folder.
     fn on_files() -> Self {
         Self::made(|actors, clock, root| {
-            Commands::on_files(actors, clock, sw_paths::Folders::under(root.to_owned()), [7; 16]).expect("an untitled project")
+            Commands::on_files(actors, clock, Arc::new(TokioTasks), sw_paths::Folders::under(root.to_owned()), [7; 16])
+                .expect("an untitled project")
         })
     }
 

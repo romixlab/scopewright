@@ -90,6 +90,7 @@ async fn an_agents_remove_tape_asks_the_person_first() {
 #[tokio::test(start_paused = true)]
 async fn nothing_records_without_a_live_source() {
     let bench = Bench::new();
+    bench.commands.unmount("pw0");
     let capture = bench.served.capture();
     let cx = Bench::person();
     let all = RecordSpecOwned { sources: None, name: None };

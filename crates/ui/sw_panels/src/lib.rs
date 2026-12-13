@@ -55,13 +55,13 @@ pub fn render_state(cx: &Context) -> Option<RenderState> {
 mod tests {
     use super::*;
     use sw_actors::{Actors, Settings};
-    use sw_commands::{Clock as _, SystemClock};
+    use sw_commands::{Clock as _, SystemClock, Threads};
 
     #[test]
     fn a_widget_takes_the_commands_the_app_put_in_its_context() {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
-        let made = Commands::new(Arc::new(actors), clock, [1; 16]);
+        let made = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
         let taken = commands(&context(made.clone(), None)).expect("the commands");
         assert!(Arc::ptr_eq(taken.actors(), made.actors()), "the same session, not a copy");
         assert!(commands(&Context::new(Box::new(()))).is_none(), "another context holds none");

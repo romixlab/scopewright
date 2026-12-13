@@ -45,6 +45,7 @@ fn stream(name: &str, path: &[u32], blocked: Option<Blocked>) -> DeviceStream {
     DeviceStream {
         name: name.to_owned(),
         path: path.to_vec(),
+        keys: Vec::new(),
         series: false,
         blocked,
     }

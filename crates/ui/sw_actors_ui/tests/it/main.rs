@@ -21,7 +21,7 @@ use sw_actors_ui::{AgentsPanel, Api};
 use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::sw_api_types::{ActorId, ActorKind, ApprovalOwned, Face, GrantOwned, SessionTime};
-use sw_commands::{Clock, Commands, Served};
+use sw_commands::{Clock, Commands, Served, Threads};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::{CallContext, ConnectionId};
@@ -75,7 +75,7 @@ impl Bench {
     fn alone() -> Self {
         let clock = Arc::new(TestClock::default());
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
-        let commands = Commands::new(Arc::new(actors), clock.clone(), [7; 16]);
+        let commands = Commands::new(Arc::new(actors), clock.clone(), Arc::new(Threads), [7; 16]);
         let device = Arc::new(FakePortwright::new());
         let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");
         let served = Arc::new(commands.clone().served());

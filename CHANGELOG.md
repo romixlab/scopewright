@@ -13,6 +13,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `view.mark` puts a named marker on a time, a range, a track or an item (AI-5).
 - `view.follow` lets an agent move the shared view; only a person may call it (AI-5).
 - `session.sources` lists every stream of the devices under a role, with why one cannot be recorded (TL-1).
+- `capture.record` records streams of devices onto a tape, those named or every one that can be recorded (TL-1).
 
 ### Changed
 

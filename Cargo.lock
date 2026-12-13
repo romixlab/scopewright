@@ -4534,12 +4534,18 @@ dependencies = [
  "eventfull_core",
  "eventfull_store",
  "eventfull_time",
+ "futures-channel",
+ "futures-lite",
+ "logweaver_marks",
  "sw_clock",
  "sw_devices",
  "sw_items",
  "tempfile",
+ "wire_weaver",
+ "ww_self",
  "ww_si",
  "ww_tape",
+ "ww_tape_bundle",
  "ww_version",
 ]
 
@@ -7027,6 +7033,16 @@ dependencies = [
  "ww_tape_codecs",
  "ww_version",
  "zerocopy",
+]
+
+[[package]]
+name = "ww_tape_bundle"
+version = "0.1.0"
+source = "git+https://github.com/vhrdtech/ww_tools#bf4c3fd4a423fc9d967acca14457ed222a2bdbe0"
+dependencies = [
+ "anyhow",
+ "ww_self",
+ "ww_tape",
 ]
 
 [[package]]
