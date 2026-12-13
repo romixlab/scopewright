@@ -121,6 +121,15 @@ pub struct ActRef {
     pub track: TrackId,
 }
 
+/// What changed of the tapes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TapesMoved {
+    /// A tape came or went, or its name or end changed.
+    pub tapes: bool,
+    /// The recording started or stopped.
+    pub recording: bool,
+}
+
 /// The tapes of one session, and the one being recorded.
 pub struct Tapes {
     captures: Captures,
@@ -135,6 +144,7 @@ pub struct Tapes {
     opened: u32,
     /// Actors named in the store.
     named: std::collections::BTreeSet<ActorId>,
+    moved: TapesMoved,
 }
 
 impl core::fmt::Debug for Tapes {
@@ -156,12 +166,18 @@ impl Tapes {
             recording: None,
             opened: 0,
             named: std::collections::BTreeSet::new(),
+            moved: TapesMoved::default(),
         }
     }
 
     /// The store the tapes are written to.
     pub fn captures(&self) -> &Captures {
         &self.captures
+    }
+
+    /// What changed since the last call.
+    pub fn take_moved(&mut self) -> TapesMoved {
+        std::mem::take(&mut self.moved)
     }
 
     /// Starts recording at `now`: on the bench tape when acts opened one, else on a new tape. A running recording
@@ -175,6 +191,7 @@ impl Tapes {
             Some(at) => at,
             None => self.open(TapeKind::Recording, now)?,
         };
+        self.moved.recording |= self.recording.is_none();
         self.recording.get_or_insert(now);
         Ok(self.tape_mut(at).id())
     }
@@ -184,6 +201,7 @@ impl Tapes {
     pub fn stop_recording(&mut self, now: SessionTime) -> Option<&Tape> {
         self.recording.take()?;
         let at = self.current.take().expect("a recording has its tape");
+        self.moved = TapesMoved { tapes: true, recording: true };
         let tape = self.tape_mut(at);
         tape.end = Some(now);
         Some(tape)
@@ -203,7 +221,10 @@ impl Tapes {
     /// [TapeError::Unknown] for a tape not in the session.
     pub fn rename(&mut self, tape: TapeId, name: &str) -> Result<(), TapeError> {
         let at = self.position(tape)?;
-        name.clone_into(&mut self.tape_mut(at).name);
+        let tape = self.tape_mut(at);
+        let renamed = tape.name != name;
+        name.clone_into(&mut tape.name);
+        self.moved.tapes |= renamed;
         Ok(())
     }
 
@@ -217,9 +238,10 @@ impl Tapes {
     pub fn remove(&mut self, tape: TapeId) -> Result<(), TapeError> {
         let at = self.position(tape)?;
         let removed = self.tapes.remove(at);
+        self.moved.tapes = true;
         self.current = match self.current {
             Some(current) if current == at => {
-                self.recording = None;
+                self.moved.recording |= self.recording.take().is_some();
                 None
             }
             Some(current) if current > at => Some(current - 1),
@@ -300,6 +322,7 @@ impl Tapes {
         self.opened += 1;
         let name = format!("tape-{}", self.opened);
         self.tapes.push(Tape { kind, name, start, end: None, capture, who: None });
+        self.moved.tapes = true;
         let at = self.tapes.len() - 1;
         self.current = Some(at);
         Ok(at)

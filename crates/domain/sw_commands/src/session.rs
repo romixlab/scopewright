@@ -1,7 +1,7 @@
-//! `session`: the one session of the process, its tapes through [sw_session::Tapes], and its jobs.
+//! `session`: the one session of the process, its tapes through [sw_session::Tapes], its jobs and what changed in it.
 //!
-//! Projects, saving, sources, decoders, comments and the change feed answer `unimplemented` until their features
-//! land; each names its feature.
+//! Projects, saving, sources, decoders and comments answer `unimplemented` until their features land; each names its
+//! feature.
 
 use crate::{Shared, invalid};
 use std::sync::Arc;
@@ -127,11 +127,11 @@ impl sw_session_api::Session for SessionArea<'_> {
         if name.trim().is_empty() {
             return Err(invalid(1, "a tape name is not blank"));
         }
-        self.shared.tapes().rename(tape, &name).map_err(tape_error)
+        self.shared.change_tapes(|tapes| tapes.rename(tape, &name)).map_err(tape_error)
     }
 
     async fn remove_tape(&self, _cx: &CallContext, tape: TapeId) -> Reply<()> {
-        self.shared.tapes().remove(tape).map_err(tape_error)
+        self.shared.change_tapes(|tapes| tapes.remove(tape)).map_err(tape_error)
     }
 
     async fn sources(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<SourceInfoOwned>, SOURCES_MAX>> {
@@ -209,16 +209,15 @@ impl sw_session_api::Session for SessionArea<'_> {
         Err(CallError::Api(SessionError::UnknownJob))
     }
 
-    // TODO(AI-10): stream the session's changes from sw_session.
     async fn changes(
         &self,
         _cx: &CallContext,
-        _after: Option<Revision>,
+        after: Option<Revision>,
     ) -> Result<Result<((), ItemStream<Positioned<Change>>), SessionError>, Error> {
-        Err(Error::unimplemented("session.changes"))
+        Ok(Ok(((), self.shared.feed.changes(after)?)))
     }
 
-    async fn changes_resume(&self, _cx: &CallContext, _cursor: Cursor) -> Result<ItemStream<Positioned<Change>>, Error> {
-        Err(Error::unimplemented("session.changes_resume"))
+    async fn changes_resume(&self, _cx: &CallContext, cursor: Cursor) -> Result<ItemStream<Positioned<Change>>, Error> {
+        self.shared.feed.resume(cursor)
     }
 }

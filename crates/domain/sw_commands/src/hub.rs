@@ -7,11 +7,12 @@ use crate::devices::{MountError, Seating};
 use crate::{Shared, locked};
 use std::sync::Arc;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
-use sw_devices::{Found, HubPort, PortError, Presence, Roles, RolesError};
+use sw_devices::{Binding, Found, HubPort, PortError, Presence, Roles, RolesError};
 use sw_devices_api::{
     API_NAME_MAX, DEVICES_MAX, DeviceInfoOwned, DeviceState, FIRMWARE_MAX, HOLDER_MAX, HubError, LABEL_MAX, LOCATION_MAX, ROLES_MAX,
     SERIAL_MAX,
 };
+use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -19,13 +20,59 @@ use ww_api::prelude::MaxLen;
 /// What a hub command answers.
 type Reply<T> = Result<T, CallError<HubError>>;
 
+/// The session's roles, and the devices last found.
+#[derive(Default)]
+pub(crate) struct Bench {
+    roles: Roles,
+    found: Vec<Found>,
+}
+
+impl Bench {
+    /// What `hub.roles` shows of each role: its name, product, device and whether it is pinned.
+    fn bindings(&self) -> Vec<(String, String, Option<String>, bool)> {
+        let shown = |binding: &Binding| {
+            let device = binding.device.as_ref().map(|bound| bound.key.clone());
+            (binding.role.clone(), binding.product.clone(), device, binding.pin.is_some())
+        };
+        self.roles.bindings().iter().map(shown).collect()
+    }
+
+    /// What `hub.devices` shows of each device: the hub's findings, its label and its role.
+    fn devices(&self) -> Vec<(Found, Option<String>, Option<String>)> {
+        let shown = |found: &Found| {
+            let label = self.roles.label(&found.key).map(str::to_owned);
+            (found.clone(), label, self.roles.role_of(&found.key).map(str::to_owned))
+        };
+        self.found.iter().map(shown).collect()
+    }
+}
+
+/// Runs `change` on the roles and devices, and notes what the hub area shows otherwise then. Each read of the devices
+/// comes here, so only a difference is a change: a reader of the changes that reads the devices again gets no new one.
+fn change<T>(shared: &Shared, change: impl FnOnce(&mut Bench) -> T) -> T {
+    let (done, roles, devices) = {
+        let mut bench = locked(&shared.roles);
+        let (bindings, devices) = (bench.bindings(), bench.devices());
+        let done = change(&mut bench);
+        (done, bench.bindings() != bindings, bench.devices() != devices)
+    };
+    if devices {
+        shared.note(ChangeKind::Devices);
+    }
+    if roles {
+        shared.note(ChangeKind::Roles);
+    }
+    done
+}
+
 /// Binds the session's roles to the devices `found`, and mounts the open ones under the roles they have then.
 pub(crate) fn arrange(shared: &Arc<Shared>, found: &[Found]) -> Result<(), MountError> {
-    let seating = {
-        let mut roles = locked(&shared.roles);
-        roles.resolve(found.get(..DEVICES_MAX).unwrap_or(found));
-        Seating::of(&roles)
-    };
+    let found = found.get(..DEVICES_MAX).unwrap_or(found);
+    let seating = change(shared, |bench| {
+        bench.roles.resolve(found);
+        found.clone_into(&mut bench.found);
+        Seating::of(&bench.roles)
+    });
     seat(shared, &seating)
 }
 
@@ -44,7 +91,7 @@ impl<'a> HubArea<'a> {
         Self { shared }
     }
 
-    fn state(&self) -> std::sync::MutexGuard<'_, Roles> {
+    fn state(&self) -> std::sync::MutexGuard<'_, Bench> {
         locked(&self.shared.roles)
     }
 
@@ -66,8 +113,8 @@ impl<'a> HubArea<'a> {
     /// The hub's key of the device bound to `role`, found afresh.
     async fn device_of(&self, port: &dyn HubPort, role: &str) -> Reply<String> {
         self.found(port).await?;
-        let roles = self.state();
-        let bound = roles.device(role).map_err(roles_error)?;
+        let bench = self.state();
+        let bound = bench.roles.device(role).map_err(roles_error)?;
         Ok(bound.key.clone())
     }
 
@@ -94,8 +141,8 @@ impl sw_devices_api::Hub for HubArea<'_> {
     async fn devices(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<DeviceInfoOwned>, DEVICES_MAX>> {
         let port = self.port()?;
         let found = self.found(port.as_ref()).await?;
-        let roles = self.state();
-        let devices = found.into_iter().map(|found| Self::device_info(&roles, found)).collect::<Reply<Vec<_>>>()?;
+        let bench = self.state();
+        let devices = found.into_iter().map(|found| Self::device_info(&bench.roles, found)).collect::<Reply<Vec<_>>>()?;
         MaxLen::new(devices).map_err(|_| limit(DEVICES_MAX))
     }
 
@@ -107,8 +154,8 @@ impl sw_devices_api::Hub for HubArea<'_> {
                 Err(e) => return Err(e),
             }
         }
-        let roles = self.state();
-        let bindings = roles.bindings().iter().map(|binding| {
+        let bench = self.state();
+        let bindings = bench.roles.bindings().iter().map(|binding| {
             let device = binding
                 .device
                 .as_ref()
@@ -129,16 +176,16 @@ impl sw_devices_api::Hub for HubArea<'_> {
         let port = self.port()?;
         let found = self.found(port.as_ref()).await?;
         let device = found.iter().find(|found| found.key == *device.0).ok_or(CallError::Api(HubError::UnknownDevice))?;
-        let seating = {
-            let mut roles = self.state();
-            roles.bind(&role.0, device).map_err(roles_error)?;
-            Seating::of(&roles)
-        };
+        let seating = change(self.shared, |bench| {
+            bench.roles.bind(&role.0, device)?;
+            Ok(Seating::of(&bench.roles))
+        });
+        let seating = seating.map_err(roles_error)?;
         Ok(seat(self.shared, &seating).map_err(mount_error)?)
     }
 
     async fn pin(&self, _cx: &CallContext, role: RoleOwned, pinned: bool) -> Reply<()> {
-        self.state().pin(&role.0, pinned).map_err(roles_error)
+        change(self.shared, |bench| bench.roles.pin(&role.0, pinned)).map_err(roles_error)
     }
 
     async fn label(&self, _cx: &CallContext, device: DeviceKeyOwned, text: Option<MaxLen<String, LABEL_MAX>>) -> Reply<()> {
@@ -147,7 +194,8 @@ impl sw_devices_api::Hub for HubArea<'_> {
         if !found.iter().any(|found| found.key == *device.0) {
             return Err(CallError::Api(HubError::UnknownDevice));
         }
-        self.state().set_label(&device.0, text.map(MaxLen::into_inner)).map_err(roles_error)
+        let label = text.map(MaxLen::into_inner);
+        change(self.shared, |bench| bench.roles.set_label(&device.0, label)).map_err(roles_error)
     }
 
     async fn connect(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
@@ -155,7 +203,7 @@ impl sw_devices_api::Hub for HubArea<'_> {
         let key = self.device_of(port.as_ref(), &role.0).await?;
         let api = port.open(&key).await.map_err(port_error)?;
         self.shared.devices.open(&key, api);
-        let seating = Seating::of(&self.state());
+        let seating = Seating::of(&self.state().roles);
         Ok(seat(self.shared, &seating).map_err(mount_error)?)
     }
 

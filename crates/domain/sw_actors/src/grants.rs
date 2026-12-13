@@ -15,6 +15,8 @@ struct Live {
 pub(crate) struct Grants {
     live: Vec<Live>,
     last_id: u32,
+    /// A grant came or went since [Grants::take_moved].
+    moved: bool,
 }
 
 impl Grants {
@@ -31,22 +33,21 @@ impl Grants {
             GrantEnd::SessionEnd | GrantEnd::At(_) | GrantEnd::Unknown(_) => None,
         };
         self.live.push(Live { grant: GrantOwned { id, spec, by }, calls_left });
+        self.moved = true;
         Ok(id)
     }
 
     pub(crate) fn revoke(&mut self, id: GrantId) -> Result<(), ActorsError> {
-        let before = self.live.len();
-        self.live.retain(|l| l.grant.id != id);
-        if self.live.len() == before {
-            Err(ActorsError::UnknownGrant)
-        } else {
+        if self.keep(|l| l.grant.id != id) {
             Ok(())
+        } else {
+            Err(ActorsError::UnknownGrant)
         }
     }
 
     /// Ends every grant of `actor`.
     pub(crate) fn revoke_actor(&mut self, actor: ActorId) {
-        self.live.retain(|l| l.grant.spec.actor != actor);
+        self.keep(|l| l.grant.spec.actor != actor);
     }
 
     /// The grant that lets `actor` do `effects` on `device` now, counting the call against it.
@@ -71,7 +72,7 @@ impl Grants {
 
     /// Drops the grants whose time passed or whose calls are used up; an end this build does not know has passed.
     fn prune(&mut self, now: SessionTime) {
-        self.live.retain(|l| {
+        self.keep(|l| {
             let in_time = match l.grant.spec.ends {
                 GrantEnd::At(end) => now < end,
                 GrantEnd::SessionEnd | GrantEnd::Calls(_) => true,
@@ -79,6 +80,20 @@ impl Grants {
             };
             in_time && l.calls_left != Some(0)
         });
+    }
+
+    /// Keeps the grants that `stays` is true for; whether one went.
+    fn keep(&mut self, stays: impl FnMut(&Live) -> bool) -> bool {
+        let before = self.live.len();
+        self.live.retain(stays);
+        let went = self.live.len() != before;
+        self.moved |= went;
+        went
+    }
+
+    /// Whether a grant came or went since the last call.
+    pub(crate) fn take_moved(&mut self) -> bool {
+        std::mem::take(&mut self.moved)
     }
 }
 

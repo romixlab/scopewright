@@ -20,12 +20,12 @@ fn refused<T, E>(reply: Result<T, CallError<E>>) -> Option<E> {
     }
 }
 
-fn name(text: &str) -> MaxLen<String, 64> {
+pub(crate) fn name(text: &str) -> MaxLen<String, 64> {
     MaxLen::new(text.to_owned()).expect("short")
 }
 
 /// The person cycles VBUS: an act, which opens a bench tape. Its id.
-async fn cycle(bench: &Bench) -> TapeId {
+pub(crate) async fn cycle(bench: &Bench) -> TapeId {
     let cx = Bench::person();
     let slot = bench.served.devices(&cx, bench.index).await.expect("pw0 is there");
     let args = vbus_cycle_args(Millis::new(200)).expect("the arguments serialize");

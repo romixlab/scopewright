@@ -61,8 +61,8 @@ pub(crate) struct Taken {
 pub(crate) struct Approvals {
     held: Vec<Held>,
     last_id: u32,
-    /// Moves on every approval opened or settled.
-    changes: u64,
+    /// The approvals opened or settled since [Approvals::take_moved].
+    moved: Vec<ApprovalId>,
 }
 
 impl Approvals {
@@ -86,13 +86,13 @@ impl Approvals {
             reply: Some(reply),
         });
         self.forget_settled();
-        self.changes = self.changes.wrapping_add(1);
+        self.moved.push(id);
         Some((id, waiter))
     }
 
-    /// A number that moves on every approval opened or settled.
-    pub(crate) fn changes(&self) -> u64 {
-        self.changes
+    /// The approvals opened or settled since the last call.
+    pub(crate) fn take_moved(&mut self) -> Vec<ApprovalId> {
+        std::mem::take(&mut self.moved)
     }
 
     /// Settles a pending approval: its state becomes `state` and the waiting call hears `settled`.
@@ -111,7 +111,7 @@ impl Approvals {
             device: held.device.clone(),
             asked: held.asked,
         };
-        self.changes = self.changes.wrapping_add(1);
+        self.moved.push(id);
         Ok(taken)
     }
 

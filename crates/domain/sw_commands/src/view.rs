@@ -36,13 +36,13 @@ impl sw_view_api::View for ViewArea<'_> {
 
     async fn select(&self, cx: &CallContext, selection: SelectionOwned) -> Result<(), CallError<ViewError>> {
         let by = self.mover(cx)?;
-        self.shared.view().select(by, selection).map_err(CallError::Api)
+        self.shared.change_view(|view| view.select(by, selection)).map_err(CallError::Api)
     }
 
     async fn set_cursor(&self, cx: &CallContext, cursor: CursorId, at: Option<SessionTime>) -> Result<(), CallError<ViewError>> {
         let by = self.mover(cx)?;
         let cursor = Cursor::of(cursor).ok_or_else(|| invalid(0, "a cursor this build does not know"))?;
-        self.shared.view().set_cursor(by, cursor, at).map_err(CallError::Api)
+        self.shared.change_view(|view| view.set_cursor(by, cursor, at)).map_err(CallError::Api)
     }
 
     async fn show(
@@ -52,7 +52,9 @@ impl sw_view_api::View for ViewArea<'_> {
         tracks: Option<MaxLen<Vec<TrackRef>, 64>>,
     ) -> Result<(), CallError<ViewError>> {
         let by = self.mover(cx)?;
-        self.shared.view().show(by, range, tracks.map(MaxLen::into_inner)).map_err(CallError::Api)?;
+        self.shared
+            .change_view(|view| view.show(by, range, tracks.map(MaxLen::into_inner)))
+            .map_err(CallError::Api)?;
         self.shared.publish_presence();
         Ok(())
     }

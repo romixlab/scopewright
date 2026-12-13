@@ -78,6 +78,8 @@ pub(crate) struct Registry {
     entries: Vec<Entry>,
     /// The last number given to a base name (`claude-code` → 2 after `claude-code#2`); never reused.
     numbers: Vec<(String, u32)>,
+    /// The connected actors, or what one may do, changed since [Registry::take_moved].
+    moved: bool,
 }
 
 impl Registry {
@@ -110,6 +112,7 @@ impl Registry {
         self.entries.retain(|e| e.info.id != id);
         self.forget_departed();
         self.entries.push(Entry { info, connection: Some(connection) });
+        self.moved = true;
         Ok(id)
     }
 
@@ -156,6 +159,7 @@ impl Registry {
     pub(crate) fn leave(&mut self, connection: Connection) -> Option<ActorId> {
         let entry = self.entries.iter_mut().find(|e| e.connection == Some(connection))?;
         entry.connection = None;
+        self.moved = true;
         Some(entry.info.id)
     }
 
@@ -167,16 +171,25 @@ impl Registry {
         self.entries.iter().find(|e| e.info.id == id).map(|e| &e.info)
     }
 
-    pub(crate) fn get_mut(&mut self, id: ActorId) -> Option<&mut ActorInfoOwned> {
-        self.entries.iter_mut().find(|e| e.info.id == id).map(|e| &mut e.info)
+    /// Stops `id`, or lets it go on; `None` for an actor not known.
+    pub(crate) fn set_stopped(&mut self, id: ActorId, stopped: bool) -> Option<()> {
+        let entry = self.entries.iter_mut().find(|e| e.info.id == id)?;
+        self.moved |= entry.info.stopped != stopped;
+        entry.info.stopped = stopped;
+        Some(())
+    }
+
+    /// Whether the connected actors, or what one may do, changed since the last call.
+    pub(crate) fn take_moved(&mut self) -> bool {
+        std::mem::take(&mut self.moved)
     }
 
     pub(crate) fn connected_infos(&self) -> impl Iterator<Item = &ActorInfoOwned> {
         self.connected().map(|e| &e.info)
     }
 
-    pub(crate) fn all_mut(&mut self) -> impl Iterator<Item = &mut ActorInfoOwned> {
-        self.entries.iter_mut().map(|e| &mut e.info)
+    pub(crate) fn all(&self) -> impl Iterator<Item = &ActorInfoOwned> {
+        self.entries.iter().map(|e| &e.info)
     }
 
     fn connected(&self) -> impl Iterator<Item = &Entry> {

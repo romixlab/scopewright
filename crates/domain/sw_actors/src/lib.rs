@@ -19,6 +19,7 @@ pub use paths::{PathRefused, confine};
 pub use policy::{Device, counted, default_policy};
 pub use registry::{ACTORS_KEPT_MAX, Connection, JoinError, Joining, actor_id};
 pub use ruling::{Call, Refusal, Rights, Ruling, clipped, head};
+pub use watch::{Follower, Moved};
 
 use std::sync::{Mutex, MutexGuard};
 use std::task::Waker;
@@ -58,8 +59,28 @@ pub struct Actors {
 struct State {
     registry: registry::Registry,
     policy: PolicyOwned,
+    /// The policy changed since [State::take_moved].
+    policy_moved: bool,
     grants: grants::Grants,
     approvals: approvals::Approvals,
+    /// Hears what moves.
+    follower: Option<Follower>,
+}
+
+impl State {
+    /// What moved since the last call.
+    fn take_moved(&mut self) -> Vec<Moved> {
+        let policy = std::mem::take(&mut self.policy_moved);
+        let actors = self.registry.take_moved() || policy;
+        let grants = self.grants.take_moved();
+        let approvals = self.approvals.take_moved().into_iter().map(Moved::Approval);
+        actors
+            .then_some(Moved::Actors)
+            .into_iter()
+            .chain(grants.then_some(Moved::Grants))
+            .chain(approvals)
+            .collect()
+    }
 }
 
 impl Actors {
@@ -68,11 +89,15 @@ impl Actors {
         let mut state = State {
             registry: registry::Registry::default(),
             policy: default_policy(),
+            policy_moved: false,
             grants: grants::Grants::default(),
             approvals: approvals::Approvals::default(),
+            follower: None,
         };
         let person = Joining { name, kind: ActorKind::Person, face: Face::Ui, client: None };
         state.registry.join(Connection::LOCAL, &person, settings.connected_max.min(ACTORS_MAX), now)?;
+        // Nobody follows yet.
+        state.take_moved();
         Ok(Self {
             state: Mutex::new(state),
             settings,
@@ -84,19 +109,21 @@ impl Actors {
         self.state.lock().expect("a panic while the actors were held poisoned them")
     }
 
-    /// Runs `change` on the state; when an approval opened or settled in it, moves the watch on after the lock is
-    /// let go.
+    /// Runs `change` on the state, and tells what moved in it after the lock is let go.
     fn change<R>(&self, change: impl FnOnce(&mut State) -> R) -> R {
-        let (out, moved) = {
+        let (out, moved, follower) = {
             let mut state = self.lock();
-            let before = state.approvals.changes();
             let out = change(&mut state);
-            (out, state.approvals.changes() != before)
+            (out, state.take_moved(), state.follower.clone())
         };
-        if moved {
-            self.watch.moved();
-        }
+        self.watch.tell(&moved, follower.as_ref());
         out
+    }
+
+    /// Calls `follower` with each thing that moves from now on, the actors free for what it asks back; it replaces
+    /// the one given before. A grant that ends at a time moves when the grants are next looked at.
+    pub fn follow(&self, follower: Follower) {
+        self.lock().follower = Some(follower);
     }
 
     /// A number that moves whenever a call starts waiting for a person or stops waiting; read without a lock, so a
@@ -113,7 +140,8 @@ impl Actors {
 
     /// Binds an arriving actor to `connection`.
     pub fn join(&self, connection: Connection, joining: &Joining<'_>, now: SessionTime) -> Result<ActorId, JoinError> {
-        self.lock().registry.join(connection, joining, self.settings.connected_max.min(ACTORS_MAX), now)
+        let max = self.settings.connected_max.min(ACTORS_MAX);
+        self.change(|state| state.registry.join(connection, joining, max, now))
     }
 
     /// Unbinds `connection`: its actor's open approvals are withdrawn and an agent's or a tool's grants end.
@@ -149,32 +177,36 @@ impl Actors {
 
     /// Replaces the policy; a person only.
     pub fn set_policy(&self, caller: Connection, policy: PolicyOwned) -> Result<(), ActorsError> {
-        let mut state = self.lock();
-        person(&state, caller)?;
-        state.policy = policy;
-        Ok(())
+        self.change(|state| {
+            person(state, caller)?;
+            state.policy_moved |= state.policy != policy;
+            state.policy = policy;
+            Ok(())
+        })
     }
 
     /// The grants in force.
     pub fn grants(&self, now: SessionTime) -> Vec<GrantOwned> {
-        self.lock().grants.list(now)
+        self.change(|state| state.grants.list(now))
     }
 
     /// Grants an actor leave to do what the policy would ask; a person only.
     pub fn grant(&self, caller: Connection, spec: GrantSpecOwned, now: SessionTime) -> Result<GrantId, ActorsError> {
-        let mut state = self.lock();
-        let by = person(&state, caller)?;
-        if state.registry.get(spec.actor).is_none() {
-            return Err(ActorsError::UnknownActor);
-        }
-        state.grants.add(spec, by, now)
+        self.change(|state| {
+            let by = person(state, caller)?;
+            if state.registry.get(spec.actor).is_none() {
+                return Err(ActorsError::UnknownActor);
+            }
+            state.grants.add(spec, by, now)
+        })
     }
 
     /// Ends a grant; any actor may, as it only takes leave away.
     pub fn revoke(&self, caller: Connection, grant: GrantId) -> Result<(), ActorsError> {
-        let mut state = self.lock();
-        actor(&state, caller)?;
-        state.grants.revoke(grant)
+        self.change(|state| {
+            actor(state, caller)?;
+            state.grants.revoke(grant)
+        })
     }
 
     /// Approvals, newest first.
@@ -224,13 +256,11 @@ impl Actors {
                     Some(ActorKind::Person) => return Err(ActorsError::IsAPerson),
                     Some(_) => vec![id],
                 },
-                None => state.registry.all_mut().filter(|a| a.kind != ActorKind::Person).map(|a| a.id).collect(),
+                None => state.registry.all().filter(|a| a.kind != ActorKind::Person).map(|a| a.id).collect(),
             };
             let why = MaxLen::new("stopped".to_owned()).expect("short");
             for id in targets {
-                if let Some(info) = state.registry.get_mut(id) {
-                    info.stopped = true;
-                }
+                state.registry.set_stopped(id, true).ok_or(ActorsError::UnknownActor)?;
                 state.grants.revoke_actor(id);
                 state.approvals.end_actor(id, &ApprovalStateOwned::Refused { by, why: why.clone() });
             }
@@ -240,11 +270,10 @@ impl Actors {
 
     /// Switches the stop off for an actor; a person only.
     pub fn resume(&self, caller: Connection, who: ActorId) -> Result<(), ActorsError> {
-        let mut state = self.lock();
-        person(&state, caller)?;
-        let info = state.registry.get_mut(who).ok_or(ActorsError::UnknownActor)?;
-        info.stopped = false;
-        Ok(())
+        self.change(|state| {
+            person(state, caller)?;
+            state.registry.set_stopped(who, false).ok_or(ActorsError::UnknownActor)
+        })
     }
 }
 

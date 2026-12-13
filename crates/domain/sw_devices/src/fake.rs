@@ -160,6 +160,7 @@ impl HubPort for FakeHub {
             plugged.found.firmware = Some(format!("{} 0.1.0 (0a1b2c3)", plugged.found.product));
             plugged.api.clone()
         });
+        self.tell();
         Box::pin(async move { api })
     }
 
@@ -171,6 +172,7 @@ impl HubPort for FakeHub {
                 found.route = None;
             }
         });
+        self.tell();
         Box::pin(async move { closed })
     }
 
