@@ -4,17 +4,24 @@
 //! The app builds the widgets' shared context with [context]; a widget of any `_ui` crate takes what it needs in
 //! `Widget::init` with [commands] and [render_state]. A panel calls the command API through [Commands::served], so
 //! every call passes the gate; it may read track data from [Commands::captures]. [Feed] runs a panel's reads and
-//! commands from its frames, without blocking, and [show] draws a panel in its widget.
+//! commands from its frames, without blocking: on a timer, or as the session's change feed tells of changes. [show]
+//! draws a panel in its widget.
 
 mod calls;
+mod changes;
 mod panel;
 mod refresh;
 
 use egui_wgpu::RenderState;
+use std::sync::Arc;
+use sw_api::ScopewrightDyn;
 use sw_commands::Commands;
 use ve_widget::context::Context;
 
 pub use panel::{Feed, Full, show, waker};
+
+/// The command API a panel calls: `sw_commands`' root behind its gate.
+pub type Api = Arc<dyn ScopewrightDyn + Send + Sync>;
 
 /// What the context holds.
 struct Shared {
@@ -47,7 +54,6 @@ pub fn render_state(cx: &Context) -> Option<RenderState> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
     use sw_actors::{Actors, Settings};
     use sw_commands::{Clock as _, SystemClock};
 

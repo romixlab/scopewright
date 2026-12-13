@@ -18,10 +18,14 @@ ignored = ["wgpu"]
 egui = { workspace = true }
 # The window's render state, handed to what draws on the GPU
 egui-wgpu = { workspace = true }
+# the session's change feed, followed through the gate
+sw_api = { workspace = true, features = ["local"] }
 sw_commands = { workspace = true }
 # the notice of a widget without a session
 ve_theme = { workspace = true }
 ve_widget = { workspace = true }
+# CallContext and the items of a stream through a local trait
+wire_weaver = { workspace = true, features = ["std"] }
 # the typed period of a panel's reads
 ww_si = { workspace = true, features = ["std"] }
 
@@ -32,6 +36,8 @@ egui-wgpu = { workspace = true, features = ["fragile-send-sync-non-atomic-wasm"]
 wgpu = { workspace = true, features = ["webgpu"] }
 
 [dev-dependencies]
+# the change feeds the tests make
+futures-lite = { workspace = true }
 sw_actors = { workspace = true }
 
 [lints]

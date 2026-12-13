@@ -20,7 +20,7 @@ impl Refresh {
     /// Whether the panel reads now, for a call each frame; asks `ctx` for the frame of the next read. After `true` no
     /// other read is due until [Self::done].
     pub(crate) fn start(&mut self, ctx: &egui::Context) -> bool {
-        let now = Duration::from_secs_f64(ctx.input(|i| i.time).max(0.0));
+        let now = window_time(ctx);
         let start = !self.reading && self.due.is_none_or(|due| now >= due);
         if start {
             self.reading = true;
@@ -42,6 +42,17 @@ impl Refresh {
         self.due = None;
         ctx.request_repaint();
     }
+
+    /// The next read is due `after` from now, unless one is sooner.
+    pub(crate) fn within(&mut self, ctx: &egui::Context, after: Duration) {
+        self.due = self.due.map(|due| due.min(window_time(ctx).saturating_add(after)));
+        ctx.request_repaint_after(after);
+    }
+}
+
+/// The time on the window's clock.
+pub(crate) fn window_time(ctx: &egui::Context) -> Duration {
+    Duration::from_secs_f64(ctx.input(|i| i.time).max(0.0))
 }
 
 #[cfg(test)]
@@ -69,5 +80,9 @@ mod tests {
         assert!(!frame(&ctx, &mut refresh, 2.5), "not due yet");
         refresh.now(&ctx);
         assert!(frame(&ctx, &mut refresh, 2.6), "a command changed something");
+        refresh.done();
+        refresh.within(&ctx, Duration::from_millis(200));
+        assert!(!frame(&ctx, &mut refresh, 2.7), "not due yet");
+        assert!(frame(&ctx, &mut refresh, 2.9), "sooner than its period");
     }
 }
