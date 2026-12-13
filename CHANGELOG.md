@@ -12,7 +12,6 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `scopewright config show --origin` names where each value came from; `config schema` prints the JSON Schema (PLAT-18).
 - `scopewright check` refuses unknown keys, bad values and unreadable settings files (PLAT-18).
 - Settings > Agents shows each setting with its origin and saves a change into the user file (PLAT-18).
-
 - `session.changes` streams what changed in every area of the session, and resumes from a cursor (AI-10).
 
 ### Changed
