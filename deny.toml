@@ -31,6 +31,8 @@ targets = [
 ]
 
 [advisories]
+# Unmaintained crates are reported anywhere in the graph, on every cargo-deny version (0.22 checks direct ones only by default)
+unmaintained = "all"
 ignore = [
     # zbus's crates, pulled by accesskit_unix (AT-SPI on Linux) through egui-winit: unmaintained notices, no
     # vulnerability. They go with accesskit's move to the maintained zbus line.
