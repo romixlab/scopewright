@@ -193,11 +193,18 @@ pub(crate) fn open(shared: &Arc<Shared>, cx: &wire_weaver::CallContext, path: &s
         return Ok(());
     }
     let saved = Saved::new(file)?;
+    switch(shared, project, saved)
+}
+
+/// Puts the project `saved` names in place of `project`, refused while the session has unsaved changes.
+#[cfg(not(target_arch = "wasm32"))]
+fn switch(shared: &Shared, project: &mut Project, saved: Saved) -> Reply<()> {
     unsaved_refused(shared)?;
     let captures = Captures::open(&saved.file, project.session).map_err(|e| open_error(&e))?;
     let opened = Tapes::stored(captures, shared.record).map_err(tape_error)?;
     {
         let mut tapes = shared.tapes();
+        // A change may have come while the project was read.
         if tapes.unstored() {
             return Err(unsaved());
         }
