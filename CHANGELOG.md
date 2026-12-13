@@ -5,6 +5,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- `session.save_as`, `save` and `open` keep a session's tapes in a project file and open it again (PLAT-8).
+- `session.close` and `discard_and_close` start a new untitled project; unsaved changes hold a close (PLAT-8).
+- An agent opens and saves projects only inside the data folder's `projects` folder (AI-9).
+
+### Changed
+
+- A session writes to an untitled project file in the data folder from its start (PLAT-8).
+
 ## [0.13.0] - 2026-12-13
 
 ### Added
