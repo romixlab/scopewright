@@ -2,6 +2,7 @@
 //!
 //! A call's arguments are never logged: they can hold data of the person's. The path, the outcome and the time are.
 
+use crate::MountError;
 use logweaver_marks::{ArgKind, Callsite, Field, Span, Text};
 use sw_actors::{Ruling, head};
 use sw_api_types::SessionSpan;
@@ -72,6 +73,15 @@ pub(crate) fn unrecorded(error: &TapeError) {
     logweaver_marks::warn!(
         name: "tape.unrecorded",
         "an act is not on the tape: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// An open device is not mounted under its role because of `error`.
+pub(crate) fn not_mounted(error: &MountError) {
+    logweaver_marks::warn!(
+        name: "device.not_mounted",
+        "an open device has no mount: {error}",
         error: str = Text::format(format_args!("{error}")).as_str()
     );
 }

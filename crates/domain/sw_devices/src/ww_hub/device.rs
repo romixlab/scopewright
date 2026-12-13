@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use wire_weaver::call::Error;
 use wire_weaver_client::hub::HubMode;
-use wire_weaver_client::ww_si::{self, Secs, exact_units};
+use wire_weaver_client::ww_si::{self, Secs};
 use wire_weaver_client::{ClientConfig, ClientKind, ClientMeta, Commander, ConnectionState, DynClient};
 use ww_firmware_info::{FirmwareSummaryOwned, VersionOwned};
 use ww_indication::Second;

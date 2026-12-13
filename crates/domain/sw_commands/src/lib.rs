@@ -171,8 +171,16 @@ impl Commands {
         mount(&self.shared, role, backend)
     }
 
-    /// Reaches the WireWeaver hub through `port`: `hub` commands list its devices and connect them under roles.
+    /// Reaches the WireWeaver hub through `port`: `hub` commands list its devices and connect them under roles. Each
+    /// device gets its role as it arrives.
     pub fn use_hub(&self, port: Arc<dyn HubPort>) {
+        let session = Arc::downgrade(&self.shared);
+        port.follow(Arc::new(move |found| {
+            let Some(shared) = session.upgrade() else { return };
+            if let Err(error) = hub::arrange(&shared, found) {
+                marks::not_mounted(&error);
+            }
+        }));
         *locked(&self.shared.hub) = Some(port);
     }
 
@@ -238,8 +246,12 @@ impl Commands {
 
 /// Mounts `backend` under `role`, each call that acts landing on the Who track: see [Commands::mount].
 fn mount(shared: &Arc<Shared>, role: &str, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
-    let acting = acting::Acting::new(backend, Arc::downgrade(shared), role);
-    shared.devices.mount(role, Arc::new(acting))
+    shared.devices.mount(role, acting(shared, role, backend))
+}
+
+/// `backend` as the session mounts it under `role`.
+fn acting(shared: &Arc<Shared>, role: &str, backend: Arc<dyn MountBackend>) -> Arc<dyn MountBackend> {
+    Arc::new(acting::Acting::new(backend, Arc::downgrade(shared), role))
 }
 
 /// The connection a call came on, as the actors know it.

@@ -20,6 +20,7 @@ wire_weaver = { workspace = true, features = ["std"] }
 # Here and not below with their only user: wire_weaver's codegen reads the API crates from this table alone
 ww_firmware_info = { workspace = true, features = ["std"] }
 ww_indication = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
 
 # The running WireWeaver hub and the devices behind it, which a browser page cannot reach
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

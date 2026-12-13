@@ -4506,6 +4506,7 @@ dependencies = [
  "ww_firmware_info",
  "ww_hub_api",
  "ww_indication",
+ "ww_si",
 ]
 
 [[package]]

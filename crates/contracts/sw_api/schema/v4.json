@@ -4872,6 +4872,43 @@
             }
           ],
           "description": "The role bound to it."
+        },
+        "firmware": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 96,
+              "description": "At most 96 bytes of UTF-8."
+            }
+          ],
+          "description": "The firmware it runs, known once this app opened it."
+        },
+        "route": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DeviceRoute"
+            }
+          ],
+          "description": "How it is reached; `None` while nothing holds it."
+        },
+        "holder": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The program that has a [DeviceState::Busy] device, where the hub names one."
         }
       },
       "required": [
@@ -4923,6 +4960,25 @@
       ],
       "description": "Which commands a rule or grant matches by the device they reach.",
       "title": "DeviceMatch"
+    },
+    "DeviceRoute": {
+      "oneOf": [
+        {
+          "const": "Direct",
+          "description": "The program that opened it holds it itself."
+        },
+        {
+          "const": "Hub",
+          "description": "The hub holds it, for every program that asks."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How an open device is reached.",
+      "title": "DeviceRoute"
     },
     "DeviceState": {
       "oneOf": [

@@ -2,17 +2,9 @@
 
 use core::fmt;
 use std::sync::Arc;
+pub use sw_api::sw_devices_api::DeviceRoute as Route;
 use wire_weaver::call::BoxFuture;
 use wire_weaver::slot::MountBackend;
-
-/// How an opened device is reached.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Route {
-    /// The program that opened it holds it itself.
-    Direct,
-    /// The hub holds it, for every program that asks.
-    Hub,
-}
 
 /// Where a found device stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

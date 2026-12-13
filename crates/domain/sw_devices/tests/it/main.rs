@@ -107,3 +107,72 @@ fn a_label_is_set_and_removed() {
     roles.set_label(&key("A"), None).expect("removing always works");
     assert_eq!(roles.label(&key("A")), None);
 }
+
+fn of_product(product: &str, serial: &str) -> Found {
+    Found { product: product.to_owned(), ..portwright(serial) }
+}
+
+/// The role of each serial once `found` arrived.
+fn names(roles: &mut Roles, found: &[Found]) -> Vec<Option<String>> {
+    roles.resolve(found);
+    found.iter().map(|device| roles.role_of(&device.key).map(str::to_owned)).collect()
+}
+
+#[test]
+fn a_device_gets_the_first_free_role_of_its_product_on_arrival() {
+    let mut roles = Roles::default();
+    roles.bind("PW-2", &portwright("A")).expect("a new role");
+    let found = [
+        portwright("A"),
+        portwright("B"),
+        portwright("C"),
+        of_product("Thermo meter", "D"),
+        of_product("", "E"),
+    ];
+    let named = names(&mut roles, &found);
+    let named: Vec<_> = named.iter().map(Option::as_deref).collect();
+    assert_eq!(named, [Some("PW-2"), Some("PW-1"), Some("PW-3"), Some("Thermo-meter-1"), None]);
+    assert_eq!(names(&mut roles, &found).len(), 5);
+    assert_eq!(roles.bindings().len(), 4, "a role is given once");
+}
+
+#[test]
+fn a_device_that_matches_a_pinned_role_takes_it_on_arrival() {
+    let mut roles = Roles::default();
+    roles.bind("left", &portwright("A")).expect("a new role");
+    roles.pin("left", true).expect("bound, so it pins");
+    roles.resolve(&[]);
+    let named = names(&mut roles, &[portwright("B"), portwright("A")]);
+    assert_eq!(named, [Some("PW-1".to_owned()), Some("left".to_owned())]);
+}
+
+#[test]
+fn a_new_name_replaces_the_one_given_on_arrival() {
+    let mut roles = Roles::default();
+    roles.resolve(&[portwright("A")]);
+    roles.bind("dut", &portwright("A")).expect("a new name");
+    let left: Vec<_> = roles.bindings().iter().map(|binding| binding.role.as_str()).collect();
+    assert_eq!(left, ["dut"]);
+
+    roles.resolve(&[portwright("A"), portwright("B")]);
+    roles.pin("PW-1", true).expect("B has it");
+    roles.bind("spare", &portwright("B")).expect("a new name");
+    assert_eq!(roles.device("PW-1"), Err(RolesError::Unbound), "a person pinned PW-1, so it stays");
+}
+
+#[test]
+fn arrivals_past_the_limit_have_no_role() {
+    let mut roles = Roles::default();
+    let found: Vec<_> = (0..=ROLES_MAX).map(|at| portwright(&at.to_string())).collect();
+    let named = names(&mut roles, &found);
+    assert_eq!(named.iter().flatten().count(), ROLES_MAX);
+    assert_eq!(named.last(), Some(&None));
+    roles.bind("dut", &found[0]).expect("a rename needs no room");
+}
+
+#[test]
+fn a_long_product_name_leaves_room_for_the_number() {
+    let mut roles = Roles::default();
+    let named = names(&mut roles, &[of_product(&"a".repeat(32), "A")]);
+    assert_eq!(named, [Some(format!("{}-1", "a".repeat(29)))]);
+}

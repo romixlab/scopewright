@@ -139,7 +139,8 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🚧 **DEV-1 Device list**: devices found through the WireWeaver hub, with label, serial number and firmware
   version; identify a device by its LEDs; connect and disconnect. Done: the `hub` commands over a hub port, with
   roles, pins and labels (`sw_devices`, `sw_commands/src/hub.rs`); the port to the running hub
-  (`sw_devices/src/ww_hub`). Missing: the app's use of the port, the panel, and roles named on arrival.
+  (`sw_devices/src/ww_hub`); roles named on arrival, with an open device mounted under the role it has then
+  (`sw_devices/src/roles.rs`). Missing: the app's use of the port and the panel.
 - 📋 **DEV-2 Device info**: firmware, board, last reset, counters, device log.
 - 📋 **DEV-3 Device settings**: read, edit and reset the settings a device declares.
 - 📋 **DEV-4 Firmware update** over the device's own update interface.

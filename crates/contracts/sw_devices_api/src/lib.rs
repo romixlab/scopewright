@@ -21,6 +21,10 @@ pub const API_NAME_MAX: usize = 64;
 pub const LOCATION_MAX: usize = 64;
 /// Longest device label, in bytes.
 pub const LABEL_MAX: usize = 64;
+/// Longest firmware line, in bytes: "portwright 0.5.0 (a1b2c3d-dirty)".
+pub const FIRMWARE_MAX: usize = 96;
+/// Longest name of a program that holds a device, in bytes.
+pub const HOLDER_MAX: usize = 64;
 
 /// Commands on the devices the WireWeaver hub finds and the roles bound to them.
 #[ww_trait(local = "Hub")]
@@ -71,6 +75,15 @@ pub enum DeviceState {
     Gone,
 }
 
+/// How an open device is reached.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum DeviceRoute {
+    /// The program that opened it holds it itself.
+    Direct,
+    /// The hub holds it, for every program that asks.
+    Hub,
+}
+
 /// A device the hub finds.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct DeviceInfo<'i> {
@@ -90,6 +103,12 @@ pub struct DeviceInfo<'i> {
     pub label: Option<MaxLen<&'i str, LABEL_MAX>>,
     /// The role bound to it.
     pub role: Option<Role<'i>>,
+    /// The firmware it runs, known once this app opened it.
+    pub firmware: Option<MaxLen<&'i str, FIRMWARE_MAX>>,
+    /// How it is reached; `None` while nothing holds it.
+    pub route: Option<DeviceRoute>,
+    /// The program that has a [DeviceState::Busy] device, where the hub names one.
+    pub holder: Option<MaxLen<&'i str, HOLDER_MAX>>,
 }
 
 /// Why a hub command failed.

@@ -1,14 +1,18 @@
 //! The devices mounted under their roles: `devices.<role>`, a keyed array of mount slots.
 
 use futures_lite::stream;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api_types::role_is_valid;
+use sw_devices::Roles;
 use wire_weaver::ValidIndicesOwned;
 use wire_weaver::call::{Error, ErrorKind, ItemStream};
 use wire_weaver::slot::{MountBackend, MountCell};
 use wire_weaver::ww_api::mount::MountNameOwned;
 use ww_api::prelude::{MaxLen, UNib32};
 use ww_keyed::KeyEvent;
+use ww_si::Seq;
+use ww_si::units::Event;
 
 /// Most roles devices are mounted under.
 pub const DEVICES_MAX: usize = 64;
@@ -52,6 +56,25 @@ impl core::error::Error for MountError {}
 struct Slot {
     role: String,
     cell: Arc<MountCell>,
+    /// The hub's key of the device mounted; `None` for an empty slot and for a device not from the hub.
+    key: Option<String>,
+}
+
+/// Which device of the hub each role has, read from the roles at one revision.
+pub(crate) struct Seating {
+    revision: Seq<Event, u64>,
+    /// The roles by the key of their device.
+    roles: BTreeMap<String, String>,
+}
+
+impl Seating {
+    pub(crate) fn of(roles: &Roles) -> Self {
+        let bound = roles.bindings().iter().filter_map(|binding| {
+            let device = binding.device.as_ref()?;
+            Some((device.key.clone(), binding.role.clone()))
+        });
+        Self { revision: roles.revision(), roles: bound.collect() }
+    }
 }
 
 /// The roles and their slots.
@@ -64,6 +87,35 @@ pub(crate) struct Devices {
 struct State {
     slots: Vec<Slot>,
     watchers: Vec<Watcher>,
+    /// The devices opened through the hub by their keys, mounted or not.
+    opened: BTreeMap<String, Arc<dyn MountBackend>>,
+    /// The revision of the seating applied last.
+    seated: Seq<Event, u64>,
+}
+
+impl State {
+    /// Mounts `backend` under `role`, the device of `key` when it came from the hub.
+    fn mount(&mut self, role: &str, key: Option<String>, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
+        if !role_is_valid(role) {
+            return Err(MountError::BadRole { role: role.to_owned() });
+        }
+        if let Some(at) = self.slots.iter().position(|slot| slot.role == role) {
+            let slot = self.slots.get_mut(at).expect("found at this position");
+            slot.cell.mount(backend);
+            slot.key = key;
+            return Ok(index(at));
+        }
+        if self.slots.len() >= DEVICES_MAX {
+            return Err(MountError::TooMany { max: DEVICES_MAX });
+        }
+        let cell = Arc::new(MountCell::new());
+        cell.mount(backend);
+        self.slots.push(Slot { role: role.to_owned(), cell, key });
+        let at = index(self.slots.len() - 1);
+        let added = KeyEvent::Added { index: at, key: name(role) };
+        self.watchers.retain_mut(|watcher| watcher.try_send(Ok(added.clone())).is_ok());
+        Ok(at)
+    }
 }
 
 impl Devices {
@@ -73,31 +125,60 @@ impl Devices {
 
     /// Mounts `backend` under `role`; answers the role's index.
     pub(crate) fn mount(&self, role: &str, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
-        if !role_is_valid(role) {
-            return Err(MountError::BadRole { role: role.to_owned() });
-        }
+        self.lock().mount(role, None, backend)
+    }
+
+    /// Keeps `backend`, the device of `key` opened through the hub, for [Self::seat] to mount in place of an earlier
+    /// connection to it.
+    pub(crate) fn open(&self, key: &str, backend: Arc<dyn MountBackend>) {
+        self.close(key);
+        self.lock().opened.insert(key.to_owned(), backend);
+    }
+
+    /// Forgets the device of `key` and empties the slot it is in.
+    pub(crate) fn close(&self, key: &str) {
         let mut state = self.lock();
-        if let Some(at) = state.slots.iter().position(|slot| slot.role == role) {
-            let slot = state.slots.get(at).expect("found at this position");
-            slot.cell.mount(backend);
-            return Ok(index(at));
+        state.opened.remove(key);
+        for slot in state.slots.iter_mut().filter(|slot| slot.key.as_deref() == Some(key)) {
+            slot.cell.unmount();
+            slot.key = None;
         }
-        if state.slots.len() >= DEVICES_MAX {
-            return Err(MountError::TooMany { max: DEVICES_MAX });
+    }
+
+    /// Mounts each opened device under the role `seating` gives it, as `mounted` wraps it, and takes it out of any
+    /// other: a role never reaches a device that is not its own. A seating older than the last changes nothing.
+    pub(crate) fn seat(
+        &self,
+        seating: &Seating,
+        mounted: impl Fn(&str, Arc<dyn MountBackend>) -> Arc<dyn MountBackend>,
+    ) -> Result<(), MountError> {
+        let mut state = self.lock();
+        if seating.revision.is_before(state.seated) {
+            return Ok(());
         }
-        let cell = Arc::new(MountCell::new());
-        cell.mount(backend);
-        state.slots.push(Slot { role: role.to_owned(), cell });
-        let at = index(state.slots.len() - 1);
-        let added = KeyEvent::Added { index: at, key: name(role) };
-        state.watchers.retain_mut(|watcher| watcher.try_send(Ok(added.clone())).is_ok());
-        Ok(at)
+        state.seated = seating.revision;
+        for slot in &mut state.slots {
+            let stays = slot.key.as_ref().is_none_or(|key| seating.roles.get(key) == Some(&slot.role));
+            if !stays {
+                slot.cell.unmount();
+                slot.key = None;
+            }
+        }
+        let opened: Vec<_> = state.opened.iter().map(|(key, backend)| (key.clone(), backend.clone())).collect();
+        for (key, backend) in opened {
+            let Some(role) = seating.roles.get(&key) else { continue };
+            if !state.slots.iter().any(|slot| slot.key.as_ref() == Some(&key)) {
+                state.mount(role, Some(key), mounted(role, backend))?;
+            }
+        }
+        Ok(())
     }
 
     /// Takes the device under `role` out, keeping the role's index.
     pub(crate) fn unmount(&self, role: &str) {
-        if let Some(slot) = self.lock().slots.iter().find(|slot| slot.role == role) {
+        if let Some(slot) = self.lock().slots.iter_mut().find(|slot| slot.role == role) {
             slot.cell.unmount();
+            slot.key = None;
         }
     }
 

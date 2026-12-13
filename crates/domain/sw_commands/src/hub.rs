@@ -3,17 +3,36 @@
 //! The roles are behind a lock; the hub is asked with no lock held. Each read of the devices binds the roles again,
 //! so a role finds its device when it comes back.
 
+use crate::devices::{MountError, Seating};
 use crate::{Shared, locked};
 use std::sync::Arc;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
 use sw_devices::{Found, HubPort, PortError, Presence, Roles, RolesError};
-use sw_devices_api::{API_NAME_MAX, DEVICES_MAX, DeviceInfoOwned, DeviceState, HubError, LABEL_MAX, LOCATION_MAX, ROLES_MAX, SERIAL_MAX};
+use sw_devices_api::{
+    API_NAME_MAX, DEVICES_MAX, DeviceInfoOwned, DeviceState, FIRMWARE_MAX, HOLDER_MAX, HubError, LABEL_MAX, LOCATION_MAX, ROLES_MAX,
+    SERIAL_MAX,
+};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
 /// What a hub command answers.
 type Reply<T> = Result<T, CallError<HubError>>;
+
+/// Binds the session's roles to the devices `found`, and mounts the open ones under the roles they have then.
+pub(crate) fn arrange(shared: &Arc<Shared>, found: &[Found]) -> Result<(), MountError> {
+    let seating = {
+        let mut roles = locked(&shared.roles);
+        roles.resolve(found.get(..DEVICES_MAX).unwrap_or(found));
+        Seating::of(&roles)
+    };
+    seat(shared, &seating)
+}
+
+/// Mounts the open devices under the roles of `seating`.
+fn seat(shared: &Arc<Shared>, seating: &Seating) -> Result<(), MountError> {
+    shared.devices.seat(seating, |role, backend| crate::acting(shared, role, backend))
+}
 
 /// The `hub` area, as [Commands](crate::Commands) serves it.
 pub struct HubArea<'a> {
@@ -40,7 +59,7 @@ impl<'a> HubArea<'a> {
         if found.len() > DEVICES_MAX {
             return Err(limit(DEVICES_MAX));
         }
-        self.state().resolve(&found);
+        arrange(self.shared, &found).map_err(mount_error)?;
         Ok(found)
     }
 
@@ -64,6 +83,9 @@ impl<'a> HubArea<'a> {
             location: fit::<LOCATION_MAX>(found.location.as_deref().unwrap_or_default())?,
             label,
             role,
+            firmware: found.firmware.as_deref().map(fit::<FIRMWARE_MAX>).transpose()?,
+            route: found.route,
+            holder: found.holder.as_deref().map(fit::<HOLDER_MAX>).transpose()?,
         })
     }
 }
@@ -107,7 +129,12 @@ impl sw_devices_api::Hub for HubArea<'_> {
         let port = self.port()?;
         let found = self.found(port.as_ref()).await?;
         let device = found.iter().find(|found| found.key == *device.0).ok_or(CallError::Api(HubError::UnknownDevice))?;
-        self.state().bind(&role.0, device).map_err(roles_error)
+        let seating = {
+            let mut roles = self.state();
+            roles.bind(&role.0, device).map_err(roles_error)?;
+            Seating::of(&roles)
+        };
+        Ok(seat(self.shared, &seating).map_err(mount_error)?)
     }
 
     async fn pin(&self, _cx: &CallContext, role: RoleOwned, pinned: bool) -> Reply<()> {
@@ -127,14 +154,15 @@ impl sw_devices_api::Hub for HubArea<'_> {
         let port = self.port()?;
         let key = self.device_of(port.as_ref(), &role.0).await?;
         let api = port.open(&key).await.map_err(port_error)?;
-        crate::mount(self.shared, &role.0, api).map_err(|e| Error::internal(e.to_string()))?;
-        Ok(())
+        self.shared.devices.open(&key, api);
+        let seating = Seating::of(&self.state());
+        Ok(seat(self.shared, &seating).map_err(mount_error)?)
     }
 
     async fn disconnect(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
         let port = self.port()?;
         let key = self.device_of(port.as_ref(), &role.0).await?;
-        self.shared.devices.unmount(&role.0);
+        self.shared.devices.close(&key);
         port.close(&key).await.map_err(port_error)
     }
 
@@ -157,6 +185,10 @@ fn state_of(presence: Presence) -> DeviceState {
 /// `text` from the hub in a field of `N` bytes; longer is the hub breaking the contract.
 fn fit<const N: usize>(text: &str) -> Reply<MaxLen<String, N>> {
     MaxLen::new(text.to_owned()).map_err(|_| Error::internal(format!("the hub sent a field longer than {N} bytes")).into())
+}
+
+fn mount_error(error: MountError) -> Error {
+    Error::internal(error.to_string())
 }
 
 fn limit(max: usize) -> CallError<HubError> {

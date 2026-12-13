@@ -5,10 +5,19 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- A device gets a role as it arrives: its pinned one, else the first free, such as `PW-1` (DEV-1).
+- `hub.devices` tells each device's firmware, its route, direct or through the hub, and the program that holds it (DEV-1).
+
 ### Changed
 
 - Commands accept durations as clock text such as `0:01:30`; the API's contract is version 4 (AI-1).
 - Selection, focus and the main button are red, vhrd_egui's new brand accent, instead of teal (PLAT-1).
+
+### Fixed
+
+- A role bound to another device no longer reaches the one it had before (DEV-1).
 
 ## [0.9.0] - 2026-12-13
 

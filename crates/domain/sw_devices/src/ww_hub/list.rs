@@ -2,27 +2,35 @@
 
 use super::device::OpenedDevices;
 use crate::port::{Found, Presence, Route};
+use sw_api::sw_api_types::PRODUCT_MAX;
+use sw_api::sw_devices_api::{API_NAME_MAX, FIRMWARE_MAX, HOLDER_MAX, LOCATION_MAX};
 use ww_hub_api::{DeviceEntryOwned, DeviceStateOwned, HolderOwned};
 
 /// The mode of a holder that has the device itself, as its lock file says it.
 const HOLDER_DIRECT: &str = "direct";
 
-/// The device of `entry`, with what this app knows of it from `opened`.
+/// The device of `entry`, with what this app knows of it from `opened`. A text longer than the `hub` commands carry is
+/// cut: it comes from the device or another program, and one long name must not hide the whole list.
 pub(super) fn found(entry: DeviceEntryOwned, opened: &OpenedDevices) -> Found {
     let ours = opened.has(&entry.key);
     let (presence, route, holder) = standing(&entry.state, entry.tunnels, ours);
-    let firmware = opened.firmware(&entry.key).map(str::to_owned);
+    let firmware = opened.firmware(&entry.key).map(|line| cut(line, FIRMWARE_MAX));
     Found {
         key: entry.key,
-        product: entry.product,
+        product: cut(&entry.product, PRODUCT_MAX),
         serial: entry.serial,
-        api: entry.api,
+        api: entry.api.map(|api| cut(&api, API_NAME_MAX)),
         presence,
-        location: entry.location,
+        location: entry.location.map(|location| cut(&location, LOCATION_MAX)),
         firmware,
         route,
-        holder,
+        holder: holder.map(|holder| cut(&holder, HOLDER_MAX)),
     }
+}
+
+/// The start of `text`, at most `max` bytes, cut at a character boundary.
+fn cut(text: &str, max: usize) -> String {
+    text.get(..text.floor_char_boundary(max)).unwrap_or_default().to_owned()
 }
 
 /// Where a device in `state` with `tunnels` connections through the hub stands, how it is reached, and who else has

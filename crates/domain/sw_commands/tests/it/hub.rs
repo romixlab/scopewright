@@ -4,9 +4,9 @@ use crate::Bench;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api_types::{DeviceKeyOwned, LookupError, RoleOwned};
-use sw_devices_api::{DeviceState, Hub as _, HubError};
+use sw_devices_api::{DeviceRoute, DeviceState, Hub as _, HubError};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
-use wire_weaver::call::CallError;
+use wire_weaver::call::{CallError, Error};
 use wire_weaver::ww_api::mount::MountNameOwned;
 use ww_api::prelude::MaxLen;
 use ww_si::Millis;
@@ -33,6 +33,18 @@ fn plug(bench: &Bench, serial: &str) -> (String, Arc<FakePortwright>) {
     (bench.hub.plug("portwright", serial, device.clone()), device)
 }
 
+/// The person cycles VBUS of the device mounted under `name`.
+async fn cycle(bench: &Bench, name: &str) -> Result<Vec<u8>, Error> {
+    let cx = Bench::person();
+    let index = bench
+        .served
+        .devices_index_of(&cx, MountNameOwned(MaxLen::new(name.to_owned()).expect("short")))
+        .await;
+    let slot = bench.served.devices(&cx, index.expect("readable").expect("a role once mounted")).await?;
+    let args = vbus_cycle_args(Millis::new(100)).expect("the arguments serialize");
+    slot.call(&cx, &vbus_cycle_path(), args).await
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_person_binds_a_role_and_connects_its_device() {
     let bench = Bench::new();
@@ -43,22 +55,18 @@ async fn the_person_binds_a_role_and_connects_its_device() {
     let [found] = devices.as_slice() else {
         panic!("one device: {devices:?}")
     };
-    assert_eq!((found.key.0.as_str(), found.state, found.role.as_ref()), (b1.as_str(), DeviceState::Present, None));
+    assert_eq!((found.key.0.as_str(), found.state), (b1.as_str(), DeviceState::Present));
+    assert_eq!(found.role.as_ref().map(|r| r.0.as_str()), Some("PW-1"), "named as it arrived");
 
     hub.bind(&cx, role("PW-2"), key(&b1)).await.expect("a found device");
     hub.connect(&cx, role("PW-2")).await.expect("bound");
     let devices = hub.devices(&cx).await.expect("the hub runs").into_inner();
     assert_eq!(devices[0].state, DeviceState::Open);
     assert_eq!(devices[0].role.as_ref().map(|r| r.0.as_str()), Some("PW-2"));
+    assert_eq!(devices[0].route, Some(DeviceRoute::Direct));
+    assert_eq!(devices[0].firmware.as_ref().map(|f| f.as_str()), Some("portwright 0.1.0 (0a1b2c3)"));
 
-    let index = bench
-        .served
-        .devices_index_of(&cx, MountNameOwned(MaxLen::new("PW-2".to_owned()).expect("short")))
-        .await
-        .expect("readable");
-    let slot = bench.served.devices(&cx, index.expect("mounted")).await.expect("PW-2 is there");
-    let args = vbus_cycle_args(Millis::new(100)).expect("the arguments serialize");
-    slot.call(&cx, &vbus_cycle_path(), args).await.expect("the cycle runs");
+    cycle(&bench, "PW-2").await.expect("the cycle runs");
     assert_eq!(device.cycles().len(), 1, "the call reached the device behind PW-2");
 
     hub.disconnect(&cx, role("PW-2")).await.expect("connected");
@@ -135,4 +143,39 @@ async fn an_agents_identify_asks_the_person_first() {
     bench.approve_next().await;
     call.await.expect("the task ends").expect("approved");
     assert_eq!(bench.hub.identified(), [b1]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_open_device_stays_mounted_under_the_role_it_has() {
+    let bench = Bench::new();
+    let (a, first) = plug(&bench, "A");
+    let (b, second) = plug(&bench, "B");
+    let hub = bench.served.hub();
+    let cx = Bench::person();
+    hub.connect(&cx, role("PW-1")).await.expect("A has it");
+    hub.connect(&cx, role("PW-2")).await.expect("B has it");
+
+    hub.bind(&cx, role("dut"), key(&a)).await.expect("a new name");
+    cycle(&bench, "dut").await.expect("A is open under its new name");
+    assert!(cycle(&bench, "PW-1").await.is_err(), "A left PW-1");
+    assert_eq!((first.cycles().len(), second.cycles().len()), (1, 0));
+
+    hub.bind(&cx, role("dut"), key(&b)).await.expect("B takes the name");
+    cycle(&bench, "dut").await.expect("B is open");
+    assert_eq!((first.cycles().len(), second.cycles().len()), (1, 1), "dut never reaches A again");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_role_that_took_another_device_does_not_reach_the_first() {
+    let bench = Bench::new();
+    let (a, first) = plug(&bench, "A");
+    let hub = bench.served.hub();
+    let cx = Bench::person();
+    hub.connect(&cx, role("PW-1")).await.expect("A has it");
+    bench.hub.unplug(&a);
+    let (_, second) = plug(&bench, "B");
+    assert!(cycle(&bench, "PW-1").await.is_err(), "PW-1 is B now, which is not open");
+    hub.connect(&cx, role("PW-1")).await.expect("B has it");
+    cycle(&bench, "PW-1").await.expect("B is open");
+    assert_eq!((first.cycles().len(), second.cycles().len()), (0, 1));
 }

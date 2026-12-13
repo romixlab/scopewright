@@ -3,12 +3,19 @@
 use crate::port::{Found, Presence};
 use core::fmt;
 use std::collections::BTreeMap;
-use sw_api::sw_api_types::role_is_valid;
+use sw_api::sw_api_types::{ROLE_MAX, role_is_valid};
+use ww_si::Seq;
+use ww_si::units::Event;
 
 /// Most roles of a session.
 pub const ROLES_MAX: usize = sw_api::sw_devices_api::ROLES_MAX;
 /// Most devices with a label.
 pub const LABELS_MAX: usize = 256;
+
+/// The product whose roles have a short name of their own, as people call the board.
+const PORTWRIGHT: &str = "portwright";
+/// The short name of [PORTWRIGHT].
+const PORTWRIGHT_SHORT: &str = "PW";
 
 /// The device a role is bound to now.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +37,8 @@ pub struct Binding {
     pub device: Option<Bound>,
     /// The serial the role is pinned to; `None` takes any device of the product.
     pub pin: Option<String>,
+    /// Named when its device arrived, not by a person: another name a person gives the device replaces it.
+    pub named_on_arrival: bool,
 }
 
 /// Why a role or label could not change.
@@ -69,6 +78,7 @@ impl core::error::Error for RolesError {}
 pub struct Roles {
     bindings: Vec<Binding>,
     labels: BTreeMap<String, String>,
+    revision: Seq<Event, u64>,
 }
 
 impl Roles {
@@ -76,6 +86,12 @@ impl Roles {
     #[must_use]
     pub fn bindings(&self) -> &[Binding] {
         &self.bindings
+    }
+
+    /// Rises each time the devices of the roles may have changed, so of two readings the later one is known.
+    #[must_use]
+    pub fn revision(&self) -> Seq<Event, u64> {
+        self.revision
     }
 
     /// The role bound to the device of `key`.
@@ -102,8 +118,8 @@ impl Roles {
         self.binding(role)?.device.as_ref().ok_or(RolesError::Unbound)
     }
 
-    /// Binds `role` to `device`, adding the role when it is new. The device leaves any other role; a pinned role
-    /// moves its pin to the device.
+    /// Binds `role` to `device`, adding the role when it is new. The device leaves any other role, and one named on
+    /// its arrival goes, so a new name is a rename; a pinned role moves its pin to the device.
     ///
     /// # Errors
     ///
@@ -113,22 +129,29 @@ impl Roles {
         if !role_is_valid(role) {
             return Err(RolesError::BadRole);
         }
-        let at = match self.bindings.iter().position(|binding| binding.role == role) {
-            Some(at) if self.bindings[at].product != device.product => return Err(RolesError::WrongProduct),
-            Some(at) => at,
-            None if self.bindings.len() >= ROLES_MAX => return Err(RolesError::TooMany { max: ROLES_MAX }),
-            None => {
-                let product = device.product.clone();
-                self.bindings.push(Binding { role: role.to_owned(), product, device: None, pin: None });
-                self.bindings.len() - 1
+        let renamed = self.bindings.iter().position(|binding| {
+            let bound = binding.device.as_ref().is_some_and(|bound| bound.key == device.key);
+            bound && binding.named_on_arrival && binding.role != role
+        });
+        match self.bindings.iter().find(|binding| binding.role == role) {
+            Some(binding) if binding.product != device.product => return Err(RolesError::WrongProduct),
+            None if renamed.is_none() && self.bindings.len() >= ROLES_MAX => {
+                return Err(RolesError::TooMany { max: ROLES_MAX });
             }
-        };
+            Some(_) | None => {}
+        }
+        if let Some(renamed) = renamed {
+            self.bindings.remove(renamed);
+        }
         self.release(&device.key);
+        let at = self.position_or_new(role, &device.product);
         let binding = &mut self.bindings[at];
-        binding.device = Some(Bound { key: device.key.clone(), serial: device.serial.clone() });
+        binding.device = Some(bound_to(device));
+        binding.named_on_arrival = false;
         if binding.pin.is_some() {
             binding.pin = Some(device.serial.clone());
         }
+        self.revision = self.revision.next();
         Ok(())
     }
 
@@ -145,6 +168,8 @@ impl Roles {
             (true, Some(bound)) => Some(bound.serial.clone()),
             (true, None) => return Err(RolesError::Unbound),
         };
+        // A person who pins a role keeps its name too
+        binding.named_on_arrival &= !pinned;
         Ok(())
     }
 
@@ -169,29 +194,82 @@ impl Roles {
     }
 
     /// Binds each role to a device of `found`: a pinned role to the device of its serial, then each other role to
-    /// its device while it stays, else to the first device of its product that no role has.
+    /// its device while it stays, else to the first device of its product that no role has. A device left without a
+    /// role gets a new one: the first free of "PW-1", "PW-2" and on, or of its product's name with a number. A device
+    /// of no known product gets none, nor does any past [ROLES_MAX] roles.
     pub fn resolve(&mut self, found: &[Found]) {
-        let here = |device: &&Found| device.presence != Presence::Gone;
+        let here: Vec<&Found> = found.iter().filter(|device| device.presence != Presence::Gone).collect();
+        self.take_pinned(&here);
+        self.keep_or_take(&here);
+        for device in here {
+            if self.role_of(&device.key).is_none() {
+                self.name_arrival(device);
+            }
+        }
+        self.revision = self.revision.next();
+    }
+
+    /// Binds each pinned role to the device of its serial.
+    fn take_pinned(&mut self, here: &[&Found]) {
         for binding in &mut self.bindings {
             let Some(serial) = &binding.pin else { continue };
-            let device = found.iter().filter(here).find(|d| d.product == binding.product && &d.serial == serial);
-            binding.device = device.map(|d| Bound { key: d.key.clone(), serial: d.serial.clone() });
+            let device = here.iter().find(|d| d.product == binding.product && &d.serial == serial);
+            binding.device = device.map(|device| bound_to(device));
         }
+    }
+
+    /// Leaves each role without a pin its device while that stays, else binds it to a free one of its product.
+    fn keep_or_take(&mut self, here: &[&Found]) {
         for at in 0..self.bindings.len() {
             if self.bindings[at].pin.is_some() {
                 continue;
             }
             let kept = self.bindings[at].device.as_ref().is_some_and(|bound| {
                 let pinned_elsewhere = self.bindings.iter().any(|other| other.pin.is_some() && other.device.as_ref() == Some(bound));
-                !pinned_elsewhere && found.iter().filter(here).any(|d| d.key == bound.key)
+                !pinned_elsewhere && here.iter().any(|d| d.key == bound.key)
             });
             if kept {
                 continue;
             }
             let product = &self.bindings[at].product;
-            let free = found.iter().filter(here).find(|d| &d.product == product && self.role_of(&d.key).is_none());
-            self.bindings[at].device = free.map(|d| Bound { key: d.key.clone(), serial: d.serial.clone() });
+            let free = here.iter().find(|d| &d.product == product && self.role_of(&d.key).is_none());
+            self.bindings[at].device = free.map(|device| bound_to(device));
         }
+    }
+
+    /// Gives `device` a new role, unless its product is unknown or [ROLES_MAX] roles are there.
+    fn name_arrival(&mut self, device: &Found) {
+        let Some(name) = short_name(&device.product) else { return };
+        if self.bindings.len() >= ROLES_MAX {
+            return;
+        }
+        // One more number than there are roles, so one is free.
+        let mut numbered = (1..=ROLES_MAX).map(|number| format!("{name}-{number}"));
+        let Some(role) = numbered.find(|role| self.binding(role).is_err()) else {
+            return;
+        };
+        self.bindings.push(Binding {
+            role,
+            product: device.product.clone(),
+            device: Some(bound_to(device)),
+            pin: None,
+            named_on_arrival: true,
+        });
+    }
+
+    /// Where `role` is, added for `product` when it is new.
+    fn position_or_new(&mut self, role: &str, product: &str) -> usize {
+        if let Some(at) = self.bindings.iter().position(|binding| binding.role == role) {
+            return at;
+        }
+        self.bindings.push(Binding {
+            role: role.to_owned(),
+            product: product.to_owned(),
+            device: None,
+            pin: None,
+            named_on_arrival: false,
+        });
+        self.bindings.len() - 1
     }
 
     fn binding(&self, role: &str) -> Result<&Binding, RolesError> {
@@ -206,4 +284,21 @@ impl Roles {
             }
         }
     }
+}
+
+fn bound_to(device: &Found) -> Bound {
+    Bound { key: device.key.clone(), serial: device.serial.clone() }
+}
+
+/// What the roles of `product` start with, short enough that a number fits; `None` for a product without a name.
+fn short_name(product: &str) -> Option<String> {
+    /// The bytes of "-32".
+    const NUMBER_MAX: usize = 3;
+    if product.eq_ignore_ascii_case(PORTWRIGHT) {
+        return Some(PORTWRIGHT_SHORT.to_owned());
+    }
+    let letters = product.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' });
+    let name: String = letters.take(ROLE_MAX - NUMBER_MAX).collect();
+    let name = name.trim_matches('-');
+    (!name.is_empty()).then(|| name.to_owned())
 }
