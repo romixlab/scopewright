@@ -1,0 +1,264 @@
+//! The settings in layers (PLAT-18): `config show`, `config schema`, `check` and `--set` through the binary, each in
+//! scratch folders for the user's config and the project, and the window's Agents page, which writes the user file.
+
+use egui::accesskit::Role;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use scopewright::{Layered, Sources};
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+use sw_settings::{McpSettings, Settings};
+use vc_settings::Files;
+
+use crate::ui::app_started;
+
+/// A user's config folder and a project folder, each empty, for one run of the binary.
+struct Scratch {
+    home: tempfile::TempDir,
+    project: tempfile::TempDir,
+}
+
+impl Scratch {
+    fn new() -> Self {
+        let home = tempfile::tempdir().expect("a scratch home");
+        let project = tempfile::tempdir().expect("a scratch project");
+        Self { home, project }
+    }
+
+    /// The user's settings file.
+    fn user_file(&self) -> PathBuf {
+        self.home.path().join("scopewright").join("scopewright.toml")
+    }
+
+    fn write_user(&self, text: &str) {
+        let file = self.user_file();
+        std::fs::create_dir_all(file.parent().expect("a folder")).expect("the config folder");
+        std::fs::write(file, text).expect("the user file");
+    }
+
+    fn write_project(&self, text: &str) -> PathBuf {
+        let file = self.project.path().join("scopewright.toml");
+        std::fs::write(&file, text).expect("the project file");
+        file
+    }
+
+    /// Runs `scopewright args` in the project folder, with only `env` of the environment.
+    fn run(&self, args: &[&str], env: &[(&str, &str)]) -> Output {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_scopewright"));
+        command.args(args).current_dir(self.project.path()).env_clear();
+        command.env("XDG_CONFIG_HOME", self.home.path()).env("HOME", self.home.path()).env("NO_COLOR", "1");
+        command.envs(env.iter().copied()).output().expect("the program runs")
+    }
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+#[test]
+fn config_show_names_the_origin_of_each_value() {
+    let scratch = Scratch::new();
+    scratch.write_user("[mcp]\nsocket = false\nbatch_max = 8\n");
+    let project = scratch.write_project("[mcp]\nbatch_max = 16\n");
+    let ran = scratch.run(&["config", "show", "--origin"], &[("SCOPEWRIGHT_MCP_LIST_PAGE_MAX", "10")]);
+    assert!(ran.status.success(), "{}", text(&ran.stderr));
+    let out = text(&ran.stdout);
+    let user = scratch.user_file();
+    let expected = [
+        format!("mcp.socket = false  # user file {}:2", user.display()),
+        "mcp.list_page_max = 10  # environment SCOPEWRIGHT_MCP_LIST_PAGE_MAX".to_owned(),
+        format!("mcp.batch_max = 16  # project file {}:2", project.display()),
+        "mcp.reply_max = 65536  # default".to_owned(),
+    ];
+    assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
+}
+
+#[test]
+fn config_show_takes_one_setting_and_json() {
+    let scratch = Scratch::new();
+    let ran = scratch.run(&["config", "show", "mcp.socket", "--json"], &[("SCOPEWRIGHT_MCP_SOCKET", "false")]);
+    assert!(ran.status.success(), "{}", text(&ran.stderr));
+    let json: serde_json::Value = serde_json::from_slice(&ran.stdout).expect("JSON");
+    assert_eq!(json["mcp.socket"]["value"], false);
+    assert_eq!(json["mcp.socket"]["origin"]["source"], "SCOPEWRIGHT_MCP_SOCKET");
+    assert_eq!(json.as_object().map(serde_json::Map::len), Some(1), "only the one setting");
+}
+
+#[test]
+fn config_show_refuses_a_setting_that_is_not_there() {
+    let ran = Scratch::new().run(&["config", "show", "mcp.port"], &[]);
+    assert_eq!(ran.status.code(), Some(2), "a mistake in the arguments");
+    assert!(text(&ran.stderr).contains("there is no setting `mcp.port`"), "{}", text(&ran.stderr));
+}
+
+#[test]
+fn config_flag_takes_the_place_of_the_project_file() {
+    let scratch = Scratch::new();
+    scratch.write_project("[mcp]\nbatch_max = 16\n");
+    let other = scratch.home.path().join("bench.toml");
+    std::fs::write(&other, "[mcp]\nbatch_max = 4\n").expect("written");
+    let other = other.to_str().expect("a UTF-8 path");
+    let ran = scratch.run(&["--config", other, "config", "show", "mcp.batch_max"], &[]);
+    assert_eq!(text(&ran.stdout), "mcp.batch_max = 4\n", "{}", text(&ran.stderr));
+    let missing = scratch.run(&["config", "show", "--config", "nowhere.toml"], &[]);
+    assert_eq!(missing.status.code(), Some(78), "a file the person named has to be there");
+}
+
+#[test]
+fn an_unknown_key_warns_in_config_show_and_fails_check() {
+    let scratch = Scratch::new();
+    scratch.write_user("[mcp]\nport = 4000\n");
+    let shown = scratch.run(&["config", "show"], &[]);
+    assert!(shown.status.success(), "a key of a newer version does not stop a read");
+    assert!(text(&shown.stderr).contains("unknown key `mcp.port`"), "{}", text(&shown.stderr));
+    let checked = scratch.run(&["check"], &[]);
+    assert_eq!(checked.status.code(), Some(78), "check refuses it");
+    let error = text(&checked.stderr);
+    assert!(error.contains("unknown key `mcp.port`") && error.contains("1 to fix in the settings"), "{error}");
+}
+
+#[test]
+fn a_bad_value_stops_config_show_and_check_passes_without_one() {
+    let scratch = Scratch::new();
+    scratch.write_project("[mcp]\nbatch_max = 0\n");
+    let shown = scratch.run(&["config", "show"], &[]);
+    assert_eq!(shown.status.code(), Some(78), "{}", text(&shown.stderr));
+    assert!(text(&shown.stderr).contains("mcp.batch_max"), "{}", text(&shown.stderr));
+    std::fs::remove_file(scratch.project.path().join("scopewright.toml")).expect("removed");
+    let checked = scratch.run(&["check"], &[]);
+    assert!(checked.status.success(), "{}", text(&checked.stderr));
+    assert_eq!(text(&checked.stdout), "the settings are fine\n");
+}
+
+#[test]
+fn set_wins_over_the_files_and_the_environment() {
+    let scratch = Scratch::new();
+    scratch.write_user("[mcp]\nbatch_max = 8\n");
+    let args = ["--set", "mcp.batch_max=32", "config", "show", "mcp.batch_max", "--origin"];
+    let ran = scratch.run(&args, &[("SCOPEWRIGHT_MCP_BATCH_MAX", "16")]);
+    assert_eq!(text(&ran.stdout), "mcp.batch_max = 32  # flag --set\n", "{}", text(&ran.stderr));
+    let wrong = scratch.run(&["--set", "mcp.port=1", "check"], &[]);
+    assert_eq!(wrong.status.code(), Some(78), "a key that is no setting");
+    assert!(text(&wrong.stderr).contains("`mcp.port`"), "{}", text(&wrong.stderr));
+}
+
+#[test]
+fn config_schema_has_the_doc_line_and_default_of_each_setting() {
+    let ran = Scratch::new().run(&["config", "schema"], &[]);
+    assert!(ran.status.success(), "{}", text(&ran.stderr));
+    let schema: serde_json::Value = serde_json::from_slice(&ran.stdout).expect("JSON");
+    let socket = &schema["properties"]["mcp"]["properties"]["socket"];
+    assert_eq!(socket["default"], true);
+    assert!(socket["description"].as_str().is_some_and(|d| d.contains("local socket")), "{socket}");
+}
+
+/// A scratch folder that holds the user's file.
+struct Home(tempfile::TempDir);
+
+impl Home {
+    /// A home whose user file holds `text`; none when `text` is empty.
+    fn with(text: &str) -> Self {
+        let home = Self(tempfile::tempdir().expect("a scratch home"));
+        if !text.is_empty() {
+            std::fs::create_dir_all(home.file().parent().expect("a folder")).expect("the config folder");
+            std::fs::write(home.file(), text).expect("the user file");
+        }
+        home
+    }
+
+    fn file(&self) -> PathBuf {
+        self.0.path().join("scopewright").join("scopewright.toml")
+    }
+
+    fn text(&self) -> String {
+        std::fs::read_to_string(self.file()).expect("the user file")
+    }
+
+    /// The settings of a window in this home, with the variables `env` and the flags `sets`.
+    fn layered(&self, env: &[(&str, &str)], sets: &[(&str, &str)]) -> Layered {
+        let tool = sw_settings::tool("0.0.0");
+        let files = Files { user: Some(self.file()), ..Files::default() };
+        let env: Vec<(String, OsString)> = env.iter().map(|(k, v)| ((*k).to_owned(), (*v).into())).collect();
+        let var = |name: &str| env.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
+        let sets = sets.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+        let sources = Sources::new(&tool, files, var, sets);
+        Layered::load(tool, sources)
+    }
+}
+
+/// The app on `layered`, its Settings window open at the Agents page.
+fn agents_page(layered: Layered) -> egui_kittest::Harness<'static, scopewright::App> {
+    let mut h = app_started(scopewright::Session::new("roman", [1; 16]), layered);
+    h.state_mut().open_settings("mcp");
+    h.run_steps(4);
+    h
+}
+
+/// Types `text` into the text field that shows `value`, in place of it, and presses Enter.
+fn enter(h: &mut egui_kittest::Harness<'static, scopewright::App>, value: &str, text: &str) {
+    let field = || h.get_all_by_value(value).find(|n| n.accesskit_node().role() == Role::TextInput);
+    field().expect("a text field").focus();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(1);
+    let focused = h.get_all_by_role(Role::TextInput).find(|n| n.is_focused());
+    focused.expect("the field has the focus").type_text(text);
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+}
+
+#[test]
+fn the_agents_switch_writes_the_user_file_and_keeps_its_comments() {
+    let home = Home::with("# mine\n[mcp]\nsocket = false # off on this laptop\n");
+    let mut h = agents_page(home.layered(&[], &[]));
+    assert!(!h.state().settings().settings().mcp.socket, "the file turned it off");
+    h.get_by_label("mcp.socket");
+    h.get_by_role(Role::CheckBox).click();
+    h.run_steps(4);
+    assert!(h.state().settings().settings().mcp.socket, "on again");
+    assert_eq!(home.text(), "# mine\n[mcp]\nsocket = true # off on this laptop\n");
+}
+
+#[test]
+fn a_number_typed_on_the_page_is_saved_and_reset_takes_it_out() {
+    let home = Home::with("");
+    let mut h = agents_page(home.layered(&[], &[]));
+    enter(&mut h, "256", "2560");
+    h.run_steps(4);
+    assert_eq!(h.state().settings().settings().mcp.batch_max.get(), 2560);
+    assert_eq!(home.text(), "[mcp]\nbatch_max = 2560\n");
+    h.get_by_label("Reset mcp.batch_max").click();
+    h.run_steps(4);
+    assert_eq!(h.state().settings().settings().mcp, McpSettings::default());
+    assert!(!home.text().contains("batch_max"), "{}", home.text());
+}
+
+#[test]
+fn a_value_the_setting_does_not_take_is_a_warning_and_nothing_is_written() {
+    let home = Home::with("[mcp]\nbatch_max = 77\n");
+    let mut h = agents_page(home.layered(&[], &[]));
+    enter(&mut h, "77", "x");
+    h.run_steps(4);
+    h.get_by_label_contains("The setting was not saved");
+    assert_eq!(home.text(), "[mcp]\nbatch_max = 77\n", "the file stays as it was");
+}
+
+#[test]
+fn a_setting_a_later_layer_decides_is_shown_with_why_it_cannot_change_here() {
+    let home = Home::with("");
+    let h = agents_page(home.layered(&[("SCOPEWRIGHT_MCP_SOCKET", "false")], &[("mcp.batch_max", "4")]));
+    assert!(h.get_by_role(Role::CheckBox).accesskit_node().is_disabled(), "the variable decides it");
+    h.get_by_label_contains("Comes from the environment SCOPEWRIGHT_MCP_SOCKET");
+    h.get_by_label_contains("Comes from the flag --set");
+    assert_eq!(h.state().settings().settings().mcp.batch_max.get(), 4);
+}
+
+#[test]
+fn a_bad_value_at_the_start_is_a_warning_and_the_default_stays() {
+    let home = Home::with("[mcp]\nbatch_max = 0\n");
+    let layered = home.layered(&[], &[]);
+    assert_eq!(*layered.settings(), Settings::default(), "the bad value is left out");
+    let mut h = app_started(scopewright::Session::new("roman", [1; 16]), layered);
+    h.run_steps(4);
+    h.get_by_label_contains(&format!("Settings: {}:2: `mcp.batch_max`", home.file().display()));
+}

@@ -8,7 +8,7 @@ use egui_kittest::{Harness, kittest::Queryable};
 use ve_basics::perf::{ManualClock, Recorder, RingRecorder, Settings};
 
 use scopewright::session::Session;
-use scopewright::{App, DISPLAY_NAME};
+use scopewright::{App, DISPLAY_NAME, Layered};
 
 /// A build that never changes, so the snapshot does not move with the commit or the clock.
 pub const BUILD: ve_basics::BuildInfo = ve_basics::BuildInfo {
@@ -45,9 +45,14 @@ pub fn app() -> Harness<'static, App> {
 
 /// [app] over `session`, such as one an agent joined.
 pub fn app_on(session: Session) -> Harness<'static, App> {
+    app_started(session, Layered::defaults())
+}
+
+/// [app_on] with the settings `layered`, such as ones from a scratch file.
+pub fn app_started(session: Session, layered: Layered) -> Harness<'static, App> {
     let mut h = Harness::builder()
         .with_size(vec2(1100.0, 700.0))
-        .build_eframe(|cc| App::with_session(cc, None, fixed(), session));
+        .build_eframe(|cc| App::with_session(cc, None, fixed(), session, layered));
     h.run_steps(4);
     h
 }

@@ -41,6 +41,29 @@ fn a_socket_turned_off_is_not_made() {
 }
 
 #[test]
+fn the_agents_switch_closes_the_socket_and_opens_it_again() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let dir = folder.path().join("scopewright");
+    let files = vc_settings::Files {
+        user: Some(folder.path().join("scopewright.toml")),
+        ..Default::default()
+    };
+    let tool = sw_settings::tool("0.0.0");
+    let sources = scopewright::Sources::new(&tool, files, |_| None, Vec::new());
+    let mut h = crate::ui::app_started(scopewright::Session::new("roman", [1; 16]), scopewright::Layered::load(tool, sources));
+    h.state_mut().take_agents(McpSettings::default(), Ok(dir.clone()));
+    assert_eq!(running(&dir).len(), 1, "the window listens");
+    h.state_mut().open_settings("mcp");
+    h.run_steps(4);
+    h.get_by_role(egui::accesskit::Role::CheckBox).click();
+    h.run_steps(4);
+    assert!(running(&dir).is_empty(), "the switch closed the socket");
+    h.get_by_role(egui::accesskit::Role::CheckBox).click();
+    h.run_steps(4);
+    assert_eq!(running(&dir).len(), 1, "and opened it again");
+}
+
+#[test]
 fn a_socket_that_cannot_be_made_is_a_warning() {
     let folder = tempfile::tempdir().expect("a scratch folder");
     let file = folder.path().join("scopewright");

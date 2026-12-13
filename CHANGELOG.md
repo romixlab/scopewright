@@ -8,6 +8,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - A Remove button, with confirm, takes a role without a device out of the session (DEV-11).
+- Settings load from system, user and project `scopewright.toml`, `SCOPEWRIGHT_*` variables and `--set KEY=VALUE` (PLAT-18).
+- `scopewright config show --origin` names where each value came from; `config schema` prints the JSON Schema (PLAT-18).
+- `scopewright check` refuses unknown keys, bad values and unreadable settings files (PLAT-18).
+- Settings > Agents shows each setting with its origin and saves a change into the user file (PLAT-18).
+
+### Changed
+
+- A bad value in a settings file is left out at the start and named in the bottom bar (PLAT-18).
 
 ## [0.11.0] - 2026-12-13
 

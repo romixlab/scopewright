@@ -71,8 +71,15 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **PLAT-16 Async spans**: waits for a person, device calls and MCP calls as spans. logweaver's spans cannot be
   held across an `.await` yet, so these are events with their duration.
 - 📋 **PLAT-17 Own log on the timeline**: Scopewright opens its own log as a tape through `logweaver_decoder`. `later`
-- 📋 **PLAT-18 Layered settings**: settings come from defaults, files and the environment, the later over the earlier.
-  They load through a shared crate. `sw_settings` declares them, each with its default (`Settings`, `McpSettings`).
+- ✅ **PLAT-18 Layered settings**: settings come from the defaults, `/etc/scopewright/scopewright.toml`,
+  `~/.config/scopewright/scopewright.toml`, the nearest project `scopewright.toml` (or `--config FILE`), the
+  `SCOPEWRIGHT_*` variables and `--set KEY=VALUE`, the later over the earlier. They load through vhrd_cli's
+  `vc_settings`; `sw_settings` declares them, each with its default and doc line (`Settings`, `McpSettings`).
+  - `scopewright config show [KEY] [--origin] [--json]` prints them with where each value came from;
+    `config schema` prints the JSON Schema; `check` refuses unknown keys and bad values (`scopewright/src/config.rs`).
+  - The window starts without a bad value and says so in the bottom bar. Settings > Agents shows each setting with
+    its origin and writes a change into the user file, keeping its comments; a setting a later layer decides is off
+    with the reason (`scopewright/src/settings.rs`). A change to `mcp` opens the agents' socket again.
 
 ## Agents (`AI`)
 

@@ -1,15 +1,17 @@
-//! Entry point: the command line, then the log, the crash guard and the eframe window, or the MCP bridge.
+//! Entry point: the command line and the settings, then the log, the crash guard and the eframe window, the MCP
+//! bridge, or the settings commands.
 
 // Hide the console window on Windows in release.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod cli;
+mod config;
 
 use cli::Command;
 use core::error::Error;
 use logweaver_marks::Text;
 use scopewright::logging::{self, Log};
-use scopewright::{APP_ID, App, DISPLAY_NAME};
+use scopewright::{APP_ID, App, DISPLAY_NAME, Layered};
 use ve_basics::BuildInfo;
 
 /// The window at first start, in points.
@@ -19,15 +21,22 @@ const WINDOW_MIN: egui::Vec2 = egui::vec2(480.0, 320.0);
 
 fn main() -> vc_ui::Exit {
     let build = ve_basics::build_info!();
-    let ran: Result<(), Box<dyn Error>> = match cli::parse(&build).command {
-        None => window(build).map_err(Into::into),
-        Some(Command::Mcp { window }) => sw_serve::stdio(window).map_err(Into::into),
+    let cli = cli::parse(&build);
+    let tool = sw_settings::tool(build.version);
+    let sources = config::sources(&tool, &cli);
+    let (out, err) = (&mut std::io::stdout(), &mut std::io::stderr());
+    let ran: Result<(), Box<dyn Error>> = match &cli.command {
+        // an app has to start: a bad value falls back and is a warning in the window
+        None => window(build, Layered::load(tool, sources)).map_err(Into::into),
+        Some(Command::Mcp { window }) => sw_serve::stdio(*window).map_err(Into::into),
+        Some(Command::Config { command }) => config::config(&tool, &sources, command, out, err).map_err(Into::into),
+        Some(Command::Check) => config::check(sources.layers(&tool), out, err).map_err(Into::into),
     };
     vc_ui::finish("scopewright", ran, |_| None)
 }
 
-/// Runs the app until its window closes.
-fn window(info: BuildInfo) -> eframe::Result {
+/// Runs the app with the settings `layered` until its window closes.
+fn window(info: BuildInfo, layered: Layered) -> eframe::Result {
     // The log starts before the rest, so a start that fails is in it; without it the app still runs, and says so.
     let log = logging::install_bridges().and_then(|()| Log::start(eframe::storage_dir(APP_ID)));
     let no_log = log.as_ref().err().map(|error| format!("This run keeps no log: {error}"));
@@ -59,7 +68,7 @@ fn window(info: BuildInfo) -> eframe::Result {
         APP_ID,
         options,
         Box::new(move |cc| {
-            let app = App::new(cc, Some(guard), info);
+            let app = App::new(cc, Some(guard), info, layered);
             if let Some(text) = no_log {
                 app.warn(text);
             }

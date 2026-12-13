@@ -57,12 +57,14 @@ sw_session_ui = { workspace = true }
 sw_timeline_ui = { workspace = true }
 sw_tree_ui = { workspace = true }
 sw_uart_ui = { workspace = true }
+# The settings in layers, and their pages in the Settings window with the origin of each value (PLAT-18)
+sw_settings = { workspace = true }
+vc_settings = { workspace = true }
 
 # The headless host and its MCP face are native only: the web build has no server (PLAT-6)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sw_serve = { workspace = true }
 sw_mcp = { workspace = true }
-sw_settings = { workspace = true }
 # The command line and its completion
 clap = { workspace = true }
 clap_complete = { workspace = true }
@@ -89,6 +91,8 @@ futures-lite = { workspace = true }
 log = { workspace = true }
 logweaver_testkit = { workspace = true }
 tempfile = { workspace = true }
+# the answers of `config show --json` and `config schema`, read back
+serde_json = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_fake_device = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }

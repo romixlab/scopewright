@@ -6,4 +6,5 @@ mod agents_socket;
 mod devices;
 mod log;
 mod pages;
+mod settings;
 mod ui;

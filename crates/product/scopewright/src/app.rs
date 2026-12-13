@@ -16,6 +16,7 @@ use ve_theme::topbar::Logo;
 use crate::DISPLAY_NAME;
 use crate::pages::{self, AGENTS_TAB, LEFT_TITLE, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TAB, Start};
 use crate::session::Session;
+use crate::settings::Layered;
 use std::sync::Arc;
 use sw_actors_ui::{AgentsWidget, Waiting};
 use sw_devices_ui::DevicesWidget;
@@ -45,6 +46,8 @@ pub fn options(build: BuildInfo) -> ShellOptions {
 pub struct App {
     shell: Shell,
     settings: Settings,
+    /// The settings from their files, variables and flags (PLAT-18); the Settings window changes them.
+    layered: Layered,
     /// Transient: a new session each start.
     session: Session,
     /// Transient: the calls that wait for the person, for the Agents tab and the bottom bar.
@@ -53,6 +56,10 @@ pub struct App {
     /// Transient: the socket agents connect to, open as long as the window.
     #[cfg(not(target_arch = "wasm32"))]
     agents: Option<sw_serve::McpHost>,
+    /// Transient: the folder of the agents' socket and the settings it runs with, once it was taken; a change of
+    /// the settings opens it again.
+    #[cfg(not(target_arch = "wasm32"))]
+    agents_on: Option<(std::path::PathBuf, sw_settings::McpSettings)>,
     /// The top bar's mark; the texture lives as long as this handle.
     _logo: Option<TextureHandle>,
 }
@@ -61,29 +68,38 @@ impl App {
     /// Builds the app from eframe's creation context with [`options`].
     ///
     /// `guard` is the startup crash guard from `main` (`None` in tests). `build` is the binary's build info, which
-    /// the top bar's badge shows.
-    pub fn new(cc: &eframe::CreationContext<'_>, guard: Option<StartupGuard>, build: BuildInfo) -> Self {
-        Self::with_options(cc, guard, options(build))
+    /// the top bar's badge shows. `layered` are the settings `main` loaded.
+    pub fn new(cc: &eframe::CreationContext<'_>, guard: Option<StartupGuard>, build: BuildInfo, layered: Layered) -> Self {
+        Self::with_options(cc, guard, options(build), layered)
     }
 
     /// [`Self::new`] on the shell's `options`, such as [`options`] made the same on every machine for a test.
-    pub fn with_options(cc: &eframe::CreationContext<'_>, guard: Option<StartupGuard>, options: ShellOptions) -> Self {
+    pub fn with_options(cc: &eframe::CreationContext<'_>, guard: Option<StartupGuard>, options: ShellOptions, layered: Layered) -> Self {
         let session = Session::for_this_user();
         #[cfg(not(target_arch = "wasm32"))]
         let found = session.find_devices();
-        let mut app = Self::with_session(cc, guard, options, session);
+        #[cfg(not(target_arch = "wasm32"))]
+        let mcp = layered.settings().mcp;
+        let mut app = Self::with_session(cc, guard, options, session, layered);
         #[cfg(not(target_arch = "wasm32"))]
         {
             if let Err(error) = found {
                 app.warn(format!("No device is found: the port to the WireWeaver hub did not start: {error}"));
             }
-            app.take_agents(sw_settings::Settings::default().mcp, sw_serve::socket_dir());
+            app.take_agents(mcp, sw_serve::socket_dir());
         }
         app
     }
 
-    /// [`Self::with_options`] over `session`, such as one with a fixed person and record for a test.
-    pub fn with_session(cc: &eframe::CreationContext<'_>, guard: Option<StartupGuard>, options: ShellOptions, session: Session) -> Self {
+    /// [`Self::with_options`] over `session`, such as one with a fixed person and record for a test. Each problem of
+    /// `layered` is a warning in the bottom bar.
+    pub fn with_session(
+        cc: &eframe::CreationContext<'_>,
+        guard: Option<StartupGuard>,
+        options: ShellOptions,
+        session: Session,
+        layered: Layered,
+    ) -> Self {
         let logo = ve_basics::load_icon(&cc.egui_ctx, "scopewright-logo", ICON_PNG);
         let options = match &logo {
             Some(texture) => options.logo(Logo::Image(ImageSource::Texture(SizedTexture::from_handle(texture)))),
@@ -103,28 +119,41 @@ impl App {
                 ),
             ));
         }
+        for problem in layered.problems() {
+            shell.messages().push(Message::new(Tone::Warn, format!("Settings: {problem}")));
+        }
         let commands = session.commands().clone();
         let now = Arc::new(move || commands.now());
         let waiting = Waiting::new(session.commands().actors().clone(), now, &cc.egui_ctx);
         Self {
             shell,
             settings,
+            layered,
             session,
             waiting,
             guard,
             #[cfg(not(target_arch = "wasm32"))]
             agents: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            agents_on: None,
             _logo: logo,
         }
     }
 
-    /// Takes agents on a socket in `dir` when `settings` turns it on; a socket that does not open is a warning.
+    /// Takes agents on a socket in `dir` when `settings` turns it on; a socket that does not open is a warning. A
+    /// change of the settings later closes it and takes agents again with the new ones.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn take_agents(&mut self, settings: sw_settings::McpSettings, dir: std::io::Result<std::path::PathBuf>) {
+        self.agents = None;
+        let dir = match dir {
+            Ok(dir) => dir,
+            Err(error) => return self.warn(format!("Agents cannot connect: {}", sw_serve::HostError::Folder(error))),
+        };
+        self.agents_on = Some((dir.clone(), settings));
         if !settings.socket {
             return;
         }
-        let host = dir.map_err(sw_serve::HostError::Folder).and_then(|dir| self.session.take_agents(settings, &dir));
+        let host = self.session.take_agents(settings, &dir);
         match host {
             Ok(host) => self.agents = Some(host),
             Err(error) => self.warn(format!("Agents cannot connect: {error}")),
@@ -134,6 +163,26 @@ impl App {
     /// Shows `text` as a warning in the bottom bar's messages.
     pub fn warn(&self, text: String) {
         self.shell.messages().push(Message::new(Tone::Warn, text));
+    }
+
+    /// The settings from their layers.
+    pub fn settings(&self) -> &Layered {
+        &self.layered
+    }
+
+    /// Follows a change on the Settings window: a change that was not saved is a warning, and the agents' socket
+    /// takes changed settings.
+    fn follow_settings(&mut self) {
+        for failed in self.layered.take_failed() {
+            self.warn(format!("The setting was not saved: {failed}"));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some((dir, running)) = &self.agents_on
+            && *running != self.layered.settings().mcp
+        {
+            let dir = dir.clone();
+            self.take_agents(self.layered.settings().mcp, Ok(dir));
+        }
     }
 
     /// The window's session: the command API every panel calls.
@@ -154,6 +203,11 @@ impl App {
     /// Show `page`.
     pub fn show_page(&mut self, page: Page) {
         self.shell.chrome_mut().pick_place(page.key());
+    }
+
+    /// Opens the Settings window at the page `key`, such as `"mcp"` for Agents.
+    pub fn open_settings(&mut self, key: &str) {
+        self.shell.chrome_mut().open_settings(Some(key));
     }
 
     /// The page a View menu entry, a key or the command palette picked this frame.
@@ -196,8 +250,10 @@ impl eframe::App for App {
             })
             .nav(PAGES_TITLE, places, |ui, key| start = pages::empty(ui, key))
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
+            .settings(|s| self.layered.declare(s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
         let out = self.shell.show(ui, slots);
+        self.follow_settings();
         if open_agents {
             self.shell.open_widget(Box::new(AgentsWidget::default()));
         }

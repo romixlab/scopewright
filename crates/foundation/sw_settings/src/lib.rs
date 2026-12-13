@@ -3,8 +3,7 @@
 //! [Settings] declares every setting: its default comes from `Default`, its doc line from the doc comment, and its
 //! type checks the value. [tool] hands the declaration to `vc_settings`, which merges the defaults, the system, user
 //! and project files `scopewright.toml`, the `SCOPEWRIGHT_*` environment variables and the flags, the later over
-//! the earlier, and names the origin of every value. A key this version does not know is skipped with a warning.
-// TODO(PLAT-18): write a setting changed in the Settings window back to the user file (vhrd_cli CFG-2).
+//! the earlier, and names the origin of every value. A key this version does not know is skipped with a warning. The Settings window writes a change into the user file.
 
 mod mcp;
 
@@ -78,7 +77,9 @@ mod tests {
         let file = "[mcp]\nsocket = false\nport = 4000\n";
         let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
         assert!(!loaded.settings.mcp.socket, "the known key still counts");
-        let [warning] = &loaded.problems[..] else { panic!("one warning: {:?}", loaded.problems) };
+        let [warning] = &loaded.problems[..] else {
+            panic!("one warning: {:?}", loaded.problems)
+        };
         assert!(warning.to_string().contains("unknown key `mcp.port`"), "{warning}");
     }
 
@@ -88,7 +89,9 @@ mod tests {
         let file = "[mcp]\nbatch_max = 0\n";
         let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).resolve();
         assert_eq!(loaded.settings.mcp.batch_max, Settings::default().mcp.batch_max, "the default stays");
-        let [problem] = &loaded.problems[..] else { panic!("one problem: {:?}", loaded.problems) };
+        let [problem] = &loaded.problems[..] else {
+            panic!("one problem: {:?}", loaded.problems)
+        };
         assert!(problem.to_string().contains("mcp.batch_max"), "{problem}");
     }
 }
