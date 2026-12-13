@@ -7,7 +7,7 @@ use ww_si::Millis;
 #[derive(Debug, Clone)]
 pub(crate) struct Refresh {
     every: Millis<u32>,
-    due: Option<Duration>,
+    due: Option<Millis<u64>>,
     reading: bool,
 }
 
@@ -24,10 +24,10 @@ impl Refresh {
         let start = !self.reading && self.due.is_none_or(|due| now >= due);
         if start {
             self.reading = true;
-            self.due = Some(now + Duration::from(self.every));
+            self.due = Some(later(now, self.every));
         }
         if let Some(due) = self.due {
-            ctx.request_repaint_after(due.saturating_sub(now));
+            ctx.request_repaint_after(due.saturating_sub(now).into());
         }
         start
     }
@@ -44,15 +44,21 @@ impl Refresh {
     }
 
     /// The next read is due `after` from now, unless one is sooner.
-    pub(crate) fn within(&mut self, ctx: &egui::Context, after: Duration) {
-        self.due = self.due.map(|due| due.min(window_time(ctx).saturating_add(after)));
-        ctx.request_repaint_after(after);
+    pub(crate) fn within(&mut self, ctx: &egui::Context, after: Millis<u32>) {
+        self.due = self.due.map(|due| due.min(later(window_time(ctx), after)));
+        ctx.request_repaint_after(after.into());
     }
 }
 
 /// The time on the window's clock.
-pub(crate) fn window_time(ctx: &egui::Context) -> Duration {
-    Duration::from_secs_f64(ctx.input(|i| i.time).max(0.0))
+pub(crate) fn window_time(ctx: &egui::Context) -> Millis<u64> {
+    let time = Duration::from_secs_f64(ctx.input(|i| i.time).max(0.0));
+    Millis::new(u64::try_from(time.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// The time `after` past `at`.
+pub(crate) fn later(at: Millis<u64>, after: Millis<u32>) -> Millis<u64> {
+    at.saturating_add(Millis::new(after.get().into()))
 }
 
 #[cfg(test)]
@@ -81,7 +87,7 @@ mod tests {
         refresh.now(&ctx);
         assert!(frame(&ctx, &mut refresh, 2.6), "a command changed something");
         refresh.done();
-        refresh.within(&ctx, Duration::from_millis(200));
+        refresh.within(&ctx, Millis::new(200));
         assert!(!frame(&ctx, &mut refresh, 2.7), "not due yet");
         assert!(frame(&ctx, &mut refresh, 2.9), "sooner than its period");
     }

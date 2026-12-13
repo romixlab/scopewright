@@ -4,7 +4,8 @@ use std::time::Duration;
 use sw_api::sw_api_types::{
     ActorId, ActorInfoOwned, ActorKind, ActorMatch, Decision, DeviceMatchOwned, Effects, Face, GrantEnd, SessionTime,
 };
-use ww_si::prefix::Nano;
+use ww_si::prefix::{Milli, Nano};
+use ww_si::{Millis, Rounding};
 
 /// The name of actor `id` among `actors`, or its id where it is not known.
 pub(crate) fn actor_name(actors: &[ActorInfoOwned], id: ActorId) -> String {
@@ -95,12 +96,19 @@ pub(crate) fn grant_end(ends: GrantEnd, now: SessionTime) -> String {
 
 /// The time from `now` to `until` as minutes and seconds: "4:05"; "0:00" once past.
 pub(crate) fn left(now: SessionTime, until: SessionTime) -> String {
-    let whole = span(now, until).as_secs();
+    let span = until
+        .checked_diff(now)
+        .and_then(|span| span.to::<Nano, u64>())
+        .map_or(Duration::ZERO, Duration::from);
+    let whole = span.as_secs();
     format!("{}:{:02}", whole / 60, whole % 60)
 }
 
-/// The time from `now` to `until`; zero once past.
-pub(crate) fn span(now: SessionTime, until: SessionTime) -> Duration {
-    let span = until.checked_diff(now).and_then(|span| span.to::<Nano, u64>());
-    span.map_or(Duration::ZERO, Duration::from)
+/// How long from `now` until `until` has come, rounded up; zero once past, and 49 days when it is further off.
+pub(crate) fn wait(now: SessionTime, until: SessionTime) -> Millis<u32> {
+    if until <= now {
+        return Millis::new(0);
+    }
+    let wait = until.checked_diff(now).and_then(|span| span.to_rounded::<Milli, u32>(Rounding::Ceil));
+    wait.unwrap_or(Millis::new(u32::MAX))
 }

@@ -3,22 +3,22 @@
 
 use crate::Api;
 use crate::calls::Repaint;
-use crate::refresh::window_time;
+use crate::refresh::{later, window_time};
 use egui::Context;
 use std::sync::Arc;
 use std::task::{Poll, Waker};
-use std::time::Duration;
 use sw_api::sw_session_api::{Change, ChangeKind};
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, ItemStream};
 use wire_weaver::stream::Positioned;
-use ww_si::Millis;
+use ww_si::units::Item;
+use ww_si::{Count, Millis};
 
 /// How long after the feed ended or was refused it is opened again.
 const REOPEN: Millis<u32> = Millis::new(1_000);
 
 /// Most items of the feed taken in one frame; the rest wait for the next one.
-const ITEMS_PER_FRAME_MAX: usize = 1_024;
+const ITEMS_PER_FRAME_MAX: Count<Item, u32> = Count::new(1_024);
 
 /// The feed's stream, or why it was refused.
 pub(crate) type Opened = Result<ItemStream<Positioned<Change>>, String>;
@@ -41,7 +41,7 @@ pub(crate) fn opener(api: Api) -> Open {
 /// Where the panel stands with the feed.
 enum Link {
     /// Opened again at this time of the window's clock.
-    Closed(Duration),
+    Closed(Millis<u64>),
     Opening(BoxFuture<'static, Opened>),
     Following(ItemStream<Positioned<Change>>),
 }
@@ -58,7 +58,7 @@ pub(crate) struct Changes {
     /// Something changed since the last read started.
     changed: bool,
     /// A read is due then at the latest, on the window's clock.
-    due: Option<Duration>,
+    due: Option<Millis<u64>>,
     reading: bool,
 }
 
@@ -68,7 +68,7 @@ impl Changes {
         Self {
             open,
             shows,
-            link: Link::Closed(Duration::ZERO),
+            link: Link::Closed(Millis::new(0)),
             refused: None,
             changed: false,
             due: None,
@@ -89,7 +89,7 @@ impl Changes {
         if self.due.is_some_and(|due| now >= due) {
             self.changed = true;
         } else if let Some(due) = self.due {
-            ctx.request_repaint_after(due.saturating_sub(now));
+            ctx.request_repaint_after(due.saturating_sub(now).into());
         }
         let start = self.changed && !self.reading;
         if start {
@@ -109,19 +109,19 @@ impl Changes {
     }
 
     /// The next read is due `after` from now, unless one is sooner.
-    pub(crate) fn read_within(&mut self, ctx: &Context, after: Duration) {
-        let due = window_time(ctx).saturating_add(after);
+    pub(crate) fn read_within(&mut self, ctx: &Context, after: Millis<u32>) {
+        let due = later(window_time(ctx), after);
         self.due = Some(self.due.map_or(due, |sooner| sooner.min(due)));
-        ctx.request_repaint_after(after);
+        ctx.request_repaint_after(after.into());
     }
 
     /// Takes what the feed has, opening it when it is time to.
-    fn follow(&mut self, ctx: &Context, now: Duration) {
+    fn follow(&mut self, ctx: &Context, now: Millis<u64>) {
         let waker = Waker::from(Arc::new(Repaint(ctx.clone())));
         let mut cx = std::task::Context::from_waker(&waker);
-        for _ in 0..ITEMS_PER_FRAME_MAX {
+        for _ in 0..ITEMS_PER_FRAME_MAX.get() {
             match &mut self.link {
-                Link::Closed(until) if now < *until => return ctx.request_repaint_after(until.saturating_sub(now)),
+                Link::Closed(until) if now < *until => return ctx.request_repaint_after(until.saturating_sub(now).into()),
                 Link::Closed(_) => self.link = Link::Opening((self.open)()),
                 Link::Opening(opening) => {
                     let Poll::Ready(opened) = opening.as_mut().poll(&mut cx) else {
@@ -147,8 +147,8 @@ impl Changes {
 }
 
 /// The feed closed at `now`.
-fn closed(now: Duration) -> Link {
-    Link::Closed(now + Duration::from(REOPEN))
+fn closed(now: Millis<u64>) -> Link {
+    Link::Closed(later(now, REOPEN))
 }
 
 /// Whether `item` changes what a panel shows that shows the changes `shows` is true for.
@@ -298,8 +298,8 @@ mod tests {
         let ctx = Context::default();
         let mut changes = following(&feeds([feed(vec![], true)]));
         assert!(frame(&ctx, &mut changes, 0.0));
-        changes.read_within(&ctx, Duration::from_secs(5));
-        changes.read_within(&ctx, Duration::from_secs(60));
+        changes.read_within(&ctx, Millis::new(5_000));
+        changes.read_within(&ctx, Millis::new(60_000));
         assert!(!frame(&ctx, &mut changes, 4.9));
         assert!(frame(&ctx, &mut changes, 5.0));
         assert!(!frame(&ctx, &mut changes, 61.0), "that read named no time");

@@ -146,13 +146,13 @@ impl AgentsPanel {
                 self.reasons.keep(&shown.approvals);
                 self.policy.follow(&shown.policy);
                 if let Some(end) = shown.next_end() {
-                    self.feed.read_within(ctx, text::span((self.now)(), end));
+                    self.feed.read_within(ctx, text::wait((self.now)(), end));
                 }
                 self.shown = Some(shown);
             }
             Done::Read(Err(error)) => {
                 self.read_error = Some(error);
-                self.feed.read_within(ctx, RETRY.into());
+                self.feed.read_within(ctx, RETRY);
             }
             Done::Sent { what, result } => {
                 self.failed = result.err().map(|error| format!("{what} failed: {error}"));

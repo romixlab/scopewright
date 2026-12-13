@@ -8,7 +8,6 @@ use egui::{Context, Ui};
 use std::future::Future;
 use std::sync::Arc;
 use std::task::Waker;
-use std::time::Duration;
 use sw_api::sw_session_api::ChangeKind;
 use ve_theme::Tone;
 use ww_si::Millis;
@@ -84,7 +83,7 @@ impl<T> Feed<T> {
     }
 
     /// Has the next read start `after` from now at the latest, for what ends at a time without a change.
-    pub fn read_within(&mut self, ctx: &Context, after: Duration) {
+    pub fn read_within(&mut self, ctx: &Context, after: Millis<u32>) {
         match &mut self.trigger {
             Trigger::Timer(refresh) => refresh.within(ctx, after),
             Trigger::Changes(changes) => changes.read_within(ctx, after),
