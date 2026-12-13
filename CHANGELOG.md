@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-13
+
 ### Added
 
 - A Remove button, with confirm, takes a role without a device out of the session (DEV-11).
