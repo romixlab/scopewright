@@ -2,6 +2,7 @@
 
 use crate::Shared;
 use crate::gate::Asked;
+use crate::marks;
 use futures_channel::oneshot::Canceled;
 use std::sync::Arc;
 use sw_actors::{Settled, Waiter};
@@ -23,6 +24,19 @@ enum Woke {
     Expired,
 }
 
+impl Woke {
+    /// How the wait ended, as the log says it.
+    const fn name(&self) -> &'static str {
+        match self {
+            Self::Settled(Ok(Settled::Approved { .. })) => "approved",
+            Self::Settled(Ok(Settled::Refused { .. })) => "refused",
+            Self::Settled(Ok(Settled::Expired)) | Self::Expired => "expired",
+            Self::Settled(Ok(Settled::Stopped)) => "stopped",
+            Self::Settled(Err(Canceled)) => "closed",
+        }
+    }
+}
+
 /// While armed, a wait given up by its caller: the approval is withdrawn and the act ends cancelled.
 struct GivenUp {
     shared: Arc<Shared>,
@@ -41,6 +55,7 @@ impl GivenUp {
 impl Drop for GivenUp {
     fn drop(&mut self) {
         if let Some(asked) = self.asked.take() {
+            marks::held("given up", self.shared.clock.now() - asked.start, asked.path());
             self.shared.actors.withdraw(self.approval);
             asked.ended(&self.shared, self.actor, OutcomeOwned::Cancelled);
         }
@@ -59,6 +74,7 @@ pub(crate) async fn wait(shared: Arc<Shared>, asked: Asked, held: Held) -> Verdi
     };
     let woke = futures_lite::future::or(settled, expired).await;
     let asked = given_up.disarm();
+    marks::held(woke.name(), shared.clock.now() - asked.start, asked.path());
     let (outcome, why) = match woke {
         Woke::Settled(Ok(Settled::Approved { by, .. })) => {
             asked.bind(&shared, actor, Some(by), Authority::Approval(approval));

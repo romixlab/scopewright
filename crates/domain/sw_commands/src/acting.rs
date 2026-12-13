@@ -2,6 +2,7 @@
 
 use crate::Shared;
 use crate::gate::{BindingKey, device_path};
+use crate::marks;
 use std::sync::{Arc, Weak};
 use sw_actors::clipped;
 use sw_api_types::{OutcomeOwned, REASON_MAX};
@@ -37,16 +38,19 @@ impl ByPath for Acting {
         };
         let text = device_path(&self.role, self.inner.api().as_deref(), path);
         let binding = crate::locked(&shared.bindings).take(&BindingKey::of(cx, &text));
-        let Some(binding) = binding else {
-            return self.inner.request(cx, path, op);
-        };
         Box::pin(async move {
+            let sent = shared.clock.now();
             let answer = self.inner.request(cx, path, op).await;
+            let answered = shared.clock.now();
+            marks::device_call(answer.as_ref().err(), answered - sent, &text);
+            let Some(binding) = binding else {
+                return answer;
+            };
             let outcome = match &answer {
                 Ok(_) => OutcomeOwned::Ok,
                 Err(e) => failed(e),
             };
-            shared.record(binding.act(Some(&self.role), &text, shared.clock.now(), outcome));
+            shared.record(binding.act(Some(&self.role), &text, answered, outcome));
             answer
         })
     }

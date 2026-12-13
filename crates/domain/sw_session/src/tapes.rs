@@ -2,6 +2,7 @@
 //! tape is a run of the session's eventfull store.
 
 use crate::who::{Doer, WhoError, WhoTrack};
+use logweaver_marks::Text;
 use sw_api_types::{ActViewOwned, ActorId, SessionTime, TapeId, TimeRange, TrackId};
 use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures};
 
@@ -236,6 +237,10 @@ impl Tapes {
     ///
     /// [TapeError] when a bench tape cannot be opened or the act cannot be written.
     pub fn record_act(&mut self, act: &ActViewOwned, doer: Doer<'_>) -> Result<ActRef, TapeError> {
+        let _write = logweaver_marks::span!(
+            "tape.record_act",
+            path: str = Text::format(format_args!("{}", act.path.as_str())).as_str()
+        );
         let at = match self.current {
             Some(at) => at,
             None => self.open(TapeKind::Bench, act.span.start)?,

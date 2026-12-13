@@ -14,10 +14,10 @@ use tracing_subscriber::Layer as _;
 use tracing_subscriber::layer::SubscriberExt as _;
 
 /// How long a day's log is kept: 14 days after its last record.
-pub const LOG_AGE_MAX: Secs<u64> = Secs::new(14 * 86_400);
+const LOG_AGE_MAX: Secs<u64> = Secs::new(14 * 86_400);
 
 /// Most bytes the log's files take together: the oldest go first.
-pub const LOG_SIZE_MAX: Bytes<u64> = Bytes::new(512 << 20);
+const LOG_SIZE_MAX: Bytes<u64> = Bytes::new(512 << 20);
 
 /// Why the app runs without its log.
 #[derive(Debug)]

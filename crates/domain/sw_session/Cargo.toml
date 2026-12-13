@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# spans and events in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }

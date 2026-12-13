@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - The app keeps its own log in `logs/scopewright` under its data folder, with a span per frame (PLAT-15).
+- The log times the gate's rulings, held calls, device calls, MCP calls and tape writes, never their arguments (PLAT-15).
 
 ### Changed
 

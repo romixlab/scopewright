@@ -63,7 +63,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Scopewright's crates log with `logweaver_marks`; what libraries report through `tracing` and `log` lands in the
     same run. `LOGWEAVER_LOG` selects what is recorded, `RUST_LOG` what the console prints; both start at info.
   - A second window logs to `logs/scopewright_1`. A log that cannot start is a warning in the app, never fatal.
-  - Measured: each frame, with its page.
+  - Spans: each frame with its page, each check of the gate with path and ruling, each act written to a tape.
+  - Events with their time: calls held for a person, device calls, MCP tool calls. A call's arguments are never logged.
+    Code: `marks.rs` in `sw_commands` and `sw_mcp`. Tests: `tests/it/marks.rs` in both.
   - Missing: `sw_worker` and `sw_serve` have no process of their own yet; each sets up its log with its `main`
     (DEC-1, AI-6).
 - 📋 **PLAT-16 Async spans**: waits for a person, device calls and MCP calls as spans. logweaver's spans cannot be

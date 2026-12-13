@@ -24,8 +24,11 @@ const PERSON: &str = "ada";
 const SIZE: [f32; 2] = [900.0, 360.0];
 /// Session time when the person cycles PW-1: 2 s in.
 const CYCLE_AT_NS: i64 = 2_000_000_000;
-/// How far the session clock moves at each reading: the cycle's span, start to answer, is one step.
-const STEP_NS: i64 = 1_500_000_000;
+/// How far the session clock moves at each reading: the cycle's span is two steps, from the gate's check to the
+/// request sent to the device, and from there to its answer.
+const STEP_NS: i64 = 750_000_000;
+/// Where the session clock is held once the cycle is done: the view follows it.
+const HELD_AT_NS: i64 = 5_000_000_000;
 
 /// A session clock that moves [STEP_NS] at each reading after the test starts it, so the act has a width and no real
 /// time decides what is drawn.
@@ -67,6 +70,7 @@ fn cycled() -> Commands {
         slot.call(&cx, &vbus_cycle_path(), args).await.expect("the cycle runs");
     });
     clock.step_ns.store(0, Ordering::SeqCst);
+    clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
     commands
 }
 

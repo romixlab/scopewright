@@ -1,7 +1,7 @@
 //! The MCP session: its actor, its tools, and the progress it sends while a call waits for a person.
 
 use crate::calls::{self, Request, Tool};
-use crate::{FaceError, Root, catalogue};
+use crate::{FaceError, Root, catalogue, marks};
 use core::future::Future;
 use core::pin::pin;
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -309,12 +309,17 @@ impl ServerHandler for Session {
         };
         let args = request.arguments.unwrap_or_default();
         let token = context.meta.get_progress_token();
+        let began = logweaver_marks::now();
         let work = self.with_progress(self.run(connection, &request.name, &args), token, &context);
         // A cancelled request drops the call: an approval it waits for is withdrawn and nothing runs.
         let outcome = tokio::select! {
             outcome = work => outcome,
-            () = context.ct.cancelled() => return Err(ErrorData::invalid_request("the call was cancelled", None)),
+            () = context.ct.cancelled() => {
+                marks::tool_call(&request.name, &args, "cancelled", began);
+                return Err(ErrorData::invalid_request("the call was cancelled", None));
+            }
         };
+        marks::tool_call(&request.name, &args, if outcome.is_ok() { "ok" } else { "error" }, began);
         let result = match outcome {
             Ok(json) => CallToolResult::success(vec![ContentBlock::text(json.to_string())]),
             Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),

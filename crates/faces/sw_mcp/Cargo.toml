@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# spans and events in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
 # The protocol as a server, over any byte stream a host gives it (stdio, a local socket)
 rmcp = { workspace = true, features = ["server", "transport-async-rw"] }
 serde_json = { workspace = true }
@@ -25,6 +27,7 @@ ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+logweaver_marks = { workspace = true, features = ["fakes"] }
 # The tests drive the face as an agent's MCP client does, over an in-memory pipe
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 sw_fake_device = { workspace = true }

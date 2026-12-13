@@ -3,6 +3,7 @@
 
 use crate::Shared;
 use crate::held;
+use crate::marks;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use sw_actors::{Call, Connection, Device, Rights, Ruling, clipped, counted};
@@ -44,6 +45,7 @@ impl Gate {
 impl Authorize for Gate {
     fn check(&self, cx: &CallContext, resource: &Resource<'_>) -> Verdict {
         let asked = Asked::of(&self.shared, cx, resource);
+        let mut check = marks::gate_check(asked.path());
         let call = Call {
             connection: Connection(cx.connection.0),
             device: asked.role.as_deref().map_or(Device::App, Device::Role),
@@ -52,7 +54,9 @@ impl Authorize for Gate {
             effects: asked.effects,
             rights: asked.rights,
         };
-        match self.shared.actors.rule(&call, asked.start) {
+        let ruling = self.shared.actors.rule(&call, asked.start);
+        marks::ruled(&mut check, &ruling);
+        match ruling {
             Ruling::Allow { actor, via } => {
                 asked.bind(&self.shared, actor, None, via);
                 Verdict::Allow
@@ -111,6 +115,10 @@ impl Asked {
             effects,
             start: shared.clock.now(),
         }
+    }
+
+    pub(crate) fn path(&self) -> &str {
+        &self.path
     }
 
     /// Leaves what let the call run for the device's act.

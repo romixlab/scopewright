@@ -193,9 +193,10 @@ fn hold(
 
 /// `text` cut at a character boundary to at most `max` bytes.
 pub fn clipped(text: &str, max: usize) -> String {
-    let mut end = text.len().min(max);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    text.get(..end).unwrap_or_default().to_owned()
+    head(text, max).to_owned()
+}
+
+/// The start of `text`, at most `max` bytes, cut at a character boundary.
+pub fn head(text: &str, max: usize) -> &str {
+    text.get(..text.floor_char_boundary(max)).unwrap_or_default()
 }

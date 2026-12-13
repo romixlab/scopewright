@@ -3992,6 +3992,7 @@ version = "0.8.0"
 dependencies = [
  "futures-channel",
  "futures-lite",
+ "logweaver_marks",
  "sw_actors",
  "sw_actors_api",
  "sw_api",
@@ -4246,6 +4247,7 @@ dependencies = [
 name = "sw_mcp"
 version = "0.8.0"
 dependencies = [
+ "logweaver_marks",
  "rmcp",
  "serde_json",
  "sw_actors",
@@ -4344,6 +4346,7 @@ dependencies = [
 name = "sw_session"
 version = "0.8.0"
 dependencies = [
+ "logweaver_marks",
  "sw_api_types",
  "sw_capture",
  "sw_decode",

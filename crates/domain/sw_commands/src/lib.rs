@@ -18,6 +18,7 @@ mod held;
 mod hub;
 mod latest;
 mod layouts;
+mod marks;
 mod root;
 mod session;
 mod unserved;
@@ -117,8 +118,9 @@ impl Shared {
             None => Doer { name: &fallback, kind: ActorKind::Tool },
         };
         // A full set of tapes keeps the act off the track; the session shows the tape limit, not each act.
-        if self.tapes().record_act(&act, doer).is_err() {
+        if let Err(error) = self.tapes().record_act(&act, doer) {
             self.unrecorded.fetch_add(1, Ordering::Relaxed);
+            marks::unrecorded(&error);
         }
     }
 }

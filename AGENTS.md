@@ -90,6 +90,8 @@ to deny: the workspace started empty, so there is no backlog.
 - An error of operation is a `Result` with a typed error that keeps its cause. No `unwrap` or `expect` on data
   from a device, a file or a person; the UI shows the error.
 - Library code never prints and never panics on outside data. The binary prints in one place.
+- Log with the macros of `logweaver_marks` (PLAT-15), never a call's arguments. A mark holds 128 bytes of arguments: clip
+  paths and error texts. No span across an `.await`.
 - Everything that grows from input has a named `_max` limit: queues, buffers, lists read from a device.
 - No `unsafe`. No `todo!()`, commented-out code, or stop-gap comments; planned work is `TODO(ID)`.
 - Channels are bounded. UI code never blocks: device I/O runs elsewhere and is polled per frame.

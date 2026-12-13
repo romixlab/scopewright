@@ -12,6 +12,8 @@ publish = false
 [dependencies]
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }
+# spans and events in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
 sw_actors = { workspace = true }
 sw_actors_api = { workspace = true, features = ["local"] }
 sw_api = { workspace = true, features = ["local"] }
@@ -36,6 +38,7 @@ ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+logweaver_marks = { workspace = true, features = ["fakes"] }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
 tempfile = { workspace = true }
