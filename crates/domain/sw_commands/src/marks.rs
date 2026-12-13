@@ -8,6 +8,7 @@ use logweaver_marks::{ArgKind, Callsite, Field, Span, Text};
 use sw_actors::PathRefused;
 use sw_actors::{Ruling, head};
 use sw_api_types::SessionSpan;
+use sw_devices::StreamsError;
 use sw_session::TapeError;
 use wire_weaver::call::Error;
 
@@ -113,6 +114,16 @@ pub(crate) fn scratch_kept(error: &std::io::Error) {
     logweaver_marks::warn!(
         name: "project.scratch_kept",
         "the folder of an untitled project stays: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// The streams of the device under `role` are not listed because of `error`.
+pub(crate) fn no_streams(role: &str, error: &StreamsError) {
+    logweaver_marks::warn!(
+        name: "device.no_streams",
+        "the streams of {role} are not listed: {error}",
+        role: str = role,
         error: str = Text::format(format_args!("{error}")).as_str()
     );
 }

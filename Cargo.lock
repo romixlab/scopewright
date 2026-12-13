@@ -4649,6 +4649,7 @@ dependencies = [
  "futures-lite",
  "logweaver_marks",
  "sw_api",
+ "sw_fake_device",
  "sw_hub_testkit",
  "sw_settings",
  "tokio",
@@ -4657,6 +4658,7 @@ dependencies = [
  "ww_firmware_info",
  "ww_hub_api",
  "ww_indication",
+ "ww_self",
  "ww_si",
 ]
 
@@ -4706,6 +4708,7 @@ version = "0.14.0"
 dependencies = [
  "futures-lite",
  "sw_items",
+ "tokio",
  "wire_weaver",
  "ww_api",
  "ww_self",

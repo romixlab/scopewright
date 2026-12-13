@@ -24,6 +24,7 @@ mod marks;
 mod project;
 mod root;
 mod session;
+mod sources;
 mod unserved;
 mod view;
 

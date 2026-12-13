@@ -189,6 +189,11 @@ impl Devices {
         slot.map(|slot| slot.cell.clone()).ok_or_else(|| no_device(at))
     }
 
+    /// Each role with its slot, in the order of their indices.
+    pub(crate) fn mounted(&self) -> Vec<(String, Arc<MountCell>)> {
+        self.lock().slots.iter().map(|slot| (slot.role.clone(), slot.cell.clone())).collect()
+    }
+
     /// The indices of the roles: from 0 to the last role's.
     pub(crate) fn valid_indices(&self) -> ValidIndicesOwned {
         let end = UNib32(index(self.lock().slots.len()));

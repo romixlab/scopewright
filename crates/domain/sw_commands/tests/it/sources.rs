@@ -1,0 +1,41 @@
+//! The session's sources: the streams of every device under a role.
+
+use crate::Bench;
+use sw_api::Scopewright as _;
+use sw_fake_device::UARTS;
+use sw_session_api::{RecordBlock, Session as _, SourceInfoOwned, SourceKind};
+
+async fn sources(bench: &Bench) -> Vec<SourceInfoOwned> {
+    let cx = Bench::agent();
+    bench.served.session().sources(&cx).await.expect("the sources are listed").into_inner()
+}
+
+#[tokio::test(start_paused = true)]
+async fn sources_are_the_streams_of_each_role() {
+    let bench = Bench::new();
+    let listed = sources(&bench).await;
+    let seen: Vec<_> = listed
+        .iter()
+        .map(|s| (s.source.role.0.as_str(), s.source.path.as_str(), s.kind, s.live, s.blocked))
+        .collect();
+    let expected = [
+        ("pw0", "uart[0].received", SourceKind::Port, true, None),
+        ("pw0", "uart[0].level", SourceKind::Port, true, None),
+        ("pw0", "uart[0].bytes", SourceKind::Port, true, Some(RecordBlock::Positioned)),
+        ("pw0", "uart[1].received", SourceKind::Port, true, None),
+        ("pw0", "uart[1].level", SourceKind::Port, true, None),
+        ("pw0", "uart[1].bytes", SourceKind::Port, true, Some(RecordBlock::Positioned)),
+    ];
+    assert_eq!(seen, expected, "both UARTs, each stream with why it cannot be recorded");
+    assert_eq!(listed[0].name.as_str(), "pw0 uart[0].received");
+
+    bench
+        .commands
+        .mount("pw1", std::sync::Arc::new(sw_fake_device::FakePortwright::new()))
+        .expect("pw1 is a role");
+    assert_eq!(sources(&bench).await.len(), 2 * 3 * UARTS, "a second device adds its own");
+
+    bench.commands.unmount("pw0");
+    let left = sources(&bench).await;
+    assert!(left.iter().all(|s| s.source.role.0.as_str() == "pw1"), "a device taken out has no source: {left:?}");
+}

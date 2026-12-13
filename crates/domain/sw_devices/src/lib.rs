@@ -2,12 +2,14 @@
 //!
 //! - [HubPort]: how the session reaches the hub. `WwHub` is the running WireWeaver hub, absent on the web; with
 //!   feature `test-support`, `FakeHub` is a hub in memory.
+//! - [device_streams]: the streams an open device serves, found by walking its API.
 //! - [Roles]: the session's roles, which device each is bound to, pins, and the project's labels of devices.
 
 #[cfg(any(test, feature = "test-support"))]
 mod fake;
 mod port;
 mod roles;
+mod streams;
 #[cfg(not(target_arch = "wasm32"))]
 mod ww_hub;
 
@@ -15,6 +17,9 @@ mod ww_hub;
 pub use fake::FakeHub;
 pub use port::{Follower, Found, HubPort, PortError, Presence, Route};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
+pub use streams::{
+    Blocked, DEPTH_MAX, DeviceStream, DeviceStreams, ELEMENTS_MAX, LEVELS_MAX, PATH_MAX, STREAMS_MAX, StreamsError, device_streams,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use ww_hub::{HubAt, WwHub};
 

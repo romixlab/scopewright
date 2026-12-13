@@ -12,12 +12,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `session.user_items` lists the comments and markers with their author, place and text (PLAT-8).
 - `view.mark` puts a named marker on a time, a range, a track or an item (AI-5).
 - `view.follow` lets an agent move the shared view; only a person may call it (AI-5).
+- `session.sources` lists every stream of the devices under a role, with why one cannot be recorded (TL-1).
 
 ### Changed
 
 - The marker kinds of `view.mark` are note, bookmark, issue and flag; question is gone (AI-5).
 - Discarding a saved project takes back the comments and markers made since its last save (PLAT-8).
 - An untitled project with comments or markers stays on disk after a quit, to be recovered (PLAT-8).
+- The command API's contract is version 8: a source says why it cannot be recorded (TL-1).
 
 ## [0.14.0] - 2026-12-14
 

@@ -108,6 +108,27 @@ pub struct SourceInfo<'i> {
     pub kind: SourceKind,
     /// Its device is connected now.
     pub live: bool,
+    /// Why `capture.record` cannot record it; `None` when it can.
+    pub blocked: Option<RecordBlock>,
+}
+
+/// Why a source cannot be recorded.
+#[derive_shrink_wrap(
+    borrowed,
+    owned(feature = "std"),
+    derive(Debug, Clone, Copy, PartialEq, Eq),
+    ww_repr = u4,
+    display
+)]
+pub enum RecordBlock {
+    /// The stream is counted or reliable, which a recording cannot open yet.
+    Positioned,
+    /// The stream sends batches, which a recording cannot open yet.
+    Batched,
+    /// The stream opens only with arguments.
+    Arguments,
+    /// The device's API has no stable wire version, so its items could not be read back later.
+    WireLine,
 }
 
 /// A decoder's parameters: the bytes of its own parameters type and that type's hash.

@@ -5,9 +5,10 @@
 //! names its feature.
 
 use crate::edits::{self, Made};
+use crate::sources::{source_info, streaming};
 use crate::{Shared, invalid, locked, project};
 use std::sync::Arc;
-use sw_api_types::{EntryRef, SessionId, TAPE_NAME_MAX, TapeId, TargetOwned};
+use sw_api_types::{EntryRef, LimitError, SessionId, TAPE_NAME_MAX, TapeId, TargetOwned};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, TapeError, Tapes};
 use sw_session_api::{
     Attached, AttachmentId, COMMENT_MAX, Change, DecoderParamsOwned, ENTRIES_MAX, JOBS_MAX, JobId, JobInfoOwned, ProjectPathOwned,
@@ -159,9 +160,18 @@ impl sw_session_api::Session for SessionArea<'_> {
         self.shared.change_tapes(|tapes| tapes.remove(tape)).map_err(tape_error)
     }
 
-    async fn sources(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<SourceInfoOwned>, SOURCES_MAX>> {
-        // TODO(TL-1): the device ports the session reaches, and what decoders and tapes make.
-        Err(Error::unimplemented("session.sources").into())
+    // TODO(DEC-1): what decoders and tapes make, once a decoder takes them as inputs.
+    async fn sources(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SourceInfoOwned>, SOURCES_MAX>> {
+        let devices = streaming(self.shared, cx).await;
+        let sources: Vec<_> = devices
+            .iter()
+            .flat_map(|device| device.streams.iter().map(|stream| source_info(&device.role, stream)))
+            .collect();
+        if sources.len() > SOURCES_MAX {
+            let max = u32::try_from(SOURCES_MAX).expect("the limit fits u32");
+            return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } }));
+        }
+        Ok(MaxLen::new(sources).expect("checked against SOURCES_MAX"))
     }
 
     async fn attach_decoder(

@@ -409,6 +409,8 @@ pub enum CaptureError {
     NoSources,
     /// The track holds no values to measure that way.
     NotMeasurable,
+    /// A source named cannot be recorded: `session.sources` says why.
+    NotRecordable,
 }
 ww_api::api_error!(CaptureError);
 

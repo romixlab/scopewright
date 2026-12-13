@@ -9,6 +9,7 @@ mod layouts;
 mod marks;
 mod project;
 mod session;
+mod sources;
 mod view;
 
 use std::sync::Arc;

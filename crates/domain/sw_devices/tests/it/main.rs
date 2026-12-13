@@ -1,5 +1,7 @@
-//! The roles: binding, pins, labels, and how roles find their devices again; and the port to a real hub.
+//! The roles: binding, pins, labels, and how roles find their devices again; the streams of a device; and the port to
+//! a real hub.
 
+mod streams;
 mod ww_hub;
 
 use sw_devices::{Bound, Found, Presence, ROLES_MAX, Roles, RolesError, Wanted};

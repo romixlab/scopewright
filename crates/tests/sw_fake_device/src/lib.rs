@@ -2,19 +2,22 @@
 //!
 //! [FakePortwrightApi] is the part of Portwright's API the tests need, with the effects Portwright is to declare
 //! (command-api.md section 3): `plug.vbus_cycle` actuates, the rest reads. [FakePortwright] serves it in memory and
-//! mounts as a [MountBackend], so a test reaches it as `devices.pw0.plug.vbus_cycle`, through the gate.
+//! mounts as a [MountBackend], so a test reaches it as `devices.pw0.plug.vbus_cycle`, through the gate. Its UARTs
+//! ([FakeUart]) stream what a test feeds them.
+
+mod uart;
 
 use futures_lite::{StreamExt, stream};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
-use wire_weaver::call::{BoxFuture, Error, ItemStream};
+use wire_weaver::call::{BoxFuture, Error, ErrorKind, ItemStream};
 use wire_weaver::slot::MountBackend;
-use wire_weaver::{CallContext, Principal};
+use wire_weaver::{CallContext, Principal, ValidIndicesOwned};
 use ww_api::mount::MountPresenceOwned;
 use ww_api::prelude::*;
 use ww_api::ww_version::{ApiHashOwned, ApiHashPairOwned, FullVersionOwned, VersionOwned};
 use ww_self::ApiBundleOwned;
-use ww_si::Millis;
+use ww_si::{Millis, Timed};
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_items as _;
@@ -27,6 +30,8 @@ ww_codegen!(crate::FakePortwrightApi, bundle = "no_docs");
 pub trait FakePortwrightApi {
     /// The USB plug.
     ww_impl!(plug: PlugApi);
+    /// The UARTs.
+    ww_impl!(uart[]: UartApi);
 }
 
 /// The USB plug's power.
@@ -40,11 +45,34 @@ pub trait PlugApi {
     property!(ro vbus: bool);
 }
 
+/// One UART.
+#[ww_trait(local = "Uart")]
+#[effect(read)]
+pub trait UartApi {
+    /// The chunks received.
+    stream!(received: Received<'i>);
+    /// The line's level at each change, by the device's clock.
+    stream!(level: Timed<bool>);
+    /// Every byte received, each with its position, so none is lost unseen.
+    #[counted]
+    stream!(bytes: u8);
+}
+
+/// A chunk of bytes a UART received.
+#[derive_shrink_wrap(owned, derive(Clone, Debug, PartialEq, Eq))]
+pub struct Received<'i> {
+    /// Its number, counted from the device's start.
+    pub number: u32,
+    /// Its text.
+    pub text: &'i str,
+}
+
 /// `FakePortwright`, the root as a local trait, and `Plug`.
 mod local {
     wire_weaver::ww_codegen!(crate::FakePortwrightApi, local_trait = "FakePortwrightLocal");
 }
 use local::{FakePortwrightLocal, FakePortwrightLocalByPath, Plug};
+pub use uart::{FED_MAX, FakeUart, UARTS};
 
 /// One power cycle the fake ran.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,10 +87,11 @@ pub struct Cycle {
 // spirit-level: allow(exact-units-plain-number) a bound on a list's length, compared with Vec::len
 pub const CYCLES_MAX: usize = 64;
 
-/// The fake's state: the cycles it ran.
+/// The fake's state: the cycles it ran and what its UARTs were fed.
 #[derive(Debug, Default)]
 struct State {
     cycles: Mutex<Vec<Cycle>>,
+    uarts: [FakeUart; UARTS],
 }
 
 impl State {
@@ -96,6 +125,16 @@ impl FakePortwrightLocal for Served {
     fn plug(&self) -> &State {
         &self.0
     }
+
+    type Uart<'a> = &'a FakeUart;
+
+    fn uart(&self, index: u32) -> Result<&FakeUart, Error> {
+        self.0.uarts.get(index as usize).ok_or_else(|| ErrorKind::BadIndex.into())
+    }
+
+    async fn uart_valid_indices(&self, _cx: &CallContext) -> Result<ValidIndicesOwned, Error> {
+        Ok(ValidIndicesOwned::List((0..UARTS as u32).map(UNib32).collect()))
+    }
 }
 
 /// A fake Portwright in memory: a mount backend that serves [FakePortwrightApi] with its model.
@@ -115,6 +154,11 @@ impl FakePortwright {
     /// The power cycles it ran, oldest first, at most [CYCLES_MAX].
     pub fn cycles(&self) -> Vec<Cycle> {
         self.state.cycles().clone()
+    }
+
+    /// Its UARTs, as `uart[0]`, `uart[1]`.
+    pub fn uarts(&self) -> &[FakeUart; UARTS] {
+        &self.state.uarts
     }
 }
 

@@ -152,8 +152,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     `capture` gives the recording state and stops a recording (`capture.rs`).
   - Done: `session` opens and saves projects, edits and lists their comments and markers, and takes edits back
     (`project.rs`, `edits.rs`).
+  - Done: `session.sources` lists the streams of every device under a role (`sources.rs`).
   - Missing: commands that wait for their feature answer `unimplemented` and name it in a `TODO`. Several
-    sessions wait for PLAT-8, sources, recording and reads of tracks for TL-1, decoders for DEC-1.
+    sessions wait for PLAT-8, recording and reads of tracks for TL-1, decoders for DEC-1.
   - Missing: `library` waits for the decoder contract and a register-map model (PLAT-12).
 - 🚧 **AI-8 Who track on the timeline**: the acts kept in the eventfull store as spans of the Who track, drawn on
   the timeline next to the tracks they touched.
@@ -251,8 +252,12 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 - 🚧 **TL-1 Timeline**: tracks of every source on one time axis, on eventfull's store and widgets.
   - Done: the Timeline widget draws the tracks of the session's store, following session time (`sw_timeline_ui`).
+  - Done: a device's streams are found by walking its introspected API, each with its path and why it cannot be
+    recorded, if so (`sw_devices/src/streams.rs`).
   - Missing: the device tracks; the widget open on the Session page by default.
 - 📋 **TL-2 Button and switch events** of a device on the timeline.
+- 📋 **TL-3 Counted, reliable and batched streams recorded**: listed as sources that cannot be recorded, until
+  wire_weaver opens them by path (its CLT-88 and CLT-89).
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
