@@ -4,9 +4,8 @@ use eventfull_view::Texts;
 use eventfull_view::card::Mark;
 use eventfull_view::decode::{Decoder, Decoders, ItemType, Tooltip};
 use std::sync::Arc;
-use sw_api_types::Effects;
 use sw_items::ITEMS_CRATE;
-use sw_items::act::{ACT_PATH, ActOwned, Authority, OutcomeOwned};
+use sw_items::act::{ACT_PATH, ActOwned, OutcomeOwned};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 
 /// Colour category of an act that succeeded.
@@ -35,58 +34,33 @@ fn short(path: &str) -> &str {
     path.rsplit('.').next().unwrap_or(path)
 }
 
-fn outcome(outcome: &OutcomeOwned) -> (&'static str, u8) {
+fn category_of(outcome: &OutcomeOwned) -> u8 {
     match outcome {
-        OutcomeOwned::Ok => ("ok", ACT_OK),
-        OutcomeOwned::Failed { .. } => ("failed", ACT_FAILED),
-        OutcomeOwned::Denied => ("denied", ACT_DENIED),
-        OutcomeOwned::Cancelled => ("cancelled", ACT_FAILED),
-        OutcomeOwned::TimedOut => ("timed out", ACT_FAILED),
-        OutcomeOwned::Unknown(_) => ("of a later version", ACT_FAILED),
+        OutcomeOwned::Ok => ACT_OK,
+        OutcomeOwned::Denied => ACT_DENIED,
+        OutcomeOwned::Failed { .. } | OutcomeOwned::Cancelled | OutcomeOwned::TimedOut | OutcomeOwned::Unknown(_) => ACT_FAILED,
     }
 }
 
 impl Decoder for ActDecoder {
     fn labels(&self, payload: &[u8], _flags: u32, _digits: u8, out: &mut Texts) {
         let Some(act) = act_of(payload) else { return };
-        let path = act.path.as_str();
-        let (said, category) = outcome(&act.outcome);
-        if category == ACT_OK {
-            out.list_str(path);
-        } else {
-            out.list_fmt(format_args!("{path}: {said}"));
-        }
-        out.list_str(short(path));
+        out.list_str(&act.line());
+        out.list_str(short(act.path.as_str()));
     }
 
     fn category(&self, payload: &[u8], _flags: u32) -> Option<u8> {
-        act_of(payload).map(|act| outcome(&act.outcome).1)
+        act_of(payload).map(|act| category_of(&act.outcome))
     }
 
     fn tooltip(&self, payload: &[u8], _flags: u32, _digits: u8, out: &mut Tooltip) {
         let Some(act) = act_of(payload) else { return };
-        let (said, category) = outcome(&act.outcome);
-        out.title(format_args!("{}", act.path.as_str()), Mark::Category(category));
-        out.row("outcome", format_args!("{said}")).mark(Mark::Category(category));
-        if let OutcomeOwned::Failed { error } = &act.outcome {
-            out.row("error", format_args!("{}", error.as_str()));
-        }
-        if let Some(role) = &act.role {
-            out.row("device", format_args!("{}", role.as_str()));
-        }
-        out.row("actor", format_args!("{:016x}", act.actor.0));
-        match act.via {
-            Authority::Policy => out.row("allowed by", format_args!("the policy")),
-            Authority::Grant(grant) => out.row("allowed by", format_args!("grant {}", grant.0)),
-            Authority::Approval(approval) => out.row("allowed by", format_args!("approval {}", approval.0)),
-            Authority::Unknown(_) => out.row("allowed by", format_args!("a rule of a later version")),
-        };
-        if let Some(approver) = act.approver {
-            out.row("approved by", format_args!("{:016x}", approver.0));
-        }
-        out.row("effects", format_args!("{}", Effects(act.effects.0)));
-        if !act.args.as_str().is_empty() {
-            out.row("arguments", format_args!("{}", act.args.as_str()));
+        out.title(format_args!("{}", act.path.as_str()), Mark::Category(category_of(&act.outcome)));
+        for (name, text) in act.facts() {
+            let row = out.row(name, format_args!("{text}"));
+            if name == "outcome" {
+                row.mark(Mark::Category(category_of(&act.outcome)));
+            }
         }
     }
 }
@@ -94,7 +68,8 @@ impl Decoder for ActDecoder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_api_types::ActorId;
+    use sw_api_types::{ActorId, Effects};
+    use sw_items::act::Authority;
     use ww_api::prelude::MaxLen;
     use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
     use ww_si::Nanos;

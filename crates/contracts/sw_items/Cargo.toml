@@ -17,11 +17,13 @@ wire = "w1.1"
 [features]
 default = ["std"]
 # The owned forms of the items (`ActOwned`); off, the items need only core and alloc
-std = ["ww_api/std", "eventfull_core/std", "ww_si/std"]
+std = ["ww_api/std", "eventfull_core/std", "ww_si/std", "dep:ww_self"]
 
 [dependencies]
 eventfull_core = { workspace = true }
 ww_api = { workspace = true }
+# The names of the effects, for an act's text
+ww_self = { workspace = true, features = ["std"], optional = true }
 ww_si = { workspace = true, features = ["time"] }
 
 [dev-dependencies]

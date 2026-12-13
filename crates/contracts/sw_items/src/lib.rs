@@ -12,6 +12,8 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 pub mod act;
+#[cfg(feature = "std")]
+mod act_text;
 pub mod tape;
 
 use ww_api::ww_version::{FullVersion, WireVersion};
