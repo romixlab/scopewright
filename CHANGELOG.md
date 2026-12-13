@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-13
+
 ### Added
 
 - The Devices page lists the devices of the running WireWeaver hub, with role, label, firmware, state and route (DEV-1).
