@@ -221,11 +221,7 @@ impl sw_devices_api::Hub for HubArea<'_> {
     }
 
     async fn remove(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
-        let seating = {
-            let mut roles = self.state();
-            roles.remove(&role.0).map_err(roles_error)?;
-            Seating::of(&roles)
-        };
+        let seating = change(self.shared, |bench| bench.roles.remove(&role.0).map(|()| Seating::of(&bench.roles))).map_err(roles_error)?;
         Ok(seat(self.shared, &seating).map_err(mount_error)?)
     }
 }
