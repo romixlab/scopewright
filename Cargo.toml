@@ -104,9 +104,11 @@ futures-lite = { version = "2", default-features = false, features = ["std"] }
 tokio = { version = "1", default-features = false, features = ["rt"] }
 # Scratch folders in tests
 tempfile = { version = "3", default-features = false }
-# Tests of the command API: values to and from JSON, its JSON Schema
+# Values of any WireWeaver type to and from JSON, and the JSON Schema of the command API
 serde_json = { version = "1", default-features = false, features = ["std", "preserve_order"] }
 ww_json = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+# Numbers of any WireWeaver type with their unit: read, converted, compared
+ww_quantity = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # The evolution test of the crates of stored types: their source against their API snapshots
 wire_weaver_evolution = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # The MCP face: the protocol, its session and its transports over any byte stream (sw_mcp)

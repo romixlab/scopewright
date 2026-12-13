@@ -57,6 +57,8 @@ async fn each_stream_has_its_name_its_path_and_why_it_is_blocked() {
         .await
         .expect("the fake describes itself");
     let expected = [
+        DeviceStream { series: true, ..stream("plug.current", &[0, 2], None) },
+        stream("plug.port", &[0, 3], None),
         stream("uart[0].received", &[1, 0, 0], None),
         stream("uart[0].level", &[1, 0, 1], None),
         stream("uart[0].bytes", &[1, 0, 2], Some(Blocked::Positioned)),

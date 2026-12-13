@@ -1509,7 +1509,7 @@
         "type": "object",
         "properties": {
           "item": {
-            "$ref": "#/$defs/ItemRef"
+            "$ref": "#/$defs/ItemPlace"
           }
         },
         "required": [
@@ -1546,7 +1546,7 @@
       }
     },
     "capture.value_at": {
-      "description": "The item in effect at a time: the last one at or before it.",
+      "description": "The item in effect at a time, with its decoded fields: the last one at or before it.",
       "effects": [
         "read"
       ],
@@ -1607,7 +1607,7 @@
       }
     },
     "capture.measure": {
-      "description": "Measures a track over a time range.",
+      "description": "Measures a track over a time range. A value holds until the next one, so the one in effect at the range's start counts, and the last one holds until the range or the recording ends.",
       "effects": [
         "read"
       ],
@@ -1661,7 +1661,7 @@
       }
     },
     "capture.live": {
-      "description": "How tracks grow while recording, at most once per `every`; the latest value per track wins.",
+      "description": "How tracks grow while recording: each as it is now, then at most once per `every`, the latest value per track. `every` is from [LIVE_EVERY_MIN] to [LIVE_EVERY_MAX]. A track leaves with its tape's recording; the stream ends with its last track.",
       "effects": [
         "read"
       ],
@@ -5294,7 +5294,7 @@
         "name": {
           "type": "string",
           "maxLength": 64,
-          "description": "Its path: \"msg.type\". At most 64 bytes of UTF-8."
+          "description": "Its path: \"msg.type\"; \"value\" for an item that is one value. At most 64 bytes of UTF-8."
         },
         "value": {
           "type": "string",
@@ -5322,11 +5322,11 @@
         },
         {
           "const": "Lt",
-          "description": "Less than."
+          "description": "Less than; of numbers and quantities only."
         },
         {
           "const": "Gt",
-          "description": "Greater than."
+          "description": "Greater than; of numbers and quantities only."
         },
         {
           "const": "Contains",
@@ -5338,7 +5338,7 @@
           "description": "A variant from a newer version of the API, as a device sends it."
         }
       ],
-      "description": "How to compare a decoded field.",
+      "description": "How to compare a decoded field. A number or a quantity compares by its size, whatever the prefix: \"900 µs\" is less than \"1 ms\".",
       "title": "FieldOp"
     },
     "FieldTest": {
@@ -5608,7 +5608,7 @@
             "description": "At most 64 bytes of UTF-8."
           },
           "maxItems": 8,
-          "description": "Only items of these types; empty: every type."
+          "description": "Only items of these types, as `summary` names them; empty: every type."
         },
         "text": {
           "anyOf": [
@@ -5659,7 +5659,7 @@
               "type": "null"
             },
             {
-              "$ref": "#/$defs/ItemRef"
+              "$ref": "#/$defs/ItemPlace"
             }
           ],
           "description": "The cursor of the next page; `None` after the last."
@@ -5679,6 +5679,48 @@
       "additionalProperties": false,
       "description": "One page of items.",
       "title": "ItemPage"
+    },
+    "ItemPlace": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The track."
+        },
+        "at": {
+          "type": "string",
+          "description": "When it starts. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "nth": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740992
+            },
+            {
+              "type": "string",
+              "pattern": "^-?[0-9]+$"
+            }
+          ],
+          "description": "Which of the items that start then, 0 the first. A position in a table, counted from 0, as a number.",
+          "x-range": [
+            "0",
+            "18446744073709551615"
+          ]
+        }
+      },
+      "required": [
+        "track",
+        "at",
+        "nth"
+      ],
+      "additionalProperties": false,
+      "description": "One item by its place: the `nth` of those that start at `at` on the track. It names the item as long as the tape holds it, also while it is recorded.",
+      "title": "ItemPlace"
     },
     "ItemQuery": {
       "type": "object",
@@ -5701,7 +5743,7 @@
               "type": "null"
             },
             {
-              "$ref": "#/$defs/ItemRef"
+              "$ref": "#/$defs/ItemPlace"
             }
           ],
           "description": "The page starts after this item."
@@ -5769,8 +5811,19 @@
       "type": "object",
       "properties": {
         "item": {
-          "$ref": "#/$defs/ItemRef",
+          "$ref": "#/$defs/ItemPlace",
           "description": "The item."
+        },
+        "lasting": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ItemRef"
+            }
+          ],
+          "description": "The item as a selection or a link keeps it; `None` until what was recorded around it is final."
         },
         "at": {
           "type": "string",
@@ -6362,7 +6415,7 @@
         },
         {
           "const": "Rms",
-          "description": "The root mean square."
+          "description": "The root mean square over time."
         },
         {
           "const": "Integral",
@@ -6374,7 +6427,7 @@
         },
         {
           "const": "Duration",
-          "description": "The time the items cover."
+          "description": "From the first item's start to the last one's end."
         },
         {
           "const": "Rate",
@@ -6394,20 +6447,20 @@
       "properties": {
         "value": {
           "type": "string",
-          "description": "The value in its unit: volts for a mean of a voltage, coulombs for an integral of a current. A quantity with the unit it is in, written as text with its unit symbol: `3.3 V`, `5 mA`. A plain number has no unit and is not accepted.",
+          "description": "The value in its unit: volts for a mean of a voltage, ampere seconds for an integral of a current. A quantity with the unit it is in, written as text with its unit symbol: `3.3 V`, `5 mA`. A plain number has no unit and is not accepted.",
           "x-quantity": "any",
           "x-unit": "any"
         },
         "samples": {
           "type": "string",
-          "description": "How many samples it took. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+          "description": "How many samples it took, those that start in the range. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
           "x-quantity": "fixed",
           "x-unit": "sample",
           "x-storage": "u64"
         },
         "range": {
           "$ref": "#/$defs/TimeRange",
-          "description": "The range it covers."
+          "description": "The part of the range it covers, in which the track had a value."
         }
       },
       "required": [
@@ -7463,7 +7516,7 @@
               "description": "At most 64 bytes of UTF-8."
             }
           ],
-          "description": "Only tracks whose name holds this text."
+          "description": "Only tracks whose name holds this text, in any case."
         }
       },
       "required": [],
@@ -7649,14 +7702,20 @@
           "description": "When its last item lies."
         },
         "stats": {
-          "$ref": "#/$defs/KindStats",
-          "description": "Statistics by its kind."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/KindStats"
+            }
+          ],
+          "description": "Statistics by its kind; `None` where the range holds nothing to sum up, or more than [SCAN_MAX] items."
         }
       },
       "required": [
         "info",
-        "items",
-        "stats"
+        "items"
       ],
       "additionalProperties": false,
       "description": "What a track holds.",
@@ -7697,7 +7756,7 @@
               "type": "null"
             },
             {
-              "$ref": "#/$defs/ItemRef"
+              "$ref": "#/$defs/ItemPlace"
             }
           ],
           "description": "Its last item: read `items` after it."

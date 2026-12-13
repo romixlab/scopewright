@@ -9,7 +9,8 @@ use ww_si::Nanos;
 /// Session time on [Instant], from the moment the clock was made.
 ///
 /// A sleep runs on a thread of its own. Sleeps are held approvals, a few per actor at most
-/// ([sw_api_types::APPROVALS_OPEN_MAX]), and one per reader of the changes while appends fold, so the threads stay few.
+/// ([sw_api_types::APPROVALS_OPEN_MAX]), one per reader of the changes while appends fold, and one per reader of live tracks between two looks
+/// ([sw_capture_api::LIVE_EVERY_MAX] at most), so the threads stay few.
 #[derive(Debug, Clone, Copy)]
 pub struct SystemClock {
     zero: Instant,

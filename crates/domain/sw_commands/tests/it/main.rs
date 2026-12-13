@@ -8,6 +8,7 @@ mod hub;
 mod layouts;
 mod marks;
 mod project;
+mod reads;
 mod record;
 mod session;
 mod sources;

@@ -149,6 +149,15 @@ pub(crate) fn no_clock(role: &str, error: &sw_devices::ClockError) {
     );
 }
 
+/// A track could not be read because of `error`.
+pub(crate) fn not_read(error: &sw_capture::eventfull_store::StoreError) {
+    logweaver_marks::warn!(
+        name: "capture.not_read",
+        "a track could not be read: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
 /// A recording did not start because of `error`; its causes follow it.
 pub(crate) fn not_recorded(error: &TapeError) {
     let cause = core::error::Error::source(error).map_or_else(String::new, ToString::to_string);

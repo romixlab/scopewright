@@ -1,12 +1,12 @@
 //! `capture`: records the session's sources onto its tapes, through [sw_session::Tapes].
 
-use crate::Shared;
 use crate::session::tape_name;
+use crate::{Shared, read};
 use std::sync::Arc;
-use sw_api_types::{SessionTime, TapeId, TimeRange, TrackRef, eventfull_core};
+use sw_api_types::{SessionTime, TapeId, TimeRange, TrackRef};
 use sw_capture_api::{
-    CaptureError, CaptureState, ItemDetailOwned, ItemPageOwned, ItemQueryOwned, ItemViewOwned, LIVE_TRACKS_MAX, Measure, MeasurementOwned,
-    RecordSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick,
+    CaptureError, CaptureState, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned, LIVE_TRACKS_MAX, Measure,
+    MeasurementOwned, RecordSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -51,43 +51,39 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
         })
     }
 
-    async fn tracks(&self, _cx: &CallContext, _filter: TrackFilterOwned, _after: Option<TrackRef>, _limit: u16) -> Reply<TrackPageOwned> {
-        // TODO(TL-1): list the tracks of the session's tapes.
-        Err(Error::unimplemented("capture.tracks").into())
+    async fn tracks(&self, _cx: &CallContext, filter: TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
+        read::tracks(self.shared, &filter, after, limit)
     }
 
-    async fn summary(&self, _cx: &CallContext, _track: TrackRef, _range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {
-        // TODO(TL-1): summarize a track from the store's summaries.
-        Err(Error::unimplemented("capture.summary").into())
+    async fn summary(&self, _cx: &CallContext, track: TrackRef, range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {
+        read::summary(self.shared, track, range)
     }
 
-    async fn items(&self, _cx: &CallContext, _query: ItemQueryOwned) -> Reply<ItemPageOwned> {
-        // TODO(TL-1): read a page of a track's items.
-        Err(Error::unimplemented("capture.items").into())
+    async fn items(&self, _cx: &CallContext, query: ItemQueryOwned) -> Reply<ItemPageOwned> {
+        read::page(self.shared, &query)
     }
 
-    async fn item(&self, _cx: &CallContext, _item: eventfull_core::ItemRef) -> Reply<ItemDetailOwned> {
-        // TODO(TL-1): read one item in full.
-        Err(Error::unimplemented("capture.item").into())
+    async fn item(&self, _cx: &CallContext, item: ItemPlace) -> Reply<ItemDetailOwned> {
+        read::item(self.shared, item)
     }
 
-    async fn value_at(&self, _cx: &CallContext, _track: TrackRef, _at: SessionTime) -> Reply<Option<ItemViewOwned>> {
-        // TODO(TL-1): read the item in force at a time.
-        Err(Error::unimplemented("capture.value_at").into())
+    async fn value_at(&self, _cx: &CallContext, track: TrackRef, at: SessionTime) -> Reply<Option<ItemViewOwned>> {
+        read::value_at(self.shared, track, at)
     }
 
-    async fn measure(&self, _cx: &CallContext, _track: TrackRef, _range: TimeRange, _measure: Measure) -> Reply<MeasurementOwned> {
-        // TODO(TL-1): measure a track over a range.
-        Err(Error::unimplemented("capture.measure").into())
+    async fn measure(&self, _cx: &CallContext, track: TrackRef, range: TimeRange, measure: Measure) -> Reply<MeasurementOwned> {
+        read::measure(self.shared, track, range, measure)
     }
 
     async fn live(
         &self,
         _cx: &CallContext,
-        _tracks: MaxLen<Vec<TrackRef>, LIVE_TRACKS_MAX>,
-        _every: Millis<u32>,
+        tracks: MaxLen<Vec<TrackRef>, LIVE_TRACKS_MAX>,
+        every: Millis<u32>,
     ) -> Result<Result<((), ItemStream<TrackTick>), CaptureError>, Error> {
-        // TODO(TL-1): stream the latest values of tracks being recorded.
-        Err(Error::unimplemented("capture.live"))
+        match read::live(self.shared, &tracks, every) {
+            Ok(ticks) => Ok(Ok(((), ticks))),
+            Err(error) => error.into_api().map(Err),
+        }
     }
 }

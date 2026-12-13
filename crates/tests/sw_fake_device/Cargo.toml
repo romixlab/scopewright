@@ -18,7 +18,7 @@ sw_items = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_self = { workspace = true, features = ["std"] }
-ww_si = { workspace = true, features = ["std", "time"] }
+ww_si = { workspace = true, features = ["std", "electrical", "time"] }
 futures-lite = { workspace = true }
 tokio = { workspace = true, features = ["sync"] }
 

@@ -61,6 +61,8 @@ impl core::error::Error for WhoError {
 /// One actor's lane: its track on the run and the writer of that track.
 struct Lane {
     track: TrackId,
+    /// The actor's name.
+    name: String,
     writer: EventsWriter,
 }
 
@@ -126,7 +128,7 @@ impl WhoTrack {
             };
             let (track, writer) = capture.add_events(&shape, TrackHints::default()).map_err(WhoError::Capture)?;
             self.tracks.insert(track);
-            self.lanes.insert(act.actor, Lane { track, writer });
+            self.lanes.insert(act.actor, Lane { track, name: doer.name.to_owned(), writer });
         }
         let lane = self.lanes.get_mut(&act.actor).expect("the lane was added above");
         let (start, end) = (tick(act.span.start), tick(act.span.end));
@@ -158,6 +160,11 @@ impl WhoTrack {
     /// The track of `actor`'s lane, once it acted.
     pub fn lane(&self, actor: ActorId) -> Option<TrackId> {
         self.lanes.get(&actor).map(|lane| lane.track)
+    }
+
+    /// The track of every lane this session writes, with its actor's name.
+    pub fn lanes(&self) -> impl Iterator<Item = (TrackId, &str)> {
+        self.lanes.values().map(|lane| (lane.track, lane.name.as_str()))
     }
 
     /// How many acts this session wrote on the track.

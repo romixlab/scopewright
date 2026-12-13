@@ -120,6 +120,11 @@ impl Tape {
         &self.devices
     }
 
+    /// Whether the session writes its run: a tape whose run closed, at a save or an open, is not.
+    pub fn is_written(&self) -> bool {
+        self.capture.is_some()
+    }
+
     /// What is written on it so far, while the session writes its run.
     pub fn snapshot(&self) -> Option<RunSnapshot> {
         self.capture.as_ref().map(Capture::snapshot)

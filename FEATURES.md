@@ -149,12 +149,13 @@ This file is the single source of truth for what Scopewright does, what is broke
   the domain crates.
   - Done: `view`, `layouts` and `hub` (`sw_commands/src/view.rs`, `layouts.rs`, `hub.rs`).
   - Done: `session` lists the one session, its tapes and its jobs, renames and removes tapes (`session.rs`).
-    `capture` records, gives the recording state and stops a recording (`capture.rs`, `record.rs`).
+    `capture` records, gives the recording state, stops a recording and reads tracks (`capture.rs`, `record.rs`,
+    `read/`).
   - Done: `session` opens and saves projects, edits and lists their comments and markers, and takes edits back
     (`project.rs`, `edits.rs`).
   - Done: `session.sources` lists the streams of every device under a role (`sources.rs`).
-  - Missing: commands that wait for their feature answer `unimplemented` and name it in a `TODO`. Several
-    sessions wait for reads of tracks for TL-1, decoders for DEC-1.
+  - Missing: commands that wait for their feature answer `unimplemented` and name it in a `TODO`: those of
+    decoders wait for DEC-1.
   - Missing: `library` waits for the decoder contract and a register-map model (PLAT-12).
 - 🚧 **AI-8 Who track on the timeline**: the acts kept in the eventfull store as spans of the Who track, drawn on
   the timeline next to the tracks they touched.
@@ -261,13 +262,18 @@ This file is the single source of truth for what Scopewright does, what is broke
     is recorded as points too: a device's API does not state its period.
   - Done: an item its device stamped (`ww_si::Timed`) stands at the device's time, where the device serves the
     standard `Clock`; every other item stands at its arrival (`sw_clock`, `sw_capture/src/stamp.rs`).
-  - Missing: the reads of tracks; the device tracks in the widget; the widget open on the Session page by
+  - Done: `capture` reads the tracks of the session's tapes and the lanes of their acts: the list, a summary, pages of
+    items with a filter, one item, the item in effect at a time, a measurement and the growth of a recording
+    (`sw_commands/src/read/`, on `sw_capture/src/read.rs`, `value.rs`, `signal.rs`).
+  - Missing: the device tracks in the widget; the widget open on the Session page by
     default.
 - 📋 **TL-2 Button and switch events** of a device on the timeline.
 - 📋 **TL-3 Counted, reliable and batched streams recorded**: listed as sources that cannot be recorded, until
   wire_weaver opens them by path (its CLT-88 and CLT-89).
 - 📋 **TL-4 Recording goes on when a device returns**: a stream that ends while it is recorded is opened again once its
   device is back, with a gap on its track.
+- 📋 **TL-7 Reads of a closed tape**: a tape's run closes at a save or an open; its device tracks and lanes then leave
+  `capture.tracks` and the reads, and a project does not store its device tracks yet.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

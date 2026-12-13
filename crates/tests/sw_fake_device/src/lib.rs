@@ -2,9 +2,11 @@
 //!
 //! [FakePortwrightApi] is the part of Portwright's API the tests need, with the effects Portwright is to declare
 //! (command-api.md section 3): `plug.vbus_cycle` actuates, the rest reads. [FakePortwright] serves it in memory and
-//! mounts as a [MountBackend], so a test reaches it as `devices.pw0.plug.vbus_cycle`, through the gate. Its UARTs
-//! ([FakeUart]) stream what a test feeds them.
+//! mounts as a [MountBackend], so a test reaches it as `devices.pw0.plug.vbus_cycle`, through the gate. Its plug
+//! ([FakePlug]) and its UARTs ([FakeUart]) stream what a test feeds them.
 
+mod feed;
+mod plug;
 mod uart;
 
 use futures_lite::{StreamExt, stream};
@@ -17,7 +19,9 @@ use ww_api::mount::MountPresenceOwned;
 use ww_api::prelude::*;
 use ww_api::ww_version::{ApiHashOwned, ApiHashPairOwned, FullVersionOwned, VersionOwned};
 use ww_self::ApiBundleOwned;
-use ww_si::{Millis, Timed};
+use ww_si::prefix::Milli;
+use ww_si::units::{Ampere, Volt};
+use ww_si::{Fixed, Millis, Timed};
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_items as _;
@@ -43,6 +47,24 @@ pub trait PlugApi {
     fn vbus_cycle(off: Millis<u32>) -> bool;
     /// Whether VBUS is on.
     property!(ro vbus: bool);
+    /// The current drawn from VBUS.
+    #[track(series)]
+    stream!(current: Fixed<Ampere, Milli, i32>);
+    /// What the port is in, sent at each change.
+    #[track(state)]
+    stream!(port: PortState);
+}
+
+/// What a USB port is in.
+#[derive_shrink_wrap(borrowed, owned, derive(Clone, Copy, Debug, PartialEq, Eq), ww_repr = u4)]
+pub enum PortState {
+    /// Nothing is plugged in.
+    Detached,
+    /// A sink is plugged in and supplied.
+    Attached {
+        /// The voltage agreed on.
+        contract: Fixed<Volt, Milli, u32>,
+    },
 }
 
 /// One UART.
@@ -71,8 +93,10 @@ pub struct Received<'i> {
 mod local {
     wire_weaver::ww_codegen!(crate::FakePortwrightApi, local_trait = "FakePortwrightLocal");
 }
-use local::{FakePortwrightLocal, FakePortwrightLocalByPath, Plug};
-pub use uart::{FED_MAX, FakeUart, UARTS};
+pub use feed::FED_MAX;
+use local::{FakePortwrightLocal, FakePortwrightLocalByPath};
+pub use plug::FakePlug;
+pub use uart::{FakeUart, UARTS};
 
 /// One power cycle the fake ran.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,43 +111,42 @@ pub struct Cycle {
 // spirit-level: allow(exact-units-plain-number) a bound on a list's length, compared with Vec::len
 pub const CYCLES_MAX: usize = 64;
 
-/// The fake's state: the cycles it ran and what its UARTs were fed.
+/// The power cycles the fake ran, oldest first.
 #[derive(Debug, Default)]
-struct State {
-    cycles: Mutex<Vec<Cycle>>,
-    uarts: [FakeUart; UARTS],
-}
+struct Cycles(Mutex<Vec<Cycle>>);
 
-impl State {
+impl Cycles {
     /// The cycles; a panic while another holder had them poisoned them, and this one panics too.
-    fn cycles(&self) -> MutexGuard<'_, Vec<Cycle>> {
-        self.cycles.lock().expect("a panic while the cycles were held poisoned them")
+    fn held(&self) -> MutexGuard<'_, Vec<Cycle>> {
+        self.0.lock().expect("a panic while the cycles were held poisoned them")
     }
-}
 
-impl Plug for &State {
-    async fn vbus_cycle(&self, cx: &CallContext, off: Millis<u32>) -> Result<bool, Error> {
-        let mut cycles = self.cycles();
+    /// Turns VBUS off for `off`, for the caller `cx` names; answers whether VBUS is on after.
+    fn run(&self, cx: &CallContext, off: Millis<u32>) -> Result<bool, Error> {
+        let mut cycles = self.held();
         if cycles.len() >= CYCLES_MAX {
             return Err(Error::unavailable(format!("the fake runs at most {CYCLES_MAX} power cycles")));
         }
         cycles.push(Cycle { off, principal: cx.principal });
         Ok(true)
     }
+}
 
-    async fn read_vbus(&self, _cx: &CallContext) -> Result<bool, Error> {
-        Ok(true)
-    }
+/// The fake's state: the plug with the cycles it ran, and the UARTs.
+#[derive(Debug, Default)]
+struct State {
+    plug: FakePlug,
+    uarts: [FakeUart; UARTS],
 }
 
 /// The state as the generated root serves it, shared with [FakePortwright] that reads it back.
 struct Served(Arc<State>);
 
 impl FakePortwrightLocal for Served {
-    type Plug<'a> = &'a State;
+    type Plug<'a> = &'a FakePlug;
 
-    fn plug(&self) -> &State {
-        &self.0
+    fn plug(&self) -> &FakePlug {
+        &self.0.plug
     }
 
     type Uart<'a> = &'a FakeUart;
@@ -153,7 +176,12 @@ impl FakePortwright {
 
     /// The power cycles it ran, oldest first, at most [CYCLES_MAX].
     pub fn cycles(&self) -> Vec<Cycle> {
-        self.state.cycles().clone()
+        self.state.plug.cycles.held().clone()
+    }
+
+    /// Its plug.
+    pub fn plug(&self) -> &FakePlug {
+        &self.state.plug
     }
 
     /// Its UARTs, as `uart[0]`, `uart[1]`.

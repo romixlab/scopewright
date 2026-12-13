@@ -15,6 +15,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `session.sources` lists every stream of the devices under a role, with why one cannot be recorded (TL-1).
 - `capture.record` records streams of devices onto a tape, those named or every one that can be recorded (TL-1).
 - A recorded item its device stamped stands at the device's own time (TL-1, DEV-6).
+- `capture` lists tracks, pages and filters their items, sums up, measures and follows them while they record (TL-1).
 - `session.changes` tells when the sources change: a device under a role comes, goes or changes its API (AI-10).
 
 ### Changed
@@ -22,7 +23,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The marker kinds of `view.mark` are note, bookmark, issue and flag; question is gone (AI-5).
 - Discarding a saved project takes back the comments and markers made since its last save (PLAT-8).
 - An untitled project with comments or markers stays on disk after a quit, to be recovered (PLAT-8).
-- The command API's contract is version 8: a source says why it cannot be recorded (TL-1).
+- The command API's contract is version 8: a source says why it cannot be recorded, an item is named by its place (TL-1).
 
 ## [0.14.0] - 2026-12-14
 

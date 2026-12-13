@@ -7,8 +7,11 @@
 //! [Recorder] writes the items of the streams of a recording on their tracks.
 
 mod device;
+mod read;
 mod record;
+mod signal;
 mod stamp;
+mod value;
 
 use eventfull_core::{
     ActorId, Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, WireVersion,
@@ -23,15 +26,15 @@ use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 #[cfg(not(target_arch = "wasm32"))]
 use {eventfull_store::ProjectOptions, std::path::Path};
 
-pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError};
+pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, TrackShape};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};
 pub use eventfull_store;
 pub use eventfull_time::{Tick, TickSpan};
+pub use read::{ALL_TIME, Grown, PlacedItem, ReadError, TrackReader};
 pub use record::{Input, Now, OpenStream, Recorder, RecorderTask};
+pub use signal::{Signal, seconds_in};
 pub use sw_clock::DeviceClock;
-
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_items as _;
+pub use value::{ItemDecoder, ItemField, ItemValue, hex};
 
 /// Most bytes the store in memory holds; past it the oldest pieces of every run go.
 pub const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);
@@ -305,7 +308,7 @@ impl Capture {
         Ok((id, events))
     }
 
-    /// Makes everything written final: a reader finds each item by its place from then on.
+    /// Makes final what the tracks hold that no writer is held of: their items keep their ordinals from then on.
     ///
     /// # Errors
     ///

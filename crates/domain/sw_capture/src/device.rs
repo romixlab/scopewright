@@ -16,6 +16,19 @@ use ww_tape_bundle::{LayoutError, NamePathError, StreamKind, key_in_bundle, stre
 /// The dimension of a device track that names the device's role.
 pub const DEVICE_DIMENSION: &str = "device";
 
+/// What the items of a track are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrackShape {
+    /// Instants.
+    Points,
+    /// Items with a start and an end.
+    Spans,
+    /// Numbers over time.
+    Series,
+    /// Values that hold until the next one.
+    State,
+}
+
 /// A stream of a device under a role.
 #[derive(Clone, Debug)]
 pub struct DeviceSource {
@@ -33,6 +46,16 @@ impl DeviceSource {
     /// How its items are stamped with the device's time, if they are.
     pub fn stamp(&self) -> Option<Stamp> {
         stamp_of(&self.api, &self.stream.path)
+    }
+
+    /// What its items are, as the device's API lays them out; instants where it does not tell.
+    pub fn shape(&self) -> TrackShape {
+        match stream_layout(&self.api, &self.stream.path).map(|layout| layout.kind) {
+            Ok(StreamKind::State { .. }) => TrackShape::State,
+            Ok(StreamKind::Series { .. }) => TrackShape::Series,
+            Ok(StreamKind::Events(EventsDef { ends: Ends::Spans, .. })) => TrackShape::Spans,
+            Ok(StreamKind::Events(_)) | Err(_) => TrackShape::Points,
+        }
     }
 
     /// The definition of its track, number `number` of a run, on clock `clock` of the run.

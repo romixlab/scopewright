@@ -2,6 +2,9 @@
 //!
 //! [CaptureApi] is the `capture` area of the command API root (`sw_api`). `sw_capture` does the work. Every read
 //! answers in at most [READ_REPLY_MAX] bytes of JSON; no command returns a whole track.
+//!
+//! An item lies in a time range when it starts in it, whatever the read: `summary`, `items` and `measure` count the
+//! same items. A read that decodes every item of a range takes at most [SCAN_MAX] of them.
 #![cfg_attr(not(feature = "std"), no_std)]
 
 #[cfg(feature = "std")]
@@ -11,7 +14,7 @@ use ww_api::prelude::*;
 #[cfg(feature = "std")]
 use ww_si::AnyQuantityOwned;
 use ww_si::units::{Byte, Item, Sample};
-use ww_si::{AnyQuantity, Count, Millis};
+use ww_si::{AnyQuantity, Count, Index, Millis};
 
 /// Largest answer of a read, in bytes of JSON.
 pub const READ_REPLY_MAX: usize = 65_536;
@@ -22,8 +25,14 @@ pub const TRACKS_PAGE_MAX: usize = 100;
 /// Most items one page holds.
 // spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const ITEMS_PAGE_MAX: usize = 200;
+/// Most items one read decodes: to filter, to measure, to sum up what a track holds.
+pub const SCAN_MAX: usize = 262_144;
 /// Most tracks one live stream follows.
 pub const LIVE_TRACKS_MAX: usize = 16;
+/// Shortest time between two looks of a live stream.
+pub const LIVE_EVERY_MIN: Millis<u32> = Millis::new(10);
+/// Longest time between two looks of a live stream.
+pub const LIVE_EVERY_MAX: Millis<u32> = Millis::new(60_000);
 /// Most item types or values a summary lists.
 pub const STATS_TOP_MAX: usize = 16;
 /// Most item type names one filter takes.
@@ -68,17 +77,20 @@ pub trait CaptureApi {
 
     /// One item with its decoded fields and payload.
     #[effect(read)]
-    fn item(item: ItemRef) -> Result<ItemDetail<'i>, CaptureError>;
+    fn item(item: ItemPlace) -> Result<ItemDetail<'i>, CaptureError>;
 
-    /// The item in effect at a time: the last one at or before it.
+    /// The item in effect at a time, with its decoded fields: the last one at or before it.
     #[effect(read)]
     fn value_at(track: TrackRef, at: SessionTime) -> Result<Option<ItemView<'i>>, CaptureError>;
 
-    /// Measures a track over a time range.
+    /// Measures a track over a time range. A value holds until the next one, so the one in effect at the range's
+    /// start counts, and the last one holds until the range or the recording ends.
     #[effect(read)]
     fn measure(track: TrackRef, range: TimeRange, measure: Measure) -> Result<Measurement<'i>, CaptureError>;
 
-    /// How tracks grow while recording, at most once per `every`; the latest value per track wins.
+    /// How tracks grow while recording: each as it is now, then at most once per `every`, the latest value per track.
+    /// `every` is from [LIVE_EVERY_MIN] to [LIVE_EVERY_MAX]. A track leaves with its tape's recording; the stream ends
+    /// with its last track.
     #[effect(read)]
     #[stream(TrackTick)]
     fn live(tracks: MaxLen<RefVec<'i, TrackRef>, LIVE_TRACKS_MAX>, every: Millis<u32>) -> Result<(), CaptureError>;
@@ -125,7 +137,7 @@ pub struct TrackFilter<'i> {
     pub tape: Option<TapeId>,
     /// Only tracks of this source.
     pub source: Option<SourceRef<'i>>,
-    /// Only tracks whose name holds this text.
+    /// Only tracks whose name holds this text, in any case.
     pub name: Option<MaxLen<&'i str, NAME_MAX>>,
 }
 
@@ -162,6 +174,18 @@ pub struct TrackPage<'i> {
     pub tracks: MaxLen<RefVec<'i, TrackInfo<'i>>, TRACKS_PAGE_MAX>,
     /// The cursor of the next page; `None` after the last.
     pub next: Option<TrackRef>,
+}
+
+/// One item by its place: the `nth` of those that start at `at` on the track. It names the item as long as the tape
+/// holds it, also while it is recorded.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
+pub struct ItemPlace {
+    /// The track.
+    pub track: TrackRef,
+    /// When it starts.
+    pub at: SessionTime,
+    /// Which of the items that start then, 0 the first.
+    pub nth: Index<Item, u64>,
 }
 
 /// How many items of one type.
@@ -224,20 +248,21 @@ pub struct TrackSummary<'i> {
     pub first: Option<SessionTime>,
     /// When its last item lies.
     pub last: Option<SessionTime>,
-    /// Statistics by its kind.
-    pub stats: KindStats<'i>,
+    /// Statistics by its kind; `None` where the range holds nothing to sum up, or more than [SCAN_MAX] items.
+    pub stats: Option<KindStats<'i>>,
 }
 
-/// How to compare a decoded field.
+/// How to compare a decoded field. A number or a quantity compares by its size, whatever the prefix: "900 µs" is less
+/// than "1 ms".
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
 pub enum FieldOp {
     /// Equal.
     Eq,
     /// Not equal.
     Ne,
-    /// Less than.
+    /// Less than; of numbers and quantities only.
     Lt,
-    /// Greater than.
+    /// Greater than; of numbers and quantities only.
     Gt,
     /// The value's text holds the text.
     Contains,
@@ -257,7 +282,7 @@ pub struct FieldTest<'i> {
 /// Which items to read.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ItemFilter<'i> {
-    /// Only items of these types; empty: every type.
+    /// Only items of these types, as `summary` names them; empty: every type.
     pub types: MaxLen<RefVec<'i, MaxLen<&'i str, NAME_MAX>>, FILTER_TYPES_MAX>,
     /// Only items whose one-line text holds this text.
     pub text: Option<MaxLen<&'i str, NAME_MAX>>,
@@ -284,7 +309,7 @@ pub struct ItemQuery<'i> {
     /// Which items.
     pub filter: ItemFilter<'i>,
     /// The page starts after this item.
-    pub after: Option<ItemRef>,
+    pub after: Option<ItemPlace>,
     /// The most items to return, at most [ITEMS_PAGE_MAX].
     pub limit: u16,
     /// How much of each item.
@@ -294,7 +319,7 @@ pub struct ItemQuery<'i> {
 /// One decoded field.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct Field<'i> {
-    /// Its path: "msg.type".
+    /// Its path: "msg.type"; "value" for an item that is one value.
     pub name: MaxLen<&'i str, NAME_MAX>,
     /// Its value as text.
     pub value: MaxLen<&'i str, VALUE_TEXT_MAX>,
@@ -304,7 +329,9 @@ pub struct Field<'i> {
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ItemView<'i> {
     /// The item.
-    pub item: ItemRef,
+    pub item: ItemPlace,
+    /// The item as a selection or a link keeps it; `None` until what was recorded around it is final.
+    pub lasting: Option<ItemRef>,
     /// When it lies.
     pub at: SessionTime,
     /// When it ends, for a span.
@@ -321,7 +348,7 @@ pub struct ItemPage<'i> {
     /// The items, at most [ITEMS_PAGE_MAX].
     pub items: MaxLen<RefVec<'i, ItemView<'i>>, ITEMS_PAGE_MAX>,
     /// The cursor of the next page; `None` after the last.
-    pub next: Option<ItemRef>,
+    pub next: Option<ItemPlace>,
     /// How many items pass the filter in the range.
     pub in_range: Count<Item, u64>,
 }
@@ -346,13 +373,13 @@ pub enum Measure {
     Min,
     /// The largest value.
     Max,
-    /// The root mean square.
+    /// The root mean square over time.
     Rms,
     /// The integral over time: charge from current, energy from power.
     Integral,
     /// How many items.
     Count,
-    /// The time the items cover.
+    /// From the first item's start to the last one's end.
     Duration,
     /// Items per second.
     Rate,
@@ -361,11 +388,11 @@ pub enum Measure {
 /// A measurement over a range.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq))]
 pub struct Measurement<'i> {
-    /// The value in its unit: volts for a mean of a voltage, coulombs for an integral of a current.
+    /// The value in its unit: volts for a mean of a voltage, ampere seconds for an integral of a current.
     pub value: AnyQuantity<'i>,
-    /// How many samples it took.
+    /// How many samples it took, those that start in the range.
     pub samples: Count<Sample, u64>,
-    /// The range it covers.
+    /// The part of the range it covers, in which the track had a value.
     pub range: TimeRange,
 }
 
@@ -379,7 +406,7 @@ pub struct TrackTick {
     /// When its last item lies.
     pub last: Option<SessionTime>,
     /// Its last item: read `items` after it.
-    pub last_item: Option<ItemRef>,
+    pub last_item: Option<ItemPlace>,
 }
 
 /// Why a capture command failed.

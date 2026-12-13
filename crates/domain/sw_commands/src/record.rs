@@ -141,7 +141,8 @@ fn every(devices: &[Streaming]) -> Result<Vec<Picked<'_>>, CaptureError> {
     Ok(picked)
 }
 
-fn too_many(max: usize) -> CaptureError {
+/// More than `max` at once.
+pub(crate) fn too_many(max: usize) -> CaptureError {
     let max = u32::try_from(max).expect("a limit fits u32");
     CaptureError::Limit { limit: LimitError::TooMany { max } }
 }

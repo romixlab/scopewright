@@ -1,19 +1,16 @@
 //! The fake's UARTs: streams of what a test feeds them.
 
 use crate::ReceivedOwned;
+use crate::feed::{fed, room};
 use crate::local::Uart;
-use futures_lite::stream;
 use tokio::sync::watch;
 use wire_weaver::CallContext;
-use wire_weaver::call::{Error, ErrorKind, ItemStream, item_stream};
+use wire_weaver::call::{Error, ErrorKind, ItemStream};
 use wire_weaver::stream::{Cursor, Positioned};
 use ww_si::Timed;
 
 /// The UARTs a fake has.
 pub const UARTS: usize = 2;
-
-/// Most items one stream of a UART is fed; a test that feeds more panics.
-pub const FED_MAX: usize = 4_096;
 
 /// One UART of the fake. Each of its streams sends every item it was fed, from the first on, whenever it is opened,
 /// then waits for more; it ends once the fake is dropped.
@@ -28,7 +25,7 @@ impl FakeUart {
     ///
     /// # Panics
     ///
-    /// Past [FED_MAX] chunks.
+    /// Past [FED_MAX](crate::FED_MAX) chunks.
     pub fn receive(&self, text: &str) {
         self.received.send_modify(|fed| {
             let number = u32::try_from(room(fed)).expect("FED_MAX fits u32");
@@ -40,32 +37,13 @@ impl FakeUart {
     ///
     /// # Panics
     ///
-    /// Past [FED_MAX] changes.
+    /// Past [FED_MAX](crate::FED_MAX) changes.
     pub fn change(&self, level: Timed<bool>) {
         self.level.send_modify(|fed| {
             room(fed);
             fed.push(level);
         });
     }
-}
-
-/// The number of items fed, with room for one more.
-fn room<T>(fed: &[T]) -> usize {
-    assert!(fed.len() < FED_MAX, "a test feeds a stream at most {FED_MAX} items");
-    fed.len()
-}
-
-/// Every item fed, from the first on, then each new one, until the sender is gone.
-fn fed<T: Clone + Send + Sync + 'static>(items: &watch::Sender<Vec<T>>) -> ItemStream<T> {
-    item_stream(stream::unfold((items.subscribe(), 0), |(mut items, sent)| async move {
-        loop {
-            let next = items.borrow_and_update().get(sent).cloned();
-            if let Some(item) = next {
-                return Some((Ok(item), (items, sent + 1)));
-            }
-            items.changed().await.ok()?;
-        }
-    }))
 }
 
 impl Uart for &FakeUart {

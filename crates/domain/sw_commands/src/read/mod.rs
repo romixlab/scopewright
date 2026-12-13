@@ -1,0 +1,178 @@
+//! `capture`'s reads of the tracks of the session's tapes: what each is, its items, its numbers, how it grows.
+//!
+//! The tapes are locked only to find a track and take a snapshot of its run; the reading itself holds no lock.
+
+mod items;
+mod live;
+mod stats;
+
+use crate::record::too_many;
+use crate::sources::source_ref;
+use crate::{Shared, invalid, marks};
+use core::ops::Range;
+use sw_actors::clipped;
+use sw_api_types::{LookupError, SessionTime, TapeId, TimeRange, TrackId, TrackRef};
+use sw_capture::{ItemDecoder, ReadError, Tick, TrackReader, TrackShape};
+use sw_capture_api::{CaptureError, NAME_MAX, SCAN_MAX, TRACKS_PAGE_MAX, TrackFilterOwned, TrackInfoOwned, TrackKind, TrackPageOwned};
+use sw_session::{Tape, Tapes};
+use wire_weaver::call::{CallError, Error};
+use ww_api::prelude::MaxLen;
+use ww_si::Nanos;
+
+pub(crate) use items::{item, page, value_at};
+pub(crate) use live::live;
+pub(crate) use stats::{measure, summary};
+
+/// What a read answers.
+type Reply<T> = Result<T, CallError<CaptureError>>;
+
+/// A track opened for reading.
+struct Opened {
+    info: TrackInfoOwned,
+    reader: TrackReader,
+    decoder: ItemDecoder,
+    /// When its tape began, and how long it has been written: to the end of its recording, or to now.
+    written: Range<Tick>,
+}
+
+/// The place of a track in the session.
+struct Found {
+    info: TrackInfoOwned,
+    decoder: ItemDecoder,
+}
+
+/// A page of the tracks that pass `filter`, after the track `after`: the tapes oldest first, each with its device
+/// tracks before the lanes of its acts.
+pub(crate) fn tracks(shared: &Shared, filter: &TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
+    let limit = page_limit(2, limit, TRACKS_PAGE_MAX)?;
+    let mut all: Vec<TrackInfoOwned> = {
+        let tapes = shared.tapes();
+        tapes.list().iter().flat_map(|tape| on_tape(tape).map(|found| found.info)).collect()
+    };
+    if let Some(after) = after {
+        let at = all.iter().position(|info| info.track == after);
+        let at = at.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
+        all.drain(..=at);
+    }
+    let mut passing = all.into_iter().filter(|info| passes(filter, info));
+    let page: Vec<_> = passing.by_ref().take(limit).collect();
+    let next = passing.next().and_then(|_| page.last()).map(|info| info.track);
+    Ok(TrackPageOwned {
+        tracks: MaxLen::new(page).expect("at most TRACKS_PAGE_MAX"),
+        next,
+    })
+}
+
+fn passes(filter: &TrackFilterOwned, info: &TrackInfoOwned) -> bool {
+    let named = |name: &str| info.name.to_lowercase().contains(&name.to_lowercase());
+    filter.tape.is_none_or(|tape| tape == info.track.tape)
+        && filter.source.as_ref().is_none_or(|source| info.source.as_ref() == Some(source))
+        && filter.name.as_ref().is_none_or(|name| named(name))
+}
+
+/// The tracks of `tape` while the session writes its run.
+fn on_tape(tape: &Tape) -> impl Iterator<Item = Found> + '_ {
+    let id = tape.id();
+    let devices = tape.devices().iter().filter(|_| tape.is_written()).map(move |device| Found {
+        info: TrackInfoOwned {
+            track: TrackRef { tape: id, track: device.id },
+            source: Some(source_ref(&device.source.role, &device.source.stream)),
+            name: name(&device.source.stream.name),
+            kind: match device.source.shape() {
+                TrackShape::Points => TrackKind::Points,
+                TrackShape::Spans => TrackKind::Spans,
+                TrackShape::Series => TrackKind::Series,
+                TrackShape::State => TrackKind::State,
+            },
+        },
+        decoder: ItemDecoder::device(&device.source),
+    });
+    let lanes = tape
+        .who()
+        .into_iter()
+        .flat_map(sw_session::WhoTrack::lanes)
+        .map(move |(track, actor)| Found { info: lane_info(id, track, actor), decoder: ItemDecoder::acts() });
+    devices.chain(lanes)
+}
+
+/// The lane of `actor`'s acts as a list shows it.
+fn lane_info(tape: TapeId, track: TrackId, actor: &str) -> TrackInfoOwned {
+    TrackInfoOwned {
+        track: TrackRef { tape, track },
+        source: None,
+        name: name(&format!("Who {actor}")),
+        kind: TrackKind::Spans,
+    }
+}
+
+impl Opened {
+    /// Opens `track` for reading.
+    fn new(shared: &Shared, track: TrackRef) -> Reply<Self> {
+        let now = Tick(shared.clock.now().raw());
+        let (found, run, written, cache) = {
+            let tapes = shared.tapes();
+            let tape = tape(&tapes, track)?;
+            let found = on_tape(tape).find(|found| found.info.track == track);
+            let found = found.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
+            // TODO(TL-7): read the tracks of a closed run from the project
+            let run = tape.snapshot().ok_or_else(|| unknown(LookupError::UnknownTrack))?;
+            let written = tick(tape.start())..tape.end().map_or(now, tick);
+            (found, run, written, tapes.captures().store().cache().clone())
+        };
+        let reader = TrackReader::open(&run, track.track, &cache, SCAN_MAX).map_err(|error| match error {
+            ReadError::TooManyLate { max } => CallError::Api(too_many(max)),
+            ReadError::Store(error) => unread(&error),
+        })?;
+        let reader = reader.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
+        let Found { info, decoder } = found;
+        Ok(Self { info, reader, decoder, written })
+    }
+
+    /// Refuses a read that decodes every item of `range` when there are too many.
+    fn scannable(&self, range: &Range<Tick>) -> Reply<()> {
+        let items = self.reader.count(range).map_err(|e| unread(&e))?;
+        if items > SCAN_MAX as u64 {
+            return Err(CallError::Api(too_many(SCAN_MAX)));
+        }
+        Ok(())
+    }
+}
+
+fn tape(tapes: &Tapes, track: TrackRef) -> Reply<&Tape> {
+    let tape = tapes.list().iter().find(|tape| tape.id() == track.tape);
+    tape.ok_or_else(|| unknown(LookupError::UnknownTape))
+}
+
+/// The limit of a page as argument `arg` gives it, at most `max`.
+fn page_limit(arg: u8, limit: u16, max: usize) -> Reply<usize> {
+    if limit == 0 {
+        return Err(invalid(arg, "a page holds at least one"));
+    }
+    Ok(usize::from(limit).min(max))
+}
+
+fn unknown(lookup: LookupError) -> CallError<CaptureError> {
+    CallError::Api(CaptureError::Lookup { lookup })
+}
+
+/// The store could not read a track: the caller is told no more than that, the log holds the cause.
+fn unread(error: &sw_capture::eventfull_store::StoreError) -> CallError<CaptureError> {
+    marks::not_read(error);
+    Error::internal("the track could not be read".to_owned()).into()
+}
+
+fn name(text: &str) -> MaxLen<String, NAME_MAX> {
+    MaxLen::new(clipped(text, NAME_MAX)).expect("clipped to NAME_MAX")
+}
+
+fn tick(at: SessionTime) -> Tick {
+    Tick(at.raw())
+}
+
+fn ticks(range: TimeRange) -> Range<Tick> {
+    tick(range.start)..tick(range.end)
+}
+
+fn time(at: Tick) -> SessionTime {
+    SessionTime::new(Nanos::new(at.0))
+}

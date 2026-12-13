@@ -1,0 +1,313 @@
+//! The items of a track as values: decoded with the device's API or as acts, told as text, fields and numbers.
+
+use crate::DeviceSource;
+use crate::stamp::is_timed;
+use core::cmp::Ordering;
+use core::fmt::Write as _;
+use serde_json::Value as Json;
+use std::sync::Arc;
+use sw_items::act::ActOwned;
+use wire_weaver::by_path::item_at;
+use wire_weaver::ww_api::prelude::DeserializeShrinkWrapOwned as _;
+use ww_json::Codec;
+use ww_quantity::{DynQuantity, DynUnit, parse_quantity};
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, FieldsValueOwned, TypeOwned, ValueOwned};
+use ww_si::Prefix;
+
+/// Longest name of an item's type, in bytes: a device's API can nest names without end.
+const TYPE_NAME_MAX: usize = 256;
+/// The field of an item that is one value.
+const WHOLE: &str = "value";
+/// The type of an item whose track tells none.
+const UNTYPED: &str = "bytes";
+
+/// Turns the payloads of a track's items into values.
+#[derive(Clone, Debug)]
+pub struct ItemDecoder {
+    of: ItemType,
+    /// The name of the type; an enum's items are named by their variant.
+    name: String,
+}
+
+#[derive(Clone, Debug)]
+enum ItemType {
+    Act,
+    Device { api: Arc<ApiBundleOwned>, ty: TypeOwned },
+    Untyped,
+}
+
+impl ItemDecoder {
+    /// The decoder of a lane of acts.
+    pub fn acts() -> Self {
+        Self { of: ItemType::Act, name: "Act".to_owned() }
+    }
+
+    /// The decoder of the items of the stream `source`.
+    pub fn device(source: &DeviceSource) -> Self {
+        let item = item_at(&source.api, &source.stream.path).map(|item| &item.kind);
+        let Some(ApiItemKindOwned::Stream { ty, .. } | ApiItemKindOwned::StreamFn { ty, .. }) = item else {
+            return Self { of: ItemType::Untyped, name: UNTYPED.to_owned() };
+        };
+        let api = source.api.clone();
+        let name = valued(&api, ty).human_name_bounded(false, &api, &[], TYPE_NAME_MAX);
+        Self {
+            name: name.unwrap_or_else(|_| UNTYPED.to_owned()),
+            of: ItemType::Device { ty: ty.clone(), api },
+        }
+    }
+
+    /// The item of `payload`; one that does not decode shows its bytes.
+    pub fn decode<'a>(&'a self, payload: &'a [u8]) -> ItemValue<'a> {
+        let decoded = match &self.of {
+            ItemType::Act => ActOwned::from_ww_bytes_owned(payload).ok().map(|act| Decoded::Act(Box::new(act))),
+            ItemType::Device { api, ty } => {
+                ValueOwned::des_shrink_wrap_dyn(payload, ty, api)
+                    .ok()
+                    .map(|value| Decoded::Value { api, ty, value })
+            }
+            ItemType::Untyped => None,
+        };
+        ItemValue {
+            decoded: decoded.unwrap_or(Decoded::Bytes),
+            payload,
+            name: &self.name,
+        }
+    }
+}
+
+/// One item, decoded.
+#[derive(Debug)]
+pub struct ItemValue<'a> {
+    decoded: Decoded<'a>,
+    payload: &'a [u8],
+    name: &'a str,
+}
+
+#[derive(Debug)]
+enum Decoded<'a> {
+    Act(Box<ActOwned>),
+    Value {
+        api: &'a ApiBundleOwned,
+        ty: &'a TypeOwned,
+        value: ValueOwned,
+    },
+    Bytes,
+}
+
+impl ItemValue<'_> {
+    /// The name of its type: the variant of an enum, the type of the value for a stamped one.
+    pub fn type_name(&self) -> &str {
+        match &self.decoded {
+            Decoded::Value { api, ty, value } => match plain(api, ty, value).1 {
+                ValueOwned::Enum { variant, .. } => variant,
+                _ => self.name,
+            },
+            Decoded::Act(_) | Decoded::Bytes => self.name,
+        }
+    }
+
+    /// The item in one line: an act's path, a value's text, else the type and its fields as `name=text`.
+    pub fn line(&self) -> String {
+        match &self.decoded {
+            Decoded::Act(act) => act.line(),
+            Decoded::Value { api, ty, value } => {
+                let (ty, value) = plain(api, ty, value);
+                json(api, ty, value).map_or_else(|| hex(self.payload), |json| self.line_of(value, &json))
+            }
+            Decoded::Bytes => hex(self.payload),
+        }
+    }
+
+    /// Its decoded fields, in order; none for one that does not decode.
+    pub fn fields(&self) -> Vec<ItemField> {
+        match &self.decoded {
+            Decoded::Act(act) => {
+                let field = |(name, text): (&str, String)| ItemField { name: name.to_owned(), value: Json::String(text) };
+                core::iter::once(("path", act.path.as_str().to_owned())).chain(act.facts()).map(field).collect()
+            }
+            Decoded::Value { api, ty, value } => json(api, ty, value).map(|json| leaves(inside(value, &json))).unwrap_or_default(),
+            Decoded::Bytes => Vec::new(),
+        }
+    }
+
+    /// Its number, with the unit of its type: a quantity, or a plain number as a ratio. `None` for anything else.
+    pub fn number(&self) -> Option<DynQuantity> {
+        let Decoded::Value { api, ty, value } = &self.decoded else {
+            return None;
+        };
+        let (ty, value) = plain(api, ty, value);
+        DynQuantity::from_value(value, ty, api).or_else(|| match value {
+            ValueOwned::Numeric(number) => Some(DynQuantity::new(Prefix::Unit, *number, ratio())),
+            _ => None,
+        })
+    }
+
+    fn line_of(&self, value: &ValueOwned, json: &Json) -> String {
+        let named = matches!(value, ValueOwned::Struct { .. } | ValueOwned::Enum { .. });
+        let unit = matches!(value, ValueOwned::Enum { fields: FieldsValueOwned::Unit, .. });
+        if unit || !named || !(json.is_object() || json.is_array()) {
+            return text_of(json);
+        }
+        let mut line = self.type_name().to_owned();
+        for field in leaves(inside(value, json)) {
+            match field.name.as_str() {
+                WHOLE => write!(line, " {}", field.text()),
+                name => write!(line, " {name}={}", field.text()),
+            }
+            .expect("a String takes any text");
+        }
+        line
+    }
+}
+
+/// One decoded field of an item.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemField {
+    /// Its path in the item: "msg.type"; "value" for an item that is one value.
+    pub name: String,
+    value: Json,
+}
+
+impl ItemField {
+    /// Its value as text: "5 ms", "true", a list as JSON.
+    pub fn text(&self) -> String {
+        text_of(&self.value)
+    }
+
+    /// How its size compares with that of `other`: "900 µs" is less than "1 ms". `None` unless both are numbers, or
+    /// quantities of one dimension.
+    pub fn compare(&self, other: &str) -> Option<Ordering> {
+        let own = parse_quantity(&self.text(), None).ok()?;
+        // text that only looks like a number, as bytes in hex, has no size
+        if self.value.is_string() && own.unit == ratio() {
+            return None;
+        }
+        let other = parse_quantity(other, None).ok()?;
+        if own.unit.dim()? != other.unit.dim()? {
+            return None;
+        }
+        own.to_si_f64()?.partial_cmp(&other.to_si_f64()?)
+    }
+}
+
+/// The unit of a plain number.
+pub(crate) fn ratio() -> DynUnit {
+    DynUnit::from_expr(&<ww_si::units::Ratio as ww_si::exact_units::Unit>::EXPR)
+}
+
+/// The type of what the items of type `ty` say: of the value, for a stamped one.
+fn valued<'a>(api: &'a ApiBundleOwned, ty: &'a TypeOwned) -> &'a TypeOwned {
+    match ty.get_in_line(api) {
+        Ok(TypeOwned::Struct(item)) if is_timed(api, item) => match &item.fields {
+            ww_self::FieldsOwned::Named(fields) => fields.last().map_or(ty, |value| &value.ty),
+            _ => ty,
+        },
+        _ => ty,
+    }
+}
+
+/// `value` with its type, without the stamp of a stamped one.
+fn plain<'a>(api: &'a ApiBundleOwned, ty: &'a TypeOwned, value: &'a ValueOwned) -> (&'a TypeOwned, &'a ValueOwned) {
+    let inner = valued(api, ty);
+    match value {
+        ValueOwned::Struct { fields: FieldsValueOwned::Named(fields) } if !core::ptr::eq(inner, ty) => {
+            fields.last().map_or((ty, value), |(_, value)| (inner, value))
+        }
+        _ => (ty, value),
+    }
+}
+
+/// `value` as JSON, quantities as text with their unit. `None` when a part of it has no definition here.
+fn json(api: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned) -> Option<Json> {
+    Codec::new(api).scaled().to_json(value, ty).ok()
+}
+
+/// What the fields of `value` are read from: `json`, less the variant an enum's fields are wrapped in.
+fn inside<'a>(value: &ValueOwned, json: &'a Json) -> &'a Json {
+    match (value, json) {
+        (ValueOwned::Enum { variant, .. }, Json::Object(wrapped)) => wrapped.get(variant.as_str()).unwrap_or(json),
+        _ => json,
+    }
+}
+
+/// Every value in `json` that has no named parts, by its path.
+fn leaves(json: &Json) -> Vec<ItemField> {
+    fn walk(path: &str, json: &Json, found: &mut Vec<ItemField>) {
+        match json {
+            Json::Object(parts) if !parts.is_empty() => {
+                for (name, part) in parts {
+                    let path = if path.is_empty() { name.clone() } else { format!("{path}.{name}") };
+                    walk(&path, part, found);
+                }
+            }
+            whole => {
+                let name = if path.is_empty() { WHOLE } else { path };
+                found.push(ItemField { name: name.to_owned(), value: whole.clone() });
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk("", json, &mut found);
+    found
+}
+
+fn text_of(json: &Json) -> String {
+    match json {
+        Json::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// `bytes` in lowercase hex.
+pub fn hex(bytes: &[u8]) -> String {
+    let mut text = String::with_capacity(bytes.len().saturating_mul(2));
+    for byte in bytes {
+        write!(text, "{byte:02x}").expect("a String takes any text");
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn field(value: Json) -> ItemField {
+        ItemField { name: WHOLE.to_owned(), value }
+    }
+
+    #[test]
+    fn numbers_and_quantities_compare_by_size() {
+        for (own, other, expected) in [
+            (json!(9), "10", Some(Ordering::Less)),
+            (json!("900 µs"), "1 ms", Some(Ordering::Less)),
+            (json!("5 V"), "5000 mV", Some(Ordering::Equal)),
+            (json!("5 V"), "5 A", None),
+            (json!("5 V"), "5", None),
+            (json!("10"), "9", None),
+            (json!(true), "true", None),
+            (json!("text"), "other", None),
+        ] {
+            assert_eq!(field(own.clone()).compare(other), expected, "{own} with {other}");
+        }
+    }
+
+    #[test]
+    fn fields_are_named_by_their_path() {
+        let item = json!({ "msg": { "type": "Request", "data": [1, 2] }, "ok": true, "none": {} });
+        let found: Vec<_> = leaves(&item).iter().map(|field| (field.name.clone(), field.text())).collect();
+        let mut expected = [("msg.type", "Request"), ("msg.data", "[1,2]"), ("ok", "true"), ("none", "{}")];
+        let mut found: Vec<_> = found.iter().map(|(name, text)| (name.as_str(), text.as_str())).collect();
+        found.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(found, expected);
+    }
+
+    #[test]
+    fn an_item_that_does_not_decode_shows_its_bytes() {
+        let acts = ItemDecoder::acts();
+        let item = acts.decode(&[0xff]);
+        assert_eq!((item.type_name(), item.line()), ("Act", "ff".to_owned()));
+        assert!(item.fields().is_empty() && item.number().is_none(), "{item:?}");
+    }
+}

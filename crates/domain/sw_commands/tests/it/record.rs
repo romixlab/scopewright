@@ -28,11 +28,11 @@ pub(crate) fn sources(role: &str, paths: &[&str]) -> MaxLen<Vec<SourceRefOwned>,
 }
 
 /// A recording of the streams of `pw0` at `paths`.
-fn of_pw0(paths: &[&str]) -> RecordSpecOwned {
+pub(crate) fn of_pw0(paths: &[&str]) -> RecordSpecOwned {
     RecordSpecOwned { sources: Some(sources("pw0", paths)), name: None }
 }
 
-async fn record(bench: &Bench, spec: RecordSpecOwned) -> Result<TapeId, CallError<CaptureError>> {
+pub(crate) async fn record(bench: &Bench, spec: RecordSpecOwned) -> Result<TapeId, CallError<CaptureError>> {
     bench.served.capture().record(&Bench::person(), spec).await
 }
 
@@ -47,7 +47,7 @@ fn tracks(bench: &Bench, tape: TapeId) -> Vec<Items> {
 }
 
 /// The tracks of `tape` once they hold `count` items together.
-async fn recorded(bench: &Bench, tape: TapeId, count: usize) -> Vec<Items> {
+pub(crate) async fn recorded(bench: &Bench, tape: TapeId, count: usize) -> Vec<Items> {
     for _ in 0..TURNS_MAX {
         let tracks = tracks(bench, tape);
         if tracks.iter().map(Vec::len).sum::<usize>() >= count {
@@ -96,7 +96,7 @@ async fn without_sources_every_one_that_can_be_recorded_is() {
     bench.device.uarts()[1].receive("hello");
     bench.device.uarts()[0].change(Timed::new(DeviceMicros::from_raw(7_u32), true));
     let tracks = recorded(&bench, tape, 2).await;
-    assert_eq!(tracks.len(), 4, "two streams of each UART; the counted ones cannot be recorded yet");
+    assert_eq!(tracks.len(), 6, "two streams of the plug and of each UART; the counted ones cannot be recorded yet");
 
     let cx = Bench::person();
     assert_eq!(bench.served.session().tapes(&cx).await.expect("readable")[0].name.as_str(), "power up");

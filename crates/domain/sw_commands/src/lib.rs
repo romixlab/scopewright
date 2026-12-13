@@ -22,6 +22,7 @@ mod latest;
 mod layouts;
 mod marks;
 mod project;
+mod read;
 mod record;
 mod root;
 mod session;
