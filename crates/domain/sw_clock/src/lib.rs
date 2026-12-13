@@ -88,11 +88,8 @@ impl Stamp {
 fn closest(low: Steps, expected: Steps, wrap: Steps) -> Option<Steps> {
     let behind = Steps::new(expected.checked_sub(low)?.get().rem_euclid(wrap.get()));
     let before = expected.checked_sub(behind)?;
-    let nearest = if behind.get() > wrap.get() / 2 {
-        before.checked_add(wrap)?
-    } else {
-        before
-    };
+    let ahead = wrap.checked_sub(behind)?;
+    let nearest = if behind > ahead { before.checked_add(wrap)? } else { before };
     Some(nearest.max(low))
 }
 

@@ -13,7 +13,7 @@ use sw_capture::eventfull_store::{RunSnapshot, Subscription};
 use sw_capture::{Grown, Tick};
 use sw_capture_api::{ItemPlace, LIVE_EVERY_MAX, LIVE_EVERY_MIN, TrackTick};
 use wire_weaver::call::{Error, ItemStream, item_stream};
-use ww_si::{Count, Index, Millis, Nanos};
+use ww_si::{Index, Millis, Nanos};
 
 /// The growth of `tracks`: each as it is now, then at most once per `every` those that grew.
 pub(crate) fn live(shared: &Arc<Shared>, tracks: &[TrackRef], every: Millis<u32>) -> Reply<ItemStream<TrackTick>> {
@@ -127,7 +127,7 @@ fn told(track: TrackRef, grown: Grown) -> TrackTick {
     let last_item = grown.last.map(place);
     TrackTick {
         track,
-        items: Count::new(grown.items),
+        items: grown.items,
         last: last_item.map(|item| item.at),
         last_item,
     }

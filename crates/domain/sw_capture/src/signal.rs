@@ -4,13 +4,10 @@ use crate::{ItemDecoder, Tick, TrackReader};
 use core::ops::Range;
 use eventfull_store::StoreError;
 use ww_quantity::{DynQuantity, DynUnit};
-use ww_si::exact_units::Unit as _;
+use ww_si::exact_units::{Rounding, Unit as _};
 use ww_si::units::{Sample, Second};
 use ww_si::ww_numeric::NumericValue;
-use ww_si::{AnyQuantityOwned, Count, Prefix};
-
-/// Ticks of the session's clock in a second.
-const TICKS_PER_SECOND: f64 = 1e9;
+use ww_si::{AnyQuantityOwned, Count, Nanos, Prefix, Secs};
 
 /// What the numbers of a track came to over a range.
 #[derive(Clone, Debug)]
@@ -103,11 +100,9 @@ impl Signal {
     }
 
     fn hold_until(&mut self, at: Tick) {
-        let held = at.0.saturating_sub(self.since.0).max(0);
-        #[expect(clippy::cast_precision_loss, reason = "a range of a recording is far below 2^53 ns")]
-        let seconds = held as f64 / TICKS_PER_SECOND;
-        self.integral += self.held * seconds;
-        self.squares += self.held * self.held * seconds;
+        let held_for = length_of(&(self.since..at.max(self.since))).get();
+        self.integral += self.held * held_for;
+        self.squares += self.held * self.held * held_for;
         self.since = self.since.max(at);
     }
 
@@ -148,8 +143,7 @@ impl Signal {
     }
 
     fn per_time(&self, sum: f64) -> Option<f64> {
-        let seconds = seconds_in(&self.covered);
-        (seconds > 0.0).then(|| sum / seconds)
+        (!self.covered.is_empty()).then(|| sum / length_of(&self.covered).get())
     }
 
     fn any(&self, sampled: &Sampled) -> Option<AnyQuantityOwned> {
@@ -162,11 +156,10 @@ impl Signal {
     }
 }
 
-/// The length of `range` in seconds.
-pub fn seconds_in(range: &Range<Tick>) -> f64 {
-    #[expect(clippy::cast_precision_loss, reason = "a range of a recording is far below 2^53 ns")]
-    let ticks = range.end.0.saturating_sub(range.start.0) as f64;
-    ticks / TICKS_PER_SECOND
+/// How long `range` is; a tick of the session's clock is a nanosecond.
+pub fn length_of(range: &Range<Tick>) -> Secs<f64> {
+    let length = Nanos::new(range.end.0.saturating_sub(range.start.0));
+    length.to_rounded(Rounding::NearestEven).expect("an f64 reaches past every i64")
 }
 
 /// `quantity` as a number of `unit`, a point as its distance from absolute zero. `None` for another dimension.

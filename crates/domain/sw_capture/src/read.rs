@@ -7,6 +7,8 @@ use core::ops::Range;
 use eventfull_core::ItemRef;
 use eventfull_store::{ChunkCache, EventItem, EventReads, RunSnapshot, StoreError, TrackSnapshot};
 use std::sync::Arc;
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Every tick a track can have an item at, but the last.
 pub const ALL_TIME: Range<Tick> = Tick(i64::MIN)..Tick(i64::MAX);
@@ -66,7 +68,7 @@ pub struct PlacedItem {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Grown {
     /// How many items it holds.
-    pub items: u64,
+    pub items: Count<Item, u64>,
     /// The start of its last item, and which of the items that start then it is.
     pub last: Option<(Tick, u64)>,
 }
@@ -81,7 +83,7 @@ impl Grown {
         // A late item starts before one that is final, so the last item is never one of them.
         let late = run.backfill.as_deref().and_then(|run| run.tracks.get(&track)).map_or(0, TrackSnapshot::len);
         let Some(main) = run.tracks.get(&track) else {
-            return Ok(Self { items: late, last: None });
+            return Ok(Self { items: Count::new(late), last: None });
         };
         let reads = main.reads(cache.clone())?;
         let last = reads.end_ordinal().checked_sub(1);
@@ -89,7 +91,7 @@ impl Grown {
             Some((start, ordinal)) => Some((Tick(start), ordinal.saturating_sub(reads.lower_bound(start)?))),
             None => None,
         };
-        Ok(Self { items: reads.len() + late, last })
+        Ok(Self { items: Count::new(reads.len() + late), last })
     }
 }
 
@@ -153,9 +155,9 @@ impl TrackReader {
     /// # Errors
     ///
     /// [StoreError] when the store cannot read the track.
-    pub fn count(&self, range: &Range<Tick>) -> Result<u64, StoreError> {
+    pub fn count(&self, range: &Range<Tick>) -> Result<Count<Item, u64>, StoreError> {
         let main = self.ordinals(range)?;
-        Ok(main.end.saturating_sub(main.start) + self.late_in(range).len() as u64)
+        Ok(Count::new(main.end.saturating_sub(main.start) + self.late_in(range).len() as u64))
     }
 
     /// The items that start in `range`, in order of start; those that came late after the others of their start.
@@ -211,7 +213,7 @@ impl TrackReader {
             return Ok(None);
         };
         let same = self.count(&(start..Tick(start.0.saturating_add(1))))?;
-        self.item(start, same.saturating_sub(1))
+        self.item(start, same.get().saturating_sub(1))
     }
 
     /// The ordinals of the run's own items that start in `range`.
@@ -351,7 +353,7 @@ mod tests {
         ];
         assert_eq!(all, expected.map(|(at, nth, text)| (at, nth, text.to_owned())));
         assert_eq!(
-            (reader.len(), reader.count(&(Tick(15)..Tick(30))).expect("readable")),
+            (reader.len(), reader.count(&(Tick(15)..Tick(30))).expect("readable").get()),
             (7, 4),
             "a range leaves out its end"
         );
@@ -386,9 +388,9 @@ mod tests {
         let grown = || Grown::of(&capture.snapshot(), track, captures.store().cache()).expect("readable");
         assert_eq!(grown(), Grown::default(), "an empty track");
         push(&mut writer, &[(10, "a"), (20, "b"), (20, "c")]);
-        assert_eq!(grown(), Grown { items: 3, last: Some((Tick(20), 1)) });
+        assert_eq!(grown(), Grown { items: Count::new(3), last: Some((Tick(20), 1)) });
         writer.seal().expect("what was written is final");
         push(&mut writer, &[(5, "late")]);
-        assert_eq!(grown(), Grown { items: 4, last: Some((Tick(20), 1)) });
+        assert_eq!(grown(), Grown { items: Count::new(4), last: Some((Tick(20), 1)) });
     }
 }

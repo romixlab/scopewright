@@ -4,15 +4,18 @@ use super::{Opened, Reply, name, page_limit, tick, ticks, time, unknown, unread}
 use crate::calls::invalid;
 use crate::shared::Shared;
 use core::cmp::Ordering;
+use core::ops::Range;
 use sw_actors::clipped;
 use sw_api_types::{LookupError, SessionTime, TrackRef};
-use sw_capture::{ItemField, ItemValue, PlacedItem};
+use sw_capture::eventfull_store::StoreError;
+use sw_capture::{ItemField, ItemValue, PlacedItem, Tick};
 use sw_capture_api::{
     Detail, FIELDS_MAX, FieldOp, FieldOwned, FieldTestOwned, ITEM_DETAIL_MAX, ITEM_LINE_MAX, ITEMS_PAGE_MAX, ItemDetailOwned,
     ItemFilterOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned, READ_REPLY_MAX, TrackKind, VALUE_TEXT_MAX,
 };
 use ww_api::prelude::MaxLen;
-use ww_si::{Count, Index, units::Byte};
+use ww_si::units::{Byte, Item};
+use ww_si::{Count, Index};
 
 /// Most bytes the parts of a reply around its items take as JSON.
 const ENVELOPE_JSON_MAX: usize = 1024;
@@ -35,45 +38,12 @@ pub(crate) fn page(shared: &Shared, query: &ItemQueryOwned) -> Reply<ItemPageOwn
     }
     let opened = Opened::new(shared, query.track)?;
     let range = ticks(query.range);
-    let every = passes_all(&query.filter);
-    let mut page = Page {
-        items: Vec::new(),
-        room: READ_REPLY_MAX - ENVELOPE_JSON_MAX,
-        limit,
-        more: false,
-    };
-    let mut in_range = 0_u64;
-    let from = match query.after {
-        // Without a filter the items before the cursor need not be read.
-        Some(after) if every => tick(after.at).max(range.start)..range.end,
-        _ => range.clone(),
-    };
-    if every {
-        in_range = opened.reader.count(&range).map_err(|e| unread(&e))?;
-    } else {
-        opened.scannable(&range)?;
+    let page = Page::new(limit, query.after);
+    if passes_all(&query.filter) {
+        return opened.every_item(&range, query.detail, page).map_err(|e| unread(&e));
     }
-    for item in opened.reader.items(&from).map_err(|e| unread(&e))? {
-        let item = item.map_err(|e| unread(&e))?;
-        let value = opened.decoder.decode(&item.payload);
-        if !every {
-            if !passes(&query.filter, &value) {
-                continue;
-            }
-            in_range += 1;
-        }
-        let before = query.after.is_some_and(|after| (item.start, item.nth) <= (tick(after.at), after.nth.get()));
-        if before || page.more {
-            continue;
-        }
-        page.take(|| opened.view(&item, &value, query.detail));
-        if page.more && every {
-            break;
-        }
-    }
-    let next = page.items.last().filter(|_| page.more).map(|item| item.item);
-    let items = MaxLen::new(page.items).expect("at most ITEMS_PAGE_MAX");
-    Ok(ItemPageOwned { items, next, in_range: Count::new(in_range) })
+    opened.scannable(&range)?;
+    opened.passing_items(&range, query, page).map_err(|e| unread(&e))
 }
 
 /// The item at `place` in full.
@@ -98,6 +68,8 @@ pub(crate) fn value_at(shared: &Shared, track: TrackRef, at: SessionTime) -> Rep
 
 /// The items of a page so far.
 struct Page {
+    /// The start and place of the item the page comes after.
+    after: Option<(Tick, u64)>,
     items: Vec<ItemViewOwned>,
     /// Bytes of JSON left.
     room: usize,
@@ -107,6 +79,31 @@ struct Page {
 }
 
 impl Page {
+    fn new(limit: usize, after: Option<ItemPlace>) -> Self {
+        Self {
+            after: after.map(|after| (tick(after.at), after.nth.get())),
+            items: Vec::new(),
+            room: READ_REPLY_MAX - ENVELOPE_JSON_MAX,
+            limit,
+            more: false,
+        }
+    }
+
+    /// Whether `item` comes after the items of the pages before.
+    fn reaches(&self, item: &PlacedItem) -> bool {
+        self.after.is_none_or(|after| (item.start, item.nth) > after)
+    }
+
+    /// The page as answered, of `in_range` items that pass the filter.
+    fn finish(self, in_range: Count<Item, u64>) -> ItemPageOwned {
+        let next = self.items.last().filter(|_| self.more).map(|item| item.item);
+        ItemPageOwned {
+            items: MaxLen::new(self.items).expect("at most ITEMS_PAGE_MAX"),
+            next,
+            in_range,
+        }
+    }
+
     /// Takes the next item, with the bytes it takes as JSON, or notes that it has no room.
     fn take(&mut self, view: impl FnOnce() -> (ItemViewOwned, usize)) {
         if self.items.len() >= self.limit {
@@ -125,6 +122,38 @@ impl Page {
 }
 
 impl Opened {
+    /// The page of the items of `range`, read from its cursor on.
+    fn every_item(&self, range: &Range<Tick>, detail: Detail, mut page: Page) -> Result<ItemPageOwned, StoreError> {
+        let from = page.after.map_or(range.start, |(at, _)| at.max(range.start));
+        for item in self.reader.items(&(from..range.end))? {
+            let item = item?;
+            if page.reaches(&item) {
+                page.take(|| self.view(&item, &self.decoder.decode(&item.payload), detail));
+            }
+            if page.more {
+                break;
+            }
+        }
+        Ok(page.finish(self.reader.count(range)?))
+    }
+
+    /// The page of the items of `range` that pass the filter of `query`, each item read to count them.
+    fn passing_items(&self, range: &Range<Tick>, query: &ItemQueryOwned, mut page: Page) -> Result<ItemPageOwned, StoreError> {
+        let mut passing = 0_u64;
+        for item in self.reader.items(range)? {
+            let item = item?;
+            let value = self.decoder.decode(&item.payload);
+            if !passes(&query.filter, &value) {
+                continue;
+            }
+            passing += 1;
+            if page.reaches(&item) && !page.more {
+                page.take(|| self.view(&item, &value, query.detail));
+            }
+        }
+        Ok(page.finish(Count::new(passing)))
+    }
+
     /// `item`, decoded as `value`, as a page shows it, and at most how many bytes that takes as JSON.
     fn view(&self, item: &PlacedItem, value: &ItemValue<'_>, detail: Detail) -> (ItemViewOwned, usize) {
         let line = clipped(&value.line(), ITEM_LINE_MAX);
@@ -210,5 +239,50 @@ fn meets(test: &FieldTestOwned, value: &ItemValue<'_>) -> bool {
         FieldOp::Gt => field.compare(wanted) == Some(Ordering::Greater),
         FieldOp::Contains => field.text().contains(wanted),
         FieldOp::Unknown(_) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_api_types::{TapeId, TrackId};
+
+    /// The track of the pages; no store is read.
+    fn track() -> TrackRef {
+        let tape = TapeId { record: [1; 16], nonce: 1 };
+        TrackRef { tape, track: TrackId(1) }
+    }
+
+    fn view(at: i64) -> ItemViewOwned {
+        let place = ItemPlace { track: track(), at: time(Tick(at)), nth: Index::new(0) };
+        ItemViewOwned {
+            item: place,
+            lasting: None,
+            at: place.at,
+            end: None,
+            line: MaxLen::new("x".to_owned()).expect("short"),
+            fields: None,
+        }
+    }
+
+    #[test]
+    fn a_page_ends_before_the_item_its_reply_has_no_room_for() {
+        let mut page = Page::new(10, None);
+        let room = page.room;
+        page.take(|| (view(1), room - 5));
+        page.take(|| (view(2), 5));
+        page.take(|| (view(3), 1));
+        let page = page.finish(Count::new(3));
+        let starts: Vec<_> = page.items.iter().map(|item| item.at.raw()).collect();
+        assert_eq!(starts, [1, 2], "the first two fill the reply");
+        assert_eq!(page.next.map(|item| item.at.raw()), Some(2), "the next page goes on after the last one taken");
+    }
+
+    #[test]
+    fn a_text_takes_no_more_json_than_counted() {
+        for text in ["plain", "a \"quoted\" \\ one", "\u{1}\n\t", "µA ✓"] {
+            let json = serde_json::to_string(text).expect("a text is JSON");
+            assert!(json.len() <= json_len(text) + 2, "{json} with its quotes");
+        }
     }
 }

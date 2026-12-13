@@ -133,7 +133,7 @@ impl Opened {
     /// Refuses a read that decodes every item of `range` when there are too many.
     fn scannable(&self, range: &Range<Tick>) -> Reply<()> {
         let items = self.reader.count(range).map_err(|e| unread(&e))?;
-        if items > SCAN_MAX as u64 {
+        if items.get() > SCAN_MAX as u64 {
             return Err(CallError::Api(too_many(SCAN_MAX)));
         }
         Ok(())

@@ -32,7 +32,7 @@ pub use eventfull_store;
 pub use eventfull_time::{Tick, TickSpan};
 pub use read::{ALL_TIME, Grown, PlacedItem, ReadError, TrackReader};
 pub use record::{Input, Now, OpenStream, Recorder, RecorderTask};
-pub use signal::{Signal, seconds_in};
+pub use signal::{Signal, length_of};
 pub use sw_clock::DeviceClock;
 pub use value::{ItemDecoder, ItemField, ItemValue, hex};
 

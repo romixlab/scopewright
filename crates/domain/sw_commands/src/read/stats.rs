@@ -8,7 +8,7 @@ use core::ops::Range;
 use std::collections::BTreeMap;
 use sw_api_types::{SessionSpan, TimeRange, TrackRef};
 use sw_capture::eventfull_store::StoreError;
-use sw_capture::{ALL_TIME, Signal, Tick, seconds_in};
+use sw_capture::{ALL_TIME, Signal, Tick, length_of};
 use sw_capture_api::{
     CaptureError, DwellOwned, KindStatsOwned, Measure, MeasurementOwned, SCAN_MAX, STATS_TOP_MAX, TrackKind, TrackSummaryOwned,
     TypeCountOwned,
@@ -31,27 +31,31 @@ pub(crate) fn summary(shared: &Shared, track: TrackRef, range: Option<TimeRange>
 pub(crate) fn measure(shared: &Shared, track: TrackRef, range: TimeRange, measure: Measure) -> Reply<MeasurementOwned> {
     let opened = Opened::new(shared, track)?;
     let range = ticks(range);
-    let of_signal: fn(&Signal) -> Option<AnyQuantityOwned> = match measure {
-        Measure::Mean => Signal::mean,
-        Measure::Min => Signal::min,
-        Measure::Max => Signal::max,
-        Measure::Rms => Signal::rms,
-        Measure::Integral => Signal::integral,
-        Measure::Count | Measure::Duration | Measure::Rate => return opened.measure_items(&range, measure),
-        Measure::Unknown(_) => return Err(invalid(2, "a measure of a later version")),
-    };
-    opened.scannable(&range)?;
-    let signal = Signal::over(&opened.reader, &opened.decoder, &range, opened.written.end).map_err(|e| unread(&e))?;
-    let measured = signal.and_then(|signal| Some((of_signal(&signal)?, signal)));
-    let (value, signal) = measured.ok_or(CallError::Api(CaptureError::NotMeasurable))?;
-    Ok(MeasurementOwned {
-        value,
-        samples: signal.samples(),
-        range: time_range(signal.covered()),
-    })
+    match measure {
+        Measure::Mean => opened.measure_signal(&range, Signal::mean),
+        Measure::Min => opened.measure_signal(&range, Signal::min),
+        Measure::Max => opened.measure_signal(&range, Signal::max),
+        Measure::Rms => opened.measure_signal(&range, Signal::rms),
+        Measure::Integral => opened.measure_signal(&range, Signal::integral),
+        Measure::Count | Measure::Duration | Measure::Rate => opened.measure_items(&range, measure),
+        Measure::Unknown(_) => Err(invalid(2, "a measure of a later version")),
+    }
 }
 
 impl Opened {
+    /// Measures the numbers of the track with `of`.
+    fn measure_signal(&self, range: &Range<Tick>, of: fn(&Signal) -> Option<AnyQuantityOwned>) -> Reply<MeasurementOwned> {
+        self.scannable(range)?;
+        let signal = Signal::over(&self.reader, &self.decoder, range, self.written.end).map_err(|e| unread(&e))?;
+        let measured = signal.and_then(|signal| Some((of(&signal)?, signal)));
+        let (value, signal) = measured.ok_or(CallError::Api(CaptureError::NotMeasurable))?;
+        Ok(MeasurementOwned {
+            value,
+            samples: signal.samples(),
+            range: time_range(signal.covered()),
+        })
+    }
+
     /// Measures how many items lie in `range` and how they lie, which any track has.
     fn measure_items(&self, range: &Range<Tick>, measure: Measure) -> Reply<MeasurementOwned> {
         let items = self.reader.count(range).map_err(|e| unread(&e))?;
@@ -67,12 +71,11 @@ impl Opened {
                 }
             }
             Measure::Rate => {
-                let seconds = seconds_in(&covered);
-                if seconds <= 0.0 {
+                if covered.is_empty() {
                     return Err(CallError::Api(CaptureError::NotMeasurable));
                 }
                 #[expect(clippy::cast_precision_loss, reason = "a count of items in memory is far below 2^53")]
-                let rate = items as f64 / seconds;
+                let rate = items.get() as f64 / length_of(&covered).get();
                 AnyQuantityOwned {
                     prefix: Prefix::Unit,
                     value: NumericValue::F64(rate),
@@ -81,11 +84,15 @@ impl Opened {
             }
             _ => AnyQuantityOwned {
                 prefix: Prefix::Unit,
-                value: NumericValue::U64(items),
+                value: NumericValue::U64(items.get()),
                 unit: unit::<Item>(),
             },
         };
-        Ok(MeasurementOwned { value, samples: Count::new(items), range: time_range(&covered) })
+        Ok(MeasurementOwned {
+            value,
+            samples: Count::new(items.get()),
+            range: time_range(&covered),
+        })
     }
 
     /// From the start of the first item in `range` to the end of the last.
@@ -98,16 +105,16 @@ impl Opened {
 
     fn summary(self, range: &Range<Tick>) -> Result<TrackSummaryOwned, StoreError> {
         let items = self.reader.count(range)?;
-        let (first, last) = if items == 0 {
+        let (first, last) = if items == Count::new(0) {
             (None, None)
         } else {
             let first = self.reader.items(range)?.next().transpose()?;
             (first, self.reader.last_at(Tick(range.end.0.saturating_sub(1)))?)
         };
-        let stats = if items > SCAN_MAX as u64 { None } else { self.stats(range)? };
+        let stats = if items.get() > SCAN_MAX as u64 { None } else { self.stats(range)? };
         Ok(TrackSummaryOwned {
             info: self.info,
-            items: Count::new(items),
+            items,
             first: first.map(|item| time(item.start)),
             last: last.map(|item| time(item.start)),
             stats,
