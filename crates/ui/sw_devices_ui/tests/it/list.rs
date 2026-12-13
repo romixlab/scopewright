@@ -1,0 +1,125 @@
+//! The cards of the devices: what each tells, its names and its commands.
+
+use crate::{click, disabled, panel, plug, read_again, session_on, type_in, value};
+use egui::Key;
+use egui_kittest::kittest::Queryable as _;
+use std::sync::Arc;
+use sw_devices::FakeHub;
+
+#[test]
+fn a_device_shows_what_it_is_and_where_it_stands() {
+    let hub = Arc::new(FakeHub::new());
+    plug(&hub, "0A1B");
+    let h = panel(&session_on(hub));
+    h.get_by_label("Found (1)");
+    assert_eq!(value(&h, "Role of 0A1B"), "portwright0", "named as it arrived");
+    for text in [
+        "portwright",
+        "0A1B",
+        "found",
+        "firmware not read",
+        "portwright_api@0.1.0",
+        "usb 3-1",
+    ] {
+        h.get_by_label(text);
+    }
+}
+
+#[test]
+fn the_person_finds_connects_and_disconnects_a_device() {
+    let hub = Arc::new(FakeHub::new());
+    let key = plug(&hub, "0A1B");
+    let mut h = panel(&session_on(hub.clone()));
+    click(&mut h, "Identify");
+    assert_eq!(hub.identified(), [key]);
+
+    click(&mut h, "Connect");
+    h.get_by_label("connected");
+    h.get_by_label("direct");
+    h.get_by_label("portwright 0.1.0 (0a1b2c3)");
+    assert!(h.query_by_label("Connect").is_none(), "Disconnect is in its place");
+
+    click(&mut h, "Disconnect");
+    h.get_by_label("found");
+    h.get_by_label("Connect");
+}
+
+#[test]
+fn a_typed_role_and_label_are_set_with_enter() {
+    let hub = Arc::new(FakeHub::new());
+    plug(&hub, "0A1B");
+    let mut h = panel(&session_on(hub));
+    type_in(&mut h, "Role of 0A1B", "dut", Key::Enter);
+    assert_eq!(value(&h, "Role of 0A1B"), "dut");
+    type_in(&mut h, "Label of 0A1B", "left bench", Key::Enter);
+    assert_eq!(value(&h, "Label of 0A1B"), "left bench");
+    assert!(h.query_by_label("Roles without a device").is_none(), "dut took the place of portwright0");
+}
+
+#[test]
+fn escape_takes_a_typed_text_back() {
+    let hub = Arc::new(FakeHub::new());
+    plug(&hub, "0A1B");
+    let mut h = panel(&session_on(hub));
+    type_in(&mut h, "Role of 0A1B", "dut", Key::Escape);
+    assert_eq!(value(&h, "Role of 0A1B"), "portwright0");
+}
+
+#[test]
+fn a_name_that_is_no_role_is_refused_with_the_reason() {
+    let hub = Arc::new(FakeHub::new());
+    plug(&hub, "0A1B");
+    let mut h = panel(&session_on(hub));
+    type_in(&mut h, "Role of 0A1B", "left bench", Key::Enter);
+    assert_eq!(value(&h, "Role of 0A1B"), "portwright0", "it keeps the role it has");
+    assert!(h.query_by_label_contains("Naming 0A1B left bench failed").is_some());
+
+    let long = "a".repeat(33);
+    type_in(&mut h, "Role of 0A1B", &long, Key::Enter);
+    assert!(h.query_by_label_contains("a role has at most 32 bytes").is_some());
+}
+
+#[test]
+fn a_kept_role_waits_for_its_own_device() {
+    let hub = Arc::new(FakeHub::new());
+    let key = plug(&hub, "0A1B");
+    let mut h = panel(&session_on(hub.clone()));
+    click(&mut h, "Keep role");
+    hub.unplug(&key);
+    plug(&hub, "0C2D");
+    read_again(&mut h);
+    assert_eq!(value(&h, "Role of 0C2D"), "portwright1", "portwright0 is kept for 0A1B");
+    h.get_by_label("Roles without a device");
+    h.get_by_label("waits for its own portwright");
+    h.get_by_label("unplugged");
+}
+
+#[test]
+fn a_device_without_a_role_says_what_it_needs() {
+    let hub = Arc::new(FakeHub::new());
+    hub.plug("", "0A1B", Arc::new(sw_fake_device::FakePortwright::new()));
+    let h = panel(&session_on(hub));
+    for label in ["Identify", "Connect", "Keep role"] {
+        assert!(disabled(&h, label), "{label} goes by role");
+    }
+    h.get_by_label("Connect").hover();
+    let mut h = h;
+    h.run_steps(60);
+    assert!(h.query_by_label_contains("This device has no role").is_some(), "the tooltip says why");
+}
+
+#[test]
+fn the_panel_snapshot() {
+    let hub = Arc::new(FakeHub::new());
+    plug(&hub, "0A1B");
+    let held = plug(&hub, "0C2D");
+    let gone = plug(&hub, "0E3F");
+    let mut h = panel(&session_on(hub.clone()));
+    h.get_all_by_label("Connect").next().expect("the first device").click();
+    h.run_steps(4);
+    type_in(&mut h, "Label of 0A1B", "left bench", Key::Enter);
+    hub.hold(&held, "ww monitor");
+    hub.unplug(&gone);
+    read_again(&mut h);
+    h.snapshot("devices");
+}

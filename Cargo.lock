@@ -3843,6 +3843,7 @@ dependencies = [
  "sw_decode_dbc",
  "sw_decode_ui",
  "sw_decode_usb_pd",
+ "sw_devices",
  "sw_devices_ui",
  "sw_fake_device",
  "sw_gpio_ui",
@@ -4522,9 +4523,24 @@ dependencies = [
 name = "sw_devices_ui"
 version = "0.9.0"
 dependencies = [
+ "egui",
+ "egui_kittest",
+ "futures-lite",
+ "inventory",
+ "serde",
+ "sw_actors",
  "sw_api",
+ "sw_commands",
  "sw_devices",
  "sw_dfu",
+ "sw_fake_device",
+ "sw_panels",
+ "typetag",
+ "ve_theme",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]

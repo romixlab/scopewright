@@ -9,18 +9,25 @@ use scopewright::pages::Page;
 
 use crate::ui::app;
 
+/// What the Devices panel says without a hub.
+const NO_HUB: &str = "The WireWeaver hub is not running";
+
 /// The title of `page`'s empty state: shown only while that page is.
 fn empty_title(page: Page) -> &'static str {
     match page {
         Page::Session => "No device and no capture",
-        Page::Devices => "No devices yet",
+        Page::Devices => "The device list is closed",
         Page::Library => "The library is empty",
         Page::Captures => "No captures yet",
     }
 }
 
 fn shown(h: &Harness<'_, App>, page: Page) -> bool {
-    h.query_by_label(empty_title(page)).is_some()
+    match page {
+        // It starts with its panel open; the session of these tests has no hub.
+        Page::Devices => h.query_by_label_contains(NO_HUB).is_some(),
+        _ => h.query_by_label(empty_title(page)).is_some(),
+    }
 }
 
 /// Only `page` of the four is drawn.
@@ -73,12 +80,12 @@ fn a_pick_in_the_palette_shows_that_page() {
     assert_alone(&h, Page::Captures);
 }
 
-/// No device and no capture: connect, open and the demo are offered, each off with the reason.
+/// No device and no capture: connect, open and the demo are offered, the two not built yet off with the reason.
 #[test]
-fn session_offers_three_ways_to_start_each_disabled_with_its_reason() {
+fn session_offers_three_ways_to_start() {
     let h = app();
+    assert!(!h.get_by_label("Connect a device").accesskit_node().is_disabled());
     let actions = [
-        ("Connect a device", "Comes with the device list (DEV-1)"),
         ("Open a capture or import a file", "Comes with captures (PLAT-11) and import (FILE-1)"),
         ("Try the demo", "Comes with the demo session (PLAT-10)"),
     ];
@@ -93,7 +100,7 @@ fn session_offers_three_ways_to_start_each_disabled_with_its_reason() {
 #[test]
 fn the_other_pages_say_what_will_appear() {
     let mut h = app();
-    for (page, feature) in [(Page::Devices, "DEV-1"), (Page::Library, "PLAT-12"), (Page::Captures, "PLAT-11")] {
+    for (page, feature) in [(Page::Library, "PLAT-12"), (Page::Captures, "PLAT-11")] {
         h.state_mut().show_page(page);
         h.run_steps(4);
         assert!(h.query_by_label_contains(feature).is_some(), "{page:?} names {feature}");
@@ -128,7 +135,8 @@ fn the_open_widget_menu_offers_the_app_s_panels() {
     open.sort();
     assert!(open.contains(&("View/Open widget/session", "Timeline")), "{open:?}");
     assert!(open.iter().any(|(_, title)| *title == sw_actors_ui::AGENTS_TITLE), "{open:?}");
-    assert_eq!(open.len(), 2, "{open:?}");
+    assert!(open.iter().any(|(_, title)| *title == sw_devices_ui::DEVICES_TITLE), "{open:?}");
+    assert_eq!(open.len(), 3, "{open:?}");
 }
 
 #[test]

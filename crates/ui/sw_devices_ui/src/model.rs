@@ -1,0 +1,133 @@
+//! What the panel shows, read through the command API, and the commands it sends: every one through the gate on the
+//! app's own connection, as the person at the window.
+
+use core::fmt;
+use std::future::Future;
+use std::sync::Arc;
+use sw_api::ScopewrightDyn;
+use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned};
+use sw_api::sw_devices_api::{DeviceInfoOwned, HubError, LABEL_MAX};
+use ve_theme::Tone;
+use wire_weaver::CallContext;
+use wire_weaver::call::CallError;
+use ww_api::prelude::MaxLen;
+
+/// The command API the panel calls: `sw_commands`' root behind its gate.
+pub type Api = Arc<dyn ScopewrightDyn + Send + Sync>;
+
+/// A device label as the command takes it.
+pub(crate) type Label = MaxLen<String, LABEL_MAX>;
+
+/// One read of the hub area.
+#[derive(Debug, Clone)]
+pub(crate) struct Shown {
+    /// The devices the hub finds, in its order.
+    pub(crate) devices: Vec<DeviceInfoOwned>,
+    /// The session's roles, in the order they were added.
+    pub(crate) roles: Vec<RoleBindingOwned>,
+}
+
+/// Why the devices were not read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Unread {
+    /// No WireWeaver hub runs, or the session has none.
+    NoHub,
+    /// The read failed.
+    Failed(String),
+}
+
+impl Unread {
+    /// How its notice reads: a hub that does not run is a state, not a fault.
+    pub(crate) fn tone(&self) -> Tone {
+        match self {
+            Self::NoHub => Tone::Warn,
+            Self::Failed(_) => Tone::Crit,
+        }
+    }
+}
+
+impl fmt::Display for Unread {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            // TODO(DEV-8): list the devices on USB, RTT and the network while no hub runs.
+            Self::NoHub => f.write_str(
+                "The WireWeaver hub is not running, so no device is found. The devices show here once it runs; \
+                 \"ww hub serve\" starts it.",
+            ),
+            Self::Failed(error) => write!(f, "The devices could not be read: {error}"),
+        }
+    }
+}
+
+impl From<CallError<HubError>> for Unread {
+    fn from(error: CallError<HubError>) -> Self {
+        match error {
+            CallError::Api(HubError::NoHub) => Self::NoHub,
+            error => Self::Failed(error.to_string()),
+        }
+    }
+}
+
+/// A command of the hub area the panel sends.
+#[derive(Debug, Clone)]
+pub(crate) enum Command {
+    /// Bind a role to a device.
+    Bind(RoleOwned, DeviceKeyOwned),
+    /// Keep a role for its device's serial number, or not.
+    Pin(RoleOwned, bool),
+    /// Set or remove a device's label.
+    Label(DeviceKeyOwned, Option<Label>),
+    /// Open a role's device.
+    Connect(RoleOwned),
+    /// Close a role's device.
+    Disconnect(RoleOwned),
+    /// Blink a role's device.
+    Identify(RoleOwned),
+}
+
+/// What a finished call gives the panel.
+#[derive(Debug)]
+pub(crate) enum Done {
+    /// A read of the area, or why it failed.
+    Read(Result<Shown, Unread>),
+    /// A command ended.
+    Sent {
+        /// The command in words: "Connect pw0".
+        what: String,
+        /// The hub's key of the device it acted on.
+        key: String,
+        /// Why it failed.
+        result: Result<(), String>,
+    },
+}
+
+/// Reads the devices and the roles.
+pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
+    async move {
+        let cx = CallContext::local();
+        let area = api.hub();
+        let shown = async {
+            let devices = area.devices(&cx).await?.into_inner();
+            let roles = area.roles(&cx).await?.into_inner();
+            Ok::<_, CallError<HubError>>(Shown { devices, roles })
+        };
+        Done::Read(shown.await.map_err(Unread::from))
+    }
+}
+
+/// Sends `command`, said in words as `what`, to the device of `key`.
+pub(crate) fn send(api: Api, command: Command, what: String, key: String) -> impl Future<Output = Done> + Send + 'static {
+    async move {
+        let cx = CallContext::local();
+        let area = api.hub();
+        let result = match command {
+            Command::Bind(role, device) => area.bind(&cx, role, device).await,
+            Command::Pin(role, pinned) => area.pin(&cx, role, pinned).await,
+            Command::Label(device, text) => area.label(&cx, device, text).await,
+            Command::Connect(role) => area.connect(&cx, role).await,
+            Command::Disconnect(role) => area.disconnect(&cx, role).await,
+            Command::Identify(role) => area.identify(&cx, role).await,
+        };
+        Done::Sent { what, key, result: result.map_err(|e| e.to_string()) }
+    }
+}

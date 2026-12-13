@@ -1,8 +1,8 @@
 //! The four pages of the left panel's navigation list (CHR-18): Session, Devices, Library and Captures.
 //!
 //! Each page has tiles of its own (`ve_app` WID-15). A page with no widget open shows its empty state: what will
-//! appear there, and on the Session page the three ways to start, each disabled with its reason until the
-//! feature behind it exists.
+//! appear there, and on the Session page the three ways to start, the ones not built yet disabled with the reason.
+//! The Devices page starts with its panel open.
 
 use egui::Ui;
 use ve_app::ve_shell::{PaletteItem, Tab};
@@ -125,10 +125,9 @@ impl Page {
     fn empty(self) -> EmptyState {
         match self {
             Self::Session => session_empty(),
-            Self::Devices => EmptyState::new("No devices yet").text(
-                "Devices found through the WireWeaver hub show here with label, serial number and firmware, \
-                 once the device list (DEV-1) is built.",
-            ),
+            Self::Devices => EmptyState::new("The device list is closed")
+                .text("It shows the devices the WireWeaver hub finds: role, label, serial number, firmware and state.")
+                .action(EmptyAction::new(DEVICE_LIST, "Open the device list", "Opens the Devices panel on this page")),
             Self::Library => EmptyState::new("The library is empty").text(
                 "Decoders, register maps, DBC files, saved command lists and layout presets show here, \
                  once the library (PLAT-12) is built.",
@@ -141,6 +140,17 @@ impl Page {
     }
 }
 
+/// What a click on an empty page starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Start {
+    /// Show the Devices page, where a device is connected.
+    Connect,
+    /// Open the Devices panel on the Devices page.
+    DeviceList,
+}
+
+/// Id of the Devices page's action that opens the Devices panel.
+pub(crate) const DEVICE_LIST: &str = "devices.list";
 /// Id of the Session page's action that connects a device.
 pub(crate) const CONNECT: &str = "session.connect";
 /// Id of the Session page's action that opens a capture or imports a file.
@@ -152,10 +162,11 @@ pub(crate) const DEMO: &str = "session.demo";
 fn session_empty() -> EmptyState {
     EmptyState::new("No device and no capture")
         .text("Connect a device to record its buses and signals, open what was recorded before, or try the demo.")
-        .action(
-            EmptyAction::new(CONNECT, "Connect a device", "Pick a device the WireWeaver hub sees and record from it")
-                .disabled_because("Comes with the device list (DEV-1): devices are not found yet."),
-        )
+        .action(EmptyAction::new(
+            CONNECT,
+            "Connect a device",
+            "Shows the Devices page: pick a device the WireWeaver hub finds",
+        ))
         .action(
             EmptyAction::new(OPEN, "Open a capture or import a file", "Open a saved session or import a CSV file")
                 .disabled_because("Comes with captures (PLAT-11) and import (FILE-1): nothing can be opened yet."),
@@ -166,15 +177,18 @@ fn session_empty() -> EmptyState {
         )
 }
 
-/// Draw the empty state of the page `key` into the centre.
-pub(crate) fn empty(ui: &mut Ui, key: &str) {
+/// Draw the empty state of the page `key` into the centre; what a click on it starts.
+pub(crate) fn empty(ui: &mut Ui, key: &str) -> Option<Start> {
     let Some(page) = Page::of(key) else {
         ui.weak(format!("No page {key} in this build"));
-        return;
+        return None;
     };
-    let out = page.empty().show(ui);
-    // TODO(AI-1): a click runs its action's command (connect, open, demo) once the feature behind it exists.
-    debug_assert!(out.clicked.is_none(), "every action of an empty page is off until its feature exists");
+    // TODO(AI-1): a click on open or demo runs its command once the feature behind it exists.
+    match page.empty().show(ui).clicked?.as_str() {
+        CONNECT => Some(Start::Connect),
+        DEVICE_LIST => Some(Start::DeviceList),
+        _ => None,
+    }
 }
 
 /// The pages as places of the navigation list; a page with widgets open shows its tiles (`body`), the others

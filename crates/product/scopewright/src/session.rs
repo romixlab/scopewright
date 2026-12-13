@@ -45,6 +45,18 @@ impl Session {
         Self::new(&name, fresh_record())
     }
 
+    /// Finds devices through the WireWeaver hub of this user, which need not run yet. A session finds none without.
+    ///
+    /// # Errors
+    ///
+    /// When the threads the port to the hub runs on could not start.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn find_devices(&self) -> std::io::Result<()> {
+        use sw_devices::{HubAt, WwHub};
+        self.commands.use_hub(Arc::new(WwHub::new(HubAt::User)?));
+        Ok(())
+    }
+
     /// The command API as panels call it: every call passes the gate.
     pub fn served(&self) -> &Arc<Served> {
         &self.served

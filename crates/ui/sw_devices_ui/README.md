@@ -1,6 +1,11 @@
 # sw_devices_ui
 
-The device list with identify, the info panel, the settings editor and firmware update.
+The Devices panel: the devices the WireWeaver hub finds, with role, label, serial number, firmware, state and route.
 
-Layer `ui`. Not written yet: the crate map (`crates.toml` at the root) reserves its name, its layer and its
-dependencies.
+Layer `ui`. Written so far:
+
+- `DevicesPanel`, a card per device: name and label it, find it by its LEDs, connect and disconnect it, keep its role for
+  its serial number. Roles without a device are listed below. Every action is a `hub` command through the gate.
+- `DevicesWidget`, the panel in the app's tiles.
+
+The info panel, the settings editor and firmware update are not written yet (DEV-2, DEV-3, DEV-4).

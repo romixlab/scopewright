@@ -7,17 +7,18 @@
 use eframe::egui;
 use egui::load::SizedTexture;
 use egui::{ImageSource, TextureHandle};
-use ve_app::{Shell, ShellOptions, Slots};
+use ve_app::{Layout, Shell, ShellOptions, Slots};
 use ve_basics::{BuildInfo, StartupGuard};
 use ve_dash::Message;
 use ve_theme::Tone;
 use ve_theme::topbar::Logo;
 
 use crate::DISPLAY_NAME;
-use crate::pages::{self, AGENTS_TAB, LEFT_TITLE, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TAB};
+use crate::pages::{self, AGENTS_TAB, LEFT_TITLE, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TAB, Start};
 use crate::session::Session;
 use std::sync::Arc;
 use sw_actors_ui::{AgentsWidget, Waiting};
+use sw_devices_ui::DevicesWidget;
 
 /// The app's icon, also its mark in the top bar.
 const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
@@ -36,6 +37,7 @@ pub fn options(build: BuildInfo) -> ShellOptions {
              timeline.",
         )
         .actions(pages::actions())
+        .page_layout(Page::Devices.key(), || Layout::Widget(Box::new(DevicesWidget::default())))
         .slot_panels(true, true)
 }
 
@@ -63,7 +65,15 @@ impl App {
 
     /// [`Self::new`] on the shell's `options`, such as [`options`] made the same on every machine for a test.
     pub fn with_options(cc: &eframe::CreationContext<'_>, guard: Option<StartupGuard>, options: ShellOptions) -> Self {
-        Self::with_session(cc, guard, options, Session::for_this_user())
+        let session = Session::for_this_user();
+        #[cfg(not(target_arch = "wasm32"))]
+        let found = session.find_devices();
+        let app = Self::with_session(cc, guard, options, session);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Err(error) = found {
+            app.warn(format!("No device is found: the port to the WireWeaver hub did not start: {error}"));
+        }
+        app
     }
 
     /// [`Self::with_options`] over `session`, such as one with a fixed person and record for a test.
@@ -147,6 +157,7 @@ impl eframe::App for App {
         }
         let agents_here = self.shell.page_widgets(self.shell.page()).any(sw_actors_ui::is_agents);
         let mut open_agents = false;
+        let mut start = None;
         let waiting = &self.waiting;
         let places = pages::places(|key| self.shell.is_page_empty(key));
         let slots = Slots::new()
@@ -155,14 +166,18 @@ impl eframe::App for App {
                 AGENTS_TAB => open_agents |= waiting.tab_ui(ui, agents_here),
                 _ => {}
             })
-            .nav(PAGES_TITLE, places, pages::empty)
+            .nav(PAGES_TITLE, places, |ui, key| start = pages::empty(ui, key))
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
             .palette_group(PAGES_GROUP, '@', pages::palette());
         let out = self.shell.show(ui, slots);
         if open_agents {
             self.shell.open_widget(Box::new(AgentsWidget::default()));
         }
-        if let Some(page) = Self::picked(&out) {
+        if start == Some(Start::DeviceList) {
+            self.shell.open_widget(Box::new(DevicesWidget::default()));
+        }
+        let connect = (start == Some(Start::Connect)).then_some(Page::Devices);
+        if let Some(page) = Self::picked(&out).or(connect) {
             self.show_page(page);
             // This frame's centre still shows the page left.
             ui.ctx().request_repaint();

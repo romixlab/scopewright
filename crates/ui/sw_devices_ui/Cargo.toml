@@ -10,9 +10,33 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_api = { workspace = true }
+egui = { workspace = true }
+# the panel as a widget of the app's tiles: its entry in the open-widget menu, its saved form
+inventory = { workspace = true }
+serde = { workspace = true }
+typetag = { workspace = true }
+ve_widget = { workspace = true }
+# the session's commands, taken from the widgets' context, and the runner of a panel's commands
+sw_panels = { workspace = true }
+# the command API's local traits: the panel calls the hub area through the gate, as an agent would
+sw_api = { workspace = true, features = ["local"] }
 sw_devices = { workspace = true }
 sw_dfu = { workspace = true }
+# the brand fonts and Phosphor
+ve_theme = { workspace = true, features = ["phosphor"] }
+# CallContext and the errors of a call through a local trait
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+# the typed period of the reads
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+futures-lite = { workspace = true }
+sw_actors = { workspace = true }
+sw_commands = { workspace = true }
+sw_devices = { workspace = true, features = ["test-support"] }
+sw_fake_device = { workspace = true }
 
 [lints]
 workspace = true

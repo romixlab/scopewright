@@ -61,6 +61,8 @@ sw_uart_ui = { workspace = true }
 # The headless host and its MCP face are native only: the web build has no server (PLAT-6)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sw_serve = { workspace = true }
+# the port to the WireWeaver hub of this PC's user
+sw_devices = { workspace = true }
 # The log is a folder of files, and the console prints what libraries report through tracing (PLAT-15)
 exact_units = { workspace = true, features = ["time", "information"] }
 logweaver = { workspace = true }
@@ -71,6 +73,8 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
+# a hub in memory, for the Devices page
+sw_devices = { workspace = true, features = ["test-support"] }
 egui_kittest = { workspace = true, features = ["eframe", "snapshot", "wgpu"] }
 # an agent's call that waits for the person, polled by the Agents tab's test
 futures-lite = { workspace = true }

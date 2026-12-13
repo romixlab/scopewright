@@ -7,6 +7,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Added
 
+- The Devices page lists the devices of the running WireWeaver hub, with role, label, firmware, state and route (DEV-1).
+- The Devices panel connects, disconnects, identifies, names and labels a device (DEV-1).
 - A device gets a role as it arrives: its pinned one, else its product's name with a number: `portwright0` (DEV-1).
 - `hub.devices` tells each device's firmware, its route, direct or through the hub, and the program that holds it (DEV-1).
 

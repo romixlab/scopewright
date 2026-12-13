@@ -136,11 +136,13 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 ## Devices (`DEV`)
 
-- 🚧 **DEV-1 Device list**: devices found through the WireWeaver hub, with label, serial number and firmware
-  version; identify a device by its LEDs; connect and disconnect. Done: the `hub` commands over a hub port, with
-  roles, pins and labels (`sw_devices`, `sw_commands/src/hub.rs`); the port to the running hub
-  (`sw_devices/src/ww_hub`); roles named on arrival, with an open device mounted under the role it has then
-  (`sw_devices/src/roles.rs`). Missing: the app's use of the port and the panel.
+- ✅ **DEV-1 Device list**: devices found through the WireWeaver hub, with role, label, serial number, firmware, state
+  and route; identify a device by its LEDs; connect and disconnect.
+  - The Devices panel, which the Devices page starts with (`sw_devices_ui`). Every action is a `hub` command
+    (`sw_commands/src/hub.rs`).
+  - The port to the running hub (`sw_devices/src/ww_hub`). No hub is started when none runs.
+  - Roles are named on arrival, `pw0`, `pw1` and on; an open device is mounted under the role it has then
+    (`sw_devices/src/roles.rs`).
 - 📋 **DEV-2 Device info**: firmware, board, last reset, counters, device log.
 - 📋 **DEV-3 Device settings**: read, edit and reset the settings a device declares.
 - 📋 **DEV-4 Firmware update** over the device's own update interface.
@@ -152,9 +154,12 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **DEV-8 Devices without a hub**: the list shows the devices on USB, RTT and the network while no hub runs. Needs
   one list call over all of them from wire_weaver.
 - 📋 **DEV-9 Move a device**: an open device moves from direct to the hub and back, and the list shows its route.
-  Needs the move and the route from wire_weaver's client.
+  Needs the move and the route from wire_weaver's client. With no hub running, the move to the hub starts one; nothing
+  else does.
 - 📋 **DEV-10 Short product names**: roles take the short name a device's API declares, `pw` for a Portwright. Until
   wire_weaver tells it, they take the product's name: `portwright0`.
+- 📋 **DEV-11 Remove a role**: a command and a button that take a role out of the session. A role a person gave stays
+  without a device when the device gets another name.
 
 ## Power (`PWR`)
 
