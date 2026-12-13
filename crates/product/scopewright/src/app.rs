@@ -79,6 +79,12 @@ impl App {
         #[cfg(not(target_arch = "wasm32"))]
         let found = session.find_devices();
         #[cfg(not(target_arch = "wasm32"))]
+        if let Some(root) = eframe::storage_dir(crate::APP_ID) {
+            session.keep_layouts_under(root);
+        }
+        // TODO(PLAT-9): hand the session an arranger on ve_app's `Shell::arrangement` and `Shell::arrange`, once
+        // vhrd_egui has them, so a load arranges the window and a save keeps its arrangement.
+        #[cfg(not(target_arch = "wasm32"))]
         let mcp = layered.settings().mcp;
         let mut app = Self::with_session(cc, guard, options, session, layered);
         #[cfg(not(target_arch = "wasm32"))]

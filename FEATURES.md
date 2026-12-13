@@ -58,6 +58,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     `sw_commands/tests/it/layouts.rs`, `sw_devices/tests/it/main.rs`.
   - Done: a save asks the shell's `Arranger` for its arrangement, waiting at most 2 s; a load hands the layout's
     over (`sw_commands/src/layouts.rs`). Tests: `sw_commands/tests/it/layouts.rs`.
+  - Done: the app keeps its layouts in its data folder, `layouts/` (`Session::keep_layouts_under`). Test:
+    `scopewright/tests/it/layouts.rs`.
   - Missing: the app's arranger, on vhrd_egui's `Shell::arrangement` and `Shell::arrange`, and the menu and palette
     entries.
 - 📋 **PLAT-10 Demo session**: a fake Portwright records into a session, so the app can be tried without a device.

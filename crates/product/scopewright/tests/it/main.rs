@@ -4,6 +4,7 @@ mod agents;
 #[cfg(unix)]
 mod agents_socket;
 mod devices;
+mod layouts;
 mod log;
 mod pages;
 mod settings;
