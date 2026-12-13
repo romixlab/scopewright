@@ -6,6 +6,8 @@
 //! session's change feed (AI-10).
 
 mod changes;
+#[cfg(test)]
+mod fixtures;
 mod tapes;
 mod view;
 mod who;

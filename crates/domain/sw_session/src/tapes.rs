@@ -332,39 +332,8 @@ impl Tapes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_api_types::{ActorKind, Authority, Effects, OutcomeOwned, SessionTime};
-    use ww_api::prelude::MaxLen;
+    use crate::fixtures::{act, all, at, doer};
     use ww_si::Nanos;
-
-    fn act(actor: u64, at: i64) -> ActViewOwned {
-        let at = SessionTime::new(Nanos::new(at));
-        ActViewOwned {
-            span: TimeRange { start: at, end: at },
-            actor: ActorId(actor),
-            approver: None,
-            via: Authority::Policy,
-            role: None,
-            path: MaxLen::new("devices.pw0.plug.vbus_cycle".to_owned()).expect("short"),
-            args: MaxLen::new(String::new()).expect("empty"),
-            effects: Effects::ACTUATE,
-            outcome: OutcomeOwned::Ok,
-        }
-    }
-
-    fn doer(name: &str) -> Doer<'_> {
-        Doer { name, kind: ActorKind::Agent }
-    }
-
-    fn all() -> TimeRange {
-        TimeRange {
-            start: SessionTime::new(Nanos::new(0)),
-            end: SessionTime::new(Nanos::new(i64::MAX)),
-        }
-    }
-
-    fn at(nanos: i64) -> SessionTime {
-        SessionTime::new(Nanos::new(nanos))
-    }
 
     fn tapes() -> Tapes {
         Tapes::new(Captures::in_memory().expect("a store in memory"), [7; 16])
