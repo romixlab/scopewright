@@ -5,6 +5,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- A saved layout keeps the roles a person named or pinned; loading it takes them back (PLAT-9).
+- The app keeps its saved layouts in its data folder, so its commands can save and load them (PLAT-9).
+
 ## [0.12.0] - 2026-12-13
 
 ### Added

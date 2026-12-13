@@ -23,11 +23,11 @@ pub trait LayoutsApi {
     #[effect(read)]
     fn current() -> Result<LayoutInfo<'i>, LayoutError>;
 
-    /// Loads a saved layout.
+    /// Loads a saved layout: its widgets, its arrangement, and its roles with their pins.
     #[effect(edit)]
     fn load(name: MaxLen<&'i str, LAYOUT_NAME_MAX>) -> Result<(), LayoutError>;
 
-    /// Saves the current layout under a new name; refuses a name in use.
+    /// Saves the current layout, with the roles a person named or pinned, under a new name; refuses a name in use.
     #[effect(persist)]
     fn save(name: MaxLen<&'i str, LAYOUT_NAME_MAX>) -> Result<(), LayoutError>;
 

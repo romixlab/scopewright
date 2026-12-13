@@ -1,6 +1,6 @@
 //! The layout loaded now: its widgets, its name and whether it changed since.
 
-use crate::{Layout, LayoutName, LayoutsError, Source, WIDGETS_MAX, Widget};
+use crate::{Arrangement, Layout, LayoutName, LayoutsError, Source, WIDGETS_MAX, Widget};
 use std::collections::BTreeSet;
 
 /// The layout loaded now and the kinds of widget the app has.
@@ -67,7 +67,7 @@ impl Current {
     }
 
     /// Takes the shell's arrangement.
-    pub fn set_shell(&mut self, shell: serde_json::Value) {
+    pub fn set_shell(&mut self, shell: Arrangement) {
         if self.layout.shell != shell {
             self.layout.shell = shell;
             self.unsaved = true;

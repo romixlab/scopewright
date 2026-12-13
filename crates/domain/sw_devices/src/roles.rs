@@ -36,6 +36,17 @@ pub struct Binding {
     pub named_on_arrival: bool,
 }
 
+/// A role to take into the session as a layout names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wanted {
+    /// The role: "bench-left".
+    pub role: String,
+    /// The product it takes: "portwright".
+    pub product: String,
+    /// The serial of the one device it takes; `None` takes any device of the product.
+    pub pin: Option<String>,
+}
+
 /// Why a role or label could not change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RolesError {
@@ -165,6 +176,52 @@ impl Roles {
         };
         // A person who pins a role keeps its name too
         binding.named_on_arrival &= !pinned;
+        Ok(())
+    }
+
+    /// The roles a person named or pinned, as a layout keeps them; those named on arrival come back by themselves.
+    #[must_use]
+    pub fn named(&self) -> Vec<Wanted> {
+        let named = self.bindings.iter().filter(|binding| !binding.named_on_arrival);
+        named
+            .map(|binding| Wanted {
+                role: binding.role.clone(),
+                product: binding.product.clone(),
+                pin: binding.pin.clone(),
+            })
+            .collect()
+    }
+
+    /// Takes each role of `wanted` with its product and pin, adding it when it is new; the others stay. A role that
+    /// changes product or pin leaves its device until [Self::resolve] binds it again. All or none of `wanted`.
+    ///
+    /// # Errors
+    ///
+    /// [RolesError::BadRole] for a name that is no role, and [RolesError::TooMany] past [ROLES_MAX] roles.
+    pub fn want(&mut self, wanted: &[Wanted]) -> Result<(), RolesError> {
+        if !wanted.iter().all(|want| role_is_valid(&want.role)) {
+            return Err(RolesError::BadRole);
+        }
+        let new: std::collections::BTreeSet<&str> =
+            wanted.iter().map(|want| want.role.as_str()).filter(|role| self.binding(role).is_err()).collect();
+        if self.bindings.len() + new.len() > ROLES_MAX {
+            return Err(RolesError::TooMany { max: ROLES_MAX });
+        }
+        for want in wanted {
+            let at = self.position_or_new(&want.role, &want.product);
+            let binding = &mut self.bindings[at];
+            let pin_kept = want
+                .pin
+                .as_ref()
+                .is_none_or(|serial| binding.device.as_ref().is_some_and(|bound| &bound.serial == serial));
+            if binding.product != want.product || !pin_kept {
+                binding.device = None;
+            }
+            binding.product.clone_from(&want.product);
+            binding.pin.clone_from(&want.pin);
+            binding.named_on_arrival = false;
+        }
+        self.revision = self.revision.next();
         Ok(())
     }
 

@@ -1,11 +1,17 @@
-//! A layout and its file: the widgets with their sources by role, and the arrangement the app shell keeps.
+//! A layout and its file: the widgets with their sources by role, the roles with their pins, and the arrangement
+//! the app shell keeps.
 
 use core::fmt;
 use serde::{Deserialize, Serialize};
+use sw_api_types::{PRODUCT_MAX, role_is_valid};
 use ww_si::Bytes;
 
 /// Most widgets in one layout.
 pub const WIDGETS_MAX: usize = 256;
+/// Most roles in one layout, as many as a session has.
+pub const ROLES_MAX: usize = 32;
+/// Longest serial number a role is pinned to, in bytes, as long as the hub's.
+pub const SERIAL_MAX: usize = 64;
 /// Largest layout file read.
 pub const FILE_MAX: Bytes<u32> = Bytes::new(1 << 20);
 /// What a layout file says it is.
@@ -35,15 +41,42 @@ pub struct Widget {
     pub instance: u16,
 }
 
+/// The app shell's arrangement of windows, pages, tiles and panels, in the shell's own form; only the shell reads it.
+pub type Arrangement = serde_json::Value;
+
+/// A role a person named or pinned: the layout takes it into the session when it is loaded.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NamedRole {
+    /// The role: "pw0", "bench-left".
+    pub role: String,
+    /// The product it takes: "portwright".
+    pub product: String,
+    /// The serial number of the one device it takes; `None` takes any device of the product.
+    #[serde(default)]
+    pub pin: Option<String>,
+}
+
+impl NamedRole {
+    /// Whether the role is one a session can take: a valid name, a product and a serial that fit.
+    fn is_valid(&self) -> bool {
+        let product = !self.product.is_empty() && self.product.len() <= PRODUCT_MAX;
+        let pin = self.pin.as_ref().is_none_or(|serial| !serial.is_empty() && serial.len() <= SERIAL_MAX);
+        role_is_valid(&self.role) && product && pin
+    }
+}
+
 /// A layout: its widgets and the arrangement of windows, tiles and panels as the app shell writes it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Layout {
     /// The widgets, at most [WIDGETS_MAX].
     #[serde(default)]
     pub widgets: Vec<Widget>,
+    /// The roles a person named or pinned, at most [ROLES_MAX].
+    #[serde(default)]
+    pub roles: Vec<NamedRole>,
     /// The app shell's arrangement; only the shell reads it.
     #[serde(default)]
-    pub shell: serde_json::Value,
+    pub shell: Arrangement,
 }
 
 /// A layout file: what it is, its version and the layout.
@@ -71,6 +104,10 @@ pub enum FormatError {
     },
     /// The layout has more than [WIDGETS_MAX] widgets.
     TooManyWidgets,
+    /// The layout has more than [ROLES_MAX] roles.
+    TooManyRoles,
+    /// A role's name, product or pin is not one a session takes.
+    BadRole,
 }
 
 impl fmt::Display for FormatError {
@@ -81,6 +118,8 @@ impl fmt::Display for FormatError {
             Self::NotALayout => f.write_str("not a Scopewright layout"),
             Self::Newer { version } => write!(f, "layout version {version} is newer than {VERSION}"),
             Self::TooManyWidgets => write!(f, "a layout has at most {WIDGETS_MAX} widgets"),
+            Self::TooManyRoles => write!(f, "a layout has at most {ROLES_MAX} roles"),
+            Self::BadRole => f.write_str("a role of the layout has a bad name, product or pin"),
         }
     }
 }
@@ -114,6 +153,12 @@ impl Layout {
         if file.layout.widgets.len() > WIDGETS_MAX {
             return Err(FormatError::TooManyWidgets);
         }
+        if file.layout.roles.len() > ROLES_MAX {
+            return Err(FormatError::TooManyRoles);
+        }
+        if !file.layout.roles.iter().all(NamedRole::is_valid) {
+            return Err(FormatError::BadRole);
+        }
         Ok(file.layout)
     }
 
@@ -130,7 +175,7 @@ impl Layout {
 
 #[cfg(test)]
 mod tests {
-    use super::{FormatError, Layout, Source, Widget};
+    use super::{FormatError, Layout, NamedRole, Source, Widget};
 
     #[test]
     fn a_layout_reads_back_as_written() {
@@ -139,8 +184,14 @@ mod tests {
             source: Some(Source { role: "pw0".to_owned(), path: "uart[0]".to_owned() }),
             instance: 0,
         };
+        let pinned = NamedRole {
+            role: "bench-left".to_owned(),
+            product: "portwright".to_owned(),
+            pin: Some("B1".to_owned()),
+        };
         let layout = Layout {
             widgets: vec![widget],
+            roles: vec![pinned],
             shell: serde_json::json!({"tiles": [1, 2]}),
         };
         let bytes = layout.to_bytes().expect("it serializes");
@@ -155,5 +206,23 @@ mod tests {
         assert!(matches!(Layout::parse(b"not json"), Err(FormatError::Json(_))));
         let unknown = b"{\"format\":\"scopewright-layout\",\"version\":1,\"later\":true}";
         assert!(Layout::parse(unknown).is_ok(), "a reader takes fields it does not know");
+    }
+
+    #[test]
+    fn a_role_a_session_cannot_take_is_refused() {
+        let file = |role: &str| {
+            let text = format!("{{\"format\":\"scopewright-layout\",\"version\":1,\"roles\":[{role}]}}");
+            Layout::parse(text.as_bytes())
+        };
+        assert!(file(r#"{"role":"pw0","product":"portwright"}"#).is_ok(), "a role without a pin");
+        for bad in [
+            r#"{"role":"../pw0","product":"portwright"}"#,
+            r#"{"role":"pw0","product":""}"#,
+            r#"{"role":"pw0","product":"portwright","pin":""}"#,
+        ] {
+            assert!(matches!(file(bad), Err(FormatError::BadRole)), "{bad}");
+        }
+        let many = vec![r#"{"role":"pw0","product":"portwright"}"#; 33].join(",");
+        assert!(matches!(file(&many), Err(FormatError::TooManyRoles)));
     }
 }

@@ -4563,6 +4563,7 @@ dependencies = [
  "futures-channel",
  "futures-lite",
  "logweaver_marks",
+ "serde_json",
  "sw_actors",
  "sw_actors_api",
  "sw_api",

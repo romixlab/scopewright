@@ -7,7 +7,7 @@ use crate::devices::{MountError, Seating};
 use crate::{Shared, locked};
 use std::sync::Arc;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
-use sw_devices::{Binding, Found, HubPort, PortError, Presence, Roles, RolesError};
+use sw_devices::{Binding, Found, HubPort, PortError, Presence, Roles, RolesError, Wanted};
 use sw_devices_api::{
     API_NAME_MAX, DEVICES_MAX, DeviceInfoOwned, DeviceState, FIRMWARE_MAX, HOLDER_MAX, HubError, LABEL_MAX, LOCATION_MAX, ROLES_MAX,
     SERIAL_MAX,
@@ -74,6 +74,22 @@ pub(crate) fn arrange(shared: &Arc<Shared>, found: &[Found]) -> Result<(), Mount
         Seating::of(&bench.roles)
     });
     seat(shared, &seating)
+}
+
+/// The roles a person named or pinned, as a layout keeps them.
+pub(crate) fn named(shared: &Shared) -> Vec<Wanted> {
+    locked(&shared.roles).roles.named()
+}
+
+/// Takes the roles `wanted` into the session, all or none; [rearrange] then binds them.
+pub(crate) fn want(shared: &Shared, wanted: &[Wanted]) -> Result<(), RolesError> {
+    change(shared, |bench| bench.roles.want(wanted))
+}
+
+/// Binds the roles to the devices last found again, and mounts the open ones under the roles they have then.
+pub(crate) fn rearrange(shared: &Arc<Shared>) -> Result<(), MountError> {
+    let found = locked(&shared.roles).found.clone();
+    arrange(shared, &found)
 }
 
 /// Mounts the open devices under the roles of `seating`.

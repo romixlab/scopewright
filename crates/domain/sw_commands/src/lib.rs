@@ -33,7 +33,7 @@ pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use hub::HubArea;
-pub use layouts::LayoutsArea;
+pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, LayoutsArea};
 pub use session::{SESSION, SessionArea, UNTITLED};
 pub use unserved::Unserved;
 pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
@@ -85,6 +85,8 @@ struct Shared {
     view: Mutex<View>,
     layout: Mutex<Current>,
     files: Mutex<Option<Arc<layouts::Files>>>,
+    /// The app shell a layout arranges, once the app gave one.
+    arranger: Mutex<Option<Arc<dyn Arranger>>>,
     /// The callers that follow the presence of actors in the view.
     presence: Mutex<latest::Watchers<PresenceOwned, PRESENCE_WATCHERS_MAX>>,
     devices: devices::Devices,
@@ -191,6 +193,7 @@ impl Commands {
             view: Mutex::new(view),
             layout: Mutex::default(),
             files: Mutex::default(),
+            arranger: Mutex::default(),
             presence: Mutex::default(),
             devices: devices::Devices::default(),
             hub: Mutex::default(),
@@ -275,6 +278,12 @@ impl Commands {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn use_folders(&self, folders: sw_paths::Folders) {
         *locked(&self.shared.files) = Some(Arc::new(layouts::Files::new(folders)));
+    }
+
+    /// Lets a layout arrange the app shell through `arranger`: a save asks it for the arrangement, a load hands the
+    /// layout's to it.
+    pub fn use_arranger(&self, arranger: Arc<dyn Arranger>) {
+        *locked(&self.shared.arranger) = Some(arranger);
     }
 
     /// Sets the kinds of widget the app has, which `layouts.open_widget` opens.

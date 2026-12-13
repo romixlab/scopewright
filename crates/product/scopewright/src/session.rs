@@ -68,6 +68,12 @@ impl Session {
         sw_serve::McpHost::start(sw_mcp::McpFace::new(&self.commands, settings), dir)
     }
 
+    /// Keeps the saved layouts and the layout files under `root`, the app's data folder (PLAT-9).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn keep_layouts_under(&self, root: std::path::PathBuf) {
+        self.commands.use_folders(sw_paths::Folders::under(root));
+    }
+
     /// The command API as panels call it: every call passes the gate.
     pub fn served(&self) -> &Arc<Served> {
         &self.served

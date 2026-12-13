@@ -11,6 +11,7 @@ fn terminal() -> Layout {
     let widget = Widget { kind: "terminal".to_owned(), source: Some(source), instance: 0 };
     Layout {
         widgets: vec![widget],
+        roles: Vec::new(),
         shell: serde_json::json!({"tiles": "one"}),
     }
 }
