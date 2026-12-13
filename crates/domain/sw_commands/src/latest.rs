@@ -10,6 +10,18 @@ use wire_weaver::call::Error;
 struct Slot<T> {
     value: Option<T>,
     waker: Option<Waker>,
+    /// No value comes any more.
+    ended: bool,
+}
+
+/// Ends the stream of the reader of `slot`, after the value it has not taken.
+fn end<T>(slot: &Weak<Mutex<Slot<T>>>) {
+    let Some(slot) = slot.upgrade() else { return };
+    let mut slot = crate::locked(&slot);
+    slot.ended = true;
+    if let Some(waker) = slot.waker.take() {
+        waker.wake();
+    }
 }
 
 /// The readers of one value; past `MAX` readers, a new one replaces the oldest, whose stream then ends.
@@ -28,9 +40,9 @@ impl<T: Clone, const MAX: usize> Watchers<T, MAX> {
     pub(crate) fn watch(&mut self, now: T) -> Latest<T> {
         self.slots.retain(|slot| slot.strong_count() > 0);
         if self.slots.len() >= MAX {
-            self.slots.remove(0);
+            end(&self.slots.remove(0));
         }
-        let slot = Arc::new(Mutex::new(Slot { value: Some(now), waker: None }));
+        let slot = Arc::new(Mutex::new(Slot { value: Some(now), waker: None, ended: false }));
         self.slots.push(Arc::downgrade(&slot));
         Latest { slot }
     }
@@ -51,6 +63,12 @@ impl<T: Clone, const MAX: usize> Watchers<T, MAX> {
     }
 }
 
+impl<T, const MAX: usize> Drop for Watchers<T, MAX> {
+    fn drop(&mut self) {
+        self.slots.iter().for_each(end);
+    }
+}
+
 /// One reader's stream: the newest value it has not taken; it ends when its [Watchers] drop it.
 pub(crate) struct Latest<T> {
     slot: Arc<Mutex<Slot<T>>>,
@@ -64,7 +82,7 @@ impl<T> Stream for Latest<T> {
         if let Some(value) = slot.value.take() {
             return Poll::Ready(Some(Ok(value)));
         }
-        if Arc::weak_count(&self.slot) == 0 {
+        if slot.ended {
             return Poll::Ready(None);
         }
         slot.waker = Some(cx.waker().clone());
@@ -95,5 +113,21 @@ mod tests {
         let _newest = watchers.watch(1);
         assert_eq!(future::block_on(oldest.next()).and_then(Result::ok), Some(1), "its value stays");
         assert!(future::block_on(oldest.next()).is_none(), "then its stream ends");
+    }
+
+    #[test]
+    fn a_reader_that_waits_is_woken_when_its_stream_ends() {
+        let mut watchers = Watchers::<u32, 1>::default();
+        let (mut replaced, mut orphaned) = (watchers.watch(1), None);
+        future::block_on(replaced.next());
+        let ends = future::block_on(future::zip(replaced.next(), async {
+            let mut newest = watchers.watch(2);
+            newest.next().await;
+            orphaned = Some(newest);
+        }));
+        assert!(ends.0.is_none(), "the newer reader replaced it");
+        let mut orphaned = orphaned.expect("the newer reader");
+        let ends = future::block_on(future::zip(orphaned.next(), async { drop(watchers) }));
+        assert!(ends.0.is_none(), "nobody gives values any more");
     }
 }
