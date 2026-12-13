@@ -8,7 +8,6 @@ use crate::model::Now;
 use crate::{AGENTS_TITLE, Notice};
 use egui::Ui;
 use std::sync::Arc;
-use std::task::Waker;
 use std::time::Duration;
 use sw_actors::Actors;
 use sw_api::sw_actors_api::ApprovalFilter;
@@ -39,7 +38,7 @@ impl Waiting {
     /// Watches the calls held by `actors`, counting time by the session clock `now`; repaints the window of `ctx`
     /// when a call starts or stops waiting.
     pub fn new(actors: Arc<Actors>, now: Now, ctx: &egui::Context) -> Self {
-        actors.wake_on_waiting(Waker::from(Arc::new(crate::calls::Repaint(ctx.clone()))));
+        actors.wake_on_waiting(sw_panels::waker(ctx));
         Self { actors, now, seen: None, pending: Vec::new(), arrived: None }
     }
 

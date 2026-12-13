@@ -14,10 +14,16 @@ publish = false
 ignored = ["wgpu"]
 
 [dependencies]
+# the repaint a finished command asks for
+egui = { workspace = true }
 # The window's render state, handed to what draws on the GPU
 egui-wgpu = { workspace = true }
 sw_commands = { workspace = true }
+# the notice of a widget without a session
+ve_theme = { workspace = true }
 ve_widget = { workspace = true }
+# the typed period of a panel's reads
+ww_si = { workspace = true, features = ["std"] }
 
 # wgpu's web backend, its types Send on the single-threaded web as eframe's defaults make them: without both,
 # egui-wgpu does not build for wasm32 and the render state cannot sit in the shared context

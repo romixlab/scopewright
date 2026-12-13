@@ -2,5 +2,5 @@
 
 The Agents panel: connected agents, their commands, pending approvals, grants and the stop button.
 
-Layer `ui`. Not written yet: the crate map (`crates.toml` at the root) reserves its name, its layer and its
-dependencies.
+Layer `ui`. `AgentsPanel` is the panel, `AgentsWidget` puts it in the app's tiles, and `Waiting` tells the app's shell
+which calls wait for the person. Every action is an `actors` command through the gate.

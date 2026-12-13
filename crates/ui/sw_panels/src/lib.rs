@@ -3,11 +3,18 @@
 //!
 //! The app builds the widgets' shared context with [context]; a widget of any `_ui` crate takes what it needs in
 //! `Widget::init` with [commands] and [render_state]. A panel calls the command API through [Commands::served], so
-//! every call passes the gate; it may read track data from [Commands::captures].
+//! every call passes the gate; it may read track data from [Commands::captures]. [Feed] runs a panel's reads and
+//! commands from its frames, without blocking, and [show] draws a panel in its widget.
+
+mod calls;
+mod panel;
+mod refresh;
 
 use egui_wgpu::RenderState;
 use sw_commands::Commands;
 use ve_widget::context::Context;
+
+pub use panel::{Feed, Full, show, waker};
 
 /// What the context holds.
 struct Shared {

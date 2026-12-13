@@ -4,7 +4,6 @@ use crate::{AGENTS_TITLE, AgentsPanel, Api};
 use egui::{Id, Ui};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 
@@ -43,12 +42,7 @@ impl Widget for AgentsWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
-        match &mut self.panel {
-            Some(panel) => panel.ui(ui),
-            None => {
-                ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this panel no command API.");
-            }
-        }
+        sw_panels::show(self.panel.as_mut(), ui, AgentsPanel::ui);
     }
 
     fn frame_spec(&self) -> FrameSpec {

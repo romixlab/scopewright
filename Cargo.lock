@@ -4740,11 +4740,14 @@ dependencies = [
 name = "sw_panels"
 version = "0.9.0"
 dependencies = [
+ "egui",
  "egui-wgpu",
  "sw_actors",
  "sw_commands",
+ "ve_theme",
  "ve_widget",
  "wgpu",
+ "ww_si",
 ]
 
 [[package]]

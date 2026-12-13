@@ -8,7 +8,6 @@
 
 mod actors;
 mod approvals;
-mod calls;
 mod grants;
 mod model;
 mod policy;
@@ -16,11 +15,11 @@ mod text;
 mod waiting;
 mod widget;
 
-use calls::Calls;
-use egui::{Context, ScrollArea, Ui};
+use egui::{ScrollArea, Ui};
 use model::{Command, Done, Shown};
 use std::time::Duration;
 use sw_api::sw_api_types::ApprovalStateOwned;
+use sw_panels::Feed;
 use ve_theme::{Tone, UiExt as _};
 use ww_si::Millis;
 
@@ -59,11 +58,9 @@ pub(crate) struct Ask {
 pub struct AgentsPanel {
     api: Api,
     now: Now,
-    calls: Calls<Done>,
+    feed: Feed<Done>,
     shown: Option<Shown>,
     read_error: Option<String>,
-    reading: bool,
-    read_due: Option<Duration>,
     /// What the last command that failed came to, shown until the next one succeeds.
     failed: Option<String>,
     reasons: approvals::Reasons,
@@ -76,11 +73,9 @@ impl AgentsPanel {
         Self {
             api,
             now,
-            calls: Calls::default(),
+            feed: Feed::new(REFRESH),
             shown: None,
             read_error: None,
-            reading: false,
-            read_due: None,
             failed: None,
             reasons: approvals::Reasons::default(),
             policy: policy::Editor::default(),
@@ -92,25 +87,12 @@ impl AgentsPanel {
         self.shown.as_ref().map_or(0, |s| s.approvals.iter().filter(|a| is_pending(&a.state)).count())
     }
 
-    /// Reads the actors area when due and takes the answers of finished commands; never blocks. [Self::ui] calls
-    /// it every frame.
-    pub fn poll(&mut self, ctx: &Context) {
-        let now = Duration::from_secs_f64(ctx.input(|i| i.time).max(0.0));
-        if !self.reading && self.read_due.is_none_or(|due| now >= due) {
-            self.read();
-            self.read_due = Some(now + Duration::from(REFRESH));
-        }
-        for done in self.calls.poll(ctx) {
+    /// A frame of the panel: reads when due, takes the answers of finished commands, and draws; never blocks.
+    pub fn ui(&mut self, ui: &mut Ui) {
+        let api = &self.api;
+        for done in self.feed.poll(ui.ctx(), || model::read(api.clone())) {
             self.finish(done);
         }
-        if let Some(due) = self.read_due {
-            ctx.request_repaint_after(due.saturating_sub(now));
-        }
-    }
-
-    /// Draws the panel.
-    pub fn ui(&mut self, ui: &mut Ui) {
-        self.poll(ui.ctx());
         let mut asks = Vec::new();
         let Self { now, shown, read_error, failed, reasons, policy, .. } = self;
         asks.extend(actors::stop_all(ui, shown.as_ref()));
@@ -137,16 +119,9 @@ impl AgentsPanel {
         }
     }
 
-    fn read(&mut self) {
-        match self.calls.start(model::read(self.api.clone())) {
-            Ok(()) => self.reading = true,
-            Err(calls::Full) => self.failed = Some("The agents were not read: too many commands wait".to_owned()),
-        }
-    }
-
     fn send(&mut self, ask: Ask) {
         let Ask { command, what } = ask;
-        if self.calls.start(model::send(self.api.clone(), command, what.clone())).is_err() {
+        if self.feed.send(model::send(self.api.clone(), command, what.clone())).is_err() {
             self.failed = Some(format!("{what} was not sent: too many commands wait"));
         }
     }
@@ -154,19 +129,16 @@ impl AgentsPanel {
     fn finish(&mut self, done: Done) {
         match done {
             Done::Read(Ok(shown)) => {
-                self.reading = false;
                 self.read_error = None;
                 self.reasons.keep(&shown.approvals);
                 self.policy.follow(&shown.policy);
                 self.shown = Some(shown);
             }
             Done::Read(Err(error)) => {
-                self.reading = false;
                 self.read_error = Some(error);
             }
             Done::Sent { what, result } => {
                 self.failed = result.err().map(|error| format!("{what} failed: {error}"));
-                self.read_due = None;
             }
         }
     }
