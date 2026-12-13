@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-13
+
 ### Added
 
 - `scopewright mcp` connects an agent such as Claude Code to the running app (AI-12).
