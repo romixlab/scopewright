@@ -162,6 +162,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
   (`sw_link`). The session stays in the app's process.
+- 📋 **DEC-4 Decoders in other languages**: a decoder written in another language runs as a wasm component in a
+  sandbox, or as a worker process speaking `sw_decode_api` over wire_weaver. Built-in Rust decoders keep calling the
+  typed API directly in process, so neither route slows them. `later`
 
 ## Later areas
 
