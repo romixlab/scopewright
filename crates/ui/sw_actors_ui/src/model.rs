@@ -1,17 +1,16 @@
 //! What the panel shows, read through the command API, and the commands it sends: every one through the gate on
 //! the app's own connection, as the person at the window.
 
+use crate::is_pending;
 use std::future::Future;
 use std::sync::Arc;
-use sw_api::ScopewrightDyn;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{
-    ActorId, ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, GrantId, GrantOwned, PolicyOwned, SessionTime,
+    ActorId, ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, GrantEnd, GrantId, GrantOwned, PolicyOwned, SessionTime,
 };
+use sw_api::sw_session_api::ChangeKind;
+use sw_panels::Api;
 use wire_weaver::CallContext;
-
-/// The command API the panel calls: `sw_commands`' root behind its gate.
-pub type Api = Arc<dyn ScopewrightDyn + Send + Sync>;
 
 /// The session clock: what the panel counts an approval's time left from.
 pub type Now = Arc<dyn Fn() -> SessionTime + Send + Sync>;
@@ -27,6 +26,23 @@ pub(crate) struct Shown {
     pub(crate) grants: Vec<GrantOwned>,
     /// The policy in force.
     pub(crate) policy: PolicyOwned,
+}
+
+impl Shown {
+    /// When the next call that waits or grant runs out, which is no change until the area is read then.
+    pub(crate) fn next_end(&self) -> Option<SessionTime> {
+        let calls = self.approvals.iter().filter(|a| is_pending(&a.state)).map(|a| a.expires);
+        let grants = self.grants.iter().filter_map(|grant| match grant.spec.ends {
+            GrantEnd::At(end) => Some(end),
+            GrantEnd::SessionEnd | GrantEnd::Calls(_) | GrantEnd::Unknown(_) => None,
+        });
+        calls.chain(grants).min()
+    }
+}
+
+/// Whether `what` changed something the panel shows.
+pub(crate) fn shows(what: &ChangeKind) -> bool {
+    matches!(what, ChangeKind::Actors | ChangeKind::Approval(_) | ChangeKind::Grants)
 }
 
 /// A command of the actors area the panel sends.

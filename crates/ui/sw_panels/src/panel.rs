@@ -1,11 +1,14 @@
 //! What a panel does each frame before it draws: read the session when due, and take the answers of its commands.
 
+use crate::Api;
 use crate::calls::{self, Calls, Repaint};
+use crate::changes::{self, Changes};
 use crate::refresh::Refresh;
 use egui::{Context, Ui};
 use std::future::Future;
 use std::sync::Arc;
 use std::task::Waker;
+use sw_api::sw_session_api::ChangeKind;
 use ve_theme::Tone;
 use ww_si::Millis;
 
@@ -18,9 +21,39 @@ pub fn waker(ctx: &Context) -> Waker {
     Waker::from(Arc::new(Repaint(ctx.clone())))
 }
 
+/// What makes a panel's next read due.
+enum Trigger {
+    Timer(Refresh),
+    Changes(Box<Changes>),
+}
+
+impl Trigger {
+    fn start(&mut self, ctx: &Context) -> bool {
+        match self {
+            Self::Timer(refresh) => refresh.start(ctx),
+            Self::Changes(changes) => changes.start(ctx),
+        }
+    }
+
+    fn done(&mut self, ctx: &Context) {
+        match self {
+            Self::Timer(refresh) => refresh.done(),
+            Self::Changes(changes) => changes.done(ctx),
+        }
+    }
+
+    /// A command finished. What it changed comes over the change feed; a timer reads to find out.
+    fn answered(&mut self, ctx: &Context) {
+        match self {
+            Self::Timer(refresh) => refresh.now(ctx),
+            Self::Changes(_) => {}
+        }
+    }
+}
+
 /// A panel's reads and commands, run from its frames without blocking. Both give a `T`.
 pub struct Feed<T> {
-    refresh: Refresh,
+    trigger: Trigger,
     /// The read on its way, apart from the commands, so that they never keep one from starting.
     reading: Calls<T>,
     commands: Calls<T>,
@@ -29,29 +62,51 @@ pub struct Feed<T> {
 impl<T> Feed<T> {
     /// A feed that reads each `period`, from the first frame on.
     pub fn new(period: Millis<u32>) -> Self {
-        Self {
-            refresh: Refresh::new(period),
-            reading: Calls::default(),
-            commands: Calls::default(),
+        Self::on(Trigger::Timer(Refresh::new(period)))
+    }
+
+    /// A feed that reads in the first frame, then when the session of `api` changed in a way `shows` is true for.
+    pub fn following(api: Api, shows: fn(&ChangeKind) -> bool) -> Self {
+        Self::on(Trigger::Changes(Box::new(Changes::new(changes::opener(api), shows))))
+    }
+
+    fn on(trigger: Trigger) -> Self {
+        Self { trigger, reading: Calls::default(), commands: Calls::default() }
+    }
+
+    /// Why the session's changes are not followed: they were refused, and the panel reads each second instead.
+    pub fn refused(&self) -> Option<&str> {
+        match &self.trigger {
+            Trigger::Timer(_) => None,
+            Trigger::Changes(changes) => changes.refused(),
+        }
+    }
+
+    /// Has the next read start `after` from now at the latest, for what ends at a time without a change.
+    pub fn read_within(&mut self, ctx: &Context, after: Millis<u32>) {
+        match &mut self.trigger {
+            Trigger::Timer(refresh) => refresh.within(ctx, after),
+            Trigger::Changes(changes) => changes.read_within(ctx, after),
         }
     }
 
     /// Starts the read `read` makes when one is due, and returns what the finished reads and commands gave. A
-    /// finished command has the next read start at once.
+    /// finished command has the next read start at once on a timer; a feed that follows the changes reads once they
+    /// tell of one.
     pub fn poll<R>(&mut self, ctx: &Context, read: impl FnOnce() -> R) -> Vec<T>
     where
         R: Future<Output = T> + Send + 'static,
     {
-        if self.refresh.start(ctx) && self.reading.start(read()).is_err() {
-            self.refresh.done();
+        if self.trigger.start(ctx) && self.reading.start(read()).is_err() {
+            self.trigger.done(ctx);
         }
         let mut done = self.reading.poll(ctx);
         if !done.is_empty() {
-            self.refresh.done();
+            self.trigger.done(ctx);
         }
         let answers = self.commands.poll(ctx);
         if !answers.is_empty() {
-            self.refresh.now(ctx);
+            self.trigger.answered(ctx);
         }
         done.extend(answers);
         done

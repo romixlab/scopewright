@@ -1,6 +1,6 @@
 //! The Devices panel as a widget of the app's tiles: it takes the session's commands from the widgets' context.
 
-use crate::{DEVICES_TITLE, DevicesPanel, model::Api};
+use crate::{Api, DEVICES_TITLE, DevicesPanel};
 use egui::{Id, Ui};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

@@ -13,6 +13,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Changed
 
 - The API's contract is version 6: layouts can be saved and loaded (PLAT-9).
+- The Agents panel shows calls, grants and agents as they change, and no longer reads twice a second (AI-13).
 
 ## [0.12.0] - 2026-12-13
 

@@ -5,6 +5,9 @@
 //! an agent's calls go; the panel never changes the domain itself. It draws nothing over the work: a call that
 //! waits blinks its card here, and the app's shell follows the waiting calls with [Waiting] for its notices and
 //! the count on the Agents tab. [AgentsWidget] puts the panel in the app's tiles.
+//!
+//! The panel reads the area when the session's change feed tells of a change in it, and when a call or a grant runs
+//! out (AI-13).
 
 mod actors;
 mod approvals;
@@ -15,7 +18,7 @@ mod text;
 mod waiting;
 mod widget;
 
-use egui::{ScrollArea, Ui};
+use egui::{Context, ScrollArea, Ui};
 use model::{Command, Done, Shown};
 use std::time::Duration;
 use sw_api::sw_api_types::ApprovalStateOwned;
@@ -23,16 +26,19 @@ use sw_panels::Feed;
 use ve_theme::{Tone, UiExt as _};
 use ww_si::Millis;
 
-pub use model::{Api, Now};
+pub use model::Now;
+pub use sw_panels::Api;
 pub use waiting::Waiting;
 pub use widget::{AGENTS_INFO, AgentsWidget, is_agents};
 
 /// The panel's title, also its tab's name.
 pub const AGENTS_TITLE: &str = "Agents";
 
-/// How often the panel reads the actors area again.
-// TODO(AI-13): follow the session's change feed instead of reading on a timer.
-const REFRESH: Millis<u32> = Millis::new(500);
+/// How long after a failed read the panel reads again.
+const RETRY: Millis<u32> = Millis::new(1_000);
+
+/// How often the time left of a call or a grant is drawn anew.
+const COUNTDOWN: Millis<u32> = Millis::new(1_000);
 
 /// Half a blink of a waiting call's card.
 pub(crate) const BLINK: Millis<u32> = Millis::new(600);
@@ -71,9 +77,9 @@ impl AgentsPanel {
     /// A panel over `api`, the command API behind its gate, counting time left by the session clock `now`.
     pub fn new(api: Api, now: Now) -> Self {
         Self {
+            feed: Feed::following(api.clone(), model::shows),
             api,
             now,
-            feed: Feed::new(REFRESH),
             shown: None,
             read_error: None,
             failed: None,
@@ -87,14 +93,14 @@ impl AgentsPanel {
         self.shown.as_ref().map_or(0, |s| s.approvals.iter().filter(|a| is_pending(&a.state)).count())
     }
 
-    /// A frame of the panel: reads when due, takes the answers of finished commands, and draws; never blocks.
+    /// A frame of the panel: reads when something changed, takes the answers of finished commands, and draws; never blocks.
     pub fn ui(&mut self, ui: &mut Ui) {
         let api = &self.api;
         for done in self.feed.poll(ui.ctx(), || model::read(api.clone())) {
-            self.finish(done);
+            self.finish(ui.ctx(), done);
         }
         let mut asks = Vec::new();
-        let Self { now, shown, read_error, failed, reasons, policy, .. } = self;
+        let Self { now, feed, shown, read_error, failed, reasons, policy, .. } = self;
         asks.extend(actors::stop_all(ui, shown.as_ref()));
         if let Some(failed) = failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
@@ -102,11 +108,18 @@ impl AgentsPanel {
         if let Some(error) = read_error {
             ve_theme::props::notice(ui, Tone::Crit, format!("The actors could not be read: {error}"));
         }
+        if let Some(why) = feed.refused() {
+            let text = format!("The session's changes are not followed, so this list may be a second old: {why}");
+            ve_theme::props::notice(ui, Tone::Warn, text);
+        }
         let Some(shown) = shown else {
             ui.muted_label("Reading the connected agents…");
             return;
         };
         let at = now();
+        if shown.next_end().is_some() {
+            ui.ctx().request_repaint_after(COUNTDOWN.into());
+        }
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             approvals::waiting(ui, shown, at, reasons, &mut asks);
             actors::connected(ui, shown, &mut asks);
@@ -126,16 +139,20 @@ impl AgentsPanel {
         }
     }
 
-    fn finish(&mut self, done: Done) {
+    fn finish(&mut self, ctx: &Context, done: Done) {
         match done {
             Done::Read(Ok(shown)) => {
                 self.read_error = None;
                 self.reasons.keep(&shown.approvals);
                 self.policy.follow(&shown.policy);
+                if let Some(end) = shown.next_end() {
+                    self.feed.read_within(ctx, text::wait((self.now)(), end));
+                }
                 self.shown = Some(shown);
             }
             Done::Read(Err(error)) => {
                 self.read_error = Some(error);
+                self.feed.read_within(ctx, RETRY);
             }
             Done::Sent { what, result } => {
                 self.failed = result.err().map(|error| format!("{what} failed: {error}"));
