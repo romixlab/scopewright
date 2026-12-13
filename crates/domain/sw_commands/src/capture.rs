@@ -44,13 +44,14 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
 
     async fn stop(&self, _cx: &CallContext) -> Reply<StoppedTapeOwned> {
         let now = self.shared.clock.now();
-        let mut tapes = self.shared.tapes();
-        let tape = tapes.stop_recording(now).ok_or(CallError::Api(CaptureError::NotRecording))?;
-        Ok(StoppedTapeOwned {
-            tape: tape.id(),
-            name: tape_name(tape),
-            range: TimeRange { start: tape.start(), end: now },
-        })
+        let stopped = self.shared.change_tapes(|tapes| {
+            tapes.stop_recording(now).map(|tape| StoppedTapeOwned {
+                tape: tape.id(),
+                name: tape_name(tape),
+                range: TimeRange { start: tape.start(), end: now },
+            })
+        });
+        stopped.ok_or(CallError::Api(CaptureError::NotRecording))
     }
 
     async fn state(&self, _cx: &CallContext) -> Reply<CaptureState> {

@@ -13,6 +13,7 @@ mod capture;
 #[cfg(not(target_arch = "wasm32"))]
 mod clock;
 mod devices;
+mod feed;
 mod gate;
 mod held;
 mod hub;
@@ -29,6 +30,7 @@ pub use capture::CaptureArea;
 #[cfg(not(target_arch = "wasm32"))]
 pub use clock::SystemClock;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
+pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use hub::HubArea;
 pub use layouts::LayoutsArea;
@@ -38,18 +40,20 @@ pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use sw_actors::Actors;
-use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionTime, TrackId};
+use sw_actors::{Actors, Moved};
+use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionTime, TrackId, TrackRef};
 use sw_capture::Captures;
-use sw_devices::{HubPort, Roles};
+use sw_devices::HubPort;
 use sw_layouts::Current;
 use sw_session::{Doer, Tapes, View};
+use sw_session_api::ChangeKind;
 use sw_view_api::{ActivityOwned, PresenceOwned, ViewError};
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Authorized;
-use wire_weaver::call::BoxFuture;
+use wire_weaver::call::{BoxFuture, CallError, CommonCall};
 use wire_weaver::slot::MountBackend;
 use ww_api::prelude::MaxLen;
+use ww_api::ww_error::{CommonErrorOwned, DetailOwned};
 use ww_self::ApiBundleOwned;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
@@ -86,9 +90,11 @@ struct Shared {
     devices: devices::Devices,
     /// The WireWeaver hub, once the app gave one.
     hub: Mutex<Option<Arc<dyn HubPort>>>,
-    /// The session's roles and the project's labels of devices.
-    roles: Mutex<Roles>,
+    /// The session's roles, the project's labels of devices, and the devices last found.
+    roles: Mutex<hub::Bench>,
     bindings: Mutex<gate::Bindings>,
+    /// What changed, for `session.changes`.
+    feed: feed::Feed,
     /// Acts that could not be written because the tapes were full.
     unrecorded: AtomicU64,
 }
@@ -100,6 +106,39 @@ impl Shared {
 
     fn view(&self) -> MutexGuard<'_, View> {
         locked(&self.view)
+    }
+
+    /// Runs `change` on the tapes, and notes what it changed of them.
+    fn change_tapes<T>(&self, change: impl FnOnce(&mut Tapes) -> T) -> T {
+        let (done, moved) = {
+            let mut tapes = self.tapes();
+            (change(&mut tapes), tapes.take_moved())
+        };
+        if moved.tapes {
+            self.note(ChangeKind::Tapes);
+        }
+        if moved.recording {
+            self.note(ChangeKind::Capture);
+        }
+        done
+    }
+
+    /// Runs `change` on the view, and notes it when the view is another one then.
+    fn change_view<T>(&self, change: impl FnOnce(&mut View) -> T) -> T {
+        let (done, moved) = {
+            let mut view = self.view();
+            let before = view.get().clone();
+            (change(&mut view), *view.get() != before)
+        };
+        if moved {
+            self.note(ChangeKind::View);
+        }
+        done
+    }
+
+    /// Notes that `what` changed, for the callers that follow the session's changes.
+    fn note(&self, what: ChangeKind) {
+        self.feed.note(what);
     }
 
     /// Gives the presence in the view to every caller that follows it.
@@ -118,9 +157,15 @@ impl Shared {
             None => Doer { name: &fallback, kind: ActorKind::Tool },
         };
         // A full set of tapes keeps the act off the track; the session shows the tape limit, not each act.
-        if let Err(error) = self.tapes().record_act(&act, doer) {
-            self.unrecorded.fetch_add(1, Ordering::Relaxed);
-            marks::unrecorded(&error);
+        match self.change_tapes(|tapes| tapes.record_act(&act, doer)) {
+            Ok(lane) => {
+                let track = TrackRef { tape: lane.tape, track: lane.track };
+                self.note(ChangeKind::Items { track, range: act.span, added: ww_si::Count::new(1) });
+            }
+            Err(error) => {
+                self.unrecorded.fetch_add(1, Ordering::Relaxed);
+                marks::unrecorded(&error);
+            }
         }
     }
 }
@@ -140,6 +185,7 @@ impl Commands {
         }
         let shared = Shared {
             actors,
+            feed: feed::Feed::new(clock.clone(), record),
             clock,
             tapes: Mutex::new(Tapes::new(captures, record)),
             view: Mutex::new(view),
@@ -152,7 +198,17 @@ impl Commands {
             bindings: Mutex::new(gate::Bindings::default()),
             unrecorded: AtomicU64::new(0),
         };
-        Self { shared: Arc::new(shared) }
+        let shared = Arc::new(shared);
+        let session = Arc::downgrade(&shared);
+        shared.actors.follow(Arc::new(move |moved| {
+            let Some(shared) = session.upgrade() else { return };
+            shared.note(match moved {
+                Moved::Actors => ChangeKind::Actors,
+                Moved::Grants => ChangeKind::Grants,
+                Moved::Approval(approval) => ChangeKind::Approval(approval),
+            });
+        }));
+        Self { shared }
     }
 
     /// The command API behind its gate: every call asks the actors first.
@@ -259,8 +315,13 @@ fn connection(cx: &CallContext) -> sw_actors::Connection {
     sw_actors::Connection(cx.connection.0)
 }
 
+/// [invalid_argument] as the answer of a command with errors of its own.
+fn invalid<E>(arg: u8, reason: &str) -> CallError<E> {
+    CallError::Common(invalid_argument(arg, reason))
+}
+
 /// Argument `arg` of the call (from 0) is invalid, for `reason`, cut to the length a reason takes.
-fn invalid<E>(arg: u8, reason: &str) -> wire_weaver::call::CallError<E> {
+fn invalid_argument(arg: u8, reason: &str) -> CommonCall {
     const REASON_MAX: usize = 64;
     let end = reason
         .char_indices()
@@ -270,9 +331,7 @@ fn invalid<E>(arg: u8, reason: &str) -> wire_weaver::call::CallError<E> {
         .unwrap_or(0);
     let reason = MaxLen::new(reason[..end].to_owned()).expect("cut to REASON_MAX");
     let arg = ww_si::Index::new(arg);
-    wire_weaver::call::CallError::Common(
-        ww_api::ww_error::CommonErrorOwned::InvalidArgument { arg, reason: ww_api::ww_error::DetailOwned::Text(reason) }.into(),
-    )
+    CommonErrorOwned::InvalidArgument { arg, reason: DetailOwned::Text(reason) }.into()
 }
 
 /// The state behind `mutex`; a panic while another holder had it poisoned it, and this one panics too.

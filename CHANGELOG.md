@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- `session.changes` streams what changed in every area of the session, and resumes from a cursor (AI-10).
+
 ## [0.11.0] - 2026-12-13
 
 ### Added

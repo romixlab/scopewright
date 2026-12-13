@@ -11,7 +11,7 @@ mod view;
 mod who;
 
 pub use changes::{Changes, FOLDS_MAX, Position, Reading};
-pub use tapes::{ActRef, TAPES_MAX, Tape, TapeError, TapeKind, Tapes};
+pub use tapes::{ActRef, TAPES_MAX, Tape, TapeError, TapeKind, Tapes, TapesMoved};
 pub use view::{Cursor, Mover, Pointer, View};
 pub use who::{Doer, WHO_LANES_MAX, WhoError, WhoTrack};
 

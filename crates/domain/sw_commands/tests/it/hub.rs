@@ -11,11 +11,11 @@ use wire_weaver::ww_api::mount::MountNameOwned;
 use ww_api::prelude::MaxLen;
 use ww_si::Millis;
 
-fn role(text: &str) -> RoleOwned {
+pub(crate) fn role(text: &str) -> RoleOwned {
     RoleOwned(MaxLen::new(text.to_owned()).expect("short"))
 }
 
-fn key(text: &str) -> DeviceKeyOwned {
+pub(crate) fn key(text: &str) -> DeviceKeyOwned {
     DeviceKeyOwned(MaxLen::new(text.to_owned()).expect("short"))
 }
 
@@ -28,7 +28,7 @@ fn refused<T>(reply: Result<T, CallError<HubError>>) -> Option<HubError> {
 }
 
 /// A Portwright of `serial` plugged into the bench's hub; its key.
-fn plug(bench: &Bench, serial: &str) -> (String, Arc<FakePortwright>) {
+pub(crate) fn plug(bench: &Bench, serial: &str) -> (String, Arc<FakePortwright>) {
     let device = Arc::new(FakePortwright::new());
     (bench.hub.plug("portwright", serial, device.clone()), device)
 }

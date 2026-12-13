@@ -13,4 +13,6 @@ Layer `domain`. `Actors` knows which actor is on each connection and rules on ea
 - A stopped agent may only read.
 - `confine` keeps an agent's file paths inside the app's folders.
 
+`Actors::follow` tells one follower what moved: the actors or the policy, the grants, an approval.
+
 The crate holds no clock and no transport: each call takes the caller's connection and the session time.

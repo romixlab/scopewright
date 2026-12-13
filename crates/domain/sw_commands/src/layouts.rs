@@ -9,6 +9,7 @@ use sw_api_types::{LAYOUT_NAME_MAX, LimitError, SourceRefOwned, WIDGET_KIND_MAX,
 use sw_layouts::{Current, LayoutName, LayoutsError, Shelf, Source, Widget};
 use sw_layouts_api::{LAYOUT_PATH_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned};
 use sw_paths::Folders;
+use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -61,10 +62,11 @@ impl<'a> LayoutsArea<'a> {
         sw_actors::confine(me.kind, &files.folders.layouts(), path).map_err(|_refused| CallError::Api(LayoutError::PathRefused))
     }
 
-    /// Tells the view the name of the current layout.
-    fn name_view(&self) {
+    /// Notes that the layouts changed, and tells the view the name of the current one.
+    fn changed(&self) {
         let name = self.current().name().map(|name| MaxLen::new(name.as_str().to_owned()).expect("a layout name fits"));
-        self.shared.view().set_layout(name);
+        self.shared.change_view(|view| view.set_layout(name));
+        self.shared.note(ChangeKind::Layout);
     }
 
     /// Saves the current layout as `name`, a new name with `add`, an existing one without.
@@ -79,7 +81,7 @@ impl<'a> LayoutsArea<'a> {
         };
         stored.map_err(|e| api(e, 0))?;
         self.current().saved(name);
-        self.name_view();
+        self.changed();
         Ok(())
     }
 }
@@ -105,7 +107,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         let name = layout_name(&name, 0)?;
         let layout = self.files()?.shelf.read(&name).map_err(|e| api(e, 0))?;
         self.current().loaded(name, layout);
-        self.name_view();
+        self.changed();
         Ok(())
     }
 
@@ -121,7 +123,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         let (from, to) = (layout_name(&name, 0)?, layout_name(&to, 1)?);
         self.files()?.shelf.rename(&from, &to).map_err(|e| api(e, 1))?;
         self.current().renamed(&from, to);
-        self.name_view();
+        self.changed();
         Ok(())
     }
 
@@ -129,7 +131,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         let name = layout_name(&name, 0)?;
         self.files()?.shelf.delete(&name).map_err(|e| api(e, 0))?;
         self.current().deleted(&name);
-        self.name_view();
+        self.changed();
         Ok(())
     }
 
@@ -144,6 +146,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         let files = self.files()?;
         let from = self.confined(cx, &files, &path)?;
         let name = files.shelf.import(&from).map_err(|e| api(e, 0))?;
+        self.shared.note(ChangeKind::Layout);
         Ok(info(name.as_str(), false, &self.current()))
     }
 
@@ -154,6 +157,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         source: Option<SourceRefOwned>,
     ) -> Reply<WidgetRefOwned> {
         let widget = self.current().open_widget(&kind, source.clone().map(source_of)).map_err(|e| api(e, 0))?;
+        self.shared.note(ChangeKind::Layout);
         Ok(WidgetRefOwned { kind, source, instance: widget.instance })
     }
 
@@ -163,7 +167,9 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
             source: widget.source.map(source_of),
             instance: widget.instance,
         };
-        self.current().close_widget(&widget).map_err(|e| api(e, 0))
+        self.current().close_widget(&widget).map_err(|e| api(e, 0))?;
+        self.shared.note(ChangeKind::Layout);
+        Ok(())
     }
 }
 

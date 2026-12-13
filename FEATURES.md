@@ -129,9 +129,14 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🚧 **AI-9 Agent paths confined**: the file commands (open, save, export, import) pass an agent's paths through
   `sw_actors::confine`. An agent reads and writes only inside the app's folders. Done: layout export and import stay
   in the layouts folder (`sw_commands/src/layouts.rs`). Missing: project open and save.
-- 📋 **AI-10 Change feed**: `session.changes` streams what changed in the session, never the data. It resumes from a
-  cursor; a resume from before the kept changes starts with a gap. Today it answers `unimplemented`
-  (`sw_commands/src/session.rs`).
+- ✅ **AI-10 Change feed**: `session.changes` streams what changed in the session, never the data. It resumes from a
+  cursor; a resume from before the kept changes starts with a gap (`sw_session/src/changes.rs`,
+  `sw_commands/src/feed.rs`).
+  - Every area served notes its changes: tapes, recording and acts, the view, the layouts, the devices and roles, the
+    actors, grants and approvals. A policy change counts as one of the actors. A refused call, or one that changes
+    nothing, is no change.
+  - Appends to one track fold into one change per 250 ms.
+  - Sources (TL-1) and the project's comments and markers (PLAT-8) are noted by the feature that makes them.
 - 📋 **AI-11 Streams over MCP**: an agent follows a stream or feeds a sink by path, as MCP resources or a
   `changes_since` read. Needs counted, reliable streams by path from wire_weaver.
 - ✅ **AI-12 MCP hosted**: a running Scopewright takes agents over MCP. `claude mcp add scopewright -- scopewright mcp`
