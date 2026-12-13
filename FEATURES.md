@@ -52,7 +52,11 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🚧 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
   widget state. Layouts are files. They name sources by role; pinning a role to one device is optional
   (`sw_layouts`). Done: layout files with their widgets, saved, loaded, exported and imported through the `layouts`
-  commands. Missing: the app shell's arrangement in the file, role pins, and the menu and palette entries.
+  commands.
+  - Done: a layout keeps the roles a person named or pinned. A load takes them back; a pinned role waits for its
+    device (`sw_layouts::NamedRole`, `Roles::want` in `sw_devices`, `sw_commands/src/layouts.rs`). Tests:
+    `sw_commands/tests/it/layouts.rs`, `sw_devices/tests/it/main.rs`.
+  - Missing: the app shell's arrangement in the file, and the menu and palette entries.
 - 📋 **PLAT-10 Demo session**: a fake Portwright records into a session, so the app can be tried without a device.
   The empty session's *Try the demo* turns on with it.
 - 📋 **PLAT-11 Captures page**: saved sessions and imported files, to open, compare and export.

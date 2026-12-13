@@ -14,7 +14,7 @@ mod ww_hub;
 #[cfg(any(test, feature = "test-support"))]
 pub use fake::FakeHub;
 pub use port::{Follower, Found, HubPort, PortError, Presence, Route};
-pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError};
+pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
 #[cfg(not(target_arch = "wasm32"))]
 pub use ww_hub::{HubAt, WwHub};
 

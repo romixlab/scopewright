@@ -2,8 +2,10 @@
 //! folder (AI-9).
 
 use crate::Bench;
+use crate::hub::{key, plug, role};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
+use sw_devices_api::Hub as _;
 use sw_layouts_api::{LayoutError, Layouts as _};
 use sw_view_api::View as _;
 use wire_weaver::call::CallError;
@@ -109,4 +111,53 @@ async fn the_person_exports_anywhere() {
     layouts.export(&Bench::person(), text("a"), text(path)).await.expect("a person's path");
     let again = layouts.export(&Bench::person(), text("a"), text(path)).await;
     assert!(matches!(again, Err(CallError::Api(LayoutError::Exists))), "never over a file: {again:?}");
+}
+
+/// The session's roles: name, device and pin.
+async fn roles(bench: &Bench) -> Vec<(String, Option<String>, bool)> {
+    let roles = bench.served.hub().roles(&Bench::person()).await.expect("readable").into_inner();
+    let shown = |binding: &sw_api_types::RoleBindingOwned| {
+        let device = binding.device.as_ref().map(|key| key.0.to_string());
+        (binding.role.0.to_string(), device, binding.pinned)
+    };
+    roles.iter().map(shown).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_layout_brings_back_its_pinned_roles() {
+    let bench = Bench::new();
+    let (b1, _device) = plug(&bench, "B1");
+    let (hub, cx) = (bench.served.hub(), Bench::person());
+    hub.bind(&cx, role("bench-left"), key(&b1)).await.expect("a device found");
+    hub.pin(&cx, role("bench-left"), true).await.expect("bound");
+    bench.served.layouts().save(&cx, text("bench")).await.expect("a new name");
+    let file = std::fs::read_to_string(bench.root.path().join("layouts/saved/bench.json")).expect("saved");
+    assert!(file.contains("\"pin\": \"B1\""), "the pin is in the file: {file}");
+
+    hub.remove(&cx, role("bench-left")).await.expect("a role");
+    assert_eq!(roles(&bench).await, vec![("portwright0".to_owned(), Some(b1.clone()), false)], "named on arrival");
+    bench.served.layouts().load(&cx, text("bench")).await.expect("saved");
+    let back = roles(&bench).await;
+    assert!(back.contains(&("bench-left".to_owned(), Some(b1), true)), "pinned to B1 again: {back:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pinned_role_of_a_layout_waits_for_its_device() {
+    let bench = Bench::new();
+    let (cx, layouts) = (Bench::person(), bench.served.layouts());
+    let (b1, _device) = plug(&bench, "B1");
+    bench.served.hub().bind(&cx, role("bench-left"), key(&b1)).await.expect("a device found");
+    bench.served.hub().pin(&cx, role("bench-left"), true).await.expect("bound");
+    layouts.save(&cx, text("bench")).await.expect("a new name");
+    bench.served.hub().remove(&cx, role("bench-left")).await.expect("a role");
+    bench.hub.unplug(&b1);
+    let (b2, _device) = plug(&bench, "B2");
+
+    layouts.load(&cx, text("bench")).await.expect("saved");
+    let waiting = roles(&bench).await;
+    assert!(waiting.contains(&("bench-left".to_owned(), None, true)), "B2 is not its device: {waiting:?}");
+    assert!(
+        waiting.iter().any(|(_, device, _)| device.as_deref() == Some(b2.as_str())),
+        "B2 has a role of its own"
+    );
 }

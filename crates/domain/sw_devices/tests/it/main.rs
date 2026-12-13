@@ -2,7 +2,7 @@
 
 mod ww_hub;
 
-use sw_devices::{Bound, Found, Presence, ROLES_MAX, Roles, RolesError};
+use sw_devices::{Bound, Found, Presence, ROLES_MAX, Roles, RolesError, Wanted};
 
 fn portwright(serial: &str) -> Found {
     Found {
@@ -98,6 +98,51 @@ fn a_pin_needs_a_device() {
     roles.resolve(&[]);
     assert_eq!(roles.pin("pw0", true), Err(RolesError::Unbound));
     assert_eq!(roles.pin("pw0", false), Ok(()));
+}
+
+fn wanted(role: &str, pin: Option<&str>) -> Wanted {
+    Wanted {
+        role: role.to_owned(),
+        product: "portwright".to_owned(),
+        pin: pin.map(str::to_owned),
+    }
+}
+
+#[test]
+fn a_wanted_pin_waits_for_its_device() {
+    let mut roles = Roles::default();
+    roles.resolve(&[portwright("A")]);
+    assert_eq!(roles.named(), Vec::new(), "a role named on arrival is not kept");
+    roles.want(&[wanted("bench-left", Some("B")), wanted("bench-right", None)]).expect("two new roles");
+    roles.resolve(&[portwright("A")]);
+    assert_eq!(roles.device("bench-left"), Err(RolesError::Unbound), "A is not its device");
+    roles.resolve(&[portwright("A"), portwright("B")]);
+    assert_eq!(device_of(&roles, "bench-left"), Some(key("B")), "the pin takes B on arrival");
+    let named = roles.named();
+    assert_eq!(named, vec![wanted("bench-left", Some("B")), wanted("bench-right", None)], "kept as wanted");
+}
+
+#[test]
+fn a_wanted_pin_moves_its_role_off_another_device() {
+    let mut roles = Roles::default();
+    roles.bind("bench", &portwright("A")).expect("a new role");
+    roles.want(&[wanted("bench", Some("B"))]).expect("an existing role");
+    assert_eq!(roles.device("bench"), Err(RolesError::Unbound), "A is not the pinned device");
+    roles.resolve(&[portwright("A"), portwright("B")]);
+    assert_eq!(device_of(&roles, "bench"), Some(key("B")));
+    roles.want(&[wanted("bench", None)]).expect("an existing role");
+    assert_eq!(device_of(&roles, "bench"), Some(key("B")), "unpinned, it keeps its device");
+}
+
+#[test]
+fn wanted_roles_are_taken_all_or_none() {
+    let mut roles = Roles::default();
+    assert_eq!(roles.want(&[wanted("good", None), wanted("bad role", None)]), Err(RolesError::BadRole));
+    assert_eq!(roles.bindings().len(), 0, "none taken");
+    let many: Vec<Wanted> = (0..=ROLES_MAX).map(|at| wanted(&format!("R-{at}"), None)).collect();
+    assert_eq!(roles.want(&many), Err(RolesError::TooMany { max: ROLES_MAX }));
+    assert_eq!(roles.bindings().len(), 0, "none taken");
+    roles.want(&many[..ROLES_MAX]).expect("as many as fit");
 }
 
 #[test]

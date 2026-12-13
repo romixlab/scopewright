@@ -1,9 +1,10 @@
 //! Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses.
 //!
-//! A [Layout] is the widgets with their sources by role, and the arrangement of windows, tiles and panels that the
-//! app shell writes and only it reads. [Current] is the layout loaded now. The [Shelf] keeps the saved layouts, one
-//! file each in the folder of saved layouts ([sw_paths::Folders::saved_layouts]); the web has no folder for one. A [LayoutName] is
-//! a file name and never names another path.
+//! A [Layout] is the widgets with their sources by role, the roles a person named or pinned ([NamedRole]), and the
+//! arrangement of windows, tiles and panels that the app shell writes and only it reads. [Current] is the layout
+//! loaded now. The [Shelf] keeps the saved layouts, one file each in the folder of saved layouts
+//! ([sw_paths::Folders::saved_layouts]); the web has no folder for one. A [LayoutName] is a file name and never names
+//! another path.
 
 mod current;
 mod layout;
@@ -11,7 +12,7 @@ mod name;
 mod shelf;
 
 pub use current::Current;
-pub use layout::{FILE_MAX, FormatError, Layout, Source, WIDGETS_MAX, Widget};
+pub use layout::{FILE_MAX, FormatError, Layout, NamedRole, ROLES_MAX, SERIAL_MAX, Source, WIDGETS_MAX, Widget};
 pub use name::{LayoutName, NameError};
 pub use shelf::Shelf;
 

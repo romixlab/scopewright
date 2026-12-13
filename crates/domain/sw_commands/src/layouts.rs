@@ -2,11 +2,15 @@
 //!
 //! The current layout is behind a lock; the files are read and written with no lock held. An agent's export and
 //! import paths are confined to the layouts folder (AI-9), which holds the saved layouts in a folder of their own.
+//!
+//! A layout keeps the roles a person named or pinned (PLAT-9): a save takes them from the hub area, a load gives
+//! them back to it, and the roles find their devices again.
 
-use crate::{Shared, invalid, locked};
+use crate::{Shared, hub, invalid, locked};
 use std::sync::Arc;
 use sw_api_types::{LAYOUT_NAME_MAX, LimitError, SourceRefOwned, WIDGET_KIND_MAX, WidgetRefOwned};
-use sw_layouts::{Current, LayoutName, LayoutsError, Shelf, Source, Widget};
+use sw_devices::{RolesError, Wanted};
+use sw_layouts::{Current, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
 use sw_layouts_api::{LAYOUT_PATH_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned};
 use sw_paths::Folders;
 use sw_session_api::ChangeKind;
@@ -20,6 +24,10 @@ type Name = MaxLen<String, LAYOUT_NAME_MAX>;
 type Path = MaxLen<String, LAYOUT_PATH_MAX>;
 /// What a layouts command answers.
 type Reply<T> = Result<T, CallError<LayoutError>>;
+
+// A layout holds every role a session may have, each with a serial the hub may send.
+const _: () = assert!(sw_layouts::ROLES_MAX == sw_devices_api::ROLES_MAX, "a layout holds a session's roles");
+const _: () = assert!(sw_layouts::SERIAL_MAX == sw_devices_api::SERIAL_MAX, "a pin holds a hub's serial");
 
 /// The saved layouts and where agents may read and write layout files.
 pub(crate) struct Files {
@@ -74,7 +82,8 @@ impl<'a> LayoutsArea<'a> {
     async fn store(&self, name: &Name, add: bool) -> Reply<()> {
         let name = layout_name(name, 0)?;
         let files = self.files()?;
-        let layout = self.current().layout().clone();
+        let mut layout = self.current().layout().clone();
+        layout.roles = hub::named(self.shared).into_iter().map(named_role).collect();
         let stored = if add {
             files.shelf.add(&name, &layout)
         } else {
@@ -107,6 +116,9 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
     async fn load(&self, _cx: &CallContext, name: Name) -> Reply<()> {
         let name = layout_name(&name, 0)?;
         let layout = self.files()?.shelf.read(&name).map_err(|e| api(e, 0))?;
+        let wanted: Vec<Wanted> = layout.roles.iter().map(wanted).collect();
+        hub::want(self.shared, &wanted).map_err(roles_error)?;
+        hub::rearrange(self.shared).map_err(|e| Error::internal(e.to_string()))?;
         self.current().loaded(name, layout);
         self.changed();
         Ok(())
@@ -193,16 +205,42 @@ fn source_of(source: SourceRefOwned) -> Source {
     Source { role: source.role.0.into_inner(), path: source.path.into_inner() }
 }
 
+/// `role` of the session as a layout keeps it.
+fn named_role(role: Wanted) -> NamedRole {
+    NamedRole { role: role.role, product: role.product, pin: role.pin }
+}
+
+/// `role` of a layout as the session takes it.
+fn wanted(role: &NamedRole) -> Wanted {
+    Wanted {
+        role: role.role.clone(),
+        product: role.product.clone(),
+        pin: role.pin.clone(),
+    }
+}
+
+/// Why the roles of a layout were not taken.
+fn roles_error(e: RolesError) -> CallError<LayoutError> {
+    match e {
+        RolesError::TooMany { max } => limit(max),
+        RolesError::BadRole => CallError::Api(LayoutError::NotALayout),
+        RolesError::UnknownRole | RolesError::Unbound | RolesError::WrongProduct => Error::internal(e.to_string()).into(),
+    }
+}
+
+/// [LayoutError::Limit] of `max`.
+fn limit(max: usize) -> CallError<LayoutError> {
+    let max = u32::try_from(max).expect("a small limit fits u32");
+    CallError::Api(LayoutError::Limit { limit: LimitError::TooMany { max } })
+}
+
 /// `e` as the commands answer it; a bad name is argument `arg` of the call.
 fn api(e: LayoutsError, arg: u8) -> CallError<LayoutError> {
     let error = match e {
         LayoutsError::Name(e) => return invalid(arg, &e.to_string()),
         LayoutsError::Unknown => LayoutError::UnknownLayout,
         LayoutsError::Exists => LayoutError::Exists,
-        LayoutsError::TooMany { max } => {
-            let max = u32::try_from(max).expect("a small limit fits u32");
-            LayoutError::Limit { limit: LimitError::TooMany { max } }
-        }
+        LayoutsError::TooMany { max } => return limit(max),
         LayoutsError::UnknownKind => LayoutError::UnknownWidgetKind,
         LayoutsError::UnknownWidget => LayoutError::UnknownWidget,
         LayoutsError::Io(_) => LayoutError::Io,
