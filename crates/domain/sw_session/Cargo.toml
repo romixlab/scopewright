@@ -23,6 +23,8 @@ sw_session_api = { workspace = true }
 sw_view_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 
+[dev-dependencies]
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

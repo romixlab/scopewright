@@ -38,3 +38,8 @@ pub(crate) fn all() -> TimeRange {
 pub(crate) fn at(nanos: i64) -> SessionTime {
     SessionTime::new(Nanos::new(nanos))
 }
+
+/// A tape name.
+pub(crate) fn name(text: &str) -> MaxLen<String, { sw_api_types::TAPE_NAME_MAX }> {
+    MaxLen::new(text.to_owned()).expect("a short name")
+}

@@ -60,7 +60,7 @@ fn tape_info(tape: &Tape) -> TapeInfoOwned {
 
 /// The name of `tape` on the wire.
 pub(crate) fn tape_name(tape: &Tape) -> MaxLen<String, TAPE_NAME_MAX> {
-    MaxLen::new(tape.name().to_owned()).expect("a tape is named tape-N, or by a name of at most TAPE_NAME_MAX")
+    tape.name().clone()
 }
 
 fn tape_error(error: TapeError) -> CallError<SessionError> {
@@ -127,7 +127,7 @@ impl sw_session_api::Session for SessionArea<'_> {
         if name.trim().is_empty() {
             return Err(invalid(1, "a tape name is not blank"));
         }
-        self.shared.change_tapes(|tapes| tapes.rename(tape, &name)).map_err(tape_error)
+        self.shared.change_tapes(|tapes| tapes.rename(tape, name)).map_err(tape_error)
     }
 
     async fn remove_tape(&self, _cx: &CallContext, tape: TapeId) -> Reply<()> {

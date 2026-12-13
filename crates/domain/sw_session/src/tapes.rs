@@ -1,10 +1,13 @@
 //! The tapes of a session: those recorded, and the bench tape the first act opens when nothing records (Q5). Each
-//! tape is a run of the session's eventfull store.
+//! tape is a run of the session's eventfull store, and a user item of its project once saved ([Tapes::store]); a
+//! project opened lists the tapes it stores ([Tapes::stored]), their runs closed.
 
 use crate::who::{Doer, WhoError, WhoTrack};
 use logweaver_marks::Text;
-use sw_api_types::{ActViewOwned, ActorId, SessionTime, TapeId, TimeRange, TrackId};
-use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures};
+use sw_api_types::{ActViewOwned, ActorId, EntryRef, SessionTime, TAPE_NAME_MAX, TapeId, TimeRange, TrackId};
+use sw_capture::eventfull_store::EventItem;
+use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures, TickSpan};
+use ww_api::prelude::MaxLen;
 
 /// Most tapes a session holds at once: as many as `session.tapes` lists.
 pub const TAPES_MAX: usize = sw_session_api::TAPES_MAX;
@@ -18,16 +21,22 @@ pub enum TapeKind {
     Bench,
 }
 
-/// One tape of the session: a run being written.
+/// One tape of the session: a run being written, or one written before.
 pub struct Tape {
+    id: TapeId,
     kind: TapeKind,
-    name: String,
+    name: MaxLen<String, TAPE_NAME_MAX>,
     start: SessionTime,
-    /// Set when its recording stops.
+    /// Set when its recording stops or its run closes.
     end: Option<SessionTime>,
-    capture: Capture,
+    /// The run's writer while the session writes it.
+    capture: Option<Capture>,
     /// Appears with the tape's first act.
     who: Option<WhoTrack>,
+    /// The project's item that stores the tape, once stored.
+    item: Option<EntryRef>,
+    /// The item holds the tape as it is now.
+    stored: bool,
 }
 
 impl core::fmt::Debug for Tape {
@@ -44,9 +53,31 @@ impl core::fmt::Debug for Tape {
 }
 
 impl Tape {
+    /// A tape written before, as the project stores it in item `item`.
+    pub(crate) fn stored(
+        id: TapeId,
+        kind: TapeKind,
+        name: MaxLen<String, TAPE_NAME_MAX>,
+        (start, end): (SessionTime, Option<SessionTime>),
+        who: Option<WhoTrack>,
+        item: EntryRef,
+    ) -> Self {
+        Self {
+            id,
+            kind,
+            name,
+            start,
+            end,
+            capture: None,
+            who,
+            item: Some(item),
+            stored: true,
+        }
+    }
+
     /// The tape's id: its run's.
     pub fn id(&self) -> TapeId {
-        self.capture.id()
+        self.id
     }
 
     /// How it began.
@@ -55,7 +86,7 @@ impl Tape {
     }
 
     /// Its name: "tape-2", or the one [Tapes::rename] gave.
-    pub fn name(&self) -> &str {
+    pub fn name(&self) -> &MaxLen<String, TAPE_NAME_MAX> {
         &self.name
     }
 
@@ -73,6 +104,38 @@ impl Tape {
     pub fn who(&self) -> Option<&WhoTrack> {
         self.who.as_ref()
     }
+
+    /// The project's item that stores it, once stored.
+    pub(crate) fn item(&self) -> Option<EntryRef> {
+        self.item
+    }
+
+    /// The acts on its Who track that overlap `range`, of `actor` when given: from the run's writer while it is
+    /// written, else from the project.
+    fn acts(&self, captures: &Captures, range: TimeRange, actor: Option<ActorId>) -> Vec<ActViewOwned> {
+        let Some(who) = &self.who else { return Vec::new() };
+        let store = captures.store();
+        if let Some(capture) = &self.capture {
+            let run = capture.snapshot();
+            let read = |track, span: Option<TickSpan>| {
+                // late items went to the backfill run, under the same track
+                let runs = core::iter::once(&run).chain(run.backfill.as_deref());
+                let tracks = runs.filter_map(|run| run.tracks.get(&track));
+                tracks.filter_map(|t| t.items(span, store.cache()).ok()).flat_map(|read| read.items).collect()
+            };
+            return who.acts(&read, range, actor);
+        }
+        // A run that does not read has no acts to show; the tape still lists.
+        let Ok(held) = store.read_relations(self.id) else {
+            return Vec::new();
+        };
+        let read = |track, span: Option<TickSpan>| -> Vec<EventItem> {
+            let runs = core::iter::once(held.run()).chain(held.backfill());
+            let reads = runs.filter_map(|run| run.events.items(track, span).ok());
+            reads.flat_map(|read| read.items).collect()
+        };
+        who.acts(&read, range, actor)
+    }
 }
 
 /// A tape could not be opened, or an act not written on it.
@@ -89,6 +152,12 @@ pub enum TapeError {
     Capture(CaptureError),
     /// The act could not be written on the Who track.
     Who(WhoError),
+    /// A recording runs, so the tapes' runs cannot close.
+    Recording,
+    /// The tape does not encode as the project's item.
+    Encode(ww_api::shrink_wrap::Error),
+    /// The project has no id left for a new item.
+    ItemIds,
 }
 
 impl core::fmt::Display for TapeError {
@@ -98,6 +167,9 @@ impl core::fmt::Display for TapeError {
             TapeError::TooMany { max } => write!(f, "the session holds {max} tapes, the most it may"),
             TapeError::Capture(_) => f.write_str("the store refused the tape"),
             TapeError::Who(_) => f.write_str("the act could not be written on the Who track"),
+            TapeError::Recording => f.write_str("a recording runs"),
+            TapeError::Encode(_) => f.write_str("the tape does not encode as the project's item"),
+            TapeError::ItemIds => f.write_str("the project has no id left for a new item"),
         }
     }
 }
@@ -105,9 +177,10 @@ impl core::fmt::Display for TapeError {
 impl core::error::Error for TapeError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            TapeError::Unknown | TapeError::TooMany { .. } => None,
+            TapeError::Unknown | TapeError::TooMany { .. } | TapeError::Recording | TapeError::ItemIds => None,
             TapeError::Capture(e) => Some(e),
             TapeError::Who(e) => Some(e),
+            TapeError::Encode(e) => Some(e),
         }
     }
 }
@@ -170,6 +243,75 @@ impl Tapes {
         }
     }
 
+    /// The tapes `captures`' project stores, their runs closed; new tapes are numbered from the session's `record`.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError::TooMany] when the project stores more than [TAPES_MAX] tapes.
+    pub fn stored(captures: Captures, record: [u8; 16]) -> Result<Self, TapeError> {
+        let tapes = crate::stored::load(&captures)?;
+        // This session may have written runs of the project already, from the nonces after its record's.
+        let used = captures.store().project().state().runs.keys().map(|run| run.nonce).max();
+        let mut session = Self::new(captures, record);
+        if let Some(used) = used.filter(|used| *used >= session.next_nonce) {
+            session.next_nonce = used.wrapping_add(1);
+        }
+        session.opened = u32::try_from(tapes.len()).expect("at most TAPES_MAX tapes");
+        session.tapes = tapes;
+        Ok(session)
+    }
+
+    /// Puts each tape changed since the last call as its item of the project.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError] when an item cannot be encoded or the project refuses it; the tapes put before it stay put.
+    pub fn store(&mut self) -> Result<(), TapeError> {
+        for at in 0..self.tapes.len() {
+            let tape = self.tapes.get(at).expect("an index below the length");
+            if tape.stored {
+                continue;
+            }
+            let item = crate::stored::put(&self.captures, tape)?;
+            let tape = self.tape_mut(at);
+            tape.item = Some(item);
+            tape.stored = true;
+        }
+        Ok(())
+    }
+
+    /// Whether a tape changed since [Self::store] last put it.
+    pub fn unstored(&self) -> bool {
+        self.tapes.iter().any(|tape| !tape.stored)
+    }
+
+    /// Closes the run of every tape still written, ending it at `now`; the next act opens a new bench tape.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError::Recording] while a recording runs, nothing closed. [TapeError::Capture] when a run cannot be
+    /// closed: the runs before it are.
+    pub fn close_runs(&mut self, now: SessionTime) -> Result<(), TapeError> {
+        if self.recording.is_some() {
+            return Err(TapeError::Recording);
+        }
+        self.current = None;
+        for tape in &mut self.tapes {
+            let Some(capture) = tape.capture.take() else { continue };
+            // The store ends a run only once its lanes' writers are gone.
+            if let Some(who) = &mut tape.who {
+                who.close();
+            }
+            if tape.end.is_none() {
+                tape.end = Some(now);
+                tape.stored = false;
+                self.moved.tapes = true;
+            }
+            capture.close().map_err(TapeError::Capture)?;
+        }
+        Ok(())
+    }
+
     /// The store the tapes are written to.
     pub fn captures(&self) -> &Captures {
         &self.captures
@@ -204,6 +346,7 @@ impl Tapes {
         self.moved = TapesMoved { tapes: true, recording: true };
         let tape = self.tape_mut(at);
         tape.end = Some(now);
+        tape.stored = false;
         Some(tape)
     }
 
@@ -219,22 +362,23 @@ impl Tapes {
     /// # Errors
     ///
     /// [TapeError::Unknown] for a tape not in the session.
-    pub fn rename(&mut self, tape: TapeId, name: &str) -> Result<(), TapeError> {
+    pub fn rename(&mut self, tape: TapeId, name: MaxLen<String, TAPE_NAME_MAX>) -> Result<(), TapeError> {
         let at = self.position(tape)?;
         let tape = self.tape_mut(at);
         let renamed = tape.name != name;
-        name.clone_into(&mut tape.name);
+        tape.name = name;
+        tape.stored &= !renamed;
         self.moved.tapes |= renamed;
         Ok(())
     }
 
-    /// Removes `tape` from the session: its run ends and is hidden in the store, and a recording on it stops. Its
-    /// bytes stay in the store until the project is compacted.
+    /// Removes `tape` from the session: its run ends and is hidden in the store, its item goes from the project, and
+    /// a recording on it stops. Its bytes stay in the store until the project is compacted.
     ///
     /// # Errors
     ///
     /// [TapeError::Unknown] for a tape not in the session. [TapeError::Capture] when the store cannot end or hide
-    /// the run: the tape has left the session all the same.
+    /// the run or delete the item: the tape has left the session all the same.
     pub fn remove(&mut self, tape: TapeId) -> Result<(), TapeError> {
         let at = self.position(tape)?;
         let removed = self.tapes.remove(at);
@@ -249,8 +393,14 @@ impl Tapes {
         };
         // The store ends a run only once its lanes' writers are gone.
         drop(removed.who);
-        removed.capture.abort("the tape was removed").map_err(TapeError::Capture)?;
-        self.captures.store().delete_run(tape).map_err(|e| TapeError::Capture(e.into()))
+        if let Some(capture) = removed.capture {
+            capture.abort("the tape was removed").map_err(TapeError::Capture)?;
+        }
+        self.captures.store().delete_run(tape).map_err(|e| TapeError::Capture(e.into()))?;
+        match removed.item {
+            Some(item) => crate::stored::delete(&self.captures, item).map_err(TapeError::Capture),
+            None => Ok(()),
+        }
     }
 
     /// Writes `act` of `doer` on the current tape's Who track, opening a bench tape when there is none.
@@ -268,11 +418,8 @@ impl Tapes {
             None => self.open(TapeKind::Bench, act.span.start)?,
         };
         let tape = self.tapes.get_mut(at).expect("the current tape is in the list");
-        let added = tape
-            .who
-            .get_or_insert_with(WhoTrack::default)
-            .push(&mut tape.capture, act, doer)
-            .map_err(TapeError::Who)?;
+        let capture = tape.capture.as_mut().expect("the current tape's run is written");
+        let added = tape.who.get_or_insert_with(WhoTrack::default).push(capture, act, doer).map_err(TapeError::Who)?;
         let tape_id = tape.id();
         let track = tape.who.as_ref().and_then(|who| who.lane(act.actor)).expect("the act's lane was added");
         if added && self.named.insert(act.actor) {
@@ -287,11 +434,9 @@ impl Tapes {
 
     /// The acts of every tape that overlap `range`, of `actor` when given, the first `limit` of them by start.
     pub fn acts(&self, range: TimeRange, actor: Option<ActorId>, limit: usize) -> Vec<ActViewOwned> {
-        let cache = self.captures.store().cache();
         let mut acts = Vec::new();
         for tape in &self.tapes {
-            let Some(who) = &tape.who else { continue };
-            acts.extend(who.acts(&tape.capture.snapshot(), cache, range, actor));
+            acts.extend(tape.acts(&self.captures, range, actor));
             if acts.len() >= limit {
                 break;
             }
@@ -320,8 +465,20 @@ impl Tapes {
         let capture = self.captures.begin(self.next_nonce).map_err(TapeError::Capture)?;
         self.next_nonce = self.next_nonce.wrapping_add(1);
         self.opened += 1;
-        let name = format!("tape-{}", self.opened);
-        self.tapes.push(Tape { kind, name, start, end: None, capture, who: None });
+        let name = MaxLen::new(format!("tape-{}", self.opened)).expect("tape-N is shorter than TAPE_NAME_MAX");
+        let id = capture.id();
+        let tape = Tape {
+            id,
+            kind,
+            name,
+            start,
+            end: None,
+            capture: Some(capture),
+            who: None,
+            item: None,
+            stored: false,
+        };
+        self.tapes.push(tape);
         self.moved.tapes = true;
         let at = self.tapes.len() - 1;
         self.current = Some(at);
@@ -332,8 +489,7 @@ impl Tapes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::{act, all, at, doer};
-    use ww_si::Nanos;
+    use crate::fixtures::{act, all, at, doer, name};
 
     fn tapes() -> Tapes {
         Tapes::new(Captures::in_memory().expect("a store in memory"), [7; 16])
@@ -378,10 +534,7 @@ mod tests {
         }
         let starts = |acts: Vec<ActViewOwned>| acts.iter().map(|act| act.span.start.raw()).collect::<Vec<_>>();
         assert_eq!(starts(tapes.acts(all(), None, 10)), [10, 20, 30, 40]);
-        let middle = TimeRange {
-            start: SessionTime::new(Nanos::new(15)),
-            end: SessionTime::new(Nanos::new(31)),
-        };
+        let middle = TimeRange { start: at(15), end: at(31) };
         assert_eq!(starts(tapes.acts(middle, None, 10)), [20, 30]);
         assert_eq!(starts(tapes.acts(all(), Some(ActorId(2)), 10)), [20, 40]);
         assert_eq!(tapes.acts(all(), None, 10)[0], act(1, 10), "the act reads back whole");
@@ -394,7 +547,7 @@ mod tests {
 
         let mut tapes = tapes();
         tapes.record_act(&act(1, 10), doer("one")).expect("recorded");
-        let run = tapes.tapes[0].capture.id();
+        let run = tapes.tapes[0].id();
         let described = tapes.captures.store().described(run).expect("the run is described");
         let who = described.tracks.values().find(|def| def.label == WHO_LABEL).expect("the Who track is described");
         let ItemsOwned::ShrinkWrap(ty) = &who.items else {
@@ -414,11 +567,11 @@ mod tests {
         tapes.start_recording(at(20)).expect("recording");
         assert_eq!(tapes.recording().map(|(_, since)| since), Some(at(20)), "the recording starts at its own time");
         let stopped = tapes.stop_recording(at(30)).expect("it recorded");
-        assert_eq!((stopped.name(), stopped.start(), stopped.end()), ("tape-1", at(10), Some(at(30))));
+        assert_eq!((stopped.name().as_str(), stopped.start(), stopped.end()), ("tape-1", at(10), Some(at(30))));
         assert!(tapes.stop_recording(at(40)).is_none(), "nothing records any more");
         let second = tapes.start_recording(at(50)).expect("a new tape");
-        tapes.rename(second, "plug test").expect("a tape of the session");
-        let names: Vec<&str> = tapes.list().iter().map(Tape::name).collect();
+        tapes.rename(second, name("plug test")).expect("a tape of the session");
+        let names: Vec<&str> = tapes.list().iter().map(|tape| tape.name().as_str()).collect();
         assert_eq!(names, ["tape-1", "plug test"]);
     }
 
@@ -434,7 +587,7 @@ mod tests {
         assert!(matches!(tapes.remove(first), Err(TapeError::Unknown)));
         let next = tapes.record_act(&act(1, 30), doer("one")).expect("a new bench tape");
         assert_ne!(next.tape, first);
-        assert_eq!(tapes.list()[0].name(), "tape-2", "a name is not given twice");
+        assert_eq!(tapes.list()[0].name().as_str(), "tape-2", "a name is not given twice");
     }
 
     #[test]

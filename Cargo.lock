@@ -4537,6 +4537,7 @@ dependencies = [
  "sw_clock",
  "sw_devices",
  "sw_items",
+ "tempfile",
  "ww_si",
  "ww_tape",
  "ww_version",
@@ -4995,6 +4996,7 @@ dependencies = [
  "sw_layouts",
  "sw_session_api",
  "sw_view_api",
+ "tempfile",
  "ww_api",
  "ww_si",
 ]

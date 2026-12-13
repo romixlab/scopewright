@@ -6,7 +6,7 @@
 //! added at any time ([Capture::add_events]).
 
 use eventfull_core::{
-    Actor, ActorId, Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, WireVersion,
+    ActorId, Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, WireVersion,
 };
 use eventfull_store::{CloseAs, EventsWriter, MemoryBound, RunOptions, Store, StoreError, StoreOptions, StoreWriter, describe};
 use eventfull_time::{Clock, ClockError, ClockKey, ClockOrigin, Rate};
@@ -18,7 +18,7 @@ use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 #[cfg(not(target_arch = "wasm32"))]
 use {eventfull_store::ProjectOptions, std::path::Path};
 
-pub use eventfull_core::{ActorDefOwned, ActorKind, CallOwned, TrackHints};
+pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};
 pub use eventfull_store;
 pub use eventfull_time::{Tick, TickSpan};
 
@@ -31,6 +31,8 @@ use sw_items as _;
 pub const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);
 /// The key of the host clock every track of the session is on: 1 GHz, from the session's start.
 pub const HOST_CLOCK: ClockKey = ClockKey(0x5357_486f_7374);
+/// The actor of the store's own calls: the app, apart from every person and agent.
+pub const APP: ActorId = ActorId(0);
 /// The root of the keys of the session's own tracks ([Capture::add_events]).
 const TRACK_KEY_ROOT: u64 = 0x5357_5472_6163_6b73;
 /// The producer every run of a session names.
@@ -74,6 +76,8 @@ impl From<StoreError> for CaptureError {
 pub struct Captures {
     store: Arc<Store>,
     clock: Clock,
+    /// Who makes the store's own calls: the app, in this session.
+    actor: Actor,
 }
 
 impl Captures {
@@ -85,7 +89,7 @@ impl Captures {
     pub fn in_memory() -> Result<Self, CaptureError> {
         let bound = MemoryBound { bytes_max: STORE_MAX.get() };
         // Nothing of a store in memory outlives the process, so its ids and wall times need not be unique.
-        Self::on(Store::memory(StoreOptions::deterministic(), bound)?)
+        Self::on(Store::memory(StoreOptions::deterministic(), bound)?, Actor { id: APP, session: 0 })
     }
 
     /// The project file at `path`, opened to write or made when missing, its calls made in session `session` of the
@@ -96,8 +100,8 @@ impl Captures {
     /// [CaptureError] when the file cannot be opened or made, or the clock cannot be made.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn open(path: &Path, session: u64) -> Result<Self, CaptureError> {
-        let actor = Actor { id: ActorId(0), session };
-        Self::on(Store::open(path, StoreOptions::new(ProjectOptions::new(actor, PRODUCER)))?)
+        let actor = Actor { id: APP, session };
+        Self::on(Store::open(path, StoreOptions::new(ProjectOptions::new(actor, PRODUCER)))?, actor)
     }
 
     /// Copies the project to a new file at `to`, its stream files with it, and opens the copy to write as
@@ -123,11 +127,16 @@ impl Captures {
         Ok(())
     }
 
-    /// `store` on the host clock.
-    fn on(store: Store) -> Result<Self, CaptureError> {
+    /// Who makes the store's own calls: the app, in this session.
+    pub fn actor(&self) -> Actor {
+        self.actor
+    }
+
+    /// `store` on the host clock, its own calls made by `actor`.
+    fn on(store: Store, actor: Actor) -> Result<Self, CaptureError> {
         let rate = Rate::new(Magnitude::pow10(9));
         let clock = Clock::with_tick_resolution(HOST_CLOCK, ClockOrigin::Boot, rate, "host".into()).map_err(CaptureError::Clock)?;
-        Ok(Self { store: Arc::new(store), clock })
+        Ok(Self { store: Arc::new(store), clock, actor })
     }
 
     /// The store, for readers and the timeline.
