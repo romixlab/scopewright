@@ -93,7 +93,7 @@ mod tests {
     fn spec(ends: GrantEnd) -> GrantSpecOwned {
         GrantSpecOwned {
             actor: agent().id,
-            device: DeviceMatchOwned::Role(role("PW-1")),
+            device: DeviceMatchOwned::Role(role("pw0")),
             effects: Effects::ACTUATE,
             ends,
         }
@@ -103,9 +103,9 @@ mod tests {
     fn a_grant_covers_its_actor_device_and_effects_only() {
         let mut grants = Grants::default();
         let id = grants.add(spec(GrantEnd::SessionEnd), person().id, at(0)).expect("added");
-        let pw1 = Device::Role("PW-1");
+        let pw1 = Device::Role("pw0");
         assert_eq!(grants.cover(agent().id, pw1, Effects::ACTUATE, at(1)), Some(id));
-        assert_eq!(grants.cover(agent().id, Device::Role("PW-2"), Effects::ACTUATE, at(1)), None);
+        assert_eq!(grants.cover(agent().id, Device::Role("pw1"), Effects::ACTUATE, at(1)), None);
         assert_eq!(
             grants.cover(agent().id, pw1, Effects::ACTUATE.union(Effects::RESET), at(1)),
             None,
@@ -118,7 +118,7 @@ mod tests {
     fn a_grant_ends_after_its_calls_or_at_its_time() {
         let mut grants = Grants::default();
         grants.add(spec(GrantEnd::Calls(2)), person().id, at(0)).expect("added");
-        let pw1 = Device::Role("PW-1");
+        let pw1 = Device::Role("pw0");
         assert!(grants.cover(agent().id, pw1, Effects::ACTUATE, at(1)).is_some());
         assert!(grants.cover(agent().id, pw1, Effects::ACTUATE, at(2)).is_some());
         assert!(grants.cover(agent().id, pw1, Effects::ACTUATE, at(3)).is_none(), "two calls used");

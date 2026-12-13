@@ -14,7 +14,7 @@ use crate::time::{SessionTime, TimeRange};
 pub const ACTOR_NAME_MAX: usize = 128;
 /// Longest client name and version of an agent, in bytes.
 pub const CLIENT_MAX: usize = 64;
-/// Longest path of a command, in bytes: "devices.PW-1.plug.vbus_cycle".
+/// Longest path of a command, in bytes: "devices.pw0.plug.vbus_cycle".
 pub const PATH_MAX: usize = 256;
 /// Longest JSON text of a command's arguments, in bytes.
 pub const ARGS_TEXT_MAX: usize = 1024;

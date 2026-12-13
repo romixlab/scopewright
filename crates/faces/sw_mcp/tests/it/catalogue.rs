@@ -35,15 +35,15 @@ async fn list_names_the_app_commands_and_the_devices() {
     let all = paths(&page);
     assert!(all.contains(&"capture.items"), "app commands: {all:?}");
     assert!(all.contains(&"actors.me"), "app commands: {all:?}");
-    let devices = bench.ok("list", json!({ "prefix": "devices.PW-1" })).await;
+    let devices = bench.ok("list", json!({ "prefix": "devices.pw0" })).await;
     let entries = devices["commands"].as_array().expect("a list");
     let cycle = entries
         .iter()
-        .find(|entry| entry["path"] == "devices.PW-1.plug.vbus_cycle")
+        .find(|entry| entry["path"] == "devices.pw0.plug.vbus_cycle")
         .expect("the device's command");
     assert_eq!(cycle["effects"], json!(["actuate"]));
     assert_eq!(cycle["kind"], "method");
-    assert!(paths(&devices).contains(&"devices.PW-1"), "the device itself: {:?}", paths(&devices));
+    assert!(paths(&devices).contains(&"devices.pw0"), "the device itself: {:?}", paths(&devices));
 }
 
 #[tokio::test(start_paused = true)]
@@ -60,7 +60,7 @@ async fn list_pages_with_after() {
 #[tokio::test(start_paused = true)]
 async fn describe_gives_the_schema_and_the_effects() {
     let bench = Bench::new().await;
-    let described = bench.ok("describe", json!({ "path": "devices.PW-1.plug.vbus_cycle" })).await;
+    let described = bench.ok("describe", json!({ "path": "devices.pw0.plug.vbus_cycle" })).await;
     assert_eq!(described["effects"], json!(["actuate"]));
     assert_eq!(described["tool"], "execute");
     assert!(described["arguments"]["properties"]["off"].is_object(), "the argument's schema: {described}");

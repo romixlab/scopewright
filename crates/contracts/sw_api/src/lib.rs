@@ -2,7 +2,7 @@
 //! each with its effect.
 //!
 //! [ScopewrightApi] joins the seven areas and mounts each connected device's own API under its role:
-//! `devices.PW-1.plug.vbus_cycle`. A panel, the palette, a shortcut and an agent over MCP all call the same
+//! `devices.pw0.plug.vbus_cycle`. A panel, the palette, a shortcut and an agent over MCP all call the same
 //! commands; `sw_commands` implements the root behind one gate.
 //!
 //! [SCOPEWRIGHT_API_BUNDLE] is the API's model as bytes, with docs: what `ww_json` needs to turn commands into JSON
@@ -43,7 +43,7 @@ pub trait ScopewrightApi {
     ww_impl!(library: sw_library_api::LibraryApi);
     /// Actors, policies, grants, approvals and acts.
     ww_impl!(actors: sw_actors_api::ActorsApi);
-    /// Each connected device's own API, keyed by its role: `devices.PW-1`.
+    /// Each connected device's own API, keyed by its role: `devices.pw0`.
     mounts!(devices);
 }
 

@@ -9,7 +9,7 @@ Layer `faces`. `McpFace::serve` runs one MCP session on a byte stream the host h
 - Every call, a read of a model included, goes through the gate as that agent.
 - Five tools: `list`, `describe`, `query` (reads only), `execute` and `batch` (at most 32 calls, in order, stopping
   at the first error).
-- A command is a dotted path: `capture.items`, `devices.PW-1.plug.vbus_cycle`, `devices.PW-1.uart[0].send`.
+- A command is a dotted path: `capture.items`, `devices.pw0.plug.vbus_cycle`, `devices.pw0.uart[0].send`.
 - The JSON and the JSON Schema come from the API's model and each device's through `ww_json`. A call is a request
   by path, so nothing is written per command.
 - A reply over 64 KiB of JSON is refused, never cut.

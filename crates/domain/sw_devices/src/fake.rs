@@ -51,6 +51,7 @@ impl FakeHub {
         let found = Found {
             key: key.clone(),
             product: product.to_owned(),
+            short_name: None,
             serial: serial.to_owned(),
             api: Some(format!("{product}_api@0.1.0")),
             presence: Presence::Present,

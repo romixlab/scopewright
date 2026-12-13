@@ -4,7 +4,7 @@ The command API root: every action a person, an agent or a script can take, one 
 its effect.
 
 Layer `contracts`. `ScopewrightApi` joins the seven areas (`session`, `capture`, `hub`, `view`, `layouts`, `library`,
-`actors`) and mounts each connected device's own API under its role: `devices.PW-1`. Every command carries its effect:
+`actors`) and mounts each connected device's own API under its role: `devices.pw0`. Every command carries its effect:
 `read`, `edit`, `persist`, `actuate`, `job`, `destructive`.
 
 `SCOPEWRIGHT_API_BUNDLE` is the API's model as bytes; `ww_json` turns commands into JSON and back with it. A contract

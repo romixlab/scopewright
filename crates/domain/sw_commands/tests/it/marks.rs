@@ -16,7 +16,7 @@ fn text(text: &str) -> Owned {
     Owned::Str(text.to_owned())
 }
 
-const CYCLE: &str = "devices.PW-1.plug.vbus_cycle";
+const CYCLE: &str = "devices.pw0.plug.vbus_cycle";
 
 #[tokio::test(start_paused = true)]
 async fn an_approved_call_is_logged_from_the_gate_to_the_tape() {

@@ -321,7 +321,7 @@ mod tests {
             approver: None,
             via: Authority::Policy,
             role: None,
-            path: MaxLen::new("devices.PW-1.plug.vbus_cycle".to_owned()).expect("short"),
+            path: MaxLen::new("devices.pw0.plug.vbus_cycle".to_owned()).expect("short"),
             args: MaxLen::new(String::new()).expect("empty"),
             effects: Effects::ACTUATE,
             outcome: OutcomeOwned::Ok,

@@ -26,6 +26,8 @@ pub struct Found {
     pub key: String,
     /// The product: "portwright".
     pub product: String,
+    /// The short name of the product its API declares: "pw"; its roles are named from it.
+    pub short_name: Option<String>,
     /// The serial number.
     pub serial: String,
     /// The API it speaks, `crate@version`, once known.

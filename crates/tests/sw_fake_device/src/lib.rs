@@ -2,7 +2,7 @@
 //!
 //! [FakePortwrightApi] is the part of Portwright's API the tests need, with the effects Portwright is to declare
 //! (command-api.md section 3): `plug.vbus_cycle` actuates, the rest reads. [FakePortwright] serves it in memory and
-//! mounts as a [MountBackend], so a test reaches it as `devices.PW-1.plug.vbus_cycle`, through the gate.
+//! mounts as a [MountBackend], so a test reaches it as `devices.pw0.plug.vbus_cycle`, through the gate.
 
 use futures_lite::{StreamExt, stream};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};

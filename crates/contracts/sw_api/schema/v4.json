@@ -3621,10 +3621,10 @@
       }
     },
     "devices": {
-      "description": "Each connected device's own API, keyed by its role: `devices.PW-1`."
+      "description": "Each connected device's own API, keyed by its role: `devices.pw0`."
     },
     "devices_keys": {
-      "description": "Each connected device's own API, keyed by its role: `devices.PW-1`.",
+      "description": "Each connected device's own API, keyed by its role: `devices.pw0`.",
       "effects": [
         "read"
       ],
@@ -6655,7 +6655,7 @@
     "Role": {
       "type": "string",
       "maxLength": 32,
-      "description": "A device role: \"PW-1\", \"PW-2\", also the device's mount name under `devices`.  ASCII letters, digits and '-', at most [ROLE_MAX] bytes; [role_is_valid] checks a text. At most 32 bytes of UTF-8.",
+      "description": "A device role: \"pw0\", \"pw1\", also the device's mount name under `devices`.  ASCII letters, digits and '-', at most [ROLE_MAX] bytes; [role_is_valid] checks a text. At most 32 bytes of UTF-8.",
       "title": "Role"
     },
     "RoleBinding": {
@@ -6668,7 +6668,7 @@
         "product": {
           "type": "string",
           "maxLength": 32,
-          "description": "The product the role takes, \"portwright\": the first one to connect becomes PW-1, the next PW-2. At most 32 bytes of UTF-8."
+          "description": "The product the role takes, \"portwright\": the first one to connect becomes pw0, the next pw1. At most 32 bytes of UTF-8."
         },
         "device": {
           "anyOf": [
@@ -6962,7 +6962,7 @@
         "name": {
           "type": "string",
           "maxLength": 64,
-          "description": "Its name as the Sources tree shows it: \"PW-1 UART0\". At most 64 bytes of UTF-8."
+          "description": "Its name as the Sources tree shows it: \"pw0 UART0\". At most 64 bytes of UTF-8."
         },
         "kind": {
           "$ref": "#/$defs/SourceKind",
@@ -7028,7 +7028,7 @@
         "path"
       ],
       "additionalProperties": false,
-      "description": "A source: one thing a widget is bound to and the Sources tree lists, \"PW-1 UART0\".  The role plus a path in that device's API. A tape's own source has the role of the tape (\"tape-2\").",
+      "description": "A source: one thing a widget is bound to and the Sources tree lists, \"pw0 UART0\".  The role plus a path in that device's API. A tape's own source has the role of the tape (\"tape-2\").",
       "title": "SourceRef"
     },
     "StoppedTape": {

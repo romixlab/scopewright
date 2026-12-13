@@ -35,7 +35,7 @@ pub struct TrackRef {
     pub track: TrackId,
 }
 
-/// A device role: "PW-1", "PW-2", also the device's mount name under `devices`.
+/// A device role: "pw0", "pw1", also the device's mount name under `devices`.
 ///
 /// ASCII letters, digits and '-', at most [ROLE_MAX] bytes; [role_is_valid] checks a text.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq, Hash))]
@@ -56,7 +56,7 @@ pub struct DeviceKey<'i>(pub MaxLen<&'i str, DEVICE_KEY_MAX>);
 pub struct RoleBinding<'i> {
     /// The role.
     pub role: Role<'i>,
-    /// The product the role takes, "portwright": the first one to connect becomes PW-1, the next PW-2.
+    /// The product the role takes, "portwright": the first one to connect becomes pw0, the next pw1.
     pub product: MaxLen<&'i str, PRODUCT_MAX>,
     /// The device bound now; `None` while no matching device is connected.
     pub device: Option<DeviceKey<'i>>,
@@ -64,7 +64,7 @@ pub struct RoleBinding<'i> {
     pub pinned: bool,
 }
 
-/// A source: one thing a widget is bound to and the Sources tree lists, "PW-1 UART0".
+/// A source: one thing a widget is bound to and the Sources tree lists, "pw0 UART0".
 ///
 /// The role plus a path in that device's API. A tape's own source has the role of the tape ("tape-2").
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq, Hash))]
@@ -98,8 +98,8 @@ mod tests {
 
     #[test]
     fn roles_are_short_ascii_names() {
-        assert!(role_is_valid("PW-1"));
-        assert!(role_is_valid("dut"));
+        assert!(role_is_valid("pw0"));
+        assert!(role_is_valid("dut-left"));
         assert!(role_is_valid(&"a".repeat(ROLE_MAX)));
     }
 
@@ -110,6 +110,6 @@ mod tests {
         assert!(!role_is_valid("PW 1"));
         assert!(!role_is_valid("PW_1"));
         assert!(!role_is_valid("PW-ä"));
-        assert!(!role_is_valid("devices.PW-1"));
+        assert!(!role_is_valid("devices.pw0"));
     }
 }

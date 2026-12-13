@@ -16,7 +16,7 @@ async fn the_session_is_its_own_agent() {
 #[tokio::test(start_paused = true)]
 async fn query_reads_and_refuses_what_acts() {
     let bench = Bench::new().await;
-    let vbus = bench.ok("query", json!({ "path": "devices.PW-1.plug.vbus" })).await;
+    let vbus = bench.ok("query", json!({ "path": "devices.pw0.plug.vbus" })).await;
     assert_eq!(vbus, json!(true));
     let refused = bench.error("query", cycle()).await;
     assert!(refused.contains("execute") && refused.contains("actuate"), "{refused}");
@@ -28,7 +28,7 @@ async fn query_reads_and_refuses_what_acts() {
 async fn arguments_that_do_not_fit_are_named() {
     let bench = Bench::new().await;
     let wrong = bench
-        .error("execute", json!({ "path": "devices.PW-1.plug.vbus_cycle", "args": { "of": "1 s" } }))
+        .error("execute", json!({ "path": "devices.pw0.plug.vbus_cycle", "args": { "of": "1 s" } }))
         .await;
     assert!(wrong.contains("of"), "{wrong}");
     let extra = bench.error("execute", json!({ "path": "actors.me", "argz": {} })).await;
@@ -39,7 +39,7 @@ async fn arguments_that_do_not_fit_are_named() {
 async fn a_batch_runs_in_order_and_stops_at_the_first_error() {
     let bench = Bench::new().await;
     let calls = json!([
-        { "path": "devices.PW-1.plug.vbus" },
+        { "path": "devices.pw0.plug.vbus" },
         { "path": "capture.nope" },
         { "path": "actors.me" }
     ]);

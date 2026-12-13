@@ -56,20 +56,20 @@ async fn the_person_binds_a_role_and_connects_its_device() {
         panic!("one device: {devices:?}")
     };
     assert_eq!((found.key.0.as_str(), found.state), (b1.as_str(), DeviceState::Present));
-    assert_eq!(found.role.as_ref().map(|r| r.0.as_str()), Some("PW-1"), "named as it arrived");
+    assert_eq!(found.role.as_ref().map(|r| r.0.as_str()), Some("portwright0"), "named as it arrived");
 
-    hub.bind(&cx, role("PW-2"), key(&b1)).await.expect("a found device");
-    hub.connect(&cx, role("PW-2")).await.expect("bound");
+    hub.bind(&cx, role("portwright1"), key(&b1)).await.expect("a found device");
+    hub.connect(&cx, role("portwright1")).await.expect("bound");
     let devices = hub.devices(&cx).await.expect("the hub runs").into_inner();
     assert_eq!(devices[0].state, DeviceState::Open);
-    assert_eq!(devices[0].role.as_ref().map(|r| r.0.as_str()), Some("PW-2"));
+    assert_eq!(devices[0].role.as_ref().map(|r| r.0.as_str()), Some("portwright1"));
     assert_eq!(devices[0].route, Some(DeviceRoute::Direct));
     assert_eq!(devices[0].firmware.as_ref().map(|f| f.as_str()), Some("portwright 0.1.0 (0a1b2c3)"));
 
-    cycle(&bench, "PW-2").await.expect("the cycle runs");
-    assert_eq!(device.cycles().len(), 1, "the call reached the device behind PW-2");
+    cycle(&bench, "portwright1").await.expect("the cycle runs");
+    assert_eq!(device.cycles().len(), 1, "the call reached the device behind portwright1");
 
-    hub.disconnect(&cx, role("PW-2")).await.expect("connected");
+    hub.disconnect(&cx, role("portwright1")).await.expect("connected");
     assert_eq!(hub.devices(&cx).await.expect("the hub runs")[0].state, DeviceState::Present);
 }
 
@@ -79,13 +79,13 @@ async fn a_pinned_role_waits_for_its_own_device() {
     let (b1, _) = plug(&bench, "B1");
     let hub = bench.served.hub();
     let cx = Bench::person();
-    hub.bind(&cx, role("PW-1"), key(&b1)).await.expect("a found device");
-    hub.pin(&cx, role("PW-1"), true).await.expect("bound");
+    hub.bind(&cx, role("portwright0"), key(&b1)).await.expect("a found device");
+    hub.pin(&cx, role("portwright0"), true).await.expect("bound");
     bench.hub.unplug(&b1);
     plug(&bench, "B2");
     let roles = hub.roles(&cx).await.expect("readable").into_inner();
     assert_eq!((roles[0].device.as_ref(), roles[0].pinned), (None, true), "B2 is not its device");
-    assert_eq!(refused(hub.connect(&cx, role("PW-1")).await), Some(HubError::Unbound));
+    assert_eq!(refused(hub.connect(&cx, role("portwright0")).await), Some(HubError::Unbound));
 
     plug(&bench, "B1");
     let roles = hub.roles(&cx).await.expect("readable").into_inner();
@@ -112,11 +112,11 @@ async fn without_a_running_hub_the_roles_stand() {
     let (b1, _) = plug(&bench, "B1");
     let hub = bench.served.hub();
     let cx = Bench::person();
-    hub.bind(&cx, role("PW-1"), key(&b1)).await.expect("a found device");
+    hub.bind(&cx, role("portwright0"), key(&b1)).await.expect("a found device");
     bench.hub.set_running(false);
     assert_eq!(refused(hub.devices(&cx).await), Some(HubError::NoHub));
     assert_eq!(hub.roles(&cx).await.expect("the session's").len(), 1);
-    assert_eq!(refused(hub.identify(&cx, role("PW-1")).await), Some(HubError::NoHub));
+    assert_eq!(refused(hub.identify(&cx, role("portwright0")).await), Some(HubError::NoHub));
 }
 
 #[tokio::test(start_paused = true)]
@@ -125,7 +125,7 @@ async fn a_role_must_exist() {
     let hub = bench.served.hub();
     let connected = hub.connect(&Bench::person(), role("PW-9")).await;
     assert_eq!(refused(connected), Some(HubError::Lookup { lookup: LookupError::UnknownRole }));
-    let bound = hub.bind(&Bench::person(), role("PW-1"), key("usb:1209:0001:none")).await;
+    let bound = hub.bind(&Bench::person(), role("portwright0"), key("usb:1209:0001:none")).await;
     assert_eq!(refused(bound), Some(HubError::UnknownDevice));
 }
 
@@ -134,9 +134,14 @@ async fn a_role_must_exist() {
 async fn an_agents_identify_asks_the_person_first() {
     let bench = Bench::new();
     let (b1, _) = plug(&bench, "B1");
-    bench.served.hub().bind(&Bench::person(), role("PW-1"), key(&b1)).await.expect("a found device");
+    bench
+        .served
+        .hub()
+        .bind(&Bench::person(), role("portwright0"), key(&b1))
+        .await
+        .expect("a found device");
     let served = Arc::clone(&bench.served);
-    let call = tokio::spawn(async move { served.hub().identify(&Bench::agent(), role("PW-1")).await });
+    let call = tokio::spawn(async move { served.hub().identify(&Bench::agent(), role("portwright0")).await });
     let pending = bench.pending().await;
     assert_eq!(pending[0].path.as_str(), "hub.identify");
     assert!(bench.hub.identified().is_empty(), "nothing blinks before the answer");
@@ -152,12 +157,12 @@ async fn an_open_device_stays_mounted_under_the_role_it_has() {
     let (b, second) = plug(&bench, "B");
     let hub = bench.served.hub();
     let cx = Bench::person();
-    hub.connect(&cx, role("PW-1")).await.expect("A has it");
-    hub.connect(&cx, role("PW-2")).await.expect("B has it");
+    hub.connect(&cx, role("portwright0")).await.expect("A has it");
+    hub.connect(&cx, role("portwright1")).await.expect("B has it");
 
     hub.bind(&cx, role("dut"), key(&a)).await.expect("a new name");
     cycle(&bench, "dut").await.expect("A is open under its new name");
-    assert!(cycle(&bench, "PW-1").await.is_err(), "A left PW-1");
+    assert!(cycle(&bench, "portwright0").await.is_err(), "A left portwright0");
     assert_eq!((first.cycles().len(), second.cycles().len()), (1, 0));
 
     hub.bind(&cx, role("dut"), key(&b)).await.expect("B takes the name");
@@ -171,11 +176,11 @@ async fn a_role_that_took_another_device_does_not_reach_the_first() {
     let (a, first) = plug(&bench, "A");
     let hub = bench.served.hub();
     let cx = Bench::person();
-    hub.connect(&cx, role("PW-1")).await.expect("A has it");
+    hub.connect(&cx, role("portwright0")).await.expect("A has it");
     bench.hub.unplug(&a);
     let (_, second) = plug(&bench, "B");
-    assert!(cycle(&bench, "PW-1").await.is_err(), "PW-1 is B now, which is not open");
-    hub.connect(&cx, role("PW-1")).await.expect("B has it");
-    cycle(&bench, "PW-1").await.expect("B is open");
+    assert!(cycle(&bench, "portwright0").await.is_err(), "portwright0 is B now, which is not open");
+    hub.connect(&cx, role("portwright0")).await.expect("B has it");
+    cycle(&bench, "portwright0").await.expect("B is open");
     assert_eq!((first.cycles().len(), second.cycles().len()), (0, 1));
 }

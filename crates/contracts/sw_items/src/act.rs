@@ -17,7 +17,7 @@ pub const ACTOR_DIMENSION: &str = "actor";
 
 /// Longest role of the device acted on, in bytes.
 pub const ROLE_MAX: usize = 32;
-/// Longest path of a command, in bytes: "devices.PW-1.plug.vbus_cycle".
+/// Longest path of a command, in bytes: "devices.pw0.plug.vbus_cycle".
 pub const PATH_MAX: usize = 256;
 /// Longest JSON text of a command's arguments, in bytes.
 pub const ARGS_TEXT_MAX: usize = 1024;

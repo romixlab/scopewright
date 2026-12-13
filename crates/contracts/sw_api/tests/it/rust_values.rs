@@ -47,7 +47,7 @@ fn targets() {
     check("sw_api_types::Target", &TargetOwned::Range(range));
     check("sw_api_types::Target", &TargetOwned::Time(at(-3)));
     check("sw_api_types::Target", &TargetOwned::Track(TrackRef { tape: tape(), track: eventfull_track(9) }));
-    let role = RoleOwned(MaxLen::new("PW-1".to_owned()).expect("short"));
+    let role = RoleOwned(MaxLen::new("pw0".to_owned()).expect("short"));
     let path = MaxLen::new("plug.vbus".to_owned()).expect("short");
     check("sw_api_types::Target", &TargetOwned::Source(SourceRefOwned { role, path }));
 }

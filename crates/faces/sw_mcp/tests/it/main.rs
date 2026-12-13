@@ -1,5 +1,5 @@
 //! The MCP face as an agent's client drives it: an rmcp client over an in-memory pipe, the command API behind its
-//! gate, a fake Portwright under role `PW-1` and the person at the app.
+//! gate, a fake Portwright under role `pw0` and the person at the app.
 
 mod calls;
 mod catalogue;
@@ -66,7 +66,7 @@ impl ClientHandler for Agent {
     }
 }
 
-/// The app with a fake Portwright under `PW-1`, and an agent connected over MCP.
+/// The app with a fake Portwright under `pw0`, and an agent connected over MCP.
 struct Bench {
     served: Arc<Served>,
     device: Arc<FakePortwright>,
@@ -81,7 +81,7 @@ impl Bench {
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, [7; 16]);
         let device = Arc::new(FakePortwright::new());
-        commands.mount("PW-1", device.clone()).expect("PW-1 is a role");
+        commands.mount("pw0", device.clone()).expect("pw0 is a role");
         let served = Arc::new(commands.clone().served());
         let face = McpFace::new(&commands);
         let (server_io, client_io) = tokio::io::duplex(PIPE_BYTES);
@@ -133,7 +133,7 @@ fn text(result: &CallToolResult) -> String {
     result.content.iter().filter_map(|block| block.as_text()).map(|text| text.text.as_str()).collect()
 }
 
-/// `devices.PW-1.plug.vbus_cycle` for 500 ms, as an agent writes it.
+/// `devices.pw0.plug.vbus_cycle` for 500 ms, as an agent writes it.
 fn cycle() -> Value {
-    json!({ "path": "devices.PW-1.plug.vbus_cycle", "args": { "off": "500 ms" } })
+    json!({ "path": "devices.pw0.plug.vbus_cycle", "args": { "off": "500 ms" } })
 }

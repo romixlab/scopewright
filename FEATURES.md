@@ -153,6 +153,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   one list call over all of them from wire_weaver.
 - 📋 **DEV-9 Move a device**: an open device moves from direct to the hub and back, and the list shows its route.
   Needs the move and the route from wire_weaver's client.
+- 📋 **DEV-10 Short product names**: roles take the short name a device's API declares, `pw` for a Portwright. Until
+  wire_weaver tells it, they take the product's name: `portwright0`.
 
 ## Power (`PWR`)
 

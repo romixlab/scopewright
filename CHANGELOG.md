@@ -7,7 +7,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Added
 
-- A device gets a role as it arrives: its pinned one, else the first free, such as `PW-1` (DEV-1).
+- A device gets a role as it arrives: its pinned one, else its product's name with a number: `portwright0` (DEV-1).
 - `hub.devices` tells each device's firmware, its route, direct or through the hub, and the program that holds it (DEV-1).
 
 ### Changed

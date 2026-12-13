@@ -119,7 +119,7 @@ mod tests {
     fn the_default_lets_a_person_do_everything() {
         let policy = default_policy();
         let all = Effects::NAMED.iter().fold(Effects::NONE, |acc, (bit, _)| acc.union(*bit));
-        assert_eq!(decide(&policy, &person(), Device::Role("PW-1"), all).decision, Decision::Allow);
+        assert_eq!(decide(&policy, &person(), Device::Role("pw0"), all).decision, Decision::Allow);
     }
 
     #[test]
@@ -135,7 +135,7 @@ mod tests {
             Effects::DESTRUCTIVE,
             Effects::OUTBOUND,
         ] {
-            let decided = decide(&policy, &agent, Device::Role("PW-1"), bit.union(Effects::READ));
+            let decided = decide(&policy, &agent, Device::Role("pw0"), bit.union(Effects::READ));
             assert_eq!(decided.decision, Decision::Ask, "{bit:?}");
             assert_eq!(decided.asked, bit, "only the asking bit");
         }
@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn the_first_matching_rule_decides_per_device() {
-        let role = RoleOwned(MaxLen::new("PW-1".to_owned()).expect("short"));
+        let role = RoleOwned(MaxLen::new("pw0".to_owned()).expect("short"));
         let rules = vec![
             RuleOwned {
                 actor: ActorMatch::One(agent().id),
@@ -174,8 +174,8 @@ mod tests {
             },
         ];
         let policy = PolicyOwned { rules: MaxLen::new(rules).expect("two rules") };
-        assert_eq!(decide(&policy, &agent(), Device::Role("PW-1"), Effects::ACTUATE).decision, Decision::Allow);
-        assert_eq!(decide(&policy, &agent(), Device::Role("PW-2"), Effects::ACTUATE).decision, Decision::Ask);
+        assert_eq!(decide(&policy, &agent(), Device::Role("pw0"), Effects::ACTUATE).decision, Decision::Allow);
+        assert_eq!(decide(&policy, &agent(), Device::Role("pw1"), Effects::ACTUATE).decision, Decision::Ask);
         assert_eq!(decide(&policy, &agent(), Device::App, Effects::ACTUATE).decision, Decision::Ask);
     }
 }

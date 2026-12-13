@@ -12,11 +12,6 @@ pub const ROLES_MAX: usize = sw_api::sw_devices_api::ROLES_MAX;
 /// Most devices with a label.
 pub const LABELS_MAX: usize = 256;
 
-/// The product whose roles have a short name of their own, as people call the board.
-const PORTWRIGHT: &str = "portwright";
-/// The short name of [PORTWRIGHT].
-const PORTWRIGHT_SHORT: &str = "PW";
-
 /// The device a role is bound to now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bound {
@@ -29,7 +24,7 @@ pub struct Bound {
 /// A role and how it finds its device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Binding {
-    /// The role: "PW-1", also the device's mount name.
+    /// The role: "pw0", also the device's mount name.
     pub role: String,
     /// The product the role takes: "portwright".
     pub product: String,
@@ -195,8 +190,8 @@ impl Roles {
 
     /// Binds each role to a device of `found`: a pinned role to the device of its serial, then each other role to
     /// its device while it stays, else to the first device of its product that no role has. A device left without a
-    /// role gets a new one: the first free of "PW-1", "PW-2" and on, or of its product's name with a number. A device
-    /// of no known product gets none, nor does any past [ROLES_MAX] roles.
+    /// role gets a new one: the first free of "pw0", "pw1" and on, from the short name its API declares, else from its
+    /// product's name. A device of no known product gets none, nor does any past [ROLES_MAX] roles.
     pub fn resolve(&mut self, found: &[Found]) {
         let here: Vec<&Found> = found.iter().filter(|device| device.presence != Presence::Gone).collect();
         self.take_pinned(&here);
@@ -239,12 +234,12 @@ impl Roles {
 
     /// Gives `device` a new role, unless its product is unknown or [ROLES_MAX] roles are there.
     fn name_arrival(&mut self, device: &Found) {
-        let Some(name) = short_name(&device.product) else { return };
+        let Some(name) = role_name(device) else { return };
         if self.bindings.len() >= ROLES_MAX {
             return;
         }
-        // One more number than there are roles, so one is free.
-        let mut numbered = (1..=ROLES_MAX).map(|number| format!("{name}-{number}"));
+        // More numbers than there are roles, so one is free.
+        let mut numbered = (0..ROLES_MAX).map(|number| format!("{name}{number}"));
         let Some(role) = numbered.find(|role| self.binding(role).is_err()) else {
             return;
         };
@@ -290,15 +285,15 @@ fn bound_to(device: &Found) -> Bound {
     Bound { key: device.key.clone(), serial: device.serial.clone() }
 }
 
-/// What the roles of `product` start with, short enough that a number fits; `None` for a product without a name.
-fn short_name(product: &str) -> Option<String> {
-    /// The bytes of "-32".
-    const NUMBER_MAX: usize = 3;
-    if product.eq_ignore_ascii_case(PORTWRIGHT) {
-        return Some(PORTWRIGHT_SHORT.to_owned());
-    }
-    let letters = product.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' });
-    let name: String = letters.take(ROLE_MAX - NUMBER_MAX).collect();
-    let name = name.trim_matches('-');
-    (!name.is_empty()).then(|| name.to_owned())
+/// What the roles `device` gets on arrival start with: the short name its API declares, else its product's name; in
+/// lower-case letters and digits, short enough that a number fits. `None` when neither has any.
+fn role_name(device: &Found) -> Option<String> {
+    /// The bytes of "31".
+    const NUMBER_MAX: usize = 2;
+    let plain = |text: &str| -> String {
+        let kept = text.chars().filter(char::is_ascii_alphanumeric);
+        kept.map(|c| c.to_ascii_lowercase()).take(ROLE_MAX - NUMBER_MAX).collect()
+    };
+    let names = [device.short_name.as_deref().unwrap_or_default(), &device.product];
+    names.into_iter().map(plain).find(|name| !name.is_empty())
 }

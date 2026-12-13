@@ -197,17 +197,17 @@ mod tests {
         let approval = ApprovalOwned {
             id: ApprovalId(0),
             actor: agent().id,
-            path: MaxLen::new("devices.PW-1.plug.vbus_cycle".to_owned()).expect("short"),
+            path: MaxLen::new("devices.pw0.plug.vbus_cycle".to_owned()).expect("short"),
             args: MaxLen::new("off_ms: 500".to_owned()).expect("short"),
             effects: Effects::ACTUATE,
-            role: Some(role("PW-1")),
+            role: Some(role("pw0")),
             asked: at(0),
             expires: at(expires),
             state: ApprovalStateOwned::Pending,
         };
         Opening {
             approval,
-            device: DeviceMatchOwned::Role(role("PW-1")),
+            device: DeviceMatchOwned::Role(role("pw0")),
             asked: Effects::ACTUATE,
         }
     }

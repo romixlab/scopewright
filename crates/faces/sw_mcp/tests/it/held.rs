@@ -21,7 +21,7 @@ async fn an_approved_cycle_runs_after_progress_names_the_approval() {
     };
     let expected = format!("waiting for approval #{} in the Agents panel", approval.id.0);
     assert_eq!(note.message.as_deref(), Some(expected.as_str()));
-    assert_eq!(approval.path.as_str(), "devices.PW-1.plug.vbus_cycle");
+    assert_eq!(approval.path.as_str(), "devices.pw0.plug.vbus_cycle");
     assert!(bench.device.cycles().is_empty(), "nothing runs before the answer");
     bench
         .served

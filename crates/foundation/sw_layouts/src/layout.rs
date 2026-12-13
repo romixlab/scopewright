@@ -16,7 +16,7 @@ const VERSION: u32 = 1;
 /// Where a widget takes its data from: a path in the API of the device or tape under a role.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Source {
-    /// The role: "PW-1", "tape-2".
+    /// The role: "pw0", "tape-2".
     pub role: String,
     /// The path in the device's API: "uart\[0\]", "plug.pd".
     pub path: String,
@@ -136,7 +136,7 @@ mod tests {
     fn a_layout_reads_back_as_written() {
         let widget = Widget {
             kind: "terminal".to_owned(),
-            source: Some(Source { role: "PW-1".to_owned(), path: "uart[0]".to_owned() }),
+            source: Some(Source { role: "pw0".to_owned(), path: "uart[0]".to_owned() }),
             instance: 0,
         };
         let layout = Layout {

@@ -55,8 +55,8 @@ fn bench() -> Actors {
 fn cycle(connection: Connection) -> Call<'static> {
     Call {
         connection,
-        device: Device::Role("PW-1"),
-        path: "devices.PW-1.plug.vbus_cycle",
+        device: Device::Role("pw0"),
+        path: "devices.pw0.plug.vbus_cycle",
         args: "off_ms: 500",
         effects: Effects::ACTUATE,
         rights: Rights::Policy,

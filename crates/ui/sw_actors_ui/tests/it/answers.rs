@@ -11,7 +11,7 @@ fn a_held_call_shows_a_card() {
     let mut h = bench.harness();
     h.run_steps(2);
     h.get_by_label("Waiting for you (1)");
-    h.get_by_label("devices.PW-1.plug.vbus_cycle");
+    h.get_by_label("devices.pw0.plug.vbus_cycle");
     h.get_by_label("Approve once");
     assert_eq!(h.state().waiting(), 1);
     h.snapshot("agents_waiting");
@@ -38,7 +38,7 @@ fn a_grant_for_the_session_shows_under_grants_until_revoked() {
     let bench = Bench::new();
     let mut call = bench.agent_cycles();
     let mut h = bench.harness();
-    h.get_by_label("Grant PW-1 actuate for this session").click();
+    h.get_by_label("Grant pw0 actuate for this session").click();
     h.run_steps(4);
     assert!(poll(&mut call).expect("the call ends once granted").is_ok(), "the cycle runs");
     let grants = bench.grants();

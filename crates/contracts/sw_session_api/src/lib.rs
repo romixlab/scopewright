@@ -99,7 +99,7 @@ pub enum SourceKind {
 pub struct SourceInfo<'i> {
     /// The source.
     pub source: SourceRef<'i>,
-    /// Its name as the Sources tree shows it: "PW-1 UART0".
+    /// Its name as the Sources tree shows it: "pw0 UART0".
     pub name: MaxLen<&'i str, SOURCE_NAME_MAX>,
     /// What it is.
     pub kind: SourceKind,

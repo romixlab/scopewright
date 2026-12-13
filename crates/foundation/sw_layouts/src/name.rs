@@ -98,8 +98,8 @@ mod tests {
 
     #[test]
     fn a_plain_name_is_one() {
-        let name = LayoutName::new("UART debug (PW-1) v2.1").expect("a plain name");
-        assert_eq!(name.as_str(), "UART debug (PW-1) v2.1");
+        let name = LayoutName::new("UART debug (pw0) v2.1").expect("a plain name");
+        assert_eq!(name.as_str(), "UART debug (pw0) v2.1");
         assert!(LayoutName::new("Пробник").is_ok(), "letters of any script");
     }
 

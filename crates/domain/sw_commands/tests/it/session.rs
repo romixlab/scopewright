@@ -27,7 +27,7 @@ fn name(text: &str) -> MaxLen<String, 64> {
 /// The person cycles VBUS: an act, which opens a bench tape. Its id.
 async fn cycle(bench: &Bench) -> TapeId {
     let cx = Bench::person();
-    let slot = bench.served.devices(&cx, bench.index).await.expect("PW-1 is there");
+    let slot = bench.served.devices(&cx, bench.index).await.expect("pw0 is there");
     let args = vbus_cycle_args(Millis::new(200)).expect("the arguments serialize");
     slot.call(&cx, &vbus_cycle_path(), args).await.expect("the cycle runs");
     let tapes = bench.served.session().tapes(&cx).await.expect("readable");

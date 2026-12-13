@@ -1,5 +1,5 @@
-//! The dotted path of a command as an agent writes it: `actors.list`, `devices.PW-1.plug.vbus_cycle`,
-//! `devices.PW-1.uart[0].send`.
+//! The dotted path of a command as an agent writes it: `actors.list`, `devices.pw0.plug.vbus_cycle`,
+//! `devices.pw0.uart[0].send`.
 
 use sw_api_types::PATH_MAX;
 
@@ -85,12 +85,12 @@ mod tests {
 
     #[test]
     fn segments_with_roles_and_indices() {
-        let segments = parse("devices.PW-1.uart[12].send").expect("a path");
+        let segments = parse("devices.pw0.uart[12].send").expect("a path");
         assert_eq!(
             segments,
             [
                 Segment { name: "devices", index: None },
-                Segment { name: "PW-1", index: None },
+                Segment { name: "pw0", index: None },
                 Segment { name: "uart", index: Some(12) },
                 Segment { name: "send", index: None },
             ]

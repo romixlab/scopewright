@@ -48,7 +48,7 @@ const AGENT: Connection = Connection(1);
 /// An agent's call on its way, polled by the test.
 type Call = Pin<Box<dyn Future<Output = Result<Vec<u8>, Error>> + Send>>;
 
-/// The person "roman" at the window, agent `claude-code#1` on [AGENT], a fake Portwright under role `PW-1`.
+/// The person "roman" at the window, agent `claude-code#1` on [AGENT], a fake Portwright under role `pw0`.
 struct Bench {
     commands: Commands,
     served: Arc<Served>,
@@ -75,7 +75,7 @@ impl Bench {
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, [7; 16]);
         let device = Arc::new(FakePortwright::new());
-        let index = commands.mount("PW-1", device.clone()).expect("PW-1 is a role");
+        let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");
         let served = Arc::new(commands.clone().served());
         Self { commands, served, device, index }
     }
@@ -98,7 +98,7 @@ impl Bench {
         h
     }
 
-    /// The agent's `devices.PW-1.plug.vbus_cycle(500 ms)`, polled once so the policy holds it for an answer.
+    /// The agent's `devices.pw0.plug.vbus_cycle(500 ms)`, polled once so the policy holds it for an answer.
     fn agent_cycles(&self) -> Call {
         let served = self.served.clone();
         let index = self.index;

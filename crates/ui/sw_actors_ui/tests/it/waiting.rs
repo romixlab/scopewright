@@ -40,7 +40,7 @@ fn a_call_that_starts_to_wait_gives_one_notice_and_the_count() {
     };
     assert_eq!(notice.tone, Tone::Warn);
     assert!(notice.text.contains("claude-code#1"), "the notice names the agent: {}", notice.text);
-    assert!(notice.text.contains("devices.PW-1.plug.vbus_cycle"), "and the call: {}", notice.text);
+    assert!(notice.text.contains("devices.pw0.plug.vbus_cycle"), "and the call: {}", notice.text);
     assert_eq!(watch.ids().count(), 1);
     assert!(at(&ctx, 1.1, |ctx| watch.poll(ctx)).is_empty(), "the same call is noticed once");
 

@@ -348,7 +348,7 @@ fn tools() -> Vec<McpTool> {
             json!({
                 "type": "object",
                 "properties": {
-                    "prefix": { "type": "string", "description": "Only paths that start with it: `capture`, `devices.PW-1`." },
+                    "prefix": { "type": "string", "description": "Only paths that start with it: `capture`, `devices.pw0`." },
                     "after": { "type": "string", "description": "The `next` of the page before." },
                     "limit": { "type": "integer", "minimum": 1, "maximum": catalogue::LIST_PAGE_MAX }
                 }

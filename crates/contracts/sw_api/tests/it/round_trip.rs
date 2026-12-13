@@ -20,7 +20,7 @@ fn sample(ty: &TypeOwned, bundle: &ApiBundleOwned, depth: usize, filled: bool) -
         }
         // A quantity's fields hang together (its unit decides its value's form): it takes its default, `0`.
         TypeOwned::Struct(item) if item.ident == "AnyQuantity" => ValueOwned::default(ty, bundle).expect("a quantity has a default"),
-        TypeOwned::String if filled => ValueOwned::String("PW-1".to_owned()),
+        TypeOwned::String if filled => ValueOwned::String("pw0".to_owned()),
         TypeOwned::MaxLen { ty, .. } | TypeOwned::Box(ty) => sample(ty, bundle, depth + 1, filled),
         TypeOwned::Vec(inner) if filled => ValueOwned::Vec(vec![sample(inner, bundle, depth + 1, filled)]),
         TypeOwned::Option { some_ty } if filled => ValueOwned::Option(Some(Box::new(sample(some_ty, bundle, depth + 1, filled)))),

@@ -1,7 +1,7 @@
 //! Hub commands: the devices found, roles bound to them, label, connect, identify.
 //!
 //! [HubApi] is the `hub` area of the command API root (`sw_api`). `sw_devices` does the work. Each connected
-//! device's own API is mounted at the root under its role, `devices.PW-1`, not here.
+//! device's own API is mounted at the root under its role, `devices.pw0`, not here.
 #![cfg_attr(not(feature = "std"), no_std)]
 
 use sw_api_types::{DeviceKey, LimitError, LookupError, PRODUCT_MAX, Role, RoleBinding};

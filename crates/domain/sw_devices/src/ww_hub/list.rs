@@ -18,6 +18,8 @@ pub(super) fn found(entry: DeviceEntryOwned, opened: &OpenedDevices) -> Found {
     Found {
         key: entry.key,
         product: cut(&entry.product, PRODUCT_MAX),
+        // TODO(DEV-10): the short name the device's API declares
+        short_name: None,
         serial: entry.serial,
         api: entry.api.map(|api| cut(&api, API_NAME_MAX)),
         presence,

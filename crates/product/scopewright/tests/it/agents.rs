@@ -34,8 +34,8 @@ impl Clock for StillClock {
 /// An agent's call on its way, polled by the test.
 type Call = Pin<Box<dyn Future<Output = Result<Vec<u8>, Error>> + Send>>;
 
-/// A session that agent `claude-code#1` joined, with a fake Portwright under role `PW-1`, and the agent's
-/// `devices.PW-1.plug.vbus_cycle(500 ms)`, held by the policy for the person's answer.
+/// A session that agent `claude-code#1` joined, with a fake Portwright under role `pw0`, and the agent's
+/// `devices.pw0.plug.vbus_cycle(500 ms)`, held by the policy for the person's answer.
 fn agent_waits() -> (Session, Arc<FakePortwright>, Call) {
     let session = Session::on_clock("roman", [1; 16], Arc::new(StillClock));
     let commands = session.commands();
@@ -47,7 +47,7 @@ fn agent_waits() -> (Session, Arc<FakePortwright>, Call) {
     };
     commands.actors().join(Connection(1), &joining, commands.now()).expect("the agent joins");
     let device = Arc::new(FakePortwright::new());
-    let index = commands.mount("PW-1", device.clone()).expect("PW-1 is a role");
+    let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");
     let served = session.served().clone();
     let mut call: Call = Box::pin(async move {
         let cx = CallContext::local().with_connection(ConnectionId(1));
@@ -87,12 +87,12 @@ fn the_agents_tab_opens_the_agents_panel() {
 fn a_call_that_waits_is_named_in_the_bottom_bar_and_answered_from_the_panel() {
     let (session, device, mut call) = agent_waits();
     let mut h = app_on(session);
-    let notice = "claude-code#1 waits for your answer: devices.PW-1.plug.vbus_cycle";
+    let notice = "claude-code#1 waits for your answer: devices.pw0.plug.vbus_cycle";
     assert!(h.query_by_label_contains(notice).is_some(), "the bottom bar names the call");
 
     agents_tab(&mut h);
     h.get_by_label("1 call waits for your answer:");
-    h.get_by_label("claude-code#1: devices.PW-1.plug.vbus_cycle");
+    h.get_by_label("claude-code#1: devices.pw0.plug.vbus_cycle");
     h.get_by_label("Open the Agents panel").click();
     h.run_steps(4);
     h.get_by_label("Waiting for you (1)");

@@ -30,7 +30,7 @@ fn act_of(payload: &[u8]) -> Option<ActOwned> {
     ActOwned::from_ww_bytes_owned(payload).ok()
 }
 
-/// The command's last part: `vbus_cycle` of `devices.PW-1.plug.vbus_cycle`.
+/// The command's last part: `vbus_cycle` of `devices.pw0.plug.vbus_cycle`.
 fn short(path: &str) -> &str {
     path.rsplit('.').next().unwrap_or(path)
 }
@@ -107,7 +107,7 @@ mod tests {
             approver: None,
             via: Authority::Policy,
             role: None,
-            path: MaxLen::new("devices.PW-1.plug.vbus_cycle".to_owned()).expect("short"),
+            path: MaxLen::new("devices.pw0.plug.vbus_cycle".to_owned()).expect("short"),
             args: MaxLen::new(String::new()).expect("empty"),
             effects: sw_items::act::Effects(Effects::ACTUATE.0),
             outcome,
@@ -125,10 +125,10 @@ mod tests {
     #[test]
     fn an_act_is_labelled_by_its_command_and_coloured_by_its_outcome() {
         let ok = payload(OutcomeOwned::Ok);
-        assert_eq!(labels(&ok), ["devices.PW-1.plug.vbus_cycle", "vbus_cycle"]);
+        assert_eq!(labels(&ok), ["devices.pw0.plug.vbus_cycle", "vbus_cycle"]);
         assert_eq!(ActDecoder.category(&ok, 0), Some(ACT_OK));
         let denied = payload(OutcomeOwned::Denied);
-        assert_eq!(labels(&denied)[0], "devices.PW-1.plug.vbus_cycle: denied");
+        assert_eq!(labels(&denied)[0], "devices.pw0.plug.vbus_cycle: denied");
         assert_eq!(ActDecoder.category(&denied, 0), Some(ACT_DENIED));
     }
 

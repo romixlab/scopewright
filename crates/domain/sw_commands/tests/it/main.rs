@@ -41,7 +41,7 @@ impl Clock for TokioClock {
 /// The connection of agent `claude-code#1`.
 const AGENT: Connection = Connection(1);
 
-/// The person at the app, agent `claude-code#1` on [AGENT] and a fake Portwright under role `PW-1`.
+/// The person at the app, agent `claude-code#1` on [AGENT] and a fake Portwright under role `pw0`.
 struct Bench {
     commands: Commands,
     served: Arc<Served>,
@@ -69,7 +69,7 @@ impl Bench {
         commands.use_folders(sw_paths::Folders::under(root.path().to_owned()));
         commands.set_widget_kinds(["terminal".to_owned()]);
         let device = Arc::new(FakePortwright::new());
-        let index = commands.mount("PW-1", device.clone()).expect("PW-1 is a role");
+        let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");
         let hub = Arc::new(sw_devices::FakeHub::new());
         commands.use_hub(hub.clone());
         let served = Arc::new(commands.clone().served());
@@ -92,7 +92,7 @@ impl Bench {
         actor_id("claude-code#1")
     }
 
-    /// The agent's `devices.PW-1.plug.vbus_cycle(500 ms)`, running on its own task.
+    /// The agent's `devices.pw0.plug.vbus_cycle(500 ms)`, running on its own task.
     fn agent_cycles(&self) -> tokio::task::JoinHandle<Result<Vec<u8>, Error>> {
         let served = self.served.clone();
         let index = self.index;
@@ -143,7 +143,7 @@ async fn an_approved_cycle_runs_for_the_approver_and_names_both() {
         panic!("one approval: {pending:?}")
     };
     assert_eq!(approval.actor, Bench::agent_id());
-    assert_eq!(approval.path.as_str(), "devices.PW-1.plug.vbus_cycle");
+    assert_eq!(approval.path.as_str(), "devices.pw0.plug.vbus_cycle");
     assert!(approval.args.contains("500"), "the arguments show: {:?}", approval.args);
 
     let answer = sw_api_types::AnswerOwned::Once;
@@ -167,8 +167,8 @@ async fn an_approved_cycle_runs_for_the_approver_and_names_both() {
     assert_eq!(act.actor, Bench::agent_id());
     assert_eq!(act.approver, Some(Bench::person_id()));
     assert_eq!(act.via, sw_api_types::Authority::Approval(approval.id));
-    assert_eq!(act.role.as_ref().map(|r| r.0.as_str()), Some("PW-1"));
-    assert_eq!(act.path.as_str(), "devices.PW-1.plug.vbus_cycle");
+    assert_eq!(act.role.as_ref().map(|r| r.0.as_str()), Some("pw0"));
+    assert_eq!(act.path.as_str(), "devices.pw0.plug.vbus_cycle");
     assert_eq!(act.outcome, OutcomeOwned::Ok);
     assert_eq!(bench.commands.unrecorded(), 0);
 }
@@ -178,7 +178,7 @@ async fn an_approved_cycle_runs_for_the_approver_and_names_both() {
 async fn the_persons_cycle_runs_on_the_policy() {
     let bench = Bench::new();
     let cx = Bench::person();
-    let slot = bench.served.devices(&cx, bench.index).await.expect("PW-1 is there");
+    let slot = bench.served.devices(&cx, bench.index).await.expect("pw0 is there");
     let args = vbus_cycle_args(Millis::new(200)).expect("the arguments serialize");
     slot.call(&cx, &vbus_cycle_path(), args).await.expect("the cycle runs");
 
@@ -194,7 +194,7 @@ async fn the_persons_cycle_runs_on_the_policy() {
 async fn an_act_is_a_span_on_its_actors_lane_in_the_store() {
     let bench = Bench::new();
     let cx = Bench::person();
-    let slot = bench.served.devices(&cx, bench.index).await.expect("PW-1 is there");
+    let slot = bench.served.devices(&cx, bench.index).await.expect("pw0 is there");
     let args = vbus_cycle_args(Millis::new(200)).expect("the arguments serialize");
     slot.call(&cx, &vbus_cycle_path(), args).await.expect("the cycle runs");
 
@@ -221,7 +221,7 @@ async fn an_act_is_a_span_on_its_actors_lane_in_the_store() {
 async fn an_agents_read_runs_and_leaves_no_act() {
     let bench = Bench::new();
     let cx = Bench::agent();
-    let slot = bench.served.devices(&cx, bench.index).await.expect("PW-1 is there");
+    let slot = bench.served.devices(&cx, bench.index).await.expect("pw0 is there");
     slot.read(&cx, &sw_fake_device::vbus_path()).await.expect("the agent reads");
     assert!(bench.acts().await.is_empty());
 }

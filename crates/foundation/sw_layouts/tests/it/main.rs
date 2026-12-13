@@ -7,7 +7,7 @@ fn name(name: &str) -> LayoutName {
 }
 
 fn terminal() -> Layout {
-    let source = Source { role: "PW-1".to_owned(), path: "uart[0]".to_owned() };
+    let source = Source { role: "pw0".to_owned(), path: "uart[0]".to_owned() };
     let widget = Widget { kind: "terminal".to_owned(), source: Some(source), instance: 0 };
     Layout {
         widgets: vec![widget],

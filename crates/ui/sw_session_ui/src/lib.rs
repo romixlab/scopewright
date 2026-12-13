@@ -22,7 +22,7 @@ pub fn sources(ui: &mut Ui) {
     let out = EmptyState::new(SOURCES_EMPTY)
         .text(
             "Connected devices and opened captures show here, each with its interfaces and their tracks: \
-             PW-1 › I2C1 › transactions.",
+             pw0 › I2C1 › transactions.",
         )
         .show(ui);
     debug_assert!(out.clicked.is_none(), "the empty Sources tree offers no action");

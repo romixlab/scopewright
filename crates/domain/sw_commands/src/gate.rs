@@ -226,7 +226,7 @@ fn device_index(mount: Mounted<'_>) -> Option<u32> {
     mount.api_path.get(1).copied()
 }
 
-/// The dotted path of a call on the device under `role`, at `path` in its API `api`: `devices.PW-1.plug.vbus_cycle`;
+/// The dotted path of a call on the device under `role`, at `path` in its API `api`: `devices.pw0.plug.vbus_cycle`;
 /// item ids stand in for names the model doesn't have.
 pub(crate) fn device_path(role: &str, api: Option<&ApiBundleOwned>, path: &[u32]) -> String {
     let mut text = format!("devices.{role}");

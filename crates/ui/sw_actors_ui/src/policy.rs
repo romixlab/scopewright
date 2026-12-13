@@ -283,7 +283,7 @@ fn device(ui: &mut Ui, at: usize, row: &mut Row) {
             .response
             .on_hover_text("Any device, the app's own commands, or the device of one role");
         if let Device::Role(role) = &mut row.device {
-            ui.add(TextEdit::singleline(role).hint_text("PW-1").char_limit(ROLE_MAX))
+            ui.add(TextEdit::singleline(role).hint_text("pw0").char_limit(ROLE_MAX))
                 .on_hover_text("The device's role, as it is mounted: letters, digits and '-'");
             if !role_is_valid(role) {
                 ui.badge("not a role", Tone::Crit, "A role is 1 to 32 letters, digits and '-'; Save waits for one");

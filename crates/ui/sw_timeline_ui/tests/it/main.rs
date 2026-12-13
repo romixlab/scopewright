@@ -1,4 +1,4 @@
-//! The timeline panel in a headless egui with wgpu: the person's power cycle of PW-1 through the session's commands
+//! The timeline panel in a headless egui with wgpu: the person's power cycle of pw0 through the session's commands
 //! draws as a span on the person's lane of the Who track.
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
@@ -22,7 +22,7 @@ use ww_si::{Millis, Nanos};
 /// The person at the app.
 const PERSON: &str = "ada";
 const SIZE: [f32; 2] = [900.0, 360.0];
-/// Session time when the person cycles PW-1: 2 s in.
+/// Session time when the person cycles pw0: 2 s in.
 const CYCLE_AT_NS: i64 = 2_000_000_000;
 /// How far the session clock moves at each reading: the cycle's span is two steps, from the gate's check to the
 /// request sent to the device, and from there to its answer.
@@ -54,18 +54,18 @@ struct State {
     cx: Context,
 }
 
-/// The session with PW-1 mounted, the person's cycle of it done, and the clock held after it.
+/// The session with pw0 mounted, the person's cycle of it done, and the clock held after it.
 fn cycled() -> Commands {
     let clock = Arc::new(SteppingClock { now_ns: AtomicI64::new(0), step_ns: AtomicI64::new(0) });
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
     let commands = Commands::new(Arc::new(actors), clock.clone(), [7; 16]);
-    let index = commands.mount("PW-1", Arc::new(FakePortwright::new())).expect("PW-1 is a role");
+    let index = commands.mount("pw0", Arc::new(FakePortwright::new())).expect("pw0 is a role");
     let served = commands.clone().served();
     let cx = CallContext::local();
     clock.now_ns.store(CYCLE_AT_NS, Ordering::SeqCst);
     clock.step_ns.store(STEP_NS, Ordering::SeqCst);
     futures_lite::future::block_on(async {
-        let slot = served.devices(&cx, index).await.expect("PW-1 is there");
+        let slot = served.devices(&cx, index).await.expect("pw0 is there");
         let args = vbus_cycle_args(Millis::new(500)).expect("the arguments serialize");
         slot.call(&cx, &vbus_cycle_path(), args).await.expect("the cycle runs");
     });

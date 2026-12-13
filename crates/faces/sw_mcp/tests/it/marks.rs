@@ -54,5 +54,5 @@ async fn a_cancelled_tool_call_is_logged() {
         tokio::task::yield_now().await;
     }
     tokio::task::yield_now().await;
-    assert_eq!(calls(), [["execute", "cancelled", "devices.PW-1.plug.vbus_cycle"]]);
+    assert_eq!(calls(), [["execute", "cancelled", "devices.pw0.plug.vbus_cycle"]]);
 }

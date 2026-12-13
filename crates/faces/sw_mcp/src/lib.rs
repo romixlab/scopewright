@@ -4,7 +4,7 @@
 //! [McpFace] serves one MCP session per byte stream the host hands it. A session joins the actors as an agent named
 //! from the client's `clientInfo`, on a connection of its own, and leaves when the stream ends. Its tools:
 //!
-//! - `list`: the commands by dotted path (`capture.items`, `devices.PW-1.plug.vbus_cycle`), with their effects.
+//! - `list`: the commands by dotted path (`capture.items`, `devices.pw0.plug.vbus_cycle`), with their effects.
 //! - `describe`: one command, with the JSON Schema of its arguments and result.
 //! - `query`: a read command; the tool carries `readOnlyHint`.
 //! - `execute`: any command; the tool carries `destructiveHint`.
