@@ -1,6 +1,6 @@
 //! The actors as the gate and the commands use them, and the helpers the module tests share.
 
-use crate::{Actors, Call, Connection, Device, Joining, Refusal, Rights, Ruling, Settings, Settled, actor_id};
+use crate::{Actors, Call, Connection, Device, Joining, Moved, Refusal, Rights, Ruling, Settings, Settled, actor_id};
 use sw_actors_api::{ActorsError, ApprovalFilter};
 use sw_api_types::{
     ActorInfoOwned, ActorKind, AnswerOwned, ApprovalStateOwned, Authority, Effects, Face, GrantEnd, RoleOwned, SessionTime,
@@ -238,4 +238,37 @@ fn a_call_that_starts_or_stops_waiting_moves_the_generation_and_wakes() {
     actors.answer(Connection::LOCAL, approval, AnswerOwned::Once, at(2)).expect("the person answers");
     assert_ne!(actors.waiting_generation(), held, "the call stopped waiting");
     assert_eq!(woken(), 2);
+}
+
+#[test]
+fn a_follower_hears_what_moved_and_nothing_else() {
+    let actors = std::sync::Arc::new(bench());
+    let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (told, asked) = (heard.clone(), actors.clone());
+    actors.follow(std::sync::Arc::new(move |moved| {
+        asked.list();
+        told.lock().expect("not poisoned").push(moved);
+    }));
+    let heard = || std::mem::take(&mut *heard.lock().expect("not poisoned"));
+
+    let Ruling::Held { approval, .. } = actors.rule(&cycle(AGENT), at(1)) else {
+        panic!("held for a person")
+    };
+    assert_eq!(heard(), [Moved::Approval(approval)], "asked");
+    let grant = AnswerOwned::Grant { ends: GrantEnd::Calls(1) };
+    actors.answer(Connection::LOCAL, approval, grant, at(2)).expect("the person answers");
+    assert_eq!(heard(), [Moved::Grants, Moved::Approval(approval)], "answered with a grant");
+    assert!(matches!(actors.rule(&cycle(AGENT), at(3)), Ruling::Allow { .. }), "the grant covers it");
+    assert_eq!(heard(), [Moved::Grants], "its one call is used");
+
+    let policy = actors.policy();
+    actors.set_policy(Connection::LOCAL, policy).expect("the person sets it");
+    actors.resume(Connection::LOCAL, agent().id).expect("the person resumes it");
+    actors.grants(at(4));
+    assert_eq!(heard(), [], "the same policy, an actor that was not stopped, a read");
+
+    actors.stop(Connection::LOCAL, None).expect("stopped");
+    assert_eq!(heard(), [Moved::Actors]);
+    actors.leave(AGENT);
+    assert_eq!(heard(), [Moved::Actors]);
 }
