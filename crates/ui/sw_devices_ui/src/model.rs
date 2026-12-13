@@ -83,6 +83,8 @@ pub(crate) enum Command {
     Disconnect(RoleOwned),
     /// Blink a role's device.
     Identify(RoleOwned),
+    /// Take a role out of the session.
+    Remove(RoleOwned),
 }
 
 /// What a finished call gives the panel.
@@ -127,6 +129,7 @@ pub(crate) fn send(api: Api, command: Command, what: String, key: String) -> imp
             Command::Connect(role) => area.connect(&cx, role).await,
             Command::Disconnect(role) => area.disconnect(&cx, role).await,
             Command::Identify(role) => area.identify(&cx, role).await,
+            Command::Remove(role) => area.remove(&cx, role).await,
         };
         Done::Sent { what, key, result: result.map_err(|e| e.to_string()) }
     }

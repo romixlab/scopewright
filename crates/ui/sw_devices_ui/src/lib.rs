@@ -32,6 +32,11 @@ pub const DEVICES_TITLE: &str = "Devices";
 // TODO(AI-13): follow the session's change feed instead of reading on a timer.
 const REFRESH: Millis<u32> = Millis::new(1_000);
 
+/// The busy-set key of a command sent for `role` while it has no device of its own.
+pub(crate) fn role_key(role: &str) -> String {
+    format!("role:{role}")
+}
+
 /// A command the panel's views ask for.
 struct Ask {
     command: Command,
@@ -56,6 +61,11 @@ impl Asks {
         self.commands.push(Ask { command, what, key });
     }
 
+    /// Sends `command` for `role`, said in words as `what`, while no device is bound to it.
+    pub(crate) fn send_role(&mut self, role: &str, command: Command, what: String) {
+        self.commands.push(Ask { command, what, key: role_key(role) });
+    }
+
     /// Says why nothing is sent.
     pub(crate) fn refuse(&mut self, why: String) {
         self.refused = Some(why);
@@ -73,6 +83,8 @@ pub struct DevicesPanel {
     /// The devices a command is on its way to, by the hub's key.
     busy: BTreeSet<String>,
     draft: edit::Draft,
+    /// The role whose Remove is armed, asking to confirm.
+    confirm_remove: Option<String>,
 }
 
 impl DevicesPanel {
@@ -86,6 +98,7 @@ impl DevicesPanel {
             failed: None,
             busy: BTreeSet::new(),
             draft: edit::Draft::default(),
+            confirm_remove: None,
         }
     }
 
@@ -101,7 +114,7 @@ impl DevicesPanel {
             self.finish(done);
         }
         let mut asks = Asks::default();
-        let Self { shown, unread, failed, busy, draft, .. } = self;
+        let Self { shown, unread, failed, busy, draft, confirm_remove, .. } = self;
         if let Some(failed) = failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
         }
@@ -111,7 +124,7 @@ impl DevicesPanel {
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| match shown {
             Some(shown) => {
                 list::devices(ui, shown, busy, draft, &mut asks);
-                roles::waiting(ui, shown);
+                roles::waiting(ui, shown, busy, confirm_remove, &mut asks);
             }
             None if unread.is_none() => {
                 ui.muted_label("Reading the devices…");
