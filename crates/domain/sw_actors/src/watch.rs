@@ -2,8 +2,8 @@
 //! person as a generation that is read without the lock, with a waker woken then.
 
 use atomic_waker::AtomicWaker;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
 use std::task::Waker;
 use sw_api_types::ApprovalId;
 
@@ -26,7 +26,6 @@ pub type Follower = Arc<dyn Fn(Moved) + Send + Sync>;
 pub(crate) struct Watch {
     generation: AtomicU64,
     waker: AtomicWaker,
-    follower: Mutex<Option<Follower>>,
 }
 
 impl Watch {
@@ -38,25 +37,13 @@ impl Watch {
         self.waker.register(waker);
     }
 
-    pub(crate) fn follow_with(&self, follower: Follower) {
-        *self.follower() = Some(follower);
-    }
-
-    fn follower(&self) -> std::sync::MutexGuard<'_, Option<Follower>> {
-        self.follower.lock().expect("a panic while the follower was held poisoned it")
-    }
-
-    /// Tells what `moved`. Called without the actors' lock held.
-    pub(crate) fn tell(&self, moved: &[Moved]) {
+    /// Tells what `moved`, to `follower` too. Called without the actors' lock held.
+    pub(crate) fn tell(&self, moved: &[Moved], follower: Option<&Follower>) {
         if moved.iter().any(|moved| matches!(moved, Moved::Approval(_))) {
             self.waiting_moved();
         }
-        if moved.is_empty() {
-            return;
-        }
-        let follower = self.follower().clone();
         if let Some(follower) = follower {
-            moved.iter().copied().for_each(&*follower);
+            moved.iter().copied().for_each(&**follower);
         }
     }
 

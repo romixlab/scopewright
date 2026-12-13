@@ -52,7 +52,9 @@ impl sw_view_api::View for ViewArea<'_> {
         tracks: Option<MaxLen<Vec<TrackRef>, 64>>,
     ) -> Result<(), CallError<ViewError>> {
         let by = self.mover(cx)?;
-        self.shared.change_view(|view| view.show(by, range, tracks.map(MaxLen::into_inner))).map_err(CallError::Api)?;
+        self.shared
+            .change_view(|view| view.show(by, range, tracks.map(MaxLen::into_inner)))
+            .map_err(CallError::Api)?;
         self.shared.publish_presence();
         Ok(())
     }

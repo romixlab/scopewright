@@ -63,6 +63,8 @@ struct State {
     policy_moved: bool,
     grants: grants::Grants,
     approvals: approvals::Approvals,
+    /// Hears what moves.
+    follower: Option<Follower>,
 }
 
 impl State {
@@ -90,6 +92,7 @@ impl Actors {
             policy_moved: false,
             grants: grants::Grants::default(),
             approvals: approvals::Approvals::default(),
+            follower: None,
         };
         let person = Joining { name, kind: ActorKind::Person, face: Face::Ui, client: None };
         state.registry.join(Connection::LOCAL, &person, settings.connected_max.min(ACTORS_MAX), now)?;
@@ -108,19 +111,19 @@ impl Actors {
 
     /// Runs `change` on the state, and tells what moved in it after the lock is let go.
     fn change<R>(&self, change: impl FnOnce(&mut State) -> R) -> R {
-        let (out, moved) = {
+        let (out, moved, follower) = {
             let mut state = self.lock();
             let out = change(&mut state);
-            (out, state.take_moved())
+            (out, state.take_moved(), state.follower.clone())
         };
-        self.watch.tell(&moved);
+        self.watch.tell(&moved, follower.as_ref());
         out
     }
 
     /// Calls `follower` with each thing that moves from now on, the actors free for what it asks back; it replaces
     /// the one given before. A grant that ends at a time moves when the grants are next looked at.
     pub fn follow(&self, follower: Follower) {
-        self.watch.follow_with(follower);
+        self.lock().follower = Some(follower);
     }
 
     /// A number that moves whenever a call starts waiting for a person or stops waiting; read without a lock, so a

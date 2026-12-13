@@ -36,7 +36,11 @@ impl Follower {
             panic!("a stream starts with its session")
         };
         let pos = session.resume_from.unwrap_or(session.live_from);
-        Self { stream, cursor: Cursor { session: session.session, pos }, last: None }
+        Self {
+            stream,
+            cursor: Cursor { session: session.session, pos },
+            last: None,
+        }
     }
 
     /// What changed since the last look, with the run it came in.
