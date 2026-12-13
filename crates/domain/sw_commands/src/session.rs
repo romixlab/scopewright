@@ -1,9 +1,9 @@
 //! `session`: the one session of the process, its tapes through [sw_session::Tapes], its jobs and what changed in it.
 //!
-//! Projects, saving, sources, decoders and comments answer `unimplemented` until their features land; each names its
-//! feature.
+//! A project opens, saves and closes through [crate::project] (PLAT-8). More sessions, sources, decoders and comments
+//! answer `unimplemented` until their features land; each names its feature.
 
-use crate::{Shared, invalid};
+use crate::{Shared, invalid, locked, project};
 use std::sync::Arc;
 use sw_api_types::{SessionId, TAPE_NAME_MAX, TapeId, eventfull_core};
 use sw_session::{Tape, TapeError};
@@ -38,12 +38,13 @@ impl<'a> SessionArea<'a> {
     }
 
     fn info(&self) -> SessionInfoOwned {
-        // TODO(PLAT-8): a saved project's name and path; until then every tape is unsaved.
+        let saved = locked(&self.shared.project).as_ref().and_then(|project| project.saved().cloned());
+        let untitled = || MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
         SessionInfoOwned {
             id: SESSION,
-            name: MaxLen::new(UNTITLED.to_owned()).expect("the name is short"),
-            path: None,
-            unsaved: !self.shared.tapes().list().is_empty(),
+            name: saved.as_ref().map_or_else(untitled, |saved| saved.name.clone()),
+            path: saved.map(|saved| ProjectPathOwned(saved.path)),
+            unsaved: self.shared.tapes().unstored(),
         }
     }
 }
@@ -63,7 +64,7 @@ pub(crate) fn tape_name(tape: &Tape) -> MaxLen<String, TAPE_NAME_MAX> {
     tape.name().clone()
 }
 
-fn tape_error(error: TapeError) -> CallError<SessionError> {
+pub(crate) fn tape_error(error: TapeError) -> CallError<SessionError> {
     match error {
         TapeError::Unknown => CallError::Api(SessionError::Lookup { lookup: sw_api_types::LookupError::UnknownTape }),
         other => Error::internal(other.to_string()).into(),
@@ -93,29 +94,33 @@ impl sw_session_api::Session for SessionArea<'_> {
         Err(Error::unimplemented("session.new").into())
     }
 
-    async fn open(&self, _cx: &CallContext, _path: ProjectPathOwned) -> Reply<SessionId> {
-        // TODO(PLAT-8): open a project, an agent's path confined to its folders (AI-9).
-        Err(Error::unimplemented("session.open").into())
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    async fn open(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<SessionId> {
+        // The process's one session takes the project in place of its own.
+        #[cfg(not(target_arch = "wasm32"))]
+        return project::open(self.shared, cx, &path.0).map(|()| SESSION);
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(project::NO_FILES).into());
     }
 
     async fn save(&self, _cx: &CallContext) -> Reply<()> {
-        // TODO(PLAT-8): save the project.
-        Err(Error::unimplemented("session.save").into())
+        project::save(self.shared)
     }
 
-    async fn save_as(&self, _cx: &CallContext, _path: ProjectPathOwned) -> Reply<()> {
-        // TODO(PLAT-8): save the project anew, an agent's path confined to its folders (AI-9).
-        Err(Error::unimplemented("session.save_as").into())
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    async fn save_as(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<()> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return project::save_as(self.shared, cx, &path.0);
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(project::NO_FILES).into());
     }
 
     async fn close(&self, _cx: &CallContext) -> Reply<()> {
-        // TODO(PLAT-8): close the session, refused while it holds unsaved changes.
-        Err(Error::unimplemented("session.close").into())
+        project::close(self.shared, false)
     }
 
     async fn discard_and_close(&self, _cx: &CallContext) -> Reply<()> {
-        // TODO(PLAT-8): close the session and drop what is unsaved.
-        Err(Error::unimplemented("session.discard_and_close").into())
+        project::close(self.shared, true)
     }
 
     async fn tapes(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<TapeInfoOwned>, TAPES_MAX>> {

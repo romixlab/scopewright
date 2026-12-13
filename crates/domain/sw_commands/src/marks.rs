@@ -4,6 +4,8 @@
 
 use crate::MountError;
 use logweaver_marks::{ArgKind, Callsite, Field, Span, Text};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_actors::PathRefused;
 use sw_actors::{Ruling, head};
 use sw_api_types::SessionSpan;
 use sw_session::TapeError;
@@ -82,6 +84,35 @@ pub(crate) fn not_mounted(error: &MountError) {
     logweaver_marks::warn!(
         name: "device.not_mounted",
         "an open device has no mount: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// A file of the project could not be `what`, because of `error`.
+pub(crate) fn project_failed(what: &'static str, error: &dyn core::error::Error) {
+    logweaver_marks::warn!(
+        name: "project.failed",
+        "a project file could not be {what}: {error}",
+        what: str = what,
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// An agent's or a tool's project path was refused, because of `refused`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn path_refused(refused: &PathRefused) {
+    logweaver_marks::info!(
+        name: "project.path_refused",
+        "a project path was refused: {refused}",
+        refused: str = Text::format(format_args!("{refused}")).as_str()
+    );
+}
+
+/// The scratch folder of an untitled project stays, because of `error`.
+pub(crate) fn scratch_kept(error: &std::io::Error) {
+    logweaver_marks::warn!(
+        name: "project.scratch_kept",
+        "the folder of an untitled project stays: {error}",
         error: str = Text::format(format_args!("{error}")).as_str()
     );
 }

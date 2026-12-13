@@ -13,7 +13,7 @@ use ww_api::prelude::MaxLen;
 use ww_si::Millis;
 
 /// The area's own error a call answered with.
-fn refused<T, E>(reply: Result<T, CallError<E>>) -> Option<E> {
+pub(crate) fn refused<T, E>(reply: Result<T, CallError<E>>) -> Option<E> {
     match reply {
         Err(CallError::Api(error)) => Some(error),
         _ => None,
