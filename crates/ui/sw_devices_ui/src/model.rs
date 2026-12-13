@@ -3,17 +3,13 @@
 
 use core::fmt;
 use std::future::Future;
-use std::sync::Arc;
-use sw_api::ScopewrightDyn;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, HubError, LABEL_MAX};
+use sw_panels::Api;
 use ve_theme::Tone;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
-
-/// The command API the panel calls: `sw_commands`' root behind its gate.
-pub type Api = Arc<dyn ScopewrightDyn + Send + Sync>;
 
 /// A device label as the command takes it.
 pub(crate) type Label = MaxLen<String, LABEL_MAX>;

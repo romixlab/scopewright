@@ -131,8 +131,11 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the timeline panel draws each act on its actor's lane, named by its command, coloured by its outcome
     (`sw_timeline_ui`). Its tooltip says who acted, on what authority, with which arguments and effects.
   - Missing: placement next to the device tracks, once those are recorded (TL-1).
-- 📋 **AI-13 Actors change feed**: the Agents panel follows the actors area's changes as they happen, instead of
-  reading it every 500 ms (`sw_actors_ui`).
+- ✅ **AI-13 Actors change feed**: the Agents panel follows `session.changes` and reads the actors area when an
+  approval, a grant, an actor or the policy changed (`sw_actors_ui`, `sw_panels/src/changes.rs`).
+  - The end of a timed grant or of a waiting call is no change: the panel reads again at that time.
+  - A feed that ended or was refused is opened again after a second, and the area read anew.
+  - Tests: `sw_actors_ui/tests/it/follow.rs`, `sw_panels/src/changes.rs`.
 - 🚧 **AI-9 Agent paths confined**: the file commands (open, save, export, import) pass an agent's paths through
   `sw_actors::confine`. An agent reads and writes only inside the app's folders. Done: layout export and import stay
   in the layouts folder (`sw_commands/src/layouts.rs`). Missing: project open and save.
@@ -187,6 +190,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - `hub.remove` (`sw_devices_api`, `Roles::remove` in `sw_devices`, `HubArea::remove` in `sw_commands`).
   - The Remove button in "Roles without a device" (`sw_devices_ui/src/roles.rs`). Tests: `sw_devices/tests/it/main.rs`,
     `sw_commands/tests/it/hub.rs`, `sw_devices_ui/tests/it/list.rs`.
+- 📋 **DEV-12 Devices follow the changes**: the Devices panel follows `session.changes` instead of reading every second
+  (`sw_devices_ui`). Needs the hub port to tell when the hub goes away, which is no change today (`sw_devices`).
 
 ## Power (`PWR`)
 

@@ -4,6 +4,7 @@
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
 mod answers;
+mod follow;
 mod policy;
 mod stop;
 mod waiting;
@@ -50,6 +51,7 @@ type Call = Pin<Box<dyn Future<Output = Result<Vec<u8>, Error>> + Send>>;
 
 /// The person "roman" at the window, agent `claude-code#1` on [AGENT], a fake Portwright under role `pw0`.
 struct Bench {
+    clock: Arc<TestClock>,
     commands: Commands,
     served: Arc<Served>,
     device: Arc<FakePortwright>,
@@ -71,13 +73,13 @@ impl Bench {
 
     /// The person alone: no agent joined.
     fn alone() -> Self {
-        let clock: Arc<dyn Clock> = Arc::new(TestClock::default());
+        let clock = Arc::new(TestClock::default());
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
-        let commands = Commands::new(Arc::new(actors), clock, [7; 16]);
+        let commands = Commands::new(Arc::new(actors), clock.clone(), [7; 16]);
         let device = Arc::new(FakePortwright::new());
         let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");
         let served = Arc::new(commands.clone().served());
-        Self { commands, served, device, index }
+        Self { clock, commands, served, device, index }
     }
 
     fn agent_id() -> ActorId {

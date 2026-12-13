@@ -95,10 +95,12 @@ pub(crate) fn grant_end(ends: GrantEnd, now: SessionTime) -> String {
 
 /// The time from `now` to `until` as minutes and seconds: "4:05"; "0:00" once past.
 pub(crate) fn left(now: SessionTime, until: SessionTime) -> String {
-    let span = until
-        .checked_diff(now)
-        .and_then(|span| span.to::<Nano, u64>())
-        .map_or(Duration::ZERO, Duration::from);
-    let whole = span.as_secs();
+    let whole = span(now, until).as_secs();
     format!("{}:{:02}", whole / 60, whole % 60)
+}
+
+/// The time from `now` to `until`; zero once past.
+pub(crate) fn span(now: SessionTime, until: SessionTime) -> Duration {
+    let span = until.checked_diff(now).and_then(|span| span.to::<Nano, u64>());
+    span.map_or(Duration::ZERO, Duration::from)
 }

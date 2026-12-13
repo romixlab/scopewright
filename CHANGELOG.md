@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Changed
+
+- The Agents panel shows calls, grants and agents as they change, and no longer reads twice a second (AI-13).
+
 ## [0.12.0] - 2026-12-13
 
 ### Added

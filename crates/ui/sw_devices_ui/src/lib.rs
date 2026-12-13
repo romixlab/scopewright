@@ -18,7 +18,7 @@ use sw_panels::{Feed, Full};
 use ve_theme::{Tone, UiExt as _};
 use ww_si::Millis;
 
-pub use model::Api;
+pub use sw_panels::Api;
 pub use widget::{DEVICES_INFO, DevicesWidget, is_devices};
 
 // The edges of the crate map; each `as _` goes once code names the crate.
@@ -29,7 +29,7 @@ use sw_dfu as _;
 pub const DEVICES_TITLE: &str = "Devices";
 
 /// How often the panel reads the devices again.
-// TODO(AI-13): follow the session's change feed instead of reading on a timer.
+// TODO(DEV-12): follow the session's change feed, once it tells that the hub went away.
 const REFRESH: Millis<u32> = Millis::new(1_000);
 
 /// The busy-set key of a command sent for `role` while it has no device of its own.
