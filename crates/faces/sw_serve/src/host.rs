@@ -72,7 +72,7 @@ impl McpHost {
         &self.socket
     }
 
-    /// Closes the socket and ends every session, waiting up to [`CLOSE_WAIT_MAX`] for the socket's thread to
+    /// Closes the socket and ends every session, waiting up to `CLOSE_WAIT_MAX` for the socket's thread to
     /// unbind it: unlike a plain drop, `running` no longer sees this window once this returns.
     ///
     /// # Panics
