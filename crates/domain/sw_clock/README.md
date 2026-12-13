@@ -2,5 +2,7 @@
 
 Device time mapped onto the host clock, so tracks of several devices align.
 
-Layer `domain`. Not written yet: the crate map (`crates.toml` at the root) reserves its name, its layer and its
-dependencies.
+- `DeviceClock`: where a device's boot lies on the host clock, from one reading of the device's clock.
+- `Stamp`: how the time stamps of a stream count; a stamp that wraps is taken as the one closest to its arrival.
+
+Layer `domain`.

@@ -1,14 +1,18 @@
-//! The device behind the test hub: its firmware summary and its indicators.
+//! The device behind the test hub: its firmware summary, its indicators, its clock and its streams.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tests_common::TestProcessEvents;
 use wire_weaver::prelude::*;
+use wire_weaver_client::ww_client_server::StreamSideband;
 use ww_firmware_info::{BuildProfile, FirmwareSummary, GitInfo, Version};
 use ww_indication::{Mode, Second};
+use ww_si::Prefix;
+use ww_si::ww_numeric::NumericValue;
+use ww_timebase::{ClockInfo, DateTime, SyncConfig, SyncState, SyncStatus};
 
 // Named by the generated server.
-use {exact_units as _, ww_si as _};
+use {exact_units as _, ww_date_time as _, ww_si as _};
 
 /// The commit the firmware was built from.
 const COMMIT: [u8; 20] = [0xa1, 0xb2, 0xc3, 0xd4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -34,6 +38,91 @@ impl Server {
     ) -> RpcResult<Result<(), ww_error::CommonError<'_>>> {
         self.blinked.fetch_add(1, Ordering::SeqCst);
         RpcResult::Ready(Ok(()))
+    }
+}
+
+/// The clock, which stands at [crate::CLOCK], and has no sync line.
+impl Server {
+    fn clock_now(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>) -> RpcResult<Second> {
+        RpcResult::Ready(Second::from_parts(Prefix::Micro, NumericValue::U32(crate::CLOCK.raw())))
+    }
+
+    fn clock_info(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>) -> RpcResult<ClockInfo<'_>> {
+        RpcResult::Ready(ClockInfo {
+            resolution: Second::from_parts(Prefix::Micro, NumericValue::U32(1)),
+            source: MaxLen::new_unchecked("standing still"),
+            sync_formats: MaxLen::new_unchecked(RefVec::Slice { slice: &[] }),
+        })
+    }
+
+    fn clock_time_map(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>) -> RpcResult<()> {
+        RpcResult::Ready(())
+    }
+
+    fn close_clock_time_map(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>) {}
+
+    fn sideband_clock_time_map(
+        &mut self,
+        _cx: &mut Context<'_, impl BlockingEventOut>,
+        _sideband: StreamSideband,
+    ) -> Option<StreamSideband> {
+        None
+    }
+
+    fn clock_configure_sync(
+        &mut self,
+        _cx: &mut Context<'_, impl BlockingEventOut>,
+        _config: SyncConfig,
+    ) -> RpcResult<Result<(), ww_error::CommonError<'_>>> {
+        RpcResult::Ready(Err(ww_error::CommonError::Unsupported))
+    }
+
+    fn clock_sync_config(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>) -> RpcResult<SyncConfig> {
+        RpcResult::Ready(SyncConfig::Off)
+    }
+
+    fn clock_sync_status(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>) -> RpcResult<SyncStatus<'_>> {
+        RpcResult::Ready(SyncStatus {
+            state: SyncState::Free,
+            offset: None,
+            last_lock: None,
+            source: None,
+            error: None,
+            slew: None,
+            steerer: None,
+            noted: None,
+        })
+    }
+
+    fn clock_set_time_of_day(
+        &mut self,
+        _cx: &mut Context<'_, impl BlockingEventOut>,
+        _t: DateTime,
+    ) -> RpcResult<Result<(), ww_error::CommonError<'_>>> {
+        RpcResult::Ready(Err(ww_error::CommonError::Unsupported))
+    }
+}
+
+/// The streams, which carry what the test sends and take nothing.
+impl Server {
+    fn level(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>) -> RpcResult<()> {
+        RpcResult::Ready(())
+    }
+
+    fn close_level(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>) {}
+
+    fn sideband_level(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>, _sideband: StreamSideband) -> Option<StreamSideband> {
+        None
+    }
+
+    fn count(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>) -> RpcResult<()> {
+        RpcResult::Ready(())
+    }
+
+    fn close_count(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>) {}
+
+    fn sideband_count(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>, _sideband: StreamSideband) -> Option<StreamSideband> {
+        None
     }
 }
 
@@ -64,7 +153,7 @@ pub(super) mod api_impl {
         use_async = false,
         method_model = "_=immediate",
         property_model = "_=get_set",
-        omit = ["indication.brightness", "indication.NAMES", "firmware.BUILD_RECORD"],
+        omit = ["indication.brightness", "indication.NAMES", "firmware.BUILD_RECORD", "clock.host_sync"],
         introspect = "no_docs",
     );
 }

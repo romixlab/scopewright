@@ -9,14 +9,16 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
-# Wire version of the test device's API: w0, a test API that never leaves the process
+# Wire version of the test device's API: a stable line, since only streams of one can be recorded
 [package.metadata.wire_weaver]
-wire = "w0.0"
+wire = "w1.0"
 
 [dependencies]
 ww_api = { workspace = true, features = ["std"] }
 ww_firmware_info = { workspace = true, features = ["std"] }
 ww_indication = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+ww_timebase = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

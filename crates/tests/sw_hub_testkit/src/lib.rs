@@ -16,9 +16,18 @@ use tempfile::TempDir;
 use tests_common::TestDevice;
 use tokio::task::JoinHandle;
 use ww_hub::{Bound, Exit, HubConfig, Shutdown};
+use ww_si::origins::DeviceMicros;
+use ww_si::units::Item;
+use ww_si::{Count, Timed};
 
 /// The firmware line the device's summary gives: its name, version and commit.
 pub const FIRMWARE: &str = "hub_testkit_fw 1.2.3-rc.1 (a1b2c3d-dirty)";
+
+/// What the device's clock reads, always: it stands still.
+pub const CLOCK: DeviceMicros<u32> = DeviceMicros::from_raw(1_000_000);
+
+/// Bytes an event of one of the device's streams takes at most.
+const EVENT_MAX: usize = 64;
 
 /// A running hub with one device behind it.
 pub struct TestHub {
@@ -27,7 +36,7 @@ pub struct TestHub {
     shutdown: Shutdown,
     hub: JoinHandle<Exit>,
     /// Serves until dropped.
-    _device: TestDevice,
+    device: TestDevice,
     dir: TempDir,
 }
 
@@ -70,7 +79,7 @@ impl TestHub {
             blinked,
             shutdown,
             hub: tokio::spawn(bound.run()),
-            _device: device,
+            device,
             dir,
         }
     }
@@ -91,6 +100,28 @@ impl TestHub {
     #[must_use]
     pub fn blinked(&self) -> usize {
         self.blinked.load(Ordering::SeqCst)
+    }
+
+    /// The device sends `level` on the stream of that name, as changed at `at` of its clock.
+    ///
+    /// # Panics
+    ///
+    /// Never: the event fits its buffer.
+    pub fn send_level(&self, at: DeviceMicros<u32>, level: bool) {
+        let mut event = [0; EVENT_MAX];
+        let event = device::api_impl::stream_data_ser().level(&Timed::new(at, level), &mut event);
+        self.device.send(event.expect("an event of a level is short"));
+    }
+
+    /// The device sends `count` on the stream of that name.
+    ///
+    /// # Panics
+    ///
+    /// Never: the event fits its buffer.
+    pub fn send_count(&self, count: Count<Item, u32>) {
+        let mut event = [0; EVENT_MAX];
+        let event = device::api_impl::stream_data_ser().count(&count.get(), &mut event);
+        self.device.send(event.expect("an event of a count is short"));
     }
 
     /// Stops the hub; its socket is gone after.

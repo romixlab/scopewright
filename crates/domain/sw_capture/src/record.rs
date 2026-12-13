@@ -10,10 +10,13 @@ use eventfull_store::{EventsWriter, StoreError};
 use futures_channel::oneshot;
 use logweaver_marks::Text;
 use std::sync::{Arc, Mutex};
+use sw_clock::{DeviceClock, Stamp};
 use wire_weaver::call::{BoxFuture, ItemStream};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Most items taken from one stream before the others have their turn, and before a stop is seen.
-const TURN_ITEMS_MAX: usize = 256;
+const TURN_ITEMS_MAX: Count<Item, u64> = Count::new(256);
 
 /// The session time now, as a tick of the host clock.
 pub type Now = Arc<dyn Fn() -> Tick + Send + Sync>;
@@ -27,6 +30,8 @@ pub struct OpenStream {
     pub source: DeviceSource,
     /// Its items, as the device encodes them.
     pub items: ItemStream<Vec<u8>>,
+    /// The device's clock, when it was read.
+    pub clock: Option<DeviceClock>,
 }
 
 impl core::fmt::Debug for OpenStream {
@@ -46,6 +51,8 @@ pub struct Input {
     pub items: ItemStream<Vec<u8>>,
     /// The writer of their track.
     pub writer: EventsWriter,
+    /// What places an item at the time its device took it; without it an item is placed at its arrival.
+    pub taken: Option<(DeviceClock, Stamp)>,
 }
 
 /// The writer of one track, until the recording stops.
@@ -65,16 +72,17 @@ impl core::fmt::Debug for Recorder {
 }
 
 impl Recorder {
-    /// A recorder of `inputs`, each item placed at the time it arrives by `now`. Nothing is written before the
+    /// A recorder of `inputs`, each item placed at the time its device took it where
+    /// [Input::taken] tells, else at the time it arrives, by `now`. Nothing is written before the
     /// future runs.
     pub fn new(inputs: Vec<Input>, now: Now) -> (Self, RecorderTask) {
         let (running, stopped) = oneshot::channel();
         let mut lanes = Vec::with_capacity(inputs.len());
         let mut slots = Vec::with_capacity(inputs.len());
-        for Input { name, items, writer } in inputs {
+        for Input { name, items, writer, taken } in inputs {
             let slot: Slot = Arc::new(Mutex::new(Some(writer)));
             slots.push(slot.clone());
-            lanes.push(Lane { name, items, slot });
+            lanes.push(Lane { name, items, slot, taken });
         }
         (Self { slots, _running: running }, Box::pin(Run { lanes, stopped, now }))
     }
@@ -97,6 +105,7 @@ struct Lane {
     name: String,
     items: ItemStream<Vec<u8>>,
     slot: Slot,
+    taken: Option<(DeviceClock, Stamp)>,
 }
 
 /// What a lane's turn left.
@@ -111,7 +120,7 @@ enum Turn {
 
 impl Lane {
     fn turn(&mut self, cx: &mut Context<'_>, now: &Now) -> Turn {
-        for _ in 0..TURN_ITEMS_MAX {
+        for _ in 0..TURN_ITEMS_MAX.get() {
             let item = match futures_lite::Stream::poll_next(self.items.as_mut(), cx) {
                 Poll::Pending => return Turn::Waits,
                 Poll::Ready(None) => {
@@ -126,7 +135,9 @@ impl Lane {
             };
             let mut writer = writer(&self.slot);
             let Some(track) = writer.as_mut() else { return Turn::Ends };
-            let at = now();
+            let arrived = now();
+            let taken = self.taken.as_ref().and_then(|(clock, stamp)| clock.place(stamp, &item, arrived));
+            let at = taken.unwrap_or(arrived);
             if let Err(error) = track.push(at, at, 0, &item) {
                 not_written(&self.name, &error);
                 return Turn::Ends;

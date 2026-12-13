@@ -4562,6 +4562,10 @@ dependencies = [
 [[package]]
 name = "sw_clock"
 version = "0.14.0"
+dependencies = [
+ "eventfull_time",
+ "exact_units",
+]
 
 [[package]]
 name = "sw_commands"
@@ -4581,6 +4585,7 @@ dependencies = [
  "sw_devices",
  "sw_devices_api",
  "sw_fake_device",
+ "sw_hub_testkit",
  "sw_layouts",
  "sw_layouts_api",
  "sw_library_api",
@@ -4749,11 +4754,13 @@ dependencies = [
  "tokio",
  "wire_weaver",
  "wire_weaver_client",
+ "ww_date_time",
  "ww_firmware_info",
  "ww_hub",
  "ww_indication",
  "ww_local_socket",
  "ww_si",
+ "ww_timebase",
 ]
 
 [[package]]
@@ -4763,6 +4770,8 @@ dependencies = [
  "ww_api",
  "ww_firmware_info",
  "ww_indication",
+ "ww_si",
+ "ww_timebase",
 ]
 
 [[package]]

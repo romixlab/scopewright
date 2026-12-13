@@ -9,5 +9,9 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[dependencies]
+eventfull_time = { workspace = true, features = ["std"] }
+exact_units = { workspace = true, features = ["time", "information", "counting"] }
+
 [lints]
 workspace = true

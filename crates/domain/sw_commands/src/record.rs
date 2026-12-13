@@ -2,11 +2,12 @@
 
 use crate::sources::{Streaming, streaming};
 use crate::{Shared, invalid, marks};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use sw_api_types::{LimitError, LookupError, SourceRefOwned, TAPE_NAME_MAX, TapeId};
-use sw_capture::{DeviceSource, Now, OpenStream, Tick};
+use sw_capture::{DeviceClock, DeviceSource, Now, OpenStream, Tick};
 use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordSpecOwned};
-use sw_devices::DeviceStream;
+use sw_devices::{DeviceStream, device_time};
 use sw_session::TapeError;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathOp};
@@ -36,18 +37,44 @@ pub(crate) async fn record(shared: &Arc<Shared>, cx: &CallContext, spec: RecordS
         Some(sources) => named(&devices, sources).map_err(CallError::Api)?,
         None => every(&devices).map_err(CallError::Api)?,
     };
+    let clocks = clocks(shared, cx, &picked).await;
     let mut streams = Vec::with_capacity(picked.len());
-    for source in picked {
-        match source.open(cx).await {
-            Ok(items) => streams.push(OpenStream { source: source.source(), items }),
+    for picked in picked {
+        match picked.open(cx).await {
+            Ok(items) => streams.push(OpenStream {
+                source: picked.source(),
+                items,
+                clock: clocks.get(&picked.device.role).copied(),
+            }),
             Err(error) if spec.sources.is_some() => return Err(error.into()),
-            Err(error) => marks::not_opened(&source.device.role, &source.stream.name, &error),
+            Err(error) => marks::not_opened(&picked.device.role, &picked.stream.name, &error),
         }
     }
     if streams.is_empty() {
         return Err(CallError::Api(CaptureError::NoSources));
     }
     start(shared, spec.name, streams)
+}
+
+/// The clocks of the devices that stamp the items of a stream of `picked`, by role. One that does not tell its time is
+/// logged and left out: its items are placed at their arrival.
+async fn clocks(shared: &Shared, cx: &CallContext, picked: &[Picked<'_>]) -> BTreeMap<String, DeviceClock> {
+    let now = || Tick(shared.clock.now().raw());
+    let mut clocks = BTreeMap::new();
+    let mut asked = BTreeSet::new();
+    for source in picked.iter().filter(|picked| picked.source().stamp().is_some()) {
+        let device = source.device;
+        let Some(path) = &device.clock else { continue };
+        if !asked.insert(&device.role) {
+            continue;
+        }
+        let sent = now();
+        match device_time(&*device.device, cx, path).await {
+            Ok(time) => clocks.extend(DeviceClock::read(time, sent, now()).map(|clock| (device.role.clone(), clock))),
+            Err(error) => marks::no_clock(&device.role, &error),
+        }
+    }
+    clocks
 }
 
 /// Starts writing `streams` on the current tape.

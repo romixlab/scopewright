@@ -5,7 +5,7 @@ use crate::{Shared, marks};
 use std::sync::Arc;
 use sw_actors::clipped;
 use sw_api_types::{RoleOwned, SourceRefOwned};
-use sw_devices::{Blocked, DeviceStream, device_streams};
+use sw_devices::{Blocked, DeviceStream, DeviceStreams, device_streams};
 use sw_session_api::{RecordBlock, SOURCE_NAME_MAX, SourceInfoOwned, SourceKind};
 use wire_weaver::CallContext;
 use wire_weaver::slot::{MountBackend as _, MountCell};
@@ -21,6 +21,8 @@ pub(crate) struct Streaming {
     /// The hash of `api`; empty when the device tells none.
     pub(crate) hash: Vec<u8>,
     pub(crate) streams: Vec<DeviceStream>,
+    /// The path of the method that tells the device's time.
+    pub(crate) clock: Option<Vec<u32>>,
 }
 
 /// The devices under a role that tell their streams; one that does not is logged and left out, so it hides no other.
@@ -29,7 +31,7 @@ pub(crate) async fn streaming(shared: &Shared, cx: &CallContext) -> Vec<Streamin
     for (role, device) in shared.devices.mounted() {
         let Some(hash) = api_hash(&device) else { continue };
         match device_streams(&*device, cx).await {
-            Ok(found) => all.push(Streaming { role, device, api: found.api, hash, streams: found.streams }),
+            Ok(DeviceStreams { api, streams, clock }) => all.push(Streaming { role, device, api, hash, streams, clock }),
             Err(e) => marks::no_streams(&role, &e),
         }
     }

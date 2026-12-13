@@ -17,7 +17,8 @@ pub struct DeviceTrack {
 
 impl Tapes {
     /// Starts recording `streams` at `start`: on the bench tape when acts opened one, else on a new tape, named `name`
-    /// when given. Each item is placed at the time it arrives, by `now`. The caller runs the future, which writes the
+    /// when given. Each item is placed at the time its device took it, where the device's clock is known, else at the time
+    /// it arrives, by `now`. The caller runs the future, which writes the
     /// items until the recording stops.
     ///
     /// # Errors
@@ -44,11 +45,12 @@ impl Tapes {
         let mut tracks = Vec::with_capacity(streams.len());
         let mut inputs = Vec::with_capacity(streams.len());
         let capture = tape.capture.as_mut().expect("the current tape's run is written");
-        for OpenStream { source, items } in streams {
+        for OpenStream { source, items, clock } in streams {
             match capture.add_device(&source) {
                 Ok((track, writer)) => {
                     let name = format!("{} {}", source.role, source.stream.name);
-                    inputs.push(Input { name, items, writer });
+                    let taken = clock.zip(source.stamp());
+                    inputs.push(Input { name, items, writer, taken });
                     tracks.push(DeviceTrack { id: track, source });
                 }
                 Err(error) => {
@@ -65,7 +67,8 @@ impl Tapes {
             tape.name = name;
         }
         let (recorder, work) = Recorder::new(inputs, now);
-        tape.devices = tracks;
+        tape.devices.retain(|before| !tracks.iter().any(|track| track.id == before.id));
+        tape.devices.extend(tracks);
         tape.recorder = Some(recorder);
         self.recording = Some(start);
         self.moved.recording = true;

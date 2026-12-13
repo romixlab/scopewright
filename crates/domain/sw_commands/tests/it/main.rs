@@ -12,6 +12,7 @@ mod record;
 mod session;
 mod sources;
 mod view;
+mod ww_hub;
 
 use std::sync::Arc;
 use std::time::Duration;

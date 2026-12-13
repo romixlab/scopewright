@@ -8,6 +8,7 @@
 
 mod device;
 mod record;
+mod stamp;
 
 use eventfull_core::{
     ActorId, Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, WireVersion,
@@ -27,9 +28,9 @@ pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints}
 pub use eventfull_store;
 pub use eventfull_time::{Tick, TickSpan};
 pub use record::{Input, Now, OpenStream, Recorder, RecorderTask};
+pub use sw_clock::DeviceClock;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
-use sw_clock as _;
 use sw_items as _;
 
 /// Most bytes the store in memory holds; past it the oldest pieces of every run go.

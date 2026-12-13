@@ -5,5 +5,7 @@ hub.
 
 Layer `tests`. `TestHub::start` runs the hub on the test's tokio runtime, at a socket in a temporary directory, so it
 never meets the hub of the person who runs the tests. Its one device lives in the test's process, serves the standard
-`FirmwareInfo` and `Indication` traits, and counts how often it was asked to blink. The hub also lists the USB devices
-of the PC, so a test looks its device up by key and never counts the list.
+`FirmwareInfo`, `Indication` and `Clock` traits, and counts how often it was asked to blink. Its clock stands still at
+`CLOCK`, and its two streams carry what the test sends, one of them stamped by that clock. The hub lists the device
+once something opened it, and lists the USB devices of the PC too, so a test looks its device up by key and never
+counts the list.

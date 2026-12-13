@@ -1,1 +1,166 @@
 //! Device time mapped onto the host clock, so tracks of several devices align.
+//!
+//! A device counts time since its boot and stamps what it captures with that count, mostly in a storage so narrow
+//! that it wraps. [DeviceClock] tells where the device's zero lies on the host clock, from one reading of the device's
+//! clock; [Stamp] tells how the stamps of a stream count. Together they place an item: the stamp's full time is the one
+//! closest to the moment the item arrived.
+
+use eventfull_time::{Tick, Ticks};
+use exact_units::units::{Byte, Cycle};
+use exact_units::{Count, Magnitude, Nanos, Ratio64, Rounding};
+
+/// Steps of a device's clock.
+type Steps = Count<Cycle, i64>;
+
+/// Where a device's boot lies on the host clock, whose tick is a nanosecond.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeviceClock {
+    boot: Tick,
+}
+
+impl DeviceClock {
+    /// The clock of a device that answered with `reading`, the time since its boot, to a request sent at `sent` and
+    /// answered at `answered`: it read its clock halfway between. `None` for a reading past the host clock's range.
+    // TODO(DEV-6): follow the device's crystal, which drifts from the host's by some tens of ppm.
+    pub fn read(reading: Nanos<u64>, sent: Tick, answered: Tick) -> Option<Self> {
+        let trip = answered.checked_since(sent)?;
+        let halfway = sent.0.checked_add(trip.0 / 2)?;
+        let boot = halfway.checked_sub(i64::try_from(reading.get()).ok()?)?;
+        Some(Self { boot: Tick(boot) })
+    }
+
+    /// When on the host clock the item was taken that starts with `stamp` and arrived at `arrived`. A stamp that wraps
+    /// is right as long as the item arrived less than half a wrap from when it was taken. `None` for an item shorter
+    /// than its stamp, or a time past the host clock's range.
+    pub fn place(&self, stamp: &Stamp, item: &[u8], arrived: Tick) -> Option<Tick> {
+        let low = stamp.read(item)?;
+        let expected = stamp.steps_in(Nanos::new(arrived.checked_since(self.boot)?.0))?;
+        let full = match stamp.wrap() {
+            Some(wrap) => closest(low, expected, wrap)?,
+            None => low,
+        };
+        self.boot.checked_add(Ticks(stamp.time_of(full)?.get()))
+    }
+}
+
+/// How the stamps of a stream count: an unsigned integer at the start of each item, little-endian, of a fixed step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stamp {
+    size: Count<Byte, u8>,
+    /// Nanoseconds a step.
+    step: Ratio64,
+}
+
+impl Stamp {
+    /// Stamps of `size`, at most 8 bytes, each step `step` seconds long. `None` for a wider one, or a step that is no
+    /// fraction.
+    pub fn new(size: Count<Byte, u8>, step: Magnitude) -> Option<Self> {
+        let fits = (1..=8).contains(&size.get());
+        let step = Ratio64::of_magnitude(&step.checked_mul(Magnitude::pow10(9)).ok()?)?;
+        fits.then_some(Self { size, step })
+    }
+
+    /// The steps at the start of `item`.
+    fn read(&self, item: &[u8]) -> Option<Steps> {
+        let bytes = item.get(..usize::from(self.size.get()))?;
+        let steps = bytes.iter().rev().fold(0, |steps: u64, byte| steps << 8 | u64::from(*byte));
+        i64::try_from(steps).ok().map(Steps::new)
+    }
+
+    /// The steps after which the stamps start again; `None` for 8 bytes, which outlast the device.
+    fn wrap(&self) -> Option<Steps> {
+        (self.size.get() < 8).then(|| Steps::new(1 << (u32::from(self.size.get()) * u8::BITS)))
+    }
+
+    /// The whole steps in `time`.
+    fn steps_in(&self, time: Nanos<i64>) -> Option<Steps> {
+        self.step.recip().apply_rounded(time.get(), Rounding::Floor).map(Steps::new)
+    }
+
+    /// How long `steps` take.
+    fn time_of(&self, steps: Steps) -> Option<Nanos<i64>> {
+        self.step.apply_rounded(steps.get(), Rounding::Floor).map(Nanos::new)
+    }
+}
+
+/// The steps that are `low` modulo `wrap` and closest to `expected`, never before the device's boot. `None` past the
+/// range of the steps.
+fn closest(low: Steps, expected: Steps, wrap: Steps) -> Option<Steps> {
+    let behind = Steps::new(expected.checked_sub(low)?.get().rem_euclid(wrap.get()));
+    let before = expected.checked_sub(behind)?;
+    let nearest = if behind.get() > wrap.get() / 2 {
+        before.checked_add(wrap)?
+    } else {
+        before
+    };
+    Some(nearest.max(low))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use exact_units::FixedScale as _;
+    use exact_units::prefix::Micro;
+
+    const SECOND: i64 = 1_000_000_000;
+
+    /// Microseconds in `size` bytes.
+    fn micros(size: u8) -> Stamp {
+        Stamp::new(Count::new(size), Micro::SCALE).expect("a stamp of microseconds")
+    }
+
+    /// A device that booted at `boot` on the host clock.
+    fn booted(boot: i64) -> DeviceClock {
+        DeviceClock { boot: Tick(boot) }
+    }
+
+    #[test]
+    fn the_reading_stands_halfway_through_the_request() {
+        let clock = DeviceClock::read(Nanos::new(3_000), Tick(10_000), Tick(14_000));
+        assert_eq!(clock, Some(booted(9_000)));
+        assert_eq!(DeviceClock::read(Nanos::new(u64::MAX), Tick(0), Tick(0)), None, "past the host clock's range");
+    }
+
+    #[test]
+    fn a_stamp_is_placed_on_the_host_clock() {
+        let item = [7_u32.to_le_bytes().as_slice(), &[0xff]].concat();
+        assert_eq!(booted(1_000).place(&micros(4), &item, Tick(60_000)), Some(Tick(8_000)));
+        assert_eq!(booted(1_000).place(&micros(4), &item[..3], Tick(60_000)), None, "shorter than its stamp");
+    }
+
+    #[test]
+    fn a_stamp_that_wrapped_is_the_one_closest_to_its_arrival() {
+        // A u16 of microseconds starts again every 65.536 ms.
+        let late = 10 * SECOND;
+        for lag in [0, 2_000, 30_000_000, -30_000_000] {
+            let taken = late - lag;
+            let count = u16::try_from(taken / 1_000 % 65_536).expect("a u16 of microseconds");
+            let placed = booted(0).place(&micros(2), &count.to_le_bytes(), Tick(late));
+            assert_eq!(placed, Some(Tick(taken)), "taken {lag} ns before it arrived");
+        }
+    }
+
+    #[test]
+    fn a_stamp_is_never_before_the_boot() {
+        // Taken 60 ms after the boot by the count, yet it arrives at 1 ms: the clock was read a little off.
+        let count = 60_000_u16.to_le_bytes();
+        assert_eq!(booted(0).place(&micros(2), &count, Tick(1_000_000)), Some(Tick(60_000_000)));
+    }
+
+    #[test]
+    fn a_full_stamp_needs_no_arrival() {
+        let item = 5_u64.to_le_bytes();
+        assert_eq!(booted(0).place(&micros(8), &item, Tick(i64::MAX)), Some(Tick(5_000)));
+        assert_eq!(booted(0).place(&micros(8), &u64::MAX.to_le_bytes(), Tick(0)), None, "past the host clock's range");
+    }
+
+    #[test]
+    fn a_step_may_be_a_fraction_of_a_nanosecond() {
+        // A 32768 Hz crystal: 30517.578125 ns a step.
+        let step = Magnitude::ratio(1, 32_768);
+        let stamp = Stamp::new(Count::new(4), step).expect("a fraction");
+        assert_eq!(booted(0).place(&stamp, &32_768_u32.to_le_bytes(), Tick(SECOND)), Some(Tick(SECOND)));
+        assert_eq!(Stamp::new(Count::new(9), Magnitude::ONE), None, "wider than 8 bytes");
+        assert_eq!(Stamp::new(Count::new(4), Magnitude::PI), None, "no fraction");
+    }
+}

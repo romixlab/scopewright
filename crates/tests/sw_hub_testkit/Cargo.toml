@@ -17,11 +17,13 @@ tests_common = { workspace = true }
 tokio = { workspace = true, features = ["rt"] }
 wire_weaver = { workspace = true, features = ["std"] }
 wire_weaver_client = { workspace = true, features = ["clock_sync"] }
+ww_date_time = { workspace = true }
 ww_firmware_info = { workspace = true, features = ["std"] }
 ww_hub = { workspace = true }
 ww_indication = { workspace = true, features = ["std"] }
 ww_local_socket = { workspace = true }
 ww_si = { workspace = true, features = ["std"] }
+ww_timebase = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

@@ -1,6 +1,7 @@
 //! The streams a device serves, found by walking its introspected API: each with its readable path, the path a request
 //! takes, the type of its items, and whether a recording can open it.
 
+use crate::clock::now_method;
 use std::sync::Arc;
 use wire_weaver::by_path::{ByPath, PathOp};
 use wire_weaver::call::{Error, ErrorKind};
@@ -80,6 +81,8 @@ pub struct DeviceStreams {
     pub api: Arc<ApiBundleOwned>,
     /// Its streams, in the order of their paths.
     pub streams: Vec<DeviceStream>,
+    /// The path of the method that tells the device's time, `ww_timebase::Clock`'s `now`; `None` without a clock.
+    pub clock: Option<Vec<u32>>,
 }
 
 /// The streams of a device could not be listed.
@@ -154,11 +157,11 @@ impl Place {
     }
 
     /// Element `index` of the array here, named by `key` where the array is keyed.
-    fn element(&self, index: u32, key: Option<Vec<u8>>) -> Self {
+    fn element(&self, index: UNib32, key: Option<Vec<u8>>) -> Self {
         let mut place = self.clone();
-        place.name = format!("{}[{index}]", self.name);
+        place.name = format!("{}[{}]", self.name, index.0);
         place.keys.extend(key.map(|key| ElementKey { at: self.path.len(), key }));
-        place.path.push(index);
+        place.path.push(index.0);
         place
     }
 }
@@ -179,17 +182,18 @@ pub async fn device_streams(device: &(impl ByPath + ?Sized), cx: &CallContext) -
             }
         }
     }
-    let mut streams = walk.streams;
+    let Walk { mut streams, clock, .. } = walk;
     streams.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(DeviceStreams { api, streams })
+    Ok(DeviceStreams { api, streams, clock })
 }
 
-/// A walk over an API: the streams found and the levels still to walk.
+/// A walk over an API: the streams and the clock found, and the levels still to walk.
 struct Walk<'a> {
     api: &'a ApiBundleOwned,
     todo: Vec<Level<'a>>,
     walked: usize,
     streams: Vec<DeviceStream>,
+    clock: Option<Vec<u32>>,
 }
 
 impl<'a> Walk<'a> {
@@ -200,7 +204,13 @@ impl<'a> Walk<'a> {
             place: Place::default(),
             depth: 1,
         };
-        Self { api, todo: vec![root], walked: 0, streams: Vec::new() }
+        Self {
+            api,
+            todo: vec![root],
+            walked: 0,
+            streams: Vec::new(),
+            clock: None,
+        }
     }
 
     fn next_level(&mut self) -> Result<Option<Level<'a>>, StreamsError> {
@@ -215,6 +225,9 @@ impl<'a> Walk<'a> {
     /// Takes `item` at `place`, `depth` levels down: a level to walk, or a stream.
     fn take(&mut self, item: &'a ApiItemOwned, place: Place, depth: usize) -> Result<(), StreamsError> {
         if let Some(level) = level_of(self.api, item, &place, depth)? {
+            if let Some(now) = now_method(self.api, level.level) {
+                self.clock = Some([place.path.as_slice(), &[now]].concat());
+            }
             self.todo.push(level);
             return Ok(());
         }
@@ -252,7 +265,7 @@ async fn places(
         Err(e) => return Err(StreamsError::Device(e)),
     };
     let elements = ValidIndicesOwned::from_ww_bytes_owned(&answer).map_err(StreamsError::Decode)?;
-    let elements: Vec<u32> = elements.iter().take(ELEMENTS_MAX + 1).collect();
+    let elements: Vec<UNib32> = elements.iter().take(ELEMENTS_MAX + 1).map(UNib32).collect();
     if elements.len() > ELEMENTS_MAX {
         return Err(StreamsError::TooLarge { what: "elements in one array", max: ELEMENTS_MAX });
     }
@@ -278,8 +291,8 @@ fn keys_of<'a>(at: &Level<'a>, array: &ApiItemOwned) -> Option<&'a ApiItemOwned>
 }
 
 /// The key of element `index`, from the companion at `keys`.
-async fn element_key(device: &(impl ByPath + ?Sized), cx: &CallContext, keys: &[u32], index: u32) -> Result<Vec<u8>, StreamsError> {
-    let path = [keys, &[KEY, index]].concat();
+async fn element_key(device: &(impl ByPath + ?Sized), cx: &CallContext, keys: &[u32], index: UNib32) -> Result<Vec<u8>, StreamsError> {
+    let path = [keys, &[KEY, index.0]].concat();
     let answer = device.request(cx, &path, PathOp::Read).await.map_err(StreamsError::Device)?;
     answer.into_bytes().map_err(StreamsError::Device)
 }

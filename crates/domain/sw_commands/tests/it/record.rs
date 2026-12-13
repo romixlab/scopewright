@@ -4,7 +4,7 @@ use crate::Bench;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RoleOwned, SourceRefOwned, TapeId};
-use sw_capture_api::{Capture as _, CaptureError, CaptureState, RecordSpecOwned};
+use sw_capture_api::{Capture as _, CaptureError, CaptureState, RECORD_SOURCES_MAX, RecordSpecOwned};
 use sw_fake_device::ReceivedOwned;
 use sw_session_api::Session as _;
 use wire_weaver::call::CallError;
@@ -18,14 +18,18 @@ type Items = Vec<(i64, Vec<u8>)>;
 /// How often a test lets the recorder run before it gives up on an item.
 const TURNS_MAX: usize = 1_000;
 
-/// The streams of `pw0` at `paths`.
-fn sources(paths: &[&str]) -> RecordSpecOwned {
+/// The streams of the device under `role` at `paths`.
+pub(crate) fn sources(role: &str, paths: &[&str]) -> MaxLen<Vec<SourceRefOwned>, RECORD_SOURCES_MAX> {
     let source = |path: &&str| SourceRefOwned {
-        role: RoleOwned(MaxLen::new("pw0".to_owned()).expect("short")),
+        role: RoleOwned(MaxLen::new(role.to_owned()).expect("short")),
         path: MaxLen::new((*path).to_owned()).expect("short"),
     };
-    let sources = MaxLen::new(paths.iter().map(source).collect()).expect("few sources");
-    RecordSpecOwned { sources: Some(sources), name: None }
+    MaxLen::new(paths.iter().map(source).collect()).expect("few sources")
+}
+
+/// A recording of the streams of `pw0` at `paths`.
+fn of_pw0(paths: &[&str]) -> RecordSpecOwned {
+    RecordSpecOwned { sources: Some(sources("pw0", paths)), name: None }
 }
 
 async fn record(bench: &Bench, spec: RecordSpecOwned) -> Result<TapeId, CallError<CaptureError>> {
@@ -61,7 +65,7 @@ fn text(item: &[u8]) -> String {
 #[tokio::test(start_paused = true)]
 async fn a_stream_is_recorded_at_the_times_its_items_arrive() {
     let bench = Bench::new();
-    let tape = record(&bench, sources(&["uart[0].received"])).await.expect("a tape");
+    let tape = record(&bench, of_pw0(&["uart[0].received"])).await.expect("a tape");
     let capture = bench.served.capture();
     let state = capture.state(&Bench::person()).await.expect("readable");
     assert!(matches!(state, CaptureState::Recording { tape: on, .. } if on == tape), "{state:?}");
@@ -96,7 +100,7 @@ async fn without_sources_every_one_that_can_be_recorded_is() {
 
     let cx = Bench::person();
     assert_eq!(bench.served.session().tapes(&cx).await.expect("readable")[0].name.as_str(), "power up");
-    let again = record(&bench, sources(&["uart[0].received"])).await;
+    let again = record(&bench, of_pw0(&["uart[0].received"])).await;
     assert!(matches!(again, Err(CallError::Api(CaptureError::Recording))), "one recording at a time: {again:?}");
 }
 
@@ -108,14 +112,14 @@ async fn a_source_that_cannot_be_recorded_is_refused_and_opens_no_tape() {
         ("uart[0].bytes", CaptureError::NotRecordable),
         ("uart[9].received", unknown(LookupError::UnknownSource)),
     ] {
-        let refused = record(&bench, sources(&["uart[0].received", path])).await;
+        let refused = record(&bench, of_pw0(&["uart[0].received", path])).await;
         assert!(matches!(&refused, Err(CallError::Api(error)) if *error == why), "{path}: {refused:?}");
     }
     bench.commands.unmount("pw0");
-    let gone = record(&bench, sources(&["uart[0].received"])).await;
+    let gone = record(&bench, of_pw0(&["uart[0].received"])).await;
     let expected = unknown(LookupError::UnknownRole);
     assert!(matches!(&gone, Err(CallError::Api(error)) if *error == expected), "{gone:?}");
-    let none = record(&bench, sources(&[])).await;
+    let none = record(&bench, of_pw0(&[])).await;
     assert!(matches!(none, Err(CallError::Api(CaptureError::NoSources))), "{none:?}");
     assert!(bench.served.session().tapes(&Bench::person()).await.expect("readable").is_empty());
 }
@@ -123,10 +127,10 @@ async fn a_source_that_cannot_be_recorded_is_refused_and_opens_no_tape() {
 #[tokio::test(start_paused = true)]
 async fn a_removed_tape_stops_its_recording() {
     let bench = Bench::new();
-    let tape = record(&bench, sources(&["uart[0].received"])).await.expect("a tape");
+    let tape = record(&bench, of_pw0(&["uart[0].received"])).await.expect("a tape");
     bench.served.session().remove_tape(&Bench::person(), tape).await.expect("removed");
     let state = bench.served.capture().state(&Bench::person()).await.expect("readable");
     assert_eq!(state, CaptureState::Idle);
-    let next = record(&bench, sources(&["uart[0].received"])).await.expect("a new tape");
+    let next = record(&bench, of_pw0(&["uart[0].received"])).await.expect("a new tape");
     assert_ne!(next, tape);
 }

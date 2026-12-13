@@ -213,7 +213,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **DEV-4 Firmware update** over the device's own update interface.
 - 📋 **DEV-5 Generic device view**: the API tree from introspection; call any method, read and write any property,
   watch any stream.
-- 📋 **DEV-6 Device clock**: device time mapped onto the host clock, so tracks of several devices align.
+- 🚧 **DEV-6 Device clock**: device time mapped onto the host clock, so tracks of several devices align.
+  - Done: a recording reads each device's clock once, at its start (`sw_clock`, `sw_devices/src/clock.rs`).
+  - Missing: the drift of the device's crystal, followed while the recording runs.
 - 📋 **DEV-7 Devices in the browser**: a device's own start page reaches it over same-origin WebSocket. The https
   page reaches it over WebUSB in Chromium. The bundle picks the transport at start.
 - 📋 **DEV-8 Devices without a hub**: the list shows the devices on USB, RTT and the network while no hub runs. Needs
@@ -257,7 +259,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `capture.record` opens the streams asked for, or every one that can be recorded, and writes each on a track
     of its own at the time its items arrive (`sw_commands/src/record.rs`, `sw_capture/src/record.rs`). A sample stream
     is recorded as points too: a device's API does not state its period.
-  - Missing: device time; the reads of tracks; the device tracks in the widget; the widget open on the Session page by
+  - Done: an item its device stamped (`ww_si::Timed`) stands at the device's time, where the device serves the
+    standard `Clock`; every other item stands at its arrival (`sw_clock`, `sw_capture/src/stamp.rs`).
+  - Missing: the reads of tracks; the device tracks in the widget; the widget open on the Session page by
     default.
 - 📋 **TL-2 Button and switch events** of a device on the timeline.
 - 📋 **TL-3 Counted, reliable and batched streams recorded**: listed as sources that cannot be recorded, until

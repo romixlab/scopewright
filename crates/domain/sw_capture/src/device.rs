@@ -1,6 +1,8 @@
 //! A device stream as a track: its key and layout from the device's API, its items as the device sent them.
 
+use crate::stamp::stamp_of;
 use std::sync::Arc;
+use sw_clock::Stamp;
 use sw_devices::DeviceStream;
 use wire_weaver::by_path::item_at;
 use wire_weaver::ww_api::prelude::UNib32;
@@ -28,6 +30,11 @@ pub struct DeviceSource {
 }
 
 impl DeviceSource {
+    /// How its items are stamped with the device's time, if they are.
+    pub fn stamp(&self) -> Option<Stamp> {
+        stamp_of(&self.api, &self.stream.path)
+    }
+
     /// The definition of its track, number `number` of a run, on clock `clock` of the run.
     pub(crate) fn def(&self, number: u32, clock: u32) -> Result<TrackDefOwned, DeviceTrackError> {
         let Self { role, api, hash, stream } = self;
