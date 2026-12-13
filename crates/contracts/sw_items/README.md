@@ -5,8 +5,9 @@ decoded fields, acts on the Who track.
 
 Layer `contracts`, `no_std`. Every type here is stored in tapes, so the crate is on a stable wire line, now `w1.1`
 (`wire` in `[package.metadata.wire_weaver]`). It names no type of a design-line crate. Written so far: `act`, the
-item type of the Who track (AI-8): one act as a span, one track per actor. The command API's `ActView` stays on the
-design line; the session converts between the two.
+item type of the Who track (AI-8): one act as a span, one track per actor; `tape`, a user item of the project per tape
+(PLAT-8): its run, name and span. The command API's `ActView` stays on the design line; the session converts between
+the two.
 
 `schema/v{VERSION}.json` describes each item type. `api_snapshots/` holds the API snapshot of each release; the
 evolution test (`tests/it`) checks the source against it. A change that breaks a stored type raises `wire`; a new
