@@ -5,6 +5,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Changed
+
+- Commands accept durations as clock text such as `0:01:30`; the API's contract is version 4 (AI-1).
+- Selection, focus and the main button are red, vhrd_egui's new brand accent, instead of teal (PLAT-1).
+
 ## [0.9.0] - 2026-12-13
 
 ### Added

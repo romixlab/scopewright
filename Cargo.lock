@@ -1326,8 +1326,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_core"
-version = "0.96.0"
-source = "git+https://github.com/vhrdtech/eventfull#f162855b6bd076bfbb9525802eaa6d806076cb9a"
+version = "0.97.0"
+source = "git+https://github.com/vhrdtech/eventfull#9854e10e95504efca258cf44d78f8cb7aa19faee"
 dependencies = [
  "eventfull_time",
  "exact_units",
@@ -1339,8 +1339,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_gpu"
-version = "0.96.0"
-source = "git+https://github.com/vhrdtech/eventfull#f162855b6bd076bfbb9525802eaa6d806076cb9a"
+version = "0.97.0"
+source = "git+https://github.com/vhrdtech/eventfull#9854e10e95504efca258cf44d78f8cb7aa19faee"
 dependencies = [
  "egui",
  "egui-wgpu",
@@ -1352,8 +1352,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_headless"
-version = "0.96.0"
-source = "git+https://github.com/vhrdtech/eventfull#f162855b6bd076bfbb9525802eaa6d806076cb9a"
+version = "0.97.0"
+source = "git+https://github.com/vhrdtech/eventfull#9854e10e95504efca258cf44d78f8cb7aa19faee"
 dependencies = [
  "egui-wgpu",
  "egui_kittest",
@@ -1361,8 +1361,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_picture"
-version = "0.96.0"
-source = "git+https://github.com/vhrdtech/eventfull#f162855b6bd076bfbb9525802eaa6d806076cb9a"
+version = "0.97.0"
+source = "git+https://github.com/vhrdtech/eventfull#9854e10e95504efca258cf44d78f8cb7aa19faee"
 dependencies = [
  "eventfull_time",
  "exact_units",
@@ -1370,8 +1370,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_store"
-version = "0.96.0"
-source = "git+https://github.com/vhrdtech/eventfull#f162855b6bd076bfbb9525802eaa6d806076cb9a"
+version = "0.97.0"
+source = "git+https://github.com/vhrdtech/eventfull#9854e10e95504efca258cf44d78f8cb7aa19faee"
 dependencies = [
  "blake3",
  "eventfull_core",
@@ -1389,8 +1389,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_time"
-version = "0.96.0"
-source = "git+https://github.com/vhrdtech/eventfull#f162855b6bd076bfbb9525802eaa6d806076cb9a"
+version = "0.97.0"
+source = "git+https://github.com/vhrdtech/eventfull#9854e10e95504efca258cf44d78f8cb7aa19faee"
 dependencies = [
  "exact_units",
  "shrink_wrap",
@@ -1398,8 +1398,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_timeline"
-version = "0.96.0"
-source = "git+https://github.com/vhrdtech/eventfull#f162855b6bd076bfbb9525802eaa6d806076cb9a"
+version = "0.97.0"
+source = "git+https://github.com/vhrdtech/eventfull#9854e10e95504efca258cf44d78f8cb7aa19faee"
 dependencies = [
  "egui",
  "eventfull_core",
@@ -1412,8 +1412,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_view"
-version = "0.96.0"
-source = "git+https://github.com/vhrdtech/eventfull#f162855b6bd076bfbb9525802eaa6d806076cb9a"
+version = "0.97.0"
+source = "git+https://github.com/vhrdtech/eventfull#9854e10e95504efca258cf44d78f8cb7aa19faee"
 dependencies = [
  "eventfull_core",
  "eventfull_picture",
@@ -4896,13 +4896,13 @@ dependencies = [
 
 [[package]]
 name = "ve_alloc_count"
-version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+version = "0.58.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
 
 [[package]]
 name = "ve_app"
-version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+version = "0.58.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
 dependencies = [
  "eframe",
  "egui",
@@ -4924,8 +4924,8 @@ dependencies = [
 
 [[package]]
 name = "ve_backdrop"
-version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+version = "0.58.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
 dependencies = [
  "egui",
  "ve_theme",
@@ -4933,8 +4933,8 @@ dependencies = [
 
 [[package]]
 name = "ve_basics"
-version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+version = "0.58.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
 dependencies = [
  "egui",
  "image",
@@ -4946,8 +4946,8 @@ dependencies = [
 
 [[package]]
 name = "ve_dash"
-version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+version = "0.58.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
 dependencies = [
  "egui",
  "serde",
@@ -4957,8 +4957,8 @@ dependencies = [
 
 [[package]]
 name = "ve_frame"
-version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+version = "0.58.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
 dependencies = [
  "egui",
  "serde",
@@ -4969,8 +4969,8 @@ dependencies = [
 
 [[package]]
 name = "ve_gpu"
-version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+version = "0.58.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
 dependencies = [
  "bytemuck",
  "egui",
@@ -4981,8 +4981,8 @@ dependencies = [
 
 [[package]]
 name = "ve_macro"
-version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+version = "0.58.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4990,8 +4990,8 @@ dependencies = [
 
 [[package]]
 name = "ve_native"
-version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+version = "0.58.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
 dependencies = [
  "eframe",
  "egui",
@@ -4999,8 +4999,8 @@ dependencies = [
 
 [[package]]
 name = "ve_os"
-version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+version = "0.58.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
 dependencies = [
  "egui",
  "rustix 1.1.6",
@@ -5009,8 +5009,8 @@ dependencies = [
 
 [[package]]
 name = "ve_pinch"
-version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+version = "0.58.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
 dependencies = [
  "eframe",
  "egui",
@@ -5024,8 +5024,8 @@ dependencies = [
 
 [[package]]
 name = "ve_shell"
-version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+version = "0.58.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
 dependencies = [
  "egui",
  "log",
@@ -5033,14 +5033,15 @@ dependencies = [
  "serde_json",
  "ve_basics",
  "ve_dash",
+ "ve_native",
  "ve_os",
  "ve_theme",
 ]
 
 [[package]]
 name = "ve_theme"
-version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+version = "0.58.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
 dependencies = [
  "egui",
  "egui-phosphor",
@@ -5053,8 +5054,8 @@ dependencies = [
 
 [[package]]
 name = "ve_widget"
-version = "0.53.4"
-source = "git+https://github.com/vhrdtech/vhrd_egui#fd0edc6bf5dffb3113d01fd7bf1bad94c7050857"
+version = "0.58.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
 dependencies = [
  "egui",
  "erased-serde",
@@ -5795,8 +5796,8 @@ dependencies = [
 
 [[package]]
 name = "wire_weaver"
-version = "0.7.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#a1b588d4d63bfd05661f694f8454275add0f412b"
+version = "0.8.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#50d98c8a8eeac759b8d8c8edef58e481e617ad0e"
 dependencies = [
  "critical-section",
  "embassy-sync",
@@ -5815,8 +5816,8 @@ dependencies = [
 
 [[package]]
 name = "wire_weaver_core"
-version = "0.7.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#a1b588d4d63bfd05661f694f8454275add0f412b"
+version = "0.8.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#50d98c8a8eeac759b8d8c8edef58e481e617ad0e"
 dependencies = [
  "anyhow",
  "cargo_toml",
@@ -5838,8 +5839,8 @@ dependencies = [
 
 [[package]]
 name = "wire_weaver_derive"
-version = "0.7.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#a1b588d4d63bfd05661f694f8454275add0f412b"
+version = "0.8.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#50d98c8a8eeac759b8d8c8edef58e481e617ad0e"
 dependencies = [
  "anyhow",
  "cargo_toml",
@@ -5857,8 +5858,8 @@ dependencies = [
 
 [[package]]
 name = "wire_weaver_evolution"
-version = "0.7.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#a1b588d4d63bfd05661f694f8454275add0f412b"
+version = "0.8.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#50d98c8a8eeac759b8d8c8edef58e481e617ad0e"
 dependencies = [
  "exact_units",
  "ron",
@@ -5873,8 +5874,8 @@ dependencies = [
 
 [[package]]
 name = "ww_api"
-version = "0.7.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#a1b588d4d63bfd05661f694f8454275add0f412b"
+version = "0.8.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#50d98c8a8eeac759b8d8c8edef58e481e617ad0e"
 dependencies = [
  "exact_units",
  "shrink_wrap",
@@ -5905,7 +5906,7 @@ dependencies = [
 [[package]]
 name = "ww_json"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#a1b588d4d63bfd05661f694f8454275add0f412b"
+source = "git+https://github.com/vhrdtech/wire_weaver#50d98c8a8eeac759b8d8c8edef58e481e617ad0e"
 dependencies = [
  "serde_json",
  "shrink_wrap",
@@ -5927,7 +5928,7 @@ dependencies = [
 [[package]]
 name = "ww_lz4"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#a1b588d4d63bfd05661f694f8454275add0f412b"
+source = "git+https://github.com/vhrdtech/wire_weaver#50d98c8a8eeac759b8d8c8edef58e481e617ad0e"
 dependencies = [
  "lz4_flex",
 ]
@@ -5944,7 +5945,7 @@ dependencies = [
 [[package]]
 name = "ww_quantity"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#a1b588d4d63bfd05661f694f8454275add0f412b"
+source = "git+https://github.com/vhrdtech/wire_weaver#50d98c8a8eeac759b8d8c8edef58e481e617ad0e"
 dependencies = [
  "shrink_wrap",
  "ww_numeric",
@@ -5955,7 +5956,7 @@ dependencies = [
 [[package]]
 name = "ww_self"
 version = "0.3.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#a1b588d4d63bfd05661f694f8454275add0f412b"
+source = "git+https://github.com/vhrdtech/wire_weaver#50d98c8a8eeac759b8d8c8edef58e481e617ad0e"
 dependencies = [
  "anyhow",
  "exact_units",
@@ -5982,8 +5983,8 @@ dependencies = [
 
 [[package]]
 name = "ww_snapshots"
-version = "0.7.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#a1b588d4d63bfd05661f694f8454275add0f412b"
+version = "0.8.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#50d98c8a8eeac759b8d8c8edef58e481e617ad0e"
 dependencies = [
  "anyhow",
  "elsa",
@@ -6059,7 +6060,7 @@ dependencies = [
 [[package]]
 name = "ww_trace_context"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#a1b588d4d63bfd05661f694f8454275add0f412b"
+source = "git+https://github.com/vhrdtech/wire_weaver#50d98c8a8eeac759b8d8c8edef58e481e617ad0e"
 dependencies = [
  "shrink_wrap",
 ]
