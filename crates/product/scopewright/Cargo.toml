@@ -20,8 +20,8 @@ eframe = { workspace = true, features = [
 ] }
 egui = { workspace = true }
 serde = { workspace = true }
-tracing = { workspace = true }
-tracing-subscriber = { workspace = true }
+# the frame's spans and the app's messages in its own log (PLAT-15)
+logweaver_marks = { workspace = true }
 # the app shell: top and bottom bars, side panels, pages with tiles of their own, palette, settings (PLAT-2)
 ve_app = { workspace = true }
 ve_basics = { workspace = true }
@@ -61,11 +61,23 @@ sw_uart_ui = { workspace = true }
 # The headless host and its MCP face are native only: the web build has no server (PLAT-6)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sw_serve = { workspace = true }
+# The log is a folder of files, and the console prints what libraries report through tracing (PLAT-15)
+exact_units = { workspace = true, features = ["time", "information"] }
+logweaver = { workspace = true }
+logweaver_log = { workspace = true }
+logweaver_tracing = { workspace = true }
+sw_paths = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["eframe", "snapshot", "wgpu"] }
 # an agent's call that waits for the person, polled by the Agents tab's test
 futures-lite = { workspace = true }
+# a library that logs through `log`, and the log's run read back from a scratch folder
+log = { workspace = true }
+logweaver_testkit = { workspace = true }
+tempfile = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_fake_device = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }

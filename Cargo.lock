@@ -1965,10 +1965,12 @@ checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
 dependencies = [
  "jiff-core",
  "jiff-static",
+ "jiff-tzdb-platform",
  "log",
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -1990,6 +1992,21 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
+
+[[package]]
+name = "jiff-tzdb-platform"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e"
+dependencies = [
+ "jiff-tzdb",
 ]
 
 [[package]]
@@ -2199,6 +2216,92 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "logweaver"
+version = "0.9.1"
+source = "git+https://github.com/romixlab/logweaver#a62ac5688e6c83b913aa5dbcec103cbf650b7937"
+dependencies = [
+ "eventfull_core",
+ "eventfull_store",
+ "eventfull_time",
+ "exact_units",
+ "jiff",
+ "logweaver_core",
+ "logweaver_marks",
+ "rustix 1.1.6",
+ "shrink_wrap",
+ "ww_tape",
+ "ww_tape_fs",
+ "ww_version",
+]
+
+[[package]]
+name = "logweaver_core"
+version = "0.9.1"
+source = "git+https://github.com/romixlab/logweaver#a62ac5688e6c83b913aa5dbcec103cbf650b7937"
+dependencies = [
+ "exact_units",
+ "shrink_wrap",
+ "ww_api",
+ "ww_version",
+]
+
+[[package]]
+name = "logweaver_log"
+version = "0.9.1"
+source = "git+https://github.com/romixlab/logweaver#a62ac5688e6c83b913aa5dbcec103cbf650b7937"
+dependencies = [
+ "exact_units",
+ "log",
+ "logweaver_marks",
+ "rustc-hash 2.1.4",
+]
+
+[[package]]
+name = "logweaver_macros"
+version = "0.9.1"
+source = "git+https://github.com/romixlab/logweaver#a62ac5688e6c83b913aa5dbcec103cbf650b7937"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "logweaver_marks"
+version = "0.9.1"
+source = "git+https://github.com/romixlab/logweaver#a62ac5688e6c83b913aa5dbcec103cbf650b7937"
+dependencies = [
+ "exact_units",
+ "logweaver_core",
+ "logweaver_macros",
+]
+
+[[package]]
+name = "logweaver_testkit"
+version = "0.9.1"
+source = "git+https://github.com/romixlab/logweaver#a62ac5688e6c83b913aa5dbcec103cbf650b7937"
+dependencies = [
+ "eventfull_core",
+ "eventfull_store",
+ "exact_units",
+ "log",
+ "wire_weaver_evolution",
+ "ww_tape",
+ "ww_version",
+]
+
+[[package]]
+name = "logweaver_tracing"
+version = "0.9.1"
+source = "git+https://github.com/romixlab/logweaver#a62ac5688e6c83b913aa5dbcec103cbf650b7937"
+dependencies = [
+ "exact_units",
+ "logweaver_marks",
+ "tracing-core",
+ "tracing-subscriber",
+]
 
 [[package]]
 name = "lz4_flex"
@@ -3355,7 +3458,14 @@ dependencies = [
  "eframe",
  "egui",
  "egui_kittest",
+ "exact_units",
  "futures-lite",
+ "log",
+ "logweaver",
+ "logweaver_log",
+ "logweaver_marks",
+ "logweaver_testkit",
+ "logweaver_tracing",
  "serde",
  "sw_actors",
  "sw_actors_ui",
@@ -3377,6 +3487,7 @@ dependencies = [
  "sw_log_ui",
  "sw_net_ui",
  "sw_panels",
+ "sw_paths",
  "sw_portwright_ui",
  "sw_regmap_ui",
  "sw_serve",
@@ -3384,6 +3495,7 @@ dependencies = [
  "sw_timeline_ui",
  "sw_tree_ui",
  "sw_uart_ui",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
  "ve_app",

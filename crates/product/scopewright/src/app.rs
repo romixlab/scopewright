@@ -93,6 +93,11 @@ impl App {
         Self { shell, settings, session, waiting, guard, _logo: logo }
     }
 
+    /// Shows `text` as a warning in the bottom bar's messages.
+    pub fn warn(&self, text: String) {
+        self.shell.messages().push(Message::new(Tone::Warn, text));
+    }
+
     /// The window's session: the command API every panel calls.
     pub fn session(&self) -> &Session {
         &self.session
@@ -123,6 +128,7 @@ impl App {
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        let _logic = logweaver_marks::span!("app.logic");
         self.shell.host_frame(frame);
         self.shell.logic(ctx);
     }
@@ -132,6 +138,7 @@ impl eframe::App for App {
             guard.first_frame_done(); // this start reached its first frame: a good start
         }
         let shown = self.page();
+        let _frame = logweaver_marks::span!("app.frame", page: str = shown.key());
         for page in Page::ALL {
             self.shell.actions_mut().set_checked(page.action_id(), page == shown);
         }

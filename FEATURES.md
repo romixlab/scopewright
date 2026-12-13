@@ -57,6 +57,18 @@ This file is the single source of truth for what Scopewright does, what is broke
   The empty session's *Try the demo* turns on with it.
 - 📋 **PLAT-11 Captures page**: saved sessions and imported files, to open, compare and export.
 - 📋 **PLAT-12 Library page**: decoders, register maps, DBC files, saved command lists and layout presets.
+- 🚧 **PLAT-15 Own log**: the app logs to a logweaver project, `logs/scopewright` under its data folder
+  (`~/.local/share/scopewright` on Linux). One file a day, kept for 14 days and up to 512 MiB in all. Code:
+  `crates/product/scopewright/src/logging.rs`, `sw_paths::Folders::logs`. Tests: `tests/it/log.rs`.
+  - Scopewright's crates log with `logweaver_marks`; what libraries report through `tracing` and `log` lands in the
+    same run. `LOGWEAVER_LOG` selects what is recorded, `RUST_LOG` what the console prints; both start at info.
+  - A second window logs to `logs/scopewright_1`. A log that cannot start is a warning in the app, never fatal.
+  - Measured: each frame, with its page.
+  - Missing: `sw_worker` and `sw_serve` have no process of their own yet; each sets up its log with its `main`
+    (DEC-1, AI-6).
+- 📋 **PLAT-16 Async spans**: waits for a person, device calls and MCP calls as spans. logweaver's spans cannot be
+  held across an `.await` yet, so these are events with their duration.
+- 📋 **PLAT-17 Own log on the timeline**: Scopewright opens its own log as a tape through `logweaver_decoder`. `later`
 
 ## Agents (`AI`)
 

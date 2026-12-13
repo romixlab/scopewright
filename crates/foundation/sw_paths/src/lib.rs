@@ -36,6 +36,11 @@ impl Folders {
     pub fn projects(&self) -> PathBuf {
         self.root.join("projects")
     }
+
+    /// The app's own logs, one logweaver project per process that logs at the same time.
+    pub fn logs(&self) -> PathBuf {
+        self.root.join("logs")
+    }
 }
 
 #[cfg(test)]
@@ -50,5 +55,6 @@ mod tests {
         assert!(folders.saved_layouts().starts_with(folders.layouts()), "saved layouts with the layout files");
         assert!(folders.projects().starts_with(folders.root()), "projects under the root");
         assert_ne!(folders.layouts(), folders.projects(), "two folders");
+        assert_eq!(folders.logs(), PathBuf::from("/data/scopewright/logs"), "the logs beside them");
     }
 }

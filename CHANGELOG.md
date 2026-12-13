@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- The app keeps its own log in `logs/scopewright` under its data folder, with a span per frame (PLAT-15).
+
 ### Changed
 
 - The timeline's bottom bar holds eventfull's selection tools (TL-1).

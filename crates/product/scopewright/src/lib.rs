@@ -2,11 +2,13 @@
 //!
 //! The window is [`App`]: vhrd_egui's app shell with the four [`pages`] in the left panel, the Sources tree beside
 //! them and the inspector on the right (PLAT-2). Every panel shares the window's [`Session`]: the command API
-//! behind its gate. `main.rs` only parses `--version`, sets up logging and opens it.
+//! behind its gate. `main.rs` only parses `--version`, starts the log ([`logging`]) and opens it.
 //! The crate started from the `vhrd_egui` app template; `ve_app.json` records the template version and answers
 //! for later upgrades.
 
 pub mod app;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod logging;
 pub mod pages;
 pub mod session;
 

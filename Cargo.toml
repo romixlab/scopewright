@@ -19,6 +19,17 @@ egui-wgpu = { version = "0.36", default-features = false }
 # Its backend on the web, where eframe's defaults are off
 wgpu = { version = "30", default-features = false }
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
+# The app's own log (PLAT-15): marks in every crate, the run they are written to, and the bridges that record what
+# libraries log through tracing and log. In the https form, as the eventfull crates name it, so one copy is built
+logweaver = { git = "https://github.com/romixlab/logweaver", default-features = false }
+logweaver_log = { git = "https://github.com/romixlab/logweaver", default-features = false }
+logweaver_marks = { git = "https://github.com/romixlab/logweaver", default-features = false }
+logweaver_testkit = { git = "https://github.com/romixlab/logweaver", default-features = false }
+logweaver_tracing = { git = "https://github.com/romixlab/logweaver", default-features = false }
+# The keep time and size of the log's pieces
+exact_units = { git = "https://github.com/romixlab/exact_units", default-features = false }
+# What the libraries report with: the console prints it, the bridges record it
+log = { version = "0.4", default-features = false }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "ansi", "std"] }
 # vhrd_egui by git: one egui version for the whole stack (vhrd_egui PLT-1), Cargo.lock pins the commit
