@@ -2,12 +2,15 @@
 //!
 //! Written so far: the session's [Tapes], with the bench tape that the first act on hardware opens when nothing
 //! records (Q5), each tape's [WhoTrack] of acts, and the shared [View]. A tape is a run of the session's eventfull store
-//! ([sw_capture::Captures]); its acts are spans there, a track per actor (AI-8).
+//! ([sw_capture::Captures]); its acts are spans there, a track per actor (AI-8). [Changes] keeps what changed, for the
+//! session's change feed (AI-10).
 
+mod changes;
 mod tapes;
 mod view;
 mod who;
 
+pub use changes::{Changes, FOLDS_MAX, Position, Reading};
 pub use tapes::{ActRef, TAPES_MAX, Tape, TapeError, TapeKind, Tapes};
 pub use view::{Cursor, Mover, Pointer, View};
 pub use who::{Doer, WHO_LANES_MAX, WhoError, WhoTrack};
