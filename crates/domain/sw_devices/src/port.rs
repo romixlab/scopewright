@@ -5,6 +5,15 @@ use std::sync::Arc;
 use wire_weaver::call::BoxFuture;
 use wire_weaver::slot::MountBackend;
 
+/// How an opened device is reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Route {
+    /// The program that opened it holds it itself.
+    Direct,
+    /// The hub holds it, for every program that asks.
+    Hub,
+}
+
 /// Where a found device stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Presence {
@@ -12,7 +21,7 @@ pub enum Presence {
     Present,
     /// Opened by this app.
     Open,
-    /// Opened by another client of the hub, or held by another program.
+    /// Opened by another client of the hub, held by another program, or lent to one.
     Busy,
     /// Was found, now gone.
     Gone,
@@ -33,7 +42,16 @@ pub struct Found {
     pub presence: Presence,
     /// Where it is plugged in: "usb 3-1.2".
     pub location: Option<String>,
+    /// The firmware it runs, "portwright 0.5.0 (a1b2c3d)", once this app opened it and it told.
+    pub firmware: Option<String>,
+    /// How it is reached while open; `None` while nothing holds it.
+    pub route: Option<Route>,
+    /// The program that has a [Presence::Busy] device, where the hub names one.
+    pub holder: Option<String>,
 }
+
+/// What the hub calls with its devices each time they change.
+pub type Follower = Arc<dyn Fn(&[Found]) + Send + Sync>;
 
 /// Why the hub could not answer.
 #[derive(Debug)]
@@ -70,7 +88,10 @@ pub trait HubPort: Send + Sync {
     /// The devices the hub finds, in the hub's order.
     fn devices(&self) -> BoxFuture<'_, Result<Vec<Found>, PortError>>;
 
-    /// Opens the device of `key` through the hub; its API, to mount under its role.
+    /// Calls `follower` with the devices now and after each change, until the port is dropped, from any thread.
+    fn follow(&self, follower: Follower);
+
+    /// Opens the device of `key`, through the hub when the hub has it; its API, to mount under its role.
     fn open<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<Arc<dyn MountBackend>, PortError>>;
 
     /// Closes the device of `key`; closing one not open does nothing.

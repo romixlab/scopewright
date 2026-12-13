@@ -155,5 +155,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`scopewright`](crates/product/scopewright) | product | The Scopewright app: a protocol analyzer and test bench that shows buses, signals, power and packets on one timeline |
 | [`sw_worker`](crates/product/sw_worker) | product | The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session |
 | [`sw_fake_device`](crates/tests/sw_fake_device) | tests | A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware |
+| [`sw_hub_testkit`](crates/tests/sw_hub_testkit) | tests | A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches the hub |
+| [`sw_hub_testkit_api`](crates/tests/sw_hub_testkit_api) | tests | The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it |
 | [`sw_ui_testkit`](crates/tests/sw_ui_testkit) | tests | The headless UI harness: a window with the app's theme, fixed build info, image snapshots |
 <!-- /spirit-level:crates -->

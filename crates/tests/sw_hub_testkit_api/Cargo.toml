@@ -1,0 +1,22 @@
+[package]
+name = "sw_hub_testkit_api"
+description = "The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the test device's API: w0, a test API that never leaves the process
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[dependencies]
+ww_api = { workspace = true, features = ["std"] }
+ww_firmware_info = { workspace = true, features = ["std"] }
+ww_indication = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

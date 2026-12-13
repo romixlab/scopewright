@@ -1,4 +1,6 @@
-//! The roles: binding, pins, labels, and how roles find their devices again.
+//! The roles: binding, pins, labels, and how roles find their devices again; and the port to a real hub.
+
+mod ww_hub;
 
 use sw_devices::{Bound, Found, Presence, ROLES_MAX, Roles, RolesError};
 
@@ -10,6 +12,9 @@ fn portwright(serial: &str) -> Found {
         api: None,
         presence: Presence::Present,
         location: None,
+        firmware: None,
+        route: None,
+        holder: None,
     }
 }
 

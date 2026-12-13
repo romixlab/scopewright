@@ -1,6 +1,6 @@
 //! A hub in memory: the devices a test plugs in, and what it asked of them.
 
-use crate::port::{Found, HubPort, PortError, Presence};
+use crate::port::{Follower, Found, HubPort, PortError, Presence, Route};
 use std::sync::{Arc, Mutex, MutexGuard};
 use wire_weaver::call::BoxFuture;
 use wire_weaver::slot::MountBackend;
@@ -17,6 +17,13 @@ struct State {
     running: bool,
     devices: Vec<Plugged>,
     identified: Vec<String>,
+    followers: Vec<Follower>,
+}
+
+impl State {
+    fn found(&self) -> Vec<Found> {
+        self.devices.iter().map(|plugged| plugged.found.clone()).collect()
+    }
 }
 
 /// A WireWeaver hub in memory: it finds the devices a test plugs in and serves each one's API when opened.
@@ -48,10 +55,15 @@ impl FakeHub {
             api: Some(format!("{product}_api@0.1.0")),
             presence: Presence::Present,
             location: Some("usb 3-1".to_owned()),
+            firmware: None,
+            route: None,
+            holder: None,
         };
         let mut state = self.state();
         state.devices.retain(|plugged| plugged.found.key != key);
         state.devices.push(Plugged { found, api });
+        drop(state);
+        self.tell();
         key
     }
 
@@ -60,13 +72,30 @@ impl FakeHub {
         for plugged in &mut self.state().devices {
             if plugged.found.key == key {
                 plugged.found.presence = Presence::Gone;
+                plugged.found.route = None;
             }
         }
+        self.tell();
+    }
+
+    /// Lets the program `holder` hold the device of `key` itself.
+    pub fn hold(&self, key: &str, holder: &str) {
+        for plugged in &mut self.state().devices {
+            if plugged.found.key == key {
+                plugged.found.presence = Presence::Busy;
+                plugged.found.route = Some(Route::Direct);
+                plugged.found.holder = Some(holder.to_owned());
+            }
+        }
+        self.tell();
     }
 
     /// Stops or starts the hub.
     pub fn set_running(&self, running: bool) {
         self.state().running = running;
+        if running {
+            self.tell();
+        }
     }
 
     /// The keys of the devices blinked, in order.
@@ -77,6 +106,17 @@ impl FakeHub {
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().expect("a panic while the fake hub was held poisoned it")
+    }
+
+    /// Gives the devices to every follower, the hub's state free for what a follower asks back.
+    fn tell(&self) {
+        let (found, followers) = {
+            let state = self.state();
+            (state.found(), state.followers.clone())
+        };
+        for follower in followers {
+            follower(&found);
+        }
     }
 
     /// Runs `act` on the device of `key`, while the hub runs.
@@ -97,24 +137,39 @@ impl FakeHub {
 impl HubPort for FakeHub {
     fn devices(&self) -> BoxFuture<'_, Result<Vec<Found>, PortError>> {
         let state = self.state();
-        let found = if state.running {
-            Ok(state.devices.iter().map(|plugged| plugged.found.clone()).collect())
-        } else {
-            Err(PortError::NoHub)
-        };
+        let found = if state.running { Ok(state.found()) } else { Err(PortError::NoHub) };
         Box::pin(async move { found })
+    }
+
+    fn follow(&self, follower: Follower) {
+        let found = {
+            let mut state = self.state();
+            state.followers.push(follower.clone());
+            state.found()
+        };
+        follower(&found);
     }
 
     fn open<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<Arc<dyn MountBackend>, PortError>> {
         let api = self.with(key, |state, at| {
-            state.devices[at].found.presence = Presence::Open;
-            state.devices[at].api.clone()
+            let plugged = &mut state.devices[at];
+            plugged.found.presence = Presence::Open;
+            plugged.found.route = Some(Route::Direct);
+            plugged.found.holder = None;
+            plugged.found.firmware = Some(format!("{} 0.1.0 (0a1b2c3)", plugged.found.product));
+            plugged.api.clone()
         });
         Box::pin(async move { api })
     }
 
     fn close<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
-        let closed = self.with(key, |state, at| state.devices[at].found.presence = Presence::Present);
+        let closed = self.with(key, |state, at| {
+            let found = &mut state.devices[at].found;
+            if found.presence == Presence::Open {
+                found.presence = Presence::Present;
+                found.route = None;
+            }
+        });
         Box::pin(async move { closed })
     }
 

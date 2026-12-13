@@ -20,7 +20,7 @@ sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_commands = { workspace = true }
 # Races a call against its progress ticks and the client's cancel
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["macros", "time"] }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_json = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
@@ -31,7 +31,7 @@ logweaver_marks = { workspace = true, features = ["fakes"] }
 # The tests drive the face as an agent's MCP client does, over an in-memory pipe
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 sw_fake_device = { workspace = true }
-tokio = { workspace = true, features = ["io-util"] }
+tokio = { workspace = true, features = ["io-util", "test-util"] }
 
 [lints]
 workspace = true

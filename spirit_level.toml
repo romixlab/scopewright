@@ -290,10 +290,10 @@ level = "deny"
 max-lines = 8000
 reason = "small units from the start: a new workspace has nothing over the limit (owner, 8 Dec 2026)"
 
-# The windowing stack's native pieces; none is built from bundled C sources of a library
+# Native pieces of the windowing stack and of USB; none is built from bundled C sources of a library
 [lints.no-sys-crates]
-allow = ["cc", "objc-sys", "pkg-config", "rayon-core", "wasm-bindgen-shared"]
-reason = "winit and wgpu need them for native windowing; rayon-core and wasm-bindgen-shared set `links` only to keep one copy in a graph; named in AGENTS.md"
+allow = ["cc", "io-kit-sys", "objc-sys", "pkg-config", "rayon-core", "wasm-bindgen-shared"]
+reason = "winit and wgpu need them for native windowing; io-kit-sys is nusb's bindings to macOS IOKit, no bundled C, not built on Linux or Windows; rayon-core and wasm-bindgen-shared set `links` only to keep one copy in a graph; named in AGENTS.md"
 expires = "2027-06-30"
 
 # No workspace-hack crate until the workspace has enough crates to measure what it saves

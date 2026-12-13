@@ -1,0 +1,106 @@
+//! A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches
+//! the hub.
+//!
+//! [TestHub] runs both in the test's process. The hub also lists the USB devices of the PC, so a test looks its
+//! device up by [TestHub::key] and never counts the list.
+
+mod device;
+
+use core::time::Duration;
+use device::Server;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use sw_hub_testkit_api::{HUB_TEST_DEVICE_FULL_GID, HUB_TEST_DEVICE_WIRE_VERSION};
+use tempfile::TempDir;
+use tests_common::TestDevice;
+use tokio::task::JoinHandle;
+use ww_hub::{Bound, Exit, HubConfig, Shutdown};
+
+/// The firmware line the device's summary gives: its name, version and commit.
+pub const FIRMWARE: &str = "hub_testkit_fw 1.2.3-rc.1 (a1b2c3d-dirty)";
+
+/// A running hub with one device behind it.
+pub struct TestHub {
+    key: String,
+    blinked: Arc<AtomicUsize>,
+    shutdown: Shutdown,
+    hub: JoinHandle<Exit>,
+    /// Serves until dropped.
+    _device: TestDevice,
+    dir: TempDir,
+}
+
+impl TestHub {
+    /// Starts a hub on the running tokio runtime with a device named `name`, unique in the test's process.
+    ///
+    /// # Panics
+    ///
+    /// When the hub's directory or socket could not be made.
+    #[must_use]
+    pub fn start(name: &str) -> Self {
+        let blinked = Arc::new(AtomicUsize::new(0));
+        let device = tests_common::start_device(
+            name,
+            Server { blinked: blinked.clone() },
+            HUB_TEST_DEVICE_FULL_GID,
+            HUB_TEST_DEVICE_WIRE_VERSION,
+            tests_common::api!(device::api_impl),
+        );
+        let dir = tempfile::tempdir().expect("a directory for the hub");
+        let bound = Bound::bind(HubConfig {
+            runtime_dir: dir.path().to_owned(),
+            idle_exit: Duration::from_secs(60),
+            linger: Duration::from_secs(1),
+            version: ww_hub::HUB_VERSION.into(),
+            sync: false,
+            sync_linger: None,
+            sync_options: wire_weaver_client::clock_sync::Options::default(),
+            state_dir: None,
+            adopt_attach: Duration::from_secs(5),
+            resolver: tests_common::resolver(),
+            captures: None,
+            saves_exit_wait: Duration::from_millis(100),
+        });
+        let bound = bound.expect("the hub's socket").expect("no other hub in a new directory");
+        let shutdown = bound.shutdown_handle();
+        let key = format!("inproc:{}", device.path());
+        Self {
+            key,
+            blinked,
+            shutdown,
+            hub: tokio::spawn(bound.run()),
+            _device: device,
+            dir,
+        }
+    }
+
+    /// Where the hub listens.
+    #[must_use]
+    pub fn socket(&self) -> PathBuf {
+        self.dir.path().join(ww_local_socket::files::HUB_SOCKET)
+    }
+
+    /// The hub's key of the device.
+    #[must_use]
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    /// How often the device was asked to blink.
+    #[must_use]
+    pub fn blinked(&self) -> usize {
+        self.blinked.load(Ordering::SeqCst)
+    }
+
+    /// Stops the hub; its socket is gone after.
+    ///
+    /// # Panics
+    ///
+    /// When the hub ended in another way than asked to.
+    pub async fn stop(self) {
+        self.shutdown.shutdown();
+        let exit = self.hub.await.expect("the hub's task");
+        assert_eq!(exit, Exit::Shutdown, "the hub ended as asked");
+    }
+}

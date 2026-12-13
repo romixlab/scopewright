@@ -17,6 +17,22 @@ test-support = []
 sw_api = { workspace = true, features = ["std"] }
 sw_settings = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
+# Here and not below with their only user: wire_weaver's codegen reads the API crates from this table alone
+ww_firmware_info = { workspace = true, features = ["std"] }
+ww_indication = { workspace = true, features = ["std"] }
+
+# The running WireWeaver hub and the devices behind it, which a browser page cannot reach
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+futures-lite = { workspace = true }
+logweaver_marks = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
+wire_weaver_client = { workspace = true, features = ["hub", "usb"] }
+ww_hub_api = { workspace = true, features = ["std"] }
+
+# The port against a real hub
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+sw_hub_testkit = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
 
 [lints]
 workspace = true

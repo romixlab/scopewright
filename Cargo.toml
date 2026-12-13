@@ -59,6 +59,14 @@ eventfull_view = { git = "https://github.com/vhrdtech/eventfull", default-featur
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
 ww_version = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
 wire_weaver = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+wire_weaver_client = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+# The real hub and a device in the test's process, for the tests of the hub port
+ww_hub = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+ww_local_socket = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+tests_common = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+ww_hub_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+ww_indication = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+ww_firmware_info = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_keyed = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
 ww_self = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
@@ -67,9 +75,10 @@ ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false 
 futures-channel = { version = "0.3", default-features = false, features = ["std"] }
 # The waker of the window that watches the waiting calls, set and woken without a lock
 atomic-waker = { version = "1", default-features = false }
-# Tests of async code: a runtime with paused time, and blocking on a future
+# Blocking on a future in tests, and the executor-free helpers of async code
 futures-lite = { version = "2", default-features = false, features = ["std"] }
-tokio = { version = "1", default-features = false, features = ["rt", "macros", "time", "test-util"] }
+# The runtime of the hub port, the races of the MCP face, and tests of async code; each crate names what it uses
+tokio = { version = "1", default-features = false, features = ["rt"] }
 # Scratch folders in tests
 tempfile = { version = "3", default-features = false }
 # Tests of the command API: values to and from JSON, its JSON Schema
@@ -103,6 +112,8 @@ sw_devices_api = { path = "crates/contracts/sw_devices_api", default-features = 
 sw_devices_ui = { path = "crates/ui/sw_devices_ui" }
 sw_dfu = { path = "crates/domain/sw_dfu" }
 sw_fake_device = { path = "crates/tests/sw_fake_device" }
+sw_hub_testkit = { path = "crates/tests/sw_hub_testkit" }
+sw_hub_testkit_api = { path = "crates/tests/sw_hub_testkit_api" }
 sw_gpio = { path = "crates/domain/sw_gpio" }
 sw_gpio_ui = { path = "crates/ui/sw_gpio_ui" }
 sw_i2c = { path = "crates/domain/sw_i2c" }
