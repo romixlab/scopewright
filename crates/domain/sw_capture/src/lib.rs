@@ -32,7 +32,7 @@ pub const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);
 /// The key of the host clock every track of the session is on: 1 GHz, from the session's start.
 pub const HOST_CLOCK: ClockKey = ClockKey(0x5357_486f_7374);
 /// The actor of the store's own calls: the app, apart from every person and agent.
-pub const APP: ActorId = ActorId(0);
+pub(crate) const APP: ActorId = ActorId(0);
 /// The root of the keys of the session's own tracks ([Capture::add_events]).
 const TRACK_KEY_ROOT: u64 = 0x5357_5472_6163_6b73;
 /// The producer every run of a session names.
