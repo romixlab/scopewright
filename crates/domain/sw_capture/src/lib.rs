@@ -1,11 +1,12 @@
 //! A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into
 //! items.
 //!
-//! Written so far: [Captures], the session's eventfull [Store] in memory on the host clock, and [Capture], one run
-//! being written, to which a track of items is added at any time ([Capture::add_events]).
+//! Written so far: [Captures], the session's eventfull [Store] on the host clock, in memory or, natively, in a project
+//! file ([Captures::open], [Captures::transfer]), and [Capture], one run being written, to which a track of items is
+//! added at any time ([Capture::add_events]).
 
 use eventfull_core::{
-    Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, WireVersion,
+    Actor, ActorId, Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, WireVersion,
 };
 use eventfull_store::{CloseAs, EventsWriter, MemoryBound, RunOptions, Store, StoreError, StoreOptions, StoreWriter, describe};
 use eventfull_time::{Clock, ClockError, ClockKey, ClockOrigin, Rate};
@@ -14,6 +15,8 @@ use ww_si::units::Byte;
 use ww_si::{Count, Magnitude};
 use ww_tape::{ClockNum, DimensionOwned, Segment, TrackDefOwned, TrackNum, TrackRepeat};
 use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
+#[cfg(not(target_arch = "wasm32"))]
+use {eventfull_store::ProjectOptions, std::path::Path};
 
 pub use eventfull_core::{ActorDefOwned, ActorKind, CallOwned, TrackHints};
 pub use eventfull_store;
@@ -82,7 +85,46 @@ impl Captures {
     pub fn in_memory() -> Result<Self, CaptureError> {
         let bound = MemoryBound { bytes_max: STORE_MAX.get() };
         // Nothing of a store in memory outlives the process, so its ids and wall times need not be unique.
-        let store = Store::memory(StoreOptions::deterministic(), bound)?;
+        Self::on(Store::memory(StoreOptions::deterministic(), bound)?)
+    }
+
+    /// The project file at `path`, opened to write or made when missing, its calls made in session `session` of the
+    /// app's actor. Refused while another writer holds the file.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError] when the file cannot be opened or made, or the clock cannot be made.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open(path: &Path, session: u64) -> Result<Self, CaptureError> {
+        let actor = Actor { id: ActorId(0), session };
+        Self::on(Store::open(path, StoreOptions::new(ProjectOptions::new(actor, PRODUCER)))?)
+    }
+
+    /// Copies the project to a new file at `to`, its stream files with it, and opens the copy to write as
+    /// [Self::open] does. This store is left as it was.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] for a store in memory, a file at `to`, a run still written, or a copy that fails: a
+    /// refused copy leaves nothing at `to`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn transfer(&self, to: &Path, session: u64) -> Result<Self, CaptureError> {
+        self.store.transfer(to)?;
+        Self::open(to, session)
+    }
+
+    /// Ends the project file's piece being written, so that what the store holds reads whole from the file.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the piece cannot be written.
+    pub fn seal(&self) -> Result<(), CaptureError> {
+        self.store.cut()?;
+        Ok(())
+    }
+
+    /// `store` on the host clock.
+    fn on(store: Store) -> Result<Self, CaptureError> {
         let rate = Rate::new(Magnitude::pow10(9));
         let clock = Clock::with_tick_resolution(HOST_CLOCK, ClockOrigin::Boot, rate, "host".into()).map_err(CaptureError::Clock)?;
         Ok(Self { store: Arc::new(store), clock })
@@ -214,6 +256,16 @@ impl Capture {
         self.writer.hint(id, hints)?;
         let events = self.writer.add_events_track(&def)?;
         Ok((id, events))
+    }
+
+    /// Ends the run complete: what it wrote stays, and the store reads it from the project from then on.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store cannot seal what the run held.
+    pub fn close(mut self) -> Result<(), CaptureError> {
+        self.writer.close(CloseAs::Closed)?;
+        Ok(())
     }
 
     /// Ends the run for `why` before it was complete: what it wrote stays, and nothing more is written.
