@@ -94,7 +94,9 @@ pub(crate) fn rearrange(shared: &Arc<Shared>) -> Result<(), MountError> {
 
 /// Mounts the open devices under the roles of `seating`.
 fn seat(shared: &Arc<Shared>, seating: &Seating) -> Result<(), MountError> {
-    shared.devices.seat(seating, |role, backend| crate::acting(shared, role, backend))
+    let seated = shared.devices.seat(seating, |role, backend| crate::acting(shared, role, backend));
+    crate::sources::follow(shared);
+    seated
 }
 
 /// The `hub` area, as [Commands](crate::Commands) serves it.

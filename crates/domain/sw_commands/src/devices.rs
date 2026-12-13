@@ -1,5 +1,6 @@
 //! The devices mounted under their roles: `devices.<role>`, a keyed array of mount slots.
 
+use futures_channel::mpsc;
 use futures_lite::stream;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -8,7 +9,7 @@ use sw_devices::Roles;
 use wire_weaver::ValidIndicesOwned;
 use wire_weaver::call::{Error, ErrorKind, ItemStream};
 use wire_weaver::slot::{MountBackend, MountCell};
-use wire_weaver::ww_api::mount::MountNameOwned;
+use wire_weaver::ww_api::mount::{MountNameOwned, MountPresenceOwned};
 use ww_api::prelude::{MaxLen, UNib32};
 use ww_keyed::KeyEvent;
 use ww_si::Seq;
@@ -24,7 +25,10 @@ pub const KEY_WATCHERS_MAX: usize = 16;
 const KEY_EVENTS_MAX: usize = DEVICES_MAX;
 
 type KeyEventOf = KeyEvent<u32, MountNameOwned>;
-type Watcher = futures_channel::mpsc::Sender<Result<KeyEventOf, Error>>;
+type Watcher = mpsc::Sender<Result<KeyEventOf, Error>>;
+
+/// What is under a role now, then each change of it, until the session ends.
+pub(crate) type Presences = ItemStream<MountPresenceOwned>;
 
 /// Why a device could not be mounted.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,14 +87,31 @@ pub(crate) struct Devices {
     state: Mutex<State>,
 }
 
-#[derive(Default)]
 struct State {
     slots: Vec<Slot>,
     watchers: Vec<Watcher>,
+    /// Takes the presences of each new slot.
+    arrivals: mpsc::Sender<Presences>,
+    /// The other end of `arrivals`, until the first slot's presences are followed.
+    unfollowed: Option<mpsc::Receiver<Presences>>,
     /// The devices opened through the hub by their keys, mounted or not.
     opened: BTreeMap<String, Arc<dyn MountBackend>>,
     /// The revision of the seating applied last.
     seated: Seq<Event, u64>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        let (arrivals, unfollowed) = mpsc::channel(DEVICES_MAX);
+        Self {
+            slots: Vec::new(),
+            watchers: Vec::new(),
+            arrivals,
+            unfollowed: Some(unfollowed),
+            opened: BTreeMap::new(),
+            seated: Seq::default(),
+        }
+    }
 }
 
 impl State {
@@ -110,6 +131,10 @@ impl State {
         }
         let cell = Arc::new(MountCell::new());
         cell.mount(backend);
+        // The channel holds every slot there can be, and fails only once the follower is gone with its thread.
+        if self.arrivals.try_send(cell.presence_changes()).is_err() {
+            crate::marks::not_followed(role);
+        }
         self.slots.push(Slot { role: role.to_owned(), cell, key });
         let at = index(self.slots.len() - 1);
         let added = KeyEvent::Added { index: at, key: name(role) };
@@ -182,6 +207,12 @@ impl Devices {
         }
     }
 
+    /// The presences of each slot as it comes, once: to the first caller after a device was mounted.
+    pub(crate) fn arrivals(&self) -> Option<mpsc::Receiver<Presences>> {
+        let mut state = self.lock();
+        if state.slots.is_empty() { None } else { state.unfollowed.take() }
+    }
+
     /// The slot at `index`.
     pub(crate) fn slot(&self, at: u32) -> Result<Arc<MountCell>, Error> {
         let state = self.lock();
@@ -228,7 +259,7 @@ impl Devices {
             .enumerate()
             .map(|(at, slot)| Ok(KeyEvent::Added { index: index(at), key: name(&slot.role) }))
             .collect();
-        let (watcher, added) = futures_channel::mpsc::channel(KEY_EVENTS_MAX);
+        let (watcher, added) = mpsc::channel(KEY_EVENTS_MAX);
         if state.watchers.len() >= KEY_WATCHERS_MAX {
             state.watchers.remove(0);
         }

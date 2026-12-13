@@ -184,7 +184,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     devices and roles, the actors, grants and approvals. A policy change counts as one of the actors. A refused call,
     or one that changes nothing, is no change.
   - Appends to one track fold into one change per 250 ms.
-  - Sources (TL-1) are noted by the feature that makes them.
+  - The sources change as a device under a role comes, goes or serves another API (`sw_commands/src/sources.rs`).
 - 📋 **AI-11 Streams over MCP**: an agent follows a stream or feeds a sink by path, as MCP resources or a
   `changes_since` read. Needs counted, reliable streams by path from wire_weaver.
 - ✅ **AI-12 MCP hosted**: a running Scopewright takes agents over MCP. `claude mcp add scopewright -- scopewright mcp`

@@ -2,12 +2,14 @@
 //! cursor resumes it.
 
 use crate::hub::{key, plug, role};
+use crate::record::sources;
 use crate::session::{cycle, name};
 use crate::{AGENT, Bench};
 use futures_lite::{StreamExt, future};
 use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
 use sw_api_types::{AnswerOwned, CursorId, GrantEnd, SessionTime, TrackRef};
+use sw_capture_api::{Capture as _, RecordSpecOwned};
 use sw_devices_api::Hub as _;
 use sw_layouts_api::Layouts as _;
 use sw_session_api::{Change, ChangeKind, Revision, Session as _};
@@ -28,7 +30,9 @@ impl Follower {
     pub(crate) async fn new(bench: &Bench) -> Self {
         let opened = bench.served.session().changes(&Bench::agent(), None).await;
         let ((), stream) = opened.expect("the stream opens").expect("from now on");
-        Self::reading(stream).await
+        let mut follower = Self::reading(stream).await;
+        assert_eq!(follower.next().await, ChangeKind::Sources, "those of the device the bench mounts");
+        follower
     }
 
     async fn reading(mut stream: ItemStream<Positioned<Change>>) -> Self {
@@ -41,6 +45,18 @@ impl Follower {
             cursor: Cursor { session: session.session, pos },
             last: None,
         }
+    }
+
+    /// The next change, once it comes.
+    async fn next(&mut self) -> ChangeKind {
+        let item = self.stream.next().await.expect("the session goes on").expect("an item");
+        let Positioned::Item { pos, units, value, .. } = item else {
+            panic!("a change: {item:?}")
+        };
+        assert_eq!(pos, self.cursor.pos, "no hole");
+        self.cursor.pos += units;
+        self.last = Some(value.rev);
+        value.what
     }
 
     /// What changed since the last look, with the run it came in.
@@ -153,8 +169,10 @@ async fn the_devices_and_their_roles_are_changes_and_reading_them_is_none() {
     assert_eq!(follower.seen(), [ChangeKind::Devices]);
     hub.connect(&cx, role("dut")).await.expect("bound");
     assert_eq!(follower.seen(), [ChangeKind::Devices], "it is open");
+    assert_eq!(follower.next().await, ChangeKind::Sources, "its streams came");
     hub.disconnect(&cx, role("dut")).await.expect("connected");
     assert_eq!(follower.seen(), [ChangeKind::Devices]);
+    assert_eq!(follower.next().await, ChangeKind::Sources, "its streams went");
     bench.hub.unplug(&b1);
     assert_eq!(follower.seen(), both);
 }
@@ -187,4 +205,20 @@ async fn a_follower_comes_back_to_its_place() {
 
     let other = Cursor { session: !cursor.session, pos: 0 };
     assert!(session.changes_resume(&agent, other).await.is_err(), "another process's cursor");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recording_changes_the_tapes_and_the_capture() {
+    let bench = Bench::new();
+    let mut follower = Follower::new(&bench).await;
+    let cx = Bench::person();
+    let capture = bench.served.capture();
+    let spec = || RecordSpecOwned { sources: Some(sources("pw0", &["uart[0].received"])), name: None };
+    let both = [ChangeKind::Tapes, ChangeKind::Capture];
+    capture.record(&cx, spec()).await.expect("a tape");
+    assert_eq!(follower.seen(), both);
+    capture.record(&cx, spec()).await.expect_err("one recording at a time");
+    assert_eq!(follower.seen(), [], "a refused call");
+    capture.stop(&cx).await.expect("a recording runs");
+    assert_eq!(follower.seen(), both);
 }

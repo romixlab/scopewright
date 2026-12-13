@@ -15,6 +15,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `session.sources` lists every stream of the devices under a role, with why one cannot be recorded (TL-1).
 - `capture.record` records streams of devices onto a tape, those named or every one that can be recorded (TL-1).
 - A recorded item its device stamped stands at the device's own time (TL-1, DEV-6).
+- `session.changes` tells when the sources change: a device under a role comes, goes or changes its API (AI-10).
 
 ### Changed
 

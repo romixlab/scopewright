@@ -389,7 +389,9 @@ impl Commands {
 
 /// Mounts `backend` under `role`, each call that acts landing on the Who track: see [Commands::mount].
 fn mount(shared: &Arc<Shared>, role: &str, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
-    shared.devices.mount(role, acting(shared, role, backend))
+    let mounted = shared.devices.mount(role, acting(shared, role, backend));
+    sources::follow(shared);
+    mounted
 }
 
 /// `backend` as the session mounts it under `role`.

@@ -159,3 +159,17 @@ pub(crate) fn not_recorded(error: &TapeError) {
         cause: str = Text::format(format_args!("{cause}")).as_str()
     );
 }
+
+/// The session does not tell when its sources change, because of `error`.
+pub(crate) fn sources_not_followed(error: &std::io::Error) {
+    logweaver_marks::warn!(
+        name: "sources.not_followed",
+        "a change of the sources is not told: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// The session does not tell when the sources of the new `role` change: its follower did not start or is gone.
+pub(crate) fn not_followed(role: &str) {
+    logweaver_marks::warn!(name: "sources.role_not_followed", "a change of the sources of {role} is not told", role: str = role);
+}
