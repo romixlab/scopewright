@@ -158,8 +158,11 @@ This file is the single source of truth for what Scopewright does, what is broke
   else does.
 - 📋 **DEV-10 Short product names**: roles take the short name a device's API declares, `pw` for a Portwright. Until
   wire_weaver tells it, they take the product's name: `portwright0`.
-- 📋 **DEV-11 Remove a role**: a command and a button that take a role out of the session. A role a person gave stays
-  without a device when the device gets another name.
+- ✅ **DEV-11 Remove a role**: a command and a button that take a role out of the session. A role a person gave stays
+  without a device when the device gets another name, until removed.
+  - `hub.remove` (`sw_devices_api`, `Roles::remove` in `sw_devices`, `HubArea::remove` in `sw_commands`).
+  - The Remove button in "Roles without a device" (`sw_devices_ui/src/roles.rs`). Tests: `sw_devices/tests/it/main.rs`,
+    `sw_commands/tests/it/hub.rs`, `sw_devices_ui/tests/it/list.rs`.
 
 ## Power (`PWR`)
 

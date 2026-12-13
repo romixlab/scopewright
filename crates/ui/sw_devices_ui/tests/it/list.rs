@@ -95,6 +95,37 @@ fn a_kept_role_waits_for_its_own_device() {
 }
 
 #[test]
+fn a_role_without_a_device_is_removed_after_confirming() {
+    let hub = Arc::new(FakeHub::new());
+    let key = plug(&hub, "0A1B");
+    let mut h = panel(&session_on(hub.clone()));
+    click(&mut h, "Keep role");
+    hub.unplug(&key);
+    read_again(&mut h);
+    h.get_by_label("Roles without a device");
+
+    click(&mut h, "Remove…");
+    h.get_by_label("Cancel");
+    click(&mut h, "Confirm remove");
+    assert!(h.query_by_label("Roles without a device").is_none(), "the stale role is gone");
+}
+
+#[test]
+fn cancel_leaves_the_role_in_place() {
+    let hub = Arc::new(FakeHub::new());
+    let key = plug(&hub, "0A1B");
+    let mut h = panel(&session_on(hub.clone()));
+    click(&mut h, "Keep role");
+    hub.unplug(&key);
+    read_again(&mut h);
+
+    click(&mut h, "Remove…");
+    click(&mut h, "Cancel");
+    h.get_by_label("Roles without a device");
+    h.get_by_label("Remove…");
+}
+
+#[test]
 fn a_device_without_a_role_says_what_it_needs() {
     let hub = Arc::new(FakeHub::new());
     hub.plug("", "0A1B", Arc::new(sw_fake_device::FakePortwright::new()));
