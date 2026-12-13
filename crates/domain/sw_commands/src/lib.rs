@@ -88,6 +88,8 @@ struct Shared {
     record: [u8; 16],
     /// Where the project lies on disk; none for a session in memory.
     project: Mutex<Option<project::Project>>,
+    /// How many times the tapes moved to another store: an open, a save under a new name, a close.
+    stores: AtomicU64,
     view: Mutex<View>,
     layout: Mutex<Current>,
     files: Mutex<Option<Arc<layouts::Files>>>,
@@ -214,6 +216,7 @@ impl Commands {
             tapes: Mutex::new(Tapes::new(captures, record)),
             record,
             project: Mutex::default(),
+            stores: AtomicU64::new(0),
             view: Mutex::new(view),
             layout: Mutex::default(),
             files: Mutex::default(),
@@ -318,6 +321,12 @@ impl Commands {
     /// The store the tapes are written to, for the timeline to read.
     pub fn captures(&self) -> Captures {
         self.shared.tapes().captures().clone()
+    }
+
+    /// How many times the tapes moved to another store, as a project opened, saved under a new name or closed: a
+    /// reader of [Self::captures] reads it again when this moves. Takes no lock.
+    pub fn stores(&self) -> u64 {
+        self.shared.stores.load(Ordering::Acquire)
     }
 
     /// Keeps the saved layouts in `folders`, and confines an agent's layout files to its layouts folder.

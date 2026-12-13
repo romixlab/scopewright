@@ -203,6 +203,7 @@ pub(crate) fn open(shared: &Arc<Shared>, cx: &wire_weaver::CallContext, path: &s
         }
         tapes.close_runs(shared.clock.now()).map_err(tape_error)?;
         *tapes = opened;
+        swapped(shared);
     }
     project.settle(Some(saved), None);
     moved(shared);
@@ -241,6 +242,7 @@ pub(crate) fn save_as(shared: &Arc<Shared>, cx: &wire_weaver::CallContext, path:
         tapes.store().map_err(tape_error)?;
         let copy = tapes.captures().transfer(&saved.file, project.session).map_err(|e| copy_error(&e))?;
         *tapes = Tapes::stored(copy, shared.record).map_err(tape_error)?;
+        swapped(shared);
     }
     project.settle(Some(saved), None);
     moved(shared);
@@ -262,6 +264,7 @@ pub(crate) fn close(shared: &Arc<Shared>, discard: bool) -> Reply<()> {
         let closed = tapes.close_runs(now);
         if closed.is_ok() {
             *tapes = Tapes::new(captures, shared.record);
+            swapped(shared);
         }
         closed
     };
@@ -315,6 +318,11 @@ fn unsaved() -> CallError<SessionError> {
 fn wrong_state(reason: &str) -> CallError<SessionError> {
     let reason = MaxLen::new(reason.to_owned()).expect("a reason of this module is short");
     CallError::Common(CommonErrorOwned::WrongState { reason: DetailOwned::Text(reason) }.into())
+}
+
+/// Counts a move of the tapes to another store, made while `tapes` held them.
+fn swapped(shared: &Shared) {
+    shared.stores.fetch_add(1, std::sync::atomic::Ordering::Release);
 }
 
 /// Tells the callers that follow the session that its tapes and capture state are others now.

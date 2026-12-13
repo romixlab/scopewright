@@ -1,6 +1,9 @@
 //! The timeline panel (TL-1): the tracks of the session's store on one time axis, drawn by eventfull's timeline. The
 //! Who track shows each act on hardware as a span on its actor's lane (AI-8).
 //!
+//! The panel draws the session's store of the moment: it is built again when a project opens, is saved under a new
+//! name or closes (PLAT-8).
+//!
 //! The panel is a `ve_widget` widget: the shell's open-widget menu offers it, and it takes the session's commands and
 //! the wgpu render state from the widgets' context (`sw_panels`).
 
@@ -59,6 +62,8 @@ pub struct TimelinePanel {
 
 /// What the panel draws with: the timeline, its view and layout, and the lane bodies on the GPU.
 struct Drawn {
+    /// The count of the session's stores it was built on ([Commands::stores]); another count rebuilds it.
+    stores: u64,
     timeline: Timeline,
     view: ViewState,
     layout: LayoutOwned,
@@ -68,6 +73,8 @@ struct Drawn {
 
 impl Drawn {
     fn new(commands: &Commands, ctx: &egui::Context, cx: &Context) -> Result<Self, WindowError> {
+        // Counted first: a store taken after a move is drawn again at the next frame, never missed.
+        let stores = commands.stores();
         let captures = commands.captures();
         let clock = captures.clock().clone();
         let window = Window::new(eventfull_time::AxisAnchor::new(clock.key(), Tick(0)), 0.0, f64::from(WINDOW_SPAN.get()))?;
@@ -77,7 +84,13 @@ impl Drawn {
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         timeline.set_decoders(Arc::new(decoders()));
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
-        Ok(Self { timeline, view, layout: LayoutOwned::new("session"), lanes })
+        Ok(Self {
+            stores,
+            timeline,
+            view,
+            layout: LayoutOwned::new("session"),
+            lanes,
+        })
     }
 
     fn show(&mut self, ui: &mut egui::Ui, now: Tick) -> Result<(), String> {
@@ -135,6 +148,10 @@ impl Widget for TimelinePanel {
         if !theme::install_fonts(ui.ctx()) {
             ui.ctx().request_repaint();
             return;
+        }
+        // A project opened, saved under a new name or closed puts the tapes in another store.
+        if self.drawn.as_ref().is_some_and(|drawn| drawn.stores != commands.stores()) {
+            self.drawn = None;
         }
         if self.drawn.is_none() {
             match Drawn::new(commands, ui.ctx(), cx) {
