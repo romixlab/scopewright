@@ -4,18 +4,20 @@
 //! import paths are confined to the layouts folder (AI-9), which holds the saved layouts in a folder of their own.
 //!
 //! A layout keeps the roles a person named or pinned (PLAT-9): a save takes them from the hub area, a load gives
-//! them back to it, and the roles find their devices again.
+//! them back to it, and the roles find their devices again. It keeps the shell's arrangement too: a save asks the
+//! [Arranger] for it, a load hands it over. Without an arranger, as in a headless session, the arrangement stays as
+//! it was loaded.
 
 use crate::{Shared, hub, invalid, locked};
 use std::sync::Arc;
-use sw_api_types::{LAYOUT_NAME_MAX, LimitError, SourceRefOwned, WIDGET_KIND_MAX, WidgetRefOwned};
+use sw_api_types::{LAYOUT_NAME_MAX, LimitError, SessionSpan, SourceRefOwned, WIDGET_KIND_MAX, WidgetRefOwned};
 use sw_devices::{RolesError, Wanted};
-use sw_layouts::{Current, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
+use sw_layouts::{Arrangement, Current, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
 use sw_layouts_api::{LAYOUT_PATH_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned};
 use sw_paths::Folders;
 use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, Error};
+use wire_weaver::call::{BoxFuture, CallError, Error};
 use ww_api::prelude::MaxLen;
 
 /// A layout name as the commands take it.
@@ -24,6 +26,18 @@ type Name = MaxLen<String, LAYOUT_NAME_MAX>;
 type Path = MaxLen<String, LAYOUT_PATH_MAX>;
 /// What a layouts command answers.
 type Reply<T> = Result<T, CallError<LayoutError>>;
+
+/// Longest a save waits for the shell's arrangement.
+pub const ARRANGEMENT_WAIT_MAX: SessionSpan = SessionSpan::new(2_000_000_000);
+
+/// The app shell a layout arranges: its windows, pages, tiles and panels, in the shell's own form.
+pub trait Arranger: Send + Sync {
+    /// The shell's arrangement now; `None` once the shell is gone.
+    fn arrangement(&self) -> BoxFuture<'static, Option<Arrangement>>;
+
+    /// Arranges the shell as `arrangement` says, on the shell's next frame.
+    fn arrange(&self, arrangement: Arrangement);
+}
 
 // A layout holds every role a session may have, each with a serial the hub may send.
 const _: () = assert!(sw_layouts::ROLES_MAX == sw_devices_api::ROLES_MAX, "a layout holds a session's roles");
@@ -78,10 +92,33 @@ impl<'a> LayoutsArea<'a> {
         self.shared.note(ChangeKind::Layout);
     }
 
+    /// The arranger, once the app gave one.
+    fn arranger(&self) -> Option<Arc<dyn Arranger>> {
+        locked(&self.shared.arranger).clone()
+    }
+
+    /// Takes the shell's arrangement into the current layout, waiting at most [ARRANGEMENT_WAIT_MAX].
+    async fn take_arrangement(&self) -> Reply<()> {
+        let Some(arranger) = self.arranger() else { return Ok(()) };
+        let given = async { Some(arranger.arrangement().await) };
+        let expired = self.shared.clock.sleep_until(self.shared.clock.now() + ARRANGEMENT_WAIT_MAX);
+        let waited = futures_lite::future::or(given, async {
+            expired.await;
+            None
+        });
+        match waited.await {
+            Some(Some(shell)) => self.current().set_shell(shell),
+            Some(None) => {}
+            None => return Err(Error::unavailable("the window did not give its arrangement in time").into()),
+        }
+        Ok(())
+    }
+
     /// Saves the current layout as `name`, a new name with `add`, an existing one without.
     async fn store(&self, name: &Name, add: bool) -> Reply<()> {
         let name = layout_name(name, 0)?;
         let files = self.files()?;
+        self.take_arrangement().await?;
         let mut layout = self.current().layout().clone();
         layout.roles = hub::named(self.shared).into_iter().map(named_role).collect();
         let stored = if add {
@@ -119,7 +156,13 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         let wanted: Vec<Wanted> = layout.roles.iter().map(wanted).collect();
         hub::want(self.shared, &wanted).map_err(roles_error)?;
         hub::rearrange(self.shared).map_err(|e| Error::internal(e.to_string()))?;
+        let shell = layout.shell.clone();
         self.current().loaded(name, layout);
+        if let Some(arranger) = self.arranger()
+            && !shell.is_null()
+        {
+            arranger.arrange(shell);
+        }
         self.changed();
         Ok(())
     }

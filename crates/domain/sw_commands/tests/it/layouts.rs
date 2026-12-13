@@ -161,3 +161,61 @@ async fn a_pinned_role_of_a_layout_waits_for_its_device() {
         "B2 has a role of its own"
     );
 }
+
+/// A shell in memory: its arrangement, the arrangements it was given, and whether it answers at all.
+#[derive(Default)]
+struct FakeShell {
+    now: std::sync::Mutex<serde_json::Value>,
+    arranged: std::sync::Mutex<Vec<serde_json::Value>>,
+    hung: bool,
+}
+
+impl sw_commands::Arranger for FakeShell {
+    fn arrangement(&self) -> wire_weaver::call::BoxFuture<'static, Option<serde_json::Value>> {
+        let now = self.now.lock().expect("not poisoned").clone();
+        if self.hung {
+            return Box::pin(std::future::pending());
+        }
+        Box::pin(async move { Some(now) })
+    }
+
+    fn arrange(&self, arrangement: serde_json::Value) {
+        self.arranged.lock().expect("not poisoned").push(arrangement);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_layout_keeps_the_shells_arrangement_and_gives_it_back() {
+    let bench = Bench::new();
+    let shell = Arc::new(FakeShell::default());
+    *shell.now.lock().expect("not poisoned") = serde_json::json!({"page": "devices"});
+    bench.commands.use_arranger(shell.clone());
+    let (cx, layouts) = (Bench::person(), bench.served.layouts());
+    layouts.save(&cx, text("devices")).await.expect("a new name");
+
+    *shell.now.lock().expect("not poisoned") = serde_json::json!({"page": "session"});
+    layouts.load(&cx, text("devices")).await.expect("saved");
+    let arranged = shell.arranged.lock().expect("not poisoned").clone();
+    assert_eq!(arranged, vec![serde_json::json!({"page": "devices"})], "the saved arrangement, once");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_layout_without_an_arrangement_leaves_the_shell() {
+    let bench = Bench::new();
+    let (cx, layouts) = (Bench::person(), bench.served.layouts());
+    layouts.save(&cx, text("headless")).await.expect("a new name, saved with no shell");
+    let shell = Arc::new(FakeShell::default());
+    bench.commands.use_arranger(shell.clone());
+    layouts.load(&cx, text("headless")).await.expect("saved");
+    assert!(shell.arranged.lock().expect("not poisoned").is_empty(), "nothing to arrange");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_save_gives_up_on_a_shell_that_does_not_answer() {
+    let bench = Bench::new();
+    bench.commands.use_arranger(Arc::new(FakeShell { hung: true, ..FakeShell::default() }));
+    let saved = bench.served.layouts().save(&Bench::person(), text("never")).await;
+    assert!(matches!(saved, Err(CallError::Unavailable(_))), "{saved:?}");
+    let listed = bench.served.layouts().list(&Bench::person()).await.expect("readable");
+    assert!(listed.is_empty(), "nothing saved");
+}

@@ -41,6 +41,9 @@ pub struct Widget {
     pub instance: u16,
 }
 
+/// The app shell's arrangement of windows, pages, tiles and panels, in the shell's own form; only the shell reads it.
+pub type Arrangement = serde_json::Value;
+
 /// A role a person named or pinned: the layout takes it into the session when it is loaded.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NamedRole {
@@ -73,7 +76,7 @@ pub struct Layout {
     pub roles: Vec<NamedRole>,
     /// The app shell's arrangement; only the shell reads it.
     #[serde(default)]
-    pub shell: serde_json::Value,
+    pub shell: Arrangement,
 }
 
 /// A layout file: what it is, its version and the layout.

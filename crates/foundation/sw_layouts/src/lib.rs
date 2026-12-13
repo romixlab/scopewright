@@ -12,7 +12,7 @@ mod name;
 mod shelf;
 
 pub use current::Current;
-pub use layout::{FILE_MAX, FormatError, Layout, NamedRole, ROLES_MAX, SERIAL_MAX, Source, WIDGETS_MAX, Widget};
+pub use layout::{Arrangement, FILE_MAX, FormatError, Layout, NamedRole, ROLES_MAX, SERIAL_MAX, Source, WIDGETS_MAX, Widget};
 pub use name::{LayoutName, NameError};
 pub use shelf::Shelf;
 
