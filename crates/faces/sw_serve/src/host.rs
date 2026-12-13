@@ -19,13 +19,18 @@ pub const SESSIONS_MAX: usize = 32;
 /// The pause after a failed accept, so a lasting failure (no file handles left) does not spin.
 const ACCEPT_PAUSE: Millis<u32> = Millis::new(200);
 
+/// How long [`McpHost::close`] waits for the socket's own thread to actually unbind it, so a session that won't
+/// end can't hang the caller forever.
+const CLOSE_WAIT_MAX: Millis<u32> = Millis::new(1_000);
+
 /// Serves an MCP face on a socket of this PC that only its own user can open, on a thread of its own.
 ///
 /// Dropping it closes the socket and ends every session: their actors leave, and the approvals they wait for are
-/// withdrawn.
+/// withdrawn. [`Self::close`] does the same but waits for the socket to actually unbind, which a plain drop does
+/// not: call it where the caller needs `running` to stop seeing this window at once.
 #[derive(Debug)]
 pub struct McpHost {
-    /// Taken by the drop alone.
+    /// Taken by [`Self::close`] or, failing that, the drop.
     runtime: Option<Runtime>,
     window: Window,
     socket: PathBuf,
@@ -66,12 +71,26 @@ impl McpHost {
     pub fn socket(&self) -> &Path {
         &self.socket
     }
+
+    /// Closes the socket and ends every session, waiting up to [`CLOSE_WAIT_MAX`] for the socket's thread to
+    /// unbind it: unlike a plain drop, `running` no longer sees this window once this returns.
+    ///
+    /// # Panics
+    ///
+    /// Called from inside a tokio runtime, where waiting like this is not allowed. The caller is UI code, never
+    /// an async task: a task should just drop its `McpHost`.
+    pub fn close(mut self) {
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_timeout(Duration::from(CLOSE_WAIT_MAX));
+        }
+    }
 }
 
 impl Drop for McpHost {
     fn drop(&mut self) {
         if let Some(runtime) = self.runtime.take() {
-            // The window closes without waiting for a session.
+            // A plain drop may run inside a tokio runtime (a task's own session ending); never wait there.
+            // Code that needs the socket gone by the time it returns calls `close` instead.
             runtime.shutdown_background();
         }
     }

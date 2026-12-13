@@ -150,7 +150,9 @@ impl App {
     /// change of the settings later closes it and takes agents again with the new ones.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn take_agents(&mut self, settings: sw_settings::McpSettings, dir: std::io::Result<std::path::PathBuf>) {
-        self.agents = None;
+        if let Some(old) = self.agents.take() {
+            old.close();
+        }
         let dir = match dir {
             Ok(dir) => dir,
             Err(error) => return self.warn(format!("Agents cannot connect: {}", sw_serve::HostError::Folder(error))),

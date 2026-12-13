@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Fixed
+
+- Turning agents off waits for the socket to actually close, fixing a flaky test (AI-12).
+
 ## [0.13.0] - 2026-12-13
 
 ### Added

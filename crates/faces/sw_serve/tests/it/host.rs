@@ -73,6 +73,15 @@ async fn the_socket_file_of_a_crashed_window_is_replaced() {
     me(&connect(&host).await).await;
 }
 
+#[test]
+fn closing_a_host_makes_running_forget_it_at_once() {
+    let bench = Bench::new();
+    let host = bench.host();
+    assert_eq!(running(&bench.dir()), [window(1)], "the window listens");
+    host.close();
+    assert!(running(&bench.dir()).is_empty(), "closed, not merely dropped and left to its own time");
+}
+
 #[tokio::test]
 async fn a_connection_over_the_limit_is_closed() {
     let bench = Bench::new();
