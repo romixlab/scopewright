@@ -1,12 +1,14 @@
 //! The change feed: the streams of `session.changes` over the session's log of changes (AI-10).
 
+use crate::Clock;
+use crate::calls::invalid_argument;
 use crate::latest::{Latest, Watchers};
-use crate::{Clock, SESSION, invalid_argument, locked};
+use crate::lock::locked;
 use futures_lite::{Stream, StreamExt, stream};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, ready};
-use sw_api_types::SessionTime;
+use sw_api_types::{SessionId, SessionTime};
 use sw_session::{Changes, Position, Reading};
 use sw_session_api::{Change, ChangeKind, Revision};
 use wire_weaver::call::{BoxFuture, Error, ItemStream, item_stream};
@@ -21,16 +23,23 @@ pub(crate) struct Feed {
     log: Arc<Mutex<Changes>>,
     readers: Mutex<Watchers<(), CHANGE_READERS_MAX>>,
     clock: Arc<dyn Clock>,
+    /// The session that changes, in each revision.
+    session: SessionId,
     /// The number of the positions on the wire: another process numbers its own anew, so it refuses their cursors.
-    session: u32,
+    wire: u32,
 }
 
 impl Feed {
-    /// The feed of the process whose tapes are numbered from `record`.
-    pub(crate) fn new(clock: Arc<dyn Clock>, record: [u8; 16]) -> Self {
+    /// The feed of `session`, in the process whose tapes are numbered from `record`.
+    pub(crate) fn new(session: SessionId, clock: Arc<dyn Clock>, record: [u8; 16]) -> Self {
         let [a, b, c, d, ..] = record;
-        let session = u32::from_le_bytes([a, b, c, d]);
-        Self { log: Arc::default(), readers: Mutex::default(), clock, session }
+        Self {
+            log: Arc::default(),
+            readers: Mutex::default(),
+            clock,
+            session,
+            wire: u32::from_le_bytes([a, b, c, d]),
+        }
     }
 
     /// Notes that `what` changed and tells the readers. Hold no state a reader takes when it is woken.
@@ -50,11 +59,11 @@ impl Feed {
         let next = self.up_to_now().next();
         let start = match after {
             None => next,
-            Some(after) if after.session != SESSION => return Err(refused("no such session")),
+            Some(after) if after.session != self.session => return Err(refused("no such session")),
             Some(after) if after.seq.get() >= next.get() => return Err(refused("no such revision")),
             Some(after) => after.seq.next(),
         };
-        Ok(self.stream(Session::new(self.session, start.get()), start, start))
+        Ok(self.stream(Session::new(self.wire, start.get()), start, start))
     }
 
     /// The changes from `cursor` on, those before now as backfill.
@@ -67,11 +76,11 @@ impl Feed {
             let log = self.up_to_now();
             (log.oldest(), log.next())
         };
-        if cursor.session != self.session || cursor.pos > next.get() {
+        if cursor.session != self.wire || cursor.pos > next.get() {
             return Err(Error::common(CommonErrorOwned::WrongState { reason: DetailOwned::text("no such session") }));
         }
         let session = Session {
-            session: self.session,
+            session: self.wire,
             oldest: oldest.get(),
             live_from: next.get(),
             resume_from: Some(cursor.pos),
@@ -91,6 +100,7 @@ impl Feed {
     /// `session`, then the changes from `start`, live from `live_from` on.
     fn stream(&self, session: Session, start: Position, live_from: Position) -> ItemStream<Positioned<Change>> {
         let reader = Reader {
+            session: self.session,
             log: self.log.clone(),
             clock: self.clock.clone(),
             news: locked(&self.readers).watch(()),
@@ -110,6 +120,7 @@ fn refused(reason: &str) -> Error {
 
 /// One caller's place in the log; its stream ends with the [Feed].
 struct Reader {
+    session: SessionId,
     log: Arc<Mutex<Changes>>,
     clock: Arc<dyn Clock>,
     /// Tells that the log changed.
@@ -136,7 +147,7 @@ impl Reader {
             Reading::Missed { to } => (ChangeKind::Gap, to),
         };
         self.at = to;
-        let rev = Revision { session: SESSION, seq: to.wrapping_sub(1) };
+        let rev = Revision { session: self.session, seq: to.wrapping_sub(1) };
         Some(Positioned::Item {
             pos: at.get(),
             units: at.distance(to).get(),
@@ -192,7 +203,7 @@ mod tests {
     use super::*;
     use futures_lite::future;
     use std::time::Duration;
-    use sw_api_types::{RunId, SessionId, TimeRange, TrackId, TrackRef};
+    use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
     use sw_session_api::CHANGES_KEPT_MAX;
     use tokio::time::Instant;
     use ww_si::{Count, Nanos};
@@ -212,13 +223,15 @@ mod tests {
         }
     }
 
+    /// The session of [feed].
+    const SESSION: SessionId = SessionId(1);
     /// The wire session of [feed].
     const WIRE: u32 = 0x0403_0201;
 
     fn feed() -> Feed {
         let mut record = [0; 16];
         record[..4].copy_from_slice(&[1, 2, 3, 4]);
-        Feed::new(Arc::new(Paused(Instant::now())), record)
+        Feed::new(SESSION, Arc::new(Paused(Instant::now())), record)
     }
 
     fn rev(seq: u64) -> Revision {

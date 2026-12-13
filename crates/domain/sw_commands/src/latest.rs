@@ -17,7 +17,7 @@ struct Slot<T> {
 /// Ends the stream of the reader of `slot`, after the value it has not taken.
 fn end<T>(slot: &Weak<Mutex<Slot<T>>>) {
     let Some(slot) = slot.upgrade() else { return };
-    let mut slot = crate::locked(&slot);
+    let mut slot = crate::lock::locked(&slot);
     slot.ended = true;
     if let Some(waker) = slot.waker.take() {
         waker.wake();
@@ -53,7 +53,7 @@ impl<T: Clone, const MAX: usize> Watchers<T, MAX> {
             let Some(slot) = slot.upgrade() else {
                 return false;
             };
-            let mut slot = crate::locked(&slot);
+            let mut slot = crate::lock::locked(&slot);
             slot.value = Some(value.clone());
             if let Some(waker) = slot.waker.take() {
                 waker.wake();
@@ -78,7 +78,7 @@ impl<T> Stream for Latest<T> {
     type Item = Result<T, Error>;
 
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        let mut slot = crate::locked(&self.slot);
+        let mut slot = crate::lock::locked(&self.slot);
         if let Some(value) = slot.value.take() {
             return Poll::Ready(Some(Ok(value)));
         }

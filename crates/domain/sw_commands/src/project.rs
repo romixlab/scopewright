@@ -11,7 +11,10 @@
 //! file: open and save are unavailable there, and a close starts a new session in memory.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
-use crate::{Shared, cut, invalid, locked, marks, wrong_state};
+use crate::calls::{cut, invalid, wrong_state};
+use crate::lock::locked;
+use crate::marks;
+use crate::shared::Shared;
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api_types::LimitError;
@@ -155,7 +158,7 @@ impl Project {
     /// The file `path` names for the caller of `cx`: see the module.
     #[cfg(not(target_arch = "wasm32"))]
     fn file_for(&self, shared: &Shared, cx: &wire_weaver::CallContext, path: &str) -> Reply<PathBuf> {
-        let me = shared.actors.me(crate::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        let me = shared.actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         let mut named = PathBuf::from(path);
         if named.extension().is_none() {
             named.set_extension(EXTENSION);

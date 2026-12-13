@@ -1,6 +1,9 @@
 //! `view`: the shared view of the session, held by `sw_session`.
 
-use crate::{Shared, edits, invalid};
+use crate::calls::{connection, invalid};
+use crate::edits;
+use crate::lock::locked;
+use crate::shared::Shared;
 use std::sync::Arc;
 use sw_api_types::{
     ActorId, ActorKind, CursorId, EntryRef, MarkerKind, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackRef, ViewStateOwned,
@@ -26,7 +29,7 @@ impl<'a> ViewArea<'a> {
 
     /// The caller, as the view knows it.
     fn mover(&self, cx: &CallContext) -> Result<Mover, Error> {
-        let me = self.shared.actors.me(crate::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        let me = self.shared.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         Ok(Mover { actor: me.id, kind: me.kind })
     }
 }
@@ -106,7 +109,7 @@ impl sw_view_api::View for ViewArea<'_> {
 
     async fn presence(&self, _cx: &CallContext) -> Result<Result<((), ItemStream<PresenceOwned>), ViewError>, Error> {
         let now = self.shared.view().presence();
-        let stream = crate::locked(&self.shared.presence).watch(now);
+        let stream = locked(&self.shared.presence).watch(now);
         Ok(Ok(((), Box::pin(stream))))
     }
 }

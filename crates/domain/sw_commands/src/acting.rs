@@ -1,8 +1,9 @@
 //! A mounted device seen through the session: a call the gate let act on hardware leaves its act on the Who track.
 
-use crate::Shared;
 use crate::gate::{BindingKey, device_path};
+use crate::lock::locked;
 use crate::marks;
+use crate::shared::Shared;
 use std::sync::{Arc, Weak};
 use sw_actors::clipped;
 use sw_api_types::{OutcomeOwned, REASON_MAX};
@@ -14,17 +15,20 @@ use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_self::ApiBundleOwned;
 
 /// A device mounted under a role; requests go to `inner`.
-pub(crate) struct Acting {
+struct Acting {
     inner: Arc<dyn MountBackend>,
     /// The session; a device outliving it forwards its requests without acts.
     shared: Weak<Shared>,
     role: String,
 }
 
-impl Acting {
-    pub(crate) fn new(inner: Arc<dyn MountBackend>, shared: Weak<Shared>, role: &str) -> Self {
-        Self { inner, shared, role: role.to_owned() }
-    }
+/// `backend` as the session mounts it under `role`.
+pub(crate) fn around(backend: Arc<dyn MountBackend>, shared: &Arc<Shared>, role: &str) -> Arc<dyn MountBackend> {
+    Arc::new(Acting {
+        inner: backend,
+        shared: Arc::downgrade(shared),
+        role: role.to_owned(),
+    })
 }
 
 impl ByPath for Acting {
@@ -37,7 +41,7 @@ impl ByPath for Acting {
             return self.inner.request(cx, path, op);
         };
         let text = device_path(&self.role, self.inner.api().as_deref(), path);
-        let binding = crate::locked(&shared.bindings).take(&BindingKey::of(cx, &text));
+        let binding = locked(&shared.bindings).take(&BindingKey::of(cx, &text));
         Box::pin(async move {
             let sent = shared.clock.now();
             let answer = self.inner.request(cx, path, op).await;

@@ -1,6 +1,7 @@
 //! `actors`: who is connected, the policy, grants, approvals, the stop switch and the acts on the Who track.
 
-use crate::{Shared, connection};
+use crate::calls::connection;
+use crate::shared::Shared;
 use std::sync::Arc;
 use sw_actors_api::{ACTORS_MAX, ACTS_MAX, APPROVALS_MAX, ActorsError, ApprovalFilter, GRANTS_MAX};
 use sw_api_types::{

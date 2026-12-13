@@ -1,7 +1,8 @@
 //! The edits of the project's comments and markers (PLAT-8): each made by the caller and noted for the callers that
 //! follow the session's changes, and what a refused one answers.
 
-use crate::{Shared, connection, invalid, wrong_state};
+use crate::calls::{connection, invalid, wrong_state};
+use crate::shared::Shared;
 use sw_api_types::{EntryRef, LookupError};
 use sw_session::{Doer, Editor, ItemError, Placed, Tapes};
 use sw_session_api::ChangeKind;

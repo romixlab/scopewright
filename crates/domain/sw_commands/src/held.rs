@@ -1,8 +1,8 @@
 //! A held call: it waits for a person's answer, at most until its approval expires.
 
-use crate::Shared;
 use crate::gate::Asked;
 use crate::marks;
+use crate::shared::Shared;
 use futures_channel::oneshot::Canceled;
 use std::sync::Arc;
 use sw_actors::{Settled, Waiter};

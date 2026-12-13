@@ -9,6 +9,7 @@
 
 mod acting;
 mod actors;
+mod calls;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
 mod clock;
@@ -17,15 +18,18 @@ mod edits;
 mod feed;
 mod gate;
 mod held;
+mod host;
 mod hub;
 mod latest;
 mod layouts;
+mod lock;
 mod marks;
 mod project;
 mod read;
 mod record;
 mod root;
 mod session;
+mod shared;
 mod sources;
 #[cfg(not(target_arch = "wasm32"))]
 mod tasks;
@@ -39,54 +43,33 @@ pub use clock::SystemClock;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
+pub use host::{Clock, Tasks};
 pub use hub::HubArea;
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, LayoutsArea};
 pub use project::{EXTENSION, ProjectError};
-pub use session::{SESSION, SessionArea, UNTITLED};
+pub use session::{SessionArea, UNTITLED};
+pub use shared::SESSION;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tasks::Threads;
 pub use unserved::Unserved;
 pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
 
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use sw_actors::{Actors, Moved};
-use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionTime, TrackId, TrackRef};
+use lock::locked;
+use shared::Shared;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, OnceLock};
+use sw_actors::Actors;
+use sw_api_types::{ActorId, SessionTime, TrackId};
 use sw_capture::Captures;
 use sw_devices::HubPort;
-use sw_layouts::Current;
-use sw_session::{Doer, Tapes, View};
-use sw_session_api::ChangeKind;
-use sw_view_api::{ActivityOwned, PresenceOwned, ViewError};
-use wire_weaver::CallContext;
+use sw_session::Tapes;
+use sw_view_api::{ActivityOwned, ViewError};
 use wire_weaver::authorize::Authorized;
-use wire_weaver::call::{BoxFuture, CallError, CommonCall};
 use wire_weaver::slot::MountBackend;
-use ww_api::prelude::MaxLen;
-use ww_api::ww_error::{CommonErrorOwned, DetailOwned};
 use ww_self::ApiBundleOwned;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_decode as _;
-
-/// The session's clock, given to [Commands] so tests run on a clock of their own.
-pub trait Clock: Send + Sync {
-    /// The session time now.
-    fn now(&self) -> SessionTime;
-
-    /// A future that is ready once the session time reaches `at`.
-    fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()>;
-}
-
-/// Runs the session's background work, given to [Commands] so tests run it on a runtime of their own.
-pub trait Tasks: Send + Sync {
-    /// Runs `work`, called `name`, until it is done, off the caller's thread.
-    ///
-    /// # Errors
-    ///
-    /// When the work cannot be started, such as on a host out of threads.
-    fn spawn(&self, name: &str, work: BoxFuture<'static, ()>) -> std::io::Result<()>;
-}
 
 /// The command API as callers reach it: [Commands] behind its [Gate].
 pub type Served = Authorized<Commands, Arc<Gate>>;
@@ -95,126 +78,6 @@ pub type Served = Authorized<Commands, Arc<Gate>>;
 #[derive(Clone)]
 pub struct Commands {
     shared: Arc<Shared>,
-}
-
-/// What [Commands], the [Gate] and the mounted devices share.
-struct Shared {
-    actors: Arc<Actors>,
-    clock: Arc<dyn Clock>,
-    tasks: Arc<dyn Tasks>,
-    tapes: Mutex<Tapes>,
-    /// The record of the process, which numbers the runs of the tapes.
-    record: [u8; 16],
-    /// Where the project lies on disk; none for a session in memory.
-    project: Mutex<Option<project::Project>>,
-    /// How many times the tapes moved to another store: an open, a save under a new name, a close.
-    stores: AtomicU64,
-    view: Mutex<View>,
-    layout: Mutex<Current>,
-    files: Mutex<Option<Arc<layouts::Files>>>,
-    /// The app shell a layout arranges, once the app gave one.
-    arranger: Mutex<Option<Arc<dyn Arranger>>>,
-    /// The callers that follow the presence of actors in the view.
-    presence: Mutex<latest::Watchers<PresenceOwned, PRESENCE_WATCHERS_MAX>>,
-    devices: devices::Devices,
-    /// The WireWeaver hub, once the app gave one.
-    hub: Mutex<Option<Arc<dyn HubPort>>>,
-    /// The session's roles, the project's labels of devices, and the devices last found.
-    roles: Mutex<hub::Bench>,
-    bindings: Mutex<gate::Bindings>,
-    /// What changed, for `session.changes`.
-    feed: feed::Feed,
-    /// Acts that could not be written because the tapes were full.
-    unrecorded: AtomicU64,
-}
-
-impl Drop for Shared {
-    /// Removes the scratch folder of an untitled project without tapes, comments and markers; one with some stays to
-    /// be recovered.
-    fn drop(&mut self) {
-        // A lock poisoned by a panic leaves the folder.
-        let (Ok(project), Ok(tapes)) = (self.project.get_mut(), self.tapes.get_mut()) else {
-            return;
-        };
-        if let Some(project) = project
-            && project.untitled_now()
-            && tapes.list().is_empty()
-            && !tapes.has_items()
-        {
-            project.drop_scratch();
-        }
-    }
-}
-
-impl Shared {
-    fn tapes(&self) -> MutexGuard<'_, Tapes> {
-        locked(&self.tapes)
-    }
-
-    fn view(&self) -> MutexGuard<'_, View> {
-        locked(&self.view)
-    }
-
-    /// Runs `change` on the tapes, and notes what it changed of them.
-    fn change_tapes<T>(&self, change: impl FnOnce(&mut Tapes) -> T) -> T {
-        let (done, moved) = {
-            let mut tapes = self.tapes();
-            (change(&mut tapes), tapes.take_moved())
-        };
-        if moved.tapes {
-            self.note(ChangeKind::Tapes);
-        }
-        if moved.recording {
-            self.note(ChangeKind::Capture);
-        }
-        done
-    }
-
-    /// Runs `change` on the view, and notes it when the view is another one then.
-    fn change_view<T>(&self, change: impl FnOnce(&mut View) -> T) -> T {
-        let (done, moved) = {
-            let mut view = self.view();
-            let before = view.get().clone();
-            (change(&mut view), *view.get() != before)
-        };
-        if moved {
-            self.note(ChangeKind::View);
-        }
-        done
-    }
-
-    /// Notes that `what` changed, for the callers that follow the session's changes.
-    fn note(&self, what: ChangeKind) {
-        self.feed.note(what);
-    }
-
-    /// Gives the presence in the view to every caller that follows it.
-    fn publish_presence(&self) {
-        let now = self.view().presence();
-        locked(&self.presence).publish(&now);
-    }
-
-    /// Writes `act` on the Who track of the current tape, opening a bench tape outside a recording.
-    fn record(&self, act: ActViewOwned) {
-        // An actor gone before its act is written is named by its id.
-        let info = self.actors.get(act.actor);
-        let fallback = format!("actor {:016x}", act.actor.0);
-        let doer = match &info {
-            Some(info) => Doer { name: info.name.as_str(), kind: info.kind },
-            None => Doer { name: &fallback, kind: ActorKind::Tool },
-        };
-        // A full set of tapes keeps the act off the track; the session shows the tape limit, not each act.
-        match self.change_tapes(|tapes| tapes.record_act(&act, doer)) {
-            Ok(lane) => {
-                let track = TrackRef { tape: lane.tape, track: lane.track };
-                self.note(ChangeKind::Items { track, range: act.span, added: ww_si::Count::new(1) });
-            }
-            Err(error) => {
-                self.unrecorded.fetch_add(1, Ordering::Relaxed);
-                marks::unrecorded(&error);
-            }
-        }
-    }
 }
 
 impl Commands {
@@ -227,41 +90,8 @@ impl Commands {
 
     /// [Self::new] with the tapes in `captures`.
     pub fn with_captures(actors: Arc<Actors>, clock: Arc<dyn Clock>, tasks: Arc<dyn Tasks>, captures: Captures, record: [u8; 16]) -> Self {
-        let mut view = View::default();
-        if let Ok(person) = actors.me(sw_actors::Connection(wire_weaver::ConnectionId::LOCAL.0)) {
-            view.set_person(person.id);
-        }
-        let shared = Shared {
-            actors,
-            feed: feed::Feed::new(clock.clone(), record),
-            clock,
-            tasks,
-            tapes: Mutex::new(Tapes::new(captures, record)),
-            record,
-            project: Mutex::default(),
-            stores: AtomicU64::new(0),
-            view: Mutex::new(view),
-            layout: Mutex::default(),
-            files: Mutex::default(),
-            arranger: Mutex::default(),
-            presence: Mutex::default(),
-            devices: devices::Devices::default(),
-            hub: Mutex::default(),
-            roles: Mutex::default(),
-            bindings: Mutex::new(gate::Bindings::default()),
-            unrecorded: AtomicU64::new(0),
-        };
-        let shared = Arc::new(shared);
-        let session = Arc::downgrade(&shared);
-        shared.actors.follow(Arc::new(move |moved| {
-            let Some(shared) = session.upgrade() else { return };
-            shared.note(match moved {
-                Moved::Actors => ChangeKind::Actors,
-                Moved::Grants => ChangeKind::Grants,
-                Moved::Approval(approval) => ChangeKind::Approval(approval),
-            });
-        }));
-        Self { shared }
+        let shared = Shared::new(actors, clock, tasks, Tapes::new(captures, record), record);
+        Self { shared: Arc::new(shared).following_actors() }
     }
 
     /// [Self::new] on files: an untitled project in a scratch folder of its own under `folders`' untitled folder,
@@ -300,7 +130,10 @@ impl Commands {
     ///
     /// [MountError] for a role that isn't one, and past [DEVICES_MAX] roles.
     pub fn mount(&self, role: &str, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
-        mount(&self.shared, role, backend)
+        let backend = acting::around(backend, &self.shared, role);
+        let mounted = self.shared.devices.mount(role, backend);
+        sources::follow(&self.shared);
+        mounted
     }
 
     /// Reaches the WireWeaver hub through `port`: `hub` commands list its devices and connect them under roles. Each
@@ -386,58 +219,6 @@ impl Commands {
     pub fn unrecorded(&self) -> u64 {
         self.shared.unrecorded.load(Ordering::Relaxed)
     }
-}
-
-/// Mounts `backend` under `role`, each call that acts landing on the Who track: see [Commands::mount].
-fn mount(shared: &Arc<Shared>, role: &str, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
-    let mounted = shared.devices.mount(role, acting(shared, role, backend));
-    sources::follow(shared);
-    mounted
-}
-
-/// `backend` as the session mounts it under `role`.
-fn acting(shared: &Arc<Shared>, role: &str, backend: Arc<dyn MountBackend>) -> Arc<dyn MountBackend> {
-    Arc::new(acting::Acting::new(backend, Arc::downgrade(shared), role))
-}
-
-/// The connection a call came on, as the actors know it.
-fn connection(cx: &CallContext) -> sw_actors::Connection {
-    sw_actors::Connection(cx.connection.0)
-}
-
-/// [invalid_argument] as the answer of a command with errors of its own.
-fn invalid<E>(arg: u8, reason: &str) -> CallError<E> {
-    CallError::Common(invalid_argument(arg, reason))
-}
-
-/// Longest reason of a common error, in bytes.
-const REASON_MAX: usize = 64;
-
-/// The call does not fit the session's state, for `reason`, cut to the length a reason takes.
-fn wrong_state<E>(reason: &str) -> CallError<E> {
-    CallError::Common(CommonErrorOwned::WrongState { reason: DetailOwned::Text(detail(reason)) }.into())
-}
-
-/// Argument `arg` of the call (from 0) is invalid, for `reason`, cut to the length a reason takes.
-fn invalid_argument(arg: u8, reason: &str) -> CommonCall {
-    let arg = ww_si::Index::new(arg);
-    CommonErrorOwned::InvalidArgument { arg, reason: DetailOwned::Text(detail(reason)) }.into()
-}
-
-/// `reason` as a common error holds it, cut to the length it takes.
-fn detail(reason: &str) -> MaxLen<String, REASON_MAX> {
-    MaxLen::new(cut(reason, REASON_MAX).to_owned()).expect("cut to REASON_MAX")
-}
-
-/// The start of `text` that fits `max` bytes, whole characters only.
-fn cut(text: &str, max: usize) -> &str {
-    let end = text.char_indices().map(|(at, c)| at + c.len_utf8()).take_while(|&end| end <= max).last();
-    &text[..end.unwrap_or(0)]
-}
-
-/// The state behind `mutex`; a panic while another holder had it poisoned it, and this one panics too.
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().expect("a panic while the state was held poisoned it")
 }
 
 /// The model of `ScopewrightApi`, decoded once: the gate reads app commands' arguments with it, a face its schema.

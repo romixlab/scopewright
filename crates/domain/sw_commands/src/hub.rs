@@ -3,8 +3,10 @@
 //! The roles are behind a lock; the hub is asked with no lock held. Each read of the devices binds the roles again,
 //! so a role finds its device when it comes back.
 
+use crate::acting;
 use crate::devices::{MountError, Seating};
-use crate::{Shared, locked};
+use crate::lock::locked;
+use crate::shared::Shared;
 use std::sync::Arc;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
 use sw_devices::{Binding, Found, HubPort, PortError, Presence, Roles, RolesError, Wanted};
@@ -94,7 +96,7 @@ pub(crate) fn rearrange(shared: &Arc<Shared>) -> Result<(), MountError> {
 
 /// Mounts the open devices under the roles of `seating`.
 fn seat(shared: &Arc<Shared>, seating: &Seating) -> Result<(), MountError> {
-    let seated = shared.devices.seat(seating, |role, backend| crate::acting(shared, role, backend));
+    let seated = shared.devices.seat(seating, |role, backend| acting::around(backend, shared, role));
     crate::sources::follow(shared);
     seated
 }

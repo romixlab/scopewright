@@ -1,7 +1,9 @@
 //! `capture.live`: how the tracks of a recording grow, told at most once per interval.
 
 use super::{Opened, Reply, tape, time};
-use crate::{Clock, Shared, invalid, marks};
+use crate::calls::invalid;
+use crate::shared::Shared;
+use crate::{Clock, marks};
 use core::future::poll_fn;
 use futures_lite::stream;
 use std::collections::VecDeque;

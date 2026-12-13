@@ -2,7 +2,8 @@
 //! `capture.record` opens them.
 
 use crate::devices::Presences;
-use crate::{Shared, marks};
+use crate::marks;
+use crate::shared::Shared;
 use core::future::poll_fn;
 use core::task::{Context, Poll};
 use futures_channel::mpsc::Receiver;

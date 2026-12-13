@@ -4,9 +4,12 @@
 //! [crate::edits] (PLAT-8). More sessions, sources and decoders answer `unimplemented` until their features land; each
 //! names its feature.
 
+use crate::calls::invalid;
 use crate::edits::{self, Made};
+use crate::lock::locked;
+use crate::project;
+use crate::shared::{SESSION, Shared};
 use crate::sources::{source_info, streaming};
-use crate::{Shared, invalid, locked, project};
 use std::sync::Arc;
 use sw_api_types::{EntryRef, LimitError, SessionId, TAPE_NAME_MAX, TapeId, TargetOwned};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, TapeError, Tapes};
@@ -20,9 +23,6 @@ use wire_weaver::call::{CallError, Error, ItemStream};
 use wire_weaver::stream::{Cursor, Positioned};
 use ww_api::prelude::MaxLen;
 
-/// The id of the process's one session.
-// TODO(PLAT-8): a process holds several sessions, one per open project.
-pub const SESSION: SessionId = SessionId(1);
 /// The name of a session that has no project yet.
 pub const UNTITLED: &str = "untitled";
 

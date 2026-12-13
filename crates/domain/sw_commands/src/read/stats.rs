@@ -1,7 +1,8 @@
 //! What a track holds over a range: its counts, statistics by its kind, and one measurement.
 
 use super::{Opened, Reply, name, ticks, time, unread};
-use crate::{Shared, invalid};
+use crate::calls::invalid;
+use crate::shared::Shared;
 use core::cmp::Reverse;
 use core::ops::Range;
 use std::collections::BTreeMap;

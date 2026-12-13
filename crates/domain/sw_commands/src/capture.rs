@@ -1,7 +1,8 @@
 //! `capture`: records the session's sources onto its tapes, through [sw_session::Tapes].
 
+use crate::read;
 use crate::session::tape_name;
-use crate::{Shared, read};
+use crate::shared::Shared;
 use std::sync::Arc;
 use sw_api_types::{SessionTime, TapeId, TimeRange, TrackRef};
 use sw_capture_api::{

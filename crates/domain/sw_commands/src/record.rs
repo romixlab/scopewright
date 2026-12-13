@@ -1,7 +1,9 @@
 //! `capture.record`: opens the sources asked for and writes their items on the current tape until the recording stops.
 
+use crate::calls::invalid;
+use crate::marks;
+use crate::shared::Shared;
 use crate::sources::{Streaming, streaming};
-use crate::{Shared, invalid, marks};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use sw_api_types::{LimitError, LookupError, SourceRefOwned, TAPE_NAME_MAX, TapeId};

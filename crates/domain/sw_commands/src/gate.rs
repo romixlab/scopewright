@@ -1,9 +1,9 @@
 //! The gate: every call through [Served](crate::Served) asks the actors first, and a device call that acts on
 //! hardware leaves what let it run for the act its device writes.
 
-use crate::Shared;
 use crate::held;
 use crate::marks;
+use crate::shared::Shared;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use sw_actors::{Call, Connection, Device, Rights, Ruling, clipped, counted};
@@ -134,7 +134,7 @@ impl Asked {
             args: self.args,
             effects: self.effects,
         };
-        crate::locked(&shared.bindings).put(self.key, binding);
+        crate::lock::locked(&shared.bindings).put(self.key, binding);
     }
 
     /// Writes the act of a call that ended before it ran: refused, timed out.

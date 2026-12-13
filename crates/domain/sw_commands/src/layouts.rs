@@ -8,7 +8,10 @@
 //! [Arranger] for it, a load hands it over. Without an arranger, as in a headless session, the arrangement stays as
 //! it was loaded.
 
-use crate::{Shared, hub, invalid, locked};
+use crate::calls::{connection, invalid};
+use crate::hub;
+use crate::lock::locked;
+use crate::shared::Shared;
 use std::sync::Arc;
 use sw_api_types::{LAYOUT_NAME_MAX, LimitError, SessionSpan, SourceRefOwned, WIDGET_KIND_MAX, WidgetRefOwned};
 use sw_devices::{RolesError, Wanted};
@@ -80,7 +83,7 @@ impl<'a> LayoutsArea<'a> {
 
     /// The path the caller may use for `path`: a person's as given, an agent's inside the layouts folder.
     fn confined(&self, cx: &CallContext, files: &Files, path: &str) -> Reply<std::path::PathBuf> {
-        let me = self.shared.actors.me(crate::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        let me = self.shared.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         std::fs::create_dir_all(files.folders.layouts()).map_err(|e| api(LayoutsError::Io(e), 0))?;
         sw_actors::confine(me.kind, &files.folders.layouts(), path).map_err(|_refused| CallError::Api(LayoutError::PathRefused))
     }
