@@ -20,13 +20,13 @@ mod marks;
 mod path;
 mod server;
 
-pub use calls::{BATCH_MAX, READ_REPLY_MAX, ReplySize};
-pub use catalogue::LIST_PAGE_MAX;
 pub use server::{McpFace, PROGRESS_EVERY, ServeError};
 
 use catalogue::LookupError;
+use core::num::NonZeroUsize;
 use sw_api::ScopewrightByPath;
 use sw_commands::Served;
+use sw_settings::ReplySize;
 
 /// The command API as the face reaches it: by path, behind the gate.
 type Root = ScopewrightByPath<Served>;
@@ -40,8 +40,10 @@ pub(crate) enum FaceError {
     Lookup(LookupError),
     /// `query` was given a command that does more than read.
     NotRead { path: String, effects: String },
-    /// The reply is over [READ_REPLY_MAX].
-    TooBig { size: ReplySize },
+    /// A batch is empty or holds more calls than [sw_settings::McpSettings::batch_max].
+    Batch { max: NonZeroUsize },
+    /// The reply is over [sw_settings::McpSettings::reply_max].
+    TooBig { size: ReplySize, max: ReplySize },
     /// The JSON does not fit the command's types, or its answer does not turn into JSON.
     Json(ww_json::JsonError),
     /// The JSON Schema of a command could not be written.
@@ -70,12 +72,10 @@ impl core::fmt::Display for FaceError {
             Self::Request(what) => write!(f, "bad request: {what}"),
             Self::Lookup(error) => error.fmt(f),
             Self::NotRead { path, effects } => write!(f, "`{path}` does more than read ({effects}): call it with `execute`"),
-            Self::TooBig { size } => write!(
-                f,
-                "the reply is {} bytes of JSON, over {}: ask for less (a range, a limit)",
-                size.get(),
-                READ_REPLY_MAX.get()
-            ),
+            Self::Batch { max } => write!(f, "bad request: `calls` holds 1 to {max} calls"),
+            Self::TooBig { size, max } => {
+                write!(f, "the reply is {} bytes of JSON, over {}: ask for less (a range, a limit)", size.get(), max.get())
+            }
             Self::Json(error) => error.fmt(f),
             Self::Schema(error) => write!(f, "schema: {error}"),
             Self::Call(error) => write!(f, "{:?}: {error}", error.kind()),

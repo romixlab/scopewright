@@ -1,0 +1,85 @@
+//! The limits of a session: their defaults, and a face that was given others.
+
+use crate::Bench;
+use core::num::NonZeroUsize;
+use serde_json::{Value, json};
+use sw_settings::{McpSettings, ReplySize};
+
+fn count(n: usize) -> NonZeroUsize {
+    NonZeroUsize::new(n).expect("a test's limit is not zero")
+}
+
+/// `n` reads of who the caller is.
+fn reads(n: usize) -> Value {
+    let calls: Vec<Value> = (0..n).map(|_| json!({ "path": "actors.me" })).collect();
+    json!({ "calls": calls })
+}
+
+/// The input schema of tool `name` and its description.
+async fn tool(bench: &Bench, name: &str) -> (Value, String) {
+    let tools = bench.client.peer().list_all_tools().await.expect("tools");
+    let tool = tools.into_iter().find(|tool| tool.name == name).expect("the tool is listed");
+    let schema = Value::Object(tool.input_schema.as_ref().clone());
+    (schema, tool.description.unwrap_or_default().into_owned())
+}
+
+#[tokio::test(start_paused = true)]
+async fn by_default_a_page_holds_1000_commands_and_a_batch_256_calls() {
+    let bench = Bench::new().await;
+    let (list, _) = tool(&bench, "list").await;
+    assert_eq!(list["properties"]["limit"]["maximum"], 1000);
+    let (batch, text) = tool(&bench, "batch").await;
+    assert_eq!(batch["properties"]["calls"]["maxItems"], 256);
+    assert!(text.contains("up to 256 calls"), "{text}");
+    let all = bench.ok("batch", reads(256)).await;
+    assert_eq!(all["results"].as_array().expect("results").len(), 256);
+    let refused = bench.error("batch", reads(257)).await;
+    assert!(refused.contains("1 to 256 calls"), "{refused}");
+    assert_eq!(McpSettings::default().reply_max, ReplySize::new(64 * 1024));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_face_keeps_to_the_limits_it_was_given() {
+    let limits = McpSettings {
+        list_page_max: count(3),
+        batch_max: count(2),
+        ..McpSettings::default()
+    };
+    let bench = Bench::with(limits).await;
+    let page = bench.ok("list", json!({ "limit": 50 })).await;
+    assert_eq!(page["commands"].as_array().expect("a list").len(), 3);
+    assert!(page["next"].is_string(), "more follow: {page}");
+    let (list, _) = tool(&bench, "list").await;
+    assert_eq!(list["properties"]["limit"]["maximum"], 3);
+    let refused = bench.error("batch", reads(3)).await;
+    assert!(refused.contains("1 to 2 calls"), "{refused}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reply_over_the_limit_is_refused_and_a_page_ends_before_it() {
+    let reply_max = ReplySize::new(400);
+    let bench = Bench::with(McpSettings { reply_max, ..McpSettings::default() }).await;
+    let refused = bench.error("batch", reads(20)).await;
+    assert!(refused.contains("over 400"), "{refused}");
+    let whole = Bench::new().await.ok("list", json!({})).await;
+    let mut after = Value::Null;
+    let mut paged = Vec::new();
+    loop {
+        let page = bench.ok("list", json!({ "after": after })).await;
+        let commands = page["commands"].as_array().expect("a list");
+        assert!(commands.len() == 1 || Value::from(commands.clone()).to_string().len() <= 500, "{page}");
+        paged.extend(commands.iter().cloned());
+        after = page["next"].clone();
+        if after.is_null() {
+            break;
+        }
+    }
+    assert_eq!(Value::from(paged), whole["commands"], "the pages hold every command once");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_of_no_entries_is_refused() {
+    let bench = Bench::new().await;
+    let refused = bench.error("list", json!({ "limit": 0 })).await;
+    assert!(refused.contains("at least 1"), "{refused}");
+}

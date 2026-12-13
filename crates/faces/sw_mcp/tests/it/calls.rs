@@ -47,7 +47,4 @@ async fn a_batch_runs_in_order_and_stops_at_the_first_error() {
     assert_eq!(answer["results"], json!([true]));
     assert_eq!(answer["failed"]["at"], 1);
     assert!(answer["failed"]["error"].as_str().expect("text").contains("capture.nope"), "{answer}");
-    let too_many: Vec<_> = (0..=sw_mcp::BATCH_MAX).map(|_| json!({ "path": "actors.me" })).collect();
-    let refused = bench.error("batch", json!({ "calls": too_many })).await;
-    assert!(refused.contains("1 to 32"), "{refused}");
 }

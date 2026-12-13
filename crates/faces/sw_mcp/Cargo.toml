@@ -19,6 +19,8 @@ sw_actors = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_commands = { workspace = true }
+# The limits of a tool call
+sw_settings = { workspace = true }
 # Races a call against its progress ticks and the client's cancel
 tokio = { workspace = true, features = ["macros", "time"] }
 wire_weaver = { workspace = true, features = ["std"] }

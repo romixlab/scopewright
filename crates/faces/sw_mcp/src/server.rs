@@ -1,8 +1,10 @@
 //! The MCP session: its actor, its tools, and the progress it sends while a call waits for a person.
 
 use crate::calls::{self, Request, Tool};
+use crate::catalogue::Page;
 use crate::{FaceError, Root, catalogue, marks};
 use core::future::Future;
+use core::num::NonZeroUsize;
 use core::pin::pin;
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use rmcp::model::{
@@ -14,11 +16,13 @@ use rmcp::service::{RequestContext, RoleServer, ServerInitializeError};
 use rmcp::transport::IntoTransport;
 use rmcp::{ErrorData, ServerHandler, ServiceExt as _};
 use serde_json::{Value, json};
+use std::borrow::Cow;
 use std::sync::{Arc, OnceLock};
 use sw_actors::{Actors, Connection, JoinError, Joining, clipped};
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api_types::{ACTOR_NAME_MAX, ActorId, ActorKind, CLIENT_MAX, Face, SessionSpan};
 use sw_commands::{Clock, Commands};
+use sw_settings::{McpSettings, ReplySize};
 use wire_weaver::{CallContext, ConnectionId, SpanId, TraceContext, TraceFlags, TraceId};
 use ww_si::Nanos;
 
@@ -49,6 +53,7 @@ struct Shared {
     actors: Arc<Actors>,
     clock: Arc<dyn Clock>,
     next_connection: AtomicU32,
+    settings: McpSettings,
 }
 
 /// Why a session ended badly.
@@ -79,14 +84,15 @@ impl core::error::Error for ServeError {
 }
 
 impl McpFace {
-    /// The face of `commands`, which it serves behind their gate.
-    pub fn new(commands: &Commands) -> Self {
+    /// The face of `commands`, which it serves behind their gate, with the limits of `settings` on each call.
+    pub fn new(commands: &Commands, settings: McpSettings) -> Self {
         let root = Root::new(commands.clone().served()).with_api(sw_commands::api());
         let shared = Shared {
             root,
             actors: commands.actors().clone(),
             clock: commands.clock().clone(),
             next_connection: AtomicU32::new(CONNECTION_FIRST),
+            settings,
         };
         Self { shared: Arc::new(shared) }
     }
@@ -186,13 +192,14 @@ impl Session {
 
     async fn run(&self, connection: Connection, name: &str, args: &JsonObject) -> Result<Value, FaceError> {
         let root = &self.shared.root;
+        let limits = &self.shared.settings;
         let cx = self.context(connection);
         match name {
-            "list" => list(root, &cx, args).await,
+            "list" => list(root, &cx, args, limits).await,
             "describe" => describe(root, &cx, args).await,
-            "query" => call(root, &cx, Tool::Query, args).await,
-            "execute" => call(root, &cx, Tool::Execute, args).await,
-            "batch" => calls::batch(root, args, || self.context(connection)).await,
+            "query" => call(root, &cx, Tool::Query, args, limits.reply_max).await,
+            "execute" => call(root, &cx, Tool::Execute, args, limits.reply_max).await,
+            "batch" => calls::batch(root, args, limits, || self.context(connection)).await,
             _ => Err(FaceError::Request("no such tool: `list`, `describe`, `query`, `execute` and `batch` are")),
         }
     }
@@ -239,9 +246,14 @@ fn printable(text: &str) -> String {
 }
 
 /// The `list` tool: a page of the commands under `prefix`.
-async fn list(root: &Root, cx: &CallContext, args: &JsonObject) -> Result<Value, FaceError> {
-    let prefix = optional_str(args, "prefix")?.unwrap_or_default();
-    catalogue::list(root, cx, prefix, optional_str(args, "after")?, limit_of(args)?).await
+async fn list(root: &Root, cx: &CallContext, args: &JsonObject, limits: &McpSettings) -> Result<Value, FaceError> {
+    let page = Page {
+        prefix: optional_str(args, "prefix")?.unwrap_or_default(),
+        after: optional_str(args, "after")?,
+        limit: limit_of(args, limits.list_page_max)?,
+        reply_max: limits.reply_max,
+    };
+    catalogue::list(root, cx, &page).await
 }
 
 /// The `describe` tool: one command with its schemas.
@@ -251,17 +263,19 @@ async fn describe(root: &Root, cx: &CallContext, args: &JsonObject) -> Result<Va
 }
 
 /// The `query` and `execute` tools: one call.
-async fn call(root: &Root, cx: &CallContext, tool: Tool, args: &JsonObject) -> Result<Value, FaceError> {
-    calls::call(root, cx, tool, &Request::of(args)?).await
+async fn call(root: &Root, cx: &CallContext, tool: Tool, args: &JsonObject, reply_max: ReplySize) -> Result<Value, FaceError> {
+    calls::call(root, cx, tool, &Request::of(args)?, reply_max).await
 }
 
-/// The `limit` of a `list`,[LIST_PAGE_MAX](catalogue::LIST_PAGE_MAX) when absent.
-fn limit_of(args: &JsonObject) -> Result<usize, FaceError> {
+/// The `limit` of a `list`, at most `page_max`, which it also is when absent.
+fn limit_of(args: &JsonObject, page_max: NonZeroUsize) -> Result<NonZeroUsize, FaceError> {
     let Some(limit) = args.get("limit") else {
-        return Ok(catalogue::LIST_PAGE_MAX);
+        return Ok(page_max);
     };
     let limit = limit.as_u64().ok_or(FaceError::Request("`limit` is a count"))?;
-    Ok(usize::try_from(limit).unwrap_or(catalogue::LIST_PAGE_MAX).min(catalogue::LIST_PAGE_MAX))
+    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+    let limit = NonZeroUsize::new(limit).ok_or(FaceError::Request("`limit` is at least 1"))?;
+    Ok(limit.min(page_max))
 }
 
 fn optional_str<'a>(args: &'a JsonObject, key: &'static str) -> Result<Option<&'a str>, FaceError> {
@@ -300,7 +314,7 @@ impl ServerHandler for Session {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult::with_all_items(tools()))
+        Ok(ListToolsResult::with_all_items(tools(&self.shared.settings)))
     }
 
     async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
@@ -333,7 +347,8 @@ const INSTRUCTIONS: &str = "Scopewright's command API. `list` names the commands
 command's JSON Schema and effects, `query` runs a read, `execute` runs any command, `batch` runs several in order. A \
 command a person must approve waits until they answer in the Agents panel; progress notifications name the approval.";
 
-fn tools() -> Vec<McpTool> {
+/// The tools, whose schemas and texts name `limits`.
+fn tools(limits: &McpSettings) -> Vec<McpTool> {
     let call = json!({
         "path": { "type": "string", "description": "The command's dotted path, as `list` names it." },
         "args": { "type": "object", "description": "A method's arguments by name, as `describe` gives their schema." },
@@ -350,7 +365,7 @@ fn tools() -> Vec<McpTool> {
                 "properties": {
                     "prefix": { "type": "string", "description": "Only paths that start with it: `capture`, `devices.pw0`." },
                     "after": { "type": "string", "description": "The `next` of the page before." },
-                    "limit": { "type": "integer", "minimum": 1, "maximum": catalogue::LIST_PAGE_MAX }
+                    "limit": { "type": "integer", "minimum": 1, "maximum": limits.list_page_max }
                 }
             }),
             read.clone(),
@@ -383,13 +398,13 @@ fn tools() -> Vec<McpTool> {
         ),
         tool(
             "batch",
-            "Runs up to 32 calls in order, stopping at the first that fails.",
+            format!("Runs up to {} calls in order, stopping at the first that fails.", limits.batch_max),
             json!({
                 "type": "object",
                 "properties": {
                     "calls": {
                         "type": "array",
-                        "maxItems": calls::BATCH_MAX,
+                        "maxItems": limits.batch_max,
                         "items": { "type": "object", "properties": call, "required": ["path"] }
                     }
                 },
@@ -400,7 +415,7 @@ fn tools() -> Vec<McpTool> {
     ]
 }
 
-fn tool(name: &'static str, description: &'static str, schema: Value, annotations: ToolAnnotations) -> McpTool {
+fn tool(name: &'static str, description: impl Into<Cow<'static, str>>, schema: Value, annotations: ToolAnnotations) -> McpTool {
     let Value::Object(schema) = schema else {
         unreachable!("each tool's schema is written as an object")
     };

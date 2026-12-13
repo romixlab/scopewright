@@ -1,19 +1,19 @@
 //! The commands an agent can reach, from the API's model and each mounted device's: a path resolved to its item,
 //! the list, and one command described with its JSON Schema.
 
+use crate::calls::size_of;
 use crate::path::{self, PathError, Segment};
 use crate::{FaceError, Root};
+use core::num::NonZeroUsize;
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
+use sw_settings::ReplySize;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::ByPath as _;
 use wire_weaver::ww_api::mount::{MountNameOwned, MountPresenceOwned};
 use wire_weaver::ww_api::prelude::MaxLen;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, Effects};
-
-/// Most entries in one page of the list.
-pub const LIST_PAGE_MAX: usize = 200;
 
 /// Most names offered when a path names no item.
 const NEAR_MAX: usize = 32;
@@ -316,9 +316,21 @@ fn walk(model: &ApiBundleOwned, level: &ApiLevelOwned, prefix: &str, out: &mut V
     }
 }
 
-/// The page of the list under `prefix` after the path `after`, at most `limit` entries (capped at
-/// [LIST_PAGE_MAX]): `{ "commands": [..], "next": path or null }`.
-pub(crate) async fn list(root: &Root, cx: &CallContext, prefix: &str, after: Option<&str>, limit: usize) -> Result<Value, FaceError> {
+/// A page of the list: which entries it holds and how many.
+pub(crate) struct Page<'a> {
+    /// Only paths that start with it.
+    pub(crate) prefix: &'a str,
+    /// The path the page starts after.
+    pub(crate) after: Option<&'a str>,
+    /// Most entries.
+    pub(crate) limit: NonZeroUsize,
+    /// Most bytes of the entries' JSON; a page ends before the entry that would pass it.
+    pub(crate) reply_max: ReplySize,
+}
+
+/// The `page` of the list: `{ "commands": [..], "next": path or null }`.
+pub(crate) async fn list(root: &Root, cx: &CallContext, page: &Page<'_>) -> Result<Value, FaceError> {
+    let Page { prefix, after, limit, reply_max } = *page;
     let model = root_model(root)?;
     let mut entries = Vec::new();
     walk(&model, &model.root, "", &mut entries);
@@ -332,14 +344,20 @@ pub(crate) async fn list(root: &Root, cx: &CallContext, prefix: &str, after: Opt
     if after.is_some() {
         chosen.next();
     }
-    let limit = limit.clamp(1, LIST_PAGE_MAX);
-    let page: Vec<Entry> = chosen.by_ref().take(limit).collect();
-    let next = match chosen.next() {
-        Some(_) => page.last().map(|entry| json!(entry.path)),
-        None => None,
-    };
-    let commands: Vec<Value> = page.iter().map(Entry::json).collect();
-    Ok(json!({ "commands": commands, "next": next.unwrap_or(Value::Null) }))
+    let mut commands = Vec::new();
+    let mut size = ReplySize::new(0);
+    let mut last = None;
+    for entry in chosen {
+        let json = entry.json();
+        size = size + size_of(&json);
+        // The first entry always fits, so the pages move on.
+        if commands.len() == limit.get() || (size > reply_max && !commands.is_empty()) {
+            return Ok(json!({ "commands": commands, "next": last }));
+        }
+        commands.push(json);
+        last = Some(entry.path);
+    }
+    Ok(json!({ "commands": commands, "next": Value::Null }))
 }
 
 /// The devices by role, each with its commands from its own model.

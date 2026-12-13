@@ -71,6 +71,8 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **PLAT-16 Async spans**: waits for a person, device calls and MCP calls as spans. logweaver's spans cannot be
   held across an `.await` yet, so these are events with their duration.
 - 📋 **PLAT-17 Own log on the timeline**: Scopewright opens its own log as a tape through `logweaver_decoder`. `later`
+- 📋 **PLAT-18 Layered settings**: settings come from defaults, files and the environment, the later over the earlier.
+  They load through a shared crate. `sw_settings` declares them, each with its default (`Settings`, `McpSettings`).
 
 ## Agents (`AI`)
 
@@ -83,7 +85,8 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **AI-2 MCP**: list, describe, query, execute and batch over the command API by dotted path, devices included
   (`sw_mcp`). The schema and the JSON come from the API's model through `ww_json`, nothing per command. Each
   session is an agent actor, and every call goes through the gate as it. A held call reports its approval as
-  progress, and a reply over 64 KiB is refused (`sw_mcp/tests/it`).
+  progress, and a reply over 64 KiB is refused (`sw_mcp/tests/it`). A page of the list holds up to 1000 commands,
+  a batch up to 256 calls; the three limits are settings (`sw_settings::McpSettings`).
 - ✅ **AI-3 Policies by effect**: per actor, device and effect, a command runs, asks or is refused. A person may
   approve one action, grant a device for the session, or let an agent run fully on its own.
   - The policy, grants, approvals held up to 5 minutes, the stop switch and path confinement live in `sw_actors`.

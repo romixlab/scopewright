@@ -4,6 +4,7 @@
 mod calls;
 mod catalogue;
 mod held;
+mod limits;
 mod marks;
 
 use rmcp::model::{
@@ -22,6 +23,7 @@ use sw_api_types::{ApprovalOwned, SessionTime};
 use sw_commands::{Clock, Commands, Served};
 use sw_fake_device::FakePortwright;
 use sw_mcp::McpFace;
+use sw_settings::McpSettings;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use wire_weaver::CallContext;
@@ -77,13 +79,18 @@ struct Bench {
 
 impl Bench {
     async fn new() -> Self {
+        Self::with(McpSettings::default()).await
+    }
+
+    /// [Self::new] with a face of `settings`.
+    async fn with(settings: McpSettings) -> Self {
         let clock = Arc::new(TokioClock { zero: Instant::now() });
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, [7; 16]);
         let device = Arc::new(FakePortwright::new());
         commands.mount("pw0", device.clone()).expect("pw0 is a role");
         let served = Arc::new(commands.clone().served());
-        let face = McpFace::new(&commands);
+        let face = McpFace::new(&commands, settings);
         let (server_io, client_io) = tokio::io::duplex(PIPE_BYTES);
         let face = tokio::spawn(async move { face.serve(server_io).await });
         let (notes_tx, notes) = mpsc::channel(NOTES_MAX);

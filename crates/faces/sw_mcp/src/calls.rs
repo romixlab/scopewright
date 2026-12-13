@@ -4,21 +4,11 @@
 use crate::catalogue::{self, LookupError, Named, Target};
 use crate::{FaceError, Root};
 use serde_json::{Map, Value, json};
+use sw_settings::{McpSettings, ReplySize};
 use wire_weaver::by_path::{ByPath as _, PathOp};
 use wire_weaver::prelude::DeserializeShrinkWrapOwned as _;
 use wire_weaver::{CallContext, ValidIndicesOwned};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, Effects, TypeOwned, ValueOwned};
-use ww_si::Count;
-use ww_si::units::Byte;
-
-/// The size of a reply's JSON text.
-pub type ReplySize = Count<Byte, u64>;
-
-/// Most bytes of JSON in one reply, about 16k tokens: a bigger answer is refused, never cut.
-pub const READ_REPLY_MAX: ReplySize = ReplySize::new(64 * 1024);
-
-/// Most calls in one batch.
-pub const BATCH_MAX: usize = 32;
 
 /// Most valid indices of an array in one reply.
 const INDICES_MAX: usize = 1024;
@@ -72,8 +62,14 @@ enum Answer {
     Indices,
 }
 
-/// Calls `request` through `tool` as `cx`'s actor and answers its result as JSON.
-pub(crate) async fn call(root: &Root, cx: &CallContext, tool: Tool, request: &Request<'_>) -> Result<Value, FaceError> {
+/// Calls `request` through `tool` as `cx`'s actor and answers its result as JSON, at most `reply_max` of it.
+pub(crate) async fn call(
+    root: &Root,
+    cx: &CallContext,
+    tool: Tool,
+    request: &Request<'_>,
+    reply_max: ReplySize,
+) -> Result<Value, FaceError> {
     let target = catalogue::resolve(root, cx, request.path).await?;
     let plan = plan(&target, request)?;
     if tool == Tool::Query && !reads_only(plan.effects) {
@@ -83,25 +79,31 @@ pub(crate) async fn call(root: &Root, cx: &CallContext, tool: Tool, request: &Re
     let answer = root.request(cx, &target.ids, plan.op).await.map_err(FaceError::Call)?;
     let encoded = answer.into_bytes().map_err(FaceError::Call)?;
     let json = plan.answer.read(&target.model, &encoded)?;
-    if size_of(&json) > READ_REPLY_MAX {
-        return Err(FaceError::TooBig { size: size_of(&json) });
+    let size = size_of(&json);
+    if size > reply_max {
+        return Err(FaceError::TooBig { size, max: reply_max });
     }
     Ok(json)
 }
 
 /// Calls each of `calls` in order as `cx`'s actor, stopping at the first error. `cx_of` gives each call its own
 /// context: a fresh trace.
-pub(crate) async fn batch(root: &Root, args: &Map<String, Value>, mut cx_of: impl FnMut() -> CallContext) -> Result<Value, FaceError> {
+pub(crate) async fn batch(
+    root: &Root,
+    args: &Map<String, Value>,
+    limits: &McpSettings,
+    mut cx_of: impl FnMut() -> CallContext,
+) -> Result<Value, FaceError> {
     let calls = args.get("calls").and_then(Value::as_array).ok_or(FaceError::Request("`calls` is a list"))?;
-    if calls.is_empty() || calls.len() > BATCH_MAX {
-        return Err(FaceError::Request("`calls` holds 1 to 32 calls"));
+    if calls.is_empty() || calls.len() > limits.batch_max.get() {
+        return Err(FaceError::Batch { max: limits.batch_max });
     }
     let mut results = Vec::with_capacity(calls.len());
     let mut size = ReplySize::new(0);
     for (at, call_json) in calls.iter().enumerate() {
         let object = call_json.as_object().ok_or(FaceError::Request("each call is an object"))?;
         let outcome = match Request::of(object) {
-            Ok(request) => self::call(root, &cx_of(), Tool::Execute, &request).await,
+            Ok(request) => self::call(root, &cx_of(), Tool::Execute, &request, limits.reply_max).await,
             Err(error) => Err(error),
         };
         let result = match outcome {
@@ -112,8 +114,8 @@ pub(crate) async fn batch(root: &Root, args: &Map<String, Value>, mut cx_of: imp
             }
         };
         size = size + size_of(&result);
-        if size > READ_REPLY_MAX {
-            return Err(FaceError::TooBig { size });
+        if size > limits.reply_max {
+            return Err(FaceError::TooBig { size, max: limits.reply_max });
         }
         results.push(result);
     }
@@ -195,6 +197,6 @@ impl Answer {
 }
 
 /// The size of `json` as text.
-fn size_of(json: &Value) -> ReplySize {
+pub(crate) fn size_of(json: &Value) -> ReplySize {
     ReplySize::new(u64::try_from(json.to_string().len()).expect("a length fits in u64"))
 }

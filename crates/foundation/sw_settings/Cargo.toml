@@ -11,6 +11,8 @@ publish = false
 
 [dependencies]
 sw_paths = { workspace = true }
+# Sizes with their unit in the type
+ww_si = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

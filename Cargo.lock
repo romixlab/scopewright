@@ -4728,6 +4728,7 @@ dependencies = [
  "sw_api_types",
  "sw_commands",
  "sw_fake_device",
+ "sw_settings",
  "tokio",
  "wire_weaver",
  "ww_json",
@@ -4860,6 +4861,7 @@ name = "sw_settings"
 version = "0.10.0"
 dependencies = [
  "sw_paths",
+ "ww_si",
 ]
 
 [[package]]

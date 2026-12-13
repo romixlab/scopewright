@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Changed
+
+- The MCP `list` gives up to 1000 commands a page and `batch` runs up to 256 calls, both adjustable (AI-2).
+
 ## [0.10.0] - 2026-12-13
 
 ### Added

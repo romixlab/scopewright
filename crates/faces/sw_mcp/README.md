@@ -7,12 +7,13 @@ Layer `faces`. `McpFace::serve` runs one MCP session on a byte stream the host h
 - The session joins the actors as an agent, named from the client's `clientInfo` with a `#N` suffix. It takes a
   connection of its own and leaves when the stream ends, which withdraws its pending approvals.
 - Every call, a read of a model included, goes through the gate as that agent.
-- Five tools: `list`, `describe`, `query` (reads only), `execute` and `batch` (at most 32 calls, in order, stopping
+- Five tools: `list`, `describe`, `query` (reads only), `execute` and `batch` (at most 256 calls, in order, stopping
   at the first error).
 - A command is a dotted path: `capture.items`, `devices.pw0.plug.vbus_cycle`, `devices.pw0.uart[0].send`.
 - The JSON and the JSON Schema come from the API's model and each device's through `ww_json`. A call is a request
   by path, so nothing is written per command.
-- A reply over 64 KiB of JSON is refused, never cut.
+- A reply over 64 KiB of JSON is refused, never cut; a page of `list` holds at most 1000 commands and ends before
+  that size. The three limits are settings (`sw_settings::McpSettings`).
 - A call held for a person's approval sends a progress notification every 5 s naming the approval. A client's
   cancel drops the call and withdraws the approval.
 
