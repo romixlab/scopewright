@@ -33,6 +33,9 @@ clap = { version = "4.6", default-features = false, features = [
 clap_complete = { version = "4.6", default-features = false, features = ["unstable-dynamic"] }
 vc_complete = { git = "https://github.com/vhrdtech/vhrd_cli", default-features = false }
 vc_ui = { git = "https://github.com/vhrdtech/vhrd_cli", default-features = false }
+# Settings in layers with the origin of each value (PLAT-18), and the JSON Schema that declares them
+vc_settings = { git = "https://github.com/vhrdtech/vhrd_cli", default-features = false }
+schemars = { version = "1.2", default-features = false, features = ["derive", "std"] }
 # The app's own log (PLAT-15): marks in every crate, the run they are written to, and the bridges that record what
 # libraries log through tracing and log. In the https form, as the eventfull crates name it, so one copy is built
 logweaver = { git = "https://github.com/romixlab/logweaver", default-features = false }

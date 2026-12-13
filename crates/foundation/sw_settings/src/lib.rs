@@ -1,18 +1,94 @@
-//! Typed app settings, saved and loaded so that old files keep loading.
+//! Typed app settings, loaded in layers so that old files keep loading (PLAT-18).
 //!
-//! Today they are the defaults: the app builds [Settings::default] and hands each part to the crate it configures.
-// TODO(PLAT-18): load them from files and the environment in layers.
+//! [Settings] declares every setting: its default comes from `Default`, its doc line from the doc comment, and its
+//! type checks the value. [tool] hands the declaration to `vc_settings`, which merges the defaults, the system, user
+//! and project files `scopewright.toml`, the `SCOPEWRIGHT_*` environment variables and the flags, the later over
+//! the earlier, and names the origin of every value. A key this version does not know is skipped with a warning.
+// TODO(PLAT-18): write a setting changed in the Settings window back to the user file (vhrd_cli CFG-2).
 
 mod mcp;
 
 pub use mcp::{McpSettings, ReplySize};
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use vc_settings::Tool;
+
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_paths as _;
 
+/// The name of the settings files, `scopewright.toml`, and the prefix of the variables, `SCOPEWRIGHT_`.
+pub const TOOL: &str = "scopewright";
+
 /// Every setting of the app.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Settings {
     /// How agents reach the app over MCP.
     pub mcp: McpSettings,
+}
+
+/// The settings of Scopewright `version` with their schema; `version` is named where a file has a key it does not
+/// know.
+pub fn tool(version: &str) -> Tool<Settings> {
+    Tool::new(TOOL, version)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Settings, tool};
+    use vc_settings::Layer;
+
+    #[test]
+    fn every_setting_has_a_doc_line_and_a_default() {
+        let keys = tool("0.0.0").keys();
+        let names: Vec<&str> = keys.iter().map(|k| k.key.as_str()).collect();
+        assert_eq!(names, ["mcp.socket", "mcp.list_page_max", "mcp.batch_max", "mcp.reply_max"]);
+        for key in &keys {
+            assert!(!key.doc.is_empty(), "{} has a doc line", key.key);
+            assert!(key.default.is_some(), "{} has a default", key.key);
+        }
+        assert_eq!(keys[0].env, "SCOPEWRIGHT_MCP_SOCKET");
+    }
+
+    #[test]
+    fn the_defaults_load_without_a_layer() {
+        let tool = tool("0.0.0");
+        let loaded = tool.layers().load().expect("the defaults load");
+        assert_eq!(loaded.settings, Settings::default());
+        assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+    }
+
+    #[test]
+    fn a_file_and_the_environment_change_what_they_set() {
+        let tool = tool("0.0.0");
+        let file = "[mcp]\nsocket = false\nbatch_max = 8\n";
+        let env = |k: &str| (k == "SCOPEWRIGHT_MCP_BATCH_MAX").then(|| "16".into());
+        let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).env(env).load().expect("it loads");
+        assert!(!loaded.settings.mcp.socket, "the file turns the socket off");
+        assert_eq!(loaded.settings.mcp.batch_max.get(), 16, "the environment over the file");
+        assert_eq!(loaded.settings.mcp.reply_max, Settings::default().mcp.reply_max, "the rest stays");
+        let origin = |key| loaded.origin(key).map(ToString::to_string).unwrap_or_default();
+        assert_eq!(origin("mcp.socket"), "user file /u/scopewright.toml:2");
+        assert_eq!(origin("mcp.batch_max"), "environment SCOPEWRIGHT_MCP_BATCH_MAX");
+    }
+
+    #[test]
+    fn a_key_of_a_newer_version_is_skipped_with_a_warning() {
+        let tool = tool("0.0.0");
+        let file = "[mcp]\nsocket = false\nport = 4000\n";
+        let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
+        assert!(!loaded.settings.mcp.socket, "the known key still counts");
+        let [warning] = &loaded.problems[..] else { panic!("one warning: {:?}", loaded.problems) };
+        assert!(warning.to_string().contains("unknown key `mcp.port`"), "{warning}");
+    }
+
+    #[test]
+    fn a_zero_limit_is_left_out_and_named() {
+        let tool = tool("0.0.0");
+        let file = "[mcp]\nbatch_max = 0\n";
+        let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).resolve();
+        assert_eq!(loaded.settings.mcp.batch_max, Settings::default().mcp.batch_max, "the default stays");
+        let [problem] = &loaded.problems[..] else { panic!("one problem: {:?}", loaded.problems) };
+        assert!(problem.to_string().contains("mcp.batch_max"), "{problem}");
+    }
 }

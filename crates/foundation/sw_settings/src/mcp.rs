@@ -1,8 +1,10 @@
 //! The settings of the MCP face and its socket.
 
 use core::num::NonZeroUsize;
-use ww_si::Count;
-use ww_si::units::Byte;
+use exact_units::Count;
+use exact_units::units::Byte;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 /// The size of a reply's JSON text.
 pub type ReplySize = Count<Byte, u64>;
@@ -11,16 +13,17 @@ pub type ReplySize = Count<Byte, u64>;
 ///
 /// Large data comes as ranges, pages and summaries, not as a bigger reply: an agent's client cuts what is over its
 /// own limit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct McpSettings {
-    /// Whether the app listens for agents on its local socket, which only its own user can open. On by default.
+    /// Whether the app listens for agents on its local socket, which only its own user can open.
     pub socket: bool,
-    /// Most commands in one page of `list`. 1000 by default.
+    /// Most commands in one page of `list`.
     pub list_page_max: NonZeroUsize,
-    /// Most calls in one `batch`. 256 by default.
+    /// Most calls in one `batch`.
     pub batch_max: NonZeroUsize,
-    /// Most JSON in one reply: a bigger answer is refused, never cut, and a page of `list` ends before it.
-    /// 64 KiB by default, about 16k tokens; Claude Code cuts an MCP tool's output at 25,000 tokens by default.
+    /// Most JSON in one reply, in bytes: a bigger answer is refused, never cut, and a page of `list` ends before it.
+    /// The default, 64 KiB, is about 16k tokens; Claude Code cuts an MCP tool's output at 25,000 tokens by default.
+    #[schemars(with = "u64")]
     pub reply_max: ReplySize,
 }
 

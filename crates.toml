@@ -197,3 +197,4 @@ ww_self = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" 
 ww_si = { git = "https://github.com/vhrdtech/ww_base", role = "contracts" }
 vc_complete = { git = "https://github.com/vhrdtech/vhrd_cli", role = "product" }
 vc_ui = { git = "https://github.com/vhrdtech/vhrd_cli", role = "product" }
+vc_settings = { git = "https://github.com/vhrdtech/vhrd_cli", role = "foundation" }
