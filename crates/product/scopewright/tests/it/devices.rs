@@ -20,6 +20,8 @@ fn session() -> Session {
 #[test]
 fn connect_a_device_leads_to_the_device_list() {
     let mut h = app_on(session());
+    h.get_by_label("Close").click();
+    h.run_steps(4);
     h.get_by_label("Connect a device").click();
     h.run_steps(4);
     assert_eq!(h.state().page(), Page::Devices);

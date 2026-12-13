@@ -1,0 +1,137 @@
+//! A recording of a fake Portwright's streams draws on a lane each while it runs.
+
+use crate::{HELD_AT_NS, PERSON, SteppingClock, harness, settle};
+use egui_kittest::kittest::Queryable as _;
+use std::future::Future;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
+use sw_actors::{Actors, Settings};
+use sw_api::Scopewright as _;
+use sw_api_types::{RoleOwned, SourceRefOwned, TapeId, TrackId};
+use sw_capture_api::{Capture as _, RecordSpecOwned};
+use sw_commands::{Clock as _, Commands, Tasks};
+use sw_fake_device::{FakePortwright, PortState};
+use tokio::runtime::{Builder, Handle, Runtime};
+use wire_weaver::CallContext;
+use wire_weaver::call::BoxFuture;
+use ww_api::prelude::MaxLen;
+use ww_si::Fixed;
+
+/// The streams recorded, in the order of their lanes.
+const PATHS: [&str; 3] = ["plug.current", "plug.port", "uart[0].received"];
+/// How often the test lets the recorder run before it gives up on an item.
+const TURNS_MAX: usize = 1_000;
+/// Between two samples of the current.
+const SAMPLE_NS: i64 = 100_000_000;
+
+/// Background work that goes on only while the test waits.
+struct OnTest(Handle);
+
+impl Tasks for OnTest {
+    fn spawn(&self, _name: &str, work: BoxFuture<'static, ()>) -> std::io::Result<()> {
+        self.0.spawn(work);
+        Ok(())
+    }
+}
+
+/// A session that records a fake Portwright under `pw0`, on a clock the test sets.
+struct Bench {
+    runtime: Runtime,
+    clock: Arc<SteppingClock>,
+    commands: Commands,
+    device: Arc<FakePortwright>,
+}
+
+impl Bench {
+    fn new() -> Self {
+        let runtime = Builder::new_current_thread().build().expect("a runtime");
+        let clock = Arc::new(SteppingClock { now_ns: AtomicI64::new(0), step_ns: AtomicI64::new(0) });
+        let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
+        let tasks = Arc::new(OnTest(runtime.handle().clone()));
+        let commands = Commands::new(Arc::new(actors), clock.clone(), tasks, [7; 16]);
+        let device = Arc::new(FakePortwright::new());
+        commands.mount("pw0", device.clone()).expect("pw0 is a role");
+        Self { runtime, clock, commands, device }
+    }
+
+    fn run<T>(&self, work: impl Future<Output = T>) -> T {
+        self.runtime.block_on(work)
+    }
+
+    /// Records [PATHS] from now on.
+    fn record(&self) -> TapeId {
+        let source = |path: &str| SourceRefOwned {
+            role: RoleOwned(MaxLen::new("pw0".to_owned()).expect("short")),
+            path: MaxLen::new(path.to_owned()).expect("short"),
+        };
+        let sources = MaxLen::new(PATHS.map(source).to_vec()).expect("few sources");
+        let spec = RecordSpecOwned { sources: Some(sources), name: None };
+        let served = self.commands.clone().served();
+        self.run(async { served.capture().record(&CallContext::local(), spec).await }).expect("a tape")
+    }
+
+    /// The tracks of `tape`, in the order of [PATHS], and how many items they hold together.
+    fn tracks(&self, tape: TapeId) -> (Vec<TrackId>, usize) {
+        let captures = self.commands.captures();
+        let store = captures.store();
+        let snapshot = store.snapshot().expect("the store is readable");
+        let run = snapshot.runs.get(&tape).expect("the tape is written");
+        let items = run
+            .tracks
+            .values()
+            .map(|track| track.items(None, store.cache()).expect("the track reads").items.len());
+        (run.tracks.keys().copied().collect(), items.sum())
+    }
+
+    /// At `at_ns` of session time, what `feed` makes the device send is on `tape`.
+    fn send(&self, tape: TapeId, at_ns: i64, feed: impl FnOnce(&FakePortwright)) {
+        let before = self.tracks(tape).1;
+        self.clock.now_ns.store(at_ns, Ordering::SeqCst);
+        feed(&self.device);
+        for _ in 0..TURNS_MAX {
+            if self.tracks(tape).1 > before {
+                return;
+            }
+            self.run(tokio::task::yield_now());
+        }
+        panic!("nothing was recorded at {at_ns} ns");
+    }
+
+    /// Two seconds of a device that attaches and draws current: the port, the current and what the UART says.
+    fn power_up(&self, tape: TapeId, from_ns: i64) {
+        self.send(tape, from_ns, |pw0| pw0.plug().bring(PortState::Attached { contract: Fixed::new(5_000) }));
+        for (nth, milliamps) in [80, 250, 900, 1_400, 1_250, 600, 620, 610, 600, 605].into_iter().enumerate() {
+            let at = i64::try_from(nth).expect("few samples") * SAMPLE_NS;
+            self.send(tape, from_ns + 1 + at, |pw0| pw0.plug().measure(Fixed::new(milliamps)));
+        }
+        self.send(tape, from_ns + 10 * SAMPLE_NS, |pw0| pw0.uarts()[0].receive("boot"));
+        self.send(tape, from_ns + 15 * SAMPLE_NS, |pw0| {
+            pw0.plug().bring(PortState::Attached { contract: Fixed::new(9_000) })
+        });
+        self.send(tape, from_ns + 20 * SAMPLE_NS, |pw0| pw0.uarts()[0].receive("ready"));
+    }
+}
+
+/// The panel is open before anything records: the lanes come with the recording and fill as it goes on.
+#[test]
+fn a_recording_draws_on_a_lane_per_stream_while_it_runs() {
+    let bench = Bench::new();
+    let mut h = harness(bench.commands.clone());
+    settle(&mut h);
+    assert!(h.state().panel.is_empty(), "nothing records yet");
+    h.get_by_label(sw_timeline_ui::EMPTY_TITLE);
+    h.snapshot("empty");
+    let tape = bench.record();
+    let (tracks, _) = bench.tracks(tape);
+    assert_eq!(tracks.len(), PATHS.len(), "a track per stream");
+    settle(&mut h);
+    assert!(h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_none(), "the lanes take the room");
+    for track in &tracks {
+        assert!(h.state().panel.lane_rect(*track).is_some(), "the lane of {track:?} is there before its first item");
+    }
+    bench.power_up(tape, 1_000_000_000);
+    bench.clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
+    settle(&mut h);
+    assert_eq!(h.state().panel.error(), None);
+    h.snapshot("recording");
+}

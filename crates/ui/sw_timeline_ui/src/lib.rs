@@ -1,5 +1,6 @@
-//! The timeline panel (TL-1): the tracks of the session's store on one time axis, drawn by eventfull's timeline. The
-//! Who track shows each act on hardware as a span on its actor's lane (AI-8).
+//! The timeline panel (TL-1): the tracks of the session's store on one time axis, drawn by eventfull's timeline. Each
+//! recorded stream of a device has a lane, and the Who track shows each act on hardware as a span on its actor's lane
+//! (AI-8). With no track yet it says what will show.
 //!
 //! The panel draws the session's store of the moment: it is built again when a project opens, is saved under a new
 //! name or closes (PLAT-8).
@@ -19,8 +20,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::TrackId;
 use sw_api_types::ww_si::{Millis, Secs};
+use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
+use ve_theme::EmptyState;
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
@@ -43,6 +46,10 @@ inventory::submit!(INFO);
 const WINDOW_SPAN: Secs<u32> = Secs::new(10);
 /// How often a panel that follows the session's time redraws while nothing else moves.
 const FOLLOW_REPAINT: Millis<u64> = Millis::new(100);
+/// What the panel is headed while the session has no track.
+pub const EMPTY_TITLE: &str = "No tracks yet";
+/// What stands before the cause when the timeline did not draw.
+const NOT_DRAWN: &str = "The timeline could not draw";
 /// The reference clock's name in the ruler's head.
 const CLOCK_NAME: &str = "session time · 1 ns";
 
@@ -52,9 +59,12 @@ pub struct TimelinePanel {
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
-    /// Transient: built at the first frame, once egui's context is at hand.
+    /// Transient: built at the first frame that finds a track in the store.
     #[serde(skip)]
     drawn: Option<Drawn>,
+    /// Transient: the last frame found no track in the store.
+    #[serde(skip)]
+    empty: bool,
     /// Transient: why the last frame drew nothing.
     #[serde(skip)]
     error: Option<String>,
@@ -80,7 +90,7 @@ impl Drawn {
         let window = Window::new(eventfull_time::AxisAnchor::new(clock.key(), Tick(0)), 0.0, f64::from(WINDOW_SPAN.get()))?;
         let mut view = ViewState::new(clock, window)?;
         view.set_following(true)?;
-        // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched, once those are recorded.
+        // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched.
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         timeline.set_decoders(Arc::new(decoders()));
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
@@ -113,6 +123,20 @@ impl Drawn {
     }
 }
 
+/// Whether `store` holds no track yet, of a run being written or of a finished one.
+fn holds_none(store: &Store) -> Result<bool, StoreError> {
+    let now = store.snapshot()?;
+    Ok(now.layers.is_empty() && now.runs.values().all(|run| run.tracks.is_empty()))
+}
+
+/// What the panel says while the session has no track.
+fn empty(ui: &mut egui::Ui) {
+    // It has no action, so nothing is clicked.
+    let _ = EmptyState::new(EMPTY_TITLE)
+        .text("Connect a device on the Devices page. Its streams show here while they are recorded, and so does each act on hardware.")
+        .show(ui);
+}
+
 impl TimelinePanel {
     /// Where `track`'s lane is on screen, when the last frame drew it.
     pub fn lane_rect(&self, track: TrackId) -> Option<egui::Rect> {
@@ -121,7 +145,12 @@ impl TimelinePanel {
 
     /// Whether the last frame drew what the store holds, its reads done.
     pub fn settled(&self) -> bool {
-        self.drawn.as_ref().is_some_and(|d| d.timeline.settled())
+        self.drawn.as_ref().map_or(self.empty, |d| d.timeline.settled())
+    }
+
+    /// Whether the session's store held no track at the last frame: the panel says what will show.
+    pub fn is_empty(&self) -> bool {
+        self.empty
     }
 
     /// Why the last frame drew nothing, if it did not.
@@ -154,16 +183,28 @@ impl Widget for TimelinePanel {
             self.drawn = None;
         }
         if self.drawn.is_none() {
-            match Drawn::new(commands, ui.ctx(), cx) {
+            let none = holds_none(commands.captures().store()).map_err(|e| e.to_string());
+            self.empty = none == Ok(true);
+            if self.empty {
+                self.error = None;
+                empty(ui);
+                // The first track comes without a word to the panel.
+                ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
+                return;
+            }
+            match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx).map_err(|e| e.to_string())) {
                 Ok(drawn) => self.drawn = Some(drawn),
-                Err(e) => self.error = Some(e.to_string()),
+                Err(error) => {
+                    ui.label(format!("{NOT_DRAWN}: {error}"));
+                    self.error = Some(error);
+                }
             }
         }
         let Some(drawn) = &mut self.drawn else { return };
         let now = Tick(commands.now().raw());
         self.error = drawn.show(ui, now).err();
         if let Some(error) = &self.error {
-            ui.label(format!("The timeline could not draw: {error}"));
+            ui.label(format!("{NOT_DRAWN}: {error}"));
         }
         if drawn.view.transport().holds() {
             ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
@@ -178,7 +219,7 @@ impl Widget for TimelinePanel {
         };
         FrameSpec {
             led,
-            about: "The session's tracks on one time axis. The Who track shows each act on hardware, a lane per actor.".to_owned(),
+            about: "The session's tracks on one time axis: a lane per recorded stream. The Who track shows each act on hardware, a lane per actor.".to_owned(),
             ..FrameSpec::default()
         }
     }

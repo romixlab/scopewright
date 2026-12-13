@@ -20,6 +20,7 @@ use crate::settings::Layered;
 use std::sync::Arc;
 use sw_actors_ui::{AgentsWidget, Waiting};
 use sw_devices_ui::DevicesWidget;
+use sw_timeline_ui::TimelinePanel;
 
 /// The app's icon, also its mark in the top bar.
 const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
@@ -38,6 +39,7 @@ pub fn options(build: BuildInfo) -> ShellOptions {
              timeline.",
         )
         .actions(pages::actions())
+        .page_layout(Page::Session.key(), || Layout::Widget(Box::new(TimelinePanel::default())))
         .page_layout(Page::Devices.key(), || Layout::Widget(Box::new(DevicesWidget::default())))
         .slot_panels(true, true)
 }
@@ -268,8 +270,10 @@ impl eframe::App for App {
         if open_agents {
             self.shell.open_widget(Box::new(AgentsWidget::default()));
         }
-        if start == Some(Start::DeviceList) {
-            self.shell.open_widget(Box::new(DevicesWidget::default()));
+        match start {
+            Some(Start::DeviceList) => self.shell.open_widget(Box::new(DevicesWidget::default())),
+            Some(Start::Timeline) => self.shell.open_widget(Box::new(TimelinePanel::default())),
+            Some(Start::Connect) | None => {}
         }
         let connect = (start == Some(Start::Connect)).then_some(Page::Devices);
         if let Some(page) = Self::picked(&out).or(connect) {

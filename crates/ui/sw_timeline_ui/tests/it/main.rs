@@ -3,6 +3,8 @@
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
+mod record;
+
 use egui::vec2;
 use egui_kittest::{Harness, SnapshotOptions};
 use std::sync::Arc;
@@ -80,10 +82,14 @@ fn harness(commands: Commands) -> Harness<'static, State> {
     let cx = sw_panels::context(commands, Some(render_state));
     let mut panel = TimelinePanel::default();
     panel.init(&cx);
-    builder
-        .with_size(vec2(SIZE[0], SIZE[1]))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(|ui, s: &mut State| s.panel.ui(ui, &s.cx, egui::Id::new("timeline")), State { panel, cx })
+    builder.with_size(vec2(SIZE[0], SIZE[1])).with_step_dt(1.0 / 60.0).build_ui_state(
+        |ui, s: &mut State| {
+            // A pane of the app has all of its room, whatever the panel draws in it.
+            ui.set_min_size(ui.available_size());
+            s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
+        },
+        State { panel, cx },
+    )
 }
 
 /// Steps until the timeline drew what the store holds.

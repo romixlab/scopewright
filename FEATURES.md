@@ -22,8 +22,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   into that window's tiles. The layout saves each place.
   - The left panel has two tabs: Pages and the Sources tree. The right panel is the Inspector.
   - Pages: the list, the View menu with Ctrl+1 to Ctrl+4, and the palette's `@` group.
-  - An empty page says what will appear there. The empty session offers connect, open and the demo, each disabled
-    with the feature that brings it.
+  - The Session page starts with the timeline open, the Devices page with the device list. A page without a panel
+    says what will appear there; the Session page then offers the timeline, connect, open and the demo, what is not
+    built yet disabled with the feature that brings it.
   - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs`; `sw_session_ui::sources`,
     `sw_inspector_ui::inspector`. Tests: `tests/it/pages.rs`, `tests/it/ui.rs`, snapshots `tests/snapshots/page_*.png`
     and `sources_tab.png`.
@@ -166,7 +167,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     evolution test (`sw_items/tests/it`). The call API's `ActView` stays on `w0`; `who.rs` converts.
   - Done: the timeline panel draws each act on its actor's lane, named by its command, coloured by its outcome
     (`sw_timeline_ui`). Its tooltip says who acted, on what authority, with which arguments and effects.
-  - Missing: placement next to the device tracks, once those are recorded (TL-1).
+  - Missing: each actor's lane beside the device tracks its acts touched.
 - ✅ **AI-13 Actors change feed**: the Agents panel follows `session.changes` and reads the actors area when an
   approval, a grant, an actor or the policy changed (`sw_actors_ui`, `sw_panels/src/changes.rs`).
   - The end of a timed grant or of a waiting call is no change: the panel reads again at that time.
@@ -253,8 +254,10 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 ## Timeline and decoding (`TL`, `DEC`)
 
-- 🚧 **TL-1 Timeline**: tracks of every source on one time axis, on eventfull's store and widgets.
-  - Done: the Timeline widget draws the tracks of the session's store, following session time (`sw_timeline_ui`).
+- ✅ **TL-1 Timeline**: tracks of every source on one time axis, on eventfull's store and widgets.
+  - Done: the Timeline widget draws the tracks of the session's store, following session time (`sw_timeline_ui`): a
+    lane per recorded stream and the lanes of the acts. It is open on the Session page at the first start, and says how
+    tracks get there while there is none.
   - Done: a device's streams are found by walking its introspected API, each with its path and why it cannot be
     recorded, if so (`sw_devices/src/streams.rs`).
   - Done: `capture.record` opens the streams asked for, or every one that can be recorded, and writes each on a track
@@ -265,13 +268,15 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `capture` reads the tracks of the session's tapes and the lanes of their acts: the list, a summary, pages of
     items with a filter, one item, the item in effect at a time, a measurement and the growth of a recording
     (`sw_commands/src/read/`, on `sw_capture/src/read.rs`, `value.rs`, `signal.rs`).
-  - Missing: the device tracks in the widget; the widget open on the Session page by
-    default.
 - 📋 **TL-2 Button and switch events** of a device on the timeline.
 - 📋 **TL-3 Counted, reliable and batched streams recorded**: listed as sources that cannot be recorded, until
   wire_weaver opens them by path (its CLT-88 and CLT-89).
 - 📋 **TL-4 Recording goes on when a device returns**: a stream that ends while it is recorded is opened again once its
   device is back, with a gap on its track.
+- 📋 **TL-5 Record button**: start and stop a recording from the window, its sources picked from the Sources tree. Until
+  then a recording starts with the `capture.record` command, over the API or MCP.
+- 📋 **TL-6 Device lanes show decoded values**: a lane shows its items as text or hex until eventfull's timeline takes
+  a decoder that a device's own API description built. `capture.items` decodes them already.
 - 📋 **TL-7 Reads of a closed tape**: a tape's run closes at a save or an open; its device tracks and lanes then leave
   `capture.tracks` and the reads, and a project does not store its device tracks yet.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.

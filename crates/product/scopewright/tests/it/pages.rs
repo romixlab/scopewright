@@ -1,5 +1,5 @@
 //! The four pages (PLAT-2): each shows from the navigation list, the View menu's keys and the command palette,
-//! with its empty state; the Session page's three ways to start are there and disabled with their reasons.
+//! with its panel or its empty state; the Session page without its timeline offers the ways to start.
 
 use egui::{Key, Modifiers};
 use egui_kittest::Harness;
@@ -15,7 +15,7 @@ const NO_HUB: &str = "The WireWeaver hub is not running";
 /// The title of `page`'s empty state: shown only while that page is.
 fn empty_title(page: Page) -> &'static str {
     match page {
-        Page::Session => "No device and no capture",
+        Page::Session => "The timeline is closed",
         Page::Devices => "The device list is closed",
         Page::Library => "The library is empty",
         Page::Captures => "No captures yet",
@@ -24,7 +24,8 @@ fn empty_title(page: Page) -> &'static str {
 
 fn shown(h: &Harness<'_, App>, page: Page) -> bool {
     match page {
-        // It starts with its panel open; the session of these tests has no hub.
+        // Both start with their panel open; the session of these tests has no hub and no track.
+        Page::Session => h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_some(),
         Page::Devices => h.query_by_label_contains(NO_HUB).is_some(),
         _ => h.query_by_label(empty_title(page)).is_some(),
     }
@@ -80,10 +81,14 @@ fn a_pick_in_the_palette_shows_that_page() {
     assert_alone(&h, Page::Captures);
 }
 
-/// No device and no capture: connect, open and the demo are offered, the two not built yet off with the reason.
+/// The session without its timeline: opening it, connect, open and the demo are offered, the two not built yet off
+/// with the reason.
 #[test]
-fn session_offers_three_ways_to_start() {
-    let h = app();
+fn session_without_its_timeline_offers_the_ways_to_start() {
+    let mut h = app();
+    h.get_by_label("Close").click();
+    h.run_steps(4);
+    h.get_by_label(empty_title(Page::Session));
     assert!(!h.get_by_label("Connect a device").accesskit_node().is_disabled());
     let actions = [
         ("Open a capture or import a file", "Comes with captures (PLAT-11) and import (FILE-1)"),
@@ -94,6 +99,10 @@ fn session_offers_three_ways_to_start() {
         assert!(button.accesskit_node().is_disabled(), "{label} is off");
         assert!(h.query_by_label_contains(reason).is_some(), "{label} says why under it");
     }
+    h.snapshot("session_without_timeline");
+    h.get_by_label("Open the timeline").click();
+    h.run_steps(4);
+    assert_alone(&h, Page::Session);
 }
 
 /// The other pages say what will appear there and name the feature that brings it.

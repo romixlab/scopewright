@@ -1,8 +1,8 @@
 //! The four pages of the left panel's navigation list (CHR-18): Session, Devices, Library and Captures.
 //!
 //! Each page has tiles of its own (`ve_app` WID-15). A page with no widget open shows its empty state: what will
-//! appear there, and on the Session page the three ways to start, the ones not built yet disabled with the reason.
-//! The Devices page starts with its panel open.
+//! appear there, and on the Session page the ways to start, the ones not built yet disabled with the reason. The
+//! Session page starts with the timeline open, the Devices page with the device list.
 
 use egui::Ui;
 use ve_app::ve_shell::{PaletteItem, Tab};
@@ -147,10 +147,14 @@ pub(crate) enum Start {
     Connect,
     /// Open the Devices panel on the Devices page.
     DeviceList,
+    /// Open the timeline on the Session page.
+    Timeline,
 }
 
 /// Id of the Devices page's action that opens the Devices panel.
 pub(crate) const DEVICE_LIST: &str = "devices.list";
+/// Id of the Session page's action that opens the timeline.
+pub(crate) const TIMELINE: &str = "session.timeline";
 /// Id of the Session page's action that connects a device.
 pub(crate) const CONNECT: &str = "session.connect";
 /// Id of the Session page's action that opens a capture or imports a file.
@@ -158,10 +162,14 @@ pub(crate) const OPEN: &str = "session.open";
 /// Id of the Session page's action that starts the demo.
 pub(crate) const DEMO: &str = "session.demo";
 
-/// The Session page with no device and no capture: the three ways to start.
+/// The Session page with its timeline closed: the ways to start.
 fn session_empty() -> EmptyState {
-    EmptyState::new("No device and no capture")
-        .text("Connect a device to record its buses and signals, open what was recorded before, or try the demo.")
+    EmptyState::new("The timeline is closed")
+        .text(
+            "It shows what the session records. Connect a device to record its buses and signals, open what was \
+             recorded before, or try the demo.",
+        )
+        .action(EmptyAction::new(TIMELINE, "Open the timeline", "Opens the Timeline panel on this page"))
         .action(EmptyAction::new(
             CONNECT,
             "Connect a device",
@@ -173,7 +181,7 @@ fn session_empty() -> EmptyState {
         )
         .action(
             EmptyAction::new(DEMO, "Try the demo", "Record a fake Portwright live, with no hardware")
-                .disabled_because("Comes with the demo session (PLAT-10): the fake device does not record yet."),
+                .disabled_because("Comes with the demo session (PLAT-10): the app has no fake device yet."),
         )
 }
 
@@ -187,6 +195,7 @@ pub(crate) fn empty(ui: &mut Ui, key: &str) -> Option<Start> {
     match page.empty().show(ui).clicked?.as_str() {
         CONNECT => Some(Start::Connect),
         DEVICE_LIST => Some(Start::DeviceList),
+        TIMELINE => Some(Start::Timeline),
         _ => None,
     }
 }

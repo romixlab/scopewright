@@ -17,13 +17,15 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A recorded item its device stamped stands at the device's own time (TL-1, DEV-6).
 - `capture` lists tracks, pages and filters their items, sums up, measures and follows them while they record (TL-1).
 - `session.changes` tells when the sources change: a device under a role comes, goes or changes its API (AI-10).
+- The timeline draws a lane for each recorded stream, and says how tracks get there while there is none (TL-1).
 
 ### Changed
 
 - The marker kinds of `view.mark` are note, bookmark, issue and flag; question is gone (AI-5).
 - Discarding a saved project takes back the comments and markers made since its last save (PLAT-8).
 - An untitled project with comments or markers stays on disk after a quit, to be recovered (PLAT-8).
-- The command API's contract is version 8: a source says why it cannot be recorded, an item is named by its place (TL-1).
+- The command API's contract is version 8: sources say why they cannot be recorded, items have a place (TL-1).
+- The Session page starts with the timeline open (TL-1).
 
 ## [0.14.0] - 2026-12-14
 

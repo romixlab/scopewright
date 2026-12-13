@@ -53,6 +53,8 @@ fn the_agents_switch_closes_the_socket_and_opens_it_again() {
     let mut h = crate::ui::app_started(scopewright::Session::new("roman", [1; 16]), scopewright::Layered::load(tool, sources));
     h.state_mut().take_agents(McpSettings::default(), Ok(dir.clone()));
     assert_eq!(running(&dir).len(), 1, "the window listens");
+    // A page without a panel: the only checkbox is the setting's.
+    h.state_mut().show_page(scopewright::pages::Page::Captures);
     h.state_mut().open_settings("mcp");
     h.run_steps(4);
     h.get_by_role(egui::accesskit::Role::CheckBox).click();

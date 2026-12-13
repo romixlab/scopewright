@@ -186,9 +186,11 @@ impl Home {
     }
 }
 
-/// The app on `layered`, its Settings window open at the Agents page.
+/// The app on `layered`, its Settings window open at the Agents page over a page without a panel, so every control
+/// found is a setting's.
 fn agents_page(layered: Layered) -> egui_kittest::Harness<'static, scopewright::App> {
     let mut h = app_started(scopewright::Session::new("roman", [1; 16]), layered);
+    h.state_mut().show_page(scopewright::pages::Page::Captures);
     h.state_mut().open_settings("mcp");
     h.run_steps(4);
     h
