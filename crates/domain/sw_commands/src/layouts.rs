@@ -28,6 +28,7 @@ pub(crate) struct Files {
 }
 
 impl Files {
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn new(folders: Folders) -> Self {
         let shelf = Shelf::new(folders.saved_layouts());
         Self { folders, shelf }
