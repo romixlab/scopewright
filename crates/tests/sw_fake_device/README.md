@@ -11,3 +11,6 @@ Its plug and its two UARTs serve streams for recordings: `plug.current`, a serie
 `uart[].received`, plain; `uart[].level`, stamped with a device time; `uart[].bytes`, counted. A test feeds them with
 `FakePlug::measure`, `FakePlug::bring`, `FakeUart::receive` and `FakeUart::change`. Every stream starts at the first
 item fed, so no test waits for a recording to open it.
+
+`FakeNumbers`, a second device, serves `numbered`, a counted stream that resumes from a cursor, and `written`, a
+sink that actuates and keeps the numbers it gets.
