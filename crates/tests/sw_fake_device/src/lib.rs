@@ -204,7 +204,12 @@ struct State {
 impl Default for State {
     fn default() -> Self {
         let banks = (0..BANKS).map(|_| BankCell::default()).collect();
-        Self { plug: FakePlug::default(), uarts: Default::default(), banks, mode: Mutex::new(Mode::Off) }
+        Self {
+            plug: FakePlug::default(),
+            uarts: Default::default(),
+            banks,
+            mode: Mutex::new(Mode::Off),
+        }
     }
 }
 
