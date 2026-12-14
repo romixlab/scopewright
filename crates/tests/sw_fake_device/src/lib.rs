@@ -7,7 +7,7 @@
 //! `devices.pw0.plug.vbus_cycle`, through the gate.
 
 use futures_lite::{StreamExt, stream};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, CallError, Error, ErrorKind, ItemStream, item_stream};
 use wire_weaver::shrink_wrap::UNib32;
@@ -83,9 +83,10 @@ impl core::fmt::Display for FakeError {
 impl core::error::Error for FakeError {}
 
 /// How many GPIO banks the fake has.
-pub const BANKS: u32 = 2;
+pub(crate) const BANKS: u32 = 2;
 
 /// The last count of `ticks`.
+// spirit-level: allow(exact-units-plain-number) the last value the ticks stream sends, an item of type u32 on the wire
 pub const TICKS: u32 = 3;
 
 /// The USB plug's power.
@@ -162,14 +163,15 @@ impl Plug for &State {
     }
 }
 
-/// The value `cell` holds; a panic while another holder had it poisoned it, and this one panics too.
+/// The value `cell` holds. A panic while another holder had it leaves a whole value, since each is set in one step,
+/// so a poisoned cell is read as it is.
 fn held<T: Copy>(cell: &Mutex<T>) -> T {
-    *cell.lock().expect("a panic while the value was held poisoned it")
+    *cell.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Sets `cell` to `value`.
+/// Sets `cell` to `value`, poisoned or not, as [held] reads it.
 fn hold<T>(cell: &Mutex<T>, value: T) {
-    *cell.lock().expect("a panic while the value was held poisoned it") = value;
+    *cell.lock().unwrap_or_else(PoisonError::into_inner) = value;
 }
 
 impl Bank for &BankCell {
@@ -246,13 +248,20 @@ impl FakePortwright {
     }
 
     /// Whether bank `index` is enabled; `None` past the last bank.
-    pub fn bank_enabled(&self, index: usize) -> Option<bool> {
-        self.state.banks.get(index).map(|bank| held(&bank.enabled))
+    // spirit-level: allow(exact-units-plain-number) the index of the bank[] array, a plain u32 on the wire
+    pub fn bank_enabled(&self, index: u32) -> Option<bool> {
+        self.bank(index).map(|bank| held(&bank.enabled))
     }
 
     /// The threshold of bank `index`; `None` past the last bank.
-    pub fn bank_threshold(&self, index: usize) -> Option<u16> {
-        self.state.banks.get(index).map(|bank| held(&bank.threshold))
+    // spirit-level: allow(exact-units-plain-number) the index of the bank[] array, a plain u32 on the wire
+    pub fn bank_threshold(&self, index: u32) -> Option<u16> {
+        self.bank(index).map(|bank| held(&bank.threshold))
+    }
+
+    // spirit-level: allow(exact-units-plain-number) the index of the bank[] array, a plain u32 on the wire
+    fn bank(&self, index: u32) -> Option<&BankCell> {
+        self.state.banks.get(usize::try_from(index).ok()?)
     }
 
     /// The power cycles it ran, oldest first, at most [CYCLES_MAX].
