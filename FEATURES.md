@@ -265,7 +265,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: Save keeps the rows as the bus's list, by role and bus path, in `<data>/library/i2c/`, through
     `library.save_i2c_list`; `library.i2c_list` and `i2c_lists` read them back (`sw_commands/src/library.rs`,
     `sw_i2c/src/shelf.rs`). The web build has no files and answers these unavailable.
-- 📋 **I2C-2 Transactions on the timeline**.
+- ✅ **I2C-2 Transactions on the timeline**.
+  - Done: each call the session sends to an I2C bus, from any panel or agent, is an `I2cCall` span on the bus's `I2C`
+    track of the current tape, from the request to its answer (`sw_session/src/buses.rs`,
+    `sw_commands/src/acting.rs`). A bench tape opens when none is current.
+  - Done: `capture.tracks` lists it as `I2C i2c[0]`; its items read as `0x68 W 75 R 71` with the outcome in their
+    fields. The timeline draws a span per call, coloured by outcome (`sw_timeline_ui/src/i2c.rs`).
 - 📋 **I2C-3 Register editor in the commander**: a chip's registers by its register map, once `sw_regmap` models
   them (DEC-2).
 - 📋 **GPIO-1 Pin table**: mode, level, pull and speed per pin, read and set.

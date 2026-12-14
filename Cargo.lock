@@ -4463,6 +4463,7 @@ dependencies = [
  "sw_fake_device",
  "sw_hub_testkit",
  "sw_i2c",
+ "sw_items",
  "sw_layouts",
  "sw_layouts_api",
  "sw_library_api",
@@ -4989,6 +4990,7 @@ dependencies = [
  "sw_capture_api",
  "sw_commands",
  "sw_fake_device",
+ "sw_i2c",
  "sw_items",
  "sw_panels",
  "sw_ui_testkit",
@@ -4998,6 +5000,7 @@ dependencies = [
  "ve_widget",
  "wire_weaver",
  "ww_api",
+ "ww_i2c",
  "ww_si",
 ]
 

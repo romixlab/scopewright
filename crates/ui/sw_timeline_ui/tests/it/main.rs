@@ -1,8 +1,9 @@
 //! The timeline panel in a headless egui with wgpu: the person's power cycle of pw0 through the session's commands
-//! draws as a span on the person's lane of the Who track.
+//! draws as a span on the person's lane of the Who track, and an I2C transaction on its bus's lane.
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
+mod i2c;
 mod record;
 
 use egui::vec2;

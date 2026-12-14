@@ -5,6 +5,7 @@ mod changes;
 mod edits;
 mod held;
 mod hub;
+mod i2c;
 mod layouts;
 mod library;
 mod marks;

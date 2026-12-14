@@ -13,10 +13,11 @@ use crate::{Clock, Tasks, marks};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_actors::{Actors, Moved};
-use sw_api_types::{ActViewOwned, ActorKind, SessionId, TrackRef};
+use sw_api_types::{ActViewOwned, ActorKind, SessionId, TimeRange, TrackRef};
 use sw_devices::HubPort;
+use sw_items::i2c::I2cCallOwned;
 use sw_layouts::Current;
-use sw_session::{Doer, Tapes, View};
+use sw_session::{Doer, TapeError, Tapes, View};
 use sw_session_api::ChangeKind;
 use sw_view_api::PresenceOwned;
 
@@ -178,10 +179,20 @@ impl Shared {
                 let track = TrackRef { tape: lane.tape, track: lane.track };
                 self.note(ChangeKind::Items { track, range: act.span, added: ww_si::Count::new(1) });
             }
-            Err(error) => {
-                self.unrecorded.fetch_add(1, Ordering::Relaxed);
-                marks::unrecorded(&error);
-            }
+            Err(error) => self.unrecorded(&error),
         }
+    }
+
+    /// Writes `call`, made on the bus `bus` of the device of `role` over `span`, on that bus's I2C track (I2C-2).
+    pub(crate) fn record_i2c(&self, call: &I2cCallOwned, (role, bus): (&str, &str), span: TimeRange) {
+        match self.change_tapes(|tapes| tapes.record_i2c(call, role, bus)) {
+            Ok(track) => self.note(ChangeKind::Items { track, range: span, added: ww_si::Count::new(1) }),
+            Err(error) => self.unrecorded(&error),
+        }
+    }
+
+    fn unrecorded(&self, error: &TapeError) {
+        self.unrecorded.fetch_add(1, Ordering::Relaxed);
+        marks::unrecorded(error);
     }
 }

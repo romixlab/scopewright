@@ -3,9 +3,11 @@
 //! Written so far: the session's [Tapes], with the bench tape that the first act on hardware opens when nothing
 //! records (Q5), each tape's [WhoTrack] of acts and its [DeviceTrack]s, and the shared [View]. A tape is a run of the
 //! session's eventfull store ([sw_capture::Captures]); its acts are spans there, a track per actor (AI-8). [Changes]
-//! keeps what changed, for the session's change feed (AI-10). A saved project stores each tape as a user item (PLAT-8).
+//! keeps what changed, for the session's change feed (AI-10). The I2C transactions the session made are spans of a
+//! track per bus ([BusTracks], I2C-2). A saved project stores each tape as a user item (PLAT-8).
 //! Comments and markers are user items too, put and changed by the actors as entries of the project track ([Editor]).
 
+mod buses;
 mod changes;
 #[cfg(test)]
 mod fixtures;
@@ -17,6 +19,7 @@ mod tapes;
 mod view;
 mod who;
 
+pub use buses::{BUS_TRACKS_MAX, BusError, BusTracks};
 pub use changes::{Changes, FOLDS_MAX, Position, Reading};
 pub use items::{Editor, ItemError, Placed, TakeBackError};
 pub use record::DeviceTrack;
