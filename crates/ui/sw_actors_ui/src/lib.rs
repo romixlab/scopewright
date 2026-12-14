@@ -22,7 +22,8 @@ use egui::{Context, ScrollArea, Ui};
 use model::{Command, Done, Shown};
 use std::time::Duration;
 use sw_api::sw_api_types::ApprovalStateOwned;
-use sw_panels::Feed;
+use sw_panels::Changes;
+use ve_basics::calls::Feed;
 use ve_theme::Tone;
 use ve_theme::loading::SkeletonRows;
 use ww_si::Millis;
@@ -68,7 +69,7 @@ pub(crate) struct Ask {
 pub struct AgentsPanel {
     api: Api,
     now: Now,
-    feed: Feed<Done>,
+    feed: Feed<Done, Changes>,
     shown: Option<Shown>,
     read_error: Option<String>,
     /// What the last command that failed came to, shown until the next one succeeds.
@@ -81,7 +82,7 @@ impl AgentsPanel {
     /// A panel over `api`, the command API behind its gate, counting time left by the session clock `now`.
     pub fn new(api: Api, now: Now) -> Self {
         Self {
-            feed: Feed::following(api.clone(), model::shows),
+            feed: sw_panels::following(api.clone(), model::shows),
             api,
             now,
             shown: None,
@@ -112,7 +113,7 @@ impl AgentsPanel {
         if let Some(error) = read_error {
             ve_theme::props::notice(ui, Tone::Crit, format!("The actors could not be read: {error}"));
         }
-        if let Some(why) = feed.refused() {
+        if let Some(why) = feed.trigger().refused() {
             let text = format!("The session's changes are not followed, so this list may be a second old: {why}");
             ve_theme::props::notice(ui, Tone::Warn, text);
         }
@@ -150,13 +151,13 @@ impl AgentsPanel {
                 self.reasons.keep(&shown.approvals);
                 self.policy.follow(&shown.policy);
                 if let Some(end) = shown.next_end() {
-                    self.feed.read_within(ctx, text::wait((self.now)(), end));
+                    self.feed.read_within(ctx, text::wait((self.now)(), end).into());
                 }
                 self.shown = Some(shown);
             }
             Done::Read(Err(error)) => {
                 self.read_error = Some(error);
-                self.feed.read_within(ctx, RETRY);
+                self.feed.read_within(ctx, RETRY.into());
             }
             Done::Sent { what, result } => {
                 self.failed = result.err().map(|error| format!("{what} failed: {error}"));

@@ -21,12 +21,14 @@ egui-wgpu = { workspace = true }
 # the session's change feed, followed through the gate
 sw_api = { workspace = true, features = ["local"] }
 sw_commands = { workspace = true }
+# the feed a panel's reads and commands run in, and its waker
+ve_basics = { workspace = true }
 # the notice of a widget without a session
 ve_theme = { workspace = true }
 ve_widget = { workspace = true }
 # CallContext and the items of a stream through a local trait
 wire_weaver = { workspace = true, features = ["std"] }
-# the typed period of a panel's reads
+# the typed bound of the change items taken per frame
 ww_si = { workspace = true, features = ["std"] }
 
 # wgpu's web backend, its types Send on the single-threaded web as eframe's defaults make them: without both,

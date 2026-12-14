@@ -38,7 +38,7 @@ impl Waiting {
     /// Watches the calls held by `actors`, counting time by the session clock `now`; repaints the window of `ctx`
     /// when a call starts or stops waiting.
     pub fn new(actors: Arc<Actors>, now: Now, ctx: &egui::Context) -> Self {
-        actors.wake_on_waiting(sw_panels::waker(ctx));
+        actors.wake_on_waiting(ve_basics::calls::waker(ctx));
         Self { actors, now, seen: None, pending: Vec::new(), arrived: None }
     }
 

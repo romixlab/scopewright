@@ -14,7 +14,7 @@ use egui::{ScrollArea, Ui};
 use model::{Command, Done, Shown, Unread};
 use std::collections::BTreeSet;
 use sw_api::sw_devices_api::DeviceInfoOwned;
-use sw_panels::{Feed, Full};
+use ve_basics::calls::{Feed, Full};
 use ve_theme::Tone;
 use ve_theme::loading::SkeletonRows;
 use ww_si::Millis;
@@ -96,7 +96,7 @@ impl DevicesPanel {
     pub fn new(api: Api) -> Self {
         Self {
             api,
-            feed: Feed::new(REFRESH),
+            feed: Feed::new(REFRESH.into()),
             shown: None,
             unread: None,
             failed: None,
@@ -149,7 +149,7 @@ impl DevicesPanel {
             Ok(()) => {
                 self.busy.insert(key);
             }
-            Err(Full) => self.failed = Some(format!("{what} was not sent: too many commands wait")),
+            Err(full @ Full { .. }) => self.failed = Some(format!("{what} was not sent: {full}")),
         }
     }
 
