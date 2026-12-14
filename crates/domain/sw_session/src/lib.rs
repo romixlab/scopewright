@@ -9,12 +9,14 @@ mod changes;
 #[cfg(test)]
 mod fixtures;
 mod stored;
+mod tape_error;
 mod tapes;
 mod view;
 mod who;
 
 pub use changes::{Changes, FOLDS_MAX, Position, Reading};
-pub use tapes::{ActRef, TAPES_MAX, Tape, TapeError, TapeKind, Tapes, TapesMoved};
+pub use tape_error::TapeError;
+pub use tapes::{ActRef, TAPES_MAX, Tape, TapeKind, Tapes, TapesMoved};
 pub use view::{Cursor, Mover, Pointer, View};
 pub use who::{Doer, WHO_LANES_MAX, WhoError, WhoTrack};
 

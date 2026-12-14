@@ -2,11 +2,12 @@
 //! tape is a run of the session's eventfull store, and a user item of its project once saved ([Tapes::store]); a
 //! project opened lists the tapes it stores ([Tapes::stored]), their runs closed.
 
-use crate::who::{Doer, WhoError, WhoTrack};
+use crate::tape_error::TapeError;
+use crate::who::{Doer, WhoTrack};
 use logweaver_marks::Text;
 use sw_api_types::{ActViewOwned, ActorId, EntryRef, SessionTime, TAPE_NAME_MAX, TapeId, TimeRange, TrackId};
 use sw_capture::eventfull_store::EventItem;
-use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures, TickSpan};
+use sw_capture::{ActorDefOwned, Capture, Captures, TickSpan};
 use ww_api::prelude::MaxLen;
 
 /// Most tapes a session holds at once: as many as `session.tapes` lists.
@@ -135,53 +136,6 @@ impl Tape {
             reads.flat_map(|read| read.items).collect()
         };
         who.acts(&read, range, actor)
-    }
-}
-
-/// A tape could not be opened, or an act not written on it.
-#[derive(Debug)]
-pub enum TapeError {
-    /// No such tape in the session.
-    Unknown,
-    /// The session holds [TAPES_MAX] tapes.
-    TooMany {
-        /// The most tapes allowed.
-        max: usize,
-    },
-    /// The store refused the tape's run.
-    Capture(CaptureError),
-    /// The act could not be written on the Who track.
-    Who(WhoError),
-    /// A recording runs, so the tapes' runs cannot close.
-    Recording,
-    /// The tape does not encode as the project's item.
-    Encode(ww_api::shrink_wrap::Error),
-    /// The project has no id left for a new item.
-    ItemIds,
-}
-
-impl core::fmt::Display for TapeError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            TapeError::Unknown => f.write_str("no such tape in the session"),
-            TapeError::TooMany { max } => write!(f, "the session holds {max} tapes, the most it may"),
-            TapeError::Capture(_) => f.write_str("the store refused the tape"),
-            TapeError::Who(_) => f.write_str("the act could not be written on the Who track"),
-            TapeError::Recording => f.write_str("a recording runs"),
-            TapeError::Encode(_) => f.write_str("the tape does not encode as the project's item"),
-            TapeError::ItemIds => f.write_str("the project has no id left for a new item"),
-        }
-    }
-}
-
-impl core::error::Error for TapeError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            TapeError::Unknown | TapeError::TooMany { .. } | TapeError::Recording | TapeError::ItemIds => None,
-            TapeError::Capture(e) => Some(e),
-            TapeError::Who(e) => Some(e),
-            TapeError::Encode(e) => Some(e),
-        }
     }
 }
 
