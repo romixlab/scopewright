@@ -62,7 +62,7 @@ pub struct ElementKey {
 /// One stream of a device.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceStream {
-    /// Its path in the device's API as a person reads it: `uart[0].received`.
+    /// Its path in the device's API as a person reads it: `console[0].received`.
     pub name: String,
     /// The path of a request: item ids, an array's index after the array's id.
     pub path: Vec<u32>,

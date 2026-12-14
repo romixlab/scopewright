@@ -17,7 +17,7 @@ fn the_sources_ticked_record_until_stop() {
     let mut h = bench.harness();
     assert!(disabled(&h, RECORD), "nothing is picked yet");
     h.get_by_label("plug.current").click();
-    h.get_by_label("uart[0].received").click();
+    h.get_by_label("console[0].received").click();
     h.run_steps(2);
     assert!(!disabled(&h, RECORD), "two sources are picked");
     h.get_by_label("2 picked");
@@ -26,7 +26,7 @@ fn the_sources_ticked_record_until_stop() {
     h.get_by_label(RECORD).click();
     until(&mut h, "Stop", |h| h.query_by_label(STOP).is_some());
     let paths: Vec<String> = bench.recorded().iter().map(|source| source.path.as_str().to_owned()).collect();
-    assert_eq!(paths, ["plug.current", "uart[0].received"], "a track for each source ticked, none other");
+    assert_eq!(paths, ["plug.current", "console[0].received"], "a track for each source ticked, none other");
     assert!(disabled(&h, "plug.current"), "a recording keeps the sources it started with");
     assert_eq!(h.query_all_by_label("rec").count(), 2, "the sources recorded are marked");
     bench.clock.nanos.store(LATER_NS, Ordering::SeqCst);
