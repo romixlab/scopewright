@@ -4,11 +4,12 @@
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::{Column, Line as Row};
+use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Config, Term};
-use alacritty_terminal::vte::ansi::Processor;
+use alacritty_terminal::vte::ansi::{Color, NamedColor, Processor};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
-use ww_si::Count;
 use ww_si::units::{Char, Line};
+use ww_si::{Count, Index};
 
 /// Most lines kept above the screen.
 pub const SCROLLBACK_MAX: Count<Line, u32> = Count::new(10_000);
@@ -55,7 +56,7 @@ impl Dimensions for Size {
 
 /// Collects what the terminal must send back to the device.
 #[derive(Debug)]
-pub struct Answers {
+struct Answers {
     sender: SyncSender<String>,
 }
 
@@ -68,6 +69,90 @@ impl EventListener for Answers {
             }
         }
     }
+}
+
+/// The colour of a run of text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ink {
+    /// The view's own text colour.
+    Default,
+    /// One of the 16 ANSI colours: 0 black to 7 white, 8 to 15 their bright forms.
+    Ansi(u8),
+    /// A colour the device gave exactly.
+    Rgb([u8; 3]),
+}
+
+/// Text of one row in one style.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Run {
+    /// The text.
+    pub text: String,
+    /// Its colour.
+    pub ink: Ink,
+    /// Whether it is bold.
+    pub bold: bool,
+}
+
+/// The ink of a cell's foreground colour.
+fn ink(color: Color) -> Ink {
+    match color {
+        Color::Named(named) => named_ink(named),
+        Color::Spec(rgb) => Ink::Rgb([rgb.r, rgb.g, rgb.b]),
+        Color::Indexed(index) => indexed_ink(index),
+    }
+}
+
+fn named_ink(named: NamedColor) -> Ink {
+    let index = named as usize;
+    // Black to BrightWhite come first, 0 to 15; the dim forms come after Cursor, in the same order as 0 to 7.
+    let dim = NamedColor::DimBlack as usize;
+    match index {
+        0..=15 => Ink::Ansi(u8::try_from(index).expect("below 16")),
+        _ if (dim..dim + 8).contains(&index) => Ink::Ansi(u8::try_from(index - dim).expect("below 8")),
+        _ => Ink::Default,
+    }
+}
+
+/// The xterm colour `index`: the 16 ANSI colours, a 6 by 6 by 6 cube, then 24 greys.
+fn indexed_ink(index: u8) -> Ink {
+    const CUBE: u8 = 16;
+    const GREYS: u8 = 232;
+    let level = |step: u8| if step == 0 { 0 } else { 55 + step * 40 };
+    match index {
+        0..CUBE => Ink::Ansi(index),
+        CUBE..GREYS => {
+            let at = index - CUBE;
+            Ink::Rgb([level(at / 36), level(at / 6 % 6), level(at % 6)])
+        }
+        GREYS.. => {
+            let grey = 8 + (index - GREYS) * 10;
+            Ink::Rgb([grey; 3])
+        }
+    }
+}
+
+/// The runs of `cells`, trailing blanks cut.
+fn runs<'a>(cells: impl Iterator<Item = &'a Cell>) -> Vec<Run> {
+    let mut runs: Vec<Run> = Vec::new();
+    for cell in cells {
+        if cell.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+            continue;
+        }
+        let (ink, bold) = (ink(cell.fg), cell.flags.contains(Flags::BOLD));
+        match runs.last_mut() {
+            Some(run) if run.ink == ink && run.bold == bold => run.text.push(cell.c),
+            _ => runs.push(Run { text: cell.c.to_string(), ink, bold }),
+        }
+    }
+    while let Some(run) = runs.last_mut() {
+        let kept = run.text.trim_end().len();
+        run.text.truncate(kept);
+        if !run.text.is_empty() {
+            break;
+        }
+        runs.pop();
+    }
+    runs
 }
 
 /// A terminal fed with the bytes a port received.
@@ -126,30 +211,39 @@ impl Terminal {
         self.size
     }
 
-    /// The terminal, for drawing its grid.
-    #[must_use]
-    pub fn term(&self) -> &Term<Answers> {
-        &self.term
-    }
-
     /// The next answer to a query of the device, to be sent to it, if any.
     #[must_use]
     pub fn next_answer(&self) -> Option<String> {
         self.answers.try_recv().ok()
     }
 
+    /// How many rows it holds: the scrollback and the screen.
+    #[must_use]
+    pub fn row_count(&self) -> Count<Line, u32> {
+        let rows = self.term.grid().total_lines();
+        Count::new(u32::try_from(rows).expect("the scrollback and the screen are bounded by SCROLLBACK_MAX"))
+    }
+
+    /// The runs of the row `at`, counted from the oldest row of the scrollback; empty past the last row.
+    #[must_use]
+    pub fn runs(&self, at: Index<Line, u32>) -> Vec<Run> {
+        let grid = self.term.grid();
+        let top = grid.topmost_line().0;
+        let row = i32::try_from(at.get()).ok().and_then(|at| top.checked_add(at));
+        match row {
+            Some(row) if row <= grid.bottommost_line().0 => {
+                let line = &grid[Row(row)];
+                runs((0..grid.columns()).map(|column| &line[Column(column)]))
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// The text of every row, scrollback first, trailing blanks cut.
     #[must_use]
     pub fn rows(&self) -> Vec<String> {
-        let grid = self.term.grid();
-        let top = grid.topmost_line().0;
-        let bottom = grid.bottommost_line().0;
-        (top..=bottom)
-            .map(|row| {
-                let line = &grid[Row(row)];
-                let text: String = (0..grid.columns()).map(|column| line[Column(column)].c).collect();
-                text.trim_end().to_owned()
-            })
+        (0..self.row_count().get())
+            .map(|at| self.runs(Index::new(at)).into_iter().map(|run| run.text).collect())
             .collect()
     }
 
@@ -161,10 +255,8 @@ impl Terminal {
 
 #[cfg(test)]
 mod tests {
-    use super::{Size, Terminal};
-    use alacritty_terminal::index::{Column, Line as Row, Point};
-    use alacritty_terminal::vte::ansi::{Color, NamedColor};
-    use ww_si::Count;
+    use super::{Ink, Run, Size, Terminal};
+    use ww_si::{Count, Index};
 
     fn small() -> Size {
         Size { columns: Count::new(10), rows: Count::new(3) }
@@ -175,8 +267,23 @@ mod tests {
         let mut terminal = Terminal::new(small());
         terminal.feed(b"boot\r\n\x1b[31mERR\x1b[0m ok\r\n10%\r50%");
         assert_eq!(terminal.rows(), ["boot", "ERR ok", "50%"]);
-        let red = &terminal.term().grid()[Point::new(Row(1), Column(0))];
-        assert_eq!((red.c, red.fg), ('E', Color::Named(NamedColor::Red)));
+        let run = |text: &str, ink| Run { text: text.to_owned(), ink, bold: false };
+        assert_eq!(terminal.runs(Index::new(1)), [run("ERR", Ink::Ansi(1)), run(" ok", Ink::Default)]);
+        assert_eq!(terminal.runs(Index::new(3)), [], "past the last row");
+    }
+
+    #[test]
+    fn colours_by_index_and_bold() {
+        let mut terminal = Terminal::new(small());
+        terminal.feed(b"\x1b[1;92ma\x1b[0;38;5;196mb\x1b[38;5;244mc\x1b[38;2;1;2;3md");
+        let inks: Vec<(Ink, bool)> = terminal.runs(Index::new(0)).iter().map(|run| (run.ink, run.bold)).collect();
+        let expected = [
+            (Ink::Ansi(10), true),
+            (Ink::Rgb([255, 0, 0]), false),
+            (Ink::Rgb([128; 3]), false),
+            (Ink::Rgb([1, 2, 3]), false),
+        ];
+        assert_eq!(inks, expected);
     }
 
     #[test]
