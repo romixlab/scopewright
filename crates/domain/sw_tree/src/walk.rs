@@ -7,7 +7,7 @@ use crate::path::{Path, PathError};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiLevelOwned};
 
 /// Most places one walk lists: views to open and arrays to read.
-pub const WALK_MAX: usize = 256;
+pub(crate) const WALK_MAX: usize = 256;
 
 /// A trait by the name of its crate and its own.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

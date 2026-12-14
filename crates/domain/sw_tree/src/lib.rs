@@ -3,8 +3,8 @@
 //!
 //! The model of a device's API comes from its introspection ([device::reach]); every request goes to the device by
 //! its role through the session's `devices` mount, so the gate sees each ([device::request]). A [Path] names an
-//! item by ids and indices, and as text by name ("bank[0].enabled"). A [Form] is what a person fills in for a call or
-//! a write; [value] shows an answer as JSON or in Rust's debug form. A [Watch] keeps a stream's latest items. [walk]
+//! item by ids and indices, and as text by name (`bank[0].enabled`). A [Form] is what a person fills in for a call or
+//! a write; [value] shows an answer as JSON or in Rust's debug form. A [Watch] keeps a stream's latest items. [walk()]
 //! finds each place a trait with a dedicated view is reached.
 
 pub mod device;

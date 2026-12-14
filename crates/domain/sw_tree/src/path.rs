@@ -1,6 +1,6 @@
 //! Where an item sits in a device's API: the ids of the items from the root, with an index after each array.
 //!
-//! A [Path] is what a request names on the wire ([Path::wire]); its text by name, "bank[0].enabled", is what a
+//! A [Path] is what a request names on the wire ([Path::wire]); its text by name, `bank[0].enabled`, is what a
 //! layout and an agent name ([Path::named], [Path::parse]).
 
 use core::fmt;
@@ -24,11 +24,11 @@ pub struct Path(Vec<Piece>);
 pub enum PathError {
     /// No item of the level has this name.
     NoItem(String),
-    /// An index after an item that is no array: "plug[0]".
+    /// An index after an item that is no array: `plug[0]`.
     NotArray(String),
     /// A name after an item that is no trait: "plug.vbus.x".
     NotTrait(String),
-    /// The index is no number: "bank[x]".
+    /// The index is no number: `bank[x]`.
     BadIndex(String),
     /// The path does not fit the model it was read against.
     Model(String),
@@ -67,6 +67,7 @@ impl Path {
 
     /// The element `index` of the array this path names.
     #[must_use]
+    // spirit-level: allow(exact-units-plain-number) the index of a wire_weaver resource array, a plain u32 on the wire
     pub fn index(&self, index: u32) -> Self {
         self.with(Piece::Index(index))
     }
@@ -111,7 +112,7 @@ impl Path {
             .collect()
     }
 
-    /// Its text by name in `model`: "bank[0].enabled"; the root's is empty.
+    /// Its text by name in `model`: `bank[0].enabled`; the root's is empty.
     ///
     /// # Errors
     ///
@@ -170,7 +171,7 @@ fn find<'a>(level: &'a ApiLevelOwned, name: &str) -> Result<&'a ApiItemOwned, Pa
     level.items.iter().find(|item| item.ident == name).ok_or_else(|| PathError::NoItem(name.to_owned()))
 }
 
-/// "bank[2]" as its name and index.
+/// `bank[2]` as its name and index.
 fn split_index(segment: &str) -> Result<(&str, Option<u32>), PathError> {
     let Some((name, rest)) = segment.split_once('[') else {
         return Ok((segment, None));
@@ -180,7 +181,7 @@ fn split_index(segment: &str) -> Result<(&str, Option<u32>), PathError> {
     Ok((name, Some(index)))
 }
 
-/// The ids and indices with slashes, "1/[0]/0", as the item's tooltip shows them.
+/// The ids and indices with slashes, `1/[0]/0`, as the item's tooltip shows them.
 impl fmt::Display for Path {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for (at, piece) in self.0.iter().enumerate() {

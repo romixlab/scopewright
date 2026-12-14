@@ -5,6 +5,7 @@ use ww_si::Count;
 use ww_si::units::Item;
 
 /// Most items of one stream a watch keeps; older ones are dropped, and counted.
+// spirit-level: allow(exact-units-plain-number) a bound on a list's length, compared with VecDeque::len
 pub const WATCH_ITEMS_MAX: usize = 64;
 
 /// Where a watched stream stands.

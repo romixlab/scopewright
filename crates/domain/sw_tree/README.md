@@ -4,7 +4,7 @@ A device's interface tree from introspection: call any method, read and write an
 
 Layer `domain`. Written so far (DEV-5):
 
-- `device`: what a role's slot holds and the model of its device's API, and every request to it by role, through
+- `device`: what a role's slot holds and the model of its device's API. Every request goes to it by role, through
   the session's `devices` mount and so through the gate.
 - `Path`: an item by ids and array indices, and as text by name, `bank[0].enabled`.
 - `Form` and `Field`: what a person fills in for a call, a write or a sink, shaped by each value's type.

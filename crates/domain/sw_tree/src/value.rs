@@ -129,6 +129,6 @@ pub fn encode(value: &ValueOwned, ty: &TypeOwned, model: &ApiBundleOwned) -> Res
 /// # Errors
 ///
 /// [ValueError::Encode] when a value does not fit its argument.
-pub fn encode_args(values: &[ValueOwned], args: &[ArgumentOwned], model: &ApiBundleOwned) -> Result<Vec<u8>, ValueError> {
+pub(crate) fn encode_args(values: &[ValueOwned], args: &[ArgumentOwned], model: &ApiBundleOwned) -> Result<Vec<u8>, ValueError> {
     ValueOwned::ser_args_dyn(values, args, model).map_err(|error| ValueError::Encode(error.into()))
 }
