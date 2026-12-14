@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- `layouts.widgets` lists the widgets of the current layout; the API's contract is version 9 (PLAT-9).
+
 ## [0.14.0] - 2026-12-14
 
 ### Added
