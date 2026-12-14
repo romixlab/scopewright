@@ -11,6 +11,7 @@
 
 mod act;
 mod i2c;
+mod uart;
 
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::theme::{self, Theme};

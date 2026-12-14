@@ -35,43 +35,45 @@ impl Tasks for OnTest {
 }
 
 /// A session that records a fake Portwright under `pw0`, on a clock the test sets.
-struct Bench {
+pub(crate) struct Bench {
     runtime: Runtime,
-    clock: Arc<SteppingClock>,
-    commands: Commands,
-    device: Arc<FakePortwright>,
+    pub(crate) clock: Arc<SteppingClock>,
+    pub(crate) commands: Commands,
+    pub(crate) device: Arc<FakePortwright>,
+    /// Where pw0 is mounted.
+    pub(crate) index: u32,
 }
 
 impl Bench {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let runtime = Builder::new_current_thread().build().expect("a runtime");
         let clock = Arc::new(SteppingClock { now_ns: AtomicI64::new(0), step_ns: AtomicI64::new(0) });
         let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
         let tasks = Arc::new(OnTest(runtime.handle().clone()));
         let commands = Commands::new(Arc::new(actors), clock.clone(), tasks, [7; 16]);
         let device = Arc::new(FakePortwright::new());
-        commands.mount("pw0", device.clone()).expect("pw0 is a role");
-        Self { runtime, clock, commands, device }
+        let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");
+        Self { runtime, clock, commands, device, index }
     }
 
-    fn run<T>(&self, work: impl Future<Output = T>) -> T {
+    pub(crate) fn run<T>(&self, work: impl Future<Output = T>) -> T {
         self.runtime.block_on(work)
     }
 
-    /// Records [PATHS] from now on.
-    fn record(&self) -> TapeId {
+    /// Records the streams of pw0 at `paths` from now on.
+    pub(crate) fn record(&self, paths: &[&str]) -> TapeId {
         let source = |path: &str| SourceRefOwned {
             role: RoleOwned(MaxLen::new("pw0".to_owned()).expect("short")),
             path: MaxLen::new(path.to_owned()).expect("short"),
         };
-        let sources = MaxLen::new(PATHS.map(source).to_vec()).expect("few sources");
+        let sources = MaxLen::new(paths.iter().copied().map(source).collect()).expect("few sources");
         let spec = RecordSpecOwned { sources: Some(sources), name: None };
         let served = self.commands.clone().served();
         self.run(async { served.capture().record(&CallContext::local(), spec).await }).expect("a tape")
     }
 
-    /// The tracks of `tape`, in the order of [PATHS], and how many items they hold together.
-    fn tracks(&self, tape: TapeId) -> (Vec<TrackId>, usize) {
+    /// The tracks of `tape`, in the order of the paths recorded, and how many items they hold together.
+    pub(crate) fn tracks(&self, tape: TapeId) -> (Vec<TrackId>, usize) {
         let captures = self.commands.captures();
         let store = captures.store();
         let snapshot = store.snapshot().expect("the store is readable");
@@ -84,7 +86,7 @@ impl Bench {
     }
 
     /// At `at_ns` of session time, what `feed` makes the device send is on `tape`.
-    fn send(&self, tape: TapeId, at_ns: i64, feed: impl FnOnce(&FakePortwright)) {
+    pub(crate) fn send(&self, tape: TapeId, at_ns: i64, feed: impl FnOnce(&FakePortwright)) {
         let before = self.tracks(tape).1;
         self.clock.now_ns.store(at_ns, Ordering::SeqCst);
         feed(&self.device);
@@ -121,7 +123,7 @@ fn a_recording_draws_on_a_lane_per_stream_while_it_runs() {
     assert!(h.state().panel.is_empty(), "nothing records yet");
     h.get_by_label(sw_timeline_ui::EMPTY_TITLE);
     h.snapshot_options("empty", &sw_ui_testkit::snapshot_options());
-    let tape = bench.record();
+    let tape = bench.record(&PATHS);
     let (tracks, _) = bench.tracks(tape);
     assert_eq!(tracks.len(), PATHS.len(), "a track per stream");
     settle(&mut h);

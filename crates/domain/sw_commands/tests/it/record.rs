@@ -17,7 +17,7 @@ use ww_uart::{RxChunkOwned, Second};
 type Items = Vec<(i64, Vec<u8>)>;
 
 /// How often a test lets the recorder run before it gives up on an item.
-const TURNS_MAX: usize = 1_000;
+pub(crate) const TURNS_MAX: usize = 1_000;
 
 /// The streams of the device under `role` at `paths`.
 pub(crate) fn sources(role: &str, paths: &[&str]) -> MaxLen<Vec<SourceRefOwned>, RECORD_SOURCES_MAX> {

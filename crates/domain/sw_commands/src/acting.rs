@@ -1,7 +1,8 @@
 //! A mounted device seen through the session: a call the gate let act on hardware leaves its act on the Who track,
-//! and a call on an I2C bus its transaction on the bus's track (I2C-2).
+//! a call on an I2C bus its transaction on the bus's track (I2C-2), and a UART port's `configure` its line (UART-2).
 
 use crate::gate::{BindingKey, device_path};
+use crate::lines::{configure_of, configured};
 use crate::lock::locked;
 use crate::marks;
 use crate::shared::Shared;
@@ -46,6 +47,7 @@ impl ByPath for Acting {
         let api = self.inner.api();
         let text = device_path(&self.role, api.as_deref(), path);
         let binding = locked(&shared.bindings).take(&BindingKey::of(cx, &text));
+        let line = configure_of(api.as_deref(), path);
         let i2c = api.and_then(|api| sw_i2c::bus_call(&api, path)).zip(match &op {
             PathOp::Call(args) => Some(args.clone()),
             _ => None,
@@ -55,6 +57,9 @@ impl ByPath for Acting {
             let answer = self.inner.request(cx, path, op).await;
             let answered = shared.clock.now();
             marks::device_call(answer.as_ref().err(), answered - sent, &text);
+            if let Some(port) = line {
+                configured(&shared.lines, &self.role, port, &answer);
+            }
             if let Some((call, args)) = i2c {
                 transcribe(&shared, (&self.role, call), &args, &answer, (sent, answered));
             }

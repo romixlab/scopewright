@@ -92,6 +92,16 @@ pub fn port(model: &ApiBundleOwned, port: &[u32]) -> Option<Port> {
     Some(Port { paths })
 }
 
+/// The port whose `method` is at the item path `path` of `model`, and the port's item path; `None` for a path of any
+/// other item.
+#[must_use]
+pub fn method_at<'p>(model: &ApiBundleOwned, path: &'p [u32]) -> Option<(Method, &'p [u32])> {
+    let (_, at) = path.split_last()?;
+    let found = port(model, at)?;
+    let method = Method::ALL.into_iter().find(|method| found.path(*method) == path)?;
+    Some((method, at))
+}
+
 /// The arguments of `configure`.
 #[derive_shrink_wrap(owned)]
 #[derive(Debug, Clone, PartialEq)]

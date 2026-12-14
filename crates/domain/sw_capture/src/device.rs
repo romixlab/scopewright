@@ -46,24 +46,38 @@ pub struct DeviceSource {
     pub extent: Option<Extent>,
 }
 
+/// The flag of an item whose end its stream's [Extent] estimated: the device did not measure it.
+pub const END_ESTIMATED: u32 = 1;
+
+/// Where an item ends, and whether that was measured.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct End {
+    /// The tick it ends at.
+    pub at: Tick,
+    /// The device did not measure it: it follows from what the item's stream is taken to be.
+    pub estimated: bool,
+}
+
 /// Where an item ends that starts at a tick, from its value and the device time of its first unit, when the stream
 /// tells one; `None` where the item gives no end.
-type EndOf = dyn Fn(&[u8], Option<&Second>, Tick) -> Option<Tick> + Send + Sync;
+type EndOf = dyn Fn(&[u8], Option<&Second>, Tick) -> Option<End> + Send + Sync;
 
-/// How long each item of a stream lasts, as a part of the app that knows its items tells.
+/// How long each item of a stream lasts, as a part of the app that knows its items tells. Its track keeps
+/// [END_ESTIMATED] in an item's flags.
 #[derive(Clone)]
 pub struct Extent(Arc<EndOf>);
 
 impl Extent {
-    /// The extent `end_of` gives: for an item's bytes, its head time if it has one, and the tick it starts at, the tick
-    /// it ends at.
-    pub fn new(end_of: impl Fn(&[u8], Option<&Second>, Tick) -> Option<Tick> + Send + Sync + 'static) -> Self {
+    /// The extent `end_of` gives: for an item's bytes, its head time if it has one, and the tick it starts at, where
+    /// it ends.
+    pub fn new(end_of: impl Fn(&[u8], Option<&Second>, Tick) -> Option<End> + Send + Sync + 'static) -> Self {
         Self(Arc::new(end_of))
     }
 
-    /// Where the item `value` that starts at `start` ends; `None` for an instant.
-    pub(crate) fn end(&self, value: &[u8], head: Option<&Second>, start: Tick) -> Option<Tick> {
-        (self.0)(value, head, start)
+    /// Where the item `value` that starts at `start` ends, never before it, and its flags; `None` for an instant.
+    pub(crate) fn end(&self, value: &[u8], head: Option<&Second>, start: Tick) -> Option<(Tick, u32)> {
+        let end = (self.0)(value, head, start)?;
+        Some((end.at.max(start), if end.estimated { END_ESTIMATED } else { 0 }))
     }
 }
 
@@ -104,7 +118,7 @@ impl DeviceSource {
         let instants = EventsDef { ends: Ends::Instants, flags: false };
         let (repeat, kind) = match layout.kind {
             StreamKind::State { flags } => (TrackRepeat::STATE, EventsDef { ends: Ends::Instants, flags }),
-            StreamKind::Events(events) if extent.is_some() => (TrackRepeat::Stream, EventsDef { ends: Ends::Spans, ..events }),
+            StreamKind::Events(_) if extent.is_some() => (TrackRepeat::Stream, EventsDef { ends: Ends::Spans, flags: true }),
             StreamKind::Events(events) => (TrackRepeat::Stream, events),
             // The API states no period, so a sample is an item at its arrival.
             StreamKind::Series { .. } => (TrackRepeat::Stream, instants),

@@ -186,8 +186,8 @@ impl Lane {
                 Taken::Plain(item) => {
                     let taken = self.taken.as_ref().and_then(|(clock, stamp)| clock.place(stamp, &item, arrived));
                     let at = taken.unwrap_or(arrived);
-                    let end = self.extent.as_ref().and_then(|extent| extent.end(&item, None, at)).map_or(at, |end| end.max(at));
-                    track.push(at, end, 0, &item)
+                    let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(&item, None, at)).unwrap_or((at, 0));
+                    track.push(at, end, flags, &item)
                 }
                 Taken::Positioned(item) => self.positioned(track, item, arrived),
             };
@@ -224,14 +224,14 @@ impl Lane {
                     self.epoch = clock_epoch;
                 }
                 let start = t.as_ref().and_then(|t| self.head.place(t, arrived)).unwrap_or(arrived);
-                let end = self.extent.as_ref().and_then(|extent| extent.end(&value, t.as_ref(), start));
+                let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(&value, t.as_ref(), start)).unwrap_or((start, 0));
                 if run == Delivered::Live && core::mem::take(&mut self.gap) {
                     // A refused gap loses only the mark of the loss: the items go on.
                     if let Err(error) = track.gap(start) {
                         gap_not_marked(&self.name, &error);
                     }
                 }
-                track.push(start, end.map_or(start, |end| end.max(start)), 0, &value)?;
+                track.push(start, end, flags, &value)?;
             }
             Positioned::Gap { run: Delivered::Live, .. } => self.gap = true,
             // A loss in the backfill run lies before the live items: the track keeps no hole behind them.

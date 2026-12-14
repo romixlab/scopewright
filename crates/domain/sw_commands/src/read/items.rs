@@ -160,7 +160,8 @@ impl Opened {
         let mut size = ITEM_FRAME_JSON + json_len(&line);
         let fields = matches!(detail, Detail::Fields).then(|| {
             let mut fields = Vec::new();
-            for field in value.fields().iter().take(FIELDS_MAX) {
+            let flagged = ItemField::of_flags(item.flags);
+            for field in value.fields().iter().chain(&flagged).take(FIELDS_MAX) {
                 let field = field_view(field);
                 let with = size + FIELD_FRAME_JSON + json_len(&field.name) + json_len(&field.value);
                 if with > ITEM_JSON_MAX {

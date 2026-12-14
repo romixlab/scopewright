@@ -268,8 +268,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: it opens the port's counted `rx` by path and draws what came as a terminal does, colours included, on
     alacritty_terminal; it answers the device's queries and counts lost bytes (`sw_uart_ui/src/receiving.rs`,
     `sw_uart/src/terminal.rs`).
-- 📋 **UART-2 Bytes on the timeline**, split into chunks by time. Waits for TL-3: the port's `rx` is a counted
-  stream, which a recording cannot take yet; `sw_uart/src/timing.rs` gives each byte's time in a chunk.
+- ✅ **UART-2 Bytes on the timeline**, split into chunks by time.
+  - Done: a recorded `uart[i].rx` is a spans track; each chunk spans its first byte to its last, labelled by its text
+    and coloured by its line errors (`sw_uart/src/chunks.rs`, `sw_timeline_ui/src/uart.rs`).
+  - Done: the end is the chunk's measured `end`; without one the bytes are a character apart on the line the
+    session's last `configure` set, else on the 115 200 8N1 default (`sw_commands/src/lines.rs`).
+  - Done: such an end is flagged `END_ESTIMATED`; the tooltip and the inspector's `end_estimated` field say so.
 - ✅ **I2C-1 Commander**: read, write and write-read transactions, saved per device.
   - Done: the `i2c-commander` widget, the dedicated view of `ww_i2c::I2c`, holds a row per transaction of one bus:
     name, chip address, kind, bytes and length. Send calls the bus through the gate and shows the bytes read, a NACK

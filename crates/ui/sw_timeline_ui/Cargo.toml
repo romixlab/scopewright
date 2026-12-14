@@ -23,10 +23,13 @@ sw_capture = { workspace = true }
 sw_commands = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_panels = { workspace = true }
+# a UART's received chunks: their text and line errors (UART-2)
+sw_uart = { workspace = true }
 typetag = { workspace = true }
 ve_theme = { workspace = true }
 ve_widget = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
+ww_uart = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }

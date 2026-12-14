@@ -6,8 +6,10 @@
 //! - [mod@send]: typed text or hex as the items of the port's `tx` sink;
 //! - [mod@port]: the calls of `ww_uart::Uart` that drive a port, found by path in a device's API;
 //! - [mod@line]: the line settings, each checked against what the port can do;
-//! - [mod@timing]: when each byte of a received chunk arrived.
+//! - [mod@timing]: when each byte of a received chunk arrived;
+//! - [mod@chunks]: received chunks as spans on the port's `rx` track.
 
+pub mod chunks;
 pub mod line;
 pub mod port;
 pub mod send;

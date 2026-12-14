@@ -27,7 +27,7 @@ use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 #[cfg(not(target_arch = "wasm32"))]
 use {eventfull_store::ProjectOptions, std::path::Path};
 
-pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, Extent, TrackShape};
+pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};
 pub use eventfull_store;
 pub use eventfull_time::{Tick, TickSpan};
@@ -35,7 +35,7 @@ pub use read::{ALL_TIME, Grown, PlacedItem, ReadError, TrackReader};
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use signal::{Signal, length_of};
 pub use sw_clock::DeviceClock;
-pub use value::{ItemDecoder, ItemField, ItemValue, hex};
+pub use value::{END_ESTIMATED_TEXT, END_FIELD, ItemDecoder, ItemField, ItemValue, hex};
 
 /// Most bytes the store in memory holds; past it the oldest pieces of every run go.
 pub const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);

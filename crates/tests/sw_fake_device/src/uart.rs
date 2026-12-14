@@ -112,12 +112,26 @@ impl FakeUart {
     ///
     /// Past [FED_MAX](crate::FED_MAX) chunks, or for more bytes than a chunk holds.
     pub fn receive(&self, at: Second, bytes: &[u8]) {
+        self.feed(at, None, bytes);
+    }
+
+    /// Receives `bytes` as one chunk whose first byte arrived at `at` and its last at `end`, as a device that measures
+    /// both tells.
+    ///
+    /// # Panics
+    ///
+    /// Past [FED_MAX](crate::FED_MAX) chunks, or for more bytes than a chunk holds.
+    pub fn receive_until(&self, at: Second, end: Second, bytes: &[u8]) {
+        self.feed(at, Some(end), bytes);
+    }
+
+    fn feed(&self, at: Second, end: Option<Second>, bytes: &[u8]) {
         let bytes = MaxLen::new(bytes.to_vec()).expect("a test feeds at most UART_CHUNK_MAX bytes a chunk");
         self.received.send_modify(|fed| {
             room(fed);
             let pos = fed.iter().map(units).sum();
             let units = u64::try_from(bytes.len()).expect("a chunk's length fits u64");
-            let value = RxChunkOwned { end: None, flags: None, bytes };
+            let value = RxChunkOwned { end, flags: None, bytes };
             fed.push(Positioned::Item {
                 pos,
                 units,

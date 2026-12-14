@@ -5,6 +5,7 @@
 
 mod i2c;
 mod record;
+mod uart;
 
 use egui::vec2;
 use egui_kittest::Harness;

@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - Recordings take counted and reliable streams, each item at its device time, a loss as a gap (TL-3).
+- Received UART chunks are spans on the rx track, labelled by text; an estimated end is marked (UART-2).
 
 ## [0.17.0] - 2026-12-14
 

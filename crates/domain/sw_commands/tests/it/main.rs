@@ -14,6 +14,7 @@ mod reads;
 mod record;
 mod session;
 mod sources;
+mod uart;
 mod view;
 mod ww_hub;
 

@@ -185,7 +185,17 @@ pub struct ItemField {
     value: Json,
 }
 
+/// The field that says an item's end was estimated: its device did not measure it.
+pub const END_FIELD: &str = "end_estimated";
+/// What [END_FIELD] says.
+pub const END_ESTIMATED_TEXT: &str = "yes: the device did not measure it";
+
 impl ItemField {
+    /// The field of an item whose flags hold [END_ESTIMATED](crate::END_ESTIMATED); `None` for other flags.
+    pub fn of_flags(flags: u32) -> Option<Self> {
+        (flags & crate::END_ESTIMATED != 0).then(|| text_field((END_FIELD, END_ESTIMATED_TEXT.to_owned())))
+    }
+
     /// Its value as text: "5 ms", "true", a list as JSON.
     pub fn text(&self) -> String {
         text_of(&self.value)

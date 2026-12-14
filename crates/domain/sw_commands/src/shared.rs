@@ -6,6 +6,7 @@ use crate::gate::Bindings;
 use crate::hub::Bench;
 use crate::latest::Watchers;
 use crate::layouts::{Arranger, Files};
+use crate::lines::Lines;
 use crate::lock::locked;
 use crate::project::Project;
 use crate::view::PRESENCE_WATCHERS_MAX;
@@ -54,6 +55,8 @@ pub(crate) struct Shared {
     pub(crate) feed: Feed,
     /// Acts that could not be written because the tapes were full.
     pub(crate) unrecorded: AtomicU64,
+    /// The line each UART port was last set to.
+    pub(crate) lines: Arc<Lines>,
 }
 
 impl Drop for Shared {
@@ -100,6 +103,7 @@ impl Shared {
             roles: Mutex::default(),
             bindings: Mutex::new(Bindings::default()),
             unrecorded: AtomicU64::new(0),
+            lines: Arc::default(),
         }
     }
 

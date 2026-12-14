@@ -1,6 +1,7 @@
 //! `capture.record`: opens the sources asked for and writes their items on the current tape until the recording stops.
 
 use crate::calls::invalid;
+use crate::lines::{self, Lines};
 use crate::marks;
 use crate::shared::Shared;
 use crate::sources::{Streaming, streaming};
@@ -44,7 +45,7 @@ pub(crate) async fn record(shared: &Arc<Shared>, cx: &CallContext, spec: RecordS
     for picked in picked {
         match picked.open(cx).await {
             Ok(items) => streams.push(OpenStream {
-                source: picked.source(),
+                source: picked.source(&shared.lines),
                 items,
                 clock: clocks.get(&picked.device.role).copied(),
             }),
@@ -99,13 +100,14 @@ fn start(
 }
 
 impl Picked<'_> {
-    fn source(&self) -> DeviceSource {
+    /// The stream as a source of a recording, the extent of its items from the lines the session set.
+    fn source(&self, lines: &Arc<Lines>) -> DeviceSource {
         DeviceSource {
             role: self.device.role.clone(),
             api: self.device.api.clone(),
             hash: self.device.hash.clone(),
             stream: self.stream.clone(),
-            extent: None,
+            extent: lines::extent(lines, &self.device.role, &self.device.api, &self.stream.path),
         }
     }
 

@@ -23,6 +23,7 @@ mod hub;
 mod latest;
 mod layouts;
 mod library;
+mod lines;
 mod lock;
 mod marks;
 mod project;

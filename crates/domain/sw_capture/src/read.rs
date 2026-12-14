@@ -60,6 +60,8 @@ pub struct PlacedItem {
     pub nth: u64,
     /// What names it for good, once its chunk is final.
     pub lasting: Option<ItemRef>,
+    /// Its flags: [END_ESTIMATED](crate::END_ESTIMATED) on a track of spans whose ends an extent gave.
+    pub flags: u32,
     /// Its bytes.
     pub payload: Vec<u8>,
 }
@@ -237,6 +239,7 @@ impl TrackReader {
             end: Tick(item.end),
             nth,
             lasting,
+            flags: item.flags,
             payload: item.payload,
         }
     }
@@ -248,6 +251,7 @@ impl TrackReader {
             end: Tick(item.end),
             nth,
             lasting,
+            flags: item.flags,
             payload: item.payload.clone(),
         }
     }

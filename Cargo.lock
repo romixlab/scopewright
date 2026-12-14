@@ -4536,6 +4536,7 @@ dependencies = [
  "sw_paths",
  "sw_session",
  "sw_session_api",
+ "sw_uart",
  "sw_view_api",
  "tempfile",
  "tokio",
@@ -5073,6 +5074,7 @@ dependencies = [
  "sw_i2c",
  "sw_items",
  "sw_panels",
+ "sw_uart",
  "sw_ui_testkit",
  "tokio",
  "typetag",
@@ -5082,6 +5084,7 @@ dependencies = [
  "ww_api",
  "ww_i2c",
  "ww_si",
+ "ww_uart",
 ]
 
 [[package]]
