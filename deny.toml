@@ -47,6 +47,10 @@ ignore = [
 unknown-git = "deny"
 unknown-registry = "deny"
 allow-org = { github = ["vhrdtech", "romixlab"] }
+allow-git = [
+    # alacritty_terminal builds for wasm32 from upstream aa5d942f on; goes once 0.26.1 is on crates.io (UART-1).
+    "https://github.com/alacritty/alacritty",
+]
 
 [bans]
 multiple-versions = "warn"
