@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-14
+
 ### Added
 
 - `session.comment`, `edit_items` and `delete_items` put, change and delete comments and markers of the project (PLAT-8).
