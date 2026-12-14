@@ -11,6 +11,7 @@ publish = false
 
 [dependencies]
 sw_api = { workspace = true }
+sw_panels = { workspace = true }
 sw_tree = { workspace = true }
 
 [lints]

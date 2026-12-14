@@ -1,0 +1,107 @@
+//! Paths by name, forms and the walk, on the fake device's model alone.
+
+use crate::model;
+use sw_tree::form::Field;
+use sw_tree::value::{self, Style};
+use sw_tree::{Form, Path, PathError, TraitRef, walk};
+use ww_self::ApiItemKindOwned;
+
+#[test]
+fn a_path_reads_and_writes_as_names() {
+    let model = model();
+    let threshold = Path::parse("bank[1].threshold", &model).expect("a property of a bank");
+    assert_eq!(threshold.wire(), [1, 1, 1]);
+    assert_eq!(threshold.named(&model).expect("in the model"), "bank[1].threshold");
+    assert_eq!(Path::parse("", &model), Ok(Path::root()));
+    assert_eq!(Path::parse("plug.vbus_cycle", &model).map(|p| p.wire()), Ok(vec![0, 0]));
+
+    assert_eq!(Path::parse("nope", &model), Err(PathError::NoItem("nope".to_owned())));
+    assert_eq!(Path::parse("plug[0]", &model), Err(PathError::NotArray("plug".to_owned())));
+    assert_eq!(Path::parse("bank[x]", &model), Err(PathError::BadIndex("bank[x]".to_owned())));
+    assert_eq!(Path::parse("set_mode.x", &model), Err(PathError::NotTrait("x".to_owned())));
+}
+
+#[test]
+fn a_form_holds_the_defaults_and_takes_what_is_filled_in() {
+    let model = model();
+    let set_mode = model.root.items.iter().find(|item| item.ident == "set_mode").expect("a method of the root");
+    let ApiItemKindOwned::Method { args, .. } = &set_mode.kind else {
+        panic!("set_mode is a method");
+    };
+    let mut form = Form::of_args(args, &model).expect("each argument has a default");
+    let [(mode, Field::Choice(choice)), (limit, maybe @ Field::Maybe { .. })] = form.fields.as_mut_slice() else {
+        panic!("a choice of the mode and an optional limit: {:?}", form.fields);
+    };
+    assert_eq!((mode.as_str(), limit.as_str()), ("mode", "limit"));
+    assert_eq!(choice.variants().collect::<Vec<_>>(), ["Off", "Power", "Data"]);
+    assert_eq!(choice.variant, "Off", "the first variant");
+    choice.choose("Data", &model).expect("a variant of Mode");
+    maybe.set_some(true, &model).expect("u16 has a default");
+    let Field::Maybe { inner: Some(inner), .. } = maybe else {
+        panic!("switched on");
+    };
+    let Field::Text { text, .. } = inner.as_mut() else {
+        panic!("a number is text");
+    };
+    assert_eq!(text, "0");
+    *text = "500".to_owned();
+
+    let ApiItemKindOwned::Method { args, .. } = &set_mode.kind else {
+        panic!("set_mode is a method");
+    };
+    let filled = form.fields[1].1.value(&model).expect("a number");
+    assert_eq!(value::text_of(&filled, &args[1].ty, &model).expect("JSON"), "500");
+    assert!(form.encode(args, &model).is_ok_and(|bytes| !bytes.is_empty()));
+
+    let Field::Maybe { inner: Some(inner), .. } = &mut form.fields[1].1 else {
+        panic!("still on");
+    };
+    let Field::Text { text, .. } = inner.as_mut() else {
+        panic!("a number is text");
+    };
+    *text = "-1".to_owned();
+    let refused = form.encode(args, &model).expect_err("no u16");
+    assert!(refused.to_string().contains("u16"), "{refused}");
+}
+
+#[test]
+fn an_answer_reads_as_json_or_debug_and_a_user_error_is_told_apart() {
+    let model = model();
+    let set_mode = model.root.items.iter().find(|item| item.ident == "set_mode").expect("a method");
+    let ApiItemKindOwned::Method { return_ty, .. } = &set_mode.kind else {
+        panic!("a method");
+    };
+    let ty = return_ty.as_ref().expect("it returns its result");
+    let ok = value::parse(r#"{"Ok": "Power"}"#, ty, &model).expect("a result");
+    let bytes = value::encode(&ok, ty, &model).expect("a value of its type");
+    let shown = value::show(&bytes, Some(ty), &model, Style::Json).expect("its bytes");
+    assert_eq!((shown.text.as_str(), shown.user_error), (r#"{"Ok":"Power"}"#, false));
+    let debug = value::show(&bytes, Some(ty), &model, Style::Debug).expect("its bytes");
+    assert!(debug.text.starts_with("Result(Ok("), "{}", debug.text);
+
+    let err = value::parse(r#"{"Err": "ZeroLimit"}"#, ty, &model).expect("a result");
+    let bytes = value::encode(&err, ty, &model).expect("a value of its type");
+    assert!(value::show(&bytes, Some(ty), &model, Style::Json).expect("its bytes").user_error);
+    assert!(value::show(&[0xFF; 3], Some(ty), &model, Style::Json).is_err(), "no value of the type");
+    assert_eq!(value::show(&[], None, &model, Style::Json).expect("nothing").text, "done");
+    assert_eq!(value::hex(&[0x0A, 0x1B]), "[0A, 1B]");
+}
+
+#[test]
+fn the_walk_opens_each_known_trait_once_its_array_is_read() {
+    let model = model();
+    let bank = |t: &TraitRef| t.name == "BankApi";
+    let first = walk(&model, &bank, &|_| None).expect("the model holds its traits");
+    assert_eq!(first.unread, [Path::root().item(1)], "the banks, not yet read");
+    assert!(first.open.is_empty());
+
+    let valid = [0, 1];
+    let second = walk(&model, &bank, &|path| (path == &Path::root().item(1)).then_some(&valid[..])).expect("as before");
+    let opened: Vec<String> = second.open.iter().map(|(path, _)| path.named(&model).expect("in the model")).collect();
+    assert_eq!(opened, ["bank[0]", "bank[1]"]);
+    assert!(second.unread.is_empty());
+    assert_eq!(second.open[0].1.krate, "sw_fake_device");
+
+    let none = walk(&model, &|_| false, &|_| Some(&valid[..])).expect("as before");
+    assert!(none.open.is_empty() && none.unread.is_empty(), "known traits only");
+}
