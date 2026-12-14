@@ -1,15 +1,18 @@
 //! A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware.
 //!
 //! [FakePortwrightApi] is the part of Portwright's API the tests need, with the effects Portwright is to declare
-//! (command-api.md section 3): `plug.vbus_cycle` actuates, the rest reads. [FakePortwright] serves it in memory and
-//! mounts as a [MountBackend], so a test reaches it as `devices.pw0.plug.vbus_cycle`, through the gate.
+//! (command-api.md section 3): `plug.vbus_cycle` actuates, `set_mode` and the banks' properties edit, the rest
+//! reads. Its banks, `ticks` stream and `set_mode` give the generic device view (DEV-5) every kind of item.
+//! [FakePortwright] serves it in memory and mounts as a [MountBackend], so a test reaches it as
+//! `devices.pw0.plug.vbus_cycle`, through the gate.
 
 use futures_lite::{StreamExt, stream};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
-use wire_weaver::call::{BoxFuture, Error, ItemStream};
+use wire_weaver::call::{BoxFuture, CallError, Error, ErrorKind, ItemStream, item_stream};
+use wire_weaver::shrink_wrap::UNib32;
 use wire_weaver::slot::MountBackend;
-use wire_weaver::{CallContext, Principal};
+use wire_weaver::{CallContext, Principal, ValidIndicesOwned};
 use ww_api::mount::MountPresenceOwned;
 use ww_api::prelude::*;
 use ww_api::ww_version::{ApiHashOwned, ApiHashPairOwned, FullVersionOwned, VersionOwned};
@@ -27,7 +30,63 @@ ww_codegen!(crate::FakePortwrightApi, bundle = "no_docs");
 pub trait FakePortwrightApi {
     /// The USB plug.
     ww_impl!(plug: PlugApi);
+    /// The GPIO banks, by index.
+    ww_impl!(bank[]: BankApi);
+    /// A count from 1 up to [TICKS], then the stream ends.
+    stream!(ticks: u32);
+    /// Sets the plug's mode, with a current limit when given; refuses a limit of 0.
+    #[effect(edit)]
+    fn set_mode(mode: Mode, limit: Option<u16>) -> Result<Mode, FakeError>;
 }
+
+/// A bank of GPIO pins.
+#[ww_trait(local = "Bank")]
+#[effect(read)]
+pub trait BankApi {
+    /// Whether the bank's pins drive their level.
+    #[effect(edit)]
+    property!(rw enabled: bool);
+    /// The threshold of the bank's inputs.
+    #[effect(edit)]
+    property!(rw threshold: u16);
+}
+
+/// What the plug does.
+#[derive_shrink_wrap(borrowed, owned, derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum Mode {
+    /// It passes nothing.
+    Off,
+    /// It passes power only.
+    Power,
+    /// It passes power and data.
+    Data,
+}
+
+/// Why the fake refused a call.
+#[derive_shrink_wrap(borrowed, owned, derive(Debug, PartialEq, Eq), ww_repr = u4)]
+pub enum FakeError {
+    /// A current limit of 0.
+    ZeroLimit,
+}
+
+ww_api::api_error!(FakeError);
+
+impl core::fmt::Display for FakeError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            FakeError::ZeroLimit => write!(f, "a current limit of 0"),
+            FakeError::Unknown(n) => write!(f, "unknown error {n}"),
+        }
+    }
+}
+
+impl core::error::Error for FakeError {}
+
+/// How many GPIO banks the fake has.
+pub const BANKS: u32 = 2;
+
+/// The last count of `ticks`.
+pub const TICKS: u32 = 3;
 
 /// The USB plug's power.
 #[ww_trait(local = "Plug")]
@@ -44,7 +103,7 @@ pub trait PlugApi {
 mod local {
     wire_weaver::ww_codegen!(crate::FakePortwrightApi, local_trait = "FakePortwrightLocal");
 }
-use local::{FakePortwrightLocal, FakePortwrightLocalByPath, Plug};
+use local::{Bank, FakePortwrightLocal, FakePortwrightLocalByPath, Plug};
 
 /// One power cycle the fake ran.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,10 +118,26 @@ pub struct Cycle {
 // spirit-level: allow(exact-units-plain-number) a bound on a list's length, compared with Vec::len
 pub const CYCLES_MAX: usize = 64;
 
-/// The fake's state: the cycles it ran.
-#[derive(Debug, Default)]
+/// The fake's state: the cycles it ran, its banks and its mode.
+#[derive(Debug)]
 struct State {
     cycles: Mutex<Vec<Cycle>>,
+    banks: Vec<BankCell>,
+    mode: Mutex<Mode>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        let banks = (0..BANKS).map(|_| BankCell::default()).collect();
+        Self { cycles: Mutex::default(), banks, mode: Mutex::new(Mode::Off) }
+    }
+}
+
+/// A bank's state: off, with a threshold of 0.
+#[derive(Debug, Default)]
+struct BankCell {
+    enabled: Mutex<bool>,
+    threshold: Mutex<u16>,
 }
 
 impl State {
@@ -87,6 +162,36 @@ impl Plug for &State {
     }
 }
 
+/// The value `cell` holds; a panic while another holder had it poisoned it, and this one panics too.
+fn held<T: Copy>(cell: &Mutex<T>) -> T {
+    *cell.lock().expect("a panic while the value was held poisoned it")
+}
+
+/// Sets `cell` to `value`.
+fn hold<T>(cell: &Mutex<T>, value: T) {
+    *cell.lock().expect("a panic while the value was held poisoned it") = value;
+}
+
+impl Bank for &BankCell {
+    async fn read_enabled(&self, _cx: &CallContext) -> Result<bool, Error> {
+        Ok(held(&self.enabled))
+    }
+
+    async fn write_enabled(&self, _cx: &CallContext, enabled: bool) -> Result<(), Error> {
+        hold(&self.enabled, enabled);
+        Ok(())
+    }
+
+    async fn read_threshold(&self, _cx: &CallContext) -> Result<u16, Error> {
+        Ok(held(&self.threshold))
+    }
+
+    async fn write_threshold(&self, _cx: &CallContext, threshold: u16) -> Result<(), Error> {
+        hold(&self.threshold, threshold);
+        Ok(())
+    }
+}
+
 /// The state as the generated root serves it, shared with [FakePortwright] that reads it back.
 struct Served(Arc<State>);
 
@@ -95,6 +200,29 @@ impl FakePortwrightLocal for Served {
 
     fn plug(&self) -> &State {
         &self.0
+    }
+
+    type Bank<'a> = &'a BankCell;
+
+    fn bank(&self, index: u32) -> Result<&BankCell, Error> {
+        let at = usize::try_from(index).map_err(|_| Error::from_kind(ErrorKind::BadIndex))?;
+        self.0.banks.get(at).ok_or_else(|| Error::from_kind(ErrorKind::BadIndex))
+    }
+
+    async fn bank_valid_indices(&self, _cx: &CallContext) -> Result<ValidIndicesOwned, Error> {
+        Ok(ValidIndicesOwned::Range(UNib32(0)..UNib32(BANKS)))
+    }
+
+    async fn ticks(&self, _cx: &CallContext) -> Result<ItemStream<u32>, Error> {
+        Ok(item_stream(stream::iter((1..=TICKS).map(Ok))))
+    }
+
+    async fn set_mode(&self, _cx: &CallContext, mode: Mode, limit: Option<u16>) -> Result<Mode, CallError<FakeError>> {
+        if limit == Some(0) {
+            return Err(CallError::Api(FakeError::ZeroLimit));
+        }
+        hold(&self.0.mode, mode);
+        Ok(mode)
     }
 }
 
@@ -110,6 +238,21 @@ impl FakePortwright {
         let state = Arc::new(State::default());
         let by_path = FakePortwrightLocalByPath::new(Served(state.clone())).with_api(api());
         Self { by_path, state }
+    }
+
+    /// The mode `set_mode` set last; [Mode::Off] at first.
+    pub fn mode(&self) -> Mode {
+        held(&self.state.mode)
+    }
+
+    /// Whether bank `index` is enabled; `None` past the last bank.
+    pub fn bank_enabled(&self, index: usize) -> Option<bool> {
+        self.state.banks.get(index).map(|bank| held(&bank.enabled))
+    }
+
+    /// The threshold of bank `index`; `None` past the last bank.
+    pub fn bank_threshold(&self, index: usize) -> Option<u16> {
+        self.state.banks.get(index).map(|bank| held(&bank.threshold))
     }
 
     /// The power cycles it ran, oldest first, at most [CYCLES_MAX].
