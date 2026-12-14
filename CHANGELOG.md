@@ -7,11 +7,6 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Added
 
-- `session.comment`, `edit_items` and `delete_items` put, change and delete comments and markers of the project (PLAT-8).
-- `session.undo` and `redo` take back and restore the caller's own edits; `session.revert` takes back anyone's (PLAT-8).
-- `session.user_items` lists the comments and markers with their author, place and text (PLAT-8).
-- `view.mark` puts a named marker on a time, a range, a track or an item (AI-5).
-- `view.follow` lets an agent move the shared view; only a person may call it (AI-5).
 - `session.sources` lists every stream of the devices under a role, with why one cannot be recorded (TL-1).
 - `capture.record` records streams of devices onto a tape, those named or every one that can be recorded (TL-1).
 - A recorded item its device stamped stands at the device's own time (TL-1, DEV-6).
@@ -21,11 +16,35 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Changed
 
+- The command API's contract is version 8: sources say why they cannot be recorded, items have a place (TL-1).
+- The Session page starts with the timeline open (TL-1).
+
+## [0.15.0] - 2026-12-14
+
+### Added
+
+- `session.comment`, `edit_items` and `delete_items` put, change and delete comments and markers of the project (PLAT-8).
+- `session.undo` and `redo` take back and restore the caller's own edits; `session.revert` takes back anyone's (PLAT-8).
+- `session.user_items` lists the comments and markers with their author, place and text (PLAT-8).
+- `view.mark` puts a named marker on a time, a range, a track or an item (AI-5).
+- `view.follow` lets an agent move the shared view; only a person may call it (AI-5).
+
+### Changed
+
 - The marker kinds of `view.mark` are note, bookmark, issue and flag; question is gone (AI-5).
 - Discarding a saved project takes back the comments and markers made since its last save (PLAT-8).
 - An untitled project with comments or markers stays on disk after a quit, to be recovered (PLAT-8).
-- The command API's contract is version 8: sources say why they cannot be recorded, items have a place (TL-1).
-- The Session page starts with the timeline open (TL-1).
+- `just install` puts the launcher entry and icon with the binary; `just launcher` is gone (PLAT-1).
+- Device and Agents panels show placeholder rows while reading, and an empty state for no device (DEV-1, AI-13).
+- Keep role is ve_theme's check box; a layered setting's on/off is ve_theme's switch (DEV-1, PLAT-18).
+- The Devices and Agents panels' buttons are ve_theme's action buttons; a disabled one is hatched (DEV-1, AI-13).
+- A role's Remove asks in place with ve_theme's confirm button: Escape cancels, the focus lands on Cancel (DEV-11).
+- A device's role and label fields are ve_theme's text fields, a draft kept while the list refreshes (DEV-1).
+- Settings rows are vhrd_egui's ve_settings: ve_theme text fields, found by their variable name too (PLAT-18).
+
+### Fixed
+
+- Hovering an actor in the Agents panel outlines its places once, in the accent colour, not twice (AI-3).
 
 ## [0.14.0] - 2026-12-14
 

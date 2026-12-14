@@ -2,11 +2,12 @@
 //! answered ones under a fold.
 
 use crate::model::{Command, Shown};
-use crate::{Ask, actors, blink, is_pending, text};
-use egui::{CornerRadius, Frame, Margin, RichText, Stroke, TextEdit, TextWrapMode, Ui};
+use crate::{Ask, actors, is_pending, text};
+use egui::{RichText, TextEdit, TextWrapMode, Ui};
 use sw_api::sw_api_types::{
     ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Effects, GrantEnd, REASON_MAX, SessionTime,
 };
+use ve_theme::props::Group;
 use ve_theme::{Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
@@ -49,7 +50,7 @@ pub(crate) fn waiting(ui: &mut Ui, shown: &Shown, now: SessionTime, reasons: &mu
         ui.muted_label("No call waits. A call the policy marks Ask waits here for your answer.");
         return;
     }
-    let lit = blink(ui);
+    let lit = ve_theme::motion::blink(ui);
     for approval in waiting {
         ui.push_id(approval.id.0, |ui| {
             let reason = reasons.of(approval.id);
@@ -68,19 +69,11 @@ fn card(
     lit: bool,
     asks: &mut Vec<Ask>,
 ) {
-    let t = Tokens::of_ui(ui);
-    let edge = if lit { t.colors.warn } else { t.colors.line };
-    Frame::new()
-        .fill(t.colors.surface_raised)
-        .stroke(Stroke::new(t.stroke.thick, edge))
-        .corner_radius(CornerRadius::same(t.radius.m))
-        .inner_margin(Margin::same(t.space.m as i8))
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            head(ui, actors, approval, now);
-            what(ui, approval);
-            answers(ui, actors, approval, reason, asks);
-        });
+    Group::untitled().raised().edge(lit.then_some(Tone::Warn)).show(ui, |ui| {
+        head(ui, actors, approval, now);
+        what(ui, approval);
+        answers(ui, actors, approval, reason, asks);
+    });
 }
 
 fn head(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, now: SessionTime) {

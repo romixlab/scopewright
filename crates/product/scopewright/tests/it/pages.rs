@@ -154,9 +154,9 @@ fn page_snapshots() {
     for page in Page::ALL {
         h.state_mut().show_page(page);
         h.run_steps(4);
-        h.snapshot(&format!("page_{}", page.key()));
+        h.snapshot_options(format!("page_{}", page.key()), &sw_ui_testkit::snapshot_options());
     }
     h.get_by_label(sw_session_ui::SOURCES_TITLE).click();
     h.run_steps(4);
-    h.snapshot("sources_tab");
+    h.snapshot_options("sources_tab", &sw_ui_testkit::snapshot_options());
 }

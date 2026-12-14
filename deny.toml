@@ -12,6 +12,7 @@ allow = [
     "CDLA-Permissive-2.0",            # webpki-roots' root certificate data
     "ISC",
     "MIT",
+    "MPL-2.0",                        # colored, through egui_kittest's snapshot diff (tests only)
     "OFL-1.1",                        # egui's fonts
     "Ubuntu-font-1.0",                # egui's fonts
     "Unicode-3.0",

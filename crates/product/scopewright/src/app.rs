@@ -16,7 +16,7 @@ use ve_theme::topbar::Logo;
 use crate::DISPLAY_NAME;
 use crate::pages::{self, AGENTS_TAB, LEFT_TITLE, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TAB, Start};
 use crate::session::Session;
-use crate::settings::Layered;
+use crate::settings::{self, Layered};
 use std::sync::Arc;
 use sw_actors_ui::{AgentsWidget, Waiting};
 use sw_devices_ui::DevicesWidget;
@@ -263,7 +263,7 @@ impl eframe::App for App {
             })
             .nav(PAGES_TITLE, places, |ui, key| start = pages::empty(ui, key))
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
-            .settings(|s| self.layered.declare(s))
+            .settings(|s| settings::declare(&mut self.layered, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
         let out = self.shell.show(ui, slots);
         self.follow_settings();

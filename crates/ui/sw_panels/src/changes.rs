@@ -2,12 +2,11 @@
 //! at a time the panel names, for what ends without a change.
 
 use crate::Api;
-use crate::calls::Repaint;
-use crate::refresh::{later, window_time};
 use egui::Context;
-use std::sync::Arc;
-use std::task::{Poll, Waker};
+use std::task::Poll;
+use std::time::Duration;
 use sw_api::sw_session_api::{Change, ChangeKind};
+use ve_basics::calls::{Trigger, waker};
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, ItemStream};
 use wire_weaver::stream::Positioned;
@@ -50,7 +49,7 @@ enum Link {
 ///
 /// A feed that ended is opened from now on and the area read again, not resumed: the changes carry no data, so one
 /// read makes up for any number missed.
-pub(crate) struct Changes {
+pub struct Changes {
     open: Open,
     shows: fn(&ChangeKind) -> bool,
     link: Link,
@@ -76,48 +75,14 @@ impl Changes {
         }
     }
 
-    /// Why the feed was refused; the area is read each [REOPEN] then.
-    pub(crate) fn refused(&self) -> Option<&str> {
+    /// Why the feed was refused; the area is read each second then.
+    pub fn refused(&self) -> Option<&str> {
         self.refused.as_deref()
-    }
-
-    /// Whether the panel reads now, for a call each frame; `ctx` gets a frame for the next change. After `true` no
-    /// other read is due until [Self::done].
-    pub(crate) fn start(&mut self, ctx: &Context) -> bool {
-        let now = window_time(ctx);
-        self.follow(ctx, now);
-        if self.due.is_some_and(|due| now >= due) {
-            self.changed = true;
-        } else if let Some(due) = self.due {
-            ctx.request_repaint_after(due.saturating_sub(now).into());
-        }
-        let start = self.changed && !self.reading;
-        if start {
-            self.reading = true;
-            self.changed = false;
-            self.due = None;
-        }
-        start
-    }
-
-    /// The read ended, with its answer or without; one for what changed meanwhile is due in the next frame.
-    pub(crate) fn done(&mut self, ctx: &Context) {
-        self.reading = false;
-        if self.changed {
-            ctx.request_repaint();
-        }
-    }
-
-    /// The next read is due `after` from now, unless one is sooner.
-    pub(crate) fn read_within(&mut self, ctx: &Context, after: Millis<u32>) {
-        let due = later(window_time(ctx), after);
-        self.due = Some(self.due.map_or(due, |sooner| sooner.min(due)));
-        ctx.request_repaint_after(after.into());
     }
 
     /// Takes what the feed has, opening it when it is time to.
     fn follow(&mut self, ctx: &Context, now: Millis<u64>) {
-        let waker = Waker::from(Arc::new(Repaint(ctx.clone())));
+        let waker = waker(ctx);
         let mut cx = std::task::Context::from_waker(&waker);
         for _ in 0..ITEMS_PER_FRAME_MAX.get() {
             match &mut self.link {
@@ -146,9 +111,53 @@ impl Changes {
     }
 }
 
+impl Trigger for Changes {
+    /// Whether the panel reads now; `ctx` gets a frame for the next change.
+    fn start(&mut self, ctx: &Context) -> bool {
+        let now = window_time(ctx);
+        self.follow(ctx, now);
+        if self.due.is_some_and(|due| now >= due) {
+            self.changed = true;
+        } else if let Some(due) = self.due {
+            ctx.request_repaint_after(due.saturating_sub(now).into());
+        }
+        let start = self.changed && !self.reading;
+        if start {
+            self.reading = true;
+            self.changed = false;
+            self.due = None;
+        }
+        start
+    }
+
+    /// The read ended, with its answer or without; one for what changed meanwhile is due in the next frame.
+    fn done(&mut self, ctx: &Context) {
+        self.reading = false;
+        if self.changed {
+            ctx.request_repaint();
+        }
+    }
+
+    /// A command finished: what it changed comes over the change feed.
+    fn answered(&mut self, _ctx: &Context) {}
+
+    fn read_within(&mut self, ctx: &Context, after: Duration) {
+        let after = Millis::new(u64::try_from(after.as_millis()).unwrap_or(u64::MAX));
+        let due = window_time(ctx).saturating_add(after);
+        self.due = Some(self.due.map_or(due, |sooner| sooner.min(due)));
+        ctx.request_repaint_after(after.into());
+    }
+}
+
+/// The time on the window's clock: egui's input time since the app started, the start when it is not a time.
+fn window_time(ctx: &Context) -> Millis<u64> {
+    let time = Duration::try_from_secs_f64(ctx.input(|i| i.time)).unwrap_or_default();
+    Millis::new(u64::try_from(time.as_millis()).unwrap_or(u64::MAX))
+}
+
 /// The feed closed at `now`.
 fn closed(now: Millis<u64>) -> Link {
-    Link::Closed(later(now, REOPEN))
+    Link::Closed(now.saturating_add(Millis::new(REOPEN.get().into())))
 }
 
 /// Whether `item` changes what a panel shows that shows the changes `shows` is true for.
@@ -165,7 +174,7 @@ fn is_shown(item: &Positioned<Change>, shows: fn(&ChangeKind) -> bool) -> bool {
 mod tests {
     use super::*;
     use futures_lite::stream;
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
     use sw_api::sw_api_types::SessionId;
     use sw_api::sw_session_api::Revision;
     use wire_weaver::call::{Error, item_stream};
@@ -298,8 +307,8 @@ mod tests {
         let ctx = Context::default();
         let mut changes = following(&feeds([feed(vec![], true)]));
         assert!(frame(&ctx, &mut changes, 0.0));
-        changes.read_within(&ctx, Millis::new(5_000));
-        changes.read_within(&ctx, Millis::new(60_000));
+        changes.read_within(&ctx, Duration::from_secs(5));
+        changes.read_within(&ctx, Duration::from_secs(60));
         assert!(!frame(&ctx, &mut changes, 4.9));
         assert!(frame(&ctx, &mut changes, 5.0));
         assert!(!frame(&ctx, &mut changes, 61.0), "that read named no time");

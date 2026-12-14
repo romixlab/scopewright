@@ -14,7 +14,7 @@ fn a_held_call_shows_a_card() {
     h.get_by_label("devices.pw0.plug.vbus_cycle");
     h.get_by_label("Approve once");
     assert_eq!(h.state().waiting(), 1);
-    h.snapshot("agents_waiting");
+    h.snapshot_options("agents_waiting", &sw_ui_testkit::snapshot_options());
 }
 
 #[test]
@@ -75,4 +75,15 @@ fn refuse_sends_the_reason_typed() {
     };
     assert_eq!(why.as_str(), "not on the bench");
     assert_eq!(bench.device.cycles().len(), 0, "the device never cycled");
+}
+
+#[test]
+fn hovering_an_actor_outlines_its_places_once_in_the_accent() {
+    let bench = Bench::new();
+    let _call = bench.agent_cycles();
+    let mut h = bench.harness();
+    h.run_steps(2);
+    h.get_all_by_label("claude-code#1").next().expect("the agent's name on its card").hover();
+    h.run_steps(2);
+    h.snapshot_options("agents_actor_hovered", &sw_ui_testkit::snapshot_options());
 }

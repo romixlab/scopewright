@@ -258,7 +258,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
  "x11rb",
 ]
 
@@ -1571,7 +1571,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3854,7 +3854,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3947,7 +3947,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "scopewright"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "clap",
  "clap_complete",
@@ -3995,6 +3995,7 @@ dependencies = [
  "sw_timeline_ui",
  "sw_tree_ui",
  "sw_uart_ui",
+ "sw_ui_testkit",
  "tempfile",
  "tracing",
  "tracing-subscriber",
@@ -4006,6 +4007,7 @@ dependencies = [
  "ve_dash",
  "ve_native",
  "ve_os",
+ "ve_settings",
  "ve_theme",
  "wire_weaver",
  "ww_si",
@@ -4428,7 +4430,7 @@ dependencies = [
 
 [[package]]
 name = "sw_actors"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "atomic-waker",
  "futures-channel",
@@ -4441,7 +4443,7 @@ dependencies = [
 
 [[package]]
 name = "sw_actors_api"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
@@ -4450,7 +4452,7 @@ dependencies = [
 
 [[package]]
 name = "sw_actors_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -4462,6 +4464,7 @@ dependencies = [
  "sw_commands",
  "sw_fake_device",
  "sw_panels",
+ "sw_ui_testkit",
  "typetag",
  "ve_basics",
  "ve_theme",
@@ -4473,7 +4476,7 @@ dependencies = [
 
 [[package]]
 name = "sw_adc"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_capture",
  "sw_devices",
@@ -4482,7 +4485,7 @@ dependencies = [
 
 [[package]]
 name = "sw_api"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "serde_json",
  "sw_actors_api",
@@ -4502,7 +4505,7 @@ dependencies = [
 
 [[package]]
 name = "sw_api_types"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "eventfull_core",
  "ww_api",
@@ -4512,7 +4515,7 @@ dependencies = [
 
 [[package]]
 name = "sw_can"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_capture",
  "sw_devices",
@@ -4521,7 +4524,7 @@ dependencies = [
 
 [[package]]
 name = "sw_can_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api",
  "sw_can",
@@ -4529,7 +4532,7 @@ dependencies = [
 
 [[package]]
 name = "sw_capture"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "eventfull_core",
  "eventfull_store",
@@ -4554,7 +4557,7 @@ dependencies = [
 
 [[package]]
 name = "sw_capture_api"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
@@ -4564,7 +4567,7 @@ dependencies = [
 
 [[package]]
 name = "sw_clock"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "eventfull_time",
  "exact_units",
@@ -4572,7 +4575,7 @@ dependencies = [
 
 [[package]]
 name = "sw_commands"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "futures-channel",
  "futures-lite",
@@ -4607,7 +4610,7 @@ dependencies = [
 
 [[package]]
 name = "sw_decode"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_capture",
  "sw_decode_api",
@@ -4617,14 +4620,14 @@ dependencies = [
 
 [[package]]
 name = "sw_decode_api"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_items",
 ]
 
 [[package]]
 name = "sw_decode_bq769x2"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_decode_api",
  "sw_items",
@@ -4633,7 +4636,7 @@ dependencies = [
 
 [[package]]
 name = "sw_decode_dbc"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_decode_api",
  "sw_items",
@@ -4641,7 +4644,7 @@ dependencies = [
 
 [[package]]
 name = "sw_decode_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api",
  "sw_capture",
@@ -4650,7 +4653,7 @@ dependencies = [
 
 [[package]]
 name = "sw_decode_usb_pd"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_decode_api",
  "sw_items",
@@ -4658,7 +4661,7 @@ dependencies = [
 
 [[package]]
 name = "sw_devices"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "futures-lite",
  "logweaver_marks",
@@ -4678,7 +4681,7 @@ dependencies = [
 
 [[package]]
 name = "sw_devices_api"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
@@ -4687,7 +4690,7 @@ dependencies = [
 
 [[package]]
 name = "sw_devices_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -4701,7 +4704,9 @@ dependencies = [
  "sw_dfu",
  "sw_fake_device",
  "sw_panels",
+ "sw_ui_testkit",
  "typetag",
+ "ve_basics",
  "ve_theme",
  "ve_widget",
  "wire_weaver",
@@ -4711,14 +4716,14 @@ dependencies = [
 
 [[package]]
 name = "sw_dfu"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_devices",
 ]
 
 [[package]]
 name = "sw_fake_device"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "futures-lite",
  "sw_items",
@@ -4731,7 +4736,7 @@ dependencies = [
 
 [[package]]
 name = "sw_gpio"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_capture",
  "sw_devices",
@@ -4740,7 +4745,7 @@ dependencies = [
 
 [[package]]
 name = "sw_gpio_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api",
  "sw_gpio",
@@ -4748,7 +4753,7 @@ dependencies = [
 
 [[package]]
 name = "sw_hub_testkit"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "exact_units",
  "sw_hub_testkit_api",
@@ -4768,7 +4773,7 @@ dependencies = [
 
 [[package]]
 name = "sw_hub_testkit_api"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "ww_api",
  "ww_firmware_info",
@@ -4779,7 +4784,7 @@ dependencies = [
 
 [[package]]
 name = "sw_i2c"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_capture",
  "sw_devices",
@@ -4788,7 +4793,7 @@ dependencies = [
 
 [[package]]
 name = "sw_i2c_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api",
  "sw_i2c",
@@ -4797,7 +4802,7 @@ dependencies = [
 
 [[package]]
 name = "sw_import_csv"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_capture",
  "sw_items",
@@ -4805,7 +4810,7 @@ dependencies = [
 
 [[package]]
 name = "sw_import_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api",
  "sw_import_csv",
@@ -4814,7 +4819,7 @@ dependencies = [
 
 [[package]]
 name = "sw_inspector_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "egui",
  "sw_api",
@@ -4824,7 +4829,7 @@ dependencies = [
 
 [[package]]
 name = "sw_items"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "eventfull_core",
  "wire_weaver_evolution",
@@ -4835,7 +4840,7 @@ dependencies = [
 
 [[package]]
 name = "sw_layouts"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4848,7 +4853,7 @@ dependencies = [
 
 [[package]]
 name = "sw_layouts_api"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
@@ -4857,7 +4862,7 @@ dependencies = [
 
 [[package]]
 name = "sw_library_api"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
@@ -4866,14 +4871,14 @@ dependencies = [
 
 [[package]]
 name = "sw_link"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_decode_api",
 ]
 
 [[package]]
 name = "sw_log"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_capture",
  "sw_devices",
@@ -4882,7 +4887,7 @@ dependencies = [
 
 [[package]]
 name = "sw_log_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api",
  "sw_log",
@@ -4890,7 +4895,7 @@ dependencies = [
 
 [[package]]
 name = "sw_mcp"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "logweaver_marks",
  "rmcp",
@@ -4910,7 +4915,7 @@ dependencies = [
 
 [[package]]
 name = "sw_net"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_capture",
  "sw_decode",
@@ -4919,7 +4924,7 @@ dependencies = [
 
 [[package]]
 name = "sw_net_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api",
  "sw_net",
@@ -4927,7 +4932,7 @@ dependencies = [
 
 [[package]]
 name = "sw_panels"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "egui",
  "egui-wgpu",
@@ -4935,6 +4940,7 @@ dependencies = [
  "sw_actors",
  "sw_api",
  "sw_commands",
+ "ve_basics",
  "ve_theme",
  "ve_widget",
  "wgpu",
@@ -4944,11 +4950,11 @@ dependencies = [
 
 [[package]]
 name = "sw_paths"
-version = "0.14.0"
+version = "0.15.0"
 
 [[package]]
 name = "sw_pcap"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_capture",
  "sw_items",
@@ -4956,7 +4962,7 @@ dependencies = [
 
 [[package]]
 name = "sw_portwright"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_capture",
  "sw_devices",
@@ -4965,7 +4971,7 @@ dependencies = [
 
 [[package]]
 name = "sw_portwright_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api",
  "sw_portwright",
@@ -4973,21 +4979,21 @@ dependencies = [
 
 [[package]]
 name = "sw_regmap"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_items",
 ]
 
 [[package]]
 name = "sw_regmap_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_regmap",
 ]
 
 [[package]]
 name = "sw_serve"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "logweaver_marks",
  "rmcp",
@@ -5007,7 +5013,7 @@ dependencies = [
 
 [[package]]
 name = "sw_session"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "logweaver_marks",
  "sw_api_types",
@@ -5025,7 +5031,7 @@ dependencies = [
 
 [[package]]
 name = "sw_session_api"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
@@ -5035,7 +5041,7 @@ dependencies = [
 
 [[package]]
 name = "sw_session_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "egui",
  "sw_api",
@@ -5045,7 +5051,7 @@ dependencies = [
 
 [[package]]
 name = "sw_settings"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "exact_units",
  "schemars",
@@ -5056,7 +5062,7 @@ dependencies = [
 
 [[package]]
 name = "sw_timeline_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -5077,6 +5083,7 @@ dependencies = [
  "sw_fake_device",
  "sw_items",
  "sw_panels",
+ "sw_ui_testkit",
  "tokio",
  "typetag",
  "ve_theme",
@@ -5088,14 +5095,14 @@ dependencies = [
 
 [[package]]
 name = "sw_tree"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_devices",
 ]
 
 [[package]]
 name = "sw_tree_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api",
  "sw_tree",
@@ -5103,7 +5110,7 @@ dependencies = [
 
 [[package]]
 name = "sw_uart"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_capture",
  "sw_devices",
@@ -5112,7 +5119,7 @@ dependencies = [
 
 [[package]]
 name = "sw_uart_ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api",
  "sw_uart",
@@ -5120,14 +5127,15 @@ dependencies = [
 
 [[package]]
 name = "sw_ui_testkit"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
+ "egui_kittest",
  "sw_fake_device",
 ]
 
 [[package]]
 name = "sw_view_api"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
@@ -5136,7 +5144,7 @@ dependencies = [
 
 [[package]]
 name = "sw_worker"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "sw_decode_api",
  "sw_decode_bq769x2",
@@ -5199,7 +5207,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5675,13 +5683,13 @@ dependencies = [
 
 [[package]]
 name = "ve_alloc_count"
-version = "0.58.1"
-source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
 
 [[package]]
 name = "ve_app"
-version = "0.58.1"
-source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
 dependencies = [
  "eframe",
  "egui",
@@ -5703,8 +5711,8 @@ dependencies = [
 
 [[package]]
 name = "ve_backdrop"
-version = "0.58.1"
-source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
 dependencies = [
  "egui",
  "ve_theme",
@@ -5712,8 +5720,8 @@ dependencies = [
 
 [[package]]
 name = "ve_basics"
-version = "0.58.1"
-source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
 dependencies = [
  "egui",
  "image",
@@ -5725,8 +5733,8 @@ dependencies = [
 
 [[package]]
 name = "ve_dash"
-version = "0.58.1"
-source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
 dependencies = [
  "egui",
  "serde",
@@ -5736,8 +5744,8 @@ dependencies = [
 
 [[package]]
 name = "ve_frame"
-version = "0.58.1"
-source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
 dependencies = [
  "egui",
  "serde",
@@ -5748,8 +5756,8 @@ dependencies = [
 
 [[package]]
 name = "ve_gpu"
-version = "0.58.1"
-source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
 dependencies = [
  "bytemuck",
  "egui",
@@ -5760,8 +5768,8 @@ dependencies = [
 
 [[package]]
 name = "ve_macro"
-version = "0.58.1"
-source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5769,8 +5777,8 @@ dependencies = [
 
 [[package]]
 name = "ve_native"
-version = "0.58.1"
-source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
 dependencies = [
  "eframe",
  "egui",
@@ -5778,8 +5786,8 @@ dependencies = [
 
 [[package]]
 name = "ve_os"
-version = "0.58.1"
-source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
 dependencies = [
  "egui",
  "rustix 1.1.6",
@@ -5788,8 +5796,8 @@ dependencies = [
 
 [[package]]
 name = "ve_pinch"
-version = "0.58.1"
-source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
 dependencies = [
  "eframe",
  "egui",
@@ -5802,9 +5810,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ve_settings"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+dependencies = [
+ "egui",
+ "serde",
+ "vc_settings",
+ "ve_theme",
+]
+
+[[package]]
 name = "ve_shell"
-version = "0.58.1"
-source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
 dependencies = [
  "egui",
  "log",
@@ -5819,8 +5838,8 @@ dependencies = [
 
 [[package]]
 name = "ve_theme"
-version = "0.58.1"
-source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
 dependencies = [
  "egui",
  "egui-phosphor",
@@ -5833,8 +5852,8 @@ dependencies = [
 
 [[package]]
 name = "ve_widget"
-version = "0.58.1"
-source = "git+https://github.com/vhrdtech/vhrd_egui#36b92c1df576dd2998e983bbf6a0381208176d95"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
 dependencies = [
  "egui",
  "erased-serde",
@@ -6321,7 +6340,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

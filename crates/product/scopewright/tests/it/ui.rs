@@ -45,7 +45,7 @@ pub fn app() -> Harness<'static, App> {
 
 /// [app] over `session`, such as one an agent joined.
 pub fn app_on(session: Session) -> Harness<'static, App> {
-    app_started(session, Layered::defaults())
+    app_started(session, Layered::defaults(sw_settings::tool("0.0.0")))
 }
 
 /// [app_on] with the settings `layered`, such as ones from a scratch file.
