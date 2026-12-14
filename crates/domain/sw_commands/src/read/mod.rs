@@ -195,3 +195,60 @@ fn ticks(range: TimeRange) -> Range<Tick> {
 fn time(at: Tick) -> SessionTime {
     SessionTime::new(Nanos::new(at.0))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_api_types::LimitError;
+    use sw_capture::{ALL_TIME, Captures, EventsTrack, TrackHints};
+
+    /// A track of its own run, holding `items` items, from tick 0 on, one apart.
+    fn opened(items: usize) -> Opened {
+        let captures = Captures::in_memory().expect("a store in memory");
+        let mut capture = captures.begin(1).expect("a run");
+        let shape = EventsTrack {
+            label: "text",
+            dimensions: &[],
+            item_crate: sw_items::ITEMS_VERSION,
+            item_path: "Text",
+            item_wire: sw_items::WIRE,
+            spans: false,
+        };
+        let (id, mut writer) = capture.add_events(&shape, TrackHints::default()).expect("a track");
+        for at in 0..items {
+            writer.push(Tick(at as i64), Tick(at as i64), 0, b"x").expect("the item is written");
+        }
+        writer.seal().expect("what was written is final");
+        let run = capture.snapshot();
+        let reader = TrackReader::open(&run, id, captures.store().cache(), SCAN_MAX)
+            .expect("readable")
+            .expect("the run has it");
+        let info = TrackInfoOwned {
+            track: TrackRef { tape: TapeId { record: [0; 16], nonce: 0 }, track: id },
+            source: None,
+            name: name("text"),
+            kind: TrackKind::Points,
+        };
+        Opened {
+            info,
+            reader,
+            decoder: ItemDecoder::acts(),
+            written: Tick(0)..Tick(items as i64),
+        }
+    }
+
+    #[test]
+    fn a_range_of_exactly_scan_max_items_is_scannable() {
+        let opened = opened(SCAN_MAX + 1);
+        let within = Tick(0)..Tick(SCAN_MAX as i64);
+        assert!(opened.scannable(&within).is_ok(), "the range holds exactly SCAN_MAX items");
+    }
+
+    #[test]
+    fn a_read_past_scan_max_items_is_refused() {
+        let opened = opened(SCAN_MAX + 1);
+        let refused = opened.scannable(&ALL_TIME);
+        let expected = CaptureError::Limit { limit: LimitError::TooMany { max: SCAN_MAX as u32 } };
+        assert!(matches!(&refused, Err(CallError::Api(error)) if *error == expected), "{refused:?}");
+    }
+}
