@@ -116,20 +116,24 @@ impl Row {
     /// The transaction the row names, or why it names none.
     pub(crate) fn transaction(&self) -> Result<I2cTransactionOwned, String> {
         let addr = parse_address(&self.addr).map_err(|e| format!("address: {e}"))?;
+        let name = MaxLen::new(self.name.trim().to_owned()).map_err(|_too_long| format!("name: at most {NAME_MAX} bytes"))?;
+        Ok(I2cTransactionOwned { name, addr, kind: self.kind()? })
+    }
+
+    /// What the transaction does, from the kind, the bytes and the length.
+    fn kind(&self) -> Result<I2cTransactionKindOwned, String> {
         let bytes = if self.kind.writes() {
             parse_bytes(&self.bytes, self.kind.write_max()).map_err(|e| format!("bytes: {e}"))?
         } else {
             Vec::new()
         };
         let len = || parse_len(&self.len, sw_i2c::READ_MAX).map_err(|e| format!("length: {e}"));
-        let kind = match self.kind {
+        Ok(match self.kind {
             Kind::Write => I2cTransactionKindOwned::Write { data: bounded(bytes)? },
             Kind::Read => I2cTransactionKindOwned::Read { len: len()? },
             Kind::WriteRead if bytes.is_empty() => return Err("bytes: a write-read writes the register first".to_owned()),
             Kind::WriteRead => I2cTransactionKindOwned::WriteRead { write: bounded(bytes)?, len: len()? },
-        };
-        let name = MaxLen::new(self.name.trim().to_owned()).map_err(|_too_long| format!("name: at most {NAME_MAX} bytes"))?;
-        Ok(I2cTransactionOwned { name, addr, kind })
+        })
     }
 }
 

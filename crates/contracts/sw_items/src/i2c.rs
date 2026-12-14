@@ -13,7 +13,7 @@ pub const I2C_CALL_PATH: &str = "I2cCall";
 pub const I2C_LABEL: &str = "I2C";
 /// The dimension that tells the device: its role ("pw0").
 pub const DEVICE_DIMENSION: &str = "device";
-/// The dimension that tells the bus on the device: its path ("i2c[0]").
+/// The dimension that tells the bus on the device: its path ("i2c\[0\]").
 pub const BUS_DIMENSION: &str = "bus";
 
 /// Most parts of one transaction, as many as `ww_i2c` takes in one call.

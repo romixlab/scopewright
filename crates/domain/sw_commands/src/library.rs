@@ -105,12 +105,7 @@ impl sw_library_api::Library for LibraryArea<'_> {
         Err(Error::unimplemented("library.regmaps").into())
     }
 
-    async fn regmap(
-        &self,
-        _cx: &CallContext,
-        _id: MaxLen<String, 64>,
-        _from: Option<MaxLen<String, 64>>,
-    ) -> Reply<RegmapPageOwned> {
+    async fn regmap(&self, _cx: &CallContext, _id: MaxLen<String, 64>, _from: Option<MaxLen<String, 64>>) -> Reply<RegmapPageOwned> {
         Err(Error::unimplemented("library.regmap").into())
     }
 

@@ -180,9 +180,8 @@ pub const CYCLES_MAX: usize = 64;
 struct Cycles(Mutex<Vec<Cycle>>);
 
 impl Cycles {
-    /// The cycles; a panic while another holder had them poisoned them, and this one panics too.
     fn held(&self) -> MutexGuard<'_, Vec<Cycle>> {
-        self.0.lock().expect("a panic while the cycles were held poisoned them")
+        locked(&self.0)
     }
 
     /// Turns VBUS off for `off`, for the caller `cx` names; answers whether VBUS is on after.
@@ -224,6 +223,11 @@ impl Default for State {
 struct BankCell {
     enabled: Mutex<bool>,
     threshold: Mutex<u16>,
+}
+
+/// What `mutex` guards; a panic while another holder had it poisoned it, and this one panics too.
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().expect("a panic while the fake's state was held poisoned it")
 }
 
 /// The value `cell` holds. A panic while another holder had it leaves a whole value, since each is set in one step,

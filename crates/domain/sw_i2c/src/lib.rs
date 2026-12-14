@@ -1,6 +1,6 @@
 //! I2C buses: read, write and write-read transactions, saved command lists, transactions on a track.
 //!
-//! A saved transaction (`sw_library_api::I2cTransaction`) is sent as the [call] of `ww_i2c::I2c` that does it, and
+//! A saved transaction (`sw_library_api::I2cTransaction`) is sent as the [call](fn@call) of `ww_i2c::I2c` that does it, and
 //! the answer tells the bytes read. The [text] forms are what a person types and reads. The [Shelf] keeps a list per
 //! bus in a folder. A call the session sees on a device is known by its [bus_call] and turned into the item of the
 //! bus's I2C track by [transcribe] (I2C-2).

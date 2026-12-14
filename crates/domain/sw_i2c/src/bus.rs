@@ -87,33 +87,45 @@ pub fn transcribe(method: Method, args: &[u8], answered: &Answered<'_>, start: N
     Some(I2cCallOwned { start, end, addr, parts, outcome })
 }
 
+/// A part that reads `len` bytes, none read yet.
+fn read_part(len: Bytes<u16>) -> I2cPartOwned {
+    I2cPartOwned::Read { len, data: MaxLen::default() }
+}
+
+/// A part that writes `data`; `None` past [PART_BYTES_MAX](sw_items::i2c::PART_BYTES_MAX).
+fn write_part(data: &[u8]) -> Option<I2cPartOwned> {
+    Some(I2cPartOwned::Write { data: MaxLen::new(data.to_vec()).ok()? })
+}
+
 /// The chip and the parts, without the bytes read, of a call of `method` with the argument bytes `args`.
 fn parts(method: Method, args: &[u8]) -> Option<(I2cAddress, Vec<I2cPartOwned>)> {
-    let read = |len: Bytes<u16>| I2cPartOwned::Read { len, data: MaxLen::default() };
-    let write = |data: &[u8]| Some(I2cPartOwned::Write { data: MaxLen::new(data.to_vec()).ok()? });
     match method {
         Method::Write => {
             let args = WriteArgsOwned::from_ww_bytes_owned(args).ok()?;
-            Some((args.addr, vec![write(&args.data)?]))
+            Some((args.addr, vec![write_part(&args.data)?]))
         }
         Method::Read => {
             let args = ReadArgsOwned::from_ww_bytes_owned(args).ok()?;
             let parts = match &args.kind {
-                I2cReadKindOwned::Plain => vec![read(args.len)],
-                I2cReadKindOwned::RepeatedStart { write: first } => vec![write(first)?, read(args.len)],
+                I2cReadKindOwned::Plain => vec![read_part(args.len)],
+                I2cReadKindOwned::RepeatedStart { write } => vec![write_part(write)?, read_part(args.len)],
                 I2cReadKindOwned::Unknown(_) => return None,
             };
             Some((args.addr, parts))
         }
         Method::Transaction => {
             let args = TransactionArgsOwned::from_ww_bytes_owned(args).ok()?;
-            let parts = args.ops.iter().map(|op| match op {
-                I2cOpOwned::Write(data) => write(&data),
-                I2cOpOwned::Read(len) => Some(read(len.clone())),
-                I2cOpOwned::Unknown(_) => None,
-            });
-            Some((args.addr, parts.collect::<Option<_>>()?))
+            Some((args.addr, args.ops.iter().map(op_part).collect::<Option<_>>()?))
         }
+    }
+}
+
+/// The part `op` of a transaction; `None` for an op of a later version.
+fn op_part(op: &I2cOpOwned) -> Option<I2cPartOwned> {
+    match op {
+        I2cOpOwned::Write(data) => write_part(data),
+        I2cOpOwned::Read(len) => Some(read_part(len.clone())),
+        I2cOpOwned::Unknown(_) => None,
     }
 }
 

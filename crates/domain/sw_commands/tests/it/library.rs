@@ -23,7 +23,10 @@ fn empty() -> I2cListOwned {
 /// A list of one write-read of register `0x75` of the chip at `0x68`.
 fn who_am_i() -> I2cListOwned {
     let addr = sw_i2c::text::parse_address("0x68").expect("an address");
-    let kind = I2cTransactionKindOwned::WriteRead { write: MaxLen::new(vec![0x75]).expect("short"), len: Bytes::new(1) };
+    let kind = I2cTransactionKindOwned::WriteRead {
+        write: MaxLen::new(vec![0x75]).expect("short"),
+        len: Bytes::new(1),
+    };
     let transaction = I2cTransactionOwned { name: text("WHO_AM_I"), addr, kind };
     I2cListOwned { transactions: MaxLen::new(vec![transaction]).expect("short") }
 }

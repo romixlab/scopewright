@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
-use std::time::Duration;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ErrorKind, ItemSource, ItemStream};
 use wire_weaver::shrink_wrap::MaxLen;
@@ -14,9 +13,10 @@ use wire_weaver::shrink_wrap::tail_bytes::TailBytesOwned;
 use wire_weaver::stream::{Cursor, Positioned};
 use ww_i2c::{
     Byte, Bytes, Count, Cycle, I2cAddress, I2cCapabilitiesOwned, I2cConfig, I2cError, I2cLinesState, I2cLocal, I2cOpOwned,
-    I2cReadEnvelopeOwned, I2cReadKindOwned, I2cSlaveCapabilities, I2cSlaveConfig, I2cSlaveEventOwned,
-    I2cTransactionResultOwned, I2cTransactionTimeRange, Index, Item, MAX_SCAN, Second,
+    I2cReadEnvelopeOwned, I2cReadKindOwned, I2cSlaveCapabilities, I2cSlaveConfig, I2cSlaveEventOwned, I2cTransactionResultOwned,
+    I2cTransactionTimeRange, Index, Item, MAX_SCAN, Second,
 };
+use ww_si::Micros;
 
 /// The I2C buses a fake has.
 pub const I2CS: usize = 2;
@@ -25,7 +25,7 @@ pub const I2CS: usize = 2;
 pub const CHIPS_MAX: usize = MAX_SCAN;
 
 /// How long one byte takes on the bus, with its acknowledge bit, at 100 kHz.
-const BYTE_TIME: Duration = Duration::from_micros(90);
+const BYTE_TIME: Micros<u64> = Micros::new(90);
 
 /// A chip: its registers and where its pointer stands.
 #[derive(Debug, Default)]
@@ -39,7 +39,7 @@ struct Chip {
 struct Bus {
     chips: BTreeMap<u8, Chip>,
     /// Since the bus started.
-    now: Duration,
+    now: Micros<u64>,
 }
 
 /// One I2C bus of the fake, empty at first.
@@ -56,7 +56,10 @@ impl FakeI2c {
     /// Past [CHIPS_MAX] chips.
     pub fn add_chip(&self, addr: u8, registers: &[u8]) {
         let mut bus = self.held();
-        assert!(bus.chips.contains_key(&addr) || bus.chips.len() < CHIPS_MAX, "a fake bus holds at most {CHIPS_MAX} chips");
+        assert!(
+            bus.chips.contains_key(&addr) || bus.chips.len() < CHIPS_MAX,
+            "a fake bus holds at most {CHIPS_MAX} chips"
+        );
         bus.chips.insert(addr, Chip { registers: registers.to_vec(), pointer: 0 });
     }
 
@@ -65,9 +68,8 @@ impl FakeI2c {
         self.held().chips.get(&addr).map(|chip| chip.registers.clone())
     }
 
-    /// The bus; a panic while another holder had it poisoned it, and this one panics too.
     fn held(&self) -> MutexGuard<'_, Bus> {
-        self.bus.lock().expect("a panic while the bus was held poisoned it")
+        crate::locked(&self.bus)
     }
 }
 
@@ -96,21 +98,23 @@ impl Bus {
     fn read(&mut self, addr: I2cAddress, op: u8, len: Bytes<u16>) -> Result<Vec<u8>, I2cError> {
         let chip = self.chip(addr, op)?;
         let at = chip.pointer;
-        Ok((0..usize::from(len.get())).map(|offset| chip.registers.get(at + offset).copied().unwrap_or(0xFF)).collect())
+        Ok((0..usize::from(len.get()))
+            .map(|offset| chip.registers.get(at + offset).copied().unwrap_or(0xFF))
+            .collect())
     }
 
     /// The time a transfer of `bytes` bytes and `addresses` address bytes takes, from where the bus's time stands.
     fn transfer(&mut self, bytes: usize, addresses: usize) -> I2cTransactionTimeRange {
         let start = self.now;
-        let sent = u32::try_from(bytes + addresses).expect("a transfer moves at most a few hundred bytes");
-        self.now += BYTE_TIME * sent;
+        let sent = u64::try_from(bytes + addresses).expect("a transfer moves at most a few hundred bytes");
+        self.now = Micros::new(self.now.get() + BYTE_TIME.get() * sent);
         I2cTransactionTimeRange { start: device_time(start), end: device_time(self.now) }
     }
 }
 
 /// `since_start` as the device's time.
-fn device_time(since_start: Duration) -> Second {
-    Second::micro(u64::try_from(since_start.as_micros()).expect("a fake bus runs far less than 500,000 years"))
+fn device_time(since_start: Micros<u64>) -> Second {
+    Second::micro(since_start.get())
 }
 
 fn unsupported() -> Error {
@@ -223,11 +227,7 @@ impl I2cLocal for &FakeI2c {
         Err(unsupported())
     }
 
-    async fn slave_events_resume(
-        &self,
-        _cx: &CallContext,
-        _cursor: Cursor,
-    ) -> Result<ItemStream<Positioned<I2cSlaveEventOwned>>, Error> {
+    async fn slave_events_resume(&self, _cx: &CallContext, _cursor: Cursor) -> Result<ItemStream<Positioned<I2cSlaveEventOwned>>, Error> {
         Err(unsupported())
     }
 
