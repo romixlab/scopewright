@@ -11,3 +11,6 @@ Its plug and its two consoles serve streams for recordings: `plug.current`, a se
 `console[].received`, plain; `console[].level`, stamped with a device time; `console[].bytes`, counted. A test feeds them with
 `FakePlug::measure`, `FakePlug::bring`, `FakeConsole::receive` and `FakeConsole::change`. Every stream starts at the first
 item fed, so no test waits for a recording to open it.
+
+Its two UARTs serve `ww_uart::Uart` as `uart[]`: each keeps its line settings (`FakeUart::config`), refuses what
+`FakeUart::capabilities` leaves out, and keeps the bytes and breaks sent to it (`FakeUart::sent`, `FakeUart::breaks`).

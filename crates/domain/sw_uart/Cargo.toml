@@ -22,9 +22,15 @@ serde = { workspace = true }
 ww_si = { workspace = true, features = ["std"] }
 # the port's interface: its line settings, capabilities and received chunks
 ww_uart = { workspace = true, features = ["std"] }
+# the bytes of the port's calls, and its methods found in a device's API
+ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
-ww_api = { workspace = true, features = ["std"] }
+futures-lite = { workspace = true }
+sw_fake_device = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
+wire_weaver = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

@@ -5119,11 +5119,16 @@ name = "sw_uart"
 version = "0.16.0"
 dependencies = [
  "alacritty_terminal",
+ "futures-lite",
  "serde",
  "sw_capture",
  "sw_devices",
+ "sw_fake_device",
  "sw_items",
+ "tokio",
+ "wire_weaver",
  "ww_api",
+ "ww_self",
  "ww_si",
  "ww_uart",
 ]

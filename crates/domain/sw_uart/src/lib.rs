@@ -4,10 +4,12 @@
 //!
 //! - [mod@terminal]: received bytes through the escape codes onto a screen with scrollback;
 //! - [mod@send]: typed text or hex as the items of the port's `tx` sink;
+//! - [mod@port]: the calls of `ww_uart::Uart` that drive a port, found by path in a device's API;
 //! - [mod@line]: the line settings, each checked against what the port can do;
 //! - [mod@timing]: when each byte of a received chunk arrived.
 
 pub mod line;
+pub mod port;
 pub mod send;
 pub mod terminal;
 pub mod timing;
