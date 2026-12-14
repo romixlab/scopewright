@@ -5,6 +5,6 @@ context.
 
 Layer `ui`. The app puts the session's `sw_commands::Commands` into the widgets' shared context with `context`; a
 widget of any `_ui` crate takes them in `Widget::init` with `commands`, and the window's wgpu render state with `render_state`. A panel calls the command API through
-`Commands::served`, so every call passes the gate. `Feed` runs a panel's reads and commands from its
-frames without blocking: on a timer, or following `session.changes` so that it reads only what changed. `show` draws a
-panel in its widget.
+`Commands::served`, so every call passes the gate. A panel's reads and commands run from its frames without blocking
+in `ve_basics::calls::Feed`: on a timer, or, through `following` and its `Changes` trigger, after `session.changes`
+tells of a change it shows. `show` draws a panel in its widget.

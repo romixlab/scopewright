@@ -18,6 +18,17 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The marker kinds of `view.mark` are note, bookmark, issue and flag; question is gone (AI-5).
 - Discarding a saved project takes back the comments and markers made since its last save (PLAT-8).
 - An untitled project with comments or markers stays on disk after a quit, to be recovered (PLAT-8).
+- `just install` puts the launcher entry and icon with the binary; `just launcher` is gone (PLAT-1).
+- Device and Agents panels show placeholder rows while reading, and an empty state for no device (DEV-1, AI-13).
+- Keep role is ve_theme's check box; a layered setting's on/off is ve_theme's switch (DEV-1, PLAT-18).
+- The Devices and Agents panels' buttons are ve_theme's action buttons; a disabled one is hatched (DEV-1, AI-13).
+- A role's Remove asks in place with ve_theme's confirm button: Escape cancels, the focus lands on Cancel (DEV-11).
+- A device's role and label fields are ve_theme's text fields, a draft kept while the list refreshes (DEV-1).
+- Settings rows are vhrd_egui's ve_settings: ve_theme text fields, found by their variable name too (PLAT-18).
+
+### Fixed
+
+- Hovering an actor in the Agents panel outlines its places once, in the accent colour, not twice (AI-3).
 
 ## [0.14.0] - 2026-12-14
 

@@ -1,13 +1,13 @@
 //! The devices, a card each: its role and label to edit, what it is, where it stands, and its commands.
 
 use crate::Asks;
-use crate::edit::{Draft, Field};
 use crate::model::{Command, Label, Shown};
-use egui::{Button, CornerRadius, Frame, Margin, Response, RichText, Stroke, Ui};
+use egui::{Response, RichText, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::{ROLE_MAX, RoleOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceState, LABEL_MAX};
-use ve_theme::{Tokens, Tone, UiExt as _};
+use ve_theme::props::{Checkbox, Group, TextField};
+use ve_theme::{ActionButton, EmptyState, Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
 /// Why a command that goes by role is off for a device without one.
@@ -16,12 +16,18 @@ const NO_ROLE: &str = "This device has no role, and commands go to a role: type 
 const UNPLUGGED: &str = "This device is unplugged: plug it in again";
 /// Why a command is off while another one runs.
 const WORKING: &str = "The last command to this device is still on its way";
+/// The width of a device's role field.
+const ROLE_WIDTH_POINTS: f32 = 90.0;
+/// The width of a device's label field.
+const LABEL_WIDTH_POINTS: f32 = 130.0;
 
 /// "Devices": a card per device the hub finds.
-pub(crate) fn devices(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, draft: &mut Draft, asks: &mut Asks) {
+pub(crate) fn devices(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks: &mut Asks) {
     if shown.devices.is_empty() {
-        ui.strong("No device found");
-        ui.muted_label("The WireWeaver hub runs and finds none. Plug one in and it shows here.");
+        let out = EmptyState::new("No device found")
+            .text("The WireWeaver hub runs and finds none. Plug one in and it shows here.")
+            .show(ui);
+        debug_assert!(out.clicked.is_none(), "the empty device list offers no action");
         return;
     }
     ui.section_header(
@@ -30,55 +36,56 @@ pub(crate) fn devices(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, draft
     );
     for device in &shown.devices {
         let working = busy.contains(device.key.0.as_str());
-        ui.push_id(device.key.0.as_str(), |ui| card(ui, device, shown, working, draft, asks));
+        ui.push_id(device.key.0.as_str(), |ui| card(ui, device, shown, working, asks));
         ui.add_space(Tokens::of_ui(ui).space.s);
     }
 }
 
-fn card(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool, draft: &mut Draft, asks: &mut Asks) {
-    let t = Tokens::of_ui(ui);
-    Frame::new()
-        .fill(t.colors.surface_raised)
-        .stroke(Stroke::new(t.stroke.thin, t.colors.line))
-        .corner_radius(CornerRadius::same(t.radius.m))
-        .inner_margin(Margin::same(t.space.m as i8))
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                names(ui, device, draft, asks);
-                standing(ui, device);
-            });
-            ui.horizontal_wrapped(|ui| identity(ui, device));
-            ui.horizontal_wrapped(|ui| commands(ui, device, shown, working, asks));
+fn card(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool, asks: &mut Asks) {
+    Group::untitled().raised().show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            names(ui, device, asks);
+            standing(ui, device);
         });
+        ui.horizontal_wrapped(|ui| identity(ui, device));
+        ui.horizontal_wrapped(|ui| commands(ui, device, shown, working, asks));
+    });
 }
 
-/// The role and the label, each in a field of its own.
-fn names(ui: &mut Ui, device: &DeviceInfoOwned, draft: &mut Draft, asks: &mut Asks) {
+/// The role and the label, each in a field of its own: Enter or a click elsewhere sets it, Escape takes it back.
+fn names(ui: &mut Ui, device: &DeviceInfoOwned, asks: &mut Asks) {
     let serial = device.serial.as_str();
-    let field = Field {
-        name: format!("Role of {serial}"),
-        hint: "no role",
-        help: "The device's role in this session: what commands, agents and tracks name it by, such as pw0. 1 to 32 \
-               letters, digits and '-'. A role another device has moves to this one",
-        width: 90.0,
-    };
     let role = device.role.as_ref().map_or("", |role| role.0.as_str());
+    let typed = TextField::new(role)
+        .label(format!("Role of {serial}"))
+        .hint("no role")
+        .tooltip(
+            "The device's role in this session: what commands, agents and tracks name it by, such as pw0. 1 to 32 \
+             letters, digits and '-'. A role another device has moves to this one",
+        )
+        .width(ROLE_WIDTH_POINTS)
+        .id_salt(("role", serial))
+        .trim()
+        .show(ui)
+        .committed;
     // An empty role is no name: the device keeps the one it has.
-    if let Some(typed) = draft.field(ui, role, &field).filter(|typed| !typed.is_empty()) {
+    if let Some(typed) = typed.filter(|typed| !typed.is_empty()) {
         match MaxLen::<_, ROLE_MAX>::new(typed.clone()) {
             Ok(role) => asks.send(device, Command::Bind(RoleOwned(role), device.key.clone()), format!("Naming {serial} {typed}")),
             Err(_) => asks.refuse(format!("{typed} is no role: a role has at most {ROLE_MAX} bytes")),
         }
     }
-    let field = Field {
-        name: format!("Label of {serial}"),
-        hint: "label",
-        help: "Your own words for this device, such as \"left bench\"; empty removes them",
-        width: 130.0,
-    };
     let label = device.label.as_ref().map_or("", |label| label.as_str());
-    if let Some(typed) = draft.field(ui, label, &field) {
+    let typed = TextField::new(label)
+        .label(format!("Label of {serial}"))
+        .hint("label")
+        .tooltip("Your own words for this device, such as \"left bench\"; empty removes them")
+        .width(LABEL_WIDTH_POINTS)
+        .id_salt(("label", serial))
+        .trim()
+        .show(ui)
+        .committed;
+    if let Some(typed) = typed {
         let text = (!typed.is_empty()).then(|| Label::new(typed)).transpose();
         match text {
             Ok(text) => asks.send(device, Command::Label(device.key.clone(), text), format!("Labelling {serial}")),
@@ -182,11 +189,7 @@ fn keep_role(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, why_not: Opti
     let name = role.map_or("", |role| role.0.as_str());
     let mut pinned = shown.roles.iter().any(|bound| Some(&bound.role) == role && bound.pinned);
     let help = format!("Keeps the role {name} for this serial number; off, it takes any {}", device.product.as_str());
-    let pin = ui
-        .add_enabled_ui(why_not.is_none(), |ui| ui.check(&mut pinned, "Keep role"))
-        .inner
-        .on_hover_text(help)
-        .on_disabled_hover_text(why_not.unwrap_or_default());
+    let pin = ui.add(Checkbox::new(&mut pinned, "Keep role").tooltip(help).disabled_because(why_not));
     if let (true, Some(role)) = (pin.clicked(), role) {
         asks.send(device, Command::Pin(role.clone(), pinned), format!("Pinning {name}"));
     }
@@ -194,7 +197,5 @@ fn keep_role(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, why_not: Opti
 
 /// A button, off while `why_not` gives a reason.
 fn button(ui: &mut Ui, text: &str, help: &str, why_not: Option<&str>) -> Response {
-    ui.add_enabled(why_not.is_none(), Button::new(text))
-        .on_hover_text(help)
-        .on_disabled_hover_text(why_not.unwrap_or_default())
+    ui.add(ActionButton::new(text, help).disabled_because(why_not))
 }

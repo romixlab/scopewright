@@ -4,19 +4,13 @@ use crate::model::{Command, Shown};
 use crate::{Ask, text};
 use egui::{Response, Stroke, Ui};
 use sw_api::sw_api_types::{ActorId, ActorInfoOwned, ActorKind};
-use ve_theme::{Tokens, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
 
 /// Hovering an actor's name anywhere in the panel lights it up everywhere: its row, its calls, its grants.
 pub(crate) fn link(ui: &Ui, actor: ActorId, response: &Response) {
-    if ve_basics::hover_link(ui, ("sw_actors_ui::actor", actor.0), response) {
-        let t = Tokens::of_ui(ui);
-        ui.painter().rect_stroke(
-            response.rect.expand(t.stroke.medium),
-            t.radius.s,
-            Stroke::new(t.stroke.medium, t.colors.accent),
-            egui::StrokeKind::Outside,
-        );
-    }
+    let t = Tokens::of_ui(ui);
+    let stroke = Stroke::new(t.stroke.medium, t.colors.accent);
+    ve_basics::hover_link_outline(ui, ("sw_actors_ui::actor", actor.0), response, stroke, t.radius.s);
 }
 
 /// An actor's name, linked to its other places in the panel.
@@ -36,19 +30,9 @@ pub(crate) fn stop_all(ui: &mut Ui, shown: Option<&Shown>) -> Option<Ask> {
         Some(_) if running == 0 => Some("No agent or tool runs: none is connected, or every one is stopped"),
         Some(_) => None,
     };
-    let response = ui
-        .add_enabled_ui(why_not.is_none(), |ui| {
-            ui.danger_button(
-                "Stop every agent",
-                "Stops every connected agent and tool at once: their next calls are refused and their waiting calls \
-                 withdrawn. Resume each one in its row",
-            )
-        })
-        .inner;
-    let response = match why_not {
-        Some(why) => response.on_disabled_hover_text(why),
-        None => response,
-    };
+    let help = "Stops every connected agent and tool at once: their next calls are refused and their waiting calls \
+                withdrawn. Resume each one in its row";
+    let response = ui.add(ActionButton::new("Stop every agent", help).danger().disabled_because(why_not));
     response.clicked().then(|| Ask {
         command: Command::Stop(None),
         what: "Stop every agent".to_owned(),
@@ -88,10 +72,9 @@ fn state_stopped(ui: &mut Ui, actor: &ActorInfoOwned, asks: &mut Vec<Ask>) {
 fn state_running(ui: &mut Ui, actor: &ActorInfoOwned, asks: &mut Vec<Ask>) {
     ui.badge("running", Tone::Good, "Its calls go through as the policy and the grants say");
     let person = actor.kind == ActorKind::Person;
-    let stop = ui
-        .add_enabled(!person, egui::Button::new("Stop"))
-        .on_hover_text("Refuses its next calls and withdraws the ones waiting; Resume undoes it")
-        .on_disabled_hover_text("A person is never stopped: only agents and tools are");
+    let help = "Refuses its next calls and withdraws the ones waiting; Resume undoes it";
+    let why_not = person.then_some("A person is never stopped: only agents and tools are");
+    let stop = ui.add(ActionButton::new("Stop", help).disabled_because(why_not));
     if stop.clicked() {
         asks.push(Ask {
             command: Command::Stop(Some(actor.id)),
