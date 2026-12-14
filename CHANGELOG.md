@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Fixed
+
+- A second send into a sink no longer takes the act start of the first send's items (AI-4).
+
 ## [0.16.0] - 2026-12-14
 
 ### Added

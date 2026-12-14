@@ -140,7 +140,8 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🚧 **AI-4 Who track**: every action on hardware, with its actor, on the timeline next to what followed. A passive
   capture has none. Done: each device call that acts lands as an act with its actor, approver, authority and
   outcome on the Who track of the tape, or of a bench tape outside a recording (`sw_session/src/tapes.rs`,
-  `sw_commands/src/acting.rs`); `actors.acts` reads them. The acts are spans in the store (AI-8).
+  `sw_commands/src/acting.rs`); `actors.acts` reads them. The acts are spans in the store (AI-8). A send into a
+  sink is one act; its items pass the gate one by one (`sw_commands/tests/it/held.rs`).
 - 🚧 **AI-5 Shared view**: selection, cursors and visible range belong to the session, so an agent sees what the
   person sees and can point at items.
   - Done: the view and the presence of actors (`sw_session/src/view.rs`). An agent points at any time but moves the

@@ -11,7 +11,7 @@ use sw_api_types::{ARGS_TEXT_MAX, ActViewOwned, ActorId, Authority, Effects, Out
 use wire_weaver::CallContext;
 use wire_weaver::authorize::{Access, Authorize, Denied, Mounted, Pending, Resource, Verdict};
 use ww_api::prelude::MaxLen;
-use ww_self::ApiBundleOwned;
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned};
 
 /// Most rulings kept for device calls on their way to the device; one more drops the oldest, whose act is then
 /// written without them.
@@ -104,7 +104,8 @@ impl Asked {
             }
             _ => app_path(resource),
         };
-        let acting = role.is_some() && effects.bits() & ACTING.bits() != 0;
+        // An item of a sink is part of the sink's open, which has the act.
+        let acting = role.is_some() && effects.bits() & ACTING.bits() != 0 && !sink_item(resource);
         Asked {
             args: args_text(resource),
             rights: rights(resource),
@@ -258,6 +259,16 @@ fn app_path(resource: &Resource<'_>) -> String {
         })
         .collect();
     names.join(".")
+}
+
+/// Whether `resource` is an item written to a sink that is open: a write to a sink rather than to a property.
+fn sink_item(resource: &Resource<'_>) -> bool {
+    let sink = |item: &ApiItemOwned| match item.kind {
+        ApiItemKindOwned::Stream { is_up, .. } => !is_up,
+        ApiItemKindOwned::FlowSink { .. } => true,
+        _ => false,
+    };
+    resource.access == Access::Write && resource.item_model().is_some_and(|(_, item)| sink(item))
 }
 
 /// The call's arguments as JSON text for the approval, or why they cannot be shown.
