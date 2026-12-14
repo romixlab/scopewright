@@ -4660,10 +4660,15 @@ version = "0.16.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sw_fake_device",
+ "sw_items",
  "sw_library_api",
  "tempfile",
+ "tokio",
+ "wire_weaver",
  "ww_api",
  "ww_i2c",
+ "ww_self",
  "ww_si",
 ]
 
