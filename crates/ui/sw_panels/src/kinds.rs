@@ -8,6 +8,10 @@
 use sw_api::sw_api_types::SourceRefOwned;
 use ve_widget::Widget;
 
+/// The kind of the generic device view (DEV-5) on a device's role: any panel may open it without depending on its
+/// crate.
+pub const DEVICE_API: &str = "device-api";
+
 /// A kind of widget that a layout opens on a source.
 pub struct WidgetKind {
     /// Its name in a layout and in `layouts.open_widget`: "device-api". At most `WIDGET_KIND_MAX` bytes.

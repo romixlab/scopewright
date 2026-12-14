@@ -9,6 +9,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - `layouts.widgets` lists the widgets of the current layout; the API's contract is version 9 (PLAT-9).
 - The app opens a tab for each widget a command adds to the current layout (PLAT-9).
+- The generic device view: call any method, read and write any property, watch any stream (DEV-5).
+- The generic view opens a trait's dedicated view, one place or every place at once (DEV-5).
 
 ## [0.14.0] - 2026-12-14
 

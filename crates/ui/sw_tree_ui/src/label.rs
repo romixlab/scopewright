@@ -1,0 +1,194 @@
+//! An item's label: its kind in colour and its name, with its id, path, version and docs on hover; an array's
+//! brackets around the index of the element shown, with the selector of another.
+
+use crate::level::Draw;
+use crate::state::Arrays;
+use egui::text::LayoutJob;
+use egui::{Button, Color32, DragValue, Label, Response, ScrollArea, TextFormat, TextStyle, Ui, WidgetInfo, WidgetType};
+use sw_tree::{Path, Toward, adjacent};
+use ve_theme::{Tokens, UiExt as _};
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, Multiplicity, TypeOwned};
+
+/// Most height of the list of an array's indices to jump to, in points; it scrolls past it.
+const JUMP_HEIGHT_MAX: f32 = 240.0;
+
+/// The index of the element of an array a row shows, which the person may change.
+pub(crate) struct Selector<'s> {
+    pub(crate) chosen: &'s mut u32,
+    /// The array's valid indices, ascending, once read.
+    pub(crate) valid: Option<&'s [u32]>,
+}
+
+/// `path` by name, as controls are named for screen readers and tests: "bank[0].threshold".
+pub(crate) fn named(path: &Path, model: &ApiBundleOwned) -> String {
+    path.named(model).unwrap_or_else(|_not_in_model| path.to_string())
+}
+
+/// Names the control `response`, a `kind`, `name` for screen readers and tests: `"Call set_mode"`.
+pub(crate) fn name(response: &Response, kind: WidgetType, name: &str) {
+    response.widget_info(|| WidgetInfo::labeled(kind, response.enabled(), name));
+}
+
+/// The kind of `item` as its label writes it, its colour and what it is.
+fn kind_of(item: &ApiItemOwned, tokens: &Tokens) -> (&'static str, Color32, &'static str) {
+    let [method, property, stream, sink, traits] = tokens.colors.cat;
+    match item.kind {
+        ApiItemKindOwned::Method { .. } => ("fn", method, "A method: fill in its arguments and call it."),
+        ApiItemKindOwned::Property { .. } => ("property", property, "A property: read it, and write it when it may be."),
+        ApiItemKindOwned::Stream { is_up: true, .. } => ("stream", stream, "A stream from the device: watch its items."),
+        ApiItemKindOwned::StreamFn { .. } => ("stream fn", stream, "A stream opened by a call: fill in its arguments and watch its items."),
+        ApiItemKindOwned::Stream { is_up: false, .. } | ApiItemKindOwned::FlowSink { .. } => {
+            ("sink", sink, "A sink to the device: send it an item.")
+        }
+        ApiItemKindOwned::Trait { .. } => ("trait", traits, "A group of items: unfold it to see them."),
+        ApiItemKindOwned::Keys { .. } => ("keys", tokens.colors.text_muted, "The keys of the elements of an array."),
+        ApiItemKindOwned::Mount { .. } => ("mount", tokens.colors.text_muted, "A slot where another API is mounted."),
+    }
+}
+
+/// The label of `item` at `path`; for an array's element, its brackets and `selector`.
+pub(crate) fn label(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, selector: Option<Selector<'_>>) {
+    let tokens = ui.tokens();
+    let (kind, color, about) = kind_of(item, &tokens);
+    let mut job = LayoutJob::default();
+    let mono = TextStyle::Monospace.resolve(ui.style());
+    job.append(kind, 0.0, TextFormat { font_id: mono, color, ..TextFormat::default() });
+    let body = TextStyle::Body.resolve(ui.style());
+    job.append(
+        &item.ident,
+        tokens.space.s,
+        TextFormat {
+            font_id: body,
+            color: tokens.colors.text,
+            ..TextFormat::default()
+        },
+    );
+    ui.add(Label::new(job).selectable(false)).on_hover_ui(|ui| {
+        ui.label(about);
+        ui.label(format!("Resource id: {}", item.id.0));
+        ui.label(format!("Full path: {path}"));
+        if let Ok(named) = path.named(draw.model) {
+            ui.label(format!("By name: {named}"));
+        }
+        if let Some(since) = item.since {
+            let version = format!("Since wire version {since}");
+            ui.colored_label(tokens.colors.warn, version);
+        }
+        if !item.docs.is_empty() {
+            ui.separator();
+        }
+        for doc in &item.docs {
+            ui.colored_label(tokens.colors.good, doc);
+        }
+    });
+    let Multiplicity::Array { index_type_idx } = item.multiplicity else {
+        return;
+    };
+    ui.colored_label(tokens.colors.red, "[")
+        .on_hover_text("An array: the index of the element shown is inside");
+    if let Some(type_idx) = index_type_idx {
+        ui.label("Custom index").on_hover_ui(|ui| {
+            match draw.model.get_ty(type_idx.0) {
+                Ok((ty, _)) => match ty.human_definition(draw.model, false) {
+                    Ok(definition) => ui.monospace(format!("The array is indexed by this type:\n{definition}")),
+                    Err(error) => ui.label(format!("The index type cannot be written: {error}")),
+                },
+                Err(error) => ui.label(format!("The index type is not in the model: {error}")),
+            };
+        });
+    }
+    if let Some(selector) = selector {
+        index_selector(draw, ui, path, selector);
+    }
+    ui.colored_label(tokens.colors.red, "]");
+}
+
+/// `<` index `>` to pick an element while arrays stack, with a list of the valid ones on a right click; the index
+/// alone when they unroll. An index that is not valid shows red.
+fn index_selector(draw: &Draw<'_>, ui: &mut Ui, element: &Path, selector: Selector<'_>) {
+    let Selector { chosen, valid } = selector;
+    let stack = draw.settings.arrays == Arrays::Stack;
+    let invalid = !valid.is_some_and(|valid| valid.contains(chosen));
+    let crit = ui.tokens().colors.crit;
+    if !stack {
+        let text = egui::RichText::new(chosen.to_string());
+        let shown = ui.label(if invalid { text.color(crit) } else { text });
+        shown.on_hover_text(if invalid {
+            "Index is invalid: the array has no element of it"
+        } else {
+            "The element's index"
+        });
+        return;
+    }
+    step(ui, chosen, valid, Toward::Lower);
+    let dragged = ui
+        .scope(|ui| {
+            if invalid {
+                ui.style_mut().visuals.override_text_color = Some(crit);
+            }
+            ui.add(DragValue::new(chosen))
+        })
+        .inner;
+    let about = if invalid {
+        "Index is invalid: the array has no element of it. Right-click lists the valid ones."
+    } else {
+        "The element shown: drag or type another index. Right-click lists the valid ones."
+    };
+    let array = element.parent().map_or_else(String::new, |array| named(&array, draw.model));
+    name(&dragged, WidgetType::DragValue, &format!("Index of {array}"));
+    dragged.on_hover_text(about).context_menu(|ui| jump(draw, ui, element, chosen, valid));
+    step(ui, chosen, valid, Toward::Higher);
+}
+
+/// A button to the next valid index `toward`.
+fn step(ui: &mut Ui, chosen: &mut u32, valid: Option<&[u32]>, toward: Toward) {
+    let next = valid.and_then(|valid| adjacent(*chosen, valid, toward));
+    let (text, about) = match toward {
+        Toward::Lower => ("<", "The next lower valid index"),
+        Toward::Higher => (">", "The next higher valid index"),
+    };
+    let button = ui.add_enabled(next.is_some(), Button::new(text));
+    if button.on_hover_text(about).on_disabled_hover_text("No valid index that way").clicked()
+        && let Some(next) = next
+    {
+        *chosen = next;
+    }
+}
+
+/// The list of the valid indices to jump to, each marked when a place inside its element was used.
+fn jump(draw: &Draw<'_>, ui: &mut Ui, element: &Path, chosen: &mut u32, valid: Option<&[u32]>) {
+    let (Some(valid), Some(array)) = (valid, element.parent()) else {
+        ui.label("The array's valid indices are not read yet.");
+        return;
+    };
+    ui.label("Jump to index:");
+    ScrollArea::vertical().max_height(JUMP_HEIGHT_MAX).show(ui, |ui| {
+        for &index in valid {
+            if index == *chosen {
+                ui.label(format!("{index} (current)")).on_hover_text("The element shown now");
+                continue;
+            }
+            let used = if draw.places.is_child_used(&array.index(index)) {
+                " (used)"
+            } else {
+                ""
+            };
+            let about = "Show this element; (used) marks one where a call, a read, a write or a watch happened";
+            if ui.button(format!("{index}{used}")).on_hover_text(about).clicked() {
+                *chosen = index;
+                ui.close();
+            }
+        }
+    });
+}
+
+/// The name of type `ty`, with its definition on hover.
+pub(crate) fn type_label(ui: &mut Ui, ty: &TypeOwned, model: &ApiBundleOwned) {
+    let name = ty.human_name(false, model).unwrap_or_else(|error| format!("<{error}>"));
+    ui.label(name).on_hover_ui(|ui| {
+        match ty.human_definition(model, false) {
+            Ok(definition) => ui.monospace(definition),
+            Err(error) => ui.label(format!("Its definition is not in the model: {error}")),
+        };
+    });
+}

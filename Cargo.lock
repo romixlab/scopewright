@@ -5086,9 +5086,25 @@ dependencies = [
 name = "sw_tree_ui"
 version = "0.14.0"
 dependencies = [
+ "egui",
+ "egui_kittest",
+ "futures-lite",
+ "inventory",
+ "serde",
+ "sw_actors",
  "sw_api",
+ "sw_commands",
+ "sw_devices",
+ "sw_fake_device",
  "sw_panels",
  "sw_tree",
+ "typetag",
+ "ve_basics",
+ "ve_theme",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_self",
 ]
 
 [[package]]

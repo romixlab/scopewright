@@ -1,6 +1,30 @@
-//! The generic device view: the interface tree with calls, property editors and stream watchers.
+//! The generic device view (DEV-5): a device's whole API as a tree, from its introspection. Call any method, read
+//! and write any property, watch any stream, send to any sink, and open a dedicated view where a `_ui` crate has one.
+//!
+//! Every request goes to the device by its role through the session's commands, so it passes the gate as an agent's
+//! would; a dedicated view opens through `layouts.open_widget`. [`DeviceApiWidget`] puts the view in the app's tiles
+//! as the kind `device-api`; [`TreePanel`] is the view itself.
+//!
+//! By concern: `level` draws the tree, `label` an item's label and an array's index, `method` the call form,
+//! `editor` the editor of one value, `property` reads and writes, `stream` watches and sends, `outcome` what came
+//! back, `dedicated` the dedicated views, `header` the settings; `state` keeps what the view knows of each place,
+//! `request` and `watching` talk to the session.
 
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_api as _;
-use sw_panels as _;
-use sw_tree as _;
+mod dedicated;
+mod editor;
+mod header;
+mod label;
+mod level;
+mod method;
+mod outcome;
+mod panel;
+mod property;
+mod request;
+mod state;
+mod stream;
+mod watching;
+mod widget;
+
+pub use panel::TreePanel;
+pub use state::{Arrays, Settings, Values};
+pub use widget::DeviceApiWidget;

@@ -204,8 +204,15 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **DEV-2 Device info**: firmware, board, last reset, counters, device log.
 - 📋 **DEV-3 Device settings**: read, edit and reset the settings a device declares.
 - 📋 **DEV-4 Firmware update** over the device's own update interface.
-- 📋 **DEV-5 Generic device view**: the API tree from introspection; call any method, read and write any property,
-  watch any stream.
+- 🚧 **DEV-5 Generic device view**: the API tree from introspection; call any method, read and write any property,
+  watch any stream. Missing: a control that opens it from a device's card.
+  - A tab of kind `device-api`, opened through `layouts.open_widget` (`sw_tree_ui/src/widget.rs`).
+  - The model and every request by role through the gate (`sw_tree`). The drawing is split by concern in
+    `sw_tree_ui/src`. The tree, its arrays stacked or unrolled: `level.rs`, `label.rs`. Call forms: `method.rs`,
+    `editor.rs`. Reads and writes: `property.rs`. Watches and sinks: `stream.rs`, `watching.rs`. Answers as JSON
+    or debug: `outcome.rs`.
+  - A trait that a `_ui` crate shows on its own offers its dedicated view, for one element, all of an array or every
+    place at once (`dedicated.rs`).
 - 📋 **DEV-6 Device clock**: device time mapped onto the host clock, so tracks of several devices align.
 - 📋 **DEV-7 Devices in the browser**: a device's own start page reaches it over same-origin WebSocket. The https
   page reaches it over WebUSB in Chromium. The bundle picks the transport at start.

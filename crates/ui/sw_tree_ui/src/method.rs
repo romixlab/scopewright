@@ -1,0 +1,91 @@
+//! A method's row: its signature with an editor for each argument, `(mode: Mode = Off, limit: Option<u16> = None)
+//! -> Result<Mode, FakeError>`, the Call button and the last answer.
+
+use crate::editor;
+use crate::label::{self, type_label};
+use crate::level::Draw;
+use crate::outcome;
+use crate::request::Ask;
+use crate::state::{Last, Op};
+use egui::{Button, Id, Label, Ui, WidgetType};
+use sw_tree::{Form, Path};
+use ve_theme::UiExt as _;
+use ww_self::{ApiBundleOwned, ApiItemOwned, ArgumentOwned, TypeOwned};
+
+/// The arguments of `args` of the call `named`, each with its editor named `"limit of set_mode"`, and the return
+/// type.
+pub(crate) fn signature(
+    ui: &mut Ui,
+    form: &mut Result<Form, String>,
+    (args, return_ty): (&[ArgumentOwned], Option<&TypeOwned>),
+    model: &ApiBundleOwned,
+    id: Id,
+    named: &str,
+) {
+    ui.scope(|ui| {
+        ui.style_mut().spacing.item_spacing.x = 0.0;
+        ui.label("(");
+        match form {
+            Ok(form) => {
+                let count = form.fields.len();
+                for (at, ((name, field), arg)) in form.fields.iter_mut().zip(args).enumerate() {
+                    ui.label(name.as_str());
+                    ui.add(Label::new(": ").selectable(false));
+                    type_label(ui, &arg.ty, model);
+                    ui.label(" = ");
+                    editor::field(ui, field, model, id.with(at), &format!("{name} of {named}"));
+                    if at.saturating_add(1) < count {
+                        ui.add(Label::new(", ").selectable(false));
+                    }
+                }
+            }
+            Err(why) => {
+                let crit = ui.tokens().colors.crit;
+                ui.colored_label(crit, "…").on_hover_text(format!("The arguments cannot be filled in: {why}"));
+            }
+        }
+        ui.label(") -> ");
+        match return_ty {
+            Some(ty) => type_label(ui, ty, model),
+            None => {
+                ui.label("()").on_hover_text("It answers nothing but that it was done");
+            }
+        }
+    });
+}
+
+/// The method `item` at `path`, of `args` answering `return_ty`.
+pub(crate) fn method(
+    draw: &mut Draw<'_>,
+    ui: &mut Ui,
+    item: &ApiItemOwned,
+    path: &Path,
+    args: &[ArgumentOwned],
+    return_ty: Option<&TypeOwned>,
+    id: Id,
+) {
+    let model = draw.model;
+    let values = draw.settings.values;
+    let blocked = draw.places.blocked(path);
+    let place = draw.places.entry(path);
+    let form = place.form.get_or_insert_with(|| Form::of_args(args, model).map_err(|error| error.to_string()));
+    let named = label::named(path, model);
+    signature(ui, form, (args, return_ty), model, id, &named);
+    let why = blocked.or_else(|| form.is_err().then_some("The arguments cannot be filled in"));
+    let call = ui.add_enabled(why.is_none(), Button::new("Call"));
+    let call = call
+        .on_hover_text(format!("Call {} on the device with these arguments; its answer shows after =", item.ident))
+        .on_disabled_hover_text(why.unwrap_or_default());
+    label::name(&call, WidgetType::Button, &format!("Call {named}"));
+    if call.clicked()
+        && let Ok(form) = form
+    {
+        match form.encode(args, model) {
+            Ok(bytes) => draw.asks.push(Ask::Request { path: path.clone(), op: Op::Call, bytes }),
+            Err(error) => place.last = Some(Last::refused(Op::Call, format!("The arguments are not valid: {error}"))),
+        }
+    }
+    if let Some(last) = &place.last {
+        outcome::last(ui, last, return_ty, model, values);
+    }
+}

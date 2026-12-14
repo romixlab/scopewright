@@ -2,5 +2,16 @@
 
 The generic device view: the interface tree with calls, property editors and stream watchers.
 
-Layer `ui`. Not written yet: the crate map (`crates.toml` at the root) reserves its name, its layer and its
-dependencies.
+Layer `ui`. `DeviceApiWidget` is the view as a tab of kind `device-api`, opened on a device's role with
+`layouts.open_widget`; `TreePanel` is the view itself (DEV-5). By concern:
+
+- `level`, `label`: the tree, arrays stacked one element at a time or unrolled, the index selector.
+- `method`, `editor`: a call's arguments, each with an editor shaped by its type.
+- `property`: Read, Write and the value to write.
+- `stream`, `watching`: Watch and Stop, the items that came; Send for a sink.
+- `outcome`: an answer as JSON or in Rust's debug form, an error of the API apart from a failure.
+- `dedicated`: the dedicated views a `_ui` crate has for a trait, for one place or every place.
+- `header`: the root trait, the settings and "open all".
+- `state`, `request`, `panel`: what the view knows of each place, and the requests it sends through the gate.
+
+`sw_tree` holds the model; the tests drive the view over the fake Portwright.

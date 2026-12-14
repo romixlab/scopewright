@@ -1,0 +1,132 @@
+//! The generic device view, headless through `egui_kittest`, over the real command API behind its gate and the fake
+//! Portwright in a hub in memory: the person calls, reads, writes, watches and opens dedicated views by clicking.
+//!
+//! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
+
+mod dedicated;
+mod requests;
+mod tree;
+
+use egui::vec2;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use futures_lite::future::block_on;
+use std::sync::Arc;
+use sw_actors::{Actors, Settings as Grants};
+use sw_api::sw_api_types::RoleOwned;
+use sw_commands::{Clock as _, Commands, SystemClock};
+use sw_devices::FakeHub;
+use sw_fake_device::FakePortwright;
+use sw_panels::{TraitName, WidgetKind};
+use sw_tree_ui::{Settings, TreePanel};
+use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
+
+/// The role the fake hub names the first device by.
+const ROLE: &str = "portwright0";
+
+/// The kind of the test's dedicated view of a bank.
+const BANK_VIEW: &str = "bank-view";
+
+/// A widget that shows nothing.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Blank;
+
+#[typetag::serde]
+impl ve_widget::Widget for Blank {
+    fn init(&mut self, _cx: &ve_widget::context::Context) {}
+
+    fn base_title(&self) -> &'static str {
+        "Bank"
+    }
+
+    fn ui(&mut self, _ui: &mut egui::Ui, _cx: &ve_widget::context::Context, _id: egui::Id) {}
+}
+
+inventory::submit!(WidgetKind {
+    kind: BANK_VIEW,
+    about: "Nothing, for a bank of the fake",
+    traits: &[TraitName { krate: "sw_fake_device", name: "BankApi" }],
+    spawn: |_| Box::new(Blank),
+});
+
+/// The view and its settings, as its widget holds them.
+struct View {
+    panel: TreePanel,
+    settings: Settings,
+}
+
+/// A session of the person with one fake Portwright found, connected under [ROLE] when `connected`.
+struct Bench {
+    api: sw_tree::Api,
+    device: Arc<FakePortwright>,
+}
+
+impl Bench {
+    fn new(connected: bool) -> Self {
+        let clock = Arc::new(SystemClock::new());
+        let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
+        let commands = Commands::new(Arc::new(actors), clock, [1; 16]);
+        commands.set_widget_kinds([BANK_VIEW.to_owned(), sw_panels::DEVICE_API.to_owned()]);
+        let hub = FakeHub::new();
+        let device = Arc::new(FakePortwright::new());
+        hub.plug("portwright", "0A1B", device.clone());
+        commands.use_hub(Arc::new(hub));
+        let bench = Self { api: Arc::new(commands.served()), device };
+        if connected {
+            bench.connect();
+        }
+        bench
+    }
+
+    /// Connects the device of [ROLE].
+    fn connect(&self) {
+        let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
+        block_on(self.api.hub().connect(&CallContext::local(), role)).expect("found");
+    }
+
+    /// The view of [ROLE], settled.
+    fn view(&self) -> Harness<'static, View> {
+        let view = View {
+            panel: TreePanel::new(self.api.clone(), ROLE.to_owned()),
+            settings: Settings::default(),
+        };
+        let mut h = Harness::builder()
+            .with_size(vec2(900.0, 420.0))
+            .wgpu()
+            .build_ui_state(|ui, view: &mut View| view.panel.ui(ui, &mut view.settings), view);
+        ve_theme::setup(&h.ctx);
+        h.run_steps(6);
+        h
+    }
+
+    /// The kind and source path of each widget of the layout.
+    fn widgets(&self) -> Vec<(String, String)> {
+        let widgets = block_on(self.api.layouts().widgets(&CallContext::local())).expect("read");
+        let path = |widget: &sw_api::sw_api_types::WidgetRefOwned| {
+            widget.source.as_ref().map(|source| source.path.as_str().to_owned()).unwrap_or_default()
+        };
+        widgets.into_inner().iter().map(|widget| (widget.kind.as_str().to_owned(), path(widget))).collect()
+    }
+}
+
+/// Clicks the one control named `label` and lets what it asked for end.
+fn click(h: &mut Harness<'_, View>, label: &str) {
+    h.get_by_label(label).click();
+    h.run_steps(6);
+}
+
+/// Types `text` in place of what the field `label` holds.
+fn type_in(h: &mut Harness<'_, View>, label: &str, text: &str) {
+    h.get_by_label(label).focus();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(2);
+    h.get_by_label(label).type_text(text);
+    h.run_steps(2);
+}
+
+/// Whether the control named `label` is off.
+fn disabled(h: &Harness<'_, View>, label: &str) -> bool {
+    h.get_by_label(label).accesskit_node().is_disabled()
+}

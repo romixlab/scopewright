@@ -10,9 +10,36 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_api = { workspace = true }
+egui = { workspace = true }
+# the one item a sink sends, as a stream of one
+futures-lite = { workspace = true }
+# the view as a widget of the app's tiles: its kind for layouts, its saved form
+inventory = { workspace = true }
+serde = { workspace = true }
+typetag = { workspace = true }
+ve_widget = { workspace = true }
+# the session's commands, the runner of the view's requests, and the dedicated views of each trait
 sw_panels = { workspace = true }
+# the command API's local traits: hub, layouts and devices through the gate
+sw_api = { workspace = true, features = ["local"] }
 sw_tree = { workspace = true }
+# the fold of a stream's earlier items
+ve_basics = { workspace = true }
+# the brand colours and Phosphor
+ve_theme = { workspace = true, features = ["phosphor"] }
+# a request and its answer by path, the items of a stream
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+# the model of the device's API
+ww_self = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+futures-lite = { workspace = true }
+sw_actors = { workspace = true }
+sw_commands = { workspace = true }
+sw_devices = { workspace = true, features = ["test-support"] }
+sw_fake_device = { workspace = true }
 
 [lints]
 workspace = true
