@@ -3,7 +3,7 @@
 
 use crate::model::{Command, Shown};
 use crate::{Ask, text};
-use egui::{ComboBox, Grid, Response, ScrollArea, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{ComboBox, Grid, Response, ScrollArea, TextEdit, Ui};
 use std::collections::VecDeque;
 use sw_api::sw_api_types::{
     ActorInfoOwned, ActorKind, ActorMatch, Decision, DeviceMatchOwned, Effects, POLICY_RULES_MAX, PolicyOwned, ROLE_MAX, RoleOwned,
@@ -11,7 +11,7 @@ use sw_api::sw_api_types::{
 };
 use ve_basics::Checklist;
 use ve_theme::icons::ph;
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{ActionButton, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
 /// Draft states Undo goes back through; an older one goes when a new one comes.
@@ -108,10 +108,9 @@ impl Editor {
     fn buttons(&mut self, ui: &mut Ui) -> Option<Act> {
         ui.horizontal_wrapped(|ui| {
             let full = self.draft.len() >= POLICY_RULES_MAX;
-            let add = ui
-                .add_enabled(!full, egui::Button::new("Add rule"))
-                .on_hover_text("Adds a rule at the end: every agent, any device, read, Ask. Edit it in its row")
-                .on_disabled_hover_text(format!("A policy holds at most {POLICY_RULES_MAX} rules; remove one first"));
+            let help = "Adds a rule at the end: every agent, any device, read, Ask. Edit it in its row";
+            let why_not = full.then(|| format!("A policy holds at most {POLICY_RULES_MAX} rules; remove one first"));
+            let add = ui.add(ActionButton::new("Add rule", help).disabled_because(why_not));
             if add.clicked() {
                 self.draft.push(Row {
                     actor: ActorMatch::Kind(ActorKind::Agent),
@@ -121,20 +120,15 @@ impl Editor {
                 });
             }
             let default = rows(&sw_actors::default_policy());
-            let reset = ui
-                .add_enabled(self.draft != default, egui::Button::new("Reset to default"))
-                .on_hover_text(
-                    "Puts the built-in policy in the draft: agents and tools ask before persist, actuate, \
-                                reset, destructive and outbound calls. Undo takes it back",
-                )
-                .on_disabled_hover_text("The draft is the built-in policy already");
+            let help = "Puts the built-in policy in the draft: agents and tools ask before persist, actuate, reset, \
+                        destructive and outbound calls. Undo takes it back";
+            let why_not = (self.draft == default).then_some("The draft is the built-in policy already");
+            let reset = ui.add(ActionButton::new("Reset to default", help).disabled_because(why_not));
             if reset.clicked() {
                 self.draft = default;
             }
-            let undo = ui
-                .add_enabled(!self.undo.is_empty(), egui::Button::new("Undo"))
-                .on_hover_text("Takes back the last change to the draft")
-                .on_disabled_hover_text("Nothing to undo: the draft has not changed");
+            let why_not = self.undo.is_empty().then_some("Nothing to undo: the draft has not changed");
+            let undo = ui.add(ActionButton::new("Undo", "Takes back the last change to the draft").disabled_because(why_not));
             let save = save(ui, &self.draft, self.edited());
             if undo.clicked() { Some(Act::Undo) } else { save.map(Act::Save) }
         })
@@ -150,15 +144,8 @@ fn save(ui: &mut Ui, draft: &[Row], edited: bool) -> Option<PolicyOwned> {
         (Ok(_), false) => Some("The draft is the policy in force; change a rule first".to_owned()),
         (Ok(_), true) => None,
     };
-    let response = ui
-        .add_enabled_ui(why_not.is_none(), |ui| {
-            ui.primary_button("Save policy", "Puts the draft in force for every call from now on, and keeps it")
-        })
-        .inner;
-    let response = match why_not {
-        Some(why) => response.on_disabled_hover_text(why),
-        None => response,
-    };
+    let help = "Puts the draft in force for every call from now on, and keeps it";
+    let response = ui.add(ActionButton::new("Save policy", help).primary().disabled_because(why_not));
     if response.clicked() { policy.ok() } else { None }
 }
 
@@ -343,14 +330,7 @@ fn decision(ui: &mut Ui, at: usize, row: &mut Row) {
 /// A button showing `glyph`, named `name` for screen readers and tests, saying `help` on hover; disabled while
 /// `why_not` gives a reason, which it says instead.
 fn icon(ui: &mut Ui, glyph: &str, name: &str, help: &str, why_not: Option<&str>) -> Response {
-    let enabled = why_not.is_none();
-    let response = ui.add_enabled(enabled, egui::Button::new(glyph)).on_hover_text(help);
-    let response = match why_not {
-        Some(why) => response.on_disabled_hover_text(why),
-        None => response,
-    };
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, name));
-    response
+    ui.add(ActionButton::icon(glyph, name, help).disabled_because(why_not))
 }
 
 /// A rule moved or removed in the draft.

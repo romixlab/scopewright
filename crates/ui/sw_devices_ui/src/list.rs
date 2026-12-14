@@ -3,12 +3,12 @@
 use crate::Asks;
 use crate::edit::{Draft, Field};
 use crate::model::{Command, Label, Shown};
-use egui::{Button, CornerRadius, Frame, Margin, Response, RichText, Stroke, Ui};
+use egui::{CornerRadius, Frame, Margin, Response, RichText, Stroke, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::{ROLE_MAX, RoleOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceState, LABEL_MAX};
 use ve_theme::props::Checkbox;
-use ve_theme::{EmptyState, Tokens, Tone, UiExt as _};
+use ve_theme::{ActionButton, EmptyState, Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
 /// Why a command that goes by role is off for a device without one.
@@ -193,7 +193,5 @@ fn keep_role(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, why_not: Opti
 
 /// A button, off while `why_not` gives a reason.
 fn button(ui: &mut Ui, text: &str, help: &str, why_not: Option<&str>) -> Response {
-    ui.add_enabled(why_not.is_none(), Button::new(text))
-        .on_hover_text(help)
-        .on_disabled_hover_text(why_not.unwrap_or_default())
+    ui.add(ActionButton::new(text, help).disabled_because(why_not))
 }

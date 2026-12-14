@@ -12,7 +12,7 @@ use std::time::Duration;
 use sw_actors::Actors;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{ApprovalId, ApprovalOwned};
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{ActionButton, Tone, UiExt as _};
 use ww_si::Millis;
 
 /// How long the tab's count blinks after a call starts to wait.
@@ -93,14 +93,9 @@ impl Waiting {
     /// disabled while `open_here` (the panel is open on the page shown). True when the person asked to open it.
     pub fn tab_ui(&self, ui: &mut Ui, open_here: bool) -> bool {
         let why_not = open_here.then_some("The Agents panel is open on this page already");
-        let open = ui
-            .add_enabled(why_not.is_none(), egui::Button::new(format!("Open the {AGENTS_TITLE} panel")))
-            .on_hover_text("Open the Agents panel on this page: answer the calls, grants, the policy, the stop");
-        let open = match why_not {
-            Some(why) => open.on_disabled_hover_text(why),
-            None => open,
-        };
-        let asked = open.clicked();
+        let help = "Open the Agents panel on this page: answer the calls, grants, the policy, the stop";
+        let open = ActionButton::new(format!("Open the {AGENTS_TITLE} panel"), help).disabled_because(why_not);
+        let asked = ui.add(open).clicked();
         ui.add_space(ui.spacing().item_spacing.y);
         match self.pending.len() {
             0 => ui.muted_label("No call waits for your answer."),
