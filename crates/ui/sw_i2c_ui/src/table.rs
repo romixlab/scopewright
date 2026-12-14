@@ -21,11 +21,20 @@ fn name(response: &Response, kind: WidgetType, name: &str) {
     response.widget_info(|| WidgetInfo::labeled(kind, response.enabled(), name));
 }
 
-/// The bar over the rows: Add, Save and whether the rows are saved.
-pub(crate) fn bar(ui: &mut Ui, rows: &[Row], read: bool, unsaved: bool, asks: &mut Vec<Ask>) {
+/// The bar over the rows: Add, Undo remove of the row `removed` last, Save and whether the rows are saved.
+pub(crate) fn bar(ui: &mut Ui, (rows, removed): (&[Row], Option<&Row>), read: bool, unsaved: bool, asks: &mut Vec<Ask>) {
     ui.horizontal(|ui| {
         if ui.button("Add").on_hover_text("Add a transaction to the end of the list").clicked() {
             asks.push(Ask::Add);
+        }
+        let undo = ui.add_enabled(removed.is_some(), Button::new("Undo remove"));
+        let undo = match removed {
+            Some(row) if row.name.trim().is_empty() => undo.on_hover_text("Put the row removed last back where it stood"),
+            Some(row) => undo.on_hover_text(format!("Put the row {} back where it stood", row.name.trim())),
+            None => undo.on_disabled_hover_text("No row was removed"),
+        };
+        if undo.clicked() {
+            asks.push(Ask::UndoRemove);
         }
         let list = crate::rows::list(rows);
         let save = ui.add_enabled(read && unsaved && list.is_ok(), Button::new("Save"));
@@ -101,7 +110,8 @@ fn row(ui: &mut Ui, row: &mut Row, at: u32, up: bool, asks: &mut Vec<Ask>) {
     if send.clicked() {
         asks.push(Ask::Send(row.id));
     }
-    let remove = ui.button("Remove").on_hover_text("Take the row out of the list; Save keeps it out");
+    // spirit-level: allow(ui-destructive-unconfirmed) the bar's Undo remove puts the row back
+    let remove = ui.button("Remove").on_hover_text("Take the row out of the list; Undo remove puts it back");
     name(&remove, WidgetType::Button, &format!("Remove row {at}"));
     if remove.clicked() {
         asks.push(Ask::Remove(row.id));

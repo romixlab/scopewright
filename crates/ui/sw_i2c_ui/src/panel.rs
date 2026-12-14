@@ -22,6 +22,8 @@ pub struct CommanderPanel {
     /// The list as saved; `None` until read.
     saved: Option<I2cListOwned>,
     rows: Vec<Row>,
+    /// The row removed last and where it stood, for Undo remove.
+    removed: Option<(usize, Row)>,
     /// The id of the last row made.
     row_id: u64,
     /// The ticket of the last send; 0 is never one.
@@ -34,6 +36,7 @@ pub struct CommanderPanel {
 pub(crate) enum Ask {
     Send(u64),
     Remove(u64),
+    UndoRemove,
     Add,
     Save,
 }
@@ -51,6 +54,7 @@ impl CommanderPanel {
             reached: None,
             saved: None,
             rows: Vec::new(),
+            removed: None,
             row_id: 0,
             ticket: 0,
             failed: None,
@@ -80,7 +84,8 @@ impl CommanderPanel {
         let mut asks = Vec::new();
         let saved = self.saved.is_some();
         let unsaved = self.unsaved();
-        table::bar(ui, &self.rows, saved, unsaved, &mut asks);
+        let removed = self.removed.as_ref().map(|(_, row)| row);
+        table::bar(ui, (&self.rows, removed), saved, unsaved, &mut asks);
         table::rows(ui, &mut self.rows, up, &mut asks);
         for ask in asks {
             self.ask(ask);
@@ -107,7 +112,16 @@ impl CommanderPanel {
     fn ask(&mut self, ask: Ask) {
         match ask {
             Ask::Send(row) => self.send(row),
-            Ask::Remove(row) => self.rows.retain(|kept| kept.id != row),
+            Ask::Remove(row) => {
+                if let Some(at) = self.rows.iter().position(|kept| kept.id == row) {
+                    self.removed = Some((at, self.rows.remove(at)));
+                }
+            }
+            Ask::UndoRemove => {
+                if let Some((at, row)) = self.removed.take() {
+                    self.rows.insert(at.min(self.rows.len()), row);
+                }
+            }
             Ask::Add => {
                 self.row_id = self.row_id.saturating_add(1);
                 self.rows.push(Row::new(self.row_id));
@@ -178,6 +192,7 @@ impl CommanderPanel {
     /// make it keep their answers.
     fn loaded(&mut self, list: I2cListOwned) {
         if !self.unsaved() && rows::list(&self.rows).as_ref() != Ok(&list) {
+            self.removed = None;
             self.rows = list
                 .transactions
                 .iter()

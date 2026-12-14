@@ -152,6 +152,10 @@ fn a_write_changes_the_chip_and_a_row_that_names_nothing_cannot_be_sent() {
     let registers = bench.device.i2cs()[0].registers(CHIP).expect("the chip");
     assert_eq!(registers[0x10], 0xAB, "the pointer from the first byte, the rest from there");
 
+    assert!(disabled(&h, "Undo remove"), "no row was removed");
     click(&mut h, "Remove row 1");
     assert_eq!(h.state().rows(), 0);
+    click(&mut h, "Undo remove");
+    assert_eq!(h.state().rows(), 1, "the row is back");
+    assert_eq!(shown(&h, "Bytes of row 1"), "10 AB", "as it was");
 }
