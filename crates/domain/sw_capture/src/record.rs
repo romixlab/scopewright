@@ -18,8 +18,8 @@ use std::sync::{Arc, Mutex};
 use sw_clock::{DeviceClock, Stamp};
 use wire_weaver::call::{BoxFuture, ItemStream};
 use wire_weaver::stream::{Positioned, Run as Delivered};
-use ww_si::Count;
 use ww_si::units::Item;
+use ww_si::{Count, Second};
 
 /// Most items taken from one stream before the others have their turn, and before a stop is seen.
 const TURN_ITEMS_MAX: Count<Item, u64> = Count::new(256);
@@ -92,7 +92,7 @@ impl core::fmt::Debug for Recorder {
 
 impl Recorder {
     /// A recorder of `inputs`, each item placed at the time its device took it where
-    /// [Input::taken] tells, else at the time it arrives, by `now`. Nothing is written before the
+    /// [Input::stamp] tells, else at the time it arrives, by `now`. Nothing is written before the
     /// future runs.
     pub fn new(inputs: Vec<Input>, now: Now) -> (Self, RecorderTask) {
         let (running, stopped) = oneshot::channel();
@@ -208,6 +208,27 @@ impl Lane {
         }
     }
 
+    /// Where an item stands whose first unit the device took at `head` on the clock of `epoch`, it having arrived at
+    /// `arrived`.
+    fn start_of(&mut self, head: Option<&Second>, epoch: Option<u32>, arrived: Tick) -> Tick {
+        if epoch.is_some() && epoch != self.epoch {
+            self.head.restart();
+            self.epoch = epoch;
+        }
+        head.and_then(|head| self.head.place(head, arrived)).unwrap_or(arrived)
+    }
+
+    /// Marks the loss the stream told of before the live item at `start`, if it told of one.
+    fn mark_gap(&mut self, track: &mut EventsWriter, start: Tick) {
+        if !core::mem::take(&mut self.gap) {
+            return;
+        }
+        // A refused gap loses only the mark of the loss: the items go on.
+        if let Err(error) = track.gap(start) {
+            gap_not_marked(&self.name, &error);
+        }
+    }
+
     /// Writes what a counted or reliable stream gave at `arrived`.
     fn positioned(&mut self, track: &mut EventsWriter, item: Positioned<Vec<u8>>, arrived: Tick) -> Result<(), StoreError> {
         match item {
@@ -219,17 +240,10 @@ impl Lane {
                 self.session = Some(session.session);
             }
             Positioned::Item { t, clock_epoch, run, value, .. } => {
-                if clock_epoch.is_some() && clock_epoch != self.epoch {
-                    self.head.restart();
-                    self.epoch = clock_epoch;
-                }
-                let start = t.as_ref().and_then(|t| self.head.place(t, arrived)).unwrap_or(arrived);
+                let start = self.start_of(t.as_ref(), clock_epoch, arrived);
                 let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(&value, t.as_ref(), start)).unwrap_or((start, 0));
-                if run == Delivered::Live && core::mem::take(&mut self.gap) {
-                    // A refused gap loses only the mark of the loss: the items go on.
-                    if let Err(error) = track.gap(start) {
-                        gap_not_marked(&self.name, &error);
-                    }
+                if run == Delivered::Live {
+                    self.mark_gap(track, start);
                 }
                 track.push(start, end, flags, &value)?;
             }
