@@ -316,6 +316,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   a decoder that a device's own API description built. `capture.items` decodes them already.
 - 📋 **TL-7 Reads of a closed tape**: a tape's run closes at a save or an open; its device tracks and lanes then leave
   `capture.tracks` and the reads, and a project does not store its device tracks yet.
+- 🐛 **TL-8 Hub recording test times out under load**: `ww_hub.rs`'s stamped-item test failed once with `a tape:
+  DeadlineExceeded(Timeout)` while four crates' tests ran at once. Its calls go to the test hub over a real socket
+  under the wire_weaver client's real-time timeout, so a busy host can exceed it.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
