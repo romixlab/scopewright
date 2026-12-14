@@ -75,8 +75,11 @@ This file is the single source of truth for what Scopewright does, what is broke
     over (`sw_commands/src/layouts.rs`). Tests: `sw_commands/tests/it/layouts.rs`.
   - Done: the app keeps its layouts in its data folder, `layouts/` (`Session::on_files`). Test:
     `scopewright/tests/it/layouts.rs`.
-  - Missing: the app's arranger, on vhrd_egui's `Shell::arrangement` and `Shell::arrange`, and the menu and palette
-    entries.
+  - Done: `layouts.widgets` lists the current layout's widgets; the app opens a tab for each one it gains, built
+    from the kinds the `_ui` crates submit (`sw_panels::WidgetKind`, `sw_panels::Opener`). Tests:
+    `sw_panels/src/opener.rs`, `sw_commands/tests/it/layouts.rs`.
+  - Missing: the app's arranger, on vhrd_egui's `Shell::arrangement` and `Shell::arrange`; closing a tab closes
+    its layout widget; the menu and palette entries.
 - 📋 **PLAT-10 Demo session**: a fake Portwright records into a session, so the app can be tried without a device.
   The empty session's *Try the demo* turns on with it.
 - 📋 **PLAT-11 Captures page**: saved sessions and imported files, to open, compare and export.
@@ -211,8 +214,16 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **DEV-2 Device info**: firmware, board, last reset, counters, device log.
 - 📋 **DEV-3 Device settings**: read, edit and reset the settings a device declares.
 - 📋 **DEV-4 Firmware update** over the device's own update interface.
-- 📋 **DEV-5 Generic device view**: the API tree from introspection; call any method, read and write any property,
+- ✅ **DEV-5 Generic device view**: the API tree from introspection; call any method, read and write any property,
   watch any stream.
+  - Open API on a device's card opens it as a tab of kind `device-api` through `layouts.open_widget`
+    (`sw_devices_ui/src/list.rs`, `sw_tree_ui/src/widget.rs`).
+  - The model and every request by role through the gate (`sw_tree`). The drawing is split by concern in
+    `sw_tree_ui/src`. The tree, its arrays stacked or unrolled: `level.rs`, `label.rs`. Call forms: `method.rs`,
+    `editor.rs`. Reads and writes: `property.rs`. Watches and sinks: `stream.rs`, `watching.rs`. Answers as JSON
+    or debug: `outcome.rs`.
+  - A trait that a `_ui` crate shows on its own offers its dedicated view, for one element, all of an array or every
+    place at once (`dedicated.rs`).
 - 📋 **DEV-6 Device clock**: device time mapped onto the host clock, so tracks of several devices align.
 - 📋 **DEV-7 Devices in the browser**: a device's own start page reaches it over same-origin WebSocket. The https
   page reaches it over WebUSB in Chromium. The bundle picks the transport at start.

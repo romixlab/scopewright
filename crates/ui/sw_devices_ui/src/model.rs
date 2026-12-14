@@ -3,9 +3,9 @@
 
 use core::fmt;
 use std::future::Future;
-use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned};
+use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, SourceRefOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, HubError, LABEL_MAX};
-use sw_panels::Api;
+use sw_panels::{Api, DEVICE_API};
 use ve_theme::Tone;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
@@ -81,6 +81,8 @@ pub(crate) enum Command {
     Identify(RoleOwned),
     /// Take a role out of the session.
     Remove(RoleOwned),
+    /// Open the generic view of a role's device (DEV-5).
+    OpenApi(RoleOwned),
 }
 
 /// What a finished call gives the panel.
@@ -126,7 +128,16 @@ pub(crate) fn send(api: Api, command: Command, what: String, key: String) -> imp
             Command::Disconnect(role) => area.disconnect(&cx, role).await,
             Command::Identify(role) => area.identify(&cx, role).await,
             Command::Remove(role) => area.remove(&cx, role).await,
+            Command::OpenApi(role) => return Done::Sent { what, key, result: open_api(&api, &cx, role).await },
         };
         Done::Sent { what, key, result: result.map_err(|e| e.to_string()) }
     }
+}
+
+/// Opens the generic view of the device of `role` in the current layout.
+async fn open_api(api: &Api, cx: &CallContext, role: RoleOwned) -> Result<(), String> {
+    let kind = MaxLen::new(DEVICE_API.to_owned()).map_err(|_too_long| format!("the kind {DEVICE_API} is too long"))?;
+    let path = MaxLen::new(String::new()).map_err(|_too_long| "an empty path is too long".to_owned())?;
+    let opened = api.layouts().open_widget(cx, kind, Some(SourceRefOwned { role, path })).await;
+    opened.map(drop).map_err(|e| e.to_string())
 }

@@ -42,3 +42,18 @@ fn a_closed_device_list_opens_again() {
     h.run_steps(4);
     h.get_by_label("Found (1)");
 }
+
+/// Open API on a device's card adds its generic view to the layout (DEV-5), and the app opens a tab for it.
+#[test]
+fn open_api_opens_a_tab_with_the_device_s_api() {
+    let mut h = app_on(session());
+    h.state_mut().show_page(Page::Devices);
+    h.run_steps(4);
+    h.get_by_label("Connect").click();
+    h.run_steps(4);
+    h.get_by_label("Open API").click();
+    h.run_steps(8);
+    h.get_by_label("portwright0 API");
+    h.get_by_label("FakePortwrightApi");
+    h.get_by_label("Call set_mode");
+}

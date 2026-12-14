@@ -1,0 +1,102 @@
+//! Dedicated views: a trait that a `_ui` crate shows on its own (`sw_panels::views_of`) gets a menu beside its
+//! header that opens one on this place, or on every element of its array; "open all" opens one for every place
+//! of such a trait in the API. Each opens through `layouts.open_widget`, so an agent may do the same.
+
+use crate::label;
+use crate::level::Draw;
+use crate::request::{Ask, Opening};
+use crate::state::{Indices, Places};
+use egui::{Button, Popup, RichText, Ui, WidgetType};
+use sw_panels::views_of;
+use sw_tree::walk::trait_of;
+use sw_tree::{Path, TraitRef, walk};
+use ve_theme::UiExt as _;
+use ve_theme::icons::ph;
+use ww_self::{ApiBundleOwned, ApiItemOwned, ApiLevelOwned};
+
+/// Whether a `_ui` crate shows trait `name` on its own.
+fn is_known(name: &TraitRef) -> bool {
+    views_of(&name.krate, &name.name).next().is_some()
+}
+
+/// Whether any trait of the API of `model` has a dedicated view.
+pub(crate) fn any_known(model: &ApiBundleOwned) -> bool {
+    let traits = u32::try_from(model.traits.len()).unwrap_or(u32::MAX);
+    (0..traits)
+        .filter_map(|at| model.get_trait(at).ok())
+        .any(|level| trait_of(level, model).is_ok_and(|t| is_known(&t)))
+}
+
+/// The views of the trait at each of `paths`, by name in `model`.
+fn openings<'p>(model: &ApiBundleOwned, name: &TraitRef, paths: impl Iterator<Item = Path> + 'p) -> Vec<Opening> {
+    let named: Vec<String> = paths.filter_map(|path| path.named(model).ok()).collect();
+    views_of(&name.krate, &name.name)
+        .flat_map(|kind| named.iter().map(|path| Opening { kind: kind.kind, path: path.clone() }))
+        .collect()
+}
+
+/// The menu of the dedicated views of the trait `level` of `item` at `path`; nothing for a trait without one.
+pub(crate) fn menu(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, level: &ApiLevelOwned, path: &Path) {
+    let Ok(name) = trait_of(level, draw.model) else { return };
+    if !is_known(&name) {
+        return;
+    }
+    let accent = ui.tokens().colors.accent;
+    let button = ui.button(RichText::new(ph::MAGIC_WAND).color(accent));
+    let button = button.on_hover_text(format!("{} has a dedicated view: open it in a tab of its own", name.name));
+    label::name(&button, WidgetType::Button, &format!("Dedicated views of {}", label::named(path, draw.model)));
+    let array = path.parent().filter(|_| item.is_array() && path.is_element());
+    let valid = array.as_ref().and_then(|array| draw.places.indices(array)).map(<[u32]>::to_vec);
+    Popup::menu(&button).show(|ui| {
+        let one = ui.button("Open dedicated view").on_hover_text("Opens the view of this place");
+        if one.clicked() {
+            draw.asks.push(Ask::Views(openings(draw.model, &name, std::iter::once(path.clone()))));
+        }
+        let Some(array) = &array else { return };
+        let all = ui.add_enabled(valid.is_some(), Button::new("Open dedicated view for all items"));
+        let all = all
+            .on_hover_text("Opens a view of each valid element of the array")
+            .on_disabled_hover_text("The array's valid indices are not read yet");
+        if all.clicked()
+            && let Some(valid) = &valid
+        {
+            let elements = valid.iter().map(|&index| array.index(index));
+            draw.asks.push(Ask::Views(openings(draw.model, &name, elements)));
+        }
+    });
+}
+
+/// How far "open all" got.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Walked {
+    /// Arrays on the way are being read; the walk goes on once they are.
+    Reading,
+    /// Every place of a known trait, with its views.
+    Open(Vec<Opening>),
+    /// The walk cannot go on.
+    Failed(String),
+}
+
+/// Walks the API of `model` for "open all": asks for the indices of each array on the way not read yet.
+pub(crate) fn walk_on(model: &ApiBundleOwned, places: &mut Places, asks: &mut Vec<Ask>) -> Walked {
+    let found = match walk(model, &is_known, &|path| places.indices(path)) {
+        Ok(found) => found,
+        Err(error) => return Walked::Failed(format!("Opening every view failed: {error}")),
+    };
+    if found.unread.is_empty() {
+        let views = found.open.iter().flat_map(|(path, name)| openings(model, name, std::iter::once(path.clone())));
+        return Walked::Open(views.collect());
+    }
+    for array in found.unread {
+        let place = places.entry(&array);
+        match &place.indices {
+            None => {
+                place.indices = Some(Indices::Asked);
+                asks.push(Ask::Indices(array));
+            }
+            Some(Indices::Failed(why)) => return Walked::Failed(format!("Reading an array on the way failed: {why}")),
+            Some(Indices::Asked | Indices::Known(_)) => {}
+        }
+    }
+    Walked::Reading
+}

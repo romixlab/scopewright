@@ -1,0 +1,138 @@
+//! What the view asks of the session and what comes back. Each request goes through the session's commands by the
+//! device's role, so it passes the gate as an agent's would; a view opens through `layouts.open_widget`.
+
+use crate::state::Op;
+use std::future::Future;
+use std::pin::Pin;
+use sw_api::sw_api_types::{RoleOwned, SourceRefOwned};
+use sw_tree::device::{self, Reached};
+use sw_tree::{Api, Path};
+use wire_weaver::CallContext;
+use wire_weaver::by_path::{PathAnswer, PathOp};
+use wire_weaver::call::{ItemStream, item_source};
+use ww_api::prelude::MaxLen;
+
+/// A request on its way, with what it gives once answered.
+pub(crate) type Pending = Pin<Box<dyn Future<Output = Done> + Send>>;
+
+/// A dedicated view to open: its kind on the place of the device's API named `path`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Opening {
+    pub(crate) kind: &'static str,
+    /// The place by name: "bank[0]".
+    pub(crate) path: String,
+}
+
+/// What the drawing of one frame asks for.
+#[derive(Debug)]
+pub(crate) enum Ask {
+    /// The valid indices of the array at the path.
+    Indices(Path),
+    /// A call, a read, a write or a send at `path`, with its bytes.
+    Request { path: Path, op: Op, bytes: Vec<u8> },
+    /// Opens the stream at `path`, with the bytes of its arguments, and watches it.
+    Watch { path: Path, args: Vec<u8> },
+    /// Stops watching the stream at the path.
+    Stop(Path),
+    /// Opens these dedicated views.
+    Views(Vec<Opening>),
+    /// Opens a dedicated view for every place of a known trait, reading the arrays on the way first.
+    OpenAll,
+}
+
+/// What a finished request gave.
+pub(crate) enum Done {
+    /// What the role's slot holds.
+    Reached(Result<Reached, String>),
+    /// The valid indices of the array at `path`.
+    Indices { path: Path, result: Result<Vec<u32>, String> },
+    /// The answer to the request `ticket` at `path`.
+    Answer {
+        path: Path,
+        ticket: u64,
+        result: Result<Vec<u8>, String>,
+    },
+    /// The stream at `path` opened by the request `ticket`: the bytes of its function's result, and its items.
+    Opened {
+        path: Path,
+        ticket: u64,
+        result: Result<(Vec<u8>, ItemStream<Vec<u8>>), String>,
+    },
+    /// Every view asked for opened, or why one did not.
+    Views(Result<(), String>),
+    /// The device of the role was connected, or why not.
+    Connected(Result<(), String>),
+}
+
+/// Reads what the slot of `role` holds.
+pub(crate) async fn reach(api: Api, role: String) -> Done {
+    Done::Reached(device::reach(api, role).await.map_err(|error| error.to_string()))
+}
+
+/// Reads the valid indices of the array at `path`.
+pub(crate) fn indices(api: Api, role: String, path: Path) -> Pending {
+    Box::pin(async move {
+        let result = device::indices(api, role, path.wire()).await.map_err(|error| error.to_string());
+        Done::Indices { path, result }
+    })
+}
+
+/// Does `op` at `path` with `bytes`: the arguments, the value written or the item sent.
+pub(crate) fn request(api: Api, role: String, path: Path, op: Op, bytes: Vec<u8>, ticket: u64) -> Pending {
+    let op = match op {
+        Op::Call => PathOp::Call(bytes),
+        Op::Read => PathOp::Read,
+        Op::Write => PathOp::Write(bytes),
+        Op::Send => PathOp::Sink(item_source(futures_lite::stream::once(bytes))),
+    };
+    Box::pin(async move {
+        let answer = device::request(api, role, path.wire(), op).await.map_err(|error| error.to_string());
+        let result = answer.and_then(|answer| answer.into_bytes().map_err(|error| error.to_string()));
+        Done::Answer { path, ticket, result }
+    })
+}
+
+/// Opens the stream at `path` with the bytes of its arguments `args`.
+pub(crate) fn watch(api: Api, role: String, path: Path, args: Vec<u8>, ticket: u64) -> Pending {
+    Box::pin(async move {
+        let answer = device::request(api, role, path.wire(), PathOp::Open(args)).await;
+        let result = match answer {
+            Ok(PathAnswer::Stream { opened, items }) => Ok((opened, items)),
+            Ok(PathAnswer::Bytes(_)) => Err("the device answered a value, not a stream".to_owned()),
+            Err(error) => Err(error.to_string()),
+        };
+        Done::Opened { path, ticket, result }
+    })
+}
+
+/// Opens each view of `views` on the device of `role`, one after the other.
+pub(crate) fn views(api: Api, role: String, views: Vec<Opening>) -> Pending {
+    Box::pin(async move {
+        let cx = CallContext::local();
+        for view in views {
+            let named = MaxLen::new(role.clone()).map(RoleOwned).map_err(|_too_long| format!("the role {role} is too long"));
+            let path = MaxLen::new(view.path.clone()).map_err(|_too_long| format!("the path {} is too long", view.path));
+            let kind = MaxLen::new(view.kind.to_owned()).map_err(|_too_long| format!("the kind {} is too long", view.kind));
+            let asked = named.and_then(|role| Ok((kind?, SourceRefOwned { role, path: path? })));
+            let result = match asked {
+                Ok((kind, source)) => api.layouts().open_widget(&cx, kind, Some(source)).await.map_err(|e| e.to_string()),
+                Err(why) => Err(why),
+            };
+            if let Err(why) = result {
+                return Done::Views(Err(format!("{} on {} did not open: {why}", view.kind, view.path)));
+            }
+        }
+        Done::Views(Ok(()))
+    })
+}
+
+/// Connects the device of `role` through the hub.
+pub(crate) fn connect(api: Api, role: String) -> Pending {
+    Box::pin(async move {
+        let result = match MaxLen::new(role.clone()) {
+            Ok(named) => api.hub().connect(&CallContext::local(), RoleOwned(named)).await.map_err(|e| e.to_string()),
+            Err(_too_long) => Err(format!("the role {role} is too long")),
+        };
+        Done::Connected(result.map_err(|why| format!("Connecting {role} failed: {why}")))
+    })
+}

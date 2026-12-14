@@ -20,6 +20,7 @@ use crate::settings::{self, Layered};
 use std::sync::Arc;
 use sw_actors_ui::{AgentsWidget, Waiting};
 use sw_devices_ui::DevicesWidget;
+use sw_panels::Opener;
 
 /// The app's icon, also its mark in the top bar.
 const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
@@ -52,6 +53,8 @@ pub struct App {
     session: Session,
     /// Transient: the calls that wait for the person, for the Agents tab and the bottom bar.
     waiting: Waiting,
+    /// Transient: the widgets the layout gains, such as a device's view an agent opened, each opened as a tab.
+    opener: Opener,
     guard: Option<StartupGuard>,
     /// Transient: the socket agents connect to, open as long as the window.
     #[cfg(not(target_arch = "wasm32"))]
@@ -132,6 +135,8 @@ impl App {
             shell.messages().push(Message::new(Tone::Warn, format!("Settings: {problem}")));
         }
         let commands = session.commands().clone();
+        commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
+        let opener = Opener::new(Arc::new(commands.clone().served()));
         let now = Arc::new(move || commands.now());
         let waiting = Waiting::new(session.commands().actors().clone(), now, &cc.egui_ctx);
         Self {
@@ -140,6 +145,7 @@ impl App {
             layered,
             session,
             waiting,
+            opener,
             guard,
             #[cfg(not(target_arch = "wasm32"))]
             agents: None,
@@ -174,6 +180,20 @@ impl App {
     /// Shows `text` as a warning in the bottom bar's messages.
     pub fn warn(&self, text: String) {
         self.shell.messages().push(Message::new(Tone::Warn, text));
+    }
+
+    /// What came since the last frame: the notices of the requests that wait, and a tab for each widget the layout
+    /// gained.
+    fn take_news(&mut self, ctx: &egui::Context) {
+        for notice in self.waiting.poll(ctx) {
+            self.shell.messages().push(Message::new(notice.tone, notice.text));
+        }
+        for opened in self.opener.poll(ctx) {
+            match opened {
+                Ok(widget) => self.shell.open_widget(widget),
+                Err(error) => self.warn(error),
+            }
+        }
     }
 
     /// The settings from their layers.
@@ -245,9 +265,7 @@ impl eframe::App for App {
         for page in Page::ALL {
             self.shell.actions_mut().set_checked(page.action_id(), page == shown);
         }
-        for notice in self.waiting.poll(ui.ctx()) {
-            self.shell.messages().push(Message::new(notice.tone, notice.text));
-        }
+        self.take_news(ui.ctx());
         let agents_here = self.shell.page_widgets(self.shell.page()).any(sw_actors_ui::is_agents);
         let mut open_agents = false;
         let mut start = None;
