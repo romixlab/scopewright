@@ -7,13 +7,13 @@ use crate::sources::{Streaming, streaming};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use sw_api_types::{LimitError, LookupError, SourceRefOwned, TAPE_NAME_MAX, TapeId};
-use sw_capture::{DeviceClock, DeviceSource, Now, OpenStream, Tick};
+use sw_capture::{DeviceClock, DeviceSource, Items, Now, OpenStream, Tick};
 use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordSpecOwned};
 use sw_devices::{DeviceStream, device_time};
 use sw_session::TapeError;
 use wire_weaver::CallContext;
-use wire_weaver::by_path::{ByPath as _, PathOp};
-use wire_weaver::call::{CallError, Error, ItemStream};
+use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp};
+use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
 /// What the background work that writes a recording is called.
@@ -58,13 +58,13 @@ pub(crate) async fn record(shared: &Arc<Shared>, cx: &CallContext, spec: RecordS
     start(shared, spec.name, streams)
 }
 
-/// The clocks of the devices that stamp the items of a stream of `picked`, by role. One that does not tell its time is
-/// logged and left out: its items are placed at their arrival.
+/// The clocks of the devices of `picked` that tell their time, by role: they place stamped items and the head times
+/// of counted streams. One that does not answer is logged and left out: its items are placed at their arrival.
 async fn clocks(shared: &Shared, cx: &CallContext, picked: &[Picked<'_>]) -> BTreeMap<String, DeviceClock> {
     let now = || Tick(shared.clock.now().raw());
     let mut clocks = BTreeMap::new();
     let mut asked = BTreeSet::new();
-    for source in picked.iter().filter(|picked| picked.source().stamp().is_some()) {
+    for source in picked {
         let device = source.device;
         let Some(path) = &device.clock else { continue };
         if !asked.insert(&device.role) {
@@ -105,12 +105,15 @@ impl Picked<'_> {
             api: self.device.api.clone(),
             hash: self.device.hash.clone(),
             stream: self.stream.clone(),
+            extent: None,
         }
     }
 
-    async fn open(&self, cx: &CallContext) -> Result<ItemStream<Vec<u8>>, Error> {
-        let opened = self.device.device.request(cx, &self.stream.path, PathOp::Open(Vec::new())).await?;
-        opened.into_stream()
+    async fn open(&self, cx: &CallContext) -> Result<Items, Error> {
+        match self.device.device.request(cx, &self.stream.path, PathOp::Open(Vec::new())).await? {
+            PathAnswer::Positioned { items, .. } => Ok(Items::Positioned(items)),
+            opened => opened.into_stream().map(Items::Plain),
+        }
     }
 }
 

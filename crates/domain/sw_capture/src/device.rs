@@ -1,5 +1,6 @@
 //! A device stream as a track: its key and layout from the device's API, its items as the device sent them.
 
+use crate::Tick;
 use crate::stamp::stamp_of;
 use std::sync::Arc;
 use sw_clock::Stamp;
@@ -7,6 +8,7 @@ use sw_devices::DeviceStream;
 use wire_weaver::by_path::item_at;
 use wire_weaver::ww_api::prelude::UNib32;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, TypeLocationOwned, TypeOwned};
+use ww_si::Second;
 use ww_tape::{
     ClockNum, DimensionOwned, Ends, EventsDef, ItemsOwned, KeySegmentOwned, TrackDefOwned, TrackKindOwned, TrackNum, TrackRepeat,
     TypeRefOwned,
@@ -40,6 +42,35 @@ pub struct DeviceSource {
     pub hash: Vec<u8>,
     /// The stream in it.
     pub stream: DeviceStream,
+    /// Where each of its items ends, which the API does not tell: its track is then one of spans.
+    pub extent: Option<Extent>,
+}
+
+/// Where an item ends that starts at a tick, from its value and the device time of its first unit, when the stream
+/// tells one; `None` where the item gives no end.
+type EndOf = dyn Fn(&[u8], Option<&Second>, Tick) -> Option<Tick> + Send + Sync;
+
+/// How long each item of a stream lasts, as a part of the app that knows its items tells.
+#[derive(Clone)]
+pub struct Extent(Arc<EndOf>);
+
+impl Extent {
+    /// The extent `end_of` gives: for an item's bytes, its head time if it has one, and the tick it starts at, the tick
+    /// it ends at.
+    pub fn new(end_of: impl Fn(&[u8], Option<&Second>, Tick) -> Option<Tick> + Send + Sync + 'static) -> Self {
+        Self(Arc::new(end_of))
+    }
+
+    /// Where the item `value` that starts at `start` ends; `None` for an instant.
+    pub(crate) fn end(&self, value: &[u8], head: Option<&Second>, start: Tick) -> Option<Tick> {
+        (self.0)(value, head, start)
+    }
+}
+
+impl core::fmt::Debug for Extent {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Extent")
+    }
 }
 
 impl DeviceSource {
@@ -50,6 +81,9 @@ impl DeviceSource {
 
     /// What its items are, as the device's API lays them out; instants where it does not tell.
     pub fn shape(&self) -> TrackShape {
+        if self.extent.is_some() {
+            return TrackShape::Spans;
+        }
         match stream_layout(&self.api, &self.stream.path).map(|layout| layout.kind) {
             Ok(StreamKind::State { .. }) => TrackShape::State,
             Ok(StreamKind::Series { .. }) => TrackShape::Series,
@@ -60,7 +94,7 @@ impl DeviceSource {
 
     /// The definition of its track, number `number` of a run, on clock `clock` of the run.
     pub(crate) fn def(&self, number: u32, clock: u32) -> Result<TrackDefOwned, DeviceTrackError> {
-        let Self { role, api, hash, stream } = self;
+        let Self { role, api, hash, stream, extent } = self;
         let keys: Vec<(usize, &[u8])> = stream.keys.iter().map(|key| (key.at, key.key.as_slice())).collect();
         let key = key_in_bundle(api, &stream.path, &keys).map_err(DeviceTrackError::Name)?;
         let layout = stream_layout(api, &stream.path).map_err(DeviceTrackError::Layout)?;
@@ -70,6 +104,7 @@ impl DeviceSource {
         let instants = EventsDef { ends: Ends::Instants, flags: false };
         let (repeat, kind) = match layout.kind {
             StreamKind::State { flags } => (TrackRepeat::STATE, EventsDef { ends: Ends::Instants, flags }),
+            StreamKind::Events(events) if extent.is_some() => (TrackRepeat::Stream, EventsDef { ends: Ends::Spans, ..events }),
             StreamKind::Events(events) => (TrackRepeat::Stream, events),
             // The API states no period, so a sample is an item at its arrival.
             StreamKind::Series { .. } => (TrackRepeat::Stream, instants),

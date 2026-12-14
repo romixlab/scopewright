@@ -29,6 +29,12 @@ impl DeviceClock {
         Some(Self { boot: Tick(boot) })
     }
 
+    /// Where the device booted on the host clock: its time 0.
+    #[must_use]
+    pub fn boot(&self) -> Tick {
+        self.boot
+    }
+
     /// When on the host clock the item was taken that starts with `stamp` and arrived at `arrived`. A stamp that wraps
     /// is right as long as the item arrived less than half a wrap from when it was taken. `None` for an item shorter
     /// than its stamp, or a time past the host clock's range.

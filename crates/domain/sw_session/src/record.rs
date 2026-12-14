@@ -49,8 +49,8 @@ impl Tapes {
             match capture.add_device(&source) {
                 Ok((track, writer)) => {
                     let name = format!("{} {}", source.role, source.stream.name);
-                    let taken = clock.zip(source.stamp());
-                    inputs.push(Input { name, items, writer, taken });
+                    let (stamp, extent) = (source.stamp(), source.extent.clone());
+                    inputs.push(Input { name, items, writer, clock, stamp, extent });
                     tracks.push(DeviceTrack { id: track, source });
                 }
                 Err(error) => {

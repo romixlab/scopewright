@@ -121,8 +121,6 @@ pub struct SourceInfo<'i> {
     display
 )]
 pub enum RecordBlock {
-    /// The stream is counted or reliable, which a recording cannot open yet.
-    Positioned,
     /// The stream sends batches, which a recording cannot open yet.
     Batched,
     /// The stream opens only with arguments.

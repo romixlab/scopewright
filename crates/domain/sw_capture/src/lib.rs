@@ -7,6 +7,7 @@
 //! [Recorder] writes the items of the streams of a recording on their tracks.
 
 mod device;
+mod head;
 mod read;
 mod record;
 mod signal;
@@ -26,12 +27,12 @@ use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 #[cfg(not(target_arch = "wasm32"))]
 use {eventfull_store::ProjectOptions, std::path::Path};
 
-pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, TrackShape};
+pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, Extent, TrackShape};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};
 pub use eventfull_store;
 pub use eventfull_time::{Tick, TickSpan};
 pub use read::{ALL_TIME, Grown, PlacedItem, ReadError, TrackReader};
-pub use record::{Input, Now, OpenStream, Recorder, RecorderTask};
+pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use signal::{Signal, length_of};
 pub use sw_clock::DeviceClock;
 pub use value::{ItemDecoder, ItemField, ItemValue, hex};

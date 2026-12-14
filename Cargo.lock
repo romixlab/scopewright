@@ -4544,6 +4544,7 @@ dependencies = [
  "ww_keyed",
  "ww_self",
  "ww_si",
+ "ww_uart",
 ]
 
 [[package]]

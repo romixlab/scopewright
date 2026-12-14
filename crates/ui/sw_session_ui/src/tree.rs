@@ -96,8 +96,7 @@ pub(crate) fn why_not(source: &SourceInfoOwned) -> Option<String> {
         return Some(format!("{} is not connected: it records once it is back", source.source.role.0.as_str()));
     }
     let why = match source.blocked? {
-        RecordBlock::Positioned => "The stream is counted or reliable, which a recording cannot open yet (TL-3 counted-streams-recorded)",
-        RecordBlock::Batched => "The stream sends batches, which a recording cannot open yet (TL-3 counted-streams-recorded)",
+        RecordBlock::Batched => "The stream sends batches, which a recording cannot open yet (TL-9 batched-streams-recorded)",
         RecordBlock::Arguments => "The stream opens only with arguments; open it from the device's API view instead",
         RecordBlock::WireLine => {
             "The device's API has no stable wire version, so its items could not be read back later: update its firmware"

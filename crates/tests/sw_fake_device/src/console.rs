@@ -3,14 +3,18 @@
 use crate::ReceivedOwned;
 use crate::feed::{fed, room};
 use crate::local::Console;
+use futures_lite::{StreamExt as _, stream};
 use tokio::sync::watch;
 use wire_weaver::CallContext;
-use wire_weaver::call::{Error, ErrorKind, ItemStream};
-use wire_weaver::stream::{Cursor, Positioned};
-use ww_si::Timed;
+use wire_weaver::call::{Error, ItemStream, item_stream};
+use wire_weaver::stream::{Cursor, Positioned, Run, Session};
+use ww_si::{Overflow, Prefix, Rounding, Second, Timed};
 
 /// The consoles a fake has.
 pub const CONSOLES: usize = 2;
+
+/// The session the positions of a console's `bytes` are in.
+const BYTES_SESSION: u32 = 1;
 
 /// One console of the fake. Each of its streams sends every item it was fed, from the first on, whenever it is opened,
 /// then waits for more; it ends once the fake is dropped.
@@ -18,6 +22,7 @@ pub const CONSOLES: usize = 2;
 pub struct FakeConsole {
     received: watch::Sender<Vec<ReceivedOwned>>,
     level: watch::Sender<Vec<Timed<bool>>>,
+    bytes: watch::Sender<Vec<Positioned<u8>>>,
 }
 
 impl FakeConsole {
@@ -46,6 +51,39 @@ impl FakeConsole {
     }
 }
 
+impl FakeConsole {
+    /// Receives `bytes`, the first at `at` on the device's clock and each next one a microsecond later; positions count
+    /// bytes from 0.
+    ///
+    /// # Panics
+    ///
+    /// Past [FED_MAX](crate::FED_MAX) bytes.
+    pub fn receive_bytes(&self, at: Second, bytes: &[u8]) {
+        let micros = at.to_in::<u32>(Prefix::Micro, Rounding::Truncate, Overflow::Wrap).unwrap_or(0);
+        self.bytes.send_modify(|fed| {
+            for (nth, byte) in (0_u32..).zip(bytes) {
+                let pos = u64::try_from(room(fed)).expect("FED_MAX fits u64");
+                let t = Some(Second::micro(micros.wrapping_add(nth)));
+                fed.push(Positioned::Item {
+                    pos,
+                    units: 1,
+                    t,
+                    clock_epoch: None,
+                    run: Run::Live,
+                    value: *byte,
+                });
+            }
+        });
+    }
+
+    /// The bytes fed, from position `from` on, after the session they are in.
+    fn bytes_from(&self, from: u64) -> ItemStream<Positioned<u8>> {
+        let session = Positioned::Session(Session::new(BYTES_SESSION, from));
+        let skip = usize::try_from(from).unwrap_or(usize::MAX);
+        item_stream(stream::once(Ok(session)).chain(fed(&self.bytes).skip(skip)))
+    }
+}
+
 impl Console for &FakeConsole {
     async fn received(&self, _cx: &CallContext) -> Result<ItemStream<ReceivedOwned>, Error> {
         Ok(fed(&self.received))
@@ -55,12 +93,14 @@ impl Console for &FakeConsole {
         Ok(fed(&self.level))
     }
 
-    // TODO(TL-3): serve the bytes counted once a request by path opens them.
     async fn bytes(&self, _cx: &CallContext) -> Result<ItemStream<Positioned<u8>>, Error> {
-        Err(ErrorKind::Unimplemented.into())
+        Ok(self.bytes_from(0))
     }
 
-    async fn bytes_resume(&self, _cx: &CallContext, _cursor: Cursor) -> Result<ItemStream<Positioned<u8>>, Error> {
-        Err(ErrorKind::Unimplemented.into())
+    async fn bytes_resume(&self, _cx: &CallContext, cursor: Cursor) -> Result<ItemStream<Positioned<u8>>, Error> {
+        match cursor.session {
+            BYTES_SESSION => Ok(self.bytes_from(cursor.pos)),
+            _ => Ok(self.bytes_from(0)),
+        }
     }
 }

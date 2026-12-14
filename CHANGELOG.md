@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- Recordings take counted and reliable streams, each item at its device time, a loss as a gap (TL-3).
+
 ## [0.17.0] - 2026-12-14
 
 ### Added

@@ -12,7 +12,7 @@ use wire_weaver::CallContext;
 use wire_weaver::call::{Error, ErrorKind, ItemSource, ItemStream, item_stream};
 use wire_weaver::shrink_wrap::MaxLen;
 use wire_weaver::shrink_wrap::tail_bytes::TailBytesOwned;
-use wire_weaver::stream::{Cursor, Positioned, Run, Session};
+use wire_weaver::stream::{Cause, Cursor, Positioned, Run, Session};
 use ww_api::ww_error::{DetailOwned, RawCommonErrorOwned};
 use ww_uart::{
     Baud, Bytes, CapabilitiesOwned, Count, DataBits, IDLE_CHARS_DEFAULT, Mode, Parity, Pin, RxChunkOwned, Second, StopBits, UartConfig,
@@ -129,6 +129,19 @@ impl FakeUart {
         });
     }
 
+    /// Loses `bytes` bytes before the next chunk, as a device whose buffer overflowed: the stream says the gap.
+    ///
+    /// # Panics
+    ///
+    /// Past [FED_MAX](crate::FED_MAX) chunks and gaps.
+    pub fn lose(&self, bytes: u64) {
+        self.received.send_modify(|fed| {
+            room(fed);
+            let at = fed.iter().map(units).sum();
+            fed.push(Positioned::Gap { run: Run::Live, at, units: bytes, cause: Cause::Device });
+        });
+    }
+
     /// The chunks fed, from position `from` on, after the session they are in.
     fn rx_from(&self, from: u64) -> ItemStream<Positioned<RxChunkOwned>> {
         let session = Positioned::Session(Session::new(RX_SESSION, from));
@@ -144,7 +157,7 @@ impl FakeUart {
 /// The bytes of a fed chunk.
 fn units(item: &Positioned<RxChunkOwned>) -> u64 {
     match item {
-        Positioned::Item { units, .. } => *units,
+        Positioned::Item { units, .. } | Positioned::Gap { units, .. } => *units,
         _ => 0,
     }
 }
@@ -152,7 +165,7 @@ fn units(item: &Positioned<RxChunkOwned>) -> u64 {
 /// The position of a fed chunk's first byte.
 fn position(item: &Positioned<RxChunkOwned>) -> u64 {
     match item {
-        Positioned::Item { pos, .. } => *pos,
+        Positioned::Item { pos, .. } | Positioned::Gap { at: pos, .. } => *pos,
         _ => 0,
     }
 }

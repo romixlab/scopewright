@@ -306,8 +306,14 @@ This file is the single source of truth for what Scopewright does, what is broke
     items with a filter, one item, the item in effect at a time, a measurement and the growth of a recording
     (`sw_commands/src/read/`, on `sw_capture/src/read.rs`, `value.rs`, `signal.rs`).
 - 📋 **TL-2 Button and switch events** of a device on the timeline.
-- 📋 **TL-3 Counted, reliable and batched streams recorded**: listed as sources that cannot be recorded, until
-  wire_weaver opens them by path (its CLT-88 and CLT-89).
+- ✅ **TL-3 Counted and reliable streams recorded**, on wire_weaver's positioned items.
+  - Done: they are sources that can be recorded (`sw_devices/src/streams.rs`). `capture.record` takes their positioned
+    items (`sw_commands/src/record.rs`); batched streams wait for TL-9.
+  - Done: an item stands at its head time, from the device's boot where its clock was read and the item lands near
+    its arrival, else from the first item's arrival; again at each new session or clock epoch
+    (`sw_capture/src/head.rs`).
+  - Done: a loss the live run reports is a gap on the track up to the next item (`sw_capture/src/record.rs`).
+    Tests: `sw_commands/tests/it/record.rs`.
 - 📋 **TL-4 Recording goes on when a device returns**: a stream that ends while it is recorded is opened again once its
   device is back, with a gap on its track.
 - ✅ **TL-5 Record button**: start and stop a recording from the window, its sources picked from the Sources tree.
@@ -323,6 +329,8 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🐛 **TL-8 Hub recording test times out under load**: `ww_hub.rs`'s stamped-item test failed once with `a tape:
   DeadlineExceeded(Timeout)` while four crates' tests ran at once. Its calls go to the test hub over a real socket
   under the wire_weaver client's real-time timeout, so a busy host can exceed it.
+- ⛔ **TL-9 Batched streams recorded**: listed as sources that cannot be recorded, until wire_weaver opens a batched
+  stream by path (its CLT-89).
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

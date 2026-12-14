@@ -11,6 +11,7 @@ use wire_weaver::call::CallError;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen};
 use ww_si::Timed;
 use ww_si::origins::DeviceMicros;
+use ww_uart::{RxChunkOwned, Second};
 
 /// The items of one track: when each starts, in nanoseconds of session time, and its bytes.
 type Items = Vec<(i64, Vec<u8>)>;
@@ -58,6 +59,16 @@ pub(crate) async fn recorded(bench: &Bench, tape: TapeId, count: usize) -> Vec<I
     panic!("the recorder wrote fewer than {count} items: {:?}", tracks(bench, tape));
 }
 
+/// The gaps of every track of `tape`, in the order of [tracks]: where its stream lost items.
+fn gaps(bench: &Bench, tape: TapeId) -> Vec<Vec<(i64, i64)>> {
+    let captures = bench.commands.captures();
+    let store = captures.store();
+    let snapshot = store.snapshot().expect("the store is readable");
+    let run = snapshot.runs.get(&tape).expect("the tape is written");
+    let spans = run.tracks.keys().map(|track| store.gaps(tape, *track));
+    spans.map(|spans| spans.into_iter().map(|span| (span.start().0, span.end().0)).collect()).collect()
+}
+
 fn text(item: &[u8]) -> String {
     ReceivedOwned::from_ww_bytes_owned(item).expect("a chunk decodes").text
 }
@@ -89,6 +100,40 @@ async fn a_stream_is_recorded_at_the_times_its_items_arrive() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_counted_stream_stands_at_its_head_times_and_marks_what_it_lost() {
+    let bench = Bench::new();
+    let tape = record(&bench, of_pw0(&["uart[0].rx"])).await.expect("a counted stream records");
+    let uart = &bench.device.uarts()[0];
+    tokio::time::advance(Duration::from_millis(5)).await;
+    uart.receive(Second::micro(100_000_u32), b"ab");
+    recorded(&bench, tape, 1).await;
+
+    // Late on the host, but the head time tells when the device took it: 2 ms after the first.
+    tokio::time::advance(Duration::from_millis(50)).await;
+    uart.lose(3);
+    uart.receive(Second::micro(102_000_u32), b"cd");
+    let tracks = recorded(&bench, tape, 2).await;
+    let starts: Vec<i64> = tracks[0].iter().map(|(at, _)| *at).collect();
+    assert_eq!(starts, [5_000_000, 7_000_000], "the first stands at its arrival, the next by its head time");
+    let chunk = RxChunkOwned::from_ww_bytes_owned(&tracks[0][1].1).expect("a chunk decodes");
+    assert_eq!(chunk.bytes.as_slice(), b"cd");
+    let lost = gaps(&bench, tape);
+    assert_eq!(lost.len(), 1);
+    let [(from, to)] = lost[0][..] else { panic!("one gap: {lost:?}") };
+    assert!(from > 5_000_000 && to == 7_000_000, "the loss is a gap up to the next chunk: {from}..{to}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_counted_byte_stream_records_each_byte() {
+    let bench = Bench::new();
+    let tape = record(&bench, of_pw0(&["console[1].bytes"])).await.expect("a counted stream records");
+    tokio::time::advance(Duration::from_millis(1)).await;
+    bench.device.consoles()[1].receive_bytes(Second::micro(10_u32), b"hi");
+    let tracks = recorded(&bench, tape, 2).await;
+    assert_eq!(tracks[0], [(1_000_000, vec![b'h']), (1_001_000, vec![b'i'])], "a microsecond apart");
+}
+
+#[tokio::test(start_paused = true)]
 async fn without_sources_every_one_that_can_be_recorded_is() {
     let bench = Bench::new();
     let name = MaxLen::new("power up".to_owned()).expect("short");
@@ -96,11 +141,7 @@ async fn without_sources_every_one_that_can_be_recorded_is() {
     bench.device.consoles()[1].receive("hello");
     bench.device.consoles()[0].change(Timed::new(DeviceMicros::from_raw(7_u32), true));
     let tracks = recorded(&bench, tape, 2).await;
-    assert_eq!(
-        tracks.len(),
-        7,
-        "two streams of the plug and of each UART, and ticks; the counted ones cannot be recorded yet"
-    );
+    assert_eq!(tracks.len(), 11, "two streams of the plug, three of each console, the rx of each UART, and ticks");
 
     let cx = Bench::person();
     assert_eq!(bench.served.session().tapes(&cx).await.expect("readable")[0].name.as_str(), "power up");
@@ -113,7 +154,7 @@ async fn a_source_that_cannot_be_recorded_is_refused_and_opens_no_tape() {
     let bench = Bench::new();
     let unknown = |lookup| CaptureError::Lookup { lookup };
     for (path, why) in [
-        ("console[0].bytes", CaptureError::NotRecordable),
+        ("uart[0].monitor", CaptureError::NotRecordable),
         ("console[9].received", unknown(LookupError::UnknownSource)),
     ] {
         let refused = record(&bench, of_pw0(&["console[0].received", path])).await;
