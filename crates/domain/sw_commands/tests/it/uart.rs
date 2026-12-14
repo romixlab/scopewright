@@ -14,7 +14,7 @@ use ww_si::{Baud, Nanos};
 use ww_uart::{Second, UartConfig};
 
 /// The item id of `uart[]` in the fake's root.
-const UART_ITEM: u32 = 6;
+const UART_ITEM: u32 = 7;
 
 /// The spans of the first track of `tape`: start, end and flags.
 fn spans(bench: &Bench, tape: TapeId) -> Vec<(i64, i64, u32)> {

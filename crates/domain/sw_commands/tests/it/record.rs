@@ -100,6 +100,19 @@ async fn a_stream_is_recorded_at_the_times_its_items_arrive() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn each_element_of_a_keyed_array_records_to_its_own_track() {
+    let bench = Bench::new();
+    let tape = record(&bench, of_pw0(&["console[0].received", "console[1].received"])).await.expect("a tape");
+    bench.device.consoles()[0].receive("primary");
+    bench.device.consoles()[1].receive("mirror");
+    let tracks = recorded(&bench, tape, 2).await;
+    assert_eq!(tracks.len(), 2, "console[0] and console[1] are recorded apart, keyed or not");
+    let mut said: Vec<_> = tracks.iter().map(|track| text(&track[0].1)).collect();
+    said.sort();
+    assert_eq!(said, ["mirror", "primary"], "each element's own feed lands on its own track");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_counted_stream_stands_at_its_head_times_and_marks_what_it_lost() {
     let bench = Bench::new();
     let tape = record(&bench, of_pw0(&["uart[0].rx"])).await.expect("a counted stream records");

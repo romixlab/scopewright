@@ -11,7 +11,7 @@ use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Nanos};
 
 /// The item id of `i2c[]` in the fake's root.
-const I2C_ITEM: u32 = 5;
+const I2C_ITEM: u32 = 6;
 
 /// Sends `kind` to the chip at `addr` on bus 0 of pw0, as the person; the call's own answer is not looked at.
 async fn send(bench: &Bench, addr: &str, kind: I2cTransactionKindOwned) {

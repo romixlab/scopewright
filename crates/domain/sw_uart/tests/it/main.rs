@@ -12,7 +12,7 @@ use wire_weaver::stream::{Cursor, Positioned};
 use ww_uart::{Bytes, CapabilitiesOwned, Mode, Parity, RxChunkOwned, Second, UartConfig};
 
 /// The item id of `uart[]` in the fake's root.
-const UART_ITEM: u32 = 6;
+const UART_ITEM: u32 = 7;
 
 fn port_of(fake: &FakePortwright, uart: u32) -> Port {
     let model = fake.api().expect("the fake has a model");

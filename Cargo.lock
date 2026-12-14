@@ -4671,6 +4671,7 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_i2c",
+ "ww_keyed",
  "ww_self",
  "ww_si",
  "ww_uart",

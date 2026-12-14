@@ -14,7 +14,7 @@ use ww_si::Baud;
 use ww_uart::{Second, UartConfig};
 
 /// The item id of `uart[]` in the fake's root.
-const UART_ITEM: u32 = 6;
+const UART_ITEM: u32 = 7;
 /// The text of the chunk whose end the device did not measure.
 const ESTIMATED: &[u8] = b"boot: sensors up, link ok, battery 3.91 V, charger idle, 2 cells balanced, log at 0x0800";
 /// The text of the chunk whose end the device measured.

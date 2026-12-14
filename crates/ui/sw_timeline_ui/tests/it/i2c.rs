@@ -16,7 +16,7 @@ use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
 
 /// The item id of `i2c[]` in the fake's root.
-const I2C_ITEM: u32 = 5;
+const I2C_ITEM: u32 = 6;
 /// Session time when the person sends the first transaction: 1 s in.
 const SENT_AT_NS: i64 = 1_000_000_000;
 /// How far the session clock moves at each reading: each transaction's span is one step, from the request to its

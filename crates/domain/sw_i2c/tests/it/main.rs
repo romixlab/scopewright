@@ -12,7 +12,7 @@ use ww_i2c::I2cAddress;
 use ww_si::{Bytes, Nanos};
 
 /// The item id of `i2c[]` in the fake's root.
-const I2C_ITEM: u32 = 5;
+const I2C_ITEM: u32 = 6;
 
 fn saved(addr: u8, kind: I2cTransactionKindOwned) -> I2cTransactionOwned {
     let addr = I2cAddress::seven(addr).expect("7-bit");

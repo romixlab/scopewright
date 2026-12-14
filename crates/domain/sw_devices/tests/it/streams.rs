@@ -1,8 +1,8 @@
 //! The streams found by walking a device's API.
 
 use std::sync::Arc;
-use sw_devices::{Blocked, DeviceStream, ELEMENTS_MAX, StreamsError, device_streams};
-use sw_fake_device::FakePortwright;
+use sw_devices::{Blocked, DeviceStream, ELEMENTS_MAX, ElementKey, StreamsError, device_streams};
+use sw_fake_device::{CONSOLE_NAMES, ConsoleNameOwned, FakePortwright};
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::ww_api::prelude::{SerializeShrinkWrapOwned as _, UNib32};
@@ -51,6 +51,15 @@ fn stream(name: &str, path: &[u32], blocked: Option<Blocked>) -> DeviceStream {
     }
 }
 
+/// `stream`, keyed by `name`'s console: `console[]` is keyed by [ConsoleNameOwned].
+fn keyed_stream(name: &str, path: &[u32], console: &str) -> DeviceStream {
+    let key = ConsoleNameOwned(console.to_owned()).to_ww_bytes_owned().expect("a short name encodes");
+    DeviceStream {
+        keys: vec![ElementKey { at: 1, key }],
+        ..stream(name, path, None)
+    }
+}
+
 #[tokio::test]
 async fn each_stream_has_its_name_its_path_and_why_it_is_blocked() {
     let found = device_streams(&FakePortwright::new(), &CallContext::local())
@@ -60,20 +69,39 @@ async fn each_stream_has_its_name_its_path_and_why_it_is_blocked() {
         DeviceStream { series: true, ..stream("plug.current", &[0, 2], None) },
         stream("plug.port", &[0, 3], None),
         stream("ticks", &[2], None),
-        stream("console[0].received", &[4, 0, 0], None),
-        stream("console[0].level", &[4, 0, 1], None),
-        stream("console[0].bytes", &[4, 0, 2], None),
-        stream("console[1].received", &[4, 1, 0], None),
-        stream("console[1].level", &[4, 1, 1], None),
-        stream("console[1].bytes", &[4, 1, 2], None),
-        stream("i2c[0].slave_events", &[5, 0, 11], Some(Blocked::Arguments)),
-        stream("i2c[1].slave_events", &[5, 1, 11], Some(Blocked::Arguments)),
-        stream("uart[0].rx", &[6, 0, 0], None),
-        stream("uart[0].monitor", &[6, 0, 7], Some(Blocked::Arguments)),
-        stream("uart[1].rx", &[6, 1, 0], None),
-        stream("uart[1].monitor", &[6, 1, 7], Some(Blocked::Arguments)),
+        keyed_stream("console[0].received", &[4, 0, 0], CONSOLE_NAMES[0]),
+        keyed_stream("console[0].level", &[4, 0, 1], CONSOLE_NAMES[0]),
+        keyed_stream("console[0].bytes", &[4, 0, 2], CONSOLE_NAMES[0]),
+        keyed_stream("console[1].received", &[4, 1, 0], CONSOLE_NAMES[1]),
+        keyed_stream("console[1].level", &[4, 1, 1], CONSOLE_NAMES[1]),
+        keyed_stream("console[1].bytes", &[4, 1, 2], CONSOLE_NAMES[1]),
+        stream("i2c[0].slave_events", &[6, 0, 11], Some(Blocked::Arguments)),
+        stream("i2c[1].slave_events", &[6, 1, 11], Some(Blocked::Arguments)),
+        stream("uart[0].rx", &[7, 0, 0], None),
+        stream("uart[0].monitor", &[7, 0, 7], Some(Blocked::Arguments)),
+        stream("uart[1].rx", &[7, 1, 0], None),
+        stream("uart[1].monitor", &[7, 1, 7], Some(Blocked::Arguments)),
     ];
     assert_eq!(found.streams, expected);
+}
+
+#[tokio::test]
+async fn a_keyed_array_names_its_elements() {
+    let found = device_streams(&FakePortwright::new(), &CallContext::local())
+        .await
+        .expect("the fake describes itself");
+    let keys: Vec<_> = found
+        .streams
+        .iter()
+        .filter(|stream| stream.name == "console[0].received" || stream.name == "console[1].received")
+        .flat_map(|stream| stream.keys.iter())
+        .collect();
+    let expected: Vec<_> = CONSOLE_NAMES
+        .iter()
+        .map(|name| ConsoleNameOwned((*name).to_owned()).to_ww_bytes_owned().expect("a short name encodes"))
+        .collect();
+    assert_eq!(keys.iter().map(|key| key.key.clone()).collect::<Vec<_>>(), expected, "{keys:?}");
+    assert!(keys.iter().all(|key| key.at == 1), "the key stands where the console's own index does: {keys:?}");
 }
 
 #[tokio::test]

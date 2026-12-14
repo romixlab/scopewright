@@ -73,6 +73,7 @@ use wire_weaver::{CallContext, Principal, ValidIndicesOwned};
 use ww_api::mount::MountPresenceOwned;
 use ww_api::prelude::*;
 use ww_api::ww_version::{ApiHashOwned, ApiHashPairOwned, FullVersionOwned, VersionOwned};
+use ww_keyed::KeyEvent;
 use ww_self::ApiBundleOwned;
 use ww_si::prefix::Milli;
 use ww_si::units::{Ampere, Volt};
@@ -98,6 +99,8 @@ pub trait FakePortwrightApi {
     fn set_mode(mode: Mode, limit: Option<u16>) -> Result<Mode, FakeError>;
     /// The consoles: text, a line level and bytes, as a test feeds them.
     ww_impl!(console[]: ConsoleApi);
+    /// The consoles by name, not only by index.
+    keyed!(console by ConsoleName<'i>);
     /// The I2C buses.
     ww_impl!(i2c[]: ww_i2c::I2c);
     /// The UARTs.
@@ -204,6 +207,13 @@ pub struct Received<'i> {
     /// Its text.
     pub text: &'i str,
 }
+
+/// What names a console, whichever its index.
+#[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq, Eq))]
+pub struct ConsoleName<'i>(pub &'i str);
+
+/// The names of the consoles, in index order: one per [console::CONSOLES].
+pub const CONSOLE_NAMES: [&str; console::CONSOLES] = ["primary", "mirror"];
 
 /// `FakePortwright`, the root as a local trait, and `Plug`.
 mod local {
@@ -336,6 +346,23 @@ impl FakePortwrightLocal for Served {
 
     async fn console_valid_indices(&self, _cx: &CallContext) -> Result<ValidIndicesOwned, Error> {
         Ok(ValidIndicesOwned::List((0..CONSOLES as u32).map(UNib32).collect()))
+    }
+
+    async fn console_index_of(&self, _cx: &CallContext, key: ConsoleNameOwned) -> Result<Option<u32>, Error> {
+        Ok(CONSOLE_NAMES.iter().position(|name| *name == key.0).map(|index| index as u32))
+    }
+
+    async fn console_key(&self, _cx: &CallContext, index: u32) -> Result<ConsoleNameOwned, Error> {
+        let name = CONSOLE_NAMES.get(index as usize).ok_or(ErrorKind::BadIndex)?;
+        Ok(ConsoleNameOwned((*name).to_owned()))
+    }
+
+    async fn console_keys(&self, _cx: &CallContext) -> Result<ItemStream<KeyEvent<u32, ConsoleNameOwned>>, Error> {
+        let added = CONSOLE_NAMES
+            .iter()
+            .enumerate()
+            .map(|(index, name)| Ok(KeyEvent::Added { index: index as u32, key: ConsoleNameOwned((*name).to_owned()) }));
+        Ok(item_stream(stream::iter(added)))
     }
 
     type I2C<'a> = &'a FakeI2c;

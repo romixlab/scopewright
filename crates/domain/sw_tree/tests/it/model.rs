@@ -95,8 +95,8 @@ fn the_walk_opens_each_known_trait_once_its_array_is_read() {
     let arrays = [
         Path::root().item(1),
         Path::root().item(4),
-        Path::root().item(5),
         Path::root().item(6),
+        Path::root().item(7),
     ];
     assert_eq!(first.unread, arrays, "the banks, the consoles, the I2C buses and the UARTs, not yet read");
     assert!(first.open.is_empty());
