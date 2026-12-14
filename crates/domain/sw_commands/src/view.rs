@@ -1,10 +1,10 @@
 //! `view`: the shared view of the session, held by `sw_session`.
 
-use crate::{Shared, invalid};
+use crate::{Shared, edits, invalid};
 use std::sync::Arc;
-use sw_api_types::{CursorId, EntryRef, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackRef, ViewStateOwned};
-use sw_session::{Cursor, Mover, Pointer};
-use sw_view_api::{MARKER_NAME_MAX, MarkerKind, NOTE_MAX, PresenceOwned, ViewError};
+use sw_api_types::{CursorId, EntryRef, MarkerKind, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackRef, ViewStateOwned};
+use sw_session::{Cursor, Editor, Mover, Pointer, Tapes};
+use sw_view_api::{MARKER_NAME_MAX, NOTE_MAX, PresenceOwned, ViewError};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
 use ww_api::prelude::MaxLen;
@@ -61,13 +61,19 @@ impl sw_view_api::View for ViewArea<'_> {
 
     async fn mark(
         &self,
-        _cx: &CallContext,
-        _target: TargetOwned,
-        _name: MaxLen<String, MARKER_NAME_MAX>,
-        _kind: MarkerKind,
+        cx: &CallContext,
+        target: TargetOwned,
+        name: MaxLen<String, MARKER_NAME_MAX>,
+        kind: MarkerKind,
     ) -> Result<EntryRef, CallError<ViewError>> {
-        // TODO(PLAT-8): a marker is a user item of the project, written to the eventfull store.
-        Err(Error::unimplemented("view.mark").into())
+        if name.trim().is_empty() {
+            return Err(invalid(1, "a marker's name is not blank"));
+        }
+        let mark = |tapes: &mut Tapes, by: Editor<'_>| tapes.mark(by, &target, &name, kind);
+        let placed = self
+            .shared
+            .edit(cx, mark, |error| edits::lookup(error).map(|lookup| ViewError::Lookup { lookup }))?;
+        Ok(placed.item)
     }
 
     async fn point(

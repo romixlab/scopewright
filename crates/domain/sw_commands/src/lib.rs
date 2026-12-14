@@ -13,6 +13,7 @@ mod capture;
 #[cfg(not(target_arch = "wasm32"))]
 mod clock;
 mod devices;
+mod edits;
 mod feed;
 mod gate;
 mod held;
@@ -110,7 +111,8 @@ struct Shared {
 }
 
 impl Drop for Shared {
-    /// Removes the scratch folder of an untitled project without tapes; one with tapes stays to be recovered.
+    /// Removes the scratch folder of an untitled project without tapes, comments and markers; one with some stays to
+    /// be recovered.
     fn drop(&mut self) {
         // A lock poisoned by a panic leaves the folder.
         let (Ok(project), Ok(tapes)) = (self.project.get_mut(), self.tapes.get_mut()) else {
@@ -119,6 +121,7 @@ impl Drop for Shared {
         if let Some(project) = project
             && project.untitled_now()
             && tapes.list().is_empty()
+            && !tapes.has_items()
         {
             project.drop_scratch();
         }
@@ -384,12 +387,23 @@ fn invalid<E>(arg: u8, reason: &str) -> CallError<E> {
     CallError::Common(invalid_argument(arg, reason))
 }
 
+/// Longest reason of a common error, in bytes.
+const REASON_MAX: usize = 64;
+
+/// The call does not fit the session's state, for `reason`, cut to the length a reason takes.
+fn wrong_state<E>(reason: &str) -> CallError<E> {
+    CallError::Common(CommonErrorOwned::WrongState { reason: DetailOwned::Text(detail(reason)) }.into())
+}
+
 /// Argument `arg` of the call (from 0) is invalid, for `reason`, cut to the length a reason takes.
 fn invalid_argument(arg: u8, reason: &str) -> CommonCall {
-    const REASON_MAX: usize = 64;
-    let reason = MaxLen::new(cut(reason, REASON_MAX).to_owned()).expect("cut to REASON_MAX");
     let arg = ww_si::Index::new(arg);
-    CommonErrorOwned::InvalidArgument { arg, reason: DetailOwned::Text(reason) }.into()
+    CommonErrorOwned::InvalidArgument { arg, reason: DetailOwned::Text(detail(reason)) }.into()
+}
+
+/// `reason` as a common error holds it, cut to the length it takes.
+fn detail(reason: &str) -> MaxLen<String, REASON_MAX> {
+    MaxLen::new(cut(reason, REASON_MAX).to_owned()).expect("cut to REASON_MAX")
 }
 
 /// The start of `text` that fits `max` bytes, whole characters only.

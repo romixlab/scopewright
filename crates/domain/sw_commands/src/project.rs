@@ -11,7 +11,7 @@
 //! file: open and save are unavailable there, and a close starts a new session in memory.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
-use crate::{Shared, cut, invalid, locked, marks};
+use crate::{Shared, cut, invalid, locked, marks, wrong_state};
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api_types::LimitError;
@@ -21,7 +21,6 @@ use sw_session::{TapeError, Tapes};
 use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, SESSION_NAME_MAX, SessionError};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
-use ww_api::ww_error::{CommonErrorOwned, DetailOwned};
 
 /// The extension of a project file, put on a path that has none.
 pub const EXTENSION: &str = "wwt";
@@ -257,7 +256,8 @@ pub(crate) fn save_as(shared: &Arc<Shared>, cx: &wire_weaver::CallContext, path:
 }
 
 /// Closes the project and starts an untitled one; refused while the session has unsaved changes, unless `discard`.
-/// Discarded, a recording stops and the tapes not saved are dropped: those of an untitled project with its folder.
+/// Discarded, a recording stops and the tapes not saved are dropped: those of an untitled project with its folder. A
+/// saved project has its comments and markers as they come, so those not saved are taken back in its file.
 pub(crate) fn close(shared: &Arc<Shared>, discard: bool) -> Reply<()> {
     let mut project = locked(&shared.project);
     if !discard {
@@ -268,7 +268,10 @@ pub(crate) fn close(shared: &Arc<Shared>, discard: bool) -> Reply<()> {
         let mut tapes = shared.tapes();
         let now = shared.clock.now();
         tapes.stop_recording(now);
-        let closed = tapes.close_runs(now);
+        let mut closed = tapes.close_runs(now).map_err(tape_error);
+        if closed.is_ok() && project.as_ref().is_some_and(|project| !project.untitled_now()) {
+            closed = tapes.take_back().map_err(|e| io("taken back", &e));
+        }
         if closed.is_ok() {
             *tapes = Tapes::new(captures, shared.record);
             swapped(shared);
@@ -280,7 +283,7 @@ pub(crate) fn close(shared: &Arc<Shared>, discard: bool) -> Reply<()> {
         if let Some(scratch) = scratch {
             Project::remove(&scratch);
         }
-        return Err(tape_error(error));
+        return Err(error);
     }
     if let Some(project) = project.as_mut() {
         project.settle(None, scratch);
@@ -319,12 +322,6 @@ fn unsaved_refused(shared: &Shared) -> Reply<()> {
 /// The refusal of a session with changes not saved.
 fn unsaved() -> CallError<SessionError> {
     wrong_state("the session has unsaved changes: save or discard them first")
-}
-
-/// The call does not fit the session's state, for `reason`.
-fn wrong_state(reason: &str) -> CallError<SessionError> {
-    let reason = MaxLen::new(reason.to_owned()).expect("a reason of this module is short");
-    CallError::Common(CommonErrorOwned::WrongState { reason: DetailOwned::Text(reason) }.into())
 }
 
 /// Counts a move of the tapes to another store, made while `tapes` held them.

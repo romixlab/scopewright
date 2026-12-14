@@ -7,8 +7,8 @@
 #[cfg(feature = "std")]
 use sw_api_types::TargetOwned;
 use sw_api_types::{
-    ActorId, ApprovalId, CursorId, EntryRef, LimitError, LookupError, Selection, SessionTime, TRACKS_SHOWN_MAX, Target, TimeRange,
-    TrackRef, ViewState,
+    ActorId, ApprovalId, CursorId, EntryRef, LimitError, LookupError, MarkerKind, Selection, SessionTime, TRACKS_SHOWN_MAX, Target,
+    TimeRange, TrackRef, ViewState,
 };
 use ww_api::prelude::*;
 
@@ -44,7 +44,7 @@ pub trait ViewApi {
     #[effect(edit)]
     fn show(range: TimeRange, tracks: Option<MaxLen<RefVec<'i, TrackRef>, TRACKS_MAX>>) -> Result<(), ViewError>;
 
-    /// Places a named marker on a target.
+    /// Places a named marker on a target and returns its id; `session.user_items` lists it.
     #[effect(edit)]
     fn mark(target: Target<'i>, name: MaxLen<&'i str, MARKER_NAME_MAX>, kind: MarkerKind) -> Result<EntryRef, ViewError>;
 
@@ -56,17 +56,6 @@ pub trait ViewApi {
     #[effect(read)]
     #[stream(Presence<'i>)]
     fn presence() -> Result<(), ViewError>;
-}
-
-/// What a marker marks.
-#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
-pub enum MarkerKind {
-    /// A place to come back to.
-    Bookmark,
-    /// Something wrong.
-    Issue,
-    /// Something to look into.
-    Question,
 }
 
 /// What an actor does now.

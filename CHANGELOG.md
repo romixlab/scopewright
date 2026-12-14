@@ -5,6 +5,19 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- `session.comment`, `edit_items` and `delete_items` put, change and delete comments and markers of the project (PLAT-8).
+- `session.undo` and `redo` take back and restore the caller's own edits; `session.revert` takes back anyone's (PLAT-8).
+- `session.user_items` lists the comments and markers with their author, place and text (PLAT-8).
+- `view.mark` puts a named marker on a time, a range, a track or an item (AI-5).
+
+### Changed
+
+- The marker kinds of `view.mark` are note, bookmark, issue and flag; question is gone (AI-5).
+- Discarding a saved project takes back the comments and markers made since its last save (PLAT-8).
+- An untitled project with comments or markers stays on disk after a quit, to be recovered (PLAT-8).
+
 ## [0.14.0] - 2026-12-14
 
 ### Added

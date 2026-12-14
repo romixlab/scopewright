@@ -18,14 +18,14 @@ use ww_api::prelude::MaxLen;
 use ww_si::{Count, Nanos};
 
 /// The agent's place in the change feed.
-struct Follower {
+pub(crate) struct Follower {
     stream: ItemStream<Positioned<Change>>,
     cursor: Cursor,
     last: Option<Revision>,
 }
 
 impl Follower {
-    async fn new(bench: &Bench) -> Self {
+    pub(crate) async fn new(bench: &Bench) -> Self {
         let opened = bench.served.session().changes(&Bench::agent(), None).await;
         let ((), stream) = opened.expect("the stream opens").expect("from now on");
         Self::reading(stream).await
@@ -58,7 +58,7 @@ impl Follower {
     }
 
     /// What changed since the last look.
-    fn seen(&mut self) -> Vec<ChangeKind> {
+    pub(crate) fn seen(&mut self) -> Vec<ChangeKind> {
         self.runs().into_iter().map(|(_, what)| what).collect()
     }
 }
