@@ -27,30 +27,38 @@ pub(crate) fn bar(ui: &mut Ui, (rows, removed): (&[Row], Option<&Row>), read: bo
         if ui.button("Add").on_hover_text("Add a transaction to the end of the list").clicked() {
             asks.push(Ask::Add);
         }
-        let undo = ui.add_enabled(removed.is_some(), Button::new("Undo remove"));
-        let undo = match removed {
-            Some(row) if row.name.trim().is_empty() => undo.on_hover_text("Put the row removed last back where it stood"),
-            Some(row) => undo.on_hover_text(format!("Put the row {} back where it stood", row.name.trim())),
-            None => undo.on_disabled_hover_text("No row was removed"),
-        };
-        if undo.clicked() {
+        if undo_button(ui, removed).clicked() {
             asks.push(Ask::UndoRemove);
         }
-        let list = crate::rows::list(rows);
-        let save = ui.add_enabled(read && unsaved && list.is_ok(), Button::new("Save"));
-        let save = match (&list, read, unsaved) {
-            (_, false, _) => save.on_disabled_hover_text("The saved list was not read yet"),
-            (_, true, false) => save.on_disabled_hover_text("The rows are the list saved for this bus"),
-            (Err(why), true, true) => save.on_disabled_hover_text(format!("Not every row names a transaction: {why}")),
-            (Ok(_), true, true) => save.on_hover_text("Save the rows as this bus's list, for the next session"),
-        };
-        if save.clicked() {
+        if save_button(ui, rows, read, unsaved).clicked() {
             asks.push(Ask::Save);
         }
         if unsaved {
             ui.muted_label("unsaved").on_hover_text("The rows differ from the list saved for this bus");
         }
     });
+}
+
+/// Undo remove, which puts back the row `removed` last.
+fn undo_button(ui: &mut Ui, removed: Option<&Row>) -> Response {
+    let undo = ui.add_enabled(removed.is_some(), Button::new("Undo remove"));
+    match removed {
+        Some(row) if row.name.trim().is_empty() => undo.on_hover_text("Put the row removed last back where it stood"),
+        Some(row) => undo.on_hover_text(format!("Put the row {} back where it stood", row.name.trim())),
+        None => undo.on_disabled_hover_text("No row was removed"),
+    }
+}
+
+/// Save, usable once the saved list was `read` and the rows are `unsaved` and each names a transaction.
+fn save_button(ui: &mut Ui, rows: &[Row], read: bool, unsaved: bool) -> Response {
+    let list = crate::rows::list(rows);
+    let save = ui.add_enabled(read && unsaved && list.is_ok(), Button::new("Save"));
+    match (&list, read, unsaved) {
+        (_, false, _) => save.on_disabled_hover_text("The saved list was not read yet"),
+        (_, true, false) => save.on_disabled_hover_text("The rows are the list saved for this bus"),
+        (Err(why), true, true) => save.on_disabled_hover_text(format!("Not every row names a transaction: {why}")),
+        (Ok(_), true, true) => save.on_hover_text("Save the rows as this bus's list, for the next session"),
+    }
 }
 
 /// The rows; `up` when the bus can be sent to.

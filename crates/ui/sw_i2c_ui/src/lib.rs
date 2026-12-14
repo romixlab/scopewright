@@ -13,6 +13,5 @@ mod widget;
 pub use panel::CommanderPanel;
 pub use widget::{I2C_COMMANDER, I2cWidget};
 
-// spirit-level: allow(stop-gap-comments) I2C-3 is a FEATURES.md id; spl takes an id's area for letters only
-// TODO(I2C-3): edit a chip's registers by its register map once sw_regmap models them.
+// The edge of the crate map for the register editor (I2C-3); the `as _` goes once code names the crate.
 use sw_regmap_ui as _;
