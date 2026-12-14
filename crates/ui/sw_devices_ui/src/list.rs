@@ -3,11 +3,11 @@
 use crate::Asks;
 use crate::edit::{Draft, Field};
 use crate::model::{Command, Label, Shown};
-use egui::{CornerRadius, Frame, Margin, Response, RichText, Stroke, Ui};
+use egui::{Response, RichText, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::{ROLE_MAX, RoleOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceState, LABEL_MAX};
-use ve_theme::props::Checkbox;
+use ve_theme::props::{Checkbox, Group};
 use ve_theme::{ActionButton, EmptyState, Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
@@ -39,21 +39,14 @@ pub(crate) fn devices(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, draft
 }
 
 fn card(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool, draft: &mut Draft, asks: &mut Asks) {
-    let t = Tokens::of_ui(ui);
-    Frame::new()
-        .fill(t.colors.surface_raised)
-        .stroke(Stroke::new(t.stroke.thin, t.colors.line))
-        .corner_radius(CornerRadius::same(t.radius.m))
-        .inner_margin(Margin::same(t.space.m as i8))
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                names(ui, device, draft, asks);
-                standing(ui, device);
-            });
-            ui.horizontal_wrapped(|ui| identity(ui, device));
-            ui.horizontal_wrapped(|ui| commands(ui, device, shown, working, asks));
+    Group::untitled().raised().show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            names(ui, device, draft, asks);
+            standing(ui, device);
         });
+        ui.horizontal_wrapped(|ui| identity(ui, device));
+        ui.horizontal_wrapped(|ui| commands(ui, device, shown, working, asks));
+    });
 }
 
 /// The role and the label, each in a field of its own.
