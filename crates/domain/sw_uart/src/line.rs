@@ -6,7 +6,7 @@ use ww_si::ww_numeric::NumericValue;
 use ww_si::{Count, Fixed, Overflow, Prefix, Rounding, Volt};
 use ww_uart::{Baud, CapabilitiesOwned, DataBits, IDLE_CHARS_DEFAULT, Mode, Parity, StopBits, UartConfig};
 
-/// The baud rates the terminal lists, slowest first; any other within the port's range may be typed.
+/// The baud rates the terminal lists, slowest first.
 pub const BAUD_RATES: [Baud; 15] = [
     rate(300),
     rate(1_200),
@@ -26,8 +26,8 @@ pub const BAUD_RATES: [Baud; 15] = [
 ];
 
 /// A whole number of baud.
-const fn rate(baud: u32) -> Baud {
-    Baud::from_parts(Prefix::Unit, NumericValue::U32(baud))
+const fn rate(whole: u32) -> Baud {
+    Baud::from_parts(Prefix::Unit, NumericValue::U32(whole))
 }
 
 /// The settings a terminal starts with: 115 200 Bd, 8 data bits, no parity, 1 stop bit, no flow control.

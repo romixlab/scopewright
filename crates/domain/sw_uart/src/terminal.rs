@@ -113,19 +113,19 @@ fn named_ink(named: NamedColor) -> Ink {
     }
 }
 
-/// The xterm colour `index`: the 16 ANSI colours, a 6 by 6 by 6 cube, then 24 greys.
-fn indexed_ink(index: u8) -> Ink {
+/// The xterm colour numbered `color`: the 16 ANSI colours, a 6 by 6 by 6 cube, then 24 greys.
+fn indexed_ink(color: u8) -> Ink {
     const CUBE: u8 = 16;
     const GREYS: u8 = 232;
     let level = |step: u8| if step == 0 { 0 } else { 55 + step * 40 };
-    match index {
-        0..CUBE => Ink::Ansi(index),
+    match color {
+        0..CUBE => Ink::Ansi(color),
         CUBE..GREYS => {
-            let at = index - CUBE;
+            let at = color - CUBE;
             Ink::Rgb([level(at / 36), level(at / 6 % 6), level(at % 6)])
         }
         GREYS.. => {
-            let grey = 8 + (index - GREYS) * 10;
+            let grey = 8 + (color - GREYS) * 10;
             Ink::Rgb([grey; 3])
         }
     }

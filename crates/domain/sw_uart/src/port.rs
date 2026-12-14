@@ -5,8 +5,7 @@
 use core::fmt;
 use ww_api::prelude::*;
 use ww_self::{ApiBundleOwned, ApiLevelOwned};
-use ww_si::Bytes;
-use ww_uart::{CapabilitiesOwned, Second, UartConfig};
+use ww_uart::{Second, UartConfig};
 
 /// The crate of the trait a port serves.
 pub const UART_CRATE: &str = "ww_uart";
@@ -78,10 +77,9 @@ pub fn port(model: &ApiBundleOwned, port: &[u32]) -> Option<Port> {
         let item = level.items.iter().find(|item| item.ident == method.name())?;
         Some(port.iter().copied().chain([item.id.0]).collect())
     };
-    let [capabilities, configure, send_break, tx_pending, tx] = Method::ALL.map(path);
-    Some(Port {
-        paths: [capabilities?, configure?, send_break?, tx_pending?, tx?],
-    })
+    let paths: Option<Vec<Vec<u32>>> = Method::ALL.into_iter().map(path).collect();
+    let paths = paths?.try_into().ok()?;
+    Some(Port { paths })
 }
 
 /// The arguments of `configure`.
@@ -138,29 +136,12 @@ pub fn break_args(duration: Second) -> Result<Vec<u8>, WireError> {
     Ok(BreakArgsOwned { duration }.to_ww_bytes_owned()?)
 }
 
-/// What the answer of `capabilities` says.
+/// What the answer of a method says: `CapabilitiesOwned` of `capabilities`, the `UartConfig` set of `configure`,
+/// the `Bytes<u32>` waiting of `tx_pending`.
 ///
 /// # Errors
 ///
 /// [WireError] for bytes that are no such answer.
-pub fn capabilities(bytes: &[u8]) -> Result<CapabilitiesOwned, WireError> {
-    Ok(CapabilitiesOwned::from_ww_bytes_owned(bytes)?)
-}
-
-/// The line settings the answer of `configure` says were set.
-///
-/// # Errors
-///
-/// [WireError] for bytes that are no such answer.
-pub fn configured(bytes: &[u8]) -> Result<UartConfig, WireError> {
-    Ok(UartConfig::from_ww_bytes_owned(bytes)?)
-}
-
-/// The bytes the answer of `tx_pending` says wait to be sent.
-///
-/// # Errors
-///
-/// [WireError] for bytes that are no such answer.
-pub fn pending(bytes: &[u8]) -> Result<Bytes<u32>, WireError> {
-    Ok(Bytes::<u32>::from_ww_bytes_owned(bytes)?)
+pub fn answer<T: DeserializeShrinkWrapOwned>(bytes: &[u8]) -> Result<T, WireError> {
+    Ok(T::from_ww_bytes_owned(bytes)?)
 }
