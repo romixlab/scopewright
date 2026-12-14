@@ -13,6 +13,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The Devices and Agents panels' buttons are ve_theme's action buttons; a disabled one is hatched (DEV-1, AI-13).
 - A role's Remove asks in place with ve_theme's confirm button: Escape cancels, the focus lands on Cancel (DEV-11).
 
+### Fixed
+
+- Hovering an actor in the Agents panel outlines its places once, in the accent colour, not twice (AI-3).
+
 ## [0.14.0] - 2026-12-14
 
 ### Added

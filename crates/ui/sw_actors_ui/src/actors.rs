@@ -8,15 +8,9 @@ use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
 
 /// Hovering an actor's name anywhere in the panel lights it up everywhere: its row, its calls, its grants.
 pub(crate) fn link(ui: &Ui, actor: ActorId, response: &Response) {
-    if ve_basics::hover_link(ui, ("sw_actors_ui::actor", actor.0), response) {
-        let t = Tokens::of_ui(ui);
-        ui.painter().rect_stroke(
-            response.rect.expand(t.stroke.medium),
-            t.radius.s,
-            Stroke::new(t.stroke.medium, t.colors.accent),
-            egui::StrokeKind::Outside,
-        );
-    }
+    let t = Tokens::of_ui(ui);
+    let stroke = Stroke::new(t.stroke.medium, t.colors.accent);
+    ve_basics::hover_link_outline(ui, ("sw_actors_ui::actor", actor.0), response, stroke, t.radius.s);
 }
 
 /// An actor's name, linked to its other places in the panel.
