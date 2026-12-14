@@ -1,6 +1,11 @@
 //! I2C buses: read, write and write-read transactions, saved command lists, transactions on a track.
+//!
+//! The [text] forms of addresses and bytes are what a person types and reads. The [Shelf] keeps the list of saved
+//! transactions (`sw_library_api::I2cTransaction`) of each bus in a folder.
 
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_capture as _;
-use sw_devices as _;
-use sw_items as _;
+#[cfg(not(target_arch = "wasm32"))]
+mod shelf;
+pub mod text;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use shelf::{Bus, PATH_MAX, ROLE_MAX, Shelf, ShelfError};

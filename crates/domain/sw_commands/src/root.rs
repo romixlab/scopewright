@@ -5,8 +5,8 @@ use crate::actors::ActorsArea;
 use crate::capture::CaptureArea;
 use crate::hub::HubArea;
 use crate::layouts::LayoutsArea;
+use crate::library::LibraryArea;
 use crate::session::SessionArea;
-use crate::unserved::Unserved;
 use crate::view::ViewArea;
 use std::sync::Arc;
 use wire_weaver::call::{Error, ItemStream};
@@ -21,7 +21,7 @@ impl sw_api::Scopewright for Commands {
     type Hub<'a> = HubArea<'a>;
     type View<'a> = ViewArea<'a>;
     type Layouts<'a> = LayoutsArea<'a>;
-    type Library<'a> = Unserved;
+    type Library<'a> = LibraryArea<'a>;
     type Actors<'a> = ActorsArea<'a>;
 
     fn session(&self) -> SessionArea<'_> {
@@ -44,8 +44,8 @@ impl sw_api::Scopewright for Commands {
         LayoutsArea::new(&self.shared)
     }
 
-    fn library(&self) -> Unserved {
-        Unserved
+    fn library(&self) -> LibraryArea<'_> {
+        LibraryArea::new(&self.shared)
     }
 
     fn actors(&self) -> ActorsArea<'_> {

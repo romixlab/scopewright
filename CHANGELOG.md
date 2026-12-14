@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- Library commands save, read and list I2C transaction lists per bus; command API version 11 (I2C-1).
+
 ## [0.16.0] - 2026-12-14
 
 ### Added

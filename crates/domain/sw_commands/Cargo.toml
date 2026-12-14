@@ -23,6 +23,7 @@ sw_capture_api = { workspace = true, features = ["local"] }
 sw_decode = { workspace = true }
 sw_devices = { workspace = true }
 sw_devices_api = { workspace = true, features = ["local"] }
+sw_i2c = { workspace = true }
 sw_layouts = { workspace = true }
 sw_layouts_api = { workspace = true, features = ["local"] }
 sw_library_api = { workspace = true, features = ["local"] }

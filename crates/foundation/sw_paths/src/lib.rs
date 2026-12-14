@@ -43,6 +43,11 @@ impl Folders {
         self.root.join("untitled")
     }
 
+    /// The I2C transaction lists saved per bus (I2C-1), one file each.
+    pub fn i2c_lists(&self) -> PathBuf {
+        self.root.join("library").join("i2c")
+    }
+
     /// The app's own logs, one logweaver project per process that logs at the same time.
     pub fn logs(&self) -> PathBuf {
         self.root.join("logs")
@@ -63,5 +68,6 @@ mod tests {
         assert_ne!(folders.layouts(), folders.projects(), "two folders");
         assert!(!folders.untitled().starts_with(folders.projects()), "untitled projects apart from the saved ones");
         assert_eq!(folders.logs(), PathBuf::from("/data/scopewright/logs"), "the logs beside them");
+        assert_eq!(folders.i2c_lists(), PathBuf::from("/data/scopewright/library/i2c"), "I2C lists in the library");
     }
 }

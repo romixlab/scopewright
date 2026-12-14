@@ -4462,6 +4462,7 @@ dependencies = [
  "sw_devices_api",
  "sw_fake_device",
  "sw_hub_testkit",
+ "sw_i2c",
  "sw_layouts",
  "sw_layouts_api",
  "sw_library_api",
@@ -4657,9 +4658,13 @@ dependencies = [
 name = "sw_i2c"
 version = "0.16.0"
 dependencies = [
- "sw_capture",
- "sw_devices",
- "sw_items",
+ "serde",
+ "serde_json",
+ "sw_library_api",
+ "tempfile",
+ "ww_api",
+ "ww_i2c",
+ "ww_si",
 ]
 
 [[package]]
@@ -4739,6 +4744,8 @@ dependencies = [
  "sw_api_types",
  "wire_weaver",
  "ww_api",
+ "ww_i2c",
+ "ww_si",
 ]
 
 [[package]]

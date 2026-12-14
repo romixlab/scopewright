@@ -6,6 +6,7 @@ mod edits;
 mod held;
 mod hub;
 mod layouts;
+mod library;
 mod marks;
 mod project;
 mod reads;
