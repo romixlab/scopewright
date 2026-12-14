@@ -2,6 +2,7 @@
 
 use crate::calls::{self, Request, Tool};
 use crate::catalogue::Page;
+use crate::streams;
 use crate::{FaceError, Root, catalogue, marks};
 use core::future::Future;
 use core::num::NonZeroUsize;
@@ -218,7 +219,11 @@ impl Session {
             "query" => call(root, &cx, Tool::Query, args, limits.reply_max).await,
             "execute" => call(root, &cx, Tool::Execute, args, limits.reply_max).await,
             "batch" => calls::batch(root, args, limits, || self.context(connection)).await,
-            _ => Err(FaceError::Request("no such tool: `list`, `describe`, `query`, `execute` and `batch` are")),
+            "follow" => streams::follow(root, &cx, self.shared.clock.as_ref(), args, limits.reply_max).await,
+            "send" => streams::send(root, &cx, args, limits).await,
+            _ => Err(FaceError::Request(
+                "no such tool: `list`, `describe`, `query`, `execute`, `batch`, `follow` and `send` are",
+            )),
         }
     }
 
@@ -362,8 +367,10 @@ impl ServerHandler for Session {
 
 /// What the server tells an agent about itself when the session opens.
 const INSTRUCTIONS: &str = "Scopewright's command API. `list` names the commands by dotted path, `describe` gives one \
-command's JSON Schema and effects, `query` runs a read, `execute` runs any command, `batch` runs several in order. A \
-command a person must approve waits until they answer in the Agents panel; progress notifications name the approval.";
+command's JSON Schema and effects, `query` runs a read, `execute` runs any command, `batch` runs several in order. \
+`follow` takes a stream's items for a while; a counted or reliable stream answers `next`, which a later `follow` gives \
+as `from` to go on without a loss. `send` writes items into a sink. A command a person must approve waits until they \
+answer in the Agents panel; progress notifications name the approval.";
 
 /// The tools, whose schemas and texts name `limits`.
 fn tools(limits: &McpSettings) -> Vec<McpTool> {
@@ -404,7 +411,7 @@ fn tools(limits: &McpSettings) -> Vec<McpTool> {
             json!({
                 "type": "object", "properties": call, "required": ["path"]
             }),
-            read,
+            read.clone(),
         ),
         tool(
             "execute",
@@ -428,12 +435,14 @@ fn tools(limits: &McpSettings) -> Vec<McpTool> {
                 },
                 "required": ["calls"]
             }),
-            acting,
+            acting.clone(),
         ),
+        streams::follow_tool(read),
+        streams::send_tool(limits, acting),
     ]
 }
 
-fn tool(name: &'static str, description: impl Into<Cow<'static, str>>, schema: Value, annotations: ToolAnnotations) -> McpTool {
+pub(crate) fn tool(name: &'static str, description: impl Into<Cow<'static, str>>, schema: Value, annotations: ToolAnnotations) -> McpTool {
     let Value::Object(schema) = schema else {
         unreachable!("each tool's schema is written as an object")
     };

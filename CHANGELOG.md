@@ -5,6 +5,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- MCP `follow` takes a stream's items and resumes counted or reliable ones from a cursor (AI-11).
+- MCP `send` writes items into a sink through the gate, each item under the policy (AI-11).
+
 ### Fixed
 
 - A second send into a sink no longer takes the act start of the first send's items (AI-4).

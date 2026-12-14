@@ -192,8 +192,12 @@ This file is the single source of truth for what Scopewright does, what is broke
     or one that changes nothing, is no change.
   - Appends to one track fold into one change per 250 ms.
   - The sources change as a device under a role comes, goes or serves another API (`sw_commands/src/sources.rs`).
-- 📋 **AI-11 Streams over MCP**: an agent follows a stream or feeds a sink by path, as MCP resources or a
-  `changes_since` read. Needs counted, reliable streams by path from wire_weaver.
+- ✅ **AI-11 Streams over MCP**: an agent follows a stream or feeds a sink by path, through the gate with its
+  policy and acts (`sw_mcp/src/streams.rs`).
+  - `follow` takes a stream's items for up to 30 s or 1000 items. A counted or reliable stream, `session.changes`
+    among them, answers each item at its position, its gaps and a cursor; `from` goes on from it.
+  - `follow` opens only streams that only read. `send` writes up to 256 items into a sink; each item passes the gate.
+  - Tests: `sw_mcp/tests/it/streams.rs`, against `sw_fake_device::FakeNumbers`.
 - ✅ **AI-12 MCP hosted**: a running Scopewright takes agents over MCP. `claude mcp add scopewright -- scopewright mcp`
   connects Claude Code.
   - Each window listens on a socket of its own, `ww/scopewright/mcp_N.sock` in the user's runtime folder

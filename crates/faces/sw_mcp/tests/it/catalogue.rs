@@ -26,6 +26,8 @@ async fn the_tools_carry_their_hints() {
     assert_eq!(hint("query"), (Some(true), Some(false)));
     assert_eq!(hint("execute"), (Some(false), Some(true)));
     assert_eq!(hint("batch"), (Some(false), Some(true)));
+    assert_eq!(hint("follow"), (Some(true), Some(false)));
+    assert_eq!(hint("send"), (Some(false), Some(true)));
 }
 
 #[tokio::test(start_paused = true)]

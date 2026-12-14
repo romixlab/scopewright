@@ -1,0 +1,123 @@
+//! Streams and sinks over MCP (AI-11): `follow` takes items and goes on from its cursor, `send` feeds a sink through
+//! the gate with its policy and acts.
+
+use crate::{Bench, params};
+use serde_json::{Value, json};
+use sw_api::Scopewright as _;
+use sw_api::sw_actors_api::Actors as _;
+use sw_api_types::{AnswerOwned, SessionTime, TimeRange};
+use sw_fake_device::{NUMBERED_SESSION, TICKS, vbus_cycle_args, vbus_cycle_path};
+use wire_weaver::CallContext;
+use ww_si::{Millis, Nanos};
+
+/// The values of a follow's items.
+fn values(reply: &Value) -> Vec<&Value> {
+    reply["items"].as_array().expect("a list of items").iter().map(|item| &item["value"]).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_counted_stream_goes_on_from_its_cursor() {
+    let bench = Bench::new().await;
+    let first = bench.ok("follow", json!({ "path": "devices.nb0.numbered", "limit": 2 })).await;
+    assert_eq!(values(&first), [&json!(1), &json!(2)]);
+    assert_eq!(first["items"][1]["pos"], 1);
+    assert_eq!(first["next"], json!({ "session": NUMBERED_SESSION, "pos": 2 }));
+    assert_eq!((first["more"].as_bool(), first["ended"].as_bool()), (Some(true), Some(false)));
+
+    let rest = bench.ok("follow", json!({ "path": "devices.nb0.numbered", "from": first["next"] })).await;
+    let after: Vec<Value> = (3..=TICKS).map(|n| json!(n)).collect();
+    assert_eq!(values(&rest), after.iter().collect::<Vec<_>>(), "{rest}");
+    assert_eq!(rest["session"]["live_from"], 2);
+    assert_eq!(rest["next"], json!({ "session": NUMBERED_SESSION, "pos": TICKS }));
+    assert_eq!((rest["more"].as_bool(), rest["ended"].as_bool()), (Some(false), Some(true)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cursor_the_stream_does_not_know_is_refused() {
+    let bench = Bench::new().await;
+    let from = json!({ "session": NUMBERED_SESSION + 1, "pos": 0 });
+    let text = bench.error("follow", json!({ "path": "devices.nb0.numbered", "from": from })).await;
+    assert!(text.contains("no such position"), "{text}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_change_feed_goes_on_from_its_cursor() {
+    let bench = Bench::new().await;
+    let first = bench.ok("follow", json!({ "path": "session.changes", "wait_ms": 0 })).await;
+    let next = first["next"].clone();
+    assert!(next["pos"].is_u64(), "a reliable stream answers its cursor: {first}");
+
+    let cx = CallContext::local();
+    let slot = bench.served.devices(&cx, 0).await.expect("pw0 is there");
+    let args = vbus_cycle_args(Millis::new(200)).expect("the arguments serialize");
+    slot.call(&cx, &vbus_cycle_path(), args).await.expect("the person's cycle runs");
+
+    let rest = bench.ok("follow", json!({ "path": "session.changes", "from": next, "wait_ms": 0 })).await;
+    let items = rest["items"].as_array().expect("a list of items");
+    assert!(!items.is_empty(), "the act is a change: {rest}");
+    assert_eq!(items[0]["pos"], next["pos"], "nothing lost, nothing again: {rest}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_plain_stream_answers_its_values_until_it_ends() {
+    let bench = Bench::new().await;
+    let ticks = bench.ok("follow", json!({ "path": "devices.pw0.ticks" })).await;
+    let all: Vec<Value> = (1..=TICKS).map(|n| json!(n)).collect();
+    assert_eq!(ticks["items"], json!(all));
+    assert_eq!(ticks["ended"], true);
+    assert!(ticks.get("next").is_none(), "a plain stream has no cursor: {ticks}");
+
+    let from = json!({ "session": 1, "pos": 0 });
+    let text = bench.error("follow", json!({ "path": "devices.pw0.ticks", "from": from })).await;
+    assert!(text.contains("plain stream"), "{text}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_tool_points_at_the_one_for_streams_and_sinks() {
+    let bench = Bench::new().await;
+    let execute = bench.error("execute", json!({ "path": "devices.nb0.numbered" })).await;
+    assert!(execute.contains("`follow`"), "{execute}");
+    let sink = bench.error("execute", json!({ "path": "devices.nb0.written", "value": 1 })).await;
+    assert!(sink.contains("`send`"), "{sink}");
+    let follow = bench.error("follow", json!({ "path": "devices.nb0.written" })).await;
+    assert!(follow.contains("`send`"), "{follow}");
+    let send = bench.error("send", json!({ "path": "devices.nb0.numbered", "items": [1] })).await;
+    assert!(send.contains("`follow`"), "{send}");
+    let none = bench.error("send", json!({ "path": "devices.nb0.written", "items": [] })).await;
+    assert!(none.contains("1 to 256 items"), "{none}");
+}
+
+/// The sink actuates: the agent's send asks the person, who grants the device; the items then pass on the grant and
+/// the send is one act.
+#[tokio::test(start_paused = true)]
+async fn a_send_waits_for_the_person_and_is_one_act() {
+    let mut bench = Bench::new().await;
+    let peer = bench.client.peer().clone();
+    let send = json!({ "path": "devices.nb0.written", "items": [7, 8, 9] });
+    let call = tokio::spawn(async move { peer.call_tool(params("send", send)).await });
+    bench.notes.recv().await.expect("a progress notification");
+    let approval = bench.pending().await.remove(0);
+    assert_eq!(approval.path.as_str(), "devices.nb0.written");
+    assert!(bench.numbers.written().is_empty(), "nothing is written before the answer");
+    let grant = AnswerOwned::Grant { ends: sw_api_types::GrantEnd::SessionEnd };
+    bench
+        .served
+        .actors()
+        .answer(&CallContext::local(), approval.id, grant)
+        .await
+        .expect("the person answers");
+
+    let result = call.await.expect("the call's task").expect("the tool answers");
+    assert_eq!(crate::text(&result), r#"{"sent":3}"#);
+    assert_eq!(bench.numbers.written(), [7, 8, 9]);
+    let all = TimeRange::new(SessionTime::new(Nanos::new(0)), SessionTime::new(Nanos::new(i64::MAX))).expect("a range");
+    let acts = bench
+        .served
+        .actors()
+        .acts(&CallContext::local(), all, None, 200)
+        .await
+        .expect("readable")
+        .into_inner();
+    let [act] = acts.as_slice() else { panic!("one act: {acts:?}") };
+    assert_eq!(act.path.as_str(), "devices.nb0.written");
+}

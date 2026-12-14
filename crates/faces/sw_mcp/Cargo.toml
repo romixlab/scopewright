@@ -1,6 +1,6 @@
 [package]
 name = "sw_mcp"
-description = "The MCP face: list, describe, execute and batch over the command API, JSON only at this edge"
+description = "The MCP face: list, describe, execute and batch over the command API, follow its streams and feed its sinks, JSON only at this edge"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# The items a `send` writes into a sink, and the next item of a stream a `follow` takes
+futures-lite = { workspace = true }
 # spans and events in the app's own log (PLAT-15)
 logweaver_marks = { workspace = true }
 # The protocol as a server, over any byte stream a host gives it (stdio, a local socket)

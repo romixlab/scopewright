@@ -1,11 +1,12 @@
 //! The MCP face as an agent's client drives it: an rmcp client over an in-memory pipe, the command API behind its
-//! gate, a fake Portwright under role `pw0` and the person at the app.
+//! gate, a fake Portwright under role `pw0`, a device that counts under `nb0` and the person at the app.
 
 mod calls;
 mod catalogue;
 mod held;
 mod limits;
 mod marks;
+mod streams;
 
 use rmcp::model::{
     CallToolRequestParams, CallToolResult, ClientCapabilities, ClientConfig, Implementation, NumberOrString, ProgressNotificationParam,
@@ -21,7 +22,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api_types::{ApprovalOwned, SessionTime};
 use sw_commands::{Clock, Commands, Served, Threads};
-use sw_fake_device::FakePortwright;
+use sw_fake_device::{FakeNumbers, FakePortwright};
 use sw_mcp::McpFace;
 use sw_settings::McpSettings;
 use tokio::sync::mpsc;
@@ -68,10 +69,11 @@ impl ClientHandler for Agent {
     }
 }
 
-/// The app with a fake Portwright under `pw0`, and an agent connected over MCP.
+/// The app with a fake Portwright under `pw0`, a device that counts under `nb0`, and an agent connected over MCP.
 struct Bench {
     served: Arc<Served>,
     device: Arc<FakePortwright>,
+    numbers: Arc<FakeNumbers>,
     mcp: McpFace,
     client: RunningService<RoleClient, Agent>,
     notes: mpsc::Receiver<ProgressNotificationParam>,
@@ -90,6 +92,8 @@ impl Bench {
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
         let device = Arc::new(FakePortwright::new());
         commands.mount("pw0", device.clone()).expect("pw0 is a role");
+        let numbers = Arc::new(FakeNumbers::new());
+        commands.mount("nb0", numbers.clone()).expect("nb0 is a role");
         let served = Arc::new(commands.clone().served());
         let mcp = McpFace::new(&commands, settings);
         let face = mcp.clone();
@@ -97,7 +101,7 @@ impl Bench {
         let face = tokio::spawn(async move { face.serve(server_io).await });
         let (notes_tx, notes) = mpsc::channel(NOTES_MAX);
         let client = Agent { notes: notes_tx }.serve(client_io).await.expect("the session opens");
-        Self { served, device, mcp, client, notes, face }
+        Self { served, device, numbers, mcp, client, notes, face }
     }
 
     /// The tool `name` with `args`; its result, a tool error included.
