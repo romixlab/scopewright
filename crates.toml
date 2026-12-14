@@ -68,7 +68,7 @@ sw_serve = ["egui", "eframe", "wgpu", "winit"]
 [crates]
 
 # --- contracts
-sw_items = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track", deps = [] }
+sw_items = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the I2C transactions the app sent", deps = [] }
 sw_api_types = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Types every area of the command API shares: ids, session time, targets, selection, actors, policies, approvals, errors", deps = [] }
 sw_decode_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder host and a worker", deps = ["sw_items"] }
 
@@ -191,6 +191,7 @@ ww_local_socket = { git = "https://github.com/vhrdtech/wire_weaver", role = "fac
 tests_common = { git = "https://github.com/vhrdtech/wire_weaver", role = "tests" }
 ww_indication = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 ww_firmware_info = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
+ww_i2c = { git = "https://github.com/vhrdtech/ww_stdlib", role = "contracts" }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" }
 ww_json = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" }
 ww_quantity = { git = "https://github.com/vhrdtech/wire_weaver", role = "domain" }

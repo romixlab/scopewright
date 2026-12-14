@@ -1,7 +1,7 @@
 # sw_items
 
 Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses,
-decoded fields, acts on the Who track.
+decoded fields, acts on the Who track, the I2C transactions the app sent.
 
 Layer `contracts`, `no_std`. Every type here is stored in tapes, so the crate is on a stable wire line, now `w1.1`
 (`wire` in `[package.metadata.wire_weaver]`). It names no type of a design-line crate. Written so far:

@@ -258,7 +258,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
  "x11rb",
 ]
 
@@ -1528,7 +1528,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3766,7 +3766,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4704,6 +4704,7 @@ dependencies = [
  "eventfull_core",
  "wire_weaver_evolution",
  "ww_api",
+ "ww_i2c",
  "ww_self",
  "ww_si",
 ]
@@ -5099,7 +5100,7 @@ dependencies = [
  "getrandom",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6183,7 +6184,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6740,6 +6741,16 @@ dependencies = [
  "ww_api",
  "ww_si",
  "ww_timebase",
+]
+
+[[package]]
+name = "ww_i2c"
+version = "0.2.0"
+source = "git+https://github.com/vhrdtech/ww_stdlib#e4b6493a247154a5f5b4c630f80cdbf5ef828ec9"
+dependencies = [
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
