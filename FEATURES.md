@@ -258,8 +258,16 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 - 📋 **UART-1 Terminal**: received bytes as text with escape codes, send, line settings.
 - 📋 **UART-2 Bytes on the timeline**, split into chunks by time.
-- 📋 **I2C-1 Commander**: read, write and write-read transactions, saved per device.
+- ✅ **I2C-1 Commander**: read, write and write-read transactions, saved per device.
+  - Done: the `i2c-commander` widget, the dedicated view of `ww_i2c::I2c`, holds a row per transaction of one bus:
+    name, chip address, kind, bytes and length. Send calls the bus through the gate and shows the bytes read, a NACK
+    or the bus's error (`sw_i2c_ui`, on `sw_i2c/src/call.rs`).
+  - Done: Save keeps the rows as the bus's list, by role and bus path, in `<data>/library/i2c/`, through
+    `library.save_i2c_list`; `library.i2c_list` and `i2c_lists` read them back (`sw_commands/src/library.rs`,
+    `sw_i2c/src/shelf.rs`). The web build has no files and answers these unavailable.
 - 📋 **I2C-2 Transactions on the timeline**.
+- 📋 **I2C-3 Register editor in the commander**: a chip's registers by its register map, once `sw_regmap` models
+  them (DEC-2).
 - 📋 **GPIO-1 Pin table**: mode, level, pull and speed per pin, read and set.
 - 📋 **GPIO-2 Edges on the timeline**.
 - 📋 **ADC-1 Channels as tracks**.

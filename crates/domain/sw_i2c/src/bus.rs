@@ -161,32 +161,42 @@ mod tests {
         let range = I2cTransactionTimeRange { start: Second::micro(0u8), end: Second::micro(1u8) };
         let read = I2cReadEnvelopeOwned { duration: range, data: MaxLen::new(vec![0x71]).expect("short") };
         let bytes = Ok::<_, I2cError>(read).to_ww_bytes_owned().expect("serializes");
-        let call = transcribe(Method::Read, &register_read(), &Answered::Bytes(&bytes), Nanos::new(10), Nanos::new(20))
-            .expect("a call");
+        let call = transcribe(Method::Read, &register_read(), &Answered::Bytes(&bytes), Nanos::new(10), Nanos::new(20)).expect("a call");
         let parts = [
             I2cPartOwned::Write { data: MaxLen::new(vec![0x75]).expect("short") },
-            I2cPartOwned::Read { len: Bytes::new(1), data: MaxLen::new(vec![0x71]).expect("short") },
+            I2cPartOwned::Read {
+                len: Bytes::new(1),
+                data: MaxLen::new(vec![0x71]).expect("short"),
+            },
         ];
         assert_eq!(call.parts.as_slice(), parts);
-        assert_eq!((call.addr, call.outcome, call.start, call.end), (chip(), I2cOutcomeOwned::Done, Nanos::new(10), Nanos::new(20)));
+        assert_eq!(
+            (call.addr, call.outcome, call.start, call.end),
+            (chip(), I2cOutcomeOwned::Done, Nanos::new(10), Nanos::new(20))
+        );
     }
 
     #[test]
     fn a_nack_names_the_part_and_byte_and_a_failure_its_error() {
         let nack = I2cError::Nack { op: Index::new(0), at: Some(Index::new(0)) };
         let bytes = Err::<I2cReadEnvelopeOwned, _>(nack).to_ww_bytes_owned().expect("serializes");
-        let call = transcribe(Method::Read, &register_read(), &Answered::Bytes(&bytes), Nanos::new(0), Nanos::new(1))
-            .expect("a call");
+        let call = transcribe(Method::Read, &register_read(), &Answered::Bytes(&bytes), Nanos::new(0), Nanos::new(1)).expect("a call");
         assert_eq!(call.outcome, I2cOutcomeOwned::Nack { part: 0, byte: Some(0) });
-        let call = transcribe(Method::Read, &register_read(), &Answered::Failed(&"é".repeat(100)), Nanos::new(0), Nanos::new(1))
-            .expect("a call");
-        let I2cOutcomeOwned::Failed { error } = call.outcome else { panic!("a failure") };
+        let call =
+            transcribe(Method::Read, &register_read(), &Answered::Failed(&"é".repeat(100)), Nanos::new(0), Nanos::new(1)).expect("a call");
+        let I2cOutcomeOwned::Failed { error } = call.outcome else {
+            panic!("a failure")
+        };
         assert_eq!(error.as_str(), "é".repeat(64), "cut at a character's boundary");
     }
 
     #[test]
     fn the_bytes_read_fill_each_read_part_in_turn() {
-        let ops = vec![I2cOpOwned::Read(Bytes::new(2)), I2cOpOwned::Write(MaxLen::default()), I2cOpOwned::Read(Bytes::new(2))];
+        let ops = vec![
+            I2cOpOwned::Read(Bytes::new(2)),
+            I2cOpOwned::Write(MaxLen::default()),
+            I2cOpOwned::Read(Bytes::new(2)),
+        ];
         let args = TransactionArgsOwned { addr: chip(), ops: MaxLen::new(ops).expect("short") };
         let call = transcribe(
             Method::Transaction,

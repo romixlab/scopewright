@@ -1,0 +1,157 @@
+//! The I2C commander, headless through `egui_kittest`, over the real command API behind its gate and the fake
+//! Portwright in a hub in memory, with a chip on its first bus: the person adds, sends and saves transactions by
+//! clicking and typing.
+//!
+//! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
+
+use egui::vec2;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use futures_lite::future::block_on;
+use std::sync::Arc;
+use sw_actors::{Actors, Settings as Grants};
+use sw_api::sw_api_types::RoleOwned;
+use sw_commands::{Clock as _, Commands, SystemClock, Threads};
+use sw_devices::FakeHub;
+use sw_fake_device::FakePortwright;
+use sw_i2c_ui::CommanderPanel;
+use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
+
+/// The role the fake hub names the first device by.
+const ROLE: &str = "portwright0";
+
+/// The bus the commander sends to.
+const BUS: &str = "i2c[0]";
+
+/// The chip on [BUS]: register `0x75` holds `0x71`, as an MPU-6050's WHO_AM_I does.
+const CHIP: u8 = 0x68;
+
+/// A session of the person with one fake Portwright connected under [ROLE], its library in a scratch folder.
+struct Bench {
+    api: sw_tree::Api,
+    device: Arc<FakePortwright>,
+    _root: tempfile::TempDir,
+}
+
+impl Bench {
+    fn new() -> Self {
+        let clock = Arc::new(SystemClock::new());
+        let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
+        let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
+        let root = tempfile::tempdir().expect("a scratch folder");
+        commands.use_folders(sw_paths::Folders::under(root.path().to_owned()));
+        let hub = FakeHub::new();
+        let device = Arc::new(FakePortwright::new());
+        let mut registers = [0u8; 0x80];
+        registers[0x75] = 0x71;
+        device.i2cs()[0].add_chip(CHIP, &registers);
+        hub.plug("portwright", "0A1B", device.clone());
+        commands.use_hub(Arc::new(hub));
+        let api: sw_tree::Api = Arc::new(commands.served());
+        let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
+        block_on(api.hub().connect(&CallContext::local(), role)).expect("found");
+        Self { api, device, _root: root }
+    }
+
+    /// The commander of [BUS], settled.
+    fn commander(&self) -> Harness<'static, CommanderPanel> {
+        let panel = CommanderPanel::new(self.api.clone(), ROLE.to_owned(), BUS.to_owned());
+        let mut h = Harness::builder()
+            .with_size(vec2(760.0, 96.0))
+            .wgpu()
+            .build_ui_state(|ui, panel: &mut CommanderPanel| panel.ui(ui), panel);
+        ve_theme::setup(&h.ctx);
+        h.run_steps(6);
+        h
+    }
+}
+
+/// Clicks the one control named `label` and lets what it asked for end.
+fn click(h: &mut Harness<'_, CommanderPanel>, label: &str) {
+    h.get_by_label(label).click();
+    h.run_steps(6);
+}
+
+/// Types `text` in place of what the field `label` holds.
+fn type_in(h: &mut Harness<'_, CommanderPanel>, label: &str, text: &str) {
+    h.get_by_label(label).focus();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(2);
+    h.get_by_label(label).type_text(text);
+    h.run_steps(2);
+}
+
+/// What the control named `label` shows.
+fn shown(h: &Harness<'_, CommanderPanel>, label: &str) -> String {
+    h.get_by_label(label).accesskit_node().value().unwrap_or_default()
+}
+
+/// Whether the control named `label` is off.
+fn disabled(h: &Harness<'_, CommanderPanel>, label: &str) -> bool {
+    h.get_by_label(label).accesskit_node().is_disabled()
+}
+
+/// Adds a row and fills it as a write-read of `register` of the chip at `addr`.
+fn add_register_read(h: &mut Harness<'_, CommanderPanel>, at: u32, addr: &str, register: &str) {
+    click(h, "Add");
+    type_in(h, &format!("Name of row {at}"), "WHO_AM_I");
+    type_in(h, &format!("Address of row {at}"), addr);
+    type_in(h, &format!("Bytes of row {at}"), register);
+}
+
+#[test]
+fn a_write_read_reads_the_register_and_the_list_is_saved_for_the_bus() {
+    let bench = Bench::new();
+    let mut h = bench.commander();
+    add_register_read(&mut h, 1, "0x68", "75");
+    click(&mut h, "Send row 1");
+    h.run_steps(6);
+    assert!(h.query_by_label("71").is_some(), "the chip's answer shows");
+    assert!(h.state().unsaved(), "a new row is not saved yet");
+    h.snapshot_options("i2c_commander", &sw_ui_testkit::snapshot_options());
+
+    click(&mut h, "Save");
+    h.run_steps(6);
+    assert!(!h.state().unsaved(), "saved");
+    let mut again = bench.commander();
+    again.run_steps(6);
+    assert_eq!(again.state().rows(), 1, "a new commander of the bus reads the list saved");
+    assert_eq!(shown(&again, "Address of row 1"), "0x68");
+}
+
+#[test]
+fn a_chip_that_is_not_there_answers_a_nack_on_its_address() {
+    let bench = Bench::new();
+    let mut h = bench.commander();
+    add_register_read(&mut h, 1, "0x50", "00");
+    click(&mut h, "Send row 1");
+    h.run_steps(6);
+    assert!(h.query_by_label("NACK on the address").is_some(), "no chip at 0x50");
+    assert_eq!(bench.device.i2cs()[0].registers(0x50), None);
+}
+
+#[test]
+fn a_write_changes_the_chip_and_a_row_that_names_nothing_cannot_be_sent() {
+    let bench = Bench::new();
+    let mut h = bench.commander();
+    add_register_read(&mut h, 1, "0x68", "");
+    assert!(disabled(&h, "Send row 1"), "a write-read writes its register first");
+    assert!(disabled(&h, "Save"), "nor can the rows be saved");
+
+    type_in(&mut h, "Bytes of row 1", "10 AB");
+    h.get_by_label("Kind of row 1").click();
+    h.run_steps(2);
+    h.get_by_label("write").click();
+    h.run_steps(4);
+    assert!(disabled(&h, "Length of row 1"), "a write reads nothing");
+    click(&mut h, "Send row 1");
+    h.run_steps(6);
+    assert!(h.query_by_label("done").is_some(), "written");
+    let registers = bench.device.i2cs()[0].registers(CHIP).expect("the chip");
+    assert_eq!(registers[0x10], 0xAB, "the pointer from the first byte, the rest from there");
+
+    click(&mut h, "Remove row 1");
+    assert_eq!(h.state().rows(), 0);
+}

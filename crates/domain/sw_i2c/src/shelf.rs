@@ -12,8 +12,8 @@ use std::fs;
 use std::io::{self, Read as _, Write as _};
 use std::path::PathBuf;
 use sw_library_api::{
-    I2C_LISTS_MAX, I2C_TRANSACTIONS_MAX, I2C_WRITE_MAX, I2C_WRITE_READ_MAX, I2cListOwned, I2cTransactionKindOwned,
-    I2cTransactionOwned, NAME_MAX,
+    I2C_LISTS_MAX, I2C_TRANSACTIONS_MAX, I2C_WRITE_MAX, I2C_WRITE_READ_MAX, I2cListOwned, I2cTransactionKindOwned, I2cTransactionOwned,
+    NAME_MAX,
 };
 use ww_api::prelude::*;
 use ww_si::Bytes;
@@ -131,7 +131,12 @@ impl Saved {
             I2cTransactionKindOwned::WriteRead { write, len } => (Some(bytes_text(write)), Some(len.get())),
             I2cTransactionKindOwned::Unknown(_) => (None, None),
         };
-        Self { name: transaction.name.to_string(), addr: address_text(transaction.addr), write, read }
+        Self {
+            name: transaction.name.to_string(),
+            addr: address_text(transaction.addr),
+            write,
+            read,
+        }
     }
 
     fn transaction(&self) -> Result<I2cTransactionOwned, ShelfError> {
@@ -302,8 +307,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a scratch folder");
         let shelf = Shelf::new(dir.path().to_owned());
         let bus = Bus::new("pw0", "i2c[0]").expect("a bus");
-        std::fs::write(dir.path().join("pw0.i2c[0].json"), r#"{"format": "x", "version": 1, "transactions": []}"#)
-            .expect("written");
+        std::fs::write(dir.path().join("pw0.i2c[0].json"), r#"{"format": "x", "version": 1, "transactions": []}"#).expect("written");
         assert!(matches!(shelf.read(&bus), Err(ShelfError::NotAList(_))));
         std::fs::write(
             dir.path().join("pw0.i2c[0].json"),

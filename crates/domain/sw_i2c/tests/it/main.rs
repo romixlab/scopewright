@@ -47,7 +47,13 @@ async fn a_saved_write_read_reads_the_register_it_names() {
     let item = transcribe(method, &args, &Answered::Bytes(&bytes), Nanos::new(0), Nanos::new(5)).expect("an item");
     assert_eq!(item.outcome, I2cOutcomeOwned::Done);
     let last = item.parts.last().expect("two parts");
-    assert_eq!(last, &I2cPartOwned::Read { len: Bytes::new(2), data: MaxLen::new(vec![0x11, 0xAB]).expect("short") });
+    assert_eq!(
+        last,
+        &I2cPartOwned::Read {
+            len: Bytes::new(2),
+            data: MaxLen::new(vec![0x11, 0xAB]).expect("short")
+        }
+    );
 }
 
 #[tokio::test]

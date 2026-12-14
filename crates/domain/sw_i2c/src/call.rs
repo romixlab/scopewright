@@ -5,8 +5,8 @@ use core::fmt;
 use sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned};
 use ww_api::prelude::*;
 use ww_i2c::{
-    I2cAddress, I2cError, I2cOpOwned, I2cReadEnvelopeOwned, I2cReadKindOwned, I2cTransactionResultOwned,
-    I2cTransactionTimeRange, MAX_WRITE_LEN, Second,
+    I2cAddress, I2cError, I2cOpOwned, I2cReadEnvelopeOwned, I2cReadKindOwned, I2cTransactionResultOwned, I2cTransactionTimeRange,
+    MAX_READ_LEN, MAX_WRITE_LEN, Second,
 };
 use ww_si::Bytes;
 
@@ -14,6 +14,9 @@ use ww_si::Bytes;
 pub const I2C_CRATE: &str = "ww_i2c";
 /// The trait whose calls are transactions.
 pub const I2C_TRAIT: &str = "I2c";
+
+/// Most bytes one read reads.
+pub const READ_MAX: Bytes<u16> = MAX_READ_LEN;
 
 /// Most parts of one `i2c_transaction` call.
 const OPS_MAX: usize = 16;
@@ -109,7 +112,12 @@ pub fn call(transaction: &I2cTransactionOwned) -> Result<(Method, Vec<u8>), Wire
             (Method::Write, args.to_ww_bytes_owned()?)
         }
         I2cTransactionKindOwned::Read { len } => {
-            let args = ReadArgsOwned { addr, kind: I2cReadKindOwned::Plain, len: *len, delay_after: None };
+            let args = ReadArgsOwned {
+                addr,
+                kind: I2cReadKindOwned::Plain,
+                len: *len,
+                delay_after: None,
+            };
             (Method::Read, args.to_ww_bytes_owned()?)
         }
         I2cTransactionKindOwned::WriteRead { write, len } => {
@@ -132,18 +140,46 @@ pub fn call(transaction: &I2cTransactionOwned) -> Result<(Method, Vec<u8>), Wire
 pub fn answer(method: Method, bytes: &[u8]) -> Result<Result<Vec<u8>, I2cError>, WireError> {
     Ok(match method {
         Method::Write => Result::<I2cTransactionTimeRange, I2cError>::from_ww_bytes_owned(bytes)?.map(|_| Vec::new()),
-        Method::Read => {
-            Result::<I2cReadEnvelopeOwned, I2cError>::from_ww_bytes_owned(bytes)?.map(|read| read.data.into_inner())
-        }
+        Method::Read => Result::<I2cReadEnvelopeOwned, I2cError>::from_ww_bytes_owned(bytes)?.map(|read| read.data.into_inner()),
         Method::Transaction => {
             Result::<I2cTransactionResultOwned, I2cError>::from_ww_bytes_owned(bytes)?.map(|done| done.read.into_inner())
         }
     })
 }
 
+/// What the answer of a call tells a person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reply {
+    /// Done, with the bytes read: none for a write.
+    Done(Vec<u8>),
+    /// The chip did not acknowledge byte `byte` of part `part`, 0 its address; `byte` is `None` when the bus can't
+    /// tell which.
+    Nack {
+        /// The part, from 0.
+        part: u8,
+        /// The byte, 0 the address.
+        byte: Option<u16>,
+    },
+    /// The bus failed the call, with its error's text.
+    Failed(String),
+}
+
+/// What the answer `bytes` of a `method` call tells a person.
+///
+/// # Errors
+///
+/// [WireError] for bytes that are no answer of `method`.
+pub fn reply(method: Method, bytes: &[u8]) -> Result<Reply, WireError> {
+    Ok(match answer(method, bytes)? {
+        Ok(read) => Reply::Done(read),
+        Err(I2cError::Nack { op, at }) => Reply::Nack { part: op.get(), byte: at.map(|at| at.get()) },
+        Err(error) => Reply::Failed(error.to_string()),
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Method, ReadArgsOwned, WriteArgsOwned, answer, call};
+    use super::{Method, ReadArgsOwned, Reply, WriteArgsOwned, answer, call, reply};
     use sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned};
     use ww_api::prelude::*;
     use ww_i2c::{I2cAddress, I2cError, I2cReadEnvelopeOwned, I2cReadKindOwned, I2cTransactionTimeRange, Index, Second};
@@ -154,14 +190,17 @@ mod tests {
     }
 
     fn saved(kind: I2cTransactionKindOwned) -> I2cTransactionOwned {
-        I2cTransactionOwned { name: MaxLen::new(String::from("t")).expect("short"), addr: chip(), kind }
+        I2cTransactionOwned {
+            name: MaxLen::new(String::from("t")).expect("short"),
+            addr: chip(),
+            kind,
+        }
     }
 
     #[test]
     fn a_write_read_is_a_read_with_a_repeated_start() {
         let write = MaxLen::new(vec![0x0F]).expect("short");
-        let (method, args) =
-            call(&saved(I2cTransactionKindOwned::WriteRead { write: write.clone(), len: Bytes::new(2) })).expect("a call");
+        let (method, args) = call(&saved(I2cTransactionKindOwned::WriteRead { write: write.clone(), len: Bytes::new(2) })).expect("a call");
         assert_eq!(method, Method::Read);
         let read = ReadArgsOwned::from_ww_bytes_owned(&args).expect("the read's arguments");
         assert_eq!(read.kind, I2cReadKindOwned::RepeatedStart { write });
@@ -187,6 +226,9 @@ mod tests {
         let bytes = Err::<I2cTransactionTimeRange, _>(nack.clone()).to_ww_bytes_owned().expect("serializes");
         assert_eq!(answer(Method::Write, &bytes).expect("an answer"), Err(nack));
         assert!(answer(Method::Write, &[0xFF; 3]).is_err(), "garbled bytes are no answer");
+        assert_eq!(reply(Method::Write, &bytes).expect("an answer"), Reply::Nack { part: 0, byte: Some(0) });
+        let bytes = Err::<I2cTransactionTimeRange, _>(I2cError::Bus).to_ww_bytes_owned().expect("serializes");
+        assert!(matches!(reply(Method::Write, &bytes), Ok(Reply::Failed(_))), "another bus error is a failure");
     }
 
     #[test]

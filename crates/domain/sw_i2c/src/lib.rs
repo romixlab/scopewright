@@ -12,6 +12,6 @@ mod shelf;
 pub mod text;
 
 pub use bus::{Answered, BusCall, bus_call, method_path, transcribe};
-pub use call::{I2C_CRATE, I2C_TRAIT, Method, WireError, answer, call};
+pub use call::{I2C_CRATE, I2C_TRAIT, Method, READ_MAX, Reply, WireError, answer, call, reply};
 #[cfg(not(target_arch = "wasm32"))]
 pub use shelf::{Bus, PATH_MAX, ROLE_MAX, Shelf, ShelfError};
