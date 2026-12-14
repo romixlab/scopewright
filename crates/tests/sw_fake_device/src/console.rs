@@ -1,26 +1,26 @@
-//! The fake's UARTs: streams of what a test feeds them.
+//! The fake's consoles: streams of what a test feeds them.
 
 use crate::ReceivedOwned;
 use crate::feed::{fed, room};
-use crate::local::Uart;
+use crate::local::Console;
 use tokio::sync::watch;
 use wire_weaver::CallContext;
 use wire_weaver::call::{Error, ErrorKind, ItemStream};
 use wire_weaver::stream::{Cursor, Positioned};
 use ww_si::Timed;
 
-/// The UARTs a fake has.
-pub const UARTS: usize = 2;
+/// The consoles a fake has.
+pub const CONSOLES: usize = 2;
 
-/// One UART of the fake. Each of its streams sends every item it was fed, from the first on, whenever it is opened,
+/// One console of the fake. Each of its streams sends every item it was fed, from the first on, whenever it is opened,
 /// then waits for more; it ends once the fake is dropped.
 #[derive(Debug, Default)]
-pub struct FakeUart {
+pub struct FakeConsole {
     received: watch::Sender<Vec<ReceivedOwned>>,
     level: watch::Sender<Vec<Timed<bool>>>,
 }
 
-impl FakeUart {
+impl FakeConsole {
     /// Receives a chunk of `text`; chunks are numbered from 0.
     ///
     /// # Panics
@@ -46,7 +46,7 @@ impl FakeUart {
     }
 }
 
-impl Uart for &FakeUart {
+impl Console for &FakeConsole {
     async fn received(&self, _cx: &CallContext) -> Result<ItemStream<ReceivedOwned>, Error> {
         Ok(fed(&self.received))
     }

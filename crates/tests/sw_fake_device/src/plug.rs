@@ -10,7 +10,7 @@ use ww_si::prefix::Milli;
 use ww_si::units::Ampere;
 use ww_si::{Fixed, Millis};
 
-/// The plug of the fake. Its streams send every item they were fed, as those of [FakeUart](crate::FakeUart).
+/// The plug of the fake. Its streams send every item they were fed, as those of [FakeConsole](crate::FakeConsole).
 #[derive(Debug, Default)]
 pub struct FakePlug {
     pub(crate) cycles: Cycles,

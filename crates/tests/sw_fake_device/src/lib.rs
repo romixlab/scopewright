@@ -4,7 +4,7 @@
 //! (command-api.md section 3): `plug.vbus_cycle` actuates, `set_mode` and the banks' properties edit, the rest
 //! reads. Its banks, `ticks` stream and `set_mode` give the generic device view (DEV-5) every kind of item.
 //! [FakePortwright] serves it in memory and mounts as a [MountBackend], so a test reaches it as
-//! `devices.pw0.plug.vbus_cycle`, through the gate. Its plug ([FakePlug]) and its UARTs ([FakeUart]) stream what a
+//! `devices.pw0.plug.vbus_cycle`, through the gate. Its plug ([FakePlug]) and its consoles ([FakeConsole]) stream what a
 //! test feeds them. Its I2C buses ([FakeI2c]) serve `ww_i2c::I2c` with the register chips a test puts on them.
 
 mod console;
@@ -45,8 +45,8 @@ pub trait FakePortwrightApi {
     /// Sets the plug's mode, with a current limit when given; refuses a limit of 0.
     #[effect(edit)]
     fn set_mode(mode: Mode, limit: Option<u16>) -> Result<Mode, FakeError>;
-    /// The UARTs.
-    ww_impl!(uart[]: UartApi);
+    /// The consoles: text, a line level and bytes, as a test feeds them.
+    ww_impl!(console[]: ConsoleApi);
     /// The I2C buses.
     ww_impl!(i2c[]: ww_i2c::I2c);
 }
@@ -130,10 +130,10 @@ pub enum PortState {
     },
 }
 
-/// One UART.
-#[ww_trait(local = "Uart")]
+/// One console.
+#[ww_trait(local = "Console")]
 #[effect(read)]
-pub trait UartApi {
+pub trait ConsoleApi {
     /// The chunks received.
     stream!(received: Received<'i>);
     /// The line's level at each change, by the device's clock.
@@ -143,7 +143,7 @@ pub trait UartApi {
     stream!(bytes: u8);
 }
 
-/// A chunk of bytes a UART received.
+/// A chunk of text a console received.
 #[derive_shrink_wrap(owned, derive(Clone, Debug, PartialEq, Eq))]
 pub struct Received<'i> {
     /// Its number, counted from the device's start.
@@ -156,7 +156,7 @@ pub struct Received<'i> {
 mod local {
     wire_weaver::ww_codegen!(crate::FakePortwrightApi, local_trait = "FakePortwrightLocal");
 }
-pub use console::{FakeUart, UARTS};
+pub use console::{CONSOLES, FakeConsole};
 pub use feed::FED_MAX;
 pub use i2c::{CHIPS_MAX, FakeI2c, I2CS};
 use local::{Bank, FakePortwrightLocal, FakePortwrightLocalByPath};
@@ -199,7 +199,7 @@ impl Cycles {
 #[derive(Debug)]
 struct State {
     plug: FakePlug,
-    uarts: [FakeUart; UARTS],
+    consoles: [FakeConsole; CONSOLES],
     i2cs: [FakeI2c; I2CS],
     banks: Vec<BankCell>,
     mode: Mutex<Mode>,
@@ -210,7 +210,7 @@ impl Default for State {
         let banks = (0..BANKS).map(|_| BankCell::default()).collect();
         Self {
             plug: FakePlug::default(),
-            uarts: Default::default(),
+            consoles: Default::default(),
             i2cs: Default::default(),
             banks,
             mode: Mutex::new(Mode::Off),
@@ -271,14 +271,14 @@ impl FakePortwrightLocal for Served {
         &self.0.plug
     }
 
-    type Uart<'a> = &'a FakeUart;
+    type Console<'a> = &'a FakeConsole;
 
-    fn uart(&self, index: u32) -> Result<&FakeUart, Error> {
-        self.0.uarts.get(index as usize).ok_or_else(|| ErrorKind::BadIndex.into())
+    fn console(&self, index: u32) -> Result<&FakeConsole, Error> {
+        self.0.consoles.get(index as usize).ok_or_else(|| ErrorKind::BadIndex.into())
     }
 
-    async fn uart_valid_indices(&self, _cx: &CallContext) -> Result<ValidIndicesOwned, Error> {
-        Ok(ValidIndicesOwned::List((0..UARTS as u32).map(UNib32).collect()))
+    async fn console_valid_indices(&self, _cx: &CallContext) -> Result<ValidIndicesOwned, Error> {
+        Ok(ValidIndicesOwned::List((0..CONSOLES as u32).map(UNib32).collect()))
     }
 
     type I2C<'a> = &'a FakeI2c;
@@ -362,9 +362,9 @@ impl FakePortwright {
         &self.state.plug
     }
 
-    /// Its UARTs, as `uart[0]`, `uart[1]`.
-    pub fn uarts(&self) -> &[FakeUart; UARTS] {
-        &self.state.uarts
+    /// Its consoles, as `console[0]`, `console[1]`.
+    pub fn consoles(&self) -> &[FakeConsole; CONSOLES] {
+        &self.state.consoles
     }
 
     /// Its I2C buses, as `i2c[0]`, `i2c[1]`.
