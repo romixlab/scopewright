@@ -23,7 +23,8 @@ use model::{Command, Done, Shown};
 use std::time::Duration;
 use sw_api::sw_api_types::ApprovalStateOwned;
 use sw_panels::Feed;
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::Tone;
+use ve_theme::loading::SkeletonRows;
 use ww_si::Millis;
 
 pub use model::Now;
@@ -33,6 +34,9 @@ pub use widget::{AGENTS_INFO, AgentsWidget, is_agents};
 
 /// The panel's title, also its tab's name.
 pub const AGENTS_TITLE: &str = "Agents";
+
+/// Placeholder rows while the first read of the actors runs.
+const READING_ROWS: usize = 3;
 
 /// How long after a failed read the panel reads again.
 const RETRY: Millis<u32> = Millis::new(1_000);
@@ -113,7 +117,7 @@ impl AgentsPanel {
             ve_theme::props::notice(ui, Tone::Warn, text);
         }
         let Some(shown) = shown else {
-            ui.muted_label("Reading the connected agents…");
+            ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The connected agents, their calls and grants"));
             return;
         };
         let at = now();

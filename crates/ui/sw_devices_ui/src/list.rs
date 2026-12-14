@@ -7,7 +7,8 @@ use egui::{Button, CornerRadius, Frame, Margin, Response, RichText, Stroke, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::{ROLE_MAX, RoleOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceState, LABEL_MAX};
-use ve_theme::{Tokens, Tone, UiExt as _};
+use ve_theme::props::Checkbox;
+use ve_theme::{EmptyState, Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
 /// Why a command that goes by role is off for a device without one.
@@ -20,8 +21,10 @@ const WORKING: &str = "The last command to this device is still on its way";
 /// "Devices": a card per device the hub finds.
 pub(crate) fn devices(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, draft: &mut Draft, asks: &mut Asks) {
     if shown.devices.is_empty() {
-        ui.strong("No device found");
-        ui.muted_label("The WireWeaver hub runs and finds none. Plug one in and it shows here.");
+        let out = EmptyState::new("No device found")
+            .text("The WireWeaver hub runs and finds none. Plug one in and it shows here.")
+            .show(ui);
+        debug_assert!(out.clicked.is_none(), "the empty device list offers no action");
         return;
     }
     ui.section_header(
@@ -182,11 +185,7 @@ fn keep_role(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, why_not: Opti
     let name = role.map_or("", |role| role.0.as_str());
     let mut pinned = shown.roles.iter().any(|bound| Some(&bound.role) == role && bound.pinned);
     let help = format!("Keeps the role {name} for this serial number; off, it takes any {}", device.product.as_str());
-    let pin = ui
-        .add_enabled_ui(why_not.is_none(), |ui| ui.check(&mut pinned, "Keep role"))
-        .inner
-        .on_hover_text(help)
-        .on_disabled_hover_text(why_not.unwrap_or_default());
+    let pin = ui.add(Checkbox::new(&mut pinned, "Keep role").tooltip(help).disabled_because(why_not));
     if let (true, Some(role)) = (pin.clicked(), role) {
         asks.send(device, Command::Pin(role.clone(), pinned), format!("Pinning {name}"));
     }

@@ -7,6 +7,7 @@ use std::ffi::OsString;
 use std::fmt;
 use sw_settings::Settings;
 use vc_settings::{Edit, Entry, Files, Key, Layer, Layers, Loaded, Problem, SaveError, Shown, Tool};
+use ve_theme::props::Switch;
 use ve_theme::settings::{Setting, SettingsUi};
 
 /// The Settings window's pages: the section of the settings each shows, its title and what it is about.
@@ -235,7 +236,8 @@ fn control(ui: &mut egui::Ui, entry: &Entry, draft: Option<String>, origin: &str
         Shown::Held(why) => return label(ui, &format!("held, none of it is used: {why}")),
     };
     if let Some(mut on) = value.as_bool() {
-        let switched = ui.add(egui::Checkbox::without_text(&mut on)).on_hover_text(origin).changed();
+        // The row names the setting; the switch carries no label of its own.
+        let switched = ui.add(Switch::new(&mut on, "").tooltip(origin)).changed();
         return if switched { Typed::Switched(on) } else { Typed::Nothing };
     }
     let shown = value.as_str().map_or_else(|| value.to_string(), ToOwned::to_owned);

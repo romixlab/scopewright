@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Changed
 
 - `just install` puts the launcher entry and icon with the binary; `just launcher` is gone (PLAT-1).
+- Device and Agents panels show placeholder rows while reading, and an empty state for no device (DEV-1, AI-13).
+- Keep role is ve_theme's check box; a layered setting's on/off is ve_theme's switch (DEV-1, PLAT-18).
 
 ### Fixed
 

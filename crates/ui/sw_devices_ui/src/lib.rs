@@ -15,7 +15,8 @@ use model::{Command, Done, Shown, Unread};
 use std::collections::BTreeSet;
 use sw_api::sw_devices_api::DeviceInfoOwned;
 use sw_panels::{Feed, Full};
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::Tone;
+use ve_theme::loading::SkeletonRows;
 use ww_si::Millis;
 
 pub use sw_panels::Api;
@@ -27,6 +28,9 @@ use sw_dfu as _;
 
 /// The panel's title, also its tab's name.
 pub const DEVICES_TITLE: &str = "Devices";
+
+/// Placeholder rows while the first read of the devices runs.
+const READING_ROWS: usize = 3;
 
 /// How often the panel reads the devices again.
 // TODO(DEV-12): follow the session's change feed, once it tells that the hub went away.
@@ -127,7 +131,7 @@ impl DevicesPanel {
                 roles::waiting(ui, shown, busy, confirm_remove, &mut asks);
             }
             None if unread.is_none() => {
-                ui.muted_label("Reading the devices…");
+                ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The devices the WireWeaver hub finds"));
             }
             None => {}
         });
