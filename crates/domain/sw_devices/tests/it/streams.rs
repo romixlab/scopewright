@@ -66,6 +66,8 @@ async fn each_stream_has_its_name_its_path_and_why_it_is_blocked() {
         stream("console[1].received", &[4, 1, 0], None),
         stream("console[1].level", &[4, 1, 1], None),
         stream("console[1].bytes", &[4, 1, 2], Some(Blocked::Positioned)),
+        stream("i2c[0].slave_events", &[5, 0, 11], Some(Blocked::Positioned)),
+        stream("i2c[1].slave_events", &[5, 1, 11], Some(Blocked::Positioned)),
     ];
     assert_eq!(found.streams, expected);
 }
