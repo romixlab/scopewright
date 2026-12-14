@@ -10,11 +10,11 @@ use ve_basics::calls::{Trigger, waker};
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, ItemStream};
 use wire_weaver::stream::Positioned;
-use ww_si::Count;
 use ww_si::units::Item;
+use ww_si::{Count, Millis};
 
 /// How long after the feed ended or was refused it is opened again.
-const REOPEN: Duration = Duration::from_secs(1);
+const REOPEN: Millis<u32> = Millis::new(1_000);
 
 /// Most items of the feed taken in one frame; the rest wait for the next one.
 const ITEMS_PER_FRAME_MAX: Count<Item, u32> = Count::new(1_024);
@@ -40,7 +40,7 @@ pub(crate) fn opener(api: Api) -> Open {
 /// Where the panel stands with the feed.
 enum Link {
     /// Opened again at this time of the window's clock.
-    Closed(Duration),
+    Closed(Millis<u64>),
     Opening(BoxFuture<'static, Opened>),
     Following(ItemStream<Positioned<Change>>),
 }
@@ -57,7 +57,7 @@ pub struct Changes {
     /// Something changed since the last read started.
     changed: bool,
     /// A read is due then at the latest, on the window's clock.
-    due: Option<Duration>,
+    due: Option<Millis<u64>>,
     reading: bool,
 }
 
@@ -67,7 +67,7 @@ impl Changes {
         Self {
             open,
             shows,
-            link: Link::Closed(Duration::ZERO),
+            link: Link::Closed(Millis::new(0)),
             refused: None,
             changed: false,
             due: None,
@@ -75,18 +75,18 @@ impl Changes {
         }
     }
 
-    /// Why the feed was refused; the area is read each [REOPEN] then.
+    /// Why the feed was refused; the area is read each second then.
     pub fn refused(&self) -> Option<&str> {
         self.refused.as_deref()
     }
 
     /// Takes what the feed has, opening it when it is time to.
-    fn follow(&mut self, ctx: &Context, now: Duration) {
+    fn follow(&mut self, ctx: &Context, now: Millis<u64>) {
         let waker = waker(ctx);
         let mut cx = std::task::Context::from_waker(&waker);
         for _ in 0..ITEMS_PER_FRAME_MAX.get() {
             match &mut self.link {
-                Link::Closed(until) if now < *until => return ctx.request_repaint_after(until.saturating_sub(now)),
+                Link::Closed(until) if now < *until => return ctx.request_repaint_after(until.saturating_sub(now).into()),
                 Link::Closed(_) => self.link = Link::Opening((self.open)()),
                 Link::Opening(opening) => {
                     let Poll::Ready(opened) = opening.as_mut().poll(&mut cx) else {
@@ -119,7 +119,7 @@ impl Trigger for Changes {
         if self.due.is_some_and(|due| now >= due) {
             self.changed = true;
         } else if let Some(due) = self.due {
-            ctx.request_repaint_after(due.saturating_sub(now));
+            ctx.request_repaint_after(due.saturating_sub(now).into());
         }
         let start = self.changed && !self.reading;
         if start {
@@ -142,20 +142,22 @@ impl Trigger for Changes {
     fn answered(&mut self, _ctx: &Context) {}
 
     fn read_within(&mut self, ctx: &Context, after: Duration) {
+        let after = Millis::new(u64::try_from(after.as_millis()).unwrap_or(u64::MAX));
         let due = window_time(ctx).saturating_add(after);
         self.due = Some(self.due.map_or(due, |sooner| sooner.min(due)));
-        ctx.request_repaint_after(after);
+        ctx.request_repaint_after(after.into());
     }
 }
 
 /// The time on the window's clock: egui's input time since the app started, the start when it is not a time.
-fn window_time(ctx: &Context) -> Duration {
-    Duration::try_from_secs_f64(ctx.input(|i| i.time)).unwrap_or_default()
+fn window_time(ctx: &Context) -> Millis<u64> {
+    let time = Duration::try_from_secs_f64(ctx.input(|i| i.time)).unwrap_or_default();
+    Millis::new(u64::try_from(time.as_millis()).unwrap_or(u64::MAX))
 }
 
 /// The feed closed at `now`.
-fn closed(now: Duration) -> Link {
-    Link::Closed(now.saturating_add(REOPEN))
+fn closed(now: Millis<u64>) -> Link {
+    Link::Closed(now.saturating_add(Millis::new(REOPEN.get().into())))
 }
 
 /// Whether `item` changes what a panel shows that shows the changes `shows` is true for.
