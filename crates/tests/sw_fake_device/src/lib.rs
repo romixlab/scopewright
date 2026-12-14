@@ -5,12 +5,14 @@
 //! reads. Its banks, `ticks` stream and `set_mode` give the generic device view (DEV-5) every kind of item.
 //! [FakePortwright] serves it in memory and mounts as a [MountBackend], so a test reaches it as
 //! `devices.pw0.plug.vbus_cycle`, through the gate. Its plug ([FakePlug]) and its consoles ([FakeConsole]) stream what a
-//! test feeds them. Its I2C buses ([FakeI2c]) serve `ww_i2c::I2c` with the register chips a test puts on them.
+//! test feeds them. Its I2C buses ([FakeI2c]) serve `ww_i2c::I2c` with the register chips a test puts on them. Its UARTs
+//! ([FakeUart]) serve `ww_uart::Uart`: they keep their line settings and what was sent.
 
 mod console;
 mod feed;
 mod i2c;
 mod plug;
+mod uart;
 
 use futures_lite::{StreamExt, stream};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -49,6 +51,8 @@ pub trait FakePortwrightApi {
     ww_impl!(console[]: ConsoleApi);
     /// The I2C buses.
     ww_impl!(i2c[]: ww_i2c::I2c);
+    /// The UARTs.
+    ww_impl!(uart[]: ww_uart::Uart);
 }
 
 /// A bank of GPIO pins.
@@ -161,6 +165,7 @@ pub use feed::FED_MAX;
 pub use i2c::{CHIPS_MAX, FakeI2c, I2CS};
 use local::{Bank, FakePortwrightLocal, FakePortwrightLocalByPath};
 pub use plug::FakePlug;
+pub use uart::{BREAKS_MAX, FakeUart, SENT_MAX, UARTS};
 
 /// One power cycle the fake ran.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -201,6 +206,7 @@ struct State {
     plug: FakePlug,
     consoles: [FakeConsole; CONSOLES],
     i2cs: [FakeI2c; I2CS],
+    uarts: [FakeUart; UARTS],
     banks: Vec<BankCell>,
     mode: Mutex<Mode>,
 }
@@ -212,6 +218,7 @@ impl Default for State {
             plug: FakePlug::default(),
             consoles: Default::default(),
             i2cs: Default::default(),
+            uarts: Default::default(),
             banks,
             mode: Mutex::new(Mode::Off),
         }
@@ -292,6 +299,17 @@ impl FakePortwrightLocal for Served {
         Ok(ValidIndicesOwned::List((0..I2CS as u32).map(UNib32).collect()))
     }
 
+    type Uart<'a> = &'a FakeUart;
+
+    fn uart(&self, index: u32) -> Result<&FakeUart, Error> {
+        let at = usize::try_from(index).map_err(|_| Error::from_kind(ErrorKind::BadIndex))?;
+        self.0.uarts.get(at).ok_or_else(|| Error::from_kind(ErrorKind::BadIndex))
+    }
+
+    async fn uart_valid_indices(&self, _cx: &CallContext) -> Result<ValidIndicesOwned, Error> {
+        Ok(ValidIndicesOwned::List((0..UARTS as u32).map(UNib32).collect()))
+    }
+
     type Bank<'a> = &'a BankCell;
 
     fn bank(&self, index: u32) -> Result<&BankCell, Error> {
@@ -370,6 +388,11 @@ impl FakePortwright {
     /// Its I2C buses, as `i2c[0]`, `i2c[1]`.
     pub fn i2cs(&self) -> &[FakeI2c; I2CS] {
         &self.state.i2cs
+    }
+
+    /// Its UARTs, as `uart[0]`, `uart[1]`.
+    pub fn uarts(&self) -> &[FakeUart; UARTS] {
+        &self.state.uarts
     }
 }
 

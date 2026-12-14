@@ -4671,6 +4671,7 @@ dependencies = [
  "ww_i2c",
  "ww_self",
  "ww_si",
+ "ww_uart",
 ]
 
 [[package]]
@@ -7127,6 +7128,7 @@ name = "ww_uart"
 version = "0.2.0"
 source = "git+https://github.com/vhrdtech/ww_stdlib#e4b6493a247154a5f5b4c630f80cdbf5ef828ec9"
 dependencies = [
+ "wire_weaver",
  "ww_api",
  "ww_si",
 ]
