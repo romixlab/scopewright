@@ -3,9 +3,12 @@
 //! Written so far: the session's [Tapes], with the bench tape that the first act on hardware opens when nothing
 //! records (Q5), each tape's [WhoTrack] of acts, and the shared [View]. A tape is a run of the session's eventfull store
 //! ([sw_capture::Captures]); its acts are spans there, a track per actor (AI-8). [Changes] keeps what changed, for the
-//! session's change feed (AI-10).
+//! session's change feed (AI-10). A saved project stores each tape as a user item (PLAT-8).
 
 mod changes;
+#[cfg(test)]
+mod fixtures;
+mod stored;
 mod tapes;
 mod view;
 mod who;

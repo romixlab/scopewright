@@ -20,6 +20,7 @@ mod hub;
 mod latest;
 mod layouts;
 mod marks;
+mod project;
 mod root;
 mod session;
 mod unserved;
@@ -34,6 +35,7 @@ pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use hub::HubArea;
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, LayoutsArea};
+pub use project::{EXTENSION, ProjectError};
 pub use session::{SESSION, SessionArea, UNTITLED};
 pub use unserved::Unserved;
 pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
@@ -82,6 +84,12 @@ struct Shared {
     actors: Arc<Actors>,
     clock: Arc<dyn Clock>,
     tapes: Mutex<Tapes>,
+    /// The record of the process, which numbers the runs of the tapes.
+    record: [u8; 16],
+    /// Where the project lies on disk; none for a session in memory.
+    project: Mutex<Option<project::Project>>,
+    /// How many times the tapes moved to another store: an open, a save under a new name, a close.
+    stores: AtomicU64,
     view: Mutex<View>,
     layout: Mutex<Current>,
     files: Mutex<Option<Arc<layouts::Files>>>,
@@ -99,6 +107,22 @@ struct Shared {
     feed: feed::Feed,
     /// Acts that could not be written because the tapes were full.
     unrecorded: AtomicU64,
+}
+
+impl Drop for Shared {
+    /// Removes the scratch folder of an untitled project without tapes; one with tapes stays to be recovered.
+    fn drop(&mut self) {
+        // A lock poisoned by a panic leaves the folder.
+        let (Ok(project), Ok(tapes)) = (self.project.get_mut(), self.tapes.get_mut()) else {
+            return;
+        };
+        if let Some(project) = project
+            && project.untitled_now()
+            && tapes.list().is_empty()
+        {
+            project.drop_scratch();
+        }
+    }
 }
 
 impl Shared {
@@ -190,6 +214,9 @@ impl Commands {
             feed: feed::Feed::new(clock.clone(), record),
             clock,
             tapes: Mutex::new(Tapes::new(captures, record)),
+            record,
+            project: Mutex::default(),
+            stores: AtomicU64::new(0),
             view: Mutex::new(view),
             layout: Mutex::default(),
             files: Mutex::default(),
@@ -212,6 +239,28 @@ impl Commands {
             });
         }));
         Self { shared }
+    }
+
+    /// [Self::new] on files: an untitled project in a scratch folder of its own under `folders`' untitled folder,
+    /// opened and saved as project files, with the saved layouts in `folders` as [Self::use_folders] keeps them.
+    ///
+    /// # Errors
+    ///
+    /// [ProjectError] when the scratch folder or its project cannot be made.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn on_files(
+        actors: Arc<Actors>,
+        clock: Arc<dyn Clock>,
+        folders: sw_paths::Folders,
+        record: [u8; 16],
+    ) -> Result<Self, ProjectError> {
+        let mut project = project::Project::new(folders.clone(), record);
+        let (captures, scratch) = project.untitled()?;
+        project.settle(None, Some(scratch));
+        let commands = Self::with_captures(actors, clock, captures, record);
+        *locked(&commands.shared.project) = Some(project);
+        commands.use_folders(folders);
+        Ok(commands)
     }
 
     /// The command API behind its gate: every call asks the actors first.
@@ -274,6 +323,12 @@ impl Commands {
         self.shared.tapes().captures().clone()
     }
 
+    /// How many times the tapes moved to another store, as a project opened, saved under a new name or closed: a
+    /// reader of [Self::captures] reads it again when this moves. Takes no lock.
+    pub fn stores(&self) -> u64 {
+        self.shared.stores.load(Ordering::Acquire)
+    }
+
     /// Keeps the saved layouts in `folders`, and confines an agent's layout files to its layouts folder.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn use_folders(&self, folders: sw_paths::Folders) {
@@ -332,15 +387,15 @@ fn invalid<E>(arg: u8, reason: &str) -> CallError<E> {
 /// Argument `arg` of the call (from 0) is invalid, for `reason`, cut to the length a reason takes.
 fn invalid_argument(arg: u8, reason: &str) -> CommonCall {
     const REASON_MAX: usize = 64;
-    let end = reason
-        .char_indices()
-        .map(|(at, c)| at + c.len_utf8())
-        .take_while(|&end| end <= REASON_MAX)
-        .last()
-        .unwrap_or(0);
-    let reason = MaxLen::new(reason[..end].to_owned()).expect("cut to REASON_MAX");
+    let reason = MaxLen::new(cut(reason, REASON_MAX).to_owned()).expect("cut to REASON_MAX");
     let arg = ww_si::Index::new(arg);
     CommonErrorOwned::InvalidArgument { arg, reason: DetailOwned::Text(reason) }.into()
+}
+
+/// The start of `text` that fits `max` bytes, whole characters only.
+fn cut(text: &str, max: usize) -> &str {
+    let end = text.char_indices().map(|(at, c)| at + c.len_utf8()).take_while(|&end| end <= max).last();
+    &text[..end.unwrap_or(0)]
 }
 
 /// The state behind `mutex`; a panic while another holder had it poisoned it, and this one panics too.

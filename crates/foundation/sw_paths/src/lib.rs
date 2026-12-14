@@ -37,6 +37,12 @@ impl Folders {
         self.root.join("projects")
     }
 
+    /// The project of each session not yet saved under a name, a file per session; outside [Self::projects], so no
+    /// agent reaches it by a path.
+    pub fn untitled(&self) -> PathBuf {
+        self.root.join("untitled")
+    }
+
     /// The app's own logs, one logweaver project per process that logs at the same time.
     pub fn logs(&self) -> PathBuf {
         self.root.join("logs")
@@ -55,6 +61,7 @@ mod tests {
         assert!(folders.saved_layouts().starts_with(folders.layouts()), "saved layouts with the layout files");
         assert!(folders.projects().starts_with(folders.root()), "projects under the root");
         assert_ne!(folders.layouts(), folders.projects(), "two folders");
+        assert!(!folders.untitled().starts_with(folders.projects()), "untitled projects apart from the saved ones");
         assert_eq!(folders.logs(), PathBuf::from("/data/scopewright/logs"), "the logs beside them");
     }
 }

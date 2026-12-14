@@ -6,6 +6,7 @@ mod held;
 mod hub;
 mod layouts;
 mod marks;
+mod project;
 mod session;
 mod view;
 
@@ -56,6 +57,22 @@ struct Bench {
 
 impl Bench {
     fn new() -> Self {
+        Self::made(|actors, clock, root| {
+            let commands = Commands::new(actors, clock, [7; 16]);
+            commands.use_folders(sw_paths::Folders::under(root.to_owned()));
+            commands
+        })
+    }
+
+    /// The bench with its session on files under its scratch folder.
+    fn on_files() -> Self {
+        Self::made(|actors, clock, root| {
+            Commands::on_files(actors, clock, sw_paths::Folders::under(root.to_owned()), [7; 16]).expect("an untitled project")
+        })
+    }
+
+    /// The bench on the commands `make` gives over the actors, the clock and the app's folder.
+    fn made(make: impl FnOnce(Arc<Actors>, Arc<TokioClock>, &std::path::Path) -> Commands) -> Self {
         let clock = Arc::new(TokioClock { zero: Instant::now() });
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let joining = Joining {
@@ -65,9 +82,8 @@ impl Bench {
             client: None,
         };
         actors.join(AGENT, &joining, clock.now()).expect("the agent joins");
-        let commands = Commands::new(Arc::new(actors), clock, [7; 16]);
         let root = tempfile::tempdir().expect("a scratch folder");
-        commands.use_folders(sw_paths::Folders::under(root.path().to_owned()));
+        let commands = make(Arc::new(actors), clock, root.path());
         commands.set_widget_kinds(["terminal".to_owned()]);
         let device = Arc::new(FakePortwright::new());
         let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");

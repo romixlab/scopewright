@@ -3,11 +3,11 @@
 //! The command API's [ActViewOwned] is on the design line `w0`; a tape stores the act as `sw_items::act::Act`, on a
 //! stable wire line. The two convert here, the one place that knows both.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use sw_api_types::{ActViewOwned, ActorId, ActorKind, ApprovalId, Authority, GrantId, OutcomeOwned, RoleOwned};
 use sw_api_types::{Effects, SessionTime, TimeRange, TrackId};
-use sw_capture::eventfull_store::{ChunkCache, EventsWriter, RunSnapshot};
-use sw_capture::{Capture, EventsTrack, Tick, TrackHints};
+use sw_capture::eventfull_store::{EventItem, EventsWriter, RunReader};
+use sw_capture::{Capture, EventsTrack, Tick, TickSpan, TrackHints};
 use sw_items::act::{self as stored, ACT_PATH, ACTOR_DIMENSION, ActOwned, WHO_LABEL};
 use sw_items::{ITEMS_VERSION, WIRE};
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
@@ -67,14 +67,17 @@ struct Lane {
 /// The acts of one tape, a lane per actor.
 #[derive(Default)]
 pub struct WhoTrack {
+    /// Every lane's track, those written before this session's too.
+    tracks: BTreeSet<TrackId>,
+    /// The lanes this session writes, by actor; none once the tape's run is closed.
     lanes: BTreeMap<ActorId, Lane>,
-    /// Acts written on every lane.
+    /// Acts this session wrote on every lane.
     acts: u64,
 }
 
 impl core::fmt::Debug for WhoTrack {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("WhoTrack").field("lanes", &self.lanes.len()).field("acts", &self.acts).finish()
+        f.debug_struct("WhoTrack").field("tracks", &self.tracks.len()).field("acts", &self.acts).finish()
     }
 }
 
@@ -84,6 +87,22 @@ fn tick(at: sw_api_types::SessionTime) -> Tick {
 }
 
 impl WhoTrack {
+    /// The Who track of a run written before, its lanes found by their label; `None` when the run has no lane.
+    pub fn of_run(run: &RunReader) -> Option<Self> {
+        let tracks: BTreeSet<TrackId> = run
+            .events
+            .tracks()
+            .filter(|(_, def)| def.is_some_and(|def| def.label == WHO_LABEL))
+            .map(|(track, _)| track)
+            .collect();
+        (!tracks.is_empty()).then(|| Self { tracks, ..Self::default() })
+    }
+
+    /// Lets go of the lanes' writers, so that the run can close; the lanes stay to be read.
+    pub fn close(&mut self) {
+        self.lanes.clear();
+    }
+
     /// Writes `act` of `doer` as a span on its lane of `capture`, adding the lane at the actor's first act. Returns
     /// whether the lane is new, so the caller names the actor in the store.
     ///
@@ -106,6 +125,7 @@ impl WhoTrack {
                 spans: true,
             };
             let (track, writer) = capture.add_events(&shape, TrackHints::default()).map_err(WhoError::Capture)?;
+            self.tracks.insert(track);
             self.lanes.insert(act.actor, Lane { track, writer });
         }
         let lane = self.lanes.get_mut(&act.actor).expect("the lane was added above");
@@ -115,22 +135,21 @@ impl WhoTrack {
         Ok(added)
     }
 
-    /// The acts in `run` that overlap `range`, of `actor` when given, read through `cache`, in order of start.
-    pub fn acts(&self, run: &RunSnapshot, cache: &ChunkCache, range: TimeRange, actor: Option<ActorId>) -> Vec<ActViewOwned> {
-        let span = sw_capture::TickSpan::new(tick(range.start), Tick(tick(range.end).0.saturating_add(1)));
+    /// The acts that overlap `range`, of `actor` when given, in order of start. `read` gives the items of a lane's
+    /// track over a span (all of it for `None`): those that read, as a damaged chunk ends a read and the acts before it still show.
+    pub fn acts(
+        &self,
+        read: &dyn Fn(TrackId, Option<TickSpan>) -> Vec<EventItem>,
+        range: TimeRange,
+        actor: Option<ActorId>,
+    ) -> Vec<ActViewOwned> {
+        let span = TickSpan::new(tick(range.start), Tick(tick(range.end).0.saturating_add(1)));
         let mut acts = Vec::new();
-        let lanes = self.lanes.iter().filter(|(id, _)| actor.is_none_or(|actor| **id == actor));
-        for (_, lane) in lanes {
-            // late items went to the backfill run, under the same track
-            let runs = core::iter::once(run).chain(run.backfill.as_deref());
-            for track in runs.filter_map(|run| run.tracks.get(&lane.track)) {
-                // a chunk that fails its check ends the read; the acts before it are still shown
-                let Ok(read) = track.items(span, cache) else { continue };
-                // an item that does not decode is left out, as one of a later revision with a new variant
-                let decoded = read.items.iter().filter_map(|item| ActOwned::from_ww_bytes_owned(&item.payload).ok());
-                let decoded = decoded.filter_map(view_act);
-                acts.extend(decoded.filter(|act| act.span.start < range.end && range.start <= act.span.end));
-            }
+        for track in &self.tracks {
+            // an item that does not decode is left out, as one of a later revision with a new variant
+            let decoded = read(*track, span).into_iter().filter_map(|item| ActOwned::from_ww_bytes_owned(&item.payload).ok());
+            let decoded = decoded.filter(|act| actor.is_none_or(|actor| act.actor == actor)).filter_map(view_act);
+            acts.extend(decoded.filter(|act| act.span.start < range.end && range.start <= act.span.end));
         }
         acts.sort_by_key(|act| act.span.start);
         acts
@@ -141,12 +160,12 @@ impl WhoTrack {
         self.lanes.get(&actor).map(|lane| lane.track)
     }
 
-    /// How many acts the track holds.
+    /// How many acts this session wrote on the track.
     pub fn len(&self) -> u64 {
         self.acts
     }
 
-    /// Whether the track holds no act.
+    /// Whether this session wrote no act on the track.
     pub fn is_empty(&self) -> bool {
         self.acts == 0
     }

@@ -48,7 +48,18 @@ This file is the single source of truth for what Scopewright does, what is broke
     actor, on the host's clock (`scopewright/src/session.rs`, `sw_commands::SystemClock`).
   - Done: every widget takes its commands from the shared context (`sw_panels`).
   - Done: tapes are named, renamed and removed (`sw_session/src/tapes.rs`, `sw_commands/src/session.rs`).
-  - Missing: projects, saving, several sessions, comments and undo.
+  - Done: the session writes to an eventfull project file from its start. An untitled one lies in
+    `untitled/<record>-<n>/` under the data folder, removed once saved elsewhere, closed, or left without tapes.
+    `session.save_as` copies the project to a new file and goes on there; `session.save` stores it in place;
+    `session.open` takes a project in place of the session's; `close` and `discard_and_close` start an untitled one
+    (`sw_commands/src/project.rs`, `Session::on_files`).
+  - Done: each tape is a user item of the project (`sw_items::tape`), put at a save and deleted with the tape. An
+    opened project lists its tapes, their runs closed, and reads their acts (`sw_session/src/stored.rs`).
+  - A save closes the tapes' runs: refused while a recording runs, and the next act opens a new tape. An open or a
+    close is refused while changes are unsaved. The timeline draws the new store (`Commands::stores`).
+  - Tests: `sw_commands/tests/it/project.rs`, `sw_session/src/stored.rs`, `scopewright/tests/it/layouts.rs`,
+    `sw_timeline_ui/tests/it/main.rs`.
+  - Missing: menu, palette and shortcut entries for open and save; several sessions, comments and undo.
 - 🚧 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
   widget state. Layouts are files. They name sources by role; pinning a role to one device is optional
   (`sw_layouts`). Done: layout files with their widgets, saved, loaded, exported and imported through the `layouts`
@@ -58,7 +69,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     `sw_commands/tests/it/layouts.rs`, `sw_devices/tests/it/main.rs`.
   - Done: a save asks the shell's `Arranger` for its arrangement, waiting at most 2 s; a load hands the layout's
     over (`sw_commands/src/layouts.rs`). Tests: `sw_commands/tests/it/layouts.rs`.
-  - Done: the app keeps its layouts in its data folder, `layouts/` (`Session::keep_layouts_under`). Test:
+  - Done: the app keeps its layouts in its data folder, `layouts/` (`Session::on_files`). Test:
     `scopewright/tests/it/layouts.rs`.
   - Missing: the app's arranger, on vhrd_egui's `Shell::arrangement` and `Shell::arrange`, and the menu and palette
     entries.
@@ -89,6 +100,11 @@ This file is the single source of truth for what Scopewright does, what is broke
   - The window starts without a bad value and says so in the bottom bar. Settings > Agents shows each setting with
     its origin and writes a change into the user file, keeping its comments; a setting a later layer decides is off
     with the reason (`scopewright/src/settings.rs`). A change to `mcp` opens the agents' socket again.
+- 📋 **PLAT-19 Session time across starts**: an opened project's tapes keep the times of the session that wrote
+  them, while a new session's time starts at 0, so new tapes overlap them on the timeline. Each tape needs its
+  start on a shared clock.
+- 📋 **PLAT-20 Untitled recovery**: an untitled project with tapes stays in `untitled/` when the app ends or
+  crashes. The next start offers it back, and removes those left without tapes.
 
 ## Agents (`AI`)
 
@@ -145,9 +161,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   - The end of a timed grant or of a waiting call is no change: the panel reads again at that time.
   - A feed that ended or was refused is opened again after a second, and the area read anew.
   - Tests: `sw_actors_ui/tests/it/follow.rs`, `sw_panels/src/changes.rs`.
-- 🚧 **AI-9 Agent paths confined**: the file commands (open, save, export, import) pass an agent's paths through
-  `sw_actors::confine`. An agent reads and writes only inside the app's folders. Done: layout export and import stay
-  in the layouts folder (`sw_commands/src/layouts.rs`). Missing: project open and save.
+- ✅ **AI-9 Agent paths confined**: the file commands (open, save, export, import) pass an agent's paths through
+  `sw_actors::confine`. An agent reads and writes only inside the app's folders; a person's path is used as given.
+  - Layout export and import stay in the layouts folder (`sw_commands/src/layouts.rs`).
+  - Project open and save-as stay in `<data>/projects`; a path without an extension gets `.wwt`. An absolute path,
+    a `..` or a link out of the folder is refused. The untitled projects lie outside it, out of an agent's reach
+    (`sw_commands/src/project.rs`). Tests: `sw_commands/tests/it/project.rs`.
 - ✅ **AI-10 Change feed**: `session.changes` streams what changed in the session, never the data. It resumes from a
   cursor; a resume from before the kept changes starts with a gap (`sw_session/src/changes.rs`,
   `sw_commands/src/feed.rs`).
