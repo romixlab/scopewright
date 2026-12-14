@@ -2,11 +2,13 @@
 //! tape is a run of the session's eventfull store, and a user item of its project once saved ([Tapes::store]); a
 //! project opened lists the tapes it stores ([Tapes::stored]), their runs closed.
 
-use crate::who::{Doer, WhoError, WhoTrack};
+use crate::items::Unsaved;
+use crate::tape_error::TapeError;
+use crate::who::{Doer, WhoTrack};
 use logweaver_marks::Text;
-use sw_api_types::{ActViewOwned, ActorId, EntryRef, SessionTime, TAPE_NAME_MAX, TapeId, TimeRange, TrackId};
-use sw_capture::eventfull_store::EventItem;
-use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures, TickSpan};
+use sw_api_types::{ActViewOwned, ActorId, EntryRef, ItemRef, SessionTime, TAPE_NAME_MAX, TapeId, TimeRange, TrackId};
+use sw_capture::eventfull_store::{EventItem, Refused, StoreError};
+use sw_capture::{ActorDefOwned, Capture, Captures, TickSpan};
 use ww_api::prelude::MaxLen;
 
 /// Most tapes a session holds at once: as many as `session.tapes` lists.
@@ -136,52 +138,23 @@ impl Tape {
         };
         who.acts(&read, range, actor)
     }
-}
 
-/// A tape could not be opened, or an act not written on it.
-#[derive(Debug)]
-pub enum TapeError {
-    /// No such tape in the session.
-    Unknown,
-    /// The session holds [TAPES_MAX] tapes.
-    TooMany {
-        /// The most tapes allowed.
-        max: usize,
-    },
-    /// The store refused the tape's run.
-    Capture(CaptureError),
-    /// The act could not be written on the Who track.
-    Who(WhoError),
-    /// A recording runs, so the tapes' runs cannot close.
-    Recording,
-    /// The tape does not encode as the project's item.
-    Encode(ww_api::shrink_wrap::Error),
-    /// The project has no id left for a new item.
-    ItemIds,
-}
-
-impl core::fmt::Display for TapeError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            TapeError::Unknown => f.write_str("no such tape in the session"),
-            TapeError::TooMany { max } => write!(f, "the session holds {max} tapes, the most it may"),
-            TapeError::Capture(_) => f.write_str("the store refused the tape"),
-            TapeError::Who(_) => f.write_str("the act could not be written on the Who track"),
-            TapeError::Recording => f.write_str("a recording runs"),
-            TapeError::Encode(_) => f.write_str("the tape does not encode as the project's item"),
-            TapeError::ItemIds => f.write_str("the project has no id left for a new item"),
-        }
-    }
-}
-
-impl core::error::Error for TapeError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            TapeError::Unknown | TapeError::TooMany { .. } | TapeError::Recording | TapeError::ItemIds => None,
-            TapeError::Capture(e) => Some(e),
-            TapeError::Who(e) => Some(e),
-            TapeError::Encode(e) => Some(e),
-        }
+    /// The start and end ticks of `item`; `None` when the tape has no such track, or the track no such item.
+    pub(crate) fn item_times(&self, captures: &Captures, item: ItemRef) -> Result<Option<(i64, i64)>, StoreError> {
+        let store = captures.store();
+        let times = if let Some(capture) = &self.capture {
+            let run = capture.snapshot();
+            let Some(track) = run.tracks.get(&item.track) else {
+                return Ok(None);
+            };
+            track.reads(store.cache().clone())?.times(item.ordinal)?
+        } else {
+            match store.read_run(item.run)?.events.event_reads(item.track) {
+                Err(StoreError::Refused(Refused::UnknownTrackId { .. })) => return Ok(None),
+                reads => reads?.times(item.ordinal)?,
+            }
+        };
+        Ok(times.map(|times| (times.start, times.end)))
     }
 }
 
@@ -218,6 +191,8 @@ pub struct Tapes {
     /// Actors named in the store.
     named: std::collections::BTreeSet<ActorId>,
     moved: TapesMoved,
+    /// The entries of comments, markers and edits no save has sealed yet.
+    pub(crate) unsaved: Option<Unsaved>,
 }
 
 impl core::fmt::Debug for Tapes {
@@ -240,6 +215,7 @@ impl Tapes {
             opened: 0,
             named: std::collections::BTreeSet::new(),
             moved: TapesMoved::default(),
+            unsaved: None,
         }
     }
 
@@ -261,7 +237,8 @@ impl Tapes {
         Ok(session)
     }
 
-    /// Puts each tape changed since the last call as its item of the project.
+    /// Puts each tape changed since the last call as its item of the project. Its comments, markers and edits are in
+    /// the project already: from here on they count as saved.
     ///
     /// # Errors
     ///
@@ -277,12 +254,13 @@ impl Tapes {
             tape.item = Some(item);
             tape.stored = true;
         }
+        self.unsaved = None;
         Ok(())
     }
 
-    /// Whether a tape changed since [Self::store] last put it.
+    /// Whether a tape changed, or a comment or marker was edited, since [Self::store].
     pub fn unstored(&self) -> bool {
-        self.tapes.iter().any(|tape| !tape.stored)
+        self.unsaved.is_some() || self.tapes.iter().any(|tape| !tape.stored)
     }
 
     /// Closes the run of every tape still written, ending it at `now`; the next act opens a new bench tape.
@@ -422,14 +400,21 @@ impl Tapes {
         let added = tape.who.get_or_insert_with(WhoTrack::default).push(capture, act, doer).map_err(TapeError::Who)?;
         let tape_id = tape.id();
         let track = tape.who.as_ref().and_then(|who| who.lane(act.actor)).expect("the act's lane was added");
-        if added && self.named.insert(act.actor) {
-            let def = ActorDefOwned { id: act.actor, name: doer.name.into(), kind: doer.kind };
-            // An unnamed actor still has its lane; the timeline then shows its id.
-            if self.captures.define_actor(def).is_err() {
-                self.named.remove(&act.actor);
-            }
+        if added {
+            self.name_actor(act.actor, doer);
         }
         Ok(ActRef { tape: tape_id, track })
+    }
+
+    /// Names `actor` in the store, once.
+    pub(crate) fn name_actor(&mut self, actor: ActorId, doer: Doer<'_>) {
+        if self.named.insert(actor) {
+            let def = ActorDefOwned { id: actor, name: doer.name.into(), kind: doer.kind };
+            // An unnamed actor still has its lane and its entries; they then show its id.
+            if self.captures.define_actor(def).is_err() {
+                self.named.remove(&actor);
+            }
+        }
     }
 
     /// The acts of every tape that overlap `range`, of `actor` when given, the first `limit` of them by start.

@@ -1,7 +1,8 @@
 //! The tapes as a project stores them: a user item per tape (`sw_items::tape`), put when the session saves and read
 //! when a project opens.
 
-use crate::tapes::{Tape, TapeError, TapeKind};
+use crate::tape_error::TapeError;
+use crate::tapes::{Tape, TapeKind};
 use crate::who::WhoTrack;
 use sw_api_types::eventfull_core::{
     CallOwned, DeleteItem, EntryRef, NewItemOwned, PutItemsOwned, TypeRefOwned, TypedItemOwned, UserItemOwned,

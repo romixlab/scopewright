@@ -1,0 +1,149 @@
+//! Comments, markers and what takes them back through the gate (PLAT-8): a person and an agent on one project, its
+//! changes told, kept by a save and dropped by a discard.
+
+use crate::Bench;
+use crate::changes::Follower;
+use crate::project::{at, scratch, wrong_state};
+use crate::session::refused;
+use sw_api::Scopewright as _;
+use sw_api_types::{ActorId, EntryRef, LookupError, MarkerKind, SessionTime, TargetOwned};
+use sw_session_api::{ChangeKind, Session as _, SessionError, UserItemInfoOwned, UserItemKindOwned};
+use sw_view_api::{View as _, ViewError};
+use wire_weaver::CallContext;
+use wire_weaver::call::CallError;
+use ww_api::prelude::MaxLen;
+use ww_si::Nanos;
+
+/// `text` as a text of any length limit.
+fn text<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
+    MaxLen::new(text.to_owned()).expect("short")
+}
+
+fn entries(ids: &[EntryRef]) -> MaxLen<Vec<EntryRef>, 64> {
+    MaxLen::new(ids.to_vec()).expect("a few")
+}
+
+fn time(nanos: i64) -> TargetOwned {
+    TargetOwned::Time(SessionTime::new(Nanos::new(nanos)))
+}
+
+/// `words` as a comment of `cx`. Its id.
+async fn comment(bench: &Bench, cx: &CallContext, words: &str) -> EntryRef {
+    let tags = MaxLen::new(Vec::new()).expect("none");
+    bench.served.session().comment(cx, time(10), text(words), tags).await.expect("put")
+}
+
+/// The comments and markers as an agent reads them.
+async fn items(bench: &Bench) -> Vec<UserItemInfoOwned> {
+    let page = bench.served.session().user_items(&Bench::agent(), None, 50).await.expect("readable");
+    page.items.into_inner()
+}
+
+/// What they say, and who put them.
+async fn said(bench: &Bench) -> Vec<(String, ActorId)> {
+    let said = |item: &UserItemInfoOwned| match &item.what {
+        UserItemKindOwned::Comment { text, .. } => text.as_str().to_owned(),
+        UserItemKindOwned::Marker { name, .. } => name.as_str().to_owned(),
+        UserItemKindOwned::Unknown(_) => panic!("a kind of item this version writes"),
+    };
+    items(bench).await.iter().map(|item| (said(item), item.actor)).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_person_and_an_agent_comment_edit_and_take_back() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let (person, agent) = (Bench::person(), Bench::agent());
+    let mut follower = Follower::new(&bench).await;
+    let mine = comment(&bench, &person, "a spike").await;
+    let marked = bench.served.view().mark(&agent, time(20), text("boot"), MarkerKind::Flag).await.expect("put");
+    assert_eq!(
+        said(&bench).await,
+        [("a spike".to_owned(), Bench::person_id()), ("boot".to_owned(), Bench::agent_id())]
+    );
+    let put: Vec<_> = items(&bench).await.iter().map(|item| ChangeKind::Entry(item.changed)).collect();
+    assert_eq!(follower.seen(), put, "each tells the entry that made it");
+    assert!(session.tapes(&person).await.expect("readable").is_empty(), "no edit opens a tape");
+    assert!(session.current(&person).await.expect("the one session").unsaved);
+
+    session.edit_items(&agent, entries(&[mine, marked]), text("noise")).await.expect("both");
+    let [ChangeKind::Entry(edit)] = follower.seen()[..] else {
+        panic!("one entry for both")
+    };
+    session.revert(&person, edit).await.expect("the agent's edit");
+    session.delete_items(&person, entries(&[marked])).await.expect("deleted");
+    assert_eq!(said(&bench).await, [("a spike".to_owned(), Bench::person_id())]);
+    session.undo(&person).await.expect("the delete");
+    session.redo(&person).await.expect("the delete again");
+    session.undo(&agent).await.expect_err("its edit is reverted, its marker deleted by another");
+    assert_eq!(said(&bench).await.len(), 1);
+    assert_eq!(follower.seen().len(), 4, "every entry made is told, no refused one");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_edit_that_fits_nothing_is_refused_with_the_reason() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let mut follower = Follower::new(&bench).await;
+    assert_eq!(refused(session.undo(&cx).await), Some(SessionError::NothingToUndo));
+    assert_eq!(refused(session.redo(&cx).await), Some(SessionError::NothingToUndo));
+    let tags = || MaxLen::new(Vec::new()).expect("none");
+    let blank = session.comment(&cx, time(1), text(" "), tags()).await;
+    assert!(matches!(blank, Err(CallError::Common(_))), "{blank:?}");
+    let blank = bench.served.view().mark(&cx, time(1), text(" "), MarkerKind::Note).await;
+    assert!(matches!(blank, Err(CallError::Common(_))), "{blank:?}");
+    let none = session.user_items(&cx, None, 0).await;
+    assert!(matches!(none, Err(CallError::Common(_))), "{none:?}");
+    assert!(follower.seen().is_empty(), "nothing changed");
+
+    let gone = comment(&bench, &cx, "gone").await;
+    let put = items(&bench).await[0].changed;
+    session.undo(&cx).await.expect("taken back");
+    let unknown = LookupError::UnknownEntry;
+    let reply = session.comment(&cx, TargetOwned::Entry(gone), text("why?"), tags()).await;
+    assert_eq!(refused(reply), Some(SessionError::Lookup { lookup: unknown }));
+    let marker = bench.served.view().mark(&cx, TargetOwned::Entry(gone), text("here"), MarkerKind::Note).await;
+    assert_eq!(refused(marker), Some(ViewError::Lookup { lookup: unknown }));
+    assert!(wrong_state(&session.revert(&cx, put).await), "taken back already");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_save_keeps_the_comments_and_a_discard_drops_the_later_ones() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("bench.wwt");
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let first = comment(&bench, &cx, "kept").await;
+    session.save_as(&cx, at(&file)).await.expect("saved");
+    assert!(!session.current(&cx).await.expect("the one session").unsaved);
+
+    comment(&bench, &Bench::agent(), "dropped").await;
+    session
+        .edit_items(&cx, entries(&[first]), text("edited"))
+        .await
+        .expect("an item of before the save");
+    assert!(wrong_state(&session.close(&cx).await), "a close waits for a save");
+    session.discard_and_close(&cx).await.expect("discarded");
+    assert!(said(&bench).await.is_empty(), "the new project has none");
+
+    session.open(&cx, at(&file)).await.expect("opened");
+    assert_eq!(said(&bench).await, [("kept".to_owned(), Bench::person_id())]);
+    assert!(!session.current(&cx).await.expect("the one session").unsaved);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_untitled_project_with_a_comment_stays_to_be_recovered() {
+    for commented in [true, false] {
+        let bench = Bench::on_files();
+        if commented {
+            comment(&bench, &Bench::person(), "do not lose me").await;
+        }
+        let folder = scratch(&bench).remove(0);
+        let Bench { commands, served, root, .. } = bench;
+        drop((commands, served));
+        assert_eq!(folder.exists(), commented);
+        drop(root);
+    }
+}

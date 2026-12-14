@@ -4,12 +4,12 @@
 //! [SessionApi] is the `session` area of the command API root (`sw_api`). `sw_session` does the work.
 #![cfg_attr(not(feature = "std"), no_std)]
 
-#[cfg(feature = "std")]
-use sw_api_types::SourceRefOwned;
 use sw_api_types::{
-    ActorId, ApprovalId, EntryRef, LimitError, LookupError, SessionId, SessionTime, SourceRef, TAPE_NAME_MAX, TapeId, Target, TimeRange,
-    TrackRef,
+    ACTOR_NAME_MAX, ActorId, ApprovalId, EntryRef, LimitError, LookupError, MarkerKind, SessionId, SessionTime, SourceRef, TAPE_NAME_MAX,
+    TapeId, Target, TimeRange, TrackRef,
 };
+#[cfg(feature = "std")]
+use sw_api_types::{SourceRefOwned, TargetOwned};
 use ww_api::prelude::*;
 use ww_si::units::{Event, Item};
 use ww_si::{Count, Millis, Permille, Seq};
@@ -44,6 +44,9 @@ pub const PARAMS_HASH_LEN: usize = 8;
 pub const COMMENT_MAX: usize = 4096;
 /// Longest tag, in bytes.
 pub const TAG_MAX: usize = 32;
+/// Most comments and markers one page lists.
+// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
+pub const USER_ITEMS_PAGE_MAX: usize = 50;
 /// Longest command path of a job, in bytes.
 pub const JOB_PATH_MAX: usize = 256;
 /// Longest job phase text, in bytes.
@@ -208,7 +211,8 @@ pub enum ChangeKind {
         /// How many were added.
         added: Count<Item, u32>,
     },
-    /// A comment, marker or edit.
+    /// Comments or markers were put, changed or deleted: read `session.user_items` again. `session.revert` takes this
+    /// entry back.
     Entry(EntryRef),
     /// The shared view.
     View,
@@ -226,6 +230,53 @@ pub enum ChangeKind {
     Actors,
     /// The resume point is gone: read everything again.
     Gap,
+}
+
+/// What a user item says.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
+pub enum UserItemKind<'i> {
+    /// A comment, or a reply to one.
+    Comment {
+        /// Its text; one another program wrote is cut at [COMMENT_MAX].
+        text: MaxLen<&'i str, COMMENT_MAX>,
+        /// Its tags.
+        tags: MaxLen<RefVec<'i, MaxLen<&'i str, TAG_MAX>>, TAGS_MAX>,
+    },
+    /// A marker.
+    Marker {
+        /// Its name; one another program wrote is cut at [COMMENT_MAX].
+        name: MaxLen<&'i str, COMMENT_MAX>,
+        /// What it marks.
+        kind: MarkerKind,
+    },
+}
+
+/// A comment or marker of the project.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct UserItemInfo<'i> {
+    /// Its id, which `edit_items`, `delete_items` and a target take.
+    pub id: EntryRef,
+    /// The entry that last changed it, which `revert` takes.
+    pub changed: EntryRef,
+    /// Who put it.
+    pub actor: ActorId,
+    /// That actor's name; `None` when the project does not know it.
+    pub author: Option<MaxLen<&'i str, ACTOR_NAME_MAX>>,
+    /// What it is on, for a reply the comment it answers; `None` when this version cannot name it.
+    pub target: Option<Target<'i>>,
+    /// Where that is on the session's timeline; `None` when it is on another clock.
+    pub range: Option<TimeRange>,
+    /// What it says.
+    pub what: UserItemKind<'i>,
+}
+
+/// One page of comments and markers.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct UserItemPage<'i> {
+    /// The items, at most [USER_ITEMS_PAGE_MAX]; long texts end a page early.
+    pub items: MaxLen<RefVec<'i, UserItemInfo<'i>>, USER_ITEMS_PAGE_MAX>,
+    /// The cursor of the next page; `None` after the last.
+    pub next: Option<EntryRef>,
 }
 
 /// Commands on the sessions of the process and on the caller's session.
@@ -295,7 +346,12 @@ pub trait SessionApi {
     #[effect(edit)]
     fn detach_decoder(attachment: AttachmentId) -> Result<(), SessionError>;
 
-    /// Adds a comment on a target.
+    /// The comments and markers of the project, of every actor, ordered by id. The page starts after the item `after`
+    /// and holds at most `limit`.
+    #[effect(read)]
+    fn user_items(after: Option<EntryRef>, limit: u16) -> Result<UserItemPage<'i>, SessionError>;
+
+    /// Adds a comment on a target and returns its id. On a comment it is a reply, which has no tags.
     #[effect(edit)]
     fn comment(
         target: Target<'i>,
@@ -303,15 +359,15 @@ pub trait SessionApi {
         tags: MaxLen<RefVec<'i, MaxLen<&'i str, TAG_MAX>>, TAGS_MAX>,
     ) -> Result<EntryRef, SessionError>;
 
-    /// Changes the text of user items: comments and markers.
+    /// Changes the text of comments and the name of markers, of any actor: all of them, or none.
     #[effect(edit)]
     fn edit_items(entries: MaxLen<RefVec<'i, EntryRef>, ENTRIES_MAX>, text: MaxLen<&'i str, COMMENT_MAX>) -> Result<(), SessionError>;
 
-    /// Deletes user items.
+    /// Deletes comments, with their replies, and markers, of any actor: all of them, or none.
     #[effect(edit)]
     fn delete_items(entries: MaxLen<RefVec<'i, EntryRef>, ENTRIES_MAX>) -> Result<(), SessionError>;
 
-    /// Undoes the caller's own last entry.
+    /// Undoes the caller's own last entry: a comment, marker, edit, delete or revert.
     #[effect(edit)]
     fn undo() -> Result<(), SessionError>;
 
@@ -319,7 +375,8 @@ pub trait SessionApi {
     #[effect(edit)]
     fn redo() -> Result<(), SessionError>;
 
-    /// Reverts an entry of any actor.
+    /// Reverts an entry of any actor. The id of a comment or marker stands for the entry that last changed it, or that
+    /// deleted it.
     #[effect(edit)]
     fn revert(entry: EntryRef) -> Result<(), SessionError>;
 
