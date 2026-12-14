@@ -60,6 +60,7 @@ skip-tree = [
     { crate = "winit@0.30.13", reason = "eframe 0.36 pins winit 0.30; goes with eframe's move to winit 0.31" },
 ]
 skip = [
+    { crate = "windows-sys@0.59.0", reason = "alacritty_terminal (git, before 0.26.1) and is_executable take it on Windows; goes with alacritty_terminal 0.26.1" },
     { crate = "hashbrown@0.16.1", reason = "accesskit_consumer 0.35 and gpu-allocator 0.28 require it; goes with their next releases" },
     # accesskit's platform adapters each pin their own accesskit_consumer: 0.36 on Linux, 0.38 on Windows and macOS
     { crate = "accesskit_consumer@0.38.0", reason = "accesskit_windows and accesskit_macos require it; goes with accesskit_unix's next release" },
