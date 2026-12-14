@@ -1,15 +1,18 @@
-//! The fake's UARTs, served as `ww_uart::Uart`: a port that keeps its line settings and what was sent to it.
+//! The fake's UARTs, served as `ww_uart::Uart`: a port that keeps its line settings and what was sent to it, and
+//! receives what a test feeds it.
 //!
 //! It offers 1200 Bd to 3 MBd, RTS/CTS, high-Z and pin test, IO levels of 1.8 V and 3.3 V, and no XON/XOFF or
 //! back-feed detector, so a test sees both what it can set and what it is refused.
 
-use futures_lite::StreamExt;
+use crate::feed::{fed, room};
+use futures_lite::{StreamExt, stream};
 use std::sync::{Mutex, MutexGuard};
+use tokio::sync::watch;
 use wire_weaver::CallContext;
-use wire_weaver::call::{Error, ErrorKind, ItemSource, ItemStream};
+use wire_weaver::call::{Error, ErrorKind, ItemSource, ItemStream, item_stream};
 use wire_weaver::shrink_wrap::MaxLen;
 use wire_weaver::shrink_wrap::tail_bytes::TailBytesOwned;
-use wire_weaver::stream::{Cursor, Positioned};
+use wire_weaver::stream::{Cursor, Positioned, Run, Session};
 use ww_api::ww_error::{DetailOwned, RawCommonErrorOwned};
 use ww_uart::{
     Baud, Bytes, CapabilitiesOwned, Count, DataBits, IDLE_CHARS_DEFAULT, Mode, Parity, Pin, RxChunkOwned, Second, StopBits, UartConfig,
@@ -43,10 +46,15 @@ impl Default for Port {
     }
 }
 
-/// One UART of the fake, at 115 200 Bd 8N1 at first.
+/// The session the positions of a fake UART's `rx` are in.
+const RX_SESSION: u32 = 1;
+
+/// One UART of the fake, at 115 200 Bd 8N1 at first. Its `rx` sends every chunk it was fed, from the first on,
+/// whenever it is opened, then waits for more; it ends once the fake is dropped.
 #[derive(Debug, Default)]
 pub struct FakeUart {
     port: Mutex<Port>,
+    received: watch::Sender<Vec<Positioned<RxChunkOwned>>>,
 }
 
 impl FakeUart {
@@ -97,8 +105,55 @@ impl FakeUart {
         self.held().breaks.clone()
     }
 
+    /// Receives `bytes` as one chunk whose first byte arrived at `at` on the device's clock; positions count bytes
+    /// from 0.
+    ///
+    /// # Panics
+    ///
+    /// Past [FED_MAX](crate::FED_MAX) chunks, or for more bytes than a chunk holds.
+    pub fn receive(&self, at: Second, bytes: &[u8]) {
+        let bytes = MaxLen::new(bytes.to_vec()).expect("a test feeds at most UART_CHUNK_MAX bytes a chunk");
+        self.received.send_modify(|fed| {
+            room(fed);
+            let pos = fed.iter().map(units).sum();
+            let units = u64::try_from(bytes.len()).expect("a chunk's length fits u64");
+            let value = RxChunkOwned { end: None, flags: None, bytes };
+            fed.push(Positioned::Item {
+                pos,
+                units,
+                t: Some(at),
+                clock_epoch: None,
+                run: Run::Live,
+                value,
+            });
+        });
+    }
+
+    /// The chunks fed, from position `from` on, after the session they are in.
+    fn rx_from(&self, from: u64) -> ItemStream<Positioned<RxChunkOwned>> {
+        let session = Positioned::Session(Session::new(RX_SESSION, from));
+        let chunks = fed(&self.received).filter(move |item| item.as_ref().map_or(true, |item| position(item) >= from));
+        item_stream(stream::once(Ok(session)).chain(chunks))
+    }
+
     fn held(&self) -> MutexGuard<'_, Port> {
         crate::locked(&self.port)
+    }
+}
+
+/// The bytes of a fed chunk.
+fn units(item: &Positioned<RxChunkOwned>) -> u64 {
+    match item {
+        Positioned::Item { units, .. } => *units,
+        _ => 0,
+    }
+}
+
+/// The position of a fed chunk's first byte.
+fn position(item: &Positioned<RxChunkOwned>) -> u64 {
+    match item {
+        Positioned::Item { pos, .. } => *pos,
+        _ => 0,
     }
 }
 
@@ -117,13 +172,15 @@ fn wrong_state(reason: &str) -> Error {
 }
 
 impl UartLocal for &FakeUart {
-    // TODO(TL-3): serve received chunks once a request by path opens a counted stream.
     async fn rx(&self, _cx: &CallContext) -> Result<ItemStream<Positioned<RxChunkOwned>>, Error> {
-        Err(ErrorKind::Unimplemented.into())
+        Ok(self.rx_from(0))
     }
 
-    async fn rx_resume(&self, _cx: &CallContext, _cursor: Cursor) -> Result<ItemStream<Positioned<RxChunkOwned>>, Error> {
-        Err(ErrorKind::Unimplemented.into())
+    async fn rx_resume(&self, _cx: &CallContext, cursor: Cursor) -> Result<ItemStream<Positioned<RxChunkOwned>>, Error> {
+        match cursor.session {
+            RX_SESSION => Ok(self.rx_from(cursor.pos)),
+            _ => Ok(self.rx_from(0)),
+        }
     }
 
     async fn tx(&self, _cx: &CallContext, mut items: ItemSource<TailBytesOwned>) -> Result<(), Error> {

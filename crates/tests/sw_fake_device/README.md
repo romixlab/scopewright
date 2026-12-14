@@ -14,3 +14,4 @@ item fed, so no test waits for a recording to open it.
 
 Its two UARTs serve `ww_uart::Uart` as `uart[]`: each keeps its line settings (`FakeUart::config`), refuses what
 `FakeUart::capabilities` leaves out, and keeps the bytes and breaks sent to it (`FakeUart::sent`, `FakeUart::breaks`).
+Its counted `rx` sends the chunks `FakeUart::receive` fed, with their positions, and resumes from a cursor.

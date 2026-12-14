@@ -25,11 +25,20 @@ pub enum Method {
     TxPending,
     /// `tx`: the sink of the bytes to send.
     Tx,
+    /// `rx`: the counted stream of the chunks received.
+    Rx,
 }
 
 impl Method {
     /// Every item the terminal uses.
-    pub const ALL: [Self; 5] = [Self::Capabilities, Self::Configure, Self::SendBreak, Self::TxPending, Self::Tx];
+    pub const ALL: [Self; 6] = [
+        Self::Capabilities,
+        Self::Configure,
+        Self::SendBreak,
+        Self::TxPending,
+        Self::Tx,
+        Self::Rx,
+    ];
 
     /// Its name in the trait.
     #[must_use]
@@ -40,6 +49,7 @@ impl Method {
             Self::SendBreak => "send_break",
             Self::TxPending => "tx_pending",
             Self::Tx => "tx",
+            Self::Rx => "rx",
         }
     }
 }
@@ -137,7 +147,7 @@ pub fn break_args(duration: Second) -> Result<Vec<u8>, WireError> {
 }
 
 /// What the answer of a method says: `CapabilitiesOwned` of `capabilities`, the `UartConfig` set of `configure`,
-/// the `Bytes<u32>` waiting of `tx_pending`.
+/// the `Bytes<u32>` waiting of `tx_pending`; also an `RxChunkOwned` of `rx`.
 ///
 /// # Errors
 ///

@@ -1,14 +1,15 @@
 //! The model against the fake Portwright's API: its UARTs are known by their trait, and the terminal's calls set the
-//! line, send what was typed and send a break.
+//! line, send what was typed and send a break, and its received chunks come with their positions.
 
-use futures_lite::stream;
+use futures_lite::{StreamExt as _, stream};
 use sw_fake_device::{FakePortwright, FakeUart};
 use sw_uart::port::{self, Method, Port};
 use sw_uart::send::{Encoding, LineEnding, encode, items};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{Error, ErrorKind, item_source};
-use ww_uart::{Bytes, CapabilitiesOwned, Mode, Parity, Second, UartConfig};
+use wire_weaver::stream::{Cursor, Positioned};
+use ww_uart::{Bytes, CapabilitiesOwned, Mode, Parity, RxChunkOwned, Second, UartConfig};
 
 /// The item id of `uart[]` in the fake's root.
 const UART_ITEM: u32 = 6;
@@ -59,6 +60,33 @@ async fn typed_text_reaches_the_port_in_items_and_a_break_follows() {
     let long = Second::milli(250u16);
     call(&fake, &port, Method::SendBreak, port::break_args(long).expect("args")).await.expect("sent");
     assert_eq!(fake.uarts()[0].breaks(), [long]);
+}
+
+/// The chunks of `answer` up to the `count`th item, each as its position and its bytes.
+async fn chunks(answer: PathAnswer, count: usize) -> Vec<(u64, Vec<u8>)> {
+    let items = answer.into_positioned().expect("a counted stream").take(count).collect::<Vec<_>>().await;
+    let chunk = |item: Result<Positioned<Vec<u8>>, Error>| match item.expect("an item").try_map(|v| port::answer::<RxChunkOwned>(&v)) {
+        Ok(Positioned::Item { pos, value, .. }) => Some((pos, value.bytes.to_vec())),
+        Ok(_) => None,
+        Err(e) => panic!("no chunk: {e}"),
+    };
+    items.into_iter().filter_map(chunk).collect()
+}
+
+#[tokio::test]
+async fn received_chunks_open_by_path_with_their_positions_and_resume() {
+    let fake = FakePortwright::new();
+    let port = port_of(&fake, 0);
+    fake.uarts()[0].receive(Second::milli(5u16), b"boot\r\n");
+    fake.uarts()[0].receive(Second::milli(9u16), b"ok");
+    let cx = CallContext::local();
+    let opened = fake.request(&cx, port.path(Method::Rx), PathOp::Open(Vec::new())).await.expect("opened");
+    let expected = [(0, b"boot\r\n".to_vec()), (6, b"ok".to_vec())];
+    assert_eq!(chunks(opened, 3).await, expected, "a session, then each chunk at its first byte");
+
+    let cursor = Cursor { session: 1, pos: 6 };
+    let resumed = fake.request(&cx, port.path(Method::Rx), PathOp::Resume(cursor)).await.expect("resumed");
+    assert_eq!(chunks(resumed, 2).await, expected[1..], "from the cursor on");
 }
 
 #[test]
