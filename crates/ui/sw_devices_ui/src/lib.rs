@@ -87,8 +87,6 @@ pub struct DevicesPanel {
     /// The devices a command is on its way to, by the hub's key.
     busy: BTreeSet<String>,
     draft: edit::Draft,
-    /// The role whose Remove is armed, asking to confirm.
-    confirm_remove: Option<String>,
 }
 
 impl DevicesPanel {
@@ -102,7 +100,6 @@ impl DevicesPanel {
             failed: None,
             busy: BTreeSet::new(),
             draft: edit::Draft::default(),
-            confirm_remove: None,
         }
     }
 
@@ -118,7 +115,7 @@ impl DevicesPanel {
             self.finish(done);
         }
         let mut asks = Asks::default();
-        let Self { shown, unread, failed, busy, draft, confirm_remove, .. } = self;
+        let Self { shown, unread, failed, busy, draft, .. } = self;
         if let Some(failed) = failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
         }
@@ -128,7 +125,7 @@ impl DevicesPanel {
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| match shown {
             Some(shown) => {
                 list::devices(ui, shown, busy, draft, &mut asks);
-                roles::waiting(ui, shown, busy, confirm_remove, &mut asks);
+                roles::waiting(ui, shown, busy, &mut asks);
             }
             None if unread.is_none() => {
                 ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The devices the WireWeaver hub finds"));
