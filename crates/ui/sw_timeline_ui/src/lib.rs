@@ -133,7 +133,10 @@ fn holds_none(store: &Store) -> Result<bool, StoreError> {
 fn empty(ui: &mut egui::Ui) {
     // It has no action, so nothing is clicked.
     let _ = EmptyState::new(EMPTY_TITLE)
-        .text("Connect a device on the Devices page. Its streams show here while they are recorded, and so does each act on hardware.")
+        .text(
+            "Connect a device on the Devices page, tick its sources in the Sources tab and press Record. Its streams show \
+             here while they are recorded, and so does each act on hardware.",
+        )
         .show(ui);
 }
 

@@ -21,6 +21,7 @@ use std::sync::Arc;
 use sw_actors_ui::{AgentsWidget, Waiting};
 use sw_devices_ui::DevicesWidget;
 use sw_panels::Opener;
+use sw_session_ui::SourcesPanel;
 use sw_timeline_ui::TimelinePanel;
 
 /// The app's icon, also its mark in the top bar.
@@ -55,6 +56,8 @@ pub struct App {
     session: Session,
     /// Transient: the calls that wait for the person, for the Agents tab and the bottom bar.
     waiting: Waiting,
+    /// Transient: the Sources tab, its picks rebuilt each start.
+    sources: SourcesPanel,
     /// Transient: the widgets the layout gains, such as a device's view an agent opened, each opened as a tab.
     opener: Opener,
     guard: Option<StartupGuard>,
@@ -139,6 +142,10 @@ impl App {
         let commands = session.commands().clone();
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         let opener = Opener::new(Arc::new(commands.clone().served()));
+        let sources = SourcesPanel::new(Arc::new(commands.clone().served()), {
+            let commands = commands.clone();
+            Arc::new(move || commands.now())
+        });
         let now = Arc::new(move || commands.now());
         let waiting = Waiting::new(session.commands().actors().clone(), now, &cc.egui_ctx);
         Self {
@@ -147,6 +154,7 @@ impl App {
             layered,
             session,
             waiting,
+            sources,
             opener,
             guard,
             #[cfg(not(target_arch = "wasm32"))]
@@ -272,10 +280,11 @@ impl eframe::App for App {
         let mut open_agents = false;
         let mut start = None;
         let waiting = &self.waiting;
+        let sources = &mut self.sources;
         let places = pages::places(|key| self.shell.is_page_empty(key));
         let slots = Slots::new()
             .left_tabs(LEFT_TITLE, pages::left_tabs(waiting.tab_badge(ui.ctx())), |ui, tab| match tab {
-                SOURCES_TAB => sw_session_ui::sources(ui),
+                SOURCES_TAB => sources.ui(ui),
                 AGENTS_TAB => open_agents |= waiting.tab_ui(ui, agents_here),
                 _ => {}
             })

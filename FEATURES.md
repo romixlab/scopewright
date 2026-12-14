@@ -25,7 +25,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   - The Session page starts with the timeline open, the Devices page with the device list. A page without a panel
     says what will appear there; the Session page then offers the timeline, connect, open and the demo, what is not
     built yet disabled with the feature that brings it.
-  - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs`; `sw_session_ui::sources`,
+  - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs`; `sw_session_ui::SourcesPanel`,
     `sw_inspector_ui::inspector`. Tests: `tests/it/pages.rs`, `tests/it/ui.rs`, snapshots `tests/snapshots/page_*.png`
     and `sources_tab.png`.
 - 📋 **PLAT-3 Translations**: every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then
@@ -285,8 +285,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   wire_weaver opens them by path (its CLT-88 and CLT-89).
 - 📋 **TL-4 Recording goes on when a device returns**: a stream that ends while it is recorded is opened again once its
   device is back, with a gap on its track.
-- 📋 **TL-5 Record button**: start and stop a recording from the window, its sources picked from the Sources tree. Until
-  then a recording starts with the `capture.record` command, over the API or MCP.
+- ✅ **TL-5 Record button**: start and stop a recording from the window, its sources picked from the Sources tree.
+  - The Sources tab lists each device by role with its sources as check boxes; one that cannot be recorded is
+    disabled with the reason. Record sends `capture.record` with the sources ticked, Stop sends `capture.stop`
+    (`sw_session_ui`: `tree.rs`, `record.rs`).
+  - While a tape records, the tab shows its length and marks the sources it writes, also for a recording an agent
+    started. It follows `session.changes` (`model.rs`). Tests: `sw_session_ui/tests/it/record.rs`.
 - 📋 **TL-6 Device lanes show decoded values**: a lane shows its items as text or hex until eventfull's timeline takes
   a decoder that a device's own API description built. `capture.items` decodes them already.
 - 📋 **TL-7 Reads of a closed tape**: a tape's run closes at a save or an open; its device tracks and lanes then leave

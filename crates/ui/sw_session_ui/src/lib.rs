@@ -1,28 +1,133 @@
 //! The Sources tree, the record controls and the session tabs.
 //!
-//! [`sources`] draws the Sources tab of the left panel: the devices and imports of the session with their
-//! interfaces and tracks. A session has none yet, so the tab says what will appear there.
+//! [`SourcesPanel`] draws the Sources tab of the left panel (TL-5): the record controls on top, then the devices of
+//! the session by role, each with its sources as check boxes. Record starts a recording of the sources picked,
+//! Stop ends it; both are commands of the capture area, sent through the gate as the person at the window, so an
+//! agent can do the same. The tab reads the sources and the capture state when the session's change feed tells of
+//! a change in them.
 
-use egui::Ui;
-use ve_theme::EmptyState;
+mod model;
+mod record;
+mod tree;
+
+use egui::{ScrollArea, Ui};
+use model::{Command, Done, Key, Shown};
+use std::collections::BTreeSet;
+use sw_panels::Changes;
+use ve_basics::calls::Feed;
+use ve_theme::loading::SkeletonRows;
+use ve_theme::{EmptyState, Tone};
+use ww_si::Millis;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
-use sw_api as _;
 use sw_session as _;
+
+pub use model::Now;
+pub use record::{RECORD, STOP};
+pub use sw_panels::Api;
 
 /// The Sources tab's title, in the left panel's header and on its rail.
 pub const SOURCES_TITLE: &str = "Sources";
 
 /// What the empty Sources tree says.
-const SOURCES_EMPTY: &str = "No sources yet";
+pub const SOURCES_EMPTY: &str = "No sources yet";
 
-/// The Sources tree of the session: empty until devices and captures join one (PLAT-8).
-pub fn sources(ui: &mut Ui) {
-    // TODO(AI-1): a click on a track's checkbox or row runs the command that records, shows or selects it.
+/// Placeholder rows while the first read of the sources runs.
+const READING_ROWS: usize = 3;
+
+/// How long after a failed read the tab reads again.
+const RETRY: Millis<u32> = Millis::new(1_000);
+
+/// The Sources tab: the record controls and the Sources tree.
+pub struct SourcesPanel {
+    api: Api,
+    now: Now,
+    feed: Feed<Done, Changes>,
+    shown: Option<Shown>,
+    /// The sources ticked for the next recording; kept while their device is away.
+    picked: BTreeSet<Key>,
+    read_error: Option<String>,
+    /// What the last command that failed came to, shown until the next one succeeds.
+    failed: Option<String>,
+}
+
+impl SourcesPanel {
+    /// A tab over `api`, the command API behind its gate, counting a recording's length by the session clock `now`.
+    pub fn new(api: Api, now: Now) -> Self {
+        Self {
+            feed: sw_panels::following(api.clone(), model::shows),
+            api,
+            now,
+            shown: None,
+            picked: BTreeSet::new(),
+            read_error: None,
+            failed: None,
+        }
+    }
+
+    /// A frame of the tab: reads when something changed, takes the answers of finished commands, and draws; never
+    /// blocks.
+    pub fn ui(&mut self, ui: &mut Ui) {
+        let api = &self.api;
+        for done in self.feed.poll(ui.ctx(), || model::read(api.clone())) {
+            self.finish(ui.ctx(), done);
+        }
+        let busy = !self.feed.commands().is_empty();
+        let ask = record::controls(ui, self.shown.as_ref(), &self.picked, busy, &self.now);
+        let Self { feed, shown, picked, read_error, failed, .. } = self;
+        if let Some(failed) = failed {
+            ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
+        }
+        if let Some(error) = read_error {
+            ve_theme::props::notice(ui, Tone::Crit, format!("The sources could not be read: {error}"));
+        }
+        if let Some(why) = feed.trigger().refused() {
+            let text = format!("The session's changes are not followed, so this tree may be a second old: {why}");
+            ve_theme::props::notice(ui, Tone::Warn, text);
+        }
+        match shown {
+            None => {
+                ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The devices of the session and their sources"));
+            }
+            Some(shown) if shown.sources.is_empty() => empty(ui),
+            Some(shown) => {
+                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| tree::tree(ui, shown, picked));
+            }
+        }
+        if let Some((command, what)) = ask {
+            self.send(command, what);
+        }
+    }
+
+    fn send(&mut self, command: Command, what: String) {
+        if self.feed.send(model::send(self.api.clone(), command, what.clone())).is_err() {
+            self.failed = Some(format!("{what} was not sent: too many commands wait"));
+        }
+    }
+
+    fn finish(&mut self, ctx: &egui::Context, done: Done) {
+        match done {
+            Done::Read(Ok(shown)) => {
+                self.read_error = None;
+                self.shown = Some(shown);
+            }
+            Done::Read(Err(error)) => {
+                self.read_error = Some(error);
+                self.feed.read_within(ctx, RETRY.into());
+            }
+            Done::Sent { what, result } => {
+                self.failed = result.err().map(|error| format!("{what} failed: {error}"));
+            }
+        }
+    }
+}
+
+/// The tree while the session has no source.
+fn empty(ui: &mut Ui) {
     let out = EmptyState::new(SOURCES_EMPTY)
         .text(
-            "Connected devices and opened captures show here, each with its interfaces and their tracks: \
-             pw0 › I2C1 › transactions.",
+            "Connected devices show here with their sources: pw0 › plug.current. Connect one on the Devices page, \
+             tick its sources and press Record.",
         )
         .show(ui);
     debug_assert!(out.clicked.is_none(), "the empty Sources tree offers no action");

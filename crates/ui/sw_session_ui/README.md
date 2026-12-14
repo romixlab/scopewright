@@ -2,5 +2,7 @@
 
 The Sources tree, the record controls and the session tabs.
 
-Layer `ui`. Not written yet: the crate map (`crates.toml` at the root) reserves its name, its layer and its
-dependencies.
+Layer `ui`. `SourcesPanel` draws the Sources tab of the left panel: Record and Stop on top, then each device of the
+session by role with its sources as check boxes. Record sends `capture.record` with the sources ticked and Stop
+sends `capture.stop`, through the gate as the person at the window. The tab reads `session.sources` and
+`capture.state` again when `session.changes` tells of a change in them.

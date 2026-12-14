@@ -116,14 +116,15 @@ fn the_other_pages_say_what_will_appear() {
     }
 }
 
-/// The left panel's second tab is the Sources tree, empty without a session.
+/// The left panel's second tab is the Sources tree with the record controls, empty without a device.
 #[test]
 fn the_sources_tab_shows_the_empty_tree() {
     let mut h = app();
-    assert!(h.query_by_label("No sources yet").is_none(), "the pages tab is first");
+    assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none(), "the pages tab is first");
     h.get_by_label(sw_session_ui::SOURCES_TITLE).click();
-    h.run_steps(4);
-    h.get_by_label("No sources yet");
+    h.run_steps(8);
+    h.get_by_label(sw_session_ui::SOURCES_EMPTY);
+    h.get_by_label(sw_session_ui::RECORD);
     assert_alone(&h, Page::Session);
 }
 
@@ -157,6 +158,6 @@ fn page_snapshots() {
         h.snapshot_options(format!("page_{}", page.key()), &sw_ui_testkit::snapshot_options());
     }
     h.get_by_label(sw_session_ui::SOURCES_TITLE).click();
-    h.run_steps(4);
+    h.run_steps(8);
     h.snapshot_options("sources_tab", &sw_ui_testkit::snapshot_options());
 }

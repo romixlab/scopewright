@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- The Sources tab lists each device's sources; Record and Stop record the sources ticked there (TL-5).
+
 ## [0.16.0] - 2026-12-14
 
 ### Added

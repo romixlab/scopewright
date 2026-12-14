@@ -11,9 +11,28 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
-sw_api = { workspace = true }
+# the command API's local traits: the tab calls the session and capture areas through the gate, as an agent would
+sw_api = { workspace = true, features = ["local"] }
+# the session's change feed that triggers the tab's reads
+sw_panels = { workspace = true }
 sw_session = { workspace = true }
-ve_theme = { workspace = true }
+# the feed of the tab's reads and commands, the recording's length as minutes and seconds
+ve_basics = { workspace = true }
+# the brand fonts and Phosphor
+ve_theme = { workspace = true, features = ["phosphor"] }
+# CallContext and the errors of a call through a local trait
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+# typed durations: the retry and the tick of the recording's length
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+futures-lite = { workspace = true }
+sw_actors = { workspace = true }
+sw_commands = { workspace = true }
+sw_fake_device = { workspace = true }
+sw_ui_testkit = { workspace = true }
 
 [lints]
 workspace = true
