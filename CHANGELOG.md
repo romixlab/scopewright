@@ -10,6 +10,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Library commands save, read and list I2C transaction lists per bus; command API version 11 (I2C-1).
 - The I2C commander sends read, write and write-read transactions to a bus and saves them (I2C-1).
 - Each I2C transaction the app sends shows as a span on its bus's I2C track, coloured by outcome (I2C-2).
+- A UART terminal sets the line, sends text, hex or a break, and draws escape-coded colours (UART-1).
 
 ## [0.16.0] - 2026-12-14
 

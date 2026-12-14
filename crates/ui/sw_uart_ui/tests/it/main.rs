@@ -1,0 +1,148 @@
+//! The UART terminal, headless through `egui_kittest`, over the real command API behind its gate and the fake
+//! Portwright in a hub in memory: the person sets the line, sends text and hex and sends a break by clicking and
+//! typing, and the fake port keeps what came.
+//!
+//! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
+
+use egui::vec2;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use futures_lite::future::block_on;
+use std::sync::Arc;
+use sw_actors::{Actors, Settings as Grants};
+use sw_api::sw_api_types::RoleOwned;
+use sw_commands::{Clock as _, Commands, SystemClock, Threads};
+use sw_devices::FakeHub;
+use sw_fake_device::FakePortwright;
+use sw_uart_ui::{SendSettings, TerminalPanel};
+use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
+use ww_uart::{Mode, Second};
+
+/// The role the fake hub names the first device by.
+const ROLE: &str = "portwright0";
+
+/// The port the terminal drives.
+const PORT: &str = "uart[0]";
+
+/// A session of the person with one fake Portwright under [ROLE] when `connected`, its library in a scratch folder.
+struct Bench {
+    api: sw_tree::Api,
+    device: Arc<FakePortwright>,
+    _root: tempfile::TempDir,
+}
+
+impl Bench {
+    fn new(connected: bool) -> Self {
+        let clock = Arc::new(SystemClock::new());
+        let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
+        let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
+        let root = tempfile::tempdir().expect("a scratch folder");
+        commands.use_folders(sw_paths::Folders::under(root.path().to_owned()));
+        let hub = FakeHub::new();
+        let device = Arc::new(FakePortwright::new());
+        hub.plug("portwright", "0A1B", device.clone());
+        commands.use_hub(Arc::new(hub));
+        let api: sw_tree::Api = Arc::new(commands.served());
+        if connected {
+            let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
+            block_on(api.hub().connect(&CallContext::local(), role)).expect("found");
+        }
+        Self { api, device, _root: root }
+    }
+
+    /// The terminal of [PORT], settled.
+    fn terminal(&self) -> Harness<'static, TerminalPanel> {
+        let panel = TerminalPanel::new(self.api.clone(), ROLE.to_owned(), PORT.to_owned(), SendSettings::default());
+        let mut h = Harness::builder()
+            .with_size(vec2(900.0, 220.0))
+            .wgpu()
+            .build_ui_state(|ui, panel: &mut TerminalPanel| panel.ui(ui), panel);
+        ve_theme::setup(&h.ctx);
+        h.run_steps(6);
+        h
+    }
+}
+
+/// Clicks the one control named `label` and lets what it asked for end.
+fn click(h: &mut Harness<'_, TerminalPanel>, label: &str) {
+    h.get_by_label(label).click();
+    h.run_steps(6);
+}
+
+/// Opens the combo box `combo` and picks its option `option`.
+fn pick(h: &mut Harness<'_, TerminalPanel>, combo: &str, option: &str) {
+    click(h, combo);
+    click(h, option);
+}
+
+/// Types `text` in the field to send.
+fn type_draft(h: &mut Harness<'_, TerminalPanel>, text: &str) {
+    h.get_by_label("Text to send").focus();
+    h.run_steps(2);
+    h.get_by_label("Text to send").type_text(text);
+    h.run_steps(2);
+}
+
+/// Whether the control named `label` is off.
+fn disabled(h: &Harness<'_, TerminalPanel>, label: &str) -> bool {
+    h.get_by_label(label).accesskit_node().is_disabled()
+}
+
+#[test]
+fn typed_text_goes_out_with_its_line_ending_and_hex_exactly() {
+    let bench = Bench::new(true);
+    let mut h = bench.terminal();
+    type_draft(&mut h, "AT+GMR");
+    h.snapshot_options("uart_terminal", &sw_ui_testkit::snapshot_options());
+    click(&mut h, "Send");
+    assert_eq!(bench.device.uarts()[0].sent(), b"AT+GMR\n");
+    assert!(h.query_by_label("Sent 7 B").is_some(), "the outcome shows");
+
+    pick(&mut h, "Encoding", "hex");
+    assert!(disabled(&h, "Line ending"), "hex sends no line ending");
+    assert!(disabled(&h, "Send"), "no hex bytes typed yet");
+    type_draft(&mut h, "01 a0 ff");
+    click(&mut h, "Send");
+    assert_eq!(bench.device.uarts()[0].sent(), b"AT+GMR\n\x01\xa0\xff");
+    assert_eq!(h.state().send_settings().encoding, sw_uart::send::Encoding::Hex, "kept for the tab");
+}
+
+#[test]
+fn the_line_takes_what_the_port_offers_and_a_break_is_sent() {
+    let bench = Bench::new(true);
+    let mut h = bench.terminal();
+    click(&mut h, "Mode");
+    assert!(h.get_by_label("XON/XOFF").accesskit_node().is_disabled(), "the fake has no XON/XOFF");
+    click(&mut h, "RTS/CTS");
+    click(&mut h, "Apply");
+    let set = bench.device.uarts()[0].config();
+    assert_eq!(set.mode, Mode::HardwareFlowControl);
+    assert_eq!(h.state().line_set(), Some(&set), "the panel keeps what the port took");
+    assert!(disabled(&h, "No back-feed"), "the fake has no back-feed detector");
+
+    click(&mut h, "Break");
+    assert_eq!(bench.device.uarts()[0].breaks(), [Second::milli(250u16)]);
+}
+
+#[test]
+fn a_break_the_port_refuses_shows_why() {
+    let bench = Bench::new(true);
+    let mut h = bench.terminal();
+    pick(&mut h, "Mode", "high-Z");
+    click(&mut h, "Apply");
+    click(&mut h, "Break");
+    assert!(bench.device.uarts()[0].breaks().is_empty());
+    assert!(h.query_by_label_contains("No break").is_some(), "the refusal shows");
+}
+
+#[test]
+fn without_a_device_nothing_can_be_sent() {
+    let bench = Bench::new(false);
+    let mut h = bench.terminal();
+    type_draft(&mut h, "AT");
+    assert!(h.query_by_label("No device connected.").is_some());
+    assert!(disabled(&h, "Send"), "no port to send to");
+    assert!(disabled(&h, "Break"), "no port to break");
+    assert!(disabled(&h, "Apply"), "no port to set");
+}

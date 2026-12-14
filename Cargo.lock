@@ -5137,8 +5137,30 @@ dependencies = [
 name = "sw_uart_ui"
 version = "0.16.0"
 dependencies = [
+ "egui",
+ "egui_kittest",
+ "futures-lite",
+ "inventory",
+ "serde",
+ "sw_actors",
  "sw_api",
+ "sw_commands",
+ "sw_devices",
+ "sw_fake_device",
+ "sw_panels",
+ "sw_paths",
+ "sw_tree",
  "sw_uart",
+ "sw_ui_testkit",
+ "tempfile",
+ "typetag",
+ "ve_basics",
+ "ve_theme",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+ "ww_uart",
 ]
 
 [[package]]
