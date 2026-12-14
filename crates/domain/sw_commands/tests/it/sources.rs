@@ -27,8 +27,13 @@ async fn sources_are_the_streams_of_each_role() {
         ("pw0", "uart[1].received", SourceKind::Port, true, None),
         ("pw0", "uart[1].level", SourceKind::Port, true, None),
         ("pw0", "uart[1].bytes", SourceKind::Port, true, Some(RecordBlock::Positioned)),
+        ("pw0", "i2c[0].slave_events", SourceKind::Port, true, Some(RecordBlock::Positioned)),
+        ("pw0", "i2c[1].slave_events", SourceKind::Port, true, Some(RecordBlock::Positioned)),
     ];
-    assert_eq!(seen, expected, "the plug, ticks and both UARTs, each stream with why it cannot be recorded");
+    assert_eq!(
+        seen, expected,
+        "the plug, ticks, both UARTs and both I2C buses, each stream with why it cannot be recorded"
+    );
     assert_eq!(listed[3].name.as_str(), "pw0 uart[0].received");
 
     bench

@@ -290,12 +290,10 @@ level = "deny"
 max-lines = 8000
 reason = "small units from the start: a new workspace has nothing over the limit (owner, 8 Dec 2026)"
 
-# Native pieces of the windowing stack and of USB; none is built from bundled C sources of a library, except
-# aws-lc-sys: the C crypto of wire_weaver's snapshot fetch, in tests of the real hub only
+# Native pieces of the windowing stack and of USB; none is built from bundled C sources of a library
 [lints.no-sys-crates]
-allow = ["aws-lc-rs", "aws-lc-sys", "cc", "cmake", "io-kit-sys", "objc-sys", "pkg-config", "rayon-core", "wasm-bindgen-shared"]
-reason = "winit and wgpu need them for native windowing; io-kit-sys is nusb's bindings to macOS IOKit, no bundled C, not built on Linux or Windows; rayon-core and wasm-bindgen-shared set `links` only to keep one copy in a graph; aws-lc-rs, aws-lc-sys and cmake are rustls's crypto in wire_weaver's snapshot fetch, until a pure-Rust provider (P2401#30nov-2230); named in AGENTS.md"
-expires = "2027-06-13"
+allow = ["cc", "io-kit-sys", "objc-sys", "pkg-config", "rayon-core", "wasm-bindgen-shared"]
+reason = "winit and wgpu need them for native windowing; io-kit-sys is nusb's bindings to macOS IOKit, no bundled C, not built on Linux or Windows; rayon-core and wasm-bindgen-shared set `links` only to keep one copy in a graph; named in AGENTS.md"
 
 # No workspace-hack crate until the workspace has enough crates to measure what it saves
 [lints.hakari-generate]

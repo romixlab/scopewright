@@ -2,6 +2,7 @@
 //! tape is a run of the session's eventfull store, and a user item of its project once saved ([Tapes::store]); a
 //! project opened lists the tapes it stores ([Tapes::stored]), their runs closed.
 
+use crate::buses::BusTracks;
 use crate::items::Unsaved;
 use crate::record::DeviceTrack;
 use crate::tape_error::TapeError;
@@ -38,6 +39,8 @@ pub struct Tape {
     who: Option<WhoTrack>,
     /// The device streams recorded on it.
     pub(crate) devices: Vec<DeviceTrack>,
+    /// A track per I2C bus the session made calls on.
+    pub(crate) buses: BusTracks,
     /// Writes them, until the recording stops.
     pub(crate) recorder: Option<Recorder>,
     /// The project's item that stores the tape, once stored.
@@ -79,6 +82,7 @@ impl Tape {
             capture: None,
             who,
             devices: Vec::new(),
+            buses: BusTracks::default(),
             recorder: None,
             item: Some(item),
             stored: true,
@@ -304,6 +308,7 @@ impl Tapes {
             if let Some(who) = &mut tape.who {
                 who.close();
             }
+            tape.buses.close();
             if tape.end.is_none() {
                 tape.end = Some(now);
                 tape.stored = false;
@@ -382,7 +387,7 @@ impl Tapes {
             current => current,
         };
         // The store ends a run only once its lanes' writers are gone.
-        drop((removed.who, removed.recorder));
+        drop((removed.who, removed.buses, removed.recorder));
         if let Some(capture) = removed.capture {
             capture.abort("the tape was removed").map_err(TapeError::Capture)?;
         }
@@ -473,6 +478,7 @@ impl Tapes {
             capture: Some(capture),
             who: None,
             devices: Vec::new(),
+            buses: BusTracks::default(),
             recorder: None,
             item: None,
             stored: false,

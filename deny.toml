@@ -9,7 +9,6 @@ allow = [
     "BSD-2-Clause",
     "BSD-3-Clause",
     "BSL-1.0",
-    "CDLA-Permissive-2.0",            # webpki-roots' root certificate data
     "ISC",
     "MIT",
     "MPL-2.0",                        # colored, through egui_kittest's snapshot diff (tests only)
@@ -65,7 +64,5 @@ skip = [
     # ve_theme renders its SVG icons with resvg 0.45, whose usvg and tiny-skia take the older kurbo and png
     { crate = "kurbo@0.11.3", reason = "resvg 0.45 (ve_theme's icons) requires it; goes with vhrd_egui's move to a newer resvg" },
     { crate = "png@0.17.16", reason = "tiny-skia 0.11 (resvg 0.45, ve_theme's icons) requires it; goes with tiny-skia's next release" },
-    # wire_weaver's snapshot fetch takes base64 0.23 through ureq; edge-http and usvg still take 0.22
-    { crate = "base64@0.22.1", reason = "edge-http 0.8 (ww_byte_stream) and usvg 0.45 (resvg) require it; goes by 2027-06-13 with P2401#13dec-1251" },
     { crate = "miniz_oxide@0.8.9", reason = "png 0.17 and 0.18 require it beside flat2's 0.9; goes with png's next release" },
 ]

@@ -5,9 +5,10 @@
 //! reads. Its banks, `ticks` stream and `set_mode` give the generic device view (DEV-5) every kind of item.
 //! [FakePortwright] serves it in memory and mounts as a [MountBackend], so a test reaches it as
 //! `devices.pw0.plug.vbus_cycle`, through the gate. Its plug ([FakePlug]) and its UARTs ([FakeUart]) stream what a
-//! test feeds them.
+//! test feeds them. Its I2C buses ([FakeI2c]) serve `ww_i2c::I2c` with the register chips a test puts on them.
 
 mod feed;
+mod i2c;
 mod plug;
 mod uart;
 
@@ -46,6 +47,8 @@ pub trait FakePortwrightApi {
     fn set_mode(mode: Mode, limit: Option<u16>) -> Result<Mode, FakeError>;
     /// The UARTs.
     ww_impl!(uart[]: UartApi);
+    /// The I2C buses.
+    ww_impl!(i2c[]: ww_i2c::I2c);
 }
 
 /// A bank of GPIO pins.
@@ -154,6 +157,7 @@ mod local {
     wire_weaver::ww_codegen!(crate::FakePortwrightApi, local_trait = "FakePortwrightLocal");
 }
 pub use feed::FED_MAX;
+pub use i2c::{CHIPS_MAX, FakeI2c, I2CS};
 use local::{Bank, FakePortwrightLocal, FakePortwrightLocalByPath};
 pub use plug::FakePlug;
 pub use uart::{FakeUart, UARTS};
@@ -176,9 +180,8 @@ pub const CYCLES_MAX: usize = 64;
 struct Cycles(Mutex<Vec<Cycle>>);
 
 impl Cycles {
-    /// The cycles; a panic while another holder had them poisoned them, and this one panics too.
     fn held(&self) -> MutexGuard<'_, Vec<Cycle>> {
-        self.0.lock().expect("a panic while the cycles were held poisoned them")
+        locked(&self.0)
     }
 
     /// Turns VBUS off for `off`, for the caller `cx` names; answers whether VBUS is on after.
@@ -197,6 +200,7 @@ impl Cycles {
 struct State {
     plug: FakePlug,
     uarts: [FakeUart; UARTS],
+    i2cs: [FakeI2c; I2CS],
     banks: Vec<BankCell>,
     mode: Mutex<Mode>,
 }
@@ -207,6 +211,7 @@ impl Default for State {
         Self {
             plug: FakePlug::default(),
             uarts: Default::default(),
+            i2cs: Default::default(),
             banks,
             mode: Mutex::new(Mode::Off),
         }
@@ -218,6 +223,11 @@ impl Default for State {
 struct BankCell {
     enabled: Mutex<bool>,
     threshold: Mutex<u16>,
+}
+
+/// What `mutex` guards; a panic while another holder had it poisoned it, and this one panics too.
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().expect("a panic while the fake's state was held poisoned it")
 }
 
 /// The value `cell` holds. A panic while another holder had it leaves a whole value, since each is set in one step,
@@ -269,6 +279,17 @@ impl FakePortwrightLocal for Served {
 
     async fn uart_valid_indices(&self, _cx: &CallContext) -> Result<ValidIndicesOwned, Error> {
         Ok(ValidIndicesOwned::List((0..UARTS as u32).map(UNib32).collect()))
+    }
+
+    type I2C<'a> = &'a FakeI2c;
+
+    fn i2c(&self, index: u32) -> Result<&FakeI2c, Error> {
+        let at = usize::try_from(index).map_err(|_| Error::from_kind(ErrorKind::BadIndex))?;
+        self.0.i2cs.get(at).ok_or_else(|| Error::from_kind(ErrorKind::BadIndex))
+    }
+
+    async fn i2c_valid_indices(&self, _cx: &CallContext) -> Result<ValidIndicesOwned, Error> {
+        Ok(ValidIndicesOwned::List((0..I2CS as u32).map(UNib32).collect()))
     }
 
     type Bank<'a> = &'a BankCell;
@@ -344,6 +365,11 @@ impl FakePortwright {
     /// Its UARTs, as `uart[0]`, `uart[1]`.
     pub fn uarts(&self) -> &[FakeUart; UARTS] {
         &self.state.uarts
+    }
+
+    /// Its I2C buses, as `i2c[0]`, `i2c[1]`.
+    pub fn i2cs(&self) -> &[FakeI2c; I2CS] {
+        &self.state.i2cs
     }
 }
 

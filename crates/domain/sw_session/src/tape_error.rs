@@ -1,5 +1,6 @@
 //! Why a tape could not be opened, changed or written.
 
+use crate::buses::BusError;
 use crate::who::WhoError;
 use sw_capture::CaptureError;
 
@@ -17,6 +18,8 @@ pub enum TapeError {
     Capture(CaptureError),
     /// The act could not be written on the Who track.
     Who(WhoError),
+    /// The I2C transaction could not be written on its bus's track.
+    Bus(BusError),
     /// A recording runs, so the tapes' runs cannot close.
     Recording,
     /// The tape does not encode as the project's item.
@@ -32,6 +35,7 @@ impl core::fmt::Display for TapeError {
             TapeError::TooMany { max } => write!(f, "the session holds {max} tapes, the most it may"),
             TapeError::Capture(_) => f.write_str("the store refused the tape"),
             TapeError::Who(_) => f.write_str("the act could not be written on the Who track"),
+            TapeError::Bus(_) => f.write_str("the I2C transaction could not be written on its bus's track"),
             TapeError::Recording => f.write_str("a recording runs"),
             TapeError::Encode(_) => f.write_str("the tape does not encode as the project's item"),
             TapeError::ItemIds => f.write_str("the project has no id left for a new item"),
@@ -45,6 +49,7 @@ impl core::error::Error for TapeError {
             TapeError::Unknown | TapeError::TooMany { .. } | TapeError::Recording | TapeError::ItemIds => None,
             TapeError::Capture(e) => Some(e),
             TapeError::Who(e) => Some(e),
+            TapeError::Bus(e) => Some(e),
             TapeError::Encode(e) => Some(e),
         }
     }

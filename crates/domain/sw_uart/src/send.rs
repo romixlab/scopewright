@@ -105,9 +105,9 @@ pub fn encode(text: &str, encoding: Encoding, ending: LineEnding) -> Result<Vec<
     Ok(bytes)
 }
 
-/// `bytes` cut into the items of the `tx` sink, each at most [UART_TX_MAX] bytes.
+/// `bytes` cut into the items of the `tx` sink, each at most [UART_TX_MAX].
 pub fn items(bytes: &[u8]) -> impl Iterator<Item = &[u8]> {
-    bytes.chunks(UART_TX_MAX)
+    bytes.chunks(usize::from(UART_TX_MAX.get()))
 }
 
 /// The bytes of hex text: tokens split by spaces or commas, each an optional `0x` and an even run of digits.
@@ -175,7 +175,8 @@ mod tests {
     fn bounded_and_cut() {
         let long = "a".repeat(usize::try_from(SEND_MAX.get()).expect("fits"));
         assert_eq!(encode(&long, Encoding::Text, LineEnding::Lf), Err(SendError::TooLong));
-        let sizes: Vec<usize> = items(&[0; UART_TX_MAX * 2 + 3]).map(<[u8]>::len).collect();
-        assert_eq!(sizes, [UART_TX_MAX, UART_TX_MAX, 3]);
+        let item = usize::from(UART_TX_MAX.get());
+        let sizes: Vec<usize> = items(&vec![0; item * 2 + 3]).map(<[u8]>::len).collect();
+        assert_eq!(sizes, [item, item, 3]);
     }
 }
