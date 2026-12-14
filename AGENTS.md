@@ -118,6 +118,8 @@ The rules of the vhrd_egui guide (`egui_app_skill/references/ui-guide.md` there)
 - Pure logic has unit tests. Each crate's integration tests are one binary, `tests/it/main.rs`.
 - UI behaviour has headless egui_kittest tests: the real app, widgets found by accessible label, clicks, typing,
   image snapshots. Never open a real window to test.
+- An image snapshot is compared with `h.snapshot_options(name, &sw_ui_testkit::snapshot_options())`, never with
+  `h.snapshot(name)`: x86 and aarch64 render a few pixels differently.
 - Device code is tested against a fake device from the `tests` layer; at least one test per contract drives the
   real implementation.
 - A bug fix starts with a test that fails without the fix, in the same commit.

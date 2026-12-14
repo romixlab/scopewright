@@ -152,7 +152,7 @@ fn the_panel_snapshot() {
     hub.hold(&held, "ww monitor");
     hub.unplug(&gone);
     read_again(&mut h);
-    h.snapshot("devices");
+    h.snapshot_options("devices", &sw_ui_testkit::snapshot_options());
 }
 
 #[test]

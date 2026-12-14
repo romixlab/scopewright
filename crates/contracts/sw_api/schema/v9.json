@@ -667,8 +667,66 @@
         ]
       }
     },
+    "session.user_items": {
+      "description": "The comments and markers of the project, of every actor, ordered by id. The page starts after the item `after` and holds at most `limit`.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/EntryRef"
+              }
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        },
+        "required": [
+          "limit"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/UserItemPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.comment": {
-      "description": "Adds a comment on a target.",
+      "description": "Adds a comment on a target and returns its id. On a comment it is a reply, which has no tags.",
       "effects": [
         "edit"
       ],
@@ -728,7 +786,7 @@
       }
     },
     "session.edit_items": {
-      "description": "Changes the text of user items: comments and markers.",
+      "description": "Changes the text of comments and the name of markers, of any actor: all of them, or none.",
       "effects": [
         "edit"
       ],
@@ -782,7 +840,7 @@
       }
     },
     "session.delete_items": {
-      "description": "Deletes user items.",
+      "description": "Deletes comments, with their replies, and markers, of any actor: all of them, or none.",
       "effects": [
         "edit"
       ],
@@ -831,7 +889,7 @@
       }
     },
     "session.undo": {
-      "description": "Undoes the caller's own last entry.",
+      "description": "Undoes the caller's own last entry: a comment, marker, edit, delete or revert.",
       "effects": [
         "edit"
       ],
@@ -913,7 +971,7 @@
       }
     },
     "session.revert": {
-      "description": "Reverts an entry of any actor.",
+      "description": "Reverts an entry of any actor. The id of a comment or marker stands for the entry that last changed it, or that deleted it.",
       "effects": [
         "edit"
       ],
@@ -2311,7 +2369,7 @@
       }
     },
     "view.mark": {
-      "description": "Places a named marker on a target.",
+      "description": "Places a named marker on a target and returns its id; `session.user_items` lists it.",
       "effects": [
         "edit"
       ],
@@ -2344,6 +2402,57 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/EntryRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.follow": {
+      "description": "Switches \"follow this agent\" on or off: only an actor followed may move the shared view. Persons alone may call it.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/$defs/ActorId"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor",
+          "on"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
               }
             },
             "required": [
@@ -4583,7 +4692,7 @@
             "Entry"
           ],
           "additionalProperties": false,
-          "description": "A comment, marker or edit."
+          "description": "Comments or markers were put, changed or deleted: read `session.user_items` again. `session.revert` takes this entry back."
         },
         {
           "const": "View",
@@ -6253,16 +6362,20 @@
     "MarkerKind": {
       "oneOf": [
         {
+          "const": "Note",
+          "description": "A plain mark."
+        },
+        {
           "const": "Bookmark",
           "description": "A place to come back to."
         },
         {
           "const": "Issue",
-          "description": "Something wrong."
+          "description": "Something wrong here."
         },
         {
-          "const": "Question",
-          "description": "Something to look into."
+          "const": "Flag",
+          "description": "A flag at a point: drawn as a pennant, found by a jump."
         },
         {
           "type": "string",
@@ -6270,7 +6383,7 @@
           "description": "A variant from a newer version of the API, as a device sends it."
         }
       ],
-      "description": "What a marker marks.",
+      "description": "What a marker is for.",
       "title": "MarkerKind"
     },
     "Measure": {
@@ -6495,11 +6608,16 @@
         "activity": {
           "$ref": "#/$defs/Activity",
           "description": "What it does."
+        },
+        "followed": {
+          "type": "boolean",
+          "description": "The person follows it: it may move the shared view."
         }
       },
       "required": [
         "actor",
-        "activity"
+        "activity",
+        "followed"
       ],
       "additionalProperties": false,
       "description": "Where one actor points and looks.",
@@ -7618,6 +7736,176 @@
       "additionalProperties": false,
       "description": "How many items of one type.",
       "title": "TypeCount"
+    },
+    "UserItemInfo": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/EntryRef",
+          "description": "Its id, which `edit_items`, `delete_items` and a target take."
+        },
+        "changed": {
+          "$ref": "#/$defs/EntryRef",
+          "description": "The entry that last changed it, which `revert` takes."
+        },
+        "actor": {
+          "$ref": "#/$defs/ActorId",
+          "description": "Who put it."
+        },
+        "author": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "At most 128 bytes of UTF-8."
+            }
+          ],
+          "description": "That actor's name; `None` when the project does not know it."
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Target"
+            }
+          ],
+          "description": "What it is on, for a reply the comment it answers; `None` when this version cannot name it."
+        },
+        "range": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "Where that is on the session's timeline; `None` when it is on another clock."
+        },
+        "what": {
+          "$ref": "#/$defs/UserItemKind",
+          "description": "What it says."
+        }
+      },
+      "required": [
+        "id",
+        "changed",
+        "actor",
+        "what"
+      ],
+      "additionalProperties": false,
+      "description": "A comment or marker of the project.",
+      "title": "UserItemInfo"
+    },
+    "UserItemKind": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Comment": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "maxLength": 4096,
+                  "description": "Its text; one another program wrote is cut at [COMMENT_MAX]. At most 4096 bytes of UTF-8."
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "At most 32 bytes of UTF-8."
+                  },
+                  "maxItems": 8,
+                  "description": "Its tags."
+                }
+              },
+              "required": [
+                "text",
+                "tags"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Comment"
+          ],
+          "additionalProperties": false,
+          "description": "A comment, or a reply to one."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Marker": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 4096,
+                  "description": "Its name; one another program wrote is cut at [COMMENT_MAX]. At most 4096 bytes of UTF-8."
+                },
+                "kind": {
+                  "$ref": "#/$defs/MarkerKind",
+                  "description": "What it marks."
+                }
+              },
+              "required": [
+                "name",
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Marker"
+          ],
+          "additionalProperties": false,
+          "description": "A marker."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a user item says.",
+      "title": "UserItemKind"
+    },
+    "UserItemPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UserItemInfo"
+          },
+          "maxItems": 50,
+          "description": "The items, at most [USER_ITEMS_PAGE_MAX]; long texts end a page early."
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/EntryRef"
+            }
+          ],
+          "description": "The cursor of the next page; `None` after the last."
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false,
+      "description": "One page of comments and markers.",
+      "title": "UserItemPage"
     },
     "ViewError": {
       "oneOf": [

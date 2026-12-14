@@ -96,7 +96,7 @@ fn a_call_that_waits_is_named_in_the_bottom_bar_and_answered_from_the_panel() {
     h.get_by_label("Open the Agents panel").click();
     h.run_steps(4);
     h.get_by_label("Waiting for you (1)");
-    h.snapshot("agents_tab");
+    h.snapshot_options("agents_tab", &sw_ui_testkit::snapshot_options());
     h.get_by_label("Approve once").click();
     h.run_steps(4);
     assert!(poll(&mut call).expect("the call ends once approved").is_ok(), "the cycle runs");

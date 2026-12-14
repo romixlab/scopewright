@@ -68,7 +68,7 @@ impl Lives {
         if self.live.is_empty() {
             return;
         }
-        let waker = sw_panels::waker(ctx);
+        let waker = ve_basics::calls::waker(ctx);
         let mut cx = Context::from_waker(&waker);
         self.live.retain_mut(|live| {
             let watch = places.entry(&live.path).watch.get_or_insert_with(Watch::new);

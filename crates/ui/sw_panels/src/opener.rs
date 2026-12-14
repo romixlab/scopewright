@@ -1,10 +1,12 @@
 //! The widgets of the current layout that the window does not show yet (PLAT-9): `layouts.open_widget` adds one to
 //! the layout, and the app opens a tab for each widget [Opener] hands it.
 
-use crate::{Api, Feed, widget_kind};
+use crate::changes::Changes;
+use crate::{Api, following, widget_kind};
 use egui::Context;
 use sw_api::sw_api_types::WidgetRefOwned;
 use sw_api::sw_session_api::ChangeKind;
+use ve_basics::calls::Feed;
 use ve_widget::Widget;
 use wire_weaver::CallContext;
 
@@ -15,7 +17,7 @@ type Read = Result<Vec<WidgetRefOwned>, String>;
 // TODO(PLAT-9): close a layout's widget when its tab closes, and place the tabs as the layout arranges them.
 pub struct Opener {
     api: Api,
-    feed: Feed<Read>,
+    feed: Feed<Read, Changes>,
     /// The widgets of the layout as last read, each opened once.
     shown: Vec<WidgetRefOwned>,
 }
@@ -23,7 +25,7 @@ pub struct Opener {
 impl Opener {
     /// Follows the layout of `api`'s session from the first frame on.
     pub fn new(api: Api) -> Self {
-        let feed = Feed::following(api.clone(), |kind| *kind == ChangeKind::Layout);
+        let feed = following(api.clone(), |kind| *kind == ChangeKind::Layout);
         Self { api, feed, shown: Vec::new() }
     }
 

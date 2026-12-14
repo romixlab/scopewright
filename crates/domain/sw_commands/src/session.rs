@@ -1,15 +1,18 @@
 //! `session`: the one session of the process, its tapes through [sw_session::Tapes], its jobs and what changed in it.
 //!
-//! A project opens, saves and closes through [crate::project] (PLAT-8). More sessions, sources, decoders and comments
-//! answer `unimplemented` until their features land; each names its feature.
+//! A project opens, saves and closes through [crate::project], and its comments and markers are edited through
+//! [crate::edits] (PLAT-8). More sessions, sources and decoders answer `unimplemented` until their features land; each
+//! names its feature.
 
+use crate::edits::{self, Made};
 use crate::{Shared, invalid, locked, project};
 use std::sync::Arc;
-use sw_api_types::{SessionId, TAPE_NAME_MAX, TapeId, eventfull_core};
-use sw_session::{Tape, TapeError};
+use sw_api_types::{EntryRef, SessionId, TAPE_NAME_MAX, TapeId, TargetOwned};
+use sw_session::{Editor, ItemError, TakeBackError, Tape, TapeError, Tapes};
 use sw_session_api::{
-    Attached, AttachmentId, Change, DecoderParamsOwned, JOBS_MAX, JobId, JobInfoOwned, ProjectPathOwned, Revision, SESSIONS_MAX,
-    SOURCES_MAX, SessionError, SessionInfoOwned, SourceInfoOwned, TAPES_MAX, TapeInfoOwned,
+    Attached, AttachmentId, COMMENT_MAX, Change, DecoderParamsOwned, ENTRIES_MAX, JOBS_MAX, JobId, JobInfoOwned, ProjectPathOwned,
+    Revision, SESSIONS_MAX, SOURCES_MAX, SessionError, SessionInfoOwned, SourceInfoOwned, TAG_MAX, TAGS_MAX, TAPES_MAX, TapeInfoOwned,
+    UserItemPageOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -46,6 +49,23 @@ impl<'a> SessionArea<'a> {
             path: saved.map(|saved| ProjectPathOwned(saved.path)),
             unsaved: self.shared.tapes().unstored(),
         }
+    }
+
+    /// Runs `edit` of the project's comments and markers as the caller.
+    fn edit<T: Made>(&self, cx: &CallContext, edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>) -> Reply<T> {
+        self.shared.edit(cx, edit, |error| match error {
+            ItemError::TakeBack(TakeBackError::Nothing) => Some(SessionError::NothingToUndo),
+            other => edits::lookup(other).map(|lookup| SessionError::Lookup { lookup }),
+        })
+    }
+}
+
+/// Refuses a blank text of a comment or marker, the second argument of its command.
+fn worded(text: &str) -> Reply<()> {
+    if text.trim().is_empty() {
+        Err(invalid(1, "the text is not blank"))
+    } else {
+        Ok(())
     }
 }
 
@@ -160,45 +180,50 @@ impl sw_session_api::Session for SessionArea<'_> {
         Err(Error::unimplemented("session.detach_decoder").into())
     }
 
+    async fn user_items(&self, _cx: &CallContext, after: Option<EntryRef>, limit: u16) -> Reply<UserItemPageOwned> {
+        if limit == 0 {
+            return Err(invalid(1, "a page holds at least one item"));
+        }
+        Ok(self.shared.tapes().user_items(after, usize::from(limit)))
+    }
+
     async fn comment(
         &self,
-        _cx: &CallContext,
-        _target: sw_api_types::TargetOwned,
-        _text: MaxLen<String, 4096>,
-        _tags: MaxLen<Vec<MaxLen<String, 32>>, 8>,
-    ) -> Reply<eventfull_core::EntryRef> {
-        // TODO(PLAT-8): a comment is a user item of the project, written to the eventfull store.
-        Err(Error::unimplemented("session.comment").into())
+        cx: &CallContext,
+        target: TargetOwned,
+        text: MaxLen<String, COMMENT_MAX>,
+        tags: MaxLen<Vec<MaxLen<String, TAG_MAX>>, TAGS_MAX>,
+    ) -> Reply<EntryRef> {
+        worded(&text)?;
+        let tags = tags.into_inner().into_iter().map(MaxLen::into_inner).collect();
+        let placed = self.edit(cx, |tapes, by| tapes.comment(by, &target, &text, tags))?;
+        Ok(placed.item)
     }
 
     async fn edit_items(
         &self,
-        _cx: &CallContext,
-        _entries: MaxLen<Vec<eventfull_core::EntryRef>, 64>,
-        _text: MaxLen<String, 4096>,
+        cx: &CallContext,
+        entries: MaxLen<Vec<EntryRef>, ENTRIES_MAX>,
+        text: MaxLen<String, COMMENT_MAX>,
     ) -> Reply<()> {
-        // TODO(PLAT-8): edit the project's user items.
-        Err(Error::unimplemented("session.edit_items").into())
+        worded(&text)?;
+        self.edit(cx, |tapes, by| tapes.edit_items(by, &entries, &text)).map(drop)
     }
 
-    async fn delete_items(&self, _cx: &CallContext, _entries: MaxLen<Vec<eventfull_core::EntryRef>, 64>) -> Reply<()> {
-        // TODO(PLAT-8): delete the project's user items.
-        Err(Error::unimplemented("session.delete_items").into())
+    async fn delete_items(&self, cx: &CallContext, entries: MaxLen<Vec<EntryRef>, ENTRIES_MAX>) -> Reply<()> {
+        self.edit(cx, |tapes, by| tapes.delete_items(by, &entries)).map(drop)
     }
 
-    async fn undo(&self, _cx: &CallContext) -> Reply<()> {
-        // TODO(PLAT-8): undo the caller's last entry in the project.
-        Err(Error::unimplemented("session.undo").into())
+    async fn undo(&self, cx: &CallContext) -> Reply<()> {
+        self.edit(cx, Tapes::undo).map(drop)
     }
 
-    async fn redo(&self, _cx: &CallContext) -> Reply<()> {
-        // TODO(PLAT-8): redo the caller's last undone entry.
-        Err(Error::unimplemented("session.redo").into())
+    async fn redo(&self, cx: &CallContext) -> Reply<()> {
+        self.edit(cx, Tapes::redo).map(drop)
     }
 
-    async fn revert(&self, _cx: &CallContext, _entry: eventfull_core::EntryRef) -> Reply<()> {
-        // TODO(PLAT-8): revert another actor's entry in the project.
-        Err(Error::unimplemented("session.revert").into())
+    async fn revert(&self, cx: &CallContext, entry: EntryRef) -> Reply<()> {
+        self.edit(cx, |tapes, by| tapes.revert(by, entry)).map(drop)
     }
 
     async fn jobs(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<JobInfoOwned>, JOBS_MAX>> {

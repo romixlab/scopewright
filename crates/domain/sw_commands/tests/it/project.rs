@@ -12,17 +12,17 @@ use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
 /// `path` as a project path.
-fn path(path: &str) -> ProjectPathOwned {
+pub(crate) fn path(path: &str) -> ProjectPathOwned {
     ProjectPathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(path.to_owned()).expect("a short path"))
 }
 
 /// `file` as a project path.
-fn at(file: &Path) -> ProjectPathOwned {
+pub(crate) fn at(file: &Path) -> ProjectPathOwned {
     path(file.to_str().expect("a scratch path is text"))
 }
 
 /// The scratch folders of untitled projects under the bench's root.
-fn scratch(bench: &Bench) -> Vec<PathBuf> {
+pub(crate) fn scratch(bench: &Bench) -> Vec<PathBuf> {
     let Ok(folders) = std::fs::read_dir(bench.root.path().join("untitled")) else {
         return Vec::new();
     };
@@ -30,7 +30,7 @@ fn scratch(bench: &Bench) -> Vec<PathBuf> {
 }
 
 /// Whether `reply` is refused for the session's state.
-fn wrong_state<T: std::fmt::Debug>(reply: &Result<T, CallError<SessionError>>) -> bool {
+pub(crate) fn wrong_state<T: std::fmt::Debug>(reply: &Result<T, CallError<SessionError>>) -> bool {
     matches!(reply, Err(CallError::Common(_)))
 }
 

@@ -10,6 +10,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+egui_kittest = { workspace = true, features = ["snapshot"] }
 sw_fake_device = { workspace = true }
 
 [lints]

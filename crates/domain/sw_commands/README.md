@@ -17,7 +17,7 @@ Layer `domain`. `Commands` implements the root of `sw_api`; `Commands::served` w
   too.
 - Each area notes what its commands changed, and `session.changes` streams it: the kind of change, never the data. A
   caller resumes from its cursor; one that missed more than the session keeps gets a gap and reads everything again.
-- `actors`, `view`, `layouts` and `hub` are served here. The other areas answer `unimplemented` until they are
-  served (AI-7).
+- `actors`, `view`, `layouts` and `hub` are served here, and `session` and `capture` in part. What is not served
+  answers `unimplemented` (AI-7).
 
 The clock is a `Clock` the caller passes in, so tests run on paused time.

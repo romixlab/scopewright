@@ -9,8 +9,9 @@ use crate::watching::Lives;
 use egui::{ScrollArea, Ui};
 use std::sync::Arc;
 use sw_api::sw_session_api::ChangeKind;
-use sw_panels::{Feed, Full};
+use sw_panels::Changes;
 use sw_tree::{Api, Flow, Path, Reached, Watch};
+use ve_basics::calls::{Feed, Full};
 use ve_theme::{Tone, UiExt as _};
 use ww_self::ApiBundleOwned;
 
@@ -18,7 +19,7 @@ use ww_self::ApiBundleOwned;
 pub struct TreePanel {
     api: Api,
     role: String,
-    feed: Feed<Done>,
+    feed: Feed<Done, Changes>,
     reached: Option<Result<Reached, String>>,
     places: Places,
     lives: Lives,
@@ -33,7 +34,7 @@ pub struct TreePanel {
 impl TreePanel {
     /// The view of the device of `role`, over `api`, the command API behind its gate.
     pub fn new(api: Api, role: String) -> Self {
-        let feed = Feed::following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles));
+        let feed = sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles));
         Self {
             api,
             role,
@@ -230,6 +231,6 @@ impl TreePanel {
 fn waiting(op: Op, ticket: u64, sent: Result<(), Full>) -> Last {
     match sent {
         Ok(()) => Last { op, answer: Answer::Waiting, ticket },
-        Err(Full) => Last::refused(op, "Not sent: too many requests wait".to_owned()),
+        Err(Full { .. }) => Last::refused(op, "Not sent: too many requests wait".to_owned()),
     }
 }

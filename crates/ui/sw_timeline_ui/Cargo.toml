@@ -33,6 +33,7 @@ eventfull_headless = { workspace = true }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
 sw_fake_device = { workspace = true }
+sw_ui_testkit = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 

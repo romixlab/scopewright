@@ -100,8 +100,7 @@ pub(crate) fn left(now: SessionTime, until: SessionTime) -> String {
         .checked_diff(now)
         .and_then(|span| span.to::<Nano, u64>())
         .map_or(Duration::ZERO, Duration::from);
-    let whole = span.as_secs();
-    format!("{}:{:02}", whole / 60, whole % 60)
+    ve_basics::countdown(0, i64::try_from(span.as_secs()).unwrap_or(i64::MAX))
 }
 
 /// How long from `now` until `until` has come, rounded up; zero once past, and 49 days when it is further off.

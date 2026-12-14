@@ -16,7 +16,7 @@ This file is the single source of truth for what Scopewright does, what is broke
 ## Platform (`PLAT`)
 
 - ✅ **PLAT-1 App window**: top bar with build info and the app menu, saved settings, startup crash guard,
-  `--version`, launcher entry (`crates/product/scopewright`).
+  `--version`, launcher entry and icon put by `just install` (`crates/product/scopewright`, `deploy/`).
 - ✅ **PLAT-2 App shell**: on vhrd_egui's `ve_app`. Four pages: Session (the default), Devices, Library and
   Captures, each with tiles of its own. A pane sits in the page's tiles, floats, or moves to an OS window: alone, or
   into that window's tiles. The layout saves each place.
@@ -57,9 +57,13 @@ This file is the single source of truth for what Scopewright does, what is broke
     opened project lists its tapes, their runs closed, and reads their acts (`sw_session/src/stored.rs`).
   - A save closes the tapes' runs: refused while a recording runs, and the next act opens a new tape. An open or a
     close is refused while changes are unsaved. The timeline draws the new store (`Commands::stores`).
-  - Tests: `sw_commands/tests/it/project.rs`, `sw_session/src/stored.rs`, `scopewright/tests/it/layouts.rs`,
-    `sw_timeline_ui/tests/it/main.rs`.
-  - Missing: menu, palette and shortcut entries for open and save; several sessions, comments and undo.
+  - Done: comments and markers are eventfull's own user items, put, changed and deleted as entries of the project
+    track, each by its actor (`sw_session/src/items/`). An actor undoes its own entries; anyone reverts any entry.
+    `session.user_items` lists them. A discard of a saved project takes back the entries since its last save.
+  - Tests: `sw_commands/tests/it/project.rs` and `edits.rs`, `sw_session/src/stored.rs` and `items/tests.rs`,
+    `scopewright/tests/it/layouts.rs`, `sw_timeline_ui/tests/it/main.rs`.
+  - Missing: menu, palette and shortcut entries for open and save; several sessions; comments and markers in the
+    window.
 - 🚧 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
   widget state. Layouts are files. They name sources by role; pinning a role to one device is optional
   (`sw_layouts`). Done: layout files with their widgets, saved, loaded, exported and imported through the `layouts`
@@ -102,7 +106,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     `config schema` prints the JSON Schema; `check` refuses unknown keys and bad values (`scopewright/src/config.rs`).
   - The window starts without a bad value and says so in the bottom bar. Settings > Agents shows each setting with
     its origin and writes a change into the user file, keeping its comments; a setting a later layer decides is off
-    with the reason (`scopewright/src/settings.rs`). A change to `mcp` opens the agents' socket again.
+    with the reason; the rows are vhrd_egui's `ve_settings` (`scopewright/src/settings.rs`). A change to `mcp`
+    opens the agents' socket again.
 - 📋 **PLAT-19 Session time across starts**: an opened project's tapes keep the times of the session that wrote
   them, while a new session's time starts at 0, so new tapes overlap them on the timeline. Each tape needs its
   start on a shared clock.
@@ -114,7 +119,7 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **AI-1 Command API**: every action is a command of one wire_weaver API (`sw_api`), with a typed input, a typed
   result and an effect. The panels, the palette, the command line and MCP all call it (`sw_commands`). The shared
   types (`sw_api_types`), the seven areas' traits (`crates/contracts/sw_*_api`) and the root `ScopewrightApi` with
-  the device mounts. A JSON round trip checks every command, and `sw_api/schema/v2.json` holds their schema
+  the device mounts. A JSON round trip checks every command, and `sw_api/schema/` holds their schema
   (`sw_api/tests/it`). `sw_commands` serves the root behind the gate (`Served`) and mounts devices by role
   (`devices.<role>`); the areas it does not serve yet are AI-7.
 - ✅ **AI-2 MCP**: list, describe, query, execute and batch over the command API by dotted path, devices included
@@ -136,9 +141,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   outcome on the Who track of the tape, or of a bench tape outside a recording (`sw_session/src/tapes.rs`,
   `sw_commands/src/acting.rs`); `actors.acts` reads them. The acts are spans in the store (AI-8).
 - 🚧 **AI-5 Shared view**: selection, cursors and visible range belong to the session, so an agent sees what the
-  person sees and can point at items. Done: the view and the presence of actors (`sw_session/src/view.rs`). An agent
-  points at any time but moves the view only while the person follows it. Missing: a command to follow an agent,
-  markers (PLAT-8) and the view in the timeline.
+  person sees and can point at items.
+  - Done: the view and the presence of actors (`sw_session/src/view.rs`). An agent points at any time but moves the
+    view only while the person follows it.
+  - Done: `view.follow` switches that, for a person alone, and the presence tells who is followed. `view.mark` puts a
+    marker in the project (PLAT-8). Tests: `sw_commands/tests/it/view.rs` and `edits.rs`.
+  - Missing: the view in the timeline and a switch to follow there.
 - 📋 **AI-6 Headless host**: `scopewright serve` holds a session without a window for benches and CI, with the same
   MCP face. Portwright's MCP server at launch (`sw_serve`).
 - 🚧 **AI-7 Areas served**: `sw_commands` serves `session`, `capture`, `hub`, `view`, `layouts` and `library` through
@@ -146,8 +154,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `view`, `layouts` and `hub` (`sw_commands/src/view.rs`, `layouts.rs`, `hub.rs`).
   - Done: `session` lists the one session, its tapes and its jobs, renames and removes tapes (`session.rs`).
     `capture` gives the recording state and stops a recording (`capture.rs`).
-  - Missing: commands that wait for their feature answer `unimplemented` and name it in a `TODO`. Projects,
-    comments and undo wait for PLAT-8, sources, recording and reads of tracks for TL-1, decoders for DEC-1.
+  - Done: `session` opens and saves projects, edits and lists their comments and markers, and takes edits back
+    (`project.rs`, `edits.rs`).
+  - Missing: commands that wait for their feature answer `unimplemented` and name it in a `TODO`. Several
+    sessions wait for PLAT-8, sources, recording and reads of tracks for TL-1, decoders for DEC-1.
   - Missing: `library` waits for the decoder contract and a register-map model (PLAT-12).
 - 🚧 **AI-8 Who track on the timeline**: the acts kept in the eventfull store as spans of the Who track, drawn on
   the timeline next to the tracks they touched.
@@ -173,11 +183,11 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **AI-10 Change feed**: `session.changes` streams what changed in the session, never the data. It resumes from a
   cursor; a resume from before the kept changes starts with a gap (`sw_session/src/changes.rs`,
   `sw_commands/src/feed.rs`).
-  - Every area served notes its changes: tapes, recording and acts, the view, the layouts, the devices and roles, the
-    actors, grants and approvals. A policy change counts as one of the actors. A refused call, or one that changes
-    nothing, is no change.
+  - Every area served notes its changes: tapes, recording and acts, comments and markers, the view, the layouts, the
+    devices and roles, the actors, grants and approvals. A policy change counts as one of the actors. A refused call,
+    or one that changes nothing, is no change.
   - Appends to one track fold into one change per 250 ms.
-  - Sources (TL-1) and the project's comments and markers (PLAT-8) are noted by the feature that makes them.
+  - Sources (TL-1) are noted by the feature that makes them.
 - 📋 **AI-11 Streams over MCP**: an agent follows a stream or feeds a sink by path, as MCP resources or a
   `changes_since` read. Needs counted, reliable streams by path from wire_weaver.
 - ✅ **AI-12 MCP hosted**: a running Scopewright takes agents over MCP. `claude mcp add scopewright -- scopewright mcp`

@@ -20,7 +20,7 @@ fn the_view_shows_the_api_of_the_device_of_its_role() {
     for control in ["Read bank[0].threshold", "Watch ticks", "Call set_mode"] {
         click(&mut h, control);
     }
-    h.snapshot("device_api");
+    h.snapshot_options("device_api", &sw_ui_testkit::snapshot_options());
 }
 
 #[test]

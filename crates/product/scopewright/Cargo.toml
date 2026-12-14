@@ -60,6 +60,8 @@ sw_uart_ui = { workspace = true }
 # The settings in layers, and their pages in the Settings window with the origin of each value (PLAT-18)
 sw_settings = { workspace = true }
 vc_settings = { workspace = true }
+# the rows of the Settings window, made from the settings type: value, origin, problem, Reset (PLAT-18)
+ve_settings = { workspace = true }
 
 # The headless host and its MCP face are native only: the web build has no server (PLAT-6)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -95,6 +97,7 @@ tempfile = { workspace = true }
 serde_json = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_fake_device = { workspace = true }
+sw_ui_testkit = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 # a clock that does not move, for the frame readout of the snapshots

@@ -3,17 +3,15 @@
 //!
 //! The app builds the widgets' shared context with [context]; a widget of any `_ui` crate takes what it needs in
 //! `Widget::init` with [commands] and [render_state]. A panel calls the command API through [Commands::served], so
-//! every call passes the gate; it may read track data from [Commands::captures]. [Feed] runs a panel's reads and
-//! commands from its frames, without blocking: on a timer, or as the session's change feed tells of changes. [show]
-//! draws a panel in its widget. [WidgetKind] names a widget a layout opens on a source, such as a device's view;
-//! [Opener] hands the app each widget the layout gained.
+//! every call passes the gate; it may read track data from [Commands::captures]. A panel's feed runs its reads and
+//! commands from its frames, without blocking: on a timer with `ve_basics::calls::Feed`, or as the session's change
+//! feed tells of changes with [following]. [show] draws a panel in its widget. [WidgetKind] names a widget a layout
+//! opens on a source, such as a device's view; [Opener] hands the app each widget the layout gained.
 
-mod calls;
 mod changes;
 mod kinds;
 mod opener;
 mod panel;
-mod refresh;
 
 use egui_wgpu::RenderState;
 use std::sync::Arc;
@@ -21,9 +19,10 @@ use sw_api::ScopewrightDyn;
 use sw_commands::Commands;
 use ve_widget::context::Context;
 
+pub use changes::Changes;
 pub use kinds::{DEVICE_API, TraitName, WidgetKind, views_of, widget_kind, widget_kinds};
 pub use opener::Opener;
-pub use panel::{Feed, Full, show, waker};
+pub use panel::{following, show};
 
 /// The command API a panel calls: `sw_commands`' root behind its gate.
 pub type Api = Arc<dyn ScopewrightDyn + Send + Sync>;

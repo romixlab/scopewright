@@ -4,7 +4,6 @@
 //! Every action is a `hub` command, sent through the gate as the person at the window, the way an agent's calls go;
 //! the panel never changes the domain itself. [DevicesWidget] puts the panel in the app's tiles.
 
-mod edit;
 mod list;
 mod model;
 mod roles;
@@ -14,8 +13,9 @@ use egui::{ScrollArea, Ui};
 use model::{Command, Done, Shown, Unread};
 use std::collections::BTreeSet;
 use sw_api::sw_devices_api::DeviceInfoOwned;
-use sw_panels::{Feed, Full};
-use ve_theme::{Tone, UiExt as _};
+use ve_basics::calls::{Feed, Full};
+use ve_theme::Tone;
+use ve_theme::loading::SkeletonRows;
 use ww_si::Millis;
 
 pub use sw_panels::Api;
@@ -27,6 +27,9 @@ use sw_dfu as _;
 
 /// The panel's title, also its tab's name.
 pub const DEVICES_TITLE: &str = "Devices";
+
+/// Placeholder rows while the first read of the devices runs.
+const READING_ROWS: usize = 3;
 
 /// How often the panel reads the devices again.
 // TODO(DEV-12): follow the session's change feed, once it tells that the hub went away.
@@ -82,9 +85,6 @@ pub struct DevicesPanel {
     failed: Option<String>,
     /// The devices a command is on its way to, by the hub's key.
     busy: BTreeSet<String>,
-    draft: edit::Draft,
-    /// The role whose Remove is armed, asking to confirm.
-    confirm_remove: Option<String>,
 }
 
 impl DevicesPanel {
@@ -92,13 +92,11 @@ impl DevicesPanel {
     pub fn new(api: Api) -> Self {
         Self {
             api,
-            feed: Feed::new(REFRESH),
+            feed: Feed::new(REFRESH.into()),
             shown: None,
             unread: None,
             failed: None,
             busy: BTreeSet::new(),
-            draft: edit::Draft::default(),
-            confirm_remove: None,
         }
     }
 
@@ -114,7 +112,7 @@ impl DevicesPanel {
             self.finish(done);
         }
         let mut asks = Asks::default();
-        let Self { shown, unread, failed, busy, draft, confirm_remove, .. } = self;
+        let Self { shown, unread, failed, busy, .. } = self;
         if let Some(failed) = failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
         }
@@ -123,11 +121,11 @@ impl DevicesPanel {
         }
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| match shown {
             Some(shown) => {
-                list::devices(ui, shown, busy, draft, &mut asks);
-                roles::waiting(ui, shown, busy, confirm_remove, &mut asks);
+                list::devices(ui, shown, busy, &mut asks);
+                roles::waiting(ui, shown, busy, &mut asks);
             }
             None if unread.is_none() => {
-                ui.muted_label("Reading the devices…");
+                ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The devices the WireWeaver hub finds"));
             }
             None => {}
         });
@@ -145,7 +143,7 @@ impl DevicesPanel {
             Ok(()) => {
                 self.busy.insert(key);
             }
-            Err(Full) => self.failed = Some(format!("{what} was not sent: too many commands wait")),
+            Err(full @ Full { .. }) => self.failed = Some(format!("{what} was not sent: {full}")),
         }
     }
 
