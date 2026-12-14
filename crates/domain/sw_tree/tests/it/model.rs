@@ -92,7 +92,12 @@ fn the_walk_opens_each_known_trait_once_its_array_is_read() {
     let model = model();
     let bank = |t: &TraitRef| t.name == "BankApi";
     let first = walk(&model, &bank, &|_| None).expect("the model holds its traits");
-    let arrays = [Path::root().item(1), Path::root().item(4), Path::root().item(5), Path::root().item(6)];
+    let arrays = [
+        Path::root().item(1),
+        Path::root().item(4),
+        Path::root().item(5),
+        Path::root().item(6),
+    ];
     assert_eq!(first.unread, arrays, "the banks, the consoles, the I2C buses and the UARTs, not yet read");
     assert!(first.open.is_empty());
 

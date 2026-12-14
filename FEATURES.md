@@ -140,7 +140,8 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🚧 **AI-4 Who track**: every action on hardware, with its actor, on the timeline next to what followed. A passive
   capture has none. Done: each device call that acts lands as an act with its actor, approver, authority and
   outcome on the Who track of the tape, or of a bench tape outside a recording (`sw_session/src/tapes.rs`,
-  `sw_commands/src/acting.rs`); `actors.acts` reads them. The acts are spans in the store (AI-8).
+  `sw_commands/src/acting.rs`); `actors.acts` reads them. The acts are spans in the store (AI-8). A send into a
+  sink is one act; its items pass the gate one by one (`sw_commands/tests/it/held.rs`).
 - 🚧 **AI-5 Shared view**: selection, cursors and visible range belong to the session, so an agent sees what the
   person sees and can point at items.
   - Done: the view and the presence of actors (`sw_session/src/view.rs`). An agent points at any time but moves the
@@ -191,8 +192,12 @@ This file is the single source of truth for what Scopewright does, what is broke
     or one that changes nothing, is no change.
   - Appends to one track fold into one change per 250 ms.
   - The sources change as a device under a role comes, goes or serves another API (`sw_commands/src/sources.rs`).
-- 📋 **AI-11 Streams over MCP**: an agent follows a stream or feeds a sink by path, as MCP resources or a
-  `changes_since` read. Needs counted, reliable streams by path from wire_weaver.
+- ✅ **AI-11 Streams over MCP**: an agent follows a stream or feeds a sink by path, through the gate with its
+  policy and acts (`sw_mcp/src/streams.rs`).
+  - `follow` takes a stream's items for up to 30 s or 1000 items. A counted or reliable stream, `session.changes`
+    among them, answers each item at its position, its gaps and a cursor; `from` goes on from it.
+  - `follow` opens only streams that only read. `send` writes up to 256 items into a sink; each item passes the gate.
+  - Tests: `sw_mcp/tests/it/streams.rs`, against `sw_fake_device::FakeNumbers`.
 - ✅ **AI-12 MCP hosted**: a running Scopewright takes agents over MCP. `claude mcp add scopewright -- scopewright mcp`
   connects Claude Code.
   - Each window listens on a socket of its own, `ww/scopewright/mcp_N.sock` in the user's runtime folder
@@ -315,6 +320,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   a decoder that a device's own API description built. `capture.items` decodes them already.
 - 📋 **TL-7 Reads of a closed tape**: a tape's run closes at a save or an open; its device tracks and lanes then leave
   `capture.tracks` and the reads, and a project does not store its device tracks yet.
+- 🐛 **TL-8 Hub recording test times out under load**: `ww_hub.rs`'s stamped-item test failed once with `a tape:
+  DeadlineExceeded(Timeout)` while four crates' tests ran at once. Its calls go to the test hub over a real socket
+  under the wire_weaver client's real-time timeout, so a busy host can exceed it.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

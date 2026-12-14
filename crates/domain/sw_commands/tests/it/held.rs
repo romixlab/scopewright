@@ -6,7 +6,8 @@ use std::time::Duration;
 use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
 use sw_api_types::{AnswerOwned, Authority, GrantEnd, OutcomeOwned};
-use wire_weaver::call::ErrorKind;
+use wire_weaver::by_path::PathOp;
+use wire_weaver::call::{ErrorKind, item_source};
 use ww_api::prelude::MaxLen;
 
 /// The one act on the Who track.
@@ -162,4 +163,30 @@ async fn a_policy_that_refuses_all_cannot_lock_the_person_out() {
         .set_policy(&Bench::person(), sw_actors::default_policy())
         .await
         .expect("the person still restores the default");
+}
+
+/// Each item sent into a sink passes the gate, but only the sink's open is an act: an item leaves nothing behind
+/// that a later send would take for its own.
+#[tokio::test(start_paused = true)]
+async fn each_send_into_a_sink_is_one_act_from_its_own_start() {
+    let bench = Bench::new();
+    let numbers = std::sync::Arc::new(sw_fake_device::FakeNumbers::new());
+    let index = bench.commands.mount("nb0", numbers.clone()).expect("nb0 is a role");
+    let cx = Bench::person();
+    let slot = bench.served.devices(&cx, index).await.expect("nb0 is there");
+    let send = |numbers: Vec<u32>| {
+        let items = numbers.into_iter().map(|n| n.to_le_bytes().to_vec());
+        PathOp::Sink(item_source(futures_lite::stream::iter(items)))
+    };
+    slot.request(&cx, &[1], send(vec![1, 2])).await.expect("the first send");
+    tokio::time::advance(Duration::from_secs(1)).await;
+    slot.request(&cx, &[1], send(vec![3])).await.expect("the second send");
+
+    assert_eq!(numbers.written(), [1, 2, 3]);
+    let acts = bench.acts().await;
+    let [first, second] = acts.as_slice() else {
+        panic!("an act per send: {acts:?}")
+    };
+    assert_eq!(first.path.as_str(), "devices.nb0.written");
+    assert!(second.span.start > first.span.start, "the second act starts at its own send: {acts:?}");
 }

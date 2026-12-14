@@ -74,7 +74,7 @@ pub(crate) async fn call(
     let plan = plan(&target, request)?;
     if tool == Tool::Query && !reads_only(plan.effects) {
         let effects = plan.effects.names().collect::<Vec<_>>().join(", ");
-        return Err(FaceError::NotRead { path: target.path, effects });
+        return Err(FaceError::NotRead { path: target.path, effects, instead: "call it with `execute`" });
     }
     let answer = root.request(cx, &target.ids, plan.op).await.map_err(FaceError::Call)?;
     let encoded = answer.into_bytes().map_err(FaceError::Call)?;
@@ -150,7 +150,8 @@ fn plan(target: &Target, request: &Request<'_>) -> Result<Plan, FaceError> {
         }
         ApiItemKindOwned::Property { .. } if request.args.is_some() => not("a property: give `value` to write it, nothing to read it"),
         ApiItemKindOwned::Property { ty, .. } => property(&target.model, item, ty, request.value),
-        _ => not("a stream or a sink: the MCP face calls methods and reads and writes properties"),
+        ApiItemKindOwned::Stream { is_up: false, .. } | ApiItemKindOwned::FlowSink { .. } => not("a sink: write to it with `send`"),
+        _ => not("a stream: read it with `follow`"),
     }
 }
 
@@ -173,7 +174,7 @@ fn property(model: &ApiBundleOwned, item: &ApiItemOwned, ty: &TypeOwned, value: 
 }
 
 /// The codec of the face: quantities with their units, as `"2 s"`.
-fn codec(model: &ApiBundleOwned) -> ww_json::Codec<'_> {
+pub(crate) fn codec(model: &ApiBundleOwned) -> ww_json::Codec<'_> {
     ww_json::Codec::new(model).scaled()
 }
 

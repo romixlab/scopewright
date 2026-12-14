@@ -9,6 +9,8 @@
 //! - `query`: a read command; the tool carries `readOnlyHint`.
 //! - `execute`: any command; the tool carries `destructiveHint`.
 //! - `batch`: calls in order, stopping at the first error.
+//! - `follow`: a stream's items for a while; a counted or reliable one answers a cursor to go on from later.
+//! - `send`: items written into a sink; the tool carries `destructiveHint`.
 //!
 //! The JSON and the schemas come from the API's model and each mounted device's through `ww_json`, and a call is a
 //! request by path: nothing is written per command. A call the policy holds for a person's approval stays open, with
@@ -19,8 +21,10 @@ mod catalogue;
 mod marks;
 mod path;
 mod server;
+mod streams;
 
 pub use server::{McpFace, OPEN_WAIT_MAX, PROGRESS_EVERY, ServeError};
+pub use streams::{FOLLOW_ITEMS_MAX, FOLLOW_WAIT_MAX};
 
 use catalogue::LookupError;
 use core::num::NonZeroUsize;
@@ -38,10 +42,16 @@ pub(crate) enum FaceError {
     Request(&'static str),
     /// The path names no command, or not one called this way.
     Lookup(LookupError),
-    /// `query` was given a command that does more than read.
-    NotRead { path: String, effects: String },
+    /// `query` or `follow` was given a command that does more than read; `instead` says what to do.
+    NotRead {
+        path: String,
+        effects: String,
+        instead: &'static str,
+    },
     /// A batch is empty or holds more calls than [sw_settings::McpSettings::batch_max].
     Batch { max: NonZeroUsize },
+    /// A `send` holds no item or more than [sw_settings::McpSettings::batch_max].
+    Items { max: NonZeroUsize },
     /// The reply is over [sw_settings::McpSettings::reply_max].
     TooBig { size: ReplySize, max: ReplySize },
     /// The JSON does not fit the command's types, or its answer does not turn into JSON.
@@ -71,8 +81,9 @@ impl core::fmt::Display for FaceError {
         match self {
             Self::Request(what) => write!(f, "bad request: {what}"),
             Self::Lookup(error) => error.fmt(f),
-            Self::NotRead { path, effects } => write!(f, "`{path}` does more than read ({effects}): call it with `execute`"),
+            Self::NotRead { path, effects, instead } => write!(f, "`{path}` does more than read ({effects}): {instead}"),
             Self::Batch { max } => write!(f, "bad request: `calls` holds 1 to {max} calls"),
+            Self::Items { max } => write!(f, "bad request: `items` holds 1 to {max} items"),
             Self::TooBig { size, max } => {
                 write!(f, "the reply is {} bytes of JSON, over {}: ask for less (a range, a limit)", size.get(), max.get())
             }

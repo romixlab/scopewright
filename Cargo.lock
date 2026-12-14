@@ -4869,6 +4869,7 @@ dependencies = [
 name = "sw_mcp"
 version = "0.16.0"
 dependencies = [
+ "futures-lite",
  "logweaver_marks",
  "rmcp",
  "serde_json",

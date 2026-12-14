@@ -7,8 +7,11 @@ Layer `faces`. `McpFace::serve` runs one MCP session on a byte stream the host h
 - The session joins the actors as an agent, named from the client's `clientInfo` with a `#N` suffix. It takes a
   connection of its own and leaves when the stream ends, which withdraws its pending approvals.
 - Every call, a read of a model included, goes through the gate as that agent.
-- Five tools: `list`, `describe`, `query` (reads only), `execute` and `batch` (at most 256 calls, in order, stopping
-  at the first error).
+- Seven tools: `list`, `describe`, `query` (reads only), `execute`, `batch` (at most 256 calls, in order, stopping
+  at the first error), `follow` and `send`.
+- `follow` takes a stream's items for up to 30 s or 1000 items. A counted or reliable stream answers each item at
+  its position, its gaps and `next`, a cursor a later `follow` gives as `from` to go on without a loss.
+- `send` writes up to 256 items into a sink. The gate asks for the open and for each item; the send is one act.
 - A command is a dotted path: `capture.items`, `devices.pw0.plug.vbus_cycle`, `devices.pw0.uart[0].send`.
 - The JSON and the JSON Schema come from the API's model and each device's through `ww_json`. A call is a request
   by path, so nothing is written per command.
@@ -17,4 +20,4 @@ Layer `faces`. `McpFace::serve` runs one MCP session on a byte stream the host h
 - A call held for a person's approval sends a progress notification every 5 s naming the approval. A client's
   cancel drops the call and withdraws the approval.
 
-Streams and sinks are not reachable over MCP yet (AI-11). `sw_serve` hosts the face on a local socket and stdio.
+`sw_serve` hosts the face on a local socket and stdio.
