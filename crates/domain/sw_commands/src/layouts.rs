@@ -59,6 +59,12 @@ impl Files {
         let shelf = Shelf::new(folders.saved_layouts());
         Self { folders, shelf }
     }
+
+    /// The app's folders.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn folders(&self) -> &Folders {
+        &self.folders
+    }
 }
 
 /// The `layouts` area, as [Commands](crate::Commands) serves it.

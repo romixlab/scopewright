@@ -21,15 +21,24 @@ async fn sources_are_the_streams_of_each_role() {
         ("pw0", "plug.current", SourceKind::Meter, true, None),
         ("pw0", "plug.port", SourceKind::Port, true, None),
         ("pw0", "ticks", SourceKind::Port, true, None),
-        ("pw0", "uart[0].received", SourceKind::Port, true, None),
-        ("pw0", "uart[0].level", SourceKind::Port, true, None),
-        ("pw0", "uart[0].bytes", SourceKind::Port, true, Some(RecordBlock::Positioned)),
-        ("pw0", "uart[1].received", SourceKind::Port, true, None),
-        ("pw0", "uart[1].level", SourceKind::Port, true, None),
-        ("pw0", "uart[1].bytes", SourceKind::Port, true, Some(RecordBlock::Positioned)),
+        ("pw0", "console[0].received", SourceKind::Port, true, None),
+        ("pw0", "console[0].level", SourceKind::Port, true, None),
+        ("pw0", "console[0].bytes", SourceKind::Port, true, Some(RecordBlock::Positioned)),
+        ("pw0", "console[1].received", SourceKind::Port, true, None),
+        ("pw0", "console[1].level", SourceKind::Port, true, None),
+        ("pw0", "console[1].bytes", SourceKind::Port, true, Some(RecordBlock::Positioned)),
+        ("pw0", "i2c[0].slave_events", SourceKind::Port, true, Some(RecordBlock::Positioned)),
+        ("pw0", "i2c[1].slave_events", SourceKind::Port, true, Some(RecordBlock::Positioned)),
+        ("pw0", "uart[0].rx", SourceKind::Port, true, Some(RecordBlock::Positioned)),
+        ("pw0", "uart[0].monitor", SourceKind::Port, true, Some(RecordBlock::Positioned)),
+        ("pw0", "uart[1].rx", SourceKind::Port, true, Some(RecordBlock::Positioned)),
+        ("pw0", "uart[1].monitor", SourceKind::Port, true, Some(RecordBlock::Positioned)),
     ];
-    assert_eq!(seen, expected, "the plug, ticks and both UARTs, each stream with why it cannot be recorded");
-    assert_eq!(listed[3].name.as_str(), "pw0 uart[0].received");
+    assert_eq!(
+        seen, expected,
+        "the plug, ticks, both consoles, both I2C buses and both UARTs, each stream with why it cannot be recorded"
+    );
+    assert_eq!(listed[3].name.as_str(), "pw0 console[0].received");
 
     bench
         .commands

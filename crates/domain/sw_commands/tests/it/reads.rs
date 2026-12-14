@@ -108,10 +108,10 @@ async fn of_acts(bench: &Bench, paths: &[&str]) -> TapeId {
 
 const SAID: [&str; 3] = ["boot", "ready", "ready"];
 
-/// A recording of what `uart[0]` gets: "boot", "ready" and "ready" at 1, 2 and 3 ms.
+/// A recording of what `console[0]` gets: "boot", "ready" and "ready" at 1, 2 and 3 ms.
 async fn of_text(bench: &Bench) -> TrackRef {
-    recording(bench, &["uart[0].received"], SAID.len(), |nth| bench.device.uarts()[0].receive(SAID[nth])).await;
-    track(bench, "uart[0].received").await
+    recording(bench, &["console[0].received"], SAID.len(), |nth| bench.device.consoles()[0].receive(SAID[nth])).await;
+    track(bench, "console[0].received").await
 }
 
 /// A recording of a current of 100 mA from 1 ms, 300 mA from 2 ms, 200 mA from 3 ms.
@@ -127,13 +127,13 @@ async fn of_current(bench: &Bench) -> TrackRef {
 #[tokio::test(start_paused = true)]
 async fn tracks_are_the_streams_and_the_lanes_of_the_acts() {
     let bench = Bench::new();
-    let tape = of_acts(&bench, &["plug.current", "plug.port", "uart[0].received"]).await;
+    let tape = of_acts(&bench, &["plug.current", "plug.port", "console[0].received"]).await;
     let tracks = listed(&bench, everything()).await;
     let seen: Vec<_> = tracks.iter().map(|info| (info.name.as_str(), info.kind, info.source.is_some())).collect();
     let expected = [
         ("plug.current", TrackKind::Series, true),
         ("plug.port", TrackKind::State, true),
-        ("uart[0].received", TrackKind::Points, true),
+        ("console[0].received", TrackKind::Points, true),
         ("Who roman", TrackKind::Spans, false),
     ];
     assert_eq!(seen, expected, "each stream recorded, then who did what");
@@ -324,7 +324,7 @@ async fn a_state_holds_until_the_next_one() {
 #[tokio::test(start_paused = true)]
 async fn a_lane_of_acts_is_read_as_any_track() {
     let bench = Bench::new();
-    of_acts(&bench, &["uart[0].received"]).await;
+    of_acts(&bench, &["console[0].received"]).await;
     let lanes = listed(&bench, everything()).await;
     let lane = lanes.iter().find(|info| info.kind == TrackKind::Spans).expect("the person's lane").track;
     let acts = page(&bench, ItemQueryOwned { detail: Detail::Fields, ..query(lane, span(0, 20)) }).await;
@@ -363,8 +363,8 @@ async fn what_is_not_there_is_named() {
 #[tokio::test(start_paused = true)]
 async fn live_tells_growth_at_most_once_per_interval_until_the_stop() {
     let bench = Bench::new();
-    let tape = record(&bench, of_pw0(&["uart[0].received"])).await.expect("a tape");
-    let track = track(&bench, "uart[0].received").await;
+    let tape = record(&bench, of_pw0(&["console[0].received"])).await.expect("a tape");
+    let track = track(&bench, "console[0].received").await;
     let capture = bench.served.capture();
     let followed = MaxLen::new(vec![track, track]).expect("few");
     let ((), mut ticks) = capture.live(&Bench::agent(), followed, Millis::new(10)).await.expect("served").expect("followed");
@@ -373,7 +373,7 @@ async fn live_tells_growth_at_most_once_per_interval_until_the_stop() {
 
     for said in ["a", "b"] {
         tokio::time::advance(Duration::from_millis(1)).await;
-        bench.device.uarts()[0].receive(said);
+        bench.device.consoles()[0].receive(said);
     }
     recorded(&bench, tape, 2).await;
     // paused time runs on to the end of the interval by itself
@@ -396,8 +396,8 @@ async fn live_tells_growth_at_most_once_per_interval_until_the_stop() {
 async fn a_stamped_value_reads_as_the_value_with_its_stamp_as_a_field() {
     let bench = Bench::new();
     let level = |nth| Timed::new(DeviceMicros::from_raw(7_u32), nth == 0);
-    recording(&bench, &["uart[0].level"], 2, |nth| bench.device.uarts()[0].change(level(nth))).await;
-    let track = track(&bench, "uart[0].level").await;
+    recording(&bench, &["console[0].level"], 2, |nth| bench.device.consoles()[0].change(level(nth))).await;
+    let track = track(&bench, "console[0].level").await;
     let found = page(&bench, ItemQueryOwned { detail: Detail::Fields, ..query(track, span(0, 10)) }).await;
     assert_eq!(lines(&found), ["true", "false"]);
     let fields = found.items[0].fields.as_ref().expect("asked for");

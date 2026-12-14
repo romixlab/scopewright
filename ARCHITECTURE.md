@@ -101,7 +101,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_capture_api`](crates/contracts/sw_capture_api) | contracts | Capture commands: record, stop, and bounded reads of tracks: summaries, items over a range, measurements |
 | [`sw_decode_api`](crates/contracts/sw_decode_api) | contracts | The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder host and a worker |
 | [`sw_devices_api`](crates/contracts/sw_devices_api) | contracts | Hub commands: the devices found, roles bound to them, label, connect, identify; each device's own API is mounted at the root under its role |
-| [`sw_items`](crates/contracts/sw_items) | contracts | Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track |
+| [`sw_items`](crates/contracts/sw_items) | contracts | Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the I2C transactions the app sent |
 | [`sw_layouts_api`](crates/contracts/sw_layouts_api) | contracts | Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role |
 | [`sw_library_api`](crates/contracts/sw_library_api) | contracts | Library commands: decoders, register maps, DBC files and command lists the app knows |
 | [`sw_session_api`](crates/contracts/sw_session_api) | contracts | Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed |

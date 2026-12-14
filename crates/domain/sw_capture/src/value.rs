@@ -1,4 +1,5 @@
-//! The items of a track as values: decoded with the device's API or as acts, told as text, fields and numbers.
+//! The items of a track as values: decoded with the device's API, as acts or as I2C calls, told as text, fields and
+//! numbers.
 
 use crate::DeviceSource;
 use crate::stamp::is_timed;
@@ -7,6 +8,7 @@ use core::fmt::Write as _;
 use serde_json::Value as Json;
 use std::sync::Arc;
 use sw_items::act::ActOwned;
+use sw_items::i2c::I2cCallOwned;
 use wire_weaver::by_path::item_at;
 use wire_weaver::ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_json::Codec;
@@ -32,6 +34,7 @@ pub struct ItemDecoder {
 #[derive(Clone, Debug)]
 enum ItemType {
     Act,
+    I2cCall,
     Device { api: Arc<ApiBundleOwned>, ty: TypeOwned },
     Untyped,
 }
@@ -40,6 +43,11 @@ impl ItemDecoder {
     /// The decoder of a lane of acts.
     pub fn acts() -> Self {
         Self { of: ItemType::Act, name: "Act".to_owned() }
+    }
+
+    /// The decoder of a bus's I2C track (I2C-2).
+    pub fn i2c_calls() -> Self {
+        Self { of: ItemType::I2cCall, name: "I2cCall".to_owned() }
     }
 
     /// The decoder of the items of the stream `source`.
@@ -60,6 +68,7 @@ impl ItemDecoder {
     pub fn decode<'a>(&'a self, payload: &'a [u8]) -> ItemValue<'a> {
         let decoded = match &self.of {
             ItemType::Act => ActOwned::from_ww_bytes_owned(payload).ok().map(|act| Decoded::Act(Box::new(act))),
+            ItemType::I2cCall => I2cCallOwned::from_ww_bytes_owned(payload).ok().map(|call| Decoded::I2cCall(Box::new(call))),
             ItemType::Device { api, ty } => {
                 ValueOwned::des_shrink_wrap_dyn(payload, ty, api)
                     .ok()
@@ -86,6 +95,7 @@ pub struct ItemValue<'a> {
 #[derive(Debug)]
 enum Decoded<'a> {
     Act(Box<ActOwned>),
+    I2cCall(Box<I2cCallOwned>),
     Value {
         api: &'a ApiBundleOwned,
         ty: &'a TypeOwned,
@@ -102,14 +112,15 @@ impl ItemValue<'_> {
                 ValueOwned::Enum { variant, .. } => variant,
                 _ => self.name,
             },
-            Decoded::Act(_) | Decoded::Bytes => self.name,
+            Decoded::Act(_) | Decoded::I2cCall(_) | Decoded::Bytes => self.name,
         }
     }
 
-    /// The item in one line: an act's path, a value's text, else the type and its fields as `name=text`.
+    /// The item in one line: an act's path, an I2C call's bytes, a value's text, else the type and its fields as `name=text`.
     pub fn line(&self) -> String {
         match &self.decoded {
             Decoded::Act(act) => act.line(),
+            Decoded::I2cCall(call) => call.line(),
             Decoded::Value { api, ty, value } => {
                 let (ty, value) = plain(api, ty, value);
                 json(api, ty, value).map_or_else(|| hex(self.payload), |json| self.line_of(value, &json))
@@ -122,9 +133,10 @@ impl ItemValue<'_> {
     pub fn fields(&self) -> Vec<ItemField> {
         match &self.decoded {
             Decoded::Act(act) => {
-                let field = |(name, text): (&str, String)| ItemField { name: name.to_owned(), value: Json::String(text) };
-                core::iter::once(("path", act.path.as_str().to_owned())).chain(act.facts()).map(field).collect()
+                let facts = core::iter::once(("path", act.path.as_str().to_owned())).chain(act.facts());
+                facts.map(text_field).collect()
             }
+            Decoded::I2cCall(call) => call.facts().into_iter().map(text_field).collect(),
             Decoded::Value { api, ty, value } => json(api, ty, value).map(|json| leaves(inside(value, &json))).unwrap_or_default(),
             Decoded::Bytes => Vec::new(),
         }
@@ -158,6 +170,11 @@ impl ItemValue<'_> {
         }
         line
     }
+}
+
+/// The fact `name` of an act or an I2C call, a text.
+fn text_field((name, text): (&str, String)) -> ItemField {
+    ItemField { name: name.to_owned(), value: Json::String(text) }
 }
 
 /// One decoded field of an item.

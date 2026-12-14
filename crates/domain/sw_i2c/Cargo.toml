@@ -10,9 +10,23 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_capture = { workspace = true }
-sw_devices = { workspace = true }
-sw_items = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_library_api = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_i2c = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time", "information"] }
+
+# the saved lists are files, which the web build has none of
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+
+[dev-dependencies]
+sw_fake_device = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
+wire_weaver = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

@@ -1,11 +1,13 @@
 //! How the timeline writes an act of the Who track (AI-8): its label, its colour by outcome, its tooltip.
 
+use crate::i2c::I2cCallDecoder;
 use eventfull_view::Texts;
 use eventfull_view::card::Mark;
 use eventfull_view::decode::{Decoder, Decoders, ItemType, Tooltip};
 use std::sync::Arc;
 use sw_items::ITEMS_CRATE;
 use sw_items::act::{ACT_PATH, ActOwned, OutcomeOwned};
+use sw_items::i2c::I2C_CALL_PATH;
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 
 /// Colour category of an act that succeeded.
@@ -15,10 +17,11 @@ const ACT_FAILED: u8 = 1;
 /// Colour category of an act the gate refused.
 const ACT_DENIED: u8 = 2;
 
-/// The decoders of Scopewright's own items: the act of the Who track.
+/// The decoders of Scopewright's own items: the act of the Who track and the transaction of a bus's I2C track.
 pub fn decoders() -> Decoders {
     let mut decoders = Decoders::default();
     decoders.register(ItemType::new(ITEMS_CRATE, ACT_PATH), Arc::new(ActDecoder));
+    decoders.register(ItemType::new(ITEMS_CRATE, I2C_CALL_PATH), Arc::new(I2cCallDecoder));
     decoders
 }
 

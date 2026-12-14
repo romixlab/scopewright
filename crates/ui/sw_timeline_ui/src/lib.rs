@@ -1,6 +1,7 @@
 //! The timeline panel (TL-1): the tracks of the session's store on one time axis, drawn by eventfull's timeline. Each
 //! recorded stream of a device has a lane, and the Who track shows each act on hardware as a span on its actor's lane
-//! (AI-8). With no track yet it says what will show.
+//! (AI-8). Each I2C bus the session made calls on has a lane of its transactions (I2C-2). With no track yet it says
+//! what will show.
 //!
 //! The panel draws the session's store of the moment: it is built again when a project opens, is saved under a new
 //! name or closes (PLAT-8).
@@ -9,6 +10,7 @@
 //! the wgpu render state from the widgets' context (`sw_panels`).
 
 mod act;
+mod i2c;
 
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::theme::{self, Theme};

@@ -13,7 +13,7 @@ use crate::shared::Shared;
 use crate::sources::source_ref;
 use core::ops::Range;
 use sw_actors::clipped;
-use sw_api_types::{LookupError, SessionTime, TapeId, TimeRange, TrackId, TrackRef};
+use sw_api_types::{LookupError, RoleOwned, SessionTime, SourceRefOwned, TapeId, TimeRange, TrackId, TrackRef};
 use sw_capture::{ItemDecoder, ReadError, Tick, TrackReader, TrackShape};
 use sw_capture_api::{CaptureError, NAME_MAX, SCAN_MAX, TRACKS_PAGE_MAX, TrackFilterOwned, TrackInfoOwned, TrackKind, TrackPageOwned};
 use sw_session::{Tape, Tapes};
@@ -44,7 +44,7 @@ struct Found {
 }
 
 /// A page of the tracks that pass `filter`, after the track `after`: the tapes oldest first, each with its device
-/// tracks before the lanes of its acts.
+/// tracks, then the lanes of its acts, then its I2C tracks.
 pub(crate) fn tracks(shared: &Shared, filter: &TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
     let limit = page_limit(2, limit, TRACKS_PAGE_MAX)?;
     let mut all: Vec<TrackInfoOwned> = {
@@ -94,7 +94,24 @@ fn on_tape(tape: &Tape) -> impl Iterator<Item = Found> + '_ {
         .into_iter()
         .flat_map(sw_session::WhoTrack::lanes)
         .map(move |(track, actor)| Found { info: lane_info(id, track, actor), decoder: ItemDecoder::acts() });
-    devices.chain(lanes)
+    let buses = tape.buses().tracks().filter(|_| tape.is_written()).map(move |(track, role, bus)| Found {
+        info: TrackInfoOwned {
+            track: TrackRef { tape: id, track },
+            source: bus_source(role, bus),
+            name: name(&format!("I2C {bus}")),
+            kind: TrackKind::Spans,
+        },
+        decoder: ItemDecoder::i2c_calls(),
+    });
+    devices.chain(lanes).chain(buses)
+}
+
+/// The bus `bus` of the device of `role` as a source; `None` for a path longer than a source's.
+fn bus_source(role: &str, bus: &str) -> Option<SourceRefOwned> {
+    Some(SourceRefOwned {
+        role: RoleOwned(MaxLen::new(role.to_owned()).ok()?),
+        path: MaxLen::new(bus.to_owned()).ok()?,
+    })
 }
 
 /// The lane of `actor`'s acts as a list shows it.

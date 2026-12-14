@@ -75,7 +75,7 @@ pub(crate) fn device_call(error: Option<&Error>, took: SessionSpan, path: &str) 
 pub(crate) fn unrecorded(error: &TapeError) {
     logweaver_marks::warn!(
         name: "tape.unrecorded",
-        "an act is not on the tape: {error}",
+        "an item is not on the tape: {error}",
         error: str = Text::format(format_args!("{error}")).as_str()
     );
 }

@@ -147,6 +147,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "alacritty_terminal"
+version = "0.26.1-dev"
+source = "git+https://github.com/alacritty/alacritty#3eb15387addf2861e07fbc02c3aa628725199333"
+dependencies = [
+ "arrayvec",
+ "base64",
+ "bitflags 2.13.2",
+ "home",
+ "libc",
+ "log",
+ "miow",
+ "parking_lot",
+ "piper",
+ "polling",
+ "regex-automata",
+ "rustix 1.1.6",
+ "rustix-openpty",
+ "signal-hook",
+ "unicode-width",
+ "vte",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "allocator-api2"
 version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -258,7 +282,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
  "x11rb",
 ]
 
@@ -273,6 +297,9 @@ name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "as-raw-xcb-connection"
@@ -1528,7 +1555,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2116,6 +2143,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
+name = "home"
+version = "0.5.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cc627f471c528ff0c4a49e1d5e60450c8f6461dd6d10ba9dcd3a61d3dff7728d"
+dependencies = [
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "httparse"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2227,7 +2263,7 @@ version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "82cb6a9f675da968c63b6208c641b9dca58fc0133ae53375736b1767b0cab8bd"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2683,6 +2719,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "miow"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "536bfad37a309d62069485248eeaba1e8d9853aaf951caaeaed0585a95346f08"
+dependencies = [
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2787,7 +2832,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3766,7 +3811,18 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "rustix-openpty"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1de16c7c59892b870a6336f185dc10943517f1327447096bbb7bb32cd85e2393"
+dependencies = [
+ "errno",
+ "libc",
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -4044,6 +4100,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "signal-hook"
+version = "0.4.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "49f7447afd772ca79ad17ae0a3972a6b0df0cb4b80990fd82707593e9e012a74"
+dependencies = [
+ "libc",
+ "signal-hook-registry",
 ]
 
 [[package]]
@@ -4462,6 +4528,8 @@ dependencies = [
  "sw_devices_api",
  "sw_fake_device",
  "sw_hub_testkit",
+ "sw_i2c",
+ "sw_items",
  "sw_layouts",
  "sw_layouts_api",
  "sw_library_api",
@@ -4600,8 +4668,10 @@ dependencies = [
  "tokio",
  "wire_weaver",
  "ww_api",
+ "ww_i2c",
  "ww_self",
  "ww_si",
+ "ww_uart",
 ]
 
 [[package]]
@@ -4656,18 +4726,47 @@ dependencies = [
 name = "sw_i2c"
 version = "0.16.0"
 dependencies = [
- "sw_capture",
- "sw_devices",
+ "serde",
+ "serde_json",
+ "sw_fake_device",
  "sw_items",
+ "sw_library_api",
+ "tempfile",
+ "tokio",
+ "wire_weaver",
+ "ww_api",
+ "ww_i2c",
+ "ww_self",
+ "ww_si",
 ]
 
 [[package]]
 name = "sw_i2c_ui"
 version = "0.16.0"
 dependencies = [
+ "egui",
+ "egui_kittest",
+ "futures-lite",
+ "inventory",
+ "serde",
+ "sw_actors",
  "sw_api",
+ "sw_commands",
+ "sw_devices",
+ "sw_fake_device",
  "sw_i2c",
+ "sw_panels",
+ "sw_paths",
  "sw_regmap_ui",
+ "sw_tree",
+ "sw_ui_testkit",
+ "tempfile",
+ "typetag",
+ "ve_basics",
+ "ve_theme",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
 ]
 
 [[package]]
@@ -4704,6 +4803,7 @@ dependencies = [
  "eventfull_core",
  "wire_weaver_evolution",
  "ww_api",
+ "ww_i2c",
  "ww_self",
  "ww_si",
 ]
@@ -4737,6 +4837,8 @@ dependencies = [
  "sw_api_types",
  "wire_weaver",
  "ww_api",
+ "ww_i2c",
+ "ww_si",
 ]
 
 [[package]]
@@ -4956,6 +5058,7 @@ dependencies = [
  "sw_capture_api",
  "sw_commands",
  "sw_fake_device",
+ "sw_i2c",
  "sw_items",
  "sw_panels",
  "sw_ui_testkit",
@@ -4965,6 +5068,7 @@ dependencies = [
  "ve_widget",
  "wire_weaver",
  "ww_api",
+ "ww_i2c",
  "ww_si",
 ]
 
@@ -5015,17 +5119,49 @@ dependencies = [
 name = "sw_uart"
 version = "0.16.0"
 dependencies = [
+ "alacritty_terminal",
+ "futures-lite",
+ "serde",
  "sw_capture",
  "sw_devices",
+ "sw_fake_device",
  "sw_items",
+ "tokio",
+ "wire_weaver",
+ "ww_api",
+ "ww_self",
+ "ww_si",
+ "ww_uart",
 ]
 
 [[package]]
 name = "sw_uart_ui"
 version = "0.16.0"
 dependencies = [
+ "egui",
+ "egui_kittest",
+ "futures-lite",
+ "inventory",
+ "serde",
+ "sw_actors",
  "sw_api",
+ "sw_commands",
+ "sw_devices",
+ "sw_fake_device",
+ "sw_panels",
+ "sw_paths",
+ "sw_tree",
  "sw_uart",
+ "sw_ui_testkit",
+ "tempfile",
+ "typetag",
+ "ve_basics",
+ "ve_theme",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+ "ww_uart",
 ]
 
 [[package]]
@@ -5100,7 +5236,7 @@ dependencies = [
  "getrandom",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5758,6 +5894,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a02e4885ed3bc0f2de90ea6dd45ebcbb66dacffe03547fadbb0eeae2770887d"
 
 [[package]]
+name = "vte"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5924018406ce0063cd67f8e008104968b74b563ee1b85dde3ed1f7cb87d3dbd"
+dependencies = [
+ "arrayvec",
+ "bitflags 2.13.2",
+ "cursor-icon",
+ "log",
+ "memchr",
+]
+
+[[package]]
 name = "walkdir"
 version = "2.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6184,7 +6333,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6299,6 +6448,15 @@ name = "windows-sys"
 version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
+dependencies = [
+ "windows-targets",
+]
+
+[[package]]
+name = "windows-sys"
+version = "0.59.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
 dependencies = [
  "windows-targets",
 ]
@@ -6679,8 +6837,8 @@ dependencies = [
 
 [[package]]
 name = "ww_firmware_info"
-version = "0.1.0"
-source = "git+https://github.com/vhrdtech/ww_stdlib#7cfde23e75c9ce2f07c83ed00c8fc249ce46dea4"
+version = "0.2.0"
+source = "git+https://github.com/vhrdtech/ww_stdlib#e4b6493a247154a5f5b4c630f80cdbf5ef828ec9"
 dependencies = [
  "ww_api",
  "ww_date_time",
@@ -6744,9 +6902,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ww_i2c"
+version = "0.2.0"
+source = "git+https://github.com/vhrdtech/ww_stdlib#e4b6493a247154a5f5b4c630f80cdbf5ef828ec9"
+dependencies = [
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "ww_indication"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/ww_stdlib#7cfde23e75c9ce2f07c83ed00c8fc249ce46dea4"
+source = "git+https://github.com/vhrdtech/ww_stdlib#e4b6493a247154a5f5b4c630f80cdbf5ef828ec9"
 dependencies = [
  "ww_api",
  "ww_si",
@@ -6981,6 +7149,16 @@ version = "0.1.0"
 source = "git+https://github.com/vhrdtech/wire_weaver#8e002667ae1933e9488afb9fce93eebafe821f1d"
 dependencies = [
  "shrink_wrap",
+]
+
+[[package]]
+name = "ww_uart"
+version = "0.2.0"
+source = "git+https://github.com/vhrdtech/ww_stdlib#e4b6493a247154a5f5b4c630f80cdbf5ef828ec9"
+dependencies = [
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]

@@ -18,7 +18,7 @@ use ww_api::prelude::MaxLen;
 use ww_si::Fixed;
 
 /// The streams recorded, in the order of their lanes.
-const PATHS: [&str; 3] = ["plug.current", "plug.port", "uart[0].received"];
+const PATHS: [&str; 3] = ["plug.current", "plug.port", "console[0].received"];
 /// How often the test lets the recorder run before it gives up on an item.
 const TURNS_MAX: usize = 1_000;
 /// Between two samples of the current.
@@ -104,11 +104,11 @@ impl Bench {
             let at = i64::try_from(nth).expect("few samples") * SAMPLE_NS;
             self.send(tape, from_ns + 1 + at, |pw0| pw0.plug().measure(Fixed::new(milliamps)));
         }
-        self.send(tape, from_ns + 10 * SAMPLE_NS, |pw0| pw0.uarts()[0].receive("boot"));
+        self.send(tape, from_ns + 10 * SAMPLE_NS, |pw0| pw0.consoles()[0].receive("boot"));
         self.send(tape, from_ns + 15 * SAMPLE_NS, |pw0| {
             pw0.plug().bring(PortState::Attached { contract: Fixed::new(9_000) })
         });
-        self.send(tape, from_ns + 20 * SAMPLE_NS, |pw0| pw0.uarts()[0].receive("ready"));
+        self.send(tape, from_ns + 20 * SAMPLE_NS, |pw0| pw0.consoles()[0].receive("ready"));
     }
 }
 
