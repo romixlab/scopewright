@@ -7,7 +7,8 @@ use sw_tree::device::{self, Reached};
 use sw_tree::{Api, Path};
 use sw_uart::port::{self, Method, Port};
 use wire_weaver::by_path::PathOp;
-use wire_weaver::call::item_source;
+use wire_weaver::call::{ItemStream, item_source};
+use wire_weaver::stream::Positioned;
 use ww_si::Bytes;
 use ww_uart::{CapabilitiesOwned, UartConfig};
 
@@ -30,6 +31,10 @@ pub(crate) enum Done {
     Sent(Result<Bytes<u32>, String>),
     /// A break was sent.
     Broke(Result<(), String>),
+    /// The port's `rx` stream opened.
+    Opened(Result<ItemStream<Positioned<Vec<u8>>>, String>),
+    /// The terminal's answer to a query of the device was sent.
+    Answered(Result<(), String>),
 }
 
 /// Reaches the port at `path` ("uart\[0\]") of the device of `role` and reads what it can do.
@@ -67,12 +72,33 @@ pub(crate) async fn configure(api: Api, role: String, port: Port, config: UartCo
 }
 
 /// Sends `bytes` on the port `port` of `role`, cut into the items of its `tx` sink.
+async fn transmit(api: Api, role: String, port: &Port, bytes: &[u8]) -> Result<(), String> {
+    let items: Vec<Vec<u8>> = sw_uart::send::items(bytes).map(<[u8]>::to_vec).collect();
+    let op = PathOp::Sink(item_source(stream::iter(items)));
+    device::request(api, role, port.path(Method::Tx).to_vec(), op)
+        .await
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+/// Sends what the person typed, `bytes`, on the port `port` of `role`.
 pub(crate) async fn send(api: Api, role: String, port: Port, bytes: Vec<u8>) -> Done {
     let count = u32::try_from(bytes.len()).map(Bytes::new).map_err(|e| e.to_string());
-    let items: Vec<Vec<u8>> = sw_uart::send::items(&bytes).map(<[u8]>::to_vec).collect();
-    let op = PathOp::Sink(item_source(stream::iter(items)));
-    let sent = device::request(api, role, port.path(Method::Tx).to_vec(), op).await.map_err(|e| e.to_string());
-    Done::Sent(sent.and(count))
+    Done::Sent(transmit(api, role, &port, &bytes).await.and(count))
+}
+
+/// Sends the terminal's answer `bytes` to a query of the device, on the port `port` of `role`.
+pub(crate) async fn answer(api: Api, role: String, port: Port, bytes: Vec<u8>) -> Done {
+    Done::Answered(transmit(api, role, &port, &bytes).await)
+}
+
+/// Opens the `rx` stream of the port `port` of `role`.
+pub(crate) async fn open_rx(api: Api, role: String, port: Port) -> Done {
+    let answer = device::request(api, role, port.path(Method::Rx).to_vec(), PathOp::Open(Vec::new())).await;
+    let opened = answer
+        .map_err(|e| e.to_string())
+        .and_then(|answer| answer.into_positioned().map_err(|e| e.to_string()));
+    Done::Opened(opened)
 }
 
 /// Sends a break of [break_length](crate::panel::break_length) on the port `port` of `role`.

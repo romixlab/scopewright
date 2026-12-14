@@ -6,6 +6,7 @@
 
 mod bars;
 mod panel;
+mod receiving;
 mod request;
 mod screen;
 mod widget;

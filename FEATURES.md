@@ -256,12 +256,13 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 ## Buses (`UART`, `I2C`, `GPIO`, `ADC`)
 
-- 🚧 **UART-1 Terminal**: received bytes as text with escape codes, send, line settings.
+- ✅ **UART-1 Terminal**: received bytes as text with escape codes, send, line settings.
   - Done: the `uart-terminal` widget, the dedicated view of `ww_uart::Uart`, sets the line, each option the port
     lacks disabled with the reason, and sends text with a line ending, hex bytes or a break through the gate
-    (`sw_uart_ui`, on `sw_uart/src/port.rs`). Its screen draws rows with colours on alacritty_terminal
-    (`sw_uart/src/terminal.rs`).
-  - Missing: the screen is not fed from the port's rx stream yet.
+    (`sw_uart_ui`, on `sw_uart/src/port.rs`).
+  - Done: it opens the port's counted `rx` by path and draws what came as a terminal does, colours included, on
+    alacritty_terminal; it answers the device's queries and counts lost bytes (`sw_uart_ui/src/receiving.rs`,
+    `sw_uart/src/terminal.rs`).
 - 📋 **UART-2 Bytes on the timeline**, split into chunks by time.
 - ✅ **I2C-1 Commander**: read, write and write-read transactions, saved per device.
   - Done: the `i2c-commander` widget, the dedicated view of `ww_i2c::I2c`, holds a row per transaction of one bus:

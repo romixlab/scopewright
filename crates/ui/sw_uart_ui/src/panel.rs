@@ -1,6 +1,7 @@
 //! The terminal's panel: reaches its port as the session's devices and roles change, keeps the line settings and the
 //! text the person edits, sets the line, sends and sends a break; never blocks.
 
+use crate::receiving::Receiving;
 use crate::request::{self, Done, Reach};
 use crate::{bars, screen};
 use egui::Ui;
@@ -53,6 +54,7 @@ pub struct TerminalPanel {
     feed: Feed<Done, Changes>,
     reached: Option<Result<Reach, String>>,
     terminal: Terminal,
+    receiving: Receiving,
     /// The line settings in the form.
     line: UartConfig,
     /// The line settings the port took last in this session.
@@ -77,6 +79,7 @@ impl TerminalPanel {
             feed,
             reached: None,
             terminal: Terminal::default(),
+            receiving: Receiving::default(),
             line: sw_uart::line::default_config(),
             set: None,
             draft: String::new(),
@@ -103,6 +106,7 @@ impl TerminalPanel {
         for done in self.feed.poll(ui.ctx(), || request::load(api, role, port)) {
             self.finish(done);
         }
+        self.receive(ui.ctx());
         let capabilities = port_state(ui, self.reached.as_ref(), (&self.role, &self.port));
         let mut asks = Vec::new();
         let up = capabilities.is_some();
@@ -111,7 +115,7 @@ impl TerminalPanel {
         self.outcome(ui);
         let send = bars::Send { up, waiting: self.waiting };
         bars::send(ui, (&mut self.draft, &mut self.send), &send, &mut asks);
-        screen::show(ui, &self.terminal);
+        screen::show(ui, &self.terminal, &self.receiving);
         for ask in asks {
             self.ask(ask);
         }
@@ -150,9 +154,38 @@ impl TerminalPanel {
         }
     }
 
+    /// Opens the port's `rx` once it is reached, feeds the terminal what came on it and sends the terminal's answers
+    /// to the device's queries.
+    fn receive(&mut self, ctx: &egui::Context) {
+        let Some(Ok(Reach::Up(port, _))) = &self.reached else { return };
+        let (api, role, port) = (self.api.clone(), self.role.clone(), port.clone());
+        if self.receiving.wants_open() && self.feed.send(request::open_rx(api.clone(), role.clone(), port.clone())).is_ok() {
+            self.receiving.opening();
+        }
+        self.receiving.poll(ctx, &mut self.terminal);
+        let mut answer = Vec::new();
+        while let Some(bytes) = self.terminal.next_answer() {
+            answer.extend_from_slice(bytes.as_bytes());
+        }
+        if !answer.is_empty() && self.feed.send(request::answer(api, role, port, answer)).is_err() {
+            self.last = Some(Err("The answer to the device's query was not sent: too many requests wait".to_owned()));
+        }
+    }
+
     fn finish(&mut self, done: Done) {
         match done {
-            Done::Loaded(reached) => self.reached = Some(reached),
+            Done::Loaded(reached) => {
+                if !matches!(reached, Ok(Reach::Up(..))) {
+                    self.receiving.close();
+                }
+                self.reached = Some(reached);
+            }
+            Done::Opened(opened) => self.receiving.opened(opened),
+            Done::Answered(sent) => {
+                if let Err(why) = sent {
+                    self.last = Some(Err(format!("The answer to the device's query was not sent: {why}")));
+                }
+            }
             Done::Configured(set) => {
                 self.waiting = None;
                 self.last = Some(

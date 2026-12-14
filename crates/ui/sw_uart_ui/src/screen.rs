@@ -1,12 +1,13 @@
 //! The screen: the terminal's rows, scrollback first, in monospace with the colours the device gave, kept at the
 //! newest row while the person doesn't scroll up.
 
+use crate::receiving::{Flow, Receiving};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Color32, FontId, ScrollArea, TextStyle, Ui};
 use std::sync::Arc;
 use sw_uart::terminal::{Ink, Run, Terminal};
-use ve_theme::Tokens;
 use ve_theme::UiExt as _;
+use ve_theme::{Tokens, Tone};
 use ww_si::Index;
 
 /// The colour of `ink` in the theme of `tokens`: the ANSI colours as their nearest tokens, so they follow light and
@@ -39,15 +40,30 @@ fn line(runs: &[Run], tokens: &Tokens, (font, text): (&FontId, Color32)) -> Layo
     job
 }
 
-/// Draws the rows of `terminal`.
-pub(crate) fn show(ui: &mut Ui, terminal: &Terminal) {
+/// The line over the screen: whether chunks arrive, how many bytes came and how many were lost.
+fn status(ui: &mut Ui, receiving: &Receiving) {
+    let (received, lost) = receiving.counts();
+    ui.horizontal(|ui| {
+        match receiving.flow() {
+            Flow::Off => ui.muted_label("Not receiving").on_hover_text("The port is not reached: nothing is opened"),
+            Flow::Opening => ui.muted_label("Opening the receive stream…").on_hover_text("Waiting for the port"),
+            Flow::Live => ui.muted_label(format!("Receiving: {received}")).on_hover_text("Bytes received since it opened"),
+            Flow::Down => ui.badge("link down", Tone::Warn, "The link to the device went down; receiving resumes by itself"),
+            Flow::Stopped(why) => ve_theme::props::notice(ui, Tone::Crit, format!("Receiving stopped: {why}")),
+        };
+        if lost.get() > 0 {
+            ui.badge(format!("{lost} lost"), Tone::Warn, "Bytes the device or the link dropped: the screen misses them");
+        }
+    });
+}
+
+/// Draws whether `receiving` runs, then the rows of `terminal`.
+pub(crate) fn show(ui: &mut Ui, terminal: &Terminal, receiving: &Receiving) {
+    status(ui, receiving);
     let tokens: Arc<Tokens> = ui.tokens();
     let font = TextStyle::Monospace.resolve(ui.style());
     let text = ui.visuals().text_color();
     let height = ui.fonts_mut(|fonts| fonts.row_height(&font));
-    if terminal.rows().iter().all(String::is_empty) {
-        ui.muted_label("Nothing received yet").on_hover_text("What the port receives shows here");
-    }
     let rows = usize::try_from(terminal.row_count().get()).expect("the scrollback is far below usize::MAX");
     ScrollArea::both()
         .auto_shrink([false, false])

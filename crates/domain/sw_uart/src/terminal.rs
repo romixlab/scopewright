@@ -217,11 +217,16 @@ impl Terminal {
         self.answers.try_recv().ok()
     }
 
-    /// How many rows it holds: the scrollback and the screen.
+    /// How many rows it shows: the scrollback, then the screen down to the cursor or its last text, whichever is
+    /// lower; the blank rows under them are left out.
     #[must_use]
     pub fn row_count(&self) -> Count<Line, u32> {
-        let rows = self.term.grid().total_lines();
-        Count::new(u32::try_from(rows).expect("the scrollback and the screen are bounded by SCROLLBACK_MAX"))
+        let grid = self.term.grid();
+        let history = u32::try_from(grid.history_size()).expect("the scrollback is bounded by SCROLLBACK_MAX");
+        let cursor = u32::try_from(grid.cursor.point.line.0).expect("the cursor is on the screen");
+        let screen = u32::try_from(grid.screen_lines()).expect("the screen is bounded by its size");
+        let text = (0..screen).rev().find(|row| !self.runs(Index::new(history + row)).is_empty());
+        Count::new(history + cursor.max(text.unwrap_or(0)) + 1)
     }
 
     /// The runs of the row `at`, counted from the oldest row of the scrollback; empty past the last row.
@@ -292,7 +297,7 @@ mod tests {
         terminal.feed(b"a\r\nb\r\nc\r\nd\r\ne");
         assert_eq!(terminal.rows(), ["a", "b", "c", "d", "e"]);
         terminal.clear();
-        assert_eq!(terminal.rows(), ["", "", ""]);
+        assert_eq!(terminal.rows(), [""], "only the cursor's row");
     }
 
     #[test]

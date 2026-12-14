@@ -1,6 +1,6 @@
 //! The UART terminal, headless through `egui_kittest`, over the real command API behind its gate and the fake
 //! Portwright in a hub in memory: the person sets the line, sends text and hex and sends a break by clicking and
-//! typing, and the fake port keeps what came.
+//! typing, and the fake port keeps what came; what it receives shows on the screen.
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
@@ -62,6 +62,20 @@ impl Bench {
         h.run_steps(6);
         h
     }
+}
+
+/// Most frames a test waits for a condition: far more than a request through the session's threads takes.
+const STEPS_MAX: usize = 10_000;
+
+/// Runs frames until `done` holds, `what` naming it when it never does.
+fn until(h: &mut Harness<'_, TerminalPanel>, what: &str, done: impl Fn(&Harness<'_, TerminalPanel>) -> bool) {
+    for _ in 0..STEPS_MAX {
+        if done(h) {
+            return;
+        }
+        h.step();
+    }
+    panic!("{what}: not within {STEPS_MAX} frames");
 }
 
 /// Clicks the one control named `label` and lets what it asked for end.
@@ -145,4 +159,18 @@ fn without_a_device_nothing_can_be_sent() {
     assert!(disabled(&h, "Send"), "no port to send to");
     assert!(disabled(&h, "Break"), "no port to break");
     assert!(disabled(&h, "Apply"), "no port to set");
+}
+
+#[test]
+fn received_text_shows_in_colour_and_a_query_of_the_cursor_is_answered() {
+    let bench = Bench::new(true);
+    let uart = &bench.device.uarts()[0];
+    uart.receive(Second::milli(1u16), b"boot \x1b[32mok\x1b[0m\r\n");
+    let mut h = bench.terminal();
+    until(&mut h, "the first chunk shows", |h| h.query_by_label("boot ok").is_some());
+    h.snapshot_options("uart_receiving", &sw_ui_testkit::snapshot_options());
+
+    uart.receive(Second::milli(2u16), b"\x1b[6n");
+    until(&mut h, "the terminal answers where its cursor is", |_| uart.sent() == b"\x1b[2;1R");
+    assert!(h.query_by_label("Receiving: 22 B").is_some(), "both chunks counted");
 }
