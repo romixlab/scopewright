@@ -2,7 +2,7 @@
 //! answered ones under a fold.
 
 use crate::model::{Command, Shown};
-use crate::{Ask, actors, blink, is_pending, text};
+use crate::{Ask, actors, is_pending, text};
 use egui::{CornerRadius, Frame, Margin, RichText, Stroke, TextEdit, TextWrapMode, Ui};
 use sw_api::sw_api_types::{
     ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Effects, GrantEnd, REASON_MAX, SessionTime,
@@ -49,7 +49,7 @@ pub(crate) fn waiting(ui: &mut Ui, shown: &Shown, now: SessionTime, reasons: &mu
         ui.muted_label("No call waits. A call the policy marks Ask waits here for your answer.");
         return;
     }
-    let lit = blink(ui);
+    let lit = ve_theme::motion::blink(ui);
     for approval in waiting {
         ui.push_id(approval.id.0, |ui| {
             let reason = reasons.of(approval.id);

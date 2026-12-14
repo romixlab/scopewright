@@ -20,7 +20,6 @@ mod widget;
 
 use egui::{Context, ScrollArea, Ui};
 use model::{Command, Done, Shown};
-use std::time::Duration;
 use sw_api::sw_api_types::ApprovalStateOwned;
 use sw_panels::Changes;
 use ve_basics::calls::Feed;
@@ -44,9 +43,6 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 
 /// How often the time left of a call or a grant is drawn anew.
 const COUNTDOWN: Millis<u32> = Millis::new(1_000);
-
-/// Half a blink of a waiting call's card.
-pub(crate) const BLINK: Millis<u32> = Millis::new(600);
 
 /// A short notice for the app to show: a call that started to wait.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,15 +165,4 @@ impl AgentsPanel {
 /// Whether an approval still waits for a person.
 pub(crate) fn is_pending(state: &ApprovalStateOwned) -> bool {
     matches!(state, ApprovalStateOwned::Pending)
-}
-
-/// Whether a waiting call's card shows its warning border now: it blinks, and stays on under reduced motion.
-pub(crate) fn blink(ui: &Ui) -> bool {
-    if ve_theme::motion::reduced(ui) {
-        return true;
-    }
-    let half = Duration::from(BLINK);
-    let now = Duration::from_secs_f64(ui.input(|i| i.time).max(0.0));
-    ui.ctx().request_repaint_after(half);
-    (now.as_millis() / half.as_millis()).is_multiple_of(2)
 }
