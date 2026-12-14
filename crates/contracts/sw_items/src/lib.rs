@@ -15,6 +15,8 @@ pub mod act;
 #[cfg(feature = "std")]
 mod act_text;
 pub mod i2c;
+#[cfg(feature = "std")]
+mod i2c_text;
 pub mod tape;
 
 use ww_api::ww_version::{FullVersion, WireVersion};

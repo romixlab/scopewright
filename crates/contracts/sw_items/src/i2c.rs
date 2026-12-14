@@ -3,6 +3,8 @@
 //! The payload is an [I2cCall] in shrink_wrap bytes, with its span too, as an [Act](crate::act::Act) holds its own.
 //! It keeps the bytes each part moved, so the track reads like a bus monitor's for the transactions the app made.
 
+#[cfg(feature = "std")]
+pub use crate::i2c_text::{address_text, bytes_text};
 use ww_api::prelude::*;
 use ww_i2c::I2cAddress;
 use ww_si::{Bytes, Nanos};

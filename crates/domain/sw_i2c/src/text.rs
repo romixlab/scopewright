@@ -4,6 +4,7 @@
 //! addresses. Bytes are hex, each token one byte or an even run of digits: `01 a0`, `0x01,0xA0` and `01a0` read the same.
 
 use core::fmt;
+pub use sw_items::i2c::{address_text, bytes_text};
 use ww_i2c::I2cAddress;
 use ww_si::Bytes;
 
@@ -82,14 +83,6 @@ pub fn parse_address(text: &str) -> Result<I2cAddress, TextError> {
     u8::try_from(value).ok().and_then(I2cAddress::seven).ok_or(TextError::SevenBitTooHigh)
 }
 
-/// `addr` as [parse_address] reads it back: `0x50`, `0x050`.
-pub fn address_text(addr: I2cAddress) -> String {
-    match addr {
-        I2cAddress::Seven(seven) => format!("0x{:02X}", seven.value()),
-        I2cAddress::Ten(ten) => format!("0x{:03X}", ten.value()),
-    }
-}
-
 /// The bytes `text` names, at most `max`; an empty text is no bytes.
 ///
 /// # Errors
@@ -114,18 +107,6 @@ pub fn parse_bytes(text: &str, max: usize) -> Result<Vec<u8>, TextError> {
         }
     }
     Ok(bytes)
-}
-
-/// `bytes` as [parse_bytes] reads them back: `01 A0 FF`.
-pub fn bytes_text(bytes: &[u8]) -> String {
-    let mut text = String::with_capacity(bytes.len() * 3);
-    for (at, byte) in bytes.iter().enumerate() {
-        if at > 0 {
-            text.push(' ');
-        }
-        text.push_str(&format!("{byte:02X}"));
-    }
-    text
 }
 
 /// The length `text` names, a decimal number of bytes from 1 to `max`.
