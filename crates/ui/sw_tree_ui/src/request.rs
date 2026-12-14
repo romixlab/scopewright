@@ -99,6 +99,7 @@ pub(crate) fn watch(api: Api, role: String, path: Path, args: Vec<u8>, ticket: u
         let result = match answer {
             Ok(PathAnswer::Stream { opened, items }) => Ok((opened, items)),
             Ok(PathAnswer::Bytes(_)) => Err("the device answered a value, not a stream".to_owned()),
+            Ok(PathAnswer::Positioned { .. }) => Err("a counted or reliable stream; this view shows plain ones".to_owned()),
             Err(error) => Err(error.to_string()),
         };
         Done::Opened { path, ticket, result }
