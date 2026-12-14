@@ -165,6 +165,7 @@ sw_settings = { path = "crates/foundation/sw_settings" }
 sw_timeline_ui = { path = "crates/ui/sw_timeline_ui" }
 sw_tree = { path = "crates/domain/sw_tree" }
 sw_tree_ui = { path = "crates/ui/sw_tree_ui" }
+sw_ui_testkit = { path = "crates/tests/sw_ui_testkit" }
 sw_uart = { path = "crates/domain/sw_uart" }
 sw_uart_ui = { path = "crates/ui/sw_uart_ui" }
 sw_view_api = { path = "crates/contracts/sw_view_api", default-features = false }

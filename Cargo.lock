@@ -3995,6 +3995,7 @@ dependencies = [
  "sw_timeline_ui",
  "sw_tree_ui",
  "sw_uart_ui",
+ "sw_ui_testkit",
  "tempfile",
  "tracing",
  "tracing-subscriber",
@@ -4463,6 +4464,7 @@ dependencies = [
  "sw_commands",
  "sw_fake_device",
  "sw_panels",
+ "sw_ui_testkit",
  "typetag",
  "ve_basics",
  "ve_theme",
@@ -4686,6 +4688,7 @@ dependencies = [
  "sw_dfu",
  "sw_fake_device",
  "sw_panels",
+ "sw_ui_testkit",
  "typetag",
  "ve_basics",
  "ve_theme",
@@ -5057,6 +5060,7 @@ dependencies = [
  "sw_fake_device",
  "sw_items",
  "sw_panels",
+ "sw_ui_testkit",
  "typetag",
  "ve_widget",
  "wire_weaver",
@@ -5100,6 +5104,7 @@ dependencies = [
 name = "sw_ui_testkit"
 version = "0.14.0"
 dependencies = [
+ "egui_kittest",
  "sw_fake_device",
 ]
 

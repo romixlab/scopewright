@@ -39,6 +39,7 @@ sw_actors = { workspace = true }
 sw_commands = { workspace = true }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
+sw_ui_testkit = { workspace = true }
 
 [lints]
 workspace = true

@@ -97,6 +97,7 @@ tempfile = { workspace = true }
 serde_json = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_fake_device = { workspace = true }
+sw_ui_testkit = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 # a clock that does not move, for the frame readout of the snapshots
