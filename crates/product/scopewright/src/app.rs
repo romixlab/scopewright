@@ -182,6 +182,20 @@ impl App {
         self.shell.messages().push(Message::new(Tone::Warn, text));
     }
 
+    /// What came since the last frame: the notices of the requests that wait, and a tab for each widget the layout
+    /// gained.
+    fn take_news(&mut self, ctx: &egui::Context) {
+        for notice in self.waiting.poll(ctx) {
+            self.shell.messages().push(Message::new(notice.tone, notice.text));
+        }
+        for opened in self.opener.poll(ctx) {
+            match opened {
+                Ok(widget) => self.shell.open_widget(widget),
+                Err(error) => self.warn(error),
+            }
+        }
+    }
+
     /// The settings from their layers.
     pub fn settings(&self) -> &Layered {
         &self.layered
@@ -251,15 +265,7 @@ impl eframe::App for App {
         for page in Page::ALL {
             self.shell.actions_mut().set_checked(page.action_id(), page == shown);
         }
-        for notice in self.waiting.poll(ui.ctx()) {
-            self.shell.messages().push(Message::new(notice.tone, notice.text));
-        }
-        for opened in self.opener.poll(ui.ctx()) {
-            match opened {
-                Ok(widget) => self.shell.open_widget(widget),
-                Err(error) => self.warn(error),
-            }
-        }
+        self.take_news(ui.ctx());
         let agents_here = self.shell.page_widgets(self.shell.page()).any(sw_actors_ui::is_agents);
         let mut open_agents = false;
         let mut start = None;
