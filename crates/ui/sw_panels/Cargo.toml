@@ -18,6 +18,8 @@ ignored = ["wgpu"]
 egui = { workspace = true }
 # The window's render state, handed to what draws on the GPU
 egui-wgpu = { workspace = true }
+# the kinds of widget a layout opens, each submitted by its `_ui` crate
+inventory = { workspace = true }
 # the session's change feed, followed through the gate
 sw_api = { workspace = true, features = ["local"] }
 sw_commands = { workspace = true }
@@ -36,6 +38,10 @@ egui-wgpu = { workspace = true, features = ["fragile-send-sync-non-atomic-wasm"]
 wgpu = { workspace = true, features = ["webgpu"] }
 
 [dev-dependencies]
+# a widget kind the tests submit, saved as every widget is
+serde = { workspace = true }
+typetag = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
 # the change feeds the tests make
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }

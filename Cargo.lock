@@ -4910,13 +4910,17 @@ dependencies = [
  "egui",
  "egui-wgpu",
  "futures-lite",
+ "inventory",
+ "serde",
  "sw_actors",
  "sw_api",
  "sw_commands",
+ "typetag",
  "ve_theme",
  "ve_widget",
  "wgpu",
  "wire_weaver",
+ "ww_api",
  "ww_si",
 ]
 

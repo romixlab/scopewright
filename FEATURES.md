@@ -71,8 +71,11 @@ This file is the single source of truth for what Scopewright does, what is broke
     over (`sw_commands/src/layouts.rs`). Tests: `sw_commands/tests/it/layouts.rs`.
   - Done: the app keeps its layouts in its data folder, `layouts/` (`Session::on_files`). Test:
     `scopewright/tests/it/layouts.rs`.
-  - Missing: the app's arranger, on vhrd_egui's `Shell::arrangement` and `Shell::arrange`, and the menu and palette
-    entries.
+  - Done: `layouts.widgets` lists the current layout's widgets; the app opens a tab for each one it gains, built
+    from the kinds the `_ui` crates submit (`sw_panels::WidgetKind`, `sw_panels::Opener`). Tests:
+    `sw_panels/src/opener.rs`, `sw_commands/tests/it/layouts.rs`.
+  - Missing: the app's arranger, on vhrd_egui's `Shell::arrangement` and `Shell::arrange`; closing a tab closes
+    its layout widget; the menu and palette entries.
 - 📋 **PLAT-10 Demo session**: a fake Portwright records into a session, so the app can be tried without a device.
   The empty session's *Try the demo* turns on with it.
 - 📋 **PLAT-11 Captures page**: saved sessions and imported files, to open, compare and export.

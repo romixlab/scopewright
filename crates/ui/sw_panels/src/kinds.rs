@@ -1,0 +1,87 @@
+//! The kinds of widget a layout opens on a source: `layouts.open_widget(kind, source)` names one, and the app
+//! builds its widget from the kind's entry here.
+//!
+//! A `_ui` crate submits a [WidgetKind] for each widget it opens on a source. One that shows a trait of a device's
+//! API names that trait in [WidgetKind::traits]: it is a dedicated view, and the generic device view (DEV-5) offers
+//! it beside each place the trait is reached.
+
+use sw_api::sw_api_types::SourceRefOwned;
+use ve_widget::Widget;
+
+/// A kind of widget that a layout opens on a source.
+pub struct WidgetKind {
+    /// Its name in a layout and in `layouts.open_widget`: "device-api". At most `WIDGET_KIND_MAX` bytes.
+    pub kind: &'static str,
+    /// What it shows, for the control that opens it.
+    pub about: &'static str,
+    /// The traits of a device's API it shows, each as its crate's and its own name. Empty for a widget that is no
+    /// dedicated view.
+    pub traits: &'static [TraitName],
+    /// A new widget of this kind on `source`.
+    pub spawn: fn(Option<&SourceRefOwned>) -> Box<dyn Widget>,
+}
+
+/// A trait of a device's API, by its crate's and its own name, as introspection names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TraitName {
+    /// Its crate: "ww_gpio".
+    pub krate: &'static str,
+    /// The trait: "Bank".
+    pub name: &'static str,
+}
+
+inventory::collect!(WidgetKind);
+
+/// Every kind of widget linked into the app.
+pub fn widget_kinds() -> impl Iterator<Item = &'static WidgetKind> {
+    inventory::iter::<WidgetKind>.into_iter()
+}
+
+/// The kind named `kind`.
+pub fn widget_kind(kind: &str) -> Option<&'static WidgetKind> {
+    widget_kinds().find(|known| known.kind == kind)
+}
+
+/// The dedicated views of the trait `name` of crate `krate`.
+pub fn views_of<'a>(krate: &'a str, name: &'a str) -> impl Iterator<Item = &'static WidgetKind> + 'a {
+    widget_kinds().filter(move |known| known.traits.iter().any(|t| t.krate == krate && t.name == name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Id, Ui};
+    use serde::{Deserialize, Serialize};
+    use ve_widget::context::Context;
+
+    /// A widget that shows nothing.
+    #[derive(Serialize, Deserialize)]
+    struct Blank;
+
+    #[typetag::serde]
+    impl Widget for Blank {
+        fn init(&mut self, _cx: &Context) {}
+
+        fn base_title(&self) -> &'static str {
+            "Blank"
+        }
+
+        fn ui(&mut self, _ui: &mut Ui, _cx: &Context, _id: Id) {}
+    }
+
+    inventory::submit!(WidgetKind {
+        kind: "blank-bank",
+        about: "Nothing, for a bank",
+        traits: &[TraitName { krate: "ww_gpio", name: "Bank" }],
+        spawn: |_| Box::new(Blank),
+    });
+
+    #[test]
+    fn a_submitted_kind_is_found_by_its_name_and_its_trait() {
+        let kind = widget_kind("blank-bank").expect("submitted");
+        assert_eq!((kind.spawn)(None).base_title(), "Blank");
+        assert_eq!(views_of("ww_gpio", "Bank").map(|k| k.kind).collect::<Vec<_>>(), ["blank-bank"]);
+        assert_eq!(views_of("ww_gpio", "Pin").count(), 0, "another trait has none");
+        assert!(widget_kind("radar").is_none());
+    }
+}
