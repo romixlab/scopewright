@@ -13,6 +13,11 @@ publish = false
 [package.metadata.wire_weaver]
 wire = "w1.0"
 
+[features]
+# The fake reports a fixed api version instead of the workspace's, so a release changes no UI snapshot of it.
+# sw_ui_testkit turns this on for every UI test binary that depends on it.
+fixed-version = []
+
 [dependencies]
 sw_items = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }

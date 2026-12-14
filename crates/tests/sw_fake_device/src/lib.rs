@@ -504,15 +504,19 @@ fn api() -> Arc<ApiBundleOwned> {
 fn up() -> MountPresenceOwned {
     let version = |v: &str| v.parse().unwrap_or(0);
     let empty = || ApiHashOwned { hash: Vec::new() };
+    // Fixed under "fixed-version" (sw_ui_testkit turns it on): the workspace's version moves at every release, and
+    // a UI snapshot showing it would break on every one.
+    let api_version = if cfg!(feature = "fixed-version") {
+        VersionOwned::new(0, 0, 0)
+    } else {
+        VersionOwned::new(
+            version(env!("CARGO_PKG_VERSION_MAJOR")),
+            version(env!("CARGO_PKG_VERSION_MINOR")),
+            version(env!("CARGO_PKG_VERSION_PATCH")),
+        )
+    };
     MountPresenceOwned::Up {
-        api: FullVersionOwned::new(
-            env!("CARGO_PKG_NAME").to_owned(),
-            VersionOwned::new(
-                version(env!("CARGO_PKG_VERSION_MAJOR")),
-                version(env!("CARGO_PKG_VERSION_MINOR")),
-                version(env!("CARGO_PKG_VERSION_PATCH")),
-            ),
-        ),
+        api: FullVersionOwned::new(env!("CARGO_PKG_NAME").to_owned(), api_version),
         hash: ApiHashPairOwned { no_docs: empty(), with_docs: empty() },
         wire: None,
     }
