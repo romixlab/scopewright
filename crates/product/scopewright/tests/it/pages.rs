@@ -99,7 +99,7 @@ fn session_without_its_timeline_offers_the_ways_to_start() {
         assert!(button.accesskit_node().is_disabled(), "{label} is off");
         assert!(h.query_by_label_contains(reason).is_some(), "{label} says why under it");
     }
-    h.snapshot("session_without_timeline");
+    h.snapshot_options("session_without_timeline", &sw_ui_testkit::snapshot_options());
     h.get_by_label("Open the timeline").click();
     h.run_steps(4);
     assert_alone(&h, Page::Session);

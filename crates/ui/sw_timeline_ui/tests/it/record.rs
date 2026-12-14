@@ -120,7 +120,7 @@ fn a_recording_draws_on_a_lane_per_stream_while_it_runs() {
     settle(&mut h);
     assert!(h.state().panel.is_empty(), "nothing records yet");
     h.get_by_label(sw_timeline_ui::EMPTY_TITLE);
-    h.snapshot("empty");
+    h.snapshot_options("empty", &sw_ui_testkit::snapshot_options());
     let tape = bench.record();
     let (tracks, _) = bench.tracks(tape);
     assert_eq!(tracks.len(), PATHS.len(), "a track per stream");
@@ -133,5 +133,5 @@ fn a_recording_draws_on_a_lane_per_stream_while_it_runs() {
     bench.clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
     settle(&mut h);
     assert_eq!(h.state().panel.error(), None);
-    h.snapshot("recording");
+    h.snapshot_options("recording", &sw_ui_testkit::snapshot_options());
 }
