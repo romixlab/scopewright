@@ -4,7 +4,6 @@
 //! Every action is a `hub` command, sent through the gate as the person at the window, the way an agent's calls go;
 //! the panel never changes the domain itself. [DevicesWidget] puts the panel in the app's tiles.
 
-mod edit;
 mod list;
 mod model;
 mod roles;
@@ -86,7 +85,6 @@ pub struct DevicesPanel {
     failed: Option<String>,
     /// The devices a command is on its way to, by the hub's key.
     busy: BTreeSet<String>,
-    draft: edit::Draft,
 }
 
 impl DevicesPanel {
@@ -99,7 +97,6 @@ impl DevicesPanel {
             unread: None,
             failed: None,
             busy: BTreeSet::new(),
-            draft: edit::Draft::default(),
         }
     }
 
@@ -115,7 +112,7 @@ impl DevicesPanel {
             self.finish(done);
         }
         let mut asks = Asks::default();
-        let Self { shown, unread, failed, busy, draft, .. } = self;
+        let Self { shown, unread, failed, busy, .. } = self;
         if let Some(failed) = failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
         }
@@ -124,7 +121,7 @@ impl DevicesPanel {
         }
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| match shown {
             Some(shown) => {
-                list::devices(ui, shown, busy, draft, &mut asks);
+                list::devices(ui, shown, busy, &mut asks);
                 roles::waiting(ui, shown, busy, &mut asks);
             }
             None if unread.is_none() => {
