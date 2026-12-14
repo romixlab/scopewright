@@ -7,10 +7,10 @@
 //! `devices.pw0.plug.vbus_cycle`, through the gate. Its plug ([FakePlug]) and its UARTs ([FakeUart]) stream what a
 //! test feeds them. Its I2C buses ([FakeI2c]) serve `ww_i2c::I2c` with the register chips a test puts on them.
 
+mod console;
 mod feed;
 mod i2c;
 mod plug;
-mod uart;
 
 use futures_lite::{StreamExt, stream};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -156,11 +156,11 @@ pub struct Received<'i> {
 mod local {
     wire_weaver::ww_codegen!(crate::FakePortwrightApi, local_trait = "FakePortwrightLocal");
 }
+pub use console::{FakeUart, UARTS};
 pub use feed::FED_MAX;
 pub use i2c::{CHIPS_MAX, FakeI2c, I2CS};
 use local::{Bank, FakePortwrightLocal, FakePortwrightLocalByPath};
 pub use plug::FakePlug;
-pub use uart::{FakeUart, UARTS};
 
 /// One power cycle the fake ran.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
