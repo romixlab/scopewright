@@ -213,7 +213,10 @@ async fn a_recording_changes_the_tapes_and_the_capture() {
     let mut follower = Follower::new(&bench).await;
     let cx = Bench::person();
     let capture = bench.served.capture();
-    let spec = || RecordSpecOwned { sources: Some(sources("pw0", &["uart[0].received"])), name: None };
+    let spec = || RecordSpecOwned {
+        sources: Some(sources("pw0", &["console[0].received"])),
+        name: None,
+    };
     let both = [ChangeKind::Tapes, ChangeKind::Capture];
     capture.record(&cx, spec()).await.expect("a tape");
     assert_eq!(follower.seen(), both);

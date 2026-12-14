@@ -22,6 +22,7 @@ mod host;
 mod hub;
 mod latest;
 mod layouts;
+mod library;
 mod lock;
 mod marks;
 mod project;
@@ -33,7 +34,6 @@ mod shared;
 mod sources;
 #[cfg(not(target_arch = "wasm32"))]
 mod tasks;
-mod unserved;
 mod view;
 
 pub use actors::ActorsArea;
@@ -46,12 +46,12 @@ pub use gate::{BINDINGS_MAX, Gate};
 pub use host::{Clock, Tasks};
 pub use hub::HubArea;
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, LayoutsArea};
+pub use library::LibraryArea;
 pub use project::{EXTENSION, ProjectError};
 pub use session::{SessionArea, UNTITLED};
 pub use shared::SESSION;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tasks::Threads;
-pub use unserved::Unserved;
 pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
 
 use lock::locked;
@@ -186,7 +186,8 @@ impl Commands {
         self.shared.stores.load(Ordering::Acquire)
     }
 
-    /// Keeps the saved layouts in `folders`, and confines an agent's layout files to its layouts folder.
+    /// Keeps the saved layouts and the saved I2C lists in `folders`, and confines an agent's layout files to its
+    /// layouts folder.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn use_folders(&self, folders: sw_paths::Folders) {
         *locked(&self.shared.files) = Some(Arc::new(layouts::Files::new(folders)));

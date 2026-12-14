@@ -10,8 +10,42 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_api = { workspace = true }
+egui = { workspace = true }
+# the terminal as a widget of the app's tiles: its kind for layouts, its saved form
+inventory = { workspace = true }
+serde = { workspace = true }
+typetag = { workspace = true }
+ve_widget = { workspace = true }
+# the session's commands, the runner of the terminal's requests, and the dedicated view of ww_uart::Uart
+sw_panels = { workspace = true }
+# the command API's local traits: the devices through the gate
+sw_api = { workspace = true, features = ["local"] }
 sw_uart = { workspace = true }
+# the device of a role, its API's model and a request by path
+sw_tree = { workspace = true }
+# a panel's requests, run from its frames
+ve_basics = { workspace = true }
+ve_theme = { workspace = true }
+# a request and its answer by path, and the items of the tx sink
+futures-lite = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+# the port's line settings and capabilities, and counts with their units
+ww_si = { workspace = true, features = ["std"] }
+ww_uart = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+futures-lite = { workspace = true }
+sw_actors = { workspace = true }
+sw_commands = { workspace = true }
+sw_devices = { workspace = true, features = ["test-support"] }
+sw_fake_device = { workspace = true }
+sw_paths = { workspace = true }
+sw_ui_testkit = { workspace = true }
+tempfile = { workspace = true }
+# the brand faces in the snapshots, which the app installs itself
+ve_theme = { workspace = true, features = ["fonts"] }
+ww_api = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

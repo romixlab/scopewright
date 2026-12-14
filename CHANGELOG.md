@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - The Sources tab lists each device's sources; Record and Stop record the sources ticked there (TL-5).
+- Library commands save, read and list I2C transaction lists per bus; command API version 11 (I2C-1).
+- The I2C commander sends read, write and write-read transactions to a bus and saves them (I2C-1).
+- Each I2C transaction the app sends shows as a span on its bus's I2C track, coloured by outcome (I2C-2).
+- A UART terminal shows what a port receives with its colours, sends text, hex or a break, sets the line (UART-1).
 
 ## [0.16.0] - 2026-12-14
 

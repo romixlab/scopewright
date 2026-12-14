@@ -1,66 +1,231 @@
-//! The fake's UARTs: streams of what a test feeds them.
+//! The fake's UARTs, served as `ww_uart::Uart`: a port that keeps its line settings and what was sent to it, and
+//! receives what a test feeds it.
+//!
+//! It offers 1200 Bd to 3 MBd, RTS/CTS, high-Z and pin test, IO levels of 1.8 V and 3.3 V, and no XON/XOFF or
+//! back-feed detector, so a test sees both what it can set and what it is refused.
 
-use crate::ReceivedOwned;
 use crate::feed::{fed, room};
-use crate::local::Uart;
+use futures_lite::{StreamExt, stream};
+use std::sync::{Mutex, MutexGuard};
 use tokio::sync::watch;
 use wire_weaver::CallContext;
-use wire_weaver::call::{Error, ErrorKind, ItemStream};
-use wire_weaver::stream::{Cursor, Positioned};
-use ww_si::Timed;
+use wire_weaver::call::{Error, ErrorKind, ItemSource, ItemStream, item_stream};
+use wire_weaver::shrink_wrap::MaxLen;
+use wire_weaver::shrink_wrap::tail_bytes::TailBytesOwned;
+use wire_weaver::stream::{Cursor, Positioned, Run, Session};
+use ww_api::ww_error::{DetailOwned, RawCommonErrorOwned};
+use ww_uart::{
+    Baud, Bytes, CapabilitiesOwned, Count, DataBits, IDLE_CHARS_DEFAULT, Mode, Parity, Pin, RxChunkOwned, Second, StopBits, UartConfig,
+    UartLocal, Volt,
+};
 
 /// The UARTs a fake has.
 pub const UARTS: usize = 2;
 
-/// One UART of the fake. Each of its streams sends every item it was fed, from the first on, whenever it is opened,
-/// then waits for more; it ends once the fake is dropped.
+/// Most bytes a fake UART keeps of what was sent to it; a send past it is refused as overloaded.
+pub const SENT_MAX: usize = 64 * 1024;
+
+/// Most breaks a fake UART keeps; one past it is refused as overloaded.
+pub const BREAKS_MAX: usize = 64;
+
+/// What a port holds: its settings and what was sent.
+#[derive(Debug)]
+struct Port {
+    config: UartConfig,
+    sent: Vec<u8>,
+    breaks: Vec<Second>,
+}
+
+impl Default for Port {
+    fn default() -> Self {
+        Self {
+            config: FakeUart::default_config(),
+            sent: Vec::new(),
+            breaks: Vec::new(),
+        }
+    }
+}
+
+/// The session the positions of a fake UART's `rx` are in.
+const RX_SESSION: u32 = 1;
+
+/// One UART of the fake, at 115 200 Bd 8N1 at first. Its `rx` sends every chunk it was fed, from the first on,
+/// whenever it is opened, then waits for more; it ends once the fake is dropped.
 #[derive(Debug, Default)]
 pub struct FakeUart {
-    received: watch::Sender<Vec<ReceivedOwned>>,
-    level: watch::Sender<Vec<Timed<bool>>>,
+    port: Mutex<Port>,
+    received: watch::Sender<Vec<Positioned<RxChunkOwned>>>,
 }
 
 impl FakeUart {
-    /// Receives a chunk of `text`; chunks are numbered from 0.
+    /// What every fake UART can do.
+    pub fn capabilities() -> CapabilitiesOwned {
+        CapabilitiesOwned {
+            min_baud_rate: Baud::base(1_200u32),
+            max_baud_rate: Baud::mega(3u32),
+            io_levels: MaxLen::new(vec![Volt::milli(1_800u16), Volt::milli(3_300u16)]).expect("two levels fit"),
+            io_level_min: None,
+            io_level_max: None,
+            hw_flow_control: true,
+            sw_flow_control: false,
+            high_z_mode: true,
+            test_mode: true,
+            back_feed_detector: false,
+            rx_buffer: Bytes::new(512),
+            tx_buffer: Bytes::new(256),
+        }
+    }
+
+    /// The settings a fake UART starts with: 115 200 Bd, 8N1, no flow control.
+    pub fn default_config() -> UartConfig {
+        UartConfig {
+            baud_rate: Baud::base(115_200u32),
+            data_bits: DataBits::Eight,
+            parity: Parity::None,
+            stop_bits: StopBits::Stop1,
+            mode: Mode::Asynchronous,
+            prevent_back_feed: false,
+            io_level: None,
+            idle_chars: Count::new(IDLE_CHARS_DEFAULT),
+        }
+    }
+
+    /// Its settings now.
+    pub fn config(&self) -> UartConfig {
+        self.held().config.clone()
+    }
+
+    /// Every byte sent to it, in order.
+    pub fn sent(&self) -> Vec<u8> {
+        self.held().sent.clone()
+    }
+
+    /// The length of every break it sent, in order.
+    pub fn breaks(&self) -> Vec<Second> {
+        self.held().breaks.clone()
+    }
+
+    /// Receives `bytes` as one chunk whose first byte arrived at `at` on the device's clock; positions count bytes
+    /// from 0.
     ///
     /// # Panics
     ///
-    /// Past [FED_MAX](crate::FED_MAX) chunks.
-    pub fn receive(&self, text: &str) {
+    /// Past [FED_MAX](crate::FED_MAX) chunks, or for more bytes than a chunk holds.
+    pub fn receive(&self, at: Second, bytes: &[u8]) {
+        let bytes = MaxLen::new(bytes.to_vec()).expect("a test feeds at most UART_CHUNK_MAX bytes a chunk");
         self.received.send_modify(|fed| {
-            let number = u32::try_from(room(fed)).expect("FED_MAX fits u32");
-            fed.push(ReceivedOwned { number, text: text.to_owned() });
+            room(fed);
+            let pos = fed.iter().map(units).sum();
+            let units = u64::try_from(bytes.len()).expect("a chunk's length fits u64");
+            let value = RxChunkOwned { end: None, flags: None, bytes };
+            fed.push(Positioned::Item {
+                pos,
+                units,
+                t: Some(at),
+                clock_epoch: None,
+                run: Run::Live,
+                value,
+            });
         });
     }
 
-    /// Changes the line's level, at a time of the device's clock.
-    ///
-    /// # Panics
-    ///
-    /// Past [FED_MAX](crate::FED_MAX) changes.
-    pub fn change(&self, level: Timed<bool>) {
-        self.level.send_modify(|fed| {
-            room(fed);
-            fed.push(level);
-        });
+    /// The chunks fed, from position `from` on, after the session they are in.
+    fn rx_from(&self, from: u64) -> ItemStream<Positioned<RxChunkOwned>> {
+        let session = Positioned::Session(Session::new(RX_SESSION, from));
+        let chunks = fed(&self.received).filter(move |item| item.as_ref().map_or(true, |item| position(item) >= from));
+        item_stream(stream::once(Ok(session)).chain(chunks))
+    }
+
+    fn held(&self) -> MutexGuard<'_, Port> {
+        crate::locked(&self.port)
     }
 }
 
-impl Uart for &FakeUart {
-    async fn received(&self, _cx: &CallContext) -> Result<ItemStream<ReceivedOwned>, Error> {
-        Ok(fed(&self.received))
+/// The bytes of a fed chunk.
+fn units(item: &Positioned<RxChunkOwned>) -> u64 {
+    match item {
+        Positioned::Item { units, .. } => *units,
+        _ => 0,
+    }
+}
+
+/// The position of a fed chunk's first byte.
+fn position(item: &Positioned<RxChunkOwned>) -> u64 {
+    match item {
+        Positioned::Item { pos, .. } => *pos,
+        _ => 0,
+    }
+}
+
+/// Whether the fake port can run with `config`.
+fn supported(config: &UartConfig) -> bool {
+    let offer = FakeUart::capabilities();
+    let rate = offer.min_baud_rate <= config.baud_rate && config.baud_rate <= offer.max_baud_rate;
+    let mode = matches!(config.mode, Mode::Asynchronous | Mode::HardwareFlowControl | Mode::HighZ | Mode::Test);
+    let level = config.io_level.is_none_or(|level| offer.io_levels.contains(&level));
+    let known = !matches!(config.data_bits, DataBits::Unknown(_)) && !matches!(config.parity, Parity::Unknown(_));
+    rate && mode && level && known && !config.prevent_back_feed
+}
+
+fn wrong_state(reason: &str) -> Error {
+    Error::common(RawCommonErrorOwned::WrongState { reason: DetailOwned::text(reason) })
+}
+
+impl UartLocal for &FakeUart {
+    async fn rx(&self, _cx: &CallContext) -> Result<ItemStream<Positioned<RxChunkOwned>>, Error> {
+        Ok(self.rx_from(0))
     }
 
-    async fn level(&self, _cx: &CallContext) -> Result<ItemStream<Timed<bool>>, Error> {
-        Ok(fed(&self.level))
+    async fn rx_resume(&self, _cx: &CallContext, cursor: Cursor) -> Result<ItemStream<Positioned<RxChunkOwned>>, Error> {
+        match cursor.session {
+            RX_SESSION => Ok(self.rx_from(cursor.pos)),
+            _ => Ok(self.rx_from(0)),
+        }
     }
 
-    // TODO(TL-3): serve the bytes counted once a request by path opens them.
-    async fn bytes(&self, _cx: &CallContext) -> Result<ItemStream<Positioned<u8>>, Error> {
-        Err(ErrorKind::Unimplemented.into())
+    async fn tx(&self, _cx: &CallContext, mut items: ItemSource<TailBytesOwned>) -> Result<(), Error> {
+        while let Some(TailBytesOwned(bytes)) = items.next().await {
+            let mut port = self.held();
+            if port.sent.len() + bytes.len() > SENT_MAX {
+                return Err(ErrorKind::Overloaded.into());
+            }
+            port.sent.extend(bytes);
+        }
+        Ok(())
     }
 
-    async fn bytes_resume(&self, _cx: &CallContext, _cursor: Cursor) -> Result<ItemStream<Positioned<u8>>, Error> {
-        Err(ErrorKind::Unimplemented.into())
+    async fn capabilities(&self, _cx: &CallContext) -> Result<CapabilitiesOwned, Error> {
+        Ok(FakeUart::capabilities())
+    }
+
+    async fn configure(&self, _cx: &CallContext, config: UartConfig) -> Result<UartConfig, Error> {
+        if !supported(&config) {
+            return Err(Error::common(RawCommonErrorOwned::Unsupported));
+        }
+        self.held().config = config.clone();
+        Ok(config)
+    }
+
+    async fn set_pin_level(&self, _cx: &CallContext, _pin: Pin, _is_high: bool) -> Result<(), Error> {
+        match self.held().config.mode {
+            Mode::Test => Ok(()),
+            _ => Err(wrong_state("pins are set by hand only in pin test mode")),
+        }
+    }
+
+    async fn send_break(&self, _cx: &CallContext, duration: Second) -> Result<(), Error> {
+        let mut port = self.held();
+        if matches!(port.config.mode, Mode::HighZ | Mode::Test) {
+            return Err(wrong_state("no break in high-Z or pin test mode"));
+        }
+        if port.breaks.len() >= BREAKS_MAX {
+            return Err(ErrorKind::Overloaded.into());
+        }
+        port.breaks.push(duration);
+        Ok(())
+    }
+
+    async fn tx_pending(&self, _cx: &CallContext) -> Result<Bytes<u32>, Error> {
+        Ok(Bytes::new(0))
     }
 }

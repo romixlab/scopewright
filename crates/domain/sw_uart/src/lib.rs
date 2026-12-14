@@ -1,6 +1,19 @@
 //! UART ports: line settings, send, received bytes as chunks on a track.
+//!
+//! The model of the terminal (UART-1) and of the bytes on the timeline (UART-2), without egui:
+//!
+//! - [mod@terminal]: received bytes through the escape codes onto a screen with scrollback;
+//! - [mod@send]: typed text or hex as the items of the port's `tx` sink;
+//! - [mod@port]: the calls of `ww_uart::Uart` that drive a port, found by path in a device's API;
+//! - [mod@line]: the line settings, each checked against what the port can do;
+//! - [mod@timing]: when each byte of a received chunk arrived.
+
+pub mod line;
+pub mod port;
+pub mod send;
+pub mod terminal;
+pub mod timing;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
-use sw_capture as _;
 use sw_devices as _;
 use sw_items as _;

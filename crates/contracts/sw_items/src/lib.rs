@@ -1,9 +1,9 @@
 //! Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register
-//! accesses, decoded fields, acts on the Who track, the tapes of a project.
+//! accesses, decoded fields, acts on the Who track, the tapes of a project, the I2C transactions the app sent.
 //!
 //! An item type is named as eventfull names one, by crate and path ([ITEMS_CRATE] and the type's path). Written so
-//! far: the [act] on hardware, a span item of the Who track (AI-8), and the [tape], a user item of the project per tape
-//! (PLAT-8).
+//! far: the [act] on hardware, a span item of the Who track (AI-8), the [tape], a user item of the project per tape
+//! (PLAT-8), and the [i2c] call, a span item of a bus's I2C track (I2C-2).
 //!
 //! Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes
 //! only as wire_weaver's evolution rules allow (its docs, `evolution/versions.md`). It names no type of a crate on
@@ -14,6 +14,9 @@
 pub mod act;
 #[cfg(feature = "std")]
 mod act_text;
+pub mod i2c;
+#[cfg(feature = "std")]
+mod i2c_text;
 pub mod tape;
 
 use ww_api::ww_version::{FullVersion, WireVersion};
@@ -28,4 +31,4 @@ pub const ITEMS_VERSION: FullVersion<'static> = ww_api::full_version!();
 pub const WIRE: WireVersion = ww_api::wire_version!();
 
 /// The contract's version: raised with every change of its schema snapshot (`schema/v{VERSION}.json`).
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;

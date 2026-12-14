@@ -17,6 +17,10 @@ wire = "w1.0"
 sw_items = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
+# the I2C buses, served through the trait's local form
+ww_i2c = { workspace = true, features = ["local"] }
+# the UARTs, served through the trait's local form
+ww_uart = { workspace = true, features = ["local"] }
 ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "electrical", "time"] }
 futures-lite = { workspace = true }
