@@ -99,7 +99,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     `config schema` prints the JSON Schema; `check` refuses unknown keys and bad values (`scopewright/src/config.rs`).
   - The window starts without a bad value and says so in the bottom bar. Settings > Agents shows each setting with
     its origin and writes a change into the user file, keeping its comments; a setting a later layer decides is off
-    with the reason (`scopewright/src/settings.rs`). A change to `mcp` opens the agents' socket again.
+    with the reason; the rows are vhrd_egui's `ve_settings` (`scopewright/src/settings.rs`). A change to `mcp`
+    opens the agents' socket again.
 - 📋 **PLAT-19 Session time across starts**: an opened project's tapes keep the times of the session that wrote
   them, while a new session's time starts at 0, so new tapes overlap them on the timeline. Each tape needs its
   start on a shared clock.

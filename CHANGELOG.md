@@ -13,6 +13,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The Devices and Agents panels' buttons are ve_theme's action buttons; a disabled one is hatched (DEV-1, AI-13).
 - A role's Remove asks in place with ve_theme's confirm button: Escape cancels, the focus lands on Cancel (DEV-11).
 - A device's role and label fields are ve_theme's text fields, a draft kept while the list refreshes (DEV-1).
+- Settings rows are vhrd_egui's ve_settings: ve_theme text fields, found by their variable name too (PLAT-18).
 
 ### Fixed
 

@@ -4006,6 +4006,7 @@ dependencies = [
  "ve_dash",
  "ve_native",
  "ve_os",
+ "ve_settings",
  "ve_theme",
  "wire_weaver",
  "ww_si",
@@ -5776,6 +5777,17 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
+]
+
+[[package]]
+name = "ve_settings"
+version = "0.60.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+dependencies = [
+ "egui",
+ "serde",
+ "vc_settings",
+ "ve_theme",
 ]
 
 [[package]]
