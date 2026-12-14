@@ -204,9 +204,10 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **DEV-2 Device info**: firmware, board, last reset, counters, device log.
 - 📋 **DEV-3 Device settings**: read, edit and reset the settings a device declares.
 - 📋 **DEV-4 Firmware update** over the device's own update interface.
-- 🚧 **DEV-5 Generic device view**: the API tree from introspection; call any method, read and write any property,
-  watch any stream. Missing: a control that opens it from a device's card.
-  - A tab of kind `device-api`, opened through `layouts.open_widget` (`sw_tree_ui/src/widget.rs`).
+- ✅ **DEV-5 Generic device view**: the API tree from introspection; call any method, read and write any property,
+  watch any stream.
+  - Open API on a device's card opens it as a tab of kind `device-api` through `layouts.open_widget`
+    (`sw_devices_ui/src/list.rs`, `sw_tree_ui/src/widget.rs`).
   - The model and every request by role through the gate (`sw_tree`). The drawing is split by concern in
     `sw_tree_ui/src`. The tree, its arrays stacked or unrolled: `level.rs`, `label.rs`. Call forms: `method.rs`,
     `editor.rs`. Reads and writes: `property.rs`. Watches and sinks: `stream.rs`, `watching.rs`. Answers as JSON

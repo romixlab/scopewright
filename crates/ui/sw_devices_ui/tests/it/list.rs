@@ -154,3 +154,21 @@ fn the_panel_snapshot() {
     read_again(&mut h);
     h.snapshot("devices");
 }
+
+#[test]
+fn open_api_adds_the_devices_generic_view_to_the_layout() {
+    let hub = Arc::new(FakeHub::new());
+    plug(&hub, "0A1B");
+    let commands = session_on(hub);
+    commands.set_widget_kinds([sw_panels::DEVICE_API.to_owned()]);
+    let mut h = panel(&commands);
+    click(&mut h, "Open API");
+    let api: sw_devices_ui::Api = Arc::new(commands.served());
+    let widgets = futures_lite::future::block_on(api.layouts().widgets(&wire_weaver::CallContext::local())).expect("read");
+    let opened: Vec<_> = widgets
+        .into_inner()
+        .into_iter()
+        .map(|widget| (widget.kind.as_str().to_owned(), widget.source.map(|source| source.role.0.as_str().to_owned())))
+        .collect();
+    assert_eq!(opened, [(sw_panels::DEVICE_API.to_owned(), Some("portwright0".to_owned()))]);
+}
