@@ -2,7 +2,6 @@
 
 use crate::Bench;
 use sw_api::Scopewright as _;
-use sw_fake_device::UARTS;
 use sw_session_api::{RecordBlock, Session as _, SourceInfoOwned, SourceKind};
 
 async fn sources(bench: &Bench) -> Vec<SourceInfoOwned> {
@@ -21,6 +20,7 @@ async fn sources_are_the_streams_of_each_role() {
     let expected = [
         ("pw0", "plug.current", SourceKind::Meter, true, None),
         ("pw0", "plug.port", SourceKind::Port, true, None),
+        ("pw0", "ticks", SourceKind::Port, true, None),
         ("pw0", "uart[0].received", SourceKind::Port, true, None),
         ("pw0", "uart[0].level", SourceKind::Port, true, None),
         ("pw0", "uart[0].bytes", SourceKind::Port, true, Some(RecordBlock::Positioned)),
@@ -28,14 +28,14 @@ async fn sources_are_the_streams_of_each_role() {
         ("pw0", "uart[1].level", SourceKind::Port, true, None),
         ("pw0", "uart[1].bytes", SourceKind::Port, true, Some(RecordBlock::Positioned)),
     ];
-    assert_eq!(seen, expected, "the plug and both UARTs, each stream with why it cannot be recorded");
-    assert_eq!(listed[2].name.as_str(), "pw0 uart[0].received");
+    assert_eq!(seen, expected, "the plug, ticks and both UARTs, each stream with why it cannot be recorded");
+    assert_eq!(listed[3].name.as_str(), "pw0 uart[0].received");
 
     bench
         .commands
         .mount("pw1", std::sync::Arc::new(sw_fake_device::FakePortwright::new()))
         .expect("pw1 is a role");
-    assert_eq!(sources(&bench).await.len(), 2 * (2 + 3 * UARTS), "a second device adds its own");
+    assert_eq!(sources(&bench).await.len(), 2 * expected.len(), "a second device adds its own");
 
     bench.commands.unmount("pw0");
     let left = sources(&bench).await;

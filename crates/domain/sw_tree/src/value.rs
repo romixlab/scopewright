@@ -1,0 +1,134 @@
+//! A device's values as text and back: JSON as the MCP face reads and writes it, quantities with their units
+//! ("500 ms"), or Rust's debug form of the model's value.
+
+use core::fmt;
+use std::error::Error;
+use ww_self::{ApiBundleOwned, ArgumentOwned, TypeOwned, ValueOwned};
+
+/// How a value reads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Style {
+    /// JSON on one line, quantities with their units: what an agent reads and writes too.
+    #[default]
+    Json,
+    /// The model's value in Rust's debug form, every field named.
+    Debug,
+}
+
+/// A value of an answer as text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    /// The value in its [Style].
+    pub text: String,
+    /// The call succeeded, and its result is the type's own `Err`.
+    pub user_error: bool,
+}
+
+/// What failed on the way between bytes, a value and text.
+#[derive(Debug)]
+pub enum ValueError {
+    /// The bytes are no value of the type.
+    Decode(Box<dyn Error + Send + Sync>),
+    /// The value has no bytes, or no default.
+    Encode(Box<dyn Error + Send + Sync>),
+    /// The text is no JSON.
+    Text(serde_json::Error),
+    /// The JSON is no value of the type, or the value has no JSON.
+    Json(ww_json::JsonError),
+}
+
+impl fmt::Display for ValueError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Decode(error) => write!(f, "the answer is no value of its type: {error}"),
+            Self::Encode(error) => write!(f, "the value cannot be sent: {error}"),
+            Self::Text(error) => write!(f, "not JSON: {error}"),
+            Self::Json(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl Error for ValueError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Decode(error) | Self::Encode(error) => Some(error.as_ref()),
+            Self::Text(error) => Some(error),
+            Self::Json(error) => Some(error),
+        }
+    }
+}
+
+/// The codec of the view, the MCP face's: quantities with their units.
+fn codec(model: &ApiBundleOwned) -> ww_json::Codec<'_> {
+    ww_json::Codec::new(model).scaled()
+}
+
+/// The `bytes` of an answer of type `ty` as text in `style`; `None` for a type of nothing: a write, a method that
+/// returns nothing.
+///
+/// # Errors
+///
+/// [ValueError] when the bytes are no value of `ty`.
+pub fn show(bytes: &[u8], ty: Option<&TypeOwned>, model: &ApiBundleOwned, style: Style) -> Result<Shown, ValueError> {
+    let Some(ty) = ty else {
+        return Ok(Shown { text: "done".to_owned(), user_error: false });
+    };
+    let value = ValueOwned::des_shrink_wrap_dyn(bytes, ty, model).map_err(|error| ValueError::Decode(error.into()))?;
+    let text = match style {
+        Style::Json => text_of(&value, ty, model)?,
+        Style::Debug => format!("{value:?}"),
+    };
+    Ok(Shown { text, user_error: matches!(value, ValueOwned::Result(Err(_))) })
+}
+
+/// `bytes` in hex, as the answer's tooltip shows them: "[0A, 1B]".
+pub fn hex(bytes: &[u8]) -> String {
+    format!("{bytes:02X?}")
+}
+
+/// `value` of type `ty` as JSON on one line.
+///
+/// # Errors
+///
+/// [ValueError::Json] for a value JSON cannot hold.
+pub fn text_of(value: &ValueOwned, ty: &TypeOwned, model: &ApiBundleOwned) -> Result<String, ValueError> {
+    Ok(codec(model).to_json(value, ty).map_err(ValueError::Json)?.to_string())
+}
+
+/// The text a person starts from for a value of type `ty`: its default.
+///
+/// # Errors
+///
+/// [ValueError] for a type without a default.
+pub fn default_text(ty: &TypeOwned, model: &ApiBundleOwned) -> Result<String, ValueError> {
+    let value = ValueOwned::default(ty, model).map_err(|error| ValueError::Encode(error.into()))?;
+    text_of(&value, ty, model)
+}
+
+/// The JSON `text` as a value of type `ty`.
+///
+/// # Errors
+///
+/// [ValueError] when the text is no JSON or no value of `ty`.
+pub fn parse(text: &str, ty: &TypeOwned, model: &ApiBundleOwned) -> Result<ValueOwned, ValueError> {
+    let json: serde_json::Value = serde_json::from_str(text).map_err(ValueError::Text)?;
+    codec(model).from_json(&json, ty).map_err(ValueError::Json)
+}
+
+/// The bytes of `value` of type `ty`, for a write or a sink.
+///
+/// # Errors
+///
+/// [ValueError::Encode] when the value does not fit its type.
+pub fn encode(value: &ValueOwned, ty: &TypeOwned, model: &ApiBundleOwned) -> Result<Vec<u8>, ValueError> {
+    value.ser_shrink_wrap_dyn(ty, model).map_err(|error| ValueError::Encode(error.into()))
+}
+
+/// The bytes of the arguments `values` of a call to a method of `args`.
+///
+/// # Errors
+///
+/// [ValueError::Encode] when a value does not fit its argument.
+pub(crate) fn encode_args(values: &[ValueOwned], args: &[ArgumentOwned], model: &ApiBundleOwned) -> Result<Vec<u8>, ValueError> {
+    ValueOwned::ser_args_dyn(values, args, model).map_err(|error| ValueError::Encode(error.into()))
+}

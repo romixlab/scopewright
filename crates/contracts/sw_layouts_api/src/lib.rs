@@ -11,6 +11,8 @@ use ww_api::prelude::*;
 pub const LAYOUTS_MAX: usize = 128;
 /// Longest layout file path, in bytes.
 pub const LAYOUT_PATH_MAX: usize = 1024;
+/// Most widgets in one layout.
+pub const LAYOUT_WIDGETS_MAX: usize = 256;
 
 /// Commands on the layouts of the app and the widgets of the current one.
 #[ww_trait(local = "Layouts")]
@@ -58,6 +60,11 @@ pub trait LayoutsApi {
     /// Closes a widget of the current layout.
     #[effect(edit)]
     fn close_widget(widget: WidgetRef<'i>) -> Result<(), LayoutError>;
+
+    /// The widgets of the current layout in the order they opened, at most [LAYOUT_WIDGETS_MAX]: the app shows
+    /// each.
+    #[effect(read)]
+    fn widgets() -> Result<MaxLen<RefVec<'i, WidgetRef<'i>>, LAYOUT_WIDGETS_MAX>, LayoutError>;
 }
 
 /// A layout.

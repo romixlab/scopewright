@@ -1,0 +1,59 @@
+//! Calls, reads, writes and watches, each sent to the fake device through the session's gate.
+
+use crate::{Bench, click, type_in};
+use egui_kittest::kittest::Queryable as _;
+use sw_fake_device::{Mode, TICKS};
+
+#[test]
+fn a_call_sends_its_arguments_and_shows_the_answer() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    click(&mut h, "mode of set_mode");
+    click(&mut h, "Power");
+    click(&mut h, "Call set_mode");
+    assert_eq!(bench.device.mode(), Mode::Power);
+    h.get_by_label(r#"{"Ok":"Power"}"#);
+}
+
+#[test]
+fn an_error_of_the_api_is_shown_apart_from_a_failure() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    click(&mut h, "limit of set_mode: Some or None");
+    type_in(&mut h, "limit of set_mode", "0");
+    click(&mut h, "Call set_mode");
+    h.get_by_label(r#"{"Err":"ZeroLimit"}"#);
+    assert_eq!(bench.device.mode(), Mode::Off, "refused");
+}
+
+#[test]
+fn a_property_is_written_then_read_back() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    type_in(&mut h, "Value of bank[0].threshold", "700");
+    click(&mut h, "Write bank[0].threshold");
+    assert_eq!(bench.device.bank_threshold(0), Some(700));
+    h.get_by_label("written");
+    click(&mut h, "Read bank[0].threshold");
+    h.get_by_label("700");
+}
+
+#[test]
+fn a_value_that_does_not_parse_keeps_its_text_and_is_refused() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    type_in(&mut h, "Value of bank[0].threshold", "-1");
+    click(&mut h, "Write bank[0].threshold");
+    assert_eq!(bench.device.bank_threshold(0), Some(0), "nothing written");
+    assert!(h.query_by_label("written").is_none());
+}
+
+#[test]
+fn a_watched_stream_shows_its_items_until_it_ends() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    click(&mut h, "Watch ticks");
+    h.get_by_label(&format!("{TICKS} items"));
+    h.get_by_label("ended");
+    h.get_by_label(&TICKS.to_string());
+}

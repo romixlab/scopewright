@@ -59,12 +59,13 @@ async fn each_stream_has_its_name_its_path_and_why_it_is_blocked() {
     let expected = [
         DeviceStream { series: true, ..stream("plug.current", &[0, 2], None) },
         stream("plug.port", &[0, 3], None),
-        stream("uart[0].received", &[1, 0, 0], None),
-        stream("uart[0].level", &[1, 0, 1], None),
-        stream("uart[0].bytes", &[1, 0, 2], Some(Blocked::Positioned)),
-        stream("uart[1].received", &[1, 1, 0], None),
-        stream("uart[1].level", &[1, 1, 1], None),
-        stream("uart[1].bytes", &[1, 1, 2], Some(Blocked::Positioned)),
+        stream("ticks", &[2], None),
+        stream("uart[0].received", &[4, 0, 0], None),
+        stream("uart[0].level", &[4, 0, 1], None),
+        stream("uart[0].bytes", &[4, 0, 2], Some(Blocked::Positioned)),
+        stream("uart[1].received", &[4, 1, 0], None),
+        stream("uart[1].level", &[4, 1, 1], None),
+        stream("uart[1].bytes", &[4, 1, 2], Some(Blocked::Positioned)),
     ];
     assert_eq!(found.streams, expected);
 }

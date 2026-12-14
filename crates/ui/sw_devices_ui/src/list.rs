@@ -158,7 +158,7 @@ fn why_off(device: &DeviceInfoOwned, working: bool) -> Option<&'static str> {
     }
 }
 
-/// Identify, Connect or Disconnect, and the pin.
+/// Identify, Connect or Disconnect, Open API, and the pin.
 fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool, asks: &mut Asks) {
     let why_not = why_off(device, working);
     let mut send = |command: fn(RoleOwned) -> Command, what: &str| {
@@ -176,6 +176,10 @@ fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool,
         }
     } else if button(ui, "Connect", "Opens it, so its commands and tracks work under its role", why_not).clicked() {
         send(Command::Connect, "Connecting");
+    }
+    let help = "Opens a tab with its whole API: call its methods, read and write its properties, watch its streams";
+    if button(ui, "Open API", help, why_not).clicked() {
+        send(Command::OpenApi, "Opening the API of");
     }
     keep_role(ui, device, shown, why_not, asks);
     if working {

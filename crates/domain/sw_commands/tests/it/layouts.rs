@@ -5,6 +5,7 @@ use crate::Bench;
 use crate::hub::{key, plug, role};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
+use sw_api::sw_api_types::{RoleOwned, SourceRefOwned};
 use sw_devices_api::Hub as _;
 use sw_layouts_api::{LayoutError, Layouts as _};
 use sw_view_api::View as _;
@@ -52,6 +53,22 @@ async fn the_person_saves_and_loads_a_layout() {
     assert!(!layouts.current(&cx).await.expect("readable").unsaved, "loaded as saved");
     let view = bench.served.view().get(&cx).await.expect("readable");
     assert_eq!(view.layout.as_ref().map(|name| name.as_str()), Some("UART debug"), "the view names it");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_widgets_of_the_current_layout_are_listed_in_the_order_they_opened() {
+    let bench = Bench::new();
+    let layouts = bench.served.layouts();
+    let cx = Bench::person();
+    let source = SourceRefOwned { role: RoleOwned(text("pw0")), path: text("uart[0]") };
+    let first = layouts.open_widget(&cx, text("terminal"), Some(source.clone())).await.expect("a known kind");
+    let second = layouts.open_widget(&cx, text("terminal"), Some(source)).await.expect("a known kind");
+    assert_eq!(second.instance, 1, "a second terminal on the same source");
+    let listed = layouts.widgets(&cx).await.expect("readable").into_inner();
+    assert_eq!(listed, [first.clone(), second.clone()]);
+
+    layouts.close_widget(&cx, first).await.expect("open");
+    assert_eq!(layouts.widgets(&cx).await.expect("readable").into_inner(), [second]);
 }
 
 #[tokio::test(start_paused = true)]

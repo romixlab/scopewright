@@ -13,10 +13,10 @@ use crate::hub;
 use crate::lock::locked;
 use crate::shared::Shared;
 use std::sync::Arc;
-use sw_api_types::{LAYOUT_NAME_MAX, LimitError, SessionSpan, SourceRefOwned, WIDGET_KIND_MAX, WidgetRefOwned};
+use sw_api_types::{LAYOUT_NAME_MAX, LimitError, RoleOwned, SessionSpan, SourceRefOwned, WIDGET_KIND_MAX, WidgetRefOwned};
 use sw_devices::{RolesError, Wanted};
 use sw_layouts::{Arrangement, Current, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
-use sw_layouts_api::{LAYOUT_PATH_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned};
+use sw_layouts_api::{LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned};
 use sw_paths::Folders;
 use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
@@ -45,6 +45,7 @@ pub trait Arranger: Send + Sync {
 // A layout holds every role a session may have, each with a serial the hub may send.
 const _: () = assert!(sw_layouts::ROLES_MAX == sw_devices_api::ROLES_MAX, "a layout holds a session's roles");
 const _: () = assert!(sw_layouts::SERIAL_MAX == sw_devices_api::SERIAL_MAX, "a pin holds a hub's serial");
+const _: () = assert!(sw_layouts::WIDGETS_MAX == LAYOUT_WIDGETS_MAX, "`widgets` answers every widget of a layout");
 
 /// The saved layouts and where agents may read and write layout files.
 pub(crate) struct Files {
@@ -220,6 +221,12 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         Ok(WidgetRefOwned { kind, source, instance: widget.instance })
     }
 
+    async fn widgets(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<WidgetRefOwned>, LAYOUT_WIDGETS_MAX>> {
+        let current = self.current();
+        let widgets = current.layout().widgets.iter().filter_map(widget_ref).take(LAYOUT_WIDGETS_MAX);
+        Ok(MaxLen::new(widgets.collect()).expect("at most LAYOUT_WIDGETS_MAX"))
+    }
+
     async fn close_widget(&self, _cx: &CallContext, widget: WidgetRefOwned) -> Reply<()> {
         let widget = Widget {
             kind: widget.kind.into_inner(),
@@ -249,6 +256,22 @@ fn info(name: &str, is_current: bool, current: &Current) -> LayoutInfoOwned {
 /// `source` as a layout keeps it.
 fn source_of(source: SourceRefOwned) -> Source {
     Source { role: source.role.0.into_inner(), path: source.path.into_inner() }
+}
+
+/// `widget` of a layout as the commands show it; `None` for one whose kind, role or path a layout file made too long.
+fn widget_ref(widget: &Widget) -> Option<WidgetRefOwned> {
+    let source = match &widget.source {
+        Some(source) => Some(SourceRefOwned {
+            role: RoleOwned(MaxLen::new(source.role.clone()).ok()?),
+            path: MaxLen::new(source.path.clone()).ok()?,
+        }),
+        None => None,
+    };
+    Some(WidgetRefOwned {
+        kind: MaxLen::new(widget.kind.clone()).ok()?,
+        source,
+        instance: widget.instance,
+    })
 }
 
 /// `role` of the session as a layout keeps it.

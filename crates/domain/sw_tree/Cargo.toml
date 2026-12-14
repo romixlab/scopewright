@@ -10,7 +10,24 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_devices = { workspace = true }
+# the devices by role, reached through the gate
+sw_api = { workspace = true, features = ["local"] }
+# the requests to a device's mount slot
+wire_weaver = { workspace = true, features = ["std"] }
+# values as the text the MCP face reads and writes, quantities with their units
+serde_json = { workspace = true }
+ww_json = { workspace = true }
+# the model of a device's API from its introspection
+ww_self = { workspace = true, features = ["std"] }
+# the count of a stream's items
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+futures-lite = { workspace = true }
+sw_actors = { workspace = true }
+sw_commands = { workspace = true }
+sw_devices = { workspace = true, features = ["test-support"] }
+sw_fake_device = { workspace = true }
 
 [lints]
 workspace = true

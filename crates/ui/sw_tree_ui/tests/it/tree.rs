@@ -1,0 +1,72 @@
+//! The tree as it shows: the device's API, a device not connected, the modes of arrays.
+
+use crate::{Bench, ROLE, click, disabled};
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+
+#[test]
+fn the_view_shows_the_api_of_the_device_of_its_role() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    h.get_by_label("FakePortwrightApi");
+    for control in [
+        "Call set_mode",
+        "Watch ticks",
+        "Read bank[0].threshold",
+        "Write bank[0].enabled",
+        "Read plug.vbus",
+    ] {
+        assert!(!disabled(&h, control), "{control} is enabled");
+    }
+    for control in ["Read bank[0].threshold", "Watch ticks", "Call set_mode"] {
+        click(&mut h, control);
+    }
+    h.snapshot_options("device_api", &sw_ui_testkit::snapshot_options());
+}
+
+#[test]
+fn a_read_only_property_keeps_write_disabled() {
+    let bench = Bench::new(true);
+    let h = bench.view();
+    assert!(disabled(&h, "Write plug.vbus"), "the plug's VBUS is read-only");
+    assert!(h.query_by_label("Value of plug.vbus").is_none(), "no editor for what cannot be written");
+}
+
+#[test]
+fn a_device_not_connected_is_offered_a_reconnect() {
+    let bench = Bench::new(false);
+    let mut h = bench.view();
+    h.get_by_label("No device connected.");
+    click(&mut h, "Reconnect");
+    h.run_steps(6);
+    h.get_by_label("FakePortwrightApi");
+    assert!(h.query_by_label(&format!("Reaching {ROLE}…")).is_none());
+}
+
+#[test]
+fn unrolled_arrays_show_every_bank_folded_and_stacked_one_open() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    assert!(h.query_by_label("Dedicated views of bank[1]").is_none(), "stacked, the first bank alone shows");
+    h.get_by_label("Read bank[0].threshold");
+    click(&mut h, "Unroll");
+    h.get_by_label("Dedicated views of bank[0]");
+    h.get_by_label("Dedicated views of bank[1]");
+    assert!(h.query_by_label("Read bank[0].threshold").is_none(), "unrolled, each trait folds");
+    click(&mut h, "Stack");
+    h.get_by_label("Read bank[0].threshold");
+    assert!(h.query_by_label("Dedicated views of bank[1]").is_none());
+}
+
+#[test]
+fn the_index_selector_steps_to_the_next_valid_bank() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    // The banks' selector comes before the UARTs'.
+    let lower = h.get_all_by_label("<").next().expect("an index selector");
+    assert!(lower.accesskit_node().is_disabled(), "no bank below the first");
+    h.get_all_by_label(">").next().expect("an index selector").click();
+    h.run_steps(6);
+    h.get_by_label("Read bank[1].threshold");
+    let higher = h.get_all_by_label(">").next().expect("an index selector");
+    assert!(higher.accesskit_node().is_disabled(), "no bank past the last");
+}

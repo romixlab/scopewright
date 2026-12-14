@@ -4937,14 +4937,18 @@ dependencies = [
  "egui",
  "egui-wgpu",
  "futures-lite",
+ "inventory",
+ "serde",
  "sw_actors",
  "sw_api",
  "sw_commands",
+ "typetag",
  "ve_basics",
  "ve_theme",
  "ve_widget",
  "wgpu",
  "wire_weaver",
+ "ww_api",
  "ww_si",
 ]
 
@@ -5097,15 +5101,43 @@ dependencies = [
 name = "sw_tree"
 version = "0.15.0"
 dependencies = [
+ "futures-lite",
+ "serde_json",
+ "sw_actors",
+ "sw_api",
+ "sw_commands",
  "sw_devices",
+ "sw_fake_device",
+ "wire_weaver",
+ "ww_json",
+ "ww_self",
+ "ww_si",
 ]
 
 [[package]]
 name = "sw_tree_ui"
 version = "0.15.0"
 dependencies = [
+ "egui",
+ "egui_kittest",
+ "futures-lite",
+ "inventory",
+ "serde",
+ "sw_actors",
  "sw_api",
+ "sw_commands",
+ "sw_devices",
+ "sw_fake_device",
+ "sw_panels",
  "sw_tree",
+ "sw_ui_testkit",
+ "typetag",
+ "ve_basics",
+ "ve_theme",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_self",
 ]
 
 [[package]]
