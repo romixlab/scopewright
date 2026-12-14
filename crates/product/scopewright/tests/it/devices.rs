@@ -26,7 +26,7 @@ fn connect_a_device_leads_to_the_device_list() {
     h.get_by_label("Connect").click();
     h.run_steps(4);
     h.get_by_label("connected");
-    h.snapshot("devices_connected");
+    h.snapshot_options("devices_connected", &sw_ui_testkit::snapshot_options());
 }
 
 #[test]

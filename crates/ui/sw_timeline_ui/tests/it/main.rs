@@ -4,7 +4,7 @@
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
 use egui::vec2;
-use egui_kittest::{Harness, SnapshotOptions};
+use egui_kittest::Harness;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use sw_actors::{Actors, Settings, actor_id};
@@ -109,7 +109,7 @@ fn the_persons_cycle_draws_on_their_lane_of_the_who_track() {
     assert_eq!(h.state().panel.error(), None);
     let rect = h.state().panel.lane_rect(lane).expect("the person's lane is on screen");
     assert!(rect.width() > 0.0, "the lane has room: {rect:?}");
-    h.snapshot_options("who_track", &SnapshotOptions::default());
+    h.snapshot_options("who_track", &sw_ui_testkit::snapshot_options());
 }
 
 /// The open-widget menu offers the timeline under the session's widgets.
