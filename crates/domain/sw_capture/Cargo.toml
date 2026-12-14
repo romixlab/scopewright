@@ -20,5 +20,8 @@ sw_clock = { workspace = true }
 sw_devices = { workspace = true }
 sw_items = { workspace = true }
 
+[dev-dependencies]
+tempfile = { workspace = true }
+
 [lints]
 workspace = true

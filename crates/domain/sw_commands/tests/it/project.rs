@@ -1,0 +1,150 @@
+//! Projects through the gate (PLAT-8): saved under a name and opened again, closed, and an agent's paths kept inside
+//! the projects folder (AI-9).
+
+use crate::Bench;
+use crate::session::{cycle, name, refused};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use sw_api::Scopewright as _;
+use sw_commands::UNTITLED;
+use sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, Session as _, SessionError};
+use wire_weaver::call::CallError;
+use ww_api::prelude::MaxLen;
+
+/// `path` as a project path.
+fn path(path: &str) -> ProjectPathOwned {
+    ProjectPathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(path.to_owned()).expect("a short path"))
+}
+
+/// `file` as a project path.
+fn at(file: &Path) -> ProjectPathOwned {
+    path(file.to_str().expect("a scratch path is text"))
+}
+
+/// The scratch folders of untitled projects under the bench's root.
+fn scratch(bench: &Bench) -> Vec<PathBuf> {
+    let Ok(folders) = std::fs::read_dir(bench.root.path().join("untitled")) else {
+        return Vec::new();
+    };
+    folders.map(|entry| entry.expect("a folder entry").path()).collect()
+}
+
+/// Whether `reply` is refused for the session's state.
+fn wrong_state<T: std::fmt::Debug>(reply: &Result<T, CallError<SessionError>>) -> bool {
+    matches!(reply, Err(CallError::Common(_)))
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_project_saved_under_a_name_opens_again_with_its_tapes() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let tape = cycle(&bench).await;
+    session.rename_tape(&cx, tape, name("plug test")).await.expect("a tape of the session");
+    assert_eq!(scratch(&bench).len(), 1, "the untitled project is written to its folder");
+    let file = kept.path().join("bench.wwt");
+    session.save_as(&cx, at(&file)).await.expect("saved");
+    let current = session.current(&cx).await.expect("the one session");
+    assert_eq!((current.name.as_str(), current.path, current.unsaved), ("bench", Some(at(&file)), false));
+    assert!(scratch(&bench).is_empty(), "the untitled project's folder is gone");
+
+    let next = cycle(&bench).await;
+    assert_ne!(next, tape, "the next act opens a new tape");
+    assert!(session.current(&cx).await.expect("the one session").unsaved);
+    session.save(&cx).await.expect("saved again");
+    drop(bench);
+
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    session.open(&cx, at(&file)).await.expect("opened");
+    let tapes = session.tapes(&cx).await.expect("readable");
+    let names: Vec<_> = tapes.iter().map(|tape| (tape.name.as_str(), tape.end.is_some())).collect();
+    assert_eq!(names, [("plug test", true), ("tape-2", true)]);
+    assert_eq!(bench.acts().await.len(), 2, "the acts read from the project");
+    assert!(scratch(&bench).is_empty(), "the untitled project made at the start is gone");
+}
+
+#[tokio::test(start_paused = true)]
+async fn unsaved_changes_hold_an_open_and_a_close_until_discarded() {
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let other = bench.root.path().join("other.wwt");
+    session.save_as(&cx, at(&other)).await.expect("an empty project saves");
+    session.close(&cx).await.expect("nothing to save");
+    cycle(&bench).await;
+    assert!(wrong_state(&session.open(&cx, at(&other)).await), "an open waits for a save");
+    assert!(wrong_state(&session.close(&cx).await), "a close waits for a save");
+    session.discard_and_close(&cx).await.expect("discarded");
+    let current = session.current(&cx).await.expect("the one session");
+    assert_eq!((current.name.as_str(), current.path, current.unsaved), (UNTITLED, None, false));
+    assert!(session.tapes(&cx).await.expect("readable").is_empty());
+    assert_eq!(scratch(&bench).len(), 1, "a new untitled project, the one before gone");
+    session.open(&cx, at(&other)).await.expect("nothing to save");
+    assert!(scratch(&bench).is_empty(), "the empty untitled project is gone");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_save_needs_a_name_and_a_new_file() {
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    assert!(wrong_state(&session.save(&cx).await), "an untitled project is saved with save_as");
+    let taken = bench.root.path().join("taken.wwt");
+    std::fs::write(&taken, b"not a project").expect("written");
+    assert_eq!(refused(session.save_as(&cx, at(&taken)).await), Some(SessionError::Exists));
+    assert_eq!(refused(session.open(&cx, at(&taken)).await), Some(SessionError::NotAProject));
+    let missing = bench.root.path().join("missing");
+    assert_eq!(refused(session.open(&cx, at(&missing)).await), Some(SessionError::NotFound));
+}
+
+/// The agent's `session.save_as(to)`, which the person approves.
+async fn agent_saves_as(bench: &Bench, to: &str) -> Result<(), CallError<SessionError>> {
+    let served = Arc::clone(&bench.served);
+    let to = path(to);
+    let call = tokio::spawn(async move { served.session().save_as(&Bench::agent(), to).await });
+    bench.approve_next().await;
+    call.await.expect("the task ends")
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agents_project_lies_in_the_projects_folder() {
+    let bench = Bench::on_files();
+    agent_saves_as(&bench, "run-1").await.expect("saved");
+    let file = bench.root.path().join("projects").join("run-1.wwt");
+    assert!(file.is_file(), "the agent's name, in the projects folder, with the extension");
+
+    let session = bench.served.session();
+    let agent = Bench::agent();
+    for outside in ["/tmp/run-2", "../run-2", "../untitled/run-2"] {
+        assert_eq!(refused(agent_saves_as(&bench, outside).await), Some(SessionError::PathRefused), "{outside}");
+        assert_eq!(refused(session.open(&agent, path(outside)).await), Some(SessionError::PathRefused), "{outside}");
+    }
+    session.open(&agent, path("run-1")).await.expect("the project open now");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_in_memory_has_no_project_file() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let file = bench.root.path().join("bench.wwt");
+    assert!(matches!(session.save_as(&cx, at(&file)).await, Err(CallError::Unavailable(_))), "no file");
+    assert!(matches!(session.open(&cx, at(&file)).await, Err(CallError::Unavailable(_))), "no file");
+    cycle(&bench).await;
+    session.discard_and_close(&cx).await.expect("a new session in memory");
+    assert!(session.tapes(&cx).await.expect("readable").is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_untitled_project_without_tapes_goes_with_the_session() {
+    let root = {
+        let bench = Bench::on_files();
+        assert_eq!(scratch(&bench).len(), 1, "the untitled project's folder");
+        let Bench { root, .. } = bench;
+        root
+    };
+    let left = std::fs::read_dir(root.path().join("untitled")).expect("the untitled folder stays").count();
+    assert_eq!(left, 0, "nothing to recover, so no folder kept");
+}

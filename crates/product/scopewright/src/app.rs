@@ -75,18 +75,21 @@ impl App {
 
     /// [`Self::new`] on the shell's `options`, such as [`options`] made the same on every machine for a test.
     pub fn with_options(cc: &eframe::CreationContext<'_>, guard: Option<StartupGuard>, options: ShellOptions, layered: Layered) -> Self {
-        let session = Session::for_this_user();
+        #[cfg(not(target_arch = "wasm32"))]
+        let root = eframe::storage_dir(crate::APP_ID);
+        #[cfg(target_arch = "wasm32")]
+        let root = None;
+        let (session, no_project) = Session::for_this_user(root);
         #[cfg(not(target_arch = "wasm32"))]
         let found = session.find_devices();
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(root) = eframe::storage_dir(crate::APP_ID) {
-            session.keep_layouts_under(root);
-        }
         // TODO(PLAT-9): hand the session an arranger on ve_app's `Shell::arrangement` and `Shell::arrange`, once
         // vhrd_egui has them, so a load arranges the window and a save keeps its arrangement.
         #[cfg(not(target_arch = "wasm32"))]
         let mcp = layered.settings().mcp;
         let mut app = Self::with_session(cc, guard, options, session, layered);
+        if let Some(error) = no_project {
+            app.warn(error);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             if let Err(error) = found {

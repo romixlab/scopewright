@@ -31,18 +31,48 @@ impl Session {
 
     /// [Self::new] on `clock`, such as one a test moves.
     pub fn on_clock(name: &str, record: [u8; 16], clock: Arc<dyn Clock>) -> Self {
-        let actors = Actors::new(name, Settings::default(), clock.now())
-            .or_else(|_| Actors::new(PERSON_FALLBACK, Settings::default(), clock.now()))
-            .expect("the fallback name is a valid actor name");
-        let commands = Commands::new(Arc::new(actors), clock, record);
-        let served = Arc::new(commands.clone().served());
-        Self { commands, served }
+        let actors = person(name, clock.as_ref());
+        Self::over(Commands::new(Arc::new(actors), clock, record))
     }
 
-    /// The session of the person logged in to the system, under a record new to this start.
-    pub fn for_this_user() -> Self {
+    /// [Self::new] on files under `root`, the app's data folder: its project and the saved layouts lie there
+    /// (PLAT-8, PLAT-9).
+    ///
+    /// # Errors
+    ///
+    /// When the folder or the file of the untitled project cannot be made.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn on_files(name: &str, record: [u8; 16], root: std::path::PathBuf) -> Result<Self, sw_commands::ProjectError> {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
+        let actors = person(name, clock.as_ref());
+        let folders = sw_paths::Folders::under(root);
+        Ok(Self::over(Commands::on_files(Arc::new(actors), clock, folders, record)?))
+    }
+
+    /// The session of the person logged in to the system, under a record new to this start: on files under `root`
+    /// when given, else in memory. A project that cannot be made there leaves the session in memory, with the error.
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    pub fn for_this_user(root: Option<std::path::PathBuf>) -> (Self, Option<String>) {
         let name = std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_default();
-        Self::new(&name, fresh_record())
+        let record = fresh_record();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(root) = root {
+            return match Self::on_files(&name, record, root.clone()) {
+                Ok(session) => (session, None),
+                Err(error) => {
+                    let session = Self::new(&name, record);
+                    session.commands.use_folders(sw_paths::Folders::under(root));
+                    (session, Some(format!("Projects cannot be saved: {error}: {}", source_of(&error))))
+                }
+            };
+        }
+        (Self::new(&name, record), None)
+    }
+
+    /// The session over `commands`.
+    fn over(commands: Commands) -> Self {
+        let served = Arc::new(commands.clone().served());
+        Self { commands, served }
     }
 
     /// Finds devices through the WireWeaver hub of this user, which need not run yet. A session finds none without.
@@ -68,12 +98,6 @@ impl Session {
         sw_serve::McpHost::start(sw_mcp::McpFace::new(&self.commands, settings), dir)
     }
 
-    /// Keeps the saved layouts and the layout files under `root`, the app's data folder (PLAT-9).
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn keep_layouts_under(&self, root: std::path::PathBuf) {
-        self.commands.use_folders(sw_paths::Folders::under(root));
-    }
-
     /// The command API as panels call it: every call passes the gate.
     pub fn served(&self) -> &Arc<Served> {
         &self.served
@@ -83,6 +107,19 @@ impl Session {
     pub fn commands(&self) -> &Commands {
         &self.commands
     }
+}
+
+/// The actors with the person `name` at the window, or [PERSON_FALLBACK] for a name that cannot be an actor's.
+fn person(name: &str, clock: &dyn Clock) -> Actors {
+    Actors::new(name, Settings::default(), clock.now())
+        .or_else(|_| Actors::new(PERSON_FALLBACK, Settings::default(), clock.now()))
+        .expect("the fallback name is a valid actor name")
+}
+
+/// The cause under `error`, for a person to read; empty when it has none.
+#[cfg(not(target_arch = "wasm32"))]
+fn source_of(error: &dyn std::error::Error) -> String {
+    error.source().map(ToString::to_string).unwrap_or_default()
 }
 
 /// A record id no other start shares: the wall clock's nanoseconds, the process id in the last bytes.

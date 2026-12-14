@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use sw_actors::{Actors, Settings, actor_id};
 use sw_api::Scopewright as _;
+use sw_api::sw_session_api::Session as _;
 use sw_api_types::SessionTime;
 use sw_commands::{Clock, Commands};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
@@ -118,4 +119,18 @@ fn the_timeline_registers_itself_as_a_session_widget() {
     let info = info.expect("the timeline is registered");
     assert_eq!(info.group_path, "session");
     assert_eq!((info.spawn_fn)().base_title(), "Timeline");
+}
+
+/// A close puts the tapes in a new store: the timeline draws that one, without the closed session's lanes.
+#[test]
+fn a_closed_session_leaves_the_timeline() {
+    let commands = cycled();
+    let lane = commands.who_lane(actor_id(PERSON)).expect("the person's act opened their lane");
+    let served = commands.clone().served();
+    let mut h = harness(commands);
+    settle(&mut h);
+    assert!(h.state().panel.lane_rect(lane).is_some(), "the person's lane is drawn");
+    futures_lite::future::block_on(served.session().discard_and_close(&CallContext::local())).expect("closed");
+    settle(&mut h);
+    assert_eq!(h.state().panel.lane_rect(lane), None, "the lane went with its store");
 }
