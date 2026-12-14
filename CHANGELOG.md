@@ -21,7 +21,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Changed
 
-- The command API's contract is version 8: sources say why they cannot be recorded, items have a place (TL-1).
+- The command API's contract is version 10: sources say why they cannot be recorded, items have a place (TL-1).
 - The Session page starts with the timeline open (TL-1).
 
 ## [0.15.0] - 2026-12-14
