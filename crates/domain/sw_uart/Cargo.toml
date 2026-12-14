@@ -10,9 +10,21 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# the terminal grid: received bytes through the escape codes onto a screen with scrollback
+alacritty_terminal = { workspace = true }
+# the clock of the tracks the received bytes are on
 sw_capture = { workspace = true }
 sw_devices = { workspace = true }
 sw_items = { workspace = true }
+# the terminal's send settings, kept with its view
+serde = { workspace = true }
+# counts and times with their units
+ww_si = { workspace = true, features = ["std"] }
+# the port's interface: its line settings, capabilities and received chunks
+ww_uart = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+ww_api = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

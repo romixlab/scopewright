@@ -88,6 +88,10 @@ tests_common = { git = "https://github.com/vhrdtech/wire_weaver", default-featur
 ww_hub_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_indication = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_firmware_info = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+# The terminal grid of the UART terminal: escape codes, cursor, scrollback (git until 0.26.1, the first release that builds for wasm32)
+alacritty_terminal = { git = "https://github.com/alacritty/alacritty", default-features = false }
+# A serial port: its line settings, received chunks and the send sink, as Portwright serves it (UART-1)
+ww_uart = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # The standard device clock, served by the test hub's device
 ww_date_time = { git = "https://github.com/vhrdtech/ww_base", default-features = false }

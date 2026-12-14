@@ -191,6 +191,8 @@ ww_local_socket = { git = "https://github.com/vhrdtech/wire_weaver", role = "fac
 tests_common = { git = "https://github.com/vhrdtech/wire_weaver", role = "tests" }
 ww_indication = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 ww_firmware_info = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
+ww_uart = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
+alacritty_terminal = { git = "https://github.com/alacritty/alacritty", role = "domain" }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" }
 ww_json = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" }
 ww_quantity = { git = "https://github.com/vhrdtech/wire_weaver", role = "domain" }
