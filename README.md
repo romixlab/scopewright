@@ -59,8 +59,7 @@ change.
 
 ```sh
 cargo run
-just install     # scopewright on PATH
-just launcher    # desktop launcher entry and icon
+just install     # scopewright on PATH, with its launcher entry and icon
 ```
 
 ## Architecture

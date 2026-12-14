@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Changed
+
+- `just install` puts the launcher entry and icon with the binary; `just launcher` is gone (PLAT-1).
+
 ### Fixed
 
 - Turning agents off waits for the socket to actually close, fixing a flaky test (AI-12).
