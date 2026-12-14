@@ -4,7 +4,7 @@
 use crate::Bench;
 use futures_lite::StreamExt;
 use sw_api::Scopewright as _;
-use sw_api_types::{CursorId, SessionTime, TargetOwned, TimeRange};
+use sw_api_types::{ActorId, CursorId, SessionTime, TargetOwned, TimeRange};
 use sw_view_api::{View as _, ViewError};
 use wire_weaver::call::CallError;
 use ww_si::Nanos;
@@ -35,6 +35,33 @@ async fn an_agent_moves_the_view_only_while_followed() {
     assert!(matches!(moved, Err(CallError::Api(ViewError::NotFollowed))), "{moved:?}");
     let seen = bench.served.view().get(&Bench::person()).await.expect("readable");
     assert_eq!(seen.cursors.playhead, None, "a refused move changes nothing");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_person_alone_chooses_whom_the_view_follows() {
+    let bench = Bench::new();
+    let view = bench.served.view();
+    let (person, agent) = (Bench::person(), Bench::agent());
+    let Ok(((), mut presence)) = view.presence(&person).await.expect("the stream opens") else {
+        panic!("the presence stream opens")
+    };
+    presence.next().await.expect("the presence now").expect("an item");
+    let itself = view.follow(&agent, Bench::agent_id(), true).await;
+    assert!(matches!(itself, Err(CallError::Denied(_))), "an agent does not switch it on: {itself:?}");
+    let nobody = view.follow(&person, ActorId(9), true).await;
+    assert!(matches!(nobody, Err(CallError::Common(_))), "no such actor: {nobody:?}");
+
+    view.follow(&person, Bench::agent_id(), true).await.expect("the person follows the agent");
+    let now = presence.next().await.expect("the presence again").expect("an item");
+    let followed: Vec<_> = now.actors.iter().filter(|entry| entry.followed).map(|entry| entry.actor).collect();
+    assert_eq!(followed, [Bench::agent_id()], "every follower of the presence sees it");
+    view.set_cursor(&agent, CursorId::Playhead, Some(at(7))).await.expect("the agent moves the view");
+
+    view.follow(&person, Bench::agent_id(), false).await.expect("no longer");
+    let moved = view.set_cursor(&agent, CursorId::Playhead, Some(at(8))).await;
+    assert!(matches!(moved, Err(CallError::Api(ViewError::NotFollowed))), "{moved:?}");
+    let seen = view.get(&person).await.expect("readable");
+    assert_eq!(seen.cursors.playhead, Some(at(7)), "the one move while it was followed");
 }
 
 #[tokio::test(start_paused = true)]

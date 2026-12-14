@@ -137,10 +137,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   outcome on the Who track of the tape, or of a bench tape outside a recording (`sw_session/src/tapes.rs`,
   `sw_commands/src/acting.rs`); `actors.acts` reads them. The acts are spans in the store (AI-8).
 - 🚧 **AI-5 Shared view**: selection, cursors and visible range belong to the session, so an agent sees what the
-  person sees and can point at items. Done: the view and the presence of actors (`sw_session/src/view.rs`). An agent
-  points at any time but moves the view only while the person follows it. `view.mark` puts a marker in the project
-  (PLAT-8). Tests: `sw_commands/tests/it/view.rs` and `edits.rs`. Missing: a command to follow an agent, and the view
-  in the timeline.
+  person sees and can point at items.
+  - Done: the view and the presence of actors (`sw_session/src/view.rs`). An agent points at any time but moves the
+    view only while the person follows it.
+  - Done: `view.follow` switches that, for a person alone, and the presence tells who is followed. `view.mark` puts a
+    marker in the project (PLAT-8). Tests: `sw_commands/tests/it/view.rs` and `edits.rs`.
+  - Missing: the view in the timeline and a switch to follow there.
 - 📋 **AI-6 Headless host**: `scopewright serve` holds a session without a window for benches and CI, with the same
   MCP face. Portwright's MCP server at launch (`sw_serve`).
 - 🚧 **AI-7 Areas served**: `sw_commands` serves `session`, `capture`, `hub`, `view`, `layouts` and `library` through

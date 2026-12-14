@@ -11,5 +11,7 @@ Comments and markers are user items of the project, put, changed and deleted by 
 track. An actor undoes and redoes its own entries, and anyone reverts any entry. `Tapes::take_back` reverts the entries
 no save has sealed.
 
+`View` is the shared view. An agent or a tool moves it only while the person follows it.
+
 `Changes` is the log behind the session's change feed: the newest 4096 changes by position. Appends to one track fold
 into one change per 250 ms.

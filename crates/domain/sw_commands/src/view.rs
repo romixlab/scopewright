@@ -2,7 +2,9 @@
 
 use crate::{Shared, edits, invalid};
 use std::sync::Arc;
-use sw_api_types::{CursorId, EntryRef, MarkerKind, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackRef, ViewStateOwned};
+use sw_api_types::{
+    ActorId, ActorKind, CursorId, EntryRef, MarkerKind, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackRef, ViewStateOwned,
+};
 use sw_session::{Cursor, Editor, Mover, Pointer, Tapes};
 use sw_view_api::{MARKER_NAME_MAX, NOTE_MAX, PresenceOwned, ViewError};
 use wire_weaver::CallContext;
@@ -74,6 +76,19 @@ impl sw_view_api::View for ViewArea<'_> {
             .shared
             .edit(cx, mark, |error| edits::lookup(error).map(|lookup| ViewError::Lookup { lookup }))?;
         Ok(placed.item)
+    }
+
+    async fn follow(&self, cx: &CallContext, actor: ActorId, on: bool) -> Result<(), CallError<ViewError>> {
+        if self.mover(cx)?.kind != ActorKind::Person {
+            return Err(Error::denied("a person alone chooses whom the view follows").into());
+        }
+        // one that left is still taken off
+        if on && self.shared.actors.get(actor).is_none() {
+            return Err(invalid(0, "no such actor"));
+        }
+        self.shared.view().follow(actor, on).map_err(CallError::Api)?;
+        self.shared.publish_presence();
+        Ok(())
     }
 
     async fn point(

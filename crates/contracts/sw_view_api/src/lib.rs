@@ -48,6 +48,11 @@ pub trait ViewApi {
     #[effect(edit)]
     fn mark(target: Target<'i>, name: MaxLen<&'i str, MARKER_NAME_MAX>, kind: MarkerKind) -> Result<EntryRef, ViewError>;
 
+    /// Switches "follow this agent" on or off: only an actor followed may move the shared view. Persons alone may call
+    /// it.
+    #[effect(edit)]
+    fn follow(actor: ActorId, on: bool) -> Result<(), ViewError>;
+
     /// Places the caller's own pointer, or removes it with `None`.
     #[effect(edit)]
     fn point(target: Option<Target<'i>>, note: Option<MaxLen<&'i str, NOTE_MAX>>) -> Result<(), ViewError>;
@@ -82,6 +87,8 @@ pub struct PresenceEntry<'i> {
     pub looking_at: Option<TimeRange>,
     /// What it does.
     pub activity: Activity<'i>,
+    /// The person follows it: it may move the shared view.
+    pub followed: bool,
 }
 
 /// Every actor's presence in the session.

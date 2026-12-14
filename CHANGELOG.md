@@ -11,6 +11,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `session.undo` and `redo` take back and restore the caller's own edits; `session.revert` takes back anyone's (PLAT-8).
 - `session.user_items` lists the comments and markers with their author, place and text (PLAT-8).
 - `view.mark` puts a named marker on a time, a range, a track or an item (AI-5).
+- `view.follow` lets an agent move the shared view; only a person may call it (AI-5).
 
 ### Changed
 

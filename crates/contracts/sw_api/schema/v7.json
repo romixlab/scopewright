@@ -2424,6 +2424,57 @@
         ]
       }
     },
+    "view.follow": {
+      "description": "Switches \"follow this agent\" on or off: only an actor followed may move the shared view. Persons alone may call it.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/$defs/ActorId"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor",
+          "on"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "view.point": {
       "description": "Places the caller's own pointer, or removes it with `None`.",
       "effects": [
@@ -6513,11 +6564,16 @@
         "activity": {
           "$ref": "#/$defs/Activity",
           "description": "What it does."
+        },
+        "followed": {
+          "type": "boolean",
+          "description": "The person follows it: it may move the shared view."
         }
       },
       "required": [
         "actor",
-        "activity"
+        "activity",
+        "followed"
       ],
       "additionalProperties": false,
       "description": "Where one actor points and looks.",
