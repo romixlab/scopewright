@@ -1,4 +1,4 @@
-//! The four pages on the left panel's rail (vhrd_egui CHR-36): Timeline, Devices, Library and Captures, above a
+//! The four pages on the left panel's rail (`vhrd_egui` CHR-36): Timeline, Devices, Library and Captures, above a
 //! divider and the Sources and Agents tabs.
 //!
 //! Each page has tiles of its own (`ve_app` WID-15). The Timeline page always holds the timeline, which offers the
@@ -148,7 +148,8 @@ pub(crate) fn empty(ui: &mut Ui, key: &str) {
         return;
     };
     if let Some(empty) = page.empty() {
-        let _ = empty.show(ui);
+        let shown = empty.show(ui);
+        debug_assert!(shown.clicked.is_none(), "the pages' empty states have no action");
     }
 }
 
