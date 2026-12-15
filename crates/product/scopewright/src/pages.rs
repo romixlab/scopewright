@@ -1,4 +1,5 @@
-//! The four pages of the left panel's navigation list (CHR-18): Session, Devices, Library and Captures.
+//! The four pages on the left panel's rail (vhrd_egui CHR-36): Session, Devices, Library and Captures, above a
+//! divider and the Sources and Agents tabs.
 //!
 //! Each page has tiles of its own (`ve_app` WID-15). A page with no widget open shows its empty state: what will
 //! appear there, and on the Session page the ways to start, the ones not built yet disabled with the reason. The
@@ -10,7 +11,7 @@ use ve_basics::actions::Action;
 use ve_theme::icons::ph;
 use ve_theme::{EmptyAction, EmptyState};
 
-/// The navigation list's title, in its tab and the left panel's menus.
+/// The pages' title as the shell's places.
 pub(crate) const PAGES_TITLE: &str = "Pages";
 
 /// The command palette's group of pages, which `@` narrows to.
@@ -25,10 +26,7 @@ pub(crate) const SOURCES_TAB: &str = "sources";
 /// The Agents tab's id on the left panel's rail.
 pub(crate) const AGENTS_TAB: &str = "agents";
 
-/// The Pages tab's id on the left panel's rail.
-pub(crate) const PAGES_TAB: &str = "pages";
-
-/// A page of the navigation list.
+/// A page: an icon on the left panel's rail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     /// What is happening now: the timeline, the item table, the control widgets.
@@ -42,10 +40,10 @@ pub enum Page {
 }
 
 impl Page {
-    /// Every page, in the list's order; the first is the default.
+    /// Every page, in the rail's order; the first is the default.
     pub const ALL: [Self; 4] = [Self::Session, Self::Devices, Self::Library, Self::Captures];
 
-    /// The page's id: the place's in the list and the saved layout, its desk's in `ve_app`.
+    /// The page's id: the place's on the rail and in the saved layout, its desk's in `ve_app`.
     pub const fn key(self) -> &'static str {
         match self {
             Self::Session => "session",
@@ -60,7 +58,7 @@ impl Page {
         Self::ALL.into_iter().find(|p| p.key() == key)
     }
 
-    /// The page's name in the list, the palette and the View menu.
+    /// The page's name on its rail icon's hover card, the palette and the View menu.
     pub const fn title(self) -> &'static str {
         match self {
             Self::Session => "Session",
@@ -70,7 +68,7 @@ impl Page {
         }
     }
 
-    /// The page's icon in the list and on the rail.
+    /// The page's icon on the rail and in the palette.
     pub const fn icon(self) -> &'static str {
         match self {
             Self::Session => ph::PULSE,
@@ -80,7 +78,7 @@ impl Page {
         }
     }
 
-    /// What the page answers, on hover in the list and the palette.
+    /// What the page answers, on its rail icon's hover card and in the palette.
     pub const fn about(self) -> &'static str {
         match self {
             Self::Session => "What is happening now: the timeline, the item table and the control widgets",
@@ -105,7 +103,7 @@ impl Page {
         Self::ALL.into_iter().find(|p| p.action_id() == id)
     }
 
-    /// The View menu's action that shows the page, Ctrl+1 to Ctrl+4 in the list's order.
+    /// The View menu's action that shows the page, Ctrl+1 to Ctrl+4 in the rail's order.
     pub const fn action(self) -> Action {
         let (keys, order): (&'static [&'static str], i32) = match self {
             Self::Session => (&["Ctrl+1"], 1),
@@ -200,7 +198,7 @@ pub(crate) fn empty(ui: &mut Ui, key: &str) -> Option<Start> {
     }
 }
 
-/// The pages as places of the navigation list; a page with widgets open shows its tiles (`body`), the others
+/// The pages as the shell's places on the rail; a page with widgets open shows its tiles (`body`), the others
 /// their empty state.
 pub(crate) fn places(is_empty: impl Fn(&str) -> bool) -> Vec<Tab> {
     Page::ALL
@@ -212,12 +210,9 @@ pub(crate) fn places(is_empty: impl Fn(&str) -> bool) -> Vec<Tab> {
         .collect()
 }
 
-/// The left panel's tabs: the pages, the Sources tree, and the Agents tab with the count of calls that wait.
+/// The left panel's tabs below the pages: the Sources tree, and the Agents tab with the count of calls that wait.
 pub(crate) fn left_tabs(waiting: u32) -> Vec<Tab> {
     vec![
-        Tab::new(PAGES_TAB, ph::LIST, PAGES_TITLE)
-            .summary("The pages: Session, Devices, Library, Captures")
-            .places(),
         Tab::new(SOURCES_TAB, ph::TREE_STRUCTURE, sw_session_ui::SOURCES_TITLE)
             .summary("The session's devices and captures, with their interfaces and tracks"),
         Tab::new(AGENTS_TAB, ph::ROBOT, sw_actors_ui::AGENTS_TITLE)

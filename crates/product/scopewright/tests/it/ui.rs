@@ -38,6 +38,36 @@ fn fixed() -> ve_app::ShellOptions {
     options.persist(false).desktop(ve_theme::topbar::Desktop::Tiling).recorder(Recorder::new(rec))
 }
 
+/// eframe's storage in memory, for a test that restarts the app on what it saved.
+#[derive(Default)]
+pub struct MemStorage(pub std::collections::HashMap<String, String>);
+
+impl eframe::Storage for MemStorage {
+    fn get_string(&self, key: &str) -> Option<String> {
+        self.0.get(key).cloned()
+    }
+    fn set_string(&mut self, key: &str, value: String) {
+        self.0.insert(key.to_owned(), value);
+    }
+    fn remove_string(&mut self, key: &str) {
+        self.0.remove(key);
+    }
+    fn flush(&mut self) {}
+}
+
+/// The app with its layout saved: restored from `storage` where given, else as on a first start.
+pub fn app_saved(storage: Option<&'static MemStorage>) -> Harness<'static, App> {
+    let mut h = Harness::builder().with_size(vec2(1100.0, 700.0)).build_eframe(move |cc| {
+        if let Some(s) = storage {
+            cc.storage = Some(s);
+        }
+        let layered = Layered::defaults(sw_settings::tool("0.0.0"));
+        App::with_session(cc, None, fixed().persist(true), Session::new("roman", [1; 16]), layered)
+    });
+    h.run_steps(4);
+    h
+}
+
 /// The app at a fixed window size, settled.
 pub fn app() -> Harness<'static, App> {
     app_on(Session::new("roman", [1; 16]))
@@ -83,4 +113,12 @@ fn the_widgets_context_holds_the_sessions_commands() {
     let commands = sw_panels::commands(h.state().shell().context()).expect("the session's commands");
     let session = h.state().session().commands();
     assert!(std::sync::Arc::ptr_eq(commands.actors(), session.actors()), "the one session, not a copy");
+}
+
+/// The left panel's rail icon labelled `label`, not the panel's header that repeats the picked tab's name.
+pub fn rail_button<'h>(h: &'h Harness<'_, App>, label: &'h str) -> egui_kittest::Node<'h> {
+    use egui_kittest::kittest::NodeT;
+    h.query_all_by_label(label)
+        .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+        .unwrap_or_else(|| panic!("no rail icon {label}"))
 }

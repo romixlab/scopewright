@@ -282,7 +282,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
  "x11rb",
 ]
 
@@ -820,7 +820,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "117725a109d387c937a1533ce01b450cbde6b88abceea8473c4d7a85853cda3c"
 dependencies = [
  "lazy_static",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1555,7 +1555,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2263,7 +2263,7 @@ version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "82cb6a9f675da968c63b6208c641b9dca58fc0133ae53375736b1767b0cab8bd"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2832,7 +2832,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3798,7 +3798,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.4.15",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3811,7 +3811,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3935,7 +3935,7 @@ dependencies = [
  "vc_settings",
  "vc_ui",
  "ve_app",
- "ve_basics",
+ "ve_basics 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail)",
  "ve_dash",
  "ve_native",
  "ve_os",
@@ -4402,7 +4402,7 @@ dependencies = [
  "sw_panels",
  "sw_ui_testkit",
  "typetag",
- "ve_basics",
+ "ve_basics 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail)",
  "ve_theme",
  "ve_widget",
  "wire_weaver",
@@ -4646,7 +4646,7 @@ dependencies = [
  "sw_panels",
  "sw_ui_testkit",
  "typetag",
- "ve_basics",
+ "ve_basics 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail)",
  "ve_theme",
  "ve_widget",
  "wire_weaver",
@@ -4765,7 +4765,7 @@ dependencies = [
  "sw_ui_testkit",
  "tempfile",
  "typetag",
- "ve_basics",
+ "ve_basics 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail)",
  "ve_theme",
  "ve_widget",
  "wire_weaver",
@@ -4919,7 +4919,7 @@ dependencies = [
  "sw_api",
  "sw_commands",
  "typetag",
- "ve_basics",
+ "ve_basics 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail)",
  "ve_theme",
  "ve_widget",
  "wgpu",
@@ -5033,7 +5033,7 @@ dependencies = [
  "sw_panels",
  "sw_session",
  "sw_ui_testkit",
- "ve_basics",
+ "ve_basics 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail)",
  "ve_theme",
  "wire_weaver",
  "ww_api",
@@ -5123,7 +5123,7 @@ dependencies = [
  "sw_tree",
  "sw_ui_testkit",
  "typetag",
- "ve_basics",
+ "ve_basics 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail)",
  "ve_theme",
  "ve_widget",
  "wire_weaver",
@@ -5171,7 +5171,7 @@ dependencies = [
  "sw_ui_testkit",
  "tempfile",
  "typetag",
- "ve_basics",
+ "ve_basics 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail)",
  "ve_theme",
  "ve_widget",
  "wire_weaver",
@@ -5252,7 +5252,7 @@ dependencies = [
  "getrandom",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5655,8 +5655,8 @@ dependencies = [
 
 [[package]]
 name = "vc_complete"
-version = "0.3.0"
-source = "git+https://github.com/vhrdtech/vhrd_cli#966e56bc18eee5ddbbcfa1f33ca6fef009184298"
+version = "0.3.1"
+source = "git+https://github.com/vhrdtech/vhrd_cli#120ddfd46a02f070c00e0ae51b040ca62d07633e"
 dependencies = [
  "clap",
  "clap_complete",
@@ -5664,8 +5664,8 @@ dependencies = [
 
 [[package]]
 name = "vc_settings"
-version = "0.3.0"
-source = "git+https://github.com/vhrdtech/vhrd_cli#966e56bc18eee5ddbbcfa1f33ca6fef009184298"
+version = "0.3.1"
+source = "git+https://github.com/vhrdtech/vhrd_cli#120ddfd46a02f070c00e0ae51b040ca62d07633e"
 dependencies = [
  "schemars",
  "serde",
@@ -5677,8 +5677,8 @@ dependencies = [
 
 [[package]]
 name = "vc_ui"
-version = "0.3.0"
-source = "git+https://github.com/vhrdtech/vhrd_cli#966e56bc18eee5ddbbcfa1f33ca6fef009184298"
+version = "0.3.1"
+source = "git+https://github.com/vhrdtech/vhrd_cli#120ddfd46a02f070c00e0ae51b040ca62d07633e"
 dependencies = [
  "anstyle",
  "clap",
@@ -5688,13 +5688,18 @@ dependencies = [
 
 [[package]]
 name = "ve_alloc_count"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail#a169bba4255aa17756f770a0c291f31708cc9766"
+
+[[package]]
+name = "ve_alloc_count"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#9fcafc0b3e0ee078f4e78d0800ab2950b815de6c"
 
 [[package]]
 name = "ve_app"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail#a169bba4255aa17756f770a0c291f31708cc9766"
 dependencies = [
  "eframe",
  "egui",
@@ -5704,7 +5709,7 @@ dependencies = [
  "serde",
  "serde_json",
  "typetag",
- "ve_basics",
+ "ve_basics 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail)",
  "ve_dash",
  "ve_frame",
  "ve_native",
@@ -5716,8 +5721,8 @@ dependencies = [
 
 [[package]]
 name = "ve_backdrop"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail#a169bba4255aa17756f770a0c291f31708cc9766"
 dependencies = [
  "egui",
  "ve_theme",
@@ -5725,21 +5730,34 @@ dependencies = [
 
 [[package]]
 name = "ve_basics"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail#a169bba4255aa17756f770a0c291f31708cc9766"
 dependencies = [
  "egui",
  "image",
  "inventory",
  "toml",
- "ve_alloc_count",
+ "ve_alloc_count 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail)",
+ "web-time",
+]
+
+[[package]]
+name = "ve_basics"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#9fcafc0b3e0ee078f4e78d0800ab2950b815de6c"
+dependencies = [
+ "egui",
+ "image",
+ "inventory",
+ "toml",
+ "ve_alloc_count 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui)",
  "web-time",
 ]
 
 [[package]]
 name = "ve_dash"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail#a169bba4255aa17756f770a0c291f31708cc9766"
 dependencies = [
  "egui",
  "serde",
@@ -5749,8 +5767,8 @@ dependencies = [
 
 [[package]]
 name = "ve_frame"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail#a169bba4255aa17756f770a0c291f31708cc9766"
 dependencies = [
  "egui",
  "serde",
@@ -5761,20 +5779,20 @@ dependencies = [
 
 [[package]]
 name = "ve_gpu"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#9fcafc0b3e0ee078f4e78d0800ab2950b815de6c"
 dependencies = [
  "bytemuck",
  "egui",
  "egui-wgpu",
  "pollster",
- "ve_basics",
+ "ve_basics 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui)",
 ]
 
 [[package]]
 name = "ve_macro"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail#a169bba4255aa17756f770a0c291f31708cc9766"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5782,8 +5800,8 @@ dependencies = [
 
 [[package]]
 name = "ve_native"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail#a169bba4255aa17756f770a0c291f31708cc9766"
 dependencies = [
  "eframe",
  "egui",
@@ -5791,8 +5809,8 @@ dependencies = [
 
 [[package]]
 name = "ve_os"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail#a169bba4255aa17756f770a0c291f31708cc9766"
 dependencies = [
  "egui",
  "rustix 1.1.6",
@@ -5801,8 +5819,8 @@ dependencies = [
 
 [[package]]
 name = "ve_pinch"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail#a169bba4255aa17756f770a0c291f31708cc9766"
 dependencies = [
  "eframe",
  "egui",
@@ -5816,8 +5834,8 @@ dependencies = [
 
 [[package]]
 name = "ve_settings"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail#a169bba4255aa17756f770a0c291f31708cc9766"
 dependencies = [
  "egui",
  "serde",
@@ -5827,14 +5845,14 @@ dependencies = [
 
 [[package]]
 name = "ve_shell"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail#a169bba4255aa17756f770a0c291f31708cc9766"
 dependencies = [
  "egui",
  "log",
  "serde",
  "serde_json",
- "ve_basics",
+ "ve_basics 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail)",
  "ve_dash",
  "ve_native",
  "ve_os",
@@ -5843,8 +5861,8 @@ dependencies = [
 
 [[package]]
 name = "ve_theme"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail#a169bba4255aa17756f770a0c291f31708cc9766"
 dependencies = [
  "egui",
  "egui-phosphor",
@@ -5852,20 +5870,20 @@ dependencies = [
  "resvg",
  "serde",
  "serde_json",
- "ve_basics",
+ "ve_basics 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail)",
 ]
 
 [[package]]
 name = "ve_widget"
-version = "0.60.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#435e0a00da45dad7794548e63c23aa0f1e71f334"
+version = "0.61.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail#a169bba4255aa17756f770a0c291f31708cc9766"
 dependencies = [
  "egui",
  "erased-serde",
  "inventory",
  "tokio",
  "typetag",
- "ve_basics",
+ "ve_basics 0.61.1 (git+https://github.com/vhrdtech/vhrd_egui?branch=s%2F15dec2026-sw-flat-rail)",
  "ve_frame",
  "ve_macro",
 ]
@@ -6349,7 +6367,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

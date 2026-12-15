@@ -20,8 +20,10 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **PLAT-2 App shell**: on vhrd_egui's `ve_app`. Four pages: Session (the default), Devices, Library and
   Captures, each with tiles of its own. A pane sits in the page's tiles, floats, or moves to an OS window: alone, or
   into that window's tiles. The layout saves each place.
-  - The left panel has two tabs: Pages and the Sources tree. The right panel is the Inspector.
-  - Pages: the list, the View menu with Ctrl+1 to Ctrl+4, and the palette's `@` group.
+  - The left panel's rail shows the four pages as icons, a divider, then the Sources and Agents tabs (vhrd_egui
+    CHR-36). A page icon shows the page and leaves the panel as it was; the picked page and the picked tab are lit
+    each. A layout saved on the old Pages tab opens on Sources. The right panel is the Inspector.
+  - Pages: the rail, the View menu with Ctrl+1 to Ctrl+4, and the palette's `@` group.
   - The Session page starts with the timeline open, the Devices page with the device list. A page without a panel
     says what will appear there; the Session page then offers the timeline, connect, open and the demo, what is not
     built yet disabled with the feature that brings it.
