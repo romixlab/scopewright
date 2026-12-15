@@ -75,7 +75,7 @@ sw_decode_api = { layer = "contracts", no_std = true, wasm = true, contract = tr
 sw_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area, each with its effect", deps = ["sw_api_types", "sw_session_api", "sw_capture_api", "sw_devices_api", "sw_view_api", "sw_layouts_api", "sw_library_api", "sw_actors_api"] }
 sw_session_api = { layer = "contracts", no_std = true, wasm = true, desc = "Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed", deps = ["sw_api_types"] }
 sw_capture_api = { layer = "contracts", no_std = true, wasm = true, desc = "Capture commands: record, stop, and bounded reads of tracks: summaries, items over a range, measurements", deps = ["sw_api_types"] }
-sw_devices_api = { layer = "contracts", no_std = true, wasm = true, desc = "Hub commands: the devices found, roles bound to them, label, connect, identify; each device's own API is mounted at the root under its role", deps = ["sw_api_types"] }
+sw_devices_api = { layer = "contracts", no_std = true, wasm = true, desc = "Hub commands: the devices found and where, roles bound to them, label, connect, identify, move; each device's own API is mounted at the root under its role", deps = ["sw_api_types"] }
 sw_view_api = { layer = "contracts", no_std = true, wasm = true, desc = "The shared view: selection, cursors, visible range, markers and pointers, the same for a person and an agent", deps = ["sw_api_types"] }
 sw_layouts_api = { layer = "contracts", no_std = true, wasm = true, desc = "Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role", deps = ["sw_api_types"] }
 sw_library_api = { layer = "contracts", no_std = true, wasm = true, desc = "Library commands: decoders, register maps, DBC files and command lists the app knows", deps = ["sw_api_types"] }
@@ -88,7 +88,7 @@ sw_layouts = { layer = "foundation", wasm = true, desc = "Layout files: save, lo
 sw_regmap = { layer = "foundation", no_std = true, wasm = true, desc = "Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor", deps = ["sw_items"] }
 
 # --- domain: devices (DEV)
-sw_devices = { layer = "domain", wasm = true, desc = "Devices found through the WireWeaver hub: the list, labels, identity, firmware and board info, connection state", deps = ["sw_api", "sw_settings"] }
+sw_devices = { layer = "domain", wasm = true, desc = "Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves", deps = ["sw_api", "sw_settings"] }
 sw_tree = { layer = "domain", wasm = true, desc = "A device's interface tree from introspection: call any method, read and write any property, watch any stream", deps = ["sw_api"] }
 sw_dfu = { layer = "domain", wasm = true, desc = "Firmware update over a device's own update interface, with the image checked before anything is written", deps = ["sw_devices"] }
 sw_clock = { layer = "domain", wasm = true, desc = "Device time mapped onto the host clock, so tracks of several devices align", deps = [] }

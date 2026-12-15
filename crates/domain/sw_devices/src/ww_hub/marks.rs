@@ -1,20 +1,28 @@
 //! What the hub port leaves in the app's own log (PLAT-15).
 
-use crate::port::PortError;
 use logweaver_marks::Text;
 
-/// The port reached the hub.
+/// The WireWeaver hub runs, and its devices are listed.
 pub(super) fn hub_found() {
-    logweaver_marks::info!(name: "hub.found", "connected to the WireWeaver hub");
+    logweaver_marks::info!(name: "hub.found", "the WireWeaver hub runs");
 }
 
-/// The connection to the hub ended.
+/// The WireWeaver hub stopped; the devices of this PC are still listed.
 pub(super) fn hub_lost() {
     logweaver_marks::info!(name: "hub.lost", "the WireWeaver hub went away");
 }
 
-/// The hub's devices could not be read because of `error`.
-pub(super) fn list_failed(error: &PortError) {
+/// The servers on the LAN are not listed because of `error`.
+pub(super) fn no_lan(error: &dyn core::fmt::Display) {
+    logweaver_marks::warn!(
+        name: "hub.no_lan",
+        "the LAN is not searched for devices: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// The devices could not be read because of `error`.
+pub(super) fn list_failed(error: &dyn core::fmt::Display) {
     logweaver_marks::warn!(
         name: "hub.error",
         "the devices could not be read: {error}",

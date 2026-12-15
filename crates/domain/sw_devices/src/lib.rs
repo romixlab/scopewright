@@ -1,7 +1,8 @@
-//! Devices found through the WireWeaver hub: the list, labels, identity, firmware and board info, connection state.
+//! Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info,
+//! connection state.
 //!
-//! - [HubPort]: how the session reaches the hub. `WwHub` is the running WireWeaver hub, absent on the web; with
-//!   feature `test-support`, `FakeHub` is a hub in memory.
+//! - [HubPort]: how the session reaches the devices. `WwHub` lists them through wire_weaver's device list, the hub's
+//!   and those of this PC, absent on the web; with feature `test-support`, `FakeHub` is a hub in memory.
 //! - [device_streams]: the streams an open device serves, found by walking its API.
 //! - [device_time]: the time of a device that serves a clock.
 //! - [Roles]: the session's roles, which device each is bound to, pins, and the project's labels of devices.
@@ -18,7 +19,7 @@ mod ww_hub;
 pub use clock::{ClockError, device_time};
 #[cfg(any(test, feature = "test-support"))]
 pub use fake::FakeHub;
-pub use port::{Follower, Found, HubPort, PortError, Presence, Route};
+pub use port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sources};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
 pub use streams::{
     Blocked, DEPTH_MAX, DeviceStream, DeviceStreams, ELEMENTS_MAX, ElementKey, LEVELS_MAX, PATH_MAX, STREAMS_MAX, StreamsError,

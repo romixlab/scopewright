@@ -1,4 +1,5 @@
-//! The port to the WireWeaver hub: the devices it finds, opening and closing one, blinking one.
+//! The port to the devices: those the WireWeaver hub finds and those this PC reaches directly, opening and closing
+//! one, blinking one.
 
 use core::fmt;
 use std::sync::Arc;
@@ -19,10 +20,10 @@ pub enum Presence {
     Gone,
 }
 
-/// A device the hub finds.
+/// A device the hub finds, or this PC reaches directly.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
-    /// The hub's stable key: `usb:<vid>:<pid>:<serial>[:<iface>]`.
+    /// The stable key the hub knows it by: `usb:<vid>:<pid>:<serial>[:<iface>]`, `lan:<instance>`.
     pub key: String,
     /// The product: "portwright".
     pub product: String,
@@ -44,25 +45,87 @@ pub struct Found {
     pub holder: Option<String>,
 }
 
-/// What the hub calls with its devices each time they change, and with `None` when it can no longer be reached.
-pub type Follower = Arc<dyn Fn(Option<&[Found]>) + Send + Sync>;
+/// Where the port looks for devices. A source that is off is still listed through a running hub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Sources {
+    /// The WireWeaver hub runs and its devices are listed.
+    pub hub: bool,
+    /// The USB devices of this PC are listed directly.
+    pub usb: bool,
+    /// The servers on the LAN are listed directly.
+    pub lan: bool,
+    /// The devices served in this process are listed directly.
+    pub in_process: bool,
+    /// The debug probes of this PC are listed directly.
+    pub rtt: bool,
+}
 
-/// Why the hub could not answer.
+/// The devices the port lists, and where it looked.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Listing {
+    /// The devices, sorted by key.
+    pub found: Vec<Found>,
+    /// Where they were looked for.
+    pub sources: Sources,
+}
+
+/// What the port calls with its listing each time it changes, and with `None` when the devices can no longer be read.
+pub type Follower = Arc<dyn Fn(Option<&Listing>) + Send + Sync>;
+
+/// Why the port could not answer.
 #[derive(Debug)]
 pub enum PortError {
-    /// The WireWeaver hub is not running.
-    NoHub,
     /// The hub knows no device of that key.
     UnknownDevice,
+    /// The device is not open, and only an open one moves.
+    NotOpen,
+    /// The device did not move, for `reason` as wire_weaver words it.
+    Move {
+        /// Why, in kind.
+        refusal: MoveRefusal,
+        /// Why, in words: for [MoveRefusal::InUse] the programs that use the device.
+        reason: String,
+    },
     /// The hub answered with an error.
     Hub(wire_weaver::call::Error),
+}
+
+/// Why a device did not move between this app and the hub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoveRefusal {
+    /// Other programs use it through the hub: it stays there.
+    InUse,
+    /// No hub runs, and none could start.
+    NoHub,
+    /// The hub did not take it or did not give it: it stays where it is.
+    Stayed,
+    /// The connection went while moving.
+    Lost,
+}
+
+/// The refusal of a move to a route this app does not know.
+#[must_use]
+pub(crate) fn unknown_route() -> PortError {
+    PortError::Move {
+        refusal: MoveRefusal::Stayed,
+        reason: "the route is one this app does not know".to_owned(),
+    }
 }
 
 impl fmt::Display for PortError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoHub => f.write_str("the WireWeaver hub is not running"),
             Self::UnknownDevice => f.write_str("the hub knows no such device"),
+            Self::NotOpen => f.write_str("the device is not open"),
+            Self::Move { refusal, reason } => {
+                let what = match refusal {
+                    MoveRefusal::InUse => "other programs use the device through the hub",
+                    MoveRefusal::NoHub => "no WireWeaver hub runs, and none could start",
+                    MoveRefusal::Stayed => "the device stays where it is",
+                    MoveRefusal::Lost => "the connection went while moving",
+                };
+                write!(f, "{what}: {reason}")
+            }
             Self::Hub(e) => write!(f, "the hub: {e}"),
         }
     }
@@ -72,18 +135,18 @@ impl core::error::Error for PortError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Hub(e) => Some(e),
-            Self::NoHub | Self::UnknownDevice => None,
+            Self::UnknownDevice | Self::NotOpen | Self::Move { .. } => None,
         }
     }
 }
 
-/// The WireWeaver hub as the session reaches it.
+/// The devices as the session reaches them: through the WireWeaver hub when it runs, and directly.
 pub trait HubPort: Send + Sync {
-    /// The devices the hub finds, in the hub's order.
-    fn devices(&self) -> BoxFuture<'_, Result<Vec<Found>, PortError>>;
+    /// The devices found now, sorted by key, and where they were looked for.
+    fn devices(&self) -> BoxFuture<'_, Result<Listing, PortError>>;
 
-    /// Calls `follower` with the devices now and after each change, and with `None` once the hub went away, until the
-    /// port is dropped, from any thread.
+    /// Calls `follower` with the listing now and after each change, and with `None` while the devices cannot be read,
+    /// until the port is dropped, from any thread.
     fn follow(&self, follower: Follower);
 
     /// Opens the device of `key`, through the hub when the hub has it; its API, to mount under its role.
@@ -94,4 +157,8 @@ pub trait HubPort: Send + Sync {
 
     /// Blinks the device of `key` so a person finds it on the bench.
     fn identify<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<(), PortError>>;
+
+    /// Moves the open device of `key` to `to`, keeping its connection and streams. A move into the hub starts the
+    /// hub when none runs; nothing else does. A route this app does not know leaves the device where it is.
+    fn move_to<'a>(&'a self, key: &'a str, to: Route) -> BoxFuture<'a, Result<(), PortError>>;
 }

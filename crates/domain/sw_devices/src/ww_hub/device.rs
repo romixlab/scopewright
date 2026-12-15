@@ -1,13 +1,16 @@
 //! The devices this app opens: how each is reached, and what it tells of itself.
 
-use super::{HubAt, marks};
-use crate::port::PortError;
+use super::list::Ours;
+use super::{HubAt, marks, route};
+use crate::port::{MoveRefusal, PortError, Route, unknown_route};
+use core::time::Duration;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use wire_weaver::call::Error;
-use wire_weaver_client::hub::HubMode;
+use wire_weaver_client::device_list::{ListedDevice, Reach, Transport};
+use wire_weaver_client::hub::{HubMode, OpenCounter};
 use wire_weaver_client::ww_si::{self, Secs};
-use wire_weaver_client::{ClientConfig, ClientKind, ClientMeta, Commander, ConnectionState, DynClient};
+use wire_weaver_client::{ClientConfig, ClientKind, ClientMeta, Commander, ConnectionState, DynClient, MoveError};
 use ww_firmware_info::{FirmwareSummaryOwned, VersionOwned};
 use ww_indication::Second;
 
@@ -21,6 +24,8 @@ const IDENTIFY: Secs<u32> = Secs::new(3);
 const HUB_UNKNOWN_DEVICE: u8 = 1;
 /// How many characters of a commit a firmware line shows, as git's short form.
 const COMMIT_CHARS: usize = 7;
+/// Opens of a device that never move it into the hub: only a move does (DEV-9).
+const NEVER_INTO_HUB: OpenCounter = OpenCounter { opens: f32::MAX, window: Duration::from_secs(1) };
 
 /// The devices this app has open, by the hub's key, and the firmware of those it opened.
 #[derive(Default)]
@@ -32,8 +37,17 @@ pub(super) struct OpenedDevices {
 }
 
 impl OpenedDevices {
-    pub(super) fn has(&self, key: &str) -> bool {
-        self.open.contains_key(key)
+    /// Where the connection to the device of `key` goes, see [Ours].
+    pub(super) fn route(&self, key: &str) -> Ours {
+        let client = self.open.get(key)?;
+        let Some(state) = client.cmd().connection_state() else {
+            return Some(None);
+        };
+        let route = match &*state.borrow() {
+            ConnectionState::Connected { route: to, .. } => Some(route(*to)),
+            _ => None,
+        };
+        Some(route)
     }
 
     /// The connection to the device of `key`, while it lives.
@@ -112,23 +126,32 @@ fn usb_key(key: &str) -> Option<(u16, u16, &str)> {
     Some((vid, pid, serial))
 }
 
-/// How the device of `key` is reached: a USB device of this PC directly unless the hub has it, any other, and every
-/// device of a hub at a socket of its own, through the hub.
-// TODO(DEV-9): move an open device between the direct route and the hub
-fn config(at: &HubAt, key: &str) -> ClientConfig {
+/// How the device of `key`, as last `listed`, is opened: a USB device directly unless the hub has it open, one found
+/// directly alone directly, any other through the hub. No hub is started for it.
+fn config(at: &HubAt, key: &str, listed: Option<&ListedDevice>) -> ClientConfig {
     let config = ClientConfig::new().client_meta(ClientMeta::new().kind(ClientKind::Gui).app_version(env!("CARGO_PKG_VERSION")));
-    match (at, usb_key(key)) {
-        (HubAt::Socket(socket), _) => config.hub_device_at(socket.display().to_string(), key),
-        (HubAt::User, Some((vid, pid, serial))) if !serial.is_empty() => {
-            config.usb_vid_pid(vid, pid).serial_eq(serial.to_owned()).hub(HubMode::Auto)
-        }
-        (HubAt::User, _) => config.hub_device(key),
+    let path = key.split_once(':').map_or("", |(_, path)| path).to_owned();
+    let (transport, reach) = listed.map_or((Transport::Other, Reach::Hub), |listed| (listed.transport, listed.reach));
+    match (transport, reach, usb_key(key)) {
+        (Transport::Usb, Reach::Direct | Reach::Both, Some((vid, pid, serial))) if !serial.is_empty() => config
+            .usb_vid_pid(vid, pid)
+            .serial_eq(serial.to_owned())
+            .hub(HubMode::Auto)
+            .hub_opens(NEVER_INTO_HUB),
+        (Transport::InProcess, Reach::Direct, _) => config.in_process_path(path),
+        (Transport::LocalSocket, Reach::Direct, _) => config.ipc_path(path),
+        (Transport::UsbSim, Reach::Direct, _) => config.usb_sim_path(path),
+        (Transport::Lan, Reach::Direct, _) => config.websocket_urls(listed.map(|listed| listed.urls.clone()).unwrap_or_default()),
+        _ => match at {
+            HubAt::User => config.hub_device(key),
+            HubAt::Socket(socket) => config.hub_device_at(socket.display().to_string(), key),
+        },
     }
 }
 
-/// Opens the device of `key`; the hub may take it over later, as other programs ask for it.
-pub(super) async fn connect(at: &HubAt, key: &str) -> Result<DynClient, PortError> {
-    connect_with(config(at, key).allow_handover(true)).await
+/// Opens the device of `key`, as last `listed`; the hub may take it over later, as other programs ask for it.
+pub(super) async fn connect(at: &HubAt, key: &str, listed: Option<&ListedDevice>) -> Result<DynClient, PortError> {
+    connect_with(config(at, key, listed).allow_handover(true)).await
 }
 
 async fn connect_with(config: ClientConfig) -> Result<DynClient, PortError> {
@@ -143,6 +166,29 @@ async fn connect_with(config: ClientConfig) -> Result<DynClient, PortError> {
 /// Closes `client`, once the device let go.
 pub(super) async fn close(client: Arc<DynClient>) -> Result<(), PortError> {
     client.disconnect().asynch().await.map_err(|e| PortError::Hub(Error::unavailable(e)))
+}
+
+/// Moves the open `device` to `to`.
+pub(super) async fn move_to(device: &DynClient, to: Route) -> Result<(), PortError> {
+    let moved = match to {
+        Route::Hub => device.cmd().move_to_hub().await,
+        Route::Direct => device.cmd().move_to_direct().await,
+        Route::Unknown(_) => return Err(unknown_route()),
+    };
+    moved.map_err(move_error)
+}
+
+/// A refused move as the port says it. A connection that cannot move at all is this app's mistake.
+fn move_error(error: MoveError) -> PortError {
+    let (refusal, reason) = match error {
+        MoveError::InUse(programs) => (MoveRefusal::InUse, programs),
+        MoveError::NoHub(why) => (MoveRefusal::NoHub, why),
+        MoveError::Stayed(why) => (MoveRefusal::Stayed, why),
+        MoveError::Lost(why) => (MoveRefusal::Lost, why),
+        MoveError::NotConnected => return PortError::NotOpen,
+        e => return PortError::Hub(Error::internal(e)),
+    };
+    PortError::Move { refusal, reason }
 }
 
 /// Clients of the standard traits a device may serve anywhere in its API.
@@ -219,9 +265,9 @@ pub(super) async fn identify(device: &DynClient) -> Result<(), PortError> {
     blinked.map_err(|e| PortError::Hub(Error::unavailable(e)))
 }
 
-/// Blinks the device of `key` over a connection of its own, closed right after.
-pub(super) async fn identify_closed(at: &HubAt, key: &str) -> Result<(), PortError> {
-    let device = connect_with(config(at, key).traits_only()).await?;
+/// Blinks the device of `key`, as last `listed`, over a connection of its own, closed right after.
+pub(super) async fn identify_closed(at: &HubAt, key: &str, listed: Option<&ListedDevice>) -> Result<(), PortError> {
+    let device = connect_with(config(at, key, listed).traits_only()).await?;
     let blinked = identify(&device).await;
     let closed = device.disconnect().asynch().await.map_err(|e| PortError::Hub(Error::unavailable(e)));
     blinked.and(closed)

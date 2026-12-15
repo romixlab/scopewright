@@ -1,25 +1,40 @@
-//! The hub behind the panel: none running, none found, a command that takes its time.
+//! Where the devices are found: with the hub and without, none found, a command that takes its time.
 
 use crate::{click, disabled, panel, plug, read_again, session, session_on};
 use egui_kittest::kittest::Queryable as _;
 use std::sync::Arc;
-use sw_devices::{FakeHub, Follower, Found, HubPort, PortError};
+use sw_devices::{FakeHub, Follower, HubPort, Listing, PortError, Route};
 use wire_weaver::call::BoxFuture;
 use wire_weaver::slot::MountBackend;
 
 #[test]
-fn without_a_running_hub_the_panel_says_so_and_finds_it_later() {
+fn without_a_running_hub_the_devices_are_listed_and_the_hub_found_later() {
     let hub = Arc::new(FakeHub::new());
     plug(&hub, "0A1B");
     hub.set_running(false);
     let mut h = panel(&session_on(hub.clone()));
-    assert!(h.query_by_label_contains("The WireWeaver hub is not running").is_some());
-    assert!(h.query_by_label("Connect").is_none());
+    h.get_by_label("Found (1)");
+    h.get_by_label("no hub");
+    assert!(!disabled(&h, "Connect"), "a device found directly connects");
 
     hub.set_running(true);
     read_again(&mut h);
-    h.get_by_label("Found (1)");
-    assert!(h.query_by_label_contains("The WireWeaver hub is not running").is_none());
+    h.get_by_label("hub");
+    assert!(h.query_by_label("no hub").is_none());
+}
+
+#[test]
+fn debug_probes_are_a_source_off_that_says_why() {
+    let mut h = panel(&session_on(Arc::new(FakeHub::new())));
+    for source in ["USB", "LAN", "this app"] {
+        h.get_by_label(source);
+    }
+    h.get_by_label("RTT").hover();
+    h.run_steps(60);
+    assert!(
+        h.query_by_label_contains("RTT devices show only through a running hub").is_some(),
+        "the tooltip says why"
+    );
 }
 
 /// The panel follows the session's changes (DEV-12): what the hub finds shows with no click and no wait for a timer.
@@ -41,24 +56,25 @@ fn a_device_plugged_in_and_out_shows_without_a_click() {
 }
 
 #[test]
-fn a_hub_that_goes_away_says_so_and_comes_back() {
+fn devices_that_cannot_be_read_say_so_and_come_back() {
     let hub = Arc::new(FakeHub::new());
     plug(&hub, "0A1B");
     let mut h = panel(&session_on(hub.clone()));
     h.get_by_label("Found (1)");
-    hub.set_running(false);
+    hub.set_failing(true);
     read_again(&mut h);
-    assert!(h.query_by_label_contains("The WireWeaver hub is not running").is_some());
+    assert!(h.query_by_label_contains("The devices could not be read").is_some());
     assert!(h.query_by_label("Found (1)").is_none());
-    hub.set_running(true);
-    read_again(&mut h);
+    hub.set_failing(false);
+    // A read that failed is tried again a second later.
+    h.run_steps(4);
     h.get_by_label("Found (1)");
 }
 
 #[test]
-fn a_session_without_a_hub_says_so() {
+fn a_session_without_devices_says_so() {
     let h = panel(&session());
-    assert!(h.query_by_label_contains("The WireWeaver hub is not running").is_some());
+    assert!(h.query_by_label_contains("This session reaches no devices").is_some());
 }
 
 #[test]
@@ -71,7 +87,7 @@ fn a_hub_that_finds_nothing_says_so() {
 struct SlowHub(FakeHub);
 
 impl HubPort for SlowHub {
-    fn devices(&self) -> BoxFuture<'_, Result<Vec<Found>, PortError>> {
+    fn devices(&self) -> BoxFuture<'_, Result<Listing, PortError>> {
         self.0.devices()
     }
 
@@ -89,6 +105,10 @@ impl HubPort for SlowHub {
 
     fn identify<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
         self.0.identify(key)
+    }
+
+    fn move_to<'a>(&'a self, key: &'a str, to: Route) -> BoxFuture<'a, Result<(), PortError>> {
+        self.0.move_to(key, to)
     }
 }
 

@@ -9,8 +9,8 @@ use scopewright::pages::Page;
 
 use crate::ui::app;
 
-/// What the Devices panel says without a hub.
-const NO_HUB: &str = "The WireWeaver hub is not running";
+/// What the Devices panel says in a session without the device list.
+const NO_DEVICES: &str = "This session reaches no devices";
 
 /// The title of `page`'s empty state: shown only while that page is; the Timeline and Devices pages have none.
 fn empty_title(page: Page) -> &'static str {
@@ -24,9 +24,9 @@ fn empty_title(page: Page) -> &'static str {
 
 fn shown(h: &Harness<'_, App>, page: Page) -> bool {
     match page {
-        // Both always hold their panel; the session of these tests has no hub and no track.
+        // Both always hold their panel; the session of these tests has no device list and no track.
         Page::Timeline => h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_some(),
-        Page::Devices => h.query_by_label_contains(NO_HUB).is_some(),
+        Page::Devices => h.query_by_label_contains(NO_DEVICES).is_some(),
         _ => h.query_by_label(empty_title(page)).is_some(),
     }
 }

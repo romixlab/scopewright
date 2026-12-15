@@ -1,5 +1,5 @@
-//! The Devices panel (DEV-1): the devices the WireWeaver hub finds, each with its role, label, serial number,
-//! firmware, state and route; find one by its LEDs, connect and disconnect it.
+//! The Devices panel (DEV-1): the devices found through the WireWeaver hub and directly (DEV-8), each with its role,
+//! label, serial number, firmware, state and route; find one by its LEDs, connect, disconnect and move it (DEV-9).
 //!
 //! Every action is a `hub` command, sent through the gate as the person at the window, the way an agent's calls go;
 //! the panel never changes the domain itself. It reads the devices again when the session's change feed tells that
@@ -9,6 +9,7 @@
 mod list;
 mod model;
 mod roles;
+mod sources;
 mod widget;
 
 use egui::{ScrollArea, Ui};
@@ -35,7 +36,7 @@ pub const DEVICES_TITLE: &str = "Devices";
 /// Placeholder rows while the first read of the devices runs.
 const READING_ROWS: usize = 3;
 
-/// How long after a read that failed the panel reads again; a hub that is not running is a change of its own.
+/// How long after a read that failed the panel reads again.
 const RETRY: Millis<u32> = Millis::new(1_000);
 
 /// The busy-set key of a command sent for `role` while it has no device of its own.
@@ -138,7 +139,7 @@ impl DevicesPanel {
                 roles::waiting(ui, shown, busy, &mut asks);
             }
             None if unread.is_none() => {
-                ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The devices the WireWeaver hub finds"));
+                ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The devices on USB, the LAN and the hub"));
             }
             None => {}
         });

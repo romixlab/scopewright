@@ -4,7 +4,8 @@ use crate::Bench;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api_types::{DeviceKeyOwned, LookupError, RoleOwned};
-use sw_devices_api::{DeviceRoute, DeviceState, Hub as _, HubError};
+use sw_devices::MoveRefusal;
+use sw_devices_api::{DeviceRoute, DeviceSources, DeviceState, Hub as _, HubError, MoveErrorOwned};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::ww_api::mount::MountNameOwned;
@@ -107,16 +108,29 @@ async fn a_label_shows_in_the_device_list() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn without_a_running_hub_the_roles_stand() {
+async fn while_the_devices_cannot_be_read_the_roles_stand() {
     let bench = Bench::new();
     let (b1, _) = plug(&bench, "B1");
     let hub = bench.served.hub();
     let cx = Bench::person();
     hub.bind(&cx, role("portwright0"), key(&b1)).await.expect("a found device");
-    bench.hub.set_running(false);
-    assert_eq!(refused(hub.devices(&cx).await), Some(HubError::NoHub));
+    bench.hub.set_failing(true);
+    hub.devices(&cx).await.expect_err("the devices cannot be read");
     assert_eq!(hub.roles(&cx).await.expect("the session's").len(), 1);
-    assert_eq!(refused(hub.identify(&cx, role("portwright0")).await), Some(HubError::NoHub));
+    hub.identify(&cx, role("portwright0")).await.expect_err("its device cannot be found");
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_a_running_hub_the_devices_are_listed() {
+    let bench = Bench::new();
+    let (b1, _) = plug(&bench, "B1");
+    let hub = bench.served.hub();
+    let cx = Bench::person();
+    bench.hub.set_running(false);
+    let devices = hub.devices(&cx).await.expect("found directly");
+    assert_eq!(devices.iter().map(|device| device.key.0.as_str()).collect::<Vec<_>>(), [b1.as_str()]);
+    let sources = hub.sources(&cx).await.expect("the sources");
+    assert_eq!(sources, DeviceSources { hub: false, usb: true, lan: true, in_process: true, rtt: false });
 }
 
 #[tokio::test(start_paused = true)]
@@ -203,4 +217,52 @@ async fn a_role_that_took_another_device_does_not_reach_the_first() {
     hub.connect(&cx, role("portwright0")).await.expect("B has it");
     cycle(&bench, "portwright0").await.expect("B is open");
     assert_eq!((first.cycles().len(), second.cycles().len()), (0, 1));
+}
+
+/// The route of the device bound to `name`, as `hub.devices` tells it.
+async fn route_of(bench: &Bench, name: &str) -> Option<DeviceRoute> {
+    let devices = bench.served.hub().devices(&Bench::person()).await.expect("the devices");
+    let device = devices.iter().find(|device| device.role.as_ref().is_some_and(|role| role.0.as_str() == name));
+    device.and_then(|device| device.route)
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_open_device_moves_into_the_hub_and_back() {
+    let bench = Bench::new();
+    let (b1, _) = plug(&bench, "B1");
+    let hub = bench.served.hub();
+    let cx = Bench::person();
+    hub.bind(&cx, role("pw0"), key(&b1)).await.expect("a found device");
+    let closed = hub.move_to(&cx, role("pw0"), DeviceRoute::Hub).await;
+    assert_eq!(
+        closed.err().and_then(|e| e.into_api().ok()),
+        Some(MoveErrorOwned::NotOpen),
+        "only an open device moves"
+    );
+
+    hub.connect(&cx, role("pw0")).await.expect("it opens");
+    assert_eq!(route_of(&bench, "pw0").await, Some(DeviceRoute::Direct));
+    bench.hub.set_running(false);
+    hub.move_to(&cx, role("pw0"), DeviceRoute::Hub).await.expect("it moves");
+    assert_eq!(route_of(&bench, "pw0").await, Some(DeviceRoute::Hub));
+    assert!(hub.sources(&cx).await.expect("the sources").hub, "the move started the hub");
+    hub.move_to(&cx, role("pw0"), DeviceRoute::Direct).await.expect("it moves back");
+    assert_eq!(route_of(&bench, "pw0").await, Some(DeviceRoute::Direct));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_move_names_the_programs_that_use_the_device() {
+    let bench = Bench::new();
+    let (b1, _) = plug(&bench, "B1");
+    let hub = bench.served.hub();
+    let cx = Bench::person();
+    hub.bind(&cx, role("pw0"), key(&b1)).await.expect("a found device");
+    hub.connect(&cx, role("pw0")).await.expect("it opens");
+    bench.hub.refuse_moves(&b1, Some((MoveRefusal::InUse, "pw-cli (pid 4242)")));
+    let refused = hub.move_to(&cx, role("pw0"), DeviceRoute::Direct).await.err().and_then(|e| e.into_api().ok());
+    let programs = MaxLen::new("pw-cli (pid 4242)".to_owned()).expect("short");
+    assert_eq!(refused, Some(MoveErrorOwned::InUse { programs }));
+    let unbound = hub.move_to(&cx, role("pw9"), DeviceRoute::Hub).await.err().and_then(|e| e.into_api().ok());
+    let lookup = HubError::Lookup { lookup: LookupError::UnknownRole };
+    assert_eq!(unbound, Some(MoveErrorOwned::Hub { error: lookup }));
 }

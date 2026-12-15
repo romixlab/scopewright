@@ -4,7 +4,7 @@
 use core::fmt;
 use std::future::Future;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, SourceRefOwned};
-use sw_api::sw_devices_api::{DeviceInfoOwned, HubError, LABEL_MAX};
+use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSources, HubError, LABEL_MAX};
 use sw_panels::{Api, DEVICE_API};
 use ve_theme::Tone;
 use wire_weaver::CallContext;
@@ -17,8 +17,10 @@ pub(crate) type Label = MaxLen<String, LABEL_MAX>;
 /// One read of the hub area.
 #[derive(Debug, Clone)]
 pub(crate) struct Shown {
-    /// The devices the hub finds, in its order.
+    /// The devices found, in the order of their keys.
     pub(crate) devices: Vec<DeviceInfoOwned>,
+    /// Where they were looked for.
+    pub(crate) sources: DeviceSources,
     /// The session's roles, in the order they were added.
     pub(crate) roles: Vec<RoleBindingOwned>,
 }
@@ -26,14 +28,14 @@ pub(crate) struct Shown {
 /// Why the devices were not read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Unread {
-    /// No WireWeaver hub runs, or the session has none.
+    /// The session reaches no devices.
     NoHub,
     /// The read failed.
     Failed(String),
 }
 
 impl Unread {
-    /// How its notice reads: a hub that does not run is a state, not a fault.
+    /// How its notice reads: a session without devices is a state, not a fault.
     pub(crate) fn tone(&self) -> Tone {
         match self {
             Self::NoHub => Tone::Warn,
@@ -45,11 +47,7 @@ impl Unread {
 impl fmt::Display for Unread {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            // TODO(DEV-8): list the devices on USB, RTT and the network while no hub runs.
-            Self::NoHub => f.write_str(
-                "The WireWeaver hub is not running, so no device is found. The devices show here once it runs; \
-                 \"ww hub serve\" starts it.",
-            ),
+            Self::NoHub => f.write_str("This session reaches no devices: it was opened without the device list."),
             Self::Failed(error) => write!(f, "The devices could not be read: {error}"),
         }
     }
@@ -79,6 +77,8 @@ pub(crate) enum Command {
     Disconnect(RoleOwned),
     /// Blink a role's device.
     Identify(RoleOwned),
+    /// Move a role's open device between direct and the hub (DEV-9).
+    Move(RoleOwned, DeviceRoute),
     /// Take a role out of the session.
     Remove(RoleOwned),
     /// Open the generic view of a role's device (DEV-5).
@@ -108,8 +108,9 @@ pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
         let area = api.hub();
         let shown = async {
             let devices = area.devices(&cx).await?.into_inner();
+            let sources = area.sources(&cx).await?;
             let roles = area.roles(&cx).await?.into_inner();
-            Ok::<_, CallError<HubError>>(Shown { devices, roles })
+            Ok::<_, CallError<HubError>>(Shown { devices, sources, roles })
         };
         Done::Read(shown.await.map_err(Unread::from))
     }
@@ -128,6 +129,10 @@ pub(crate) fn send(api: Api, command: Command, what: String, key: String) -> imp
             Command::Disconnect(role) => area.disconnect(&cx, role).await,
             Command::Identify(role) => area.identify(&cx, role).await,
             Command::Remove(role) => area.remove(&cx, role).await,
+            Command::Move(role, to) => {
+                let moved = area.move_to(&cx, role, to).await;
+                return Done::Sent { what, key, result: moved.map_err(|e| e.to_string()) };
+            }
             Command::OpenApi(role) => return Done::Sent { what, key, result: open_api(&api, &cx, role).await },
         };
         Done::Sent { what, key, result: result.map_err(|e| e.to_string()) }

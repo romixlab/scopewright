@@ -1,6 +1,6 @@
-//! The port to a real WireWeaver hub, with a device of the test's own behind it.
+//! The port to a real WireWeaver hub, with a device of the test's own behind it, served in the test's process.
 
-use sw_devices::{Found, HubAt, HubPort, PortError, Presence, Route, WwHub};
+use sw_devices::{Found, HubAt, HubPort, Listing, MoveRefusal, PortError, Presence, Route, WwHub};
 use sw_hub_testkit::{FIRMWARE, TestHub};
 use tokio::sync::watch;
 
@@ -8,25 +8,30 @@ fn port(hub: &TestHub) -> WwHub {
     WwHub::new(HubAt::Socket(hub.socket())).expect("the port's runtime")
 }
 
-/// The lists the port tells, the latest kept; `None` before the first and once it told that the hub went away.
-type Lists = watch::Receiver<Option<Vec<Found>>>;
+/// The listings the port tells, the latest kept; `None` before the first and while the devices cannot be read.
+type Lists = watch::Receiver<Option<Listing>>;
 
 fn followed(port: &WwHub) -> Lists {
     let (tell, told) = watch::channel(None);
-    port.follow(std::sync::Arc::new(move |found: Option<&[Found]>| {
-        tell.send_replace(found.map(<[Found]>::to_vec));
+    port.follow(std::sync::Arc::new(move |listing: Option<&Listing>| {
+        tell.send_replace(listing.cloned());
     }));
     told
 }
 
+/// The devices of `listing`, none before the first.
+fn found(listing: Option<&Listing>) -> impl Iterator<Item = &Found> {
+    listing.into_iter().flat_map(|listing| &listing.found)
+}
+
 /// Waits until the port tells that the device of `key` stands as `presence`; the device then.
 async fn told(lists: &mut Lists, key: &str, presence: Presence) -> Found {
-    let stands = |found: &Found| found.key == key && found.presence == presence;
-    let list = lists
-        .wait_for(|list| list.iter().flatten().any(stands))
+    let stands = |device: &Found| device.key == key && device.presence == presence;
+    let listing = lists
+        .wait_for(|listing| found(listing.as_ref()).any(stands))
         .await
         .expect("the port tells while it lives");
-    list.iter().flatten().find(|found| stands(found)).expect("the list waited for").clone()
+    found(listing.as_ref()).find(|device| stands(device)).expect("the listing waited for").clone()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -74,12 +79,21 @@ async fn a_device_blinks_open_or_not() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn without_a_hub_the_port_says_so() {
-    let hub = TestHub::start("port-gone");
-    let port = port(&hub);
-    port.devices().await.expect("the hub answers");
+async fn without_a_hub_the_devices_of_this_process_are_listed() {
+    let hub = TestHub::start("port-no-hub");
+    let nowhere = tempfile::tempdir().expect("a directory without a hub");
+    let port = WwHub::new(HubAt::Socket(nowhere.path().join("hub.sock"))).expect("the port's runtime");
+    let listing = port.devices().await.expect("no hub is needed");
+    assert!(!listing.sources.hub, "no hub runs there");
+    let device = listing.found.iter().find(|device| device.key == hub.key());
+    assert_eq!(device.map(|device| device.presence), Some(Presence::Present), "served in this process: {listing:?}");
+
+    let mut lists = followed(&port);
+    port.open(hub.key()).await.expect("the device itself answers");
+    let open = told(&mut lists, hub.key(), Presence::Open).await;
+    assert_eq!(open.route, Some(Route::Direct));
+    assert_eq!(open.firmware.as_deref(), Some(FIRMWARE));
     hub.stop().await;
-    assert!(matches!(port.devices().await, Err(PortError::NoHub)), "the hub is gone");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -87,9 +101,16 @@ async fn a_hub_that_goes_away_is_told() {
     let hub = TestHub::start("port-lost");
     let port = port(&hub);
     let mut lists = followed(&port);
-    lists.wait_for(Option::is_some).await.expect("the port tells while it lives");
+    let running = |listing: &Option<Listing>| listing.as_ref().map(|listing| listing.sources.hub);
+    lists
+        .wait_for(|listing| running(listing) == Some(true))
+        .await
+        .expect("the port tells while it lives");
     hub.stop().await;
-    lists.wait_for(Option::is_none).await.expect("the port tells while it lives");
+    lists
+        .wait_for(|listing| running(listing) == Some(false))
+        .await
+        .expect("the port tells while it lives");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -98,5 +119,26 @@ async fn a_key_the_hub_does_not_know_opens_nothing() {
     let port = port(&hub);
     let refused = port.open("usb:1209:0001:nobody").await;
     assert!(matches!(refused, Err(PortError::UnknownDevice)), "{:?}", refused.err());
+    hub.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_moves_only_when_open_and_says_why_it_stays() {
+    let hub = TestHub::start("port-move");
+    let port = port(&hub);
+    let mut lists = followed(&port);
+    assert!(matches!(port.move_to(hub.key(), Route::Hub).await, Err(PortError::NotOpen)));
+
+    port.open(hub.key()).await.expect("the hub has the device");
+    told(&mut lists, hub.key(), Presence::Open).await;
+    // Opened by its hub key, it has no way of its own to the device.
+    let stayed = port.move_to(hub.key(), Route::Direct).await;
+    assert!(
+        matches!(&stayed, Err(PortError::Move { refusal: MoveRefusal::Stayed, reason }) if !reason.is_empty()),
+        "{stayed:?}"
+    );
+    port.move_to(hub.key(), Route::Hub).await.expect("it is there already");
+    let open = told(&mut lists, hub.key(), Presence::Open).await;
+    assert_eq!(open.route, Some(Route::Hub));
     hub.stop().await;
 }

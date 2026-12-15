@@ -5,6 +5,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- The device list finds devices on USB, the LAN and in-app without a hub, and names its sources (DEV-8).
+- A connected device moves between direct and the hub from its card; a refusal names the other programs (DEV-9).
+- Commands `hub.sources` and `hub.move_to`; the command contract is version 14 (DEV-9).
+
+### Changed
+
+- Devices are named from the short name their API declares: `pw0` for a Portwright (DEV-10).
+
 ## [0.19.0] - 2026-12-15
 
 ### Changed
