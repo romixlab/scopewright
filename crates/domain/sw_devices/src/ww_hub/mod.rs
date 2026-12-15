@@ -178,7 +178,7 @@ impl HubPort for WwHub {
 }
 
 impl Inner {
-    /// Where the devices are looked for now.
+    /// Where this port's devices are listed from, given its hub state.
     fn sources(&self) -> Sources {
         let (hub, usb) = match &self.at {
             HubAt::User => (hub_running(), true),
