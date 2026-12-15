@@ -5,16 +5,21 @@ use crate::hub::{key, plug, role};
 use crate::record::sources;
 use crate::session::{cycle, name};
 use crate::{AGENT, Bench};
+use futures_channel::oneshot;
 use futures_lite::{StreamExt, future};
+use std::pin::pin;
+use std::sync::{Arc, Mutex};
 use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
 use sw_api_types::{AnswerOwned, CursorId, GrantEnd, SessionTime, TrackRef};
 use sw_capture_api::{Capture as _, RecordSpecOwned};
+use sw_devices::{FakeHub, Found, HubPort, PortError};
 use sw_devices_api::Hub as _;
 use sw_layouts_api::Layouts as _;
 use sw_session_api::{Change, ChangeKind, Revision, Session as _};
 use sw_view_api::View as _;
-use wire_weaver::call::ItemStream;
+use wire_weaver::call::{BoxFuture, ItemStream};
+use wire_weaver::slot::MountBackend;
 use wire_weaver::stream::{Cursor, Positioned, Run};
 use ww_api::prelude::MaxLen;
 use ww_si::{Count, Nanos};
@@ -168,10 +173,11 @@ async fn the_devices_and_their_roles_are_changes_and_reading_them_is_none() {
     hub.label(&cx, key(&b1), label).await.expect("a found device");
     assert_eq!(follower.seen(), [ChangeKind::Devices]);
     hub.connect(&cx, role("dut")).await.expect("bound");
-    assert_eq!(follower.seen(), [ChangeKind::Devices], "it is open");
+    let opened = [ChangeKind::Devices, ChangeKind::Devices];
+    assert_eq!(follower.seen(), opened, "the hub lists it open, then it is mounted under its role");
     assert_eq!(follower.next().await, ChangeKind::Sources, "its streams came");
     hub.disconnect(&cx, role("dut")).await.expect("connected");
-    assert_eq!(follower.seen(), [ChangeKind::Devices]);
+    assert_eq!(follower.seen(), opened, "it is taken out of its role, then the hub lists it closed");
     assert_eq!(follower.next().await, ChangeKind::Sources, "its streams went");
     bench.hub.unplug(&b1);
     assert_eq!(follower.seen(), both);
@@ -236,4 +242,59 @@ async fn a_recording_changes_the_tapes_and_the_capture() {
     assert_eq!(follower.seen(), [], "a refused call");
     capture.stop(&cx).await.expect("a recording runs");
     assert_eq!(follower.seen(), both);
+}
+
+/// A hub whose devices open only once the test lets them, after the hub told of them as open: as a real hub does,
+/// whose list may come before the open device does.
+struct Gated {
+    hub: Arc<FakeHub>,
+    gate: Mutex<Option<oneshot::Receiver<()>>>,
+}
+
+impl HubPort for Gated {
+    fn devices(&self) -> BoxFuture<'_, Result<Vec<Found>, PortError>> {
+        self.hub.devices()
+    }
+
+    fn follow(&self, follower: sw_devices::Follower) {
+        self.hub.follow(follower);
+    }
+
+    fn open<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<Arc<dyn MountBackend>, PortError>> {
+        let gate = self.gate.lock().expect("no panic while held").take();
+        Box::pin(async move {
+            let api = self.hub.open(key).await;
+            if let Some(gate) = gate {
+                gate.await.expect("the test lets it open");
+            }
+            api
+        })
+    }
+
+    fn close<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
+        self.hub.close(key)
+    }
+
+    fn identify<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
+        self.hub.identify(key)
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_device_connected_is_a_change_of_the_devices_once_mounted() {
+    let bench = Bench::new();
+    let mut follower = Follower::new(&bench).await;
+    let (open, gate) = oneshot::channel();
+    bench.commands.use_hub(Arc::new(Gated { hub: bench.hub.clone(), gate: Mutex::new(Some(gate)) }));
+    let (b1, _) = plug(&bench, "B1");
+    let (hub, cx) = (bench.served.hub(), Bench::person());
+    hub.bind(&cx, role("portwright0"), key(&b1)).await.expect("a found device");
+    follower.seen();
+
+    let mut connect = pin!(hub.connect(&cx, role("portwright0")));
+    assert!(future::poll_once(&mut connect).await.is_none(), "the device opens once the test lets it");
+    assert!(follower.seen().contains(&ChangeKind::Devices), "the hub told of it as open");
+    open.send(()).expect("the connect waits");
+    connect.await.expect("a bound device");
+    assert!(follower.seen().contains(&ChangeKind::Devices), "a view of the role reads it again once mounted");
 }

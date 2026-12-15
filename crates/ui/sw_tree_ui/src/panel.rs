@@ -21,6 +21,8 @@ pub struct TreePanel {
     role: String,
     feed: Feed<Done, Changes>,
     reached: Option<Result<Reached, String>>,
+    /// The API the device served when last connected: the places belong to it, kept while the device is away.
+    served: Option<String>,
     places: Places,
     lives: Lives,
     /// The ticket of the last request sent; 0 is never one.
@@ -40,6 +42,7 @@ impl TreePanel {
             role,
             feed,
             reached: None,
+            served: None,
             places: Places::default(),
             lives: Lives::default(),
             ticket: 0,
@@ -96,7 +99,8 @@ impl TreePanel {
                 ve_theme::props::notice(ui, Tone::Crit, format!("The device of {} cannot be reached: {why}", self.role));
             }
             Some(Ok(Reached::Absent)) => {
-                ui.label("No device connected.").on_hover_text(format!("No device is connected as {}", self.role));
+                ui.label(format!("No device connected as {}, waiting", self.role))
+                    .on_hover_text("The view opens the device by itself once it is connected, on the Devices page or by an agent");
                 let connect = ui.button("Reconnect").on_hover_text(format!("Connect the device of {}", self.role));
                 if connect.clicked() {
                     self.ask_connect();
@@ -189,19 +193,23 @@ impl TreePanel {
         }
     }
 
-    /// The device's API as now reached: a new device or a new API forgets what the view kept of the old one.
+    /// The device's API as now reached. A device that went away ends its streams and keeps the places for its return;
+    /// one back with another API forgets what the view kept of the old one.
     fn reach(&mut self, reached: Result<Reached, String>) {
-        let named = |reached: &Option<Result<Reached, String>>| match reached {
-            Some(Ok(Reached::Up { api, .. })) => Some(api.clone()),
-            _ => None,
-        };
-        let before = named(&self.reached);
-        self.reached = Some(reached);
-        if named(&self.reached) != before {
-            self.places.clear();
-            self.lives.clear();
-            self.walking = false;
+        match &reached {
+            Ok(Reached::Up { api, .. }) => {
+                if self.served.as_ref().is_some_and(|served| served != api) {
+                    self.lives.clear(&mut self.places);
+                    self.places.clear();
+                }
+                self.served = Some(api.clone());
+            }
+            Ok(Reached::Absent) | Err(_) => {
+                self.lives.clear(&mut self.places);
+                self.walking = false;
+            }
         }
+        self.reached = Some(reached);
     }
 
     fn opened(&mut self, path: Path, ticket: u64, result: Result<(Vec<u8>, wire_weaver::call::ItemStream<Vec<u8>>), String>) {

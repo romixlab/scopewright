@@ -64,6 +64,7 @@ use sw_api_types::{ActorId, SessionTime, TrackId};
 use sw_capture::Captures;
 use sw_devices::HubPort;
 use sw_session::Tapes;
+use sw_session_api::ChangeKind;
 use sw_view_api::{ActivityOwned, ViewError};
 use wire_weaver::authorize::Authorized;
 use wire_weaver::slot::MountBackend;
@@ -134,6 +135,7 @@ impl Commands {
         let backend = acting::around(backend, &self.shared, role);
         let mounted = self.shared.devices.mount(role, backend);
         sources::follow(&self.shared);
+        self.shared.note(ChangeKind::Devices);
         mounted
     }
 
@@ -153,7 +155,9 @@ impl Commands {
 
     /// Takes the device under `role` out; its index stays the role's.
     pub fn unmount(&self, role: &str) {
-        self.shared.devices.unmount(role);
+        if self.shared.devices.unmount(role) {
+            self.shared.note(ChangeKind::Devices);
+        }
     }
 
     /// The actors the gate asks.

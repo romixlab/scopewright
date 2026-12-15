@@ -85,6 +85,12 @@ impl Bench {
         block_on(self.api.hub().connect(&CallContext::local(), role)).expect("found");
     }
 
+    /// Disconnects the device of [ROLE].
+    fn disconnect(&self) {
+        let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
+        block_on(self.api.hub().disconnect(&CallContext::local(), role)).expect("connected");
+    }
+
     /// The view of [ROLE], settled.
     fn view(&self) -> Harness<'static, View> {
         let view = View {

@@ -11,6 +11,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The Devices page always shows the device list; its empty state and "Open the device list" are gone (PLAT-2).
 - The device list follows the hub live: devices plugged in or out and the hub going away show at once (DEV-12).
 
+### Fixed
+
+- The Device API view waits for its device and opens it once connected, keeping its open places (DEV-14).
+
 ## [0.18.0] - 2026-12-14
 
 ### Added

@@ -35,11 +35,41 @@ fn a_read_only_property_keeps_write_disabled() {
 fn a_device_not_connected_is_offered_a_reconnect() {
     let bench = Bench::new(false);
     let mut h = bench.view();
-    h.get_by_label("No device connected.");
+    h.get_by_label(&waiting());
     click(&mut h, "Reconnect");
     h.run_steps(6);
     h.get_by_label("FakePortwrightApi");
     assert!(h.query_by_label(&format!("Reaching {ROLE}…")).is_none());
+}
+
+/// What the view says while no device is connected as [ROLE].
+fn waiting() -> String {
+    format!("No device connected as {ROLE}, waiting")
+}
+
+/// The view follows its role (DEV-13): it waits while the device is away and opens it by itself when it comes.
+#[test]
+fn the_view_opens_its_device_when_it_connects_and_waits_while_it_is_away() {
+    let bench = Bench::new(false);
+    let mut h = bench.view();
+    h.get_by_label(&waiting());
+    bench.connect();
+    h.run_steps(6);
+    h.get_by_label("FakePortwrightApi");
+    assert!(h.query_by_label(&waiting()).is_none());
+
+    h.get_all_by_label(">").next().expect("an index selector").click();
+    h.run_steps(6);
+    h.get_by_label("Read bank[1].threshold");
+    bench.disconnect();
+    h.run_steps(6);
+    h.get_by_label(&waiting());
+    assert!(h.query_by_label("FakePortwrightApi").is_none());
+
+    bench.connect();
+    h.run_steps(6);
+    h.get_by_label("FakePortwrightApi");
+    h.get_by_label("Read bank[1].threshold");
 }
 
 #[test]

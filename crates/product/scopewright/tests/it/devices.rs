@@ -2,6 +2,7 @@
 
 use crate::ui::app_on;
 use egui_kittest::kittest::Queryable as _;
+use futures_lite::future::block_on;
 use scopewright::pages::Page;
 use scopewright::session::Session;
 use std::sync::Arc;
@@ -85,4 +86,52 @@ fn open_api_opens_a_tab_with_the_device_s_api() {
     h.get_by_label("portwright0 API");
     h.get_by_label("FakePortwrightApi");
     h.get_by_label("Call set_mode");
+}
+
+/// The role of the first Portwright found.
+const ROLE: &str = "portwright0";
+
+/// Connects or disconnects the device of [ROLE] in `session`, as an agent or another window would.
+fn connect(session: &Session, on: bool) {
+    use sw_api::Scopewright as _;
+    use sw_api::sw_devices_api::Hub as _;
+    let (cx, hub) = (wire_weaver::CallContext::local(), session.served().hub());
+    let role = sw_api::sw_api_types::RoleOwned(wire_weaver::ww_api::prelude::MaxLen::new(ROLE.to_owned()).expect("short"));
+    let done = if on {
+        block_on(hub.connect(&cx, role))
+    } else {
+        block_on(hub.disconnect(&cx, role))
+    };
+    done.expect("the role has a device");
+}
+
+/// The Device API view opened while its device is not connected waits for it, and opens it once it is (DEV-13).
+#[test]
+fn a_device_api_view_waits_for_its_device() {
+    use sw_api::Scopewright as _;
+    use sw_api::sw_layouts_api::Layouts as _;
+    let session = session();
+    let probe = session.clone();
+    let mut h = app_on(session);
+    let (cx, layouts) = (wire_weaver::CallContext::local(), probe.served().layouts());
+    let kind = wire_weaver::ww_api::prelude::MaxLen::new(sw_panels::DEVICE_API.to_owned()).expect("short");
+    let source = sw_api::sw_api_types::SourceRefOwned {
+        role: sw_api::sw_api_types::RoleOwned(wire_weaver::ww_api::prelude::MaxLen::new(ROLE.to_owned()).expect("short")),
+        path: wire_weaver::ww_api::prelude::MaxLen::new(String::new()).expect("short"),
+    };
+    block_on(layouts.open_widget(&cx, kind, Some(source))).expect("a known kind");
+    h.run_steps(8);
+    h.get_by_label("portwright0 API");
+    h.get_by_label("No device connected as portwright0, waiting");
+    h.snapshot_options("device_api_waiting", &sw_ui_testkit::snapshot_options());
+
+    connect(&probe, true);
+    h.run_steps(6);
+    h.get_by_label("FakePortwrightApi");
+    connect(&probe, false);
+    h.run_steps(6);
+    h.get_by_label("No device connected as portwright0, waiting");
+    connect(&probe, true);
+    h.run_steps(6);
+    h.get_by_label("FakePortwrightApi");
 }

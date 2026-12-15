@@ -58,9 +58,13 @@ impl Lives {
         }
     }
 
-    /// Stops every stream: the device went away.
-    pub(crate) fn clear(&mut self) {
-        self.live.clear();
+    /// Ends every stream in its watch of `places`: the device went away.
+    pub(crate) fn clear(&mut self, places: &mut Places) {
+        for live in self.live.drain(..) {
+            if let Some(watch) = places.entry(&live.path).watch.as_mut() {
+                watch.set(Flow::Ended);
+            }
+        }
     }
 
     /// Takes the items that came since the last frame into the watches of `places`; one that waits wakes `ctx`.

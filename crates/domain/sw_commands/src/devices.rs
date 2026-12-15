@@ -160,33 +160,39 @@ impl Devices {
         self.lock().opened.insert(key.to_owned(), backend);
     }
 
-    /// Forgets the device of `key` and empties the slot it is in.
-    pub(crate) fn close(&self, key: &str) {
+    /// Forgets the device of `key` and empties the slot it is in; whether a slot was emptied.
+    pub(crate) fn close(&self, key: &str) -> bool {
         let mut state = self.lock();
         state.opened.remove(key);
+        let mut emptied = false;
         for slot in state.slots.iter_mut().filter(|slot| slot.key.as_deref() == Some(key)) {
             slot.cell.unmount();
             slot.key = None;
+            emptied = true;
         }
+        emptied
     }
 
     /// Mounts each opened device under the role `seating` gives it, as `mounted` wraps it, and takes it out of any
     /// other: a role never reaches a device that is not its own. A seating older than the last changes nothing.
+    /// Whether a slot was mounted or emptied.
     pub(crate) fn seat(
         &self,
         seating: &Seating,
         mounted: impl Fn(&str, Arc<dyn MountBackend>) -> Arc<dyn MountBackend>,
-    ) -> Result<(), MountError> {
+    ) -> Result<bool, MountError> {
         let mut state = self.lock();
         if seating.revision.is_before(state.seated) {
-            return Ok(());
+            return Ok(false);
         }
         state.seated = seating.revision;
+        let mut changed = false;
         for slot in &mut state.slots {
             let stays = slot.key.as_ref().is_none_or(|key| seating.roles.get(key) == Some(&slot.role));
             if !stays {
                 slot.cell.unmount();
                 slot.key = None;
+                changed = true;
             }
         }
         let opened: Vec<_> = state.opened.iter().map(|(key, backend)| (key.clone(), backend.clone())).collect();
@@ -194,17 +200,21 @@ impl Devices {
             let Some(role) = seating.roles.get(&key) else { continue };
             if !state.slots.iter().any(|slot| slot.key.as_ref() == Some(&key)) {
                 state.mount(role, Some(key), mounted(role, backend))?;
+                changed = true;
             }
         }
-        Ok(())
+        Ok(changed)
     }
 
-    /// Takes the device under `role` out, keeping the role's index.
-    pub(crate) fn unmount(&self, role: &str) {
-        if let Some(slot) = self.lock().slots.iter_mut().find(|slot| slot.role == role) {
-            slot.cell.unmount();
-            slot.key = None;
-        }
+    /// Takes the device under `role` out, keeping the role's index; whether the role has a slot.
+    pub(crate) fn unmount(&self, role: &str) -> bool {
+        let mut state = self.lock();
+        let Some(slot) = state.slots.iter_mut().find(|slot| slot.role == role) else {
+            return false;
+        };
+        slot.cell.unmount();
+        slot.key = None;
+        true
     }
 
     /// The presences of each slot as it comes, once: to the first caller after a device was mounted.

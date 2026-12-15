@@ -258,6 +258,14 @@ This file is the single source of truth for what Scopewright does, what is broke
     session notes that as a change of the devices (`sw_commands/src/hub.rs`). The panel: `sw_devices_ui/src/lib.rs`.
   - Tests: `sw_devices/tests/it/ww_hub.rs`, `sw_commands/tests/it/changes.rs`, `sw_devices_ui/tests/it/hub.rs`,
     `scopewright/tests/it/devices.rs`.
+- ✅ **DEV-14 Device API view follows its role** (bug, fixed): the view opened while its device is away says "No device
+  connected as ROLE, waiting" and opens the device by itself once it is connected.
+  - Cause: the hub lists a device as open before `hub.connect` mounts it, so a view that read on that change found
+    the role empty and read nothing after. Each mount or unmount is now a change of the devices
+    (`sw_commands/src/hub.rs`).
+  - A device that goes ends its watches; its open places stay for its return, forgotten only for another API
+    (`sw_tree_ui/src/panel.rs`).
+  - Tests: `sw_commands/tests/it/changes.rs`, `sw_tree_ui/tests/it/tree.rs`, `scopewright/tests/it/devices.rs`.
 
 ## Power (`PWR`)
 

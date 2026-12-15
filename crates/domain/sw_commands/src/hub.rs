@@ -103,10 +103,15 @@ pub(crate) fn rearrange(shared: &Arc<Shared>) -> Result<(), MountError> {
 }
 
 /// Mounts the open devices under the roles of `seating`.
+/// Views of a role read its slot on a change of the devices: one comes after each mount, also of a device the hub
+/// told of as open before it was.
 fn seat(shared: &Arc<Shared>, seating: &Seating) -> Result<(), MountError> {
     let seated = shared.devices.seat(seating, |role, backend| acting::around(backend, shared, role));
     crate::sources::follow(shared);
-    seated
+    if seated.as_ref().map_or(true, |changed| *changed) {
+        shared.note(ChangeKind::Devices);
+    }
+    seated.map(drop)
 }
 
 /// The `hub` area, as [Commands](crate::Commands) serves it.
@@ -238,7 +243,9 @@ impl sw_devices_api::Hub for HubArea<'_> {
     async fn disconnect(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
         let port = self.port()?;
         let key = self.device_of(port.as_ref(), &role.0).await?;
-        self.shared.devices.close(&key);
+        if self.shared.devices.close(&key) {
+            self.shared.note(ChangeKind::Devices);
+        }
         port.close(&key).await.map_err(port_error)
     }
 
