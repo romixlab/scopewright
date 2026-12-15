@@ -9,6 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - The four pages are icons on the left panel's rail above Sources and Agents; the Pages tab is gone (PLAT-2).
 - The Devices page always shows the device list; its empty state and "Open the device list" are gone (PLAT-2).
+- The Session page is the Timeline page: it always shows the timeline, which offers the ways to start (PLAT-2).
 - The device list follows the hub live: devices plugged in or out and the hub going away show at once (DEV-12).
 
 ### Fixed

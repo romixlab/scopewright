@@ -15,7 +15,7 @@ use ve_theme::Tone;
 use ve_theme::topbar::Logo;
 
 use crate::DISPLAY_NAME;
-use crate::pages::{self, AGENTS_TAB, LEFT_TITLE, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TAB, Start};
+use crate::pages::{self, AGENTS_TAB, LEFT_TITLE, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TAB};
 use crate::session::Session;
 use crate::settings::{self, Layered};
 use std::sync::Arc;
@@ -42,7 +42,6 @@ pub fn options(build: BuildInfo) -> ShellOptions {
              timeline.",
         )
         .actions(pages::actions())
-        .page_layout(Page::Session.key(), || Layout::Widget(Box::new(TimelinePanel::default())))
         .slot_panels(true, true);
     Page::ALL.into_iter().fold(options, |options, page| match anchor(page) {
         Some(Anchor { new, .. }) => options.page_layout(page.key(), move || Layout::Widget(new())),
@@ -58,14 +57,18 @@ struct Anchor {
     new: fn() -> Box<dyn Widget>,
 }
 
-/// The widget `page` always holds: the device list on the Devices page.
+/// The widget `page` always holds: the timeline on the Timeline page, the device list on the Devices page.
 fn anchor(page: Page) -> Option<Anchor> {
     match page {
+        Page::Timeline => Some(Anchor {
+            is: sw_timeline_ui::is_timeline,
+            new: || Box::new(TimelinePanel::default()),
+        }),
         Page::Devices => Some(Anchor {
             is: sw_devices_ui::is_devices,
             new: || Box::new(DevicesWidget::default()),
         }),
-        Page::Session | Page::Library | Page::Captures => None,
+        Page::Library | Page::Captures => None,
     }
 }
 
@@ -261,7 +264,7 @@ impl App {
 
     /// The page shown; the first until one is picked.
     pub fn page(&self) -> Page {
-        self.shell.chrome().place().and_then(Page::of).unwrap_or(Page::Session)
+        self.shell.chrome().place().and_then(Page::of).unwrap_or(Page::Timeline)
     }
 
     /// Show `page`.
@@ -314,7 +317,6 @@ impl eframe::App for App {
         self.keep_anchor(ui.ctx());
         let agents_here = self.shell.page_widgets(self.shell.page()).any(sw_actors_ui::is_agents);
         let mut open_agents = false;
-        let mut start = None;
         let waiting = &self.waiting;
         let sources = &mut self.sources;
         let places = pages::places(|key| self.shell.is_page_empty(key));
@@ -324,7 +326,7 @@ impl eframe::App for App {
                 AGENTS_TAB => open_agents |= waiting.tab_ui(ui, agents_here),
                 _ => {}
             })
-            .nav(PAGES_TITLE, places, |ui, key| start = pages::empty(ui, key))
+            .nav(PAGES_TITLE, places, pages::empty)
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
             .settings(|s| settings::declare(&mut self.layered, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
@@ -333,11 +335,7 @@ impl eframe::App for App {
         if open_agents {
             self.shell.open_widget(Box::new(AgentsWidget::default()));
         }
-        match start {
-            Some(Start::Timeline) => self.shell.open_widget(Box::new(TimelinePanel::default())),
-            Some(Start::Connect) | None => {}
-        }
-        let connect = (start == Some(Start::Connect)).then_some(Page::Devices);
+        let connect = (sw_timeline_ui::take_start(ui.ctx()) == Some(sw_timeline_ui::Start::Connect)).then_some(Page::Devices);
         if let Some(page) = Self::picked(&out).or(connect) {
             self.show_page(page);
             // This frame's centre still shows the page left.

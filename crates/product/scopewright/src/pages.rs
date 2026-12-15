@@ -1,16 +1,15 @@
-//! The four pages on the left panel's rail (vhrd_egui CHR-36): Session, Devices, Library and Captures, above a
+//! The four pages on the left panel's rail (vhrd_egui CHR-36): Timeline, Devices, Library and Captures, above a
 //! divider and the Sources and Agents tabs.
 //!
-//! Each page has tiles of its own (`ve_app` WID-15). The Devices page always holds the device list; the app opens it
-//! again where a layout lacks it. Another page with no widget open shows its empty state: what will appear there,
-//! and on the Session page the ways to start, the ones not built yet disabled with the reason. The Session page
-//! starts with the timeline open.
+//! Each page has tiles of its own (`ve_app` WID-15). The Timeline page always holds the timeline, which offers the
+//! ways to start while nothing is recorded, and the Devices page the device list; the app opens either again where a
+//! layout lacks it. Another page with no widget open shows its empty state: what will appear there.
 
 use egui::Ui;
 use ve_app::ve_shell::{PaletteItem, Tab};
 use ve_basics::actions::Action;
+use ve_theme::EmptyState;
 use ve_theme::icons::ph;
-use ve_theme::{EmptyAction, EmptyState};
 
 /// The pages' title as the shell's places.
 pub(crate) const PAGES_TITLE: &str = "Pages";
@@ -30,8 +29,8 @@ pub(crate) const AGENTS_TAB: &str = "agents";
 /// A page: an icon on the left panel's rail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
-    /// What is happening now: the timeline, the item table, the control widgets.
-    Session,
+    /// What is happening now: the timeline, with the item table and the control widgets beside it.
+    Timeline,
     /// What is connected and what it is.
     Devices,
     /// What the app knows: decoders, register maps, DBC files, command lists, layout presets.
@@ -42,12 +41,13 @@ pub enum Page {
 
 impl Page {
     /// Every page, in the rail's order; the first is the default.
-    pub const ALL: [Self; 4] = [Self::Session, Self::Devices, Self::Library, Self::Captures];
+    pub const ALL: [Self; 4] = [Self::Timeline, Self::Devices, Self::Library, Self::Captures];
 
-    /// The page's id: the place's on the rail and in the saved layout, its desk's in `ve_app`.
+    /// The page's id: the place's on the rail and in the saved layout, its desk's in `ve_app`. The Timeline page
+    /// keeps `session`, its id from before it was renamed, so a saved layout opens it with its tiles.
     pub const fn key(self) -> &'static str {
         match self {
-            Self::Session => "session",
+            Self::Timeline => "session",
             Self::Devices => "devices",
             Self::Library => "library",
             Self::Captures => "captures",
@@ -62,7 +62,7 @@ impl Page {
     /// The page's name on its rail icon's hover card, the palette and the View menu.
     pub const fn title(self) -> &'static str {
         match self {
-            Self::Session => "Session",
+            Self::Timeline => "Timeline",
             Self::Devices => "Devices",
             Self::Library => "Library",
             Self::Captures => "Captures",
@@ -72,7 +72,7 @@ impl Page {
     /// The page's icon on the rail and in the palette.
     pub const fn icon(self) -> &'static str {
         match self {
-            Self::Session => ph::PULSE,
+            Self::Timeline => ph::WAVEFORM,
             Self::Devices => ph::CPU,
             Self::Library => ph::BOOKS,
             Self::Captures => ph::ARCHIVE,
@@ -82,7 +82,7 @@ impl Page {
     /// What the page answers, on its rail icon's hover card and in the palette.
     pub const fn about(self) -> &'static str {
         match self {
-            Self::Session => "What is happening now: the timeline, the item table and the control widgets",
+            Self::Timeline => "What is happening now: the session's tracks on one time axis, tables and controls beside",
             Self::Devices => "What is connected and what it is: label, firmware, settings, its interface tree",
             Self::Library => "What the app knows: decoders, register maps, DBC files, command lists, layouts",
             Self::Captures => "What was recorded before: saved sessions and imports to open, compare, export",
@@ -92,7 +92,7 @@ impl Page {
     /// The id of the View menu's action that shows the page.
     pub const fn action_id(self) -> &'static str {
         match self {
-            Self::Session => "page.session",
+            Self::Timeline => "page.timeline",
             Self::Devices => "page.devices",
             Self::Library => "page.library",
             Self::Captures => "page.captures",
@@ -107,7 +107,7 @@ impl Page {
     /// The View menu's action that shows the page, Ctrl+1 to Ctrl+4 in the rail's order.
     pub const fn action(self) -> Action {
         let (keys, order): (&'static [&'static str], i32) = match self {
-            Self::Session => (&["Ctrl+1"], 1),
+            Self::Timeline => (&["Ctrl+1"], 1),
             Self::Devices => (&["Ctrl+2"], 2),
             Self::Library => (&["Ctrl+3"], 3),
             Self::Captures => (&["Ctrl+4"], 4),
@@ -122,14 +122,13 @@ impl Page {
 
     /// Whether the page always holds a widget of its own, so it never shows an empty state.
     pub const fn is_anchored(self) -> bool {
-        matches!(self, Self::Devices)
+        matches!(self, Self::Timeline | Self::Devices)
     }
 
     /// What the page says while it has no widget open; nothing for a page that always holds one.
     fn empty(self) -> Option<EmptyState> {
         Some(match self {
-            Self::Session => session_empty(),
-            Self::Devices => return None,
+            Self::Timeline | Self::Devices => return None,
             Self::Library => EmptyState::new("The library is empty").text(
                 "Decoders, register maps, DBC files, saved command lists and layout presets show here, \
                  once the library (PLAT-12) is built.",
@@ -142,58 +141,14 @@ impl Page {
     }
 }
 
-/// What a click on an empty page starts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Start {
-    /// Show the Devices page, where a device is connected.
-    Connect,
-    /// Open the timeline on the Session page.
-    Timeline,
-}
-
-/// Id of the Session page's action that opens the timeline.
-pub(crate) const TIMELINE: &str = "session.timeline";
-/// Id of the Session page's action that connects a device.
-pub(crate) const CONNECT: &str = "session.connect";
-/// Id of the Session page's action that opens a capture or imports a file.
-pub(crate) const OPEN: &str = "session.open";
-/// Id of the Session page's action that starts the demo.
-pub(crate) const DEMO: &str = "session.demo";
-
-/// The Session page with its timeline closed: the ways to start.
-fn session_empty() -> EmptyState {
-    EmptyState::new("The timeline is closed")
-        .text(
-            "It shows what the session records. Connect a device to record its buses and signals, open what was \
-             recorded before, or try the demo.",
-        )
-        .action(EmptyAction::new(TIMELINE, "Open the timeline", "Opens the Timeline panel on this page"))
-        .action(EmptyAction::new(
-            CONNECT,
-            "Connect a device",
-            "Shows the Devices page: pick a device the WireWeaver hub finds",
-        ))
-        .action(
-            EmptyAction::new(OPEN, "Open a capture or import a file", "Open a saved session or import a CSV file")
-                .disabled_because("Comes with captures (PLAT-11) and import (FILE-1): nothing can be opened yet."),
-        )
-        .action(
-            EmptyAction::new(DEMO, "Try the demo", "Record a fake Portwright live, with no hardware")
-                .disabled_because("Comes with the demo session (PLAT-10): the app has no fake device yet."),
-        )
-}
-
-/// Draw the empty state of the page `key` into the centre; what a click on it starts.
-pub(crate) fn empty(ui: &mut Ui, key: &str) -> Option<Start> {
+/// Draw the empty state of the page `key` into the centre; it offers nothing to click.
+pub(crate) fn empty(ui: &mut Ui, key: &str) {
     let Some(page) = Page::of(key) else {
         ui.weak(format!("No page {key} in this build"));
-        return None;
+        return;
     };
-    // TODO(AI-1): a click on open or demo runs its command once the feature behind it exists.
-    match page.empty()?.show(ui).clicked?.as_str() {
-        CONNECT => Some(Start::Connect),
-        TIMELINE => Some(Start::Timeline),
-        _ => None,
+    if let Some(empty) = page.empty() {
+        let _ = empty.show(ui);
     }
 }
 

@@ -17,20 +17,21 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 - ✅ **PLAT-1 App window**: top bar with build info and the app menu, saved settings, startup crash guard,
   `--version`, launcher entry and icon put by `just install` (`crates/product/scopewright`, `deploy/`).
-- ✅ **PLAT-2 App shell**: on vhrd_egui's `ve_app`. Four pages: Session (the default), Devices, Library and
+- ✅ **PLAT-2 App shell**: on vhrd_egui's `ve_app`. Four pages: Timeline (the default), Devices, Library and
   Captures, each with tiles of its own. A pane sits in the page's tiles, floats, or moves to an OS window: alone, or
   into that window's tiles. The layout saves each place.
   - The left panel's rail shows the four pages as icons, a divider, then the Sources and Agents tabs (vhrd_egui
     CHR-36). A page icon shows the page and leaves the panel as it was; the picked page and the picked tab are lit
     each. A layout saved on the old Pages tab opens on Sources. The right panel is the Inspector.
   - Pages: the rail, the View menu with Ctrl+1 to Ctrl+4, and the palette's `@` group.
-  - The Devices page always holds the device list, a tile like any other: a layout without it, or a close, opens it
-    again. The Session page starts with the timeline open. A page without a panel says what will appear there; the
-    Session page then offers the timeline, connect, open and the demo, what is not built yet disabled with the feature
-    that brings it.
+  - The Timeline page always holds the timeline and the Devices page the device list, each a tile like any other: a
+    layout without it, or a close, opens it again. The item table and the control widgets open beside the timeline.
+    While nothing is recorded the timeline offers connect, open and the demo, what is not built yet disabled with the
+    feature that brings it. The Timeline page keeps the id `session`, so a layout saved on the Session page opens it.
+    The Library and Captures pages say what will appear there.
   - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs`; `sw_session_ui::SourcesPanel`,
-    `sw_inspector_ui::inspector`. Tests: `tests/it/pages.rs`, `tests/it/ui.rs`, snapshots `tests/snapshots/page_*.png`
-    and `sources_tab.png`.
+    `sw_inspector_ui::inspector`, `sw_timeline_ui::take_start`. Tests: `tests/it/pages.rs`, `tests/it/ui.rs`,
+    snapshots `tests/snapshots/page_*.png`, `timeline_empty.png` and `sources_tab.png`.
 - 📋 **PLAT-3 Translations**: every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then
   denies literals.
 - 📋 **PLAT-4 `--version` on Windows**: a release build has no console, so the line is lost there.
@@ -312,8 +313,8 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 - ✅ **TL-1 Timeline**: tracks of every source on one time axis, on eventfull's store and widgets.
   - Done: the Timeline widget draws the tracks of the session's store, following session time (`sw_timeline_ui`): a
-    lane per recorded stream and the lanes of the acts. It is open on the Session page at the first start, and says how
-    tracks get there while there is none.
+    lane per recorded stream and the lanes of the acts. The Timeline page always holds it (PLAT-2); while there is no
+    track it says how tracks get there and offers the ways to start.
   - Done: a device's streams are found by walking its introspected API, each with its path and why it cannot be
     recorded, if so (`sw_devices/src/streams.rs`).
   - Done: `capture.record` opens the streams asked for, or every one that can be recorded, and writes each on a track

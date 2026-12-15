@@ -1,5 +1,5 @@
 //! The four pages (PLAT-2): each shows from its icon on the left panel's rail, the View menu's keys and the command palette,
-//! with its panel or its empty state; the Session page without its timeline offers the ways to start.
+//! with its panel or its empty state; the timeline offers the ways to start while nothing is recorded.
 
 use egui::{Key, Modifiers};
 use egui_kittest::Harness;
@@ -12,10 +12,10 @@ use crate::ui::app;
 /// What the Devices panel says without a hub.
 const NO_HUB: &str = "The WireWeaver hub is not running";
 
-/// The title of `page`'s empty state: shown only while that page is; the Devices page has none.
+/// The title of `page`'s empty state: shown only while that page is; the Timeline and Devices pages have none.
 fn empty_title(page: Page) -> &'static str {
     match page {
-        Page::Session => "The timeline is closed",
+        Page::Timeline => unreachable!("the Timeline page always holds the timeline"),
         Page::Devices => unreachable!("the Devices page always holds the device list"),
         Page::Library => "The library is empty",
         Page::Captures => "No captures yet",
@@ -24,8 +24,8 @@ fn empty_title(page: Page) -> &'static str {
 
 fn shown(h: &Harness<'_, App>, page: Page) -> bool {
     match page {
-        // Both start with their panel open; the session of these tests has no hub and no track.
-        Page::Session => h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_some(),
+        // Both always hold their panel; the session of these tests has no hub and no track.
+        Page::Timeline => h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_some(),
         Page::Devices => h.query_by_label_contains(NO_HUB).is_some(),
         _ => h.query_by_label(empty_title(page)).is_some(),
     }
@@ -40,9 +40,9 @@ fn assert_alone(h: &Harness<'_, App>, page: Page) {
 }
 
 #[test]
-fn session_is_the_default_page() {
+fn timeline_is_the_default_page() {
     let h = app();
-    assert_alone(&h, Page::Session);
+    assert_alone(&h, Page::Timeline);
 }
 
 #[test]
@@ -81,14 +81,13 @@ fn a_pick_in_the_palette_shows_that_page() {
     assert_alone(&h, Page::Captures);
 }
 
-/// The session without its timeline: opening it, connect, open and the demo are offered, the two not built yet off
-/// with the reason.
+/// The timeline with nothing recorded offers the ways to start: connect, open and the demo, the two not built yet off
+/// with the reason. It stays on its page: a close opens it again.
 #[test]
-fn session_without_its_timeline_offers_the_ways_to_start() {
+fn the_empty_timeline_offers_the_ways_to_start() {
     let mut h = app();
-    h.get_by_label("Close").click();
-    h.run_steps(4);
-    h.get_by_label(empty_title(Page::Session));
+    h.get_by_label(sw_timeline_ui::EMPTY_TITLE);
+    assert!(h.query_by_label("Open the timeline").is_none(), "the page shows the timeline straight away");
     assert!(!h.get_by_label("Connect a device").accesskit_node().is_disabled());
     let actions = [
         ("Open a capture or import a file", "Comes with captures (PLAT-11) and import (FILE-1)"),
@@ -99,10 +98,10 @@ fn session_without_its_timeline_offers_the_ways_to_start() {
         assert!(button.accesskit_node().is_disabled(), "{label} is off");
         assert!(h.query_by_label_contains(reason).is_some(), "{label} says why under it");
     }
-    h.snapshot_options("session_without_timeline", &sw_ui_testkit::snapshot_options());
-    h.get_by_label("Open the timeline").click();
+    h.snapshot_options("timeline_empty", &sw_ui_testkit::snapshot_options());
+    h.get_by_label("Close").click();
     h.run_steps(4);
-    assert_alone(&h, Page::Session);
+    assert_alone(&h, Page::Timeline);
 }
 
 /// The other pages say what will appear there and name the feature that brings it.
@@ -123,7 +122,7 @@ fn the_sources_tab_shows_the_empty_tree() {
     h.run_steps(4);
     h.get_by_label(sw_session_ui::SOURCES_EMPTY);
     h.get_by_label(sw_session_ui::RECORD);
-    assert_alone(&h, Page::Session);
+    assert_alone(&h, Page::Timeline);
 }
 
 /// The pages stand on the rail above the tabs: a page's icon shows it and leaves the tab picked; the picked page
@@ -140,7 +139,7 @@ fn a_page_on_the_rail_leaves_the_tab() {
     h.run_steps(4);
     assert_alone(&h, Page::Devices);
     assert!(lit(&h, Page::Devices.title()) && lit(&h, sw_actors_ui::AGENTS_TITLE));
-    assert!(!lit(&h, Page::Session.title()) && !lit(&h, sw_session_ui::SOURCES_TITLE));
+    assert!(!lit(&h, Page::Timeline.title()) && !lit(&h, sw_session_ui::SOURCES_TITLE));
     let top = |label: &str| crate::ui::rail_button(&h, label).rect().top();
     assert!(top(Page::Captures.title()) < top(sw_session_ui::SOURCES_TITLE), "the pages above the tabs");
 }
@@ -174,7 +173,7 @@ fn page_snapshots() {
         h.run_steps(4);
         h.snapshot_options(format!("page_{}", page.key()), &sw_ui_testkit::snapshot_options());
     }
-    h.state_mut().show_page(Page::Session);
+    h.state_mut().show_page(Page::Timeline);
     h.run_steps(8);
     h.snapshot_options("sources_tab", &sw_ui_testkit::snapshot_options());
 }
@@ -198,5 +197,25 @@ fn a_layout_saved_on_the_pages_tab_opens_sources() {
     h.get_by_label(sw_session_ui::SOURCES_EMPTY);
     let sources = crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE);
     assert_eq!(sources.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True), "Sources is lit");
-    assert_alone(&h, Page::Session);
+    assert_alone(&h, Page::Timeline);
+}
+
+/// A layout saved on the Session page, the Timeline page's name before, opens on the Timeline page.
+#[test]
+fn a_layout_saved_on_the_session_page_opens_the_timeline() {
+    let mut h = crate::ui::app_saved(None);
+    h.state_mut().show_page(Page::Captures);
+    h.run_steps(4);
+    let mut storage = crate::ui::MemStorage::default();
+    eframe::App::save(h.state_mut(), &mut storage);
+    let shell = storage.0.get_mut("ve_shell").expect("the shell's state");
+    assert!(shell.contains(r#""captures""#), "{shell}");
+    *shell = shell.replace(r#""captures""#, r#""session""#);
+
+    let storage: &'static crate::ui::MemStorage = Box::leak(Box::new(storage));
+    let mut h = crate::ui::app_saved(Some(storage));
+    h.run_steps(8);
+    assert_alone(&h, Page::Timeline);
+    let timeline = crate::ui::rail_button(&h, Page::Timeline.title());
+    assert_eq!(timeline.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True), "Timeline is lit");
 }

@@ -1,7 +1,8 @@
 //! The timeline panel (TL-1): the tracks of the session's store on one time axis, drawn by eventfull's timeline. Each
 //! recorded stream of a device has a lane, and the Who track shows each act on hardware as a span on its actor's lane
 //! (AI-8). Each I2C bus the session made calls on has a lane of its transactions (I2C-2). With no track yet it says
-//! what will show.
+//! what will show and offers the ways to start: connect a device, open a capture, the demo; the ones not built yet are
+//! off with the reason. A click on connect is the app's to follow ([take_start]).
 //!
 //! The panel draws the session's store of the moment: it is built again when a project opens, is saved under a new
 //! name or closes (PLAT-8).
@@ -26,7 +27,7 @@ use sw_api_types::ww_si::{Millis, Secs};
 use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
-use ve_theme::EmptyState;
+use ve_theme::{EmptyAction, EmptyState};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
@@ -51,6 +52,12 @@ const WINDOW_SPAN: Secs<u32> = Secs::new(10);
 const FOLLOW_REPAINT: Millis<u64> = Millis::new(100);
 /// What the panel is headed while the session has no track.
 pub const EMPTY_TITLE: &str = "No tracks yet";
+/// Id of the empty timeline's action that connects a device.
+const CONNECT: &str = "timeline.connect";
+/// Id of the empty timeline's action that opens a capture or imports a file.
+const OPEN: &str = "timeline.open";
+/// Id of the empty timeline's action that starts the demo.
+const DEMO: &str = "timeline.demo";
 /// What stands before the cause when the timeline did not draw.
 const NOT_DRAWN: &str = "The timeline could not draw";
 /// The reference clock's name in the ruler's head.
@@ -132,15 +139,53 @@ fn holds_none(store: &Store) -> Result<bool, StoreError> {
     Ok(now.layers.is_empty() && now.runs.values().all(|run| run.tracks.is_empty()))
 }
 
-/// What the panel says while the session has no track.
+/// What a click on the empty timeline asks of the app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    /// Show the Devices page, where a device is connected.
+    Connect,
+}
+
+/// Where a click on the empty timeline waits for the app, in egui's memory of the frame.
+fn start_id() -> egui::Id {
+    egui::Id::new("sw_timeline_ui::start")
+}
+
+/// What a click on an empty timeline asked since the last call; the app follows it.
+pub fn take_start(ctx: &egui::Context) -> Option<Start> {
+    ctx.data_mut(|data| data.remove_temp::<Option<Start>>(start_id()).flatten())
+}
+
+/// Whether `widget` is the timeline panel.
+pub fn is_timeline(widget: &dyn Widget) -> bool {
+    widget.base_title() == INFO.base_title
+}
+
+/// What the panel says while the session has no track: the ways to start.
 fn empty(ui: &mut egui::Ui) {
-    // It has no action, so nothing is clicked.
-    let _ = EmptyState::new(EMPTY_TITLE)
+    let shown = EmptyState::new(EMPTY_TITLE)
         .text(
-            "Connect a device on the Devices page, tick its sources in the Sources tab and press Record. Its streams show \
-             here while they are recorded, and so does each act on hardware.",
+            "Connect a device, tick its sources in the Sources tab and press Record: its streams show here while they \
+             are recorded, and so does each act on hardware. Or open what was recorded before, or try the demo.",
+        )
+        .action(EmptyAction::new(
+            CONNECT,
+            "Connect a device",
+            "Shows the Devices page: pick a device the WireWeaver hub finds",
+        ))
+        .action(
+            EmptyAction::new(OPEN, "Open a capture or import a file", "Open a saved session or import a CSV file")
+                .disabled_because("Comes with captures (PLAT-11) and import (FILE-1): nothing can be opened yet."),
+        )
+        .action(
+            EmptyAction::new(DEMO, "Try the demo", "Record a fake Portwright live, with no hardware")
+                .disabled_because("Comes with the demo session (PLAT-10): the app has no fake device yet."),
         )
         .show(ui);
+    // TODO(AI-1): a click on open or demo runs its command once the feature behind it exists.
+    if shown.clicked.as_deref() == Some(CONNECT) {
+        ui.ctx().data_mut(|data| data.insert_temp(start_id(), Some(Start::Connect)));
+    }
 }
 
 impl TimelinePanel {
