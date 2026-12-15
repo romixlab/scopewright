@@ -7349,10 +7349,6 @@
     "RecordBlock": {
       "oneOf": [
         {
-          "const": "Batched",
-          "description": "The stream sends batches, which a recording cannot open yet."
-        },
-        {
           "const": "Arguments",
           "description": "The stream opens only with arguments."
         },
