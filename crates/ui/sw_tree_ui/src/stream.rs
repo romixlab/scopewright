@@ -10,7 +10,7 @@ use crate::{label, method, outcome, property};
 use egui::{Button, Id, Ui, WidgetType};
 use sw_tree::{Flow, Form, Path, Watch};
 use ve_theme::{Tone, UiExt as _};
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ArgumentOwned, TypeOwned};
+use ww_self::{ApiBundleOwned, ApiItemOwned, ArgumentOwned, TypeOwned};
 
 /// The arguments of a stream function and the type its opening answers.
 pub(crate) type Call<'a> = (&'a [ArgumentOwned], Option<&'a TypeOwned>);
@@ -84,12 +84,10 @@ pub(crate) fn sink(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: 
     }
 }
 
-/// The type of each item of the stream `item`, `None` for one whose items come in batches.
-fn item_type(item: &ApiItemOwned) -> Option<&TypeOwned> {
-    match &item.kind {
-        ApiItemKindOwned::Stream { ty, .. } | ApiItemKindOwned::StreamFn { ty, batched: None, .. } => Some(ty),
-        _ => None,
-    }
+/// The type of each item of the stream `item` as a request by path gives it: an entry of a batch for a batched
+/// stream. `None` for a stream the model gives no such type.
+fn item_type(item: &ApiItemOwned, model: &ApiBundleOwned) -> Option<TypeOwned> {
+    item.kind.as_stream_fn()?.path_item_ty(model).ok()
 }
 
 /// Below the row of the stream `item` at `path`: where its watch stands and the items it brought.
@@ -97,8 +95,9 @@ pub(crate) fn items(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Pa
     let Some(watch) = draw.places.get(path).and_then(|place| place.watch.as_ref()) else {
         return;
     };
-    let ty = item_type(item);
     let model = draw.model;
+    let ty = item_type(item, model);
+    let ty = ty.as_ref();
     let values = draw.settings.values;
     ui.indent(id.with("items"), |ui| {
         ui.horizontal(|ui| {
@@ -127,7 +126,8 @@ fn shown(ui: &mut Ui, bytes: &[u8], ty: Option<&TypeOwned>, model: &ApiBundleOwn
     match ty {
         Some(ty) => outcome::answer(ui, bytes, Some(ty), model, values, Op::Read),
         None => {
-            ui.monospace(sw_tree::value::hex(bytes)).on_hover_text("A batch of items, as its bytes");
+            ui.monospace(sw_tree::value::hex(bytes))
+                .on_hover_text("An item of a type the model doesn't describe, as its bytes");
         }
     }
 }

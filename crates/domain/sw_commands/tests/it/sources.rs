@@ -50,3 +50,23 @@ async fn sources_are_the_streams_of_each_role() {
     let left = sources(&bench).await;
     assert!(left.iter().all(|s| s.source.role.0.as_str() == "pw1"), "a device taken out has no source: {left:?}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_batched_stream_is_a_source_that_records() {
+    let bench = Bench::new();
+    bench
+        .commands
+        .mount("nb0", std::sync::Arc::new(sw_fake_device::FakeNumbers::new()))
+        .expect("nb0 is a role");
+    let listed = sources(&bench).await;
+    let seen: Vec<_> = listed
+        .iter()
+        .filter(|s| s.source.role.0.as_str() == "nb0")
+        .map(|s| (s.source.path.as_str(), s.blocked))
+        .collect();
+    assert_eq!(
+        seen,
+        [("numbered", None), ("sampled", None), ("burst", None)],
+        "the counted and the plain batched stream record as the counted one does; the sink is no source"
+    );
+}

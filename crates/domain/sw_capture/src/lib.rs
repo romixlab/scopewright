@@ -6,6 +6,7 @@
 //! time: one of the session's own items ([Capture::add_events]), or a device stream's ([Capture::add_device]).
 //! [Recorder] writes the items of the streams of a recording on their tracks.
 
+mod batched;
 mod device;
 mod head;
 mod read;
@@ -27,6 +28,7 @@ use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 #[cfg(not(target_arch = "wasm32"))]
 use {eventfull_store::ProjectOptions, std::path::Path};
 
+pub use batched::TimedEntries;
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};
 pub use eventfull_store;

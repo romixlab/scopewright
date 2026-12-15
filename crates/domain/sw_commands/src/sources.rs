@@ -124,7 +124,6 @@ pub(crate) fn source_ref(role: &str, stream: &DeviceStream) -> SourceRefOwned {
 
 fn block(blocked: Blocked) -> RecordBlock {
     match blocked {
-        Blocked::Batched => RecordBlock::Batched,
         Blocked::Arguments => RecordBlock::Arguments,
         Blocked::WireLine => RecordBlock::WireLine,
     }

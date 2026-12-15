@@ -80,7 +80,7 @@ fn cursor_of(value: &Value) -> Result<Cursor, FaceError> {
 /// A stream as `follow` opens it: the request, and how its items and its open's answer read.
 struct Opening {
     op: PathOp,
-    /// The type of each item's bytes: a batch of items for a batched stream.
+    /// The type of each item's bytes: an entry of a batch for a batched stream.
     item: TypeOwned,
     /// The type of the stream function's result, `None` without one.
     opened: Option<TypeOwned>,
@@ -138,7 +138,7 @@ fn opening(target: &Target, follow: &Follow<'_>) -> Result<Opening, FaceError> {
     let Some(stream) = item.kind.as_stream_fn() else {
         return not("no stream: call it with `query` or `execute`");
     };
-    let item_ty = stream.wire_item_ty().map_err(|error| FaceError::Model(error.into()))?;
+    let item_ty = stream.path_item_ty(&target.model).map_err(|error| FaceError::Model(error.into()))?;
     let opened = stream.return_ty.cloned();
     let op = match follow.from {
         Some(_) if stream.delivery == Delivery::Plain => return not("a plain stream: it takes no `from`"),

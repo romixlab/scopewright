@@ -66,6 +66,12 @@ impl Stamp {
         fits.then_some(Self { size, step })
     }
 
+    /// The time from the stamps' zero that the stamp at the start of `item` counts, as it is: a stamp that wraps is
+    /// not unwrapped. `None` for an item shorter than its stamp, or a time past an `i64` of nanoseconds.
+    pub fn count_of(&self, item: &[u8]) -> Option<Nanos<i64>> {
+        self.time_of(self.read(item)?)
+    }
+
     /// The steps at the start of `item`.
     fn read(&self, item: &[u8]) -> Option<Steps> {
         let bytes = item.get(..usize::from(self.size.get()))?;
@@ -155,6 +161,13 @@ mod tests {
         let item = 5_u64.to_le_bytes();
         assert_eq!(booted(0).place(&micros(8), &item, Tick(i64::MAX)), Some(Tick(5_000)));
         assert_eq!(booted(0).place(&micros(8), &u64::MAX.to_le_bytes(), Tick(0)), None, "past the host clock's range");
+    }
+
+    #[test]
+    fn a_full_count_is_read_as_it_is() {
+        let item = [3_000_u64.to_le_bytes().as_slice(), &[0xff]].concat();
+        assert_eq!(micros(8).count_of(&item), Some(Nanos::new(3_000_000)));
+        assert_eq!(micros(8).count_of(&item[..7]), None, "shorter than its stamp");
     }
 
     #[test]

@@ -128,3 +128,15 @@ async fn an_array_past_the_limit_is_an_error_not_a_cut_list() {
     let refused = device_streams(&device, &CallContext::local()).await;
     assert!(matches!(refused, Err(StreamsError::TooLarge { max: ELEMENTS_MAX, .. })), "{refused:?}");
 }
+
+#[tokio::test]
+async fn a_batched_stream_records() {
+    let device = sw_fake_device::FakeNumbers::new();
+    let found = device_streams(&device, &CallContext::local()).await.expect("the streams are listed");
+    let expected = [
+        stream("numbered", &[0], None),
+        stream("sampled", &[2], None),
+        stream("burst", &[3], None),
+    ];
+    assert_eq!(found.streams, expected, "batched streams are recorded entry by entry, nothing blocks them");
+}

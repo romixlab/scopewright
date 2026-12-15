@@ -5,7 +5,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RoleOwned, SourceRefOwned, TapeId};
 use sw_capture_api::{Capture as _, CaptureError, CaptureState, RECORD_SOURCES_MAX, RecordSpecOwned};
-use sw_fake_device::ReceivedOwned;
+use sw_fake_device::{FakeNumbers, ReceivedOwned, SAMPLE_STEP, TICKS};
 use sw_session_api::Session as _;
 use wire_weaver::call::CallError;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen};
@@ -191,4 +191,23 @@ async fn a_removed_tape_stops_its_recording() {
     assert_eq!(state, CaptureState::Idle);
     let next = record(&bench, of_pw0(&["console[0].received"])).await.expect("a new tape");
     assert_ne!(next, tape);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_batched_stream_records_each_entry_at_its_own_time() {
+    let bench = Bench::new();
+    bench.commands.mount("nb0", std::sync::Arc::new(FakeNumbers::new())).expect("nb0 is a role");
+    let spec = RecordSpecOwned { sources: Some(sources("nb0", &["sampled", "burst"])), name: None };
+    let tape = record(&bench, spec).await.expect("batched streams record");
+    let ticks = usize::try_from(TICKS).expect("a few ticks");
+    let tracks = recorded(&bench, tape, 2 * ticks).await;
+    assert_eq!(tracks.len(), 2, "the counted and the plain batched stream");
+    let step = i64::try_from(SAMPLE_STEP.as_nanos()).expect("a short step");
+    for track in &tracks {
+        let count = |item: &[u8]| u32::from_le_bytes(item.try_into().expect("a u32 is four bytes"));
+        let counts: Vec<u32> = track.iter().map(|(_, item)| count(item)).collect();
+        assert_eq!(counts, (1..=TICKS).collect::<Vec<_>>(), "each entry is its value alone, of the stream's item type");
+        let apart: Vec<i64> = track.windows(2).map(|pair| pair[1].0 - pair[0].0).collect();
+        assert_eq!(apart, vec![step; ticks - 1], "each entry stands at its own device time, not at its arrival");
+    }
 }

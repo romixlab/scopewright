@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::Actors as _;
 use sw_api_types::{AnswerOwned, SessionTime, TimeRange};
-use sw_fake_device::{NUMBERED_SESSION, TICKS, vbus_cycle_args, vbus_cycle_path};
+use sw_fake_device::{NUMBERED_SESSION, TICKS, sample_time, vbus_cycle_args, vbus_cycle_path};
 use wire_weaver::CallContext;
 use ww_si::{Millis, Nanos};
 
@@ -30,6 +30,24 @@ async fn a_counted_stream_goes_on_from_its_cursor() {
     assert_eq!(rest["session"]["live_from"], 2);
     assert_eq!(rest["next"], json!({ "session": NUMBERED_SESSION, "pos": TICKS }));
     assert_eq!((rest["more"].as_bool(), rest["ended"].as_bool()), (Some(false), Some(true)));
+}
+
+/// The entries of a timed batched stream of nb0: each count with the device time it was taken at.
+fn samples() -> Vec<Value> {
+    let entry = |pos: u64| json!({ "t": sample_time(pos).raw(), "value": pos + 1 });
+    (0..u64::from(TICKS)).map(entry).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_batched_stream_answers_each_entry_with_its_time() {
+    let bench = Bench::new().await;
+    let burst = bench.ok("follow", json!({ "path": "devices.nb0.burst" })).await;
+    assert_eq!(burst["items"], json!(samples()), "a plain batched stream: each entry, not its batch");
+    assert_eq!(burst["ended"], true);
+
+    let sampled = bench.ok("follow", json!({ "path": "devices.nb0.sampled" })).await;
+    assert_eq!(values(&sampled), samples().iter().collect::<Vec<_>>(), "a counted batched stream: {sampled}");
+    assert_eq!(sampled["next"], json!({ "session": NUMBERED_SESSION, "pos": TICKS }));
 }
 
 #[tokio::test(start_paused = true)]
