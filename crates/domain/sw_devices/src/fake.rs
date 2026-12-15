@@ -91,12 +91,10 @@ impl FakeHub {
         self.tell();
     }
 
-    /// Stops or starts the hub.
+    /// Stops or starts the hub; its followers hear that it went away or the devices it finds again.
     pub fn set_running(&self, running: bool) {
         self.state().running = running;
-        if running {
-            self.tell();
-        }
+        self.tell();
     }
 
     /// The keys of the devices blinked, in order.
@@ -109,14 +107,15 @@ impl FakeHub {
         self.state.lock().expect("a panic while the fake hub was held poisoned it")
     }
 
-    /// Gives the devices to every follower, the hub's state free for what a follower asks back.
+    /// Gives the devices to every follower, or that the hub is stopped, the hub's state free for what a follower asks
+    /// back.
     fn tell(&self) {
         let (found, followers) = {
             let state = self.state();
-            (state.found(), state.followers.clone())
+            (state.running.then(|| state.found()), state.followers.clone())
         };
         for follower in followers {
-            follower(&found);
+            follower(found.as_deref());
         }
     }
 
@@ -146,9 +145,9 @@ impl HubPort for FakeHub {
         let found = {
             let mut state = self.state();
             state.followers.push(follower.clone());
-            state.found()
+            state.running.then(|| state.found())
         };
-        follower(&found);
+        follower(found.as_deref());
     }
 
     fn open<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<Arc<dyn MountBackend>, PortError>> {

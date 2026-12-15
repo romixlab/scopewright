@@ -41,8 +41,8 @@ async fn connected(hub: &TestHub) -> (Served, Captures) {
     let commands = Commands::new(Arc::new(actors), Arc::new(StillClock), Arc::new(TokioTasks), [7; 16]);
     let port = Arc::new(WwHub::new(HubAt::Socket(hub.socket())).expect("the port's runtime"));
     let (tell, mut lists) = watch::channel(Vec::new());
-    port.follow(Arc::new(move |found: &[Found]| {
-        tell.send_replace(found.iter().map(|found| found.key.clone()).collect());
+    port.follow(Arc::new(move |found: Option<&[Found]>| {
+        tell.send_replace(found.into_iter().flatten().map(|found| found.key.clone()).collect());
     }));
     commands.use_hub(port.clone());
     // the hub lists a device of the test's process once it was opened

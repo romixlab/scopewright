@@ -8,20 +8,25 @@ fn port(hub: &TestHub) -> WwHub {
     WwHub::new(HubAt::Socket(hub.socket())).expect("the port's runtime")
 }
 
-/// The lists the port tells, the latest kept.
-fn followed(port: &WwHub) -> watch::Receiver<Vec<Found>> {
-    let (tell, told) = watch::channel(Vec::new());
-    port.follow(std::sync::Arc::new(move |found: &[Found]| {
-        tell.send_replace(found.to_vec());
+/// The lists the port tells, the latest kept; `None` before the first and once it told that the hub went away.
+type Lists = watch::Receiver<Option<Vec<Found>>>;
+
+fn followed(port: &WwHub) -> Lists {
+    let (tell, told) = watch::channel(None);
+    port.follow(std::sync::Arc::new(move |found: Option<&[Found]>| {
+        tell.send_replace(found.map(<[Found]>::to_vec));
     }));
     told
 }
 
 /// Waits until the port tells that the device of `key` stands as `presence`; the device then.
-async fn told(lists: &mut watch::Receiver<Vec<Found>>, key: &str, presence: Presence) -> Found {
+async fn told(lists: &mut Lists, key: &str, presence: Presence) -> Found {
     let stands = |found: &Found| found.key == key && found.presence == presence;
-    let list = lists.wait_for(|list| list.iter().any(stands)).await.expect("the port tells while it lives");
-    list.iter().find(|found| stands(found)).expect("the list waited for").clone()
+    let list = lists
+        .wait_for(|list| list.iter().flatten().any(stands))
+        .await
+        .expect("the port tells while it lives");
+    list.iter().flatten().find(|found| stands(found)).expect("the list waited for").clone()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -75,6 +80,16 @@ async fn without_a_hub_the_port_says_so() {
     port.devices().await.expect("the hub answers");
     hub.stop().await;
     assert!(matches!(port.devices().await, Err(PortError::NoHub)), "the hub is gone");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hub_that_goes_away_is_told() {
+    let hub = TestHub::start("port-lost");
+    let port = port(&hub);
+    let mut lists = followed(&port);
+    lists.wait_for(Option::is_some).await.expect("the port tells while it lives");
+    hub.stop().await;
+    lists.wait_for(Option::is_none).await.expect("the port tells while it lives");
 }
 
 #[tokio::test(flavor = "multi_thread")]

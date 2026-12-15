@@ -2,7 +2,9 @@
 //! firmware, state and route; find one by its LEDs, connect and disconnect it.
 //!
 //! Every action is a `hub` command, sent through the gate as the person at the window, the way an agent's calls go;
-//! the panel never changes the domain itself. [DevicesWidget] puts the panel in the app's tiles.
+//! the panel never changes the domain itself. It reads the devices again when the session's change feed tells that
+//! they or the roles changed (DEV-12): a device plugged in, unplugged, or the hub going away. [DevicesWidget] puts the
+//! panel in the app's tiles.
 
 mod list;
 mod model;
@@ -13,6 +15,8 @@ use egui::{ScrollArea, Ui};
 use model::{Command, Done, Shown, Unread};
 use std::collections::BTreeSet;
 use sw_api::sw_devices_api::DeviceInfoOwned;
+use sw_api::sw_session_api::ChangeKind;
+use sw_panels::Changes;
 use ve_basics::calls::{Feed, Full};
 use ve_theme::Tone;
 use ve_theme::loading::SkeletonRows;
@@ -31,9 +35,8 @@ pub const DEVICES_TITLE: &str = "Devices";
 /// Placeholder rows while the first read of the devices runs.
 const READING_ROWS: usize = 3;
 
-/// How often the panel reads the devices again.
-// TODO(DEV-12): follow the session's change feed, once it tells that the hub went away.
-const REFRESH: Millis<u32> = Millis::new(1_000);
+/// How long after a read that failed the panel reads again; a hub that is not running is a change of its own.
+const RETRY: Millis<u32> = Millis::new(1_000);
 
 /// The busy-set key of a command sent for `role` while it has no device of its own.
 pub(crate) fn role_key(role: &str) -> String {
@@ -78,7 +81,7 @@ impl Asks {
 /// The Devices panel.
 pub struct DevicesPanel {
     api: Api,
-    feed: Feed<Done>,
+    feed: Feed<Done, Changes>,
     shown: Option<Shown>,
     unread: Option<Unread>,
     /// What the last command that failed came to, shown until the next one succeeds.
@@ -87,12 +90,17 @@ pub struct DevicesPanel {
     busy: BTreeSet<String>,
 }
 
+/// Whether a change of the session changes what the panel shows: the devices or the roles.
+fn shows(kind: &ChangeKind) -> bool {
+    matches!(kind, ChangeKind::Devices | ChangeKind::Roles)
+}
+
 impl DevicesPanel {
     /// A panel over `api`, the command API behind its gate.
     pub fn new(api: Api) -> Self {
         Self {
+            feed: sw_panels::following(api.clone(), shows),
             api,
-            feed: Feed::new(REFRESH.into()),
             shown: None,
             unread: None,
             failed: None,
@@ -105,16 +113,21 @@ impl DevicesPanel {
         self.shown.as_ref().map_or(0, |shown| shown.devices.len())
     }
 
-    /// A frame of the panel: reads when due, takes the answers of finished commands, and draws; never blocks.
+    /// A frame of the panel: reads when something changed, takes the answers of finished commands, and draws; never
+    /// blocks.
     pub fn ui(&mut self, ui: &mut Ui) {
         let api = &self.api;
         for done in self.feed.poll(ui.ctx(), || model::read(api.clone())) {
-            self.finish(done);
+            self.finish(ui.ctx(), done);
         }
         let mut asks = Asks::default();
-        let Self { shown, unread, failed, busy, .. } = self;
+        let Self { feed, shown, unread, failed, busy, .. } = self;
         if let Some(failed) = failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
+        }
+        if let Some(why) = feed.trigger().refused() {
+            let text = format!("The session's changes are not followed, so this list may be a second old: {why}");
+            ve_theme::props::notice(ui, Tone::Warn, text);
         }
         if let Some(unread) = unread {
             ve_theme::props::notice(ui, unread.tone(), unread.to_string());
@@ -147,7 +160,7 @@ impl DevicesPanel {
         }
     }
 
-    fn finish(&mut self, done: Done) {
+    fn finish(&mut self, ctx: &egui::Context, done: Done) {
         match done {
             Done::Read(read) => {
                 match read {
@@ -157,6 +170,9 @@ impl DevicesPanel {
                     }
                     // What was listed is no longer known to be true.
                     Err(unread) => {
+                        if matches!(unread, Unread::Failed(_)) {
+                            self.feed.read_within(ctx, RETRY.into());
+                        }
                         self.unread = Some(unread);
                         self.shown = None;
                     }

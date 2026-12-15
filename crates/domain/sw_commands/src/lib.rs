@@ -143,6 +143,7 @@ impl Commands {
         let session = Arc::downgrade(&self.shared);
         port.follow(Arc::new(move |found| {
             let Some(shared) = session.upgrade() else { return };
+            let Some(found) = found else { return hub::lost(&shared) };
             if let Err(error) = hub::arrange(&shared, found) {
                 marks::not_mounted(&error);
             }

@@ -7,6 +7,7 @@
 use eframe::egui;
 use egui::load::SizedTexture;
 use egui::{ImageSource, TextureHandle};
+use ve_app::prelude::Widget;
 use ve_app::{Layout, Shell, ShellOptions, Slots};
 use ve_basics::{BuildInfo, StartupGuard};
 use ve_dash::Message;
@@ -35,15 +36,37 @@ pub struct Settings {}
 /// The shell's options for Scopewright: the pages' actions, both side panels from the app; the open-widget menu
 /// offers every widget the app links.
 pub fn options(build: BuildInfo) -> ShellOptions {
-    ShellOptions::new(DISPLAY_NAME, build)
+    let options = ShellOptions::new(DISPLAY_NAME, build)
         .description(
             "A protocol analyzer and device bench for WireWeaver devices: buses, signals, power and packets on one \
              timeline.",
         )
         .actions(pages::actions())
         .page_layout(Page::Session.key(), || Layout::Widget(Box::new(TimelinePanel::default())))
-        .page_layout(Page::Devices.key(), || Layout::Widget(Box::new(DevicesWidget::default())))
-        .slot_panels(true, true)
+        .slot_panels(true, true);
+    Page::ALL.into_iter().fold(options, |options, page| match anchor(page) {
+        Some(Anchor { new, .. }) => options.page_layout(page.key(), move || Layout::Widget(new())),
+        None => options,
+    })
+}
+
+/// The widget a page always holds ([Page::is_anchored]).
+struct Anchor {
+    /// Whether a widget is it.
+    is: fn(&dyn Widget) -> bool,
+    /// A new one.
+    new: fn() -> Box<dyn Widget>,
+}
+
+/// The widget `page` always holds: the device list on the Devices page.
+fn anchor(page: Page) -> Option<Anchor> {
+    match page {
+        Page::Devices => Some(Anchor {
+            is: sw_devices_ui::is_devices,
+            new: || Box::new(DevicesWidget::default()),
+        }),
+        Page::Session | Page::Library | Page::Captures => None,
+    }
 }
 
 /// The eframe app.
@@ -251,6 +274,18 @@ impl App {
         self.shell.chrome_mut().open_settings(Some(key));
     }
 
+    /// Opens the widget the page shown always holds when none of its tiles, floating windows or OS windows has it:
+    /// after a close, or in a layout saved without it.
+    fn keep_anchor(&mut self, ctx: &egui::Context) {
+        let Some(Anchor { is, new }) = Page::of(self.shell.page()).and_then(anchor) else {
+            return;
+        };
+        if !self.shell.page_widgets(self.shell.page()).any(is) {
+            self.shell.open_widget(new());
+            ctx.request_repaint();
+        }
+    }
+
     /// The page a View menu entry, a key or the command palette picked this frame.
     fn picked(out: &ve_app::ShellOutput) -> Option<Page> {
         let fired = out.fired.iter().rev().find_map(|f| Page::of_action(f.id));
@@ -276,6 +311,7 @@ impl eframe::App for App {
             self.shell.actions_mut().set_checked(page.action_id(), page == shown);
         }
         self.take_news(ui.ctx());
+        self.keep_anchor(ui.ctx());
         let agents_here = self.shell.page_widgets(self.shell.page()).any(sw_actors_ui::is_agents);
         let mut open_agents = false;
         let mut start = None;
@@ -298,7 +334,6 @@ impl eframe::App for App {
             self.shell.open_widget(Box::new(AgentsWidget::default()));
         }
         match start {
-            Some(Start::DeviceList) => self.shell.open_widget(Box::new(DevicesWidget::default())),
             Some(Start::Timeline) => self.shell.open_widget(Box::new(TimelinePanel::default())),
             Some(Start::Connect) | None => {}
         }

@@ -64,9 +64,10 @@ fn panel(commands: &Commands) -> Harness<'static, DevicesPanel> {
     h
 }
 
-/// Lets the window's clock pass the time of the panel's next read: a step is a quarter of a second.
+/// Lets the panel take the session's changes and read again: two steps, half a second on the window's clock, so a
+/// panel that waited for a read every second would miss it.
 fn read_again(h: &mut Harness<'_, DevicesPanel>) {
-    h.run_steps(8);
+    h.run_steps(2);
 }
 
 /// Clicks the one control labelled `label` and lets its command end.

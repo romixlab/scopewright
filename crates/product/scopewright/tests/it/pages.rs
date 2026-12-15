@@ -12,11 +12,11 @@ use crate::ui::app;
 /// What the Devices panel says without a hub.
 const NO_HUB: &str = "The WireWeaver hub is not running";
 
-/// The title of `page`'s empty state: shown only while that page is.
+/// The title of `page`'s empty state: shown only while that page is; the Devices page has none.
 fn empty_title(page: Page) -> &'static str {
     match page {
         Page::Session => "The timeline is closed",
-        Page::Devices => "The device list is closed",
+        Page::Devices => unreachable!("the Devices page always holds the device list"),
         Page::Library => "The library is empty",
         Page::Captures => "No captures yet",
     }

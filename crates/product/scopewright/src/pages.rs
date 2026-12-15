@@ -1,9 +1,10 @@
 //! The four pages on the left panel's rail (vhrd_egui CHR-36): Session, Devices, Library and Captures, above a
 //! divider and the Sources and Agents tabs.
 //!
-//! Each page has tiles of its own (`ve_app` WID-15). A page with no widget open shows its empty state: what will
-//! appear there, and on the Session page the ways to start, the ones not built yet disabled with the reason. The
-//! Session page starts with the timeline open, the Devices page with the device list.
+//! Each page has tiles of its own (`ve_app` WID-15). The Devices page always holds the device list; the app opens it
+//! again where a layout lacks it. Another page with no widget open shows its empty state: what will appear there,
+//! and on the Session page the ways to start, the ones not built yet disabled with the reason. The Session page
+//! starts with the timeline open.
 
 use egui::Ui;
 use ve_app::ve_shell::{PaletteItem, Tab};
@@ -119,13 +120,16 @@ impl Page {
             .help(self.about())
     }
 
-    /// What the page says while it has no widget open.
-    fn empty(self) -> EmptyState {
-        match self {
+    /// Whether the page always holds a widget of its own, so it never shows an empty state.
+    pub const fn is_anchored(self) -> bool {
+        matches!(self, Self::Devices)
+    }
+
+    /// What the page says while it has no widget open; nothing for a page that always holds one.
+    fn empty(self) -> Option<EmptyState> {
+        Some(match self {
             Self::Session => session_empty(),
-            Self::Devices => EmptyState::new("The device list is closed")
-                .text("It shows the devices the WireWeaver hub finds: role, label, serial number, firmware and state.")
-                .action(EmptyAction::new(DEVICE_LIST, "Open the device list", "Opens the Devices panel on this page")),
+            Self::Devices => return None,
             Self::Library => EmptyState::new("The library is empty").text(
                 "Decoders, register maps, DBC files, saved command lists and layout presets show here, \
                  once the library (PLAT-12) is built.",
@@ -134,7 +138,7 @@ impl Page {
                 "Saved sessions and imported files show here to open, compare and export, once captures \
                  (PLAT-11) are built.",
             ),
-        }
+        })
     }
 }
 
@@ -143,14 +147,10 @@ impl Page {
 pub(crate) enum Start {
     /// Show the Devices page, where a device is connected.
     Connect,
-    /// Open the Devices panel on the Devices page.
-    DeviceList,
     /// Open the timeline on the Session page.
     Timeline,
 }
 
-/// Id of the Devices page's action that opens the Devices panel.
-pub(crate) const DEVICE_LIST: &str = "devices.list";
 /// Id of the Session page's action that opens the timeline.
 pub(crate) const TIMELINE: &str = "session.timeline";
 /// Id of the Session page's action that connects a device.
@@ -190,22 +190,21 @@ pub(crate) fn empty(ui: &mut Ui, key: &str) -> Option<Start> {
         return None;
     };
     // TODO(AI-1): a click on open or demo runs its command once the feature behind it exists.
-    match page.empty().show(ui).clicked?.as_str() {
+    match page.empty()?.show(ui).clicked?.as_str() {
         CONNECT => Some(Start::Connect),
-        DEVICE_LIST => Some(Start::DeviceList),
         TIMELINE => Some(Start::Timeline),
         _ => None,
     }
 }
 
-/// The pages as the shell's places on the rail; a page with widgets open shows its tiles (`body`), the others
-/// their empty state.
+/// The pages as the shell's places on the rail; a page with widgets open or one of its own shows its tiles
+/// (`body`), the others their empty state.
 pub(crate) fn places(is_empty: impl Fn(&str) -> bool) -> Vec<Tab> {
     Page::ALL
         .into_iter()
         .map(|p| {
             let tab = Tab::new(p.key(), p.icon(), p.title()).summary(p.about());
-            if is_empty(p.key()) { tab } else { tab.body() }
+            if is_empty(p.key()) && !p.is_anchored() { tab } else { tab.body() }
         })
         .collect()
 }

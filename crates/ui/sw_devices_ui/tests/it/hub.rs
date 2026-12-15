@@ -22,6 +22,39 @@ fn without_a_running_hub_the_panel_says_so_and_finds_it_later() {
     assert!(h.query_by_label_contains("The WireWeaver hub is not running").is_none());
 }
 
+/// The panel follows the session's changes (DEV-12): what the hub finds shows with no click and no wait for a timer.
+#[test]
+fn a_device_plugged_in_and_out_shows_without_a_click() {
+    let hub = Arc::new(FakeHub::new());
+    let mut h = panel(&session_on(hub.clone()));
+    h.get_by_label("No device found");
+    let key = plug(&hub, "0A1B");
+    read_again(&mut h);
+    h.get_by_label("Found (1)");
+    h.get_by_label("Connect");
+    assert!(h.query_by_label("unplugged").is_none());
+
+    hub.unplug(&key);
+    read_again(&mut h);
+    h.get_by_label("unplugged");
+    assert!(h.query_by_label("Connect").is_none_or(|_| disabled(&h, "Connect")), "nothing to connect");
+}
+
+#[test]
+fn a_hub_that_goes_away_says_so_and_comes_back() {
+    let hub = Arc::new(FakeHub::new());
+    plug(&hub, "0A1B");
+    let mut h = panel(&session_on(hub.clone()));
+    h.get_by_label("Found (1)");
+    hub.set_running(false);
+    read_again(&mut h);
+    assert!(h.query_by_label_contains("The WireWeaver hub is not running").is_some());
+    assert!(h.query_by_label("Found (1)").is_none());
+    hub.set_running(true);
+    read_again(&mut h);
+    h.get_by_label("Found (1)");
+}
+
 #[test]
 fn a_session_without_a_hub_says_so() {
     let h = panel(&session());

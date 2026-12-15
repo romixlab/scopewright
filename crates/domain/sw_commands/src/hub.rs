@@ -27,6 +27,8 @@ type Reply<T> = Result<T, CallError<HubError>>;
 pub(crate) struct Bench {
     roles: Roles,
     found: Vec<Found>,
+    /// The hub answered last; false before it did and once it went away.
+    reached: bool,
 }
 
 impl Bench {
@@ -54,9 +56,9 @@ impl Bench {
 fn change<T>(shared: &Shared, change: impl FnOnce(&mut Bench) -> T) -> T {
     let (done, roles, devices) = {
         let mut bench = locked(&shared.roles);
-        let (bindings, devices) = (bench.bindings(), bench.devices());
+        let (bindings, devices, reached) = (bench.bindings(), bench.devices(), bench.reached);
         let done = change(&mut bench);
-        (done, bench.bindings() != bindings, bench.devices() != devices)
+        (done, bench.bindings() != bindings, bench.devices() != devices || bench.reached != reached)
     };
     if devices {
         shared.note(ChangeKind::Devices);
@@ -73,9 +75,15 @@ pub(crate) fn arrange(shared: &Arc<Shared>, found: &[Found]) -> Result<(), Mount
     let seating = change(shared, |bench| {
         bench.roles.resolve(found);
         found.clone_into(&mut bench.found);
+        bench.reached = true;
         Seating::of(&bench.roles)
     });
     seat(shared, &seating)
+}
+
+/// Notes that the hub went away, so a reader of the devices learns it; the roles keep their devices until it is back.
+pub(crate) fn lost(shared: &Shared) {
+    change(shared, |bench| bench.reached = false);
 }
 
 /// The roles a person named or pinned, as a layout keeps them.

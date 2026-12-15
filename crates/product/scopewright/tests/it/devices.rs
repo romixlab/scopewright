@@ -31,6 +31,16 @@ fn connect_a_device_leads_to_the_device_list() {
     h.snapshot_options("devices_connected", &sw_ui_testkit::snapshot_options());
 }
 
+/// The open device lists of the Devices page.
+fn device_lists(h: &egui_kittest::Harness<'_, scopewright::App>) -> usize {
+    h.state()
+        .shell()
+        .page_widgets(Page::Devices.key())
+        .filter(|w| sw_devices_ui::is_devices(*w))
+        .count()
+}
+
+/// The Devices page always holds the device list: a close opens it again, never an empty page.
 #[test]
 fn a_closed_device_list_opens_again() {
     let mut h = app_on(session());
@@ -39,10 +49,27 @@ fn a_closed_device_list_opens_again() {
     h.get_by_label("Found (1)");
     h.get_by_label("Close").click();
     h.run_steps(4);
-    h.get_by_label("The device list is closed");
-    h.get_by_label("Open the device list").click();
-    h.run_steps(4);
     h.get_by_label("Found (1)");
+    assert_eq!(device_lists(&h), 1);
+}
+
+/// The list follows the hub with no click: a device plugged in shows, one unplugged says so (DEV-12).
+#[test]
+fn the_device_list_follows_the_hub() {
+    let session = Session::new("roman", [1; 16]);
+    let hub = Arc::new(FakeHub::new());
+    session.commands().use_hub(hub.clone());
+    let mut h = app_on(session);
+    h.state_mut().show_page(Page::Devices);
+    h.run_steps(4);
+    h.get_by_label("No device found");
+    let key = hub.plug("portwright", "0A1B", Arc::new(FakePortwright::new()));
+    h.run_steps(2);
+    h.get_by_label("Found (1)");
+    assert!(h.query_by_label("unplugged").is_none());
+    hub.unplug(&key);
+    h.run_steps(2);
+    h.get_by_label("unplugged");
 }
 
 /// Open API on a device's card adds its generic view to the layout (DEV-5), and the app opens a tab for it.

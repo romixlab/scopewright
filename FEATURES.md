@@ -24,9 +24,10 @@ This file is the single source of truth for what Scopewright does, what is broke
     CHR-36). A page icon shows the page and leaves the panel as it was; the picked page and the picked tab are lit
     each. A layout saved on the old Pages tab opens on Sources. The right panel is the Inspector.
   - Pages: the rail, the View menu with Ctrl+1 to Ctrl+4, and the palette's `@` group.
-  - The Session page starts with the timeline open, the Devices page with the device list. A page without a panel
-    says what will appear there; the Session page then offers the timeline, connect, open and the demo, what is not
-    built yet disabled with the feature that brings it.
+  - The Devices page always holds the device list, a tile like any other: a layout without it, or a close, opens it
+    again. The Session page starts with the timeline open. A page without a panel says what will appear there; the
+    Session page then offers the timeline, connect, open and the demo, what is not built yet disabled with the feature
+    that brings it.
   - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs`; `sw_session_ui::SourcesPanel`,
     `sw_inspector_ui::inspector`. Tests: `tests/it/pages.rs`, `tests/it/ui.rs`, snapshots `tests/snapshots/page_*.png`
     and `sources_tab.png`.
@@ -216,8 +217,8 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 - ✅ **DEV-1 Device list**: devices found through the WireWeaver hub, with role, label, serial number, firmware, state
   and route; identify a device by its LEDs; connect and disconnect.
-  - The Devices panel, which the Devices page starts with (`sw_devices_ui`). Every action is a `hub` command
-    (`sw_commands/src/hub.rs`).
+  - The Devices panel, which the Devices page always holds (`sw_devices_ui`). Every action is a `hub` command
+    (`sw_commands/src/hub.rs`). It follows the hub live (DEV-12).
   - The port to the running hub (`sw_devices/src/ww_hub`). No hub is started when none runs.
   - Roles are named on arrival, `pw0`, `pw1` and on; an open device is mounted under the role it has then
     (`sw_devices/src/roles.rs`).
@@ -251,8 +252,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   - `hub.remove` (`sw_devices_api`, `Roles::remove` in `sw_devices`, `HubArea::remove` in `sw_commands`).
   - The Remove button in "Roles without a device" (`sw_devices_ui/src/roles.rs`). Tests: `sw_devices/tests/it/main.rs`,
     `sw_commands/tests/it/hub.rs`, `sw_devices_ui/tests/it/list.rs`.
-- 📋 **DEV-12 Devices follow the changes**: the Devices panel follows `session.changes` instead of reading every second
-  (`sw_devices_ui`). Needs the hub port to tell when the hub goes away, which is no change today (`sw_devices`).
+- ✅ **DEV-12 Devices follow the changes**: the Devices panel reads the devices again when `session.changes` tells
+  of a change of the devices or roles: a device plugged in or out, the hub gone or back.
+  - The hub port tells its followers `None` once the hub went away (`sw_devices/src/port.rs`, `ww_hub/mod.rs`); the
+    session notes that as a change of the devices (`sw_commands/src/hub.rs`). The panel: `sw_devices_ui/src/lib.rs`.
+  - Tests: `sw_devices/tests/it/ww_hub.rs`, `sw_commands/tests/it/changes.rs`, `sw_devices_ui/tests/it/hub.rs`,
+    `scopewright/tests/it/devices.rs`.
 
 ## Power (`PWR`)
 

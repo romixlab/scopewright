@@ -44,8 +44,8 @@ pub struct Found {
     pub holder: Option<String>,
 }
 
-/// What the hub calls with its devices each time they change.
-pub type Follower = Arc<dyn Fn(&[Found]) + Send + Sync>;
+/// What the hub calls with its devices each time they change, and with `None` when it can no longer be reached.
+pub type Follower = Arc<dyn Fn(Option<&[Found]>) + Send + Sync>;
 
 /// Why the hub could not answer.
 #[derive(Debug)]
@@ -82,7 +82,8 @@ pub trait HubPort: Send + Sync {
     /// The devices the hub finds, in the hub's order.
     fn devices(&self) -> BoxFuture<'_, Result<Vec<Found>, PortError>>;
 
-    /// Calls `follower` with the devices now and after each change, until the port is dropped, from any thread.
+    /// Calls `follower` with the devices now and after each change, and with `None` once the hub went away, until the
+    /// port is dropped, from any thread.
     fn follow(&self, follower: Follower);
 
     /// Opens the device of `key`, through the hub when the hub has it; its API, to mount under its role.

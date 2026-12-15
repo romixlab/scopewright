@@ -178,6 +178,18 @@ async fn the_devices_and_their_roles_are_changes_and_reading_them_is_none() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_hub_that_goes_away_and_comes_back_is_a_change_of_the_devices() {
+    let bench = Bench::new();
+    let mut follower = Follower::new(&bench).await;
+    plug(&bench, "B1");
+    follower.seen();
+    bench.hub.set_running(false);
+    assert_eq!(follower.seen(), [ChangeKind::Devices], "the hub went away");
+    bench.hub.set_running(true);
+    assert_eq!(follower.seen(), [ChangeKind::Devices], "the hub is back");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_follower_comes_back_to_its_place() {
     let bench = Bench::new();
     let mut follower = Follower::new(&bench).await;

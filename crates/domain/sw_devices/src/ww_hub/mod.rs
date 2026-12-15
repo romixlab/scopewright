@@ -190,16 +190,20 @@ impl Inner {
         entries.into_iter().map(|entry| list::found(entry, &opened)).collect()
     }
 
-    /// Gives the devices now to every follower.
+    /// Gives the devices now to every follower, or that the hub went away.
     async fn tell(&self) {
-        let found = match self.devices().await {
-            Ok(found) => found,
-            Err(PortError::NoHub) => return,
-            Err(e) => return marks::list_failed(&e),
-        };
+        match self.devices().await {
+            Ok(found) => self.tell_followers(Some(&found)),
+            Err(PortError::NoHub) => self.tell_followers(None),
+            Err(e) => marks::list_failed(&e),
+        }
+    }
+
+    /// Gives `found` to every follower, `None` for a hub not reached.
+    fn tell_followers(&self, found: Option<&[Found]>) {
         let followers = locked(&self.followers).clone();
         for follower in followers {
-            follower(&found);
+            follower(found);
         }
     }
 
@@ -249,6 +253,7 @@ async fn follow_hub(inner: Arc<Inner>) {
             Ok(hub) => {
                 follow_events(&inner, &hub).await;
                 inner.forget(&hub);
+                inner.tell_followers(None);
             }
             Err(PortError::NoHub) => {}
             Err(e) => marks::list_failed(&e),
