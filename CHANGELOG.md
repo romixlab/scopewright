@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-15
+
 ### Added
 
 - Recordings take batched streams entry by entry, each timed entry at its own device time (TL-9).
