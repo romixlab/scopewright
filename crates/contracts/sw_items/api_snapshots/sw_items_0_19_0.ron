@@ -1,0 +1,429 @@
+// sw_items 0.19.0 traits and types, saved by `ww api save`.
+// Do not edit, bump the crate version and save a new snapshot instead.
+// shrink_wrap sha256: 97355ab45be0ce54ac3e5a0779f9839311c8c7badb897ea5e95f7ede83b24142
+(magic: 2837124336, ww_self_version: (major: 0, minor: 13, patch: 0), root: (docs: [
+    "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register",
+    "accesses, decoded fields, acts on the Who track, the tapes of a project, the I2C transactions the app sent.",
+    "",
+    "An item type is named as eventfull names one, by crate and path ([ITEMS_CRATE] and the type\'s path). Written so",
+    "far: the [act] on hardware, a span item of the Who track (AI-8), the [tape], a user item of the project per tape",
+    "(PLAT-8), and the [i2c] call, a span item of a bus\'s I2C track (I2C-2).",
+    "",
+    "Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes",
+    "only as wire_weaver\'s evolution rules allow (its docs, `evolution/versions.md`). It names no type of a crate on",
+    "the design line `w0`, such as the command API\'s.",
+], crate_idx: 0, trait_name: "sw_items", items: [], compact_id: None, meta: None), types: [
+    SkippedFullVersion(crate_idx: 1, type_name: "ActorId", signature: [
+        112,
+        251,
+        189,
+        112,
+        175,
+        74,
+        18,
+        178,
+        62,
+        1,
+        108,
+        117,
+        109,
+        88,
+        197,
+        229,
+    ]),
+    SkippedFullVersion(crate_idx: 1, type_name: "RunId", signature: [
+        197,
+        82,
+        184,
+        135,
+        67,
+        182,
+        157,
+        45,
+        144,
+        186,
+        15,
+        227,
+        235,
+        110,
+        249,
+        5,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "Fixed", signature: [
+        39,
+        178,
+        53,
+        34,
+        97,
+        14,
+        160,
+        86,
+        112,
+        38,
+        154,
+        64,
+        64,
+        128,
+        27,
+        14,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "Unbounded", signature: [
+        163,
+        17,
+        172,
+        236,
+        159,
+        77,
+        136,
+        72,
+        182,
+        248,
+        162,
+        21,
+        113,
+        96,
+        177,
+        36,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "prefix::Nano", signature: [
+        198,
+        41,
+        50,
+        255,
+        95,
+        108,
+        21,
+        50,
+        35,
+        162,
+        88,
+        159,
+        74,
+        154,
+        188,
+        76,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "prefix::One", signature: [
+        51,
+        105,
+        208,
+        177,
+        106,
+        76,
+        117,
+        160,
+        90,
+        219,
+        196,
+        81,
+        179,
+        6,
+        50,
+        131,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "units::Byte", signature: [
+        92,
+        254,
+        131,
+        164,
+        118,
+        148,
+        166,
+        160,
+        175,
+        34,
+        240,
+        114,
+        1,
+        83,
+        167,
+        37,
+    ]),
+    SkippedFullVersion(crate_idx: 2, type_name: "units::Second", signature: [
+        174,
+        215,
+        225,
+        154,
+        170,
+        32,
+        130,
+        223,
+        39,
+        67,
+        123,
+        132,
+        65,
+        116,
+        105,
+        158,
+    ]),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "One act on hardware, as a tape\'s Who track stores it.",
+    ], ident: "Act", generics: [], fields: Named([
+        (ident: Some("start"), default: None, since: None, ty: Instance(type_idx: 2, args: [
+            Type(OutOfLine(type_idx: 7)),
+            Type(OutOfLine(type_idx: 4)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 3)),
+        ]), docs: [
+            "When the call started, from the session\'s zero.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("end"), default: None, since: None, ty: Instance(type_idx: 2, args: [
+            Type(OutOfLine(type_idx: 7)),
+            Type(OutOfLine(type_idx: 4)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 3)),
+        ]), docs: [
+            "When it was answered, from the session\'s zero; never before `start`.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("actor"), default: None, since: None, ty: OutOfLine(type_idx: 0), docs: [
+            "Who called.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("approver"), default: None, since: None, ty: Option(some_ty: OutOfLine(type_idx: 0)), docs: [
+            "Who approved, when a person did.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("via"), default: None, since: None, ty: OutOfLine(type_idx: 9), docs: [
+            "What allowed it.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("role"), default: None, since: None, ty: Option(some_ty: MaxLen(max_len: Fixed(32), ty: String)), docs: [
+            "The role of the device acted on.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("path"), default: None, since: None, ty: MaxLen(max_len: Fixed(256), ty: String), docs: [
+            "The command\'s path.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("args"), default: None, since: None, ty: MaxLen(max_len: Fixed(1024), ty: String), docs: [
+            "The JSON text of the arguments, cut at [ARGS_TEXT_MAX].",
+        ], slot: None, series_opaque: false),
+        (ident: Some("effects"), default: None, since: None, ty: OutOfLine(type_idx: 10), docs: [
+            "The command\'s effects.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("outcome"), default: None, since: None, ty: OutOfLine(type_idx: 11), docs: [
+            "How it ended.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "act",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "What allowed an act.",
+    ], ident: "Authority", generics: [], variants: [
+        (docs: [
+            "The policy allowed it.",
+        ], ident: "Policy", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "A grant allowed it.",
+        ], ident: "Grant", fields: Unnamed([
+            (ident: None, default: None, since: None, ty: OutOfLine(type_idx: 12), docs: [], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+        (docs: [
+            "A person approved it.",
+        ], ident: "Approval", fields: Unnamed([
+            (ident: None, default: None, since: None, ty: OutOfLine(type_idx: 13), docs: [], slot: None, series_opaque: false),
+        ]), discriminant: 2, since: None),
+    ], path: Some([
+        "act",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "The effects a command declares: the bits of wire_weaver\'s `ww_self::Effects` (read, edit, persist, destructive,",
+        "permanent, outbound, actuate, reset, from bit 0 up).",
+    ], ident: "Effects", generics: [], fields: Unnamed([
+        (ident: None, default: None, since: None, ty: NumericAny(Base(UNib32)), docs: [], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "act",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "How an act ended.",
+    ], ident: "Outcome", generics: [], variants: [
+        (docs: [
+            "It succeeded.",
+        ], ident: "Ok", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "It failed with this error.",
+        ], ident: "Failed", fields: Named([
+            (ident: Some("error"), default: None, since: None, ty: MaxLen(max_len: Fixed(256), ty: String), docs: [
+                "The error\'s text.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+        (docs: [
+            "The gate refused it.",
+        ], ident: "Denied", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "The caller cancelled it.",
+        ], ident: "Cancelled", fields: Unit, discriminant: 3, since: None),
+        (docs: [
+            "It ran out of time.",
+        ], ident: "TimedOut", fields: Unit, discriminant: 4, since: None),
+    ], path: Some([
+        "act",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "A grant, by the number the session gave it.",
+    ], ident: "GrantNumber", generics: [], fields: Unnamed([
+        (ident: None, default: None, since: None, ty: NumericAny(Base(U32)), docs: [], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "act",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "An approval, by the number the session gave it.",
+    ], ident: "ApprovalNumber", generics: [], fields: Unnamed([
+        (ident: None, default: None, since: None, ty: NumericAny(Base(U32)), docs: [], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "act",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "One I2C transaction, as a bus\'s I2C track stores it.",
+    ], ident: "I2cCall", generics: [], fields: Named([
+        (ident: Some("start"), default: None, since: None, ty: Instance(type_idx: 2, args: [
+            Type(OutOfLine(type_idx: 7)),
+            Type(OutOfLine(type_idx: 4)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 3)),
+        ]), docs: [
+            "When the call started, from the session\'s zero.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("end"), default: None, since: None, ty: Instance(type_idx: 2, args: [
+            Type(OutOfLine(type_idx: 7)),
+            Type(OutOfLine(type_idx: 4)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 3)),
+        ]), docs: [
+            "When it was answered, from the session\'s zero; never before `start`.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("addr"), default: None, since: None, ty: OutOfLine(type_idx: 15), docs: [
+            "The chip addressed.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("parts"), default: None, since: None, ty: MaxLen(max_len: Fixed(16), ty: Vec(OutOfLine(type_idx: 16))), docs: [
+            "The parts in bus order, a repeated start between two.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("outcome"), default: None, since: None, ty: OutOfLine(type_idx: 17), docs: [
+            "How it ended.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "i2c",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    SkippedFullVersion(crate_idx: 3, type_name: "I2cAddress", signature: [
+        81,
+        23,
+        227,
+        139,
+        70,
+        51,
+        104,
+        78,
+        114,
+        204,
+        222,
+        111,
+        254,
+        93,
+        216,
+        59,
+    ]),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "One part of a transaction: what went one way between two starts.",
+    ], ident: "I2cPart", generics: [], variants: [
+        (docs: [
+            "Bytes written to the chip.",
+        ], ident: "Write", fields: Named([
+            (ident: Some("data"), default: None, since: None, ty: MaxLen(max_len: Fixed(512), ty: Vec(NumericAny(Base(U8)))), docs: [
+                "The bytes, as sent.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 0, since: None),
+        (docs: [
+            "Bytes read from the chip.",
+        ], ident: "Read", fields: Named([
+            (ident: Some("len"), default: None, since: None, ty: Instance(type_idx: 2, args: [
+                Type(OutOfLine(type_idx: 6)),
+                Type(OutOfLine(type_idx: 5)),
+                Type(NumericAny(Base(U16))),
+                Type(OutOfLine(type_idx: 3)),
+            ]), docs: [
+                "How many were asked for.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("data"), default: None, since: None, ty: MaxLen(max_len: Fixed(512), ty: Vec(NumericAny(Base(U8)))), docs: [
+                "What came back; none when the transaction failed.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+    ], path: Some([
+        "i2c",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "How a transaction ended.",
+    ], ident: "I2cOutcome", generics: [], variants: [
+        (docs: [
+            "Every byte was acknowledged.",
+        ], ident: "Done", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "The chip did not acknowledge.",
+        ], ident: "Nack", fields: Named([
+            (ident: Some("part"), default: None, since: None, ty: NumericAny(Base(U8)), docs: [
+                "The part it happened in, from 0.",
+            ], slot: None, series_opaque: false),
+            (ident: Some("byte"), default: None, since: None, ty: Option(some_ty: NumericAny(Base(U16))), docs: [
+                "The byte on the bus within that part, as `ww_i2c` counts it: 0 the address, n the n-th data byte; none",
+                "when the device can\'t tell.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 1, since: None),
+        (docs: [
+            "The bus or the device failed it, with this error.",
+        ], ident: "Failed", fields: Named([
+            (ident: Some("error"), default: None, since: None, ty: MaxLen(max_len: Fixed(128), ty: String), docs: [
+                "The error\'s text.",
+            ], slot: None, series_opaque: false),
+        ]), discriminant: 2, since: None),
+    ], path: Some([
+        "i2c",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "One tape, as the project stores it.",
+    ], ident: "Tape", generics: [], fields: Named([
+        (ident: Some("run"), default: None, since: None, ty: OutOfLine(type_idx: 1), docs: [
+            "The run that holds the tape\'s tracks.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("kind"), default: None, since: None, ty: OutOfLine(type_idx: 19), docs: [
+            "How it began.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("name"), default: None, since: None, ty: MaxLen(max_len: Fixed(64), ty: String), docs: [
+            "Its name.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("start"), default: None, since: None, ty: Instance(type_idx: 2, args: [
+            Type(OutOfLine(type_idx: 7)),
+            Type(OutOfLine(type_idx: 4)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 3)),
+        ]), docs: [
+            "When it began, from the zero of the session that wrote it.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("end"), default: None, since: None, ty: Option(some_ty: Instance(type_idx: 2, args: [
+            Type(OutOfLine(type_idx: 7)),
+            Type(OutOfLine(type_idx: 4)),
+            Type(NumericAny(Base(I64))),
+            Type(OutOfLine(type_idx: 3)),
+        ])), docs: [
+            "When its recording stopped, from the same zero; none while it was written.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: Some([
+        "tape",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: BitAligned(4), crate_idx: 0, docs: [
+        "How a tape began.",
+    ], ident: "TapeKind", generics: [], variants: [
+        (docs: [
+            "A recording started it.",
+        ], ident: "Recording", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "An act on hardware while nothing recorded.",
+        ], ident: "Bench", fields: Unit, discriminant: 1, since: None),
+    ], path: Some([
+        "tape",
+    ]), instance_of: None, future_version: Some(Variant(ident: "Unknown", bits: None)))), crate_idx: 0),
+], traits: [], ext_crates: [
+    (crate_id: "sw_items", version: (major: 0, minor: 19, patch: 0, pre: None, build: None)),
+    (crate_id: "eventfull_core", version: (major: 0, minor: 97, patch: 0, pre: None, build: None)),
+    (crate_id: "exact_units", version: (major: 0, minor: 1, patch: 1, pre: None, build: None)),
+    (crate_id: "ww_i2c", version: (major: 0, minor: 2, patch: 0, pre: None, build: None)),
+], root_omitted: None, wire: Some((line: 1, revision: 1)), ext_wire: Some([
+    Some((line: 1, revision: 1)),
+    Some((line: 4, revision: 7)),
+    None,
+    Some((line: 3, revision: 0)),
+]), settings: None, moved_types: None, detail: None)

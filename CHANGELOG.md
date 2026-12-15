@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-15
+
 ### Changed
 
 - The four pages are icons on the left panel's rail above Sources and Agents; the Pages tab is gone (PLAT-2).
