@@ -103,7 +103,7 @@ fn connect(session: &Session, on: bool) {
     done.expect("the role has a device");
 }
 
-/// The Device API view opened while its device is not connected waits for it, and opens it once it is (DEV-13).
+/// The Device API view opened while its device is not connected waits for it, and opens it once it is (DEV-14).
 #[test]
 fn a_device_api_view_waits_for_its_device() {
     use sw_api::Scopewright as _;

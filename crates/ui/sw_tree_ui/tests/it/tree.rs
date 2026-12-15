@@ -47,7 +47,7 @@ fn waiting() -> String {
     format!("No device connected as {ROLE}, waiting")
 }
 
-/// The view follows its role (DEV-13): it waits while the device is away and opens it by itself when it comes.
+/// The view follows its role (DEV-14): it waits while the device is away and opens it by itself when it comes.
 #[test]
 fn the_view_opens_its_device_when_it_connects_and_waits_while_it_is_away() {
     let bench = Bench::new(false);
