@@ -5,7 +5,6 @@ use crate::TICKS;
 use crate::feed::room;
 use futures_lite::{StreamExt as _, stream};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::Duration;
 use wire_weaver::CallContext;
 use wire_weaver::call::{Error, ItemSource, ItemStream, item_stream, next_item};
 use wire_weaver::stream::{Cursor, Positioned, Run, Session, Timed};
@@ -13,6 +12,9 @@ use ww_api::prelude::*;
 use ww_api::ww_error::{CommonErrorOwned, DetailOwned};
 use ww_self::ApiBundleOwned;
 use ww_si::origins::DeviceMicros;
+use ww_si::prefix::One;
+use ww_si::units::Item;
+use ww_si::{Fixed, Index, Micros};
 
 ww_codegen!(crate::numbers::FakeNumbersApi, bundle = "no_docs");
 
@@ -46,12 +48,11 @@ pub const NUMBERED_SESSION: u32 = 1;
 /// When the device took the first sample of `sampled` and `burst`.
 pub const SAMPLE_T0: DeviceMicros<u64> = DeviceMicros::from_raw(1_000);
 /// The device time between two samples of `sampled` and `burst`.
-pub const SAMPLE_STEP: Duration = Duration::from_micros(250);
+pub const SAMPLE_STEP: Micros<u64> = Micros::new(250);
 
 /// When the device took the sample at position `pos` of `sampled`, the `pos`-th of `burst`.
-pub fn sample_time(pos: u64) -> DeviceMicros<u64> {
-    let step = u64::try_from(SAMPLE_STEP.as_micros()).expect("a step of a few µs");
-    DeviceMicros::from_raw(SAMPLE_T0.raw() + pos * step)
+pub fn sample_time(pos: Index<Item, u64>) -> DeviceMicros<u64> {
+    DeviceMicros::from_raw(SAMPLE_T0.raw() + pos.get() * SAMPLE_STEP.get())
 }
 
 /// The numbers the `written` sink got, oldest first, up to [FED_MAX](crate::FED_MAX).
@@ -86,7 +87,10 @@ impl FakeNumbersLocal for Served {
     }
 
     async fn burst(&self, _cx: &CallContext) -> Result<ItemStream<Timed<u32, DeviceMicros<u64>>>, Error> {
-        let samples = (0..u64::from(TICKS)).map(|pos| Ok(Timed::new(sample_time(pos), count_at(pos))));
+        let samples = (0..u64::from(TICKS)).map(|pos| {
+            let pos = Index::new(pos);
+            Ok(Timed::new(sample_time(pos), count_at(pos).get()))
+        });
         Ok(item_stream(stream::iter(samples)))
     }
 
@@ -103,21 +107,25 @@ impl FakeNumbersLocal for Served {
 /// `numbered` from `cursor` on: its session, then each count at its position, `n` at `n - 1`.
 fn numbered(cursor: Cursor) -> Result<ItemStream<Positioned<u32>>, Error> {
     let session = session_at(cursor)?;
-    let counts = (cursor.pos..u64::from(TICKS)).map(|pos| Ok(Positioned::item(pos, count_at(pos))));
+    let counts = (cursor.pos..u64::from(TICKS)).map(|pos| {
+        let pos = Index::new(pos);
+        Ok(Positioned::item(pos.get(), count_at(pos).get()))
+    });
     Ok(item_stream(stream::once(Ok(session)).chain(stream::iter(counts))))
 }
 
 /// `sampled` from `cursor` on: its session, then each count at its position and its [sample_time].
 fn sampled(cursor: Cursor) -> Result<ItemStream<Positioned<u32, DeviceMicros<u64>>>, Error> {
     let session = session_at(cursor)?;
-    let samples = (cursor.pos..u64::from(TICKS)).map(|pos| {
+    let samples = (cursor.pos..u64::from(TICKS)).map(|raw_pos| {
+        let pos = Index::new(raw_pos);
         Ok(Positioned::Item {
-            pos,
+            pos: raw_pos,
             units: 1,
             t: Some(sample_time(pos)),
             clock_epoch: None,
             run: Run::Live,
-            value: count_at(pos),
+            value: count_at(pos).get(),
         })
     });
     Ok(item_stream(stream::once(Ok(session)).chain(stream::iter(samples))))
@@ -133,8 +141,8 @@ fn session_at<Tf>(cursor: Cursor) -> Result<Positioned<u32, Tf>, Error> {
 }
 
 /// The count at position `pos`: one more than it.
-fn count_at(pos: u64) -> u32 {
-    u32::try_from(pos + 1).expect("at most TICKS, a u32")
+fn count_at(pos: Index<Item, u64>) -> Fixed<Item, One, u32> {
+    Fixed::new(u32::try_from(pos.get() + 1).expect("at most TICKS, a u32"))
 }
 
 /// A fake device in memory that serves [FakeNumbersApi] with its model, as a mount backend.

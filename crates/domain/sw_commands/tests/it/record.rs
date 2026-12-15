@@ -202,7 +202,7 @@ async fn a_batched_stream_records_each_entry_at_its_own_time() {
     let ticks = usize::try_from(TICKS).expect("a few ticks");
     let tracks = recorded(&bench, tape, 2 * ticks).await;
     assert_eq!(tracks.len(), 2, "the counted and the plain batched stream");
-    let step = i64::try_from(SAMPLE_STEP.as_nanos()).expect("a short step");
+    let step = i64::try_from(SAMPLE_STEP.get()).expect("a short step") * 1_000;
     for track in &tracks {
         let count = |item: &[u8]| u32::from_le_bytes(item.try_into().expect("a u32 is four bytes"));
         let counts: Vec<u32> = track.iter().map(|(_, item)| count(item)).collect();

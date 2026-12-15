@@ -67,5 +67,5 @@ fn a_watched_batched_stream_shows_each_entry_with_its_time() {
     h.get_by_label(&format!("{TICKS} items"));
     h.get_by_label("ended");
     let last = u64::from(TICKS) - 1;
-    h.get_by_label(&format!(r#"{{"t":{},"value":{TICKS}}}"#, sample_time(last).raw()));
+    h.get_by_label(&format!(r#"{{"t":{},"value":{TICKS}}}"#, sample_time(last.into()).raw()));
 }

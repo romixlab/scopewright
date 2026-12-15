@@ -34,7 +34,7 @@ async fn a_counted_stream_goes_on_from_its_cursor() {
 
 /// The entries of a timed batched stream of nb0: each count with the device time it was taken at.
 fn samples() -> Vec<Value> {
-    let entry = |pos: u64| json!({ "t": sample_time(pos).raw(), "value": pos + 1 });
+    let entry = |pos: u64| json!({ "t": sample_time(pos.into()).raw(), "value": pos + 1 });
     (0..u64::from(TICKS)).map(entry).collect()
 }
 
