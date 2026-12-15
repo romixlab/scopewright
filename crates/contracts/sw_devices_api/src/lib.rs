@@ -211,6 +211,7 @@ ww_api::api_error!(MoveError<'i>);
 #[cfg(feature = "std")]
 ww_api::api_error!(MoveErrorOwned);
 
+// By hand until shrink_wrap's MaxLen has Display (P2401#15dec-1455b); then the derive's `display` writes it.
 #[cfg(feature = "std")]
 impl core::fmt::Display for MoveErrorOwned {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
