@@ -163,10 +163,5 @@ impl FakeNumbers {
 /// The fake's model, decoded once.
 fn api() -> Arc<ApiBundleOwned> {
     static API: OnceLock<Arc<ApiBundleOwned>> = OnceLock::new();
-    API.get_or_init(|| {
-        let mut bundle = ApiBundleOwned::from_ww_bytes_owned(&FAKE_NUMBERS_API_BUNDLE).expect("the fake's own bundle decodes");
-        ww_self::generics::prepare(&mut bundle).expect("the fake's generics instantiate");
-        Arc::new(bundle)
-    })
-    .clone()
+    crate::cached_api(&API, &FAKE_NUMBERS_API_BUNDLE)
 }

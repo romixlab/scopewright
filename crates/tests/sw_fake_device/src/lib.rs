@@ -490,15 +490,20 @@ pub fn vbus_cycle_args(off: Millis<u32>) -> Result<Vec<u8>, ShrinkWrapError> {
     Ok(wr.finish_and_take()?.to_vec())
 }
 
-/// The fake's model, decoded once.
-fn api() -> Arc<ApiBundleOwned> {
-    static API: OnceLock<Arc<ApiBundleOwned>> = OnceLock::new();
-    API.get_or_init(|| {
-        let mut bundle = ApiBundleOwned::from_ww_bytes_owned(&FAKE_PORTWRIGHT_API_BUNDLE).expect("the fake's own bundle decodes");
+/// A fake's model, decoded from `bytes` once and cached in `once`, with its generics instantiated.
+fn cached_api(once: &'static OnceLock<Arc<ApiBundleOwned>>, bytes: &'static [u8]) -> Arc<ApiBundleOwned> {
+    once.get_or_init(|| {
+        let mut bundle = ApiBundleOwned::from_ww_bytes_owned(bytes).expect("the fake's own bundle decodes");
         ww_self::generics::prepare(&mut bundle).expect("the fake's generics instantiate");
         Arc::new(bundle)
     })
     .clone()
+}
+
+/// The fake's model, decoded once.
+fn api() -> Arc<ApiBundleOwned> {
+    static API: OnceLock<Arc<ApiBundleOwned>> = OnceLock::new();
+    cached_api(&API, &FAKE_PORTWRIGHT_API_BUNDLE)
 }
 
 fn up() -> MountPresenceOwned {
