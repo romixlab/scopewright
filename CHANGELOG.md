@@ -15,6 +15,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Fixed
 
 - The Device API view waits for its device and opens it once connected, keeping its open places (DEV-14).
+- The Device API view's rows wrap, so Unroll after many calls no longer leaves it blank (DEV-15).
 
 ## [0.18.0] - 2026-12-14
 

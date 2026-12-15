@@ -133,3 +133,60 @@ fn a_device_api_view_waits_for_its_device() {
     h.run_steps(6);
     h.get_by_label("FakePortwrightApi");
 }
+
+/// The Device API view of the connected Portwright, opened from its card.
+fn device_api() -> egui_kittest::Harness<'static, scopewright::App> {
+    let mut h = app_on(session());
+    h.state_mut().show_page(Page::Devices);
+    h.run_steps(4);
+    h.get_by_label("Connect").click();
+    h.run_steps(4);
+    h.get_by_label("Open API").click();
+    h.run_steps(8);
+    h
+}
+
+/// After calls and reads, a sideways scroll to read their answers and Unroll, every row is in view and clickable
+/// (DEV-15): the rows wrap at the view's width, so the view never scrolls sideways and strands its short rows.
+#[test]
+fn unroll_after_calls_leaves_every_row_in_view() {
+    let mut h = device_api();
+    let root = h.get_by_label("FakePortwrightApi").rect();
+    for asked in [
+        "Read plug.vbus",
+        "Read bank[0].threshold",
+        "Call set_mode",
+        "Call i2c[0].i2c_capabilities",
+    ] {
+        h.get_by_label(asked).click();
+        h.step();
+    }
+    h.run_steps(4);
+    let over = h.get_by_label("Call i2c[0].i2c_capabilities").rect().center();
+    h.event(egui::Event::PointerMoved(over));
+    let sideways = egui::vec2(-200.0, 0.0);
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: sideways,
+        modifiers: egui::Modifiers::NONE,
+        phase: egui::TouchPhase::Move,
+    });
+    h.run_steps(4);
+    assert_eq!(h.get_by_label("FakePortwrightApi").rect(), root, "the view does not scroll sideways");
+
+    h.get_by_label("Unroll").click();
+    h.run_steps(6);
+    // The right panel starts where the view ends.
+    let right = h.get_by_label("Inspector").rect().left();
+    let last = h.get_by_label("Dedicated views of uart[1]");
+    assert!(
+        last.rect().left() >= root.left(),
+        "the last trait is in view: {:?}, the view starts at {root:?}",
+        last.rect()
+    );
+    assert!(last.rect().right() < right, "{:?} ends before the right panel at {right}", last.rect());
+    last.click();
+    h.run_steps(4);
+    h.get_by_label("Open dedicated view");
+    h.snapshot_options("device_api_unrolled", &sw_ui_testkit::snapshot_options());
+}

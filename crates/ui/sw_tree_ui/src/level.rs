@@ -67,7 +67,8 @@ fn one(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, selec
         trait_item(draw, ui, item, path, selector, id);
         return;
     }
-    ui.horizontal(|ui| {
+    // The row wraps at the view's width: a row wider than the view would scroll the whole tree sideways.
+    ui.horizontal_wrapped(|ui| {
         label::label(draw, ui, item, path, selector);
         match &item.kind {
             ApiItemKindOwned::Method { args, return_ty, .. } => {

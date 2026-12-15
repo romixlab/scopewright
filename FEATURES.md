@@ -267,6 +267,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   - A device that goes ends its watches; its open places stay for its return, forgotten only for another API
     (`sw_tree_ui/src/panel.rs`).
   - Tests: `sw_commands/tests/it/changes.rs`, `sw_tree_ui/tests/it/tree.rs`, `scopewright/tests/it/devices.rs`.
+- ✅ **DEV-15 Device API view stays in view** (bug, fixed): after calls, a sideways scroll and Unroll, the view
+  showed blank space with nothing to click.
+  - Cause: a row wider than the tile (a long signature, an answer after it) overflowed, so the frame's fallback
+    scrolled the whole tree sideways, header included; the short rows, every folded trait after Unroll, lay left
+    of the view. Rows and the header now wrap at the view's width (`sw_tree_ui/src/level.rs`, `header.rs`).
+  - Test: `scopewright/tests/it/devices.rs`, snapshot `device_api_unrolled.png`.
 
 ## Power (`PWR`)
 

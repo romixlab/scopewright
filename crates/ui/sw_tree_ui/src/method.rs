@@ -22,36 +22,38 @@ pub(crate) fn signature(
     id: Id,
     named: &str,
 ) {
-    ui.scope(|ui| {
-        ui.style_mut().spacing.item_spacing.x = 0.0;
-        ui.label("(");
-        match form {
-            Ok(form) => {
-                let count = form.fields.len();
-                for (at, ((name, field), arg)) in form.fields.iter_mut().zip(args).enumerate() {
-                    ui.label(name.as_str());
-                    ui.add(Label::new(": ").selectable(false));
-                    type_label(ui, &arg.ty, model);
-                    ui.label(" = ");
-                    editor::field(ui, field, model, id.with(at), &format!("{name} of {named}"));
-                    if at.saturating_add(1) < count {
-                        ui.add(Label::new(", ").selectable(false));
-                    }
+    // The signature's parts sit close; it stays in the row's own Ui so it wraps with the row.
+    let spacing = ui.spacing().item_spacing.x;
+    ui.spacing_mut().item_spacing.x = 0.0;
+    ui.label("(");
+    match form {
+        Ok(form) => {
+            let count = form.fields.len();
+            for (at, ((name, field), arg)) in form.fields.iter_mut().zip(args).enumerate() {
+                ui.label(name.as_str());
+                ui.add(Label::new(": ").selectable(false));
+                type_label(ui, &arg.ty, model);
+                ui.label(" = ");
+                editor::field(ui, field, model, id.with(at), &format!("{name} of {named}"));
+                if at.saturating_add(1) < count {
+                    ui.add(Label::new(", ").selectable(false));
                 }
             }
-            Err(why) => {
-                let crit = ui.tokens().colors.crit;
-                ui.colored_label(crit, "…").on_hover_text(format!("The arguments cannot be filled in: {why}"));
-            }
         }
-        ui.label(") -> ");
-        match return_ty {
-            Some(ty) => type_label(ui, ty, model),
-            None => {
-                ui.label("()").on_hover_text("It answers nothing but that it was done");
-            }
+        Err(why) => {
+            let crit = ui.tokens().colors.crit;
+            ui.colored_label(crit, "…").on_hover_text(format!("The arguments cannot be filled in: {why}"));
         }
-    });
+    }
+    ui.label(") -> ");
+    // The gap after the return type parts it from what follows.
+    ui.spacing_mut().item_spacing.x = spacing;
+    match return_ty {
+        Some(ty) => type_label(ui, ty, model),
+        None => {
+            ui.label("()").on_hover_text("It answers nothing but that it was done");
+        }
+    }
 }
 
 /// The method `item` at `path`, of `args` answering `return_ty`.
