@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Changed
+
+- API JSON writes an item's `nth` and a revision's `seq` as counts with their unit; plain numbers still read (TL-9).
+
 ## [0.19.0] - 2026-12-15
 
 ### Changed
