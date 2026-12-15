@@ -10,7 +10,7 @@ use sw_api_types::{DeviceKeyOwned, RoleOwned, SessionTime, TapeId};
 use sw_capture::Captures;
 use sw_capture_api::{Capture as _, RecordSpecOwned};
 use sw_commands::{Clock, Commands, Served};
-use sw_devices::{Found, HubAt, HubPort as _, WwHub};
+use sw_devices::{HubAt, HubPort as _, Listing, WwHub};
 use sw_devices_api::Hub as _;
 use sw_hub_testkit::{CLOCK, TestHub};
 use tokio::sync::watch;
@@ -41,8 +41,8 @@ async fn connected(hub: &TestHub) -> (Served, Captures) {
     let commands = Commands::new(Arc::new(actors), Arc::new(StillClock), Arc::new(TokioTasks), [7; 16]);
     let port = Arc::new(WwHub::new(HubAt::Socket(hub.socket())).expect("the port's runtime"));
     let (tell, mut lists) = watch::channel(Vec::new());
-    port.follow(Arc::new(move |found: Option<&[Found]>| {
-        tell.send_replace(found.into_iter().flatten().map(|found| found.key.clone()).collect());
+    port.follow(Arc::new(move |listing: Option<&Listing>| {
+        tell.send_replace(listing.into_iter().flat_map(|listing| &listing.found).map(|found| found.key.clone()).collect());
     }));
     commands.use_hub(port.clone());
     // the hub lists a device of the test's process once it was opened

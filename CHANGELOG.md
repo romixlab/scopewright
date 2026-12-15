@@ -8,12 +8,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - Recordings take batched streams entry by entry, each timed entry at its own device time (TL-9).
+- The device list finds devices on USB, the LAN and in-app without a hub, and names its sources (DEV-8).
+- A connected device moves between direct and the hub from its card; a refusal names the other programs (DEV-9).
+- Commands `hub.sources` and `hub.move_to`; the command contract is version 14 (DEV-9).
 
 ### Changed
 
 - `follow` and the Device API view's watch give a batched stream's entries one by one with their times (TL-9).
 - API v13: `RecordBlock` no longer has `Batched`; batched streams are recordable (TL-9).
 - API JSON writes an item's `nth` and a revision's `seq` as counts with their unit; plain numbers still read (TL-9).
+- Devices are named from the short name their API declares: `pw0` for a Portwright (DEV-10).
 
 ## [0.19.0] - 2026-12-15
 

@@ -13,7 +13,7 @@ use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
 use sw_api_types::{AnswerOwned, CursorId, GrantEnd, SessionTime, TrackRef};
 use sw_capture_api::{Capture as _, RecordSpecOwned};
-use sw_devices::{FakeHub, Found, HubPort, PortError};
+use sw_devices::{FakeHub, HubPort, Listing, PortError, Route};
 use sw_devices_api::Hub as _;
 use sw_layouts_api::Layouts as _;
 use sw_session_api::{Change, ChangeKind, Revision, Session as _};
@@ -193,6 +193,8 @@ async fn a_hub_that_goes_away_and_comes_back_is_a_change_of_the_devices() {
     assert_eq!(follower.seen(), [ChangeKind::Devices], "the hub went away");
     bench.hub.set_running(true);
     assert_eq!(follower.seen(), [ChangeKind::Devices], "the hub is back");
+    bench.hub.set_failing(true);
+    assert_eq!(follower.seen(), [ChangeKind::Devices], "the devices cannot be read");
 }
 
 #[tokio::test(start_paused = true)]
@@ -252,7 +254,7 @@ struct Gated {
 }
 
 impl HubPort for Gated {
-    fn devices(&self) -> BoxFuture<'_, Result<Vec<Found>, PortError>> {
+    fn devices(&self) -> BoxFuture<'_, Result<Listing, PortError>> {
         self.hub.devices()
     }
 
@@ -277,6 +279,10 @@ impl HubPort for Gated {
 
     fn identify<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
         self.hub.identify(key)
+    }
+
+    fn move_to<'a>(&'a self, key: &'a str, to: Route) -> BoxFuture<'a, Result<(), PortError>> {
+        self.hub.move_to(key, to)
     }
 }
 

@@ -4,7 +4,8 @@ use crate::{click, disabled, panel, plug, read_again, session_on, type_in, value
 use egui::Key;
 use egui_kittest::kittest::Queryable as _;
 use std::sync::Arc;
-use sw_devices::FakeHub;
+use sw_devices::{FakeHub, MoveRefusal};
+use sw_fake_device::FakePortwright;
 
 #[test]
 fn a_device_shows_what_it_is_and_where_it_stands() {
@@ -140,13 +141,52 @@ fn a_device_without_a_role_says_what_it_needs() {
 }
 
 #[test]
-fn the_panel_snapshot() {
+fn a_device_is_named_from_the_short_name_its_api_declares() {
+    let hub = Arc::new(FakeHub::new());
+    hub.plug_named("portwright", Some("pw"), "0A1B", Arc::new(FakePortwright::new()));
+    hub.plug_named("portwright", Some("pw"), "0C2D", Arc::new(FakePortwright::new()));
+    let h = panel(&session_on(hub));
+    assert_eq!(value(&h, "Role of 0A1B"), "pw0");
+    assert_eq!(value(&h, "Role of 0C2D"), "pw1");
+}
+
+#[test]
+fn a_connected_device_moves_into_the_hub_and_back() {
     let hub = Arc::new(FakeHub::new());
     plug(&hub, "0A1B");
+    let mut h = panel(&session_on(hub));
+    assert!(disabled(&h, "Move to hub"), "only a connected device moves");
+    click(&mut h, "Connect");
+    h.get_by_label("direct");
+    click(&mut h, "Move to hub");
+    h.get_by_label("through the hub");
+    click(&mut h, "Move direct");
+    h.get_by_label("direct");
+}
+
+#[test]
+fn a_refused_move_names_the_programs_that_use_the_device() {
+    let hub = Arc::new(FakeHub::new());
+    let key = plug(&hub, "0A1B");
+    let mut h = panel(&session_on(hub.clone()));
+    click(&mut h, "Connect");
+    hub.refuse_moves(&key, Some((MoveRefusal::InUse, "ww monitor (pid 4242)")));
+    click(&mut h, "Move to hub");
+    let said = "Move to hub portwright0 failed: other programs use the device through the hub: ww monitor (pid 4242)";
+    assert!(h.query_by_label_contains(said).is_some(), "the error names them");
+    h.get_by_label("direct");
+}
+
+#[test]
+fn the_panel_snapshot() {
+    let hub = Arc::new(FakeHub::new());
+    hub.plug_named("portwright", Some("pw"), "0A1B", Arc::new(FakePortwright::new()));
     let held = plug(&hub, "0C2D");
     let gone = plug(&hub, "0E3F");
     let mut h = panel(&session_on(hub.clone()));
     h.get_all_by_label("Connect").next().expect("the first device").click();
+    h.run_steps(4);
+    h.get_all_by_label("Move to hub").next().expect("the first device").click();
     h.run_steps(4);
     type_in(&mut h, "Label of 0A1B", "left bench", Key::Enter);
     hub.hold(&held, "ww monitor");

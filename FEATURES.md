@@ -216,11 +216,11 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 ## Devices (`DEV`)
 
-- ✅ **DEV-1 Device list**: devices found through the WireWeaver hub, with role, label, serial number, firmware, state
-  and route; identify a device by its LEDs; connect and disconnect.
+- ✅ **DEV-1 Device list**: devices found through the WireWeaver hub and directly (DEV-8), with role, label, serial
+  number, firmware, state and route; identify a device by its LEDs; connect and disconnect.
   - The Devices panel, which the Devices page always holds (`sw_devices_ui`). Every action is a `hub` command
-    (`sw_commands/src/hub.rs`). It follows the hub live (DEV-12).
-  - The port to the running hub (`sw_devices/src/ww_hub`). No hub is started when none runs.
+    (`sw_commands/src/hub.rs`). It follows the devices live (DEV-12).
+  - The port over wire_weaver's device list (`sw_devices/src/ww_hub`). No hub is started to list or open a device.
   - Roles are named on arrival, `pw0`, `pw1` and on; an open device is mounted under the role it has then
     (`sw_devices/src/roles.rs`).
 - 📋 **DEV-2 Device info**: firmware, board, last reset, counters, device log.
@@ -241,13 +241,24 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Missing: the drift of the device's crystal, followed while the recording runs.
 - 📋 **DEV-7 Devices in the browser**: a device's own start page reaches it over same-origin WebSocket. The https
   page reaches it over WebUSB in Chromium. The bundle picks the transport at start.
-- 📋 **DEV-8 Devices without a hub**: the list shows the devices on USB, RTT and the network while no hub runs. Needs
-  one list call over all of them from wire_weaver.
-- 📋 **DEV-9 Move a device**: an open device moves from direct to the hub and back, and the list shows its route.
-  Needs the move and the route from wire_weaver's client. With no hub running, the move to the hub starts one; nothing
-  else does.
-- 📋 **DEV-10 Short product names**: roles take the short name a device's API declares, `pw` for a Portwright. Until
-  wire_weaver tells it, they take the product's name: `portwright0`.
+- ✅ **DEV-8 Devices without a hub**: the list shows every device reachable, through the hub while it runs and directly
+  on USB, the LAN and in this process, live. A line above the list names where it looks; RTT is off there with its
+  reason (DEV-16).
+  - wire_weaver's `DeviceList` and its watch (`sw_devices/src/ww_hub/mod.rs`, `list.rs`); a device reached only
+    directly opens directly (`device.rs`). `hub.sources` tells where (`sw_devices_api`, `sw_commands/src/hub.rs`).
+  - The sources line: `sw_devices_ui/src/sources.rs`.
+  - Tests: `sw_devices/tests/it/ww_hub.rs`, `sw_commands/tests/it/hub.rs`, `sw_devices_ui/tests/it/hub.rs`.
+- ✅ **DEV-9 Move a device**: an open device moves from direct to the hub and back from its card, its route shown. A
+  refused move shows its error, naming the programs that use the device. Only a move into the hub starts a hub.
+  - `hub.move_to` with `MoveError` (`sw_devices_api`), `HubArea::move_to` (`sw_commands/src/hub.rs`), wire_weaver's
+    `move_to_hub` and `move_to_direct` (`sw_devices/src/ww_hub/device.rs`). A USB device opens directly, the hub
+    taking it only on a move.
+  - The Move button: `sw_devices_ui/src/list.rs`. Tests: `sw_devices/tests/it/ww_hub.rs`, `sw_commands/tests/it/hub.rs`,
+    `sw_devices_ui/tests/it/list.rs`, snapshot `devices.png`.
+- ✅ **DEV-10 Short product names**: roles take the short name a device's API declares, `pw0` and `pw1` for
+  Portwrights; a device without one takes its product's name, `portwright0`. A role a person gave stays.
+  - `ApiInfo.short_name` from wire_weaver's list (`sw_devices/src/ww_hub/list.rs`); the names in
+    `sw_devices/src/roles.rs`. Tests: `sw_devices/tests/it/main.rs`, `sw_devices_ui/tests/it/list.rs`.
 - ✅ **DEV-11 Remove a role**: a command and a button that take a role out of the session. A role a person gave stays
   without a device when the device gets another name, until removed.
   - `hub.remove` (`sw_devices_api`, `Roles::remove` in `sw_devices`, `HubArea::remove` in `sw_commands`).
@@ -255,8 +266,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     `sw_commands/tests/it/hub.rs`, `sw_devices_ui/tests/it/list.rs`.
 - ✅ **DEV-12 Devices follow the changes**: the Devices panel reads the devices again when `session.changes` tells
   of a change of the devices or roles: a device plugged in or out, the hub gone or back.
-  - The hub port tells its followers `None` once the hub went away (`sw_devices/src/port.rs`, `ww_hub/mod.rs`); the
-    session notes that as a change of the devices (`sw_commands/src/hub.rs`). The panel: `sw_devices_ui/src/lib.rs`.
+  - The port tells its followers each listing, with where it looked, and `None` while the devices cannot be read
+    (`sw_devices/src/port.rs`, `ww_hub/mod.rs`); the session notes either as a change of the devices
+    (`sw_commands/src/hub.rs`). The panel: `sw_devices_ui/src/lib.rs`.
   - Tests: `sw_devices/tests/it/ww_hub.rs`, `sw_commands/tests/it/changes.rs`, `sw_devices_ui/tests/it/hub.rs`,
     `scopewright/tests/it/devices.rs`.
 - ✅ **DEV-14 Device API view follows its role** (bug, fixed): the view opened while its device is away says "No device
@@ -273,6 +285,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     scrolled the whole tree sideways, header included; the short rows, every folded trait after Unroll, lay left
     of the view. Rows and the header now wrap at the view's width (`sw_tree_ui/src/level.rs`, `header.rs`).
   - Test: `scopewright/tests/it/devices.rs`, snapshot `device_api_unrolled.png`.
+- 📋 **DEV-16 Debug probes without a hub**: the list finds devices on RTT debug probes itself, as it does USB. Today
+  they show only through a running hub. Costs wire_weaver's `rtt` feature: probe-rs, 142 more crates, and on macOS
+  the C bindings `io-kit-sys` and `core-foundation-sys` (already in the graph through nusb).
 
 ## Power (`PWR`)
 

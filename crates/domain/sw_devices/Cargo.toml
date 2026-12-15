@@ -1,6 +1,6 @@
 [package]
 name = "sw_devices"
-description = "Devices found through the WireWeaver hub: the list, labels, identity, firmware and board info, connection state"
+description = "Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -29,7 +29,8 @@ ww_si = { workspace = true, features = ["std"] }
 futures-lite = { workspace = true }
 logweaver_marks = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
-wire_weaver_client = { workspace = true, features = ["hub", "usb"] }
+# The LAN through DNS-SD and WebSocket, and devices served in this process, listed and opened without a hub
+wire_weaver_client = { workspace = true, features = ["dns_sd", "hub", "in_process", "usb", "ws"] }
 ww_hub_api = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
@@ -39,6 +40,8 @@ sw_fake_device = { workspace = true }
 # The port against a real hub
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 sw_hub_testkit = { workspace = true }
+# A socket where no hub runs
+tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }
 
 [lints]

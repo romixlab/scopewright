@@ -2,6 +2,7 @@
 
 use crate::Asks;
 use crate::model::{Command, Label, Shown};
+use crate::sources;
 use egui::{Response, RichText, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::{ROLE_MAX, RoleOwned};
@@ -16,23 +17,28 @@ const NO_ROLE: &str = "This device has no role, and commands go to a role: type 
 const UNPLUGGED: &str = "This device is unplugged: plug it in again";
 /// Why a command is off while another one runs.
 const WORKING: &str = "The last command to this device is still on its way";
+/// Why a device that is not open does not move.
+const NOT_OPEN: &str = "Only a connected device moves: connect it first";
+/// Why a device on its way between the routes does not move.
+const NO_ROUTE: &str = "Its route is not known yet: it is on its way, or the session is newer than this panel";
 /// The width of a device's role field.
 const ROLE_WIDTH_POINTS: f32 = 90.0;
 /// The width of a device's label field.
 const LABEL_WIDTH_POINTS: f32 = 130.0;
 
-/// "Devices": a card per device the hub finds.
+/// "Devices": where they are looked for, and a card per device found.
 pub(crate) fn devices(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks: &mut Asks) {
+    sources::line(ui, &shown.sources);
     if shown.devices.is_empty() {
         let out = EmptyState::new("No device found")
-            .text("The WireWeaver hub runs and finds none. Plug one in and it shows here.")
+            .text("None is found where this app looks. Plug one in and it shows here.")
             .show(ui);
         debug_assert!(out.clicked.is_none(), "the empty device list offers no action");
         return;
     }
     ui.section_header(
         format!("Found ({})", shown.devices.len()),
-        "The devices the WireWeaver hub finds, and the ones unplugged since it started",
+        "The devices found through the hub and directly, and the ones unplugged since they were found",
     );
     for device in &shown.devices {
         let working = busy.contains(device.key.0.as_str());
@@ -97,7 +103,7 @@ fn names(ui: &mut Ui, device: &DeviceInfoOwned, asks: &mut Asks) {
 /// Where the device stands, how it is reached, and who has it.
 fn standing(ui: &mut Ui, device: &DeviceInfoOwned) {
     let (text, tone, help) = match device.state {
-        DeviceState::Present => ("found", Tone::Neutral, "The hub sees it and no program here uses it"),
+        DeviceState::Present => ("found", Tone::Neutral, "It is found and no program uses it"),
         DeviceState::Open => ("connected", Tone::Good, "This app has it open; its commands and tracks work"),
         DeviceState::Busy => ("in use", Tone::Warn, "Another program has it; Connect asks for it"),
         DeviceState::Gone => ("unplugged", Tone::Neutral, "It was found and is gone; it shows again when plugged in"),
@@ -181,9 +187,36 @@ fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool,
     if button(ui, "Open API", help, why_not).clicked() {
         send(Command::OpenApi, "Opening the API of");
     }
+    moving(ui, device, why_not, asks);
     keep_role(ui, device, shown, why_not, asks);
     if working {
         ui.muted_label("working…").on_hover_text(WORKING);
+    }
+}
+
+/// The move to the other route: into the hub from direct, out of it from the hub (DEV-9).
+fn moving(ui: &mut Ui, device: &DeviceInfoOwned, why_not: Option<&str>, asks: &mut Asks) {
+    let open = device.state == DeviceState::Open;
+    let (text, to, help, off) = match device.route {
+        Some(DeviceRoute::Hub) if open => (
+            "Move direct",
+            DeviceRoute::Direct,
+            "Takes it from the hub so this app holds it alone; refused while other programs use it through the hub",
+            None,
+        ),
+        Some(DeviceRoute::Unknown(_)) | None if open => ("Move to hub", DeviceRoute::Hub, "", Some(NO_ROUTE)),
+        _ => (
+            "Move to hub",
+            DeviceRoute::Hub,
+            "Hands it to the WireWeaver hub, which starts if it does not run: other programs may then use it too",
+            (!open).then_some(NOT_OPEN),
+        ),
+    };
+    if button(ui, text, help, why_not.or(off)).clicked()
+        && let Some(role) = &device.role
+    {
+        let what = format!("{text} {}", role.0.as_str());
+        asks.send(device, Command::Move(role.clone(), to), what);
     }
 }
 

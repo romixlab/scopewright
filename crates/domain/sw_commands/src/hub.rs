@@ -1,4 +1,5 @@
-//! `hub`: the devices the WireWeaver hub finds, through the [HubPort], and the roles of `sw_devices` bound to them.
+//! `hub`: the devices found through the [HubPort], by the WireWeaver hub and directly, and the roles of `sw_devices`
+//! bound to them.
 //!
 //! The roles are behind a lock; the hub is asked with no lock held. Each read of the devices binds the roles again,
 //! so a role finds its device when it comes back.
@@ -9,10 +10,10 @@ use crate::lock::locked;
 use crate::shared::Shared;
 use std::sync::Arc;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
-use sw_devices::{Binding, Found, HubPort, PortError, Presence, Roles, RolesError, Wanted};
+use sw_devices::{Binding, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Roles, RolesError, Sources, Wanted};
 use sw_devices_api::{
-    API_NAME_MAX, DEVICES_MAX, DeviceInfoOwned, DeviceState, FIRMWARE_MAX, HOLDER_MAX, HubError, LABEL_MAX, LOCATION_MAX, ROLES_MAX,
-    SERIAL_MAX,
+    API_NAME_MAX, DEVICES_MAX, DeviceInfoOwned, DeviceRoute, DeviceSources, DeviceState, FIRMWARE_MAX, HOLDER_MAX, HubError, LABEL_MAX,
+    LOCATION_MAX, MoveErrorOwned, REASON_MAX, ROLES_MAX, SERIAL_MAX,
 };
 use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
@@ -27,7 +28,9 @@ type Reply<T> = Result<T, CallError<HubError>>;
 pub(crate) struct Bench {
     roles: Roles,
     found: Vec<Found>,
-    /// The hub answered last; false before it did and once it went away.
+    /// Where the devices were looked for last.
+    sources: Sources,
+    /// The devices were read last; false before they were and while they cannot be.
     reached: bool,
 }
 
@@ -56,9 +59,10 @@ impl Bench {
 fn change<T>(shared: &Shared, change: impl FnOnce(&mut Bench) -> T) -> T {
     let (done, roles, devices) = {
         let mut bench = locked(&shared.roles);
-        let (bindings, devices, reached) = (bench.bindings(), bench.devices(), bench.reached);
+        let (bindings, devices, reached, sources) = (bench.bindings(), bench.devices(), bench.reached, bench.sources);
         let done = change(&mut bench);
-        (done, bench.bindings() != bindings, bench.devices() != devices || bench.reached != reached)
+        let devices = bench.devices() != devices || bench.reached != reached || bench.sources != sources;
+        (done, bench.bindings() != bindings, devices)
     };
     if devices {
         shared.note(ChangeKind::Devices);
@@ -69,19 +73,20 @@ fn change<T>(shared: &Shared, change: impl FnOnce(&mut Bench) -> T) -> T {
     done
 }
 
-/// Binds the session's roles to the devices `found`, and mounts the open ones under the roles they have then.
-pub(crate) fn arrange(shared: &Arc<Shared>, found: &[Found]) -> Result<(), MountError> {
-    let found = found.get(..DEVICES_MAX).unwrap_or(found);
+/// Binds the session's roles to the devices of `listing`, and mounts the open ones under the roles they have then.
+pub(crate) fn arrange(shared: &Arc<Shared>, listing: &Listing) -> Result<(), MountError> {
+    let found = listing.found.get(..DEVICES_MAX).unwrap_or(&listing.found);
     let seating = change(shared, |bench| {
         bench.roles.resolve(found);
         found.clone_into(&mut bench.found);
+        bench.sources = listing.sources;
         bench.reached = true;
         Seating::of(&bench.roles)
     });
     seat(shared, &seating)
 }
 
-/// Notes that the hub went away, so a reader of the devices learns it; the roles keep their devices until it is back.
+/// Notes that the devices cannot be read, so a reader of them learns it; the roles keep their devices until they can.
 pub(crate) fn lost(shared: &Shared) {
     change(shared, |bench| bench.reached = false);
 }
@@ -98,8 +103,11 @@ pub(crate) fn want(shared: &Shared, wanted: &[Wanted]) -> Result<(), RolesError>
 
 /// Binds the roles to the devices last found again, and mounts the open ones under the roles they have then.
 pub(crate) fn rearrange(shared: &Arc<Shared>) -> Result<(), MountError> {
-    let found = locked(&shared.roles).found.clone();
-    arrange(shared, &found)
+    let listing = {
+        let bench = locked(&shared.roles);
+        Listing { found: bench.found.clone(), sources: bench.sources }
+    };
+    arrange(shared, &listing)
 }
 
 /// Mounts the open devices under the roles of `seating`.
@@ -133,14 +141,14 @@ impl<'a> HubArea<'a> {
         locked(&self.shared.hub).clone().ok_or(CallError::Api(HubError::NoHub))
     }
 
-    /// The devices the hub finds, with the roles bound to them again.
-    async fn found(&self, port: &dyn HubPort) -> Reply<Vec<Found>> {
-        let found = port.devices().await.map_err(port_error)?;
-        if found.len() > DEVICES_MAX {
+    /// The devices found, with the roles bound to them again, and where they were looked for.
+    async fn found(&self, port: &dyn HubPort) -> Reply<Listing> {
+        let listing = port.devices().await.map_err(port_error)?;
+        if listing.found.len() > DEVICES_MAX {
             return Err(limit(DEVICES_MAX));
         }
-        arrange(self.shared, &found).map_err(mount_error)?;
-        Ok(found)
+        arrange(self.shared, &listing).map_err(mount_error)?;
+        Ok(listing)
     }
 
     /// The hub's key of the device bound to `role`, found afresh.
@@ -173,17 +181,23 @@ impl<'a> HubArea<'a> {
 impl sw_devices_api::Hub for HubArea<'_> {
     async fn devices(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<DeviceInfoOwned>, DEVICES_MAX>> {
         let port = self.port()?;
-        let found = self.found(port.as_ref()).await?;
+        let found = self.found(port.as_ref()).await?.found;
         let bench = self.state();
         let devices = found.into_iter().map(|found| Self::device_info(&bench.roles, found)).collect::<Reply<Vec<_>>>()?;
         MaxLen::new(devices).map_err(|_| limit(DEVICES_MAX))
     }
 
+    async fn sources(&self, _cx: &CallContext) -> Reply<DeviceSources> {
+        let port = self.port()?;
+        let Sources { hub, usb, lan, in_process, rtt } = self.found(port.as_ref()).await?.sources;
+        Ok(DeviceSources { hub, usb, lan, in_process, rtt })
+    }
+
     async fn roles(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<RoleBindingOwned>, ROLES_MAX>> {
-        // The roles are the session's: without a hub they stand as last bound.
+        // The roles are the session's: while the devices cannot be read they stand as last bound.
         if let Ok(port) = self.port() {
             match self.found(port.as_ref()).await {
-                Ok(_) | Err(CallError::Api(HubError::NoHub)) => {}
+                Ok(_) | Err(CallError::Api(HubError::NoHub) | CallError::Unavailable(_)) => {}
                 Err(e) => return Err(e),
             }
         }
@@ -207,7 +221,7 @@ impl sw_devices_api::Hub for HubArea<'_> {
 
     async fn bind(&self, _cx: &CallContext, role: RoleOwned, device: DeviceKeyOwned) -> Reply<()> {
         let port = self.port()?;
-        let found = self.found(port.as_ref()).await?;
+        let found = self.found(port.as_ref()).await?.found;
         let device = found.iter().find(|found| found.key == *device.0).ok_or(CallError::Api(HubError::UnknownDevice))?;
         let seating = change(self.shared, |bench| {
             bench.roles.bind(&role.0, device)?;
@@ -223,7 +237,7 @@ impl sw_devices_api::Hub for HubArea<'_> {
 
     async fn label(&self, _cx: &CallContext, device: DeviceKeyOwned, text: Option<MaxLen<String, LABEL_MAX>>) -> Reply<()> {
         let port = self.port()?;
-        let found = self.found(port.as_ref()).await?;
+        let found = self.found(port.as_ref()).await?.found;
         if !found.iter().any(|found| found.key == *device.0) {
             return Err(CallError::Api(HubError::UnknownDevice));
         }
@@ -253,6 +267,16 @@ impl sw_devices_api::Hub for HubArea<'_> {
         let port = self.port()?;
         let key = self.device_of(port.as_ref(), &role.0).await?;
         port.identify(&key).await.map_err(port_error)
+    }
+
+    async fn move_to(&self, _cx: &CallContext, role: RoleOwned, to: DeviceRoute) -> Result<(), CallError<MoveErrorOwned>> {
+        if matches!(to, DeviceRoute::Unknown(_)) {
+            return Err(CallError::Api(MoveErrorOwned::UnknownRoute));
+        }
+        let hub = |error: CallError<HubError>| error.map_api(|error| MoveErrorOwned::Hub { error });
+        let port = self.port().map_err(hub)?;
+        let key = self.device_of(port.as_ref(), &role.0).await.map_err(hub)?;
+        port.move_to(&key, to).await.map_err(move_error)
     }
 
     async fn remove(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
@@ -296,8 +320,31 @@ fn roles_error(error: RolesError) -> CallError<HubError> {
 
 fn port_error(error: PortError) -> CallError<HubError> {
     match error {
-        PortError::NoHub => CallError::Api(HubError::NoHub),
         PortError::UnknownDevice => CallError::Api(HubError::UnknownDevice),
         PortError::Hub(e) => e.into(),
+        // Only a move answers these.
+        e @ (PortError::NotOpen | PortError::Move { .. }) => Error::internal(e.to_string()).into(),
     }
+}
+
+/// A move the port refused, its reason cut to [REASON_MAX]: it comes from the hub or another program.
+fn move_error(error: PortError) -> CallError<MoveErrorOwned> {
+    let (refusal, reason) = match error {
+        PortError::Move { refusal, reason } => (refusal, reason),
+        PortError::NotOpen => return CallError::Api(MoveErrorOwned::NotOpen),
+        PortError::UnknownDevice => return CallError::Api(MoveErrorOwned::Hub { error: HubError::UnknownDevice }),
+        PortError::Hub(e) => return e.into(),
+    };
+    let why = MaxLen::new(cut(&reason, REASON_MAX)).expect("a text cut to the limit fits it");
+    CallError::Api(match refusal {
+        MoveRefusal::InUse => MoveErrorOwned::InUse { programs: why },
+        MoveRefusal::NoHub => MoveErrorOwned::NoHub { why },
+        MoveRefusal::Stayed => MoveErrorOwned::Stayed { why },
+        MoveRefusal::Lost => MoveErrorOwned::Lost { why },
+    })
+}
+
+/// The start of `text`, at most `max` bytes, cut at a character boundary.
+fn cut(text: &str, max: usize) -> String {
+    text.get(..text.floor_char_boundary(max)).unwrap_or_default().to_owned()
 }

@@ -1,32 +1,41 @@
 //! A hub in memory: the devices a test plugs in, and what it asked of them.
 
-use crate::port::{Follower, Found, HubPort, PortError, Presence, Route};
+use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sources, unknown_route};
 use std::sync::{Arc, Mutex, MutexGuard};
-use wire_weaver::call::BoxFuture;
+use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::MountBackend;
 
 /// A device plugged into the [FakeHub].
 struct Plugged {
     found: Found,
     api: Arc<dyn MountBackend>,
+    /// Why a move of it is refused, while it is.
+    refused: Option<(MoveRefusal, String)>,
 }
 
 /// What the [FakeHub] holds.
-#[derive(Default)]
 struct State {
-    running: bool,
+    sources: Sources,
+    /// The devices cannot be read.
+    failing: bool,
     devices: Vec<Plugged>,
     identified: Vec<String>,
     followers: Vec<Follower>,
 }
 
 impl State {
-    fn found(&self) -> Vec<Found> {
-        self.devices.iter().map(|plugged| plugged.found.clone()).collect()
+    /// The listing, `None` while the devices cannot be read.
+    fn listing(&self) -> Option<Listing> {
+        let mut found: Vec<Found> = self.devices.iter().map(|plugged| plugged.found.clone()).collect();
+        found.sort_by(|a, b| a.key.cmp(&b.key));
+        (!self.failing).then_some(Listing { found, sources: self.sources })
     }
 }
 
-/// A WireWeaver hub in memory: it finds the devices a test plugs in and serves each one's API when opened.
+/// The devices of a PC in memory, as the hub and the direct sources find them.
+///
+/// It lists the devices a test plugs in and serves each one's API when opened. A plugged device is listed whether the
+/// hub runs or not, as a USB device is.
 pub struct FakeHub {
     state: Mutex<State>,
 }
@@ -38,20 +47,33 @@ impl Default for FakeHub {
 }
 
 impl FakeHub {
-    /// A running hub that finds nothing.
+    /// A running hub that finds nothing; every source but debug probes is on.
     #[must_use]
     pub fn new() -> Self {
-        Self { state: Mutex::new(State { running: true, ..State::default() }) }
+        let sources = Sources { hub: true, usb: true, lan: true, in_process: true, rtt: false };
+        let state = State {
+            sources,
+            failing: false,
+            devices: Vec::new(),
+            identified: Vec::new(),
+            followers: Vec::new(),
+        };
+        Self { state: Mutex::new(state) }
     }
 
-    /// Plugs in a device of `product` and `serial` that serves `api`, in place of one of the same key; its key is
-    /// `usb:1209:0001:<serial>`.
+    /// Plugs in a device of `product` and `serial` that serves `api` and declares no short name, in place of one of the
+    /// same key; its key is `usb:1209:0001:<serial>`.
     pub fn plug(&self, product: &str, serial: &str, api: Arc<dyn MountBackend>) -> String {
+        self.plug_named(product, None, serial, api)
+    }
+
+    /// Plugs in a device as [Self::plug] does, whose API declares `short_name`.
+    pub fn plug_named(&self, product: &str, short_name: Option<&str>, serial: &str, api: Arc<dyn MountBackend>) -> String {
         let key = format!("usb:1209:0001:{serial}");
         let found = Found {
             key: key.clone(),
             product: product.to_owned(),
-            short_name: None,
+            short_name: short_name.map(str::to_owned),
             serial: serial.to_owned(),
             api: Some(format!("{product}_api@0.1.0")),
             presence: Presence::Present,
@@ -62,7 +84,7 @@ impl FakeHub {
         };
         let mut state = self.state();
         state.devices.retain(|plugged| plugged.found.key != key);
-        state.devices.push(Plugged { found, api });
+        state.devices.push(Plugged { found, api, refused: None });
         drop(state);
         self.tell();
         key
@@ -91,9 +113,24 @@ impl FakeHub {
         self.tell();
     }
 
-    /// Stops or starts the hub; its followers hear that it went away or the devices it finds again.
+    /// Refuses each move of the device of `key` for `refusal` and `reason`, or lets it move again.
+    pub fn refuse_moves(&self, key: &str, refused: Option<(MoveRefusal, &str)>) {
+        for plugged in &mut self.state().devices {
+            if plugged.found.key == key {
+                plugged.refused = refused.map(|(refusal, reason)| (refusal, reason.to_owned()));
+            }
+        }
+    }
+
+    /// Stops or starts the hub; its followers hear the sources change, the devices stay listed.
     pub fn set_running(&self, running: bool) {
-        self.state().running = running;
+        self.state().sources.hub = running;
+        self.tell();
+    }
+
+    /// Makes the devices unreadable, or readable again; its followers hear `None`, or the listing.
+    pub fn set_failing(&self, failing: bool) {
+        self.state().failing = failing;
         self.tell();
     }
 
@@ -107,24 +144,21 @@ impl FakeHub {
         self.state.lock().expect("a panic while the fake hub was held poisoned it")
     }
 
-    /// Gives the devices to every follower, or that the hub is stopped, the hub's state free for what a follower asks
+    /// Gives the listing to every follower, or that it cannot be read, the hub's state free for what a follower asks
     /// back.
     fn tell(&self) {
-        let (found, followers) = {
+        let (listing, followers) = {
             let state = self.state();
-            (state.running.then(|| state.found()), state.followers.clone())
+            (state.listing(), state.followers.clone())
         };
         for follower in followers {
-            follower(found.as_deref());
+            follower(listing.as_ref());
         }
     }
 
-    /// Runs `act` on the device of `key`, while the hub runs.
+    /// Runs `act` on the device of `key`.
     fn with<T>(&self, key: &str, act: impl FnOnce(&mut State, usize) -> T) -> Result<T, PortError> {
         let mut state = self.state();
-        if !state.running {
-            return Err(PortError::NoHub);
-        }
         let at = state
             .devices
             .iter()
@@ -135,19 +169,18 @@ impl FakeHub {
 }
 
 impl HubPort for FakeHub {
-    fn devices(&self) -> BoxFuture<'_, Result<Vec<Found>, PortError>> {
-        let state = self.state();
-        let found = if state.running { Ok(state.found()) } else { Err(PortError::NoHub) };
-        Box::pin(async move { found })
+    fn devices(&self) -> BoxFuture<'_, Result<Listing, PortError>> {
+        let listing = self.state().listing().ok_or_else(|| PortError::Hub(Error::unavailable("the fake's devices fail")));
+        Box::pin(async move { listing })
     }
 
     fn follow(&self, follower: Follower) {
-        let found = {
+        let listing = {
             let mut state = self.state();
             state.followers.push(follower.clone());
-            state.running.then(|| state.found())
+            state.listing()
         };
-        follower(found.as_deref());
+        follower(listing.as_ref());
     }
 
     fn open<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<Arc<dyn MountBackend>, PortError>> {
@@ -178,5 +211,27 @@ impl HubPort for FakeHub {
     fn identify<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
         let blinked = self.with(key, |state, _| state.identified.push(key.to_owned()));
         Box::pin(async move { blinked })
+    }
+
+    /// A move into the hub starts the hub when it does not run, as the real one does.
+    fn move_to<'a>(&'a self, key: &'a str, to: Route) -> BoxFuture<'a, Result<(), PortError>> {
+        let moved = self.with(key, |state, at| {
+            let plugged = &mut state.devices[at];
+            if plugged.found.presence != Presence::Open {
+                return Err(PortError::NotOpen);
+            }
+            if let Some((refusal, reason)) = &plugged.refused {
+                return Err(PortError::Move { refusal: *refusal, reason: reason.clone() });
+            }
+            if matches!(to, Route::Unknown(_)) {
+                return Err(unknown_route());
+            }
+            plugged.found.route = Some(to);
+            state.sources.hub |= to == Route::Hub;
+            Ok(())
+        });
+        let moved = moved.and_then(|moved| moved);
+        self.tell();
+        Box::pin(async move { moved })
     }
 }

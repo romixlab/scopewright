@@ -1,6 +1,6 @@
 [package]
 name = "sw_devices_api"
-description = "Hub commands: the devices found, roles bound to them, label, connect, identify; each device's own API is mounted at the root under its role"
+description = "Hub commands: the devices found and where, roles bound to them, label, connect, identify, move; each device's own API is mounted at the root under its role"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true

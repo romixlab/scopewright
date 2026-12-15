@@ -1,32 +1,34 @@
-//! The hub's list of devices as the session sees it.
+//! The device list as the session sees it.
 
 use super::device::OpenedDevices;
 use crate::port::{Found, Presence, Route};
-use sw_api::sw_api_types::PRODUCT_MAX;
-use sw_api::sw_devices_api::{API_NAME_MAX, FIRMWARE_MAX, HOLDER_MAX, LOCATION_MAX};
-use ww_hub_api::{DeviceEntryOwned, DeviceStateOwned, HolderOwned};
+use sw_api::sw_api_types::{PRODUCT_MAX, ROLE_MAX};
+use sw_api::sw_devices_api::{API_NAME_MAX, FIRMWARE_MAX, HOLDER_MAX, LOCATION_MAX, SERIAL_MAX};
+use wire_weaver_client::device_list::{DeviceState, ListedDevice};
+use wire_weaver_client::holders::Mode;
 
-/// The mode of a holder that has the device itself, as its lock file says it.
-const HOLDER_DIRECT: &str = "direct";
+/// Where this app's connection to a device goes: `None` while it has the device not open, `Some(None)` while its
+/// connection is not up.
+pub(super) type Ours = Option<Option<Route>>;
 
-/// The device of `entry`, with what this app knows of it from `opened`. A text longer than the `hub` commands carry is
+/// The `device` listed, with what this app knows of it from `opened`. A text longer than the `hub` commands carry is
 /// cut: it comes from the device or another program, and one long name must not hide the whole list.
-pub(super) fn found(entry: DeviceEntryOwned, opened: &OpenedDevices) -> Found {
-    let ours = opened.has(&entry.key);
-    let (presence, route, holder) = standing(&entry.state, entry.tunnels, ours);
-    let firmware = opened.firmware(&entry.key).map(|line| cut(line, FIRMWARE_MAX));
+pub(super) fn found(device: &ListedDevice, opened: &OpenedDevices) -> Found {
+    let ours = opened.route(&device.key);
+    let (presence, route, holder) = standing(device, ours);
+    let info = &device.info;
+    let api = info.api.as_ref();
     Found {
-        key: entry.key,
-        product: cut(&entry.product, PRODUCT_MAX),
-        // TODO(DEV-10): the short name the device's API declares
-        short_name: None,
-        serial: entry.serial,
-        api: entry.api.map(|api| cut(&api, API_NAME_MAX)),
+        key: device.key.clone(),
+        product: cut(&info.product, PRODUCT_MAX),
+        short_name: api.and_then(|api| api.short_name.as_deref()).map(|short_name| cut(short_name, ROLE_MAX)),
+        serial: info.serials.first().map(|serial| cut(serial, SERIAL_MAX)).unwrap_or_default(),
+        api: api.map(|api| cut(&format!("{}@{}", api.gid, api.version), API_NAME_MAX)),
         presence,
-        location: entry.location.map(|location| cut(&location, LOCATION_MAX)),
-        firmware,
+        location: (!info.location.is_empty()).then(|| cut(&info.location, LOCATION_MAX)),
+        firmware: opened.firmware(&device.key).map(|line| cut(line, FIRMWARE_MAX)),
         route,
-        holder: holder.map(|holder| cut(&holder, HOLDER_MAX)),
+        holder: holder.map(|holder| cut(holder, HOLDER_MAX)),
     }
 }
 
@@ -35,60 +37,115 @@ fn cut(text: &str, max: usize) -> String {
     text.get(..text.floor_char_boundary(max)).unwrap_or_default().to_owned()
 }
 
-/// Where a device in `state` with `tunnels` connections through the hub stands, how it is reached, and who else has
-/// it; `ours` when this app opened it.
-fn standing(state: &DeviceStateOwned, tunnels: u32, ours: bool) -> (Presence, Option<Route>, Option<String>) {
-    match state {
-        DeviceStateOwned::Absent => (Presence::Gone, None, None),
-        // The hub saw the device before it saw this app's hold on it: a direct one, as it does not have the device.
-        DeviceStateOwned::Present | DeviceStateOwned::Faulted { .. } if ours => (Presence::Open, Some(Route::Direct), None),
-        DeviceStateOwned::Present | DeviceStateOwned::Faulted { .. } => (Presence::Present, None, None),
-        DeviceStateOwned::Open if ours => (Presence::Open, Some(Route::Hub), None),
+/// Where `device` stands, how it is reached, and who else has it; `ours` is this app's connection to it.
+fn standing(device: &ListedDevice, ours: Ours) -> (Presence, Option<Route>, Option<&str>) {
+    match (&device.state, ours) {
+        (DeviceState::Absent, _) => (Presence::Gone, None, None),
+        (_, Some(route)) => (Presence::Open, route, None),
+        // A connection this app closed leaves its lock file a moment.
+        (DeviceState::Held(_), None) if device.is_held_here() => (Presence::Present, None, None),
+        (DeviceState::Present | DeviceState::Faulted(_), None) => (Presence::Present, None, None),
         // The hub keeps a device open for a while after its last client left.
-        DeviceStateOwned::Open if tunnels == 0 => (Presence::Present, None, None),
-        DeviceStateOwned::Open => (Presence::Busy, Some(Route::Hub), None),
-        DeviceStateOwned::HeldElsewhere { holder } if ours => (Presence::Open, Some(route_of(holder)), None),
-        DeviceStateOwned::HeldElsewhere { holder } => (Presence::Busy, Some(route_of(holder)), Some(holder.program.clone())),
-        DeviceStateOwned::Lent { claim } => (Presence::Busy, None, Some(claim.purpose.clone())),
-        // A state of a later hub.
-        DeviceStateOwned::Unknown(_) => (Presence::Busy, None, None),
+        (DeviceState::Open, None) if device.tunnels == 0 => (Presence::Present, None, None),
+        (DeviceState::Open, None) => (Presence::Busy, Some(Route::Hub), None),
+        (DeviceState::Held(holder), None) => (Presence::Busy, Some(route_of(holder.mode)), Some(&holder.program)),
+        (DeviceState::Lent { purpose, .. }, None) => (Presence::Busy, None, Some(purpose)),
+        // A state of a later wire_weaver.
+        (_, None) => (Presence::Busy, None, None),
     }
 }
 
-fn route_of(holder: &HolderOwned) -> Route {
-    if holder.mode == HOLDER_DIRECT { Route::Direct } else { Route::Hub }
+fn route_of(mode: Mode) -> Route {
+    match mode {
+        Mode::Direct => Route::Direct,
+        Mode::Hub => Route::Hub,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::UNIX_EPOCH;
+    use wire_weaver_client::DeviceInfo;
+    use wire_weaver_client::device_list::{Reach, Transport};
+    use wire_weaver_client::holders::Holder;
 
-    fn held(mode: &str) -> DeviceStateOwned {
-        let holder = HolderOwned {
-            pid: 7,
-            program: "ww".into(),
-            exe: "/usr/bin/ww".into(),
-            mode: mode.into(),
-            since_ms: 0,
+    fn listed(state: DeviceState, tunnels: u32) -> ListedDevice {
+        let key = "usb:c0de:cafe:A1";
+        let info = DeviceInfo {
+            location: "usb 3-1".to_owned(),
+            manufacturer: String::new(),
+            product: "portwright".to_owned(),
+            serials: vec!["A1".to_owned()],
+            user_label: String::new(),
+            api: None,
+            usb: None,
         };
-        DeviceStateOwned::HeldElsewhere { holder }
+        ListedDevice {
+            key: key.to_owned(),
+            transport: Transport::of_key(key),
+            reach: Reach::Both,
+            state,
+            tunnels,
+            info,
+            urls: Vec::new(),
+        }
+    }
+
+    fn held(pid: u32, mode: Mode) -> DeviceState {
+        DeviceState::Held(Box::new(Holder {
+            pid,
+            program: "ww".to_owned(),
+            exe: "/usr/bin/ww".to_owned(),
+            mode,
+            since: UNIX_EPOCH,
+            ww_version: String::new(),
+            kind: String::new(),
+            user: String::new(),
+            host: String::new(),
+            label: String::new(),
+            purpose: String::new(),
+            instance_id: 0,
+            handover: String::new(),
+        }))
     }
 
     #[test]
     fn an_open_device_of_this_app_names_its_route() {
-        assert_eq!(standing(&held("direct"), 0, true), (Presence::Open, Some(Route::Direct), None));
-        assert_eq!(standing(&DeviceStateOwned::Present, 0, true), (Presence::Open, Some(Route::Direct), None));
-        assert_eq!(standing(&DeviceStateOwned::Open, 1, true), (Presence::Open, Some(Route::Hub), None));
+        let direct = listed(held(std::process::id(), Mode::Direct), 0);
+        assert_eq!(standing(&direct, Some(Some(Route::Direct))), (Presence::Open, Some(Route::Direct), None));
+        let hub = listed(DeviceState::Open, 1);
+        assert_eq!(standing(&hub, Some(Some(Route::Hub))), (Presence::Open, Some(Route::Hub), None));
+        assert_eq!(standing(&hub, Some(None)), (Presence::Open, None, None), "on its way between the routes");
     }
 
     #[test]
     fn another_program_makes_a_device_busy() {
-        assert_eq!(standing(&held("direct"), 0, false), (Presence::Busy, Some(Route::Direct), Some("ww".into())));
-        assert_eq!(standing(&DeviceStateOwned::Open, 1, false), (Presence::Busy, Some(Route::Hub), None));
+        let held = listed(held(7, Mode::Direct), 0);
+        assert_eq!(standing(&held, None), (Presence::Busy, Some(Route::Direct), Some("ww")));
+        assert_eq!(standing(&listed(DeviceState::Open, 1), None), (Presence::Busy, Some(Route::Hub), None));
     }
 
     #[test]
-    fn a_device_the_hub_keeps_for_nobody_is_free() {
-        assert_eq!(standing(&DeviceStateOwned::Open, 0, false), (Presence::Present, None, None));
+    fn a_device_nobody_uses_is_free() {
+        assert_eq!(standing(&listed(DeviceState::Open, 0), None), (Presence::Present, None, None), "kept by the hub");
+        let closed = listed(held(std::process::id(), Mode::Direct), 0);
+        assert_eq!(standing(&closed, None), (Presence::Present, None, None), "closed by this app");
+        assert_eq!(standing(&listed(DeviceState::Absent, 0), None), (Presence::Gone, None, None));
+    }
+
+    #[test]
+    fn the_short_name_comes_from_the_api() {
+        let mut device = listed(DeviceState::Present, 0);
+        device.info.api = Some(wire_weaver_client::ApiInfo {
+            gid: "portwright_api".to_owned(),
+            version: "0.3.0".parse().expect("a version"),
+            signature: wire_weaver_client::ww_version::ApiHashOwned { hash: Vec::new() },
+            short_name: Some("pw".to_owned()),
+        });
+        let found = found(&device, &OpenedDevices::default());
+        assert_eq!(found.short_name.as_deref(), Some("pw"));
+        assert_eq!(found.api.as_deref(), Some("portwright_api@0.3.0"));
+        assert_eq!(found.serial, "A1");
     }
 }
