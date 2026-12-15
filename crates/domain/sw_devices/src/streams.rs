@@ -28,9 +28,6 @@ pub const DEPTH_MAX: usize = 8;
 /// Why a recording cannot open a stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Blocked {
-    /// Sent in batches, which a request by path does not open yet.
-    // TODO(TL-9): record batched streams once wire_weaver serves them by path (its CLT-89).
-    Batched,
     /// Opening it takes arguments without a default.
     Arguments,
     /// The device's API has no stable wire version, so its items could not be read back later.
@@ -40,7 +37,6 @@ pub enum Blocked {
 impl core::fmt::Display for Blocked {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(match self {
-            Self::Batched => "a batched stream cannot be opened by path yet",
             Self::Arguments => "the stream opens only with arguments",
             Self::WireLine => "the device's API has no stable wire version",
         })
@@ -311,13 +307,7 @@ fn level_of<'a>(api: &'a ApiBundleOwned, item: &'a ApiItemOwned, place: &Place, 
 fn stream(api: &ApiBundleOwned, item: &ApiItemOwned, place: Place) -> Result<Option<DeviceStream>, StreamsError> {
     let opens = match &item.kind {
         ApiItemKindOwned::Stream { is_up: true, .. } => None,
-        ApiItemKindOwned::StreamFn { args, batched, .. } => {
-            if batched.is_some() {
-                Some(Blocked::Batched)
-            } else {
-                args.iter().any(|arg| arg.default.is_none()).then_some(Blocked::Arguments)
-            }
-        }
+        ApiItemKindOwned::StreamFn { args, .. } => args.iter().any(|arg| arg.default.is_none()).then_some(Blocked::Arguments),
         _ => return Ok(None),
     };
     let Place { name, path, keys } = place;

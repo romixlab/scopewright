@@ -223,7 +223,7 @@ pub use console::{CONSOLES, FakeConsole};
 pub use feed::FED_MAX;
 pub use i2c::{CHIPS_MAX, FakeI2c, I2CS};
 use local::{Bank, FakePortwrightLocal, FakePortwrightLocalByPath};
-pub use numbers::{FakeNumbers, FakeNumbersApi, NUMBERED_SESSION};
+pub use numbers::{FakeNumbers, FakeNumbersApi, NUMBERED_SESSION, SAMPLE_STEP, SAMPLE_T0, sample_time};
 pub use plug::FakePlug;
 pub use uart::{BREAKS_MAX, FakeUart, SENT_MAX, UARTS};
 

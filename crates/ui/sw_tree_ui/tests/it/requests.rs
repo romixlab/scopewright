@@ -1,8 +1,8 @@
 //! Calls, reads, writes and watches, each sent to the fake device through the session's gate.
 
-use crate::{Bench, click, type_in};
+use crate::{Bench, NUMBERS, click, type_in};
 use egui_kittest::kittest::Queryable as _;
-use sw_fake_device::{Mode, TICKS};
+use sw_fake_device::{Mode, TICKS, sample_time};
 
 #[test]
 fn a_call_sends_its_arguments_and_shows_the_answer() {
@@ -56,4 +56,16 @@ fn a_watched_stream_shows_its_items_until_it_ends() {
     h.get_by_label(&format!("{TICKS} items"));
     h.get_by_label("ended");
     h.get_by_label(&TICKS.to_string());
+}
+
+#[test]
+fn a_watched_batched_stream_shows_each_entry_with_its_time() {
+    let bench = Bench::new(true);
+    bench.connect_to(NUMBERS);
+    let mut h = bench.view_of(NUMBERS);
+    click(&mut h, "Watch burst");
+    h.get_by_label(&format!("{TICKS} items"));
+    h.get_by_label("ended");
+    let last = u64::from(TICKS) - 1;
+    h.get_by_label(&format!(r#"{{"t":{},"value":{TICKS}}}"#, sample_time(last).raw()));
 }

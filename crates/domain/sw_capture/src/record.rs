@@ -5,8 +5,9 @@
 //!
 //! A counted or reliable stream's items come with their position and the device time of their first unit (the head
 //! time): an item stands at that time ([HeadClock]), and a loss the stream reports is a gap on the track up to the next
-//! item.
+//! item. Each entry of a timed batched stream comes with its own time ([TimedEntries]), which places it the same way.
 
+use crate::batched::{Entry, TimedEntries};
 use crate::head::HeadClock;
 use crate::{DeviceSource, Extent, Tick};
 use core::pin::Pin;
@@ -72,6 +73,8 @@ pub struct Input {
     pub stamp: Option<Stamp>,
     /// Where an item ends, for a track of spans.
     pub extent: Option<Extent>,
+    /// How the entries of a timed batched stream split into their time and value; `None` for any other stream.
+    pub entries: Option<TimedEntries>,
 }
 
 /// The writer of one track, until the recording stops.
@@ -98,7 +101,7 @@ impl Recorder {
         let (running, stopped) = oneshot::channel();
         let mut lanes = Vec::with_capacity(inputs.len());
         let mut slots = Vec::with_capacity(inputs.len());
-        for Input { name, items, writer, clock, stamp, extent } in inputs {
+        for Input { name, items, writer, clock, stamp, extent, entries } in inputs {
             let slot: Slot = Arc::new(Mutex::new(Some(writer)));
             slots.push(slot.clone());
             let taken = clock.zip(stamp);
@@ -110,6 +113,7 @@ impl Recorder {
                 taken,
                 head,
                 extent,
+                entries,
                 gap: false,
                 session: None,
                 epoch: None,
@@ -139,6 +143,7 @@ struct Lane {
     taken: Option<(DeviceClock, Stamp)>,
     head: HeadClock,
     extent: Option<Extent>,
+    entries: Option<TimedEntries>,
     /// The live run lost items: the next live item's start ends the gap.
     gap: bool,
     /// The session of a counted stream, once it told it.
@@ -160,6 +165,8 @@ enum Turn {
 /// One item of either kind of stream.
 enum Taken {
     Plain(Vec<u8>),
+    /// An entry of a plain timed batched stream.
+    Timed(Entry),
     Positioned(Positioned<Vec<u8>>),
 }
 
@@ -178,6 +185,10 @@ impl Lane {
                 }
                 Poll::Ready(Some(Ok(taken))) => taken,
             };
+            let Some(taken) = self.split(taken) else {
+                not_split(&self.name);
+                return Turn::Ends;
+            };
             let slot = self.slot.clone();
             let mut writer = writer(&slot);
             let Some(track) = writer.as_mut() else { return Turn::Ends };
@@ -188,6 +199,11 @@ impl Lane {
                     let at = taken.unwrap_or(arrived);
                     let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(&item, None, at)).unwrap_or((at, 0));
                     track.push(at, end, flags, &item)
+                }
+                Taken::Timed(Entry { t, value }) => {
+                    let at = self.head.place(&t, arrived).unwrap_or(arrived);
+                    let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(&value, Some(&t), at)).unwrap_or((at, 0));
+                    track.push(at, end, flags, &value)
                 }
                 Taken::Positioned(item) => self.positioned(track, item, arrived),
             };
@@ -205,6 +221,20 @@ impl Lane {
             Items::Positioned(items) => {
                 futures_lite::Stream::poll_next(items.as_mut(), cx).map(|next| next.map(|item| item.map(Taken::Positioned)))
             }
+        }
+    }
+
+    /// `taken` with the entry of a timed batched stream split into its time and value; `None` for an entry that does
+    /// not decode.
+    fn split(&self, taken: Taken) -> Option<Taken> {
+        let Some(entries) = &self.entries else { return Some(taken) };
+        match taken {
+            Taken::Plain(entry) => entries.split(&entry).map(Taken::Timed),
+            Taken::Positioned(item) => {
+                let split = item.try_map_timed(|_, entry| entries.split(&entry).map(|Entry { t, value }| (Some(t), value)).ok_or(()));
+                split.ok().map(Taken::Positioned)
+            }
+            Taken::Timed(_) => Some(taken),
         }
     }
 
@@ -312,6 +342,14 @@ fn gap_not_marked(name: &str, error: &StoreError) {
         "{stream} lost items, which its track could not mark: {error}",
         stream: str = name,
         error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+fn not_split(name: &str) {
+    logweaver_marks::warn!(
+        name: "record.not_split",
+        "{stream} is recorded no more, an entry of its batches does not decode as the device's API states",
+        stream: str = name
     );
 }
 

@@ -1,6 +1,7 @@
 //! A device stream as a track: its key and layout from the device's API, its items as the device sent them.
 
 use crate::Tick;
+use crate::batched::TimedEntries;
 use crate::stamp::stamp_of;
 use std::sync::Arc;
 use sw_clock::Stamp;
@@ -91,6 +92,11 @@ impl DeviceSource {
     /// How its items are stamped with the device's time, if they are.
     pub fn stamp(&self) -> Option<Stamp> {
         stamp_of(&self.api, &self.stream.path)
+    }
+
+    /// How its entries split into their time and value, for a timed batched stream.
+    pub fn timed_entries(&self) -> Option<TimedEntries> {
+        TimedEntries::of(&self.api, &self.stream.path)
     }
 
     /// What its items are, as the device's API lays them out; instants where it does not tell.

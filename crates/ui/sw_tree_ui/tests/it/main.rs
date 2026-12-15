@@ -1,5 +1,6 @@
 //! The generic device view, headless through `egui_kittest`, over the real command API behind its gate and the fake
-//! Portwright in a hub in memory: the person calls, reads, writes, watches and opens dedicated views by clicking.
+//! Portwright and a counting device in a hub in memory: the person calls, reads, writes, watches and opens dedicated
+//! views by clicking.
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
@@ -16,7 +17,7 @@ use sw_actors::{Actors, Settings as Grants};
 use sw_api::sw_api_types::RoleOwned;
 use sw_commands::{Clock as _, Commands, SystemClock, Threads};
 use sw_devices::FakeHub;
-use sw_fake_device::FakePortwright;
+use sw_fake_device::{FakeNumbers, FakePortwright};
 use sw_panels::{TraitName, WidgetKind};
 use sw_tree_ui::{Settings, TreePanel};
 use wire_weaver::CallContext;
@@ -24,6 +25,9 @@ use ww_api::prelude::MaxLen;
 
 /// The role the fake hub names the first device by.
 const ROLE: &str = "portwright0";
+
+/// The role the fake hub names the counting device by.
+const NUMBERS: &str = "numbers0";
 
 /// The kind of the test's dedicated view of a bank.
 const BANK_VIEW: &str = "bank-view";
@@ -56,7 +60,8 @@ struct View {
     settings: Settings,
 }
 
-/// A session of the person with one fake Portwright found, connected under [ROLE] when `connected`.
+/// A session of the person with one fake Portwright found, connected under [ROLE] when `connected`, and a counting
+/// device found but not connected.
 struct Bench {
     api: sw_tree::Api,
     device: Arc<FakePortwright>,
@@ -71,6 +76,7 @@ impl Bench {
         let hub = FakeHub::new();
         let device = Arc::new(FakePortwright::new());
         hub.plug("portwright", "0A1B", device.clone());
+        hub.plug("numbers", "0C2D", Arc::new(FakeNumbers::new()));
         commands.use_hub(Arc::new(hub));
         let bench = Self { api: Arc::new(commands.served()), device };
         if connected {
@@ -81,7 +87,12 @@ impl Bench {
 
     /// Connects the device of [ROLE].
     fn connect(&self) {
-        let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
+        self.connect_to(ROLE);
+    }
+
+    /// Connects the device the hub names `role`.
+    fn connect_to(&self, role: &str) {
+        let role = RoleOwned(MaxLen::new(role.to_owned()).expect("short"));
         block_on(self.api.hub().connect(&CallContext::local(), role)).expect("found");
     }
 
@@ -93,8 +104,13 @@ impl Bench {
 
     /// The view of [ROLE], settled.
     fn view(&self) -> Harness<'static, View> {
+        self.view_of(ROLE)
+    }
+
+    /// The view of the device under `role`, settled.
+    fn view_of(&self, role: &str) -> Harness<'static, View> {
         let view = View {
-            panel: TreePanel::new(self.api.clone(), ROLE.to_owned()),
+            panel: TreePanel::new(self.api.clone(), role.to_owned()),
             settings: Settings::default(),
         };
         let mut h = Harness::builder()

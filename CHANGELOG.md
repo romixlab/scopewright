@@ -5,8 +5,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- Recordings take batched streams entry by entry, each timed entry at its own device time (TL-9).
+
 ### Changed
 
+- `follow` and the Device API view's watch give a batched stream's entries one by one with their times (TL-9).
+- API v13: `RecordBlock` no longer has `Batched`; batched streams are recordable (TL-9).
 - API JSON writes an item's `nth` and a revision's `seq` as counts with their unit; plain numbers still read (TL-9).
 
 ## [0.19.0] - 2026-12-15

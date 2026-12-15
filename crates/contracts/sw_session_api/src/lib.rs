@@ -121,8 +121,6 @@ pub struct SourceInfo<'i> {
     display
 )]
 pub enum RecordBlock {
-    /// The stream sends batches, which a recording cannot open yet.
-    Batched,
     /// The stream opens only with arguments.
     Arguments,
     /// The device's API has no stable wire version, so its items could not be read back later.

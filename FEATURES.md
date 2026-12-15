@@ -334,7 +334,7 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **TL-2 Button and switch events** of a device on the timeline.
 - ✅ **TL-3 Counted and reliable streams recorded**, on wire_weaver's positioned items.
   - Done: they are sources that can be recorded (`sw_devices/src/streams.rs`). `capture.record` takes their positioned
-    items (`sw_commands/src/record.rs`); batched streams wait for TL-9.
+    items (`sw_commands/src/record.rs`); batched streams are TL-9.
   - Done: an item stands at its head time, from the device's boot where its clock was read and the item lands near
     its arrival, else from the first item's arrival; again at each new session or clock epoch
     (`sw_capture/src/head.rs`).
@@ -355,8 +355,12 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🐛 **TL-8 Hub recording test times out under load**: `ww_hub.rs`'s stamped-item test failed once with `a tape:
   DeadlineExceeded(Timeout)` while four crates' tests ran at once. Its calls go to the test hub over a real socket
   under the wire_weaver client's real-time timeout, so a busy host can exceed it.
-- ⛔ **TL-9 Batched streams recorded**: listed as sources that cannot be recorded, until wire_weaver opens a batched
-  stream by path (its CLT-89).
+- ✅ **TL-9 Batched streams recorded**, entry by entry, on wire_weaver's by-path reading of batches (its CLT-89).
+  - Done: they are sources that can be recorded (`sw_devices/src/streams.rs`). A timed entry stands at its own
+    device time, placed as a head time is; the track keeps its value alone, of the stream's item type
+    (`sw_capture/src/batched.rs`, `record.rs`). Tests: `sw_commands/tests/it/record.rs`, `sources.rs`.
+  - Done: `follow` over MCP and the Device API view's watch show each entry with its time
+    (`sw_mcp/src/streams.rs`, `sw_tree_ui/src/stream.rs`).
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
