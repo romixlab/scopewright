@@ -178,6 +178,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   track not named (`SessionError::PartOfRun`). Moving some tracks needs eventfull to split a run's tracks.
 - 📋 **PLAT-28 Rate declared by the device**: a device stream states its data rate, so a heavy stream starts on a
   tape of its own without the caller naming it.
+- 🐛 **PLAT-31 Page snapshots follow the wall clock**: `pages.rs`'s `page_snapshots` and
+  `the_empty_timeline_offers_the_ways_to_start` draw the empty timeline's ruler at the system clock's time
+  (`Session::new`), so its labels, and the snapshots, change with the time of day.
 
 ## Agents (`AI`)
 
