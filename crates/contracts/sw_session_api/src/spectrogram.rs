@@ -1,0 +1,97 @@
+//! The spectrogram of a sound track (TL-10): its settings, and what `session.spectrograms` lists.
+
+use crate::JobId;
+use sw_api_types::TrackRef;
+use ww_api::prelude::*;
+use ww_si::Count;
+use ww_si::units::Sample;
+
+/// Most spectrograms a session keeps: one per input track.
+pub const SPECTROGRAMS_MAX: usize = 16;
+/// Fewest points of a spectrogram's FFT.
+pub const FFT_MIN: Count<Sample, u32> = Count::new(64);
+/// Most points of a spectrogram's FFT.
+pub const FFT_MAX: Count<Sample, u32> = Count::new(65_536);
+
+/// The window each frame of a spectrogram is weighed by.
+#[derive_shrink_wrap(
+    borrowed,
+    owned(feature = "std"),
+    derive(Debug, Clone, Copy, PartialEq, Eq, Hash),
+    ww_repr = u4
+)]
+pub enum SpectrumWindow {
+    /// Every coefficient 1: the narrowest peaks, sidelobes at -13 dB.
+    Rectangular,
+    /// Hann: sidelobes at -31 dB.
+    Hann,
+    /// Four-term Blackman-Harris: wider peaks, sidelobes under -92 dB.
+    BlackmanHarris,
+}
+
+/// What computes a spectrogram's time steps.
+#[derive_shrink_wrap(
+    borrowed,
+    owned(feature = "std"),
+    derive(Debug, Clone, Copy, PartialEq, Eq, Hash),
+    ww_repr = u4
+)]
+pub enum SpectrumEngine {
+    /// rustfft with SIMD: fast, its last bits depend on the CPU.
+    RustFft,
+    /// The same bits on every platform, slower.
+    Exact,
+}
+
+/// How a spectrogram is computed: frames of `fft` samples, each `fft - overlap` after the one before.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
+pub struct SpectrogramSettings {
+    /// Points of the FFT, a power of two from [FFT_MIN] to [FFT_MAX]: `fft / 2 + 1` frequency bins.
+    pub fft: Count<Sample, u32>,
+    /// The window each frame is weighed by.
+    pub window: SpectrumWindow,
+    /// Samples a frame shares with the one before, under `fft`.
+    pub overlap: Count<Sample, u32>,
+    /// What computes the frames.
+    pub engine: SpectrumEngine,
+}
+
+impl SpectrogramSettings {
+    /// The settings a new spectrogram starts with: 4096 points, Hann, overlap of three quarters, rustfft.
+    pub const DEFAULT: Self = Self {
+        fft: Count::new(4096),
+        window: SpectrumWindow::Hann,
+        overlap: Count::new(3072),
+        engine: SpectrumEngine::RustFft,
+    };
+
+    /// Why the settings are refused; `None` when they are taken.
+    #[must_use]
+    pub fn refused(&self) -> Option<&'static str> {
+        let fft = self.fft.get();
+        if !fft.is_power_of_two() || fft < FFT_MIN.get() || fft > FFT_MAX.get() {
+            return Some("the FFT is a power of two from 64 to 65536 points");
+        }
+        if self.overlap.get() >= fft {
+            return Some("frames overlap by less than the FFT's points");
+        }
+        if matches!(self.window, SpectrumWindow::Unknown(_)) || matches!(self.engine, SpectrumEngine::Unknown(_)) {
+            return Some("a window or engine of a newer Scopewright");
+        }
+        None
+    }
+}
+
+/// A spectrogram of the session: its input, its settings and the job that computes it.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct SpectrogramInfo {
+    /// The sound track it is of.
+    pub input: TrackRef,
+    /// How it is computed.
+    pub settings: SpectrogramSettings,
+    /// The job that computes it: `session.job` tells how far it got.
+    pub job: JobId,
+    /// Its heat-map track, `None` until the first time step is written. Its `tape` is the spectrogram's own run, which
+    /// `session.tapes` does not list.
+    pub output: Option<TrackRef>,
+}

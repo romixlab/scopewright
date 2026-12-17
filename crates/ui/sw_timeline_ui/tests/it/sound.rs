@@ -25,9 +25,9 @@ use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
 /// The clip's rate: low, so a clip that covers the whole window stays short.
-const RATE: u32 = 8_000;
+pub(crate) const RATE: u32 = 8_000;
 /// The clip's length: from 0 it covers the window around the held session time, wherever follow puts it.
-const SECONDS: u32 = 20;
+pub(crate) const SECONDS: u32 = 20;
 /// The fake device's rate: the player resamples the clip to it.
 const DEVICE_RATE: u32 = 48_000;
 /// Samples the fake device takes at one callback: a tenth of a second.
@@ -41,12 +41,17 @@ const RAMP_SAMPLES: i64 = 8_192;
 /// A session holding a 16-bit clip of [SECONDS] opened at session time 0, and the clip's track: a ramp over full scale
 /// that repeats, so its waveform shows its shape.
 fn opened(dir: &std::path::Path) -> (Commands, TrackId) {
+    let ramps: Vec<i64> = (0..i64::from(RATE * SECONDS)).map(|k| (k % RAMP_SAMPLES) * 8 - 32_768).collect();
+    opened_with(dir, &ramps)
+}
+
+/// A session holding a 16-bit clip of `samples` at [RATE] opened at session time 0, and the clip's track.
+pub(crate) fn opened_with(dir: &std::path::Path, samples: &[i64]) -> (Commands, TrackId) {
     let clock = Arc::new(SteppingClock { now_ns: AtomicI64::new(HELD_AT_NS), step_ns: AtomicI64::new(0) });
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
     let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
     let file = dir.join("ice.wav");
-    let ramps: Vec<i64> = (0..i64::from(RATE * SECONDS)).map(|k| (k % RAMP_SAMPLES) * 8 - 32_768).collect();
-    Clip { rate: RATE, bytes: 2 }.wav(&file, &ramps).expect("the clip written");
+    Clip { rate: RATE, bytes: 2 }.wav(&file, samples).expect("the clip written");
     let path = file.to_str().expect("a scratch path is text").to_owned();
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(path).expect("a short path"));
     let served = commands.clone().served();
@@ -57,12 +62,12 @@ fn opened(dir: &std::path::Path) -> (Commands, TrackId) {
 }
 
 fn press(h: &mut Harness<'_, State>, at: Pos2, pressed: bool) {
-    h.event(Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::NONE,
-    });
+    press_with(h, at, pressed, PointerButton::Primary);
+}
+
+/// Presses or lets go `button` at `at`, then a frame.
+pub(crate) fn press_with(h: &mut Harness<'_, State>, at: Pos2, pressed: bool, button: PointerButton) {
+    h.event(Event::PointerButton { pos: at, button, pressed, modifiers: Modifiers::NONE });
     h.step();
 }
 

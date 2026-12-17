@@ -1,0 +1,113 @@
+//! The spectrogram of a sound track, computed in batches into a run of the same store (TL-10).
+
+use super::{RATE, START, wav};
+use eventfull_store::RunOptions;
+use std::num::NonZeroUsize;
+use sw_capture::Captures;
+use sw_sound::{EngineKind, SoundError, SoundFile, Spectrogram, SpectrogramSettings, write};
+use ww_si::Count;
+
+/// The sine's period in samples: 12 kHz at [super::RATE].
+const PERIOD: u32 = 16;
+/// The FFT's points; the sine falls on bin `FFT / PERIOD`.
+const FFT: u32 = 1024;
+
+/// A sine of 12 kHz, half the full scale of 16 bits.
+fn sine(samples: u32) -> Vec<i64> {
+    (0..samples)
+        .map(|k| {
+            let phase = std::f64::consts::TAU * f64::from(k % PERIOD) / f64::from(PERIOD);
+            #[expect(clippy::cast_possible_truncation, reason = "at most half the full scale of 16 bits")]
+            let v = (16_384.0 * phase.sin()).round() as i64;
+            v
+        })
+        .collect()
+}
+
+/// The bin of the largest cell of grid track `track` of `run`.
+fn peak(captures: &Captures, run: eventfull_core::RunId, track: eventfull_core::TrackId) -> (u32, u64) {
+    let held = captures.store().read_run(run).expect("the result reads");
+    let chain = held.chain_of(track);
+    let index = chain.grid_index(track).expect("a grid");
+    let bins = FFT / 2 + 1;
+    let (mut best, mut at, mut steps) = (f32::MIN, 0, 0u64);
+    chain
+        .grid_cells::<f32>(&index, i64::MIN..i64::MAX, &[0..bins], 0, |c| {
+            let eventfull_store::read::GridValues::Cells(values) = c.values else {
+                return;
+            };
+            let range = c.cells.first().expect("one axis").clone();
+            steps = steps.max(c.first_item + c.count);
+            for row in values.chunks(range.len().max(1)) {
+                for (bin, v) in range.clone().zip(row) {
+                    if *v > best {
+                        (best, at) = (*v, bin);
+                    }
+                }
+            }
+        })
+        .expect("the cells read");
+    (at, steps)
+}
+
+/// A 12 kHz sine reads as a lane of steps whose largest bin is 12 kHz, written over batches and shown as it grows.
+#[test]
+fn a_sine_peaks_at_its_bin_over_batches() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let samples = RATE / 8;
+    let path = wav(dir.path(), "sine.wav", 2, &sine(samples));
+    let captures = Captures::in_memory().expect("a store in memory");
+    let mut capture = captures.begin(1).expect("a run");
+    let input = capture.id();
+    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let opened = write(&mut capture, &mut file, "sine.wav", START).expect("the clip written");
+    capture.close().expect("the run closed");
+
+    let settings = SpectrogramSettings {
+        engine: EngineKind::RustFft,
+        ..SpectrogramSettings::stft(FFT, FFT / 2)
+    };
+    let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
+    let threads = NonZeroUsize::new(2).expect("not 0");
+    let mut spectrogram = Spectrogram::begin(captures.store().clone(), (input, opened.track), settings, options, threads).expect("begun");
+    assert_eq!(spectrogram.track(), None, "no track before a step");
+    let mut batches = 0;
+    loop {
+        let read = spectrogram.step(Count::new(4096)).expect("a batch");
+        assert_eq!(read.total.get(), u64::from(samples), "every sample of the clip");
+        batches += 1;
+        if read.is_done() {
+            break;
+        }
+    }
+    assert!(batches > 1, "read in batches: {batches}");
+    let (run, track) = (spectrogram.run(), spectrogram.track().expect("a grid track"));
+    let shown = captures.store().snapshot().expect("a snapshot");
+    assert!(shown.layers.get(&track).is_some_and(|l| l.iter().any(|l| l.run == run)), "shown while it grows");
+    spectrogram.finish().expect("closed");
+    let (bin, steps) = peak(&captures, run, track);
+    assert_eq!(bin, FFT / PERIOD, "the sine's bin");
+    assert_eq!(steps, u64::from((samples - FFT) / (FFT / 2) + 1), "a step every half FFT");
+}
+
+/// Settings the producer refuses are refused before a run begins.
+#[test]
+fn refused_settings_begin_no_run() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let path = wav(dir.path(), "sine.wav", 2, &sine(4096));
+    let captures = Captures::in_memory().expect("a store in memory");
+    let mut capture = captures.begin(1).expect("a run");
+    let input = capture.id();
+    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let opened = write(&mut capture, &mut file, "sine.wav", START).expect("the clip written");
+    capture.close().expect("the run closed");
+    let settings = SpectrogramSettings::stft(1000, 1000);
+    let begun = Spectrogram::begin(
+        captures.store().clone(),
+        (input, opened.track),
+        settings,
+        RunOptions::deterministic(),
+        NonZeroUsize::MIN,
+    );
+    assert!(matches!(begun, Err(SoundError::Spectrogram(_))), "{begun:?}");
+}

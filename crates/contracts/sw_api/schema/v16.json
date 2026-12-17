@@ -727,68 +727,6 @@
         ]
       }
     },
-    "session.threads": {
-      "description": "The comment threads of the project that `query` names, of every actor, by the id of their first comment. The page starts after the thread `after` and holds at most `limit`.",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "query": {
-            "$ref": "#/$defs/ThreadQuery"
-          },
-          "after": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/$defs/EntryRef"
-              }
-            ]
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 65535
-          }
-        },
-        "required": [
-          "query",
-          "limit"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/ThreadPage"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
     "session.user_items": {
       "description": "The comments and markers of the project, of every actor, ordered by id. The page starts after the item `after` and holds at most `limit`.",
       "effects": [
@@ -848,7 +786,7 @@
       }
     },
     "session.comment": {
-      "description": "Starts a comment thread on `targets` and returns its id; no target: about the whole session. On a comment alone it is a reply to that comment's thread, which has no tags.",
+      "description": "Adds a comment on a target and returns its id. On a comment it is a reply, which has no tags.",
       "effects": [
         "edit"
       ],
@@ -856,191 +794,8 @@
         "additionalProperties": false,
         "type": "object",
         "properties": {
-          "targets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/Target"
-            },
-            "maxItems": 64
-          },
-          "text": {
-            "type": "string",
-            "maxLength": 4096,
-            "description": "At most 4096 bytes of UTF-8."
-          },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 32,
-              "description": "At most 32 bytes of UTF-8."
-            },
-            "maxItems": 8
-          }
-        },
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/EntryRef"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.reply": {
-      "description": "Replies to the thread of the comment `thread` and returns the reply's id. With `state` it resolves or reopens the thread too, and the text may be blank.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "thread": {
-            "$ref": "#/$defs/EntryRef"
-          },
-          "text": {
-            "type": "string",
-            "maxLength": 4096,
-            "description": "At most 4096 bytes of UTF-8."
-          },
-          "state": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/$defs/ThreadState"
-              }
-            ]
-          }
-        },
-        "required": [
-          "thread"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/EntryRef"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.resolve": {
-      "description": "Resolves the thread of the comment `thread`, or with `resolved` false opens it again: a reply without text.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "thread": {
-            "$ref": "#/$defs/EntryRef"
-          },
-          "resolved": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "thread",
-          "resolved"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/EntryRef"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.edit_comment": {
-      "description": "Changes a comment's text and tags; a reply has no tags. With `read_at`, the version read (its `changed`), a change since refuses with `Conflict`.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "post": {
-            "$ref": "#/$defs/EntryRef"
-          },
-          "read_at": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/$defs/EntryRef"
-              }
-            ]
+          "target": {
+            "$ref": "#/$defs/Target"
           },
           "text": {
             "type": "string",
@@ -1058,7 +813,7 @@
           }
         },
         "required": [
-          "post"
+          "target"
         ]
       },
       "result": {
@@ -1067,136 +822,7 @@
             "type": "object",
             "properties": {
               "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.add_targets": {
-      "description": "Adds `targets` to the thread of the comment `thread`, those it is not on yet. `read_at` as for `edit_comment`.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "thread": {
-            "$ref": "#/$defs/EntryRef"
-          },
-          "read_at": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
                 "$ref": "#/$defs/EntryRef"
-              }
-            ]
-          },
-          "targets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/Target"
-            },
-            "maxItems": 64
-          }
-        },
-        "required": [
-          "thread"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.remove_target": {
-      "description": "Takes the target at `index` of the thread's `targets` off the thread of the comment `thread`. `read_at` as for `edit_comment`.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "thread": {
-            "$ref": "#/$defs/EntryRef"
-          },
-          "read_at": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/$defs/EntryRef"
-              }
-            ]
-          },
-          "index": {
-            "type": "string",
-            "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 255). a plain number is taken in its unit",
-            "x-quantity": "count",
-            "x-unit": "item"
-          }
-        },
-        "required": [
-          "thread",
-          "index"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
               }
             },
             "required": [
@@ -1419,6 +1045,148 @@
         },
         "required": [
           "entry"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.spectrogram": {
+      "description": "Computes the spectrogram of a sound track as a job, shown as a heat-map lane while it grows (TL-10). One computed before for the track is cancelled and dropped: other settings are a new run.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "settings": {
+            "$ref": "#/$defs/SpectrogramSettings"
+          }
+        },
+        "required": [
+          "track",
+          "settings"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JobId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.spectrograms": {
+      "description": "The session's spectrograms, at most [SPECTROGRAMS_MAX].",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/SpectrogramInfo"
+                },
+                "maxItems": 16
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.drop_spectrogram": {
+      "description": "Drops the spectrogram of sound track `track`: its job is cancelled and its lane goes. Removing the tape drops its spectrograms too.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          }
+        },
+        "required": [
+          "track"
         ]
       },
       "result": {
@@ -5362,7 +5130,7 @@
             "Entry"
           ],
           "additionalProperties": false,
-          "description": "Comments or markers were put, changed or deleted: read `session.threads` or `session.user_items` again. `session.revert` takes this entry back."
+          "description": "Comments or markers were put, changed or deleted: read `session.user_items` again. `session.revert` takes this entry back."
         },
         {
           "const": "View",
@@ -5404,6 +5172,10 @@
         {
           "const": "Gap",
           "description": "The resume point is gone: read everything again."
+        },
+        {
+          "const": "Jobs",
+          "description": "A job started or ended, or a spectrogram's track was written (TL-10): read `session.jobs` and `session.spectrograms` again."
         },
         {
           "type": "string",
@@ -7659,61 +7431,6 @@
       "description": "An input or output of a decoder.",
       "title": "PortInfo"
     },
-    "PostInfo": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/EntryRef",
-          "description": "Its id, which `reply`, `resolve`, `edit_comment` and `delete_items` take."
-        },
-        "changed": {
-          "$ref": "#/$defs/EntryRef",
-          "description": "The entry that last changed it: the version `edit_comment` names as read, and the entry `revert` takes."
-        },
-        "actor": {
-          "$ref": "#/$defs/ActorId",
-          "description": "Who wrote it."
-        },
-        "author": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "string",
-              "maxLength": 128,
-              "description": "At most 128 bytes of UTF-8."
-            }
-          ],
-          "description": "That actor's name; `None` when the project does not know it."
-        },
-        "text": {
-          "type": "string",
-          "maxLength": 4096,
-          "description": "Its text; one another program wrote is cut at [COMMENT_MAX]. At most 4096 bytes of UTF-8."
-        },
-        "state": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/ThreadState"
-            }
-          ],
-          "description": "The thread's state it set: a resolve or a reopen."
-        }
-      },
-      "required": [
-        "id",
-        "changed",
-        "actor",
-        "text"
-      ],
-      "additionalProperties": false,
-      "description": "One comment of a thread: its first or a reply.",
-      "title": "PostInfo"
-    },
     "Presence": {
       "type": "object",
       "properties": {
@@ -8274,11 +7991,7 @@
         },
         {
           "const": "NotSound",
-          "description": "The file is no sound that can be read: WAV or FLAC, at most 2^32 samples."
-        },
-        {
-          "const": "Conflict",
-          "description": "The comment changed since it was read."
+          "description": "The file or track is no sound that can be read: WAV or FLAC, at most 2^32 samples, or a series of them."
         },
         {
           "type": "string",
@@ -8422,6 +8135,120 @@
       "additionalProperties": false,
       "description": "A source: one thing a widget is bound to and the Sources tree lists, \"pw0 UART0\".  The role plus a path in that device's API. A tape's own source has the role of the tape (\"tape-2\").",
       "title": "SourceRef"
+    },
+    "SpectrogramInfo": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The sound track it is of."
+        },
+        "settings": {
+          "$ref": "#/$defs/SpectrogramSettings",
+          "description": "How it is computed."
+        },
+        "job": {
+          "$ref": "#/$defs/JobId",
+          "description": "The job that computes it: `session.job` tells how far it got."
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TrackRef"
+            }
+          ],
+          "description": "Its heat-map track, `None` until the first time step is written. Its `tape` is the spectrogram's own run, which `session.tapes` does not list."
+        }
+      },
+      "required": [
+        "input",
+        "settings",
+        "job"
+      ],
+      "additionalProperties": false,
+      "description": "A spectrogram of the session: its input, its settings and the job that computes it.",
+      "title": "SpectrogramInfo"
+    },
+    "SpectrogramSettings": {
+      "type": "object",
+      "properties": {
+        "fft": {
+          "type": "string",
+          "description": "Points of the FFT, a power of two from [FFT_MIN] to [FFT_MAX]: `fft / 2 + 1` frequency bins. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+          "x-quantity": "fixed",
+          "x-unit": "sample",
+          "x-storage": "u32"
+        },
+        "window": {
+          "$ref": "#/$defs/SpectrumWindow",
+          "description": "The window each frame is weighed by."
+        },
+        "overlap": {
+          "type": "string",
+          "description": "Samples a frame shares with the one before, under `fft`. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+          "x-quantity": "fixed",
+          "x-unit": "sample",
+          "x-storage": "u32"
+        },
+        "engine": {
+          "$ref": "#/$defs/SpectrumEngine",
+          "description": "What computes the frames."
+        }
+      },
+      "required": [
+        "fft",
+        "window",
+        "overlap",
+        "engine"
+      ],
+      "additionalProperties": false,
+      "description": "How a spectrogram is computed: frames of `fft` samples, each `fft - overlap` after the one before.",
+      "title": "SpectrogramSettings"
+    },
+    "SpectrumEngine": {
+      "oneOf": [
+        {
+          "const": "RustFft",
+          "description": "rustfft with SIMD: fast, its last bits depend on the CPU."
+        },
+        {
+          "const": "Exact",
+          "description": "The same bits on every platform, slower."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What computes a spectrogram's time steps.",
+      "title": "SpectrumEngine"
+    },
+    "SpectrumWindow": {
+      "oneOf": [
+        {
+          "const": "Rectangular",
+          "description": "Every coefficient 1: the narrowest peaks, sidelobes at -13 dB."
+        },
+        {
+          "const": "Hann",
+          "description": "Hann: sidelobes at -31 dB."
+        },
+        {
+          "const": "BlackmanHarris",
+          "description": "Four-term Blackman-Harris: wider peaks, sidelobes under -92 dB."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The window each frame of a spectrogram is weighed by.",
+      "title": "SpectrumWindow"
     },
     "StoppedTape": {
       "type": "object",
@@ -8578,65 +8405,6 @@
           "description": "A source."
         },
         {
-          "type": "object",
-          "properties": {
-            "Items": {
-              "type": "object",
-              "properties": {
-                "first": {
-                  "$ref": "#/$defs/ItemRef",
-                  "description": "The first of them."
-                },
-                "count": {
-                  "type": "string",
-                  "description": "How many, at least 1. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
-                  "x-quantity": "fixed",
-                  "x-unit": "item",
-                  "x-storage": "u32"
-                }
-              },
-              "required": [
-                "first",
-                "count"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "Items"
-          ],
-          "additionalProperties": false,
-          "description": "`count` items of one track in a row, from `first`."
-        },
-        {
-          "type": "object",
-          "properties": {
-            "Stretch": {
-              "type": "object",
-              "properties": {
-                "track": {
-                  "$ref": "#/$defs/TrackRef",
-                  "description": "The track."
-                },
-                "range": {
-                  "$ref": "#/$defs/TimeRange",
-                  "description": "The stretch."
-                }
-              },
-              "required": [
-                "track",
-                "range"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "Stretch"
-          ],
-          "additionalProperties": false,
-          "description": "A stretch of time of one track."
-        },
-        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -8644,185 +8412,6 @@
       ],
       "description": "What a command can point at.",
       "title": "Target"
-    },
-    "ThreadInfo": {
-      "type": "object",
-      "properties": {
-        "root": {
-          "$ref": "#/$defs/PostInfo",
-          "description": "Its first comment; its id names the thread."
-        },
-        "tags": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "maxLength": 32,
-            "description": "At most 32 bytes of UTF-8."
-          },
-          "maxItems": 8,
-          "description": "Its tags."
-        },
-        "targets": {
-          "type": "array",
-          "items": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/$defs/Target"
-              }
-            ]
-          },
-          "maxItems": 64,
-          "description": "What it is about, in order; none for the whole session. `None` for a target this version cannot name."
-        },
-        "range": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/TimeRange"
-            }
-          ],
-          "description": "From the start of its first target to the end of its last on the session's timeline; `None` when none is on it."
-        },
-        "resolved": {
-          "type": "boolean",
-          "description": "Its newest state change resolved it."
-        },
-        "replies": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/PostInfo"
-          },
-          "maxItems": 32,
-          "description": "Its newest replies, oldest first, at most [REPLIES_MAX]."
-        },
-        "older": {
-          "type": "string",
-          "description": "How many older replies are left out; `session.user_items` lists them. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
-          "x-quantity": "fixed",
-          "x-unit": "item",
-          "x-storage": "u32"
-        }
-      },
-      "required": [
-        "root",
-        "tags",
-        "targets",
-        "resolved",
-        "replies",
-        "older"
-      ],
-      "additionalProperties": false,
-      "description": "A comment thread of the project.",
-      "title": "ThreadInfo"
-    },
-    "ThreadPage": {
-      "type": "object",
-      "properties": {
-        "threads": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ThreadInfo"
-          },
-          "maxItems": 50,
-          "description": "The threads, by the id of their first comment, at most [THREADS_PAGE_MAX]; long texts end a page early."
-        },
-        "next": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/EntryRef"
-            }
-          ],
-          "description": "The cursor of the next page; `None` after the last."
-        }
-      },
-      "required": [
-        "threads"
-      ],
-      "additionalProperties": false,
-      "description": "One page of threads.",
-      "title": "ThreadPage"
-    },
-    "ThreadQuery": {
-      "type": "object",
-      "properties": {
-        "resolved": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "boolean"
-            }
-          ],
-          "description": "Resolved threads only, or open ones only."
-        },
-        "author": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/ActorId"
-            }
-          ],
-          "description": "Threads this actor started."
-        },
-        "tag": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "string",
-              "maxLength": 32,
-              "description": "At most 32 bytes of UTF-8."
-            }
-          ],
-          "description": "Threads with this tag."
-        },
-        "text": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "string",
-              "maxLength": 256,
-              "description": "At most 256 bytes of UTF-8."
-            }
-          ],
-          "description": "Threads with a comment whose text holds this, letter case ignored."
-        }
-      },
-      "required": [],
-      "additionalProperties": false,
-      "description": "Which threads `session.threads` lists; each field set narrows the list.",
-      "title": "ThreadQuery"
-    },
-    "ThreadState": {
-      "oneOf": [
-        {
-          "const": "Resolved"
-        },
-        {
-          "const": "Reopened"
-        },
-        {
-          "type": "string",
-          "pattern": "^<unknown [0-9]+>$",
-          "description": "A variant from a newer version of the API, as a device sends it."
-        }
-      ],
-      "description": "A thread's state, as a comment changes it.",
-      "title": "ThreadState"
     },
     "TimeRange": {
       "type": "object",
@@ -9192,20 +8781,16 @@
           ],
           "description": "That actor's name; `None` when the project does not know it."
         },
-        "targets": {
-          "type": "array",
-          "items": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/$defs/Target"
-              }
-            ]
-          },
-          "maxItems": 64,
-          "description": "What it is on, for a reply the comment it answers; none for the whole session. `None` for a target this version cannot name."
+        "target": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Target"
+            }
+          ],
+          "description": "What it is on, for a reply the comment it answers; `None` when this version cannot name it."
         },
         "range": {
           "anyOf": [
@@ -9216,7 +8801,7 @@
               "$ref": "#/$defs/TimeRange"
             }
           ],
-          "description": "From the start of its first target to the end of its last on the session's timeline, for a reply its thread's; `None` when none is on it."
+          "description": "Where that is on the session's timeline; `None` when it is on another clock."
         },
         "what": {
           "$ref": "#/$defs/UserItemKind",
@@ -9227,7 +8812,6 @@
         "id",
         "changed",
         "actor",
-        "targets",
         "what"
       ],
       "additionalProperties": false,
@@ -9256,17 +8840,6 @@
                   },
                   "maxItems": 8,
                   "description": "Its tags."
-                },
-                "state": {
-                  "anyOf": [
-                    {
-                      "type": "null"
-                    },
-                    {
-                      "$ref": "#/$defs/ThreadState"
-                    }
-                  ],
-                  "description": "The thread's state it set: a resolve or a reopen."
                 }
               },
               "required": [

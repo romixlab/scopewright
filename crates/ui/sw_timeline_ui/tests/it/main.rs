@@ -8,6 +8,7 @@ mod comments;
 mod i2c;
 mod record;
 mod sound;
+mod spectrogram;
 mod uart;
 
 use egui::vec2;

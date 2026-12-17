@@ -78,6 +78,8 @@ eventfull_sound = { git = "https://github.com/vhrdtech/eventfull", default-featu
 eventfull_symphonia = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_player = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_audio_out = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# The spectrogram of a sound track as a grid track the heat-map lane draws (TL-10)
+eventfull_spectrogram = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
 # The key and the layout of a device stream's track, from the device's API

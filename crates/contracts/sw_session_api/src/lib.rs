@@ -1,5 +1,5 @@
-//! Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the
-//! change feed.
+//! Session commands: open, save and close projects, tapes and sources, decoders, spectrograms, comments, undo, jobs
+//! and the change feed.
 //!
 //! [SessionApi] is the `session` area of the command API root (`sw_api`). `sw_session` does the work.
 #![cfg_attr(not(feature = "std"), no_std)]
@@ -17,6 +17,9 @@ use sw_api_types::{SourceRefOwned, TargetOwned};
 use ww_api::prelude::*;
 use ww_si::units::{Event, Item};
 use ww_si::{Count, Index, Millis, Permille, Seq};
+
+mod spectrogram;
+pub use spectrogram::{FFT_MAX, FFT_MIN, SPECTROGRAMS_MAX, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
 
 /// Most sessions one process keeps open.
 pub const SESSIONS_MAX: usize = 16;
@@ -256,6 +259,9 @@ pub enum ChangeKind {
     Actors,
     /// The resume point is gone: read everything again.
     Gap,
+    /// A job started or ended, or a spectrogram's track was written (TL-10): read `session.jobs` and
+    /// `session.spectrograms` again.
+    Jobs,
 }
 
 /// What a user item says.
@@ -453,6 +459,20 @@ pub trait SessionApi {
     #[effect(edit)]
     fn revert(entry: EntryRef) -> Result<(), SessionError>;
 
+    /// Computes the spectrogram of a sound track as a job, shown as a heat-map lane while it grows (TL-10). One
+    /// computed before for the track is cancelled and dropped: other settings are a new run.
+    #[effect(edit, job)]
+    fn spectrogram(track: TrackRef, settings: SpectrogramSettings) -> Result<JobId, SessionError>;
+
+    /// The session's spectrograms, at most [SPECTROGRAMS_MAX].
+    #[effect(read)]
+    fn spectrograms() -> Result<MaxLen<RefVec<'i, SpectrogramInfo>, SPECTROGRAMS_MAX>, SessionError>;
+
+    /// Drops the spectrogram of sound track `track`: its job is cancelled and its lane goes. Removing the tape drops
+    /// its spectrograms too.
+    #[effect(edit)]
+    fn drop_spectrogram(track: TrackRef) -> Result<(), SessionError>;
+
     /// The session's jobs, running and recently ended, at most [JOBS_MAX].
     #[effect(read)]
     fn jobs() -> Result<MaxLen<RefVec<'i, JobInfo<'i>>, JOBS_MAX>, SessionError>;
@@ -508,7 +528,7 @@ pub enum SessionError {
     WrongParams,
     /// No such job or attachment.
     UnknownJob,
-    /// The file is no sound that can be read: WAV or FLAC, at most 2^32 samples.
+    /// The file or track is no sound that can be read: WAV or FLAC, at most 2^32 samples, or a series of them.
     NotSound,
     /// The comment changed since it was read.
     Conflict,

@@ -27,6 +27,8 @@ pub enum SoundError {
     Span,
     /// The track holds no sound: no series, a series of no numbers, or one of no samples.
     NotSound(&'static str),
+    /// The spectrogram producer refused its settings, or failed to read the sound or write its result (TL-10).
+    Spectrogram(eventfull_spectrogram::Error),
 }
 
 impl core::fmt::Display for SoundError {
@@ -39,6 +41,7 @@ impl core::fmt::Display for SoundError {
             Self::Shape => f.write_str("the sound was asked at another rate or channels than its own"),
             Self::Span => f.write_str("the span asked lies past the clock's ticks"),
             Self::NotSound(why) => write!(f, "the track holds no sound: {why}"),
+            Self::Spectrogram(e) => write!(f, "the spectrogram failed: {e}"),
         }
     }
 }
@@ -49,6 +52,7 @@ impl core::error::Error for SoundError {
             Self::File(e) => Some(e),
             Self::Capture(e) => Some(e),
             Self::Store(e) => Some(e),
+            Self::Spectrogram(e) => Some(e),
             Self::TooLong { .. } | Self::Shape | Self::Span | Self::NotSound(_) => None,
         }
     }
@@ -69,5 +73,11 @@ impl From<CaptureError> for SoundError {
 impl From<StoreError> for SoundError {
     fn from(e: StoreError) -> Self {
         Self::Store(e)
+    }
+}
+
+impl From<eventfull_spectrogram::Error> for SoundError {
+    fn from(e: eventfull_spectrogram::Error) -> Self {
+        Self::Spectrogram(e)
     }
 }

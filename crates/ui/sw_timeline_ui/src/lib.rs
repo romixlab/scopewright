@@ -5,7 +5,8 @@
 //! off with the reason. A click on connect is the app's to follow ([take_start]).
 //!
 //! A sound file opened into the session draws as a waveform lane; Space with the cursor on it plays it through the
-//! sound device (FILE-2, module `play`).
+//! sound device (FILE-2, module `play`). Its lane's menu offers Analyse ▸ Spectrogram: the spectrogram shows as a
+//! heat-map lane right under it, its settings in that lane's own menu (TL-10, module `analyse`).
 //!
 //! The commentary lane sits under the ruler (TL-11): the project's comment threads, each a mark at its place. C opens
 //! the composer on the selection; a post, reply or resolve there is a command of the session, sent as the person at the
@@ -18,6 +19,8 @@
 //! the wgpu render state from the widgets' context (`sw_panels`).
 
 mod act;
+#[cfg(not(target_arch = "wasm32"))]
+mod analyse;
 mod comments;
 mod i2c;
 #[cfg(not(target_arch = "wasm32"))]
@@ -27,7 +30,7 @@ mod uart;
 use comments::Sending;
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::theme::{self, Theme};
-use eventfull_timeline::widget::{Frame, Timeline};
+use eventfull_timeline::widget::{Frame, LaneActionChosen, LaneActions, Timeline};
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::comments::{CommentView, CommentWriter};
 use eventfull_view::{LayoutOwned, ViewState, Window, WindowError};
@@ -97,6 +100,10 @@ pub struct TimelinePanel {
     /// Transient: the sound device and the player of the file played last.
     #[serde(skip)]
     playback: Playback,
+    /// Transient: the analyses of tracks in their lanes' menus, through the session's commands.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[serde(skip)]
+    analyses: Option<analyse::Analyses>,
 }
 
 /// The panel's playback of sound files.
@@ -138,7 +145,12 @@ struct Drawn {
 }
 
 impl Drawn {
-    fn new(commands: &Commands, ctx: &egui::Context, cx: &Context, sending: &Sending) -> Result<Self, WindowError> {
+    fn new(
+        commands: &Commands,
+        ctx: &egui::Context,
+        cx: &Context,
+        (actions, sending): (Option<LaneActions>, &Sending),
+    ) -> Result<Self, WindowError> {
         // Counted first: a store taken after a move is drawn again at the next frame, never missed.
         let stores = commands.stores();
         let captures = commands.captures();
@@ -154,6 +166,7 @@ impl Drawn {
         // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched.
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         timeline.set_decoders(Arc::new(decoders()));
+        timeline.set_lane_actions(actions);
         timeline.set_comments(Some(CommentView::new(sw_capture::HOST_CLOCK)));
         timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
@@ -168,7 +181,8 @@ impl Drawn {
         })
     }
 
-    fn show(&mut self, ui: &mut egui::Ui, now: Tick, playback: &mut Playback) -> Result<(), String> {
+    /// Draws a frame; the entry chosen in a lane's menu, if one was.
+    fn show(&mut self, ui: &mut egui::Ui, now: Tick, playback: &mut Playback) -> Result<Option<LaneActionChosen>, String> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let stage = play::Stage {
@@ -195,11 +209,12 @@ impl Drawn {
         };
         let rect = ui.available_rect_before_wrap();
         let lanes = self.lanes.as_mut().map(|l| l as &mut dyn eventfull_timeline::surface::SurfaceProvider);
-        self.timeline
+        let response = self
+            .timeline
             .show(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes)
             .map_err(|e| e.to_string())?;
         ui.advance_cursor_after_rect(rect);
-        Ok(())
+        Ok(response.lane_action)
     }
 }
 
@@ -287,6 +302,12 @@ impl TimelinePanel {
         self.sending.failed()
     }
 
+    /// Where the head of `track`'s lane, with its name, was on screen in the last frame; a right-click there opens
+    /// its menu.
+    pub fn head_rect(&self, track: TrackId) -> Option<egui::Rect> {
+        self.drawn.as_ref()?.timeline.head_rect(track)
+    }
+
     /// Whether the last frame drew what the store holds, its reads done.
     pub fn settled(&self) -> bool {
         self.drawn.as_ref().map_or(self.empty, |d| d.timeline.settled())
@@ -310,6 +331,26 @@ impl TimelinePanel {
         self.playback.out = play::SoundOut::new(device, wall);
     }
 
+    /// The entries the panel puts in a lane's menu, over the session's store.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn lane_actions(&self, commands: &Commands) -> Option<LaneActions> {
+        Some(self.analyses.as_ref()?.actions(Arc::clone(commands.captures().store())))
+    }
+
+    /// The web build puts no entries in a lane's menu: it opens no sound file to analyse.
+    #[cfg(target_arch = "wasm32")]
+    fn lane_actions(&self, _commands: &Commands) -> Option<LaneActions> {
+        None
+    }
+
+    /// What the last analysis command that failed came to.
+    fn analysis_failed(&self) -> Option<&str> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.analyses.as_ref().and_then(analyse::Analyses::failed);
+        #[cfg(target_arch = "wasm32")]
+        return None;
+    }
+
     /// Why the last frame drew nothing, if it did not.
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()
@@ -321,6 +362,10 @@ impl Widget for TimelinePanel {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
         self.api = self.commands.clone().map(|commands| Arc::new(commands.served()) as Api);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.analyses = self.commands.clone().map(|commands| analyse::Analyses::new(Arc::new(commands.served())));
+        }
     }
 
     fn base_title(&self) -> &'static str {
@@ -351,7 +396,8 @@ impl Widget for TimelinePanel {
                 ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
                 return;
             }
-            match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx, &self.sending).map_err(|e| e.to_string())) {
+            let actions = self.lane_actions(commands);
+            match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx, (actions, &self.sending)).map_err(|e| e.to_string())) {
                 Ok(drawn) => self.drawn = Some(drawn),
                 Err(error) => {
                     ui.label(format!("{NOT_DRAWN}: {error}"));
@@ -367,10 +413,30 @@ impl Widget for TimelinePanel {
             ve_theme::props::notice(ui, Tone::Crit, failed);
         }
         let now = Tick(commands.now().raw());
-        self.error = drawn.show(ui, now, &mut self.playback).err();
-        if let Some(error) = &self.error {
-            ui.label(format!("{NOT_DRAWN}: {error}"));
+        let chosen = match drawn.show(ui, now, &mut self.playback) {
+            Ok(chosen) => {
+                self.error = None;
+                chosen
+            }
+            Err(error) => {
+                ui.label(format!("{NOT_DRAWN}: {error}"));
+                self.error = Some(error);
+                None
+            }
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(analyses) = &mut self.analyses {
+            analyses.poll(ui.ctx());
+            if let Some(chosen) = chosen {
+                analyses.choose(&chosen, &drawn.store);
+            }
+            // The store says nothing to the panel while a spectrogram grows.
+            if analyses.computing() {
+                ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
+            }
         }
+        #[cfg(target_arch = "wasm32")]
+        debug_assert!(chosen.is_none(), "the web build puts no entries in a lane's menu");
         if drawn.view.transport().holds() {
             ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
         }
@@ -383,11 +449,12 @@ impl Widget for TimelinePanel {
             _ => self
                 .playback
                 .fault()
-                .map(|fault| (Status::Warn, format!("{fault}: sound files play without sound"))),
+                .map(|fault| (Status::Warn, format!("{fault}: sound files play without sound")))
+                .or_else(|| self.analysis_failed().map(|failed| (Status::Warn, failed.to_owned()))),
         };
         FrameSpec {
             led,
-            about: "The session's tracks on one time axis: a lane per recorded stream. The Who track shows each act on hardware, a lane per actor. A sound file opened into the session draws as a waveform; Space with the cursor on it plays it.".to_owned(),
+            about: "The session's tracks on one time axis: a lane per recorded stream. The Who track shows each act on hardware, a lane per actor. A sound file opened into the session draws as a waveform; Space with the cursor on it plays it, and its lane's menu offers Analyse ▸ Spectrogram.".to_owned(),
             ..FrameSpec::default()
         }
     }

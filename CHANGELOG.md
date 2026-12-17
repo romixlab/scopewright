@@ -13,7 +13,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Changed
 
-- The command contract is version 16, the shared types version 3; `session.comment` takes a list of targets (TL-11).
+- The command contract is version 17, the shared types version 3; `session.comment` takes a list of targets (TL-11).
 - `session.user_items` lists each item's targets and a comment's thread state (TL-11).
 - Comments saved before open as threads unchanged; the command API has no outside users, so it changed freely (TL-11).
 
@@ -24,10 +24,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Command `session.open_sound` opens a WAV or FLAC file as a tape, its samples on a series track (FILE-2).
 - Projects store tapes of opened files; the stored items are version 6, wire `w1.2` (FILE-2).
 - An opened sound file draws as a waveform lane; Space plays it through the sound device (FILE-2).
+- Command `session.spectrogram` computes a sound track's spectrogram as a job; it shows as it grows (TL-10).
+- Commands `session.jobs`, `job` and `cancel_job` list and stop the session's background jobs (TL-10).
+- A sound lane's menu offers Analyse ▸ Spectrogram; the spectrogram lane's own menu holds its settings (TL-10).
 
 ### Changed
 
 - The command contract is version 15: `session.open_sound`, and `SessionError::NotSound` (FILE-2).
+- The command contract is version 16: `session.spectrogram`, `spectrograms`, `drop_spectrogram` and the `Jobs` change (TL-10).
 
 ### Fixed
 

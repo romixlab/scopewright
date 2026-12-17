@@ -8,6 +8,8 @@ use sw_capture::Captures;
 use sw_sound::{Encoding, Opened, SoundError, SoundFile, TrackSound, write};
 use sw_sound_testkit::Clip;
 
+mod spectrogram;
+
 /// The rate of the clips: that of the recordings this reads.
 const RATE: u32 = 192_000;
 /// Samples in a clip: a quarter of a second.

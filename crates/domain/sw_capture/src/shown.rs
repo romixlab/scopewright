@@ -37,4 +37,15 @@ impl Captures {
         }
         Ok(())
     }
+
+    /// Takes back every put that shows `run`, then hides it: its bytes stay in the store, nothing shows it.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store cannot be read, or refuses a withdrawal or the hiding.
+    pub fn drop_run(&self, run: RunId) -> Result<(), CaptureError> {
+        self.unshow(run)?;
+        self.store().delete_run(run)?;
+        Ok(())
+    }
 }
