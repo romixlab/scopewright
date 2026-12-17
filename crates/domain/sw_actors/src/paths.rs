@@ -74,7 +74,7 @@ fn confine_agent(folder: &Path, path: &Path) -> Result<PathBuf, PathRefused> {
     let joined = root.join(path);
     let mut existing = joined.as_path();
     let mut rest = Vec::new();
-    while !existing.try_exists().map_err(PathRefused::Resolve)? {
+    while !present(existing)? {
         let (Some(parent), Some(name)) = (existing.parent(), existing.file_name()) else {
             return Err(PathRefused::Escapes);
         };
@@ -86,6 +86,17 @@ fn confine_agent(folder: &Path, path: &Path) -> Result<PathBuf, PathRefused> {
         return Err(PathRefused::Escapes);
     }
     Ok(rest.into_iter().rev().fold(resolved, |acc, name| acc.join(name)))
+}
+
+/// Whether `path` names an entry, a link counted as one even when it leads nowhere: a write through a link that
+/// leads nowhere would create its target, wherever that lies.
+#[cfg(not(target_arch = "wasm32"))]
+fn present(path: &Path) -> Result<bool, PathRefused> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(PathRefused::Resolve(e)),
+    }
 }
 
 #[cfg(test)]
@@ -122,5 +133,8 @@ mod tests {
         std::fs::create_dir_all(&outside).expect("folder");
         std::os::unix::fs::symlink(&outside, projects.join("link")).expect("link");
         assert!(matches!(confine(ActorKind::Agent, &projects, "link/file"), Err(PathRefused::Escapes)));
+        std::os::unix::fs::symlink(outside.join("file"), projects.join("file")).expect("link");
+        let dangling = confine(ActorKind::Agent, &projects, "file");
+        assert!(matches!(dangling, Err(PathRefused::Resolve(_))), "a link to nothing outside: {dangling:?}");
     }
 }
