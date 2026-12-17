@@ -33,6 +33,9 @@ use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, SESSION_NAME_MAX, SessionErro
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
+/// What a comparison's file stem ends with: [sw_session_api::COMPARE_EXTENSION] without `.wwt`.
+const COMPARE_STEM: &str = ".compare";
+
 /// The extension of a project file, put on a path that has none.
 pub const EXTENSION: &str = "wwt";
 
@@ -102,8 +105,10 @@ impl Saved {
         let path = file.to_str().and_then(|path| MaxLen::new(path.to_owned()).ok());
         let path = path.ok_or_else(|| invalid(0, "the project's path is too long or not text"))?;
         let stem = file.file_stem().map_or_else(Default::default, |stem| stem.to_string_lossy().into_owned());
+        // A comparison's tab says it compares; its name drops `.compare` (PLAT-32).
+        let stem = stem.strip_suffix(COMPARE_STEM).unwrap_or(&stem);
         // A long file name shows its start; the path holds all of it.
-        let name = MaxLen::new(cut(&stem, SESSION_NAME_MAX).to_owned()).expect("cut to SESSION_NAME_MAX");
+        let name = MaxLen::new(cut(stem, SESSION_NAME_MAX).to_owned()).expect("cut to SESSION_NAME_MAX");
         Ok(Self { file, path, name })
     }
 

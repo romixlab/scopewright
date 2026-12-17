@@ -282,6 +282,12 @@ impl Commands {
         self.process.focused().tapes().captures().clone()
     }
 
+    /// The layout of the comparison the window shows, the bytes of an eventfull `Layout`; `None` for a session that is
+    /// no comparison (PLAT-32).
+    pub fn view_layout(&self) -> Option<Vec<u8>> {
+        self.process.focused().tapes().view_layout()
+    }
+
     /// How many times the tapes the window shows moved: to another store, as a project opened, was saved under a new
     /// name or closed, or to another session as the focus moved. A reader of [Self::captures] reads it again when this
     /// moves. Takes no lock.

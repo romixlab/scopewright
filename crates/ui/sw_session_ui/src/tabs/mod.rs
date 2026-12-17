@@ -10,6 +10,7 @@ mod model;
 
 use model::{Command, Done, Listed};
 use sw_api::sw_api_types::SessionId;
+use sw_api::sw_session_api::COMPARED_MAX;
 use sw_panels::{Api, Changes};
 use sw_settings::SimilarOpens;
 use ve_basics::calls::Feed;
@@ -30,6 +31,13 @@ const KIND: &str = "projects";
 const READ_ONLY: (&str, &str) = (
     "read-only",
     "Another process writes this project: it follows the file as it grows and refuses every change",
+);
+
+/// The tag of a comparison's tab, and what it is.
+const COMPARISON: (&str, &str) = (
+    "compare",
+    "A comparison: the projects it compares on one timeline, lined up, each in lanes of its own. A marker or comment \
+     on one project's tracks goes into that project",
 );
 
 /// How long after a failed read the tabs read again.
@@ -88,6 +96,7 @@ impl ProjectTabs {
             let path = info.path.as_ref().map_or("", |path| path.0.as_str());
             let doc = DocTab::new(&tab.key, info.name.as_str()).path(path).dirty(info.unsaved);
             let doc = if info.read_only { doc.tag(READ_ONLY.0, READ_ONLY.1) } else { doc };
+            let doc = if info.compares { doc.tag(COMPARISON.0, COMPARISON.1) } else { doc };
             strip.tab(doc)
         });
         match listed.tabs.iter().find(|tab| tab.info.id == listed.current) {
@@ -159,7 +168,8 @@ impl ProjectTabs {
         }
     }
 
-    /// A command ended: a failure is a notice; a similar project opened while comparing is wanted says so.
+    /// A command ended: a failure is a notice; a similar project opened while comparing is wanted is compared with
+    /// the sessions like it.
     fn answered(&mut self, command: Command, result: Result<Vec<SessionId>, String>) {
         match (result, &command) {
             (Err(error), Command::Tab(id)) => {
@@ -169,10 +179,11 @@ impl ProjectTabs {
             (Err(error), _) => self.notice(Tone::Crit, format!("{} failed: {error}", command.what())),
             (Ok(similar), Command::Similar { opened }) if !similar.is_empty() => {
                 let names = self.names(&similar);
-                let opened = self.names(&[*opened]);
-                let text =
-                    format!("{opened} is like {names}: comparing on one timeline is not built yet, so it opened in a tab of its own");
+                let text = format!("{} is like {names}: comparing them on one timeline", self.names(&[*opened]));
                 self.notice(Tone::Accent, text);
+                let mut compared: Vec<SessionId> = similar.into_iter().take(COMPARED_MAX - 1).collect();
+                compared.push(*opened);
+                self.send(Command::Compare(compared));
             }
             (Ok(_), _) => {}
         }

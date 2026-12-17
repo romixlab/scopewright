@@ -32,6 +32,7 @@ mod burst;
 #[cfg(not(target_arch = "wasm32"))]
 mod bursts;
 mod comments;
+mod compared;
 mod hints;
 mod histogram;
 mod i2c;
@@ -164,6 +165,8 @@ struct Drawn {
     store: Arc<Store>,
     view: ViewState,
     layout: LayoutOwned,
+    /// The keeper of a comparison's layout; `None` for a session that is no comparison.
+    kept: Option<compared::Kept>,
     /// The span bars' painter; none without a wgpu render state, when only the labels draw.
     lanes: Option<GpuLanes>,
 }
@@ -209,13 +212,16 @@ impl Drawn {
         timeline.set_comments(Some(CommentView::new(key)));
         timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
+        let (layout, kept) =
+            compared::Kept::of(commands).map_or_else(|| (LayoutOwned::new("session"), None), |(layout, kept)| (layout, Some(kept)));
         Ok(Self {
             stores,
             timeline,
             #[cfg(not(target_arch = "wasm32"))]
             store: Arc::clone(captures.store()),
             view,
-            layout: LayoutOwned::new("session"),
+            layout,
+            kept,
             lanes,
         })
     }
@@ -343,6 +349,11 @@ impl TimelinePanel {
         return None;
     }
 
+    /// What the last keep of a comparison's layout that failed came to.
+    fn layout_failed(&self) -> Option<&str> {
+        self.drawn.as_ref()?.kept.as_ref()?.failed()
+    }
+
     /// Why the last frame drew nothing, if it did not.
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()
@@ -431,6 +442,9 @@ impl Widget for TimelinePanel {
         }
         #[cfg(target_arch = "wasm32")]
         debug_assert!(chosen.is_none(), "the web build puts no entries in a lane's menu");
+        if let Some(kept) = &mut drawn.kept {
+            kept.frame(ui.ctx(), self.api.as_ref(), &drawn.layout);
+        }
         if drawn.view.transport().holds() {
             ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
         }
@@ -444,7 +458,8 @@ impl Widget for TimelinePanel {
                 .playback
                 .fault()
                 .map(|fault| (Status::Warn, format!("{fault}: sound files play without sound")))
-                .or_else(|| self.analysis_failed().map(|failed| (Status::Warn, failed.to_owned()))),
+                .or_else(|| self.analysis_failed().map(|failed| (Status::Warn, failed.to_owned())))
+                .or_else(|| self.layout_failed().map(|failed| (Status::Warn, failed.to_owned()))),
         };
         FrameSpec {
             led,

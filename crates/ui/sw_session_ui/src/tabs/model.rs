@@ -3,7 +3,7 @@
 
 use std::future::Future;
 use sw_api::sw_api_types::SessionId;
-use sw_api::sw_session_api::{ChangeKind, SESSION_NAME_MAX, SessionInfoOwned};
+use sw_api::sw_session_api::{AlignmentOwned, COMPARED_MAX, ChangeKind, SESSION_NAME_MAX, SessionInfoOwned};
 use sw_panels::Api;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -55,6 +55,8 @@ pub(crate) enum Command {
         /// The session opened.
         opened: SessionId,
     },
+    /// Compare the projects of the sessions on one timeline, in a new session focused.
+    Compare(Vec<SessionId>),
 }
 
 impl Command {
@@ -65,6 +67,7 @@ impl Command {
             Self::Attach(id) => format!("Focusing session {id}"),
             Self::New => "A new project".to_owned(),
             Self::Similar { opened } => format!("Comparing session {opened} with the open ones"),
+            Self::Compare(ids) => format!("Comparing {} sessions on one timeline", ids.len()),
         }
     }
 }
@@ -110,6 +113,10 @@ pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + S
                 area.new(&cx, name).await.map(|_| Vec::new()).map_err(|e| e.to_string())
             }
             Command::Similar { .. } => area.similar(&cx).await.map(MaxLen::into_inner).map_err(|e| e.to_string()),
+            Command::Compare(ids) => {
+                let ids = MaxLen::<Vec<SessionId>, COMPARED_MAX>::new(ids.clone()).expect("at most COMPARED_MAX");
+                area.compare(&cx, ids, AlignmentOwned::Wall).await.map(|_| Vec::new()).map_err(|e| e.to_string())
+            }
         };
         Done::Sent { command, result }
     }

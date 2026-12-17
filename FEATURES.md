@@ -94,10 +94,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: a tab per open session at the top of the window, with its unsaved dot and a read-only tag; the panels
     draw the focused tab's session. A click focuses a tab, `+` opens a new session, a tab's close asks Save,
     Discard or Cancel when unsaved. A project opened again focuses its tab. The setting `projects.similar_opens`
-    (`tab` or `compare`) says how a similar project opens; until the comparison view exists, `compare` opens a tab
-    and says so (`sw_session_ui/src/tabs/`, `sw_settings/src/projects.rs`). Tests: `scopewright/tests/it/tabs.rs`.
-  - Next: the project's colour band on its tab, a tab in its own OS window, the comparison view behind
-    `projects.similar_opens = "compare"`.
+    (`tab` or `compare`) says how a similar project opens; `compare` opens it compared with the similar sessions on
+    one timeline (PLAT-32), in a tab tagged `compare` (`sw_session_ui/src/tabs/`, `sw_settings/src/projects.rs`).
+    Tests: `scopewright/tests/it/tabs.rs`.
+  - Next: the project's colour band on its tab, a tab in its own OS window.
   - Done: a recording and an act on hardware go to the caller's session. A device stream is recorded by one session
     at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_commands/src/recorders.rs`).
     Changes of the process (devices, roles, sources, layouts, actors, grants, approvals) reach every session's
@@ -207,7 +207,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   `the_empty_timeline_offers_the_ways_to_start` drew the empty timeline's ruler at the system clock's time
   (`Session::new`), so its labels, and the snapshots, changed with the time of day.
   - Done: fixed by 94634a4, which holds the session clock in the page snapshots (`tests/it/pages.rs`).
-- 🚧 **PLAT-32 Comparison of projects**: several projects on one timeline, lined up, each in lanes of its own;
+- ✅ **PLAT-32 Comparison of projects**: several projects on one timeline, lined up, each in lanes of its own;
   layers inside one project still merge (TRK-21). `session.compare` makes `<a>-vs-<b>.compare.wwt` in the projects
   folder: an eventfull project with no runs that attaches the compared projects (CORE-168), holds their alignment as
   map segments and the view's layout as its item (`eventfull_view::Layout`, each project kept apart). A session in
@@ -216,13 +216,18 @@ This file is the single source of truth for what Scopewright does, what is broke
   start, a marker in each, or a MapFit over two tracks' events; `session.align` writes only the segments that move,
   undone as any entry. A marker, comment or analysis on one project's tracks goes to that project's session as an
   unsaved change; a ruler marker and a comment on two projects stay in the comparison. A follower takes what the
-  compared sessions add. Code: `sw_commands/src/compare.rs`, `sw_session/src/compare.rs`,
-  `sw_capture/src/compare.rs`, `sw_session_api/src/compare.rs`. Tests: `sw_commands/tests/it/compare.rs`.
+  compared sessions add. The timeline draws the comparison's layout and keeps a change of it with
+  `session.set_layout`; its tab is named `<a>-vs-<b>` and tagged `compare`. Code: `sw_commands/src/compare.rs`,
+  `sw_session/src/compare.rs`, `sw_capture/src/compare.rs`, `sw_session_api/src/compare.rs`,
+  `sw_timeline_ui/src/compared.rs`. Tests: `sw_commands/tests/it/compare.rs`, `scopewright/tests/it/tabs.rs`.
 - 🐛 **PLAT-33 Compared project moved**: `session.save_as` of a compared project moves its store, and the comparison
   still references the old path until it is relinked (`Store::relink`). Code: `sw_commands/src/compare.rs`.
 - 🐛 **PLAT-34 Shadowed map tracks**: two compared projects of the same device share track ids, so their map tracks
   hide each other's (TRK-21). A comparison places each project's anchored clocks by manual segments instead; a clock
   only a map track anchors stays unplaced (`sw_capture/src/compare.rs`).
+- 🐛 **PLAT-35 One clock after close**: a session closed after a save goes on untitled on the saved project's
+  clock, so the two cannot be compared (`CompareError::SharedClock`); a similar project opened then stays in a tab
+  of its own and the notice says why. Code: `sw_commands/src/project.rs`, `sw_session/src/compare.rs`.
 
 ## Agents (`AI`)
 
