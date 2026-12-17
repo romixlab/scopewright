@@ -31,6 +31,8 @@ sw_library_api = { workspace = true, features = ["local"] }
 sw_paths = { workspace = true }
 sw_session = { workspace = true }
 sw_session_api = { workspace = true, features = ["local"] }
+# the presets of the bursts lanes, from the app's settings (TL-15)
+sw_settings = { workspace = true }
 # the line each port was set to, and its received chunks as spans (UART-2)
 sw_uart = { workspace = true }
 sw_view_api = { workspace = true, features = ["local"] }

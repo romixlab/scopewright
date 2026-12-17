@@ -5,8 +5,10 @@
 //! and project files `scopewright.toml`, the `SCOPEWRIGHT_*` environment variables and the flags, the later over
 //! the earlier, and names the origin of every value. A key this version does not know is skipped with a warning. The Settings window writes a change into the user file.
 
+mod bursts;
 mod mcp;
 
+pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use mcp::{McpSettings, ReplySize};
 
 use schemars::JsonSchema;
@@ -20,10 +22,12 @@ use sw_paths as _;
 pub const TOOL: &str = "scopewright";
 
 /// Every setting of the app.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Settings {
     /// How agents reach the app over MCP.
     pub mcp: McpSettings,
+    /// What the bursts lanes offer (TL-15).
+    pub bursts: BurstsSettings,
 }
 
 /// The settings of Scopewright `version` with their schema; `version` is named where a file has a key it does not
@@ -41,7 +45,16 @@ mod tests {
     fn every_setting_has_a_doc_line_and_a_default() {
         let keys = tool("0.0.0").keys();
         let names: Vec<&str> = keys.iter().map(|k| k.key.as_str()).collect();
-        assert_eq!(names, ["mcp.socket", "mcp.list_page_max", "mcp.batch_max", "mcp.reply_max"]);
+        assert_eq!(
+            names,
+            [
+                "mcp.socket",
+                "mcp.list_page_max",
+                "mcp.batch_max",
+                "mcp.reply_max",
+                "bursts.presets"
+            ]
+        );
         for key in &keys {
             assert!(!key.doc.is_empty(), "{} has a doc line", key.key);
             assert!(key.default.is_some(), "{} has a default", key.key);

@@ -69,6 +69,14 @@ fn config_show_names_the_origin_of_each_value() {
         "mcp.list_page_max = 10  # environment SCOPEWRIGHT_MCP_LIST_PAGE_MAX".to_owned(),
         format!("mcp.batch_max = 16  # project file {}:2", project.display()),
         "mcp.reply_max = 65536  # default".to_owned(),
+        concat!(
+            r#"bursts.presets = [{ name = "Ice crackle", channel = 0, short = "0.0001 s", long = "0.25 s", "#,
+            r#"ratio = { on = "15 dB", off = "6 dB" }, gap = "0.003 s", longest = "0.1 s", fft = 512 }, "#,
+            r#"{ name = "Clicks", channel = 0, short = "0.00025 s", long = "0.5 s", "#,
+            r#"level = { on = "-70 dB", off = "-76 dB" }, ratio = { on = "12 dB", off = "6 dB" }, gap = "0.005 s", "#,
+            r#"longest = "1 s", fft = 256 }]  # default"#,
+        )
+        .to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }

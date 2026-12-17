@@ -7,7 +7,7 @@
 //!
 //! A result's run records its input and its settings, so a project saved with it holds them: the list of a store the
 //! session has not read yet is made from the bursts runs it shows. The presets come from the app's settings
-//! ([crate::Commands::set_bursts_presets]).
+//! ([crate::Commands::use_bursts_presets]).
 
 use crate::calls::{connection, invalid};
 use crate::jobs::{Ended, Stop};
@@ -18,9 +18,10 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::{LimitError, LookupError, RunId, TrackRef};
 use sw_capture::{Bursts, BurstsError, BurstsFound, Captures, Hysteresis};
-use sw_session_api::{BURSTS_MAX, BurstsInfo, BurstsSettings, ChangeKind, JobId, SessionError, Thresholds};
+use sw_session_api::{BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, ChangeKind, JobId, PRESETS_MAX, SessionError, Thresholds};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
+use ww_api::prelude::MaxLen;
 use ww_si::Count;
 use ww_si::exact_units::{Fixed, Range, prefix::Milli, units::Ratio};
 
@@ -376,4 +377,59 @@ fn failed(error: &dyn core::error::Error) {
         "bursts failed: {error}",
         error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
     );
+}
+
+/// A preset of the app's settings that `session.bursts_presets` leaves out, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PresetLeftOut {
+    /// Its name.
+    pub name: String,
+    /// Why it is left out.
+    pub why: &'static str,
+}
+
+impl core::fmt::Display for PresetLeftOut {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "the bursts preset {:?} is left out: {}", self.name, self.why)
+    }
+}
+
+/// The presets of `settings` the command API lists, the first [PRESETS_MAX] it takes, and those it leaves out.
+pub(crate) fn presets(settings: &sw_settings::BurstsSettings) -> (Vec<BurstsPresetOwned>, Vec<PresetLeftOut>) {
+    let mut taken = Vec::new();
+    let mut left_out = Vec::new();
+    for preset in &settings.presets {
+        let why = match preset_of(preset) {
+            Ok(_) if taken.len() >= PRESETS_MAX => "past the presets the menu holds",
+            Ok(wire) => {
+                taken.push(wire);
+                continue;
+            }
+            Err(why) => why,
+        };
+        left_out.push(PresetLeftOut { name: preset.name.clone(), why });
+    }
+    (taken, left_out)
+}
+
+/// The command API's preset for `preset` of the settings; why it is refused.
+fn preset_of(preset: &sw_settings::BurstsPreset) -> Result<BurstsPresetOwned, &'static str> {
+    let Ok(name) = MaxLen::new(preset.name.clone()) else {
+        return Err("its name is over 64 bytes");
+    };
+    let thresholds = |t: sw_settings::Thresholds| Thresholds { on: t.on, off: t.off };
+    let settings = BurstsSettings {
+        channel: preset.channel,
+        short: preset.short,
+        long: preset.long,
+        level: preset.level.map(thresholds),
+        ratio: preset.ratio.map(thresholds),
+        gap: preset.gap,
+        longest: preset.longest,
+        fft: preset.fft,
+    };
+    match settings.refused() {
+        Some(why) => Err(why),
+        None => Ok(BurstsPresetOwned { name, settings }),
+    }
 }

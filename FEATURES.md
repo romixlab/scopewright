@@ -434,8 +434,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     dB, the short and long windows, the gap, the longest burst, the centroid's FFT and the channel are its settings,
     and new ones are a new run in place of the old. `session.bursts` lists them, also those of a saved project
     opened again, and `drop_bursts` drops them (`sw_capture/src/bursts.rs`, `sw_commands/src/bursts.rs`).
-  - Done: `session.bursts_presets` lists the named presets of the settings the app gives
-    (`Commands::set_bursts_presets`). Tests: `sw_commands/tests/it/bursts.rs`.
+  - Done: the setting `bursts.presets` names presets of the settings, "Ice crackle" and "Clicks" by default, times
+    and levels written with their unit ("250 us", "12 dB"); `session.bursts_presets` lists them, and a preset refused
+    is a warning (`sw_settings/src/bursts.rs`, `Commands::use_bursts_presets`). Tests: `sw_commands/tests/it/bursts.rs`.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

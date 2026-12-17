@@ -97,6 +97,8 @@ pub struct App {
     /// the settings opens it again.
     #[cfg(not(target_arch = "wasm32"))]
     agents_on: Option<(std::path::PathBuf, sw_settings::McpSettings)>,
+    /// Transient: the bursts settings the session's presets were last made from (TL-15).
+    bursts_given: sw_settings::BurstsSettings,
     /// The top bar's mark; the texture lives as long as this handle.
     _logo: Option<TextureHandle>,
 }
@@ -168,6 +170,10 @@ impl App {
         for problem in layered.problems() {
             shell.messages().push(Message::new(Tone::Warn, format!("Settings: {problem}")));
         }
+        let bursts_given = layered.settings().bursts.clone();
+        for problem in session.commands().use_bursts_presets(&bursts_given) {
+            shell.messages().push(Message::new(Tone::Warn, format!("Settings: {problem}")));
+        }
         let commands = session.commands().clone();
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         let opener = Opener::new(Arc::new(commands.clone().served()));
@@ -195,6 +201,7 @@ impl App {
             agents: None,
             #[cfg(not(target_arch = "wasm32"))]
             agents_on: None,
+            bursts_given,
             _logo: logo,
         }
     }
@@ -245,11 +252,17 @@ impl App {
         &self.layered
     }
 
-    /// Follows a change on the Settings window: a change that was not saved is a warning, and the agents' socket
-    /// takes changed settings.
+    /// Follows a change on the Settings window: a change that was not saved is a warning, and the agents' socket and
+    /// the bursts lanes' presets take changed settings.
     fn follow_settings(&mut self) {
         for failed in self.layered.take_failed() {
             self.warn(format!("The setting was not saved: {failed}"));
+        }
+        if self.bursts_given != self.layered.settings().bursts {
+            self.bursts_given = self.layered.settings().bursts.clone();
+            for problem in self.session.commands().use_bursts_presets(&self.bursts_given) {
+                self.warn(format!("Settings: {problem}"));
+            }
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some((dir, running)) = &self.agents_on

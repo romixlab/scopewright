@@ -53,6 +53,7 @@ mod tasks;
 mod view;
 
 pub use actors::ActorsArea;
+pub use bursts::PresetLeftOut;
 pub use capture::CaptureArea;
 #[cfg(not(target_arch = "wasm32"))]
 pub use clock::SystemClock;
@@ -80,7 +81,7 @@ use sw_api_types::{ActorId, SessionId, SessionTime, TargetOwned, TrackId};
 use sw_capture::Captures;
 use sw_devices::HubPort;
 use sw_session::Tapes;
-use sw_session_api::{BurstsPresetOwned, ChangeKind, PRESETS_MAX};
+use sw_session_api::ChangeKind;
 use sw_view_api::{ActivityOwned, ViewError};
 use wire_weaver::authorize::Authorized;
 use wire_weaver::slot::MountBackend;
@@ -260,12 +261,13 @@ impl Commands {
         Ok(())
     }
 
-    /// Sets the named presets of the bursts' settings that `session.bursts_presets` lists, from the app's settings: the
-    /// first [PRESETS_MAX] whose settings are taken, in order.
-    pub fn set_bursts_presets(&self, presets: impl IntoIterator<Item = BurstsPresetOwned>) {
-        let taken = presets.into_iter().filter(|preset| preset.settings.refused().is_none());
-        *locked(&self.process.bursts_presets) = taken.take(PRESETS_MAX).collect();
+    /// Takes the presets of the bursts lanes from the app's `settings`: what `session.bursts_presets` lists, at most
+    /// [sw_session_api::PRESETS_MAX]. Those it leaves out are named with why.
+    pub fn use_bursts_presets(&self, settings: &sw_settings::BurstsSettings) -> Vec<PresetLeftOut> {
+        let (taken, left_out) = bursts::presets(settings);
+        *locked(&self.process.bursts_presets) = taken;
         self.process.note(ChangeKind::Jobs);
+        left_out
     }
 
     /// Acts that could not be written because the tapes were full, in every session.

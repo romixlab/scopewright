@@ -7,10 +7,7 @@ use crate::session::refused;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
-use sw_session_api::{
-    BurstsPresetOwned, BurstsSettings, FilePathOwned, JobId, JobStateOwned, PRESET_NAME_MAX, PROJECT_PATH_MAX, Session as _, SessionError,
-    Thresholds,
-};
+use sw_session_api::{BurstsSettings, FilePathOwned, JobId, JobStateOwned, PROJECT_PATH_MAX, Session as _, SessionError, Thresholds};
 use sw_sound_testkit::Clip;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -148,12 +145,10 @@ async fn bad_settings_tapes_and_channels_are_refused() {
     assert!(session.jobs(&cx).await.expect("the jobs").is_empty(), "nothing refused starts a job");
 }
 
-/// `name` as a preset's name.
-fn preset(name: &str, settings: BurstsSettings) -> BurstsPresetOwned {
-    BurstsPresetOwned {
-        name: MaxLen::<String, PRESET_NAME_MAX>::new(name.to_owned()).expect("short"),
-        settings,
-    }
+/// A preset of the app's settings named `name`, of the defaults but for `gap`.
+fn preset(name: &str, gap: u32) -> sw_settings::BurstsPreset {
+    let clicks = sw_settings::BurstsSettings::default().presets.pop().expect("the defaults have presets");
+    sw_settings::BurstsPreset { name: name.to_owned(), gap: Micros::new(gap), ..clicks }
 }
 
 #[tokio::test(start_paused = true)]
@@ -162,9 +157,11 @@ async fn the_presets_of_the_settings_are_listed() {
     let session = bench.served.session();
     let cx = Bench::person();
     assert!(session.bursts_presets(&cx).await.expect("the presets").is_empty(), "none before the app gives them");
-    let ice = preset("Ice crackle", BurstsSettings { gap: Micros::new(2_000), ..BurstsSettings::DEFAULT });
-    let broken = preset("Broken", BurstsSettings { level: None, ratio: None, ..BurstsSettings::DEFAULT });
-    bench.commands.set_bursts_presets([ice.clone(), broken]);
+    let presets = vec![preset("Ice", 2_000), preset("No gap", 0), preset(&"x".repeat(65), 2_000)];
+    let left_out = bench.commands.use_bursts_presets(&sw_settings::BurstsSettings { presets });
+    let names: Vec<_> = left_out.iter().map(|out| out.name.len()).collect();
+    assert_eq!(names, [6, 65], "{left_out:?}");
     let listed = session.bursts_presets(&cx).await.expect("the presets");
-    assert_eq!(listed.iter().cloned().collect::<Vec<_>>(), [ice], "settings refused are left out");
+    let listed: Vec<_> = listed.iter().map(|p| (p.name.as_str(), p.settings.gap.get())).collect();
+    assert_eq!(listed, [("Ice", 2_000)], "settings refused and long names are left out");
 }

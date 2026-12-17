@@ -12,6 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A device stream records in one session at a time; another session asking is refused, naming the first (PLAT-8).
 - Command `session.find_bursts` finds the bursts of a series track as a job, an events lane of spans (TL-15).
 - Commands `session.bursts`, `drop_bursts` and `bursts_presets` list, drop and preset the bursts results (TL-15).
+- Setting `bursts.presets` names threshold presets for bursts, "Ice crackle" and "Clicks" by default (TL-15).
 
 ### Changed
 
