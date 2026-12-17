@@ -28,6 +28,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Analyse ▸ Histogram opens a field's, duration's or gap's distribution, log-log optional; a drag highlights events (TL-19).
 - Settings `agents.read_anywhere` (on) and `agents.write_anywhere` (off) say where agents open and save files (AI-9).
 - The bottom bar shows a running save's progress; closing the window waits for the save to end (PLAT-8).
+- A spilled untitled project is offered back on the bottom bar after a quit or a crash: Open or Discard (PLAT-20).
+- Setting `session.untitled_keep_days`: days an unopened untitled project is kept before removal, 14 by default (PLAT-20).
 
 ### Changed
 
@@ -37,6 +39,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The command contract is version 25: `session.tab`, `similar`, `SessionInfo.read_only`, a feed following its connection (PLAT-8).
 - An agent opens projects, sound files and layouts anywhere the user can read, unless `agents.read_anywhere` is off (AI-9).
 - Sessions open at once up to the setting `session.open_max`, default 16, under the contract's own bound (PLAT-8).
+- The command contract is version 28: `session.untitled`, `discard_untitled` (PLAT-20).
 
 ### Fixed
 
@@ -45,6 +48,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A save runs as a session job off the window's thread: the window and a recording go on (PLAT-8).
 - A spill to the untitled folder no longer stalls the window while it copies the session's data (PLAT-30).
 - A link to nothing inside an app folder no longer leads an agent's write out of it (AI-9).
+- Opening a path that is itself the untitled scratch folder no longer gets a forced file extension (PLAT-20).
 
 ## [0.23.0] - 2026-12-18
 
