@@ -46,7 +46,7 @@ impl Session {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
         let actors = person(name, clock.as_ref());
         let folders = sw_paths::Folders::under(root);
-        Ok(Self::over(Commands::on_files(Arc::new(actors), clock, Arc::new(Threads), folders, record)?))
+        Ok(Self::over(Commands::on_files(Arc::new(actors), clock, Arc::new(Threads), folders, record, sw_commands::Limits::default())?))
     }
 
     /// The session of the person logged in to the system, under a record new to this start: on files under `root`

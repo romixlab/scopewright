@@ -16,7 +16,7 @@ use sw_api_types::{
 #[cfg(feature = "std")]
 use sw_api_types::{SourceRefOwned, TargetOwned};
 use ww_api::prelude::*;
-use ww_si::units::{Event, Item};
+use ww_si::units::{Byte, Event, Item};
 use ww_si::{Count, Index, Millis, Permille, Seq};
 
 mod bursts;
@@ -92,6 +92,38 @@ pub struct SessionInfo<'i> {
     pub path: Option<ProjectPath<'i>>,
     /// It has changes not saved.
     pub unsaved: bool,
+    /// Where its data lies and how much there is (PLAT-8).
+    pub storage: Storage<'i>,
+}
+
+/// Where a session's data lies (PLAT-8).
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
+pub enum Kept<'i> {
+    /// In RAM alone: nothing of it is on disk yet.
+    Memory,
+    /// In the untitled folder on disk, not saved under a name.
+    Spilled {
+        /// The folder.
+        path: ProjectPath<'i>,
+    },
+    /// In its project, where it was opened or last saved.
+    Saved,
+}
+
+/// How much data a session holds, and where (PLAT-8).
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct Storage<'i> {
+    /// Where it lies.
+    pub kept: Kept<'i>,
+    /// Bytes of its data, in RAM and on disk.
+    pub bytes: Count<Byte, u64>,
+    /// Bytes of its data in RAM.
+    pub in_memory: Count<Byte, u64>,
+    /// Most bytes it holds in RAM: the setting `session.memory_max` when it started.
+    pub memory_max: Count<Byte, u64>,
+    /// It holds `memory_max` in RAM: a recording stopped, and nothing more is written until it is spilled, saved
+    /// under a name or closed.
+    pub full: bool,
 }
 
 /// A tape of the session: a named group of runs. Tape 1 gathers the bench's acts, the recordings and the files
@@ -315,6 +347,8 @@ pub enum ChangeKind {
     /// A job started, moved on or ended, a spectrogram's track was written (TL-10) or bursts were found (TL-15):
     /// read `session.jobs`, `session.spectrograms` and `session.bursts` again.
     Jobs,
+    /// The session's data moved to disk, or it holds its most in RAM (PLAT-8): read `session.current` again.
+    Storage,
 }
 
 /// What a user item says.
@@ -391,13 +425,21 @@ pub trait SessionApi {
     #[effect(edit)]
     fn open(path: ProjectPath<'i>) -> Result<SessionId, SessionError>;
 
-    /// Saves the session's project where it was opened or last saved.
+    /// Saves the session's project where it was opened or last saved. A recording goes on into it.
     #[effect(persist)]
     fn save() -> Result<(), SessionError>;
 
-    /// Saves the session's project to a new file; refuses a file that exists.
+    /// Saves the session's project to a new file and goes on there; refuses a file that exists. A recording of a
+    /// session kept in RAM or in the untitled folder goes on into it; one of a project opened from a file is refused
+    /// for now (PLAT-25).
     #[effect(persist)]
     fn save_as(path: ProjectPath<'i>) -> Result<(), SessionError>;
+
+    /// Moves the session's data from RAM to the untitled folder on disk now, as it does by itself past
+    /// `session.spill_bytes` or `session.spill_idle`; a recording goes on through it. A session on disk already is left
+    /// as it is. Unavailable without a disk.
+    #[effect(persist)]
+    fn spill() -> Result<(), SessionError>;
 
     /// Closes the session; refuses unsaved changes.
     #[effect(edit)]

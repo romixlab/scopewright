@@ -19,6 +19,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Setting `session.new_tape_offer_bytes`: a larger opened file comes back offered a tape of its own (PLAT-8).
 - `capture.record` with `RecordOnto::Own` records a heavy source onto a tape of its own from its start (PLAT-8).
 - Settings `session.spill_bytes`, `spill_idle` and `memory_max`: when a session in RAM moves to disk (PLAT-8).
+- A new session keeps its data in RAM and spills to the untitled folder past a size or idle time (PLAT-8).
+- `session.spill` moves the data to disk now; `session.current` tells its size and where it lies (PLAT-8).
+- Without a disk a recording stops at the RAM limit `session.memory_max`, said in the session's storage (PLAT-8).
 
 ### Changed
 
@@ -31,11 +34,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A tape is a named group of runs; recordings, acts and opened files join tape 1 by default (PLAT-8).
 - `session.open_sound` puts a sound file on tape 1 unless `own_tape` asks for a tape of its own (FILE-2).
 - Projects of the old tape line open, each old tape as a tape of one run (PLAT-8).
+- A save keeps a recording going into the saved project; a save as of a new session writes a folder (PLAT-8).
+- An untitled project lies in the untitled folder only once it spills or its session ends with data (PLAT-8).
 
 - The command contract is version 18: `CaptureError::Taken` names the session that records a stream (PLAT-8).
 - The command contract is version 19: the bursts commands and `SessionError::NotSeries` (TL-15).
 - The command contract is version 20: `TapeInfo.estimated` flags a tape placed by its file's time (PLAT-19).
 - The command contract is version 21: a track names its run, a tape lists its runs (PLAT-8).
+- The command contract is version 22: `session.spill`, `SessionInfo.storage` and `ChangeKind::Storage` (PLAT-8).
 
 ## [0.22.0] - 2026-12-17
 

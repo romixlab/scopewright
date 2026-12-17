@@ -130,6 +130,15 @@ pub(crate) fn scratch_kept(error: &std::io::Error) {
     );
 }
 
+/// A session's store holds `memory_max` bytes in RAM and has no disk to spill to: its recording stops (PLAT-8).
+pub(crate) fn memory_full(memory_max: u64) {
+    logweaver_marks::warn!(
+        name: "session.memory_full",
+        "a session holds {memory_max} bytes in RAM, its most: the recording stops",
+        memory_max: u64 = memory_max
+    );
+}
+
 /// The streams of the device under `role` are not listed because of `error`.
 pub(crate) fn no_streams(role: &str, error: &StreamsError) {
     logweaver_marks::warn!(

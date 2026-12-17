@@ -31,8 +31,8 @@ sw_library_api = { workspace = true, features = ["local"] }
 sw_paths = { workspace = true }
 sw_session = { workspace = true }
 sw_session_api = { workspace = true, features = ["local"] }
-# the presets of the bursts lanes (TL-15), and when a file opened is offered a tape of its own (PLAT-8), from
-# the app's settings
+# the presets of the bursts lanes (TL-15), and the session settings (PLAT-8): when a file opened is offered a tape
+# of its own, how much a session keeps in RAM and when it moves to disk
 sw_settings = { workspace = true }
 # the line each port was set to, and its received chunks as spans (UART-2)
 sw_uart = { workspace = true }

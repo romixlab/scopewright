@@ -11,6 +11,7 @@ mod i2c;
 mod layouts;
 mod library;
 mod marks;
+mod memory;
 mod project;
 mod reads;
 mod record;
@@ -31,7 +32,7 @@ use sw_actors::{Actors, Connection, Joining, Settings, actor_id};
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActViewOwned, ActorId, ActorKind, ApprovalOwned, Face, OutcomeOwned, SessionTime, TimeRange};
-use sw_commands::{Clock, Commands, Served, Tasks, Tick};
+use sw_commands::{Clock, Commands, Limits, Served, Tasks, Tick};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use tokio::time::Instant;
 use wire_weaver::call::{BoxFuture, Error};
@@ -105,10 +106,25 @@ impl Bench {
 
     /// [Self::on_files] in a process of `record` whose session time 0 is `wall_zero` in UTC.
     fn on_files_at(record: [u8; 16], wall_zero: Tick) -> Self {
+        Self::on_files_of(record, wall_zero, Limits::default())
+    }
+
+    /// [Self::on_files] within `limits`.
+    fn on_files_within(limits: Limits) -> Self {
+        Self::on_files_of([7; 16], WALL_ZERO, limits)
+    }
+
+    /// [Self::on_files_at] within `limits`.
+    fn on_files_of(record: [u8; 16], wall_zero: Tick, limits: Limits) -> Self {
         Self::made_at(wall_zero, |actors, clock, root| {
-            Commands::on_files(actors, clock, Arc::new(TokioTasks), sw_paths::Folders::under(root.to_owned()), record)
-                .expect("an untitled project")
+            let folders = sw_paths::Folders::under(root.to_owned());
+            Commands::on_files(actors, clock, Arc::new(TokioTasks), folders, record, limits).expect("an untitled project")
         })
+    }
+
+    /// The bench without a disk for its sessions, as on the web, within `limits`.
+    fn in_memory_within(limits: Limits) -> Self {
+        Self::made(|actors, clock, _root| Commands::within(actors, clock, Arc::new(TokioTasks), [7; 16], limits).expect("a store in RAM"))
     }
 
     /// The bench on the commands `make` gives over the actors, the clock and the app's folder.

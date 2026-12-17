@@ -22,14 +22,14 @@ fn the_session_saves_layouts_under_the_data_folder() {
 }
 
 #[test]
-fn the_session_writes_its_project_under_the_data_folder_until_saved() {
+fn the_session_keeps_its_project_in_ram_until_saved_under_the_data_folder() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let session = Session::on_files("roman", [1; 16], root.path().to_owned()).expect("an untitled project");
-    let untitled = || std::fs::read_dir(root.path().join("untitled")).expect("the untitled folder").count();
-    assert_eq!(untitled(), 1, "the untitled project's folder");
+    let untitled = || std::fs::read_dir(root.path().join("untitled")).map_or(0, Iterator::count);
+    assert_eq!(untitled(), 0, "a new session lies in RAM, nothing in the untitled folder");
     let file = root.path().join("bench.wwt");
     let path = ProjectPathOwned(MaxLen::new(file.to_str().expect("text").to_owned()).expect("short"));
     futures_lite::future::block_on(session.served().session().save_as(&CallContext::local(), path)).expect("saved");
-    assert!(file.is_file(), "the project file");
-    assert_eq!(untitled(), 0, "the untitled project's folder is gone");
+    assert!(file.is_dir(), "the project, a folder of pieces");
+    assert_eq!(untitled(), 0, "nothing in the untitled folder");
 }

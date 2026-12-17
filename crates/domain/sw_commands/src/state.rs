@@ -5,6 +5,7 @@ use crate::feed::Feed;
 use crate::jobs::Jobs;
 use crate::latest::Watchers;
 use crate::lock::locked;
+use crate::memory::{self, Limits, Nudge};
 use crate::project::Project;
 use crate::view::PRESENCE_WATCHERS_MAX;
 use crate::{Clock, Tasks, marks};
@@ -34,6 +35,21 @@ pub(crate) struct Common {
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) tasks: Arc<dyn Tasks>,
     pub(crate) counts: Arc<Counts>,
+    /// How much a session keeps in RAM, and when it moves to disk; the settings may change them while it runs.
+    pub(crate) limits: Arc<Mutex<Limits>>,
+}
+
+impl Common {
+    /// What the sessions of a process over `actors`, on `clock`, with `tasks` and within `limits` share.
+    pub(crate) fn new(actors: Arc<Actors>, clock: Arc<dyn Clock>, tasks: Arc<dyn Tasks>, limits: Limits) -> Self {
+        Self {
+            actors,
+            clock,
+            tasks,
+            counts: Arc::default(),
+            limits: Arc::new(Mutex::new(limits)),
+        }
+    }
 }
 
 /// The record of session `id` of the process with `record`: session 1 has the process's, each later one its first
@@ -54,6 +70,10 @@ pub(crate) struct Session {
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) tasks: Arc<dyn Tasks>,
     counts: Arc<Counts>,
+    /// How much the session keeps in RAM, and when it moves to disk ([crate::memory]).
+    pub(crate) limits: Arc<Mutex<Limits>>,
+    /// Wakes the session's keeper ([crate::memory]).
+    pub(crate) nudge: Arc<Nudge>,
     /// The record of the session: see [record_of].
     pub(crate) record: [u8; 16],
     /// The name `session.new` gave it, shown while its project is untitled.
@@ -81,18 +101,21 @@ pub(crate) struct Session {
 
 impl Drop for Session {
     /// Removes the scratch folder of an untitled project without tapes, comments and markers; one with some stays to
-    /// be recovered.
+    /// be recovered, spilled from RAM to a scratch folder first.
     fn drop(&mut self) {
+        // The keeper looks again and finds the session gone.
+        self.nudge.nudge();
         // A lock poisoned by a panic leaves the folder.
-        let (Ok(project), Ok(tapes)) = (self.project.get_mut(), self.tapes.get_mut()) else {
+        let (Ok(Some(project)), Ok(tapes)) = (self.project.get_mut(), self.tapes.get_mut()) else {
             return;
         };
-        if let Some(project) = project
-            && project.untitled_now()
-            && tapes.list().is_empty()
-            && !tapes.has_items()
-        {
+        if !project.untitled_now() {
+            return;
+        }
+        if project.ended() || (tapes.list().is_empty() && !tapes.has_items()) {
             project.drop_scratch();
+        } else {
+            memory::kept_at_end(project, tapes.captures());
         }
     }
 }
@@ -106,7 +129,7 @@ impl Session {
         record: [u8; 16],
         project: Option<Project>,
     ) -> Self {
-        let Common { actors, clock, tasks, counts } = common;
+        let Common { actors, clock, tasks, counts, limits } = common;
         let mut view = View::default();
         if let Ok(person) = actors.me(sw_actors::Connection::LOCAL) {
             view.set_person(person.id);
@@ -118,6 +141,8 @@ impl Session {
             clock,
             tasks,
             counts,
+            limits,
+            nudge: Arc::default(),
             record,
             name,
             tapes: Mutex::new(tapes),
@@ -152,6 +177,7 @@ impl Session {
         SessionInfoOwned {
             id: self.id,
             name: saved.as_ref().map_or_else(|| self.name.clone(), |saved| saved.name.clone()),
+            storage: memory::storage(self, saved.is_some()),
             path: saved.map(|saved| ProjectPathOwned(saved.path)),
             unsaved: self.tapes().unstored(),
         }
@@ -209,6 +235,7 @@ impl Session {
     /// Notes that `what` changed, for the callers that follow the session's changes.
     pub(crate) fn note(&self, what: ChangeKind) {
         self.feed.note(what);
+        self.nudge.nudge();
     }
 
     /// Gives the presence in the view to every caller that follows it.

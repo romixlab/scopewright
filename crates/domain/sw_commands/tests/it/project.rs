@@ -42,7 +42,7 @@ async fn a_project_saved_under_a_name_opens_again_with_its_tapes() {
     let cx = Bench::person();
     let tape = cycle(&bench).await;
     session.rename_tape(&cx, tape.tape, name("plug test")).await.expect("a tape of the session");
-    assert_eq!(scratch(&bench).len(), 1, "the untitled project is written to its folder");
+    assert!(scratch(&bench).is_empty(), "the untitled project lies in RAM");
     let file = kept.path().join("bench.wwt");
     session.save_as(&cx, at(&file)).await.expect("saved");
     let current = session.current(&cx).await.expect("the one session");
@@ -80,7 +80,7 @@ async fn unsaved_changes_hold_a_close_until_discarded() {
     let current = session.current(&cx).await.expect("the one session");
     assert_eq!((current.id, current.name.as_str(), current.path, current.unsaved), (SESSION, UNTITLED, None, false));
     assert!(session.tapes(&cx).await.expect("readable").is_empty());
-    assert_eq!(scratch(&bench).len(), 1, "a new untitled project, the one before gone");
+    assert!(scratch(&bench).is_empty(), "a new untitled project in RAM");
     session.open(&cx, at(&other)).await.expect("nothing to save");
     assert!(scratch(&bench).is_empty(), "the empty untitled session is gone");
     assert_eq!(session.list(&cx).await.expect("readable").len(), 1);
@@ -143,7 +143,7 @@ async fn an_agents_project_lies_in_the_projects_folder() {
     let bench = Bench::on_files();
     agent_saves_as(&bench, "run-1").await.expect("saved");
     let file = bench.root.path().join("projects").join("run-1.wwt");
-    assert!(file.is_file(), "the agent's name, in the projects folder, with the extension");
+    assert!(file.is_dir(), "the agent's name, in the projects folder, with the extension");
 
     let session = bench.served.session();
     let agent = Bench::agent();
@@ -171,10 +171,33 @@ async fn a_session_in_memory_has_no_project_file() {
 async fn an_untitled_project_without_tapes_goes_with_the_session() {
     let root = {
         let bench = Bench::on_files();
+        bench.served.session().spill(&Bench::person()).await.expect("spilled");
         assert_eq!(scratch(&bench).len(), 1, "the untitled project's folder");
         let Bench { root, .. } = bench;
         root
     };
     let left = std::fs::read_dir(root.path().join("untitled")).expect("the untitled folder stays").count();
     assert_eq!(left, 0, "nothing to recover, so no folder kept");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_project_opened_from_a_folder_saves_under_a_new_name() {
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    cycle(&bench).await;
+    session.spill(&cx).await.expect("spilled");
+    let [spilled] = scratch(&bench).try_into().expect("one scratch folder");
+    let first = bench.root.path().join("first.wwt");
+    session.save_as(&cx, at(&first)).await.expect("saved");
+    assert!(first.is_dir() && scratch(&bench).is_empty(), "moved there, the scratch folder gone: {spilled:?}");
+    session.close(&cx).await.expect("saved");
+
+    session.open(&cx, at(&first)).await.expect("opened");
+    let second = bench.root.path().join("second.wwt");
+    session.save_as(&cx, at(&second)).await.expect("copied");
+    let current = session.current(&cx).await.expect("the one session");
+    assert_eq!((current.path, current.unsaved), (Some(at(&second)), false));
+    assert_eq!(bench.acts().await.len(), 1, "the act read from the copy");
+    assert!(first.is_dir(), "the first stays");
 }

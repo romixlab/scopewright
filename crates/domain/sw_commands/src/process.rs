@@ -10,6 +10,7 @@ use crate::hub::Bench;
 use crate::layouts::{Arranger, Files};
 use crate::lines::Lines;
 use crate::lock::locked;
+use crate::memory::Limits;
 use crate::recorders::Recorders;
 use crate::sessions::Sessions;
 use crate::state::{Common, Counts, Session};
@@ -31,6 +32,8 @@ pub(crate) struct Process {
     /// The record of the process, from which each session's is made.
     pub(crate) record: [u8; 16],
     pub(crate) counts: Arc<Counts>,
+    /// How much each session keeps in RAM, and when it moves to disk ([crate::memory]).
+    pub(crate) limits: Arc<Mutex<Limits>>,
     sessions: Mutex<Sessions<Session>>,
     /// The folders the untitled project of a new session goes in; none for sessions in memory.
     #[cfg(not(target_arch = "wasm32"))]
@@ -64,6 +67,7 @@ impl Process {
             tasks: common.tasks.clone(),
             record,
             counts: common.counts.clone(),
+            limits: common.limits.clone(),
             sessions: Mutex::new(Sessions::new(Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),
@@ -90,6 +94,7 @@ impl Process {
             clock: self.clock.clone(),
             tasks: self.tasks.clone(),
             counts: self.counts.clone(),
+            limits: self.limits.clone(),
         }
     }
 

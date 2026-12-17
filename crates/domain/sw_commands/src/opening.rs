@@ -1,6 +1,7 @@
 //! `session.new`, `open`, `attach` and `close`: the sessions of the process made, bound and ended (PLAT-8).
 //!
-//! A new session is untitled: on files in a scratch folder of its own when the process has folders, else in memory.
+//! A new session is untitled, its data in RAM ([crate::memory]): it spills to a scratch folder of its own when the
+//! process has folders.
 //! A project opens in a session of its own, or the session that has it open already is attached to. The caller's
 //! connection binds to the session made or opened, and the person's moves the focus there; the session the caller
 //! leaves closes when it holds nothing and nobody else is on it. A close ends the caller's session and its
@@ -8,6 +9,7 @@
 
 use crate::calls::{connection, invalid};
 use crate::lock::locked;
+use crate::memory;
 use crate::process::Process;
 use crate::project::{self, After, Project};
 use crate::session::UNTITLED;
@@ -15,7 +17,7 @@ use crate::sessions::{Full, Sessions};
 use crate::state::{Session, record_of};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SessionId};
-use sw_capture::{Captures, SessionClock};
+use sw_capture::SessionClock;
 use sw_session::Tapes;
 use sw_session_api::{SESSION_NAME_MAX, SESSIONS_MAX, SessionError};
 use wire_weaver::CallContext;
@@ -34,6 +36,7 @@ fn make(process: &Process, name: MaxLen<String, SESSION_NAME_MAX>, open: impl Fn
     let record = record_of(process.record, id);
     let (tapes, project) = open(record)?;
     let session = Arc::new(Session::new(process.common(), (id, name), tapes, record, project));
+    memory::keep(&session);
     let layout = locked(&process.layout)
         .name()
         .map(|name| MaxLen::new(name.as_str().to_owned()).expect("a layout name fits"));
@@ -63,17 +66,16 @@ pub(crate) fn new(process: &Process, cx: &CallContext, name: MaxLen<String, SESS
     Ok(session.id)
 }
 
-/// The tapes of a new untitled session with `record`: on files when the process has folders, else in memory.
+/// The tapes of a new untitled session with `record`, in RAM: they spill to disk when the process has folders.
 fn untitled(process: &Process, record: [u8; 16]) -> Reply<Opened> {
+    let limits = *locked(&process.limits);
     let wall_zero = process.common().clock.wall_zero();
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(folders) = locked(&process.folders).clone() {
-        let (tapes, project) = project::untitled(&folders, record, wall_zero).map_err(|e| project::io("made", &e))?;
+        let (tapes, project) = project::untitled(&folders, (record, wall_zero), &limits).map_err(|e| project::io("made", &e))?;
         return Ok((tapes, Some(project)));
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = process;
-    let captures = Captures::in_memory(SessionClock::new(record, wall_zero)).map_err(|e| Error::internal(e.to_string()))?;
+    let captures = memory::store(&limits, record, SessionClock::new(record, wall_zero)).map_err(|e| Error::internal(e.to_string()))?;
     Ok((Tapes::new(captures, record), None))
 }
 

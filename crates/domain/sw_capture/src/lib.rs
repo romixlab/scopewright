@@ -1,10 +1,11 @@
 //! A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into
 //! items.
 //!
-//! [Captures] is the session's eventfull [Store] on the session's own clock ([SessionClock]), in memory or, natively,
-//! in a project file ([Captures::open], [Captures::transfer]). [Capture] is one run being written, to which a track
-//! is added at any time: one of the session's own items ([Capture::add_events]), a device stream's
-//! ([Capture::add_device]), or samples on a fixed grid, such as a sound file's ([Capture::add_series]).
+//! [Captures] is the session's eventfull [Store] on the session's own clock ([SessionClock]): in memory, kept whole
+//! and spilled to a folder on disk ([Captures::kept], [Captures::spill]), or, natively, in a project file
+//! ([Captures::open], [Captures::transfer]). [Capture] is one run being written, to which a track is added at any
+//! time: one of the session's own items ([Capture::add_events]), a device stream's ([Capture::add_device]), or
+//! samples on a fixed grid, such as a sound file's ([Capture::add_series]).
 //! [Recorder] writes the items of the streams of a recording on their tracks. [Bursts] finds the bursts of a series
 //! track as an events track of a run of its own (TL-15).
 
@@ -25,17 +26,21 @@ use eventfull_core::{
     ActorId, Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, WireVersion,
 };
 use eventfull_store::{
-    CloseAs, EventsWriter, MemoryBound, RunOptions, SeriesChain, SeriesWriter, Store, StoreError, StoreOptions, StoreWriter, describe,
+    CloseAs, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, RunOptions, SeriesChain, SeriesWriter, Store, StoreError, StoreOptions,
+    StoreWriter, describe,
 };
 use eventfull_time::{Clock, ClockError};
 use std::sync::Arc;
 use ww_si::Count;
-use ww_si::exact_units::Ratio64;
+use ww_si::exact_units::{Bytes, Ratio64};
 use ww_si::units::Byte;
 use ww_tape::{ClockNum, DimensionOwned, Segment, TrackDefOwned, TrackNum, TrackRepeat};
 use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 #[cfg(not(target_arch = "wasm32"))]
-use {eventfull_store::ProjectOptions, std::path::Path};
+use {
+    eventfull_store::ProjectOptions,
+    std::path::{Path, PathBuf},
+};
 
 pub use batched::TimedEntries;
 pub use bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts, BurstsFound, BurstsRead, BurstsSettings, Db, Hysteresis};
@@ -52,7 +57,7 @@ pub use signal::{Signal, length_of};
 pub use sw_clock::DeviceClock;
 pub use value::{END_ESTIMATED_TEXT, END_FIELD, ItemDecoder, ItemField, ItemValue, hex};
 
-/// Most bytes the store in memory holds; past it the oldest pieces of every run go.
+/// Most bytes a store of [Captures::in_memory] holds; past it the oldest pieces of every run go.
 pub const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);
 /// The key of the host clock every session counted before each had its own ([SessionClock]): the runs of a project
 /// saved before are on it.
@@ -101,6 +106,17 @@ impl From<StoreError> for CaptureError {
     }
 }
 
+/// What a store in memory holds in memory ([Captures::held]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Held {
+    /// Bytes of its pieces in memory, the one written too.
+    pub bytes: Count<Byte, u64>,
+    /// It holds more than the bytes past which it spills ([Captures::kept]).
+    pub over_spill: bool,
+    /// It holds its most: data is refused until it spills.
+    pub full: bool,
+}
+
 /// The session's captures: one eventfull store, its runs on the session's clock.
 #[derive(Clone)]
 pub struct Captures {
@@ -112,10 +128,13 @@ pub struct Captures {
     placement: Arc<Placement>,
     /// Who makes the store's own calls: the app, in this session.
     actor: Actor,
+    /// The most a store of [Self::kept] holds in memory; `None` for any other.
+    memory_max: Option<Count<Byte, u64>>,
 }
 
 impl Captures {
-    /// A store in memory of at most [STORE_MAX], its runs on `clock`.
+    /// A store in memory of at most [STORE_MAX], its runs on `clock`, its oldest pieces dropped past it: for what
+    /// nobody keeps.
     ///
     /// # Errors
     ///
@@ -124,6 +143,77 @@ impl Captures {
         let bound = MemoryBound::dropping(STORE_MAX.get());
         // Nothing of a store in memory outlives the process, so its ids and wall times need not be unique.
         Self::on(Store::memory(StoreOptions::deterministic(), bound)?, Actor { id: APP, session: 0 }, clock, None)
+    }
+
+    /// A store in memory that drops nothing, its runs on `clock` and its calls made in session `session` of the app's
+    /// actor. It holds at
+    /// most `bytes_max`, then refuses data until it spills ([Self::spill]); past `spill_bytes` it shows as
+    /// [Held::over_spill]. Natively its ids and wall times are unique, as its data may outlive the process.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError] when the store or the clock cannot be made, such as a `bytes_max` below eventfull's least.
+    pub fn kept(
+        bytes_max: Count<Byte, u64>,
+        spill_bytes: Count<Byte, u64>,
+        session: u64,
+        clock: SessionClock,
+    ) -> Result<Self, CaptureError> {
+        let actor = Actor { id: APP, session };
+        let bound = MemoryBound::keeping(bytes_max.get(), spill_bytes.get().min(bytes_max.get()));
+        #[cfg(not(target_arch = "wasm32"))]
+        let mut options = StoreOptions::new(ProjectOptions::new(actor, PRODUCER));
+        // The browser has no disk to spill to, and no wall clock the store reads.
+        #[cfg(target_arch = "wasm32")]
+        let mut options = StoreOptions::deterministic();
+        // A piece's summaries are read once it is cut: cut as a store that drops does, not at an eighth of the bound.
+        options.project.cut.bytes = Bytes::new(MEMORY_PIECE_BYTES_MAX);
+        let mut kept = Self::on(Store::memory(options, bound)?, actor, clock, None)?;
+        kept.memory_max = Some(bytes_max);
+        Ok(kept)
+    }
+
+    /// The most a store of [Self::kept] holds in memory; `None` for any other.
+    pub fn memory_max(&self) -> Option<Count<Byte, u64>> {
+        self.memory_max
+    }
+
+    /// Moves a store of [Self::kept] to a new folder `dir` of piece files while its runs go on being written; it
+    /// writes there from then on, and `dir` opens as a project ([Self::open]). A store spilled before copies its
+    /// files from the folder it spilled to last, which stays as it was.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] for a store of a file, one that drops its oldest pieces, a `dir` that exists, or a copy
+    /// that fails: one before the store moved removes `dir` again and leaves the store as it was.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn spill(&self, dir: &Path) -> Result<(), CaptureError> {
+        self.store.spill(dir)?;
+        Ok(())
+    }
+
+    /// The folder a store of [Self::kept] spilled to last; `None` while it lies in memory alone, or for a store of a
+    /// file.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn spilled_to(&self) -> Option<PathBuf> {
+        self.store.spilled_to()
+    }
+
+    /// What a store in memory holds in memory now; `None` for a store of a file.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the memory cannot be counted.
+    pub fn held(&self) -> Option<Result<Held, CaptureError>> {
+        let held = match self.store.memory_held()? {
+            Ok(held) => held,
+            Err(error) => return Some(Err(error.into())),
+        };
+        Some(Ok(Held {
+            bytes: Count::new(held.bytes),
+            over_spill: held.warned,
+            full: held.full,
+        }))
     }
 
     /// The project file at `path`, opened to write or made when missing, its calls made in session `session` of the
@@ -175,7 +265,15 @@ impl Captures {
         let clock = session.clock().map_err(CaptureError::Clock)?;
         let wall = clocks::wall().map_err(CaptureError::Clock)?;
         let placement = Arc::new(clocks::place(&store, session, changed)?);
-        Ok(Self { store: Arc::new(store), session, clock, wall, placement, actor })
+        Ok(Self {
+            store: Arc::new(store),
+            session,
+            clock,
+            wall,
+            placement,
+            actor,
+            memory_max: None,
+        })
     }
 
     /// The session's clock and its anchor in UTC.

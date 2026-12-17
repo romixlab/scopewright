@@ -97,7 +97,10 @@ async fn a_source_heavy_from_its_start_records_onto_a_tape_of_its_own() {
 #[tokio::test(start_paused = true)]
 async fn a_file_past_the_setting_is_offered_a_tape_of_its_own() {
     let bench = Bench::new();
-    bench.commands.use_session_settings(SessionSettings { new_tape_offer_bytes: Bytes::new(1), ..SessionSettings::default() });
+    bench.commands.use_session_settings(SessionSettings {
+        new_tape_offer_bytes: Bytes::new(1),
+        ..SessionSettings::default()
+    });
     let offered = open(&bench, "big.wav", false).await;
     assert!(offered.offer_own_tape, "a file past the setting is offered a tape of its own");
     let own = open(&bench, "big2.wav", true).await;

@@ -145,10 +145,11 @@ async fn an_untitled_project_with_a_comment_stays_to_be_recovered() {
         if commented {
             comment(&bench, &Bench::person(), "do not lose me").await;
         }
-        let folder = scratch(&bench).remove(0);
+        assert!(scratch(&bench).is_empty(), "the untitled project lies in RAM");
         let Bench { commands, served, root, .. } = bench;
         drop((commands, served));
-        assert_eq!(folder.exists(), commented);
+        let untitled = std::fs::read_dir(root.path().join("untitled")).map_or(0, Iterator::count);
+        assert_eq!(untitled, usize::from(commented), "spilled to a folder of its own at the end, commented");
         drop(root);
     }
 }

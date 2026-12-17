@@ -1,0 +1,348 @@
+//! A session's data in RAM (PLAT-8).
+//!
+//! A new session keeps its data in a store in memory that drops nothing ([sw_capture::Captures::kept]). A keeper,
+//! one task per session, moves it to a folder of its own under the untitled folder once it holds more than
+//! `session.spill_bytes`, or once data sat unsaved for `session.spill_idle`; a recording goes on through it. Without
+//! a disk (a session in memory, as on the web, or a spill that failed) only `session.memory_max` bounds it: once the
+//! store holds that much it refuses data, the keeper stops the recording, and the session says so in its storage.
+//! Nothing is dropped.
+
+use crate::lock::locked;
+use crate::marks;
+use crate::project::Project;
+use crate::state::Session;
+use core::future::poll_fn;
+use core::task::{Context, Poll, Waker};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, Weak};
+use sw_api_types::SessionTime;
+use sw_capture::eventfull_store::Subscription;
+use sw_capture::{CaptureError, Captures, SessionClock};
+use sw_session_api::{ChangeKind, KeptOwned, StorageOwned};
+use sw_settings::{Bytes, SessionSettings};
+use wire_weaver::call::BoxFuture;
+use ww_si::{Millis, Nanos};
+#[cfg(not(target_arch = "wasm32"))]
+use {sw_session_api::ProjectPathOwned, ww_api::prelude::MaxLen};
+
+/// What the log says of an untitled project that could not be kept at the end of its session.
+#[cfg(not(target_arch = "wasm32"))]
+const AT_END: &str = "kept at the end of its session";
+/// The name of the keeper's task.
+const KEEPER: &str = "sw-session-keeper";
+/// The least time between two looks of the keeper: a recording changes the store at every item, and a look counts
+/// the store's memory under its lock.
+const LOOK_GAP: Millis<i64> = Millis::new(200);
+
+/// When a session's data in RAM moves to disk, and how much RAM it holds: the settings `session.*` on this machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// Bytes of data in RAM past which a session spills to disk.
+    pub spill_bytes: Bytes,
+    /// How long data stays unsaved in RAM before the session spills to disk.
+    pub spill_idle: Nanos<i64>,
+    /// Most bytes a session's store holds in RAM.
+    pub memory_max: Bytes,
+}
+
+impl Limits {
+    /// The limits `settings` set on a machine of `machine` bytes of RAM, `None` when not known.
+    pub fn of(settings: &SessionSettings, machine: Option<Bytes>) -> Self {
+        let idle = i64::from(settings.spill_idle.get()).saturating_mul(1_000_000_000);
+        Self {
+            spill_bytes: settings.spill_bytes,
+            spill_idle: Nanos::new(idle),
+            memory_max: settings.memory_max.bytes(machine),
+        }
+    }
+}
+
+impl Default for Limits {
+    /// The default settings on a machine of unknown RAM.
+    fn default() -> Self {
+        Self::of(&SessionSettings::default(), None)
+    }
+}
+
+/// A store in memory for a new session with `record` on `clock`, kept whole within `limits`.
+///
+/// # Errors
+///
+/// [CaptureError] when the store cannot be made, such as a `memory_max` below eventfull's least.
+pub(crate) fn store(limits: &Limits, record: [u8; 16], clock: SessionClock) -> Result<Captures, CaptureError> {
+    Captures::kept(limits.memory_max, limits.spill_bytes, app_session(record), clock)
+}
+
+/// The session of the app's calls in each store a session with `record` writes: the record's first bytes.
+pub(crate) fn app_session(record: [u8; 16]) -> u64 {
+    let mut first = [0; 8];
+    first.copy_from_slice(&record[..8]);
+    u64::from_le_bytes(first)
+}
+
+/// Wakes a session's keeper: something changed in the session, or the session ended.
+#[derive(Default)]
+pub(crate) struct Nudge {
+    state: Mutex<Nudged>,
+}
+
+#[derive(Default)]
+struct Nudged {
+    nudged: bool,
+    waker: Option<Waker>,
+}
+
+impl Nudge {
+    /// Wakes the keeper, or tells it at its next wait.
+    pub(crate) fn nudge(&self) {
+        let mut state = locked(&self.state);
+        state.nudged = true;
+        if let Some(waker) = state.waker.take() {
+            waker.wake();
+        }
+    }
+
+    /// Ready once nudged since the last time it was.
+    fn poll(&self, cx: &Context<'_>) -> Poll<()> {
+        let mut state = locked(&self.state);
+        if core::mem::take(&mut state.nudged) {
+            return Poll::Ready(());
+        }
+        state.waker = Some(cx.waker().clone());
+        Poll::Pending
+    }
+}
+
+/// Starts the keeper of `session`, which ends with it. A keeper that does not start is logged: the session then
+/// spills only through `session.spill`, and keeps recording into a full store until it is stopped.
+pub(crate) fn keep(session: &Arc<Session>) {
+    let work = keeper(Arc::downgrade(session), Arc::clone(&session.nudge));
+    if let Err(error) = session.tasks.spawn(KEEPER, Box::pin(work)) {
+        marks::project_failed("kept", &error);
+    }
+}
+
+/// What the keeper knows between its looks.
+#[derive(Default)]
+struct Watch {
+    /// When the session's data was first seen unsaved, since it was last saved.
+    since: Option<SessionTime>,
+    /// The store the last spill failed for, by the count of the session's stores: it spills no more by itself.
+    failed: Option<u64>,
+    /// The store the session told it was full, by the same count.
+    told_full: Option<u64>,
+}
+
+/// A wait of the keeper until its session's unsaved data comes due, kept across its looks: a wait of the system
+/// clock holds a thread to its end.
+type Due = Option<(SessionTime, BoxFuture<'static, ()>)>;
+
+/// Looks at `session` at each change of its store and each nudge, and when its unsaved data comes due; see the
+/// module. Ends once the session is gone.
+async fn keeper(session: Weak<Session>, nudge: Arc<Nudge>) {
+    let mut watch = Watch::default();
+    let mut news: Option<(u64, Subscription)> = None;
+    let mut due: Due = None;
+    loop {
+        let Some(held) = session.upgrade() else { return };
+        let stores = held.stores.load(Ordering::Acquire);
+        if news.as_ref().is_none_or(|(of, _)| *of != stores) {
+            news = Some((stores, held.tapes().captures().store().subscribe()));
+        }
+        let (_, subscription) = news.as_mut().expect("subscribed above");
+        // From here on a change is news: what the store told before is in this look.
+        subscription.take();
+        let (at, timed) = look(&held, stores, &mut watch);
+        let clock = held.clock.clone();
+        drop(held);
+        if !timed {
+            due = None;
+            wait(subscription, &nudge, &mut due).await;
+            continue;
+        }
+        if due.as_ref().map(|(of, _)| *of) != at {
+            due = at.map(|at| (at, clock.sleep_until(at)));
+        }
+        let looked = clock.now();
+        if wait(subscription, &nudge, &mut due).await {
+            due = None;
+        }
+        let next = SessionTime::new(Nanos::new(looked.raw().saturating_add(LOOK_GAP.get().saturating_mul(1_000_000))));
+        if clock.now() < next {
+            futures_lite::future::or(clock.sleep_until(next), poll_fn(|cx| nudge.poll(cx))).await;
+        }
+    }
+}
+
+/// Waits for a change of the store, a nudge, or `due`; gives whether `due` came.
+async fn wait(subscription: &mut Subscription, nudge: &Nudge, due: &mut Due) -> bool {
+    let changed = poll_fn(|cx| subscription.poll_changed(cx).map(|_| false));
+    let woke = futures_lite::future::or(changed, poll_fn(|cx| nudge.poll(cx).map(|()| false)));
+    match due {
+        Some((_, sleep)) => {
+            futures_lite::future::or(woke, async {
+                sleep.await;
+                true
+            })
+            .await
+        }
+        None => woke.await,
+    }
+}
+
+/// Spills `session` when its data comes due, and stops its recording once its store is full. Gives when its unsaved
+/// data comes due, if it has to be looked at then, and whether the session's clock matters to it: only a session that
+/// can spill reads it, so a store without a disk is looked at by its changes alone.
+fn look(session: &Session, stores: u64, watch: &mut Watch) -> (Option<SessionTime>, bool) {
+    let (captures, unsaved) = {
+        let tapes = session.tapes();
+        (tapes.captures().clone(), tapes.unstored())
+    };
+    let held = match captures.held() {
+        Some(Ok(held)) => held,
+        Some(Err(error)) => {
+            marks::project_failed("counted", &error);
+            return (None, false);
+        }
+        None => return (None, false),
+    };
+    if held.full && watch.told_full != Some(stores) {
+        watch.told_full = Some(stores);
+        full(session, captures.memory_max());
+    }
+    if watch.failed == Some(stores) || !spills(session, &captures) {
+        watch.since = None;
+        return (None, false);
+    }
+    let now = session.clock.now();
+    watch.since = if unsaved { Some(watch.since.unwrap_or(now)) } else { None };
+    let limits = *locked(&session.limits);
+    let due = watch
+        .since
+        .map(|since| SessionTime::new(Nanos::new(since.raw().saturating_add(limits.spill_idle.get()))));
+    if held.bytes < limits.spill_bytes && due.is_none_or(|due| now < due) {
+        return (due, true);
+    }
+    if spill(session).is_err() {
+        watch.failed = Some(stores);
+    }
+    (None, true)
+}
+
+/// Whether `session`'s store `captures` can spill: it lies in memory alone, and the session has a disk.
+fn spills(session: &Session, captures: &Captures) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    return locked(&session.project).is_some() && captures.spilled_to().is_none();
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (session, captures);
+        false
+    }
+}
+
+/// `session`'s store holds `memory_max`: its recording stops, and its callers are told.
+fn full(session: &Session, memory_max: Option<Bytes>) {
+    marks::memory_full(memory_max.map_or(0, |max| max.get()));
+    let now = session.clock.now();
+    session.change_tapes(|tapes| tapes.stop_recording(now).is_some());
+    session.note(ChangeKind::Storage);
+}
+
+/// Moves `session`'s data from RAM to a new folder under the untitled folder, while its runs go on: see the module.
+/// Gives whether it moved; a session on disk already stays where it is.
+///
+/// # Errors
+///
+/// Unavailable without a disk; [SessionError::Io](sw_session_api::SessionError::Io) when the folder cannot be made
+/// or written, the data left in RAM.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn spill(session: &Session) -> Result<bool, wire_weaver::call::CallError<sw_session_api::SessionError>> {
+    let mut project = locked(&session.project);
+    let Some(project) = project.as_mut() else {
+        return Err(wire_weaver::call::Error::unavailable(crate::project::NO_FILES).into());
+    };
+    let captures = session.tapes().captures().clone();
+    if captures.held().is_none() || captures.spilled_to().is_some() {
+        return Ok(false);
+    }
+    let folder = project.spill_folder().map_err(|e| crate::project::io("made", &e))?;
+    captures.spill(&folder).map_err(|e| crate::project::io("spilled", &e))?;
+    project.spilled(folder);
+    session.note(ChangeKind::Storage);
+    Ok(true)
+}
+
+/// Spills `captures`, the store in RAM of the untitled `project` of a session that ends, to a scratch folder, to be
+/// recovered; a spill that fails is logged.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn kept_at_end(project: &mut Project, captures: &Captures) {
+    if captures.held().is_none() || captures.spilled_to().is_some() {
+        return;
+    }
+    let folder = match project.spill_folder() {
+        Ok(folder) => folder,
+        Err(error) => return marks::project_failed(AT_END, &error),
+    };
+    match captures.spill(&folder) {
+        Ok(()) => project.spilled(folder),
+        Err(error) => marks::project_failed(AT_END, &error),
+    }
+}
+
+/// No disk in the browser: what a session held ends with it.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn kept_at_end(_project: &mut Project, _captures: &Captures) {}
+
+/// No disk in the browser: nothing spills.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn spill(_session: &Session) -> Result<bool, wire_weaver::call::CallError<sw_session_api::SessionError>> {
+    Err(wire_weaver::call::Error::unavailable(crate::project::NO_FILES).into())
+}
+
+/// Where `session`'s data lies and how much there is; `saved` when its project was opened or saved under a name.
+pub(crate) fn storage(session: &Session, saved: bool) -> StorageOwned {
+    let captures = session.tapes().captures().clone();
+    let held = captures.held().and_then(Result::ok);
+    let in_memory = held.map_or(0, |held| held.bytes.get());
+    let (kept, on_disk) = kept(&captures, saved);
+    StorageOwned {
+        kept: if held.is_none() && !saved { KeptOwned::Saved } else { kept },
+        bytes: Bytes::new(in_memory.saturating_add(on_disk)),
+        in_memory: Bytes::new(in_memory),
+        memory_max: captures.memory_max().unwrap_or(Bytes::new(0)),
+        full: held.is_some_and(|held| held.full),
+    }
+}
+
+/// Where the data of `captures` lies, and its bytes on disk; `saved` when its project has a name.
+#[cfg(not(target_arch = "wasm32"))]
+fn kept(captures: &Captures, saved: bool) -> (KeptOwned, u64) {
+    let spilled = captures.spilled_to();
+    let disk = spilled.clone().or_else(|| captures.store().path().map(std::path::Path::to_path_buf));
+    let on_disk = disk.as_deref().map_or(0, disk_bytes);
+    let path = spilled.and_then(|folder| folder.to_str().and_then(|path| MaxLen::new(path.to_owned()).ok()));
+    let kept = match path {
+        _ if saved => KeptOwned::Saved,
+        Some(path) => KeptOwned::Spilled { path: ProjectPathOwned(path) },
+        None => KeptOwned::Memory,
+    };
+    (kept, on_disk)
+}
+
+/// The browser keeps a session in RAM alone.
+#[cfg(target_arch = "wasm32")]
+fn kept(_captures: &Captures, _saved: bool) -> (KeptOwned, u64) {
+    (KeptOwned::Memory, 0)
+}
+
+/// Bytes of the file at `path`, or of the files of the folder at `path` and of its folders; what cannot be read
+/// counts nothing.
+#[cfg(not(target_arch = "wasm32"))]
+fn disk_bytes(path: &std::path::Path) -> u64 {
+    let Ok(meta) = std::fs::metadata(path) else { return 0 };
+    if !meta.is_dir() {
+        return meta.len();
+    }
+    let Ok(entries) = std::fs::read_dir(path) else { return 0 };
+    entries.flatten().map(|entry| disk_bytes(&entry.path())).fold(0, u64::saturating_add)
+}

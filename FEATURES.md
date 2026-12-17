@@ -53,10 +53,14 @@ This file is the single source of truth for what Scopewright does, what is broke
     actor, on the host's clock (`scopewright/src/session.rs`, `sw_commands::SystemClock`).
   - Done: every widget takes its commands from the shared context (`sw_panels`).
   - Done: tapes are named, renamed and removed (`sw_session/src/tapes.rs`, `sw_commands/src/session.rs`).
-  - Done: the session writes to an eventfull project file from its start. An untitled one lies in
-    `untitled/<record>-<n>/` under the data folder, removed once saved elsewhere, closed, or left without tapes.
-    `session.save_as` copies the project to a new file and goes on there; `session.save` stores it in place
-    (`sw_commands/src/project.rs`, `Commands::on_files`).
+  - Done: a new session keeps its data in RAM, in an eventfull store that never drops data. It spills to
+    `untitled/<record>-<n>/` under the data folder past `session.spill_bytes`, once data sat unsaved for
+    `session.spill_idle`, on `session.spill`, or when the session ends with tapes or comments; a recording goes on
+    through the spill. Without a disk (the web, a failed spill) a recording stops at `session.memory_max`, a share
+    of the machine's RAM. `session.current` tells the size and where the data lies (`sw_commands/src/memory.rs`).
+  - Done: `session.save` stores the project in place while its runs go on, a recording too. `session.save_as` of a
+    session in RAM or spilled moves it to a folder of pieces there and goes on recording into it; of a project
+    opened from disk it copies the project and goes on in the copy (`sw_commands/src/project.rs`).
   - Done: the process holds up to 16 sessions, one per open project, apart from its own state: actors, gate,
     devices, hub, roles, UART lines and layouts (`sw_commands/src/process.rs`, `state.rs`, `sessions.rs`). A call acts
     on its connection's session; a connection binds to the focused session when it arrives, and the person's tabs are
@@ -81,8 +85,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.extract_tape` moves whole runs to a new tape as one entry of the caller; `session.undo` takes it
     back. After an undo, a redo or a revert each run follows its tape's item (`sw_session/src/extract.rs`,
     `sw_commands/src/extract.rs`).
-  - A save closes the tapes' runs: refused while a recording runs, and the next act opens a new run on tape 1. A
-    close is refused while changes are unsaved. The timeline draws the focused session's store (`Commands::stores`).
+  - A save without a recording closes the tapes' runs, and the next act opens a new run on tape 1. A close is
+    refused while changes are unsaved. The timeline draws the focused session's store (`Commands::stores`).
   - Done: comments and markers are eventfull's own user items, put, changed and deleted as entries of the project
     track, each by its actor (`sw_session/src/items/`). An actor undoes its own entries; anyone reverts any entry.
     `session.user_items` lists them. A discard of a saved project takes back the entries since its last save.
@@ -156,6 +160,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     `tests/it/agents.rs`, snapshots `tests/snapshots/sources_tool.png` and `agents_tool.png`.
 - 🐛 **PLAT-24 Track-less tape placement**: a run with no track names no clock, so an opened project
   shows it where its own session put it, not by wall time (PLAT-19). Code: `sw_session/src/stored.rs` (`closed_run`).
+- 📋 **PLAT-25 Save as while recording, from disk**: `session.save_as` of a project opened from a file closes its
+  runs, so it is refused while a recording runs. It waits for eventfull to transfer a project of piece files
+  (CORE-182; `sw_commands/src/project.rs`).
 - 📋 **PLAT-26 Heavy rate measured**: a lane of tape 1 that writes more than the setting `session.heavy_rate` moves
   to a tape of its own while it records. Needs a byte-rate unit type. Today only `RecordOnto::Own` declares it.
 - 📋 **PLAT-27 Extract part of a run**: `session.extract_tape` moves whole runs today and refuses a run with a

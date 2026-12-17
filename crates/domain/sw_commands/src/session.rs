@@ -157,6 +157,10 @@ impl sw_session_api::Session for SessionArea<'_> {
         return Err(Error::unavailable(project::NO_FILES).into());
     }
 
+    async fn spill(&self, cx: &CallContext) -> Reply<()> {
+        crate::memory::spill(&self.session(cx)).map(|_| ())
+    }
+
     async fn close(&self, cx: &CallContext) -> Reply<()> {
         opening::close(self.process, cx, false)
     }
