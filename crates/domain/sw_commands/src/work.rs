@@ -9,10 +9,10 @@ use ww_api::prelude::MaxLen;
 use ww_api::ww_error::{CommonErrorOwned, DetailOwned};
 
 /// What a session command answers.
-pub(crate) type Reply<T> = Result<T, CallError<SessionError>>;
+pub type Reply<T> = Result<T, CallError<SessionError>>;
 
 /// The session a job runs in, as the job sees it.
-pub(crate) trait Host: Send + Sync + 'static {
+pub trait Host: Send + Sync + 'static {
     /// The session's jobs and the results of its analyses.
     fn work(&self) -> &Work;
 
@@ -35,7 +35,7 @@ pub(crate) trait Host: Send + Sync + 'static {
 
 /// The session's jobs, running and ended, and the results of its analyses.
 #[derive(Default)]
-pub(crate) struct Work {
+pub struct Work {
     jobs: Mutex<Jobs>,
     /// The spectrograms of sound tracks (TL-10).
     #[cfg(not(target_arch = "wasm32"))]
@@ -48,13 +48,13 @@ pub(crate) struct Work {
 
 impl Work {
     /// The session's jobs.
-    pub(crate) fn jobs(&self) -> MutexGuard<'_, Jobs> {
+    pub fn jobs(&self) -> MutexGuard<'_, Jobs> {
         locked(&self.jobs)
     }
 }
 
 /// Drops the results of every analysis over the tracks of `runs`, the runs of a tape removed.
-pub(crate) fn drop_of_runs<H: Host>(host: &H, runs: &[sw_api_types::RunId]) {
+pub fn drop_of_runs<H: Host>(host: &H, runs: &[sw_api_types::RunId]) {
     #[cfg(not(target_arch = "wasm32"))]
     crate::spectrogram::drop_of_runs(host, runs);
     crate::bursts::drop_of_runs(host, runs);

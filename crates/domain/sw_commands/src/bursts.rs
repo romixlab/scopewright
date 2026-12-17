@@ -54,11 +54,11 @@ fn found(store: &Store, run: RunId) -> Option<Found<BurstsSettings>> {
 }
 
 /// Finds the bursts of `input` with `settings` as a job of `actor`, in place of a result found before.
-pub(crate) fn start<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: BurstsSettings) -> Reply<JobId> {
+pub fn start<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, settings: BurstsSettings) -> Reply<JobId> {
     if let Some(why) = settings.refused() {
         return Err(settings_refused(why));
     }
-    analysis::start(&KIND, session, (input, settings), |captures, options| {
+    analysis::start(&KIND, (session, actor), (input, settings), |captures, options| {
         let bursts = Bursts::begin(captures.store(), (input.run, input.track), producer(settings), options);
         let bursts = bursts.map_err(|e| refused(&e))?;
         let track = bursts.track();
@@ -67,7 +67,7 @@ pub(crate) fn start<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, setti
 }
 
 /// The session's bursts results, of its store now.
-pub(crate) fn list<H: Host>(session: &H) -> Vec<BurstsInfo> {
+pub fn list<H: Host>(session: &H) -> Vec<BurstsInfo> {
     analysis::list(&KIND, session, info)
 }
 
@@ -83,7 +83,7 @@ fn info(entry: &Entry<BurstsSettings>) -> BurstsInfo {
 }
 
 /// Drops the bursts of `input`: their job is cancelled and their run hidden.
-pub(crate) fn drop_one<H: Host>(session: &H, input: TrackRef) -> Reply<()> {
+pub fn drop_one<H: Host>(session: &H, input: TrackRef) -> Reply<()> {
     analysis::drop_one(&KIND, session, input)
 }
 
@@ -149,7 +149,7 @@ impl core::fmt::Display for PresetLeftOut {
 }
 
 /// The presets of `settings` the command API lists, the first [PRESETS_MAX] it takes, and those it leaves out.
-pub(crate) fn presets(settings: &sw_settings::BurstsSettings) -> (Vec<BurstsPresetOwned>, Vec<PresetLeftOut>) {
+pub fn presets(settings: &sw_settings::BurstsSettings) -> (Vec<BurstsPresetOwned>, Vec<PresetLeftOut>) {
     let mut taken = Vec::new();
     let mut left_out = Vec::new();
     for preset in &settings.presets {

@@ -56,8 +56,8 @@ fn found(store: &Store, run: RunId) -> Option<Found<RateSettingsOwned>> {
 
 /// Counts the events of `input` with `settings` as a job of `actor`, in place of a result before; `snapshots` finds the
 /// API snapshots a filter's field needs.
-pub(crate) fn start<H: Host>(
-    session: (&Arc<H>, ActorId),
+pub fn start<H: Host>(
+    (session, actor): (&Arc<H>, ActorId),
     (input, settings): (TrackRef, RateSettingsOwned),
     snapshots: Option<&'static Resolver>,
 ) -> Reply<JobId> {
@@ -65,7 +65,7 @@ pub(crate) fn start<H: Host>(
         return Err(settings_refused(why));
     }
     let counted = producer(&settings);
-    analysis::start(&KIND, session, (input, settings), |captures, options| {
+    analysis::start(&KIND, (session, actor), (input, settings), |captures, options| {
         let resolve = |version: &_| snapshots.and_then(|resolver| resolver.snapshot(version));
         let rate = Rate::begin(captures.store(), (input.run, input.track), &counted, options, &resolve);
         let rate = rate.map_err(|e| refused(&e, snapshots.is_some()))?;
@@ -75,7 +75,7 @@ pub(crate) fn start<H: Host>(
 }
 
 /// The session's rate results, of its store now.
-pub(crate) fn list<H: Host>(session: &H) -> Vec<RateInfoOwned> {
+pub fn list<H: Host>(session: &H) -> Vec<RateInfoOwned> {
     analysis::list(&KIND, session, info)
 }
 
@@ -91,7 +91,7 @@ fn info(entry: &Entry<RateSettingsOwned>) -> RateInfoOwned {
 }
 
 /// Drops the rate of `input`: its job is cancelled and its run hidden.
-pub(crate) fn drop_one<H: Host>(session: &H, input: TrackRef) -> Reply<()> {
+pub fn drop_one<H: Host>(session: &H, input: TrackRef) -> Reply<()> {
     analysis::drop_one(&KIND, session, input)
 }
 

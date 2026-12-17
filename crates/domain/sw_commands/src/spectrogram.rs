@@ -33,7 +33,7 @@ const PATH: &str = "session.spectrogram";
 type Done = Fixed<Ratio, Milli, u16, Range<0, 1000>>;
 
 /// Computes the spectrogram of `input` with `settings` as a job of `actor`, in place of one computed before.
-pub(crate) fn start<H: Host>(
+pub fn start<H: Host>(
     (session, actor): (&Arc<H>, ActorId),
     input: TrackRef,
     settings: SpectrogramSettings,
@@ -106,7 +106,7 @@ fn spawn<H: Host>(session: &Arc<H>, captures: Captures, spectrogram: Spectrogram
 }
 
 /// The session's spectrograms, of its store now.
-pub(crate) fn list<H: Host>(session: &H) -> Vec<SpectrogramInfo> {
+pub fn list<H: Host>(session: &H) -> Vec<SpectrogramInfo> {
     let store = session.store();
     let list = locked(&session.work().spectrograms);
     list.0
@@ -122,7 +122,7 @@ pub(crate) fn list<H: Host>(session: &H) -> Vec<SpectrogramInfo> {
 }
 
 /// Drops the spectrogram of `input`: its job is cancelled and its run hidden.
-pub(crate) fn drop_one<H: Host>(session: &H, input: TrackRef) -> Reply<()> {
+pub fn drop_one<H: Host>(session: &H, input: TrackRef) -> Reply<()> {
     let store = session.store();
     let mut list = locked(&session.work().spectrograms);
     let at = list.0.iter().position(|entry| entry.input == input && entry.store == store);

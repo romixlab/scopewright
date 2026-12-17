@@ -15,11 +15,11 @@ use ww_si::Permille;
 
 /// A job's flag that it is to stop, checked between its steps.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Stop(Arc<AtomicBool>);
+pub struct Stop(Arc<AtomicBool>);
 
 impl Stop {
     /// Whether the job is to stop.
-    pub(crate) fn asked(&self) -> bool {
+    pub fn asked(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }
 
@@ -37,7 +37,7 @@ struct Job {
 
 /// The jobs of the session, running and ended, at most [JOBS_MAX].
 #[derive(Debug, Default)]
-pub(crate) struct Jobs {
+pub struct Jobs {
     /// The id of the next job.
     next: u32,
     /// By id, rising.
@@ -46,11 +46,11 @@ pub(crate) struct Jobs {
 
 /// Every job of the session is running: a new one waits for one to end.
 #[derive(Debug)]
-pub(crate) struct Busy;
+pub struct Busy;
 
 impl Jobs {
     /// Starts job `path` for `actor`, in `phase`, making room by dropping the job that ended first.
-    pub(crate) fn start(&mut self, path: &str, actor: ActorId, phase: &str) -> Result<(JobId, Stop), Busy> {
+    pub fn start(&mut self, path: &str, actor: ActorId, phase: &str) -> Result<(JobId, Stop), Busy> {
         if self.jobs.len() >= JOBS_MAX {
             let ended = self.jobs.iter().position(|job| job.info.state != JobStateOwned::Running).ok_or(Busy)?;
             self.jobs.remove(ended);
@@ -71,17 +71,17 @@ impl Jobs {
     }
 
     /// The job `id`, as `session.job` gives it.
-    pub(crate) fn get(&self, id: JobId) -> Option<&JobInfoOwned> {
+    pub fn get(&self, id: JobId) -> Option<&JobInfoOwned> {
         self.job(id).map(|job| &job.info)
     }
 
     /// Every job, by id.
-    pub(crate) fn list(&self) -> impl Iterator<Item = &JobInfoOwned> {
+    pub fn list(&self) -> impl Iterator<Item = &JobInfoOwned> {
         self.jobs.iter().map(|job| &job.info)
     }
 
     /// Notes that running job `id` got `done` of its work, in `phase`.
-    pub(crate) fn progress(&mut self, id: JobId, done: Permille<u16>, phase: &str) {
+    pub fn progress(&mut self, id: JobId, done: Permille<u16>, phase: &str) {
         if let Some(job) = self.running(id) {
             job.info.done = done;
             job.info.phase = phase_text(phase);
@@ -89,7 +89,7 @@ impl Jobs {
     }
 
     /// Ends running job `id`: done, failed with an error or cancelled.
-    pub(crate) fn end(&mut self, id: JobId, end: Ended<'_>) {
+    pub fn end(&mut self, id: JobId, end: Ended<'_>) {
         let Some(job) = self.running(id) else { return };
         job.info.state = match end {
             Ended::Done => {
@@ -102,7 +102,7 @@ impl Jobs {
     }
 
     /// Asks job `id` to stop; `false` for a job the session doesn't know. A job that ended stays as it ended.
-    pub(crate) fn cancel(&mut self, id: JobId) -> bool {
+    pub fn cancel(&mut self, id: JobId) -> bool {
         let Some(job) = self.job(id) else { return false };
         job.stop.ask();
         true
@@ -119,7 +119,7 @@ impl Jobs {
 
 /// How a job ended.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Ended<'a> {
+pub enum Ended<'a> {
     /// It did all its work.
     Done,
     /// It stopped on the error it names.
