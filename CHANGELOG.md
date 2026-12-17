@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-18
+
 ### Added
 
 - `session.new`, `attach`, `list` and `current` act: up to 16 sessions, each call on its connection's session (PLAT-8).
