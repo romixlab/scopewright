@@ -2,6 +2,7 @@
 
 use super::{ArgumentError, ItemError, ThreadError, note::Note};
 use crate::run::Run;
+use crate::tape_error::TapeError;
 use crate::tapes::Tapes;
 use core::num::NonZeroU64;
 use sw_api_types::eventfull_core::{AnchorOwned, OnOwned, Place, ProjectModel};
@@ -42,9 +43,9 @@ impl Tapes {
     fn track_spot(&self, target: &TargetOwned, now: SessionTime) -> Result<Spot, ItemError> {
         let items = |first: ItemRef, count| Ok(Spot::Items(first, count, self.items_place(first, count)?));
         match target {
-            TargetOwned::Track(track) => Ok(Spot::Track(*track, whole(self.run_of(track.run)?, now))),
+            TargetOwned::Track(track) => Ok(Spot::Track(*track, self.whole(track.run, now)?)),
             TargetOwned::Stretch { track, range } => {
-                self.run_of(track.run)?;
+                self.whole(track.run, now)?;
                 Ok(Spot::Track(*track, stretch(*range)?))
             }
             TargetOwned::Item(item) => items(*item, NonZeroU64::MIN),
@@ -55,19 +56,40 @@ impl Tapes {
         }
     }
 
-    fn run_of(&self, id: RunId) -> Result<&Run, ItemError> {
-        self.run(id).map(|(_, run)| run).ok_or(ItemError::Lookup(LookupError::UnknownTape))
+    /// Run `id` from its start to its end, or to `now` while it is written: a run of the session's tapes, or one of a
+    /// project a comparison attaches (PLAT-32).
+    fn whole(&self, id: RunId, now: SessionTime) -> Result<Place, ItemError> {
+        match self.run(id) {
+            Some((_, run)) => Ok(whole(run, now)),
+            None => self.attached_whole(id),
+        }
+    }
+
+    /// Run `id` of a project a comparison attaches, from its start to its end.
+    fn attached_whole(&self, id: RunId) -> Result<Place, ItemError> {
+        let span = self.attached_run(id).map_err(|e| ItemError::Tape(TapeError::Capture(e)))?;
+        let span = span.and_then(|(start, end)| TickSpan::new(start, end.max(start)));
+        span.map(Place::Span).ok_or(ItemError::Lookup(LookupError::UnknownTape))
     }
 
     /// From the start of item `first` to the end of the item `count` - 1 after it; `None` when its track does not
     /// hold them all.
     fn items_place(&self, first: ItemRef, count: NonZeroU64) -> Result<Option<Place>, ItemError> {
-        let run = self.run_of(first.run)?;
+        let own = self.run(first.run).map(|(_, run)| run);
+        if own.is_none() {
+            self.attached_whole(first.run)?;
+        }
         let Some(ordinal) = first.ordinal.checked_add(count.get() - 1) else {
             return Ok(None);
         };
         let last = ItemRef { ordinal, ..first };
-        let times = |item| run.item_times(self.captures(), item).map_err(ItemError::Store);
+        let times = |item| {
+            if let Some(run) = own {
+                return run.item_times(self.captures(), item).map_err(ItemError::Store);
+            }
+            let times = self.captures().attached_item(item).map_err(|e| ItemError::Tape(TapeError::Capture(e)))?;
+            Ok(times.map(|(start, end)| (start.0, end.0)))
+        };
         let (Some((start, _)), Some((_, end))) = (times(first)?, times(last)?) else {
             return Ok(None);
         };

@@ -79,10 +79,14 @@ impl sw_view_api::View for ViewArea<'_> {
         if name.trim().is_empty() {
             return Err(invalid(1, "a marker's name is not blank"));
         }
+        let (to, targets) =
+            crate::compare::route(self.process, cx, &session, core::slice::from_ref(&target)).map_err(crate::compare::elsewhere)?;
+        let target = targets.into_iter().next().expect("one target routed is one");
         let mark = |tapes: &mut Tapes, by: Editor<'_>| tapes.mark(by, &target, &name, kind);
-        let placed = session.edit(cx, edits::Args::FIRST, mark, |error| {
+        let placed = to.edit(cx, edits::Args::FIRST, mark, |error| {
             edits::lookup(error).map(|lookup| ViewError::Lookup { lookup })
         })?;
+        crate::compare::routed(&session, &to);
         Ok(placed.item)
     }
 

@@ -5760,6 +5760,7 @@ dependencies = [
 name = "sw_session"
 version = "0.23.0"
 dependencies = [
+ "eventfull_view",
  "logweaver_marks",
  "sw_api_types",
  "sw_capture",

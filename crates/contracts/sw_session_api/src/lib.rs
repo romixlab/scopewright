@@ -4,8 +4,10 @@
 //! [SessionApi] is the `session` area of the command API root (`sw_api`). `sw_session` does the work.
 #![cfg_attr(not(feature = "std"), no_std)]
 
+mod compare;
 mod threads;
 
+pub use compare::*;
 pub use threads::*;
 
 use sw_api_types::{
@@ -99,6 +101,8 @@ pub struct SessionInfo<'i> {
     pub storage: Storage<'i>,
     /// Its project is written by another process: opened read-only, it follows the file and refuses every change.
     pub read_only: bool,
+    /// It is a comparison of other projects (PLAT-32): `compared` says which.
+    pub compares: bool,
 }
 
 /// Where a session's data lies (PLAT-8).
@@ -129,6 +133,8 @@ pub struct Storage<'i> {
     /// It holds `memory_max` in RAM: a recording stopped, and nothing more is written until it is spilled, saved
     /// under a name or closed.
     pub full: bool,
+    /// A comparison attaches its project (PLAT-32): in RAM, it spilled to disk for that.
+    pub compared: bool,
 }
 
 /// A tape of the session: a named group of runs. Tape 1 gathers the bench's acts, the recordings and the files
@@ -476,6 +482,26 @@ pub trait SessionApi {
     #[effect(edit)]
     fn open(path: ProjectPath<'i>) -> Result<SessionId, SessionError>;
 
+    /// Compares the projects of `sessions` on one timeline (PLAT-32): a new comparison in the projects folder,
+    /// `<first>-vs-<second>.compare.wwt`, attaches them, lined up by `alignment`, in a session the caller is bound to;
+    /// each compared session keeps a tab of the caller. A session kept in RAM spills to disk first, as a comparison
+    /// reads a file. Unavailable without a disk.
+    #[effect(persist)]
+    fn compare(sessions: MaxLen<RefVec<'i, SessionId>, COMPARED_MAX>, alignment: Alignment<'i>) -> Result<SessionId, SessionError>;
+
+    /// What the caller's comparison compares, and the layout of its view.
+    #[effect(read)]
+    fn compared() -> Result<Comparison<'i>, SessionError>;
+
+    /// Lines up the projects of the caller's comparison anew: one entry per clock of each project that moves, each
+    /// taken back by `undo`.
+    #[effect(edit)]
+    fn align(alignment: Alignment<'i>) -> Result<(), SessionError>;
+
+    /// Keeps `layout` as the layout of the caller's comparison's view, in its file.
+    #[effect(edit)]
+    fn set_layout(layout: ViewLayout<'i>) -> Result<(), SessionError>;
+
     /// Saves the session's project where it was opened or last saved. A recording goes on into it.
     #[effect(persist)]
     fn save() -> Result<(), SessionError>;
@@ -567,7 +593,8 @@ pub trait SessionApi {
     fn user_items(after: Option<EntryRef>, limit: u16) -> Result<UserItemPage<'i>, SessionError>;
 
     /// Starts a comment thread on `targets` and returns its id; no target: about the whole session. On a comment
-    /// alone it is a reply to that comment's thread, which has no tags.
+    /// alone it is a reply to that comment's thread, which has no tags. In a comparison, a comment on tracks of one
+    /// compared project alone goes into that project.
     #[effect(edit)]
     fn comment(
         targets: MaxLen<RefVec<'i, Target<'i>>, TARGETS_MAX>,
@@ -749,6 +776,11 @@ pub enum SessionError {
         bytes: Count<Byte, u64>,
         /// Most bytes the session holds in RAM.
         memory_max: Count<Byte, u64>,
+    },
+    /// {why}
+    Compare {
+        /// Why the comparison was refused.
+        why: CompareError,
     },
 }
 ww_api::api_error!(SessionError);

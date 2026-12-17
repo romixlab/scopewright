@@ -12,6 +12,7 @@
 mod batched;
 mod bursts;
 mod clocks;
+mod compare;
 mod device;
 mod head;
 mod rate;
@@ -46,6 +47,7 @@ use {
 pub use batched::TimedEntries;
 pub use bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts, BurstsFound, BurstsRead, BurstsSettings, Db, Hysteresis};
 pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
+pub use compare::{FIT_PAIRS_MAX, MEMBER_CLOCKS_MAX, Member, MemberClock};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
 pub use eventfull_bursts::Error as BurstsError;
 pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};

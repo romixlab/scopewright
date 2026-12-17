@@ -99,6 +99,10 @@ pub(crate) struct Session {
     pub(crate) bursts: Mutex<crate::bursts::List>,
     /// The rates of events tracks (TL-17).
     pub(crate) rates: Mutex<crate::rate::List>,
+    /// The session is a comparison of other projects (PLAT-32).
+    pub(crate) compares: AtomicBool,
+    /// A comparison attaches the session's project (PLAT-32).
+    pub(crate) compared: AtomicBool,
 }
 
 impl Drop for Session {
@@ -158,6 +162,8 @@ impl Session {
             spectrograms: Mutex::default(),
             bursts: Mutex::default(),
             rates: Mutex::default(),
+            compares: AtomicBool::new(false),
+            compared: AtomicBool::new(false),
         }
     }
 
@@ -184,7 +190,13 @@ impl Session {
             path: saved.map(|saved| ProjectPathOwned(saved.path)),
             unsaved: self.tapes().unstored(),
             read_only: self.read_only(),
+            compares: self.compares(),
         }
+    }
+
+    /// Whether the session is a comparison of other projects (PLAT-32).
+    pub(crate) fn compares(&self) -> bool {
+        self.compares.load(Ordering::Acquire)
     }
 
     /// Whether the session follows a project another process writes, refusing every change.

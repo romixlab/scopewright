@@ -31,7 +31,11 @@ type Reply<T> = Result<T, CallError<SessionError>>;
 type Opened = (Tapes, Option<Project>);
 
 /// Makes a session named `name` whose tapes and project `open` gives for its record, and lists it.
-fn make(process: &Process, name: MaxLen<String, SESSION_NAME_MAX>, open: impl FnOnce([u8; 16]) -> Reply<Opened>) -> Reply<Arc<Session>> {
+pub(crate) fn make(
+    process: &Process,
+    name: MaxLen<String, SESSION_NAME_MAX>,
+    open: impl FnOnce([u8; 16]) -> Reply<Opened>,
+) -> Reply<Arc<Session>> {
     let max = open_max(process);
     let id = process.with_sessions(|sessions| sessions.reserve(max)).map_err(|_| full(max))?;
     let record = record_of(process.record, id);
@@ -46,7 +50,9 @@ fn make(process: &Process, name: MaxLen<String, SESSION_NAME_MAX>, open: impl Fn
     if session.read_only() {
         crate::read_only::follow(&session);
     }
-    process.with_sessions(|sessions| sessions.add(id, Arc::clone(&session), max)).map_err(|_| full(max))?;
+    process
+        .with_sessions(|sessions| sessions.add(id, Arc::clone(&session), max))
+        .map_err(|_| full(max))?;
     process.note(ChangeKind::Sessions);
     Ok(session)
 }
@@ -114,6 +120,9 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         .id
     };
     attach(process, cx, id)?;
+    if let Some(session) = process.with_sessions(|sessions| sessions.get(id).cloned()) {
+        crate::compare::opened(process, cx, &folders, &session)?;
+    }
     // The project takes the place of the empty session it was opened from, also when a tab holds that one.
     if left.id != id && left.pristine() {
         crate::tabs::end(process, left.id);

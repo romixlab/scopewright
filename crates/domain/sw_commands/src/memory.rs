@@ -374,6 +374,7 @@ pub(crate) fn storage(session: &Session, saved: bool) -> StorageOwned {
         in_memory: Bytes::new(in_memory),
         memory_max: captures.memory_max().unwrap_or(Bytes::new(0)),
         full: held.is_some_and(|held| held.full),
+        compared: session.compared.load(Ordering::Acquire),
     }
 }
 

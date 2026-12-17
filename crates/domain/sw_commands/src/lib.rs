@@ -18,6 +18,7 @@ mod calls;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
 mod clock;
+mod compare;
 mod devices;
 mod edits;
 mod extract;

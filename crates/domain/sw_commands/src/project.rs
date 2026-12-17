@@ -308,6 +308,17 @@ pub(crate) fn opened(
     Ok((tapes, project))
 }
 
+/// A new project at `file`, with no tapes, for a new session with `record` whose time 0 is `wall_zero` in UTC: a
+/// comparison's (PLAT-32).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn created(folders: &Folders, (record, wall_zero): ([u8; 16], Tick), file: PathBuf) -> Reply<(Tapes, Project)> {
+    let saved = Saved::new(file)?;
+    let mut project = Project::new(folders.clone(), record, wall_zero);
+    let captures = Captures::open(&saved.file, project.session, project.clock).map_err(|e| open_error(&e))?;
+    project.settle(Some(saved), None);
+    Ok((Tapes::new(captures, record), project))
+}
+
 /// A copy at `to` of the project on disk that `captures` write, its runs closed, opened to write.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn copied(captures: &Captures, to: &Path, app_session: u64) -> Reply<Captures> {

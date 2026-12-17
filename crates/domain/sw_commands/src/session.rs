@@ -14,16 +14,17 @@ use crate::process::Process;
 use crate::project;
 use crate::sources::{source_info, streaming};
 use crate::state::Session;
-use crate::{following, opening, similar, tabs};
+use crate::{compare, following, opening, similar, tabs};
 use std::sync::Arc;
 use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned, ThreadState, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
-    Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, Change, ChangeKind, DecoderParamsOwned,
-    ENTRIES_MAX, EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned,
-    RATES_MAX, RUNS_MAX, RateInfoOwned, RateSettingsOwned, Revision, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX,
-    SPECTROGRAMS_MAX, SessionError, SessionInfoOwned, SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, Spill, TAG_MAX, TAGS_MAX,
-    TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned, UserItemPageOwned,
+    AlignmentOwned, Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, COMPARED_MAX, Change,
+    ChangeKind, ComparisonOwned, DecoderParamsOwned, ENTRIES_MAX, EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, JOBS_MAX, JobId,
+    JobInfoOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned, RATES_MAX, RUNS_MAX, RateInfoOwned, RateSettingsOwned, Revision, RunInfo,
+    RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned, SourceInfoOwned,
+    SpectrogramInfo, SpectrogramSettings, Spill, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned,
+    ThreadQueryOwned, UserItemPageOwned, ViewLayoutOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -60,6 +61,11 @@ impl<'a> SessionArea<'a> {
         self.process.session(cx)
     }
 
+    /// The session an analysis of `track` runs in: the caller's, or in a comparison the compared project's.
+    fn analysed(&self, cx: &CallContext, track: TrackRef) -> Reply<Arc<Session>> {
+        Ok(compare::route(self.process, cx, &self.session(cx), &[TargetOwned::Track(track)])?.0)
+    }
+
     /// Runs `edit` of the project's comments and markers as the caller.
     fn edit<T: Made>(&self, cx: &CallContext, edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>) -> Reply<T> {
         self.edit_at(cx, Args::FIRST, edit)
@@ -72,15 +78,7 @@ impl<'a> SessionArea<'a> {
         args: Args,
         edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>,
     ) -> Reply<T> {
-        self.session(cx).edit(cx, args, edit, |error| match error {
-            ItemError::TakeBack(TakeBackError::Nothing) => Some(SessionError::NothingToUndo),
-            ItemError::Thread(ThreadError::Conflict) => Some(SessionError::Conflict),
-            ItemError::Thread(ThreadError::TooManyTargets) => {
-                let max = u32::try_from(TARGETS_MAX).expect("the limit fits u32");
-                Some(SessionError::Limit { limit: LimitError::TooMany { max } })
-            }
-            other => edits::lookup(other).map(|lookup| SessionError::Lookup { lookup }),
-        })
+        edit_in(&self.session(cx), cx, args, edit)
     }
 }
 
@@ -142,6 +140,31 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     async fn tab(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
         tabs::tab(self.process, cx, session)
+    }
+
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    async fn compare(
+        &self,
+        cx: &CallContext,
+        sessions: MaxLen<Vec<SessionId>, COMPARED_MAX>,
+        alignment: AlignmentOwned,
+    ) -> Reply<SessionId> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return compare::compare(self.process, cx, &sessions, &alignment);
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(project::NO_FILES).into());
+    }
+
+    async fn compared(&self, cx: &CallContext) -> Reply<ComparisonOwned> {
+        compare::compared(self.process, &self.session(cx))
+    }
+
+    async fn align(&self, cx: &CallContext, alignment: AlignmentOwned) -> Reply<()> {
+        compare::align(&self.session(cx), cx, &alignment)
+    }
+
+    async fn set_layout(&self, cx: &CallContext, layout: ViewLayoutOwned) -> Reply<()> {
+        compare::set_layout(&self.session(cx), &layout)
     }
 
     async fn new(&self, cx: &CallContext, name: MaxLen<String, SESSION_NAME_MAX>) -> Reply<SessionId> {
@@ -301,7 +324,10 @@ impl sw_session_api::Session for SessionArea<'_> {
     ) -> Reply<EntryRef> {
         worded(1, &text)?;
         let tags = tags.into_inner().into_iter().map(MaxLen::into_inner).collect();
-        let placed = self.edit(cx, |tapes, by| tapes.comment(by, &targets, &text, tags))?;
+        let from = self.session(cx);
+        let (to, targets) = compare::route(self.process, cx, &from, &targets)?;
+        let placed = edit_in(&to, cx, Args::FIRST, |tapes, by| tapes.comment(by, &targets, &text, tags))?;
+        compare::routed(&from, &to);
         Ok(placed.item)
     }
 
@@ -381,7 +407,7 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser reads no sound tracks"))]
     async fn spectrogram(&self, cx: &CallContext, track: TrackRef, settings: SpectrogramSettings) -> Reply<JobId> {
-        let session = self.session(cx);
+        let session = self.analysed(cx, track)?;
         #[cfg(not(target_arch = "wasm32"))]
         return crate::spectrogram::start(&session, cx, track, settings);
         #[cfg(target_arch = "wasm32")]
@@ -407,7 +433,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn find_bursts(&self, cx: &CallContext, track: TrackRef, settings: BurstsSettings) -> Reply<JobId> {
-        crate::bursts::start(&self.session(cx), cx, track, settings)
+        crate::bursts::start(&self.analysed(cx, track)?, cx, track, settings)
     }
 
     async fn bursts(&self, cx: &CallContext) -> Reply<MaxLen<Vec<BurstsInfo>, BURSTS_MAX>> {
@@ -421,7 +447,7 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     async fn count_rate(&self, cx: &CallContext, track: TrackRef, settings: RateSettingsOwned) -> Reply<JobId> {
         let snapshots = *locked(&self.process.snapshots);
-        crate::rate::start(&self.session(cx), cx, (track, settings), snapshots)
+        crate::rate::start(&self.analysed(cx, track)?, cx, (track, settings), snapshots)
     }
 
     async fn rates(&self, cx: &CallContext) -> Reply<MaxLen<Vec<RateInfoOwned>, RATES_MAX>> {
@@ -477,4 +503,22 @@ impl sw_session_api::Session for SessionArea<'_> {
         let changes = session.feed.resume(cursor)?;
         Ok(following::follow(self.process, connection(cx), session.id, changes))
     }
+}
+
+/// [SessionArea::edit_at] in `session`, which a comparison routes an edit to.
+fn edit_in<T: Made>(
+    session: &Session,
+    cx: &CallContext,
+    args: Args,
+    edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>,
+) -> Reply<T> {
+    session.edit(cx, args, edit, |error| match error {
+        ItemError::TakeBack(TakeBackError::Nothing) => Some(SessionError::NothingToUndo),
+        ItemError::Thread(ThreadError::Conflict) => Some(SessionError::Conflict),
+        ItemError::Thread(ThreadError::TooManyTargets) => {
+            let max = u32::try_from(TARGETS_MAX).expect("the limit fits u32");
+            Some(SessionError::Limit { limit: LimitError::TooMany { max } })
+        }
+        other => edits::lookup(other).map(|lookup| SessionError::Lookup { lookup }),
+    })
 }

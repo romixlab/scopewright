@@ -207,6 +207,22 @@ This file is the single source of truth for what Scopewright does, what is broke
   `the_empty_timeline_offers_the_ways_to_start` drew the empty timeline's ruler at the system clock's time
   (`Session::new`), so its labels, and the snapshots, changed with the time of day.
   - Done: fixed by 94634a4, which holds the session clock in the page snapshots (`tests/it/pages.rs`).
+- 🚧 **PLAT-32 Comparison of projects**: several projects on one timeline, lined up, each in lanes of its own;
+  layers inside one project still merge (TRK-21). `session.compare` makes `<a>-vs-<b>.compare.wwt` in the projects
+  folder: an eventfull project with no runs that attaches the compared projects (CORE-168), holds their alignment as
+  map segments and the view's layout as its item (`eventfull_view::Layout`, each project kept apart). A session in
+  RAM spills first; its bar says why (`Storage::compared`). It opens in a session of its own with a tab, and each
+  compared session keeps a tab; opening the file opens its projects or finds their sessions. Alignment: wall time,
+  start, a marker in each, or a MapFit over two tracks' events; `session.align` writes only the segments that move,
+  undone as any entry. A marker, comment or analysis on one project's tracks goes to that project's session as an
+  unsaved change; a ruler marker and a comment on two projects stay in the comparison. A follower takes what the
+  compared sessions add. Code: `sw_commands/src/compare.rs`, `sw_session/src/compare.rs`,
+  `sw_capture/src/compare.rs`, `sw_session_api/src/compare.rs`. Tests: `sw_commands/tests/it/compare.rs`.
+- 🐛 **PLAT-33 Compared project moved**: `session.save_as` of a compared project moves its store, and the comparison
+  still references the old path until it is relinked (`Store::relink`). Code: `sw_commands/src/compare.rs`.
+- 🐛 **PLAT-34 Shadowed map tracks**: two compared projects of the same device share track ids, so their map tracks
+  hide each other's (TRK-21). A comparison places each project's anchored clocks by manual segments instead; a clock
+  only a map track anchors stays unplaced (`sw_capture/src/compare.rs`).
 
 ## Agents (`AI`)
 

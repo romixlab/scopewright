@@ -20,9 +20,14 @@ const _: () = assert!(NAME_MAX == TAPE_NAME_MAX, "a stored tape's name holds eve
 
 /// Puts `tape` as the project's item, its own when it has one, else a new one. Returns the item's id.
 pub(crate) fn put(captures: &Captures, tape: &Tape) -> Result<EntryRef, TapeError> {
-    let payload = payload(tape)?;
+    put_payload(captures, tape.item(), payload(tape)?)
+}
+
+/// Puts `payload` as an item about the whole project: item `had` when there is one, else a new one. Returns the
+/// item's id.
+pub(crate) fn put_payload(captures: &Captures, had: Option<EntryRef>, payload: TypedItemOwned) -> Result<EntryRef, TapeError> {
     let store = captures.store();
-    if let Some(id) = tape.item() {
+    if let Some(id) = had {
         store.call(CallOwned::PutItem(item(id, payload))).map_err(|e| TapeError::Capture(e.into()))?;
         return Ok(id);
     }

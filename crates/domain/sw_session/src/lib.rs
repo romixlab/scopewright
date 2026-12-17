@@ -11,6 +11,7 @@
 
 mod buses;
 mod changes;
+mod compare;
 mod extract;
 mod file;
 #[cfg(test)]
@@ -29,6 +30,7 @@ mod who;
 
 pub use buses::{BusError, BusTracks};
 pub use changes::{Changes, Position, Reading};
+pub use compare::{CompareFault, apart};
 pub use extract::Extracted;
 pub use file::FileRun;
 pub use items::{ArgumentError, Editor, ItemError, Placed, TakeBackError, ThreadError};
