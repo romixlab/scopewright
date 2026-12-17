@@ -10,9 +10,11 @@ use crate::calls::{connection, invalid, tape_error};
 use crate::edits::{self, Args, Made};
 use crate::lock::locked;
 use crate::process::Process;
+#[cfg(target_arch = "wasm32")]
+use crate::project;
 use crate::sources::{source_info, streaming};
 use crate::state::Session;
-use crate::{following, opening, project, similar, tabs};
+use crate::{following, opening, similar, tabs};
 use std::sync::Arc;
 use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned, ThreadState, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
@@ -155,13 +157,18 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn save(&self, cx: &CallContext) -> Reply<()> {
-        project::save(&self.session(cx))
+        #[cfg(not(target_arch = "wasm32"))]
+        return crate::saving::save(&self.session(cx), cx, None).await;
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(project::NO_FILES).into());
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn save_as(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<()> {
         #[cfg(not(target_arch = "wasm32"))]
-        return project::save_as(&self.session(cx), cx, &path.0).inspect(|()| self.process.note(ChangeKind::Sessions));
+        return crate::saving::save(&self.session(cx), cx, Some(&path.0))
+            .await
+            .inspect(|()| self.process.note(ChangeKind::Sessions));
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }
@@ -444,6 +451,10 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     async fn cancel_job(&self, cx: &CallContext, job: JobId) -> Reply<()> {
         let session = self.session(cx);
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::saving::uncancellable(&session, job) {
+            return Err(crate::saving::busy());
+        }
         if locked(&session.jobs).cancel(job) {
             Ok(())
         } else {

@@ -3,9 +3,10 @@
 //! An untitled project keeps its data in RAM ([crate::memory]) until it spills to a scratch folder of its own under
 //! the untitled folder, which no agent reaches by a path. A named one writes to its file. A project opens in a
 //! session of its own ([crate::opening]). A save stores the tapes as items of the project and seals it while the runs
-//! go on, a recording too. A save under a new name of a project in RAM or spilled moves it to a folder there and goes
-//! on in it, its runs too, the scratch folder removed. One of a project opened from disk copies it there and goes on
-//! in the copy; it closes the tapes' runs, so it is refused while a recording runs.
+//! go on, a recording too; it runs as a job ([crate::saving]). A save under a new name of a project in RAM or spilled
+//! moves it to a folder there and goes on in it, its runs too, the scratch folder removed. One of a project opened
+//! from disk copies it there and goes on in the copy; it closes the tapes' runs, so it is refused while a recording
+//! runs.
 //!
 //! A person's path is used as given. An agent's or a tool's is resolved by [sw_actors::confine] (AI-9): relative to
 //! the projects folder, an open anywhere the user can read while the setting `agents.read_anywhere` is on, a save as
@@ -24,7 +25,7 @@ use crate::state::Session;
 use std::path::{Path, PathBuf};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::{Access, Actors};
-use sw_api_types::{LimitError, SessionTime};
+use sw_api_types::LimitError;
 use sw_capture::{CaptureError, Captures, SessionClock, Tick};
 use sw_paths::Folders;
 use sw_session::{TapeError, Tapes};
@@ -97,13 +98,18 @@ pub(crate) struct Saved {
 
 impl Saved {
     /// `file`, or an invalid argument when its path does not fit a project path.
-    fn new(file: PathBuf) -> Reply<Self> {
+    pub(crate) fn new(file: PathBuf) -> Reply<Self> {
         let path = file.to_str().and_then(|path| MaxLen::new(path.to_owned()).ok());
         let path = path.ok_or_else(|| invalid(0, "the project's path is too long or not text"))?;
         let stem = file.file_stem().map_or_else(Default::default, |stem| stem.to_string_lossy().into_owned());
         // A long file name shows its start; the path holds all of it.
         let name = MaxLen::new(cut(&stem, SESSION_NAME_MAX).to_owned()).expect("cut to SESSION_NAME_MAX");
         Ok(Self { file, path, name })
+    }
+
+    /// The project file.
+    pub(crate) fn file(&self) -> &Path {
+        &self.file
     }
 }
 
@@ -127,6 +133,18 @@ impl Project {
     /// Another process writes the project's file: the session follows it and refuses every change.
     pub(crate) fn read_only(&self) -> bool {
         self.read_only
+    }
+
+    /// The app's folders the project lies in.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn folders(&self) -> &Folders {
+        &self.folders
+    }
+
+    /// The session of the app's calls in each project it writes.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn app_session(&self) -> u64 {
+        self.session
     }
 
     /// The file the project was opened from or last saved to.
@@ -290,85 +308,9 @@ pub(crate) fn opened(
     Ok((tapes, project))
 }
 
-/// The session's project, or why it has none.
-fn project(session: &Session) -> Reply<std::sync::MutexGuard<'_, Option<Project>>> {
-    let project = locked(&session.project);
-    if project.is_none() {
-        return Err(Error::unavailable(NO_FILES).into());
-    }
-    Ok(project)
-}
-
-/// Saves the project to its file: the tapes stored, what their runs hold sealed, the file sealed. The runs go on.
-pub(crate) fn save(session: &Session) -> Reply<()> {
-    let held = project(session)?;
-    if held.as_ref().expect("checked by project()").saved().is_none() {
-        return Err(wrong_state("an untitled project is saved with session.save_as"));
-    }
-    let now = session.clock.now();
-    session.change_tapes(|tapes| written(tapes, now))?;
-    moved(session);
-    Ok(())
-}
-
-/// Stores `tapes` and seals what their runs and their store hold. Without a recording their runs close at `now`, so
-/// the next act opens a new bench tape; a recording goes on.
-fn written(tapes: &mut Tapes, now: SessionTime) -> Reply<()> {
-    if tapes.recording().is_none() {
-        tapes.close_runs(now).map_err(tape_error)?;
-    }
-    tapes.store().map_err(tape_error)?;
-    tapes.seal_runs().map_err(tape_error)?;
-    tapes.captures().seal().map_err(|e| io("sealed", &e))
-}
-
-/// Saves the project to a new file at `path` and goes on in it. The tapes are held while the project is copied: an act
-/// meanwhile waits for the copy.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn save_as(session: &Session, cx: &wire_weaver::CallContext, path: &str) -> Reply<()> {
-    let mut held = project(session)?;
-    let project = held.as_mut().expect("checked by project()");
-    let saved = Saved::new(file_for(&project.folders, &session.actors, (cx, Access::Write), path)?)?;
-    if saved.file.try_exists().map_err(|e| io("read", &e))? {
-        return Err(CallError::Api(SessionError::Exists));
-    }
-    let in_memory = session.tapes().captures().held().is_some();
-    if in_memory {
-        let now = session.clock.now();
-        session.change_tapes(|tapes| moved_to(tapes, &saved.file, now))?;
-    } else {
-        copied_tapes(session, &saved.file, project.session)?;
-    }
-    project.settle(Some(saved), None);
-    moved(session);
-    Ok(())
-}
-
-/// Closes the runs of `session`'s tapes on disk, writes them as [written] does, and goes on in a copy of their project
-/// at `to`.
-#[cfg(not(target_arch = "wasm32"))]
-fn copied_tapes(session: &Session, to: &Path, app_session: u64) -> Reply<()> {
-    let mut tapes = session.tapes();
-    let now = session.clock.now();
-    tapes.close_runs(now).map_err(tape_error)?;
-    written(&mut tapes, now)?;
-    let copy = copied(tapes.captures(), to, app_session)?;
-    *tapes = Tapes::stored(copy, session.record).map_err(tape_error)?;
-    session.swapped(&tapes);
-    Ok(())
-}
-
-/// Writes `tapes`, which lie in RAM or spilled, as [written] does at `now`, and moves them to a new folder `to`, where
-/// they go on.
-#[cfg(not(target_arch = "wasm32"))]
-fn moved_to(tapes: &mut Tapes, to: &Path, now: SessionTime) -> Reply<()> {
-    written(tapes, now)?;
-    tapes.captures().spill(to).map_err(|e| copy_error(&e))
-}
-
 /// A copy at `to` of the project on disk that `captures` write, its runs closed, opened to write.
 #[cfg(not(target_arch = "wasm32"))]
-fn copied(captures: &Captures, to: &Path, app_session: u64) -> Reply<Captures> {
+pub(crate) fn copied(captures: &Captures, to: &Path, app_session: u64) -> Reply<Captures> {
     let from = captures.store().path().map(Path::to_path_buf);
     let Some(folder) = from.filter(|from| from.is_dir()) else {
         return captures.transfer(to, app_session).map_err(|e| copy_error(&e));
@@ -382,6 +324,19 @@ fn copied(captures: &Captures, to: &Path, app_session: u64) -> Reply<Captures> {
         return Err(io("copied", &error));
     }
     Captures::open(to, app_session, captures.session()).map_err(|e| open_error(&e))
+}
+
+/// Removes `to`, a copy of a project not taken: a file, or a folder of pieces; one that stays is logged.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn discard(to: &Path) {
+    let removed = if to.is_dir() {
+        std::fs::remove_dir_all(to)
+    } else {
+        std::fs::remove_file(to)
+    };
+    if let Err(error) = removed {
+        marks::scratch_kept(&error);
+    }
 }
 
 /// Copies the folder `from` to a new folder `to`, with its folders.
@@ -414,6 +369,10 @@ pub(crate) enum After {
 /// comments and markers as they come, so those not saved are taken back in its file.
 pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()> {
     let mut project = locked(&session.project);
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::saving::runs(session) {
+        return Err(crate::saving::busy());
+    }
     if !discard {
         unsaved_refused(session)?;
     }
@@ -488,7 +447,7 @@ fn unsaved() -> CallError<SessionError> {
 }
 
 /// Tells the callers that follow the session that its tapes, capture state and storage are others now.
-fn moved(session: &Session) {
+pub(crate) fn moved(session: &Session) {
     session.note(ChangeKind::Tapes);
     session.note(ChangeKind::Capture);
     session.note(ChangeKind::Storage);
@@ -514,7 +473,7 @@ fn open_error(error: &CaptureError) -> CallError<SessionError> {
 }
 
 /// The answer to a copy of the project that failed.
-fn copy_error(error: &CaptureError) -> CallError<SessionError> {
+pub(crate) fn copy_error(error: &CaptureError) -> CallError<SessionError> {
     use sw_capture::eventfull_store::StoreError;
     marks::project_failed("copied", error);
     match error {
@@ -524,7 +483,7 @@ fn copy_error(error: &CaptureError) -> CallError<SessionError> {
 }
 
 /// The answer to a change of the tapes that failed.
-fn tape_error(error: TapeError) -> CallError<SessionError> {
+pub(crate) fn tape_error(error: TapeError) -> CallError<SessionError> {
     match error {
         TapeError::Recording => wrong_state("a recording runs: stop it first"),
         TapeError::TooMany { max } => {

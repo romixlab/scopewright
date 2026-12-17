@@ -60,7 +60,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     of the machine's RAM. `session.current` tells the size and where the data lies (`sw_commands/src/memory.rs`).
   - Done: `session.save` stores the project in place while its runs go on, a recording too. `session.save_as` of a
     session in RAM or spilled moves it to a folder of pieces there and goes on recording into it; of a project
-    opened from disk it copies the project and goes on in the copy (`sw_commands/src/project.rs`).
+    opened from disk it copies the project and goes on in the copy. A save runs as a job of the session on a task of
+    its own: `session.jobs` shows its step, the session answers meanwhile, one save runs at a time and to its end, and
+    a close waits for it (`sw_commands/src/saving.rs`).
   - Done: `session.suggest_path` names a free file in the projects folder after the first opened file, else the
     first role, and the date (`sw_commands/src/suggest.rs`).
   - Done: the bottom bar shows the session's size and whether it lies in RAM, in the untitled folder or saved; once
@@ -117,7 +119,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: comments and markers are eventfull's own user items, put, changed and deleted as entries of the project
     track, each by its actor (`sw_session/src/items/`). An actor undoes its own entries; anyone reverts any entry.
     `session.user_items` lists them. A discard of a saved project takes back the entries since its last save.
-  - Tests: `sw_commands/tests/it/project.rs`, `sessions.rs`, `edits.rs`, `tapes.rs` and `memory.rs`,
+  - Tests: `sw_commands/tests/it/project.rs`, `saving.rs`, `sessions.rs`, `edits.rs`, `tapes.rs` and `memory.rs`,
     `sw_session/src/stored.rs`, `tape_tests.rs` and `items/tests.rs`, `scopewright/tests/it/layouts.rs` and `keep.rs`,
     `sw_timeline_ui/tests/it/main.rs`.
   - Missing: menu, palette and shortcut entries for open; the tab strip, a tab per session bound as its own
@@ -190,13 +192,16 @@ This file is the single source of truth for what Scopewright does, what is broke
   shows it where its own session put it, not by wall time (PLAT-19). Code: `sw_session/src/stored.rs` (`closed_run`).
 - 📋 **PLAT-25 Save as while recording, from disk**: `session.save_as` of a project opened from a file closes its
   runs, so it is refused while a recording runs. It waits for eventfull to transfer a project of piece files
-  (CORE-182; `sw_commands/src/project.rs`).
+  (CORE-182; `sw_commands/src/saving.rs`).
 - 📋 **PLAT-26 Heavy rate measured**: a lane of tape 1 that writes more than the setting `session.heavy_rate` moves
   to a tape of its own while it records. Needs a byte-rate unit type. Today only `RecordOnto::Own` declares it.
 - 📋 **PLAT-27 Extract part of a run**: `session.extract_tape` moves whole runs today and refuses a run with a
   track not named (`SessionError::PartOfRun`). Moving some tracks needs eventfull to split a run's tracks.
 - 📋 **PLAT-28 Rate declared by the device**: a device stream states its data rate, so a heavy stream starts on a
   tape of its own without the caller naming it.
+- 🐛 **PLAT-30 A spill stalls the window**: a spill to the untitled folder writes the store with the project's lock
+  held, and the window's read of the session (`session.current`) waits on that lock, so frames stop until the spill
+  ends. Code: `sw_commands/src/memory.rs` (`spill`).
 - ✅ **PLAT-31 Page snapshots follow the wall clock**: `pages.rs`'s `page_snapshots` and
   `the_empty_timeline_offers_the_ways_to_start` drew the empty timeline's ruler at the system clock's time
   (`Session::new`), so its labels, and the snapshots, changed with the time of day.

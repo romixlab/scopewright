@@ -323,7 +323,8 @@ pub(crate) fn spill(session: &Session) -> Result<bool, wire_weaver::call::CallEr
             return Err(wire_weaver::call::Error::unavailable(crate::project::NO_FILES).into());
         };
         let moved = session.stores.load(Ordering::Acquire) != stores;
-        if moved || !in_memory || captures.spilled_to().is_some() {
+        // A save moves the store itself, and nudges the keeper once it ends.
+        if moved || !in_memory || captures.spilled_to().is_some() || crate::saving::runs(session) {
             return Ok(false);
         }
         let folder = project.spill_folder().map_err(|e| crate::project::io("made", &e))?;

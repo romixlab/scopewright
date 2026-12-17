@@ -5282,6 +5282,7 @@ dependencies = [
  "sw_api_types",
  "sw_capture",
  "sw_capture_api",
+ "sw_commands",
  "sw_decode",
  "sw_devices",
  "sw_devices_api",

@@ -19,6 +19,7 @@ mod rate;
 mod read_only;
 mod reads;
 mod record;
+mod saving;
 mod session;
 mod sessions;
 mod similar;
@@ -123,9 +124,19 @@ impl Bench {
 
     /// [Self::on_files_at] within `limits`.
     fn on_files_of(record: [u8; 16], wall_zero: Tick, limits: Limits) -> Self {
+        Self::on_files_with(record, wall_zero, limits, Arc::new(TokioTasks))
+    }
+
+    /// [Self::on_files] with its background work run by `tasks`.
+    fn on_files_on(tasks: Arc<dyn Tasks>) -> Self {
+        Self::on_files_with([7; 16], WALL_ZERO, Limits::default(), tasks)
+    }
+
+    /// [Self::on_files_of] with its background work run by `tasks`.
+    fn on_files_with(record: [u8; 16], wall_zero: Tick, limits: Limits, tasks: Arc<dyn Tasks>) -> Self {
         Self::made_at(wall_zero, |actors, clock, root| {
             let folders = sw_paths::Folders::under(root.to_owned());
-            Commands::on_files(actors, clock, Arc::new(TokioTasks), folders, record, limits).expect("an untitled project")
+            Commands::on_files(actors, clock, tasks, folders, record, limits).expect("an untitled project")
         })
     }
 

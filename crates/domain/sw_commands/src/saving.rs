@@ -1,0 +1,236 @@
+//! `session.save` and `session.save_as` as a job of the session (PLAT-8): a save runs on a task of its own, the call
+//! answers once it ends, and `session.jobs` shows how far it got.
+//!
+//! A call of the window's own is polled from its frames, so the save never runs there. It takes the tapes' lock only
+//! to store them and close or seal their runs, and the project's only to read where it goes and to settle there: the
+//! store's files are sealed, moved and copied with neither held, so the window reads the session all along, and a
+//! recording and the acts go on. One save runs at a time; a spill to the untitled folder waits for it, a close is
+//! refused meanwhile. A save runs to its end: half of one would leave the session neither here nor there.
+//!
+//! A copy of a project on disk closes its runs, copies the store, then opens the copy in place of the tapes. Was
+//! anything written to the tapes during the copy, the copy is made again with the tapes held, so nothing is lost.
+
+use crate::calls::{connection, wrong_state};
+use crate::jobs::Ended;
+use crate::lock::locked;
+use crate::project::{self, NO_FILES, Saved};
+use crate::state::Session;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use sw_actors::Access;
+use sw_api_types::{LimitError, SessionTime};
+use sw_capture::Captures;
+use sw_session::Tapes;
+use sw_session_api::{ChangeKind, JOBS_MAX, JobId, JobStateOwned, SessionError};
+use wire_weaver::CallContext;
+use wire_weaver::call::{CallError, Error};
+use ww_si::Permille;
+
+/// The job of `session.save`.
+pub(crate) const SAVE: &str = "session.save";
+/// The job of `session.save_as`.
+pub(crate) const SAVE_AS: &str = "session.save_as";
+/// The task a save runs on.
+pub const TASK: &str = "sw-save";
+
+/// The steps of a save, as its job shows them, and how far each is into it.
+const STORING: (&str, u16) = ("storing the tapes", 0);
+const SEALING: (&str, u16) = ("sealing the project", 200);
+const MOVING: (&str, u16) = ("moving the project", 400);
+const COPYING: (&str, u16) = ("copying the project", 400);
+const OPENING: (&str, u16) = ("opening the copy", 900);
+
+/// What a save answers.
+type Reply<T> = Result<T, CallError<SessionError>>;
+
+/// Where a save writes.
+enum To {
+    /// The file the project was opened from or last saved to.
+    Same,
+    /// A new project file, resolved for the caller.
+    New(PathBuf),
+}
+
+/// Saves `session`'s project as a job of the caller of `cx`: to its own file, or to a new one at `path` where it goes
+/// on. Answers once the job ends; a path the caller may not write is refused before the job starts.
+pub(crate) async fn save(session: &Arc<Session>, cx: &CallContext, path: Option<&str>) -> Reply<()> {
+    let me = session.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+    let (command, to) = match path {
+        None => (SAVE, To::Same),
+        Some(path) => (SAVE_AS, To::New(file_for(session, cx, path)?)),
+    };
+    let job = start(session, command, me.id)?;
+    let (answer, answered) = futures_channel::oneshot::channel();
+    let task = Arc::clone(session);
+    let work = Box::pin(async move {
+        let saved = run(&task, to, job).await;
+        ended(&task, job, &saved);
+        // A caller gone meanwhile finds the save in the job.
+        answer.send(saved).ok();
+    });
+    if let Err(error) = session.tasks.spawn(TASK, work) {
+        locked(&session.jobs).end(job, Ended::Failed("no task started"));
+        session.note(ChangeKind::Jobs);
+        return Err(project::io("saved", &error));
+    }
+    session.note(ChangeKind::Jobs);
+    answered.await.map_err(|gone| Error::internal(gone.to_string()))?
+}
+
+/// The project file `path` names for the caller of `cx` to write.
+fn file_for(session: &Session, cx: &CallContext, path: &str) -> Reply<PathBuf> {
+    let project = locked(&session.project);
+    let project = project.as_ref().ok_or_else(|| Error::unavailable(NO_FILES))?;
+    project::file_for(project.folders(), &session.actors, (cx, Access::Write), path)
+}
+
+/// Whether a save of `session` runs.
+pub(crate) fn runs(session: &Session) -> bool {
+    locked(&session.jobs).list().any(|job| is_save(&job.path) && job.state == JobStateOwned::Running)
+}
+
+/// Whether job `id` of `session` is a save that runs, which runs to its end.
+pub(crate) fn uncancellable(session: &Session, id: JobId) -> bool {
+    let jobs = locked(&session.jobs);
+    jobs.get(id).is_some_and(|job| is_save(&job.path) && job.state == JobStateOwned::Running)
+}
+
+/// The refusal of a call that waits for the save that runs.
+pub(crate) fn busy() -> CallError<SessionError> {
+    wrong_state("a save runs: wait for it to end")
+}
+
+fn is_save(path: &str) -> bool {
+    path == SAVE || path == SAVE_AS
+}
+
+/// Starts the job of `command` for `actor`; refused while a save runs.
+fn start(session: &Session, command: &str, actor: sw_api_types::ActorId) -> Reply<JobId> {
+    let mut jobs = locked(&session.jobs);
+    if jobs.list().any(|job| is_save(&job.path) && job.state == JobStateOwned::Running) {
+        return Err(busy());
+    }
+    let Ok((job, _)) = jobs.start(command, actor, STORING.0) else {
+        let max = u32::try_from(JOBS_MAX).expect("JOBS_MAX fits a u32");
+        return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } }));
+    };
+    Ok(job)
+}
+
+/// Ends `job` as `saved` says.
+fn ended(session: &Session, job: JobId, saved: &Reply<()>) {
+    let text = saved.as_ref().err().map(ToString::to_string);
+    let end = match &text {
+        None => Ended::Done,
+        Some(error) => Ended::Failed(error),
+    };
+    locked(&session.jobs).end(job, end);
+    session.note(ChangeKind::Jobs);
+}
+
+/// Notes that `job` is at `step`, and lets the task's other work go on.
+async fn step(session: &Session, job: JobId, (phase, done): (&str, u16)) {
+    locked(&session.jobs).progress(job, Permille::new(done), phase);
+    session.note(ChangeKind::Jobs);
+    futures_lite::future::yield_now().await;
+}
+
+async fn run(session: &Session, to: To, job: JobId) -> Reply<()> {
+    match to {
+        To::Same => same(session, job).await,
+        To::New(file) => new(session, job, file).await,
+    }
+}
+
+/// Saves the project to its file: the tapes stored, what their runs and their store hold sealed. The runs go on.
+async fn same(session: &Session, job: JobId) -> Reply<()> {
+    {
+        let project = locked(&session.project);
+        let project = project.as_ref().ok_or_else(|| Error::unavailable(NO_FILES))?;
+        if project.saved().is_none() {
+            return Err(wrong_state("an untitled project is saved with session.save_as"));
+        }
+    }
+    let now = session.clock.now();
+    let captures = session.change_tapes(|tapes| stored(tapes, now))?;
+    step(session, job, SEALING).await;
+    captures.seal().map_err(|e| project::io("sealed", &e))?;
+    project::moved(session);
+    Ok(())
+}
+
+/// Saves the project to the new project file `file` and goes on in it.
+async fn new(session: &Session, job: JobId, file: PathBuf) -> Reply<()> {
+    let app_session = {
+        let project = locked(&session.project);
+        project.as_ref().ok_or_else(|| Error::unavailable(NO_FILES))?.app_session()
+    };
+    let saved = Saved::new(file)?;
+    if saved.file().try_exists().map_err(|e| project::io("read", &e))? {
+        return Err(CallError::Api(SessionError::Exists));
+    }
+    let in_memory = session.tapes().captures().held().is_some();
+    if in_memory {
+        moved_to(session, job, saved.file()).await?;
+    } else {
+        copied_tapes(session, job, saved.file(), app_session).await?;
+    }
+    if let Some(project) = locked(&session.project).as_mut() {
+        project.settle(Some(saved), None);
+    }
+    project::moved(session);
+    Ok(())
+}
+
+/// Stores the tapes of `session`, which lie in RAM or spilled, seals them, and moves them to a new folder `to`, where
+/// they go on.
+async fn moved_to(session: &Session, job: JobId, to: &Path) -> Reply<()> {
+    let now = session.clock.now();
+    let captures = session.change_tapes(|tapes| stored(tapes, now))?;
+    step(session, job, SEALING).await;
+    captures.seal().map_err(|e| project::io("sealed", &e))?;
+    step(session, job, MOVING).await;
+    captures.spill(to).map_err(|e| project::copy_error(&e))
+}
+
+/// Closes the runs of `session`'s tapes on disk, stores and seals them, and goes on in a copy of their project at
+/// `to`.
+async fn copied_tapes(session: &Session, job: JobId, to: &Path, app_session: u64) -> Reply<()> {
+    let now = session.clock.now();
+    let captures = session.change_tapes(|tapes| closed(tapes, now))?;
+    step(session, job, SEALING).await;
+    captures.seal().map_err(|e| project::io("sealed", &e))?;
+    step(session, job, COPYING).await;
+    let mut copy = project::copied(&captures, to, app_session)?;
+    step(session, job, OPENING).await;
+    let mut tapes = session.tapes();
+    if tapes.unstored() || tapes.recording().is_some() {
+        // Written to during the copy: the copy misses it.
+        drop(copy);
+        project::discard(to);
+        let now = session.clock.now();
+        let captures = closed(&mut tapes, now)?;
+        captures.seal().map_err(|e| project::io("sealed", &e))?;
+        copy = project::copied(&captures, to, app_session)?;
+    }
+    *tapes = Tapes::stored(copy, session.record).map_err(project::tape_error)?;
+    session.swapped(&tapes);
+    Ok(())
+}
+
+/// Closes the runs of `tapes` at `now`, then stores them as [stored] does.
+fn closed(tapes: &mut Tapes, now: SessionTime) -> Reply<Captures> {
+    tapes.close_runs(now).map_err(project::tape_error)?;
+    stored(tapes, now)
+}
+
+/// Stores `tapes` and seals what their runs hold, and gives their store to seal. Without a recording their runs close
+/// at `now`, so the next act opens a new bench run; a recording goes on.
+fn stored(tapes: &mut Tapes, now: SessionTime) -> Reply<Captures> {
+    if tapes.recording().is_none() {
+        tapes.close_runs(now).map_err(project::tape_error)?;
+    }
+    tapes.store().map_err(project::tape_error)?;
+    tapes.seal_runs().map_err(project::tape_error)?;
+    Ok(tapes.captures().clone())
+}

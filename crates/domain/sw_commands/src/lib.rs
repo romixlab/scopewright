@@ -27,6 +27,8 @@ mod file;
 mod following;
 mod gate;
 mod held;
+#[cfg(feature = "test-support")]
+mod held_tasks;
 mod host;
 mod hub;
 mod jobs;
@@ -48,6 +50,8 @@ mod reading;
 mod record;
 mod recorders;
 mod root;
+#[cfg(not(target_arch = "wasm32"))]
+mod saving;
 mod session;
 mod sessions;
 mod similar;
@@ -74,12 +78,16 @@ pub use clock::SystemClock;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
+#[cfg(feature = "test-support")]
+pub use held_tasks::HeldTasks;
 pub use host::{Clock, Tasks};
 pub use hub::HubArea;
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, LayoutsArea};
 pub use library::LibraryArea;
 pub use memory::Limits;
 pub use project::{EXTENSION, ProjectError};
+#[cfg(not(target_arch = "wasm32"))]
+pub use saving::TASK as SAVE_TASK;
 pub use session::{SessionArea, UNTITLED};
 pub use sw_capture::Tick;
 #[cfg(not(target_arch = "wasm32"))]
