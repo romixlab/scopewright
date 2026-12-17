@@ -5174,6 +5174,10 @@
           "description": "The resume point is gone: read everything again."
         },
         {
+          "const": "Jobs",
+          "description": "A job started or ended, or a spectrogram's track was written (TL-10): read `session.jobs` and `session.spectrograms` again."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."

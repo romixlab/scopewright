@@ -26,8 +26,10 @@ sw_panels = { workspace = true }
 # a UART's received chunks: their text and line errors (UART-2)
 sw_uart = { workspace = true }
 typetag = { workspace = true }
+ve_basics = { workspace = true }
 ve_theme = { workspace = true }
 ve_widget = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_uart = { workspace = true, features = ["std"] }
 
@@ -50,7 +52,6 @@ sw_sound_testkit = { workspace = true }
 sw_ui_testkit = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt"] }
-wire_weaver = { workspace = true, features = ["std"] }
 ww_i2c = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 

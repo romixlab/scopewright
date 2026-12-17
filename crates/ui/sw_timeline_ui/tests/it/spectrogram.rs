@@ -1,0 +1,131 @@
+//! A sound lane's menu offers Analyse ▸ Spectrogram: the spectrogram is computed in the background and shows as a
+//! heat-map lane right under its sound, its settings ticked in its own lane's menu; a change computes it again (TL-10).
+
+use crate::sound::{RATE, SECONDS, opened_with, press_with};
+use crate::{State, harness_of, settle};
+use egui::PointerButton;
+use egui::accesskit::Toggled;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use std::time::{Duration, Instant};
+use sw_api::Scopewright as _;
+use sw_api::sw_session_api::{JobStateOwned, Session as _, SpectrogramInfo};
+use sw_api_types::TrackId;
+use sw_commands::Commands;
+use sw_timeline_ui::TimelinePanel;
+use wire_weaver::CallContext;
+
+/// Against a hang only: a spectrogram of the clip takes well under a second.
+const WAIT: Duration = Duration::from_secs(60);
+
+/// The clip: a steady tone of 1 kHz, a sweep from 200 Hz to 3.8 kHz every 4 s, and a crackle every half second: a
+/// burst of noise that dies away in a few milliseconds.
+fn crackling() -> Vec<i64> {
+    let rate = f64::from(RATE);
+    let mut noise: u32 = 0x1234_5678;
+    (0..RATE * SECONDS)
+        .map(|k| {
+            let t = f64::from(k) / rate;
+            let tone = 2_000.0 * (std::f64::consts::TAU * 1_000.0 * t).sin();
+            let sweep_t = t % 4.0;
+            let sweep = 5_000.0 * (std::f64::consts::TAU * (200.0 * sweep_t + 450.0 * sweep_t * sweep_t)).sin();
+            noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let since = f64::from(k % (RATE / 2)) / rate;
+            let crackle = 20_000.0 * (-since / 0.002).exp() * (f64::from(noise >> 16) / 32_768.0 - 1.0);
+            #[expect(clippy::cast_possible_truncation, reason = "within the 16 bits of the clip")]
+            let sample = (tone + sweep + crackle).clamp(-32_768.0, 32_767.0) as i64;
+            sample
+        })
+        .collect()
+}
+
+/// Right-clicks the head of `track`'s lane: its menu opens.
+fn open_menu(h: &mut Harness<'_, State>, track: TrackId) {
+    let head = h.state().panel.head_rect(track).expect("the lane's head is on screen");
+    h.hover_at(head.center());
+    press_with(h, head.center(), true, PointerButton::Secondary);
+    press_with(h, head.center(), false, PointerButton::Secondary);
+    h.run_steps(2);
+}
+
+/// Clicks the entry `label` of an open menu.
+fn choose(h: &mut Harness<'_, State>, label: &str) {
+    h.get_by_label(label).click();
+    h.run_steps(2);
+}
+
+/// Steps the window until the session's one spectrogram is computed and its lane drawn; that spectrogram.
+fn computed(h: &mut Harness<'_, State>, commands: &Commands) -> SpectrogramInfo {
+    let served = commands.clone().served();
+    let cx = CallContext::local();
+    let started = Instant::now();
+    while started.elapsed() < WAIT {
+        h.step();
+        let (listed, jobs) = futures_lite::future::block_on(async {
+            let session = served.session();
+            (session.spectrograms(&cx).await.expect("listed"), session.jobs(&cx).await.expect("listed"))
+        });
+        let done = jobs.iter().all(|job| job.state != JobStateOwned::Running);
+        let one = listed.first().copied();
+        if let Some(one) = one.filter(|one| done && one.output.is_some()) {
+            let job = jobs.iter().find(|job| job.id == one.job).expect("its job");
+            assert_eq!(job.state, JobStateOwned::Done, "{job:?}");
+            settle(h);
+            return one;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("the spectrogram was not computed");
+}
+
+#[test]
+fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_it() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (commands, sound) = opened_with(dir.path(), &crackling());
+    let mut h = harness_of(commands.clone(), TimelinePanel::default());
+    settle(&mut h);
+
+    open_menu(&mut h, sound);
+    choose(&mut h, "Analyse ⏵");
+    choose(&mut h, "Spectrogram");
+    let first = computed(&mut h, &commands);
+    assert_eq!(h.state().panel.error(), None);
+    let output = first.output.expect("its grid track").track;
+    let (above, under) = (
+        h.state().panel.lane_rect(sound).expect("the sound's lane"),
+        h.state().panel.lane_rect(output).expect("the spectrogram's lane"),
+    );
+    assert!(
+        under.top() >= above.bottom() && under.top() - above.bottom() < 40.0,
+        "right under: {above:?} {under:?}"
+    );
+    h.snapshot_options("spectrogram_track", &sw_ui_testkit::snapshot_options());
+
+    open_menu(&mut h, sound);
+    choose(&mut h, "Analyse ⏵");
+    assert!(h.get_by_label("Spectrogram").accesskit_node().is_disabled(), "one per sound: off");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+
+    open_menu(&mut h, output);
+    choose(&mut h, "FFT size ⏵");
+    let ticked = |h: &Harness<'_, State>, label: &str| h.get_by_label(label).accesskit_node().toggled();
+    assert_eq!(ticked(&h, "4096 points"), Some(Toggled::True), "the size that holds");
+    assert_eq!(ticked(&h, "1024 points"), Some(Toggled::False));
+    choose(&mut h, "1024 points");
+    let second = computed(&mut h, &commands);
+    assert_eq!(
+        (second.settings.fft.get(), second.settings.overlap.get()),
+        (1024, 768),
+        "a new run, the overlap's share kept"
+    );
+    assert_ne!(second.job, first.job, "computed again");
+    let output = second.output.expect("its grid track").track;
+    assert!(h.state().panel.lane_rect(output).is_some(), "drawn again");
+
+    open_menu(&mut h, output);
+    choose(&mut h, "Remove spectrogram");
+    let served = commands.served();
+    let left = futures_lite::future::block_on(served.session().spectrograms(&CallContext::local())).expect("listed");
+    assert!(left.is_empty(), "removed");
+}

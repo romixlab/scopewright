@@ -12,11 +12,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - An opened sound file draws as a waveform lane; Space plays it through the sound device (FILE-2).
 - Command `session.spectrogram` computes a sound track's spectrogram as a job; it shows as it grows (TL-10).
 - Commands `session.jobs`, `job` and `cancel_job` list and stop the session's background jobs (TL-10).
+- A sound lane's menu offers Analyse ▸ Spectrogram; the spectrogram lane's own menu holds its settings (TL-10).
 
 ### Changed
 
 - The command contract is version 15: `session.open_sound`, and `SessionError::NotSound` (FILE-2).
-- The command contract is version 16: `session.spectrogram`, `spectrograms` and `drop_spectrogram` (TL-10).
+- The command contract is version 16: `session.spectrogram`, `spectrograms`, `drop_spectrogram` and the `Jobs` change (TL-10).
 
 ### Fixed
 

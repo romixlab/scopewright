@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::{LimitError, LookupError, RunId, TrackId, TrackRef};
 use sw_capture::Captures;
-use sw_session_api::{SPECTROGRAMS_MAX, SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
+use sw_session_api::{ChangeKind, SPECTROGRAMS_MAX, SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
 use sw_sound::{EngineKind, SoundError, Spectrogram, WindowKind};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -110,6 +110,7 @@ pub(crate) fn start(
         marks::spectrogram_failed(&error);
         locked(&shared.jobs).end(job, Ended::Failed("no task started"));
     }
+    shared.note(ChangeKind::Jobs);
     Ok(job)
 }
 
@@ -136,6 +137,8 @@ pub(crate) fn drop_one(shared: &Shared, input: TrackRef) -> Reply<()> {
     let at = list.0.iter().position(|entry| entry.input == input && entry.store == store);
     let old = list.0.remove(at.ok_or(CallError::Api(SessionError::NotFound))?);
     retire(shared, &old);
+    drop(list);
+    shared.note(ChangeKind::Jobs);
     Ok(())
 }
 
@@ -146,6 +149,10 @@ pub(crate) fn drop_of_tape(shared: &Shared, tape: sw_api_types::TapeId) {
     list.0 = kept;
     for old in &gone {
         retire(shared, old);
+    }
+    drop(list);
+    if !gone.is_empty() {
+        shared.note(ChangeKind::Jobs);
     }
 }
 
@@ -194,6 +201,8 @@ fn compute(shared: &Shared, captures: &Captures, mut spectrogram: Spectrogram, (
             jobs.end(job, Ended::Failed(&error.to_string()));
         }
     }
+    drop((jobs, list));
+    shared.note(ChangeKind::Jobs);
 }
 
 /// Notes the grid track of job `job`'s spectrogram.
@@ -201,6 +210,7 @@ fn set_output(shared: &Shared, job: sw_session_api::JobId, output: Option<TrackI
     if let Some(entry) = locked(&shared.spectrograms).0.iter_mut().find(|entry| entry.job == job) {
         entry.output = output;
     }
+    shared.note(ChangeKind::Jobs);
 }
 
 /// Closes the run of `spectrogram`, and hides it when `dropped`.

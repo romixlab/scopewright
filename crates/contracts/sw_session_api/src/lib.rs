@@ -257,6 +257,9 @@ pub enum ChangeKind {
     Actors,
     /// The resume point is gone: read everything again.
     Gap,
+    /// A job started or ended, or a spectrogram's track was written (TL-10): read `session.jobs` and
+    /// `session.spectrograms` again.
+    Jobs,
 }
 
 /// What a user item says.
