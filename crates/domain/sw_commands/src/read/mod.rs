@@ -107,7 +107,14 @@ fn in_run<'a>(run: &'a Run, store: &'a Store) -> impl Iterator<Item = Found> + '
         },
         decoder: ItemDecoder::i2c_calls(),
     });
-    let sound = (run.kind() == RunKind::File)
+    let sound = sound_found(run, store, id);
+    devices.chain(lanes).chain(buses).chain(sound)
+}
+
+/// The sound track of a file run (FILE-2).
+#[cfg(not(target_arch = "wasm32"))]
+fn sound_found<'a>(run: &'a Run, store: &'a Store, id: RunId) -> impl Iterator<Item = Found> + 'a {
+    (run.kind() == RunKind::File)
         .then(|| sw_sound::sound_track(store, id).ok().flatten())
         .flatten()
         .map(move |(track, file)| Found {
@@ -119,8 +126,13 @@ fn in_run<'a>(run: &'a Run, store: &'a Store) -> impl Iterator<Item = Found> + '
             },
             decoder: ItemDecoder::untyped(),
         })
-        .into_iter();
-    devices.chain(lanes).chain(buses).chain(sound)
+        .into_iter()
+}
+
+/// The browser opens no sound files, so a run has no sound track there.
+#[cfg(target_arch = "wasm32")]
+fn sound_found<'a>(_run: &'a Run, _store: &'a Store, _id: RunId) -> impl Iterator<Item = Found> + 'a {
+    std::iter::empty()
 }
 
 /// The bus `bus` of the device of `role` as a source; `None` for a path longer than a source's.
