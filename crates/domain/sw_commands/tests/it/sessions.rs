@@ -6,12 +6,14 @@ use crate::edits::{text, time};
 use crate::record::{of_pw0, record};
 use crate::session::{cycle, name, refused};
 use crate::{AGENT, Bench};
+use core::num::NonZeroUsize;
 use futures_lite::{StreamExt, future};
 use sw_api::Scopewright as _;
-use sw_api_types::{ActorId, MarkerKind, SessionId};
+use sw_api_types::{ActorId, LimitError, MarkerKind, SessionId};
 use sw_capture_api::{Capture as _, CaptureError};
 use sw_commands::{SESSION, UNTITLED};
-use sw_session_api::{Change, ChangeKind, Session as _, UserItemKindOwned};
+use sw_session_api::{Change, ChangeKind, SESSIONS_MAX, Session as _, SessionError, UserItemKindOwned};
+use sw_settings::SessionSettings;
 use sw_view_api::View as _;
 use wire_weaver::call::{CallError, ItemStream};
 use wire_weaver::stream::Positioned;
@@ -161,4 +163,34 @@ async fn the_feed_of_a_connection_follows_it_to_another_session() {
         .expect("put");
     assert_eq!(changed(&mut feed), [], "A's marker is not B's change");
     assert_eq!(on(&bench, &person).await, b);
+}
+
+/// The setting `session.open_max` bounds how many sessions open at once (PLAT-8).
+#[tokio::test(start_paused = true)]
+async fn session_open_max_refuses_past_the_setting() {
+    let bench = Bench::new();
+    let open_max = NonZeroUsize::new(2).expect("not zero");
+    bench.commands.use_session_settings(SessionSettings { open_max, ..SessionSettings::default() });
+    let person = Bench::person();
+    bench.served.view().mark(&person, time(0), text("in A"), MarkerKind::Note).await.expect("put, so A is kept");
+    bench.served.session().new(&person, name("bench B")).await.expect("room for a second");
+    let third = bench.served.session().new(&person, name("bench C")).await;
+    assert_eq!(refused(third), Some(SessionError::Limit { limit: LimitError::TooMany { max: 2 } }));
+}
+
+/// A `session.open_max` past the contract's own bound counts as that bound instead (PLAT-8).
+#[tokio::test(start_paused = true)]
+async fn session_open_max_never_passes_the_contracts_bound() {
+    let bench = Bench::new();
+    let open_max = NonZeroUsize::new(1000).expect("not zero");
+    bench.commands.use_session_settings(SessionSettings { open_max, ..SessionSettings::default() });
+    let person = Bench::person();
+    for n in 1..SESSIONS_MAX {
+        let at = i64::try_from(n).expect("a small index");
+        bench.served.view().mark(&person, time(at), text("kept"), MarkerKind::Note).await.expect("put, so this one is kept");
+        bench.served.session().new(&person, name(&format!("bench {n}"))).await.expect("room under the contract's bound");
+    }
+    let past_the_bound = bench.served.session().new(&person, name("one too many")).await;
+    let max = u32::try_from(SESSIONS_MAX).expect("the bound fits u32");
+    assert_eq!(refused(past_the_bound), Some(SessionError::Limit { limit: LimitError::TooMany { max } }));
 }

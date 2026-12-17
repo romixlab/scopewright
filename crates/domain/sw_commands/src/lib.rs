@@ -287,7 +287,7 @@ impl Commands {
         *locked(&self.process.files) = Some(Arc::new(layouts::Files::new(folders)));
     }
 
-    /// Groups the sessions' runs into tapes as `settings` says (PLAT-8).
+    /// Groups the sessions' runs into tapes and bounds how many may be open at once, as `settings` says (PLAT-8).
     pub fn use_session_settings(&self, settings: sw_settings::SessionSettings) {
         *locked(&self.process.tape_settings) = settings;
     }

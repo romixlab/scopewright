@@ -1,6 +1,7 @@
-//! The settings of a session: how it groups its runs into tapes, how much data it keeps in RAM, and when that
-//! moves to disk (PLAT-8).
+//! The settings of a session: how it groups its runs into tapes, how much data it keeps in RAM, when that moves to
+//! disk, and how many may be open at once (PLAT-8).
 
+use core::num::NonZeroUsize;
 use exact_units::units::Byte;
 use exact_units::{Count, Percent, Secs};
 use schemars::JsonSchema;
@@ -12,7 +13,8 @@ pub type Bytes = Count<Byte, u64>;
 /// What [MemoryMax::Share] takes a share of when the machine's RAM is not known: 4 GiB, all a wasm32 build reaches.
 pub const MACHINE_BYTES_UNKNOWN: Bytes = Bytes::new(4 << 30);
 
-/// How a session groups its runs into tapes, when a session in RAM moves to disk, and how much RAM it may hold.
+/// How a session groups its runs into tapes, when a session in RAM moves to disk, how much RAM it may hold, and how
+/// many sessions may be open at once.
 ///
 /// A new session keeps its data in RAM and never drops any of it. Where it has a disk, it spills to the untitled
 /// folder past [Self::spill_bytes] or once data sat unsaved for [Self::spill_idle]. Without a disk (the web build, a
@@ -36,6 +38,9 @@ pub struct SessionSettings {
     /// Most RAM a session's data holds: a share of the machine's RAM, or bytes. Past it a recording stops; data is
     /// never dropped.
     pub memory_max: MemoryMax,
+    /// Most sessions open at once, one per open project; past it `session.new` and `open` are refused. The contract
+    /// keeps a hard upper bound of its own for its lists, so a value past it counts as that bound instead.
+    pub open_max: NonZeroUsize,
 }
 
 impl Default for SessionSettings {
@@ -46,6 +51,7 @@ impl Default for SessionSettings {
             spill_bytes: Bytes::new(512 << 20),
             spill_idle: Secs::new(300),
             memory_max: MemoryMax::default(),
+            open_max: NonZeroUsize::new(16).expect("not zero"),
         }
     }
 }
@@ -82,7 +88,7 @@ impl MemoryMax {
 
 #[cfg(test)]
 mod tests {
-    use super::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryMax};
+    use super::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryMax, SessionSettings};
     use exact_units::Percent;
 
     #[test]
@@ -93,5 +99,10 @@ mod tests {
         assert_eq!(MemoryMax::Share(Percent::new(100)).bytes(Some(machine)), machine);
         assert_eq!(MemoryMax::Share(Percent::new(250)).bytes(None), MACHINE_BYTES_UNKNOWN, "past 100 % is all of it");
         assert_eq!(MemoryMax::Bytes(Bytes::new(1 << 20)).bytes(Some(machine)), Bytes::new(1 << 20));
+    }
+
+    #[test]
+    fn at_most_16_sessions_open_by_default() {
+        assert_eq!(SessionSettings::default().open_max.get(), 16);
     }
 }
