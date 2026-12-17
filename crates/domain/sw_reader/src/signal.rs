@@ -1,8 +1,9 @@
 //! Measuring a track of numbers over time: each value holds until the next one.
 
-use crate::{ItemDecoder, Tick, TrackReader};
+use crate::{ItemDecoder, TrackReader};
 use core::ops::Range;
 use eventfull_store::StoreError;
+use sw_capture::Tick;
 use ww_quantity::{DynQuantity, DynUnit};
 use ww_si::exact_units::{Rounding, Unit as _};
 use ww_si::units::{Sample, Second};

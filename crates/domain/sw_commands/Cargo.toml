@@ -31,6 +31,8 @@ sw_i2c = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 # the session's jobs and the analyses run as jobs: spectrograms, bursts, rates
 sw_jobs = { workspace = true }
+# the items, values and signals of the tracks the read commands answer with
+sw_reader = { workspace = true }
 sw_layouts = { workspace = true }
 sw_layouts_api = { workspace = true, features = ["local"] }
 sw_library_api = { workspace = true, features = ["local"] }

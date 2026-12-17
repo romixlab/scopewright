@@ -9,9 +9,10 @@ use futures_lite::stream;
 use std::collections::VecDeque;
 use std::sync::{Arc, Weak};
 use sw_api_types::{SessionTime, TrackRef};
+use sw_capture::Tick;
 use sw_capture::eventfull_store::{RunSnapshot, Subscription};
-use sw_capture::{Grown, Tick};
 use sw_capture_api::{ItemPlace, LIVE_EVERY_MAX, LIVE_EVERY_MIN, TrackTick};
+use sw_reader::Grown;
 use wire_weaver::call::{Error, ItemStream, item_stream};
 use ww_si::{Index, Millis, Nanos};
 

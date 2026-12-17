@@ -15,8 +15,9 @@ use core::ops::Range;
 use sw_actors::clipped;
 use sw_api_types::{LookupError, RoleOwned, RunId, SessionTime, SourceRefOwned, TapeId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
-use sw_capture::{ItemDecoder, ReadError, Tick, TrackReader, TrackShape};
+use sw_capture::{Tick, TrackShape};
 use sw_capture_api::{CaptureError, NAME_MAX, SCAN_MAX, TRACKS_PAGE_MAX, TrackFilterOwned, TrackInfoOwned, TrackKind, TrackPageOwned};
+use sw_reader::{ItemDecoder, ReadError, TrackReader};
 use sw_session::{Run, RunKind, Tapes};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -231,7 +232,8 @@ fn time(at: Tick) -> SessionTime {
 mod tests {
     use super::*;
     use sw_api_types::LimitError;
-    use sw_capture::{ALL_TIME, Captures, EventsTrack, TrackHints};
+    use sw_capture::{Captures, EventsTrack, TrackHints};
+    use sw_reader::ALL_TIME;
 
     /// A track of its own run, holding `items` items, from tick 0 on, one apart.
     fn opened(items: usize) -> Opened {

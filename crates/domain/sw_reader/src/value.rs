@@ -1,12 +1,11 @@
 //! The items of a track as values: decoded with the device's API, as acts or as I2C calls, told as text, fields and
 //! numbers.
 
-use crate::stamp::is_timed;
-use crate::{DeviceSource, END_ESTIMATED};
 use core::cmp::Ordering;
 use core::fmt::Write as _;
 use serde_json::Value as Json;
 use std::sync::Arc;
+use sw_capture::{DeviceSource, END_ESTIMATED, is_timed};
 use sw_items::act::ActOwned;
 use sw_items::i2c::I2cCallOwned;
 use wire_weaver::by_path::item_at;

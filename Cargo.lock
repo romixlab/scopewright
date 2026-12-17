@@ -5238,14 +5238,11 @@ dependencies = [
  "futures-channel",
  "futures-lite",
  "logweaver_marks",
- "serde_json",
  "sw_clock",
  "sw_devices",
  "sw_items",
  "tempfile",
  "wire_weaver",
- "ww_json",
- "ww_quantity",
  "ww_self",
  "ww_si",
  "ww_tape",
@@ -5299,6 +5296,7 @@ dependencies = [
  "sw_layouts_api",
  "sw_library_api",
  "sw_paths",
+ "sw_reader",
  "sw_session",
  "sw_session_api",
  "sw_settings",
@@ -5747,6 +5745,22 @@ version = "0.23.0"
 dependencies = [
  "sw_api",
  "sw_portwright",
+]
+
+[[package]]
+name = "sw_reader"
+version = "0.23.0"
+dependencies = [
+ "eventfull_core",
+ "eventfull_store",
+ "serde_json",
+ "sw_capture",
+ "sw_items",
+ "wire_weaver",
+ "ww_json",
+ "ww_quantity",
+ "ww_self",
+ "ww_si",
 ]
 
 [[package]]

@@ -7,12 +7,13 @@ use core::cmp::Ordering;
 use core::ops::Range;
 use sw_actors::clipped;
 use sw_api_types::{LookupError, SessionTime, TrackRef};
+use sw_capture::Tick;
 use sw_capture::eventfull_store::StoreError;
-use sw_capture::{ItemField, ItemValue, PlacedItem, Tick};
 use sw_capture_api::{
     Detail, FIELDS_MAX, FieldOp, FieldOwned, FieldTestOwned, ITEM_DETAIL_MAX, ITEM_LINE_MAX, ITEMS_PAGE_MAX, ItemDetailOwned,
     ItemFilterOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned, READ_REPLY_MAX, TrackKind, VALUE_TEXT_MAX,
 };
+use sw_reader::{ItemField, ItemValue, PlacedItem};
 use ww_api::prelude::MaxLen;
 use ww_si::units::{Byte, Item};
 use ww_si::{Count, Index};

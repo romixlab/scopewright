@@ -7,12 +7,13 @@ use core::cmp::Reverse;
 use core::ops::Range;
 use std::collections::BTreeMap;
 use sw_api_types::{SessionSpan, TimeRange, TrackRef};
+use sw_capture::Tick;
 use sw_capture::eventfull_store::StoreError;
-use sw_capture::{ALL_TIME, Signal, Tick, length_of};
 use sw_capture_api::{
     CaptureError, DwellOwned, KindStatsOwned, Measure, MeasurementOwned, SCAN_MAX, STATS_TOP_MAX, TrackKind, TrackSummaryOwned,
     TypeCountOwned,
 };
+use sw_reader::{ALL_TIME, Signal, length_of};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::exact_units::Unit;

@@ -104,13 +104,13 @@ async fn the_inspector_says_an_end_is_estimated() {
             let fields = item.fields.as_ref().expect("fields asked for");
             fields
                 .iter()
-                .find(|field| field.name.as_str() == sw_capture::END_FIELD)
+                .find(|field| field.name.as_str() == sw_reader::END_FIELD)
                 .map(|field| field.value.as_str().to_owned())
         })
         .collect();
     assert_eq!(
         ends,
-        [Some(sw_capture::END_ESTIMATED_TEXT.to_owned()), None],
+        [Some(sw_reader::END_ESTIMATED_TEXT.to_owned()), None],
         "only the chunk without a measured end"
     );
 }

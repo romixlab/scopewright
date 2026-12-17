@@ -1,0 +1,26 @@
+[package]
+name = "sw_reader"
+description = "Reads a capture's tracks: items in time order, their values as fields and text, a series as a signal"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_core = { workspace = true, features = ["std"] }
+eventfull_store = { workspace = true }
+# an item's value as text and as a number with its unit
+serde_json = { workspace = true }
+sw_capture = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_json = { workspace = true }
+ww_quantity = { workspace = true }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["information", "counting"] }
+
+[lints]
+workspace = true

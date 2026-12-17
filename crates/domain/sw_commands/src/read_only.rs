@@ -11,9 +11,9 @@ use std::sync::{Arc, Weak};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_api_types::{RunId, SessionTime, TimeRange, TrackId, TrackRef};
 #[cfg(not(target_arch = "wasm32"))]
-use sw_capture::Grown;
-#[cfg(not(target_arch = "wasm32"))]
 use sw_capture::eventfull_store::Change;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_reader::Grown;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_session_api::ChangeKind;
 #[cfg(not(target_arch = "wasm32"))]

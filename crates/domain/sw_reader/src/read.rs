@@ -1,12 +1,13 @@
 //! Reading one track of a run: its final chunks, its open items, and the late ones its backfill run holds, in order of
 //! start.
 
-use crate::{Tick, TrackId};
 use core::iter::Peekable;
 use core::ops::Range;
 use eventfull_core::ItemRef;
+use eventfull_core::TrackId;
 use eventfull_store::{ChunkCache, EventItem, EventReads, RunSnapshot, StoreError, TrackSnapshot};
 use std::sync::Arc;
+use sw_capture::Tick;
 use ww_si::Count;
 use ww_si::units::Item;
 
@@ -297,7 +298,8 @@ impl<M: Iterator<Item = Result<EventItem, StoreError>>> Iterator for Merged<'_, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Capture, Captures, EventsTrack, EventsWriter, SessionClock, TrackHints};
+    use eventfull_store::EventsWriter;
+    use sw_capture::{Capture, Captures, EventsTrack, SessionClock, TrackHints};
 
     /// More late items than any test has.
     const LATE_MAX: usize = 100;

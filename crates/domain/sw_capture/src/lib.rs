@@ -13,13 +13,10 @@ mod clocks;
 mod compare;
 mod device;
 mod head;
-mod read;
 mod record;
 mod series;
 mod shown;
-mod signal;
 mod stamp;
-mod value;
 
 use eventfull_core::{
     ActorId, Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, WireVersion,
@@ -47,12 +44,10 @@ pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED
 pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};
 pub use eventfull_store;
 pub use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
-pub use read::{ALL_TIME, Grown, PlacedItem, ReadError, TrackReader};
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use series::SeriesTrack;
-pub use signal::{Signal, length_of};
+pub use stamp::is_timed;
 pub use sw_clock::DeviceClock;
-pub use value::{END_ESTIMATED_TEXT, END_FIELD, ItemDecoder, ItemField, ItemValue, hex};
 
 /// Most bytes a store of [Captures::in_memory] holds; past it the oldest pieces of every run go.
 pub(crate) const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);

@@ -55,7 +55,7 @@ fn size_of(number: NumericBaseType) -> Option<Count<Byte, u8>> {
 }
 
 /// Whether `item` is a `ww_si::Timed` of something.
-pub(crate) fn is_timed(api: &ApiBundleOwned, item: &ItemStructOwned) -> bool {
+pub fn is_timed(api: &ApiBundleOwned, item: &ItemStructOwned) -> bool {
     let Some(instance) = &item.instance_of else { return false };
     let Ok((TypeOwned::Struct(generic), krate)) = api.get_ty(instance.type_idx.0) else {
         return false;

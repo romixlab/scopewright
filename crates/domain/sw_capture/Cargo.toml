@@ -17,10 +17,6 @@ futures-channel = { workspace = true }
 futures-lite = { workspace = true }
 # spans and events in the app's own log (PLAT-15)
 logweaver_marks = { workspace = true }
-# an item's value as text and as a number with its unit
-serde_json = { workspace = true }
-ww_json = { workspace = true }
-ww_quantity = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_self = { workspace = true, features = ["std"] }
 ww_tape = { workspace = true, features = ["std"] }
