@@ -170,6 +170,11 @@ impl Actors {
         self.lock().registry.connected_infos().take(ACTORS_MAX).cloned().collect()
     }
 
+    /// The connections an actor is on, at most [ACTORS_MAX].
+    pub fn connections(&self) -> Vec<Connection> {
+        self.lock().registry.connections().take(ACTORS_MAX).collect()
+    }
+
     /// The policy in force.
     pub fn policy(&self) -> PolicyOwned {
         self.lock().policy.clone()

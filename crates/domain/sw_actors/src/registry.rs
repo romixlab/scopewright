@@ -184,6 +184,11 @@ impl Registry {
         std::mem::take(&mut self.moved)
     }
 
+    /// The connections that have an actor on them.
+    pub(crate) fn connections(&self) -> impl Iterator<Item = Connection> {
+        self.connected().filter_map(|e| e.connection)
+    }
+
     pub(crate) fn connected_infos(&self) -> impl Iterator<Item = &ActorInfoOwned> {
         self.connected().map(|e| &e.info)
     }
@@ -223,6 +228,7 @@ mod tests {
         assert_eq!(b, actor_id("claude-code#2"));
         assert!(registry.get(a).is_some(), "a departed actor is still known");
         assert!(registry.on(Connection(17)).is_none(), "its connection is unbound");
+        assert_eq!(registry.connections().collect::<Vec<_>>(), [Connection(18)], "only the connected one");
     }
 
     #[test]
