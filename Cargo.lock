@@ -5232,9 +5232,7 @@ dependencies = [
 name = "sw_capture"
 version = "0.23.0"
 dependencies = [
- "eventfull_bursts",
  "eventfull_core",
- "eventfull_rate",
  "eventfull_store",
  "eventfull_time",
  "futures-channel",
@@ -5587,6 +5585,10 @@ dependencies = [
 name = "sw_jobs"
 version = "0.23.0"
 dependencies = [
+ "eventfull_bursts",
+ "eventfull_core",
+ "eventfull_rate",
+ "eventfull_store",
  "logweaver_marks",
  "sw_api_types",
  "sw_capture",
@@ -5596,6 +5598,7 @@ dependencies = [
  "sw_sound",
  "wire_weaver",
  "ww_api",
+ "ww_self",
  "ww_si",
  "ww_snapshots",
 ]
@@ -5891,6 +5894,7 @@ dependencies = [
  "sw_fake_device",
  "sw_i2c",
  "sw_items",
+ "sw_jobs",
  "sw_panels",
  "sw_settings",
  "sw_sound",

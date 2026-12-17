@@ -6,19 +6,15 @@
 //! ([Captures::open], [Captures::transfer]). [Capture] is one run being written, to which a track is added at any
 //! time: one of the session's own items ([Capture::add_events]), a device stream's ([Capture::add_device]), or
 //! samples on a fixed grid, such as a sound file's ([Capture::add_series]).
-//! [Recorder] writes the items of the streams of a recording on their tracks. [Bursts] finds the bursts of a series
-//! track as an events track of a run of its own (TL-15).
+//! [Recorder] writes the items of the streams of a recording on their tracks.
 
 mod batched;
-mod bursts;
 mod clocks;
 mod compare;
 mod device;
 mod head;
-mod rate;
 mod read;
 mod record;
-mod recorded;
 mod series;
 mod shown;
 mod signal;
@@ -45,16 +41,12 @@ use {
     std::path::{Path, PathBuf},
 };
 
-pub use bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts, BurstsSettings, Db, Hysteresis};
 pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
 pub use compare::{FIT_PAIRS_MAX, Member};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
-pub use eventfull_bursts::Error as BurstsError;
 pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};
-pub use eventfull_rate::{Error as RateError, FieldError as RateFieldError};
 pub use eventfull_store;
 pub use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
-pub use rate::{Rate, RateFilter, RateSettings};
 pub use read::{ALL_TIME, Grown, PlacedItem, ReadError, TrackReader};
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use series::SeriesTrack;

@@ -6,11 +6,12 @@
 //! (`Commands::set_snapshots` of `sw_commands`).
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
+use crate::producer::rate::{Rate, RateFilter, RateSettings};
 use crate::work::{Host, Reply, settings_refused};
+use eventfull_rate::{Error as RateError, FieldError as RateFieldError};
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TrackRef};
 use sw_capture::eventfull_store::Store;
-use sw_capture::{Rate, RateError, RateFieldError, RateFilter, RateSettings};
 use sw_session_api::{JobId, RATES_MAX, RateFilterOwned, RateInfoOwned, RateSettingsOwned, SessionError};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;

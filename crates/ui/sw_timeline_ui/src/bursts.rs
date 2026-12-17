@@ -10,8 +10,8 @@ use eventfull_timeline::widget::LaneAction;
 use sw_api::sw_session_api::{BurstsInfo, BurstsPresetOwned, BurstsSettings, Db, Thresholds};
 use sw_api_types::ww_si::{Micros, Nanos};
 use sw_api_types::{TrackId, TrackRef};
-use sw_capture::Bursts;
 use sw_capture::eventfull_store::Store;
+use sw_jobs::Bursts;
 use sw_panels::Api;
 
 /// The id of Analyse ▸ Bursts.

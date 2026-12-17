@@ -5,11 +5,12 @@
 //! `sw_commands`).
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
+use crate::producer::bursts::{Bursts, Hysteresis};
 use crate::work::{Host, Reply, settings_refused};
+use eventfull_bursts::Error as BurstsError;
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TrackRef};
 use sw_capture::eventfull_store::Store;
-use sw_capture::{Bursts, BurstsError, Hysteresis};
 use sw_session_api::{BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, JobId, PRESETS_MAX, SessionError, Thresholds};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -93,9 +94,9 @@ pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
 }
 
 /// The detector's settings for those of the wire.
-fn producer(settings: BurstsSettings) -> sw_capture::BurstsSettings {
+fn producer(settings: BurstsSettings) -> crate::producer::bursts::BurstsSettings {
     let hysteresis = |t: Thresholds| Hysteresis { on: t.on, off: t.off };
-    sw_capture::BurstsSettings {
+    crate::producer::bursts::BurstsSettings {
         channel: settings.channel,
         short: settings.short,
         long: settings.long,
@@ -108,7 +109,7 @@ fn producer(settings: BurstsSettings) -> sw_capture::BurstsSettings {
 }
 
 /// The wire's settings for those of the detector; `None` for those the wire refuses.
-fn wire(settings: sw_capture::BurstsSettings) -> Option<BurstsSettings> {
+fn wire(settings: crate::producer::bursts::BurstsSettings) -> Option<BurstsSettings> {
     let thresholds = |h: Hysteresis| Thresholds { on: h.on, off: h.off };
     let wire = BurstsSettings {
         channel: settings.channel,

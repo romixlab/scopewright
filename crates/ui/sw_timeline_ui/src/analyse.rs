@@ -21,8 +21,8 @@ use sw_api::sw_session_api::{
 use sw_api_types::ww_si::prefix::Micro;
 use sw_api_types::ww_si::{Count, Nanos};
 use sw_api_types::{RunId, TrackId, TrackRef};
-use sw_capture::Bursts;
 use sw_capture::eventfull_store::{Store, describe};
+use sw_jobs::Bursts;
 use sw_panels::{Api, Changes};
 use ve_basics::calls::Feed;
 use ww_api::prelude::MaxLen;

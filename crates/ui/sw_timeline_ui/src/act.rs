@@ -7,10 +7,10 @@ use eventfull_view::Texts;
 use eventfull_view::card::Mark;
 use eventfull_view::decode::{Decoder, Decoders, ItemType, Tooltip};
 use std::sync::Arc;
-use sw_capture::{BURST_CRATE, BURST_PATH};
 use sw_items::ITEMS_CRATE;
 use sw_items::act::{ACT_PATH, ActOwned, OutcomeOwned};
 use sw_items::i2c::I2C_CALL_PATH;
+use sw_jobs::{BURST_CRATE, BURST_PATH};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 
 /// Colour category of an act that succeeded.

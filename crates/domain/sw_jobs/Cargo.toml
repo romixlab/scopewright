@@ -10,6 +10,12 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# The bursts of a series track found as events (TL-15)
+eventfull_bursts = { workspace = true }
+eventfull_core = { workspace = true, features = ["std"] }
+# The rate of an events track as a series (TL-17)
+eventfull_rate = { workspace = true }
+eventfull_store = { workspace = true }
 # a warning in the app's own log when an analysis fails (PLAT-15)
 logweaver_marks = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
@@ -20,6 +26,7 @@ sw_session_api = { workspace = true, features = ["std"] }
 sw_settings = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 # the API snapshots a rate's filter needs (TL-17)
 ww_snapshots = { workspace = true }

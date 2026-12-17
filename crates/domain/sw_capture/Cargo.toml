@@ -10,11 +10,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-# The bursts of a series track found as events (TL-15)
-eventfull_bursts = { workspace = true }
 eventfull_core = { workspace = true, features = ["std"] }
-# The rate of an events track as a series (TL-17)
-eventfull_rate = { workspace = true }
 eventfull_store = { workspace = true }
 eventfull_time = { workspace = true, features = ["std"] }
 futures-channel = { workspace = true }

@@ -7,6 +7,7 @@
 mod analysis;
 pub mod bursts;
 mod jobs;
+mod producer;
 pub mod rate;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrogram;
@@ -15,4 +16,6 @@ mod spectrograms;
 mod work;
 
 pub use jobs::{Busy, Ended, Jobs, Stop};
+pub use producer::bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts};
+pub use producer::rate::Rate;
 pub use work::{Host, Reply, Work, drop_of_runs};

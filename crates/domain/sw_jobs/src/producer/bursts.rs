@@ -7,7 +7,7 @@
 //! and stops between steps. [Bursts::of_run] finds a result again in a project opened later: its run's record names
 //! the input and the settings.
 
-use crate::recorded;
+use super::recorded;
 use eventfull_bursts::{Error, PRODUCER, Producer, Settings};
 use eventfull_core::{ItemsOwned, RunId, TrackId, TrackKindOwned};
 use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
@@ -15,7 +15,7 @@ use std::sync::Arc;
 use ww_si::Count;
 use ww_si::units::Sample;
 
-pub use eventfull_bursts::{Db, Hysteresis, Settings as BurstsSettings};
+pub use eventfull_bursts::{Hysteresis, Settings as BurstsSettings};
 pub use eventfull_core::{BURST_PATH, Burst};
 
 /// The crate whose type a bursts track's items are: [Burst] at [BURST_PATH].

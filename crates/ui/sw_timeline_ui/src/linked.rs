@@ -12,9 +12,10 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::{RunId, TrackId, TrackRef};
+use sw_capture::ClockKey;
 use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
-use sw_capture::{ClockKey, Rate};
 use sw_commands::Commands;
+use sw_jobs::Rate;
 
 /// Where the shared context is kept in egui's memory.
 fn context_id() -> egui::Id {

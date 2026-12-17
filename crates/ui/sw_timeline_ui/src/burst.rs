@@ -6,7 +6,7 @@
 use eventfull_view::Texts;
 use eventfull_view::card::Mark;
 use eventfull_view::decode::{Cells, Decoder, NumberField, Tooltip, float};
-use sw_capture::Burst;
+use sw_jobs::Burst;
 use ww_api::shrink_wrap::DeserializeShrinkWrap as _;
 
 /// Colour category of a burst that ended where the signal went quiet.

@@ -9,8 +9,8 @@ use eventfull_timeline::widget::LaneAction;
 use sw_api::sw_session_api::{RateFilterOwned, RateInfoOwned, RateSettingsOwned};
 use sw_api_types::ww_si::Nanos;
 use sw_api_types::{TrackId, TrackRef};
-use sw_capture::Rate;
 use sw_capture::eventfull_store::Store;
+use sw_jobs::Rate;
 use sw_panels::Api;
 
 /// The id of Analyse ▸ Rate.

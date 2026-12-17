@@ -7,7 +7,7 @@
 //! so the caller reports progress and stops between steps. [Rate::of_run] finds a result again in a project opened later: its run's record names the input and
 //! the settings.
 
-use crate::recorded;
+use super::recorded;
 use eventfull_core::{RunId, TrackId, TrackKindOwned};
 use eventfull_rate::{Error, PRODUCER, Producer, Windows, series_def};
 use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
