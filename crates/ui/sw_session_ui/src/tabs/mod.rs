@@ -18,8 +18,7 @@ use ve_theme::Tone;
 use ve_theme::topbar::{DocTab, DocTabs};
 use ww_si::Millis;
 
-use crate::Notice;
-use crate::keep::send_or_tell;
+use crate::notice::{Notice, send_or_notice};
 
 /// The `+` button's tooltip.
 pub const NEW_PROJECT: &str = "New project";
@@ -130,7 +129,8 @@ impl ProjectTabs {
     }
 
     fn send(&mut self, command: Command) {
-        send_or_tell(&mut self.feed, &mut self.notices, command.what(), model::send(self.api.clone(), command));
+        let what = command.what();
+        send_or_notice(&mut self.feed, model::send(self.api.clone(), command), what, &mut self.notices);
     }
 
     fn notice(&mut self, tone: Tone, text: String) {

@@ -10,7 +10,7 @@ use egui::{ImageSource, TextureHandle};
 use ve_app::prelude::Widget;
 use ve_app::{Layout, Shell, ShellOptions, Slots};
 use ve_basics::{BuildInfo, StartupGuard};
-use ve_dash::Message;
+use ve_dash::{Item, Message};
 use ve_theme::Tone;
 use ve_theme::topbar::Logo;
 
@@ -22,7 +22,7 @@ use std::sync::Arc;
 use sw_actors_ui::{AgentsPanel, Waiting};
 use sw_devices_ui::DevicesWidget;
 use sw_panels::Opener;
-use sw_session_ui::{Files, Keeper, Picker, ProjectTabs, SourcesPanel};
+use sw_session_ui::{Files, Keeper, Picker, ProjectTabs, Recoverer, SourcesPanel};
 use sw_timeline_ui::TimelinePanel;
 
 /// The app's icon, also its mark in the top bar.
@@ -116,6 +116,8 @@ pub struct App {
     files: Files,
     /// Transient: a tab per open session at the top; the panels follow the focused one (PLAT-8).
     tabs: ProjectTabs,
+    /// Transient: the spilled untitled projects left to recover (PLAT-20).
+    recoverer: Recoverer,
     /// Transient: the session settings the limits were last made from, and the machine's RAM, read at start (PLAT-8).
     session_given: (sw_settings::SessionSettings, Option<sw_settings::Bytes>),
     /// The top bar's mark; the texture lives as long as this handle.
@@ -208,6 +210,7 @@ impl App {
         let files = Files::new(Arc::new(commands.clone().served()), picker);
         let mut tabs = ProjectTabs::new(Arc::new(commands.clone().served()));
         tabs.set_similar_opens(layered.settings().projects.similar_opens);
+        let recoverer = Recoverer::new(Arc::new(commands.clone().served()));
         let sources = SourcesPanel::new(Arc::new(commands.clone().served()), {
             let commands = commands.clone();
             Arc::new(move || commands.now())
@@ -236,6 +239,7 @@ impl App {
             keeper,
             files,
             tabs,
+            recoverer,
             session_given,
             _logo: logo,
         }
@@ -279,6 +283,10 @@ impl App {
         let tabbed = self.tabs.poll(ctx);
         let notices = self.keeper.take_notices().into_iter().chain(self.files.take_notices()).chain(tabbed);
         for notice in notices {
+            self.shell.messages().push(Message::new(notice.tone, notice.text));
+        }
+        self.recoverer.poll(ctx);
+        for notice in self.recoverer.take_notices() {
             self.shell.messages().push(Message::new(notice.tone, notice.text));
         }
         for opened in self.opener.poll(ctx) {
@@ -389,6 +397,15 @@ impl App {
     }
 }
 
+/// `slots` with `item`'s bottom bar entry and `content` under `id`, once there is an `item`; `slots` as they are
+/// otherwise.
+fn with_bottom_item<'a>(slots: Slots<'a>, item: Option<Item>, id: &'static str, content: impl FnMut(&mut egui::Ui) + 'a) -> Slots<'a> {
+    match item {
+        Some(item) => slots.bottom_left(item).bottom_content(id, content),
+        None => slots,
+    }
+}
+
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         let _logic = logweaver_marks::span!("app.logic");
@@ -418,7 +435,9 @@ impl eframe::App for App {
         self.shell.actions_mut().set_enabled(sw_session_ui::OPEN, no_dialog);
         let (storage, spilled) = (self.keeper.storage_item(), self.keeper.spilled_item());
         let saving = self.keeper.saving_item();
+        let untitled = self.recoverer.item();
         let keeper = &mut self.keeper;
+        let recoverer = &mut self.recoverer;
         let sources = &mut self.sources;
         let agents = &mut self.agents_tool;
         let places = pages::places(|key| self.shell.is_page_empty(key));
@@ -435,10 +454,8 @@ impl eframe::App for App {
             .palette_group(PAGES_GROUP, '@', pages::palette());
         let slots = saving.into_iter().chain(storage).fold(slots, Slots::bottom_right);
         let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
-        let slots = match spilled {
-            Some(item) => slots.bottom_left(item).bottom_content(sw_session_ui::SPILLED, |ui| keeper.spilled_ui(ui)),
-            None => slots,
-        };
+        let slots = with_bottom_item(slots, spilled, sw_session_ui::SPILLED, |ui| keeper.spilled_ui(ui));
+        let slots = with_bottom_item(slots, untitled, sw_session_ui::UNTITLED, |ui| recoverer.ui(ui));
         let out = self.shell.show(ui, slots);
         if let Some(clicked) = &out.bottom.clicked {
             self.files.answer(clicked);

@@ -1,7 +1,7 @@
 //! The sound files being read into the session (FILE-2): each read is a session job, shown among the bottom bar's
 //! jobs with its progress. Cancel on the bar cancels the session's job; its end becomes a notice.
 
-use crate::keep::Notice;
+use crate::notice::Notice;
 use std::path::PathBuf;
 use sw_api::sw_session_api::{JOBS_MAX, JobId, JobInfoOwned, JobStateOwned, OpenedFile};
 use ve_theme::Tone;

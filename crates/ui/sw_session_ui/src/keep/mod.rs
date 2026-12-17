@@ -12,6 +12,7 @@ mod ask;
 mod bar;
 mod model;
 
+use crate::notice::{Notice, poll_feed, send_or_notice};
 use ask::Ask;
 use model::{Command, Done, Shown};
 use sw_api::sw_api_types::SessionId;
@@ -34,33 +35,6 @@ pub const CLOSE: &str = "session.close";
 
 /// How long after a failed read the keeping reads again.
 const RETRY: Millis<u32> = Millis::new(1_000);
-
-/// A short notice for the bottom bar's messages.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Notice {
-    /// Its tone, said in the text too.
-    pub tone: Tone,
-    /// What happened.
-    pub text: String,
-}
-
-/// Sends `call`, the command `what`, on `feed`, and gives whether it went; when too many commands wait it is not
-/// sent, and a notice in `notices` says so.
-pub(crate) fn send_or_tell<T>(
-    feed: &mut Feed<T, Changes>,
-    notices: &mut Vec<Notice>,
-    what: String,
-    call: impl Future<Output = T> + Send + 'static,
-) -> bool {
-    let sent = feed.send(call).is_ok();
-    if !sent {
-        notices.push(Notice {
-            tone: Tone::Crit,
-            text: format!("{what} was not sent: too many commands wait"),
-        });
-    }
-    sent
-}
 
 /// The File menu's actions on the session: Save, Save as and Close.
 pub fn actions() -> [Action; 3] {
@@ -125,8 +99,7 @@ impl Keeper {
     /// Takes the answers of finished reads and commands, and reads when the session changed; never blocks. Call it
     /// once per frame, before the bar is built.
     pub fn poll(&mut self, ctx: &egui::Context) {
-        let api = &self.api;
-        for done in self.feed.poll(ctx, || model::read(api.clone())) {
+        for done in poll_feed(&mut self.feed, ctx, self.api.clone(), model::read) {
             self.finish(ctx, done);
         }
     }
@@ -200,7 +173,8 @@ impl Keeper {
 
     fn send(&mut self, command: Command) {
         let saves = command.saves();
-        let sent = send_or_tell(&mut self.feed, &mut self.notices, command.what(), model::send(self.api.clone(), command));
+        let what = command.what();
+        let sent = send_or_notice(&mut self.feed, model::send(self.api.clone(), command), what, &mut self.notices);
         self.sending_save |= sent && saves;
     }
 
