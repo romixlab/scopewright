@@ -5,7 +5,7 @@ use crate::Bench;
 use crate::edits::{on, text, time};
 use crate::project::at;
 use crate::record::{of_pw0, record};
-use crate::session::{name, refused};
+use crate::session::{cycle, name, refused};
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{EntryRef, MarkerKind, SessionId, SessionTime, TargetOwned, TrackRef};
@@ -203,4 +203,24 @@ async fn a_session_in_ram_spills_to_be_compared_and_a_comparison_needs_two_proje
     assert!(matches!(storage.kept, KeptOwned::Spilled { .. }), "B spilled: {:?}", storage.kept);
     let nested = refused(session.compare(&person, sessions(&[b, c]), AlignmentOwned::Wall).await);
     assert_eq!(nested, Some(SessionError::Compare { why: CompareError::Nested }));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_closed_after_a_save_goes_on_untitled_on_a_clock_of_its_own() {
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    let person = Bench::person();
+    cycle(&bench).await;
+    let a = bench.root.path().join("a.wwt");
+    session.save_as(&person, at(&a)).await.expect("saved");
+    session.close(&person).await.expect("nothing to save");
+
+    cycle(&bench).await;
+    let b = bench.root.path().join("b.wwt");
+    session.save_as(&person, at(&b)).await.expect("the similar project saves");
+    session.close(&person).await.expect("nothing to save");
+
+    let a_id = session.open(&person, at(&a)).await.expect("the saved project opens");
+    let b_id = session.open(&person, at(&b)).await.expect("the similar one opens");
+    session.compare(&person, sessions(&[a_id, b_id]), AlignmentOwned::Wall).await.expect("not on the same clock");
 }

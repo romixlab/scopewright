@@ -49,6 +49,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A spill to the untitled folder no longer stalls the window while it copies the session's data (PLAT-30).
 - A link to nothing inside an app folder no longer leads an agent's write out of it (AI-9).
 - Opening a path that is itself the untitled scratch folder no longer gets a forced file extension (PLAT-20).
+- A session closed after a save no longer goes on untitled on the saved project's clock (PLAT-35).
 
 ## [0.23.0] - 2026-12-18
 

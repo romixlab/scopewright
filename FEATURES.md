@@ -237,9 +237,10 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🐛 **PLAT-34 Shadowed map tracks**: two compared projects of the same device share track ids, so their map tracks
   hide each other's (TRK-21). A comparison places each project's anchored clocks by manual segments instead; a clock
   only a map track anchors stays unplaced (`sw_capture/src/compare.rs`).
-- 🐛 **PLAT-35 One clock after close**: a session closed after a save goes on untitled on the saved project's
-  clock, so the two cannot be compared (`CompareError::SharedClock`); a similar project opened then stays in a tab
-  of its own and the notice says why. Code: `sw_commands/src/project.rs`, `sw_session/src/compare.rs`.
+- ✅ **PLAT-35 One clock after close**: a session closed after a save went on untitled on the saved project's
+  clock, so the two could not be compared (`CompareError::SharedClock`).
+  - Done: the new untitled project gets a clock of its own, mixed from the session's record and how many stores it
+    has held (`sw_commands/src/project.rs`, `fresh`). Tests: `sw_commands/tests/it/compare.rs`.
 
 ## Agents (`AI`)
 
