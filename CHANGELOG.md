@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-17
+
 ### Added
 
 - Command `session.open_sound` opens a WAV or FLAC file as a tape, its samples on a series track (FILE-2).
