@@ -5246,6 +5246,7 @@ dependencies = [
  "ww_si",
  "ww_tape",
  "ww_tape_bundle",
+ "ww_tape_fs",
  "ww_version",
 ]
 
