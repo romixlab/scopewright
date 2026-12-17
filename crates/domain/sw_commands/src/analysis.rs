@@ -91,6 +91,14 @@ pub(crate) struct Found<S> {
     pub(crate) written: u64,
 }
 
+impl<S> Found<S> {
+    /// The result of `settings` that reads the track `input` of a run, written to `output` of its own run, holding
+    /// `written`.
+    pub(crate) fn of((run, track): (RunId, TrackId), settings: S, output: TrackId, written: u64) -> Self {
+        Self { input: TrackRef { run, track }, settings, output, written }
+    }
+}
+
 /// One kind of analysis: its command, its list in the session and how a store's results are found.
 pub(crate) struct Kind<S: 'static> {
     /// The command a job names: "session.find_bursts".

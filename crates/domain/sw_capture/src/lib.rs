@@ -18,6 +18,7 @@ mod head;
 mod rate;
 mod read;
 mod record;
+mod recorded;
 mod series;
 mod shown;
 mod signal;

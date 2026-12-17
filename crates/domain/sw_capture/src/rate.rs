@@ -7,6 +7,7 @@
 //! so the caller reports progress and stops between steps. [Rate::of_run] finds a result again in a project opened later: its run's record names the input and
 //! the settings.
 
+use crate::recorded;
 use eventfull_core::{RunId, TrackId, TrackKindOwned};
 use eventfull_rate::{Error, PRODUCER, Producer, Windows, series_def};
 use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
@@ -58,11 +59,7 @@ pub struct Rate {
 
 impl core::fmt::Debug for Rate {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Rate")
-            .field("input", &self.input)
-            .field("run", &self.run())
-            .field("track", &self.track)
-            .finish_non_exhaustive()
+        recorded::debug(f, "Rate", (self.input, self.run(), self.track))
     }
 }
 
@@ -119,7 +116,7 @@ impl Rate {
         self.producer.written()
     }
 
-    /// Reads at most [STEP_EVENTS_MAX] of the input's events sealed since the last step and writes the windows they
+    /// Reads at most `STEP_EVENTS_MAX` of the input's events sealed since the last step and writes the windows they
     /// close, sealed, so the store's readers find them.
     ///
     /// # Errors
@@ -166,7 +163,7 @@ impl Rate {
     /// The result that run `run` of `store` holds; `None` for a run of another producer, or one whose record names no
     /// events input or settings this version reads.
     pub fn of_run(store: &Store, run: RunId) -> Option<RateFound> {
-        let (input, settings) = Self::input_of(store, run)?;
+        let (input, settings) = recorded::input_of::<RateSettings>(store, run, PRODUCER)?;
         let described = store.described(run).ok()?;
         let Some(track) = described.tracks.values().next().map(describe::track_def_id) else {
             let track = Self::track_to_come(store, (run, input), &settings)?;
@@ -185,18 +182,5 @@ impl Rate {
         let windows = Windows::new(settings.window, settings.step, clock.ticks_per_second()).ok()?;
         let step = Ratio64::int(windows.step())?;
         Some(describe::track_def_id(&series_def(&input_def, 1, number, step)))
-    }
-
-    /// The input and the settings run `run` of `store` records; `None` for a run of another producer, or a record
-    /// this version does not read.
-    fn input_of(store: &Store, run: RunId) -> Option<((RunId, TrackId), RateSettings)> {
-        let record = store.run_record(run).ok()?;
-        if record.producer.id != PRODUCER {
-            return None;
-        }
-        let settings = RateSettings::from_ww_bytes_owned(&record.settings?.value).ok()?;
-        let read = record.inputs.first()?;
-        let identity = read.tracks.first()?;
-        Some(((read.run, identity.identity.id()), settings))
     }
 }

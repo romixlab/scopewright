@@ -56,12 +56,7 @@ impl analysis::Producer for Rate {
 /// The rate result run `run` of `store` holds; `None` for another run or settings the wire cannot say.
 fn found(store: &Store, run: RunId) -> Option<Found<RateSettingsOwned>> {
     let found = Rate::of_run(store, run)?;
-    Some(Found {
-        input: TrackRef { run: found.input.0, track: found.input.1 },
-        settings: wire(found.settings)?,
-        output: found.track,
-        written: found.windows,
-    })
+    Some(Found::of(found.input, wire(found.settings)?, found.track, found.windows))
 }
 
 /// Counts the events of `input` with `settings` as a job, in place of a result before; `snapshots` finds the API

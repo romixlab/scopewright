@@ -5,7 +5,7 @@
 //! The table is read a share of rows per frame, so a long track never holds a frame up; while the track grows, the
 //! table is read again and shown once whole.
 
-use crate::linked::{Bound, Reading};
+use crate::linked::{self, Bound, Reading};
 use eventfull_table::EventTableView;
 use eventfull_time::Tick;
 use eventfull_view::decode::Cells;
@@ -92,10 +92,7 @@ impl EventTableWidget {
 
     /// Why the table could not be read, if it could not.
     pub fn error(&self) -> Option<String> {
-        match self.shown.as_ref()? {
-            Ok(shown) => shown.failed.as_ref().map(ToString::to_string),
-            Err(error) => Some(error.to_string()),
-        }
+        linked::error_of(self.shown.as_ref(), |shown| shown.failed.as_ref())
     }
 
     /// Whether the table holds every event its track held at the last look.

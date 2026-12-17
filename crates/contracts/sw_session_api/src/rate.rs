@@ -29,14 +29,6 @@ pub struct RateFilter<'i> {
     pub below: Option<f64>,
 }
 
-impl RateFilter<'_> {
-    /// Why the filter is refused; `None` when it is taken.
-    #[must_use]
-    pub fn refused(&self) -> Option<&'static str> {
-        filter_refused(&self.field, [self.above, self.below])
-    }
-}
-
 #[cfg(feature = "std")]
 impl RateFilterOwned {
     /// Why the filter is refused; `None` when it is taken.
@@ -88,13 +80,6 @@ impl RateSettings<'_> {
     #[must_use]
     pub const fn every(window: Nanos<u64>, step: Nanos<u64>) -> Self {
         Self { window, step, filter: None }
-    }
-
-    /// Why the settings are refused; `None` when they are taken. The window and the step are checked against the
-    /// input's clock when the rate begins.
-    #[must_use]
-    pub fn refused(&self) -> Option<&'static str> {
-        windows_refused(self.window, self.step).or_else(|| self.filter.as_ref().and_then(RateFilter::refused))
     }
 }
 

@@ -4,7 +4,7 @@
 //!
 //! The values are read a share of events per frame, and the histogram follows a track that grows.
 
-use crate::linked::{Bound, Reading};
+use crate::linked::{self, Bound, Reading};
 use eventfull_timeline::histogram::{HistogramResponse, HistogramView};
 use eventfull_timeline::theme::Theme;
 use eventfull_view::histogram::{Quantity, Scale, Settings, TrackValues};
@@ -114,10 +114,7 @@ impl HistogramWidget {
 
     /// Why the histogram could not be read, if it could not.
     pub fn error(&self) -> Option<String> {
-        match self.shown.as_ref()? {
-            Ok(shown) => shown.failed.as_ref().map(ToString::to_string),
-            Err(error) => Some(error.to_string()),
-        }
+        linked::error_of(self.shown.as_ref(), |shown| shown.failed.as_ref())
     }
 
     fn open(&self) -> Option<&Shown> {

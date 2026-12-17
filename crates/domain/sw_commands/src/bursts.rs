@@ -54,12 +54,7 @@ impl analysis::Producer for Bursts {
 /// The bursts result run `run` of `store` holds; `None` for another run or settings the wire cannot say.
 fn found(store: &Store, run: RunId) -> Option<Found<BurstsSettings>> {
     let found = Bursts::of_run(store, run)?;
-    Some(Found {
-        input: TrackRef { run: found.input.0, track: found.input.1 },
-        settings: wire(found.settings)?,
-        output: found.track,
-        written: found.found,
-    })
+    Some(Found::of(found.input, wire(found.settings)?, found.track, found.found))
 }
 
 /// Finds the bursts of `input` with `settings` as a job, in place of a result found before.

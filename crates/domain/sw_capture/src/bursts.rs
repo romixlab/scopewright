@@ -7,6 +7,7 @@
 //! and stops between steps. [Bursts::of_run] finds a result again in a project opened later: its run's record names
 //! the input and the settings.
 
+use crate::recorded;
 use eventfull_bursts::{Error, PRODUCER, Producer, Settings};
 use eventfull_core::{ItemsOwned, RunId, TrackId, TrackKindOwned};
 use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
@@ -61,11 +62,7 @@ pub struct Bursts {
 
 impl core::fmt::Debug for Bursts {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Bursts")
-            .field("input", &self.input)
-            .field("run", &self.run())
-            .field("track", &self.track)
-            .finish_non_exhaustive()
+        recorded::debug(f, "Bursts", (self.input, self.run(), self.track))
     }
 }
 
@@ -139,25 +136,12 @@ impl Bursts {
     /// The result that run `run` of `store` holds; `None` for a run of another producer, or one whose record names no
     /// series input or settings this version reads.
     pub fn of_run(store: &Store, run: RunId) -> Option<BurstsFound> {
-        let (input, settings) = Self::input_of(store, run)?;
+        let (input, settings) = recorded::input_of::<Settings>(store, run, PRODUCER)?;
         let described = store.described(run).ok()?;
         let track = described.tracks.values().next().map(describe::track_def_id)?;
         let held = store.read_run(run).ok()?;
         let found = held.chain_of(track).event_reads(track).ok()?.len();
         Some(BurstsFound { input, settings, track, found })
-    }
-
-    /// The input and the settings run `run` of `store` records; `None` for a run of another producer, or a record
-    /// this version does not read.
-    fn input_of(store: &Store, run: RunId) -> Option<((RunId, TrackId), Settings)> {
-        let record = store.run_record(run).ok()?;
-        if record.producer.id != PRODUCER {
-            return None;
-        }
-        let settings = Settings::from_ww_bytes_owned(&record.settings?.value).ok()?;
-        let read = record.inputs.first()?;
-        let identity = read.tracks.first()?;
-        Some(((read.run, identity.identity.id()), settings))
     }
 }
 
