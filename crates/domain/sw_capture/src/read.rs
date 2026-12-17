@@ -60,7 +60,7 @@ pub struct PlacedItem {
     pub nth: u64,
     /// What names it for good, once its chunk is final.
     pub lasting: Option<ItemRef>,
-    /// Its flags: [END_ESTIMATED](crate::END_ESTIMATED) on a track of spans whose ends an extent gave.
+    /// Its flags: `END_ESTIMATED` on a track of spans whose ends an extent gave.
     pub flags: u32,
     /// Its bytes.
     pub payload: Vec<u8>,
@@ -297,13 +297,13 @@ impl<M: Iterator<Item = Result<EventItem, StoreError>>> Iterator for Merged<'_, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Capture, Captures, EventsTrack, EventsWriter, TrackHints};
+    use crate::{Capture, Captures, EventsTrack, EventsWriter, SessionClock, TrackHints};
 
     /// More late items than any test has.
     const LATE_MAX: usize = 100;
 
     fn run() -> (Captures, Capture, TrackId, EventsWriter) {
-        let captures = Captures::in_memory(crate::SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
+        let captures = Captures::in_memory(SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
         let mut capture = captures.begin(1).expect("a run");
         let shape = EventsTrack {
             label: "text",

@@ -1,8 +1,8 @@
 //! The items of a track as values: decoded with the device's API, as acts or as I2C calls, told as text, fields and
 //! numbers.
 
-use crate::DeviceSource;
 use crate::stamp::is_timed;
+use crate::{DeviceSource, END_ESTIMATED};
 use core::cmp::Ordering;
 use core::fmt::Write as _;
 use serde_json::Value as Json;
@@ -196,9 +196,9 @@ pub const END_FIELD: &str = "end_estimated";
 pub const END_ESTIMATED_TEXT: &str = "yes: the device did not measure it";
 
 impl ItemField {
-    /// The field of an item whose flags hold [END_ESTIMATED](crate::END_ESTIMATED); `None` for other flags.
+    /// The field of an item whose flags hold [END_ESTIMATED]; `None` for other flags.
     pub fn of_flags(flags: u32) -> Option<Self> {
-        (flags & crate::END_ESTIMATED != 0).then(|| text_field((END_FIELD, END_ESTIMATED_TEXT.to_owned())))
+        (flags & END_ESTIMATED != 0).then(|| text_field((END_FIELD, END_ESTIMATED_TEXT.to_owned())))
     }
 
     /// Its value as text: "5 ms", "true", a list as JSON.
