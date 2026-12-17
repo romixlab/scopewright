@@ -85,6 +85,8 @@ eventfull_spectrogram = { git = "https://github.com/vhrdtech/eventfull", default
 eventfull_bursts = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The rate of an events track as a series track: events per window (TL-17)
 eventfull_rate = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# The events of a track as a table, one row per event, linked to the timeline (TL-18)
+eventfull_table = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
 # The key and the layout of a device stream's track, from the device's API

@@ -12,6 +12,7 @@ mod record;
 mod sound;
 mod spectrogram;
 mod uart;
+mod views;
 
 use egui::vec2;
 use egui_kittest::Harness;
@@ -23,8 +24,8 @@ use sw_api::sw_session_api::Session as _;
 use sw_api_types::SessionTime;
 use sw_commands::{Clock, Commands, Threads};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
-use sw_timeline_ui::TimelinePanel;
-use ve_widget::Widget as _;
+use sw_timeline_ui::{EventTableWidget, HistogramWidget, TimelinePanel};
+use ve_widget::Widget;
 use ve_widget::context::Context;
 use wire_weaver::CallContext;
 use wire_weaver::call::BoxFuture;
@@ -67,6 +68,23 @@ impl Clock for SteppingClock {
 struct State {
     panel: TimelinePanel,
     cx: Context,
+    /// A widget beside the timeline, on the right half of the window.
+    side: Option<Side>,
+}
+
+/// A widget of a track beside the timeline.
+enum Side {
+    Table(Box<EventTableWidget>),
+    Histogram(Box<HistogramWidget>),
+}
+
+impl Side {
+    fn widget(&mut self) -> &mut dyn Widget {
+        match self {
+            Self::Table(table) => table.as_mut(),
+            Self::Histogram(histogram) => histogram.as_mut(),
+        }
+    }
 }
 
 /// The session with pw0 mounted, the person's cycle of it done, and the clock held after it.
@@ -100,11 +118,20 @@ fn harness_of(commands: Commands, mut panel: TimelinePanel) -> Harness<'static, 
     panel.init(&cx);
     builder.with_size(vec2(SIZE[0], SIZE[1])).with_step_dt(1.0 / 60.0).build_ui_state(
         |ui, s: &mut State| {
-            // A pane of the app has all of its room, whatever the panel draws in it.
-            ui.set_min_size(ui.available_size());
-            s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
+            let Some(side) = &mut s.side else {
+                // A pane of the app has all of its room, whatever the panel draws in it.
+                ui.set_min_size(ui.available_size());
+                s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
+                return;
+            };
+            let (left, right) = ui.available_rect_before_wrap().split_left_right_at_fraction(0.5);
+            ui.scope_builder(egui::UiBuilder::new().max_rect(left), |ui| {
+                ui.set_min_size(ui.available_size());
+                s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
+            });
+            ui.scope_builder(egui::UiBuilder::new().max_rect(right), |ui| side.widget().ui(ui, &s.cx, egui::Id::new("side")));
         },
-        State { panel, cx },
+        State { panel, cx, side: None },
     )
 }
 

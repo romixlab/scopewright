@@ -1,7 +1,9 @@
 //! Analyses of a track from its lane's menu (TL-10). A sound lane's menu offers Analyse ▸ Spectrogram; the spectrogram
 //! then shows as a heat-map lane right under its sound, and its own menu holds its settings: FFT size, window, overlap
 //! and engine, each ticked where it holds, and Remove. A change of settings computes it again. Any series lane's menu
-//! offers Analyse ▸ Bursts too (TL-15, module `bursts`), and any events lane's Analyse ▸ Rate (TL-17, module `rate`).
+//! offers Analyse ▸ Bursts too (TL-15, module `bursts`), and any events lane's Analyse ▸ Rate (TL-17, module `rate`),
+//! Table (TL-18) and Histogram (TL-19): those two open a widget of the layout bound to the track, with
+//! `layouts.open_widget`.
 //!
 //! Every entry runs a command of the session through the gate, as the person at the window, so an agent can do the
 //! same (AI-1); the lanes show what the store holds. The panel reads the spectrograms, the bursts, their presets and
@@ -11,6 +13,7 @@ use crate::{bursts, rate};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
+use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api::sw_session_api::{
     BurstsInfo, BurstsPresetOwned, ChangeKind, JobId, JobStateOwned, RateInfoOwned, SpectrogramInfo, SpectrogramSettings, SpectrumEngine,
     SpectrumWindow,
@@ -22,11 +25,16 @@ use sw_capture::eventfull_store::{Store, describe};
 use sw_panels::{Api, Changes};
 use ve_basics::calls::Feed;
 use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
 
 /// The id of Analyse ▸ Spectrogram.
 const SPECTROGRAM: &str = "analyse.spectrogram";
 /// The id of Remove on a spectrogram's lane.
 const REMOVE: &str = "spectrogram.remove";
+/// The id of Analyse ▸ Table.
+const TABLE: &str = "analyse.table";
+/// The id of Analyse ▸ Histogram.
+const HISTOGRAM: &str = "analyse.histogram";
 /// The submenu of analyses on a track's lane.
 pub(crate) const ANALYSE: &str = "Analyse";
 /// The FFT sizes a spectrogram's menu offers, in points.
@@ -150,6 +158,15 @@ impl Analyses {
         if chosen.id == rate::RATE {
             return Some(rate::begin(api, rate::events_of(store, chosen.track.track)?));
         }
+        for (id, kind, what) in [
+            (TABLE, crate::EVENT_TABLE, "Table"),
+            (HISTOGRAM, crate::EVENT_HISTOGRAM, "Histogram"),
+        ] {
+            if chosen.id == id {
+                let input = rate::events_of(store, chosen.track.track)?;
+                return Some((what.to_owned(), Box::pin(open(api, kind, input, what.to_owned()))));
+            }
+        }
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         if chosen.id.starts_with(bursts::PREFIX) {
             let found = known.bursts.iter().find(|b| b.output.track == chosen.track.track)?;
@@ -194,6 +211,18 @@ async fn read(api: Api) -> Done {
 async fn compute(api: Api, input: TrackRef, settings: SpectrogramSettings, what: String) -> Done {
     let result = api.session().spectrogram(&CallContext::local(), input, settings).await;
     Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
+}
+
+/// Opens a widget of kind `kind` on the events of `input` in the layout.
+async fn open(api: Api, kind: &'static str, input: TrackRef, what: String) -> Done {
+    let result = match MaxLen::new(kind.to_owned()) {
+        Ok(kind) => {
+            let opened = api.layouts().open_widget(&CallContext::local(), kind, Some(WidgetSourceOwned::Track(input))).await;
+            opened.map(drop).map_err(|e| e.to_string())
+        }
+        Err(e) => Err(e.to_string()),
+    };
+    Done::Sent { what, result }
 }
 
 /// Drops the spectrogram of `input`.
@@ -252,8 +281,33 @@ fn analyse_entries(known: &Known, store: &Store, track: TrackId) -> Vec<LaneActi
     }
     if let Some(input) = rate::events_of(store, track) {
         entries.push(rate::analyse_entry(known.rates.iter().any(|r| r.input == input)));
+        entries.extend(view_entries());
     }
     entries
+}
+
+/// An events lane's Analyse ▸ Table and Histogram: each opens a widget bound to the track.
+fn view_entries() -> [LaneAction; 2] {
+    let entry = |id: &str, label: &str, hover: &str| LaneAction {
+        id: id.to_owned(),
+        label: label.to_owned(),
+        hover: hover.to_owned(),
+        off: None,
+        menu: vec![ANALYSE.to_owned()],
+        checked: None,
+    };
+    [
+        entry(
+            TABLE,
+            "Table",
+            "Opens this lane's events as a table, a row each with its fields. A click on a row selects its event here,              and the event under the pointer marks its row.",
+        ),
+        entry(
+            HISTOGRAM,
+            "Histogram",
+            "Opens the distribution of a number of this lane's events, of their durations or of the gaps between them,              with log-log axes on a tick. A drag across the bars highlights their events here.",
+        ),
+    ]
 }
 
 /// A sound lane's Analyse ▸ Spectrogram, off once it has one.

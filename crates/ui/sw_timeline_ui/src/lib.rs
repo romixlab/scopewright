@@ -14,6 +14,10 @@
 //! the composer on the selection; a post, reply or resolve there is a command of the session, sent as the person at the
 //! window (module `comments`).
 //!
+//! Any events lane's menu also offers Analyse ▸ Table and Histogram: each opens a widget of the layout bound to the
+//! track (TL-18 module `table`, TL-19 module `histogram`). The timeline and those widgets share one view context on
+//! the session's clock (module `linked`): a selection, a hover or a highlight in one shows in the others.
+//!
 //! The panel draws the session's store of the moment: it is built again when a project opens, is saved under a new
 //! name or closes (PLAT-8).
 //!
@@ -27,11 +31,14 @@ mod burst;
 #[cfg(not(target_arch = "wasm32"))]
 mod bursts;
 mod comments;
+mod histogram;
 mod i2c;
+mod linked;
 #[cfg(not(target_arch = "wasm32"))]
 mod play;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
+mod table;
 mod uart;
 
 use comments::Sending;
@@ -40,7 +47,7 @@ use eventfull_timeline::theme::{self, Theme};
 use eventfull_timeline::widget::{Frame, LaneActionChosen, LaneActions, LaneNote, Timeline};
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::comments::{CommentView, CommentWriter};
-use eventfull_view::{LayoutOwned, ViewState, Window, WindowError};
+use eventfull_view::{LayoutOwned, ViewState, Window};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,6 +63,9 @@ use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 
 pub use act::decoders;
+pub use histogram::{EVENT_HISTOGRAM, HistogramWidget};
+pub use linked::view_context;
+pub use table::{EVENT_TABLE, EventTableWidget};
 
 /// The widget's entry in the open-widget menu.
 const INFO: WidgetInfo = WidgetInfo {
@@ -168,7 +178,7 @@ impl Drawn {
         ctx: &egui::Context,
         cx: &Context,
         (actions, sending): (Option<LaneActions>, &Sending),
-    ) -> Result<Self, WindowError> {
+    ) -> Result<Self, String> {
         // Counted first: a store taken after a move is drawn again at the next frame, never missed.
         let stores = commands.stores();
         let captures = commands.captures();
@@ -179,9 +189,11 @@ impl Drawn {
             anchor,
             eventfull_time::FloatSecs::of(0.0),
             eventfull_time::FloatSecs::of(f64::from(WINDOW_SPAN.get())),
-        )?;
-        let mut view = ViewState::new(clock, window)?;
-        view.set_following(true)?;
+        )
+        .map_err(|e| e.to_string())?;
+        let mut view = ViewState::new(clock, window).map_err(|e| e.to_string())?;
+        view.set_following(true).map_err(|e| e.to_string())?;
+        view.link(&linked::view_context(ctx, key)).map_err(|e| e.to_string())?;
         // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched.
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         timeline.set_decoders(Arc::new(decoders()));
@@ -430,7 +442,7 @@ impl Widget for TimelinePanel {
                 return;
             }
             let actions = self.lane_actions(commands);
-            match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx, (actions, &self.sending)).map_err(|e| e.to_string())) {
+            match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx, (actions, &self.sending))) {
                 Ok(drawn) => self.drawn = Some(drawn),
                 Err(error) => {
                     ui.label(format!("{NOT_DRAWN}: {error}"));

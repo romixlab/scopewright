@@ -498,6 +498,22 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: an events lane's menu offers Analyse ▸ Rate, also on a recording's lane; the rate lane's menu ticks the
     window and the step, says the filter, and removes it (`sw_timeline_ui/src/rate.rs`). Tests:
     `sw_timeline_ui/tests/it/rate.rs` on a bursts lane and a UART's `rx` lane.
+- ✅ **TL-18 Event table** of any events track, from eventfull's table (its AX-1): a row per event with the fields its
+  decoder gives, in a widget of the layout linked to the timeline. A click on a row selects its event, a
+  double-click zooms to it, and hover marks both ways.
+  - Done: an events lane's menu offers Analyse ▸ Table, which opens the widget with `layouts.open_widget` bound to
+    the track; an agent opens it the same way. The table is read a share of rows per frame and again as the track
+    grows. The timeline and every table and histogram share one view context per clock (`sw_timeline_ui/src/table.rs`,
+    `linked.rs`). A burst's cells are its features, a UART chunk's its text, length and line errors, an I2C call's
+    its facts (`burst.rs`, `uart.rs`, `i2c.rs`). Tests: `sw_timeline_ui/tests/it/views.rs` on a bursts lane and a
+    UART's `rx` lane.
+- ✅ **TL-19 Histogram** of any events track, from eventfull's histogram (its AX-2): the distribution of a number the
+  events carry, of their durations or of the gaps between them, with log-log axes on a tick and a power-law fit.
+  A drag across the bars highlights their events on the timeline.
+  - Done: an events lane's menu offers Analyse ▸ Histogram, opened with `layouts.open_widget` bound to the track.
+    The quantities offered are the numbers the track's first event lists, then duration and gap; the layout keeps
+    the one chosen and the axes (`sw_timeline_ui/src/histogram.rs`). Tests: `sw_timeline_ui/tests/it/views.rs` on a
+    bursts lane and a UART's `rx` lane.
 - ✅ **TL-20 Widgets on a track**: a widget of the layout is bound to a track of the session, as one of a device's
   is bound to its source: the table and the histogram of an events track (TL-18, TL-19).
   - Done: `layouts.open_widget` takes a `WidgetSource`, a device's source or a track; a layout file keeps the track by

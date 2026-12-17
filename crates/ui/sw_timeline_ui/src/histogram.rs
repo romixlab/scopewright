@@ -1,0 +1,304 @@
+//! The histogram of a track's events (TL-19): the distribution of a number its events carry, of their durations or of
+//! the gaps between them, on linear or log-log axes, linked to the timeline through the view context they share. A drag
+//! across the bins highlights their events on the timeline; the toolbar fits a power law over a selection.
+//!
+//! The values are read a share of events per frame, and the histogram follows a track that grows.
+
+use crate::linked::{Bound, Reading};
+use eventfull_timeline::histogram::{HistogramResponse, HistogramView};
+use eventfull_timeline::theme::Theme;
+use eventfull_view::histogram::{Quantity, Scale, Settings, TrackValues};
+use eventfull_view::table::TableError;
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+use sw_api_types::TrackRef;
+use sw_api_types::ww_si::units::Item;
+use sw_api_types::ww_si::{Count, Millis};
+use sw_capture::eventfull_store::StoreError;
+use sw_commands::Commands;
+use sw_panels::WidgetKind;
+use ve_theme::Tone;
+use ve_widget::context::Context;
+use ve_widget::ve_frame::Status;
+use ve_widget::{FrameSpec, Widget};
+
+/// The kind of the histogram in a layout.
+pub const EVENT_HISTOGRAM: &str = "event-histogram";
+/// What the histogram is called before it reads its track.
+const TITLE: &str = "Histogram";
+/// The most events read in one frame.
+const READ_PER_FRAME_MAX: Count<Item, u64> = Count::new(50_000);
+/// How often a histogram that read every event looks whether its track grew.
+const GROWTH_CHECK: Millis<u64> = Millis::new(1_000);
+
+inventory::submit!(WidgetKind {
+    kind: EVENT_HISTOGRAM,
+    about: "The distribution of a number, the duration or the gap of a track's events, linked to the timeline",
+    traits: &[],
+    spawn: |source| Box::new(HistogramWidget { bound: Bound::of(source), ..HistogramWidget::default() }),
+});
+
+/// The histogram widget: a quantity of the events of the track it is bound to.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HistogramWidget {
+    /// Settings: the track, as the layout saves it.
+    bound: Option<Bound>,
+    /// Visual: the name of the quantity counted; empty for the first the track offers.
+    quantity: String,
+    /// Visual: log bins and log heights.
+    log_log: bool,
+    /// Transient: the session, taken from the context in [Widget::init].
+    #[serde(skip)]
+    commands: Option<Commands>,
+    /// Transient: the histogram, or why it could not be opened; opened again when the session's store changes.
+    #[serde(skip)]
+    shown: Option<Result<Shown, TableError>>,
+    /// Transient: the count of the session's stores it was opened on ([Commands::stores]).
+    #[serde(skip)]
+    stores: u64,
+}
+
+/// A histogram on its track.
+struct Shown {
+    reading: Reading,
+    view: HistogramView,
+    /// What it can count: the numbers the track's first event lists, then durations and gaps.
+    choices: Vec<Quantity>,
+    values: TrackValues,
+    /// Whether every event the track held at the last read was read.
+    whole: bool,
+    /// Why the last read failed, until one goes through.
+    failed: Option<StoreError>,
+    /// What the view did in the last frame.
+    response: Option<HistogramResponse>,
+}
+
+impl HistogramWidget {
+    /// A histogram of the events of `track`.
+    pub fn on(track: TrackRef) -> Self {
+        Self { bound: Some(Bound::from(track)), ..Self::default() }
+    }
+
+    /// What it can count, by name, once it is open.
+    pub fn choices(&self) -> Vec<String> {
+        self.open()
+            .map(|shown| shown.choices.iter().map(|q| q.name().to_owned()).collect())
+            .unwrap_or_default()
+    }
+
+    /// The name of what it counts, once it is open.
+    pub fn counted(&self) -> Option<&str> {
+        self.open().map(|shown| shown.values.quantity().name())
+    }
+
+    /// How many values it counts.
+    pub fn values(&self) -> usize {
+        self.open().map_or(0, |shown| shown.values.distribution().len())
+    }
+
+    /// Whether it read every event its track held at the last look.
+    pub fn whole(&self) -> bool {
+        self.open().is_some_and(|shown| shown.whole)
+    }
+
+    /// Where the bars were drawn in the last frame.
+    pub fn plot_rect(&self) -> Option<egui::Rect> {
+        self.open()?.response.as_ref().map(|response| response.plot_rect)
+    }
+
+    /// Whether its axes are log-log.
+    pub fn is_log_log(&self) -> bool {
+        self.log_log
+    }
+
+    /// Why the histogram could not be read, if it could not.
+    pub fn error(&self) -> Option<String> {
+        match self.shown.as_ref()? {
+            Ok(shown) => shown.failed.as_ref().map(ToString::to_string),
+            Err(error) => Some(error.to_string()),
+        }
+    }
+
+    fn open(&self) -> Option<&Shown> {
+        self.shown.as_ref()?.as_ref().ok()
+    }
+}
+
+/// The settings of a histogram on log-log axes or on linear ones.
+fn settings(log_log: bool) -> Settings {
+    if log_log { Settings::log_log() } else { Settings::default() }
+}
+
+impl Shown {
+    /// The histogram of `track` in the session of `commands`, linked to the views of `ctx`, counting the quantity
+    /// named `wanted` where the track offers it; nothing read yet.
+    fn open(commands: &Commands, ctx: &egui::Context, track: TrackRef, (wanted, log_log): (&str, bool)) -> Result<Self, TableError> {
+        let reading = Reading::open(commands, track)?;
+        let choices = choices_of(&reading)?;
+        let quantity = choices.iter().find(|q| q.name() == wanted).or_else(|| choices.first()).cloned();
+        let quantity = quantity.unwrap_or(Quantity::Duration);
+        let values = TrackValues::new((track.run, track.track), quantity, reading.decoder.clone(), &reading.clock);
+        let view = HistogramView::new(&reading.context(ctx), settings(log_log));
+        Ok(Self {
+            reading,
+            view,
+            choices,
+            values,
+            whole: false,
+            failed: None,
+            response: None,
+        })
+    }
+
+    /// Counts `quantity` from the first event on.
+    fn count(&mut self, quantity: Quantity) {
+        let track = self.reading.track;
+        self.values = TrackValues::new((track.run, track.track), quantity, self.reading.decoder.clone(), &self.reading.clock);
+        self.whole = false;
+        self.view.settings_mut().fit = None;
+    }
+
+    /// Reads a share of the events it has not read; true once it read every one there is.
+    fn read(&mut self) -> Result<bool, StoreError> {
+        let held = self.reading.held()?;
+        let reads = self.reading.reads(&held)?;
+        self.values.catch_up(&reads, READ_PER_FRAME_MAX.get())
+    }
+
+    /// The line over the bars: what it counts, and the axes.
+    fn controls(&mut self, ui: &mut egui::Ui, log_log: &mut bool) {
+        let mut chosen = self.values.quantity().clone();
+        ui.horizontal(|ui| {
+            egui::ComboBox::from_label("of the events")
+                .selected_text(chosen.name().to_owned())
+                .show_ui(ui, |ui| {
+                    for quantity in &self.choices {
+                        let hover = match quantity {
+                            Quantity::Field(_) => "A number each event carries, as its decoder reads it",
+                            Quantity::Duration => "Each event's end minus its start, in seconds",
+                            Quantity::Gap => "The seconds from one event's start to the next one's",
+                        };
+                        ui.selectable_value(&mut chosen, quantity.clone(), quantity.name()).on_hover_text(hover);
+                    }
+                })
+                .response
+                .on_hover_text("What the histogram counts: a number of the events, their durations or the gaps between them");
+            let mut wanted = *log_log;
+            ui.checkbox(&mut wanted, "Log-log")
+                .on_hover_text("Log bins and log heights, as size distributions of crackling noise are shown; the toolbar sets each axis");
+            if wanted != *log_log {
+                *log_log = wanted;
+                let scale = if wanted { Scale::Log } else { Scale::Linear };
+                let now = self.view.settings_mut();
+                now.value_scale = scale;
+                now.height_scale = scale;
+            }
+            ui.label(format!("{} values", self.values.distribution().len()))
+                .on_hover_text("The events counted; an event without the number, or the first event's gap, is left out");
+        });
+        if chosen != *self.values.quantity() {
+            self.count(chosen);
+        }
+        if let Some(failed) = &self.failed {
+            ve_theme::props::notice(ui, Tone::Crit, format!("The track could not be read: {failed}"));
+        }
+    }
+
+    /// Reads a share of the events and shows the histogram.
+    fn ui(&mut self, ui: &mut egui::Ui, log_log: &mut bool) {
+        match self.read() {
+            Ok(whole) => {
+                self.failed = None;
+                self.whole = whole;
+                if !whole {
+                    ui.ctx().request_repaint();
+                }
+            }
+            Err(error) => self.failed = Some(error),
+        }
+        // A track opened empty lists its numbers once its first event came.
+        if !self.choices.iter().any(|q| matches!(q, Quantity::Field(_)))
+            && self.values.read_to() > 0
+            && let Ok(choices) = choices_of(&self.reading)
+        {
+            self.choices = choices;
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(GROWTH_CHECK.get()));
+        self.controls(ui, log_log);
+        let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
+        let rect = ui.available_rect_before_wrap();
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+        self.response = Some(self.view.show(&mut child, rect, &theme, &self.values));
+        ui.advance_cursor_after_rect(rect);
+    }
+}
+
+/// What a histogram of `reading` can count: the numbers its first event lists, then durations and gaps.
+fn choices_of(reading: &Reading) -> Result<Vec<Quantity>, StoreError> {
+    let held = reading.held()?;
+    let reads = reading.reads(&held)?;
+    let start = reads.first_ordinal().unwrap_or(0);
+    let first = reads.iter_items(start..start.saturating_add(1)).next().transpose()?;
+    let numbers = first.map(|item| reading.decoder.numbers(&item.payload, item.flags)).unwrap_or_default();
+    Ok(numbers.into_iter().map(Quantity::Field).chain([Quantity::Duration, Quantity::Gap]).collect())
+}
+
+#[typetag::serde]
+impl Widget for HistogramWidget {
+    fn init(&mut self, cx: &Context) {
+        self.commands = sw_panels::commands(cx);
+    }
+
+    fn base_title(&self) -> &'static str {
+        TITLE
+    }
+
+    fn widget_text(&self) -> egui::WidgetText {
+        match self.open() {
+            Some(shown) => format!("Histogram of {}", shown.reading.label).into(),
+            None => TITLE.into(),
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
+        let Some(bound) = self.bound else {
+            ve_theme::props::notice(
+                ui,
+                Tone::Crit,
+                "This histogram names no track: open it from an events lane's menu, Analyse ▸ Histogram.",
+            );
+            return;
+        };
+        let Some(commands) = &self.commands else {
+            ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this histogram no command API.");
+            return;
+        };
+        // A project opened, saved under a new name or closed puts the tapes in another store.
+        if self.stores != commands.stores() {
+            self.shown = None;
+        }
+        let wanted = (self.quantity.as_str(), self.log_log);
+        let shown = self.shown.get_or_insert_with(|| {
+            self.stores = commands.stores();
+            Shown::open(commands, ui.ctx(), bound.track(), wanted)
+        });
+        match shown {
+            Ok(shown) => {
+                shown.ui(ui, &mut self.log_log);
+                shown.values.quantity().name().clone_into(&mut self.quantity);
+            }
+            Err(error) => {
+                ve_theme::props::notice(ui, Tone::Crit, format!("The histogram could not be read: {error}"));
+            }
+        }
+    }
+
+    fn frame_spec(&self) -> FrameSpec {
+        FrameSpec {
+            led: self.error().map(|error| (Status::Crit, error)),
+            about: "The distribution of a quantity of one track's events: a number they carry, their durations or the gaps between them. A drag across the bars highlights their events on the timeline.".to_owned(),
+            ..FrameSpec::default()
+        }
+    }
+}

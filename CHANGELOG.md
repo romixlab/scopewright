@@ -32,6 +32,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Commands `session.rates` and `drop_rate` list and drop the rate results, also of a reopened project (TL-17).
 - Analyse ▸ Rate on any events lane; the rate lane's menu sets window and step and removes it (TL-17).
 - A burst, a UART chunk and an I2C call list their fields as cells and numbers for tables and histograms (TL-18).
+- Analyse ▸ Table opens an events lane's events as a table linked to the timeline: selection and hover (TL-18).
+- Analyse ▸ Histogram opens a field's, duration's or gap's distribution, log-log optional; a drag highlights events (TL-19).
 
 ### Changed
 
