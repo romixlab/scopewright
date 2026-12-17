@@ -20,7 +20,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Changed
 
 - An empty Timeline page draws the real ruler and lane area, with its start buttons inside the lanes (FILE-3).
-- The command contract is version 25: `session.similar`, `SessionInfo.read_only`, a feed following its connection (PLAT-8).
+- The command contract is version 25: `session.tab`, `similar`, `SessionInfo.read_only`, a feed following its connection (PLAT-8).
 
 ### Fixed
 

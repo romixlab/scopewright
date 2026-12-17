@@ -538,6 +538,10 @@ This file is the single source of truth for what Scopewright does, what is broke
     its run and id, and one written before reads as before (`sw_api_types/src/view.rs`, `sw_layouts/src/layout.rs`,
     `sw_commands/src/layouts.rs`). A widget kind takes either (`sw_panels::WidgetKind`, `device_source`). Tests:
     `sw_layouts/src/layout.rs`, `sw_commands/tests/it/layouts.rs`.
+- 🐛 **TL-229 A reopened recording has no lane**: the timeline gives a lane to the tracks of a put and of a run being
+  written. A recording or bench run closes without a put (`sw_capture::Capture::close`), so a project saved with one
+  and opened again draws no lane for it, while an opened sound file's run keeps its put (`sw_capture/src/shown.rs`).
+  The timeline is not empty: `holds_none` counts the closed run. Fixed by putting a closed run on show.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
