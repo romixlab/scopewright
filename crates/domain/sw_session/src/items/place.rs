@@ -1,6 +1,6 @@
 //! Where a comment or a marker sits: a target of the command API as an anchor of the project, on the session's clock.
 
-use super::{ItemError, ThreadError, note::Note};
+use super::{ArgumentError, ItemError, ThreadError, note::Note};
 use crate::run::Run;
 use crate::tapes::Tapes;
 use core::num::NonZeroU64;
@@ -33,7 +33,7 @@ impl Tapes {
             TargetOwned::Entry(entry) => Spot::Entry(*entry),
             // TODO(TL-1): a source the session records has its tracks; until then it serves none.
             TargetOwned::Source(_) => return Err(ItemError::Lookup(LookupError::UnknownSource)),
-            TargetOwned::Unknown(_) => return Err(ItemError::UnknownTarget),
+            TargetOwned::Unknown(_) => return Err(ItemError::Argument(ArgumentError::UnknownTarget)),
             on_track => self.track_spot(on_track, now)?,
         })
     }
@@ -48,8 +48,10 @@ impl Tapes {
                 Ok(Spot::Track(*track, stretch(*range)?))
             }
             TargetOwned::Item(item) => items(*item, NonZeroU64::MIN),
-            TargetOwned::Items { first, count } => items(*first, NonZeroU64::new(u64::from(count.get())).ok_or(ItemError::NoItems)?),
-            _ => Err(ItemError::UnknownTarget),
+            TargetOwned::Items { first, count } => {
+                items(*first, NonZeroU64::new(u64::from(count.get())).ok_or(ItemError::Argument(ArgumentError::NoItems))?)
+            }
+            _ => Err(ItemError::Argument(ArgumentError::UnknownTarget)),
         }
     }
 
@@ -160,7 +162,7 @@ fn tick(at: SessionTime) -> Tick {
 
 /// The span `range` is on the host clock.
 fn stretch(range: TimeRange) -> Result<Place, ItemError> {
-    span(range).map(Place::Span).ok_or(ItemError::BackwardRange)
+    span(range).map(Place::Span).ok_or(ItemError::Argument(ArgumentError::BackwardRange))
 }
 
 /// `range` on the host clock; `None` when it ends before it starts.

@@ -1,6 +1,6 @@
 //! What a comment or a marker says, as the project keeps it.
 
-use super::ItemError;
+use super::{ArgumentError, ItemError};
 use sw_api_types::eventfull_core::{CommentOwned, MarkerOwned, TypeRefOwned, TypedItemOwned, is_comment, type_ref_owned};
 use sw_view_api::MARKER_NAME_MAX;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
@@ -55,7 +55,7 @@ impl Note {
     pub(crate) fn set_text(&mut self, text: &str) -> Result<(), ItemError> {
         match self {
             Self::Comment(comment) => comment.text = text.to_owned(),
-            Self::Marker(_) if text.len() > MARKER_NAME_MAX => return Err(ItemError::NameTooLong),
+            Self::Marker(_) if text.len() > MARKER_NAME_MAX => return Err(ItemError::Argument(ArgumentError::NameTooLong)),
             Self::Marker(marker) => marker.name = text.to_owned(),
         }
         Ok(())

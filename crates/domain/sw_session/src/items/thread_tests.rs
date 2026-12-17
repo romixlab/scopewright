@@ -56,7 +56,10 @@ fn a_thread_on_items_a_stretch_and_a_time_lists_each_target_and_their_span() {
         first: ItemRef { run: lane.at.run, track: lane.track, ordinal: 0 },
         count: Count::new(0),
     };
-    assert!(matches!(tapes.comment(by(ANNA), &[none], "x", Vec::new()), Err(ItemError::NoItems)));
+    assert!(matches!(
+        tapes.comment(by(ANNA), &[none], "x", Vec::new()),
+        Err(ItemError::Argument(ArgumentError::NoItems))
+    ));
     let past = TargetOwned::Items {
         first: ItemRef { run: lane.at.run, track: lane.track, ordinal: 1 },
         count: Count::new(2),

@@ -4,7 +4,7 @@
 use crate::calls::{connection, invalid, wrong_state};
 use crate::state::Session;
 use sw_api_types::{EntryRef, LookupError};
-use sw_session::{Doer, Editor, ItemError, Placed, Tapes, ThreadError};
+use sw_session::{ArgumentError, Doer, Editor, ItemError, Placed, Tapes, ThreadError};
 use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -72,10 +72,8 @@ pub(crate) fn lookup(error: &ItemError) -> Option<LookupError> {
 fn answer<E>(error: &ItemError, args: Args) -> CallError<E> {
     let reason = error.to_string();
     match error {
-        ItemError::UnknownTarget | ItemError::BackwardRange | ItemError::NoItems | ItemError::Thread(ThreadError::NoTarget) => {
-            invalid(args.targets, &reason)
-        }
-        ItemError::NameTooLong => invalid(args.text, &reason),
+        ItemError::Argument(ArgumentError::NameTooLong) => invalid(args.text, &reason),
+        ItemError::Argument(_) | ItemError::Thread(ThreadError::NoTarget) => invalid(args.targets, &reason),
         ItemError::Thread(ThreadError::TagsOnReply) => invalid(args.tags, &reason),
         ItemError::TakeBack(_) | ItemError::Thread(_) => wrong_state(&reason),
         ItemError::Lookup(_) | ItemError::ItemIds | ItemError::Encode(_) | ItemError::Store(_) | ItemError::Tape(_) => {

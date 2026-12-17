@@ -16,7 +16,7 @@ mod tests;
 mod thread_tests;
 mod threads;
 
-pub use error::{ItemError, TakeBackError, ThreadError};
+pub use error::{ArgumentError, ItemError, TakeBackError, ThreadError};
 
 use crate::tapes::Tapes;
 use crate::who::Doer;
@@ -86,8 +86,8 @@ impl Tapes {
     ///
     /// # Errors
     ///
-    /// [ItemError::NoItems] for an empty list. [ItemError::Lookup] for an item that is no comment or marker of the
-    /// project. [ItemError::NameTooLong] when a marker's name cannot hold the text.
+    /// [ArgumentError::NoItems] for an empty list. [ItemError::Lookup] for an item that is no comment or marker of the
+    /// project. [ArgumentError::NameTooLong] when a marker's name cannot hold the text.
     pub fn edit_items(&mut self, by: Editor<'_>, items: &[EntryRef], text: &str) -> Result<EntryRef, ItemError> {
         let items: BTreeSet<EntryRef> = items.iter().copied().collect();
         self.edit(by, |model, _| {
@@ -107,7 +107,7 @@ impl Tapes {
     ///
     /// # Errors
     ///
-    /// [ItemError::NoItems] for an empty list. [ItemError::Lookup] for an item that is no comment or marker of the
+    /// [ArgumentError::NoItems] for an empty list. [ItemError::Lookup] for an item that is no comment or marker of the
     /// project.
     pub fn delete_items(&mut self, by: Editor<'_>, items: &[EntryRef]) -> Result<EntryRef, ItemError> {
         let items: BTreeSet<EntryRef> = items.iter().copied().collect();
@@ -131,9 +131,7 @@ impl Tapes {
     /// [ItemError::TakeBack(TakeBackError::Nothing)] when there is none. [ItemError::TakeBack(TakeBackError::ChangedSince)] when another actor changed the same
     /// items since.
     pub fn undo(&mut self, by: Editor<'_>) -> Result<EntryRef, ItemError> {
-        let entry = self.edit(by, |model, _| model.undo_next(by.actor).ok_or(ItemError::TakeBack(TakeBackError::Nothing)))?;
-        self.resync();
-        Ok(entry)
+        self.step(by, ProjectModel::undo_next)
     }
 
     /// Takes back the last undo of `by`, when it made no edit since.
@@ -143,7 +141,12 @@ impl Tapes {
     /// [ItemError::TakeBack(TakeBackError::Nothing)] when there is none. [ItemError::TakeBack(TakeBackError::ChangedSince)] when another actor changed the same
     /// items since.
     pub fn redo(&mut self, by: Editor<'_>) -> Result<EntryRef, ItemError> {
-        let entry = self.edit(by, |model, _| model.redo_next(by.actor).ok_or(ItemError::TakeBack(TakeBackError::Nothing)))?;
+        self.step(by, ProjectModel::redo_next)
+    }
+
+    /// Writes the entry `next` gives of the project and `by`'s actor, an undo or a redo of `by`.
+    fn step(&mut self, by: Editor<'_>, next: fn(&ProjectModel, ActorId) -> Option<CallOwned>) -> Result<EntryRef, ItemError> {
+        let entry = self.edit(by, |model, _| next(model, by.actor).ok_or(ItemError::TakeBack(TakeBackError::Nothing)))?;
         self.resync();
         Ok(entry)
     }
@@ -263,7 +266,7 @@ fn placed(entry: EntryRef) -> Result<Placed, ItemError> {
 /// The one entry that makes `edits`.
 fn edit_call(edits: Vec<ItemEditOwned>) -> Result<CallOwned, ItemError> {
     if edits.is_empty() {
-        return Err(ItemError::NoItems);
+        return Err(ItemError::Argument(ArgumentError::NoItems));
     }
     Ok(CallOwned::EditItems(EditItemsOwned { edits }))
 }

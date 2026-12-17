@@ -23,10 +23,8 @@ pub enum TapeError {
     PartOfRun,
     /// The store refused the tape's run.
     Capture(CaptureError),
-    /// The act could not be written on the Who track.
-    Who(WhoError),
-    /// The I2C transaction could not be written on its bus's track.
-    Bus(BusError),
+    /// A call could not be written on its track.
+    Track(TrackError),
     /// A recording runs, so the tapes' runs cannot close.
     Recording,
     /// The tape does not encode as the project's item.
@@ -45,8 +43,7 @@ impl core::fmt::Display for TapeError {
             TapeError::Full { max } => write!(f, "the tape holds {max} runs, the most it may"),
             TapeError::PartOfRun => f.write_str("a track shares its run with tracks not named; a run moves whole"),
             TapeError::Capture(_) => f.write_str("the store refused the tape"),
-            TapeError::Who(_) => f.write_str("the act could not be written on the Who track"),
-            TapeError::Bus(_) => f.write_str("the I2C transaction could not be written on its bus's track"),
+            TapeError::Track(error) => error.fmt(f),
             TapeError::Recording => f.write_str("a recording runs"),
             TapeError::Encode(_) => f.write_str("the tape does not encode as the project's item"),
             TapeError::ItemIds => f.write_str("the project has no id left for a new item"),
@@ -66,9 +63,35 @@ impl core::error::Error for TapeError {
             | TapeError::ItemIds
             | TapeError::Moved => None,
             TapeError::Capture(e) => Some(e),
-            TapeError::Who(e) => Some(e),
-            TapeError::Bus(e) => Some(e),
+            TapeError::Track(e) => e.source(),
             TapeError::Encode(e) => Some(e),
+        }
+    }
+}
+
+/// A call could not be written on its track of a run.
+#[derive(Debug)]
+pub enum TrackError {
+    /// An act could not be written on the Who track.
+    Who(WhoError),
+    /// An I2C transaction could not be written on its bus's track.
+    Bus(BusError),
+}
+
+impl core::fmt::Display for TrackError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            TrackError::Who(_) => "the act could not be written on the Who track",
+            TrackError::Bus(_) => "the I2C transaction could not be written on its bus's track",
+        })
+    }
+}
+
+impl core::error::Error for TrackError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            TrackError::Who(e) => Some(e),
+            TrackError::Bus(e) => Some(e),
         }
     }
 }

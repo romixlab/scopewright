@@ -2,7 +2,7 @@
 //! track per bus (I2C-2). The calls come from the session's own sends, so the track holds what the app did to the
 //! bus, whoever asked.
 
-use crate::tape_error::TapeError;
+use crate::tape_error::{TapeError, TrackError};
 use crate::tapes::Tapes;
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture::eventfull_store::{EventsWriter, StoreError};
@@ -141,7 +141,7 @@ impl Tapes {
         let at = self.bench_run(sw_api_types::SessionTime::new(call.start))?;
         let run = self.run_mut(at.run);
         let capture = run.capture.as_mut().expect("the current run is written");
-        let track = run.buses.push(capture, call, (device, bus)).map_err(TapeError::Bus)?;
+        let track = run.buses.push(capture, call, (device, bus)).map_err(|e| TapeError::Track(TrackError::Bus(e)))?;
         Ok(TrackRef { run: at.run, track })
     }
 }

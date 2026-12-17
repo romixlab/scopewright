@@ -2,7 +2,7 @@
 
 use crate::fixtures::{act, all, at, doer, name, start, start_on};
 use crate::items::Editor;
-use crate::{ItemError, Joins, RunKind, TapeError, Tapes, WhoTrack};
+use crate::{ArgumentError, ItemError, Joins, RunKind, TapeError, Tapes, WhoTrack};
 use sw_api_types::{ActViewOwned, ActorId, RunId, TimeRange, TrackRef};
 use sw_capture::Captures;
 
@@ -202,6 +202,6 @@ fn an_extract_moves_runs_whole_and_names_only_runs_of_the_session() {
     assert!(matches!(part, Err(ItemError::Tape(TapeError::PartOfRun))), "{part:?}");
     let stray = TrackRef { run, track: sw_api_types::TrackId(99) };
     assert!(matches!(tapes.extract(agent(), &[stray], None), Err(ItemError::Tape(TapeError::Unknown))));
-    assert!(matches!(tapes.extract(agent(), &[], None), Err(ItemError::NoItems)));
+    assert!(matches!(tapes.extract(agent(), &[], None), Err(ItemError::Argument(ArgumentError::NoItems))));
     assert_eq!(tapes.list().len(), 1, "nothing moved");
 }

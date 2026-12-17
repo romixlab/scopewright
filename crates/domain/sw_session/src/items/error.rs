@@ -9,14 +9,8 @@ use sw_capture::eventfull_store::{CallMadeError, StoreError};
 pub enum ItemError {
     /// The target or an item names nothing.
     Lookup(LookupError),
-    /// A kind of target this version does not know.
-    UnknownTarget,
-    /// The target's range ends before it starts.
-    BackwardRange,
-    /// The caller named no item.
-    NoItems,
-    /// The text is longer than a marker's name may be.
-    NameTooLong,
+    /// The caller named a target, items or a text the call cannot take.
+    Argument(ArgumentError),
     /// A comment thread refused the post or the change.
     Thread(ThreadError),
     /// The entry cannot be taken back.
@@ -29,6 +23,30 @@ pub enum ItemError {
     Store(StoreError),
     /// The tapes refused the change.
     Tape(crate::TapeError),
+}
+
+/// A caller named a target, items or a text a call cannot take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArgumentError {
+    /// A kind of target this version does not know.
+    UnknownTarget,
+    /// The target's range ends before it starts.
+    BackwardRange,
+    /// The caller named no item.
+    NoItems,
+    /// The text is longer than a marker's name may be.
+    NameTooLong,
+}
+
+impl core::fmt::Display for ArgumentError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::UnknownTarget => "a kind of target this version does not know",
+            Self::BackwardRange => "the range ends before it starts",
+            Self::NoItems => "no item is named",
+            Self::NameTooLong => "the text is too long for a marker's name",
+        })
+    }
 }
 
 /// A comment thread refused a post or a change.
@@ -83,10 +101,7 @@ impl core::fmt::Display for ItemError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Lookup(lookup) => lookup.fmt(f),
-            Self::UnknownTarget => f.write_str("a kind of target this version does not know"),
-            Self::BackwardRange => f.write_str("the range ends before it starts"),
-            Self::NoItems => f.write_str("no item is named"),
-            Self::NameTooLong => f.write_str("the text is too long for a marker's name"),
+            Self::Argument(error) => error.fmt(f),
             Self::Thread(error) => error.fmt(f),
             Self::TakeBack(error) => error.fmt(f),
             Self::ItemIds => f.write_str("the project has no id left for a new item"),

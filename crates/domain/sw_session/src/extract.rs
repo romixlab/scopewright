@@ -2,7 +2,7 @@
 //! the items of the tapes they leave changed, so one undo takes it all back. After any entry that may change the
 //! tapes' items, an undo, a redo or a revert, [Tapes::resync] puts each run on the tape whose item lists it.
 
-use crate::items::{Editor, ItemError};
+use crate::items::{ArgumentError, Editor, ItemError};
 use crate::run::Run;
 use crate::stored::{self, Parts};
 use crate::tape::Tape;
@@ -28,7 +28,7 @@ impl Tapes {
     ///
     /// # Errors
     ///
-    /// [ItemError::NoItems] for no track. [ItemError::Tape] with [TapeError::Unknown] for a track of no run of the
+    /// [ArgumentError::NoItems] for no track. [ItemError::Tape] with [TapeError::Unknown] for a track of no run of the
     /// session, [TapeError::PartOfRun] for a run with a track not named, [TapeError::TooMany] when the session holds
     /// [TAPES_MAX] tapes. [ItemError::Store] when the project refuses.
     ///
@@ -75,7 +75,7 @@ impl Tapes {
     /// The runs `tracks` make up, each whole.
     fn whole_runs(&self, tracks: &[TrackRef]) -> Result<BTreeSet<RunId>, ItemError> {
         if tracks.is_empty() {
-            return Err(ItemError::NoItems);
+            return Err(ItemError::Argument(ArgumentError::NoItems));
         }
         let state = self.captures().store().project().state();
         let mut named: BTreeMap<RunId, BTreeSet<_>> = BTreeMap::new();
@@ -101,16 +101,7 @@ impl Tapes {
         let before = self.layout();
         let state = self.captures().store().project().state();
         let items = stored::tape_items(&state);
-        let mut origin = BTreeMap::new();
-        let mut pool = BTreeMap::new();
-        let mut shells = Vec::new();
-        for mut tape in core::mem::take(&mut self.tapes) {
-            for run in core::mem::take(&mut tape.runs) {
-                origin.insert(run.id(), tape.id());
-                pool.insert(run.id(), run);
-            }
-            shells.push(tape);
-        }
+        let (mut shells, mut pool, origin) = self.emptied();
         let mut tapes = Vec::new();
         for (item, found) in &items {
             let mut tape = match shells.iter().position(|shell| shell.item() == Some(*item)) {
@@ -145,6 +136,22 @@ impl Tapes {
         if self.layout() != before {
             self.moved.tapes = true;
         }
+    }
+
+    /// Takes every tape out of the session, each emptied of its runs: the shells, the runs by id, and the tape each run
+    /// came from.
+    fn emptied(&mut self) -> (Vec<Tape>, BTreeMap<RunId, Run>, BTreeMap<RunId, TapeId>) {
+        let mut origin = BTreeMap::new();
+        let mut pool = BTreeMap::new();
+        let mut shells = Vec::new();
+        for mut tape in core::mem::take(&mut self.tapes) {
+            for run in core::mem::take(&mut tape.runs) {
+                origin.insert(run.id(), tape.id());
+                pool.insert(run.id(), run);
+            }
+            shells.push(tape);
+        }
+        (shells, pool, origin)
     }
 
     /// Each tape's id with the ids of its runs.

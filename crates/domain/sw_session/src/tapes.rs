@@ -8,7 +8,7 @@
 use crate::items::Unsaved;
 use crate::run::{Run, RunKind};
 use crate::tape::{RUNS_MAX, Tape};
-use crate::tape_error::TapeError;
+use crate::tape_error::{TapeError, TrackError};
 use crate::who::{Doer, WhoTrack};
 use logweaver_marks::Text;
 use sw_api_types::{ActViewOwned, ActorId, RunId, SessionTime, TAPE_NAME_MAX, TapeId, TapeRun, TimeRange, TrackId};
@@ -278,7 +278,11 @@ impl Tapes {
         let at = self.bench_run(act.span.start)?;
         let run = self.run_mut(at.run);
         let capture = run.capture.as_mut().expect("the current run is written");
-        let added = run.who.get_or_insert_with(WhoTrack::default).push(capture, act, doer).map_err(TapeError::Who)?;
+        let added = run
+            .who
+            .get_or_insert_with(WhoTrack::default)
+            .push(capture, act, doer)
+            .map_err(|e| TapeError::Track(TrackError::Who(e)))?;
         let track = run.who.as_ref().and_then(|who| who.lane(act.actor)).expect("the act's lane was added");
         if added {
             self.name_actor(act.actor, doer);

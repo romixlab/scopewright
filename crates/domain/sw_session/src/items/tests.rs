@@ -156,9 +156,12 @@ fn an_edit_changes_every_item_or_none() {
     let stray = tapes.undo(by(ANNA)).and_then(|_| tapes.redo(by(ANNA))).expect("an entry that is no item");
     assert_eq!(unknown(tapes.edit_items(by(AGENT), &[comment, stray], "new")), LookupError::UnknownEntry);
     let long = "n".repeat(65);
-    assert!(matches!(tapes.edit_items(by(AGENT), &[comment, marker], &long), Err(ItemError::NameTooLong)));
-    assert!(matches!(tapes.edit_items(by(AGENT), &[], "new"), Err(ItemError::NoItems)));
-    assert!(matches!(tapes.delete_items(by(AGENT), &[]), Err(ItemError::NoItems)));
+    assert!(matches!(
+        tapes.edit_items(by(AGENT), &[comment, marker], &long),
+        Err(ItemError::Argument(ArgumentError::NameTooLong))
+    ));
+    assert!(matches!(tapes.edit_items(by(AGENT), &[], "new"), Err(ItemError::Argument(ArgumentError::NoItems))));
+    assert!(matches!(tapes.delete_items(by(AGENT), &[]), Err(ItemError::Argument(ArgumentError::NoItems))));
     assert_eq!(texts(&tapes), ["a", "b"], "nothing changed");
     tapes.edit_items(by(AGENT), &[marker, comment, marker], "new").expect("both");
     assert_eq!(texts(&tapes), ["new", "new"]);
