@@ -9,6 +9,7 @@ use sw_session_ui::{Notice, Picker, ProjectTabs};
 use ve_app::{Shell, ShellOptions};
 
 use crate::DISPLAY_NAME;
+use crate::arrange::Kept;
 use crate::settings::Layered;
 use crate::window::{Asked, Window};
 
@@ -41,10 +42,12 @@ pub(crate) struct ProjectWindow {
     early: Vec<Notice>,
 }
 
-/// What a project window shows at first: a session open in the process.
+/// What a project window shows at first: a session open in the process, or a project file it opens.
 pub(crate) enum First {
     /// The session.
     Session(SessionId),
+    /// The project file's path.
+    Project(String),
 }
 
 impl ProjectWindow {
@@ -66,6 +69,7 @@ impl ProjectWindow {
         let shell = Shell::with_load(ctx, None, cx, options);
         let tabs = match first {
             First::Session(id) => ProjectTabs::only(commands.caller(), id),
+            First::Project(path) => ProjectTabs::opening(commands.caller(), path),
         };
         Self {
             window: Window::new(shell, &commands, tabs, picker, layered),
@@ -91,6 +95,16 @@ impl ProjectWindow {
     /// Whether the window's session closed.
     pub(crate) fn ended(&self) -> bool {
         self.window.tabs.ended()
+    }
+
+    /// The saved path of the window's project; `None` for one never saved.
+    pub(crate) fn path(&self) -> Option<&str> {
+        self.window.tabs.path_of(self.session()?)
+    }
+
+    /// The window as a layout keeps it; `None` for a project never saved.
+    pub(crate) fn kept(&self) -> Option<Kept> {
+        Some(Kept { project: self.path()?.to_owned(), rect: self.rect })
     }
 
     /// The notices of a window that never showed, such as why its project did not open.

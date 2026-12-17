@@ -7,6 +7,7 @@
 //! for later upgrades.
 
 pub mod app;
+mod arrange;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
 pub mod pages;

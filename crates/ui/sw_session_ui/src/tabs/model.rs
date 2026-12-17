@@ -3,7 +3,9 @@
 
 use std::future::Future;
 use sw_api::sw_api_types::SessionId;
-use sw_api::sw_session_api::{AlignmentOwned, COMPARED_MAX, ChangeKind, SESSION_NAME_MAX, SessionInfoOwned};
+use sw_api::sw_session_api::{
+    AlignmentOwned, COMPARED_MAX, ChangeKind, PROJECT_PATH_MAX, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned,
+};
 use sw_panels::Api;
 use ww_api::prelude::MaxLen;
 
@@ -49,6 +51,9 @@ pub(crate) enum Command {
     Attach(SessionId),
     /// Open a new, empty session and focus it.
     New,
+    /// Open the project at the path in a project window: in a new, empty session of the caller's, which the project
+    /// takes the place of. The answer holds the project's session.
+    OpenOwn(String),
     /// List the other sessions similar to the caller's, as the session `opened` just opened.
     Similar {
         /// The session opened.
@@ -65,6 +70,7 @@ impl Command {
             Self::Tab(id) => format!("Keeping a tab on session {id}"),
             Self::Attach(id) => format!("Focusing session {id}"),
             Self::New => "A new project".to_owned(),
+            Self::OpenOwn(path) => format!("Opening {path} in a window of its own"),
             Self::Similar { opened } => format!("Comparing session {opened} with the open ones"),
             Self::Compare(ids) => format!("Comparing {} sessions on one timeline", ids.len()),
         }
@@ -111,6 +117,7 @@ pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + S
                 let name = MaxLen::<String, SESSION_NAME_MAX>::new(NEW_NAME.to_owned()).expect("the name is short");
                 area.new(&cx, name).await.map(|_| Vec::new()).map_err(|e| e.to_string())
             }
+            Command::OpenOwn(path) => open_own(&api, path).await.map(|id| vec![id]),
             Command::Similar { .. } => area.similar(&cx).await.map(MaxLen::into_inner).map_err(|e| e.to_string()),
             Command::Compare(ids) => {
                 let ids = MaxLen::<Vec<SessionId>, COMPARED_MAX>::new(ids.clone()).expect("at most COMPARED_MAX");
@@ -118,5 +125,24 @@ pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + S
             }
         };
         Done::Sent { command, result }
+    }
+}
+
+/// Opens the project at `path` from a new, empty session of the caller's, so it takes that one's place and leaves the
+/// session the caller was on as it is; closes the empty one again when the project does not open.
+async fn open_own(api: &Api, path: &str) -> Result<SessionId, String> {
+    let cx = api.cx();
+    let area = api.session();
+    let path = MaxLen::<String, PROJECT_PATH_MAX>::new(path.to_owned())
+        .map_err(|error| format!("a path is at most {PROJECT_PATH_MAX} bytes: {error}"))?;
+    let name = MaxLen::<String, SESSION_NAME_MAX>::new(NEW_NAME.to_owned()).expect("the name is short");
+    area.new(&cx, name).await.map_err(|e| e.to_string())?;
+    match area.open(&cx, ProjectPathOwned(path)).await {
+        Ok(id) => Ok(id),
+        Err(error) => {
+            // An empty session closes without an ask; one that fails to close stays as a tab.
+            let closed = area.close(&cx).await.map_err(|e| format!(", and its empty session stays open: {e}"));
+            Err(format!("{error}{}", closed.err().unwrap_or_default()))
+        }
     }
 }

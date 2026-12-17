@@ -106,6 +106,14 @@ impl ProjectTabs {
         tabs
     }
 
+    /// The tabs of a project window over `api`, the window's caller: the project at `path`, which they open in a new
+    /// session or find open. The window ends when it cannot open.
+    pub fn opening(api: Api, path: String) -> Self {
+        let mut tabs = Self { own: true, ..Self::new(api) };
+        tabs.send(Command::OpenOwn(path));
+        tabs
+    }
+
     /// The session of a project window, `None` for the main window's tabs. It follows the window's caller to another
     /// session, as when a project opens in the window.
     pub fn only_session(&self) -> Option<SessionId> {
@@ -336,7 +344,12 @@ impl ProjectTabs {
                 self.tabbed.retain(|tabbed| tabbed != id);
                 self.notice(Tone::Crit, format!("{} failed: {error}", command.what()));
             }
+            (Err(error), Command::OpenOwn(_)) => {
+                self.ended = true;
+                self.notice(Tone::Crit, format!("{} failed: {error}", command.what()));
+            }
             (Err(error), _) => self.notice(Tone::Crit, format!("{} failed: {error}", command.what())),
+            (Ok(opened), Command::OpenOwn(_)) => self.only = opened.first().copied(),
             (Ok(similar), Command::Similar { opened }) if !similar.is_empty() => {
                 let names = self.names(&similar);
                 let text = format!("{} is like {names}: comparing them on one timeline", self.names(&[*opened]));

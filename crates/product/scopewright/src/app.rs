@@ -15,6 +15,7 @@ use ve_theme::Tone;
 use ve_theme::topbar::Logo;
 
 use crate::DISPLAY_NAME;
+use crate::arrange::{Arrangements, Kept};
 use crate::pages::{self, Page, SOURCES_TOOL};
 use crate::project_window::{First, Placed, ProjectWindow};
 use crate::session::Session;
@@ -68,6 +69,8 @@ pub struct App {
     main: Window,
     /// Transient: the projects shown in OS windows of their own (PLAT-8).
     windows: Vec<ProjectWindow>,
+    /// Transient: the project windows a layout saves and restores.
+    arrangements: Arrangements,
     /// The shell's options, for a project window's shell.
     options: MakeOptions,
     /// The wgpu render state a project window's widgets draw through.
@@ -124,8 +127,8 @@ impl App {
         let (session, no_project) = Session::for_this_user(root, limits);
         #[cfg(not(target_arch = "wasm32"))]
         let found = session.find_devices();
-        // TODO(PLAT-9): hand the session an arranger on ve_app's `Shell::arrangement` and `Shell::arrange`, once
-        // vhrd_egui has them, so a load arranges the window and a save keeps its arrangement.
+        // TODO(PLAT-9): put the shell's own arrangement beside the project windows' (`arrange.rs`), on ve_app's
+        // `Shell::arrangement` and `Shell::arrange` once vhrd_egui has them.
         #[cfg(not(target_arch = "wasm32"))]
         let mcp = layered.settings().mcp;
         let mut app = Self::with_session(cc, guard, options, session, layered);
@@ -189,6 +192,8 @@ impl App {
         let picker = Some(Arc::new(sw_session_ui::Dialog) as Arc<dyn Picker>);
         #[cfg(target_arch = "wasm32")]
         let picker: Option<Arc<dyn Picker>> = None;
+        let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
+        commands.use_arranger(arranger);
         let tabs = ProjectTabs::new(commands.caller());
         let main = Window::new(shell, &commands, tabs, picker.clone(), &layered).recovering(&commands);
         let now = Arc::new(move || commands.now());
@@ -196,6 +201,7 @@ impl App {
         Self {
             main,
             windows: Vec::new(),
+            arrangements,
             options,
             render_state: cc.wgpu_render_state.clone(),
             picker,
@@ -356,6 +362,19 @@ impl App {
         self.main.tabs.set_elsewhere(self.windowed());
     }
 
+    /// Opens each project of `kept` that no window shows in a window of its own, as a layout's load asks.
+    fn restore(&mut self, ctx: &egui::Context, kept: Vec<Kept>) {
+        for Kept { project, rect } in kept {
+            if self.windows.iter().any(|window| window.path() == Some(project.as_str())) {
+                continue;
+            }
+            match self.session.commands().window() {
+                Ok(connection) => self.open_window(ctx, connection, First::Project(project), rect),
+                Err(error) => return self.warn(format!("The layout's window for {project} stays closed: {error}")),
+            }
+        }
+    }
+
     /// Moves session `id`, shown in an OS window of its own, back to a tab of the main window, which focuses it.
     pub fn move_back(&mut self, id: SessionId) {
         if let Some(index) = self.windows.iter().position(|window| window.session() == Some(id)) {
@@ -436,7 +455,11 @@ impl eframe::App for App {
         let (_, asked) = self.main.frame(ui, &mut self.layered, badge);
         self.follow_settings();
         self.follow_asked(&ctx, asked);
+        if let Some(kept) = self.arrangements.take() {
+            self.restore(&ctx, kept);
+        }
         self.show_windows(&ctx, badge);
+        self.arrangements.tell(self.windows.iter().filter_map(ProjectWindow::kept).collect());
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
