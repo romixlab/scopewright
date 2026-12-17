@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - `session.open_file` opens a project or a sound file by its extension; a Broadcast WAV starts at its own time (FILE-3).
+- Setting `session.import_spill_bytes`: a larger file opened into a session in RAM asks to spill first (FILE-2).
 - Open a sound file or project from the Timeline button, File, Open (Ctrl+O) or a drop (FILE-3).
 - `layouts.open_widget` binds a widget to a track of the session; a layout keeps it (TL-20).
 - Command `session.count_rate` counts an events track's events per window, optionally filtered on a field (TL-17).

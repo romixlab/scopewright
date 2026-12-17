@@ -78,6 +78,7 @@ fn config_show_names_the_origin_of_each_value() {
         )
         .to_owned(),
         "session.new_tape_offer_bytes = 4294967296  # default".to_owned(),
+        "session.import_spill_bytes = 268435456  # default".to_owned(),
         "session.spill_bytes = 536870912  # default".to_owned(),
         "session.spill_idle = 300  # default".to_owned(),
         "session.memory_max = { share = 80 }  # default".to_owned(),

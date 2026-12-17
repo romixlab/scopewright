@@ -57,6 +57,7 @@ mod tests {
             "mcp.reply_max",
             "bursts.presets",
             "session.new_tape_offer_bytes",
+            "session.import_spill_bytes",
             "session.spill_bytes",
             "session.spill_idle",
             "session.memory_max",
