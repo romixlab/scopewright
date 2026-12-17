@@ -7,7 +7,7 @@
 //! so the caller reports progress and stops between steps. [Rate::of_run] finds a result again in a project opened later: its run's record names the input and
 //! the settings.
 
-use eventfull_core::{RunId, TrackId};
+use eventfull_core::{RunId, TrackId, TrackKindOwned};
 use eventfull_rate::{Error, PRODUCER, Producer, Windows, series_def};
 use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
 use std::sync::Arc;
@@ -93,6 +93,15 @@ impl Rate {
             track,
             shown: false,
         })
+    }
+
+    /// Whether the rate reads track `input` of run `input_run` in `store`: an events track whose items keep their
+    /// order, no state track.
+    pub fn reads(store: &Store, (input_run, input): (RunId, TrackId)) -> bool {
+        let Ok(described) = store.described(input_run) else { return false };
+        described
+            .track_by_id(input)
+            .is_some_and(|def| matches!(def.kind, TrackKindOwned::Events(_)) && def.repeat.state().is_none())
     }
 
     /// The result's run.

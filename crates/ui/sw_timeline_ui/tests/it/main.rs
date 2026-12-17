@@ -7,6 +7,7 @@
 mod bursts;
 mod comments;
 mod i2c;
+mod rate;
 mod record;
 mod sound;
 mod spectrogram;

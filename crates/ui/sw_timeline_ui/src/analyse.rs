@@ -1,21 +1,22 @@
 //! Analyses of a track from its lane's menu (TL-10). A sound lane's menu offers Analyse ▸ Spectrogram; the spectrogram
 //! then shows as a heat-map lane right under its sound, and its own menu holds its settings: FFT size, window, overlap
 //! and engine, each ticked where it holds, and Remove. A change of settings computes it again. Any series lane's menu
-//! offers Analyse ▸ Bursts too (TL-15, module `bursts`).
+//! offers Analyse ▸ Bursts too (TL-15, module `bursts`), and any events lane's Analyse ▸ Rate (TL-17, module `rate`).
 //!
 //! Every entry runs a command of the session through the gate, as the person at the window, so an agent can do the
-//! same (AI-1); the lanes show what the store holds. The panel reads the spectrograms, the bursts and their presets
-//! when the session's change feed tells of a job, never blocking a frame.
+//! same (AI-1); the lanes show what the store holds. The panel reads the spectrograms, the bursts, their presets and
+//! the rates when the session's change feed tells of a job, never blocking a frame.
 
-use crate::bursts;
+use crate::{bursts, rate};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::sw_session_api::{
-    BurstsInfo, BurstsPresetOwned, ChangeKind, JobId, JobStateOwned, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow,
+    BurstsInfo, BurstsPresetOwned, ChangeKind, JobId, JobStateOwned, RateInfoOwned, SpectrogramInfo, SpectrogramSettings, SpectrumEngine,
+    SpectrumWindow,
 };
-use sw_api_types::ww_si::Count;
-use sw_api_types::{TrackId, TrackRef};
+use sw_api_types::ww_si::{Count, Nanos};
+use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::Bursts;
 use sw_capture::eventfull_store::{Store, describe};
 use sw_panels::{Api, Changes};
@@ -59,6 +60,7 @@ pub(crate) struct Known {
     bursts: Vec<BurstsInfo>,
     /// The presets of the bursts' settings.
     presets: Vec<BurstsPresetOwned>,
+    rates: Vec<RateInfoOwned>,
     /// The jobs that run.
     running: Vec<JobId>,
 }
@@ -97,20 +99,9 @@ impl Analyses {
     pub(crate) fn actions(&self, store: Arc<Store>) -> LaneActions {
         let known = Arc::clone(&self.known);
         Box::new(move |lane| {
-            let track = lane.track;
             let known = known.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(spectrogram) = known.spectrograms.iter().find(|s| s.output.is_some_and(|o| o.track == track)) {
-                return settings_entries(spectrogram, known.running.contains(&spectrogram.job));
-            }
-            if let Some(found) = known.bursts.iter().find(|b| b.output.track == track) {
-                let running = found.job.is_some_and(|job| known.running.contains(&job));
-                let channels = Bursts::channels_of(&store, (found.input.run, found.input.track));
-                return bursts::settings_entries(found, &known.presets, running, channels);
-            }
-            let mut entries = sound_of(&store, track).map_or_else(Vec::new, |sound| analyse_entries(&known, sound));
-            if let Some(input) = bursts::series_of(&store, track) {
-                entries.push(bursts::analyse_entry(known.bursts.iter().any(|b| b.input == input)));
-            }
+            let mut entries = own_entries(&known, &store, lane.track);
+            entries.extend(analyse_entries(&known, &store, lane.track));
             entries
         })
     }
@@ -156,10 +147,17 @@ impl Analyses {
         if chosen.id == bursts::BURSTS {
             return Some(bursts::begin(api, bursts::series_of(store, chosen.track.track)?));
         }
+        if chosen.id == rate::RATE {
+            return Some(rate::begin(api, rate::events_of(store, chosen.track.track)?));
+        }
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         if chosen.id.starts_with(bursts::PREFIX) {
             let found = known.bursts.iter().find(|b| b.output.track == chosen.track.track)?;
             return bursts::command(api, found, &known.presets, &chosen.id);
+        }
+        if chosen.id.starts_with(rate::PREFIX) {
+            let found = known.rates.iter().find(|r| r.output.track == chosen.track.track)?;
+            return rate::command(api, found, &chosen.id);
         }
         let spectrogram = known.spectrograms.iter().find(|s| s.output.is_some_and(|o| o.track == chosen.track.track))?;
         let input = spectrogram.input;
@@ -176,7 +174,7 @@ impl Analyses {
 /// A command sent from a lane's menu.
 pub(crate) type Call = std::pin::Pin<Box<dyn std::future::Future<Output = Done> + Send>>;
 
-/// Reads the spectrograms, the bursts, their presets and the jobs that run.
+/// Reads the spectrograms, the bursts, their presets, the rates and the jobs that run.
 async fn read(api: Api) -> Done {
     let cx = CallContext::local();
     let read = async {
@@ -184,9 +182,10 @@ async fn read(api: Api) -> Done {
         let spectrograms = session.spectrograms(&cx).await.map_err(|e| e.to_string())?.into_inner();
         let bursts = session.bursts(&cx).await.map_err(|e| e.to_string())?.into_inner();
         let presets = session.bursts_presets(&cx).await.map_err(|e| e.to_string())?.into_inner();
+        let rates = session.rates(&cx).await.map_err(|e| e.to_string())?.into_inner();
         let jobs = session.jobs(&cx).await.map_err(|e| e.to_string())?.into_inner();
         let running = jobs.iter().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
-        Ok(Known { spectrograms, bursts, presets, running })
+        Ok(Known { spectrograms, bursts, presets, rates, running })
     };
     Done::Read(read.await)
 }
@@ -203,11 +202,19 @@ async fn remove(api: Api, input: TrackRef, what: String) -> Done {
     Done::Sent { what, result: result.map_err(|e| e.to_string()) }
 }
 
+/// The runs that draw on the lane of `track` in `store`: those its puts show, then those this process writes that
+/// hold it, such as a recording that runs.
+pub(crate) fn runs_over(store: &Store, track: TrackId) -> Vec<RunId> {
+    let Ok(shown) = store.snapshot() else { return Vec::new() };
+    let put: BTreeSet<_> = shown.layers(track).iter().map(|layer| layer.run).collect();
+    let written = shown.runs.iter().filter(|(run, written)| !put.contains(run) && written.tracks.contains_key(&track));
+    let written: Vec<RunId> = written.map(|(run, _)| *run).collect();
+    put.into_iter().chain(written).collect()
+}
+
 /// The sound track `track` of a run the store shows; `None` for a track that holds no sound file's samples.
 fn sound_of(store: &Store, track: TrackId) -> Option<TrackRef> {
-    let shown = store.snapshot().ok()?;
-    let runs: BTreeSet<_> = shown.layers.get(&track)?.iter().map(|layer| layer.run).collect();
-    runs.into_iter().find_map(|run| {
+    runs_over(store, track).into_iter().find_map(|run| {
         let described = store.described(run).ok()?;
         let sound = described
             .tracks
@@ -217,10 +224,42 @@ fn sound_of(store: &Store, track: TrackId) -> Option<TrackRef> {
     })
 }
 
-/// A sound lane's entries: Analyse ▸ Spectrogram, off once it has one.
-fn analyse_entries(known: &Known, sound: TrackRef) -> Vec<LaneAction> {
+/// The entries of the lane of `track` that is an analysis' result: its settings and Remove. None for another lane.
+fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<LaneAction> {
+    let running = |job: Option<JobId>| job.is_some_and(|job| known.running.contains(&job));
+    if let Some(spectrogram) = known.spectrograms.iter().find(|s| s.output.is_some_and(|o| o.track == track)) {
+        return settings_entries(spectrogram, running(Some(spectrogram.job)));
+    }
+    if let Some(found) = known.bursts.iter().find(|b| b.output.track == track) {
+        let channels = Bursts::channels_of(store, (found.input.run, found.input.track));
+        return bursts::settings_entries(found, &known.presets, running(found.job), channels);
+    }
+    if let Some(found) = known.rates.iter().find(|r| r.output.track == track) {
+        return rate::settings_entries(found, running(found.job));
+    }
+    Vec::new()
+}
+
+/// The Analyse entries of the lane of `track`: Spectrogram of a sound, Bursts of a series, Rate of events; each off
+/// once the track has one.
+fn analyse_entries(known: &Known, store: &Store, track: TrackId) -> Vec<LaneAction> {
+    let mut entries = Vec::new();
+    if let Some(sound) = sound_of(store, track) {
+        entries.push(spectrogram_entry(known, sound));
+    }
+    if let Some(input) = bursts::series_of(store, track) {
+        entries.push(bursts::analyse_entry(known.bursts.iter().any(|b| b.input == input)));
+    }
+    if let Some(input) = rate::events_of(store, track) {
+        entries.push(rate::analyse_entry(known.rates.iter().any(|r| r.input == input)));
+    }
+    entries
+}
+
+/// A sound lane's Analyse ▸ Spectrogram, off once it has one.
+fn spectrogram_entry(known: &Known, sound: TrackRef) -> LaneAction {
     let has = known.spectrograms.iter().any(|s| s.input == sound);
-    vec![LaneAction {
+    LaneAction {
         id: SPECTROGRAM.to_owned(),
         label: "Spectrogram".to_owned(),
         hover: "Computes this sound's spectrogram in the background, as a heat-map lane right under it: FFT of 4096 \
@@ -229,7 +268,7 @@ fn analyse_entries(known: &Known, sound: TrackRef) -> Vec<LaneAction> {
         off: has.then(|| "It has one: the lane under it. Its menu holds the settings and Remove.".to_owned()),
         menu: vec![ANALYSE.to_owned()],
         checked: None,
-    }]
+    }
 }
 
 /// A spectrogram lane's entries: its settings, ticked where they hold, and Remove.
@@ -274,8 +313,34 @@ fn settings_entries(spectrogram: &SpectrogramInfo, running: bool) -> Vec<LaneAct
     entries
 }
 
+/// `time` in words: "250 µs", "5 ms", "1.5 s", "10 min", "1 h"; a time of no whole microsecond in nanoseconds.
+pub(crate) fn time_words(time: Nanos<u64>) -> String {
+    let nanos = time.get();
+    if !nanos.is_multiple_of(1_000) {
+        return format!("{nanos} ns");
+    }
+    let micros = nanos / 1_000;
+    for (unit, scale) in [("h", 3_600_000_000), ("min", 60_000_000)] {
+        if micros >= scale && micros.is_multiple_of(scale) {
+            return format!("{} {unit}", micros / scale);
+        }
+    }
+    let (unit, scale) = match micros {
+        1_000_000.. => ("s", 1_000_000),
+        1_000.. => ("ms", 1_000),
+        _ => return format!("{micros} µs"),
+    };
+    let whole = micros / scale;
+    let rest = micros % scale;
+    if rest == 0 {
+        return format!("{whole} {unit}");
+    }
+    let fraction = format!("{:0width$}", rest, width = if scale == 1_000 { 3 } else { 6 });
+    format!("{whole}.{} {unit}", fraction.trim_end_matches('0'))
+}
+
 /// An entry of submenu `menu` that is ticked when `holds`.
-fn choice(id: String, label: String, hover: String, (menu, holds): (&str, bool)) -> LaneAction {
+pub(crate) fn choice(id: String, label: String, hover: String, (menu, holds): (&str, bool)) -> LaneAction {
     LaneAction {
         id,
         label,

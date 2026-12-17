@@ -30,6 +30,8 @@ mod comments;
 mod i2c;
 #[cfg(not(target_arch = "wasm32"))]
 mod play;
+#[cfg(not(target_arch = "wasm32"))]
+mod rate;
 mod uart;
 
 use comments::Sending;
