@@ -391,9 +391,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: a sound lane's menu offers Analyse ▸ Spectrogram; the heat-map lane shows right under the sound, its menu
     holds the settings, ticked, and Remove; a change computes it again. Each entry is a session command through the
     gate (`sw_timeline_ui/src/analyse.rs`). Test: `sw_timeline_ui/tests/it/spectrogram.rs`.
-- 📋 **TL-11 Spectrograms across a reopen**: a saved project keeps a spectrogram's track, but `session.spectrograms`
+- 📋 **TL-13 Spectrograms across a reopen**: a saved project keeps a spectrogram's track, but `session.spectrograms`
   forgets it, so its lane has no settings and the sound offers Analyse ▸ Spectrogram again.
-- 🐛 **TL-12 A spectrogram past the session's memory loses its first steps**: the session's store in memory
+- 🐛 **TL-14 A spectrogram past the session's memory loses its first steps**: the session's store in memory
   (`sw_capture::STORE_MAX`, 256 MiB) drops its oldest pieces past its bound, as eventfull documents. The spectrogram
   of cube_18_water22.wav (45 s at 192 kHz) reaches it at close and then reads from step 253: the lane is blank for
   its first 1.4 s. In a store on file it reads from step 0. Fixed by spilling to disk instead of dropping.
