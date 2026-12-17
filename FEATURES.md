@@ -382,6 +382,21 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_capture/src/batched.rs`, `record.rs`). Tests: `sw_commands/tests/it/record.rs`, `sources.rs`.
   - Done: `follow` over MCP and the Device API view's watch show each entry with its time
     (`sw_mcp/src/streams.rs`, `sw_tree_ui/src/stream.rs`).
+- ✅ **TL-10 Spectrogram lane** of a sound track, from eventfull's spectrogram producer, as a heat-map lane under it.
+  - Done: `session.spectrogram` computes it as a job in batches, its run shown as it grows; FFT size, window, overlap
+    and engine (rustfft by default, exact selectable) are its settings, and new ones are a new run in place of the
+    old. `session.spectrograms`, `drop_spectrogram`, and `jobs`, `job` and `cancel_job` for real
+    (`sw_sound/src/spectrogram.rs`, `sw_commands/src/spectrogram.rs`, `jobs.rs`). Tests:
+    `sw_sound/tests/it/spectrogram.rs`, `sw_commands/tests/it/spectrogram.rs`.
+  - Done: a sound lane's menu offers Analyse ▸ Spectrogram; the heat-map lane shows right under the sound, its menu
+    holds the settings, ticked, and Remove; a change computes it again. Each entry is a session command through the
+    gate (`sw_timeline_ui/src/analyse.rs`). Test: `sw_timeline_ui/tests/it/spectrogram.rs`.
+- 📋 **TL-13 Spectrograms across a reopen**: a saved project keeps a spectrogram's track, but `session.spectrograms`
+  forgets it, so its lane has no settings and the sound offers Analyse ▸ Spectrogram again.
+- 🐛 **TL-14 A spectrogram past the session's memory loses its first steps**: the session's store in memory
+  (`sw_capture::STORE_MAX`, 256 MiB) drops its oldest pieces past its bound, as eventfull documents. The spectrogram
+  of cube_18_water22.wav (45 s at 192 kHz) reaches it at close and then reads from step 253: the lane is blank for
+  its first 1.4 s. In a store on file it reads from step 0. Fixed by spilling to disk instead of dropping.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

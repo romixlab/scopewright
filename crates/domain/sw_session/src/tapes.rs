@@ -481,6 +481,14 @@ impl Tapes {
         self.tapes.iter().position(|t| t.id() == tape).ok_or(TapeError::Unknown)
     }
 
+    /// A nonce for a run of the session that is no tape, such as a spectrogram's (TL-10): no other run of the session
+    /// takes it.
+    pub fn take_nonce(&mut self) -> u64 {
+        let nonce = self.next_nonce;
+        self.next_nonce = self.next_nonce.wrapping_add(1);
+        nonce
+    }
+
     /// Begins a new run in the store, for a tape.
     pub(crate) fn begin_run(&mut self) -> Result<Capture, TapeError> {
         let capture = self.captures.begin(self.next_nonce).map_err(TapeError::Capture)?;

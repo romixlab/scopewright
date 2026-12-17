@@ -1,7 +1,7 @@
 //! `session`: the one session of the process, its tapes through [sw_session::Tapes], its jobs and what changed in it.
 //!
 //! A project opens, saves and closes through [crate::project], and its comments and markers are edited through
-//! [crate::edits] (PLAT-8). More sessions, sources and decoders answer `unimplemented` until their features land; each
+//! [crate::edits] (PLAT-8). Its jobs are long commands in the background, such as a spectrogram (TL-10). More sessions, sources and decoders answer `unimplemented` until their features land; each
 //! names its feature.
 
 use crate::calls::invalid;
@@ -11,12 +11,12 @@ use crate::project;
 use crate::shared::{SESSION, Shared};
 use crate::sources::{source_info, streaming};
 use std::sync::Arc;
-use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned};
+use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, TapeError, Tapes};
 use sw_session_api::{
     Attached, AttachmentId, COMMENT_MAX, Change, DecoderParamsOwned, ENTRIES_MAX, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned,
-    ProjectPathOwned, Revision, SESSIONS_MAX, SOURCES_MAX, SessionError, SessionInfoOwned, SourceInfoOwned, TAG_MAX, TAGS_MAX, TAPES_MAX,
-    TapeInfoOwned, UserItemPageOwned,
+    ProjectPathOwned, Revision, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned, SourceInfoOwned,
+    SpectrogramInfo, SpectrogramSettings, TAG_MAX, TAGS_MAX, TAPES_MAX, TapeInfoOwned, UserItemPageOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -27,6 +27,10 @@ use ww_api::prelude::MaxLen;
 pub const UNTITLED: &str = "untitled";
 
 const _: () = assert!(sw_session::TAPES_MAX <= TAPES_MAX, "every tape of the session fits in `session.tapes`");
+
+/// Why the browser computes no spectrogram.
+#[cfg(target_arch = "wasm32")]
+const NO_SPECTROGRAMS: &str = "the web build reads no sound tracks yet";
 
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
@@ -165,7 +169,10 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn remove_tape(&self, _cx: &CallContext, tape: TapeId) -> Reply<()> {
-        self.shared.change_tapes(|tapes| tapes.remove(tape)).map_err(tape_error)
+        self.shared.change_tapes(|tapes| tapes.remove(tape)).map_err(tape_error)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::spectrogram::drop_of_tape(self.shared, tape);
+        Ok(())
     }
 
     // TODO(DEC-1): what decoders and tapes make, once a decoder takes them as inputs.
@@ -244,17 +251,45 @@ impl sw_session_api::Session for SessionArea<'_> {
         self.edit(cx, |tapes, by| tapes.revert(by, entry)).map(drop)
     }
 
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser reads no sound tracks"))]
+    async fn spectrogram(&self, cx: &CallContext, track: TrackRef, settings: SpectrogramSettings) -> Reply<JobId> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return crate::spectrogram::start(self.shared, cx, track, settings);
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(NO_SPECTROGRAMS).into());
+    }
+
+    async fn spectrograms(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<SpectrogramInfo>, SPECTROGRAMS_MAX>> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let list = crate::spectrogram::list(self.shared);
+        #[cfg(target_arch = "wasm32")]
+        let list = Vec::new();
+        Ok(MaxLen::new(list).expect("the session keeps at most SPECTROGRAMS_MAX"))
+    }
+
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser reads no sound tracks"))]
+    async fn drop_spectrogram(&self, _cx: &CallContext, track: TrackRef) -> Reply<()> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return crate::spectrogram::drop_one(self.shared, track);
+        #[cfg(target_arch = "wasm32")]
+        return Err(CallError::Api(SessionError::NotFound));
+    }
+
     async fn jobs(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<JobInfoOwned>, JOBS_MAX>> {
-        // Only a decoder over stored data starts a job (DEC-1); until then there are none.
-        Ok(MaxLen::new(Vec::new()).expect("empty"))
+        let jobs = locked(&self.shared.jobs).list().cloned().collect();
+        Ok(MaxLen::new(jobs).expect("the session keeps at most JOBS_MAX"))
     }
 
-    async fn job(&self, _cx: &CallContext, _job: JobId) -> Reply<JobInfoOwned> {
-        Err(CallError::Api(SessionError::UnknownJob))
+    async fn job(&self, _cx: &CallContext, job: JobId) -> Reply<JobInfoOwned> {
+        locked(&self.shared.jobs).get(job).cloned().ok_or(CallError::Api(SessionError::UnknownJob))
     }
 
-    async fn cancel_job(&self, _cx: &CallContext, _job: JobId) -> Reply<()> {
-        Err(CallError::Api(SessionError::UnknownJob))
+    async fn cancel_job(&self, _cx: &CallContext, job: JobId) -> Reply<()> {
+        if locked(&self.shared.jobs).cancel(job) {
+            Ok(())
+        } else {
+            Err(CallError::Api(SessionError::UnknownJob))
+        }
     }
 
     async fn changes(

@@ -8,13 +8,19 @@
 //!
 //! [TrackSound] reads such a track back as a [SoundRead] at its own rate and channels;
 //! the player takes it through [Reshape], at the sound device's shape.
+//!
+//! [Spectrogram] computes the spectrogram of such a track in batches, its result a run of the same store shown as it
+//! grows (TL-10).
 
 mod error;
+mod spectrogram;
 mod track;
 mod write;
 
 pub use error::SoundError;
 pub use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream};
+pub use eventfull_spectrogram::{EngineKind, Error as SpectrogramError, Settings as SpectrogramSettings, WindowKind};
 pub use eventfull_symphonia::{Encoding, Reshape, SoundFile};
+pub use spectrogram::{Read, Spectrogram};
 pub use track::{TrackSound, TrackStream};
 pub use write::{LABEL, Opened, SAMPLES_MAX, write};
