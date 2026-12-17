@@ -4,20 +4,22 @@
 //! [SessionApi] is the `session` area of the command API root (`sw_api`). `sw_session` does the work.
 #![cfg_attr(not(feature = "std"), no_std)]
 
+mod threads;
+
+pub use threads::*;
+
 use sw_api_types::{
     ACTOR_NAME_MAX, ActorId, ApprovalId, EntryRef, LimitError, LookupError, MarkerKind, SessionId, SessionTime, SourceRef, TAPE_NAME_MAX,
-    TapeId, Target, TimeRange, TrackRef,
+    TapeId, Target, ThreadState, TimeRange, TrackRef,
 };
 #[cfg(feature = "std")]
 use sw_api_types::{SourceRefOwned, TargetOwned};
 use ww_api::prelude::*;
 use ww_si::units::{Event, Item};
-use ww_si::{Count, Millis, Permille, Seq};
+use ww_si::{Count, Index, Millis, Permille, Seq};
 
 mod spectrogram;
-pub use spectrogram::{
-    FFT_MAX, FFT_MIN, SPECTROGRAMS_MAX, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow,
-};
+pub use spectrogram::{FFT_MAX, FFT_MIN, SPECTROGRAMS_MAX, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
 
 /// Most sessions one process keeps open.
 pub const SESSIONS_MAX: usize = 16;
@@ -238,7 +240,7 @@ pub enum ChangeKind {
         /// How many were added.
         added: Count<Item, u32>,
     },
-    /// Comments or markers were put, changed or deleted: read `session.user_items` again. `session.revert` takes this
+    /// Comments or markers were put, changed or deleted: read `session.threads` or `session.user_items` again. `session.revert` takes this
     /// entry back.
     Entry(EntryRef),
     /// The shared view.
@@ -271,6 +273,8 @@ pub enum UserItemKind<'i> {
         text: MaxLen<&'i str, COMMENT_MAX>,
         /// Its tags.
         tags: MaxLen<RefVec<'i, MaxLen<&'i str, TAG_MAX>>, TAGS_MAX>,
+        /// The thread's state it set: a resolve or a reopen.
+        state: Option<ThreadState>,
     },
     /// A marker.
     Marker {
@@ -292,9 +296,11 @@ pub struct UserItemInfo<'i> {
     pub actor: ActorId,
     /// That actor's name; `None` when the project does not know it.
     pub author: Option<MaxLen<&'i str, ACTOR_NAME_MAX>>,
-    /// What it is on, for a reply the comment it answers; `None` when this version cannot name it.
-    pub target: Option<Target<'i>>,
-    /// Where that is on the session's timeline; `None` when it is on another clock.
+    /// What it is on, for a reply the comment it answers; none for the whole session. `None` for a target this version
+    /// cannot name.
+    pub targets: MaxLen<RefVec<'i, Option<Target<'i>>>, TARGETS_MAX>,
+    /// From the start of its first target to the end of its last on the session's timeline, for a reply its
+    /// thread's; `None` when none is on it.
     pub range: Option<TimeRange>,
     /// What it says.
     pub what: UserItemKind<'i>,
@@ -381,18 +387,56 @@ pub trait SessionApi {
     #[effect(edit)]
     fn detach_decoder(attachment: AttachmentId) -> Result<(), SessionError>;
 
+    /// The comment threads of the project that `query` names, of every actor, by the id of their first comment. The
+    /// page starts after the thread `after` and holds at most `limit`.
+    #[effect(read)]
+    fn threads(query: ThreadQuery<'i>, after: Option<EntryRef>, limit: u16) -> Result<ThreadPage<'i>, SessionError>;
+
     /// The comments and markers of the project, of every actor, ordered by id. The page starts after the item `after`
     /// and holds at most `limit`.
     #[effect(read)]
     fn user_items(after: Option<EntryRef>, limit: u16) -> Result<UserItemPage<'i>, SessionError>;
 
-    /// Adds a comment on a target and returns its id. On a comment it is a reply, which has no tags.
+    /// Starts a comment thread on `targets` and returns its id; no target: about the whole session. On a comment
+    /// alone it is a reply to that comment's thread, which has no tags.
     #[effect(edit)]
     fn comment(
-        target: Target<'i>,
+        targets: MaxLen<RefVec<'i, Target<'i>>, TARGETS_MAX>,
         text: MaxLen<&'i str, COMMENT_MAX>,
         tags: MaxLen<RefVec<'i, MaxLen<&'i str, TAG_MAX>>, TAGS_MAX>,
     ) -> Result<EntryRef, SessionError>;
+
+    /// Replies to the thread of the comment `thread` and returns the reply's id. With `state` it resolves or reopens
+    /// the thread too, and the text may be blank.
+    #[effect(edit)]
+    fn reply(thread: EntryRef, text: MaxLen<&'i str, COMMENT_MAX>, state: Option<ThreadState>) -> Result<EntryRef, SessionError>;
+
+    /// Resolves the thread of the comment `thread`, or with `resolved` false opens it again: a reply without text.
+    #[effect(edit)]
+    fn resolve(thread: EntryRef, resolved: bool) -> Result<EntryRef, SessionError>;
+
+    /// Changes a comment's text and tags; a reply has no tags. With `read_at`, the version read (its `changed`), a
+    /// change since refuses with `Conflict`.
+    #[effect(edit)]
+    fn edit_comment(
+        post: EntryRef,
+        read_at: Option<EntryRef>,
+        text: MaxLen<&'i str, COMMENT_MAX>,
+        tags: MaxLen<RefVec<'i, MaxLen<&'i str, TAG_MAX>>, TAGS_MAX>,
+    ) -> Result<(), SessionError>;
+
+    /// Adds `targets` to the thread of the comment `thread`, those it is not on yet. `read_at` as for `edit_comment`.
+    #[effect(edit)]
+    fn add_targets(
+        thread: EntryRef,
+        read_at: Option<EntryRef>,
+        targets: MaxLen<RefVec<'i, Target<'i>>, TARGETS_MAX>,
+    ) -> Result<(), SessionError>;
+
+    /// Takes the target at `index` of the thread's `targets` off the thread of the comment `thread`. `read_at` as for
+    /// `edit_comment`.
+    #[effect(edit)]
+    fn remove_target(thread: EntryRef, read_at: Option<EntryRef>, index: Index<Item, u8>) -> Result<(), SessionError>;
 
     /// Changes the text of comments and the name of markers, of any actor: all of them, or none.
     #[effect(edit)]
@@ -486,6 +530,8 @@ pub enum SessionError {
     UnknownJob,
     /// The file or track is no sound that can be read: WAV or FLAC, at most 2^32 samples, or a series of them.
     NotSound,
+    /// The comment changed since it was read.
+    Conflict,
 }
 ww_api::api_error!(SessionError);
 

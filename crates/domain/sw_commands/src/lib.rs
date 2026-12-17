@@ -65,7 +65,8 @@ use shared::Shared;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
 use sw_actors::Actors;
-use sw_api_types::{ActorId, SessionTime, TrackId};
+use sw_api_types::eventfull_core::AnchorOwned;
+use sw_api_types::{ActorId, SessionTime, TargetOwned, TrackId};
 use sw_capture::Captures;
 use sw_devices::HubPort;
 use sw_session::Tapes;
@@ -184,6 +185,12 @@ impl Commands {
     pub fn who_lane(&self, actor: ActorId) -> Option<TrackId> {
         let tapes = self.shared.tapes();
         tapes.list().iter().rev().find_map(|tape| tape.who()?.lane(actor))
+    }
+
+    /// The targets of the command API that the project's `anchors` are, in order; `None` for one it has none for.
+    /// The timeline's commentary lane names what it comments on so.
+    pub fn targets_of(&self, anchors: &[AnchorOwned]) -> Vec<Option<TargetOwned>> {
+        self.shared.tapes().targets_of(anchors)
     }
 
     /// The store the tapes are written to, for the timeline to read.

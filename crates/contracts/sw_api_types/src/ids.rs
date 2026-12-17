@@ -5,6 +5,8 @@ use ww_api::prelude::*;
 use crate::time::{SessionTime, TimeRange};
 
 use eventfull_core::{EntryRef, ItemRef, RunId, TrackId};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Longest role name, in bytes.
 pub const ROLE_MAX: usize = 32;
@@ -90,6 +92,20 @@ pub enum Target<'i> {
     Entry(EntryRef),
     /// A source.
     Source(SourceRef<'i>),
+    /// `count` items of one track in a row, from `first`.
+    Items {
+        /// The first of them.
+        first: ItemRef,
+        /// How many, at least 1.
+        count: Count<Item, u32>,
+    },
+    /// A stretch of time of one track.
+    Stretch {
+        /// The track.
+        track: TrackRef,
+        /// The stretch.
+        range: TimeRange,
+    },
 }
 
 #[cfg(test)]

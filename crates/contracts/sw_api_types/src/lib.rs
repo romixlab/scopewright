@@ -17,7 +17,7 @@ pub use actors::*;
 pub use errors::*;
 /// The crate of the shared ids: a local trait's generated code names them by this path.
 pub use eventfull_core;
-pub use eventfull_core::{ActorId, ActorKind, EntryRef, ItemRef, MarkerKind, ProjectId, RunId, TrackId};
+pub use eventfull_core::{ActorId, ActorKind, EntryRef, ItemRef, MarkerKind, ProjectId, RunId, ThreadState, TrackId};
 pub use ids::*;
 pub use time::*;
 pub use view::*;
@@ -26,4 +26,4 @@ pub use ww_self::Effects;
 pub use ww_si;
 
 /// The version of the shared types' contract, the number of its snapshot `schema/v{VERSION}.json`.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;

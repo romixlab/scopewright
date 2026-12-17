@@ -16,6 +16,7 @@ mod session;
 mod sound;
 mod sources;
 mod spectrogram;
+mod threads;
 mod uart;
 mod view;
 mod ww_hub;

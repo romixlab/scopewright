@@ -1,7 +1,9 @@
 //! What every area of the API does with a call: who made it, and how a bad argument is refused.
 
+use sw_session::TapeError;
+use sw_session_api::SessionError;
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, CommonCall};
+use wire_weaver::call::{CallError, CommonCall, Error};
 use ww_api::prelude::MaxLen;
 use ww_api::ww_error::{CommonErrorOwned, DetailOwned};
 
@@ -38,4 +40,11 @@ fn detail(reason: &str) -> MaxLen<String, REASON_MAX> {
 pub(crate) fn cut(text: &str, max: usize) -> &str {
     let end = text.char_indices().map(|(at, c)| at + c.len_utf8()).take_while(|&end| end <= max).last();
     &text[..end.unwrap_or(0)]
+}
+
+pub(crate) fn tape_error(error: TapeError) -> CallError<SessionError> {
+    match error {
+        TapeError::Unknown => CallError::Api(SessionError::Lookup { lookup: sw_api_types::LookupError::UnknownTape }),
+        other => Error::internal(other.to_string()).into(),
+    }
 }

@@ -18,6 +18,7 @@ eventfull_view = { workspace = true }
 inventory = { workspace = true }
 serde = { workspace = true }
 sw_api = { workspace = true }
+sw_actors = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
 sw_commands = { workspace = true }
@@ -44,7 +45,6 @@ egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 eventfull_headless = { workspace = true }
 eventfull_player = { workspace = true, features = ["fakes"] }
 futures-lite = { workspace = true }
-sw_actors = { workspace = true }
 sw_capture_api = { workspace = true, features = ["std"] }
 sw_fake_device = { workspace = true }
 sw_i2c = { workspace = true }

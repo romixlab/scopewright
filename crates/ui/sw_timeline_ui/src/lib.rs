@@ -8,6 +8,10 @@
 //! sound device (FILE-2, module `play`). Its lane's menu offers Analyse ▸ Spectrogram: the spectrogram shows as a
 //! heat-map lane right under it, its settings in that lane's own menu (TL-10, module `analyse`).
 //!
+//! The commentary lane sits under the ruler (TL-11): the project's comment threads, each a mark at its place. C opens
+//! the composer on the selection; a post, reply or resolve there is a command of the session, sent as the person at the
+//! window (module `comments`).
+//!
 //! The panel draws the session's store of the moment: it is built again when a project opens, is saved under a new
 //! name or closes (PLAT-8).
 //!
@@ -17,15 +21,18 @@
 mod act;
 #[cfg(not(target_arch = "wasm32"))]
 mod analyse;
+mod comments;
 mod i2c;
 #[cfg(not(target_arch = "wasm32"))]
 mod play;
 mod uart;
 
+use comments::Sending;
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::theme::{self, Theme};
 use eventfull_timeline::widget::{Frame, LaneActionChosen, LaneActions, Timeline};
 use eventfull_view::arrange::NarrowRuler;
+use eventfull_view::comments::{CommentView, CommentWriter};
 use eventfull_view::{LayoutOwned, ViewState, Window, WindowError};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -35,15 +42,13 @@ use sw_api_types::ww_si::{Millis, Secs};
 use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
+use sw_panels::Api;
 use ve_theme::{EmptyAction, EmptyState};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 
 pub use act::decoders;
-
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_api as _;
 
 /// The widget's entry in the open-widget menu.
 const INFO: WidgetInfo = WidgetInfo {
@@ -77,6 +82,12 @@ pub struct TimelinePanel {
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
+    /// Transient: the session's command API behind its gate, which the commentary lane's changes go to.
+    #[serde(skip)]
+    api: Option<Api>,
+    /// Transient: the commentary lane's changes on their way to the session.
+    #[serde(skip)]
+    sending: Sending,
     /// Transient: built at the first frame that finds a track in the store.
     #[serde(skip)]
     drawn: Option<Drawn>,
@@ -134,7 +145,12 @@ struct Drawn {
 }
 
 impl Drawn {
-    fn new(commands: &Commands, ctx: &egui::Context, cx: &Context, actions: Option<LaneActions>) -> Result<Self, WindowError> {
+    fn new(
+        commands: &Commands,
+        ctx: &egui::Context,
+        cx: &Context,
+        (actions, sending): (Option<LaneActions>, &Sending),
+    ) -> Result<Self, WindowError> {
         // Counted first: a store taken after a move is drawn again at the next frame, never missed.
         let stores = commands.stores();
         let captures = commands.captures();
@@ -151,6 +167,8 @@ impl Drawn {
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         timeline.set_decoders(Arc::new(decoders()));
         timeline.set_lane_actions(actions);
+        timeline.set_comments(Some(CommentView::new(sw_capture::HOST_CLOCK)));
+        timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
         Ok(Self {
             stores,
@@ -264,6 +282,26 @@ impl TimelinePanel {
         self.drawn.as_ref()?.timeline.lane_rect(track)
     }
 
+    /// The commentary lane's threads, focus and draft, once the panel draws a track.
+    pub fn comments(&self) -> Option<&CommentView> {
+        self.drawn.as_ref()?.timeline.comments()
+    }
+
+    /// Where the commentary lane is on screen, when the last frame drew it.
+    pub fn comment_lane_rect(&self) -> Option<egui::Rect> {
+        self.drawn.as_ref()?.timeline.comment_lane_rect()
+    }
+
+    /// Where the mark of the thread of `root` is on the commentary lane, when the last frame drew it.
+    pub fn comment_mark_rect(&self, root: sw_api_types::EntryRef) -> Option<egui::Rect> {
+        self.drawn.as_ref()?.timeline.comment_mark_rect(root)
+    }
+
+    /// What the last change of the commentary lane that failed came to, until the next one goes through.
+    pub fn comment_failed(&self) -> Option<&str> {
+        self.sending.failed()
+    }
+
     /// Where the head of `track`'s lane, with its name, was on screen in the last frame; a right-click there opens
     /// its menu.
     pub fn head_rect(&self, track: TrackId) -> Option<egui::Rect> {
@@ -319,10 +357,24 @@ impl TimelinePanel {
     }
 }
 
+/// Takes the answers of `analyses` and runs the entry `chosen` in a lane's menu over `store`.
+#[cfg(not(target_arch = "wasm32"))]
+fn analysed(analyses: &mut analyse::Analyses, ctx: &egui::Context, chosen: Option<&LaneActionChosen>, store: &Store) {
+    analyses.poll(ctx);
+    if let Some(chosen) = chosen {
+        analyses.choose(chosen, store);
+    }
+    // The store says nothing to the panel while a spectrogram grows.
+    if analyses.computing() {
+        ctx.request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
+    }
+}
+
 #[typetag::serde]
 impl Widget for TimelinePanel {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
+        self.api = self.commands.clone().map(|commands| Arc::new(commands.served()) as Api);
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.analyses = self.commands.clone().map(|commands| analyse::Analyses::new(Arc::new(commands.served())));
@@ -357,7 +409,8 @@ impl Widget for TimelinePanel {
                 ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
                 return;
             }
-            match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx, self.lane_actions(commands)).map_err(|e| e.to_string())) {
+            let actions = self.lane_actions(commands);
+            match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx, (actions, &self.sending)).map_err(|e| e.to_string())) {
                 Ok(drawn) => self.drawn = Some(drawn),
                 Err(error) => {
                     ui.label(format!("{NOT_DRAWN}: {error}"));
@@ -366,6 +419,7 @@ impl Widget for TimelinePanel {
             }
         }
         let Some(drawn) = &mut self.drawn else { return };
+        self.sending.frame(ui, self.api.as_ref());
         let now = Tick(commands.now().raw());
         let chosen = match drawn.show(ui, now, &mut self.playback) {
             Ok(chosen) => {
@@ -380,14 +434,7 @@ impl Widget for TimelinePanel {
         };
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {
-            analyses.poll(ui.ctx());
-            if let Some(chosen) = chosen {
-                analyses.choose(&chosen, &drawn.store);
-            }
-            // The store says nothing to the panel while a spectrogram grows.
-            if analyses.computing() {
-                ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
-            }
+            analysed(analyses, ui.ctx(), chosen.as_ref(), &drawn.store);
         }
         #[cfg(target_arch = "wasm32")]
         debug_assert!(chosen.is_none(), "the web build puts no entries in a lane's menu");

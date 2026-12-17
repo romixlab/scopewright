@@ -5,13 +5,13 @@ use crate::tapes::Tapes;
 use sw_api_types::eventfull_core::{AnchorOwned, OnOwned, Place, ProjectRef, UserItemOwned};
 use sw_api_types::{EntryRef, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
 use sw_capture::{HOST_CLOCK, Tick};
-use sw_session_api::{USER_ITEMS_PAGE_MAX, UserItemInfoOwned, UserItemKindOwned, UserItemPageOwned};
+use sw_session_api::{TARGETS_MAX, USER_ITEMS_PAGE_MAX, UserItemInfoOwned, UserItemKindOwned, UserItemPageOwned};
 use ww_api::prelude::MaxLen;
-use ww_si::Nanos;
+use ww_si::{Count, Nanos};
 
 /// Most bytes of text one page holds, so that its answer stays within what a tool call returns; the first item
 /// comes whatever its size.
-const PAGE_TEXT_MAX: usize = 24 * 1024;
+pub(super) const PAGE_TEXT_MAX: usize = 24 * 1024;
 
 /// The bits of an item's id that its entry's ordinal takes, the item's place in the entry above them
 /// ([EntryRef::item_id]).
@@ -38,8 +38,8 @@ impl Tapes {
                 changed,
                 actor: put_by.unwrap_or(app),
                 author: put_by.and_then(|actor| actors.get(&actor)).map(|actor| cut(&actor.name)),
-                target: self.target(item),
-                range: root.map_or(item, |(root, _)| root).anchors.first().and_then(range),
+                targets: self.targets(item),
+                range: span_of(&root.map_or(item, |(root, _)| root).anchors),
                 what: what(note),
             });
             if items.len() == limit {
@@ -53,33 +53,65 @@ impl Tapes {
         }
     }
 
-    /// What `item` is on; `None` when the command API has no target for it.
-    fn target(&self, item: &UserItemOwned) -> Option<TargetOwned> {
-        if let Some(parent) = item.parent {
-            return Some(TargetOwned::Entry(parent));
-        }
-        let anchor = item.anchors.first()?;
+    /// What `item` is on, for a reply the comment it answers; `None` for an anchor the command API has no target for.
+    fn targets(&self, item: &UserItemOwned) -> MaxLen<Vec<Option<TargetOwned>>, TARGETS_MAX> {
+        let targets = match item.parent {
+            Some(parent) => vec![Some(TargetOwned::Entry(parent))],
+            None => self.targets_of(&item.anchors),
+        };
+        MaxLen::new(targets).expect("at most TARGETS_MAX were taken")
+    }
+
+    /// The targets of the command API that `anchors` are, the first [TARGETS_MAX]; `None` for one it has no target
+    /// for.
+    pub fn targets_of(&self, anchors: &[AnchorOwned]) -> Vec<Option<TargetOwned>> {
+        anchors.iter().take(TARGETS_MAX).map(|anchor| self.target_of(anchor)).collect()
+    }
+
+    /// The target of the command API that `anchor` is; `None` when it has none for it.
+    fn target_of(&self, anchor: &AnchorOwned) -> Option<TargetOwned> {
         let range = range(anchor)?;
         Some(match &anchor.on {
-            OnOwned::Items { first, .. } => TargetOwned::Item(*first),
+            OnOwned::Items { first, count: 1, .. } => TargetOwned::Item(*first),
+            OnOwned::Items { first, count, .. } => TargetOwned::Items { first: *first, count: Count::new(u32::try_from(*count).ok()?) },
             OnOwned::User(id) => TargetOwned::Entry(*id),
-            OnOwned::Track(track) => match self.tape_of(*track, range) {
-                Some(track) => TargetOwned::Track(track),
-                None => TargetOwned::Range(range),
-            },
+            OnOwned::Track(track) => self.on_track(*track, range),
             OnOwned::Time if matches!(anchor.place, Place::At(_)) => TargetOwned::Time(range.start),
             OnOwned::Time => TargetOwned::Range(range),
             OnOwned::Unknown(_) => return None,
         })
     }
 
-    /// The track `track` on the tape that starts where `at` does: an anchor on a track names no tape.
-    fn tape_of(&self, track: TrackId, at: TimeRange) -> Option<TrackRef> {
-        let runs = self.captures().store().project().state().runs;
-        let mut tapes = self.list().iter().filter(|tape| tape.start() == at.start).map(crate::Tape::id);
-        let tape = tapes.find(|tape| runs.get(tape).is_some_and(|run| run.tracks.contains(&track)))?;
-        Some(TrackRef { tape, track })
+    /// The target of an anchor on `track` over `range`: the track on its tape, a stretch of it, or the time alone
+    /// when no tape holds it.
+    fn on_track(&self, track: TrackId, range: TimeRange) -> TargetOwned {
+        match self.tape_of(track, range) {
+            Some((track, true)) => TargetOwned::Track(track),
+            Some((track, false)) => TargetOwned::Stretch { track, range },
+            None => TargetOwned::Range(range),
+        }
     }
+
+    /// The track `track` on the first tape `at` overlaps, and whether `at` is all of the tape: an anchor on a track
+    /// names no tape. A stretch picked on the timeline may start before its tape does. One made on a tape still written
+    /// ends where the tape was then, so a stretch from the start of a tape still written, or to its end or past, is all
+    /// of it.
+    fn tape_of(&self, track: TrackId, at: TimeRange) -> Option<(TrackRef, bool)> {
+        let runs = self.captures().store().project().state().runs;
+        let holds = |tape: &&crate::Tape| tape.start() <= at.end && tape.end().is_none_or(|end| at.start <= end);
+        let mut tapes = self.list().iter().filter(holds);
+        let tape = tapes.find(|tape| runs.get(&tape.id()).is_some_and(|run| run.tracks.contains(&track)))?;
+        let whole = tape.start() == at.start && tape.end().is_none_or(|end| end <= at.end);
+        Some((TrackRef { tape: tape.id(), track }, whole))
+    }
+}
+
+/// From the start of the first of `anchors` to the end of the last on the session's timeline; `None` when none is on
+/// it.
+pub(super) fn span_of(anchors: &[AnchorOwned]) -> Option<TimeRange> {
+    let mut ranges = anchors.iter().filter_map(range);
+    let first = ranges.next()?;
+    Some(ranges.fold(first, |all, one| TimeRange { start: all.start.min(one.start), end: all.end.max(one.end) }))
 }
 
 /// The entry that put item `id`, as [EntryRef::item_id] makes the ids of an entry's items.
@@ -92,7 +124,7 @@ fn put_entry(id: EntryRef) -> Option<EntryRef> {
 }
 
 /// Where `anchor` is on the session's timeline; `None` on another clock.
-fn range(anchor: &AnchorOwned) -> Option<TimeRange> {
+pub(super) fn range(anchor: &AnchorOwned) -> Option<TimeRange> {
     let (start, end) = match anchor.place {
         Place::At(at) => (at, at),
         Place::Span(span) => (span.start(), span.end()),
@@ -103,13 +135,14 @@ fn range(anchor: &AnchorOwned) -> Option<TimeRange> {
 }
 
 /// `note` as the command API tells it, what another program wrote longer than its limits cut.
-fn what(note: Note) -> UserItemKindOwned {
+pub(super) fn what(note: Note) -> UserItemKindOwned {
     match note {
         Note::Comment(comment) => {
             let tags = comment.tags.iter().take(sw_session_api::TAGS_MAX).map(|tag| cut(tag)).collect();
             UserItemKindOwned::Comment {
                 text: cut(&comment.text),
                 tags: MaxLen::new(tags).expect("at most TAGS_MAX were taken"),
+                state: comment.state,
             }
         }
         Note::Marker(marker) => UserItemKindOwned::Marker { name: cut(&marker.name), kind: marker.kind },
@@ -117,6 +150,6 @@ fn what(note: Note) -> UserItemKindOwned {
 }
 
 /// The start of `text` that fits `MAX` bytes, whole characters only.
-fn cut<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
+pub(super) fn cut<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
     MaxLen::new(text[..text.floor_char_boundary(MAX)].to_owned()).expect("cut at the limit")
 }

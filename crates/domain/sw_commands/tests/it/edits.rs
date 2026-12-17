@@ -15,7 +15,7 @@ use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
 /// `text` as a text of any length limit.
-fn text<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
+pub(crate) fn text<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
     MaxLen::new(text.to_owned()).expect("short")
 }
 
@@ -23,14 +23,19 @@ fn entries(ids: &[EntryRef]) -> MaxLen<Vec<EntryRef>, 64> {
     MaxLen::new(ids.to_vec()).expect("a few")
 }
 
-fn time(nanos: i64) -> TargetOwned {
+/// `targets` as a command takes them.
+pub(crate) fn on(targets: &[TargetOwned]) -> MaxLen<Vec<TargetOwned>, 64> {
+    MaxLen::new(targets.to_vec()).expect("a few")
+}
+
+pub(crate) fn time(nanos: i64) -> TargetOwned {
     TargetOwned::Time(SessionTime::new(Nanos::new(nanos)))
 }
 
 /// `words` as a comment of `cx`. Its id.
 async fn comment(bench: &Bench, cx: &CallContext, words: &str) -> EntryRef {
     let tags = MaxLen::new(Vec::new()).expect("none");
-    bench.served.session().comment(cx, time(10), text(words), tags).await.expect("put")
+    bench.served.session().comment(cx, on(&[time(10)]), text(words), tags).await.expect("put")
 }
 
 /// The comments and markers as an agent reads them.
@@ -89,7 +94,7 @@ async fn an_edit_that_fits_nothing_is_refused_with_the_reason() {
     assert_eq!(refused(session.undo(&cx).await), Some(SessionError::NothingToUndo));
     assert_eq!(refused(session.redo(&cx).await), Some(SessionError::NothingToUndo));
     let tags = || MaxLen::new(Vec::new()).expect("none");
-    let blank = session.comment(&cx, time(1), text(" "), tags()).await;
+    let blank = session.comment(&cx, on(&[time(1)]), text(" "), tags()).await;
     assert!(matches!(blank, Err(CallError::Common(_))), "{blank:?}");
     let blank = bench.served.view().mark(&cx, time(1), text(" "), MarkerKind::Note).await;
     assert!(matches!(blank, Err(CallError::Common(_))), "{blank:?}");
@@ -101,7 +106,7 @@ async fn an_edit_that_fits_nothing_is_refused_with_the_reason() {
     let put = items(&bench).await[0].changed;
     session.undo(&cx).await.expect("taken back");
     let unknown = LookupError::UnknownEntry;
-    let reply = session.comment(&cx, TargetOwned::Entry(gone), text("why?"), tags()).await;
+    let reply = session.comment(&cx, on(&[TargetOwned::Entry(gone)]), text("why?"), tags()).await;
     assert_eq!(refused(reply), Some(SessionError::Lookup { lookup: unknown }));
     let marker = bench.served.view().mark(&cx, TargetOwned::Entry(gone), text("here"), MarkerKind::Note).await;
     assert_eq!(refused(marker), Some(ViewError::Lookup { lookup: unknown }));
