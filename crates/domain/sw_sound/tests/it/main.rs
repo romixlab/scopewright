@@ -24,7 +24,8 @@ fn wav(dir: &Path, name: &str, bytes: u16, samples: &[i64]) -> PathBuf {
 
 /// A sawtooth of [SAMPLES] over the full scale of `bits`.
 fn saw(bits: u32) -> Vec<i64> {
-    sw_sound_testkit::saw(bits, SAMPLES)
+    let samples = usize::try_from(SAMPLES).expect("a clip's samples fit memory");
+    sw_sound_testkit::saw(bits).take(samples).collect()
 }
 
 /// The clip at `path` written on a run of a store in memory, the run closed; with the track's sound read back.

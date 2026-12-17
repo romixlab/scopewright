@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Tick, TickSpan};
+use sw_commands::{Tasks as _, Threads};
 use sw_sound::{Reshape, TrackSound};
 
 /// Where the panel's sound goes, and the wall clock its player runs on while no sound plays.
@@ -63,8 +64,16 @@ impl SoundOut {
             return Device::Ready(Some(Arc::clone(device)));
         }
         let Some(opening) = &self.opening else {
-            self.opening = Some(open_default(ctx));
-            return Device::Opening;
+            return match open_default(ctx) {
+                Ok(opening) => {
+                    self.opening = Some(opening);
+                    Device::Opening
+                }
+                Err(e) => {
+                    self.fault = Some(format!("no sound device: its opener did not start: {e}"));
+                    Device::Ready(None)
+                }
+            };
         };
         let opened = match opening.try_recv() {
             Err(TryRecvError::Empty) => return Device::Opening,
@@ -95,19 +104,23 @@ enum Device {
     Opening,
 }
 
-/// Opens the system's default sound device on a thread; the answer comes on the receiver, and `ctx` repaints.
-fn open_default(ctx: &egui::Context) -> Receiver<Result<CpalOut, String>> {
+/// Opens the system's default sound device on a thread of the session's [Threads]; the answer comes on the
+/// receiver, and `ctx` repaints.
+///
+/// # Errors
+///
+/// When the thread does not start.
+fn open_default(ctx: &egui::Context) -> std::io::Result<Receiver<Result<CpalOut, String>>> {
     let (answer, opened) = sync_channel(1);
     let repaint = ctx.clone();
-    let open = move || {
+    let open = async move {
         let device = CpalOut::open_default(OutputSettings::default()).map_err(|e| e.to_string());
         // The panel may be gone; then nobody waits.
         answer.send(device).ok();
         repaint.request_repaint();
     };
-    // A thread that does not start leaves the sender dropped: the receiver reads that as the device's failure.
-    std::thread::Builder::new().name("sound-open".to_owned()).spawn(open).ok();
-    opened
+    Threads.spawn("sound-open", Box::pin(open))?;
+    Ok(opened)
 }
 
 /// A file's sound with its player.

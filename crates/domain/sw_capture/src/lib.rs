@@ -26,6 +26,7 @@ use eventfull_store::{
 };
 use eventfull_time::{Clock, ClockError, ClockKey, ClockOrigin, Rate};
 use std::sync::Arc;
+use ww_si::exact_units::Ratio64;
 use ww_si::units::Byte;
 use ww_si::{Count, Magnitude};
 use ww_tape::{ClockNum, DimensionOwned, Segment, TrackDefOwned, TrackNum, TrackRepeat};
@@ -49,8 +50,6 @@ pub use value::{END_ESTIMATED_TEXT, END_FIELD, ItemDecoder, ItemField, ItemValue
 pub const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);
 /// The key of the host clock every track of the session is on: 1 GHz, from the session's start.
 pub const HOST_CLOCK: ClockKey = ClockKey(0x5357_486f_7374);
-/// Ticks a second of [HOST_CLOCK], as its rate states.
-const HOST_TICKS_PER_SECOND: u64 = 1_000_000_000;
 /// The actor of the store's own calls: the app, apart from every person and agent.
 pub(crate) const APP: ActorId = ActorId(0);
 /// The root of the keys of the session's own tracks ([Capture::add_events]).
@@ -182,7 +181,8 @@ impl Captures {
         let options = RunOptions { nonce, ..RunOptions::deterministic() };
         let mut writer = self.store.begin_run(&record(), options)?;
         let clock = writer.add_clock(&self.clock)?;
-        Ok(Capture { writer, clock })
+        let ticks_per_second = self.clock.ticks_per_second();
+        Ok(Capture { writer, clock, ticks_per_second })
     }
 
     /// Names `actor` in the store, so items and lanes show its name.
@@ -271,6 +271,8 @@ impl EventsTrack<'_> {
 pub struct Capture {
     writer: StoreWriter,
     clock: u32,
+    /// Ticks a second of the run's clock, the host clock.
+    ticks_per_second: Ratio64,
 }
 
 impl Capture {
@@ -300,7 +302,7 @@ impl Capture {
     /// [CaptureError::Store] when the store refuses the track: one of the same label and dimensions, or a shape it
     /// cannot keep.
     pub fn add_series(&mut self, shape: &SeriesTrack<'_>, first: Tick, hints: TrackHints) -> Result<(TrackId, SeriesWriter), CaptureError> {
-        let def = shape.def(self.writer.next_track_number()?, self.clock);
+        let def = shape.def(self.writer.next_track_number()?, self.clock, self.ticks_per_second);
         let id = describe::track_def_id(&def);
         self.writer.hint(id, hints)?;
         let series = self.writer.add_series_track(&def, first, None, SeriesChain::Own)?;

@@ -69,4 +69,6 @@ skip = [
     { crate = "kurbo@0.11.3", reason = "resvg 0.45 (ve_theme's icons) requires it; goes with vhrd_egui's move to a newer resvg" },
     { crate = "png@0.17.16", reason = "tiny-skia 0.11 (resvg 0.45, ve_theme's icons) requires it; goes with tiny-skia's next release" },
     { crate = "miniz_oxide@0.8.9", reason = "png 0.17 and 0.18 require it beside flat2's 0.9; goes with png's next release" },
+    # macOS only: nusb's IOKit bindings and cpal's CoreAudio take different mach2 releases
+    { crate = "mach2@0.5.0", reason = "io-kit-sys 0.5 (nusb, the newest) requires it beside cpal 0.18's 0.6; goes with io-kit-sys's next release" },
 ]

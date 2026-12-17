@@ -5,7 +5,7 @@
 //! off with the reason. A click on connect is the app's to follow ([take_start]).
 //!
 //! A sound file opened into the session draws as a waveform lane; Space with the cursor on it plays it through the
-//! sound device (FILE-2, [play]).
+//! sound device (FILE-2, module `play`).
 //!
 //! The panel draws the session's store of the moment: it is built again when a project opens, is saved under a new
 //! name or closes (PLAT-8).

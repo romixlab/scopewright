@@ -8,11 +8,13 @@ use eventfull_store::{HeldRun, ProjectPieces, Store, describe};
 use eventfull_time::{Tick, TickSpan};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Arc;
+use ww_si::Count;
+use ww_si::units::Sample;
 use ww_tape::samples::Scalar;
-use ww_tape::{Element, ElementDesc};
+use ww_tape::{Element, ElementDesc, Ratio64, TrackDefOwned};
 
 /// Most samples one read of a stream takes from the store, each with every channel.
-const READ_SAMPLES_MAX: usize = 1 << 14;
+const READ_SAMPLES_MAX: Count<Sample, i64> = Count::new(1 << 14);
 
 /// How the track stores a value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,7 +41,7 @@ pub struct TrackSound {
     /// The item number of its first sample.
     base: u64,
     /// Its samples, each with every channel.
-    samples: i64,
+    samples: Count<Sample, i64>,
     stored: Stored,
     scale: f64,
 }
@@ -69,36 +71,12 @@ impl TrackSound {
             .values()
             .find(|def| describe::track_def_id(def) == track)
             .ok_or(SoundError::NotSound("no such track in the run"))?;
-        let TrackKindOwned::Series(grid) = &def.kind else {
-            return Err(SoundError::NotSound("not a series"));
-        };
-        let ItemsOwned::Numbers { element, .. } = &def.items else {
-            return Err(SoundError::NotSound("its samples are no numbers"));
-        };
-        let stored = [Stored::I16, Stored::I32, Stored::F32]
-            .into_iter()
-            .find(|stored| ElementDesc::of(Element::of_scalar(stored.scalar())) == *element)
-            .ok_or(SoundError::NotSound("its samples are neither 16 nor 32-bit integers nor floats"))?;
-        let channels = u16::try_from(grid.channels.0).ok().and_then(NonZeroU16::new);
-        let channels = channels.ok_or(SoundError::NotSound("its channels are more than a sound has"))?;
-        let rate = rate_of(grid.period.parts()).ok_or(SoundError::NotSound("its rate is no whole number of hertz"))?;
-        let scale = grid.scale.to_f64();
+        let Layout { stored, shape, scale } = Layout::of(def)?;
         let held = store.read_run(run)?;
-        let (timeline, _) = chain(&held, track).series_timeline(track)?;
-        let (Some(head), Some(tail)) = (timeline.stretches().first(), timeline.stretches().last()) else {
-            return Err(SoundError::NotSound("it has no samples"));
-        };
-        let first = timeline
-            .tick(head.first_item)
-            .map(Tick)
-            .ok_or(SoundError::NotSound("its first sample has no tick"))?;
-        let base = head.first_item.get();
-        let samples = tail.end_item.get().saturating_sub(base);
-        let samples = i64::try_from(samples).ok().ok_or(SoundError::NotSound("it has too many samples"))?;
-        let shape = SoundShape { rate, channels };
-        let end = shape.tick_of(first, samples).ok_or(SoundError::NotSound("it ends past the clock's ticks"))?;
+        let Extent { first, base, samples } = Extent::of(&held, track)?;
+        let end = shape.tick_of(first, samples.get()).ok_or(SoundError::NotSound("it ends past the clock's ticks"))?;
         let span = TickSpan::new(first, end).ok_or(SoundError::NotSound("it ends before it starts"))?;
-        let info = AudioInfo { rate, channels, length: span.len() };
+        let info = AudioInfo { rate: shape.rate, channels: shape.channels, length: span.len() };
         Ok(Self {
             store,
             run,
@@ -150,6 +128,65 @@ impl TrackSound {
     }
 }
 
+/// How a series track holds sound: its values, its rate and channels, and what a stored number is worth.
+struct Layout {
+    stored: Stored,
+    shape: SoundShape,
+    scale: f64,
+}
+
+impl Layout {
+    /// The layout of the track `def` defines.
+    fn of(def: &TrackDefOwned) -> Result<Self, SoundError> {
+        let TrackKindOwned::Series(grid) = &def.kind else {
+            return Err(SoundError::NotSound("not a series"));
+        };
+        let ItemsOwned::Numbers { element, .. } = &def.items else {
+            return Err(SoundError::NotSound("its samples are no numbers"));
+        };
+        let stored = [Stored::I16, Stored::I32, Stored::F32]
+            .into_iter()
+            .find(|stored| ElementDesc::of(Element::of_scalar(stored.scalar())) == *element)
+            .ok_or(SoundError::NotSound("its samples are neither 16 nor 32-bit integers nor floats"))?;
+        let channels = u16::try_from(grid.channels.0).ok().and_then(NonZeroU16::new);
+        let channels = channels.ok_or(SoundError::NotSound("its channels are more than a sound has"))?;
+        let rate = rate_of(grid.period).ok_or(SoundError::NotSound("its rate is no whole number of hertz"))?;
+        Ok(Self {
+            stored,
+            shape: SoundShape { rate, channels },
+            scale: grid.scale.to_f64(),
+        })
+    }
+}
+
+/// Where a track's samples stand in its run.
+struct Extent {
+    /// The tick of its first sample.
+    first: Tick,
+    /// The item number of its first sample.
+    base: u64,
+    /// Its samples, each with every channel.
+    samples: Count<Sample, i64>,
+}
+
+impl Extent {
+    /// The extent of `track`'s samples in `held`.
+    fn of(held: &HeldRun, track: TrackId) -> Result<Self, SoundError> {
+        let (timeline, _) = chain(held, track).series_timeline(track)?;
+        let (Some(head), Some(tail)) = (timeline.stretches().first(), timeline.stretches().last()) else {
+            return Err(SoundError::NotSound("it has no samples"));
+        };
+        let first = timeline
+            .tick(head.first_item)
+            .map(Tick)
+            .ok_or(SoundError::NotSound("its first sample has no tick"))?;
+        let base = head.first_item.get();
+        let samples = tail.end_item.get().saturating_sub(base);
+        let samples = i64::try_from(samples).ok().ok_or(SoundError::NotSound("it has too many samples"))?;
+        Ok(Self { first, base, samples: Count::new(samples) })
+    }
+}
+
 impl Stored {
     fn scalar(self) -> Scalar {
         match self {
@@ -160,14 +197,14 @@ impl Stored {
     }
 }
 
-/// The rate of a grid of `num / den` ticks a sample, when it is a whole number of samples a second.
-fn rate_of((num, den): (u64, u64)) -> Option<NonZeroU32> {
-    let per_second = u128::from(den).checked_mul(u128::try_from(TICKS_PER_SECOND).ok()?)?;
-    let num = u128::from(num);
-    if num == 0 || per_second % num != 0 {
+/// The rate of a grid of `period` ticks a sample, when it is a whole number of samples a second.
+fn rate_of(period: Ratio64) -> Option<NonZeroU32> {
+    let second = Ratio64::new(u64::try_from(TICKS_PER_SECOND).ok()?, 1)?;
+    let (rate, whole) = second.checked_div(period)?.parts();
+    if whole != 1 {
         return None;
     }
-    u32::try_from(per_second / num).ok().and_then(NonZeroU32::new)
+    u32::try_from(rate).ok().and_then(NonZeroU32::new)
 }
 
 /// The chain of `held` that holds `track`'s samples: its stream file, else the run's own chain.
@@ -202,7 +239,7 @@ impl SoundRead for TrackSound {
         let rate = i128::from(shape.rate.get());
         let index = |t: Tick| (i128::from(t.0) - i128::from(self.first.0)) * rate;
         let from = div_round(index(span.start()), i128::from(TICKS_PER_SECOND));
-        let to = div_ceil(index(span.end()), i128::from(TICKS_PER_SECOND)).min(i128::from(self.samples));
+        let to = div_ceil(index(span.end()), i128::from(TICKS_PER_SECOND)).min(i128::from(self.samples.get()));
         let next = i64::try_from(from).ok().ok_or(SoundError::Span)?;
         let end = i64::try_from(to.max(from)).ok().ok_or(SoundError::Span)?;
         let start = shape.tick_of(self.first, next).ok_or(SoundError::Span)?;
@@ -287,7 +324,7 @@ impl SoundStream for TrackStream {
 
     fn read(&mut self, out: &mut [f32]) -> Result<usize, SoundError> {
         let channels = usize::from(self.shape.channels.get());
-        let room = i64::try_from((out.len() / channels).min(READ_SAMPLES_MAX)).unwrap_or(0);
+        let room = i64::try_from(out.len() / channels).unwrap_or(i64::MAX).min(READ_SAMPLES_MAX.get());
         let n = room.min(self.end - self.next);
         if n <= 0 {
             return Ok(0);

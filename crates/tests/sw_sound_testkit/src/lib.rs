@@ -15,7 +15,7 @@ pub struct Clip {
 }
 
 impl Clip {
-    /// Writes `samples` as a WAV file at `path`, each cut to the clip's width, little-endian.
+    /// Writes the sample `values` as a WAV file at `path`, each cut to the clip's width, little-endian.
     ///
     /// # Errors
     ///
@@ -24,11 +24,11 @@ impl Clip {
     /// # Panics
     ///
     /// The clip is wider than 8 bytes, or its data is over 4 GiB.
-    pub fn wav(self, path: &Path, samples: &[i64]) -> io::Result<()> {
+    pub fn wav(self, path: &Path, values: &[i64]) -> io::Result<()> {
         let width = usize::from(self.bytes);
         assert!((1..=8).contains(&width), "a sample is 1 to 8 bytes, not {width}");
-        let data = u32::try_from(samples.len() * width).expect("a test clip is far below 4 GiB");
-        let mut out = Vec::with_capacity(44 + samples.len() * width);
+        let data = u32::try_from(values.len() * width).expect("a test clip is far below 4 GiB");
+        let mut out = Vec::with_capacity(44 + values.len() * width);
         out.extend_from_slice(b"RIFF");
         out.extend_from_slice(&(36 + data).to_le_bytes());
         out.extend_from_slice(b"WAVEfmt ");
@@ -42,16 +42,15 @@ impl Clip {
         out.extend_from_slice(&(self.bytes * 8).to_le_bytes());
         out.extend_from_slice(b"data");
         out.extend_from_slice(&data.to_le_bytes());
-        for s in samples {
+        for s in values {
             out.extend_from_slice(s.to_le_bytes().get(..width).expect("the width is at most 8 bytes"));
         }
         std::fs::write(path, out)
     }
 }
 
-/// `samples` of a sawtooth over the full scale of `bits`, a step of a large prime so neighbours differ.
-#[must_use]
-pub fn saw(bits: u32, samples: u32) -> Vec<i64> {
+/// The values of a sawtooth over the full scale of `bits`, without end: a step of a large prime so neighbours differ.
+pub fn saw(bits: u32) -> impl Iterator<Item = i64> {
     let span = 1i64 << bits;
-    (0..i64::from(samples)).map(|k| (k * 7919 % span) - span / 2).collect()
+    (0..).map(move |k: i64| (k * 7919 % span) - span / 2)
 }

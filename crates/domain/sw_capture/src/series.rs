@@ -29,11 +29,13 @@ pub struct SeriesTrack<'a> {
 }
 
 impl SeriesTrack<'_> {
-    pub(crate) fn def(&self, number: u32, clock: u32) -> TrackDefOwned {
+    /// The track's definition as track `number` on clock `clock` of `ticks_per_second`.
+    pub(crate) fn def(&self, number: u32, clock: u32, ticks_per_second: Ratio64) -> TrackDefOwned {
         let mut segments = vec![Segment::Name(self.label)];
         segments.extend(self.dimensions.iter().map(|(_, value)| Segment::Name(value)));
         let element = ElementDesc::of(self.element);
-        let period = Ratio64::new(crate::HOST_TICKS_PER_SECOND, u64::from(self.rate.get())).expect("a rate above 0 makes a period");
+        let rate = Ratio64::new(u64::from(self.rate.get()), 1).expect("a rate over 1 is a ratio");
+        let period = ticks_per_second.checked_div(rate).expect("the host clock's second over a rate above 0 is a ratio");
         TrackDefOwned {
             number: TrackNum::new(number),
             key: ww_tape::track_key(crate::TRACK_KEY_ROOT, &segments),
