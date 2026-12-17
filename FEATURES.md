@@ -76,6 +76,14 @@ This file is the single source of truth for what Scopewright does, what is broke
     `session.open` opens a project in a session of its own, or attaches to the one that has it. `close` and
     `discard_and_close` end the caller's session, or start an untitled project in the only one. A session left
     empty closes unless a tab of the person is on it (`sw_commands/src/opening.rs`).
+  - Done: a change feed follows its connection: once the connection moves, it goes on with the new session's
+    changes (`sw_commands/src/following.rs`). A session opened, closed or saved under another name is
+    `ChangeKind::Sessions`.
+  - Done: a project another process writes opens read-only (`SessionInfo::read_only`). The gate refuses every
+    change of it and every act on hardware; the view still moves. Its store follows the file, and the session reads
+    its tapes again and tells its feed what grew (`sw_commands/src/read_only.rs`, `sw_capture::Captures::open_read`).
+  - Done: `session.similar` lists the open sessions with the same device and file track keys, Who tracks aside
+    (`sw_commands/src/similar.rs`).
   - Done: a recording and an act on hardware go to the caller's session. A device stream is recorded by one session
     at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_commands/src/recorders.rs`).
     Changes of the process (devices, roles, sources, layouts, actors, grants, approvals) reach every session's

@@ -42,11 +42,13 @@ mod process;
 mod project;
 mod rate;
 mod read;
+mod read_only;
 mod record;
 mod recorders;
 mod root;
 mod session;
 mod sessions;
+mod similar;
 #[cfg(not(target_arch = "wasm32"))]
 mod sound;
 mod sources;

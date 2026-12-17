@@ -4,6 +4,7 @@
 use crate::held;
 use crate::marks;
 use crate::process::Process;
+use crate::read_only;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use sw_actors::{Call, Connection, Device, Rights, Ruling, clipped, counted};
@@ -46,6 +47,9 @@ impl Authorize for Gate {
     fn check(&self, cx: &CallContext, resource: &Resource<'_>) -> Verdict {
         let asked = Asked::of(&self.process, cx, resource);
         let mut check = marks::gate_check(asked.path());
+        if asked.changes_read_only(&self.process, cx) {
+            return Verdict::Deny(Denied::because(read_only::REFUSED.to_owned()));
+        }
         let call = Call {
             connection: Connection(cx.connection.0),
             device: asked.role.as_deref().map_or(Device::App, Device::Role),
@@ -120,6 +124,12 @@ impl Asked {
 
     pub(crate) fn path(&self) -> &str {
         &self.path
+    }
+
+    /// Whether the call would change the caller's session while it follows a project another process writes.
+    fn changes_read_only(&self, process: &Process, cx: &CallContext) -> bool {
+        let read = self.effects == Effects::READ;
+        read_only::refuses(&self.path, read, self.acting) && process.session(cx).read_only()
     }
 
     /// Leaves what let the call run for the device's act.

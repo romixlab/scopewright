@@ -213,6 +213,7 @@ impl Process {
         }
         if let Some(session) = &removed {
             session.feed.wake();
+            self.note(ChangeKind::Sessions);
         }
         removed
     }

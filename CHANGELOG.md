@@ -20,6 +20,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Changed
 
 - An empty Timeline page draws the real ruler and lane area, with its start buttons inside the lanes (FILE-3).
+- The command contract is version 25: `session.similar`, `SessionInfo.read_only`, a feed following its connection (PLAT-8).
 
 ### Fixed
 
@@ -47,6 +48,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The bottom bar shows the session's size and place: RAM, untitled folder or saved; spilled, it offers Save as (PLAT-8).
 - File menu Save, Save as new and Close session; closing with unsaved changes asks Save, Discard or Cancel (PLAT-8).
 - Without a disk a recording stops at the RAM limit `session.memory_max`, said in the session's storage (PLAT-8).
+- A project another process writes opens read-only, follows the file and refuses every change (PLAT-8).
+- `session.similar` lists open sessions with the same device and file tracks, Who tracks aside (PLAT-8).
+- A change feed follows its connection to another session; `ChangeKind::Sessions` tells the list changed (PLAT-8).
 
 ### Changed
 
