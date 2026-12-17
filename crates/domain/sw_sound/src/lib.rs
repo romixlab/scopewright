@@ -6,7 +6,7 @@
 //! floats as `f32`, the track's scale making each full scale 1. The session's store then holds the sound: producers
 //! such as a spectrogram run on the track, and a saved project keeps it without the file.
 //!
-//! [origination] reads the time a Broadcast WAV file says it was made (FILE-1).
+//! [origination] reads the time a Broadcast WAV file says it was made (FILE-3).
 //!
 //! [TrackSound] reads such a track back as a [SoundRead] at its own rate and channels;
 //! the player takes it through [Reshape], at the sound device's shape.

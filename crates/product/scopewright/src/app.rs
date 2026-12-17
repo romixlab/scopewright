@@ -22,7 +22,7 @@ use std::sync::Arc;
 use sw_actors_ui::{AgentsPanel, Waiting};
 use sw_devices_ui::DevicesWidget;
 use sw_panels::Opener;
-use sw_session_ui::{Keeper, SourcesPanel};
+use sw_session_ui::{Files, Keeper, Picker, SourcesPanel};
 use sw_timeline_ui::TimelinePanel;
 
 /// The app's icon, also its mark in the top bar.
@@ -43,6 +43,7 @@ pub fn options(build: BuildInfo) -> ShellOptions {
         )
         .actions(pages::actions())
         .actions(sw_session_ui::actions())
+        .actions([sw_session_ui::open_action()])
         .slot_panels(true, true)
         .first_tool(SOURCES_TOOL);
     Page::ALL.into_iter().fold(options, |options, page| match anchor(page) {
@@ -111,6 +112,8 @@ pub struct App {
     bursts_given: sw_settings::BurstsSettings,
     /// Transient: where the session's data lies, Save, Save as and the close ask (PLAT-8).
     keeper: Keeper,
+    /// Transient: the dialogs and drops that open a file (FILE-3).
+    files: Files,
     /// Transient: the session settings the limits were last made from, and the machine's RAM, read at start (PLAT-8).
     session_given: (sw_settings::SessionSettings, Option<sw_settings::Bytes>),
     /// The top bar's mark; the texture lives as long as this handle.
@@ -195,6 +198,11 @@ impl App {
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         let opener = Opener::new(Arc::new(commands.clone().served()));
         let keeper = Keeper::new(Arc::new(commands.clone().served()));
+        #[cfg(not(target_arch = "wasm32"))]
+        let picker = Some(Arc::new(sw_session_ui::Dialog) as Arc<dyn Picker>);
+        #[cfg(target_arch = "wasm32")]
+        let picker: Option<Arc<dyn Picker>> = None;
+        let files = Files::new(Arc::new(commands.clone().served()), picker);
         let sources = SourcesPanel::new(Arc::new(commands.clone().served()), {
             let commands = commands.clone();
             Arc::new(move || commands.now())
@@ -221,6 +229,7 @@ impl App {
             agents_on: None,
             bursts_given,
             keeper,
+            files,
             session_given,
             _logo: logo,
         }
@@ -260,7 +269,9 @@ impl App {
             self.shell.messages().push(Message::new(notice.tone, notice.text));
         }
         self.keeper.poll(ctx);
-        for notice in self.keeper.take_notices() {
+        self.files.poll(ctx);
+        let notices = self.keeper.take_notices().into_iter().chain(self.files.take_notices());
+        for notice in notices {
             self.shell.messages().push(Message::new(notice.tone, notice.text));
         }
         for opened in self.opener.poll(ctx) {
@@ -269,6 +280,11 @@ impl App {
                 Err(error) => self.warn(error),
             }
         }
+    }
+
+    /// Asks for a file through `picker` in place of the system's dialog, such as a test's answer.
+    pub fn use_picker(&mut self, picker: Arc<dyn Picker>) {
+        self.files = Files::new(Arc::new(self.session.commands().clone().served()), Some(picker));
     }
 
     /// The settings from their layers.
@@ -372,6 +388,9 @@ impl eframe::App for App {
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, blocked.clone());
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, blocked);
+        let no_dialog = self.files.blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err);
+        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
+        self.shell.actions_mut().set_enabled(sw_session_ui::OPEN, no_dialog);
         let document = self.keeper.document();
         let (storage, spilled) = (self.keeper.storage_item(), self.keeper.spilled_item());
         let keeper = &mut self.keeper;
@@ -400,10 +419,16 @@ impl eframe::App for App {
         let out = self.shell.show(ui, slots);
         for fired in &out.fired {
             self.keeper.fire(fired.id);
+            self.files.fire(fired.id);
         }
+        self.files.take_drops(ui.ctx(), |pos| sw_timeline_ui::time_at(ui.ctx(), pos));
         self.keeper.ask_ui(ui.ctx());
         self.follow_settings();
-        let connect = (sw_timeline_ui::take_start(ui.ctx()) == Some(sw_timeline_ui::Start::Connect)).then_some(Page::Devices);
+        let start = sw_timeline_ui::take_start(ui.ctx());
+        if start == Some(sw_timeline_ui::Start::Open) {
+            self.files.ask();
+        }
+        let connect = (start == Some(sw_timeline_ui::Start::Connect)).then_some(Page::Devices);
         if let Some(page) = Self::picked(&out).or(connect) {
             self.show_page(page);
             // This frame's centre still shows the page left.

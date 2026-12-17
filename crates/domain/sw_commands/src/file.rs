@@ -1,4 +1,4 @@
-//! `session.open_file`: a file opened by its extension, a project or a sound (FILE-1).
+//! `session.open_file`: a file opened by its extension, a project or a sound (FILE-3).
 //!
 //! A project (`.wwt`) opens in a new session the caller is bound to, as `session.open` does. A sound (`.wav`, `.flac`)
 //! joins the gathering tape, as `session.open_sound` does, from the time asked, else the time its own header says it

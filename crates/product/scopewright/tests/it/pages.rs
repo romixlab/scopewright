@@ -81,23 +81,22 @@ fn a_pick_in_the_palette_shows_that_page() {
     assert_alone(&h, Page::Captures);
 }
 
-/// The timeline with nothing recorded offers the ways to start: connect, open and the demo, the two not built yet off
-/// with the reason. It stays on its page: a close opens it again.
+/// The timeline with nothing recorded draws its ruler and lane area, and offers the ways to start inside the lanes:
+/// connect and open on, the demo not built yet off with the reason. It stays on its page: a close opens it again.
 #[test]
 fn the_empty_timeline_offers_the_ways_to_start() {
     let mut h = app();
     h.get_by_label(sw_timeline_ui::EMPTY_TITLE);
     assert!(h.query_by_label("Open the timeline").is_none(), "the page shows the timeline straight away");
-    assert!(!h.get_by_label("Connect a device").accesskit_node().is_disabled());
-    let actions = [
-        ("Open a capture or import a file", "Comes with captures (PLAT-11) and import (FILE-1)"),
-        ("Try the demo", "Comes with the demo session (PLAT-10)"),
-    ];
-    for (label, reason) in actions {
-        let button = h.get_by_label(label);
-        assert!(button.accesskit_node().is_disabled(), "{label} is off");
-        assert!(h.query_by_label_contains(reason).is_some(), "{label} says why under it");
+    for label in ["Connect a device", "Open a capture or import a file"] {
+        assert!(!h.get_by_label(label).accesskit_node().is_disabled(), "{label} is on");
     }
+    let demo = h.get_by_label("Try the demo");
+    assert!(demo.accesskit_node().is_disabled(), "the demo is off");
+    assert!(
+        h.query_by_label_contains("Comes with the demo session (PLAT-10)").is_some(),
+        "the demo says why under it"
+    );
     h.snapshot_options("timeline_empty", &sw_ui_testkit::snapshot_options());
     h.get_by_label("Close").click();
     h.run_steps(4);

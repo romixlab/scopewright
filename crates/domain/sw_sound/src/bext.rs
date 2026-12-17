@@ -1,4 +1,4 @@
-//! The time a Broadcast WAV file says it was made: the origination date and time of its `bext` chunk (FILE-1).
+//! The time a Broadcast WAV file says it was made: the origination date and time of its `bext` chunk (FILE-3).
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};

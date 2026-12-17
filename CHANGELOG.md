@@ -10,6 +10,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - `session.open_file` opens a project or a sound file by its extension; a Broadcast WAV starts at its own time (FILE-3).
+- Open a sound file or project from the Timeline button, File, Open (Ctrl+O) or a drop (FILE-3).
 - `session.new`, `attach`, `list` and `current` act: up to 16 sessions, each call on its connection's session (PLAT-8).
 - An agent starts on the session focused when it connected; `session.attach` moves it to another (PLAT-8).
 - A device stream records in one session at a time; another session asking is refused, naming the first (PLAT-8).
@@ -31,6 +32,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Changed
 
+- An empty Timeline page draws the real ruler and lane area, with its start buttons inside the lanes (FILE-3).
 - `session.open` opens a project in a session of its own, or attaches to the session that has it (PLAT-8).
 - `session.close` ends the caller's session; the only session starts an untitled project instead (PLAT-8).
 - Changes of devices, roles, actors and grants reach the feed of every session (PLAT-8).

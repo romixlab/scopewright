@@ -511,13 +511,18 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the track draws as a waveform lane. Space plays the sound under the cursor through the sound device, the
     cursor following it; without a device the frame's light says so (`sw_timeline_ui/src/play.rs`).
     Tests: `sw_sound/tests/it`, `sw_commands/tests/it/sound.rs`, `sw_timeline_ui/tests/it/sound.rs`.
-- 🚧 **FILE-3 Open any file**: one command opens a file by its extension; the app opens a file from the Timeline
+- ✅ **FILE-3 Open any file**: one command opens a file by its extension; the app opens a file from the Timeline
   page's Open button, File, Open (Ctrl+O), the palette, and a drop on the window.
   - Done: `session.open_file(path, at)` opens a project (`.wwt`) as `session.open` does, a sound (`.wav`, `.flac`) as
     `session.open_sound` does on the gathering tape, and refuses another extension with `NotOpenable`. A sound starts
     at `at`, else at the origination time of its Broadcast WAV `bext` chunk, else now (`sw_commands/src/file.rs`,
     `sw_sound/src/bext.rs`). An agent's path stays in the app's folders (AI-9). Contract v23.
     Tests: `sw_commands/tests/it/files.rs`, `sw_sound/tests/it`.
+  - Done: with no track the Timeline page still draws the ruler, axis and lane area, with the start buttons inside the
+    lane area (`sw_timeline_ui/src/hints.rs`). A drop anywhere on the window opens at the time under the pointer on
+    the lanes; the Open button, File, Open (Ctrl+O) and the palette ask a file dialog that lists sound files first
+    (`sw_session_ui/src/open`, native only: the web build has the action off with the reason).
+    Tests: `scopewright/tests/it/open.rs`, `pages.rs`.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

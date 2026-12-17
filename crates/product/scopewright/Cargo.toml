@@ -95,6 +95,8 @@ futures-lite = { workspace = true }
 log = { workspace = true }
 logweaver_testkit = { workspace = true }
 tempfile = { workspace = true }
+# a Broadcast WAV written for the drop and open tests (FILE-3)
+sw_sound_testkit = { workspace = true }
 # the answers of `config show --json` and `config schema`, read back
 serde_json = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }

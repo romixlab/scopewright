@@ -1,4 +1,4 @@
-//! Files opened by their extension through the gate (FILE-1): a project, a sound, and what else is refused.
+//! Files opened by their extension through the gate (FILE-3): a project, a sound, and what else is refused.
 
 use crate::Bench;
 use crate::session::{cycle, refused};
@@ -30,7 +30,10 @@ async fn a_sound_file_opens_where_it_was_asked() {
     };
     let tapes = session.tapes(&cx).await.expect("the tapes");
     let starts: Vec<_> = tapes.first().expect("tape 1").runs.iter().map(|run| run.start.raw()).collect();
-    assert!(starts.contains(&0), "a plain file without a time starts now, which is 0 on a paused clock: {starts:?}");
+    assert!(
+        starts.contains(&0),
+        "a plain file without a time starts now, which is 0 on a paused clock: {starts:?}"
+    );
 }
 
 /// A Broadcast WAV without a time asked starts where its `bext` chunk says; a time asked wins.

@@ -181,7 +181,7 @@ pub struct OpenedFile {
     pub offer_own_tape: bool,
 }
 
-/// What `open_file` opened (FILE-1).
+/// What `open_file` opened (FILE-3).
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
 pub enum FileOpened {
     /// A project (`.wwt`): the new session the caller is bound to.

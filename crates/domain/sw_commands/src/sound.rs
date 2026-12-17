@@ -36,7 +36,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_
 }
 
 /// [open] where, without a `start`, a file made by `by_header` starts at the time its own header says it was made (a
-/// Broadcast WAV's `bext` origination), else now (FILE-1).
+/// Broadcast WAV's `bext` origination), else now (FILE-3).
 pub(crate) fn open_placed(
     process: &Process,
     cx: &CallContext,

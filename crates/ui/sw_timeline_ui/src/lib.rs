@@ -1,8 +1,9 @@
 //! The timeline panel (TL-1): the tracks of the session's store on one time axis, drawn by eventfull's timeline. Each
 //! recorded stream of a device has a lane, and the Who track shows each act on hardware as a span on its actor's lane
-//! (AI-8). Each I2C bus the session made calls on has a lane of its transactions (I2C-2). With no track yet it says
-//! what will show and offers the ways to start: connect a device, open a capture, the demo; the ones not built yet are
-//! off with the reason. A click on connect is the app's to follow ([take_start]).
+//! (AI-8). Each I2C bus the session made calls on has a lane of its transactions (I2C-2). With no track yet it still
+//! draws the ruler, the time axis and the lane area, and the lane area says what will show and offers the ways to
+//! start: connect a device, open a file, the demo; the one not built yet is off with the reason. A click on connect or
+//! open is the app's to follow ([take_start]), and a file dropped on the lanes starts at [time_at] the pointer (FILE-3).
 //!
 //! A sound file opened into the session draws as a waveform lane; Space with the cursor on it plays it through the
 //! sound device (FILE-2, module `play`). Its lane's menu offers Analyse ▸ Spectrogram: the spectrogram shows as a
@@ -27,6 +28,7 @@ mod burst;
 #[cfg(not(target_arch = "wasm32"))]
 mod bursts;
 mod comments;
+mod hints;
 mod i2c;
 #[cfg(not(target_arch = "wasm32"))]
 mod play;
@@ -48,12 +50,17 @@ use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{ClockKey, Tick, TickSpan};
 use sw_commands::Commands;
 use sw_panels::Api;
-use ve_theme::{EmptyAction, EmptyState};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 
 pub use act::decoders;
+pub use hints::{Start, take_start, time_at};
+
+/// Whether `widget` is the timeline panel.
+pub fn is_timeline(widget: &dyn Widget) -> bool {
+    widget.base_title() == INFO.base_title
+}
 
 /// The widget's entry in the open-widget menu.
 const INFO: WidgetInfo = WidgetInfo {
@@ -199,8 +206,8 @@ impl Drawn {
         })
     }
 
-    /// Draws a frame; the entry chosen in a lane's menu, if one was.
-    fn show(&mut self, ui: &mut egui::Ui, now: Tick, playback: &mut Playback) -> Result<Option<LaneActionChosen>, String> {
+    /// Draws a frame; the entry chosen in a lane's menu, if one was, and where the lanes are on screen.
+    fn show(&mut self, ui: &mut egui::Ui, now: Tick, playback: &mut Playback) -> Result<(Option<LaneActionChosen>, egui::Rect), String> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let stage = play::Stage {
@@ -232,7 +239,9 @@ impl Drawn {
             .show(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes)
             .map_err(|e| e.to_string())?;
         ui.advance_cursor_after_rect(rect);
-        Ok(response.lane_action)
+        let lanes_area = hints::lanes_rect(&theme, rect, &self.layout, &frame);
+        hints::publish_pointer(ui.ctx(), &self.view, lanes_area, self.layout.arrangement.orientation);
+        Ok((response.lane_action, lanes_area))
     }
 }
 
@@ -243,55 +252,6 @@ fn holds_none(store: &Store) -> Result<bool, StoreError> {
     let shown = store.project().state();
     let closed = shown.runs.values().any(|run| !run.hidden && !run.removed && !run.tracks.is_empty());
     Ok(now.layers.is_empty() && !closed && now.runs.values().all(|run| run.tracks.is_empty()))
-}
-
-/// What a click on the empty timeline asks of the app.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Start {
-    /// Show the Devices page, where a device is connected.
-    Connect,
-}
-
-/// Where a click on the empty timeline waits for the app, in egui's memory of the frame.
-fn start_id() -> egui::Id {
-    egui::Id::new("sw_timeline_ui::start")
-}
-
-/// What a click on an empty timeline asked since the last call; the app follows it.
-pub fn take_start(ctx: &egui::Context) -> Option<Start> {
-    ctx.data_mut(|data| data.remove_temp::<Option<Start>>(start_id()).flatten())
-}
-
-/// Whether `widget` is the timeline panel.
-pub fn is_timeline(widget: &dyn Widget) -> bool {
-    widget.base_title() == INFO.base_title
-}
-
-/// What the panel says while the session has no track: the ways to start.
-fn empty(ui: &mut egui::Ui) {
-    let shown = EmptyState::new(EMPTY_TITLE)
-        .text(
-            "Connect a device, tick its sources in the Sources tool and press Record: its streams show here while they \
-             are recorded, and so does each act on hardware. Or open what was recorded before, or try the demo.",
-        )
-        .action(EmptyAction::new(
-            CONNECT,
-            "Connect a device",
-            "Shows the Devices page: pick a device the WireWeaver hub finds",
-        ))
-        .action(
-            EmptyAction::new(OPEN, "Open a capture or import a file", "Open a saved session or import a CSV file")
-                .disabled_because("Comes with captures (PLAT-11) and import (FILE-1): nothing can be opened yet."),
-        )
-        .action(
-            EmptyAction::new(DEMO, "Try the demo", "Record a fake Portwright live, with no hardware")
-                .disabled_because("Comes with the demo session (PLAT-10): the app has no fake device yet."),
-        )
-        .show(ui);
-    // TODO(AI-1): a click on open or demo runs its command once the feature behind it exists.
-    if shown.clicked.as_deref() == Some(CONNECT) {
-        ui.ctx().data_mut(|data| data.insert_temp(start_id(), Some(Start::Connect)));
-    }
 }
 
 impl TimelinePanel {
@@ -420,13 +380,6 @@ impl Widget for TimelinePanel {
         if self.drawn.is_none() {
             let none = holds_none(commands.captures().store()).map_err(|e| e.to_string());
             self.empty = none == Ok(true);
-            if self.empty {
-                self.error = None;
-                empty(ui);
-                // The first track comes without a word to the panel.
-                ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
-                return;
-            }
             let actions = self.lane_actions(commands);
             match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx, (actions, &self.sending)).map_err(|e| e.to_string())) {
                 Ok(drawn) => self.drawn = Some(drawn),
@@ -437,11 +390,19 @@ impl Widget for TimelinePanel {
             }
         }
         let Some(drawn) = &mut self.drawn else { return };
+        // The first track comes without a word to the panel; one that goes leaves the hints again.
+        if self.empty || !drawn.timeline.settled() {
+            self.empty = matches!(holds_none(commands.captures().store()), Ok(true));
+        }
         self.sending.frame(ui, self.api.as_ref());
         let now = Tick(commands.now().raw());
         let chosen = match drawn.show(ui, now, &mut self.playback) {
-            Ok(chosen) => {
+            Ok((chosen, lanes)) => {
                 self.error = None;
+                if self.empty {
+                    hints::empty(ui, lanes);
+                    ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
+                }
                 chosen
             }
             Err(error) => {

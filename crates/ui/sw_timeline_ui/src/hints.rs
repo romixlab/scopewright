@@ -1,0 +1,150 @@
+//! The empty timeline: the real ruler, time axis and lane area, with the ways to start inside the lane area, and the
+//! time under the pointer there for a file dropped on it (FILE-3).
+
+use crate::{CONNECT, DEMO, EMPTY_TITLE, OPEN};
+use eventfull_time::{Rounding, Tick};
+use eventfull_timeline::theme::Theme;
+use eventfull_timeline::widget::Frame;
+use eventfull_timeline::window;
+use eventfull_view::Orientation;
+use eventfull_view::arrange::{self, Input, LaneSize};
+use eventfull_view::lanes::Lanes;
+use eventfull_view::{LayoutOwned, ViewState, Viewport};
+use sw_api_types::SessionTime;
+use sw_api_types::ww_si::Nanos;
+use ve_theme::{EmptyAction, EmptyState};
+
+/// What a click on the empty timeline asks of the app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    /// Show the Devices page, where a device is connected.
+    Connect,
+    /// Ask for a file to open: a sound file, or a project.
+    Open,
+}
+
+/// Where a click on the empty timeline waits for the app, in egui's memory of the frame.
+fn start_id() -> egui::Id {
+    egui::Id::new("sw_timeline_ui::start")
+}
+
+/// Where the time under the pointer is kept for the app, in egui's memory.
+fn time_id() -> egui::Id {
+    egui::Id::new("sw_timeline_ui::time")
+}
+
+/// What a click on an empty timeline asked since the last call; the app follows it.
+pub fn take_start(ctx: &egui::Context) -> Option<Start> {
+    ctx.data_mut(|data| data.remove_temp::<Option<Start>>(start_id()).flatten())
+}
+
+/// The lane area of the last frame, and the time along it.
+#[derive(Clone, Copy)]
+struct Mapped {
+    /// Where the lanes are on screen.
+    area: egui::Rect,
+    /// Which way time runs.
+    orientation: Orientation,
+    /// The session time at the lanes' start edge, in nanoseconds.
+    from: i64,
+    /// The session time at the lanes' end edge, in nanoseconds.
+    to: i64,
+}
+
+/// The session time under `pos` on the timeline's lanes of the last frame; `None` when `pos` is not over them, or
+/// no timeline drew.
+pub fn time_at(ctx: &egui::Context, pos: egui::Pos2) -> Option<SessionTime> {
+    let mapped = ctx.data(|data| data.get_temp::<Mapped>(time_id()))?;
+    if !mapped.area.contains(pos) {
+        return None;
+    }
+    let (along, len) = match mapped.orientation {
+        Orientation::Horizontal => (pos.x - mapped.area.min.x, mapped.area.width()),
+        Orientation::Vertical => (pos.y - mapped.area.min.y, mapped.area.height()),
+    };
+    if len <= 0.0 {
+        return None;
+    }
+    // Linear between the two edges: exact while the axis folds no gap.
+    let share = f64::from(along / len);
+    let nanos = mapped.from + ((mapped.to - mapped.from) as f64 * share).round() as i64;
+    Some(SessionTime::new(Nanos::new(nanos)))
+}
+
+/// A lane size nothing asks for: the empty arrangement has no lane.
+fn no_lane<T>(_: T, _: Option<u16>) -> LaneSize {
+    LaneSize { across: 0.0, tall_head: false, grows: false, default_across: 0.0 }
+}
+
+/// Where the lanes are in the timeline drawn in `rect` while it has none: what the arrangement leaves between the
+/// ruler, the heads and the edges.
+pub(crate) fn lanes_rect(theme: &Theme, rect: egui::Rect, layout: &LayoutOwned, frame: &Frame<'_>) -> egui::Rect {
+    let sizes = window::sizes(theme, layout.arrangement.orientation);
+    let lanes = Lanes::default();
+    let by_view = |_: &str, _: Option<u16>| no_lane((), None);
+    let area = arrange::arrange(&Input {
+        settings: layout.arrangement,
+        ruler_style: layout.ruler_style,
+        narrow_ruler: frame.narrow_ruler,
+        size: [rect.width(), rect.height()],
+        sizes: &sizes,
+        lanes: &lanes,
+        lane: &|_, px| no_lane((), px),
+        scroll: 0.0,
+        markers: !frame.markers.is_empty(),
+        view: &by_view,
+    })
+    .lanes_area();
+    egui::Rect::from_min_max(rect.min + egui::vec2(area.x0, area.y0), rect.min + egui::vec2(area.x1, area.y1))
+}
+
+/// Keeps the time at the edges of `area` for [time_at].
+pub(crate) fn publish_pointer(ctx: &egui::Context, view: &ViewState, area: egui::Rect, orientation: Orientation) {
+    let len = match orientation {
+        Orientation::Horizontal => area.width(),
+        Orientation::Vertical => area.height(),
+    };
+    let Some(vp) = Viewport::new(f64::from(len)) else { return };
+    let edge = |along: f64| view.tick_at_px(along, vp, Rounding::NearestEven).map(|Tick(ns)| ns);
+    if let (Ok(from), Ok(to)) = (edge(0.0), edge(f64::from(len))) {
+        ctx.data_mut(|data| data.insert_temp(time_id(), Mapped { area, orientation, from, to }));
+    }
+}
+
+/// What the lane area says while the session has no track: the ways to start.
+pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect) {
+    let shown = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+            EmptyState::new(EMPTY_TITLE)
+                .text(
+                    "Connect a device, tick its sources in the Sources tool and press Record: its streams show here while \
+                     they are recorded, and so does each act on hardware. Or open a sound file or a project, or drop one \
+                     here: a sound file starts where you drop it.",
+                )
+                .action(EmptyAction::new(
+                    CONNECT,
+                    "Connect a device",
+                    "Shows the Devices page: pick a device the WireWeaver hub finds",
+                ))
+                .action(EmptyAction::new(
+                    OPEN,
+                    "Open a capture or import a file",
+                    "Pick a sound file (WAV, FLAC) to add as a track, or a project to open; Ctrl+O does the same",
+                ))
+                .action(
+                    EmptyAction::new(DEMO, "Try the demo", "Record a fake Portwright live, with no hardware")
+                        .disabled_because("Comes with the demo session (PLAT-10): the app has no fake device yet."),
+                )
+                .show(ui)
+        })
+        .inner;
+    // TODO(AI-1): a click on the demo runs its command once the feature behind it exists.
+    let start = match shown.clicked.as_deref() {
+        Some(CONNECT) => Some(Start::Connect),
+        Some(OPEN) => Some(Start::Open),
+        _ => None,
+    };
+    if start.is_some() {
+        ui.ctx().data_mut(|data| data.insert_temp(start_id(), start));
+    }
+}

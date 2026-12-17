@@ -6855,7 +6855,7 @@
           "description": "A variant from a newer version of the API, as a device sends it."
         }
       ],
-      "description": "What `open_file` opened (FILE-1).",
+      "description": "What `open_file` opened (FILE-3).",
       "title": "FileOpened"
     },
     "FilePath": {
