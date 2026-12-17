@@ -160,6 +160,17 @@ impl Run {
         Ok(ended)
     }
 
+    /// Seals what it holds of the session's own tracks while the session writes it, so that it is in the store's
+    /// files while it goes on; a recording's tracks seal as they fill.
+    pub(crate) fn seal(&mut self) -> Result<(), CaptureError> {
+        let Some(capture) = &self.capture else { return Ok(()) };
+        if let Some(who) = &mut self.who {
+            who.seal()?;
+        }
+        self.buses.seal()?;
+        capture.seal()
+    }
+
     /// Leaves the store: its writer aborted, its puts withdrawn and the run hidden. Its bytes stay until the project
     /// is compacted.
     pub(crate) fn drop_from(self, captures: &Captures, why: &str) -> Result<(), CaptureError> {

@@ -5,7 +5,7 @@
 use crate::tape_error::TapeError;
 use crate::tapes::Tapes;
 use sw_api_types::{TrackId, TrackRef};
-use sw_capture::eventfull_store::EventsWriter;
+use sw_capture::eventfull_store::{EventsWriter, StoreError};
 use sw_capture::{Capture, EventsTrack, Tick, TrackHints};
 use sw_items::i2c::{BUS_DIMENSION, DEVICE_DIMENSION, I2C_CALL_PATH, I2C_LABEL, I2cCallOwned};
 use sw_items::{ITEMS_VERSION, WIRE};
@@ -76,6 +76,11 @@ impl BusTracks {
         for track in &mut self.tracks {
             track.writer = None;
         }
+    }
+
+    /// Seals each track's open chunk, so that its calls are in the store's files while the run goes on.
+    pub(crate) fn seal(&mut self) -> Result<(), StoreError> {
+        self.tracks.iter_mut().filter_map(|track| track.writer.as_mut()).try_for_each(EventsWriter::seal)
     }
 
     /// Writes `call` on the bus `bus` of the device of role `device` as a span of `capture`, adding the bus's track at

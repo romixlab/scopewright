@@ -160,6 +160,19 @@ impl Tapes {
         Ok(())
     }
 
+    /// Seals what the open runs hold of the session's own tracks, so that it is in the store's files while the runs
+    /// go on; a recording's tracks seal as they fill.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError::Capture] when a chunk cannot be written; the runs before it are sealed.
+    pub fn seal_runs(&mut self) -> Result<(), TapeError> {
+        for run in self.tapes.iter_mut().flat_map(|tape| &mut tape.runs) {
+            run.seal().map_err(TapeError::Capture)?;
+        }
+        Ok(())
+    }
+
     /// The store the tapes are written to.
     pub fn captures(&self) -> &Captures {
         &self.captures

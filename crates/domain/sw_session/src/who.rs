@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use sw_api_types::{ActViewOwned, ActorId, ActorKind, ApprovalId, Authority, GrantId, OutcomeOwned, RoleOwned};
 use sw_api_types::{Effects, SessionTime, TimeRange, TrackId};
-use sw_capture::eventfull_store::{EventItem, EventsWriter, RunReader};
+use sw_capture::eventfull_store::{EventItem, EventsWriter, RunReader, StoreError};
 use sw_capture::{Capture, EventsTrack, Tick, TickSpan, Ticks, TrackHints};
 use sw_items::act::{self as stored, ACT_PATH, ACTOR_DIMENSION, ActOwned, WHO_LABEL};
 use sw_items::{ITEMS_VERSION, WIRE};
@@ -103,6 +103,15 @@ impl WhoTrack {
     /// Lets go of the lanes' writers, so that the run can close; the lanes stay to be read.
     pub fn close(&mut self) {
         self.lanes.clear();
+    }
+
+    /// Seals each lane's open chunk, so that its acts are in the store's files while the run goes on.
+    ///
+    /// # Errors
+    ///
+    /// [StoreError] when a chunk cannot be written; the lanes before it are sealed.
+    pub fn seal(&mut self) -> Result<(), StoreError> {
+        self.lanes.values_mut().try_for_each(|lane| lane.writer.seal())
     }
 
     /// Writes `act` of `doer` as a span on its lane of `capture`, adding the lane at the actor's first act. Returns
