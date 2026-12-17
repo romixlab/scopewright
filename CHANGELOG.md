@@ -22,6 +22,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Analyse ▸ Table opens an events lane's events as a table linked to the timeline: selection and hover (TL-18).
 - Analyse ▸ Histogram opens a field's, duration's or gap's distribution, log-log optional; a drag highlights events (TL-19).
 - Settings `agents.read_anywhere` (on) and `agents.write_anywhere` (off) say where agents open and save files (AI-9).
+- The bottom bar shows a running save's progress; closing the window waits for the save to end (PLAT-8).
 
 ### Changed
 

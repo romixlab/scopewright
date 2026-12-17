@@ -417,6 +417,7 @@ impl eframe::App for App {
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::OPEN, no_dialog);
         let (storage, spilled) = (self.keeper.storage_item(), self.keeper.spilled_item());
+        let saving = self.keeper.saving_item();
         let keeper = &mut self.keeper;
         let sources = &mut self.sources;
         let agents = &mut self.agents_tool;
@@ -432,7 +433,7 @@ impl eframe::App for App {
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
             .settings(|s| settings::declare(&mut self.layered, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
-        let slots = storage.into_iter().fold(slots, Slots::bottom_right);
+        let slots = saving.into_iter().chain(storage).fold(slots, Slots::bottom_right);
         let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
         let slots = match spilled {
             Some(item) => slots.bottom_left(item).bottom_content(sw_session_ui::SPILLED, |ui| keeper.spilled_ui(ui)),

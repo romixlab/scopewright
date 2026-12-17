@@ -69,7 +69,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     spilled, a quiet item says where and offers Save as to a path filled with the suggested one. The File menu has
     Save (Ctrl+S), Save as new (Ctrl+Shift+S) and Close session (Ctrl+W). Closing the session or the window with
     unsaved changes asks Save, Discard or Cancel, the app's one modal. A recording stopped at the RAM limit is a
-    notice. The limits come from the settings and the machine's RAM, and follow a change of them
+    notice. The limits come from the settings and the machine's RAM, and follow a change of them. While a save runs,
+    the bar shows how far it got, the window works on, and closing the window waits for the save's end
     (`sw_session_ui/src/keep/`, `scopewright/src/app.rs`).
   - Done: the process holds up to `session.open_max` sessions (default 16, never past the contract's own bound,
     `sw_session_api::SESSIONS_MAX`), one per open project, apart from its own state: actors, gate, devices, hub,

@@ -80,9 +80,36 @@ impl Keeper {
         }
     }
 
-    /// Opens the ask when the window is asked to close with unsaved changes, and keeps the window open meanwhile.
+    /// Closes the window asked to close while a save ran, once the save ended: at once when it saved everything, else
+    /// through the ask.
+    pub(super) fn quit_after_save(&mut self, ctx: &egui::Context) {
+        if !self.quit_when_saved || self.saving() {
+            return;
+        }
+        self.quit_when_saved = false;
+        if self.unsaved() {
+            self.ask = Some(Ask::new(true));
+            return;
+        }
+        self.may_quit = true;
+        ctx.send_viewport_cmd(ViewportCommand::Close);
+    }
+
+    /// Opens the ask when the window is asked to close with unsaved changes, and keeps the window open meanwhile. A
+    /// close while a save runs waits for its end; the ask's own save closes the window itself.
     fn ask_on_close(&mut self, ctx: &egui::Context) {
-        if !ctx.input(|i| i.viewport().close_requested()) || self.may_quit || !self.unsaved() {
+        if !ctx.input(|i| i.viewport().close_requested()) || self.may_quit {
+            return;
+        }
+        if self.saving() {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            if self.ask.is_none() && !self.quit_when_saved {
+                self.quit_when_saved = true;
+                self.notice(Tone::Neutral, "The window closes once the save ends".to_owned());
+            }
+            return;
+        }
+        if !self.unsaved() {
             return;
         }
         ctx.send_viewport_cmd(ViewportCommand::CancelClose);

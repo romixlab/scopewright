@@ -89,6 +89,8 @@ ve_os = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
+# a save held until the test runs it, for the bottom bar's save readout
+sw_commands = { workspace = true, features = ["test-support"] }
 # a hub in memory, for the Devices page
 sw_devices = { workspace = true, features = ["test-support"] }
 egui_kittest = { workspace = true, features = ["eframe", "snapshot", "wgpu"] }

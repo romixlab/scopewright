@@ -4,8 +4,9 @@
 //! size and whether it is in RAM, in the untitled folder or saved; once it moved to the untitled folder a quiet item
 //! says so and offers Save as there. Save, Save as and Close are actions of the File menu. Closing the session or the
 //! window with unsaved changes asks Save, Discard or Cancel: the app's one modal. A tab's close focuses its session
-//! first, so the ask names the session it closes. Every step is a command of the session area, sent through the gate
-//! as the person at the window.
+//! first, so the ask names the session it closes. A save runs as a job of the session: the bar shows how far it got,
+//! the window works on, and closing the window waits for its end. Every step is a command of the session area, sent
+//! through the gate as the person at the window.
 
 mod ask;
 mod bar;
@@ -21,7 +22,7 @@ use ve_theme::Tone;
 use ww_si::Millis;
 
 pub use ask::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE};
-pub use bar::{SPILLED, STORAGE};
+pub use bar::{SAVING, SPILLED, STORAGE};
 pub(crate) use model::shows;
 
 /// The File menu's Save.
@@ -43,20 +44,22 @@ pub struct Notice {
     pub text: String,
 }
 
-/// Sends `call`, the command `what`, on `feed`; when too many commands wait it is not sent, and a notice in
-/// `notices` says so.
+/// Sends `call`, the command `what`, on `feed`, and gives whether it went; when too many commands wait it is not
+/// sent, and a notice in `notices` says so.
 pub(crate) fn send_or_tell<T>(
     feed: &mut Feed<T, Changes>,
     notices: &mut Vec<Notice>,
     what: String,
     call: impl Future<Output = T> + Send + 'static,
-) {
-    if feed.send(call).is_err() {
+) -> bool {
+    let sent = feed.send(call).is_ok();
+    if !sent {
         notices.push(Notice {
             tone: Tone::Crit,
             text: format!("{what} was not sent: too many commands wait"),
         });
     }
+    sent
 }
 
 /// The File menu's actions on the session: Save, Save as and Close.
@@ -94,6 +97,10 @@ pub struct Keeper {
     may_quit: bool,
     /// The session of a tab to close, once the caller is bound to it.
     closing: Option<SessionId>,
+    /// A save this window sent waits for its answer.
+    sending_save: bool,
+    /// The window was asked to close while a save ran: it closes once a read shows the save ended.
+    quit_when_saved: bool,
     notices: Vec<Notice>,
 }
 
@@ -109,6 +116,8 @@ impl Keeper {
             ask: None,
             may_quit: false,
             closing: None,
+            sending_save: false,
+            quit_when_saved: false,
             notices: Vec::new(),
         }
     }
@@ -155,8 +164,16 @@ impl Keeper {
         self.send(Command::Attach(id));
     }
 
+    /// A save of the session runs: one this window sent, or one the session lists.
+    pub fn saving(&self) -> bool {
+        self.sending_save || self.shown.as_ref().is_some_and(|shown| shown.saving.is_some())
+    }
+
     /// Why Save cannot run now, or `None` when it can.
     pub fn save_blocked(&self) -> Option<String> {
+        if self.saving() {
+            return Some("The session is being saved: the bottom bar shows how far".to_owned());
+        }
         let shown = self.shown.as_ref()?;
         if shown.named() {
             return None;
@@ -182,7 +199,9 @@ impl Keeper {
     }
 
     fn send(&mut self, command: Command) {
-        send_or_tell(&mut self.feed, &mut self.notices, command.what(), model::send(self.api.clone(), command));
+        let saves = command.saves();
+        let sent = send_or_tell(&mut self.feed, &mut self.notices, command.what(), model::send(self.api.clone(), command));
+        self.sending_save |= sent && saves;
     }
 
     fn notice(&mut self, tone: Tone, text: String) {
@@ -203,12 +222,20 @@ impl Keeper {
                 if close {
                     self.fire(CLOSE);
                 }
+                self.quit_after_save(ctx);
             }
             Done::Read(Err(error)) => {
                 self.read_error = Some(error);
                 self.feed.read_within(ctx, RETRY.into());
             }
-            Done::Sent { command, result } => self.answered(ctx, command, result),
+            Done::Sent { command, result } => {
+                let saved = command.saves();
+                self.answered(ctx, command, result);
+                if saved {
+                    self.sending_save = false;
+                    self.quit_after_save(ctx);
+                }
+            }
         }
     }
 

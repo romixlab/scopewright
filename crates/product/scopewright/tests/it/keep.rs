@@ -1,5 +1,6 @@
-//! The session's keeping (PLAT-8): its size and place on the bottom bar, and closing it with unsaved changes asks
-//! Save, Discard or Cancel, from the File menu's Close session and from the window's close button.
+//! The session's keeping (PLAT-8): its size and place on the bottom bar, a save that runs while the window works on,
+//! and closing it with unsaved changes asks Save, Discard or Cancel, from the File menu's Close session and from the
+//! window's close button.
 
 use egui::{Key, Modifiers, ViewportEvent, ViewportId};
 use egui_kittest::Harness;
@@ -7,7 +8,8 @@ use egui_kittest::kittest::{NodeT as _, Queryable};
 use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::Session as _;
+use sw_api::sw_session_api::{JobStateOwned, Session as _};
+use sw_commands::{HeldTasks, SAVE_TASK, Threads};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use sw_session_ui::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE};
 use wire_weaver::CallContext;
@@ -112,4 +114,72 @@ fn save_in_the_ask_saves_to_the_suggested_path_then_closes() {
     let name = saved[0].as_ref().expect("an entry").file_name();
     assert!(name.to_string_lossy().starts_with("pw0-"), "named after the first role: {name:?}");
     assert!(!unsaved(&session), "the session closed after its save");
+}
+
+/// Whether some node of `h` has a label holding `text`.
+fn shows(h: &Harness<'static, App>, text: &str) -> bool {
+    h.query_all_by_label_contains(text).next().is_some()
+}
+
+/// The save held by `tasks`, run to its end on the test's thread.
+fn run_held_save(tasks: &HeldTasks) {
+    let mut work = tasks.take().expect("a save is held");
+    while futures_lite::future::block_on(futures_lite::future::poll_once(work.as_mut())).is_none() {}
+}
+
+#[test]
+fn frames_go_on_while_a_save_runs_and_the_bar_shows_it() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let tasks = Arc::new(HeldTasks::new(SAVE_TASK, Arc::new(Threads)));
+    let limits = sw_commands::Limits::default();
+    let session =
+        Session::on_files_running("roman", [1; 16], (root.path().to_owned(), limits), tasks.clone()).expect("an untitled project");
+    let mut h = app_with_data(&session);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    until(&mut h, "the bar shows the save", |h| shows(h, "Saving"));
+    for _ in 0..FRAMES_MAX {
+        h.step();
+    }
+    let jobs = block_on(session.served().session().jobs(&CallContext::local())).expect("listed").into_inner();
+    let save = jobs.iter().find(|job| job.path.as_str() == "session.save_as").expect("the save is a job");
+    assert_eq!(save.state, JobStateOwned::Running, "frames rendered while the save waits: {save:?}");
+    assert!(shows(&h, "Saving"), "the bar shows the save as long as it runs");
+
+    run_held_save(&tasks);
+    until(&mut h, "the bar shows the session saved", |h| !shows(h, "Saving"));
+    assert!(!unsaved(&session), "saved");
+    assert!(shows(&h, "Saved"), "the bar says where it lies");
+}
+
+#[test]
+fn closing_the_window_while_a_save_runs_waits_for_its_end() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let tasks = Arc::new(HeldTasks::new(SAVE_TASK, Arc::new(Threads)));
+    let limits = sw_commands::Limits::default();
+    let session =
+        Session::on_files_running("roman", [1; 16], (root.path().to_owned(), limits), tasks.clone()).expect("an untitled project");
+    let mut h = app_with_data(&session);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    until(&mut h, "the bar shows the save", |h| shows(h, "Saving"));
+    h.input_mut().viewports.entry(ViewportId::ROOT).or_default().events.push(ViewportEvent::Close);
+    h.step();
+    let commands = |h: &Harness<'static, App>| {
+        h.output()
+            .viewport_output
+            .get(&ViewportId::ROOT)
+            .map(|out| out.commands.clone())
+            .unwrap_or_default()
+    };
+    assert!(commands(&h).contains(&egui::ViewportCommand::CancelClose), "the window stays while the save runs");
+    assert!(h.query_by_label(ASK_TITLE).is_none(), "nothing to ask: the save is on its way");
+
+    run_held_save(&tasks);
+    for _ in 0..FRAMES_MAX {
+        h.step();
+        if commands(&h).contains(&egui::ViewportCommand::Close) {
+            assert!(!unsaved(&session), "the window closes on a saved session");
+            return;
+        }
+    }
+    panic!("the window closes once the save ends, within {FRAMES_MAX} frames");
 }

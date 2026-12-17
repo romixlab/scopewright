@@ -15,6 +15,12 @@ pub const STORAGE: &str = "session.storage";
 /// The item that says the session lies in the untitled folder and offers Save as.
 pub const SPILLED: &str = "session.spilled";
 
+/// The readout of a save that runs: how far it got.
+pub const SAVING: &str = "session.saving";
+
+/// The save readout's value width: "100 %".
+const PERCENT_CHARS: usize = 5;
+
 /// The readout's value width: "1023.9 MiB".
 const SIZE_CHARS: usize = 10;
 
@@ -45,6 +51,25 @@ impl Keeper {
             Some(tone) => item.tone(tone),
             None => item,
         })
+    }
+
+    /// The readout of a save of the session while it runs: how far it got, the step in its tooltip.
+    pub fn saving_item(&self) -> Option<Item> {
+        if !self.saving() {
+            return None;
+        }
+        let job = self.shown.as_ref().and_then(|shown| shown.saving.as_ref());
+        let percent = job.map_or(0, |job| job.done.get() / 10);
+        let step = job.map_or("starting", |job| job.phase.as_str());
+        let hover = format!(
+            "The session is being saved, {percent} % done: {step}. The window, a recording and the acts go on \
+             meanwhile; Save and closing the window wait for its end."
+        );
+        Some(
+            Item::readout(SAVING, "Saving", format!("{percent} %"), PERCENT_CHARS)
+                .tone(Tone::Accent)
+                .hover(hover),
+        )
     }
 
     /// The quiet item while the session lies in the untitled folder: a click opens [Self::spilled_ui].

@@ -3,7 +3,7 @@
 
 use std::future::Future;
 use sw_api::sw_api_types::SessionId;
-use sw_api::sw_session_api::{ChangeKind, KeptOwned, PROJECT_PATH_MAX, ProjectPathOwned, SessionInfoOwned};
+use sw_api::sw_session_api::{ChangeKind, JobInfoOwned, JobStateOwned, KeptOwned, PROJECT_PATH_MAX, ProjectPathOwned, SessionInfoOwned};
 use sw_panels::Api;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -15,6 +15,8 @@ pub(crate) struct Shown {
     pub(crate) info: SessionInfoOwned,
     /// A free path in the projects folder, or why there is none (no disk, as on the web).
     pub(crate) suggested: Result<String, String>,
+    /// The job of a save of the session that runs, by anyone.
+    pub(crate) saving: Option<JobInfoOwned>,
 }
 
 impl Shown {
@@ -36,7 +38,7 @@ impl Shown {
 pub(crate) fn shows(what: &ChangeKind) -> bool {
     matches!(
         what,
-        ChangeKind::Storage | ChangeKind::Tapes | ChangeKind::Capture | ChangeKind::Items { .. } | ChangeKind::Entry(_)
+        ChangeKind::Storage | ChangeKind::Tapes | ChangeKind::Capture | ChangeKind::Items { .. } | ChangeKind::Entry(_) | ChangeKind::Jobs
     )
 }
 
@@ -57,6 +59,11 @@ pub(crate) enum Command {
 }
 
 impl Command {
+    /// Whether the command saves the session.
+    pub(crate) fn saves(&self) -> bool {
+        matches!(self, Self::Save | Self::SaveAs(_))
+    }
+
     /// The command in words, for a notice: "Save as bench.wwt".
     pub(crate) fn what(&self) -> String {
         match self {
@@ -83,14 +90,22 @@ pub(crate) enum Done {
     },
 }
 
-/// Reads the caller's session and a free path to save it under.
+/// Whether `job` is a save of the session that runs.
+fn saves(job: &JobInfoOwned) -> bool {
+    let path = job.path.as_str();
+    (path == super::SAVE || path == super::SAVE_AS) && job.state == JobStateOwned::Running
+}
+
+/// Reads the caller's session, a free path to save it under and the save that runs.
 pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
     async move {
         let cx = CallContext::local();
         let shown = async {
             let info = api.session().current(&cx).await.map_err(|e| e.to_string())?;
             let suggested = api.session().suggest_path(&cx).await.map(|path| path.0.into_inner()).map_err(|e| e.to_string());
-            Ok(Shown { info, suggested })
+            let jobs = api.session().jobs(&cx).await.map_err(|e| e.to_string())?.into_inner();
+            let saving = jobs.into_iter().find(saves);
+            Ok(Shown { info, suggested, saving })
         };
         Done::Read(shown.await)
     }
