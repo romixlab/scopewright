@@ -90,11 +90,11 @@ fn parse_time(time: &str) -> Option<Secs<i64>> {
     if !separated(time, ":", (2, 5)) {
         return None;
     }
-    hours_minutes(time)?.checked_add(SecondOfMinute::try_new(field(time, 6..8)?).ok()?.unbounded())
+    before_seconds_field(time)?.checked_add(SecondOfMinute::try_new(field(time, 6..8)?).ok()?.unbounded())
 }
 
 /// Seconds from midnight to the hour and minute of `time` ("hh:mm:ss").
-fn hours_minutes(time: &str) -> Option<Secs<i64>> {
+fn before_seconds_field(time: &str) -> Option<Secs<i64>> {
     let hours = HourOfDay::try_new(field(time, 0..2)?).ok()?.unbounded().convert::<Second, One, i64>()?;
     let minutes = MinuteOfHour::try_new(field(time, 3..5)?).ok()?.unbounded().convert::<Second, One, i64>()?;
     hours.checked_add(minutes)
