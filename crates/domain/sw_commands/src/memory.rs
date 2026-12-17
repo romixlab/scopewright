@@ -2,7 +2,8 @@
 //!
 //! A new session keeps its data in a store in memory that drops nothing ([sw_capture::Captures::kept]). A keeper,
 //! one task per session, moves it to a folder of its own under the untitled folder once it holds more than
-//! `session.spill_bytes`, or once data sat unsaved for `session.spill_idle`; a recording goes on through it. Without
+//! `session.spill_bytes`, or once data sat unsaved for `session.spill_idle` ([crate::spilling]); a recording goes on
+//! through it. Without
 //! a disk (a session in memory, as on the web, or a spill that failed) only `session.memory_max` bounds it: once the
 //! store holds that much it refuses data, the keeper stops the recording, and the session says so in its storage.
 //! Nothing is dropped.
@@ -152,7 +153,15 @@ async fn keeper(session: Weak<Session>, nudge: Arc<Nudge>) {
         let (_, subscription) = news.as_mut().expect("subscribed above");
         // From here on a change is news: what the store told before is in this look.
         subscription.take();
-        let (at, timed) = look(&held, stores, &mut watch);
+        let (at, timed) = match look(&held, stores, &mut watch) {
+            Then::Wait { at, timed } => (at, timed),
+            Then::Spill => {
+                if spill(&held).await.is_err() {
+                    watch.failed = Some(stores);
+                }
+                (None, true)
+            }
+        };
         let clock = held.clock.clone();
         drop(held);
         if !timed {
@@ -190,20 +199,27 @@ async fn wait(subscription: &mut Subscription, nudge: &Nudge, due: &mut Due) -> 
     }
 }
 
-/// Spills `session` when its data comes due, and stops its recording once its store is full. Gives when its unsaved
-/// data comes due, if it has to be looked at then, and whether the session's clock matters to it: only a session that
-/// can spill reads it, so a store without a disk is looked at by its changes alone.
-fn look(session: &Session, stores: u64, watch: &mut Watch) -> (Option<SessionTime>, bool) {
+/// What the keeper does after a look.
+enum Then {
+    /// Waits for a change of the store or a nudge, and for `at` when the unsaved data comes due then. Only a session
+    /// that can spill reads its clock: one without a disk is `timed` not, and looked at by its changes alone.
+    Wait { at: Option<SessionTime>, timed: bool },
+    /// Spills the session now.
+    Spill,
+}
+
+/// Whether `session` spills now, as its data came due, and stops its recording once its store is full; see [Then].
+fn look(session: &Session, stores: u64, watch: &mut Watch) -> Then {
     let (captures, unsaved) = {
         let tapes = session.tapes();
         (tapes.captures().clone(), tapes.unstored())
     };
     let Some(held) = counted(session, &captures, stores, watch) else {
-        return (None, false);
+        return Then::Wait { at: None, timed: false };
     };
     if watch.failed == Some(stores) || !spills(session, &captures) {
         watch.since = None;
-        return (None, false);
+        return Then::Wait { at: None, timed: false };
     }
     let now = session.clock.now();
     watch.since = if unsaved { Some(watch.since.unwrap_or(now)) } else { None };
@@ -212,12 +228,9 @@ fn look(session: &Session, stores: u64, watch: &mut Watch) -> (Option<SessionTim
         .since
         .map(|since| SessionTime::new(Nanos::new(since.raw().saturating_add(limits.spill_idle.get()))));
     if held.bytes < limits.spill_bytes && due.is_none_or(|due| now < due) {
-        return (due, true);
+        return Then::Wait { at: due, timed: true };
     }
-    if spill(session).is_err() {
-        watch.failed = Some(stores);
-    }
-    (None, true)
+    Then::Spill
 }
 
 /// What `session`'s store `captures`, its store `stores` by their count, holds in RAM; `None` for a store of a file or
@@ -300,40 +313,8 @@ fn full(session: &Session, memory_max: Option<Bytes>) {
     session.note(ChangeKind::Storage);
 }
 
-/// Moves `session`'s data from RAM to a new folder under the untitled folder, while its runs go on: see the module.
-/// Gives whether it moved; a session on disk already stays where it is, and one whose tapes moved to another store
-/// meanwhile is looked at again by its keeper.
-///
-/// The store is read before the project's lock is taken: the tapes move to another store only under that lock, so
-/// an unchanged count of stores under it means the store read is still the session's.
-///
-/// # Errors
-///
-/// Unavailable without a disk; [SessionError::Io](sw_session_api::SessionError::Io) when the folder cannot be made
-/// or written, the data left in RAM.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn spill(session: &Session) -> Result<bool, wire_weaver::call::CallError<sw_session_api::SessionError>> {
-    let stores = session.stores.load(Ordering::Acquire);
-    let captures = session.tapes().captures().clone();
-    // A store of a file stays one.
-    let in_memory = captures.held().is_some();
-    {
-        let mut project = locked(&session.project);
-        let Some(project) = project.as_mut() else {
-            return Err(wire_weaver::call::Error::unavailable(crate::project::NO_FILES).into());
-        };
-        let moved = session.stores.load(Ordering::Acquire) != stores;
-        // A save moves the store itself, and nudges the keeper once it ends.
-        if moved || !in_memory || captures.spilled_to().is_some() || crate::saving::runs(session) {
-            return Ok(false);
-        }
-        let folder = project.spill_folder().map_err(|e| crate::project::io("made", &e))?;
-        captures.spill(&folder).map_err(|e| crate::project::io("spilled", &e))?;
-        project.spilled(folder);
-    }
-    session.note(ChangeKind::Storage);
-    Ok(true)
-}
+pub(crate) use crate::spilling::spill;
 
 /// Spills `captures`, the store in RAM of the untitled `project` of a session that ends, to a scratch folder, to be
 /// recovered; a spill that fails is logged.
@@ -358,7 +339,7 @@ pub(crate) fn kept_at_end(_project: &mut Project, _captures: &Captures) {}
 
 /// No disk in the browser: nothing spills.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn spill(_session: &Session) -> Result<bool, wire_weaver::call::CallError<sw_session_api::SessionError>> {
+pub(crate) async fn spill(_session: &Arc<Session>) -> Result<bool, wire_weaver::call::CallError<sw_session_api::SessionError>> {
     Err(wire_weaver::call::Error::unavailable(crate::project::NO_FILES).into())
 }
 

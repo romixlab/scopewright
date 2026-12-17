@@ -26,6 +26,7 @@ mod similar;
 mod sound;
 mod sources;
 mod spectrogram;
+mod spilling;
 mod tabs;
 mod tapes;
 mod threads;

@@ -58,6 +58,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     `session.spill_idle`, on `session.spill`, or when the session ends with tapes or comments; a recording goes on
     through the spill. Without a disk (the web, a failed spill) a recording stops at `session.memory_max`, a share
     of the machine's RAM. `session.current` tells the size and where the data lies (`sw_commands/src/memory.rs`).
+    A spill copies on a task of its own with no lock of the session held, so the window and the acts go on
+    (`sw_commands/src/spilling.rs`).
   - Done: `session.save` stores the project in place while its runs go on, a recording too. `session.save_as` of a
     session in RAM or spilled moves it to a folder of pieces there and goes on recording into it; of a project
     opened from disk it copies the project and goes on in the copy. A save runs as a job of the session on a task of
@@ -120,9 +122,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: comments and markers are eventfull's own user items, put, changed and deleted as entries of the project
     track, each by its actor (`sw_session/src/items/`). An actor undoes its own entries; anyone reverts any entry.
     `session.user_items` lists them. A discard of a saved project takes back the entries since its last save.
-  - Tests: `sw_commands/tests/it/project.rs`, `saving.rs`, `sessions.rs`, `edits.rs`, `tapes.rs` and `memory.rs`,
-    `sw_session/src/stored.rs`, `tape_tests.rs` and `items/tests.rs`, `scopewright/tests/it/layouts.rs` and `keep.rs`,
-    `sw_timeline_ui/tests/it/main.rs`.
+  - Tests: `sw_commands/tests/it/project.rs`, `saving.rs`, `spilling.rs`, `sessions.rs`, `edits.rs`, `tapes.rs` and
+    `memory.rs`, `sw_session/src/stored.rs`, `tape_tests.rs` and `items/tests.rs`, `scopewright/tests/it/layouts.rs`
+    and `keep.rs`, `sw_timeline_ui/tests/it/main.rs`.
   - Missing: menu, palette and shortcut entries for open; the tab strip, a tab per session bound as its own
     connection of the person; markers in the window; the bar offering a large file a tape of its own. Comments are
     TL-11's. A measured rate is PLAT-26, a part of a run extracted is PLAT-27, a rate the device declares is PLAT-28.
@@ -200,9 +202,11 @@ This file is the single source of truth for what Scopewright does, what is broke
   track not named (`SessionError::PartOfRun`). Moving some tracks needs eventfull to split a run's tracks.
 - 📋 **PLAT-28 Rate declared by the device**: a device stream states its data rate, so a heavy stream starts on a
   tape of its own without the caller naming it.
-- 🐛 **PLAT-30 A spill stalls the window**: a spill to the untitled folder writes the store with the project's lock
-  held, and the window's read of the session (`session.current`) waits on that lock, so frames stop until the spill
-  ends. Code: `sw_commands/src/memory.rs` (`spill`).
+- ✅ **PLAT-30 A spill stalls the window**: a spill to the untitled folder wrote the store with the project's lock
+  held, and the window's read of the session (`session.current`) waited on that lock, so frames stopped until the
+  spill ended.
+  - Done: the spill copies on a task of its own and takes the project's lock only to pick its folder and to settle
+    there (`sw_commands/src/spilling.rs`). Tests: `sw_commands/tests/it/spilling.rs`, `scopewright/tests/it/keep.rs`.
 - ✅ **PLAT-31 Page snapshots follow the wall clock**: `pages.rs`'s `page_snapshots` and
   `the_empty_timeline_offers_the_ways_to_start` drew the empty timeline's ruler at the system clock's time
   (`Session::new`), so its labels, and the snapshots, changed with the time of day.

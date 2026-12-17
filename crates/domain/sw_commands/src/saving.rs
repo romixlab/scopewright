@@ -4,8 +4,9 @@
 //! A call of the window's own is polled from its frames, so the save never runs there. It takes the tapes' lock only
 //! to store them and close or seal their runs, and the project's only to read where it goes and to settle there: the
 //! store's files are sealed, moved and copied with neither held, so the window reads the session all along, and a
-//! recording and the acts go on. One save runs at a time; a spill to the untitled folder waits for it, a close is
-//! refused meanwhile. A save runs to its end: half of one would leave the session neither here nor there.
+//! recording and the acts go on. One save runs at a time. It waits for a spill to the untitled folder that runs; a
+//! spill does not start while it runs, and a close is refused meanwhile. A save runs to its end: half of one would
+//! leave the session neither here nor there.
 //!
 //! A copy of a project on disk closes its runs, copies the store, then opens the copy in place of the tapes. Was
 //! anything written to the tapes during the copy, the copy is made again with the tapes held, so nothing is lost.
@@ -63,7 +64,10 @@ pub(crate) async fn save(session: &Arc<Session>, cx: &CallContext, path: Option<
     let (answer, answered) = futures_channel::oneshot::channel();
     let task = Arc::clone(session);
     let work = Box::pin(async move {
-        let saved = run(&task, to, job).await;
+        let saved = match task.spilling.ended().await {
+            Ok(()) => run(&task, to, job).await,
+            Err(error) => Err(error),
+        };
         ended(&task, job, &saved);
         // A caller gone meanwhile finds the save in the job.
         answer.send(saved).ok();
