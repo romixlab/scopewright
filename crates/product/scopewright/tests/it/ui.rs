@@ -73,6 +73,12 @@ pub fn app() -> Harness<'static, App> {
     app_on(Session::new("roman", [1; 16]))
 }
 
+/// [app] on a session clock that never moves, for a snapshot that shows the ruler: on the host's clock its ticks shift
+/// with the time the test took.
+pub fn held_app() -> Harness<'static, App> {
+    app_on(Session::on_clock("roman", [1; 16], std::sync::Arc::new(crate::agents::StillClock)))
+}
+
 /// [app] over `session`, such as one an agent joined.
 pub fn app_on(session: Session) -> Harness<'static, App> {
     app_started(session, Layered::defaults(sw_settings::tool("0.0.0")))

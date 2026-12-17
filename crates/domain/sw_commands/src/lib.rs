@@ -24,6 +24,7 @@ mod extract;
 mod feed;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
+mod following;
 mod gate;
 mod held;
 mod host;
@@ -41,6 +42,7 @@ mod process;
 mod project;
 mod rate;
 mod read;
+mod read_only;
 #[cfg(not(target_arch = "wasm32"))]
 mod reading;
 mod record;
@@ -48,6 +50,7 @@ mod recorders;
 mod root;
 mod session;
 mod sessions;
+mod similar;
 #[cfg(not(target_arch = "wasm32"))]
 mod sound;
 mod sources;
@@ -58,6 +61,7 @@ mod spectrograms;
 mod state;
 #[cfg(not(target_arch = "wasm32"))]
 mod suggest;
+mod tabs;
 #[cfg(not(target_arch = "wasm32"))]
 mod tasks;
 mod view;

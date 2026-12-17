@@ -4,6 +4,8 @@
 //!
 //! [`Files`] opens a file (FILE-3): File, Open and a drop on the window.
 //!
+//! [`ProjectTabs`] draws a tab per open session at the top of the window (PLAT-8); the panels follow the focused one.
+//!
 //! [`SourcesPanel`] draws the Sources tool of the left panel (TL-5): the record controls on top, then the devices of
 //! the session by role, each with its sources as check boxes. Record starts a recording of the sources picked,
 //! Stop ends it; both are commands of the capture area, sent through the gate as the person at the window, so an
@@ -14,6 +16,7 @@ mod keep;
 mod model;
 mod open;
 mod record;
+mod tabs;
 mod tree;
 
 use egui::{ScrollArea, Ui};
@@ -35,6 +38,7 @@ pub use open::Dialog;
 pub use open::{DONT_OPEN, Files, KEEP_IN_RAM, NO_DIALOG, OPEN, Picker, SPILL_FIRST, action as open_action};
 pub use record::{RECORD, STOP};
 pub use sw_panels::Api;
+pub use tabs::{NEW_PROJECT, ProjectTabs};
 
 /// The Sources tool's title, in the left panel's header and on its rail.
 pub const SOURCES_TITLE: &str = "Sources";

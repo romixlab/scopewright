@@ -50,6 +50,12 @@ impl Feed {
         locked(&self.readers).publish(&());
     }
 
+    /// Wakes the readers without a change, so a reader whose connection left the session follows it
+    /// ([crate::following]).
+    pub(crate) fn wake(&self) {
+        locked(&self.readers).publish(&());
+    }
+
     /// The changes after `after`, or from now on.
     ///
     /// # Errors

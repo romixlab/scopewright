@@ -103,6 +103,21 @@ impl core::error::Error for CaptureError {
     }
 }
 
+impl CaptureError {
+    /// Whether the project file was refused because another writer holds it, in this process or another.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn locked(&self) -> bool {
+        let mut cause: Option<&(dyn core::error::Error + 'static)> = core::error::Error::source(self);
+        while let Some(error) = cause {
+            if matches!(error.downcast_ref::<ww_tape_fs::FsError>(), Some(ww_tape_fs::FsError::Locked(_))) {
+                return true;
+            }
+            cause = error.source();
+        }
+        false
+    }
+}
+
 impl From<StoreError> for CaptureError {
     fn from(e: StoreError) -> Self {
         CaptureError::Store(e)
@@ -235,6 +250,22 @@ impl Captures {
         Self::on(Store::open(path, StoreOptions::new(ProjectOptions::new(actor, PRODUCER)))?, actor, clock, changed)
     }
 
+    /// The project file at `path`, opened to read while another process writes it: no lock taken, every write
+    /// refused, and the file followed as it grows. Its runs are placed on `clock` as [Self::open] places them.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError] when the file cannot be read, the clock cannot be made, or the clocks not anchored.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open_read(path: &Path, session: u64, clock: SessionClock) -> Result<Self, CaptureError> {
+        let actor = Actor { id: APP, session };
+        let changed = file_time(path);
+        let options = StoreOptions::new(ProjectOptions::new(actor, PRODUCER));
+        let store = Store::open_read(path, options, eventfull_store::Follow::default())?;
+        let placement = clocks::place_read(&store, clock, changed)?;
+        Self::placed(store, actor, clock, placement)
+    }
+
     /// Copies the project to a new file at `to`, its stream files with it, and opens the copy to write as
     /// [Self::open] does. This store is left as it was.
     ///
@@ -265,9 +296,15 @@ impl Captures {
 
     /// `store` on `session`'s clock, its own calls made by `actor`; `changed` is when its file last changed.
     fn on(store: Store, actor: Actor, session: SessionClock, changed: Option<Tick>) -> Result<Self, CaptureError> {
+        let placement = clocks::place(&store, session, changed)?;
+        Self::placed(store, actor, session, placement)
+    }
+
+    /// The captures over `store`, its runs placed on the session's clock by `placement`.
+    fn placed(store: Store, actor: Actor, session: SessionClock, placement: Placement) -> Result<Self, CaptureError> {
         let clock = session.clock().map_err(CaptureError::Clock)?;
         let wall = clocks::wall().map_err(CaptureError::Clock)?;
-        let placement = Arc::new(clocks::place(&store, session, changed)?);
+        let placement = Arc::new(placement);
         Ok(Self {
             store: Arc::new(store),
             session,

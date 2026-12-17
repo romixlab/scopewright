@@ -16,12 +16,14 @@ sw_api = { workspace = true, features = ["local"] }
 # the session's change feed that triggers the tab's reads
 sw_panels = { workspace = true }
 sw_session = { workspace = true }
+# the setting `projects.similar_opens` the project tabs follow (PLAT-8)
+sw_settings = { workspace = true }
 # the bottom bar's items: the session's size and where it lies (PLAT-8)
 ve_dash = { workspace = true }
 # the feed of the tab's reads and commands, the recording's length as minutes and seconds
 ve_basics = { workspace = true }
-# the brand fonts and Phosphor
-ve_theme = { workspace = true, features = ["phosphor"] }
+# the brand fonts, Phosphor, and the top bar's document tabs (`icons`) the project tabs draw with
+ve_theme = { workspace = true, features = ["icons"] }
 # CallContext and the errors of a call through a local trait
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }

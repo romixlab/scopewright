@@ -61,7 +61,22 @@ impl Session {
     /// When the folder or the file of the untitled project cannot be made.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn on_files(name: &str, record: [u8; 16], root: std::path::PathBuf, limits: Limits) -> Result<Self, sw_commands::ProjectError> {
-        Self::on_files_running(name, record, (root, limits), Arc::new(Threads))
+        Self::on_files_at(name, record, (root, limits), Arc::new(SystemClock::new()))
+    }
+
+    /// [Self::on_files] on `clock`, such as one a test holds: `place` is the data folder and the limits.
+    ///
+    /// # Errors
+    ///
+    /// When the folder or the file of the untitled project cannot be made.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn on_files_at(
+        name: &str,
+        record: [u8; 16],
+        place: (std::path::PathBuf, Limits),
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self, sw_commands::ProjectError> {
+        Self::on_host(name, record, place, (clock, Arc::new(Threads)))
     }
 
     /// [Self::on_files] with its background work run by `tasks`, such as a test's that holds a file's read.
@@ -73,10 +88,20 @@ impl Session {
     pub fn on_files_running(
         name: &str,
         record: [u8; 16],
-        (root, limits): (std::path::PathBuf, Limits),
+        place: (std::path::PathBuf, Limits),
         tasks: Arc<dyn Tasks>,
     ) -> Result<Self, sw_commands::ProjectError> {
-        let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
+        Self::on_host(name, record, place, (Arc::new(SystemClock::new()), tasks))
+    }
+
+    /// [Self::on_files] on `clock`, its background work run by `tasks`.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn on_host(
+        name: &str,
+        record: [u8; 16],
+        (root, limits): (std::path::PathBuf, Limits),
+        (clock, tasks): (Arc<dyn Clock>, Arc<dyn Tasks>),
+    ) -> Result<Self, sw_commands::ProjectError> {
         let actors = person(name, clock.as_ref());
         let folders = sw_paths::Folders::under(root);
         Ok(Self::over(Commands::on_files(Arc::new(actors), clock, tasks, folders, record, limits)?))

@@ -183,7 +183,13 @@ impl Session {
             storage: memory::storage(self, saved.is_some()),
             path: saved.map(|saved| ProjectPathOwned(saved.path)),
             unsaved: self.tapes().unstored(),
+            read_only: self.read_only(),
         }
+    }
+
+    /// Whether the session follows a project another process writes, refusing every change.
+    pub(crate) fn read_only(&self) -> bool {
+        locked(&self.project).as_ref().is_some_and(Project::read_only)
     }
 
     /// Whether the session holds nothing to keep: an untitled project without tapes, comments and markers.

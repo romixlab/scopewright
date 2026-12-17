@@ -204,8 +204,9 @@ mod tests {
             "session.spill_bytes",
             "session.spill_idle",
             "session.memory_max",
+            "projects.similar_opens",
         ];
-        assert_eq!(shown, [&["mcp", "bursts", "session"][..], &keys].concat());
+        assert_eq!(shown, [&["mcp", "bursts", "session", "projects"][..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();
         assert_eq!(set[0], "mcp.socket=");
     }

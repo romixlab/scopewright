@@ -76,6 +76,24 @@ This file is the single source of truth for what Scopewright does, what is broke
     `session.open` opens a project in a session of its own, or attaches to the one that has it. `close` and
     `discard_and_close` end the caller's session, or start an untitled project in the only one. A session left
     empty closes unless a tab of the person is on it (`sw_commands/src/opening.rs`).
+  - Done: a change feed follows its connection: once the connection moves, it goes on with the new session's
+    changes (`sw_commands/src/following.rs`). A session opened, closed or saved under another name is
+    `ChangeKind::Sessions`.
+  - Done: a project another process writes opens read-only (`SessionInfo::read_only`). The gate refuses every
+    change of it and every act on hardware; the view still moves. Its store follows the file, and the session reads
+    its tapes again and tells its feed what grew (`sw_commands/src/read_only.rs`, `sw_capture::Captures::open_read`).
+  - Done: `session.tab` keeps a tab of the caller on a session: a connection of its actor bound there, so an empty
+    session stays open while the person looks at another. The tab ends with its session; a project opened from an
+    empty session takes its place (`sw_commands/src/tabs.rs`).
+  - Done: `session.similar` lists the open sessions with the same device and file track keys, Who tracks aside
+    (`sw_commands/src/similar.rs`).
+  - Done: a tab per open session at the top of the window, with its unsaved dot and a read-only tag; the panels
+    draw the focused tab's session. A click focuses a tab, `+` opens a new session, a tab's close asks Save,
+    Discard or Cancel when unsaved. A project opened again focuses its tab. The setting `projects.similar_opens`
+    (`tab` or `compare`) says how a similar project opens; until the comparison view exists, `compare` opens a tab
+    and says so (`sw_session_ui/src/tabs/`, `sw_settings/src/projects.rs`). Tests: `scopewright/tests/it/tabs.rs`.
+  - Next: the project's colour band on its tab, a tab in its own OS window, the comparison view behind
+    `projects.similar_opens = "compare"`.
   - Done: a recording and an act on hardware go to the caller's session. A device stream is recorded by one session
     at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_commands/src/recorders.rs`).
     Changes of the process (devices, roles, sources, layouts, actors, grants, approvals) reach every session's
@@ -523,6 +541,10 @@ This file is the single source of truth for what Scopewright does, what is broke
     its run and id, and one written before reads as before (`sw_api_types/src/view.rs`, `sw_layouts/src/layout.rs`,
     `sw_commands/src/layouts.rs`). A widget kind takes either (`sw_panels::WidgetKind`, `device_source`). Tests:
     `sw_layouts/src/layout.rs`, `sw_commands/tests/it/layouts.rs`.
+- 🐛 **TL-229 A reopened recording has no lane**: the timeline gives a lane to the tracks of a put and of a run being
+  written. A recording or bench run closes without a put (`sw_capture::Capture::close`), so a project saved with one
+  and opened again draws no lane for it, while an opened sound file's run keeps its put (`sw_capture/src/shown.rs`).
+  The timeline is not empty: `holds_none` counts the closed run. Fixed by putting a closed run on show.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
@@ -555,7 +577,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.open_file` takes `Spill`. A file whose samples take at least `session.import_spill_bytes`, opened
     into a session in RAM with a disk, answers `SpillAsked`; `First` spills the session before the samples go in, so
     RAM holds only the pieces in flight. Without a disk a file past `session.memory_max` is refused before reading
-    with `NoRoom`, naming both sizes (`sw_commands/src/memory.rs`). Contract v25.
+    with `NoRoom`, naming both sizes (`sw_commands/src/memory.rs`). Contract v26.
     Tests: `sw_commands/tests/it/import.rs`.
   - Done: the app asks on the bottom bar: Spill first, Keep in RAM or Don't open. The read shows among the bar's jobs
     with its progress; Cancel there cancels the job (`sw_session_ui/src/open`). Tests: `scopewright/tests/it/import.rs`.

@@ -6,18 +6,18 @@
 //! long commands in the background, such as a spectrogram (TL-10). Decoders answer `unimplemented` until their
 //! feature lands.
 
-use crate::calls::{invalid, tape_error};
+use crate::calls::{connection, invalid, tape_error};
 use crate::edits::{self, Args, Made};
 use crate::lock::locked;
 use crate::process::Process;
 use crate::sources::{source_info, streaming};
 use crate::state::Session;
-use crate::{opening, project};
+use crate::{following, opening, project, similar, tabs};
 use std::sync::Arc;
 use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned, ThreadState, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
-    Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, Change, DecoderParamsOwned,
+    Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, Change, ChangeKind, DecoderParamsOwned,
     ENTRIES_MAX, EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned,
     RATES_MAX, RUNS_MAX, RateInfoOwned, RateSettingsOwned, Revision, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX,
     SPECTROGRAMS_MAX, SessionError, SessionInfoOwned, SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, Spill, TAG_MAX, TAGS_MAX,
@@ -129,8 +129,17 @@ impl sw_session_api::Session for SessionArea<'_> {
         Ok(self.session(cx).info())
     }
 
+    async fn similar(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SessionId>, SESSIONS_MAX>> {
+        let similar = similar::to(self.process, &self.session(cx))?;
+        Ok(MaxLen::new(similar).expect("at most SESSIONS_MAX sessions are open"))
+    }
+
     async fn attach(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
         opening::attach(self.process, cx, session)
+    }
+
+    async fn tab(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
+        tabs::tab(self.process, cx, session)
     }
 
     async fn new(&self, cx: &CallContext, name: MaxLen<String, SESSION_NAME_MAX>) -> Reply<SessionId> {
@@ -152,7 +161,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn save_as(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<()> {
         #[cfg(not(target_arch = "wasm32"))]
-        return project::save_as(&self.session(cx), cx, &path.0);
+        return project::save_as(&self.session(cx), cx, &path.0).inspect(|()| self.process.note(ChangeKind::Sessions));
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }
@@ -448,11 +457,13 @@ impl sw_session_api::Session for SessionArea<'_> {
         after: Option<Revision>,
     ) -> Result<Result<((), ItemStream<Positioned<Change>>), SessionError>, Error> {
         let session = self.session(cx);
-        Ok(Ok(((), session.feed.changes(after)?)))
+        let changes = session.feed.changes(after)?;
+        Ok(Ok(((), following::follow(self.process, connection(cx), session.id, changes))))
     }
 
     async fn changes_resume(&self, cx: &CallContext, cursor: Cursor) -> Result<ItemStream<Positioned<Change>>, Error> {
         let session = self.session(cx);
-        session.feed.resume(cursor)
+        let changes = session.feed.resume(cursor)?;
+        Ok(following::follow(self.process, connection(cx), session.id, changes))
     }
 }

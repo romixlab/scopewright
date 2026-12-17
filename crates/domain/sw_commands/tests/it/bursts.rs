@@ -144,7 +144,10 @@ async fn bad_settings_tapes_and_channels_are_refused() {
     let second_channel = BurstsSettings { channel: 1, ..default };
     assert_eq!(refused(session.find_bursts(&cx, input, second_channel).await), Some(SessionError::NotSeries));
     let jobs = session.jobs(&cx).await.expect("the jobs");
-    assert!(jobs.iter().all(|job| job.path.as_str() == "session.open_sound"), "nothing refused starts a job: {jobs:?}");
+    assert!(
+        jobs.iter().all(|job| job.path.as_str() == "session.open_sound"),
+        "nothing refused starts a job: {jobs:?}"
+    );
 }
 
 /// A preset of the app's settings named `name`, of the defaults but for `gap`.

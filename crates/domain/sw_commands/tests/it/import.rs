@@ -73,7 +73,10 @@ async fn a_flac_past_the_setting_asks_then_spills_first_and_reads_back_whole() {
     let at = bench.read(opened).await;
     let folders = scratch(&bench);
     assert_eq!(folders.len(), 1, "one scratch folder");
-    assert!(matches!(storage(&bench).await.kept, KeptOwned::Spilled { .. }), "spilled before the samples went in");
+    assert!(
+        matches!(storage(&bench).await.kept, KeptOwned::Spilled { .. }),
+        "spilled before the samples went in"
+    );
 
     let read = samples_of(&bench, at.run);
     assert_eq!(read.len(), SAMPLES, "every sample");
@@ -104,7 +107,10 @@ async fn a_file_read_later_stays_in_ram_unless_it_would_not_fit() {
     };
     small.read(opened).await;
     let kept = storage(&small).await.kept;
-    assert!(matches!(kept, KeptOwned::Spilled { .. }), "past the RAM limit, a session with a disk spills first: {kept:?}");
+    assert!(
+        matches!(kept, KeptOwned::Spilled { .. }),
+        "past the RAM limit, a session with a disk spills first: {kept:?}"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -113,10 +119,7 @@ async fn a_file_past_the_ram_limit_is_refused_before_reading_without_a_disk() {
     let session = bench.served.session();
     let cx = Bench::person();
     let file = flac(&bench);
-    let no_room = SessionError::NoRoom {
-        bytes: Bytes::new(CLIP_BYTES),
-        memory_max: Bytes::new(MIB),
-    };
+    let no_room = SessionError::NoRoom { bytes: Bytes::new(CLIP_BYTES), memory_max: Bytes::new(MIB) };
     let reply = session.open_file(&cx, path(&file), None, Spill::Ask).await;
     assert_eq!(refused(reply), Some(no_room), "no disk to ask about");
     assert_eq!(refused(session.open_sound(&cx, path(&file), None, false).await), Some(no_room));

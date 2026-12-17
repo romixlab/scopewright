@@ -26,7 +26,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - An empty Timeline page draws the real ruler and lane area, with its start buttons inside the lanes (FILE-3).
 - A sound file opened reads as a job: `session.jobs` shows its progress, `cancel_job` drops its run (FILE-2).
-- `OpenedFile` names the read's job, run and bytes in place of its tape; contract version 25 (FILE-2).
+- `OpenedFile` names the read's job, run and bytes in place of its tape; contract version 26 (FILE-2).
+- The command contract is version 25: `session.tab`, `similar`, `SessionInfo.read_only`, a feed following its connection (PLAT-8).
 
 ### Fixed
 
@@ -54,6 +55,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The bottom bar shows the session's size and place: RAM, untitled folder or saved; spilled, it offers Save as (PLAT-8).
 - File menu Save, Save as new and Close session; closing with unsaved changes asks Save, Discard or Cancel (PLAT-8).
 - Without a disk a recording stops at the RAM limit `session.memory_max`, said in the session's storage (PLAT-8).
+- A project another process writes opens read-only, follows the file and refuses every change (PLAT-8).
+- `session.tab` keeps an empty session open in its tab while the person looks at another (PLAT-8).
+- `session.similar` lists open sessions with the same device and file tracks, Who tracks aside (PLAT-8).
+- A change feed follows its connection to another session; `ChangeKind::Sessions` tells the list changed (PLAT-8).
+- A tab per open session at the top of the window; the panels follow the focused tab (PLAT-8).
+- Setting `projects.similar_opens`: a project like an open one opens in a tab, or compared later (PLAT-8).
 
 ### Changed
 

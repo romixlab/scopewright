@@ -63,8 +63,99 @@
         ]
       }
     },
+    "session.similar": {
+      "description": "The other open sessions similar to the caller's: the same set of device and file track keys, Who tracks aside. A session without such tracks is similar to none.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/SessionId"
+                },
+                "maxItems": 16
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.attach": {
       "description": "Binds the caller's connection to a session.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "session": {
+            "$ref": "#/$defs/SessionId"
+          }
+        },
+        "required": [
+          "session"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.tab": {
+      "description": "Keeps a tab of the caller on a session (PLAT-8): a connection of the caller's actor bound to it, so the session stays open while it holds nothing and the caller is elsewhere. The tab ends with its session, or when the caller opens a project from it while it holds nothing. A second call for the same session does nothing.",
       "effects": [
         "edit"
       ],
@@ -550,7 +641,7 @@
       }
     },
     "session.open_sound": {
-      "description": "Opens a sound file (WAV, FLAC) into the session as a run of the gathering tape, or of a tape of its own when `own_tape`, a track holding its samples, from `start` or else from now. A job reads it; the run joins its tape once read. A session without a disk refuses a file that does not fit its RAM limit with `NoRoom`, before reading. An agent's path is relative to the app's sounds folder. A recording goes on meanwhile.",
+      "description": "Opens a sound file (WAV, FLAC) into the session as a run of the gathering tape, or of a tape of its own when `own_tape`, a track holding its samples, from `start` or else from now. An agent's path is relative to the app's sounds folder. A recording goes on meanwhile.",
       "effects": [
         "edit"
       ],
@@ -614,7 +705,7 @@
       }
     },
     "session.open_file": {
-      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. Any other extension is refused with `NotOpenable`. An agent's path is relative to the app's folders (AI-9).",
+      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`) into the session, as `open_sound` does on the gathering tape. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. Any other extension is refused with `NotOpenable`. An agent's path is relative to the app's folders (AI-9).",
       "effects": [
         "edit"
       ],
@@ -638,14 +729,10 @@
                 "x-unit": "s"
               }
             ]
-          },
-          "spill": {
-            "$ref": "#/$defs/Spill"
           }
         },
         "required": [
-          "path",
-          "spill"
+          "path"
         ]
       },
       "result": {
@@ -6260,6 +6347,10 @@
           "description": "The session's data moved to disk, or it holds its most in RAM (PLAT-8): read `session.current` again."
         },
         {
+          "const": "Sessions",
+          "description": "A session of the process opened, closed, or was saved under another name (PLAT-8): read `session.list` again."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -6993,33 +7084,7 @@
             "Sound"
           ],
           "additionalProperties": false,
-          "description": "A sound file (`.wav`, `.flac`): the job that reads it into the session."
-        },
-        {
-          "type": "object",
-          "properties": {
-            "SpillAsked": {
-              "type": "object",
-              "properties": {
-                "bytes": {
-                  "type": "string",
-                  "description": "Bytes its samples take in the store. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
-                  "x-quantity": "fixed",
-                  "x-unit": "B",
-                  "x-storage": "u64"
-                }
-              },
-              "required": [
-                "bytes"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "SpillAsked"
-          ],
-          "additionalProperties": false,
-          "description": "Nothing was read: the file's samples take at least the setting `session.import_spill_bytes`, and the session lies in RAM with a disk to spill to. Ask the person, then open it again with `Spill::First` or `Spill::Later`."
+          "description": "A sound file (`.wav`, `.flac`): where it went in the session."
         },
         {
           "type": "string",
@@ -8529,34 +8594,21 @@
     "OpenedFile": {
       "type": "object",
       "properties": {
-        "job": {
-          "$ref": "#/$defs/JobId",
-          "description": "The job that reads it, listed by `jobs`. Once it is done, its run is listed by `tapes`; cancelled or failed, the run is dropped."
-        },
-        "run": {
-          "$ref": "#/$defs/RunId",
-          "description": "Its run, which joins a tape once the file is read."
-        },
-        "bytes": {
-          "type": "string",
-          "description": "Bytes its samples take in the store; for a file whose header does not count its samples, the file's size. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
-          "x-quantity": "fixed",
-          "x-unit": "B",
-          "x-storage": "u64"
+        "at": {
+          "$ref": "#/$defs/TapeRun",
+          "description": "Its tape and run."
         },
         "offer_own_tape": {
           "type": "boolean",
-          "description": "It joins the gathering tape and is at least as large as the setting `session.new_tape_offer_bytes`: the app offers to move it to a tape of its own with `extract_tape` once it is read."
+          "description": "It joined the gathering tape and is at least as large as the setting `session.new_tape_offer_bytes`: the app offers to move it to a tape of its own with `extract_tape`."
         }
       },
       "required": [
-        "job",
-        "run",
-        "bytes",
+        "at",
         "offer_own_tape"
       ],
       "additionalProperties": false,
-      "description": "A file being read into the session: its job, and the run it fills.",
+      "description": "Where a file opened into the session went.",
       "title": "OpenedFile"
     },
     "Outcome": {
@@ -9536,40 +9588,6 @@
           "description": "The track is no events track the analysis reads: a series, or a state track."
         },
         {
-          "type": "object",
-          "properties": {
-            "NoRoom": {
-              "type": "object",
-              "properties": {
-                "bytes": {
-                  "type": "string",
-                  "description": "Bytes the file's samples take. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
-                  "x-quantity": "fixed",
-                  "x-unit": "B",
-                  "x-storage": "u64"
-                },
-                "memory_max": {
-                  "type": "string",
-                  "description": "Most bytes the session holds in RAM. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
-                  "x-quantity": "fixed",
-                  "x-unit": "B",
-                  "x-storage": "u64"
-                }
-              },
-              "required": [
-                "bytes",
-                "memory_max"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "NoRoom"
-          ],
-          "additionalProperties": false,
-          "description": "The file's samples take {bytes}, past the RAM limit session.memory_max of {memory_max}, with no disk to spill to."
-        },
-        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -9615,13 +9633,18 @@
         "storage": {
           "$ref": "#/$defs/Storage",
           "description": "Where its data lies and how much there is (PLAT-8)."
+        },
+        "read_only": {
+          "type": "boolean",
+          "description": "Its project is written by another process: opened read-only, it follows the file and refuses every change."
         }
       },
       "required": [
         "id",
         "name",
         "unsaved",
-        "storage"
+        "storage",
+        "read_only"
       ],
       "additionalProperties": false,
       "description": "A session as the session list shows it.",
@@ -9830,29 +9853,6 @@
       ],
       "description": "The window each frame of a spectrogram is weighed by.",
       "title": "SpectrumWindow"
-    },
-    "Spill": {
-      "oneOf": [
-        {
-          "const": "Ask",
-          "description": "A file past the setting `session.import_spill_bytes` reads nothing and answers `FileOpened::SpillAsked`."
-        },
-        {
-          "const": "First",
-          "description": "The session spills to the untitled folder first, so RAM holds only the pieces in flight."
-        },
-        {
-          "const": "Later",
-          "description": "The file is read into RAM; the session spills by itself past `session.spill_bytes`."
-        },
-        {
-          "type": "string",
-          "pattern": "^<unknown [0-9]+>$",
-          "description": "A variant from a newer version of the API, as a device sends it."
-        }
-      ],
-      "description": "Whether a session in RAM spills to disk before a large file is read into it (FILE-2).",
-      "title": "Spill"
     },
     "StoppedTape": {
       "type": "object",

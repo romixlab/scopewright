@@ -130,5 +130,8 @@ async fn bad_settings_tapes_and_tracks_are_refused() {
     let no_track = TrackRef { track: sw_api_types::TrackId(0xdead), ..input };
     assert_eq!(refused(session.spectrogram(&cx, no_track, SMALL).await), Some(SessionError::NotSound));
     let jobs = session.jobs(&cx).await.expect("the jobs");
-    assert!(jobs.iter().all(|job| job.path.as_str() == "session.open_sound"), "nothing refused starts a job: {jobs:?}");
+    assert!(
+        jobs.iter().all(|job| job.path.as_str() == "session.open_sound"),
+        "nothing refused starts a job: {jobs:?}"
+    );
 }

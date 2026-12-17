@@ -110,3 +110,25 @@ fn a_session_without_runs_is_anchored_in_the_project() {
     let now = Captures::open(&path, 2, session(2, NOW)).expect("the project again");
     assert_eq!(now.placement().shift(first.key()), Some(Ticks(-DAY)), "the first session's clock placed");
 }
+
+/// A project file another writer holds is refused as locked, and opens to read beside the writer.
+#[test]
+fn a_file_another_writer_holds_is_locked_and_opens_to_read() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let path = dir.path().join("held.wwt");
+    let writer = Captures::open(&path, 1, session(1, NOW)).expect("a project file");
+    let run = writer.begin(7).expect("a run");
+    let id = run.id();
+    let Err(refused) = Captures::open(&path, 2, session(2, NOW)) else {
+        panic!("a second writer is refused")
+    };
+    assert!(refused.locked(), "refused for the lock");
+    let reader = Captures::open_read(&path, 2, session(2, NOW)).expect("opens to read");
+    assert!(reader.store().project().state().runs.contains_key(&id), "the reader sees the writer's run");
+    let writers = reader.placement().shift(session(1, NOW).key());
+    assert_eq!(writers, Some(sw_capture::Ticks(0)), "the writer's clock placed on the reader's, both zero at NOW");
+    assert!(reader.begin(8).is_err(), "a reader writes nothing");
+    run.close().expect("closed");
+    let missing = Captures::open(&dir.path().join("dir/none.wwt"), 1, session(1, NOW));
+    assert!(missing.is_err_and(|error| !error.locked()), "another failure is no lock");
+}

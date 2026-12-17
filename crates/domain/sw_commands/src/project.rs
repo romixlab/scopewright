@@ -77,6 +77,8 @@ pub(crate) struct Project {
     made: u32,
     /// The project was closed with its session: nothing of it is kept to be recovered.
     ended: bool,
+    /// Another process writes the file: opened to read, it follows the file and takes no change.
+    read_only: bool,
 }
 
 /// A project file the session opened or saved.
@@ -114,7 +116,13 @@ impl Project {
             scratch: None,
             made: 0,
             ended: false,
+            read_only: false,
         }
+    }
+
+    /// Another process writes the project's file: the session follows it and refuses every change.
+    pub(crate) fn read_only(&self) -> bool {
+        self.read_only
     }
 
     /// The file the project was opened from or last saved to.
@@ -149,11 +157,13 @@ impl Project {
         self.scratch = Some(folder);
     }
 
-    /// The session goes on in `saved`, or untitled in `scratch`: the scratch folder before is removed.
+    /// The session goes on in `saved`, or untitled in `scratch`, written by this process: the scratch folder before
+    /// is removed.
     pub(crate) fn settle(&mut self, saved: Option<Saved>, scratch: Option<PathBuf>) {
         self.drop_scratch();
         self.saved = saved;
         self.scratch = scratch;
+        self.read_only = false;
     }
 
     /// Removes the scratch folder of the untitled project; a folder that stays is logged.
@@ -223,9 +233,13 @@ pub(crate) fn opened(folders: &Folders, (record, wall_zero): ([u8; 16], Tick), f
     }
     let saved = Saved::new(file)?;
     let mut project = Project::new(folders.clone(), record, wall_zero);
-    let captures = Captures::open(&saved.file, project.session, project.clock).map_err(|e| open_error(&e))?;
-    let tapes = Tapes::stored(captures, record).map_err(tape_error)?;
+    let (captures, read_only) = match Captures::open(&saved.file, project.session, project.clock) {
+        Err(error) if error.locked() => (Captures::open_read(&saved.file, project.session, project.clock), true),
+        opened => (opened, false),
+    };
+    let tapes = Tapes::stored(captures.map_err(|e| open_error(&e))?, record).map_err(tape_error)?;
     project.settle(Some(saved), None);
+    project.read_only = read_only;
     Ok((tapes, project))
 }
 

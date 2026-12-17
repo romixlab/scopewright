@@ -17,7 +17,7 @@ use ww_si::Nanos;
 const POLLS_MAX: u32 = 1_000_000;
 
 /// Waits until `job` of `session` ends; how it ended.
-fn ended(session: &Session, job: JobId) -> JobStateOwned {
+pub(crate) fn ended(session: &Session, job: JobId) -> JobStateOwned {
     for _ in 0..POLLS_MAX {
         let info = block_on(session.served().session().job(&CallContext::local(), job)).expect("the job is listed");
         if info.state != JobStateOwned::Running {

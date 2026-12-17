@@ -97,6 +97,8 @@ pub struct SessionInfo<'i> {
     pub unsaved: bool,
     /// Where its data lies and how much there is (PLAT-8).
     pub storage: Storage<'i>,
+    /// Its project is written by another process: opened read-only, it follows the file and refuses every change.
+    pub read_only: bool,
 }
 
 /// Where a session's data lies (PLAT-8).
@@ -384,6 +386,9 @@ pub enum ChangeKind {
     Jobs,
     /// The session's data moved to disk, or it holds its most in RAM (PLAT-8): read `session.current` again.
     Storage,
+    /// A session of the process opened, closed, or was saved under another name (PLAT-8): read `session.list`
+    /// again.
+    Sessions,
 }
 
 /// What a user item says.
@@ -448,9 +453,20 @@ pub trait SessionApi {
     #[effect(read)]
     fn current() -> Result<SessionInfo<'i>, SessionError>;
 
+    /// The other open sessions similar to the caller's: the same set of device and file track keys, Who tracks
+    /// aside. A session without such tracks is similar to none.
+    #[effect(read)]
+    fn similar() -> Result<MaxLen<RefVec<'i, SessionId>, SESSIONS_MAX>, SessionError>;
+
     /// Binds the caller's connection to a session.
     #[effect(edit)]
     fn attach(session: SessionId) -> Result<(), SessionError>;
+
+    /// Keeps a tab of the caller on a session (PLAT-8): a connection of the caller's actor bound to it, so the session
+    /// stays open while it holds nothing and the caller is elsewhere. The tab ends with its session, or when the caller
+    /// opens a project from it while it holds nothing. A second call for the same session does nothing.
+    #[effect(edit)]
+    fn tab(session: SessionId) -> Result<(), SessionError>;
 
     /// Opens a new, empty session and binds the caller to it.
     #[effect(edit)]

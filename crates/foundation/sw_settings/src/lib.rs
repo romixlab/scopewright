@@ -7,10 +7,12 @@
 
 mod bursts;
 mod mcp;
+mod projects;
 mod session;
 
 pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use mcp::{McpSettings, ReplySize};
+pub use projects::{ProjectsSettings, SimilarOpens};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryMax, SessionSettings};
 
 use schemars::JsonSchema;
@@ -33,6 +35,8 @@ pub struct Settings {
     /// How a session groups its runs into tapes, when its data in RAM moves to disk, and how much RAM it may hold
     /// (PLAT-8).
     pub session: SessionSettings,
+    /// How the window opens projects (PLAT-8).
+    pub projects: ProjectsSettings,
 }
 
 /// The settings of Scopewright `version` with their schema; `version` is named where a file has a key it does not
@@ -61,6 +65,7 @@ mod tests {
             "session.spill_bytes",
             "session.spill_idle",
             "session.memory_max",
+            "projects.similar_opens",
         ];
         assert_eq!(names, expected);
         for key in &keys {
