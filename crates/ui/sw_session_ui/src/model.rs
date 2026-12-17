@@ -1,4 +1,4 @@
-//! What the Sources tab shows, read through the command API, and the commands it sends: every one through the gate
+//! What the Sources tool shows, read through the command API, and the commands it sends: every one through the gate
 //! on the app's own connection, as the person at the window.
 
 use std::collections::BTreeSet;

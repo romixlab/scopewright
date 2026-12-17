@@ -5,6 +5,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Changed
+
+- Sources and Agents are tools at the rail's foot, opened in the left panel, pressed while open (PLAT-21).
+- The Agents tool shows the Agents panel itself, not a button that opens it in the centre (PLAT-21).
+
 ## [0.21.0] - 2026-12-17
 
 ### Added

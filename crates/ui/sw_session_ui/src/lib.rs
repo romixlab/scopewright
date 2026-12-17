@@ -1,6 +1,6 @@
 //! The Sources tree, the record controls and the session tabs.
 //!
-//! [`SourcesPanel`] draws the Sources tab of the left panel (TL-5): the record controls on top, then the devices of
+//! [`SourcesPanel`] draws the Sources tool of the left panel (TL-5): the record controls on top, then the devices of
 //! the session by role, each with its sources as check boxes. Record starts a recording of the sources picked,
 //! Stop ends it; both are commands of the capture area, sent through the gate as the person at the window, so an
 //! agent can do the same. The tab reads the sources and the capture state when the session's change feed tells of
@@ -26,7 +26,7 @@ pub use model::Now;
 pub use record::{RECORD, STOP};
 pub use sw_panels::Api;
 
-/// The Sources tab's title, in the left panel's header and on its rail.
+/// The Sources tool's title, in the left panel's header and on its rail.
 pub const SOURCES_TITLE: &str = "Sources";
 
 /// What the empty Sources tree says.
@@ -38,7 +38,7 @@ const READING_ROWS: usize = 3;
 /// How long after a failed read the tab reads again.
 const RETRY: Millis<u32> = Millis::new(1_000);
 
-/// The Sources tab: the record controls and the Sources tree.
+/// The Sources tool: the record controls and the Sources tree.
 pub struct SourcesPanel {
     api: Api,
     now: Now,

@@ -15,11 +15,11 @@ use ve_theme::Tone;
 use ve_theme::topbar::Logo;
 
 use crate::DISPLAY_NAME;
-use crate::pages::{self, AGENTS_TAB, LEFT_TITLE, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TAB};
+use crate::pages::{self, AGENTS_TOOL, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
 use crate::session::Session;
 use crate::settings::{self, Layered};
 use std::sync::Arc;
-use sw_actors_ui::{AgentsWidget, Waiting};
+use sw_actors_ui::{AgentsPanel, Waiting};
 use sw_devices_ui::DevicesWidget;
 use sw_panels::Opener;
 use sw_session_ui::SourcesPanel;
@@ -42,7 +42,8 @@ pub fn options(build: BuildInfo) -> ShellOptions {
              timeline.",
         )
         .actions(pages::actions())
-        .slot_panels(true, true);
+        .slot_panels(true, true)
+        .first_tool(SOURCES_TOOL);
     Page::ALL.into_iter().fold(options, |options, page| match anchor(page) {
         Some(Anchor { new, .. }) => options.page_layout(page.key(), move || Layout::Widget(new())),
         None => options,
@@ -80,10 +81,12 @@ pub struct App {
     layered: Layered,
     /// Transient: a new session each start.
     session: Session,
-    /// Transient: the calls that wait for the person, for the Agents tab and the bottom bar.
+    /// Transient: the calls that wait for the person, for the Agents tool's count and the bottom bar.
     waiting: Waiting,
-    /// Transient: the Sources tab, its picks rebuilt each start.
+    /// Transient: the Sources tool, its picks rebuilt each start.
     sources: SourcesPanel,
+    /// Transient: the Agents tool, read again at each start; the Agents widget shows the same in the centre.
+    agents_tool: AgentsPanel,
     /// Transient: the widgets the layout gains, such as a device's view an agent opened, each opened as a tab.
     opener: Opener,
     guard: Option<StartupGuard>,
@@ -172,6 +175,10 @@ impl App {
             let commands = commands.clone();
             Arc::new(move || commands.now())
         });
+        let agents_tool = AgentsPanel::new(Arc::new(commands.clone().served()), {
+            let commands = commands.clone();
+            Arc::new(move || commands.now())
+        });
         let now = Arc::new(move || commands.now());
         let waiting = Waiting::new(session.commands().actors().clone(), now, &cc.egui_ctx);
         Self {
@@ -181,6 +188,7 @@ impl App {
             session,
             waiting,
             sources,
+            agents_tool,
             opener,
             guard,
             #[cfg(not(target_arch = "wasm32"))]
@@ -315,26 +323,22 @@ impl eframe::App for App {
         }
         self.take_news(ui.ctx());
         self.keep_anchor(ui.ctx());
-        let agents_here = self.shell.page_widgets(self.shell.page()).any(sw_actors_ui::is_agents);
-        let mut open_agents = false;
-        let waiting = &self.waiting;
+        let badge = self.waiting.badge(ui.ctx());
         let sources = &mut self.sources;
+        let agents = &mut self.agents_tool;
         let places = pages::places(|key| self.shell.is_page_empty(key));
         let slots = Slots::new()
-            .left_tabs(LEFT_TITLE, pages::left_tabs(waiting.tab_badge(ui.ctx())), |ui, tab| match tab {
-                SOURCES_TAB => sources.ui(ui),
-                AGENTS_TAB => open_agents |= waiting.tab_ui(ui, agents_here),
+            .nav(PAGES_TITLE, places, pages::empty)
+            .tools(pages::tools(badge), |ui, tool| match tool {
+                SOURCES_TOOL => sources.ui(ui),
+                AGENTS_TOOL => agents.ui(ui),
                 _ => {}
             })
-            .nav(PAGES_TITLE, places, pages::empty)
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
             .settings(|s| settings::declare(&mut self.layered, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
         let out = self.shell.show(ui, slots);
         self.follow_settings();
-        if open_agents {
-            self.shell.open_widget(Box::new(AgentsWidget::default()));
-        }
         let connect = (sw_timeline_ui::take_start(ui.ctx()) == Some(sw_timeline_ui::Start::Connect)).then_some(Page::Devices);
         if let Some(page) = Self::picked(&out).or(connect) {
             self.show_page(page);

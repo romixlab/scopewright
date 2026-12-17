@@ -1,4 +1,4 @@
-//! The Sources tab, headless through `egui_kittest`, over the real command API behind its gate with a fake
+//! The Sources tool, headless through `egui_kittest`, over the real command API behind its gate with a fake
 //! Portwright under `pw0`: the person ticks sources, records them and stops, as an agent would over MCP.
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.

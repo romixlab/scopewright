@@ -1,7 +1,7 @@
-//! The Agents tab (AI-3): an agent's call that waits counted on the rail, named in the bottom bar and listed in
-//! the tab, then answered from the Agents panel the tab opens.
+//! The Agents tool (AI-3): an agent's call that waits counted on the rail, named in the bottom bar, and answered
+//! in the Agents panel the tool shows in the left panel.
 
-use egui_kittest::kittest::{NodeT as _, Queryable};
+use egui_kittest::kittest::Queryable;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -64,43 +64,39 @@ fn poll(call: &mut Call) -> Option<Result<Vec<u8>, Error>> {
     futures_lite::future::block_on(futures_lite::future::poll_once(call))
 }
 
-/// Opens the Agents tab of the left panel.
-fn agents_tab(h: &mut egui_kittest::Harness<'static, scopewright::App>) {
-    h.get_by_label(sw_actors_ui::AGENTS_TITLE).click();
+/// Opens the Agents tool in the left panel.
+fn agents_tool(h: &mut egui_kittest::Harness<'static, scopewright::App>) {
+    crate::ui::rail_button(h, sw_actors_ui::AGENTS_TITLE).click();
     h.run_steps(4);
 }
 
 #[test]
-fn the_agents_tab_opens_the_agents_panel() {
+fn the_agents_tool_shows_the_agents_panel_in_the_left_panel() {
     let mut h = app();
-    agents_tab(&mut h);
-    h.get_by_label("No call waits for your answer.");
-    h.get_by_label("Open the Agents panel").click();
-    h.run_steps(4);
+    agents_tool(&mut h);
     h.get_by_label("Stop every agent");
     h.get_by_label("roman");
     h.get_by_label("Waiting for you (0)");
-    assert!(h.get_by_label("Open the Agents panel").accesskit_node().is_disabled(), "it is open on this page");
+    assert!(h.query_by_label("Open the Agents panel").is_none(), "nothing sends the person elsewhere");
+    assert!(
+        !h.state().shell().page_widgets(h.state().shell().page()).any(sw_actors_ui::is_agents),
+        "no centre tab"
+    );
 }
 
 #[test]
-fn a_call_that_waits_is_named_in_the_bottom_bar_and_answered_from_the_panel() {
+fn a_call_that_waits_is_named_in_the_bottom_bar_and_answered_in_the_tool() {
     let (session, device, mut call) = agent_waits();
     let mut h = app_on(session);
     let notice = "claude-code#1 waits for your answer: devices.pw0.plug.vbus_cycle";
     assert!(h.query_by_label_contains(notice).is_some(), "the bottom bar names the call");
 
-    agents_tab(&mut h);
-    h.get_by_label("1 call waits for your answer:");
-    h.get_by_label("claude-code#1: devices.pw0.plug.vbus_cycle");
-    h.get_by_label("Open the Agents panel").click();
-    h.run_steps(4);
+    agents_tool(&mut h);
     h.get_by_label("Waiting for you (1)");
-    h.snapshot_options("agents_tab", &sw_ui_testkit::snapshot_options());
+    h.snapshot_options("agents_tool", &sw_ui_testkit::snapshot_options());
     h.get_by_label("Approve once").click();
     h.run_steps(4);
     assert!(poll(&mut call).expect("the call ends once approved").is_ok(), "the cycle runs");
     assert_eq!(device.cycles().len(), 1, "the device cycled once");
     h.get_by_label("Waiting for you (0)");
-    h.get_by_label("No call waits for your answer.");
 }

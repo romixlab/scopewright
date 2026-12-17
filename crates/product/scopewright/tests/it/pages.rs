@@ -115,33 +115,70 @@ fn the_other_pages_say_what_will_appear() {
     }
 }
 
-/// The left panel's first tab is the Sources tree with the record controls, empty without a device.
+/// A fresh layout opens the Sources tool: the Sources tree with the record controls, empty without a device.
 #[test]
-fn the_sources_tab_shows_the_empty_tree() {
+fn a_fresh_layout_opens_the_sources_tool() {
     let mut h = app();
     h.run_steps(4);
     h.get_by_label(sw_session_ui::SOURCES_EMPTY);
     h.get_by_label(sw_session_ui::RECORD);
+    assert!(on(&h, sw_session_ui::SOURCES_TITLE), "Sources is pressed");
     assert_alone(&h, Page::Timeline);
 }
 
-/// The pages stand on the rail above the tabs: a page's icon shows it and leaves the tab picked; the picked page
-/// and the picked tab are lit each.
+/// Whether the rail's icon `label` is drawn on: a page lit, a tool pressed.
+fn on(h: &Harness<'_, App>, label: &str) -> bool {
+    crate::ui::rail_button(h, label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+}
+
+/// The tools stand at the rail's foot below the pages: a page leaves the open tool open, a tool leaves the page
+/// shown, one tool is open at a time, and a second press closes it.
 #[test]
-fn a_page_on_the_rail_leaves_the_tab() {
+fn a_page_leaves_the_tool_and_a_tool_the_page() {
     let mut h = app();
-    let lit = |h: &Harness<'_, App>, label: &str| {
-        crate::ui::rail_button(h, label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
-    };
     crate::ui::rail_button(&h, sw_actors_ui::AGENTS_TITLE).click();
     h.run_steps(4);
+    h.get_by_label("Stop every agent");
+    assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none(), "one tool open at a time");
     crate::ui::rail_button(&h, Page::Devices.title()).click();
     h.run_steps(4);
     assert_alone(&h, Page::Devices);
-    assert!(lit(&h, Page::Devices.title()) && lit(&h, sw_actors_ui::AGENTS_TITLE));
-    assert!(!lit(&h, Page::Timeline.title()) && !lit(&h, sw_session_ui::SOURCES_TITLE));
+    h.get_by_label("Stop every agent");
+    assert!(on(&h, Page::Devices.title()) && on(&h, sw_actors_ui::AGENTS_TITLE));
+    assert!(!on(&h, Page::Timeline.title()) && !on(&h, sw_session_ui::SOURCES_TITLE));
     let top = |label: &str| crate::ui::rail_button(&h, label).rect().top();
-    assert!(top(Page::Captures.title()) < top(sw_session_ui::SOURCES_TITLE), "the pages above the tabs");
+    assert!(top(Page::Captures.title()) < top(sw_session_ui::SOURCES_TITLE), "the pages above the tools");
+    crate::ui::rail_button(&h, sw_actors_ui::AGENTS_TITLE).click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Stop every agent").is_none(), "a second press closes the tool");
+    assert_alone(&h, Page::Devices);
+}
+
+/// A layout saved with the Agents tool open opens it again, and one saved with every tool closed keeps them
+/// closed.
+#[test]
+fn a_saved_layout_keeps_its_open_tool() {
+    let mut h = crate::ui::app_saved(None);
+    crate::ui::rail_button(&h, sw_actors_ui::AGENTS_TITLE).click();
+    h.run_steps(4);
+    let mut storage = crate::ui::MemStorage::default();
+    eframe::App::save(h.state_mut(), &mut storage);
+    let storage: &'static crate::ui::MemStorage = Box::leak(Box::new(storage));
+    let mut h = crate::ui::app_saved(Some(storage));
+    h.run_steps(8);
+    h.get_by_label("Stop every agent");
+    assert!(on(&h, sw_actors_ui::AGENTS_TITLE), "Agents is pressed");
+
+    crate::ui::rail_button(&h, sw_actors_ui::AGENTS_TITLE).click();
+    h.run_steps(4);
+    let mut storage = crate::ui::MemStorage::default();
+    eframe::App::save(h.state_mut(), &mut storage);
+    let storage: &'static crate::ui::MemStorage = Box::leak(Box::new(storage));
+    let mut h = crate::ui::app_saved(Some(storage));
+    h.run_steps(8);
+    assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none(), "no tool opens by itself");
+    assert!(!on(&h, sw_session_ui::SOURCES_TITLE) && !on(&h, sw_actors_ui::AGENTS_TITLE));
+    assert_alone(&h, Page::Timeline);
 }
 
 /// The open-widget menu offers the app's panels, the timeline among the session's, and none of vhrd_egui's own.
@@ -175,29 +212,7 @@ fn page_snapshots() {
     }
     h.state_mut().show_page(Page::Timeline);
     h.run_steps(8);
-    h.snapshot_options("sources_tab", &sw_ui_testkit::snapshot_options());
-}
-
-/// A layout saved while the left panel showed the Pages tab, gone since the pages stand on the rail, opens on
-/// Sources.
-#[test]
-fn a_layout_saved_on_the_pages_tab_opens_sources() {
-    let mut h = crate::ui::app_saved(None);
-    crate::ui::rail_button(&h, sw_actors_ui::AGENTS_TITLE).click();
-    h.run_steps(4);
-    let mut storage = crate::ui::MemStorage::default();
-    eframe::App::save(h.state_mut(), &mut storage);
-    let shell = storage.0.get_mut("ve_shell").expect("the shell's state");
-    assert!(shell.contains(r#""left_tab":"agents""#), "{shell}");
-    *shell = shell.replace(r#""left_tab":"agents""#, r#""left_tab":"pages""#);
-
-    let storage: &'static crate::ui::MemStorage = Box::leak(Box::new(storage));
-    let mut h = crate::ui::app_saved(Some(storage));
-    h.run_steps(8);
-    h.get_by_label(sw_session_ui::SOURCES_EMPTY);
-    let sources = crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE);
-    assert_eq!(sources.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True), "Sources is lit");
-    assert_alone(&h, Page::Timeline);
+    h.snapshot_options("sources_tool", &sw_ui_testkit::snapshot_options());
 }
 
 /// A layout saved on the Session page, the Timeline page's name before, opens on the Timeline page.

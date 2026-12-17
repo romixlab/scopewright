@@ -87,7 +87,7 @@ tracing-subscriber = { workspace = true }
 # a hub in memory, for the Devices page
 sw_devices = { workspace = true, features = ["test-support"] }
 egui_kittest = { workspace = true, features = ["eframe", "snapshot", "wgpu"] }
-# an agent's call that waits for the person, polled by the Agents tab's test
+# an agent's call that waits for the person, polled by the Agents tool's test
 futures-lite = { workspace = true }
 # a library that logs through `log`, and the log's run read back from a scratch folder
 log = { workspace = true }
