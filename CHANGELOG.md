@@ -16,14 +16,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Setting `session.import_spill_bytes`: a larger file opened into a session in RAM asks to spill first (FILE-2).
 - `session.open_file` takes `Spill`: a large sound asks first, spills the session first, or reads into RAM (FILE-2).
 - A session without a disk refuses a sound file past `session.memory_max` before reading, naming both sizes (FILE-2).
-- A large file opened in the app asks on the bottom bar: Spill first, Keep in RAM or Don't open (FILE-2).
+- A large file opened asks on the bottom bar: Spill first, Keep in RAM or Don't open (FILE-2).
 - An opened sound file's read shows among the bottom bar's jobs with its progress; Cancel there drops it (FILE-2).
 - Open a sound file or project from the Timeline button, File, Open (Ctrl+O) or a drop (FILE-3).
 - `layouts.open_widget` binds a widget to a track of the session; a layout keeps it (TL-20).
 - Command `session.count_rate` counts an events track's events per window, optionally filtered on a field (TL-17).
 - Commands `session.rates` and `drop_rate` list and drop the rate results, also of a reopened project (TL-17).
 - Analyse ▸ Rate on any events lane; the rate lane's menu sets window and step and removes it (TL-17).
-- A burst, a UART chunk and an I2C call list their fields as cells and numbers for tables and histograms (TL-18).
+- A burst, a UART chunk and an I2C call list their fields as cells and numbers for tables, histograms (TL-18).
 - Analyse ▸ Table opens an events lane's events as a table linked to the timeline: selection and hover (TL-18).
 - A project tab moves to an OS window of its own with its pages and panels, and back (PLAT-8).
 - A layout keeps which projects are in windows of their own and opens them there again (PLAT-9).
