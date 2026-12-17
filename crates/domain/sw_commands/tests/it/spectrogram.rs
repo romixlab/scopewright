@@ -29,9 +29,8 @@ const SMALL: SpectrogramSettings = SpectrogramSettings {
 async fn sound(bench: &Bench) -> TrackRef {
     let session = bench.served.session();
     let file = bench.root.path().join("ice.wav");
-    Clip { rate: 192_000, bytes: 2 }
-        .wav(&file, &sw_sound_testkit::saw(16, SAMPLES))
-        .expect("the clip written");
+    let samples: Vec<i64> = sw_sound_testkit::saw(16).take(usize::try_from(SAMPLES).expect("a few")).collect();
+    Clip { rate: 192_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
     let file = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
     let tape = session.open_sound(&Bench::person(), file, None).await.expect("opened");
     let described = bench.commands.captures().store().described(tape).expect("described");
