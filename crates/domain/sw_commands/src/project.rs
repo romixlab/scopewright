@@ -275,21 +275,25 @@ pub(crate) fn save_as(session: &Session, cx: &wire_weaver::CallContext, path: &s
     if in_memory {
         let now = session.clock.now();
         session.change_tapes(|tapes| moved_to(tapes, &saved.file, now))?;
-        project.settle(Some(saved), None);
-        moved(session);
-        return Ok(());
-    }
-    {
-        let mut tapes = session.tapes();
-        let now = session.clock.now();
-        tapes.close_runs(now).map_err(tape_error)?;
-        written(&mut tapes, now)?;
-        let copy = copied(tapes.captures(), &saved.file, project.session)?;
-        *tapes = Tapes::stored(copy, session.record).map_err(tape_error)?;
-        session.swapped(&tapes);
+    } else {
+        copied_tapes(session, &saved.file, project.session)?;
     }
     project.settle(Some(saved), None);
     moved(session);
+    Ok(())
+}
+
+/// Closes the runs of `session`'s tapes on disk, writes them as [written] does, and goes on in a copy of their project
+/// at `to`.
+#[cfg(not(target_arch = "wasm32"))]
+fn copied_tapes(session: &Session, to: &Path, app_session: u64) -> Reply<()> {
+    let mut tapes = session.tapes();
+    let now = session.clock.now();
+    tapes.close_runs(now).map_err(tape_error)?;
+    written(&mut tapes, now)?;
+    let copy = copied(tapes.captures(), to, app_session)?;
+    *tapes = Tapes::stored(copy, session.record).map_err(tape_error)?;
+    session.swapped(&tapes);
     Ok(())
 }
 

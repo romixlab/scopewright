@@ -63,14 +63,7 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
     if session.tapes().recording().is_some() {
         return Err(CallError::Api(CaptureError::Recording));
     }
-    let joins = match spec.onto {
-        RecordOntoOwned::Gathering => Joins::Gathering,
-        RecordOntoOwned::Own { name } if name.as_ref().is_some_and(|name| name.trim().is_empty()) => {
-            return Err(invalid(0, "a tape name is not blank"));
-        }
-        RecordOntoOwned::Own { name } => Joins::Own(name),
-        RecordOntoOwned::Unknown(_) => return Err(invalid(0, "a tape to record onto of a later version")),
-    };
+    let joins = joins(spec.onto)?;
     let devices = streaming(process, cx).await;
     let mut picked = match &spec.sources {
         Some(sources) => named(&devices, sources).map_err(CallError::Api)?,
@@ -85,6 +78,18 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
     let tape = start(&session, joins, streams)?;
     claimed.started = true;
     Ok(tape)
+}
+
+/// The tape a recording asked to go `onto` joins.
+fn joins(onto: RecordOntoOwned) -> Result<Joins, CallError<CaptureError>> {
+    match onto {
+        RecordOntoOwned::Gathering => Ok(Joins::Gathering),
+        RecordOntoOwned::Own { name } if name.as_ref().is_some_and(|name| name.trim().is_empty()) => {
+            Err(invalid(0, "a tape name is not blank"))
+        }
+        RecordOntoOwned::Own { name } => Ok(Joins::Own(name)),
+        RecordOntoOwned::Unknown(_) => Err(invalid(0, "a tape to record onto of a later version")),
+    }
 }
 
 /// Opens the streams of `picked`. One that does not open ends the call when the sources were `named`; else it is
