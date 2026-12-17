@@ -1,23 +1,19 @@
 //! `session.find_bursts`: the bursts of a series track as a job (TL-15), and the named presets of their settings.
 //!
 //! The job is an analysis of [crate::analysis]: one result per series track, its run shown over its events track at
-//! once, growing as bursts come. The presets come from the app's settings ([crate::Commands::use_bursts_presets]).
+//! once, growing as bursts come. The presets come from the app's settings (`Commands::use_bursts_presets` of
+//! `sw_commands`).
 
-use crate::analysis::{self, Entry, Found, Kind, Reply, Results, Stepped};
-use crate::calls::invalid;
-use crate::state::Session;
+use crate::analysis::{self, Entry, Found, Kind, Stepped};
+use crate::work::{Host, Reply, settings_refused};
 use std::sync::Arc;
-use sw_api_types::{RunId, TrackRef};
+use sw_api_types::{ActorId, RunId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Bursts, BurstsError, Hysteresis};
 use sw_session_api::{BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, JobId, PRESETS_MAX, SessionError, Thresholds};
-use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
-
-/// The session's bursts results.
-pub(crate) type List = Results<BurstsSettings>;
 
 /// The bursts analysis.
 static KIND: Kind<BurstsSettings> = Kind {
@@ -25,7 +21,7 @@ static KIND: Kind<BurstsSettings> = Kind {
     phase: "finding",
     task: "sw-bursts",
     max: BURSTS_MAX,
-    results: |session| &session.bursts,
+    results: |work| &work.bursts,
     found,
 };
 
@@ -57,12 +53,12 @@ fn found(store: &Store, run: RunId) -> Option<Found<BurstsSettings>> {
     Some(Found::of(found.input, wire(found.settings)?, found.track, found.found))
 }
 
-/// Finds the bursts of `input` with `settings` as a job, in place of a result found before.
-pub(crate) fn start(session: &Arc<Session>, cx: &CallContext, input: TrackRef, settings: BurstsSettings) -> Reply<JobId> {
+/// Finds the bursts of `input` with `settings` as a job of `actor`, in place of a result found before.
+pub(crate) fn start<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: BurstsSettings) -> Reply<JobId> {
     if let Some(why) = settings.refused() {
-        return Err(invalid(1, why));
+        return Err(settings_refused(why));
     }
-    analysis::start(&KIND, session, cx, (input, settings), |captures, options| {
+    analysis::start(&KIND, session, (input, settings), |captures, options| {
         let bursts = Bursts::begin(captures.store(), (input.run, input.track), producer(settings), options);
         let bursts = bursts.map_err(|e| refused(&e))?;
         let track = bursts.track();
@@ -71,7 +67,7 @@ pub(crate) fn start(session: &Arc<Session>, cx: &CallContext, input: TrackRef, s
 }
 
 /// The session's bursts results, of its store now.
-pub(crate) fn list(session: &Session) -> Vec<BurstsInfo> {
+pub(crate) fn list<H: Host>(session: &H) -> Vec<BurstsInfo> {
     analysis::list(&KIND, session, info)
 }
 
@@ -87,12 +83,12 @@ fn info(entry: &Entry<BurstsSettings>) -> BurstsInfo {
 }
 
 /// Drops the bursts of `input`: their job is cancelled and their run hidden.
-pub(crate) fn drop_one(session: &Session, input: TrackRef) -> Reply<()> {
+pub(crate) fn drop_one<H: Host>(session: &H, input: TrackRef) -> Reply<()> {
     analysis::drop_one(&KIND, session, input)
 }
 
 /// Drops the bursts of the series tracks of `runs`, the runs of a tape removed.
-pub(crate) fn drop_of_runs(session: &Session, runs: &[RunId]) {
+pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
     analysis::drop_of_runs(&KIND, session, runs);
 }
 
@@ -132,7 +128,7 @@ fn refused(error: &BurstsError) -> CallError<SessionError> {
     analysis::failed(&KIND, error);
     match error {
         BurstsError::Input(_) => CallError::Api(SessionError::NotSeries),
-        BurstsError::Settings(_) | BurstsError::Rate(_) => invalid(1, "settings out of range at the input's rate"),
+        BurstsError::Settings(_) | BurstsError::Rate(_) => settings_refused("settings out of range at the input's rate"),
         other => Error::internal(other.to_string()).into(),
     }
 }

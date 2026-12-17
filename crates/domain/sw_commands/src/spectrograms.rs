@@ -1,13 +1,11 @@
 //! The session's spectrograms (TL-10): which sound track each is of, its settings, its job and its run.
 
 use crate::jobs::Stop;
+use crate::work::Reply;
 use sw_api_types::{LimitError, RunId, TrackId, TrackRef};
 use sw_capture::Captures;
 use sw_session_api::{JobId, SPECTROGRAMS_MAX, SessionError, SpectrogramSettings};
 use wire_weaver::call::CallError;
-
-/// What a session command answers.
-type Reply<T> = Result<T, CallError<SessionError>>;
 
 /// A spectrogram of the session.
 pub(crate) struct Entry {

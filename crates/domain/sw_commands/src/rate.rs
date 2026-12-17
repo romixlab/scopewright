@@ -3,24 +3,19 @@
 //! The job is an analysis of [crate::analysis]: one result per events track, its run shown over its series track at
 //! once, growing as windows close. A filter on a field of a quantity type needs the API snapshot its items' bundle
 //! leaves out (a burst's peak is an `exact_units` `Fixed`): the app passes in the resolver that finds them
-//! ([crate::Commands::set_snapshots]).
+//! (`Commands::set_snapshots` of `sw_commands`).
 
-use crate::analysis::{self, Entry, Found, Kind, Reply, Results, Stepped};
-use crate::calls::invalid;
-use crate::state::Session;
+use crate::analysis::{self, Entry, Found, Kind, Stepped};
+use crate::work::{Host, Reply, settings_refused};
 use std::sync::Arc;
-use sw_api_types::{RunId, TrackRef};
+use sw_api_types::{ActorId, RunId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Rate, RateError, RateFieldError, RateFilter, RateSettings};
 use sw_session_api::{JobId, RATES_MAX, RateFilterOwned, RateInfoOwned, RateSettingsOwned, SessionError};
-use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 use ww_snapshots::Resolver;
-
-/// The session's rate results.
-pub(crate) type List = Results<RateSettingsOwned>;
 
 /// The rate analysis.
 static KIND: Kind<RateSettingsOwned> = Kind {
@@ -28,7 +23,7 @@ static KIND: Kind<RateSettingsOwned> = Kind {
     phase: "counting",
     task: "sw-rate",
     max: RATES_MAX,
-    results: |session| &session.rates,
+    results: |work| &work.rates,
     found,
 };
 
@@ -59,19 +54,18 @@ fn found(store: &Store, run: RunId) -> Option<Found<RateSettingsOwned>> {
     Some(Found::of(found.input, wire(found.settings)?, found.track, found.windows))
 }
 
-/// Counts the events of `input` with `settings` as a job, in place of a result before; `snapshots` finds the API
-/// snapshots a filter's field needs.
-pub(crate) fn start(
-    session: &Arc<Session>,
-    cx: &CallContext,
+/// Counts the events of `input` with `settings` as a job of `actor`, in place of a result before; `snapshots` finds the
+/// API snapshots a filter's field needs.
+pub(crate) fn start<H: Host>(
+    session: (&Arc<H>, ActorId),
     (input, settings): (TrackRef, RateSettingsOwned),
     snapshots: Option<&'static Resolver>,
 ) -> Reply<JobId> {
     if let Some(why) = settings.refused() {
-        return Err(invalid(1, why));
+        return Err(settings_refused(why));
     }
     let counted = producer(&settings);
-    analysis::start(&KIND, session, cx, (input, settings), |captures, options| {
+    analysis::start(&KIND, session, (input, settings), |captures, options| {
         let resolve = |version: &_| snapshots.and_then(|resolver| resolver.snapshot(version));
         let rate = Rate::begin(captures.store(), (input.run, input.track), &counted, options, &resolve);
         let rate = rate.map_err(|e| refused(&e, snapshots.is_some()))?;
@@ -81,7 +75,7 @@ pub(crate) fn start(
 }
 
 /// The session's rate results, of its store now.
-pub(crate) fn list(session: &Session) -> Vec<RateInfoOwned> {
+pub(crate) fn list<H: Host>(session: &H) -> Vec<RateInfoOwned> {
     analysis::list(&KIND, session, info)
 }
 
@@ -97,12 +91,12 @@ fn info(entry: &Entry<RateSettingsOwned>) -> RateInfoOwned {
 }
 
 /// Drops the rate of `input`: its job is cancelled and its run hidden.
-pub(crate) fn drop_one(session: &Session, input: TrackRef) -> Reply<()> {
+pub(crate) fn drop_one<H: Host>(session: &H, input: TrackRef) -> Reply<()> {
     analysis::drop_one(&KIND, session, input)
 }
 
 /// Drops the rates of the events tracks of `runs`, the runs of a tape removed.
-pub(crate) fn drop_of_runs(session: &Session, runs: &[RunId]) {
+pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
     analysis::drop_of_runs(&KIND, session, runs);
 }
 
@@ -138,9 +132,11 @@ fn refused(error: &RateError, resolving: bool) -> CallError<SessionError> {
     analysis::failed(&KIND, error);
     match error {
         RateError::Input(_) => CallError::Api(SessionError::NotEvents),
-        RateError::Settings(_) => invalid(1, "window or step out of range at the input's clock"),
-        RateError::Field(RateFieldError::Skipped(_)) if !resolving => invalid(1, "the filter's field needs API snapshots; none given"),
-        RateError::Field(_) => invalid(1, "the filter's field is not read from the events"),
+        RateError::Settings(_) => settings_refused("window or step out of range at the input's clock"),
+        RateError::Field(RateFieldError::Skipped(_)) if !resolving => {
+            settings_refused("the filter's field needs API snapshots; none given")
+        }
+        RateError::Field(_) => settings_refused("the filter's field is not read from the events"),
         other => Error::internal(other.to_string()).into(),
     }
 }

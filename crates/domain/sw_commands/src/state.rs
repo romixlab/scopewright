@@ -2,12 +2,12 @@
 //! what changed in it.
 
 use crate::feed::Feed;
-use crate::jobs::Jobs;
 use crate::latest::Watchers;
 use crate::lock::locked;
 use crate::memory::{self, Limits, Nudge};
 use crate::project::Project;
 use crate::view::PRESENCE_WATCHERS_MAX;
+use crate::work::{Host, Work};
 use crate::{Clock, Tasks, marks};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -93,15 +93,8 @@ pub(crate) struct Session {
     pub(crate) presence: Mutex<Watchers<PresenceOwned, PRESENCE_WATCHERS_MAX>>,
     /// What changed, for `session.changes`.
     pub(crate) feed: Feed,
-    /// The long commands running in the background, and those that ended last.
-    pub(crate) jobs: Mutex<Jobs>,
-    /// The spectrograms of sound tracks (TL-10).
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) spectrograms: Mutex<crate::spectrograms::Spectrograms>,
-    /// The bursts of series tracks (TL-15).
-    pub(crate) bursts: Mutex<crate::bursts::List>,
-    /// The rates of events tracks (TL-17).
-    pub(crate) rates: Mutex<crate::rate::List>,
+    /// The long commands running in the background, those that ended last, and the results of its analyses.
+    pub(crate) work: Work,
     /// The session is a comparison of other projects (PLAT-32).
     pub(crate) compares: AtomicBool,
     /// A comparison attaches the session's project (PLAT-32).
@@ -162,11 +155,7 @@ impl Session {
             stores: AtomicU64::new(0),
             view: Mutex::new(view),
             presence: Mutex::default(),
-            jobs: Mutex::default(),
-            #[cfg(not(target_arch = "wasm32"))]
-            spectrograms: Mutex::default(),
-            bursts: Mutex::default(),
-            rates: Mutex::default(),
+            work: Work::default(),
             compares: AtomicBool::new(false),
             compared: AtomicBool::new(false),
         }
@@ -300,6 +289,28 @@ impl Session {
     fn unrecorded(&self, error: &TapeError) {
         self.counts.unrecorded.fetch_add(1, Ordering::Relaxed);
         marks::unrecorded(error);
+    }
+}
+
+impl Host for Session {
+    fn work(&self) -> &Work {
+        &self.work
+    }
+
+    fn tapes(&self) -> MutexGuard<'_, Tapes> {
+        Self::tapes(self)
+    }
+
+    fn store(&self) -> u64 {
+        self.stores.load(Ordering::Acquire)
+    }
+
+    fn spawn(&self, name: &str, work: wire_weaver::call::BoxFuture<'static, ()>) -> std::io::Result<()> {
+        self.tasks.spawn(name, work)
+    }
+
+    fn note(&self, what: ChangeKind) {
+        Self::note(self, what);
     }
 }
 

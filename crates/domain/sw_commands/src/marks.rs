@@ -99,8 +99,7 @@ pub(crate) fn project_failed(what: &'static str, error: &dyn core::error::Error)
     );
 }
 
-/// A sound file did not open as a tape (FILE-2), or a spectrogram of one did not begin, compute or close (TL-10):
-/// `what` says which, `error` why.
+/// A sound file did not open as a tape (FILE-2): `what` says which step failed, `error` why.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn sound_failed(what: &'static str, error: &dyn core::error::Error) {
     logweaver_marks::warn!(

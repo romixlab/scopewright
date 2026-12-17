@@ -75,6 +75,7 @@ mod tabs;
 mod tasks;
 mod view;
 mod window;
+mod work;
 
 pub use actors::ActorsArea;
 pub use bursts::PresetLeftOut;

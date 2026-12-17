@@ -73,7 +73,7 @@ pub(crate) async fn save(session: &Arc<Session>, cx: &CallContext, path: Option<
         answer.send(saved).ok();
     });
     if let Err(error) = session.tasks.spawn(TASK, work) {
-        locked(&session.jobs).end(job, Ended::Failed("no task started"));
+        session.work.jobs().end(job, Ended::Failed("no task started"));
         session.note(ChangeKind::Jobs);
         return Err(project::io("saved", &error));
     }
@@ -90,12 +90,12 @@ fn file_for(session: &Session, cx: &CallContext, path: &str) -> Reply<PathBuf> {
 
 /// Whether a save of `session` runs.
 pub(crate) fn runs(session: &Session) -> bool {
-    locked(&session.jobs).list().any(|job| is_save(&job.path) && job.state == JobStateOwned::Running)
+    session.work.jobs().list().any(|job| is_save(&job.path) && job.state == JobStateOwned::Running)
 }
 
 /// Whether job `id` of `session` is a save that runs, which runs to its end.
 pub(crate) fn uncancellable(session: &Session, id: JobId) -> bool {
-    let jobs = locked(&session.jobs);
+    let jobs = session.work.jobs();
     jobs.get(id).is_some_and(|job| is_save(&job.path) && job.state == JobStateOwned::Running)
 }
 
@@ -110,7 +110,7 @@ fn is_save(path: &str) -> bool {
 
 /// Starts the job of `command` for `actor`; refused while a save runs.
 fn start(session: &Session, command: &str, actor: sw_api_types::ActorId) -> Reply<JobId> {
-    let mut jobs = locked(&session.jobs);
+    let mut jobs = session.work.jobs();
     if jobs.list().any(|job| is_save(&job.path) && job.state == JobStateOwned::Running) {
         return Err(busy());
     }
@@ -128,13 +128,13 @@ fn ended(session: &Session, job: JobId, saved: &Reply<()>) {
         None => Ended::Done,
         Some(error) => Ended::Failed(error),
     };
-    locked(&session.jobs).end(job, end);
+    session.work.jobs().end(job, end);
     session.note(ChangeKind::Jobs);
 }
 
 /// Notes that `job` is at `step`, and lets the task's other work go on.
 async fn step(session: &Session, job: JobId, (phase, done): (&str, u16)) {
-    locked(&session.jobs).progress(job, Permille::new(done), phase);
+    session.work.jobs().progress(job, Permille::new(done), phase);
     session.note(ChangeKind::Jobs);
     futures_lite::future::yield_now().await;
 }

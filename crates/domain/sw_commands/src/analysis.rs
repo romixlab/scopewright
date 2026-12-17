@@ -9,24 +9,17 @@
 //! A result's run records its input and its settings, so a project saved with it holds them: the list of a store the
 //! session has not read yet is made from the runs of that producer it shows ([Kind::found]).
 
-use crate::calls::connection;
 use crate::jobs::{Ended, Stop};
-use crate::lock::locked;
-use crate::state::Session;
+use crate::work::{Host, Reply, Work, locked};
 use std::collections::BTreeSet;
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use sw_api_types::{LimitError, LookupError, RunId, TrackId, TrackRef};
+use sw_api_types::{ActorId, LimitError, LookupError, RunId, TrackId, TrackRef};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::{RunOptions, Store};
 use sw_session_api::{ChangeKind, JobId, SessionError};
-use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, Error};
+use wire_weaver::call::CallError;
 use ww_si::Count;
 use ww_si::exact_units::{Fixed, Range, prefix::Milli, units::Ratio};
-
-/// What a session command answers.
-pub(crate) type Reply<T> = Result<T, CallError<SessionError>>;
 
 /// How much of a job is done, in thousandths: 0 to 1000.
 pub(crate) type Done = Fixed<Ratio, Milli, u16, Range<0, 1000>>;
@@ -110,7 +103,7 @@ pub(crate) struct Kind<S: 'static> {
     /// Most results a session keeps.
     pub(crate) max: usize,
     /// The session's results of this kind.
-    pub(crate) results: fn(&Session) -> &Mutex<Results<S>>,
+    pub(crate) results: fn(&Work) -> &Mutex<Results<S>>,
     /// The result that run `run` of a store holds; `None` for a run of another producer.
     pub(crate) found: fn(&Store, RunId) -> Option<Found<S>>,
 }
@@ -175,28 +168,26 @@ fn shown<S>(kind: &Kind<S>, captures: &Captures) -> Vec<Entry<S>> {
 }
 
 /// The session's store now: which of its stores it is, and its captures.
-fn store_now(session: &Session) -> (u64, Captures) {
+fn store_now<H: Host>(session: &H) -> (u64, Captures) {
     let captures = session.tapes().captures().clone();
-    (session.stores.load(Ordering::Acquire), captures)
+    (session.store(), captures)
 }
 
-/// Runs `kind` over `input` with `settings` as a job, in place of a result before: `begin` begins its producer in the
-/// session's captures, its run written with the options given, and names the result's track.
-pub(crate) fn start<S: Send + 'static, P: Producer>(
+/// Runs `kind` over `input` with `settings` as a job of `actor`, in place of a result before: `begin` begins its producer
+/// in the session's captures, its run written with the options given, and names the result's track.
+pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
     kind: &'static Kind<S>,
-    session: &Arc<Session>,
-    cx: &CallContext,
+    (session, actor): (&Arc<H>, ActorId),
     (input, settings): (TrackRef, S),
     begin: impl FnOnce(&Captures, RunOptions) -> Reply<(P, TrackId)>,
 ) -> Reply<JobId> {
-    let me = session.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-    let (store, captures) = store_now(session);
-    room(kind, &mut locked((kind.results)(session)), (store, &captures), input)?;
-    let nonce = nonce_of(session, &captures, input)?;
+    let (store, captures) = store_now(&**session);
+    room(kind, &mut locked((kind.results)(session.work())), (store, &captures), input)?;
+    let nonce = nonce_of(&**session, &captures, input)?;
     let options = RunOptions { nonce, ..RunOptions::deterministic() };
     let (producer, track) = begin(&captures, options)?;
     let output = TrackRef { run: producer.run(), track };
-    let Ok((job, stop)) = locked(&session.jobs).start(kind.path, me.id, kind.phase) else {
+    let Ok((job, stop)) = session.work().jobs().start(kind.path, actor, kind.phase) else {
         close(kind, &captures, producer, true);
         return Err(CallError::Api(SessionError::Limit {
             limit: LimitError::TooMany { max: sw_session_api::JOBS_MAX as u32 },
@@ -211,11 +202,11 @@ pub(crate) fn start<S: Send + 'static, P: Producer>(
         captures: captures.clone(),
         running: Some(stop.clone()),
     };
-    let old = match put(kind, &mut locked((kind.results)(session)), (store, &captures), entry) {
+    let old = match put(kind, &mut locked((kind.results)(session.work())), (store, &captures), entry) {
         Ok(old) => old,
         Err(full) => {
             close(kind, &captures, producer, true);
-            locked(&session.jobs).end(job, Ended::Cancelled);
+            session.work().jobs().end(job, Ended::Cancelled);
             return Err(full);
         }
     };
@@ -247,7 +238,7 @@ fn put<S>(kind: &Kind<S>, list: &mut Results<S>, store: (u64, &Captures), entry:
 
 /// A nonce for a run of the session, refused for an input on a run the session does not hold: a run of its tapes, or
 /// the run of a result it shows, such as the bursts a rate counts.
-fn nonce_of(session: &Session, captures: &Captures, input: TrackRef) -> Reply<u64> {
+fn nonce_of<H: Host>(session: &H, captures: &Captures, input: TrackRef) -> Reply<u64> {
     let mut tapes = session.tapes();
     if tapes.run(input.run).is_none() && !shown_run(captures, input.run) {
         return Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownTape }));
@@ -262,34 +253,34 @@ fn shown_run(captures: &Captures, run: RunId) -> bool {
 }
 
 /// Starts the task that runs job `job`; a task that cannot start fails the job.
-fn spawn<S: Send + 'static, P: Producer>(
+fn spawn<H: Host, S: Send + 'static, P: Producer>(
     kind: &'static Kind<S>,
-    session: &Arc<Session>,
+    session: &Arc<H>,
     captures: Captures,
     producer: P,
     (job, stop): (JobId, Stop),
 ) {
     let task = Arc::clone(session);
-    let work = Box::pin(async move { run(kind, &task, &captures, producer, (job, &stop)) });
-    if let Err(error) = session.tasks.spawn(kind.task, work) {
+    let work = Box::pin(async move { run(kind, &*task, &captures, producer, (job, &stop)) });
+    if let Err(error) = session.spawn(kind.task, work) {
         failed(kind, &error);
-        settle(kind, session, job, None);
-        locked(&session.jobs).end(job, Ended::Failed("no task started"));
+        settle(kind, &**session, job, None);
+        session.work().jobs().end(job, Ended::Failed("no task started"));
     }
     session.note(ChangeKind::Jobs);
 }
 
 /// The session's results of `kind`, of its store now, each as `info` says it.
-pub(crate) fn list<S, T>(kind: &Kind<S>, session: &Session, info: impl Fn(&Entry<S>) -> T) -> Vec<T> {
+pub(crate) fn list<H: Host, S, T>(kind: &Kind<S>, session: &H, info: impl Fn(&Entry<S>) -> T) -> Vec<T> {
     let (store, captures) = store_now(session);
-    let mut list = locked((kind.results)(session));
+    let mut list = locked((kind.results)(session.work()));
     list.of(kind, (store, &captures)).iter().map(info).collect()
 }
 
 /// Drops the result of `kind` over `input`: its job is cancelled and its run hidden.
-pub(crate) fn drop_one<S>(kind: &Kind<S>, session: &Session, input: TrackRef) -> Reply<()> {
+pub(crate) fn drop_one<H: Host, S>(kind: &Kind<S>, session: &H, input: TrackRef) -> Reply<()> {
     let (store, captures) = store_now(session);
-    let mut list = locked((kind.results)(session));
+    let mut list = locked((kind.results)(session.work()));
     let entries = list.of(kind, (store, &captures));
     let at = entries.iter().position(|entry| entry.input == input);
     let old = entries.remove(at.ok_or(CallError::Api(SessionError::NotFound))?);
@@ -300,8 +291,8 @@ pub(crate) fn drop_one<S>(kind: &Kind<S>, session: &Session, input: TrackRef) ->
 }
 
 /// Drops the results of `kind` over the tracks of `runs`, the runs of a tape removed.
-pub(crate) fn drop_of_runs<S>(kind: &Kind<S>, session: &Session, runs: &[RunId]) {
-    let mut list = locked((kind.results)(session));
+pub(crate) fn drop_of_runs<H: Host, S>(kind: &Kind<S>, session: &H, runs: &[RunId]) {
+    let mut list = locked((kind.results)(session.work()));
     let (gone, kept) = core::mem::take(&mut list.entries).into_iter().partition(|entry| runs.contains(&entry.input.run));
     list.entries = kept;
     drop(list);
@@ -323,7 +314,7 @@ fn retire<S>(old: &Entry<S>) {
 }
 
 /// Runs the job: steps until all the input holds sealed is read or the job is asked to stop.
-fn run<S, P: Producer>(kind: &Kind<S>, session: &Session, captures: &Captures, mut producer: P, (job, stop): (JobId, &Stop)) {
+fn run<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Captures, mut producer: P, (job, stop): (JobId, &Stop)) {
     let ended = loop {
         if stop.asked() {
             break Ok(false);
@@ -333,7 +324,7 @@ fn run<S, P: Producer>(kind: &Kind<S>, session: &Session, captures: &Captures, m
             Err(error) => break Err(error),
         };
         set_written(kind, session, job, producer.written());
-        locked(&session.jobs).progress(job, stepped.done.unbounded(), kind.phase);
+        session.work().jobs().progress(job, stepped.done.unbounded(), kind.phase);
         if stepped.all {
             break Ok(true);
         }
@@ -351,14 +342,14 @@ fn run<S, P: Producer>(kind: &Kind<S>, session: &Session, captures: &Captures, m
             Ended::Failed(&error.to_string())
         }
     };
-    locked(&session.jobs).end(job, end);
+    session.work().jobs().end(job, end);
     session.note(ChangeKind::Jobs);
 }
 
 /// Notes that job `job` no longer runs, its run closed with `written` written: whether its result is still listed, its
 /// run then the list's to drop; else the job drops it.
-fn settle<S>(kind: &Kind<S>, session: &Session, job: JobId, written: Option<u64>) -> bool {
-    let mut list = locked((kind.results)(session));
+fn settle<H: Host, S>(kind: &Kind<S>, session: &H, job: JobId, written: Option<u64>) -> bool {
+    let mut list = locked((kind.results)(session.work()));
     let entry = list.entries.iter_mut().find(|entry| entry.job == Some(job));
     entry
         .map(|entry| {
@@ -369,8 +360,8 @@ fn settle<S>(kind: &Kind<S>, session: &Session, job: JobId, written: Option<u64>
 }
 
 /// Notes what job `job` wrote so far.
-fn set_written<S>(kind: &Kind<S>, session: &Session, job: JobId, written: u64) {
-    let mut list = locked((kind.results)(session));
+fn set_written<H: Host, S>(kind: &Kind<S>, session: &H, job: JobId, written: u64) {
+    let mut list = locked((kind.results)(session.work()));
     let entry = list.entries.iter_mut().find(|entry| entry.job == Some(job));
     if let Some(entry) = entry.filter(|entry| entry.written != written) {
         entry.written = written;

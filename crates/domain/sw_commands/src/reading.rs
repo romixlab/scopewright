@@ -6,7 +6,6 @@
 
 use crate::calls::{connection, tape_error};
 use crate::jobs::{Ended, Stop};
-use crate::lock::locked;
 use crate::marks;
 use crate::sound::{Found, NOT_OPENED};
 use crate::state::Session;
@@ -61,7 +60,7 @@ pub(crate) fn start(session: &Arc<Session>, cx: &CallContext, plan: Plan) -> Rep
     let mut run = session.tapes().begin_file(&plan.joins).map_err(tape_error)?;
     let id = run.capture().id();
     let phase = if plan.spill_first { SPILLING } else { READING };
-    let started = locked(&session.jobs).start(plan.command, me.id, phase);
+    let started = session.work.jobs().start(plan.command, me.id, phase);
     let run = Unjoined(Some(run));
     let Ok((job, stop)) = started else {
         return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max: JOBS_MAX as u32 } }));
@@ -76,7 +75,7 @@ pub(crate) fn start(session: &Arc<Session>, cx: &CallContext, plan: Plan) -> Rep
     if let Err(error) = session.tasks.spawn(TASK, work) {
         // The work was dropped with its run, which the store dropped then.
         marks::sound_failed(NOT_OPENED, &error);
-        locked(&session.jobs).end(job, Ended::Failed("no task started"));
+        session.work.jobs().end(job, Ended::Failed("no task started"));
     }
     session.note(ChangeKind::Jobs);
     Ok((job, id))
@@ -148,13 +147,13 @@ fn permille(written: Count<Sample, u64>, total: Option<Count<Sample, u64>>) -> D
 
 /// Notes that job `job` got `done` of its work, in `phase`.
 fn progress(session: &Session, job: JobId, done: Permille<u16>, phase: &str) {
-    locked(&session.jobs).progress(job, done, phase);
+    session.work.jobs().progress(job, done, phase);
     session.note(ChangeKind::Jobs);
 }
 
 /// Ends job `job` as `ended`.
 fn end(session: &Session, job: JobId, ended: Ended<'_>) {
-    locked(&session.jobs).end(job, ended);
+    session.work.jobs().end(job, ended);
     session.note(ChangeKind::Jobs);
 }
 

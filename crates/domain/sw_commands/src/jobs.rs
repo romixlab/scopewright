@@ -5,11 +5,11 @@
 //! cancelled. `session.jobs` lists the running ones and those that ended last, at most [JOBS_MAX]; a job that ended
 //! makes room for a new one.
 
-use crate::calls::cut;
+use crate::work::bounded;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api_types::ActorId;
-use sw_session_api::{JOB_ERROR_MAX, JOB_PATH_MAX, JOB_PHASE_MAX, JOBS_MAX, JobId, JobInfoOwned, JobStateOwned};
+use sw_session_api::{JOB_PHASE_MAX, JOBS_MAX, JobId, JobInfoOwned, JobStateOwned};
 use ww_api::prelude::MaxLen;
 use ww_si::Permille;
 
@@ -60,7 +60,7 @@ impl Jobs {
         let stop = Stop::default();
         let info = JobInfoOwned {
             id,
-            path: MaxLen::new(cut(path, JOB_PATH_MAX).to_owned()).expect("cut to JOB_PATH_MAX"),
+            path: bounded(path),
             actor,
             done: Permille::new(0),
             phase: phase_text(phase),
@@ -96,9 +96,7 @@ impl Jobs {
                 job.info.done = Permille::new(1000);
                 JobStateOwned::Done
             }
-            Ended::Failed(error) => JobStateOwned::Failed {
-                error: MaxLen::new(cut(error, JOB_ERROR_MAX).to_owned()).expect("cut to JOB_ERROR_MAX"),
-            },
+            Ended::Failed(error) => JobStateOwned::Failed { error: bounded(error) },
             Ended::Cancelled => JobStateOwned::Cancelled,
         };
     }
@@ -122,14 +120,17 @@ impl Jobs {
 /// How a job ended.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Ended<'a> {
+    /// It did all its work.
     Done,
+    /// It stopped on the error it names.
     Failed(&'a str),
+    /// It was asked to stop and did.
     Cancelled,
 }
 
 /// `phase` cut to the length a job's phase takes.
 fn phase_text(phase: &str) -> MaxLen<String, JOB_PHASE_MAX> {
-    MaxLen::new(cut(phase, JOB_PHASE_MAX).to_owned()).expect("cut to JOB_PHASE_MAX")
+    bounded(phase)
 }
 
 #[cfg(test)]
