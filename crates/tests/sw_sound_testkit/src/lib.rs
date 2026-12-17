@@ -56,10 +56,16 @@ pub fn saw(bits: u32) -> impl Iterator<Item = i64> {
     (0..).map(move |k: i64| (k * 7919 % span) - span / 2)
 }
 
-/// `len` values over the full scale of `bits`: a quiet noise about 78 dB under full scale, and a click of `click`
-/// samples starting at each of `at`, a tone at half the rate a quarter of full scale high that decays to the noise.
+/// `len` values over the full scale of `bits`: a quiet noise with a click starting at each of `at`.
+///
+/// The noise is about 78 dB under full scale. A click of `click` samples is a tone at half the rate, half of
+/// full scale high, that decays to the noise.
+///
+/// # Panics
+///
+/// `bits` is under 14 or over 62, or a click is longer than an `i64` counts.
 pub fn clicks(bits: u32, len: usize, at: &[usize], click: usize) -> Vec<i64> {
-    let quarter = 1i64 << (bits - 2);
+    let half = 1i64 << (bits - 2);
     let noise = (1i64 << (bits - 1)) >> 13;
     let mut seed = 0x2545_f491_u64;
     let mut values: Vec<i64> = (0..len)
@@ -74,7 +80,7 @@ pub fn clicks(bits: u32, len: usize, at: &[usize], click: usize) -> Vec<i64> {
         for (k, value) in values.iter_mut().skip(*start).take(click).enumerate() {
             let k = i64::try_from(k).expect("a click is short");
             let sign = if k % 2 == 0 { 1 } else { -1 };
-            *value += sign * quarter * (width - k) / width;
+            *value += sign * half * (width - k) / width;
         }
     }
     values

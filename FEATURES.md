@@ -427,9 +427,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   (`sw_capture::STORE_MAX`, 256 MiB) drops its oldest pieces past its bound, as eventfull documents. The spectrogram
   of cube_18_water22.wav (45 s at 192 kHz) reaches it at close and then reads from step 253: the lane is blank for
   its first 1.4 s. In a store on file it reads from step 0. Fixed by spilling to disk instead of dropping.
-- 🚧 **TL-15 Bursts lane** of any series track (a sound, an ADC channel, a current, a vibration, an RF magnitude), from
+- ✅ **TL-15 Bursts lane** of any series track (a sound, an ADC channel, a current, a vibration, an RF magnitude), from
   eventfull's burst detector (its AX-21), as an events lane under it: one span per burst with its peak, rise, energy
-  and centroid. Missing: the timeline's menus.
+  and centroid.
   - Done: `session.find_bursts` finds them as a job, its run shown as it grows; the on and off levels and ratios in
     dB, the short and long windows, the gap, the longest burst, the centroid's FFT and the channel are its settings,
     and new ones are a new run in place of the old. `session.bursts` lists them, also those of a saved project
@@ -437,6 +437,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the setting `bursts.presets` names presets of the settings, "Ice crackle" and "Clicks" by default, times
     and levels written with their unit ("250 us", "12 dB"); `session.bursts_presets` lists them, and a preset refused
     is a warning (`sw_settings/src/bursts.rs`, `Commands::use_bursts_presets`). Tests: `sw_commands/tests/it/bursts.rs`.
+  - Done: a series lane's menu offers Analyse ▸ Bursts; the bursts lane's menu ticks the ratio's on and off, the
+    short and long windows, the gap and the channel, applies a preset and removes it. An entry the session would
+    refuse stays, off, saying why. A burst reads as its peak in dBFS and its centroid, its tooltip every feature
+    (`sw_timeline_ui/src/bursts.rs`, `burst.rs`). Tests: `sw_timeline_ui/tests/it/bursts.rs`.
+- 📋 **TL-16 Bursts follow a recording**: the bursts of a series that still grows are found as it grows. The job ends once
+  it has read what the series holds sealed.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

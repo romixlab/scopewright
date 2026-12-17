@@ -40,7 +40,7 @@ fn crackling() -> Vec<i64> {
 }
 
 /// Right-clicks the head of `track`'s lane: its menu opens.
-fn open_menu(h: &mut Harness<'_, State>, track: TrackId) {
+pub(crate) fn open_menu(h: &mut Harness<'_, State>, track: TrackId) {
     let head = h.state().panel.head_rect(track).expect("the lane's head is on screen");
     h.hover_at(head.center());
     press_with(h, head.center(), true, PointerButton::Secondary);
@@ -49,7 +49,7 @@ fn open_menu(h: &mut Harness<'_, State>, track: TrackId) {
 }
 
 /// Clicks the entry `label` of an open menu.
-fn choose(h: &mut Harness<'_, State>, label: &str) {
+pub(crate) fn choose(h: &mut Harness<'_, State>, label: &str) {
     h.get_by_label(label).click();
     h.run_steps(2);
 }

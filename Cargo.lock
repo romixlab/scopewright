@@ -5571,6 +5571,7 @@ dependencies = [
  "sw_i2c",
  "sw_items",
  "sw_panels",
+ "sw_settings",
  "sw_sound",
  "sw_sound_testkit",
  "sw_uart",

@@ -4,6 +4,7 @@
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
+mod bursts;
 mod comments;
 mod i2c;
 mod record;

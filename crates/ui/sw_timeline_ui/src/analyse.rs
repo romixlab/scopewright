@@ -1,17 +1,22 @@
 //! Analyses of a track from its lane's menu (TL-10). A sound lane's menu offers Analyse ▸ Spectrogram; the spectrogram
 //! then shows as a heat-map lane right under its sound, and its own menu holds its settings: FFT size, window, overlap
-//! and engine, each ticked where it holds, and Remove. A change of settings computes it again.
+//! and engine, each ticked where it holds, and Remove. A change of settings computes it again. Any series lane's menu
+//! offers Analyse ▸ Bursts too (TL-15, module `bursts`).
 //!
 //! Every entry runs a command of the session through the gate, as the person at the window, so an agent can do the
-//! same (AI-1); the lanes show what the store holds. The panel reads the spectrograms when the session's change feed
-//! tells of a job, never blocking a frame.
+//! same (AI-1); the lanes show what the store holds. The panel reads the spectrograms, the bursts and their presets
+//! when the session's change feed tells of a job, never blocking a frame.
 
+use crate::bursts;
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
-use sw_api::sw_session_api::{ChangeKind, JobId, JobStateOwned, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
+use sw_api::sw_session_api::{
+    BurstsInfo, BurstsPresetOwned, ChangeKind, JobId, JobStateOwned, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow,
+};
 use sw_api_types::ww_si::Count;
 use sw_api_types::{TrackId, TrackRef};
+use sw_capture::Bursts;
 use sw_capture::eventfull_store::{Store, describe};
 use sw_panels::{Api, Changes};
 use ve_basics::calls::Feed;
@@ -22,7 +27,7 @@ const SPECTROGRAM: &str = "analyse.spectrogram";
 /// The id of Remove on a spectrogram's lane.
 const REMOVE: &str = "spectrogram.remove";
 /// The submenu of analyses on a track's lane.
-const ANALYSE: &str = "Analyse";
+pub(crate) const ANALYSE: &str = "Analyse";
 /// The FFT sizes a spectrogram's menu offers, in points.
 const FFT_SIZES: [u32; 9] = [256, 512, 1024, 2048, 4096, 8192, 16_384, 32_768, 65_536];
 /// The overlaps a spectrogram's menu offers, in eighths of its FFT, with their names.
@@ -47,18 +52,21 @@ const ENGINES: [(SpectrumEngine, &str, &str); 2] = [
     (SpectrumEngine::Exact, "Exact", "The same bits on every machine, slower: for results to compare"),
 ];
 
-/// What the menus know of the session's spectrograms, from the last read.
+/// What the menus know of the session's analyses, from the last read.
 #[derive(Debug, Default)]
-struct Known {
+pub(crate) struct Known {
     spectrograms: Vec<SpectrogramInfo>,
+    bursts: Vec<BurstsInfo>,
+    /// The presets of the bursts' settings.
+    presets: Vec<BurstsPresetOwned>,
     /// The jobs that run.
     running: Vec<JobId>,
 }
 
 /// What a finished call gives the panel.
 #[derive(Debug)]
-enum Done {
-    /// A read of the spectrograms and the jobs, or why it failed.
+pub(crate) enum Done {
+    /// A read of the analyses and the jobs, or why it failed.
     Read(Result<Known, String>),
     /// A command ended; `what` says it in words.
     Sent { what: String, result: Result<(), String> },
@@ -91,10 +99,19 @@ impl Analyses {
         Box::new(move |lane| {
             let track = lane.track;
             let known = known.lock().unwrap_or_else(PoisonError::into_inner);
-            match known.spectrograms.iter().find(|s| s.output.is_some_and(|o| o.track == track)) {
-                Some(spectrogram) => settings_entries(spectrogram, known.running.contains(&spectrogram.job)),
-                None => sound_of(&store, track).map_or_else(Vec::new, |sound| analyse_entries(&known, sound)),
+            if let Some(spectrogram) = known.spectrograms.iter().find(|s| s.output.is_some_and(|o| o.track == track)) {
+                return settings_entries(spectrogram, known.running.contains(&spectrogram.job));
             }
+            if let Some(found) = known.bursts.iter().find(|b| b.output.track == track) {
+                let running = found.job.is_some_and(|job| known.running.contains(&job));
+                let channels = Bursts::channels_of(&store, (found.input.tape, found.input.track));
+                return bursts::settings_entries(found, &known.presets, running, channels);
+            }
+            let mut entries = sound_of(&store, track).map_or_else(Vec::new, |sound| analyse_entries(&known, sound));
+            if let Some(input) = bursts::series_of(&store, track) {
+                entries.push(bursts::analyse_entry(known.bursts.iter().any(|b| b.input == input)));
+            }
+            entries
         })
     }
 
@@ -104,13 +121,13 @@ impl Analyses {
         for done in self.feed.poll(ctx, || read(api.clone())) {
             match done {
                 Done::Read(Ok(known)) => *self.known.lock().unwrap_or_else(PoisonError::into_inner) = known,
-                Done::Read(Err(error)) => self.failed = Some(format!("The spectrograms could not be read: {error}")),
+                Done::Read(Err(error)) => self.failed = Some(format!("The analyses could not be read: {error}")),
                 Done::Sent { what, result } => self.failed = result.err().map(|error| format!("{what} failed: {error}")),
             }
         }
     }
 
-    /// Whether a spectrogram is being computed: its lane grows.
+    /// Whether a spectrogram is being computed or bursts are being found: its lane grows.
     pub(crate) fn computing(&self) -> bool {
         !self.known.lock().unwrap_or_else(PoisonError::into_inner).running.is_empty()
     }
@@ -136,7 +153,14 @@ impl Analyses {
             let what = "Spectrogram".to_owned();
             return Some((what.clone(), Box::pin(compute(api, sound, SpectrogramSettings::DEFAULT, what))));
         }
+        if chosen.id == bursts::BURSTS {
+            return Some(bursts::begin(api, bursts::series_of(store, chosen.track.track)?));
+        }
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        if chosen.id.starts_with(bursts::PREFIX) {
+            let found = known.bursts.iter().find(|b| b.output.track == chosen.track.track)?;
+            return bursts::command(api, found, &known.presets, &chosen.id);
+        }
         let spectrogram = known.spectrograms.iter().find(|s| s.output.is_some_and(|o| o.track == chosen.track.track))?;
         let input = spectrogram.input;
         if chosen.id == REMOVE {
@@ -150,16 +174,19 @@ impl Analyses {
 }
 
 /// A command sent from a lane's menu.
-type Call = std::pin::Pin<Box<dyn std::future::Future<Output = Done> + Send>>;
+pub(crate) type Call = std::pin::Pin<Box<dyn std::future::Future<Output = Done> + Send>>;
 
-/// Reads the spectrograms and the jobs that run.
+/// Reads the spectrograms, the bursts, their presets and the jobs that run.
 async fn read(api: Api) -> Done {
     let cx = CallContext::local();
     let read = async {
-        let spectrograms = api.session().spectrograms(&cx).await.map_err(|e| e.to_string())?.into_inner();
-        let jobs = api.session().jobs(&cx).await.map_err(|e| e.to_string())?.into_inner();
+        let session = api.session();
+        let spectrograms = session.spectrograms(&cx).await.map_err(|e| e.to_string())?.into_inner();
+        let bursts = session.bursts(&cx).await.map_err(|e| e.to_string())?.into_inner();
+        let presets = session.bursts_presets(&cx).await.map_err(|e| e.to_string())?.into_inner();
+        let jobs = session.jobs(&cx).await.map_err(|e| e.to_string())?.into_inner();
         let running = jobs.iter().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
-        Ok(Known { spectrograms, running })
+        Ok(Known { spectrograms, bursts, presets, running })
     };
     Done::Read(read.await)
 }

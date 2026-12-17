@@ -8,7 +8,7 @@
 //! the input and the settings.
 
 use eventfull_bursts::{Error, PRODUCER, Producer, Settings};
-use eventfull_core::{RunId, TrackId};
+use eventfull_core::{ItemsOwned, RunId, TrackId, TrackKindOwned};
 use eventfull_store::{HeldRun, RunOptions, Store, describe};
 use std::sync::Arc;
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
@@ -16,6 +16,10 @@ use ww_si::Count;
 use ww_si::units::Sample;
 
 pub use eventfull_bursts::{Db, Hysteresis, Settings as BurstsSettings};
+pub use eventfull_core::{BURST_PATH, Burst};
+
+/// The crate whose type a bursts track's items are: [Burst] at [BURST_PATH].
+pub const BURST_CRATE: &str = "eventfull_core";
 
 /// How far a result got: the input's samples read, of those it holds sealed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +86,16 @@ impl Bursts {
         Ok(bursts)
     }
 
+    /// The channels of series track `input` of run `input_run` in `store`: `None` for a track that is no series of
+    /// numbers, or one of a grid of cells such as a spectrogram.
+    pub fn channels_of(store: &Store, (input_run, input): (RunId, TrackId)) -> Option<u32> {
+        let described = store.described(input_run).ok()?;
+        let def = described.track_by_id(input)?;
+        let TrackKindOwned::Series(series) = &def.kind else { return None };
+        let numbers = matches!(def.items, ItemsOwned::Numbers { .. });
+        (numbers && series.axes.is_empty()).then_some(series.channels.0)
+    }
+
     /// The result's run.
     pub fn run(&self) -> RunId {
         self.producer.run().id()
@@ -143,5 +157,16 @@ impl Bursts {
             track,
             found,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bursts_track_names_its_items_by_the_burst_crate_and_path() {
+        let named = eventfull_core::type_ref_owned(BURST_PATH);
+        assert_eq!((named.krate.crate_id.as_str(), named.path.as_str()), (BURST_CRATE, "Burst"));
     }
 }

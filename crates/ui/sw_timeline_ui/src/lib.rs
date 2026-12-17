@@ -6,7 +6,9 @@
 //!
 //! A sound file opened into the session draws as a waveform lane; Space with the cursor on it plays it through the
 //! sound device (FILE-2, module `play`). Its lane's menu offers Analyse ▸ Spectrogram: the spectrogram shows as a
-//! heat-map lane right under it, its settings in that lane's own menu (TL-10, module `analyse`).
+//! heat-map lane right under it, its settings in that lane's own menu (TL-10, module `analyse`). Any series lane's menu
+//! offers Analyse ▸ Bursts: an events lane right under it, its thresholds and presets in its own menu (TL-15, module
+//! `bursts`).
 //!
 //! The commentary lane sits under the ruler (TL-11): the project's comment threads, each a mark at its place. C opens
 //! the composer on the selection; a post, reply or resolve there is a command of the session, sent as the person at the
@@ -21,6 +23,9 @@
 mod act;
 #[cfg(not(target_arch = "wasm32"))]
 mod analyse;
+mod burst;
+#[cfg(not(target_arch = "wasm32"))]
+mod bursts;
 mod comments;
 mod i2c;
 #[cfg(not(target_arch = "wasm32"))]

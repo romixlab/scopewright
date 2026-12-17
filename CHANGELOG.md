@@ -13,6 +13,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Command `session.find_bursts` finds the bursts of a series track as a job, an events lane of spans (TL-15).
 - Commands `session.bursts`, `drop_bursts` and `bursts_presets` list, drop and preset the bursts results (TL-15).
 - Setting `bursts.presets` names threshold presets for bursts, "Ice crackle" and "Clicks" by default (TL-15).
+- Analyse ▸ Bursts on a series lane; the bursts lane's menu sets thresholds, applies presets and removes it (TL-15).
+- A burst on the timeline reads as its peak in dBFS and centroid; its tooltip lists every feature (TL-15).
 
 ### Changed
 

@@ -37,7 +37,7 @@ use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 use {eventfull_store::ProjectOptions, std::path::Path};
 
 pub use batched::TimedEntries;
-pub use bursts::{Bursts, BurstsFound, BurstsRead, BurstsSettings, Db, Hysteresis};
+pub use bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts, BurstsFound, BurstsRead, BurstsSettings, Db, Hysteresis};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
 pub use eventfull_bursts::Error as BurstsError;
 pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};

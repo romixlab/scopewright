@@ -47,6 +47,8 @@ eventfull_player = { workspace = true, features = ["fakes"] }
 futures-lite = { workspace = true }
 sw_capture_api = { workspace = true, features = ["std"] }
 sw_fake_device = { workspace = true }
+# the presets of the bursts' thresholds the app gives the session (TL-15)
+sw_settings = { workspace = true }
 sw_i2c = { workspace = true }
 sw_sound_testkit = { workspace = true }
 sw_ui_testkit = { workspace = true }

@@ -47,11 +47,16 @@ fn opened(dir: &std::path::Path) -> (Commands, TrackId) {
 
 /// A session holding a 16-bit clip of `samples` at [RATE] opened at session time 0, and the clip's track.
 pub(crate) fn opened_with(dir: &std::path::Path, samples: &[i64]) -> (Commands, TrackId) {
+    opened_at(dir, RATE, samples)
+}
+
+/// A session holding a 16-bit clip of `samples` at `rate` opened at session time 0, and the clip's track.
+pub(crate) fn opened_at(dir: &std::path::Path, rate: u32, samples: &[i64]) -> (Commands, TrackId) {
     let clock = Arc::new(SteppingClock { now_ns: AtomicI64::new(HELD_AT_NS), step_ns: AtomicI64::new(0) });
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
     let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
     let file = dir.join("ice.wav");
-    Clip { rate: RATE, bytes: 2 }.wav(&file, samples).expect("the clip written");
+    Clip { rate, bytes: 2 }.wav(&file, samples).expect("the clip written");
     let path = file.to_str().expect("a scratch path is text").to_owned();
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(path).expect("a short path"));
     let served = commands.clone().served();
