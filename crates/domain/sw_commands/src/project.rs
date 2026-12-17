@@ -375,6 +375,6 @@ fn tape_error(error: TapeError) -> CallError<SessionError> {
             let max = u32::try_from(max).expect("TAPES_MAX fits a u32");
             CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } })
         }
-        other => crate::session::tape_error(other),
+        other => crate::calls::tape_error(other),
     }
 }

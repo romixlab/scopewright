@@ -4,7 +4,7 @@
 //! [crate::edits] (PLAT-8). More sessions, sources and decoders answer `unimplemented` until their features land; each
 //! names its feature.
 
-use crate::calls::invalid;
+use crate::calls::{invalid, tape_error};
 use crate::edits::{self, Args, Made};
 use crate::lock::locked;
 use crate::project;
@@ -12,7 +12,7 @@ use crate::shared::{SESSION, Shared};
 use crate::sources::{source_info, streaming};
 use std::sync::Arc;
 use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned, ThreadState};
-use sw_session::{Editor, ItemError, TakeBackError, Tape, TapeError, Tapes, ThreadError};
+use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
     Attached, AttachmentId, COMMENT_MAX, Change, DecoderParamsOwned, ENTRIES_MAX, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned,
     ProjectPathOwned, Revision, SESSIONS_MAX, SOURCES_MAX, SessionError, SessionInfoOwned, SourceInfoOwned, TAG_MAX, TAGS_MAX, TAPES_MAX,
@@ -100,13 +100,6 @@ fn tape_info(tape: &Tape) -> TapeInfoOwned {
 /// The name of `tape` on the wire.
 pub(crate) fn tape_name(tape: &Tape) -> MaxLen<String, TAPE_NAME_MAX> {
     tape.name().clone()
-}
-
-pub(crate) fn tape_error(error: TapeError) -> CallError<SessionError> {
-    match error {
-        TapeError::Unknown => CallError::Api(SessionError::Lookup { lookup: sw_api_types::LookupError::UnknownTape }),
-        other => Error::internal(other.to_string()).into(),
-    }
 }
 
 impl sw_session_api::Session for SessionArea<'_> {
