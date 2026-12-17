@@ -26,7 +26,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Changes of devices, roles, actors and grants reach the feed of every session (PLAT-8).
 - Each session records on a clock of its own, anchored to UTC in the project (PLAT-19).
 - Tapes and acts of an earlier session lie at their wall time, before the tapes recorded now (PLAT-19).
-- A project saved by 0.22 or earlier is placed by its file's time; its lanes and `TapeInfo.estimated` say so (PLAT-19).
+- A project saved by 0.22 or earlier is placed by its file's time, marked `TapeInfo.estimated` (PLAT-19).
 - A tape is a named group of runs; recordings, acts and opened files join tape 1 by default (PLAT-8).
 - `session.open_sound` puts a sound file on tape 1 unless `own_tape` asks for a tape of its own (FILE-2).
 - Projects of the old tape line open, each old tape as a tape of one run (PLAT-8).
