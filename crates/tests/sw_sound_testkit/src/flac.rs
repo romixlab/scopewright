@@ -59,7 +59,10 @@ fn frame(out: &mut Vec<u8>, (number, size_code, width): (usize, u8, usize), bloc
 
 /// Appends `frame` as FLAC codes a frame number: UTF-8, extended to 36 bits.
 fn utf8(out: &mut Vec<u8>, frame: u64) {
-    let Some(tail) = [0x80_u64, 0x800, 0x1_0000, 0x20_0000, 0x400_0000, 0x8000_0000].iter().position(|limit| frame < *limit) else {
+    let Some(tail) = [0x80_u64, 0x800, 0x1_0000, 0x20_0000, 0x400_0000, 0x8000_0000]
+        .iter()
+        .position(|limit| frame < *limit)
+    else {
         return code(out, frame, 6);
     };
     code(out, frame, tail);

@@ -20,9 +20,9 @@ use sw_sound::SoundError;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
-use ww_si::units::Sample;
 use ww_si::prefix::Milli;
 use ww_si::units::Ratio;
+use ww_si::units::Sample;
 use ww_si::{Count, Fixed, Nanos, Permille, Range};
 
 /// The name of a read's task.

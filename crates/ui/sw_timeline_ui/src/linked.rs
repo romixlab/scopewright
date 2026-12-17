@@ -121,10 +121,7 @@ impl Reading {
 }
 
 /// Why a table or histogram could not be read: the error of its build, or the one `failed` finds in what it shows.
-pub(crate) fn error_of<S>(
-    shown: Option<&Result<S, TableError>>,
-    failed: impl Fn(&S) -> Option<&StoreError>,
-) -> Option<String> {
+pub(crate) fn error_of<S>(shown: Option<&Result<S, TableError>>, failed: impl Fn(&S) -> Option<&StoreError>) -> Option<String> {
     match shown? {
         Ok(shown) => failed(shown).map(ToString::to_string),
         Err(error) => Some(error.to_string()),
