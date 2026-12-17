@@ -1,0 +1,539 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sw_items",
+  "description": "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the tapes of a project, the I2C transactions the app sent.",
+  "version": 7,
+  "wire": "w1.4",
+  "items": {
+    "sw_items::act::Act": {
+      "description": "One act on hardware: a span item of a tape's Who track, from the call's start to its answer. One track per actor, labelled Who, with the dimension actor.",
+      "ends": "spans",
+      "dimensions": [
+        "actor"
+      ],
+      "value": {
+        "$ref": "#/$defs/Act"
+      }
+    },
+    "sw_items::i2c::I2cCall": {
+      "description": "One I2C transaction the app sent: a span item of a bus's track, from the call's start to its answer. One track per bus, labelled I2C, with the dimensions device and bus.",
+      "ends": "spans",
+      "dimensions": [
+        "device",
+        "bus"
+      ],
+      "value": {
+        "$ref": "#/$defs/I2cCall"
+      }
+    },
+    "sw_items::tape::Tape": {
+      "description": "One tape of a project: a named group of runs with its own number. A user item of the project without anchors, one per tape.",
+      "value": {
+        "$ref": "#/$defs/Tape"
+      }
+    }
+  },
+  "$defs": {
+    "Act": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "description": "When the call started, in ns from the session's zero."
+        },
+        "end": {
+          "type": "integer",
+          "description": "When its answer came, in ns from the session's zero."
+        },
+        "actor": {
+          "$ref": "../../sw_api_types/schema/v1.json#/$defs/ActorId",
+          "description": "Who called."
+        },
+        "approver": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "../../sw_api_types/schema/v1.json#/$defs/ActorId"
+            }
+          ],
+          "description": "Who approved, when a person did."
+        },
+        "via": {
+          "$ref": "#/$defs/Authority",
+          "description": "What allowed it."
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 32
+            }
+          ],
+          "description": "The device's role. At most 32 bytes of UTF-8."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The command's path. At most 256 bytes of UTF-8."
+        },
+        "args": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The arguments as text. At most 1024 bytes of UTF-8."
+        },
+        "effects": {
+          "$ref": "../../sw_api_types/schema/v1.json#/$defs/Effects",
+          "description": "The command's declared effects, the bits of ww_self::Effects."
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome",
+          "description": "How it ended."
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "actor",
+        "approver",
+        "via",
+        "role",
+        "path",
+        "args",
+        "effects",
+        "outcome"
+      ],
+      "additionalProperties": false,
+      "title": "Act"
+    },
+    "Authority": {
+      "oneOf": [
+        {
+          "const": "Policy",
+          "description": "The policy allowed it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Grant": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "Grant"
+          ],
+          "additionalProperties": false,
+          "description": "A grant allowed it, by its number."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Approval": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "Approval"
+          ],
+          "additionalProperties": false,
+          "description": "A person approved it, by the approval's number."
+        }
+      ],
+      "description": "What allowed an act.",
+      "title": "Authority"
+    },
+    "I2cCall": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "description": "When the call started, in ns from the session's zero."
+        },
+        "end": {
+          "type": "integer",
+          "description": "When its answer came, in ns from the session's zero."
+        },
+        "addr": {
+          "$ref": "#/$defs/I2cAddress",
+          "description": "The chip addressed."
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/I2cPart"
+          },
+          "maxItems": 16,
+          "description": "The parts in bus order, a repeated start between two. At most 16."
+        },
+        "outcome": {
+          "$ref": "#/$defs/I2cOutcome",
+          "description": "How it ended."
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "addr",
+        "parts",
+        "outcome"
+      ],
+      "additionalProperties": false,
+      "title": "I2cCall"
+    },
+    "I2cAddress": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Seven": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 127
+            }
+          },
+          "required": [
+            "Seven"
+          ],
+          "additionalProperties": false,
+          "description": "A 7-bit address."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Ten": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1023
+            }
+          },
+          "required": [
+            "Ten"
+          ],
+          "additionalProperties": false,
+          "description": "A 10-bit address."
+        }
+      ],
+      "description": "An I2C address, ww_i2c::I2cAddress.",
+      "title": "I2cAddress"
+    },
+    "I2cPart": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Write": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "$ref": "#/$defs/PartBytes",
+                  "description": "The bytes, as sent."
+                }
+              },
+              "required": [
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Write"
+          ],
+          "additionalProperties": false,
+          "description": "Bytes written to the chip."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Read": {
+              "type": "object",
+              "properties": {
+                "len": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "How many bytes were asked for."
+                },
+                "data": {
+                  "$ref": "#/$defs/PartBytes",
+                  "description": "What came back; empty when the transaction failed."
+                }
+              },
+              "required": [
+                "len",
+                "data"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Read"
+          ],
+          "additionalProperties": false,
+          "description": "Bytes read from the chip."
+        }
+      ],
+      "description": "One part of a transaction: what went one way between two starts.",
+      "title": "I2cPart"
+    },
+    "PartBytes": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "maxItems": 512,
+      "description": "The bytes of one part. At most 512.",
+      "title": "PartBytes"
+    },
+    "I2cOutcome": {
+      "oneOf": [
+        {
+          "const": "Done",
+          "description": "Every byte was acknowledged."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Nack": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "The part it happened in, from 0."
+                },
+                "byte": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 65535
+                    }
+                  ],
+                  "description": "The byte on the bus within that part: 0 the address, n the n-th data byte; null when the device cannot tell."
+                }
+              },
+              "required": [
+                "part",
+                "byte"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Nack"
+          ],
+          "additionalProperties": false,
+          "description": "The chip did not acknowledge."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "The error's text. At most 128 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "The bus or the device failed it, with this error."
+        }
+      ],
+      "description": "How an I2C transaction ended.",
+      "title": "I2cOutcome"
+    },
+    "Outcome": {
+      "oneOf": [
+        {
+          "const": "Ok",
+          "description": "It succeeded."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The error's text. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "It failed with this error."
+        },
+        {
+          "const": "Denied",
+          "description": "The gate refused it."
+        },
+        {
+          "const": "Cancelled",
+          "description": "The caller cancelled it."
+        },
+        {
+          "const": "TimedOut",
+          "description": "It ran out of time."
+        }
+      ],
+      "description": "How an act ended.",
+      "title": "Outcome"
+    },
+    "Tape": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/RunId",
+          "description": "Its first run; up to w1.3 the run that holds all its tracks."
+        },
+        "kind": {
+          "$ref": "#/$defs/TapeKind",
+          "description": "How its first run began."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name. At most 64 bytes of UTF-8."
+        },
+        "start": {
+          "type": "integer",
+          "description": "When it began, in ns from the zero of the session that wrote it."
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "description": "When its last run stopped, in ns from the same zero; null while a run was written."
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          ],
+          "description": "Its number in the project, which no other tape of it takes; null up to w1.3, whose tapes the session numbers in the order of their start. Since w1.4."
+        },
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TapeRun"
+          },
+          "maxItems": 256,
+          "description": "Its runs, oldest first; empty up to w1.3, whose tape is the one run `run`. At most 256. Since w1.4."
+        },
+        "gathers": {
+          "type": "boolean",
+          "description": "New runs of the session join it: the session's first tape, not one a heavy source or an extract made. Since w1.4."
+        }
+      },
+      "required": [
+        "run",
+        "kind",
+        "name",
+        "start",
+        "end"
+      ],
+      "additionalProperties": false,
+      "title": "Tape"
+    },
+    "TapeKind": {
+      "oneOf": [
+        {
+          "const": "Recording",
+          "description": "A recording started it."
+        },
+        {
+          "const": "Bench",
+          "description": "An act on hardware while nothing recorded."
+        },
+        {
+          "const": "File",
+          "description": "A file opened into the session, such as a sound file. Since w1.2."
+        }
+      ],
+      "description": "How a run of a tape began.",
+      "title": "TapeKind"
+    },
+    "TapeRun": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/RunId",
+          "description": "The run."
+        },
+        "kind": {
+          "$ref": "#/$defs/TapeKind",
+          "description": "How it began."
+        },
+        "start": {
+          "type": "integer",
+          "description": "When it began, in ns from the zero of the session that wrote it."
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "description": "When it stopped, in ns from the same zero; null while it was written."
+        }
+      },
+      "required": [
+        "run",
+        "kind",
+        "start",
+        "end"
+      ],
+      "additionalProperties": false,
+      "title": "TapeRun",
+      "description": "One run of a tape: a recording, the acts of a bench, a file opened."
+    }
+  }
+}
