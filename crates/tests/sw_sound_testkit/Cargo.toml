@@ -1,0 +1,15 @@
+[package]
+name = "sw_sound_testkit"
+description = "Short sound clips written as WAV files, for the tests of the code that opens and plays sound files"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

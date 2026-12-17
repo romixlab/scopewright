@@ -6,6 +6,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::path::{Path, PathBuf};
 use sw_capture::Captures;
 use sw_sound::{Encoding, Opened, SoundError, SoundFile, TrackSound, write};
+use sw_sound_testkit::Clip;
 
 /// The rate of the clips: that of the recordings this reads.
 const RATE: u32 = 192_000;
@@ -14,34 +15,16 @@ const SAMPLES: u32 = 48_000;
 /// Where the clips start on the host clock.
 const START: Tick = Tick(3_000_000_000);
 
-/// A mono PCM WAV file of `samples`, each `bytes` wide, little-endian, at [RATE].
+/// A mono PCM WAV file of `samples`, each `bytes` wide, at [RATE].
 fn wav(dir: &Path, name: &str, bytes: u16, samples: &[i64]) -> PathBuf {
-    let data = u32::try_from(samples.len()).expect("a short clip") * u32::from(bytes);
-    let mut out = Vec::new();
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(36 + data).to_le_bytes());
-    out.extend_from_slice(b"WAVEfmt ");
-    out.extend_from_slice(&16u32.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&RATE.to_le_bytes());
-    out.extend_from_slice(&(RATE * u32::from(bytes)).to_le_bytes());
-    out.extend_from_slice(&bytes.to_le_bytes());
-    out.extend_from_slice(&(bytes * 8).to_le_bytes());
-    out.extend_from_slice(b"data");
-    out.extend_from_slice(&data.to_le_bytes());
-    for s in samples {
-        out.extend_from_slice(s.to_le_bytes().get(..usize::from(bytes)).expect("at most 8 bytes"));
-    }
     let path = dir.join(name);
-    std::fs::write(&path, out).expect("the clip written");
+    Clip { rate: RATE, bytes }.wav(&path, samples).expect("the clip written");
     path
 }
 
-/// A sawtooth over the full scale of `bits`.
+/// A sawtooth of [SAMPLES] over the full scale of `bits`.
 fn saw(bits: u32) -> Vec<i64> {
-    let span = 1i64 << bits;
-    (0..i64::from(SAMPLES)).map(|k| (k * 7919 % span) - span / 2).collect()
+    sw_sound_testkit::saw(bits, SAMPLES)
 }
 
 /// The clip at `path` written on a run of a store in memory, the run closed; with the track's sound read back.

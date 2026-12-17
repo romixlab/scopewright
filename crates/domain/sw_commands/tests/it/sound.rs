@@ -9,6 +9,7 @@ use sw_api_types::SessionTime;
 use sw_capture::eventfull_store::describe;
 use sw_session_api::{FilePathOwned, PROJECT_PATH_MAX, Session as _, SessionError};
 use sw_sound::{SoundRead as _, TrackSound};
+use sw_sound_testkit::Clip;
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
@@ -20,29 +21,10 @@ fn path(path: &str) -> FilePathOwned {
     FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(path.to_owned()).expect("a short path"))
 }
 
-/// A mono 16-bit WAV clip of [SAMPLES] at 192 kHz, at `file`.
+/// A mono 16-bit WAV clip of [SAMPLES] at 192 kHz, at `file`: sample `k` is `8 k`.
 fn clip(file: &Path) {
-    let rate = 192_000u32;
-    let data = SAMPLES * 2;
-    let mut out = Vec::new();
-    for part in [&b"RIFF"[..], &(36 + data).to_le_bytes(), b"WAVEfmt ", &16u32.to_le_bytes()] {
-        out.extend_from_slice(part);
-    }
-    for part in [1u16, 1].map(u16::to_le_bytes) {
-        out.extend_from_slice(&part);
-    }
-    out.extend_from_slice(&rate.to_le_bytes());
-    out.extend_from_slice(&(rate * 2).to_le_bytes());
-    for part in [2u16, 16].map(u16::to_le_bytes) {
-        out.extend_from_slice(&part);
-    }
-    out.extend_from_slice(b"data");
-    out.extend_from_slice(&data.to_le_bytes());
-    for k in 0..SAMPLES {
-        let value = i16::try_from(k).expect("small") * 8;
-        out.extend_from_slice(&value.to_le_bytes());
-    }
-    std::fs::write(file, out).expect("the clip written");
+    let samples: Vec<i64> = (0..i64::from(SAMPLES)).map(|k| k * 8).collect();
+    Clip { rate: 192_000, bytes: 2 }.wav(file, &samples).expect("the clip written");
 }
 
 #[tokio::test(start_paused = true)]

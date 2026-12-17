@@ -156,6 +156,7 @@ sw_worker = { layer = "product", desc = "The decoder worker: a process here or o
 sw_fake_device = { layer = "tests", desc = "A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware", deps = ["sw_items"] }
 sw_hub_testkit = { layer = "tests", desc = "A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches the hub", deps = ["sw_hub_testkit_api"] }
 sw_hub_testkit_api = { layer = "tests", desc = "The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it", deps = [] }
+sw_sound_testkit = { layer = "tests", desc = "Short sound clips written as WAV files, for the tests of the code that opens and plays sound files", deps = [] }
 sw_ui_testkit = { layer = "tests", tiers = ["ui", "egui"], desc = "The headless UI harness: a window with the app's theme, fixed build info, image snapshots", deps = ["sw_fake_device"] }
 
 # Sibling repos by git, no pin (Cargo.lock fixes the commit); role: the lowest layer that may use the crate
