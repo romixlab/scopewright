@@ -140,7 +140,7 @@ pub struct Captures {
 }
 
 impl Captures {
-    /// A store in memory of at most [STORE_MAX], its runs on `clock`, its oldest pieces dropped past it: for what
+    /// A store in memory of at most 256 MiB, its runs on `clock`, its oldest pieces dropped past it: for what
     /// nobody keeps.
     ///
     /// # Errors

@@ -34,7 +34,7 @@ pub struct MemberClock {
 pub struct Member {
     /// Its id.
     pub project: ProjectId,
-    /// Its clocks anchored on UTC, at most [MEMBER_CLOCKS_MAX].
+    /// Its clocks anchored on UTC, at most 16.
     pub clocks: Vec<MemberClock>,
     /// Its runs the comparison shows.
     pub runs: Vec<RunId>,

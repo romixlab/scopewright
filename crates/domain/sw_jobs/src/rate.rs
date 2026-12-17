@@ -1,6 +1,6 @@
 //! `session.count_rate`: the events of an events track counted per window as a job (TL-17).
 //!
-//! The job is an analysis of [crate::analysis]: one result per events track, its run shown over its series track at
+//! The job is one of the analyses (module `analysis`): one result per events track, its run shown over its series track at
 //! once, growing as windows close. A filter on a field of a quantity type needs the API snapshot its items' bundle
 //! leaves out (a burst's peak is an `exact_units` `Fixed`): the app passes in the resolver that finds them
 //! (`Commands::set_snapshots` of `sw_commands`).

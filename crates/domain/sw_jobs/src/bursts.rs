@@ -1,6 +1,6 @@
 //! `session.find_bursts`: the bursts of a series track as a job (TL-15), and the named presets of their settings.
 //!
-//! The job is an analysis of [crate::analysis]: one result per series track, its run shown over its events track at
+//! The job is one of the analyses (module `analysis`): one result per series track, its run shown over its events track at
 //! once, growing as bursts come. The presets come from the app's settings (`Commands::use_bursts_presets` of
 //! `sw_commands`).
 

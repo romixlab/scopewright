@@ -61,7 +61,7 @@ pub struct PlacedItem {
     pub nth: u64,
     /// What names it for good, once its chunk is final.
     pub lasting: Option<ItemRef>,
-    /// Its flags: `END_ESTIMATED` on a track of spans whose ends an extent gave.
+    /// Its flags: [END_ESTIMATED](sw_capture::END_ESTIMATED) on a track of spans whose ends an extent gave.
     pub flags: u32,
     /// Its bytes.
     pub payload: Vec<u8>,
