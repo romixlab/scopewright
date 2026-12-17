@@ -59,6 +59,7 @@ mod spectrograms;
 mod state;
 #[cfg(not(target_arch = "wasm32"))]
 mod suggest;
+mod tabs;
 #[cfg(not(target_arch = "wasm32"))]
 mod tasks;
 mod view;

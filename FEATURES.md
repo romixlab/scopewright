@@ -82,6 +82,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: a project another process writes opens read-only (`SessionInfo::read_only`). The gate refuses every
     change of it and every act on hardware; the view still moves. Its store follows the file, and the session reads
     its tapes again and tells its feed what grew (`sw_commands/src/read_only.rs`, `sw_capture::Captures::open_read`).
+  - Done: `session.tab` keeps a tab of the caller on a session: a connection of its actor bound there, so an empty
+    session stays open while the person looks at another. The tab ends with its session; a project opened from an
+    empty session takes its place (`sw_commands/src/tabs.rs`).
   - Done: `session.similar` lists the open sessions with the same device and file track keys, Who tracks aside
     (`sw_commands/src/similar.rs`).
   - Done: a recording and an act on hardware go to the caller's session. A device stream is recorded by one session

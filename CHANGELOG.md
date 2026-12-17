@@ -49,6 +49,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - File menu Save, Save as new and Close session; closing with unsaved changes asks Save, Discard or Cancel (PLAT-8).
 - Without a disk a recording stops at the RAM limit `session.memory_max`, said in the session's storage (PLAT-8).
 - A project another process writes opens read-only, follows the file and refuses every change (PLAT-8).
+- `session.tab` keeps an empty session open in its tab while the person looks at another (PLAT-8).
 - `session.similar` lists open sessions with the same device and file tracks, Who tracks aside (PLAT-8).
 - A change feed follows its connection to another session; `ChangeKind::Sessions` tells the list changed (PLAT-8).
 

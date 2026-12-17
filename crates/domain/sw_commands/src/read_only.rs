@@ -22,8 +22,8 @@ use ww_si::{Count, Nanos};
 /// Why a change of a read-only session is refused.
 pub(crate) const REFUSED: &str = "the project is open read-only: another process writes it";
 
-/// The calls of the session area that change no session's data: they make, bind, end or stop.
-const SESSION_KEEPS: [&str; 6] = ["attach", "new", "open", "close", "discard_and_close", "cancel_job"];
+/// The calls of the session area that change no session's data: they make, bind, keep a tab, end or stop.
+const SESSION_KEEPS: [&str; 7] = ["attach", "tab", "new", "open", "close", "discard_and_close", "cancel_job"];
 
 /// The calls of the view area that move the view of the caller, not the data.
 const VIEW_KEEPS: [&str; 5] = ["select", "set_cursor", "show", "follow", "point"];

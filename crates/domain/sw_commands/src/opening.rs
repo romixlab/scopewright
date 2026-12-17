@@ -95,6 +95,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         .sessions()
         .into_iter()
         .find(|session| locked(&session.project).as_ref().is_some_and(|project| project.holds(&file)));
+    let left = process.session(cx);
     let id = if let Some(session) = holder {
         session.id
     } else {
@@ -105,6 +106,11 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         .id
     };
     attach(process, cx, id)?;
+    // The project takes the place of the empty session it was opened from, also when a tab holds that one.
+    if left.id != id && left.pristine() {
+        crate::tabs::end(process, left.id);
+        process.close_if_unused(left.id);
+    }
     Ok(id)
 }
 

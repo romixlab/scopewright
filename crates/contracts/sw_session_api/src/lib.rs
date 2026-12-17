@@ -440,6 +440,12 @@ pub trait SessionApi {
     #[effect(edit)]
     fn attach(session: SessionId) -> Result<(), SessionError>;
 
+    /// Keeps a tab of the caller on a session (PLAT-8): a connection of the caller's actor bound to it, so the session
+    /// stays open while it holds nothing and the caller is elsewhere. The tab ends with its session, or when the caller
+    /// opens a project from it while it holds nothing. A second call for the same session does nothing.
+    #[effect(edit)]
+    fn tab(session: SessionId) -> Result<(), SessionError>;
+
     /// Opens a new, empty session and binds the caller to it.
     #[effect(edit)]
     fn new(name: MaxLen<&'i str, SESSION_NAME_MAX>) -> Result<SessionId, SessionError>;

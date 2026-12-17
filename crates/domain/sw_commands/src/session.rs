@@ -12,7 +12,7 @@ use crate::lock::locked;
 use crate::process::Process;
 use crate::sources::{source_info, streaming};
 use crate::state::Session;
-use crate::{following, opening, project, similar};
+use crate::{following, opening, project, similar, tabs};
 use std::sync::Arc;
 use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned, ThreadState, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
@@ -136,6 +136,10 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     async fn attach(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
         opening::attach(self.process, cx, session)
+    }
+
+    async fn tab(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
+        tabs::tab(self.process, cx, session)
     }
 
     async fn new(&self, cx: &CallContext, name: MaxLen<String, SESSION_NAME_MAX>) -> Reply<SessionId> {

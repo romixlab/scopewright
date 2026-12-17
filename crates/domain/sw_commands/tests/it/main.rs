@@ -24,6 +24,7 @@ mod similar;
 mod sound;
 mod sources;
 mod spectrogram;
+mod tabs;
 mod tapes;
 mod threads;
 mod uart;
