@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use sw_api_types::{ActViewOwned, ActorId, ActorKind, ApprovalId, Authority, GrantId, OutcomeOwned, RoleOwned};
 use sw_api_types::{Effects, SessionTime, TimeRange, TrackId};
 use sw_capture::eventfull_store::{EventItem, EventsWriter, RunReader};
-use sw_capture::{Capture, EventsTrack, Tick, TickSpan, TrackHints};
+use sw_capture::{Capture, EventsTrack, Tick, TickSpan, Ticks, TrackHints};
 use sw_items::act::{self as stored, ACT_PATH, ACTOR_DIMENSION, ActOwned, WHO_LABEL};
 use sw_items::{ITEMS_VERSION, WIRE};
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
@@ -137,20 +137,24 @@ impl WhoTrack {
         Ok(added)
     }
 
-    /// The acts that overlap `range`, of `actor` when given, in order of start. `read` gives the items of a lane's
-    /// track over a span (all of it for `None`): those that read, as a damaged chunk ends a read and the acts before it still show.
+    /// The acts that overlap `range` of the session's clock, of `actor` when given, in order of start; the run's ticks
+    /// are `shift` before the session's. `read` gives the items of a lane's track over a span of the run's ticks (all
+    /// of it for `None`): those that read, as a damaged chunk ends a read and the acts before it still show.
     pub fn acts(
         &self,
         read: &dyn Fn(TrackId, Option<TickSpan>) -> Vec<EventItem>,
-        range: TimeRange,
+        (range, shift): (TimeRange, Ticks),
         actor: Option<ActorId>,
     ) -> Vec<ActViewOwned> {
-        let span = TickSpan::new(tick(range.start), Tick(tick(range.end).0.saturating_add(1)));
+        let on_run = |at: SessionTime| Tick(tick(at).0.saturating_sub(shift.0));
+        let span = TickSpan::new(on_run(range.start), Tick(on_run(range.end).0.saturating_add(1)));
         let mut acts = Vec::new();
         for track in &self.tracks {
             // an item that does not decode is left out, as one of a later revision with a new variant
             let decoded = read(*track, span).into_iter().filter_map(|item| ActOwned::from_ww_bytes_owned(&item.payload).ok());
-            let decoded = decoded.filter(|act| actor.is_none_or(|actor| act.actor == actor)).filter_map(view_act);
+            let decoded = decoded
+                .filter(|act| actor.is_none_or(|actor| act.actor == actor))
+                .filter_map(|act| view_act(act, shift));
             acts.extend(decoded.filter(|act| act.span.start < range.end && range.start <= act.span.end));
         }
         acts.sort_by_key(|act| act.span.start);
@@ -206,9 +210,11 @@ fn stored_act(act: &ActViewOwned) -> ActOwned {
     }
 }
 
-/// The act a tape stored, as the command API shows it; None when its span ends before it starts.
-fn view_act(act: ActOwned) -> Option<ActViewOwned> {
-    let span = TimeRange::new(SessionTime::new(act.start), SessionTime::new(act.end)).ok()?;
+/// The act a tape stored, as the command API shows it on the session's clock, `shift` after the run's; None when its
+/// span ends before it starts.
+fn view_act(act: ActOwned, shift: Ticks) -> Option<ActViewOwned> {
+    let on_session = |at: Nanos<i64>| SessionTime::new(Nanos::new(at.get().saturating_add(shift.0)));
+    let span = TimeRange::new(on_session(act.start), on_session(act.end)).ok()?;
     Some(ActViewOwned {
         span,
         actor: act.actor,

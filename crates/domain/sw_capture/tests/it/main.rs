@@ -1,6 +1,6 @@
 //! The session's store in a project file: opened, sealed, and copied to a new file with its runs.
 
-use sw_capture::{CaptureError, Captures, EventsTrack, SessionClock, Tick, Ticks, TrackHints, WALL_CLOCK, is_estimated};
+use sw_capture::{CaptureError, Captures, EventsTrack, RunPlace, SessionClock, Tick, Ticks, TrackHints, WALL_CLOCK, is_estimated};
 
 /// Nanoseconds in a day.
 const DAY: i64 = 86_400_000_000_000;
@@ -81,10 +81,19 @@ fn a_run_of_a_day_before_is_placed_a_day_before() {
     drop(before);
     let now = Captures::open(&path, 2, session(2, NOW)).expect("the project again");
     assert_ne!(now.clock().key(), session(1, NOW).key(), "each session's clock has its own key");
-    assert_eq!(now.shift_of(old).expect("described"), Some(Ticks(-DAY)), "a day before tick 0");
+    let first = session(1, NOW).key();
+    assert_eq!(
+        now.place_of(old).expect("described"),
+        Some(RunPlace { clock: first, shift: Ticks(-DAY) }),
+        "a day before tick 0"
+    );
     let mut run = now.begin(8).expect("a run");
     run.add_events(&TEXT, TrackHints::default()).expect("a track");
-    assert_eq!(now.shift_of(run.id()).expect("described"), Some(Ticks(0)), "the session's own run");
+    assert_eq!(
+        now.place_of(run.id()).expect("described"),
+        Some(RunPlace::own(now.clock().key())),
+        "the session's own run"
+    );
     run.close().expect("closed");
     let graph = now.store().clock_graph().expect("the graph");
     assert!(graph.has_path(now.clock().key(), WALL_CLOCK), "the session is anchored");

@@ -135,6 +135,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     policy and the stop. The Agents widget shows the same in the centre, from the open-widget menu.
   - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs` (`tools`). Tests: `tests/it/pages.rs`,
     `tests/it/agents.rs`, snapshots `tests/snapshots/sources_tool.png` and `agents_tool.png`.
+- 🐛 **PLAT-24 Track-less tape placement**: a tape whose run has no track names no clock, so an opened project
+  shows it where its own session put it, not by wall time (PLAT-19). Code: `sw_session/src/stored.rs` (`load`).
 
 ## Agents (`AI`)
 

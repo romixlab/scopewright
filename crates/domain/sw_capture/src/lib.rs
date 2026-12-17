@@ -39,7 +39,7 @@ use {eventfull_store::ProjectOptions, std::path::Path};
 
 pub use batched::TimedEntries;
 pub use bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts, BurstsFound, BurstsRead, BurstsSettings, Db, Hysteresis};
-pub use clocks::{Placement, SessionClock, WALL_CLOCK, is_estimated};
+pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
 pub use eventfull_bursts::Error as BurstsError;
 pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};
@@ -188,16 +188,16 @@ impl Captures {
         &self.placement
     }
 
-    /// The ticks to add to a tick of `run` to place it on the session's clock: zero for the session's own runs; `None`
-    /// for a run with no track on a placed clock.
+    /// Where `run` sits on the session's clock: the session's own runs at no shift; `None` for a run with no track
+    /// on a placed clock.
     ///
     /// # Errors
     ///
     /// [CaptureError::Store] when the run's definitions cannot be read.
-    pub fn shift_of(&self, run: RunId) -> Result<Option<Ticks>, CaptureError> {
+    pub fn place_of(&self, run: RunId) -> Result<Option<RunPlace>, CaptureError> {
         let described = self.store.described(run)?;
         let mut keys = described.clocks.values().map(Clock::key).filter(|key| *key != WALL_CLOCK);
-        Ok(keys.find_map(|key| self.placement.shift(key)))
+        Ok(keys.find_map(|clock| Some(RunPlace { clock, shift: self.placement.shift(clock)? })))
     }
 
     /// The store, for readers and the timeline.

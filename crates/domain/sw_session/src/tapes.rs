@@ -10,7 +10,7 @@ use crate::who::{Doer, WhoTrack};
 use logweaver_marks::Text;
 use sw_api_types::{ActViewOwned, ActorId, EntryRef, ItemRef, SessionTime, TAPE_NAME_MAX, TapeId, TimeRange, TrackId};
 use sw_capture::eventfull_store::{EventItem, Refused, RunSnapshot, StoreError};
-use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures, Recorder, TickSpan};
+use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures, ClockKey, Recorder, RunPlace, TickSpan};
 use ww_api::prelude::MaxLen;
 
 /// Most tapes a session holds at once: as many as `session.tapes` lists.
@@ -32,9 +32,12 @@ pub struct Tape {
     id: TapeId,
     kind: TapeKind,
     pub(crate) name: MaxLen<String, TAPE_NAME_MAX>,
+    /// When it began and ended, on the session's clock.
     start: SessionTime,
     /// Set when its recording stops or its run closes.
     end: Option<SessionTime>,
+    /// Where its run sits on the session's clock: a run of an earlier session is shifted by when it was recorded.
+    place: RunPlace,
     /// The run's writer while the session writes it.
     pub(crate) capture: Option<Capture>,
     /// Appears with the tape's first act.
@@ -59,6 +62,7 @@ impl core::fmt::Debug for Tape {
             .field("name", &self.name)
             .field("start", &self.start)
             .field("end", &self.end)
+            .field("place", &self.place)
             .field("who", &self.who)
             .field("devices", &self.devices.len())
             .finish()
@@ -66,12 +70,12 @@ impl core::fmt::Debug for Tape {
 }
 
 impl Tape {
-    /// A tape written before, as the project stores it in item `item`.
+    /// A tape written before, as the project stores it in item `item`, from `start` to `end` on the session's clock,
+    /// its run at `place`.
     pub(crate) fn stored(
-        id: TapeId,
-        kind: TapeKind,
+        (id, kind): (TapeId, TapeKind),
         name: MaxLen<String, TAPE_NAME_MAX>,
-        (start, end): (SessionTime, Option<SessionTime>),
+        (start, end, place): (SessionTime, Option<SessionTime>, RunPlace),
         who: Option<WhoTrack>,
         item: EntryRef,
     ) -> Self {
@@ -81,6 +85,7 @@ impl Tape {
             name,
             start,
             end,
+            place,
             capture: None,
             who,
             devices: Vec::new(),
@@ -91,14 +96,19 @@ impl Tape {
         }
     }
 
-    /// A tape of a file, whose run `id` closed, from `start` to `end`; not stored yet.
-    pub(crate) fn file(id: TapeId, name: MaxLen<String, TAPE_NAME_MAX>, (start, end): (SessionTime, SessionTime)) -> Self {
+    /// A tape of a file, whose run `id` on the session's `clock` closed, from `start` to `end`; not stored yet.
+    pub(crate) fn file(
+        (id, clock): (TapeId, ClockKey),
+        name: MaxLen<String, TAPE_NAME_MAX>,
+        (start, end): (SessionTime, SessionTime),
+    ) -> Self {
         Self {
             id,
             kind: TapeKind::File,
             name,
             start,
             end: Some(end),
+            place: RunPlace::own(clock),
             capture: None,
             who: None,
             devices: Vec::new(),
@@ -132,6 +142,11 @@ impl Tape {
     /// When its recording stopped; `None` while it is written.
     pub fn end(&self) -> Option<SessionTime> {
         self.end
+    }
+
+    /// Where its run sits on the session's clock.
+    pub fn place(&self) -> RunPlace {
+        self.place
     }
 
     /// Its Who track, once it has an act.
@@ -172,7 +187,7 @@ impl Tape {
                 let tracks = runs.filter_map(|run| run.tracks.get(&track));
                 tracks.filter_map(|t| t.items(span, store.cache()).ok()).flat_map(|read| read.items).collect()
             };
-            return who.acts(&read, range, actor);
+            return who.acts(&read, (range, self.place.shift), actor);
         }
         // A run that does not read has no acts to show; the tape still lists.
         let Ok(held) = store.read_relations(self.id) else {
@@ -183,10 +198,11 @@ impl Tape {
             let reads = runs.filter_map(|run| run.events.items(track, span).ok());
             reads.flat_map(|read| read.items).collect()
         };
-        who.acts(&read, range, actor)
+        who.acts(&read, (range, self.place.shift), actor)
     }
 
-    /// The start and end ticks of `item`; `None` when the tape has no such track, or the track no such item.
+    /// The start and end ticks of `item` on the session's clock; `None` when the tape has no such track, or the track
+    /// no such item.
     pub(crate) fn item_times(&self, captures: &Captures, item: ItemRef) -> Result<Option<(i64, i64)>, StoreError> {
         let store = captures.store();
         let times = if let Some(capture) = &self.capture {
@@ -201,7 +217,8 @@ impl Tape {
                 reads => reads?.times(item.ordinal)?,
             }
         };
-        Ok(times.map(|times| (times.start, times.end)))
+        let shift = self.place.shift.0;
+        Ok(times.map(|times| (times.start.saturating_add(shift), times.end.saturating_add(shift))))
     }
 }
 
@@ -516,6 +533,7 @@ impl Tapes {
             name,
             start,
             end: None,
+            place: RunPlace::own(self.captures.clock().key()),
             capture: Some(capture),
             who: None,
             devices: Vec::new(),

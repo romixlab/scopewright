@@ -84,6 +84,27 @@ impl Placement {
     }
 }
 
+/// Where a run sits on the session's clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RunPlace {
+    /// The clock its tracks count.
+    pub clock: ClockKey,
+    /// The ticks to add to a tick of it to place it on the session's clock.
+    pub shift: Ticks,
+}
+
+impl RunPlace {
+    /// Where a run of the session itself sits on `clock`, the session's: where it counts.
+    pub fn own(clock: ClockKey) -> Self {
+        Self { clock, shift: Ticks(0) }
+    }
+
+    /// Whether the place is estimated ([is_estimated]).
+    pub fn is_estimated(&self) -> bool {
+        is_estimated(self.clock)
+    }
+}
+
 /// Anchors `session` in `store` and, for a project saved before, its runs on [HOST_CLOCK] by `file_time`. Returns
 /// where every clock of the project sits on the session's.
 ///

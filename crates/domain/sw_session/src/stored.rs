@@ -8,7 +8,7 @@ use sw_api_types::eventfull_core::{
     CallOwned, DeleteItem, EntryRef, NewItemOwned, PutItemsOwned, TypeRefOwned, TypedItemOwned, UserItemOwned,
 };
 use sw_api_types::{SessionTime, TAPE_NAME_MAX};
-use sw_capture::{CaptureError, Captures};
+use sw_capture::{CaptureError, Captures, RunPlace};
 use sw_items::tape::{self as stored, NAME_MAX, TAPE_PATH, TapeOwned};
 use sw_items::{ITEMS_CRATE, ITEMS_VERSION, WIRE};
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
@@ -76,8 +76,12 @@ pub(crate) fn load(captures: &Captures) -> Result<Vec<Tape>, TapeError> {
             // a kind of a later revision: a tape all the same
             stored::TapeKind::Unknown(_) => TapeKind::Recording,
         };
-        let (start, end) = (SessionTime::new(tape.start), tape.end.map(SessionTime::new));
-        tapes.push(Tape::stored(tape.run, kind, tape.name, (start, end), who, *id));
+        // TODO(PLAT-24): a run with no track names no clock; its tape stays where its own session put it.
+        let place = captures.place_of(tape.run).map_err(TapeError::Capture)?;
+        let place = place.unwrap_or_else(|| RunPlace::own(captures.clock().key()));
+        let on_session = |at: Nanos<i64>| SessionTime::new(Nanos::new(at.get().saturating_add(place.shift.0)));
+        let (start, end) = (on_session(tape.start), tape.end.map(on_session));
+        tapes.push(Tape::stored((tape.run, kind), tape.name, (start, end, place), who, *id));
     }
     tapes.sort_by_key(Tape::start);
     Ok(tapes)
@@ -98,8 +102,9 @@ fn item(id: EntryRef, payload: TypedItemOwned) -> UserItemOwned {
     UserItemOwned { id, anchors: Vec::new(), parent: None, payload, based_on: None }
 }
 
-/// `tape` as the project stores it.
+/// `tape` as the project stores it: on its run's clock.
 fn stored_tape(tape: &Tape) -> TapeOwned {
+    let on_run = |at: SessionTime| Nanos::new(at.raw().saturating_sub(tape.place().shift.0));
     TapeOwned {
         run: tape.id(),
         kind: match tape.kind() {
@@ -108,8 +113,8 @@ fn stored_tape(tape: &Tape) -> TapeOwned {
             TapeKind::File => stored::TapeKind::File,
         },
         name: tape.name().clone(),
-        start: Nanos::new(tape.start().raw()),
-        end: tape.end().map(|end| Nanos::new(end.raw())),
+        start: on_run(tape.start()),
+        end: tape.end().map(on_run),
     }
 }
 

@@ -22,6 +22,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `session.close` ends the caller's session; the only session starts an untitled project instead (PLAT-8).
 - Changes of devices, roles, actors and grants reach the feed of every session (PLAT-8).
 - Each session records on a clock of its own, anchored to UTC in the project (PLAT-19).
+- Tapes and acts of an earlier session lie at their wall time, before the tapes recorded now (PLAT-19).
 
 - The command contract is version 18: `CaptureError::Taken` names the session that records a stream (PLAT-8).
 - The command contract is version 19: the bursts commands and `SessionError::NotSeries` (TL-15).

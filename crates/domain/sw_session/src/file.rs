@@ -86,7 +86,8 @@ impl Tapes {
         run.capture.close().map_err(TapeError::Capture)?;
         // Closed, the run shows only where a put names it.
         self.captures().show(id).map_err(TapeError::Capture)?;
-        self.push_closed(Tape::file(id, name, span));
+        let clock = self.captures().clock().key();
+        self.push_closed(Tape::file((id, clock), name, span));
         Ok(id)
     }
 
