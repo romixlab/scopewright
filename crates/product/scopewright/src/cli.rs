@@ -207,6 +207,7 @@ mod tests {
             "session.spill_idle",
             "session.memory_max",
             "session.open_max",
+            "session.untitled_keep_days",
             "projects.similar_opens",
         ];
         assert_eq!(shown, [&["mcp", "agents", "bursts", "session", "projects"][..], &keys].concat());
