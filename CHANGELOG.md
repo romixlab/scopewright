@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Fixed
+
+- Open API connects the device itself; it no longer shows "No device connected" until Reconnect was clicked (DEV-17).
+
 ## [0.20.0] - 2026-12-15
 
 ### Added

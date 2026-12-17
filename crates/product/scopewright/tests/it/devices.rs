@@ -86,6 +86,21 @@ fn open_api_opens_a_tab_with_the_device_s_api() {
     h.get_by_label("Call set_mode");
 }
 
+/// Open API on a device not yet connected connects it itself, as Reconnect would, and shows its API with no
+/// "No device connected" step in between (DEV-17).
+#[test]
+fn open_api_connects_an_unconnected_device() {
+    let mut h = app_on(session());
+    h.state_mut().show_page(Page::Devices);
+    h.run_steps(4);
+    h.get_by_label("Open API").click();
+    h.run_steps(8);
+    h.get_by_label("portwright0 API");
+    h.get_by_label("FakePortwrightApi");
+    h.get_by_label("Call set_mode");
+    assert!(h.query_by_label("No device connected as portwright0, waiting").is_none());
+}
+
 /// The role of the first Portwright found.
 const ROLE: &str = "portwright0";
 

@@ -288,6 +288,12 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **DEV-16 Debug probes without a hub**: the list finds devices on RTT debug probes itself, as it does USB. Today
   they show only through a running hub. Costs wire_weaver's `rtt` feature: probe-rs, 142 more crates, and on macOS
   the C bindings `io-kit-sys` and `core-foundation-sys` (already in the graph through nusb).
+- ✅ **DEV-17 Open API connects its device** (bug, fixed): Open API on a device not yet connected showed "No device
+  connected" with a Reconnect button; now it connects the device itself, the step Reconnect took, and shows its API.
+  - Cause: the command only opened the generic view (`layouts.open_widget`); it never called `hub.connect`.
+  - `open_api` now calls `hub.connect` before `layouts.open_widget` (`sw_devices_ui/src/model.rs`). Reconnect stays
+    for a device that drops after the view opened.
+  - Test: `scopewright/tests/it/devices.rs`.
 
 ## Power (`PWR`)
 

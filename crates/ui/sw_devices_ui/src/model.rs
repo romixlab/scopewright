@@ -139,8 +139,10 @@ pub(crate) fn send(api: Api, command: Command, what: String, key: String) -> imp
     }
 }
 
-/// Opens the generic view of the device of `role` in the current layout.
+/// Connects the device of `role`, as Reconnect does, then opens its generic view in the current layout (DEV-17): the
+/// view would otherwise show "No device connected" until Reconnect was clicked.
 async fn open_api(api: &Api, cx: &CallContext, role: RoleOwned) -> Result<(), String> {
+    api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
     let kind = MaxLen::new(DEVICE_API.to_owned()).map_err(|_too_long| format!("the kind {DEVICE_API} is too long"))?;
     let path = MaxLen::new(String::new()).map_err(|_too_long| "an empty path is too long".to_owned())?;
     let opened = api.layouts().open_widget(cx, kind, Some(SourceRefOwned { role, path })).await;
