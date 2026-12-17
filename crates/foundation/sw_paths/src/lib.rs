@@ -43,6 +43,11 @@ impl Folders {
         self.root.join("untitled")
     }
 
+    /// Sound files to open into a session (FILE-2); an agent's sound files stay in here.
+    pub fn sounds(&self) -> PathBuf {
+        self.root.join("sounds")
+    }
+
     /// The I2C transaction lists saved per bus (I2C-1), one file each.
     pub fn i2c_lists(&self) -> PathBuf {
         self.root.join("library").join("i2c")
@@ -69,5 +74,6 @@ mod tests {
         assert!(!folders.untitled().starts_with(folders.projects()), "untitled projects apart from the saved ones");
         assert_eq!(folders.logs(), PathBuf::from("/data/scopewright/logs"), "the logs beside them");
         assert_eq!(folders.i2c_lists(), PathBuf::from("/data/scopewright/library/i2c"), "I2C lists in the library");
+        assert_eq!(folders.sounds(), PathBuf::from("/data/scopewright/sounds"), "sound files of agents");
     }
 }

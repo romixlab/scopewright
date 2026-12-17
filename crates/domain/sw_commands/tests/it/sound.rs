@@ -1,0 +1,104 @@
+//! Sound files opened into the session through the gate (FILE-2): a tape of their own, a track that reads back as
+//! sound, and an agent's paths kept inside the sounds folder (AI-9).
+
+use crate::Bench;
+use crate::session::refused;
+use std::path::Path;
+use sw_api::Scopewright as _;
+use sw_api_types::SessionTime;
+use sw_capture::eventfull_store::describe;
+use sw_session_api::{FilePathOwned, PROJECT_PATH_MAX, Session as _, SessionError};
+use sw_sound::{SoundRead as _, TrackSound};
+use ww_api::prelude::MaxLen;
+use ww_si::Nanos;
+
+/// Samples of the clip: 10 ms at 192 kHz.
+const SAMPLES: u32 = 1920;
+
+/// `path` as a file path.
+fn path(path: &str) -> FilePathOwned {
+    FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(path.to_owned()).expect("a short path"))
+}
+
+/// A mono 16-bit WAV clip of [SAMPLES] at 192 kHz, at `file`.
+fn clip(file: &Path) {
+    let rate = 192_000u32;
+    let data = SAMPLES * 2;
+    let mut out = Vec::new();
+    for part in [&b"RIFF"[..], &(36 + data).to_le_bytes(), b"WAVEfmt ", &16u32.to_le_bytes()] {
+        out.extend_from_slice(part);
+    }
+    for part in [1u16, 1].map(u16::to_le_bytes) {
+        out.extend_from_slice(&part);
+    }
+    out.extend_from_slice(&rate.to_le_bytes());
+    out.extend_from_slice(&(rate * 2).to_le_bytes());
+    for part in [2u16, 16].map(u16::to_le_bytes) {
+        out.extend_from_slice(&part);
+    }
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data.to_le_bytes());
+    for k in 0..SAMPLES {
+        let value = i16::try_from(k).expect("small") * 8;
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+    std::fs::write(file, out).expect("the clip written");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sound_file_opens_as_a_tape_whose_track_reads_back() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let file = bench.root.path().join("ice.wav");
+    clip(&file);
+    let start = SessionTime::new(Nanos::new(2_000_000_000));
+    let file = file.to_str().expect("a scratch path is text");
+    let tape = session.open_sound(&cx, path(file), Some(start)).await.expect("opened");
+
+    let tapes = session.tapes(&cx).await.expect("the tapes");
+    let listed = tapes.iter().find(|t| t.tape == tape).expect("the tape is listed");
+    assert_eq!(listed.name.as_str(), "ice.wav", "named after the file");
+    let end = SessionTime::new(Nanos::new(2_010_000_000));
+    assert_eq!((listed.start, listed.end), (start, Some(end)), "10 ms from the start given");
+
+    let store = bench.commands.captures().store().clone();
+    let described = store.described(tape).expect("the run is described");
+    let def = described.tracks.values().find(|def| def.label == sw_sound::LABEL).expect("a sound track");
+    let sound = TrackSound::open(store, tape, describe::track_def_id(def)).expect("the track reads as sound");
+    assert_eq!(sound.info().rate.get(), 192_000, "at the file's rate");
+    assert_eq!((sound.span().start().0, sound.span().end().0), (2_000_000_000, 2_010_000_000), "where the tape is");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_file_that_is_no_sound_leaves_no_tape() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let notes = bench.root.path().join("notes.wav");
+    std::fs::write(&notes, b"no sound in here").expect("written");
+    let notes = notes.to_str().expect("text");
+    assert_eq!(refused(session.open_sound(&cx, path(notes), None).await), Some(SessionError::NotSound));
+    let missing = bench.root.path().join("missing.wav");
+    let missing = missing.to_str().expect("text");
+    assert_eq!(refused(session.open_sound(&cx, path(missing), None).await), Some(SessionError::NotFound));
+    assert!(session.tapes(&cx).await.expect("the tapes").is_empty(), "no tape left behind");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agents_sound_file_lies_in_the_sounds_folder() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let agent = Bench::agent();
+    let outside = bench.root.path().join("ice.wav");
+    clip(&outside);
+    let outside = outside.to_str().expect("text").to_owned();
+    for path_out in [outside.as_str(), "../ice.wav"] {
+        let reply = session.open_sound(&agent, path(path_out), None).await;
+        assert_eq!(refused(reply), Some(SessionError::PathRefused), "{path_out}");
+    }
+    let sounds = bench.root.path().join("sounds");
+    std::fs::create_dir_all(&sounds).expect("the sounds folder");
+    clip(&sounds.join("ice.wav"));
+    session.open_sound(&agent, path("ice.wav"), None).await.expect("inside the sounds folder");
+}

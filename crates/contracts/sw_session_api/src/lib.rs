@@ -30,7 +30,7 @@ pub const DECODER_INPUTS_MAX: usize = 8;
 pub const TAGS_MAX: usize = 8;
 /// Longest session name, in bytes.
 pub const SESSION_NAME_MAX: usize = 64;
-/// Longest project path, in bytes.
+/// Longest path of a project file, or of another file opened into a session, in bytes.
 pub const PROJECT_PATH_MAX: usize = 1024;
 /// Longest source name, in bytes.
 pub const SOURCE_NAME_MAX: usize = 64;
@@ -57,6 +57,11 @@ pub const JOB_ERROR_MAX: usize = 256;
 /// The path of a project file; native only, the web build answers `Unsupported`.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ProjectPath<'i>(pub MaxLen<&'i str, PROJECT_PATH_MAX>);
+
+/// The path of a file to open into the session, such as a sound file; native only, the web build answers
+/// `Unsupported`.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct FilePath<'i>(pub MaxLen<&'i str, PROJECT_PATH_MAX>);
 
 /// A session as the session list shows it.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
@@ -343,6 +348,11 @@ pub trait SessionApi {
     #[effect(edit)]
     fn rename_tape(tape: TapeId, name: MaxLen<&'i str, TAPE_NAME_MAX>) -> Result<(), SessionError>;
 
+    /// Opens a sound file (WAV, FLAC) into the session as a tape of its own, a track holding its samples, from `start`
+    /// or else from now. An agent's path is relative to the app's sounds folder. A recording goes on meanwhile.
+    #[effect(edit)]
+    fn open_sound(path: FilePath<'i>, start: Option<SessionTime>) -> Result<TapeId, SessionError>;
+
     /// Removes a tape and its tracks from the session.
     #[effect(destructive)]
     fn remove_tape(tape: TapeId) -> Result<(), SessionError>;
@@ -452,6 +462,8 @@ pub enum SessionError {
     WrongParams,
     /// No such job or attachment.
     UnknownJob,
+    /// The file is no sound that can be read: WAV or FLAC, at most 2^32 samples.
+    NotSound,
 }
 ww_api::api_error!(SessionError);
 

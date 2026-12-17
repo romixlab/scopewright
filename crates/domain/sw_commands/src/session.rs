@@ -11,12 +11,12 @@ use crate::project;
 use crate::shared::{SESSION, Shared};
 use crate::sources::{source_info, streaming};
 use std::sync::Arc;
-use sw_api_types::{EntryRef, LimitError, SessionId, TAPE_NAME_MAX, TapeId, TargetOwned};
+use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, TapeError, Tapes};
 use sw_session_api::{
-    Attached, AttachmentId, COMMENT_MAX, Change, DecoderParamsOwned, ENTRIES_MAX, JOBS_MAX, JobId, JobInfoOwned, ProjectPathOwned,
-    Revision, SESSIONS_MAX, SOURCES_MAX, SessionError, SessionInfoOwned, SourceInfoOwned, TAG_MAX, TAGS_MAX, TAPES_MAX, TapeInfoOwned,
-    UserItemPageOwned,
+    Attached, AttachmentId, COMMENT_MAX, Change, DecoderParamsOwned, ENTRIES_MAX, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned,
+    ProjectPathOwned, Revision, SESSIONS_MAX, SOURCES_MAX, SessionError, SessionInfoOwned, SourceInfoOwned, TAG_MAX, TAGS_MAX, TAPES_MAX,
+    TapeInfoOwned, UserItemPageOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -154,6 +154,14 @@ impl sw_session_api::Session for SessionArea<'_> {
             return Err(invalid(1, "a tape name is not blank"));
         }
         self.shared.change_tapes(|tapes| tapes.rename(tape, name)).map_err(tape_error)
+    }
+
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
+    async fn open_sound(&self, cx: &CallContext, path: FilePathOwned, start: Option<SessionTime>) -> Reply<TapeId> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return crate::sound::open(self.shared, cx, &path.0, start);
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(project::NO_FILES).into());
     }
 
     async fn remove_tape(&self, _cx: &CallContext, tape: TapeId) -> Reply<()> {

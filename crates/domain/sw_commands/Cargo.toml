@@ -42,6 +42,10 @@ ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 ww_uart = { workspace = true, features = ["std"] }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# sound files opened as tapes (FILE-2); the browser opens no files by path
+sw_sound = { workspace = true }
+
 [dev-dependencies]
 logweaver_marks = { workspace = true, features = ["fakes"] }
 serde_json = { workspace = true }
