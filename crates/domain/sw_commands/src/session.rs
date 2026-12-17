@@ -21,13 +21,14 @@ use sw_session_api::{
     ENTRIES_MAX, EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned,
     RATES_MAX, RUNS_MAX, RateInfoOwned, RateSettingsOwned, Revision, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX,
     SPECTROGRAMS_MAX, SessionError, SessionInfoOwned, SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, Spill, TAG_MAX, TAGS_MAX,
-    TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned, UserItemPageOwned,
+    TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned, UNTITLED_MAX, UntitledInfoOwned, UserItemPageOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
 use wire_weaver::stream::{Cursor, Positioned};
 use ww_api::prelude::MaxLen;
 use ww_si::Index;
+use ww_si::Secs;
 use ww_si::units::Item;
 
 /// The name of a session that has no project yet.
@@ -150,6 +151,37 @@ impl sw_session_api::Session for SessionArea<'_> {
     async fn open(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<SessionId> {
         #[cfg(not(target_arch = "wasm32"))]
         return opening::open(self.process, cx, &path.0);
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(project::NO_FILES).into());
+    }
+
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    async fn untitled(&self, _cx: &CallContext) -> Result<MaxLen<Vec<UntitledInfoOwned>, UNTITLED_MAX>, Error> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let list = self
+            .process
+            .recoverable()
+            .into_iter()
+            .filter_map(|found| {
+                let path = ProjectPathOwned(MaxLen::new(found.path.to_str()?.to_owned()).ok()?);
+                let age = u32::try_from(found.age.get()).unwrap_or(u32::MAX);
+                Some(UntitledInfoOwned { path, bytes: found.bytes, age: Secs::new(age) })
+            })
+            .collect();
+        #[cfg(target_arch = "wasm32")]
+        let list: Vec<UntitledInfoOwned> = Vec::new();
+        Ok(MaxLen::new(list).expect("the process keeps at most UNTITLED_MAX"))
+    }
+
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    async fn discard_untitled(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<()> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let folders = locked(&self.process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
+            let file = project::file_for(&folders, &self.process.actors, cx, &path.0)?;
+            let found = self.process.take_recoverable(&file).ok_or(CallError::Api(SessionError::NotFound))?;
+            std::fs::remove_dir_all(&found.path).map_err(|error| project::io("removed", &error))
+        }
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }

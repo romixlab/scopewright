@@ -21,7 +21,9 @@ use sw_capture::{CaptureError, Captures, Held, SessionClock};
 use sw_session_api::{ChangeKind, KeptOwned, StorageOwned};
 use sw_settings::{Bytes, SessionSettings};
 use wire_weaver::call::BoxFuture;
-use ww_si::{Millis, Nanos};
+use ww_si::exact_units::prefix::One;
+use ww_si::exact_units::units::Second;
+use ww_si::{Millis, Nanos, Secs};
 #[cfg(not(target_arch = "wasm32"))]
 use {sw_session_api::ProjectPathOwned, ww_api::prelude::MaxLen};
 
@@ -34,7 +36,8 @@ const KEEPER: &str = "sw-session-keeper";
 /// the store's memory under its lock.
 const LOOK_GAP: Millis<i64> = Millis::new(200);
 
-/// When a session's data in RAM moves to disk, and how much RAM it holds: the settings `session.*` on this machine.
+/// When a session's data in RAM moves to disk, how much RAM it holds, and how long a spilled untitled project stays
+/// to be recovered: the settings `session.*` on this machine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// Bytes of data in RAM past which a session spills to disk.
@@ -43,16 +46,23 @@ pub struct Limits {
     pub spill_idle: Nanos<i64>,
     /// Most bytes a session's store holds in RAM.
     pub memory_max: Bytes,
+    /// How long a spilled untitled project stays in the untitled folder before it is removed unopened (PLAT-20).
+    pub untitled_keep: Secs<u64>,
 }
 
 impl Limits {
     /// The limits `settings` set on a machine of `machine` bytes of RAM, `None` when not known.
     pub fn of(settings: &SessionSettings, machine: Option<Bytes>) -> Self {
         let idle = i64::from(settings.spill_idle.get()).saturating_mul(1_000_000_000);
+        let keep = settings
+            .untitled_keep
+            .convert::<Second, One, u64>()
+            .expect("every day count is a whole number of seconds");
         Self {
             spill_bytes: settings.spill_bytes,
             spill_idle: Nanos::new(idle),
             memory_max: settings.memory_max.bytes(machine),
+            untitled_keep: keep,
         }
     }
 }
@@ -400,7 +410,7 @@ fn kept(_captures: &Captures, _saved: bool) -> (KeptOwned, u64) {
 /// Bytes of the file at `path`, or of the files of the folder at `path` and of its folders; what cannot be read
 /// counts nothing.
 #[cfg(not(target_arch = "wasm32"))]
-fn disk_bytes(path: &std::path::Path) -> u64 {
+pub(crate) fn disk_bytes(path: &std::path::Path) -> u64 {
     let Ok(meta) = std::fs::metadata(path) else { return 0 };
     if !meta.is_dir() {
         return meta.len();

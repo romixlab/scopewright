@@ -47,6 +47,8 @@ mod read_only;
 mod reading;
 mod record;
 mod recorders;
+#[cfg(not(target_arch = "wasm32"))]
+mod recovery;
 mod root;
 mod session;
 mod sessions;
@@ -179,6 +181,7 @@ impl Commands {
         let common = Common::new(actors, clock, tasks, limits);
         let commands = Self::starting(&common, tapes, record, Some(project));
         *locked(&commands.process.folders) = Some(folders.clone());
+        *locked(&commands.process.recoverable) = recovery::scan(&folders, limits.untitled_keep);
         commands.use_folders(folders);
         Ok(commands)
     }

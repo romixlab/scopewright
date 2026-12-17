@@ -8,8 +8,10 @@
 //! in the copy; it closes the tapes' runs, so it is refused while a recording runs.
 //!
 //! A person's path is used as given; an agent's or a tool's lies inside the projects folder (AI-9), resolved by
-//! [sw_actors::confine]. A path without an extension gets [EXTENSION]. A session in memory, as on the web, has no
-//! file: open and save are unavailable there, and a close of the only session starts a new one in memory.
+//! [sw_actors::confine]. A path without an extension gets [EXTENSION], unless it already names a folder there: an
+//! untitled project spilled under the untitled folder (PLAT-20) opens or is discarded by that exact path. A session
+//! in memory, as on the web, has no file: open and save are unavailable there, and a close of the only session
+//! starts a new one in memory.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
 use crate::calls::{cut, invalid, wrong_state};
@@ -196,7 +198,7 @@ impl Project {
 pub(crate) fn file_for(folders: &Folders, actors: &Actors, cx: &wire_weaver::CallContext, path: &str) -> Reply<PathBuf> {
     let me = actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let mut named = PathBuf::from(path);
-    if named.extension().is_none() {
+    if named.extension().is_none() && !named.exists() {
         named.set_extension(EXTENSION);
     }
     let named = named.to_str().expect("a path made of text and the extension is text");

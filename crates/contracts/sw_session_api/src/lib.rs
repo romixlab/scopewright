@@ -16,7 +16,7 @@ use sw_api_types::{
 use sw_api_types::{SourceRefOwned, TargetOwned};
 use ww_api::prelude::*;
 use ww_si::units::{Byte, Event, Item};
-use ww_si::{Count, Index, Millis, Permille, Seq};
+use ww_si::{Count, Index, Millis, Permille, Secs, Seq};
 
 mod bursts;
 mod rate;
@@ -74,6 +74,8 @@ pub const JOB_PATH_MAX: usize = 256;
 pub const JOB_PHASE_MAX: usize = 64;
 /// Longest job error text, in bytes.
 pub const JOB_ERROR_MAX: usize = 256;
+/// Most spilled untitled projects offered back at start (PLAT-20).
+pub const UNTITLED_MAX: usize = 32;
 
 /// The path of a project file; native only, the web build answers `Unsupported`.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
@@ -83,6 +85,18 @@ pub struct ProjectPath<'i>(pub MaxLen<&'i str, PROJECT_PATH_MAX>);
 /// `Unsupported`.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct FilePath<'i>(pub MaxLen<&'i str, PROJECT_PATH_MAX>);
+
+/// A spilled untitled project left in the untitled folder by an earlier quit or crash, offered back at start;
+/// `session.open` opens it, `session.discard_untitled` removes it unopened (PLAT-20).
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct UntitledInfo<'i> {
+    /// Its path, under the untitled folder.
+    pub path: ProjectPath<'i>,
+    /// Its bytes on disk.
+    pub bytes: Count<Byte, u64>,
+    /// How long ago it was last written.
+    pub age: Secs<u32>,
+}
 
 /// A session as the session list shows it.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
@@ -472,9 +486,19 @@ pub trait SessionApi {
     #[effect(edit)]
     fn new(name: MaxLen<&'i str, SESSION_NAME_MAX>) -> Result<SessionId, SessionError>;
 
-    /// Opens a project file in a new session and binds the caller to it.
+    /// Opens a project file in a new session and binds the caller to it; also opens one of `session.untitled`'s.
     #[effect(edit)]
     fn open(path: ProjectPath<'i>) -> Result<SessionId, SessionError>;
+
+    /// The spilled untitled projects left in the untitled folder by an earlier quit or crash, at most
+    /// [UNTITLED_MAX]; those past `session.untitled_keep_days` or without tapes and user items were already removed
+    /// at start (PLAT-20).
+    #[effect(read)]
+    fn untitled() -> MaxLen<RefVec<'i, UntitledInfo<'i>>, UNTITLED_MAX>;
+
+    /// Removes a spilled untitled project from the untitled folder without opening it.
+    #[effect(destructive)]
+    fn discard_untitled(path: ProjectPath<'i>) -> Result<(), SessionError>;
 
     /// Saves the session's project where it was opened or last saved. A recording goes on into it.
     #[effect(persist)]
