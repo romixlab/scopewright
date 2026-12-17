@@ -14,9 +14,6 @@ use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
 use ww_api::prelude::MaxLen;
 
-/// Most callers that follow the presence at once; one more replaces the oldest.
-pub const PRESENCE_WATCHERS_MAX: usize = 16;
-
 /// The `view` area, as [Commands](crate::Commands) serves it.
 pub struct ViewArea<'a> {
     process: &'a Arc<Process>,

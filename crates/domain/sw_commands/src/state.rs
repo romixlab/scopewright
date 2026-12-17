@@ -6,7 +6,6 @@ use crate::latest::Watchers;
 use crate::lock::locked;
 use crate::memory::{self, Limits, Nudge};
 use crate::project::Project;
-use crate::view::PRESENCE_WATCHERS_MAX;
 use crate::{Clock, Tasks, marks};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -18,6 +17,9 @@ use sw_session::{Doer, TapeError, Tapes, View};
 use sw_session_api::{ChangeKind, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned};
 use sw_view_api::PresenceOwned;
 use ww_api::prelude::MaxLen;
+
+/// Most callers that follow the presence at once; one more replaces the oldest.
+pub const PRESENCE_WATCHERS_MAX: usize = 16;
 
 /// What the process counts across its sessions.
 #[derive(Default)]

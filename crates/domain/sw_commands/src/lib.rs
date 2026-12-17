@@ -88,11 +88,12 @@ pub use saving::TASK as SAVE_TASK;
 pub use session::{SessionArea, UNTITLED};
 #[cfg(not(target_arch = "wasm32"))]
 pub use spilling::TASK as SPILL_TASK;
+pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tasks::Threads;
-pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
+pub use view::ViewArea;
 pub use window::{WINDOWS_MAX, Window, WindowError};
 
 use lock::locked;
