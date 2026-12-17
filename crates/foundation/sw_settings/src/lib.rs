@@ -5,17 +5,19 @@
 //! and project files `scopewright.toml`, the `SCOPEWRIGHT_*` environment variables and the flags, the later over
 //! the earlier, and names the origin of every value. A key this version does not know is skipped with a warning. The Settings window writes a change into the user file.
 
+mod agents;
 mod bursts;
 mod mcp;
 mod session;
 
+pub use agents::AgentsSettings;
 pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use mcp::{McpSettings, ReplySize};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryMax, SessionSettings};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use vc_settings::Tool;
+use vc_settings::{MustUnderstand, Tool};
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_paths as _;
@@ -28,11 +30,23 @@ pub const TOOL: &str = "scopewright";
 pub struct Settings {
     /// How agents reach the app over MCP.
     pub mcp: McpSettings,
+    /// Where agents may read and write files (AI-9).
+    pub agents: MustUnderstand<AgentsSettings>,
     /// What the bursts lanes offer (TL-15).
     pub bursts: BurstsSettings,
     /// How a session groups its runs into tapes, when its data in RAM moves to disk, and how much RAM it may hold
     /// (PLAT-8).
     pub session: SessionSettings,
+}
+
+impl Settings {
+    /// Where agents may read and write files: the section, or [AgentsSettings::HELD] while it is held.
+    pub fn agents(&self) -> AgentsSettings {
+        match self.agents.get() {
+            Ok(agents) => *agents,
+            Err(_held) => AgentsSettings::HELD,
+        }
+    }
 }
 
 /// The settings of Scopewright `version` with their schema; `version` is named where a file has a key it does not
@@ -55,6 +69,8 @@ mod tests {
             "mcp.list_page_max",
             "mcp.batch_max",
             "mcp.reply_max",
+            "agents.read_anywhere",
+            "agents.write_anywhere",
             "bursts.presets",
             "session.new_tape_offer_bytes",
             "session.spill_bytes",
@@ -115,6 +131,36 @@ mod tests {
             panic!("one warning: {:?}", loaded.problems)
         };
         assert!(warning.to_string().contains("unknown key `mcp.port`"), "{warning}");
+    }
+
+    #[test]
+    fn agents_read_anywhere_and_write_inside_by_default() {
+        use super::AgentsSettings;
+        let loaded = tool("0.0.0").layers().load().expect("the defaults load");
+        assert_eq!(loaded.settings.agents(), AgentsSettings { read_anywhere: true, write_anywhere: false });
+    }
+
+    #[test]
+    fn the_user_file_turns_the_agents_reach_both_ways() {
+        use super::AgentsSettings;
+        let tool = tool("0.0.0");
+        let file = "[agents]\nread_anywhere = false\nwrite_anywhere = true\n";
+        let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
+        assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+        assert_eq!(loaded.settings.agents(), AgentsSettings { read_anywhere: false, write_anywhere: true });
+    }
+
+    #[test]
+    fn a_held_agents_section_keeps_agents_inside() {
+        use super::AgentsSettings;
+        let tool = tool("0.0.0");
+        let project = "[agents]\nwrite_anywhere = true\n";
+        let loaded = tool.layers().text(Layer::Project, "/p/scopewright.toml", project).load().expect("it loads");
+        assert_eq!(loaded.settings.agents(), AgentsSettings::HELD, "a checkout's file sets no rights");
+        assert!(!loaded.problems.is_empty(), "the hold is named");
+        let user = "[agents]\nwrite_anywhere = true\nexec_anywhere = true\n";
+        let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", user).load().expect("it loads");
+        assert_eq!(loaded.settings.agents(), AgentsSettings::HELD, "an unknown key holds it whole");
     }
 
     #[test]

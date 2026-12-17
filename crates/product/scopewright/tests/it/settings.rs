@@ -69,6 +69,8 @@ fn config_show_names_the_origin_of_each_value() {
         "mcp.list_page_max = 10  # environment SCOPEWRIGHT_MCP_LIST_PAGE_MAX".to_owned(),
         format!("mcp.batch_max = 16  # project file {}:2", project.display()),
         "mcp.reply_max = 65536  # default".to_owned(),
+        "agents.read_anywhere = true  # default".to_owned(),
+        "agents.write_anywhere = false  # default".to_owned(),
         concat!(
             r#"bursts.presets = [{ name = "Ice crackle", channel = 0, short = "0.0001 s", long = "0.25 s", "#,
             r#"ratio = { on = "15 dB", off = "6 dB" }, gap = "0.003 s", longest = "0.1 s", fft = 512 }, "#,
@@ -162,6 +164,20 @@ fn config_schema_has_the_doc_line_and_default_of_each_setting() {
     let socket = &schema["properties"]["mcp"]["properties"]["socket"];
     assert_eq!(socket["default"], true);
     assert!(socket["description"].as_str().is_some_and(|d| d.contains("local socket")), "{socket}");
+    let agents = &schema["properties"]["agents"];
+    assert_eq!(agents["x-must-understand"], true, "used whole or not at all: {agents}");
+    assert_eq!(agents["properties"]["read_anywhere"]["default"], true, "{agents}");
+    assert_eq!(agents["properties"]["write_anywhere"]["default"], false, "{agents}");
+}
+
+#[test]
+fn a_project_file_does_not_widen_where_agents_write() {
+    let scratch = Scratch::new();
+    scratch.write_project("[agents]\nwrite_anywhere = true\n");
+    let ran = scratch.run(&["config", "show", "agents"], &[]);
+    assert!(ran.status.success(), "{}", text(&ran.stderr));
+    let out = text(&ran.stdout);
+    assert!(out.contains("agents is held, none of it is used"), "{out}");
 }
 
 /// A scratch folder that holds the user's file.

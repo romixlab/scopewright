@@ -2,8 +2,9 @@
 //! of its own (FILE-2, PLAT-8).
 //!
 //! The file is read in pure Rust ([sw_sound]) and its samples written on a series track of its run, which then
-//! closes; the store holds the sound from then on, so a saved project keeps it without the file. An agent's path is
-//! joined to the app's sounds folder and kept inside it (AI-9); a person's path is used as given. A file at least as
+//! closes; the store holds the sound from then on, so a saved project keeps it without the file. A person's path is
+//! used as given. An agent's is relative to the app's sounds folder, and reaches any file the user can read while the
+//! setting `agents.read_anywhere` is on, else only the folder (AI-9). A file at least as
 //! large as the setting `session.new_tape_offer_bytes` that joined the gathering tape is offered a tape of its own.
 
 use crate::calls::cut;
@@ -76,18 +77,19 @@ fn header_time(file: &Path, wall_zero: Tick) -> Option<SessionTime> {
     Some(SessionTime::new(Nanos::new(made.get().checked_sub(wall_zero.0)?)))
 }
 
-/// The file `path` names for the caller: a person's as given, an agent's inside the sounds folder.
+/// The file `path` names for the caller: a person's as given, an agent's as its reach allows a read.
 fn sound_file(process: &Process, cx: &CallContext, path: &str) -> Reply<PathBuf> {
     let me = process.actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let files = locked(&process.files).clone();
     let folder = files.map_or_else(PathBuf::new, |files| files.folders().sounds());
-    if me.kind != sw_api_types::ActorKind::Person {
+    let reach = process.actors.reach();
+    if me.kind != sw_api_types::ActorKind::Person && !reach.read_anywhere {
         std::fs::create_dir_all(&folder).map_err(|e| {
             marks::sound_failed(NOT_OPENED, &e);
             CallError::Api(SessionError::Io)
         })?;
     }
-    let file = sw_actors::confine(me.kind, &folder, path).map_err(|refused| {
+    let file = sw_actors::confine(me.kind, (reach, sw_actors::Access::Read), &folder, path).map_err(|refused| {
         marks::path_refused(&refused);
         CallError::Api(SessionError::PathRefused)
     })?;

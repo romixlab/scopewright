@@ -1,7 +1,8 @@
 //! Sound files opened into the session through the gate (FILE-2): a run of tape 1 or a tape of their own, a track
-//! that reads back as sound, and an agent's paths kept inside the sounds folder (AI-9).
+//! that reads back as sound, and an agent's paths as far as the setting `agents.read_anywhere` reaches (AI-9).
 
 use crate::Bench;
+use crate::project::reach;
 use crate::session::refused;
 use std::path::Path;
 use sw_api::Scopewright as _;
@@ -127,8 +128,23 @@ async fn a_file_that_is_no_sound_leaves_no_tape() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_agents_sound_file_lies_in_the_sounds_folder() {
+async fn an_agent_opens_a_sound_file_anywhere_by_default() {
     let bench = Bench::new();
+    let session = bench.served.session();
+    let agent = Bench::agent();
+    let outside = bench.root.path().join("ice.wav");
+    clip(&outside);
+    let outside = outside.to_str().expect("text").to_owned();
+    for path_out in [outside.as_str(), "../ice.wav"] {
+        session.open_sound(&agent, path(path_out), None, false).await.expect(path_out);
+    }
+    assert!(!bench.root.path().join("sounds").exists(), "no sounds folder made for a read anywhere");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agents_sound_file_lies_in_the_sounds_folder_without_read_anywhere() {
+    let bench = Bench::new();
+    reach(&bench, (false, true));
     let session = bench.served.session();
     let agent = Bench::agent();
     let outside = bench.root.path().join("ice.wav");

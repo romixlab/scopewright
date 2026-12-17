@@ -11,7 +11,8 @@ Layer `domain`. `Actors` knows which actor is on each connection and rules on ea
 - Otherwise it waits on an approval until a person answers, the wait runs out (five minutes by default) or the
   caller gives up.
 - A stopped agent may only read.
-- `confine` keeps an agent's file paths inside the app's folders.
+- `confine` keeps an agent's file paths inside the app's folders, unless its `Reach` lets it read or write
+  anywhere: by default it reads anywhere and writes inside.
 
 `Actors::follow` tells one follower what moved: the actors or the policy, the grants, an approval.
 

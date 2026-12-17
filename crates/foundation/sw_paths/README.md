@@ -3,4 +3,5 @@
 Config, data and cache folders per release channel.
 
 Layer `foundation`. `Folders` names the app's folders under one root that the binary chooses. They are the layout
-files with the saved layouts inside, the projects, and the app's own logs. An agent's file commands stay inside these folders (`sw_actors::confine`).
+files with the saved layouts inside, the projects, and the app's own logs. An agent's relative file paths lie in these folders, and its writes stay inside them unless the setting
+`agents.write_anywhere` is on (`sw_actors::confine`).

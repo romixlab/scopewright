@@ -20,6 +20,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Changed
 
 - An empty Timeline page draws the real ruler and lane area, with its start buttons inside the lanes (FILE-3).
+- An agent opens projects, sound files and layouts anywhere the user can read, unless `agents.read_anywhere` is off (AI-9).
 
 ### Fixed
 

@@ -7,9 +7,12 @@
 //! on in it, its runs too, the scratch folder removed. One of a project opened from disk copies it there and goes on
 //! in the copy; it closes the tapes' runs, so it is refused while a recording runs.
 //!
-//! A person's path is used as given; an agent's or a tool's lies inside the projects folder (AI-9), resolved by
-//! [sw_actors::confine]. A path without an extension gets [EXTENSION]. A session in memory, as on the web, has no
-//! file: open and save are unavailable there, and a close of the only session starts a new one in memory.
+//! A person's path is used as given. An agent's or a tool's is resolved by [sw_actors::confine] (AI-9): relative to
+//! the projects folder, an open anywhere the user can read while the setting `agents.read_anywhere` is on, a save as
+//! inside the folder unless `agents.write_anywhere` is on. The untitled folder, which holds the unsaved data
+//! of other sessions, stays out of an agent's reach whatever the settings. A save writes the file the project was
+//! opened from. A path without an extension gets [EXTENSION]. A session in memory, as on the web, has no file: open
+//! and save are unavailable there, and a close of the only session starts a new one in memory.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
 use crate::calls::{cut, invalid, wrong_state};
@@ -19,7 +22,7 @@ use crate::memory;
 use crate::state::Session;
 use std::path::{Path, PathBuf};
 #[cfg(not(target_arch = "wasm32"))]
-use sw_actors::Actors;
+use sw_actors::{Access, Actors};
 use sw_api_types::{LimitError, SessionTime};
 use sw_capture::{CaptureError, Captures, SessionClock, Tick};
 use sw_paths::Folders;
@@ -181,9 +184,14 @@ impl Project {
     }
 }
 
-/// The file `path` names for the caller of `cx`, a project file in `folders`: see the module.
+/// The file `path` names for the caller of `cx` to `access`, a project file in `folders`: see the module.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn file_for(folders: &Folders, actors: &Actors, cx: &wire_weaver::CallContext, path: &str) -> Reply<PathBuf> {
+pub(crate) fn file_for(
+    folders: &Folders,
+    actors: &Actors,
+    (cx, access): (&wire_weaver::CallContext, Access),
+    path: &str,
+) -> Reply<PathBuf> {
     let me = actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let mut named = PathBuf::from(path);
     if named.extension().is_none() {
@@ -192,10 +200,15 @@ pub(crate) fn file_for(folders: &Folders, actors: &Actors, cx: &wire_weaver::Cal
     let named = named.to_str().expect("a path made of text and the extension is text");
     let folder = folders.projects();
     std::fs::create_dir_all(&folder).map_err(|e| io("made", &e))?;
-    sw_actors::confine(me.kind, &folder, named).map_err(|refused| {
+    let refused = |refused: sw_actors::PathRefused| {
         marks::path_refused(&refused);
         CallError::Api(SessionError::PathRefused)
-    })
+    };
+    let file = sw_actors::confine(me.kind, (actors.reach(), access), &folder, named).map_err(refused)?;
+    if me.kind != sw_api_types::ActorKind::Person && sw_actors::lies_in(&folders.untitled(), &file).map_err(refused)? {
+        return Err(CallError::Api(SessionError::PathRefused));
+    }
+    Ok(file)
 }
 
 /// The untitled project of a new session with `record`, in RAM within `limits` until it spills under `folders`.
@@ -267,7 +280,7 @@ fn written(tapes: &mut Tapes, now: SessionTime) -> Reply<()> {
 pub(crate) fn save_as(session: &Session, cx: &wire_weaver::CallContext, path: &str) -> Reply<()> {
     let mut held = project(session)?;
     let project = held.as_mut().expect("checked by project()");
-    let saved = Saved::new(file_for(&project.folders, &session.actors, cx, path)?)?;
+    let saved = Saved::new(file_for(&project.folders, &session.actors, (cx, Access::Write), path)?)?;
     if saved.file.try_exists().map_err(|e| io("read", &e))? {
         return Err(CallError::Api(SessionError::Exists));
     }

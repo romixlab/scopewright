@@ -1,8 +1,9 @@
-//! The layouts through the gate: the person saves and loads them; an agent's layout files stay in the layouts
-//! folder (AI-9).
+//! The layouts through the gate: the person saves and loads them; an agent's layout files reach as far as the
+//! settings `agents.*` let them (AI-9).
 
 use crate::Bench;
 use crate::hub::{key, plug, role};
+use crate::project::reach;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{RoleOwned, RunId, SourceRefOwned, TrackId, TrackRef, WidgetSourceOwned};
@@ -97,32 +98,72 @@ async fn a_name_that_names_a_path_is_refused() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_agents_export_stays_in_the_layouts_folder() {
+async fn an_agents_export_stays_in_the_layouts_folder_by_default() {
     let bench = Bench::new();
     bench.served.layouts().save(&Bench::person(), text("a")).await.expect("a new name");
     let outside = bench.root.path().join("outside.json");
+    let elsewhere = bench.root.path().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).expect("a folder");
+    std::fs::create_dir_all(bench.root.path().join("layouts")).expect("the layouts folder");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&elsewhere, bench.root.path().join("layouts/link")).expect("a link");
     let absolute = outside.to_str().expect("a UTF-8 scratch path");
-    for path in ["../outside.json", absolute] {
+    for path in ["../outside.json", absolute, "link/outside.json"] {
         let exported = agent_exports(&bench, "a", path).await;
         assert!(matches!(exported, Err(CallError::Api(LayoutError::PathRefused))), "{path}: {exported:?}");
     }
     assert!(!outside.exists(), "nothing written outside the layouts folder");
+    assert!(!elsewhere.join("outside.json").exists(), "nothing written through the link");
 
     agent_exports(&bench, "a", "for-anna.json").await.expect("inside the layouts folder");
     assert!(bench.root.path().join("layouts").join("for-anna.json").exists());
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_agent_imports_only_from_the_layouts_folder() {
+async fn an_agent_exports_anywhere_with_write_anywhere() {
     let bench = Bench::new();
+    reach(&bench, (false, true));
+    bench.served.layouts().save(&Bench::person(), text("a")).await.expect("a new name");
+    let outside = bench.root.path().join("outside.json");
+    agent_exports(&bench, "a", outside.to_str().expect("a UTF-8 scratch path"))
+        .await
+        .expect("a write anywhere");
+    assert!(outside.exists(), "the agent's absolute path, as given");
+    agent_exports(&bench, "a", "../beside.json").await.expect("a write anywhere");
+    assert!(bench.root.path().join("beside.json").exists(), "relative to the layouts folder");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_imports_anywhere_by_default() {
+    let bench = Bench::new();
+    let layouts = bench.served.layouts();
+    layouts.save(&Bench::person(), text("a")).await.expect("a new name");
+    for name in ["b", "c"] {
+        let file = bench.root.path().join(format!("{name}.json"));
+        layouts
+            .export(&Bench::person(), text("a"), text(file.to_str().expect("text")))
+            .await
+            .expect("a person's path");
+    }
+    let absolute = bench.root.path().join("b.json");
+    assert_eq!(agent_imports(&bench, absolute.to_str().expect("text")).await.expect("a read anywhere"), "b");
+    assert_eq!(agent_imports(&bench, "../c.json").await.expect("a read anywhere"), "c");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_imports_only_from_the_layouts_folder_without_read_anywhere() {
+    let bench = Bench::new();
+    reach(&bench, (false, true));
     let layouts = bench.served.layouts();
     layouts.save(&Bench::person(), text("a")).await.expect("a new name");
     let outside = bench.root.path().join("b.json");
     let path = outside.to_str().expect("a UTF-8 scratch path");
     layouts.export(&Bench::person(), text("a"), text(path)).await.expect("a person's path");
 
-    let imported = agent_imports(&bench, "../b.json").await;
-    assert!(matches!(imported, Err(CallError::Api(LayoutError::PathRefused))), "{imported:?}");
+    for out in ["../b.json", path] {
+        let imported = agent_imports(&bench, out).await;
+        assert!(matches!(imported, Err(CallError::Api(LayoutError::PathRefused))), "{out}: {imported:?}");
+    }
     agent_exports(&bench, "a", "in.json").await.expect("inside the layouts folder");
     assert_eq!(agent_imports(&bench, "in.json").await.expect("inside the layouts folder"), "in");
     let saved: Vec<_> = layouts

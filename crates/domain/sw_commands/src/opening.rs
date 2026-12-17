@@ -85,7 +85,7 @@ fn untitled(process: &Process, record: [u8; 16]) -> Reply<Opened> {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<SessionId> {
     let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
-    let file = project::file_for(&folders, &process.actors, cx, path)?;
+    let file = project::file_for(&folders, &process.actors, (cx, sw_actors::Access::Read), path)?;
     let holder = process
         .sessions()
         .into_iter()

@@ -1,5 +1,5 @@
-//! Projects through the gate (PLAT-8): saved under a name and opened again, closed, and an agent's paths kept inside
-//! the projects folder (AI-9).
+//! Projects through the gate (PLAT-8): saved under a name and opened again, closed, and an agent's paths as far as
+//! the settings `agents.*` reach (AI-9).
 
 use crate::Bench;
 use crate::session::{cycle, name, refused};
@@ -8,6 +8,7 @@ use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_commands::{SESSION, UNTITLED};
 use sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, Session as _, SessionError};
+use sw_settings::AgentsSettings;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
@@ -138,20 +139,84 @@ async fn agent_saves_as(bench: &Bench, to: &str) -> Result<(), CallError<Session
     call.await.expect("the task ends")
 }
 
+/// Lets agents read anywhere while `read_anywhere`, and write anywhere while `write_anywhere`.
+pub(crate) fn reach(bench: &Bench, (read_anywhere, write_anywhere): (bool, bool)) {
+    bench.commands.use_agents_settings(AgentsSettings { read_anywhere, write_anywhere });
+}
+
 #[tokio::test(start_paused = true)]
-async fn an_agents_project_lies_in_the_projects_folder() {
+async fn an_agent_saves_a_project_only_in_the_projects_folder_by_default() {
     let bench = Bench::on_files();
     agent_saves_as(&bench, "run-1").await.expect("saved");
     let file = bench.root.path().join("projects").join("run-1.wwt");
     assert!(file.is_dir(), "the agent's name, in the projects folder, with the extension");
 
-    let session = bench.served.session();
-    let agent = Bench::agent();
-    for outside in ["/tmp/run-2", "../run-2", "../untitled/run-2"] {
-        assert_eq!(refused(agent_saves_as(&bench, outside).await), Some(SessionError::PathRefused), "{outside}");
-        assert_eq!(refused(session.open(&agent, path(outside)).await), Some(SessionError::PathRefused), "{outside}");
+    let outside = bench.root.path().join("run-2.wwt");
+    std::fs::create_dir_all(bench.root.path().join("elsewhere")).expect("a folder");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(bench.root.path().join("elsewhere"), bench.root.path().join("projects/link")).expect("a link");
+    let absolute = outside.to_str().expect("a scratch path is text");
+    for out in [absolute, "../run-2", "../untitled/run-2", "link/run-2"] {
+        assert_eq!(refused(agent_saves_as(&bench, out).await), Some(SessionError::PathRefused), "{out}");
     }
-    session.open(&agent, path("run-1")).await.expect("the project open now");
+    assert!(!outside.exists(), "nothing written outside the projects folder");
+    assert!(!bench.root.path().join("elsewhere/run-2.wwt").exists(), "nothing written through the link");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_saves_a_project_anywhere_with_write_anywhere() {
+    let bench = Bench::on_files();
+    reach(&bench, (false, true));
+    let outside = bench.root.path().join("run-2.wwt");
+    agent_saves_as(&bench, outside.to_str().expect("a scratch path is text"))
+        .await
+        .expect("a write anywhere");
+    assert!(outside.is_dir(), "the agent's absolute path, as given");
+    agent_saves_as(&bench, "../run-3").await.expect("a write anywhere");
+    assert!(bench.root.path().join("run-3.wwt").is_dir(), "relative to the projects folder");
+    let untitled = refused(agent_saves_as(&bench, "../untitled/run-4").await);
+    assert_eq!(untitled, Some(SessionError::PathRefused), "the untitled folder stays out of reach");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_opens_a_project_anywhere_by_default() {
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    let (cx, agent) = (Bench::person(), Bench::agent());
+    session.spill(&cx).await.expect("spilled");
+    let spilled = scratch(&bench);
+    let [live] = spilled.as_slice() else {
+        panic!("one untitled project on disk: {spilled:?}")
+    };
+    assert_eq!(
+        refused(session.open(&agent, at(live)).await),
+        Some(SessionError::PathRefused),
+        "a live session's store"
+    );
+
+    let outside = bench.root.path().join("elsewhere.wwt");
+    session.save_as(&cx, at(&outside)).await.expect("a person's path");
+    session.open(&agent, at(&outside)).await.expect("a read anywhere");
+    let current = session.current(&agent).await.expect("the agent's session");
+    assert_eq!(current.path, Some(at(&outside)), "the agent is on the project it opened");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_opens_a_project_only_in_the_projects_folder_without_read_anywhere() {
+    let bench = Bench::on_files();
+    reach(&bench, (false, true));
+    let session = bench.served.session();
+    let (cx, agent) = (Bench::person(), Bench::agent());
+    let outside = bench.root.path().join("elsewhere.wwt");
+    session.save_as(&cx, at(&outside)).await.expect("a person's path");
+    session
+        .save_as(&cx, at(&bench.root.path().join("projects").join("inside.wwt")))
+        .await
+        .expect("a person's path");
+    for out in [at(&outside), path("../elsewhere")] {
+        assert_eq!(refused(session.open(&agent, out.clone()).await), Some(SessionError::PathRefused), "{out:?}");
+    }
+    session.open(&agent, path("inside")).await.expect("inside the projects folder");
 }
 
 #[tokio::test(start_paused = true)]

@@ -15,7 +15,9 @@ mod ruling;
 mod watch;
 
 pub use approvals::{Settled, Waiter};
-pub use paths::{PathRefused, confine};
+#[cfg(not(target_arch = "wasm32"))]
+pub use paths::lies_in;
+pub use paths::{Access, PathRefused, Reach, confine};
 pub use policy::{Device, counted, default_policy};
 pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};
 pub use ruling::{Call, Refusal, Rights, Ruling, clipped, head};
@@ -66,6 +68,8 @@ struct State {
     policy_moved: bool,
     grants: grants::Grants,
     approvals: approvals::Approvals,
+    /// How far an agent's or a tool's file paths reach.
+    reach: Reach,
     /// Hears what moves.
     follower: Option<Follower>,
 }
@@ -95,6 +99,7 @@ impl Actors {
             policy_moved: false,
             grants: grants::Grants::default(),
             approvals: approvals::Approvals::default(),
+            reach: Reach::default(),
             follower: None,
         };
         let person = Joining { name, kind: ActorKind::Person, face: Face::Ui, client: None };
@@ -182,6 +187,16 @@ impl Actors {
     /// The connections an actor is on, at most [CONNECTIONS_MAX].
     pub fn connections(&self) -> Vec<Connection> {
         self.lock().registry.connections().take(CONNECTIONS_MAX).collect()
+    }
+
+    /// How far an agent's or a tool's file paths reach.
+    pub fn reach(&self) -> Reach {
+        self.lock().reach
+    }
+
+    /// Sets how far an agent's or a tool's file paths reach, from the app's settings; no command sets it.
+    pub fn set_reach(&self, reach: Reach) {
+        self.lock().reach = reach;
     }
 
     /// The policy in force.

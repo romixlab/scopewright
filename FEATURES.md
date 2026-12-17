@@ -242,12 +242,20 @@ This file is the single source of truth for what Scopewright does, what is broke
   - The end of a timed grant or of a waiting call is no change: the panel reads again at that time.
   - A feed that ended or was refused is opened again after a second, and the area read anew.
   - Tests: `sw_actors_ui/tests/it/follow.rs`, `sw_panels/src/changes.rs`.
-- ✅ **AI-9 Agent paths confined**: the file commands (open, save, export, import) pass an agent's paths through
-  `sw_actors::confine`. An agent reads and writes only inside the app's folders; a person's path is used as given.
-  - Layout export and import stay in the layouts folder (`sw_commands/src/layouts.rs`).
-  - Project open and save-as stay in `<data>/projects`; a path without an extension gets `.wwt`. An absolute path,
-    a `..` or a link out of the folder is refused. The untitled projects lie outside it, out of an agent's reach
-    (`sw_commands/src/project.rs`). Tests: `sw_commands/tests/it/project.rs`.
+- ✅ **AI-9 Agent file reach**: the file commands (open, save as, export, import) pass an agent's paths through
+  `sw_actors::confine`; a person's path is used as given. An agent's relative path lies in the app's folder for the
+  command. Two settings say how far it reaches (`sw_settings/src/agents.rs`):
+  - `agents.read_anywhere`, on by default: an agent opens any file the user can read, a project, a sound file or a
+    layout to import. Off, it reads only inside the app's folders.
+  - `agents.write_anywhere`, off by default: a save as and an export stay inside the app's folders. An absolute
+    path, a `..` or a link out of the folder, also one that leads nowhere, is refused. On, it writes anywhere.
+  - The section is used whole or not at all: one that a project file sets, or with a key this version does not know,
+    is held, and an agent then reads and writes only inside the app's folders.
+  - Layout export and import use the layouts folder (`sw_commands/src/layouts.rs`), sound files the sounds folder.
+  - Project open and save-as use `<data>/projects`; a path without an extension gets `.wwt`. The untitled projects
+    stay out of an agent's reach whatever the settings: they hold other sessions' unsaved data
+    (`sw_commands/src/project.rs`). A save writes the file the project was opened from.
+  - Tests: `sw_actors/src/paths.rs`, `sw_settings/src/lib.rs`, `sw_commands/tests/it/{project,sound,layouts}.rs`.
 - ✅ **AI-10 Change feed**: `session.changes` streams what changed in the session, never the data. It resumes from a
   cursor; a resume from before the kept changes starts with a gap (`sw_session/src/changes.rs`,
   `sw_commands/src/feed.rs`).
@@ -538,7 +546,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     stores them, 16-bit, 32-bit or float, on a series track of a new run, from the time given or now. The store holds
     them, so a saved project keeps the sound and producers run on the track (`sw_sound/src/write.rs`,
     `sw_commands/src/sound.rs`). The file is written outside the tapes' lock; a recording goes on meanwhile
-    (`sw_session/src/file.rs`). An agent's path stays inside the app's sounds folder (AI-9).
+    (`sw_session/src/file.rs`). An agent's path reaches as far as `agents.read_anywhere` lets it (AI-9).
   - Done: such a track reads back as sound at its own rate, for the player (`sw_sound/src/track.rs`).
   - Done: the closed run is put over its track, so its lane shows though no writer holds it; removing the tape
     withdraws the put (`sw_capture/src/shown.rs`).

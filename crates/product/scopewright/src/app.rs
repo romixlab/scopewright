@@ -195,6 +195,7 @@ impl App {
         }
         let commands = session.commands().clone();
         commands.use_session_settings(layered.settings().session);
+        commands.use_agents_settings(layered.settings().agents());
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         let opener = Opener::new(Arc::new(commands.clone().served()));
         let keeper = Keeper::new(Arc::new(commands.clone().served()));
@@ -292,8 +293,8 @@ impl App {
         &self.layered
     }
 
-    /// Follows a change on the Settings window: a change that was not saved is a warning, and the agents' socket and
-    /// the bursts lanes' presets take changed settings.
+    /// Follows a change on the Settings window: a change that was not saved is a warning, and the agents' socket, their
+    /// file reach and the bursts lanes' presets take changed settings.
     fn follow_settings(&mut self) {
         for failed in self.layered.take_failed() {
             self.warn(format!("The setting was not saved: {failed}"));
@@ -310,6 +311,7 @@ impl App {
             }
         }
         self.session.commands().use_session_settings(self.layered.settings().session);
+        self.session.commands().use_agents_settings(self.layered.settings().agents());
         #[cfg(not(target_arch = "wasm32"))]
         if let Some((dir, running)) = &self.agents_on
             && *running != self.layered.settings().mcp

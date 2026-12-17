@@ -286,6 +286,15 @@ impl Commands {
         *locked(&self.process.tape_settings) = settings;
     }
 
+    /// Lets agents and tools read and write files as far as `settings` reach (AI-9).
+    pub fn use_agents_settings(&self, settings: sw_settings::AgentsSettings) {
+        let reach = sw_actors::Reach {
+            read_anywhere: settings.read_anywhere,
+            write_anywhere: settings.write_anywhere,
+        };
+        self.process.actors.set_reach(reach);
+    }
+
     /// Lets a layout arrange the app shell through `arranger`: a save asks it for the arrangement, a load hands the
     /// layout's to it.
     pub fn use_arranger(&self, arranger: Arc<dyn Arranger>) {

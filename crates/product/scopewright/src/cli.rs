@@ -198,13 +198,15 @@ mod tests {
             "mcp.list_page_max",
             "mcp.batch_max",
             "mcp.reply_max",
+            "agents.read_anywhere",
+            "agents.write_anywhere",
             "bursts.presets",
             "session.new_tape_offer_bytes",
             "session.spill_bytes",
             "session.spill_idle",
             "session.memory_max",
         ];
-        assert_eq!(shown, [&["mcp", "bursts", "session"][..], &keys].concat());
+        assert_eq!(shown, [&["mcp", "agents", "bursts", "session"][..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();
         assert_eq!(set[0], "mcp.socket=");
     }
