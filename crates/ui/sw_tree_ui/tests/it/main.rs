@@ -126,7 +126,9 @@ impl Bench {
     fn widgets(&self) -> Vec<(String, String)> {
         let widgets = block_on(self.api.layouts().widgets(&CallContext::local())).expect("read");
         let path = |widget: &sw_api::sw_api_types::WidgetRefOwned| {
-            widget.source.as_ref().map(|source| source.path.as_str().to_owned()).unwrap_or_default()
+            sw_panels::device_source(widget.source.as_ref())
+                .map(|source| source.path.as_str().to_owned())
+                .unwrap_or_default()
         };
         widgets.into_inner().iter().map(|widget| (widget.kind.as_str().to_owned(), path(widget))).collect()
     }

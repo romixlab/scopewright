@@ -13,7 +13,10 @@ use crate::hub;
 use crate::lock::locked;
 use crate::process::Process;
 use std::sync::Arc;
-use sw_api_types::{LAYOUT_NAME_MAX, LimitError, RoleOwned, SessionSpan, SourceRefOwned, WIDGET_KIND_MAX, WidgetRefOwned};
+use sw_api_types::{
+    LAYOUT_NAME_MAX, LimitError, RoleOwned, RunId, SessionSpan, SourceRefOwned, TrackId, TrackRef, WIDGET_KIND_MAX, WidgetRefOwned,
+    WidgetSourceOwned,
+};
 use sw_devices::{RolesError, Wanted};
 use sw_layouts::{Arrangement, Current, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
 use sw_layouts_api::{LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned};
@@ -222,9 +225,10 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         &self,
         _cx: &CallContext,
         kind: MaxLen<String, WIDGET_KIND_MAX>,
-        source: Option<SourceRefOwned>,
+        source: Option<WidgetSourceOwned>,
     ) -> Reply<WidgetRefOwned> {
-        let widget = self.current().open_widget(&kind, source.clone().map(source_of)).map_err(|e| api(e, 0))?;
+        let kept = source.clone().map(|source| source_of(source, 1)).transpose()?;
+        let widget = self.current().open_widget(&kind, kept).map_err(|e| api(e, 0))?;
         self.process.note(ChangeKind::Layout);
         Ok(WidgetRefOwned { kind, source, instance: widget.instance })
     }
@@ -238,7 +242,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
     async fn close_widget(&self, _cx: &CallContext, widget: WidgetRefOwned) -> Reply<()> {
         let widget = Widget {
             kind: widget.kind.into_inner(),
-            source: widget.source.map(source_of),
+            source: widget.source.map(|source| source_of(source, 0)).transpose()?,
             instance: widget.instance,
         };
         self.current().close_widget(&widget).map_err(|e| api(e, 0))?;
@@ -261,18 +265,33 @@ fn info(name: &str, is_current: bool, current: &Current) -> LayoutInfoOwned {
     }
 }
 
-/// `source` as a layout keeps it.
-fn source_of(source: SourceRefOwned) -> Source {
-    Source { role: source.role.0.into_inner(), path: source.path.into_inner() }
+/// `source`, argument `arg` of the call, as a layout keeps it.
+fn source_of(source: WidgetSourceOwned, arg: u8) -> Reply<Source> {
+    Ok(match source {
+        WidgetSourceOwned::Device(source) => Source::Device { role: source.role.0.into_inner(), path: source.path.into_inner() },
+        WidgetSourceOwned::Track(TrackRef { run, track }) => Source::Track { record: run.record, nonce: run.nonce, track: track.0 },
+        WidgetSourceOwned::Unknown(_) => return Err(invalid(arg, "a widget's source of a later version")),
+    })
+}
+
+/// `source` of a layout as the commands show it; `None` for a role or path a layout file made too long.
+fn widget_source(source: &Source) -> Option<WidgetSourceOwned> {
+    Some(match source {
+        Source::Device { role, path } => WidgetSourceOwned::Device(SourceRefOwned {
+            role: RoleOwned(MaxLen::new(role.clone()).ok()?),
+            path: MaxLen::new(path.clone()).ok()?,
+        }),
+        Source::Track { record, nonce, track } => WidgetSourceOwned::Track(TrackRef {
+            run: RunId { record: *record, nonce: *nonce },
+            track: TrackId(*track),
+        }),
+    })
 }
 
 /// `widget` of a layout as the commands show it; `None` for one whose kind, role or path a layout file made too long.
 fn widget_ref(widget: &Widget) -> Option<WidgetRefOwned> {
     let source = match &widget.source {
-        Some(source) => Some(SourceRefOwned {
-            role: RoleOwned(MaxLen::new(source.role.clone()).ok()?),
-            path: MaxLen::new(source.path.clone()).ok()?,
-        }),
+        Some(source) => Some(widget_source(source)?),
         None => None,
     };
     Some(WidgetRefOwned {

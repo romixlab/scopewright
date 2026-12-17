@@ -5,7 +5,7 @@
 //! API names that trait in [WidgetKind::traits]: it is a dedicated view, and the generic device view (DEV-5) offers
 //! it beside each place the trait is reached.
 
-use sw_api::sw_api_types::SourceRefOwned;
+use sw_api::sw_api_types::{SourceRefOwned, WidgetSourceOwned};
 use ve_widget::Widget;
 
 /// The kind of the generic device view (DEV-5) on a device's role: any panel may open it without depending on its
@@ -22,7 +22,15 @@ pub struct WidgetKind {
     /// dedicated view.
     pub traits: &'static [TraitName],
     /// A new widget of this kind on `source`.
-    pub spawn: fn(Option<&SourceRefOwned>) -> Box<dyn Widget>,
+    pub spawn: fn(Option<&WidgetSourceOwned>) -> Box<dyn Widget>,
+}
+
+/// The source of a device or tape `source` names, if it names one rather than a track.
+pub fn device_source(source: Option<&WidgetSourceOwned>) -> Option<&SourceRefOwned> {
+    match source? {
+        WidgetSourceOwned::Device(source) => Some(source),
+        WidgetSourceOwned::Track(_) | WidgetSourceOwned::Unknown(_) => None,
+    }
 }
 
 /// A trait of a device's API, by its crate's and its own name, as introspection names them.

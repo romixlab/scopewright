@@ -7,9 +7,8 @@
 
 use crate::analyse::{Call, Done};
 use eventfull_timeline::widget::LaneAction;
-use std::collections::BTreeSet;
 use sw_api::sw_session_api::{BurstsInfo, BurstsPresetOwned, BurstsSettings, Db, Thresholds};
-use sw_api_types::ww_si::Micros;
+use sw_api_types::ww_si::{Micros, Nanos};
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture::Bursts;
 use sw_capture::eventfull_store::Store;
@@ -39,9 +38,8 @@ const CHANNELS_MAX: u32 = 64;
 
 /// The series track `track` of a run the store shows; `None` for a track that is no series the bursts read.
 pub(crate) fn series_of(store: &Store, track: TrackId) -> Option<TrackRef> {
-    let shown = store.snapshot().ok()?;
-    let runs: BTreeSet<_> = shown.layers.get(&track)?.iter().map(|layer| layer.run).collect();
-    runs.into_iter()
+    crate::analyse::runs_over(store, track)
+        .into_iter()
         .find(|run| Bursts::channels_of(store, (*run, track)).is_some())
         .map(|run| TrackRef { run, track })
 }
@@ -294,7 +292,7 @@ fn refused(settings: BurstsSettings, channels: Option<u32>) -> Option<String> {
 }
 
 /// `values` with `now` among them where it is set, in order: the value that holds is always listed.
-fn offered<T: Copy + Ord>(values: &[T], now: Option<T>) -> Vec<T> {
+pub(crate) fn offered<T: Copy + Ord>(values: &[T], now: Option<T>) -> Vec<T> {
     let mut offered: Vec<T> = values.iter().copied().chain(now).collect();
     offered.sort_unstable();
     offered.dedup();
@@ -314,19 +312,7 @@ fn db(tenths: i16) -> String {
 
 /// `time` in words: "250 µs", "5 ms", "1.5 s".
 fn time(time: Micros<u32>) -> String {
-    let micros = time.get();
-    let (unit, scale) = match micros {
-        1_000_000.. => ("s", 1_000_000),
-        1_000.. => ("ms", 1_000),
-        _ => return format!("{micros} µs"),
-    };
-    let whole = micros / scale;
-    let rest = micros % scale;
-    if rest == 0 {
-        return format!("{whole} {unit}");
-    }
-    let fraction = format!("{:0width$}", rest, width = if scale == 1_000 { 3 } else { 6 });
-    format!("{whole}.{} {unit}", fraction.trim_end_matches('0'))
+    crate::analyse::time_words(Nanos::new(u64::from(time.get()) * 1_000))
 }
 
 /// What `settings` set, in words.

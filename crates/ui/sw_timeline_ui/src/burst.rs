@@ -1,9 +1,11 @@
 //! How the timeline writes a burst of a bursts lane (TL-15): its peak and spectral centroid, its colour by whether it
-//! was cut, its tooltip with every feature the detector found.
+//! was cut, its tooltip with every feature the detector found. Its cells are those features in their units, for the
+//! event table (TL-18), and its numbers the five quantities, for the histogram (TL-19), by the names a rate's filter
+//! reads (TL-17).
 
 use eventfull_view::Texts;
 use eventfull_view::card::Mark;
-use eventfull_view::decode::{Decoder, Tooltip, float};
+use eventfull_view::decode::{Cells, Decoder, NumberField, Tooltip, float};
 use sw_capture::Burst;
 use ww_api::shrink_wrap::DeserializeShrinkWrap as _;
 
@@ -22,6 +24,18 @@ fn burst_of(payload: &[u8]) -> Option<Burst> {
 /// `ratio` of full scale, or of power, in dB: 20 log10 of an amplitude.
 fn db_of_amplitude(ratio: f32) -> f64 {
     20.0 * f64::from(ratio).log10()
+}
+
+/// A burst's quantities: name, value, unit. Peak is a ratio of full scale; energy is the square at full scale 1 times
+/// seconds, written in seconds.
+fn fields(burst: &Burst) -> [(&'static str, f64, &'static str); 5] {
+    [
+        ("peak", f64::from(burst.peak.get()), ""),
+        ("rise", f64::from(burst.rise.get()), "s"),
+        ("energy", f64::from(burst.energy.get()), "s"),
+        ("centroid", f64::from(burst.centroid.get()), "Hz"),
+        ("ratio", f64::from(burst.ratio.get()), ""),
+    ]
 }
 
 fn category_of(burst: &Burst) -> u8 {
@@ -61,6 +75,26 @@ impl Decoder for BurstDecoder {
             out.row("cut", format_args!("at the longest burst, or where the input ends or breaks off"))
                 .mark(mark);
         }
+    }
+
+    fn cells(&self, payload: &[u8], _flags: u32, out: &mut Cells) -> bool {
+        let Some(burst) = burst_of(payload) else { return false };
+        for (name, value, unit) in fields(&burst) {
+            out.number(name, value, unit);
+        }
+        out.flag("cut", burst.cut);
+        true
+    }
+
+    fn numbers(&self, payload: &[u8], _flags: u32, out: &mut Vec<NumberField>) {
+        if let Some(burst) = burst_of(payload) {
+            out.extend(fields(&burst).iter().map(|&(name, _, unit)| NumberField::with_unit(name, unit)));
+        }
+    }
+
+    fn number(&self, payload: &[u8], _flags: u32, path: &str) -> Option<f64> {
+        let burst = burst_of(payload)?;
+        fields(&burst).iter().find(|(name, ..)| *name == path).map(|&(_, value, _)| value)
     }
 }
 
@@ -106,5 +140,20 @@ mod tests {
         let item = tooltip.items().next().expect("one item");
         let names: Vec<_> = item.lines().map(|(name, _)| name.to_owned()).collect();
         assert_eq!(names, ["peak", "rise", "energy", "centroid", "over background", "cut"]);
+    }
+
+    #[test]
+    fn its_cells_and_numbers_are_its_quantities_by_the_names_a_filter_reads() {
+        let mut cells = Cells::default();
+        assert!(BurstDecoder.cells(&payload(true), 0, &mut cells), "a burst fills its cells");
+        let names: Vec<_> = cells.iter().map(|cell| cell.name.to_owned()).collect();
+        assert_eq!(names, ["peak", "rise", "energy", "centroid", "ratio", "cut"]);
+        let mut numbers = Vec::new();
+        BurstDecoder.numbers(&payload(false), 0, &mut numbers);
+        let paths: Vec<_> = numbers.iter().map(|n| n.path.as_str()).collect();
+        assert_eq!(paths, ["peak", "rise", "energy", "centroid", "ratio"]);
+        assert_eq!(BurstDecoder.number(&payload(false), 0, "peak"), Some(0.25));
+        assert_eq!(BurstDecoder.number(&payload(false), 0, "loudness"), None);
+        assert!(!BurstDecoder.cells(&[0xff], 0, &mut Cells::default()), "no burst, no cells");
     }
 }

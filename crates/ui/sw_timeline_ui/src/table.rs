@@ -1,0 +1,242 @@
+//! The event table of a track (TL-18): a row per event of an events lane, its fields as its decoder gives them, linked
+//! to the timeline through the view context they share. A click on a row selects its event, a double-click zooms the
+//! timeline to it, and the row under the pointer and the event hovered on the timeline mark each other.
+//!
+//! The table is read a share of rows per frame, so a long track never holds a frame up; while the track grows, the
+//! table is read again and shown once whole.
+
+use crate::linked::{Bound, Reading};
+use eventfull_table::EventTableView;
+use eventfull_time::Tick;
+use eventfull_view::decode::Cells;
+use eventfull_view::table::{EventTable, EventTableBuilder, ROWS_MAX, TableError};
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+use sw_api_types::TrackRef;
+use sw_api_types::ww_si::units::Item;
+use sw_api_types::ww_si::{Count, Millis};
+use sw_capture::eventfull_store::StoreError;
+use sw_commands::Commands;
+use sw_panels::WidgetKind;
+use ve_theme::Tone;
+use ve_widget::context::Context;
+use ve_widget::ve_frame::Status;
+use ve_widget::{FrameSpec, Widget};
+
+/// The kind of the event table in a layout.
+pub const EVENT_TABLE: &str = "event-table";
+/// What the table is called before it reads its track.
+const TITLE: &str = "Event table";
+/// The most events read in one frame.
+const READ_PER_FRAME_MAX: Count<Item, u64> = Count::new(50_000);
+/// How often a whole table looks whether its track grew.
+const GROWTH_CHECK: Millis<u64> = Millis::new(1_000);
+
+inventory::submit!(WidgetKind {
+    kind: EVENT_TABLE,
+    about: "The events of a track as a table: a row per event with its fields, linked to the timeline",
+    traits: &[],
+    spawn: |source| Box::new(EventTableWidget { bound: Bound::of(source), ..EventTableWidget::default() }),
+});
+
+/// The event table widget: the events of the track it is bound to.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EventTableWidget {
+    /// Settings: the track, as the layout saves it.
+    bound: Option<Bound>,
+    /// Transient: the session, taken from the context in [Widget::init].
+    #[serde(skip)]
+    commands: Option<Commands>,
+    /// Transient: the table, or why it could not be opened; opened again when the session's store changes.
+    #[serde(skip)]
+    shown: Option<Result<Shown, TableError>>,
+    /// Transient: the count of the session's stores it was opened on ([Commands::stores]).
+    #[serde(skip)]
+    stores: u64,
+}
+
+/// A table on its track.
+struct Shown {
+    reading: Reading,
+    view: EventTableView,
+    /// The table being read; none while the one shown holds every event.
+    building: Option<Building>,
+    /// The end of the events the table shown read: an ordinal past its last.
+    read_to: u64,
+    /// Why the last read failed, until one goes through.
+    failed: Option<StoreError>,
+}
+
+/// A table being read, a share of rows per frame.
+struct Building {
+    builder: EventTableBuilder,
+    /// The next event to read.
+    next: u64,
+    /// The end of the events to read: an ordinal past the last.
+    end: u64,
+    /// The end of the rows the table holds.
+    last: u64,
+}
+
+impl EventTableWidget {
+    /// A table of the events of `track`.
+    pub fn on(track: TrackRef) -> Self {
+        Self { bound: Some(Bound::from(track)), ..Self::default() }
+    }
+
+    /// The table shown, once one is read.
+    pub fn table(&self) -> Option<&EventTable> {
+        self.shown.as_ref()?.as_ref().ok()?.view.table()
+    }
+
+    /// Why the table could not be read, if it could not.
+    pub fn error(&self) -> Option<String> {
+        match self.shown.as_ref()? {
+            Ok(shown) => shown.failed.as_ref().map(ToString::to_string),
+            Err(error) => Some(error.to_string()),
+        }
+    }
+
+    /// Whether the table holds every event its track held at the last look.
+    pub fn whole(&self) -> bool {
+        self.shown
+            .as_ref()
+            .is_some_and(|shown| shown.as_ref().is_ok_and(|s| s.building.is_none() && s.view.table().is_some()))
+    }
+}
+
+impl Shown {
+    /// The table of `track` in the session of `commands`, linked to the views of `ctx`; nothing read yet.
+    fn open(commands: &Commands, ctx: &egui::Context, track: TrackRef) -> Result<Self, TableError> {
+        let reading = Reading::open(commands, track)?;
+        let view = EventTableView::new(&reading.context(ctx));
+        Ok(Self { reading, view, building: None, read_to: 0, failed: None })
+    }
+
+    /// Reads a share of rows, or starts again once the track grew; true while rows are left to read.
+    fn read(&mut self) -> Result<bool, StoreError> {
+        let held = self.reading.held()?;
+        let reads = self.reading.reads(&held)?;
+        let end = reads.end_ordinal();
+        if self.building.is_none() && (end != self.read_to || self.view.table().is_none()) {
+            let track = self.reading.track;
+            let mut builder = EventTableBuilder::new(track.run, track.track, &self.reading.label, self.reading.clock.clone());
+            let first = reads.first_ordinal().unwrap_or(end);
+            builder.skipped(first);
+            let last = first.saturating_add(ROWS_MAX as u64).min(end);
+            self.building = Some(Building { builder, next: first, end, last });
+        }
+        let Some(building) = &mut self.building else { return Ok(false) };
+        let until = building.next.saturating_add(READ_PER_FRAME_MAX.get()).min(building.last);
+        let mut cells = Cells::default();
+        for item in reads.iter_items(building.next..until) {
+            let item = item?;
+            self.reading.decoder.cells(&item.payload, item.flags, &mut cells);
+            building.builder.push(item.ordinal, (Tick(item.start), Tick(item.end)), &cells);
+        }
+        building.next = until;
+        if until < building.last {
+            return Ok(true);
+        }
+        let Some(Building { mut builder, end, last, .. }) = self.building.take() else {
+            return Ok(false);
+        };
+        builder.skipped(end - last);
+        self.view.set_table(Some(builder.finish()));
+        self.read_to = end;
+        Ok(false)
+    }
+
+    /// Reads a share and shows the table.
+    fn ui(&mut self, ui: &mut egui::Ui) {
+        match self.read() {
+            Ok(more) => {
+                self.failed = None;
+                if more {
+                    ui.ctx().request_repaint();
+                }
+            }
+            Err(error) => self.failed = Some(error),
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(GROWTH_CHECK.get()));
+        heading(ui, self);
+        self.view.show(ui);
+    }
+}
+
+/// The line over the table: its track, how many events it holds, and why a read failed.
+fn heading(ui: &mut egui::Ui, shown: &Shown) {
+    ui.horizontal(|ui| {
+        let held = shown.view.table().map_or(0, EventTable::len);
+        let events = shown.view.table().map_or(0, EventTable::events);
+        let what = if events > held as u64 {
+            format!("{}: {held} of {events} events", shown.reading.label)
+        } else {
+            format!("{}: {held} events", shown.reading.label)
+        };
+        ui.label(what).on_hover_text(
+            "The track's events, a row each in time order. A click selects the event on the timeline, a double-click \
+             zooms to it; a click on a column's head sorts by it. A track of more rows than the table holds counts \
+             the rest.",
+        );
+        if let Some(building) = &shown.building {
+            ui.weak(format!("reading {} of {}", building.next, building.last))
+                .on_hover_text("The table is read a share of rows per frame; the one shown stays until it is whole");
+        }
+    });
+    if let Some(failed) = &shown.failed {
+        ve_theme::props::notice(ui, Tone::Crit, format!("The track could not be read: {failed}"));
+    }
+}
+
+#[typetag::serde]
+impl Widget for EventTableWidget {
+    fn init(&mut self, cx: &Context) {
+        self.commands = sw_panels::commands(cx);
+    }
+
+    fn base_title(&self) -> &'static str {
+        TITLE
+    }
+
+    fn widget_text(&self) -> egui::WidgetText {
+        match &self.shown {
+            Some(Ok(shown)) => format!("Table of {}", shown.reading.label).into(),
+            _ => TITLE.into(),
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
+        let Some(bound) = self.bound else {
+            ve_theme::props::notice(ui, Tone::Crit, "This table names no track: open it from an events lane's menu, Analyse ▸ Table.");
+            return;
+        };
+        let Some(commands) = &self.commands else {
+            ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this table no command API.");
+            return;
+        };
+        // A project opened, saved under a new name or closed puts the tapes in another store.
+        if self.stores != commands.stores() {
+            self.shown = None;
+        }
+        let shown = self.shown.get_or_insert_with(|| {
+            self.stores = commands.stores();
+            Shown::open(commands, ui.ctx(), bound.track())
+        });
+        match shown {
+            Ok(shown) => shown.ui(ui),
+            Err(error) => {
+                ve_theme::props::notice(ui, Tone::Crit, format!("The table could not be read: {error}"));
+            }
+        }
+    }
+
+    fn frame_spec(&self) -> FrameSpec {
+        FrameSpec {
+            led: self.error().map(|error| (Status::Crit, error)),
+            about: "The events of one track as a table, a row each with its fields. It shares the timeline's selection and hover: a click on a row selects its event, a double-click zooms to it.".to_owned(),
+            ..FrameSpec::default()
+        }
+    }
+}

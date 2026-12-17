@@ -208,7 +208,12 @@ fn open_api_adds_the_devices_generic_view_to_the_layout() {
     let opened: Vec<_> = widgets
         .into_inner()
         .into_iter()
-        .map(|widget| (widget.kind.as_str().to_owned(), widget.source.map(|source| source.role.0.as_str().to_owned())))
+        .map(|widget| {
+            (
+                widget.kind.as_str().to_owned(),
+                sw_panels::device_source(widget.source.as_ref()).map(|source| source.role.0.as_str().to_owned()),
+            )
+        })
         .collect();
     assert_eq!(opened, [(sw_panels::DEVICE_API.to_owned(), Some("portwright0".to_owned()))]);
 }

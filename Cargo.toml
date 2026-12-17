@@ -83,6 +83,10 @@ eventfull_audio_out = { git = "https://github.com/vhrdtech/eventfull", default-f
 eventfull_spectrogram = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The bursts of a series track as an events track: cracks, clicks, hits (TL-15)
 eventfull_bursts = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# The rate of an events track as a series track: events per window (TL-17)
+eventfull_rate = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# The events of a track as a table, one row per event, linked to the timeline (TL-18)
+eventfull_table = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
 # The key and the layout of a device stream's track, from the device's API
@@ -108,6 +112,8 @@ ww_date_time = { git = "https://github.com/vhrdtech/ww_base", default-features =
 ww_timebase = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_keyed = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
 ww_self = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+# The API snapshots a type's bundle leaves out, found by crate version: the field a rate filters on (TL-17)
+ww_snapshots = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
 # A held approval's answer: a oneshot future, on any executor and on wasm32
 futures-channel = { version = "0.3", default-features = false, features = ["std"] }

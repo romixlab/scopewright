@@ -23,7 +23,9 @@ inventory::submit!(WidgetKind {
     about: "A UART port: the text it receives with its escape codes, text or hex to send, its line settings",
     traits: &[TraitName { krate: UART_CRATE, name: UART_TRAIT }],
     spawn: |source| {
-        let (role, port) = source.map(|source| (source.role.0.as_str(), source.path.as_str())).unwrap_or_default();
+        let (role, port) = sw_panels::device_source(source)
+            .map(|source| (source.role.0.as_str(), source.path.as_str()))
+            .unwrap_or_default();
         Box::new(UartWidget::new(role.to_owned(), port.to_owned()))
     },
 });

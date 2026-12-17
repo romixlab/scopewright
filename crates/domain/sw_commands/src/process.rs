@@ -54,6 +54,8 @@ pub(crate) struct Process {
     pub(crate) lines: Arc<Lines>,
     /// The named presets of the bursts' settings, from the app's settings (TL-15).
     pub(crate) bursts_presets: Mutex<Vec<BurstsPresetOwned>>,
+    /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
+    pub(crate) snapshots: Mutex<Option<&'static ww_snapshots::Resolver>>,
     /// How the sessions group their runs into tapes.
     pub(crate) tape_settings: Mutex<sw_settings::SessionSettings>,
 }
@@ -81,6 +83,7 @@ impl Process {
             bindings: Mutex::new(Bindings::default()),
             lines: Arc::default(),
             bursts_presets: Mutex::default(),
+            snapshots: Mutex::default(),
             tape_settings: Mutex::default(),
         });
         process.follow_actors();

@@ -1,6 +1,6 @@
 # sw_timeline_ui
 
-The timeline panel: tracks of every source on one time axis, on eventfull's widgets.
+The timeline panel: tracks of every source on one time axis, and an events track's table and histogram.
 
 Layer `ui`. `TimelinePanel` is a `ve_widget` widget that the open-widget menu offers under `session`. It takes the
 session's commands and the wgpu render state from the widgets' context (`sw_panels`) and draws every track of the
@@ -14,3 +14,8 @@ tooltip says who acted, on what authority, with which arguments and effects.
 The commentary lane stands under the ruler with the project's comment threads. C on a selection opens the composer.
 A post, reply or resolve there is a session command, sent as the person at the window. So an agent over MCP can do
 all the lane does.
+
+An events lane's menu offers Analyse ▸ Rate, Table and Histogram. The rate is a series lane of the session. The table
+(`EventTableWidget`) and the histogram (`HistogramWidget`) are widgets of the layout bound to the track, opened with
+`layouts.open_widget`. They share one view context with the timeline (`view_context`), so a selection, a hover or a
+highlight in one shows in the others.

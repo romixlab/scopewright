@@ -486,6 +486,40 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_timeline_ui/src/bursts.rs`, `burst.rs`). Tests: `sw_timeline_ui/tests/it/bursts.rs`.
 - 📋 **TL-16 Bursts follow a recording**: the bursts of a series that still grows are found as it grows. The job ends once
   it has read what the series holds sealed.
+- ✅ **TL-17 Rate lane** of any events track (bursts, decoded frames, edges, log lines), from eventfull's rate
+  producer (its AX-23), as a series lane: the events that start in each window, of those whose field passes a
+  filter. A recording that runs is counted as far as it is sealed when the rate begins, as bursts are (TL-16).
+  - Done: `session.count_rate` counts them as a job, its run shown over its series track from the first window; the
+    window, the step and a filter on a numeric field (a burst's peak over 0.25) are its settings, and new ones are a
+    new run in place of the old. `session.rates` lists them, also those of a saved project opened again, and
+    `drop_rate` drops them (`sw_capture/src/rate.rs`, `sw_commands/src/rate.rs`). A field of a quantity type, such
+    as a burst's peak, reads by the API snapshots the app embeds (`Commands::set_snapshots`, eventfull's TL-228).
+    Tests: `sw_commands/tests/it/rate.rs`, `scopewright/tests/it/analysis.rs`.
+  - Done: an events lane's menu offers Analyse ▸ Rate, also on a recording's lane; the rate lane's menu ticks the
+    window and the step, says the filter, and removes it (`sw_timeline_ui/src/rate.rs`). Tests:
+    `sw_timeline_ui/tests/it/rate.rs` on a bursts lane and a UART's `rx` lane.
+- ✅ **TL-18 Event table** of any events track, from eventfull's table (its AX-1): a row per event with the fields its
+  decoder gives, in a widget of the layout linked to the timeline. A click on a row selects its event, a
+  double-click zooms to it, and hover marks both ways.
+  - Done: an events lane's menu offers Analyse ▸ Table, which opens the widget with `layouts.open_widget` bound to
+    the track; an agent opens it the same way. The table is read a share of rows per frame and again as the track
+    grows. The timeline and every table and histogram share one view context per clock (`sw_timeline_ui/src/table.rs`,
+    `linked.rs`). A burst's cells are its features, a UART chunk's its text, length and line errors, an I2C call's
+    its facts (`burst.rs`, `uart.rs`, `i2c.rs`). Tests: `sw_timeline_ui/tests/it/views.rs` on a bursts lane and a
+    UART's `rx` lane.
+- ✅ **TL-19 Histogram** of any events track, from eventfull's histogram (its AX-2): the distribution of a number the
+  events carry, of their durations or of the gaps between them, with log-log axes on a tick and a power-law fit.
+  A drag across the bars highlights their events on the timeline.
+  - Done: an events lane's menu offers Analyse ▸ Histogram, opened with `layouts.open_widget` bound to the track.
+    The quantities offered are the numbers the track's first event lists, then duration and gap; the layout keeps
+    the one chosen and the axes (`sw_timeline_ui/src/histogram.rs`). Tests: `sw_timeline_ui/tests/it/views.rs` on a
+    bursts lane and a UART's `rx` lane.
+- ✅ **TL-20 Widgets on a track**: a widget of the layout is bound to a track of the session, as one of a device's
+  is bound to its source: the table and the histogram of an events track (TL-18, TL-19).
+  - Done: `layouts.open_widget` takes a `WidgetSource`, a device's source or a track; a layout file keeps the track by
+    its run and id, and one written before reads as before (`sw_api_types/src/view.rs`, `sw_layouts/src/layout.rs`,
+    `sw_commands/src/layouts.rs`). A widget kind takes either (`sw_panels::WidgetKind`, `device_source`). Tests:
+    `sw_layouts/src/layout.rs`, `sw_commands/tests/it/layouts.rs`.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
@@ -516,7 +550,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.open_file(path, at)` opens a project (`.wwt`) as `session.open` does, a sound (`.wav`, `.flac`) as
     `session.open_sound` does on the gathering tape, and refuses another extension with `NotOpenable`. A sound starts
     at `at`, else at the origination time of its Broadcast WAV `bext` chunk, else now (`sw_commands/src/file.rs`,
-    `sw_sound/src/bext.rs`). An agent's path stays in the app's folders (AI-9). Contract v23.
+    `sw_sound/src/bext.rs`). An agent's path stays in the app's folders (AI-9). Contract v24.
     Tests: `sw_commands/tests/it/files.rs`, `sw_sound/tests/it`.
   - Done: with no track the Timeline page still draws the ruler, axis and lane area, with the start buttons inside the
     lane area (`sw_timeline_ui/src/hints.rs`). A drop anywhere on the window opens at the time under the pointer on

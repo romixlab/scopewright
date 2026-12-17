@@ -11,6 +11,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{BurstsInfo, JobId, JobStateOwned, Session as _};
+use sw_api_types::TrackId;
 use sw_commands::Commands;
 use sw_timeline_ui::TimelinePanel;
 use wire_weaver::CallContext;
@@ -28,7 +29,7 @@ const CLICK: usize = 96;
 
 /// Steps the window until the session's one bursts result is found by a job other than `before` and its lane is
 /// drawn; that result.
-fn found(h: &mut Harness<'_, State>, commands: &Commands, before: Option<JobId>) -> BurstsInfo {
+pub(crate) fn found(h: &mut Harness<'_, State>, commands: &Commands, before: Option<JobId>) -> BurstsInfo {
     let served = commands.clone().served();
     let cx = CallContext::local();
     let started = Instant::now();
@@ -55,12 +56,12 @@ fn ticked(h: &Harness<'_, State>, label: &str) -> Option<Toggled> {
     h.get_by_label(label).accesskit_node().toggled()
 }
 
-#[test]
-fn analyse_bursts_shows_a_span_per_click_under_the_sound_and_its_thresholds_and_presets_rerun_it() {
-    let dir = tempfile::tempdir().expect("a scratch folder");
+/// The timeline over a sound file in `dir` of a click at 2, 4, 6 and 8 s, with the app's default presets, whose
+/// bursts were found from its lane's menu: the window, the session, the sound's track and the bursts.
+pub(crate) fn with_bursts(dir: &std::path::Path) -> (Harness<'static, State>, Commands, TrackId, BurstsInfo) {
     let at: Vec<usize> = CLICKS.iter().map(|s| s * RATE as usize).collect();
     let samples = sw_sound_testkit::clicks(16, SECONDS * RATE as usize, &at, CLICK);
-    let (commands, sound) = opened_at(dir.path(), RATE, &samples);
+    let (commands, sound) = opened_at(dir, RATE, &samples);
     let presets = sw_settings::BurstsSettings::default();
     assert!(commands.use_bursts_presets(&presets).is_empty(), "the default presets are taken");
     let mut h = harness_of(commands.clone(), TimelinePanel::default());
@@ -71,6 +72,14 @@ fn analyse_bursts_shows_a_span_per_click_under_the_sound_and_its_thresholds_and_
     choose(&mut h, "Bursts");
     let first = found(&mut h, &commands, None);
     assert_eq!(h.state().panel.error(), None);
+    (h, commands, sound, first)
+}
+
+#[test]
+fn analyse_bursts_shows_a_span_per_click_under_the_sound_and_its_thresholds_and_presets_rerun_it() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, commands, sound, first) = with_bursts(dir.path());
+    let presets = sw_settings::BurstsSettings::default();
     assert_eq!(first.found.get(), 4, "a burst per click");
     let output = first.output.track;
     let (above, under) = (

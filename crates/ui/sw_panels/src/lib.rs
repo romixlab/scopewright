@@ -20,7 +20,7 @@ use sw_commands::Commands;
 use ve_widget::context::Context;
 
 pub use changes::Changes;
-pub use kinds::{DEVICE_API, TraitName, WidgetKind, views_of, widget_kind, widget_kinds};
+pub use kinds::{DEVICE_API, TraitName, WidgetKind, device_source, views_of, widget_kind, widget_kinds};
 pub use opener::Opener;
 pub use panel::{following, show};
 

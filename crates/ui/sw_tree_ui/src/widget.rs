@@ -18,7 +18,9 @@ inventory::submit!(WidgetKind {
     kind: DEVICE_API,
     about: "A device's whole API: call any method, read and write any property, watch any stream",
     traits: &[],
-    spawn: |source| Box::new(DeviceApiWidget::new(source.map(|source| source.role.0.as_str().to_owned()).unwrap_or_default())),
+    spawn: |source| Box::new(DeviceApiWidget::new(
+        sw_panels::device_source(source).map(|source| source.role.0.as_str().to_owned()).unwrap_or_default()
+    )),
 });
 
 /// The generic view of the device of one role.

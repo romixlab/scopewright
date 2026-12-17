@@ -59,13 +59,22 @@ pub struct VisibleRange<'i> {
     pub tracks: MaxLen<RefVec<'i, TrackRef>, TRACKS_SHOWN_MAX>,
 }
 
+/// What a widget of the layout is bound to.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = unib32)]
+pub enum WidgetSource<'i> {
+    /// A source of a device or tape: a UART's terminal, a device's API.
+    Device(SourceRef<'i>),
+    /// A track of the session: the table or the histogram of its events (TL-20).
+    Track(TrackRef),
+}
+
 /// A widget of the layout.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct WidgetRef<'i> {
     /// The kind of widget: "timeline", "terminal", "inspector".
     pub kind: MaxLen<&'i str, WIDGET_KIND_MAX>,
-    /// The source it is bound to.
-    pub source: Option<SourceRef<'i>>,
+    /// What it is bound to.
+    pub source: Option<WidgetSource<'i>>,
     /// Which of the widgets of this kind and source, from 0.
     pub instance: u16,
 }

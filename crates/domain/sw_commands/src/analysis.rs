@@ -1,0 +1,409 @@
+//! The analyses of a track the session runs as jobs: the bursts of a series (TL-15), the rate of an events track
+//! (TL-17). Each is a producer of eventfull whose result is a run of its own, shown over its track at once.
+//!
+//! A command checks its settings and begins the result's run; then a task of its own reads the input and writes the
+//! result, the lane growing as it comes. A track keeps one result of each analysis: new settings cancel and drop the
+//! one before. The job checks its stop flag between steps; a job whose result was dropped or replaced drops its own run
+//! when it stops.
+//!
+//! A result's run records its input and its settings, so a project saved with it holds them: the list of a store the
+//! session has not read yet is made from the runs of that producer it shows ([Kind::found]).
+
+use crate::calls::connection;
+use crate::jobs::{Ended, Stop};
+use crate::lock::locked;
+use crate::state::Session;
+use std::collections::BTreeSet;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use sw_api_types::{LimitError, LookupError, RunId, TrackId, TrackRef};
+use sw_capture::Captures;
+use sw_capture::eventfull_store::{RunOptions, Store};
+use sw_session_api::{ChangeKind, JobId, SessionError};
+use wire_weaver::CallContext;
+use wire_weaver::call::{CallError, Error};
+use ww_si::Count;
+use ww_si::exact_units::{Fixed, Range, prefix::Milli, units::Ratio};
+
+/// What a session command answers.
+pub(crate) type Reply<T> = Result<T, CallError<SessionError>>;
+
+/// How much of a job is done, in thousandths: 0 to 1000.
+pub(crate) type Done = Fixed<Ratio, Milli, u16, Range<0, 1000>>;
+
+/// What one step of a producer came to.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Stepped {
+    /// How much of what its input holds sealed it read.
+    pub(crate) done: Done,
+    /// Whether it read all of it.
+    pub(crate) all: bool,
+}
+
+impl Stepped {
+    /// `read` of the `sealed` units of the input.
+    pub(crate) fn of<U>(read: Count<U, u64>, sealed: Count<U, u64>) -> Self {
+        let Some(sealed) = core::num::NonZeroU64::new(sealed.get()) else {
+            return Self { done: Done::bounded(1000), all: true };
+        };
+        let read = read.get().min(sealed.get());
+        let done = read.saturating_mul(1000) / sealed;
+        let done = Done::try_new(u16::try_from(done).unwrap_or(1000)).unwrap_or(Done::bounded(1000));
+        Self { done, all: read == sealed.get() }
+    }
+}
+
+/// An analysis' producer, as its job runs it.
+pub(crate) trait Producer: Send + 'static {
+    /// Why it did not step or close.
+    type Error: core::error::Error;
+
+    /// The result's run.
+    fn run(&self) -> RunId;
+
+    /// What it wrote so far: bursts, windows.
+    fn written(&self) -> u64;
+
+    /// Reads what the input holds sealed since the last step and writes what it closes, sealed, so the store's readers
+    /// find it.
+    ///
+    /// # Errors
+    ///
+    /// [Self::Error] when the input cannot be read or the result not written.
+    fn step(&mut self) -> Result<Stepped, Self::Error>;
+
+    /// Writes what is still open and closes the result's run: what it holds then.
+    ///
+    /// # Errors
+    ///
+    /// [Self::Error] when the rest is not written or the run does not close.
+    fn finish(self) -> Result<u64, Self::Error>;
+}
+
+/// A result of an analysis found in a store: its input, its settings and its track.
+pub(crate) struct Found<S> {
+    /// The track it is of.
+    pub(crate) input: TrackRef,
+    pub(crate) settings: S,
+    /// The result's track in its run.
+    pub(crate) output: TrackId,
+    /// What it holds: bursts, windows.
+    pub(crate) written: u64,
+}
+
+/// One kind of analysis: its command, its list in the session and how a store's results are found.
+pub(crate) struct Kind<S: 'static> {
+    /// The command a job names: "session.find_bursts".
+    pub(crate) path: &'static str,
+    /// The phase a job is in while it runs: "finding".
+    pub(crate) phase: &'static str,
+    /// The name of a job's task.
+    pub(crate) task: &'static str,
+    /// Most results a session keeps.
+    pub(crate) max: usize,
+    /// The session's results of this kind.
+    pub(crate) results: fn(&Session) -> &Mutex<Results<S>>,
+    /// The result that run `run` of a store holds; `None` for a run of another producer.
+    pub(crate) found: fn(&Store, RunId) -> Option<Found<S>>,
+}
+
+/// A result of the session.
+pub(crate) struct Entry<S> {
+    /// The track it is of.
+    pub(crate) input: TrackRef,
+    pub(crate) settings: S,
+    /// Its job; `None` for a result found in an opened project.
+    pub(crate) job: Option<JobId>,
+    /// The result's run and its track.
+    pub(crate) output: TrackRef,
+    /// What it wrote: bursts, windows.
+    pub(crate) written: u64,
+    captures: Captures,
+    /// The job's flag to stop while it runs; `None` once its run is closed, when the run is the list's to drop.
+    running: Option<Stop>,
+}
+
+/// The session's results of one kind, one per input track, of the store the session counted last.
+pub(crate) struct Results<S> {
+    /// Which of the session's stores the entries are of; `None` before the first read.
+    store: Option<u64>,
+    entries: Vec<Entry<S>>,
+}
+
+impl<S> Default for Results<S> {
+    fn default() -> Self {
+        Self { store: None, entries: Vec::new() }
+    }
+}
+
+impl<S> Results<S> {
+    /// The entries of store `store` of `captures`: those of another store are forgotten, and the results the store
+    /// shows are found in it.
+    fn of(&mut self, kind: &Kind<S>, (store, captures): (u64, &Captures)) -> &mut Vec<Entry<S>> {
+        if self.store != Some(store) {
+            self.store = Some(store);
+            self.entries = shown(kind, captures);
+        }
+        &mut self.entries
+    }
+}
+
+/// The results of `kind` that `captures` shows, at most [Kind::max].
+fn shown<S>(kind: &Kind<S>, captures: &Captures) -> Vec<Entry<S>> {
+    let store = captures.store();
+    let Ok(snapshot) = store.snapshot() else { return Vec::new() };
+    let runs: BTreeSet<RunId> = snapshot.layers.values().flatten().map(|layer| layer.run).collect();
+    let found = runs.into_iter().filter_map(|run| Some((run, (kind.found)(store, run)?)));
+    let entries = found.map(|(run, found)| Entry {
+        input: found.input,
+        settings: found.settings,
+        job: None,
+        output: TrackRef { run, track: found.output },
+        written: found.written,
+        captures: captures.clone(),
+        running: None,
+    });
+    entries.take(kind.max).collect()
+}
+
+/// The session's store now: which of its stores it is, and its captures.
+fn store_now(session: &Session) -> (u64, Captures) {
+    let captures = session.tapes().captures().clone();
+    (session.stores.load(Ordering::Acquire), captures)
+}
+
+/// Runs `kind` over `input` with `settings` as a job, in place of a result before: `begin` begins its producer in the
+/// session's captures, its run written with the options given, and names the result's track.
+pub(crate) fn start<S: Send + 'static, P: Producer>(
+    kind: &'static Kind<S>,
+    session: &Arc<Session>,
+    cx: &CallContext,
+    (input, settings): (TrackRef, S),
+    begin: impl FnOnce(&Captures, RunOptions) -> Reply<(P, TrackId)>,
+) -> Reply<JobId> {
+    let me = session.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+    let (store, captures) = store_now(session);
+    room(kind, &mut locked((kind.results)(session)), (store, &captures), input)?;
+    let nonce = nonce_of(session, &captures, input)?;
+    let options = RunOptions { nonce, ..RunOptions::deterministic() };
+    let (producer, track) = begin(&captures, options)?;
+    let output = TrackRef { run: producer.run(), track };
+    let Ok((job, stop)) = locked(&session.jobs).start(kind.path, me.id, kind.phase) else {
+        close(kind, &captures, producer, true);
+        return Err(CallError::Api(SessionError::Limit {
+            limit: LimitError::TooMany { max: sw_session_api::JOBS_MAX as u32 },
+        }));
+    };
+    let entry = Entry {
+        input,
+        settings,
+        job: Some(job),
+        output,
+        written: 0,
+        captures: captures.clone(),
+        running: Some(stop.clone()),
+    };
+    let old = match put(kind, &mut locked((kind.results)(session)), (store, &captures), entry) {
+        Ok(old) => old,
+        Err(full) => {
+            close(kind, &captures, producer, true);
+            locked(&session.jobs).end(job, Ended::Cancelled);
+            return Err(full);
+        }
+    };
+    if let Some(old) = old {
+        retire(&old);
+    }
+    spawn(kind, session, captures, producer, (job, stop));
+    Ok(job)
+}
+
+/// Refused when a new result finds the list of store `store` full.
+fn room<S>(kind: &Kind<S>, list: &mut Results<S>, store: (u64, &Captures), input: TrackRef) -> Reply<()> {
+    let entries = list.of(kind, store);
+    if !entries.iter().any(|e| e.input == input) && entries.len() >= kind.max {
+        let max = u32::try_from(kind.max).unwrap_or(u32::MAX);
+        return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } }));
+    }
+    Ok(())
+}
+
+/// Lists `entry` in place of the result of its input: the one it replaces.
+fn put<S>(kind: &Kind<S>, list: &mut Results<S>, store: (u64, &Captures), entry: Entry<S>) -> Reply<Option<Entry<S>>> {
+    room(kind, list, store, entry.input)?;
+    let entries = list.of(kind, store);
+    let old = entries.iter().position(|e| e.input == entry.input).map(|at| entries.remove(at));
+    entries.push(entry);
+    Ok(old)
+}
+
+/// A nonce for a run of the session, refused for an input on a run the session does not hold: a run of its tapes, or
+/// the run of a result it shows, such as the bursts a rate counts.
+fn nonce_of(session: &Session, captures: &Captures, input: TrackRef) -> Reply<u64> {
+    let mut tapes = session.tapes();
+    if tapes.run(input.run).is_none() && !shown_run(captures, input.run) {
+        return Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownTape }));
+    }
+    Ok(tapes.take_nonce())
+}
+
+/// Whether run `run` shows over a track of `captures`.
+fn shown_run(captures: &Captures, run: RunId) -> bool {
+    let Ok(snapshot) = captures.store().snapshot() else { return false };
+    snapshot.layers.values().flatten().any(|layer| layer.run == run)
+}
+
+/// Starts the task that runs job `job`; a task that cannot start fails the job.
+fn spawn<S: Send + 'static, P: Producer>(
+    kind: &'static Kind<S>,
+    session: &Arc<Session>,
+    captures: Captures,
+    producer: P,
+    (job, stop): (JobId, Stop),
+) {
+    let task = Arc::clone(session);
+    let work = Box::pin(async move { run(kind, &task, &captures, producer, (job, &stop)) });
+    if let Err(error) = session.tasks.spawn(kind.task, work) {
+        failed(kind, &error);
+        settle(kind, session, job, None);
+        locked(&session.jobs).end(job, Ended::Failed("no task started"));
+    }
+    session.note(ChangeKind::Jobs);
+}
+
+/// The session's results of `kind`, of its store now, each as `info` says it.
+pub(crate) fn list<S, T>(kind: &Kind<S>, session: &Session, info: impl Fn(&Entry<S>) -> T) -> Vec<T> {
+    let (store, captures) = store_now(session);
+    let mut list = locked((kind.results)(session));
+    list.of(kind, (store, &captures)).iter().map(info).collect()
+}
+
+/// Drops the result of `kind` over `input`: its job is cancelled and its run hidden.
+pub(crate) fn drop_one<S>(kind: &Kind<S>, session: &Session, input: TrackRef) -> Reply<()> {
+    let (store, captures) = store_now(session);
+    let mut list = locked((kind.results)(session));
+    let entries = list.of(kind, (store, &captures));
+    let at = entries.iter().position(|entry| entry.input == input);
+    let old = entries.remove(at.ok_or(CallError::Api(SessionError::NotFound))?);
+    drop(list);
+    retire(&old);
+    session.note(ChangeKind::Jobs);
+    Ok(())
+}
+
+/// Drops the results of `kind` over the tracks of `runs`, the runs of a tape removed.
+pub(crate) fn drop_of_runs<S>(kind: &Kind<S>, session: &Session, runs: &[RunId]) {
+    let mut list = locked((kind.results)(session));
+    let (gone, kept) = core::mem::take(&mut list.entries).into_iter().partition(|entry| runs.contains(&entry.input.run));
+    list.entries = kept;
+    drop(list);
+    for old in &gone {
+        retire(old);
+    }
+    if !gone.is_empty() {
+        session.note(ChangeKind::Jobs);
+    }
+}
+
+/// Takes `old` off the timeline: a job still running is asked to stop and drops its run then ([settle]), the run of
+/// one that ended is dropped now.
+fn retire<S>(old: &Entry<S>) {
+    match &old.running {
+        Some(stop) => stop.ask(),
+        None => drop_run(&old.captures, old.output.run),
+    }
+}
+
+/// Runs the job: steps until all the input holds sealed is read or the job is asked to stop.
+fn run<S, P: Producer>(kind: &Kind<S>, session: &Session, captures: &Captures, mut producer: P, (job, stop): (JobId, &Stop)) {
+    let ended = loop {
+        if stop.asked() {
+            break Ok(false);
+        }
+        let stepped = match producer.step() {
+            Ok(stepped) => stepped,
+            Err(error) => break Err(error),
+        };
+        set_written(kind, session, job, producer.written());
+        locked(&session.jobs).progress(job, stepped.done.unbounded(), kind.phase);
+        if stepped.all {
+            break Ok(true);
+        }
+    };
+    let result = producer.run();
+    let written = close(kind, captures, producer, false);
+    if !settle(kind, session, job, written) {
+        drop_run(captures, result);
+    }
+    let end = match &ended {
+        Ok(true) => Ended::Done,
+        Ok(false) => Ended::Cancelled,
+        Err(error) => {
+            failed(kind, error);
+            Ended::Failed(&error.to_string())
+        }
+    };
+    locked(&session.jobs).end(job, end);
+    session.note(ChangeKind::Jobs);
+}
+
+/// Notes that job `job` no longer runs, its run closed with `written` written: whether its result is still listed, its
+/// run then the list's to drop; else the job drops it.
+fn settle<S>(kind: &Kind<S>, session: &Session, job: JobId, written: Option<u64>) -> bool {
+    let mut list = locked((kind.results)(session));
+    let entry = list.entries.iter_mut().find(|entry| entry.job == Some(job));
+    entry
+        .map(|entry| {
+            entry.running = None;
+            entry.written = written.unwrap_or(entry.written);
+        })
+        .is_some()
+}
+
+/// Notes what job `job` wrote so far.
+fn set_written<S>(kind: &Kind<S>, session: &Session, job: JobId, written: u64) {
+    let mut list = locked((kind.results)(session));
+    let entry = list.entries.iter_mut().find(|entry| entry.job == Some(job));
+    if let Some(entry) = entry.filter(|entry| entry.written != written) {
+        entry.written = written;
+        drop(list);
+        session.note(ChangeKind::Jobs);
+    }
+}
+
+/// Closes the run of `producer`, what is still open written, and hides it when `dropped`: what it holds.
+fn close<S, P: Producer>(kind: &Kind<S>, captures: &Captures, producer: P, dropped: bool) -> Option<u64> {
+    let result = producer.run();
+    let closed = producer.finish();
+    if dropped {
+        drop_run(captures, result);
+    }
+    match closed {
+        Ok(written) => Some(written),
+        Err(error) => {
+            failed(kind, &error);
+            None
+        }
+    }
+}
+
+/// Drops run `run` of `captures`, a result no longer shown.
+fn drop_run(captures: &Captures, run: RunId) {
+    if let Err(error) = captures.drop_run(run) {
+        logweaver_marks::warn!(
+            name: "analysis.not_dropped",
+            "a result's run was not dropped: {error}",
+            error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
+        );
+    }
+}
+
+/// An analysis of `kind` did not begin, run or close because of `error`.
+pub(crate) fn failed<S>(kind: &Kind<S>, error: &dyn core::error::Error) {
+    logweaver_marks::warn!(
+        name: "analysis.failed",
+        "{job} failed: {error}",
+        job: str = kind.path,
+        error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
+    );
+}

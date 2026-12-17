@@ -1,9 +1,9 @@
 //! How the timeline writes an I2C transaction of a bus's track (I2C-2): its bytes as a bus monitor shows them, its
-//! colour by outcome, its tooltip.
+//! colour by outcome, its tooltip. Its cells are the facts its tooltip lists, for the event table (TL-18).
 
 use eventfull_view::Texts;
 use eventfull_view::card::Mark;
-use eventfull_view::decode::{Decoder, Tooltip};
+use eventfull_view::decode::{Cells, Decoder, Tooltip};
 use sw_items::i2c::{I2cCallOwned, I2cOutcomeOwned, address_text};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 
@@ -50,6 +50,14 @@ impl Decoder for I2cCallDecoder {
                 row.mark(mark);
             }
         }
+    }
+
+    fn cells(&self, payload: &[u8], _flags: u32, out: &mut Cells) -> bool {
+        let Some(call) = call_of(payload) else { return false };
+        for (name, text) in call.facts() {
+            out.text(name, format_args!("{text}"));
+        }
+        true
     }
 }
 

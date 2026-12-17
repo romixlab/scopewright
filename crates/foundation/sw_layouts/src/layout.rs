@@ -19,13 +19,29 @@ const FORMAT: &str = "scopewright-layout";
 /// The version of the layout file written; a reader takes this one and older ones.
 const VERSION: u32 = 1;
 
-/// Where a widget takes its data from: a path in the API of the device or tape under a role.
+/// Where a widget takes its data from: a path in the API of the device or tape under a role, or a track of the
+/// session's store.
+///
+/// Written without a tag: a file of either kind reads by its fields, and one written before tracks reads as a device's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Source {
-    /// The role: "pw0", "tape-2".
-    pub role: String,
-    /// The path in the device's API: "uart\[0\]", "plug.pd".
-    pub path: String,
+#[serde(untagged)]
+pub enum Source {
+    /// A path in the API of the device or tape under a role.
+    Device {
+        /// The role: "pw0", "tape-2".
+        role: String,
+        /// The path in the device's API: "uart\[0\]", "plug.pd".
+        path: String,
+    },
+    /// A track of the session's store (TL-20): the table or the histogram of its events.
+    Track {
+        /// The record hash of the track's run.
+        record: [u8; 16],
+        /// The nonce of the track's run.
+        nonce: u64,
+        /// The track's id in its run.
+        track: u64,
+    },
 }
 
 /// A widget of a layout.
@@ -181,7 +197,12 @@ mod tests {
     fn a_layout_reads_back_as_written() {
         let widget = Widget {
             kind: "terminal".to_owned(),
-            source: Some(Source { role: "pw0".to_owned(), path: "uart[0]".to_owned() }),
+            source: Some(Source::Device { role: "pw0".to_owned(), path: "uart[0]".to_owned() }),
+            instance: 0,
+        };
+        let table = Widget {
+            kind: "event-table".to_owned(),
+            source: Some(Source::Track { record: [7; 16], nonce: 3, track: 9 }),
             instance: 0,
         };
         let pinned = NamedRole {
@@ -190,12 +211,21 @@ mod tests {
             pin: Some("B1".to_owned()),
         };
         let layout = Layout {
-            widgets: vec![widget],
+            widgets: vec![widget, table],
             roles: vec![pinned],
             shell: serde_json::json!({"tiles": [1, 2]}),
         };
         let bytes = layout.to_bytes().expect("it serializes");
         assert_eq!(Layout::parse(&bytes).expect("it parses"), layout);
+    }
+
+    #[test]
+    fn a_source_written_before_tracks_reads_as_a_device() {
+        let text =
+            r#"{"format":"scopewright-layout","version":1,"widgets":[{"kind":"terminal","source":{"role":"pw0","path":"uart[0]"}}]}"#;
+        let layout = Layout::parse(text.as_bytes()).expect("it parses");
+        let source = layout.widgets.first().and_then(|widget| widget.source.clone());
+        assert_eq!(source, Some(Source::Device { role: "pw0".to_owned(), path: "uart[0]".to_owned() }));
     }
 
     #[test]
