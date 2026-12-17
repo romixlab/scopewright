@@ -241,6 +241,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   clock, so the two could not be compared (`CompareError::SharedClock`).
   - Done: the new untitled project gets a clock of its own, mixed from the session's record and how many stores it
     has held (`sw_commands/src/project.rs`, `fresh`). Tests: `sw_commands/tests/it/compare.rs`.
+- 🐛 **PLAT-36 Comparison tab snapshot stale**: `tabs_comparison` fails on `next` (ae65048) unrelated to any one
+  session's change; the diff shows the "bench" tag shifted. `scopewright/tests/it/tabs.rs`.
 
 ## Agents (`AI`)
 
