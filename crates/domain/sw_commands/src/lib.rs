@@ -12,6 +12,7 @@
 
 mod acting;
 mod actors;
+mod analysis;
 mod bursts;
 mod calls;
 mod capture;
