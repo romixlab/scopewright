@@ -2,7 +2,7 @@
 //! moves to disk (PLAT-8).
 
 use exact_units::units::Byte;
-use exact_units::{Count, Percent, Secs};
+use exact_units::{Count, Days, Percent, Secs};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -12,11 +12,13 @@ pub type Bytes = Count<Byte, u64>;
 /// What [MemoryMax::Share] takes a share of when the machine's RAM is not known: 4 GiB, all a wasm32 build reaches.
 pub const MACHINE_BYTES_UNKNOWN: Bytes = Bytes::new(4 << 30);
 
-/// How a session groups its runs into tapes, when a session in RAM moves to disk, and how much RAM it may hold.
+/// How a session groups its runs into tapes, when a session in RAM moves to disk, how much RAM it may hold, and how
+/// long a spilled untitled project stays to be recovered.
 ///
 /// A new session keeps its data in RAM and never drops any of it. Where it has a disk, it spills to the untitled
 /// folder past [Self::spill_bytes] or once data sat unsaved for [Self::spill_idle]. Without a disk (the web build, a
-/// spill that failed) only [Self::memory_max] bounds it: there a recording stops.
+/// spill that failed) only [Self::memory_max] bounds it: there a recording stops. A spilled untitled project left
+/// past [Self::untitled_keep], or one without tapes and user items, is removed at the next start (PLAT-20).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionSettings {
     /// A file opened into the session at least this large, in bytes, joins tape 1 and shows a bar offering it a tape
@@ -36,6 +38,11 @@ pub struct SessionSettings {
     /// Most RAM a session's data holds: a share of the machine's RAM, or bytes. Past it a recording stops; data is
     /// never dropped.
     pub memory_max: MemoryMax,
+    /// Days a spilled untitled project stays in the untitled folder, offered back at the next start, before it is
+    /// removed unopened. The setting is `session.untitled_keep_days`.
+    #[schemars(with = "u16")]
+    #[serde(rename = "untitled_keep_days")]
+    pub untitled_keep: Days<u16>,
 }
 
 impl Default for SessionSettings {
@@ -46,6 +53,7 @@ impl Default for SessionSettings {
             spill_bytes: Bytes::new(512 << 20),
             spill_idle: Secs::new(300),
             memory_max: MemoryMax::default(),
+            untitled_keep: Days::new(14),
         }
     }
 }
