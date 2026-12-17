@@ -11,7 +11,7 @@ use ww_si::units::{Event, Item};
 use ww_si::{Count, Seq};
 
 /// Most tracks whose appends fold at once; an append to one more is a change of its own.
-pub const FOLDS_MAX: usize = 1024;
+pub(crate) const FOLDS_MAX: usize = 1024;
 
 /// The position of a change in the feed, the `seq` of its revision: from 0, rising by one per change.
 pub type Position = Seq<Event, u64>;

@@ -14,7 +14,7 @@ use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 use ww_si::Nanos;
 
 /// Most actors with a lane on one tape's Who track; an act of one more is not written.
-pub const WHO_LANES_MAX: usize = 64;
+pub(crate) const WHO_LANES_MAX: usize = 64;
 
 /// Who did an act: the actor's name and kind, as its lane and the store name it.
 #[derive(Clone, Copy, Debug)]
@@ -28,7 +28,7 @@ pub struct Doer<'a> {
 /// An act could not be written on the Who track.
 #[derive(Debug)]
 pub enum WhoError {
-    /// The tape has a lane for [WHO_LANES_MAX] actors.
+    /// The tape has a lane for `max` actors, the most it may.
     TooManyLanes {
         /// The most lanes allowed.
         max: usize,
@@ -90,7 +90,7 @@ fn tick(at: sw_api_types::SessionTime) -> Tick {
 
 impl WhoTrack {
     /// The Who track of a run written before, its lanes found by their label; `None` when the run has no lane.
-    pub fn of_run(run: &RunReader) -> Option<Self> {
+    pub(crate) fn of_run(run: &RunReader) -> Option<Self> {
         let tracks: BTreeSet<TrackId> = run
             .events
             .tracks()
@@ -101,7 +101,7 @@ impl WhoTrack {
     }
 
     /// Lets go of the lanes' writers, so that the run can close; the lanes stay to be read.
-    pub fn close(&mut self) {
+    pub(crate) fn close(&mut self) {
         self.lanes.clear();
     }
 
@@ -110,7 +110,7 @@ impl WhoTrack {
     /// # Errors
     ///
     /// [StoreError] when a chunk cannot be written; the lanes before it are sealed.
-    pub fn seal(&mut self) -> Result<(), StoreError> {
+    pub(crate) fn seal(&mut self) -> Result<(), StoreError> {
         self.lanes.values_mut().try_for_each(|lane| lane.writer.seal())
     }
 
@@ -120,7 +120,7 @@ impl WhoTrack {
     /// # Errors
     ///
     /// [WhoError] when the lane cannot be added or the item cannot be written.
-    pub fn push(&mut self, capture: &mut Capture, act: &ActViewOwned, doer: Doer<'_>) -> Result<bool, WhoError> {
+    pub(crate) fn push(&mut self, capture: &mut Capture, act: &ActViewOwned, doer: Doer<'_>) -> Result<bool, WhoError> {
         let payload = stored_act(act).to_ww_bytes_owned().map_err(WhoError::Encode)?;
         let added = !self.lanes.contains_key(&act.actor);
         if added {
@@ -149,7 +149,7 @@ impl WhoTrack {
     /// The acts that overlap `range` of the session's clock, of `actor` when given, in order of start; the run's ticks
     /// are `shift` before the session's. `read` gives the items of a lane's track over a span of the run's ticks (all
     /// of it for `None`): those that read, as a damaged chunk ends a read and the acts before it still show.
-    pub fn acts(
+    pub(crate) fn acts(
         &self,
         read: &dyn Fn(TrackId, Option<TickSpan>) -> Vec<EventItem>,
         (range, shift): (TimeRange, Ticks),

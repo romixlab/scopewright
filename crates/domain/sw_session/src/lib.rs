@@ -27,8 +27,8 @@ mod tapes;
 mod view;
 mod who;
 
-pub use buses::{BUS_TRACKS_MAX, BusError, BusTracks};
-pub use changes::{Changes, FOLDS_MAX, Position, Reading};
+pub use buses::{BusError, BusTracks};
+pub use changes::{Changes, Position, Reading};
 pub use extract::Extracted;
 pub use file::FileRun;
 pub use items::{ArgumentError, Editor, ItemError, Placed, TakeBackError, ThreadError};
@@ -38,7 +38,7 @@ pub use tape::{RUNS_MAX, Tape};
 pub use tape_error::{TapeError, TrackError};
 pub use tapes::{ActRef, Joins, TAPES_MAX, Tapes, TapesMoved};
 pub use view::{Cursor, Mover, Pointer, View};
-pub use who::{Doer, WHO_LANES_MAX, WhoError, WhoTrack};
+pub use who::{Doer, WhoError, WhoTrack};
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_decode as _;

@@ -12,12 +12,12 @@ use sw_items::{ITEMS_VERSION, WIRE};
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned;
 
 /// Most buses with a track on one run; a call on one more is not written.
-pub const BUS_TRACKS_MAX: usize = 64;
+pub(crate) const BUS_TRACKS_MAX: usize = 64;
 
 /// A transaction could not be written on its bus's track.
 #[derive(Debug)]
 pub enum BusError {
-    /// The run has a track for [BUS_TRACKS_MAX] buses.
+    /// The run has a track for `max` buses, the most it may.
     TooManyBuses {
         /// The most tracks allowed.
         max: usize,

@@ -342,7 +342,7 @@ impl Tapes {
     }
 
     /// The tape of the run `run`.
-    pub fn tape_run(&self, run: RunId) -> Option<TapeRun> {
+    pub(crate) fn tape_run(&self, run: RunId) -> Option<TapeRun> {
         self.run(run).map(|(tape, _)| TapeRun { tape: tape.id(), run })
     }
 

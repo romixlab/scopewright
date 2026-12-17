@@ -54,7 +54,7 @@ impl Tape {
     }
 
     /// Its run `run`.
-    pub fn run(&self, run: RunId) -> Option<&Run> {
+    pub(crate) fn run(&self, run: RunId) -> Option<&Run> {
         self.runs.iter().find(|r| r.id() == run)
     }
 

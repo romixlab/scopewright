@@ -165,7 +165,7 @@ impl View {
     }
 
     /// Whether the person follows `actor`.
-    pub fn follows(&self, actor: ActorId) -> bool {
+    pub(crate) fn follows(&self, actor: ActorId) -> bool {
         self.present.get(&actor).is_some_and(|present| present.followed)
     }
 
