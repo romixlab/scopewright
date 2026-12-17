@@ -304,7 +304,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
  "x11rb",
 ]
 
@@ -1677,7 +1677,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1717,34 +1717,21 @@ dependencies = [
 
 [[package]]
 name = "eventfull_audio_out"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane#45c89c70f5d24c9ca3465c21163de13970321bac"
+version = "0.105.0"
+source = "git+https://github.com/vhrdtech/eventfull#993e981af4f35414f61da874e45b723212a563a8"
 dependencies = [
  "cpal",
  "eventfull_player",
  "eventfull_sound",
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_time",
 ]
 
 [[package]]
 name = "eventfull_core"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane#45c89c70f5d24c9ca3465c21163de13970321bac"
+version = "0.105.0"
+source = "git+https://github.com/vhrdtech/eventfull#993e981af4f35414f61da874e45b723212a563a8"
 dependencies = [
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
- "exact_units",
- "shrink_wrap",
- "ww_api",
- "ww_tape",
- "ww_version",
-]
-
-[[package]]
-name = "eventfull_core"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull#1d63b53fdf111799dba4236d6a44198195198715"
-dependencies = [
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull)",
+ "eventfull_time",
  "exact_units",
  "shrink_wrap",
  "ww_api",
@@ -1754,16 +1741,16 @@ dependencies = [
 
 [[package]]
 name = "eventfull_dsp"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane#45c89c70f5d24c9ca3465c21163de13970321bac"
+version = "0.105.0"
+source = "git+https://github.com/vhrdtech/eventfull#993e981af4f35414f61da874e45b723212a563a8"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "eventfull_gpu"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane#45c89c70f5d24c9ca3465c21163de13970321bac"
+version = "0.105.0"
+source = "git+https://github.com/vhrdtech/eventfull#993e981af4f35414f61da874e45b723212a563a8"
 dependencies = [
  "egui",
  "egui-wgpu",
@@ -1775,8 +1762,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_headless"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane#45c89c70f5d24c9ca3465c21163de13970321bac"
+version = "0.105.0"
+source = "git+https://github.com/vhrdtech/eventfull#993e981af4f35414f61da874e45b723212a563a8"
 dependencies = [
  "egui-wgpu",
  "egui_kittest",
@@ -1784,21 +1771,21 @@ dependencies = [
 
 [[package]]
 name = "eventfull_picture"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane#45c89c70f5d24c9ca3465c21163de13970321bac"
+version = "0.105.0"
+source = "git+https://github.com/vhrdtech/eventfull#993e981af4f35414f61da874e45b723212a563a8"
 dependencies = [
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_time",
  "exact_units",
 ]
 
 [[package]]
 name = "eventfull_player"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane#45c89c70f5d24c9ca3465c21163de13970321bac"
+version = "0.105.0"
+source = "git+https://github.com/vhrdtech/eventfull#993e981af4f35414f61da874e45b723212a563a8"
 dependencies = [
  "eventfull_picture",
  "eventfull_sound",
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_time",
  "eventfull_view",
  "exact_units",
  "libm",
@@ -1806,21 +1793,21 @@ dependencies = [
 
 [[package]]
 name = "eventfull_sound"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane#45c89c70f5d24c9ca3465c21163de13970321bac"
+version = "0.105.0"
+source = "git+https://github.com/vhrdtech/eventfull#993e981af4f35414f61da874e45b723212a563a8"
 dependencies = [
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_time",
 ]
 
 [[package]]
 name = "eventfull_spectrogram"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane#45c89c70f5d24c9ca3465c21163de13970321bac"
+version = "0.105.0"
+source = "git+https://github.com/vhrdtech/eventfull#993e981af4f35414f61da874e45b723212a563a8"
 dependencies = [
- "eventfull_core 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_core",
  "eventfull_dsp",
- "eventfull_store 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_store",
+ "eventfull_time",
  "exact_units",
  "realfft",
  "rustfft",
@@ -1832,31 +1819,12 @@ dependencies = [
 
 [[package]]
 name = "eventfull_store"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane#45c89c70f5d24c9ca3465c21163de13970321bac"
+version = "0.105.0"
+source = "git+https://github.com/vhrdtech/eventfull#993e981af4f35414f61da874e45b723212a563a8"
 dependencies = [
  "blake3",
- "eventfull_core 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
- "exact_units",
- "sha2",
- "shrink_wrap",
- "ww_tape",
- "ww_tape_codecs",
- "ww_tape_fs",
- "ww_tape_mux",
- "ww_tape_summary",
- "yoke",
-]
-
-[[package]]
-name = "eventfull_store"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull#1d63b53fdf111799dba4236d6a44198195198715"
-dependencies = [
- "blake3",
- "eventfull_core 0.104.0 (git+https://github.com/vhrdtech/eventfull)",
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull)",
+ "eventfull_core",
+ "eventfull_time",
  "exact_units",
  "sha2",
  "shrink_wrap",
@@ -1870,28 +1838,19 @@ dependencies = [
 
 [[package]]
 name = "eventfull_symphonia"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane#45c89c70f5d24c9ca3465c21163de13970321bac"
+version = "0.105.0"
+source = "git+https://github.com/vhrdtech/eventfull#993e981af4f35414f61da874e45b723212a563a8"
 dependencies = [
  "eventfull_sound",
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_time",
  "rubato",
  "symphonia",
 ]
 
 [[package]]
 name = "eventfull_time"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane#45c89c70f5d24c9ca3465c21163de13970321bac"
-dependencies = [
- "exact_units",
- "shrink_wrap",
-]
-
-[[package]]
-name = "eventfull_time"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull#1d63b53fdf111799dba4236d6a44198195198715"
+version = "0.105.0"
+source = "git+https://github.com/vhrdtech/eventfull#993e981af4f35414f61da874e45b723212a563a8"
 dependencies = [
  "exact_units",
  "shrink_wrap",
@@ -1899,13 +1858,13 @@ dependencies = [
 
 [[package]]
 name = "eventfull_timeline"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane#45c89c70f5d24c9ca3465c21163de13970321bac"
+version = "0.105.0"
+source = "git+https://github.com/vhrdtech/eventfull#993e981af4f35414f61da874e45b723212a563a8"
 dependencies = [
  "egui",
- "eventfull_core 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
- "eventfull_store 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_core",
+ "eventfull_store",
+ "eventfull_time",
  "eventfull_view",
  "rayon",
  "self_cell",
@@ -1913,13 +1872,13 @@ dependencies = [
 
 [[package]]
 name = "eventfull_view"
-version = "0.104.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane#45c89c70f5d24c9ca3465c21163de13970321bac"
+version = "0.105.0"
+source = "git+https://github.com/vhrdtech/eventfull#993e981af4f35414f61da874e45b723212a563a8"
 dependencies = [
- "eventfull_core 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_core",
  "eventfull_picture",
- "eventfull_store 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_store",
+ "eventfull_time",
  "exact_units",
  "shrink_wrap",
  "ww_api",
@@ -2820,9 +2779,9 @@ name = "logweaver"
 version = "0.9.3"
 source = "git+https://github.com/romixlab/logweaver#1ea48a6346f943b680f9b695acf6cd1123f9e708"
 dependencies = [
- "eventfull_core 0.104.0 (git+https://github.com/vhrdtech/eventfull)",
- "eventfull_store 0.104.0 (git+https://github.com/vhrdtech/eventfull)",
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull)",
+ "eventfull_core",
+ "eventfull_store",
+ "eventfull_time",
  "exact_units",
  "jiff",
  "logweaver_core",
@@ -2883,8 +2842,8 @@ name = "logweaver_testkit"
 version = "0.9.3"
 source = "git+https://github.com/romixlab/logweaver#1ea48a6346f943b680f9b695acf6cd1123f9e708"
 dependencies = [
- "eventfull_core 0.104.0 (git+https://github.com/vhrdtech/eventfull)",
- "eventfull_store 0.104.0 (git+https://github.com/vhrdtech/eventfull)",
+ "eventfull_core",
+ "eventfull_store",
  "exact_units",
  "log",
  "wire_weaver_evolution",
@@ -4252,7 +4211,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4921,7 +4880,7 @@ dependencies = [
 name = "sw_api_types"
 version = "0.21.0"
 dependencies = [
- "eventfull_core 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_core",
  "ww_api",
  "ww_self",
  "ww_si",
@@ -4948,9 +4907,9 @@ dependencies = [
 name = "sw_capture"
 version = "0.21.0"
 dependencies = [
- "eventfull_core 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
- "eventfull_store 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_core",
+ "eventfull_store",
+ "eventfull_time",
  "futures-channel",
  "futures-lite",
  "logweaver_marks",
@@ -4983,7 +4942,7 @@ dependencies = [
 name = "sw_clock"
 version = "0.21.0"
 dependencies = [
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_time",
  "exact_units",
 ]
 
@@ -5283,7 +5242,7 @@ dependencies = [
 name = "sw_items"
 version = "0.21.0"
 dependencies = [
- "eventfull_core 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_core",
  "wire_weaver_evolution",
  "ww_api",
  "ww_i2c",
@@ -5535,12 +5494,12 @@ dependencies = [
 name = "sw_sound"
 version = "0.21.0"
 dependencies = [
- "eventfull_core 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_core",
  "eventfull_sound",
  "eventfull_spectrogram",
- "eventfull_store 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_store",
  "eventfull_symphonia",
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_time",
  "sw_capture",
  "sw_sound_testkit",
  "tempfile",
@@ -5562,7 +5521,7 @@ dependencies = [
  "eventfull_gpu",
  "eventfull_headless",
  "eventfull_player",
- "eventfull_time 0.104.0 (git+https://github.com/vhrdtech/eventfull?branch=s%2F17dec2026-sw-spectrogram-lane)",
+ "eventfull_time",
  "eventfull_timeline",
  "eventfull_view",
  "futures-lite",
@@ -5845,7 +5804,7 @@ dependencies = [
  "getrandom",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6991,7 +6950,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
