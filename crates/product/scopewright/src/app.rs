@@ -378,14 +378,13 @@ impl App {
     /// Moves session `id`, shown in an OS window of its own, back to a tab of the main window, which focuses it.
     pub fn move_back(&mut self, id: SessionId) {
         if let Some(index) = self.windows.iter().position(|window| window.session() == Some(id)) {
-            self.back(index);
+            let window = self.windows.remove(index);
+            self.back(&window);
         }
     }
 
-    /// Moves the project of the window at `index` back to a tab of the main window, which focuses it, and closes
-    /// the window.
-    fn back(&mut self, index: usize) {
-        let window = self.windows.remove(index);
+    /// Moves the project of `window`, taken out of the windows, back to a tab of the main window, which focuses it.
+    fn back(&mut self, window: &ProjectWindow) {
         if let Some(id) = window.session() {
             self.main.tabs.focus(id);
         }
@@ -427,7 +426,8 @@ impl App {
                 continue;
             }
             if asked.contains(&Asked::Back) {
-                self.back(index);
+                let window = self.windows.remove(index);
+                self.back(&window);
                 continue;
             }
             self.follow_asked(ctx, asked);
