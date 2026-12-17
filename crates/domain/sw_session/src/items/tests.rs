@@ -56,7 +56,7 @@ fn unknown<T: core::fmt::Debug>(reply: Result<T, ItemError>) -> LookupError {
 #[test]
 fn a_comment_and_a_marker_list_with_their_author_target_and_words() {
     let mut tapes = tapes();
-    let comment = tapes.comment(by(ANNA), &time(10), "a spike", vec!["power".to_owned()]).expect("put");
+    let comment = tapes.comment(by(ANNA), &[time(10)], "a spike", vec!["power".to_owned()]).expect("put");
     let range = TargetOwned::Range(TimeRange { start: at(5), end: at(20) });
     let marker = tapes.mark(by(AGENT), &range, "boot", MarkerKind::Flag).expect("put");
     let page = tapes.user_items(None, 50);
@@ -73,8 +73,8 @@ fn a_comment_and_a_marker_list_with_their_author_target_and_words() {
             (marker.item, marker.entry, AGENT, Some("agent"))
         ]
     );
-    assert_eq!(page.items[0].target, Some(time(10)));
-    assert_eq!(page.items[1].target, Some(range));
+    assert_eq!(page.items[0].targets.as_slice(), [Some(time(10))]);
+    assert_eq!(page.items[1].targets.as_slice(), [Some(range)]);
     assert!(matches!(&page.items[0].what, UserItemKindOwned::Comment { tags, .. } if tags[0].as_str() == "power"));
     assert!(matches!(&page.items[1].what, UserItemKindOwned::Marker { kind: MarkerKind::Flag, .. }));
     assert!(tapes.list().is_empty(), "a comment opens no tape");
@@ -90,12 +90,14 @@ fn a_track_and_one_of_its_items_take_a_comment_while_the_tape_is_written_and_aft
     let item = |ordinal| TargetOwned::Item(ItemRef { run: lane.tape, track: lane.track, ordinal });
     let targets = [track.clone(), item(0)];
     for target in &targets {
-        tapes.comment(by(ANNA), target, "live", Vec::new()).expect("on a tape still written");
+        tapes
+            .comment(by(ANNA), core::slice::from_ref(target), "live", Vec::new())
+            .expect("on a tape still written");
     }
     let no_track = TrackRef { tape: lane.tape, track: sw_api_types::TrackId(9) };
-    assert_eq!(unknown(tapes.comment(by(ANNA), &item(7), "x", Vec::new())), LookupError::UnknownItem);
+    assert_eq!(unknown(tapes.comment(by(ANNA), &[item(7)], "x", Vec::new())), LookupError::UnknownItem);
     assert_eq!(
-        unknown(tapes.comment(by(ANNA), &TargetOwned::Track(no_track), "x", Vec::new())),
+        unknown(tapes.comment(by(ANNA), &[TargetOwned::Track(no_track)], "x", Vec::new())),
         LookupError::UnknownTrack
     );
     tapes.close_runs(at(50)).expect("nothing records");
@@ -104,11 +106,13 @@ fn a_track_and_one_of_its_items_take_a_comment_while_the_tape_is_written_and_aft
 
     let mut tapes = on(&path, 2);
     for target in &targets {
-        tapes.comment(by(ANNA), target, "closed", Vec::new()).expect("on a closed tape");
+        tapes
+            .comment(by(ANNA), core::slice::from_ref(target), "closed", Vec::new())
+            .expect("on a closed tape");
     }
-    assert_eq!(unknown(tapes.comment(by(ANNA), &item(7), "x", Vec::new())), LookupError::UnknownItem);
+    assert_eq!(unknown(tapes.comment(by(ANNA), &[item(7)], "x", Vec::new())), LookupError::UnknownItem);
     let page = tapes.user_items(None, 50);
-    let on: Vec<_> = page.items.iter().map(|item| item.target.clone().expect("a target")).collect();
+    let on: Vec<_> = page.items.iter().map(|item| item.targets[0].clone().expect("a target")).collect();
     assert_eq!(on, [targets.clone(), targets].concat(), "each target reads back");
     assert_eq!(page.items[1].range, Some(TimeRange { start: at(10), end: at(10) }), "the item's own time");
 }
@@ -116,16 +120,16 @@ fn a_track_and_one_of_its_items_take_a_comment_while_the_tape_is_written_and_aft
 #[test]
 fn a_comment_on_a_comment_is_a_reply_to_its_thread_and_goes_with_it() {
     let mut tapes = tapes();
-    let root = tapes.comment(by(ANNA), &time(10), "why?", Vec::new()).expect("put").item;
-    let reply = tapes.comment(by(AGENT), &TargetOwned::Entry(root), "noise", Vec::new()).expect("a reply").item;
+    let root = tapes.comment(by(ANNA), &[time(10)], "why?", Vec::new()).expect("put").item;
+    let reply = tapes.comment(by(AGENT), &[TargetOwned::Entry(root)], "noise", Vec::new()).expect("a reply").item;
     tapes
-        .comment(by(ANNA), &TargetOwned::Entry(reply), "thanks", Vec::new())
+        .comment(by(ANNA), &[TargetOwned::Entry(reply)], "thanks", Vec::new())
         .expect("a reply to a reply");
-    let tagged = tapes.comment(by(ANNA), &TargetOwned::Entry(root), "x", vec!["tag".to_owned()]);
-    assert!(matches!(tagged, Err(ItemError::TagsOnReply)));
+    let tagged = tapes.comment(by(ANNA), &[TargetOwned::Entry(root)], "x", vec!["tag".to_owned()]);
+    assert!(matches!(tagged, Err(ItemError::Thread(ThreadError::TagsOnReply))));
     let page = tapes.user_items(None, 50);
     for answer in &page.items[1..] {
-        assert_eq!(answer.target, Some(TargetOwned::Entry(root)), "both answer the thread");
+        assert_eq!(answer.targets.as_slice(), [Some(TargetOwned::Entry(root))], "both answer the thread");
         assert_eq!(answer.range.map(|range| range.start), Some(at(10)), "at the thread's place");
     }
     tapes.delete_items(by(ANNA), &[reply, root, root]).expect("the thread and a reply of it");
@@ -137,17 +141,17 @@ fn a_comment_on_a_comment_is_a_reply_to_its_thread_and_goes_with_it() {
 #[test]
 fn a_marker_on_a_comment_sits_at_its_place() {
     let mut tapes = tapes();
-    let root = tapes.comment(by(ANNA), &time(10), "why?", Vec::new()).expect("put").item;
+    let root = tapes.comment(by(ANNA), &[time(10)], "why?", Vec::new()).expect("put").item;
     tapes.mark(by(ANNA), &TargetOwned::Entry(root), "look", MarkerKind::Issue).expect("put");
     let page = tapes.user_items(None, 50);
-    assert_eq!(page.items[1].target, Some(TargetOwned::Entry(root)));
+    assert_eq!(page.items[1].targets.as_slice(), [Some(TargetOwned::Entry(root))]);
     assert_eq!(page.items[1].range, page.items[0].range);
 }
 
 #[test]
 fn an_edit_changes_every_item_or_none() {
     let mut tapes = tapes();
-    let comment = tapes.comment(by(ANNA), &time(10), "a", vec!["keep".to_owned()]).expect("put").item;
+    let comment = tapes.comment(by(ANNA), &[time(10)], "a", vec!["keep".to_owned()]).expect("put").item;
     let marker = tapes.mark(by(ANNA), &time(20), "b", MarkerKind::Issue).expect("put").item;
     let stray = tapes.undo(by(ANNA)).and_then(|_| tapes.redo(by(ANNA))).expect("an entry that is no item");
     assert_eq!(unknown(tapes.edit_items(by(AGENT), &[comment, stray], "new")), LookupError::UnknownEntry);
@@ -168,8 +172,8 @@ fn an_edit_changes_every_item_or_none() {
 fn undo_takes_back_the_callers_own_entries_alone() {
     let mut tapes = tapes();
     assert!(matches!(tapes.undo(by(ANNA)), Err(ItemError::TakeBack(TakeBackError::Nothing))));
-    let first = tapes.comment(by(ANNA), &time(10), "anna's", Vec::new()).expect("put").item;
-    tapes.comment(by(AGENT), &time(20), "agent's", Vec::new()).expect("put");
+    let first = tapes.comment(by(ANNA), &[time(10)], "anna's", Vec::new()).expect("put").item;
+    tapes.comment(by(AGENT), &[time(20)], "agent's", Vec::new()).expect("put");
     tapes.undo(by(ANNA)).expect("her comment");
     assert_eq!(texts(&tapes), ["agent's"]);
     assert!(
@@ -189,7 +193,7 @@ fn undo_takes_back_the_callers_own_entries_alone() {
 #[test]
 fn revert_takes_back_any_actors_entry_by_entry_or_by_item() {
     let mut tapes = tapes();
-    let put = tapes.comment(by(AGENT), &time(10), "one", Vec::new()).expect("put");
+    let put = tapes.comment(by(AGENT), &[time(10)], "one", Vec::new()).expect("put");
     let edit = tapes.edit_items(by(AGENT), &[put.item], "two").expect("edited");
     assert!(matches!(tapes.revert(by(ANNA), put.entry), Err(ItemError::TakeBack(TakeBackError::ChangedSince))));
     tapes.revert(by(ANNA), edit).expect("the edit");
@@ -220,7 +224,7 @@ fn the_apps_own_entries_are_not_reverted() {
 fn a_page_ends_at_its_limit_and_before_too_much_text() {
     let mut tapes = tapes();
     for nanos in 0..5 {
-        tapes.comment(by(ANNA), &time(nanos), &nanos.to_string(), Vec::new()).expect("put");
+        tapes.comment(by(ANNA), &[time(nanos)], &nanos.to_string(), Vec::new()).expect("put");
     }
     let first = tapes.user_items(None, 3);
     let next = first.next.expect("two are left");
@@ -231,7 +235,7 @@ fn a_page_ends_at_its_limit_and_before_too_much_text() {
 
     let long = "x".repeat(4096);
     for nanos in 0..8 {
-        tapes.comment(by(ANNA), &time(nanos), &long, Vec::new()).expect("put");
+        tapes.comment(by(ANNA), &[time(nanos)], &long, Vec::new()).expect("put");
     }
     let mut after = second.items.last().map(|item| item.id);
     let mut pages = Vec::new();
@@ -252,7 +256,7 @@ fn an_edit_is_unsaved_until_a_save_and_open_again_with_its_author() {
     let path = dir.path().join("bench.wwt");
     let mut tapes = on(&path, 1);
     assert!(!tapes.unstored());
-    tapes.comment(by(ANNA), &time(10), "kept", Vec::new()).expect("put");
+    tapes.comment(by(ANNA), &[time(10)], "kept", Vec::new()).expect("put");
     assert!(tapes.unstored());
     tapes.store().expect("stored");
     assert!(!tapes.unstored());
@@ -273,10 +277,10 @@ fn discarded_edits_are_taken_back_to_the_last_save() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let path = dir.path().join("bench.wwt");
     let mut tapes = on(&path, 1);
-    let kept = tapes.comment(by(ANNA), &time(10), "kept", Vec::new()).expect("put").item;
-    let gone = tapes.comment(by(ANNA), &time(11), "also kept", Vec::new()).expect("put").item;
+    let kept = tapes.comment(by(ANNA), &[time(10)], "kept", Vec::new()).expect("put").item;
+    let gone = tapes.comment(by(ANNA), &[time(11)], "also kept", Vec::new()).expect("put").item;
     tapes.store().expect("stored");
-    tapes.comment(by(AGENT), &time(20), "dropped", Vec::new()).expect("put");
+    tapes.comment(by(AGENT), &[time(20)], "dropped", Vec::new()).expect("put");
     tapes.edit_items(by(AGENT), &[kept], "edited").expect("edited");
     tapes.edit_items(by(ANNA), &[kept], "again").expect("edited");
     tapes.undo(by(ANNA)).expect("the last edit");

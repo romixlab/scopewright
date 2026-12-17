@@ -24,7 +24,7 @@ mod who;
 pub use buses::{BUS_TRACKS_MAX, BusError, BusTracks};
 pub use changes::{Changes, FOLDS_MAX, Position, Reading};
 pub use file::FileRun;
-pub use items::{Editor, ItemError, Placed, TakeBackError};
+pub use items::{Editor, ItemError, Placed, TakeBackError, ThreadError};
 pub use record::DeviceTrack;
 pub use tape_error::TapeError;
 pub use tapes::{ActRef, TAPES_MAX, Tape, TapeKind, Tapes, TapesMoved};

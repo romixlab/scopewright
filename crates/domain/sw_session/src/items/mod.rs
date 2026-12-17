@@ -8,19 +8,23 @@
 mod error;
 mod note;
 mod place;
+mod posts;
 mod read;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod thread_tests;
+mod threads;
 
-pub use error::{ItemError, TakeBackError};
+pub use error::{ItemError, TakeBackError, ThreadError};
 
 use crate::tapes::Tapes;
 use crate::who::Doer;
 use note::Note;
 use std::collections::BTreeSet;
 use sw_api_types::eventfull_core::{
-    CallOwned, CommentOwned, DeleteItem, EditItemsOwned, ItemEditOwned, MarkerKind, MarkerOwned, NewItemOwned, ProjectModel, ProjectRef,
-    PutItemsOwned, Revert, UserItemOwned,
+    ANCHORS_MAX, AnchorOwned, CallOwned, CommentOwned, DeleteItem, EditItemsOwned, ItemEditOwned, MarkerKind, MarkerOwned, NewItemOwned,
+    ProjectModel, ProjectRef, PutItemsOwned, Revert, TypedItemOwned, UserItemOwned,
 };
 use sw_api_types::{ActorId, EntryRef, LookupError, SessionTime, TargetOwned};
 use sw_capture::Actor;
@@ -53,14 +57,18 @@ pub(crate) struct Unsaved {
 }
 
 impl Tapes {
-    /// Puts a comment of `by` on `target`. On a comment it is a reply to that comment's thread, and has no tags.
+    /// Starts a comment thread of `by` on `targets`; none: about the whole session. On a comment alone it is a reply
+    /// to that comment's thread, and has no tags.
     ///
     /// # Errors
     ///
-    /// [ItemError] when the target names nothing, tags come with a reply, or the project refuses the comment.
-    pub fn comment(&mut self, by: Editor<'_>, target: &TargetOwned, text: &str, tags: Vec<String>) -> Result<Placed, ItemError> {
+    /// [ItemError] when a target names nothing, tags come with a reply, or the project refuses the comment.
+    pub fn comment(&mut self, by: Editor<'_>, targets: &[TargetOwned], text: &str, tags: Vec<String>) -> Result<Placed, ItemError> {
+        if targets.len() > ANCHORS_MAX {
+            return Err(ItemError::Thread(ThreadError::TooManyTargets));
+        }
         let comment = CommentOwned { text: text.to_owned(), tags, state: None };
-        self.put(by, target, &Note::Comment(comment))
+        self.put(by, targets, &Note::Comment(comment))
     }
 
     /// Puts a marker of `by` named `name` on `target`.
@@ -70,7 +78,7 @@ impl Tapes {
     /// [ItemError] when the target names nothing or the project refuses the marker.
     pub fn mark(&mut self, by: Editor<'_>, target: &TargetOwned, name: &str, kind: MarkerKind) -> Result<Placed, ItemError> {
         let marker = MarkerOwned { name: name.to_owned(), colour: None, note: String::new(), kind };
-        self.put(by, target, &Note::Marker(marker))
+        self.put(by, core::slice::from_ref(target), &Note::Marker(marker))
     }
 
     /// Gives the comments and markers `items` the text `text`: a comment's text, a marker's name. All of them in one
@@ -192,18 +200,15 @@ impl Tapes {
             .any(|(item, _)| Note::of(&item.payload).is_some())
     }
 
-    /// Puts `note` on `target` as a new item.
-    fn put(&mut self, by: Editor<'_>, target: &TargetOwned, note: &Note) -> Result<Placed, ItemError> {
+    /// Puts `note` on `targets` as a new item.
+    fn put(&mut self, by: Editor<'_>, targets: &[TargetOwned], note: &Note) -> Result<Placed, ItemError> {
         let payload = note.payload()?;
-        let spot = self.spot(target, by.now)?;
+        let spots = targets.iter().map(|target| self.spot(target, by.now)).collect::<Result<Vec<_>, _>>()?;
         let entry = self.edit(by, |model, at| {
-            let id = at.item_id(0).ok_or(ItemError::ItemIds)?;
-            let (anchors, parent) = spot.on(model, note, by.now)?;
-            let item = UserItemOwned { id, anchors, parent, payload, based_on: None };
-            Ok(CallOwned::PutItems(PutItemsOwned { items: vec![NewItemOwned { item, credit: None }] }))
+            let (anchors, parent) = place::anchored(model, &spots, note, by.now)?;
+            new_item(at, anchors, parent, payload)
         })?;
-        let item = entry.item_id(0).ok_or(ItemError::ItemIds)?;
-        Ok(Placed { item, entry })
+        placed(entry)
     }
 
     /// Makes the call `make` gives as an entry of `by`, the actor named in the project first. The session has
@@ -229,6 +234,19 @@ fn noted(model: &ProjectModel, id: EntryRef) -> Result<(&UserItemOwned, Note), I
     let item = model.state.items.get(&id);
     let found = item.and_then(|item| Some((item, Note::of(&item.payload)?)));
     found.ok_or(ItemError::Lookup(LookupError::UnknownEntry))
+}
+
+/// The entry `at` that puts the one item `payload` on `anchors`, a reply to `parent`.
+fn new_item(at: EntryRef, anchors: Vec<AnchorOwned>, parent: Option<EntryRef>, payload: TypedItemOwned) -> Result<CallOwned, ItemError> {
+    let id = at.item_id(0).ok_or(ItemError::ItemIds)?;
+    let item = UserItemOwned { id, anchors, parent, payload, based_on: None };
+    Ok(CallOwned::PutItems(PutItemsOwned { items: vec![NewItemOwned { item, credit: None }] }))
+}
+
+/// The item the entry `entry` of [new_item] put.
+fn placed(entry: EntryRef) -> Result<Placed, ItemError> {
+    let item = entry.item_id(0).ok_or(ItemError::ItemIds)?;
+    Ok(Placed { item, entry })
 }
 
 /// The one entry that makes `edits`.

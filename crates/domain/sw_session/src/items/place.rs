@@ -1,7 +1,8 @@
 //! Where a comment or a marker sits: a target of the command API as an anchor of the project, on the session's clock.
 
-use super::{ItemError, note::Note};
+use super::{ItemError, ThreadError, note::Note};
 use crate::tapes::{Tape, Tapes};
+use core::num::NonZeroU64;
 use sw_api_types::eventfull_core::{AnchorOwned, OnOwned, Place, ProjectModel};
 use sw_api_types::{EntryRef, ItemRef, LookupError, SessionTime, TapeId, TargetOwned, TimeRange, TrackRef};
 use sw_capture::{HOST_CLOCK, Tick, TickSpan};
@@ -9,14 +10,15 @@ use sw_capture::{HOST_CLOCK, Tick, TickSpan};
 /// The anchors of a new user item, and the comment it replies to.
 type Anchored = (Vec<AnchorOwned>, Option<EntryRef>);
 
-/// What a target names, its times read; the project's part is checked by [Spot::on] as the entry is made.
+/// What a target names, its times read; the project's part is checked by [Spot::anchor] as the entry is made.
 pub(super) enum Spot {
     /// A time, alone.
     Time(Place),
-    /// A track, over its whole tape.
+    /// A track, over its whole tape or a stretch of it.
     Track(TrackRef, Place),
-    /// One item and when it was; no time when its track holds no such item.
-    Item(ItemRef, Option<Place>),
+    /// Items of a track in a row, from the first, how many, and when they were; no time when the track does not hold
+    /// them all.
+    Items(ItemRef, NonZeroU64, Option<Place>),
     /// A comment or marker.
     Entry(EntryRef),
 }
@@ -26,40 +28,80 @@ impl Tapes {
     pub(super) fn spot(&self, target: &TargetOwned, now: SessionTime) -> Result<Spot, ItemError> {
         Ok(match target {
             TargetOwned::Time(at) => Spot::Time(Place::At(tick(*at))),
-            TargetOwned::Range(range) => Spot::Time(Place::Span(span(*range).ok_or(ItemError::BackwardRange)?)),
-            TargetOwned::Track(track) => Spot::Track(*track, whole(self.tape(track.tape)?, now)),
-            TargetOwned::Item(item) => Spot::Item(*item, self.item_place(*item)?),
+            TargetOwned::Range(range) => Spot::Time(stretch(*range)?),
             TargetOwned::Entry(entry) => Spot::Entry(*entry),
             // TODO(TL-1): a source the session records has its tracks; until then it serves none.
             TargetOwned::Source(_) => return Err(ItemError::Lookup(LookupError::UnknownSource)),
             TargetOwned::Unknown(_) => return Err(ItemError::UnknownTarget),
+            on_track => self.track_spot(on_track, now)?,
         })
+    }
+
+    /// What `target` names on a track: the track over its whole tape, a stretch of it, or items.
+    fn track_spot(&self, target: &TargetOwned, now: SessionTime) -> Result<Spot, ItemError> {
+        let items = |first: ItemRef, count| Ok(Spot::Items(first, count, self.items_place(first, count)?));
+        match target {
+            TargetOwned::Track(track) => Ok(Spot::Track(*track, whole(self.tape(track.tape)?, now))),
+            TargetOwned::Stretch { track, range } => {
+                self.tape(track.tape)?;
+                Ok(Spot::Track(*track, stretch(*range)?))
+            }
+            TargetOwned::Item(item) => items(*item, NonZeroU64::MIN),
+            TargetOwned::Items { first, count } => items(*first, NonZeroU64::new(u64::from(count.get())).ok_or(ItemError::NoItems)?),
+            _ => Err(ItemError::UnknownTarget),
+        }
     }
 
     fn tape(&self, id: TapeId) -> Result<&Tape, ItemError> {
         self.list().iter().find(|tape| tape.id() == id).ok_or(ItemError::Lookup(LookupError::UnknownTape))
     }
 
-    /// When `item` was; `None` when its track holds no such item.
-    fn item_place(&self, item: ItemRef) -> Result<Option<Place>, ItemError> {
-        let times = self.tape(item.run)?.item_times(self.captures(), item).map_err(ItemError::Store)?;
-        Ok(times.map(|(start, end)| match TickSpan::new(Tick(start), Tick(end)) {
+    /// From the start of item `first` to the end of the item `count` - 1 after it; `None` when its track does not
+    /// hold them all.
+    fn items_place(&self, first: ItemRef, count: NonZeroU64) -> Result<Option<Place>, ItemError> {
+        let tape = self.tape(first.run)?;
+        let Some(ordinal) = first.ordinal.checked_add(count.get() - 1) else {
+            return Ok(None);
+        };
+        let last = ItemRef { ordinal, ..first };
+        let times = |item| tape.item_times(self.captures(), item).map_err(ItemError::Store);
+        let (Some((start, _)), Some((_, end))) = (times(first)?, times(last)?) else {
+            return Ok(None);
+        };
+        Ok(Some(match TickSpan::new(Tick(start), Tick(end)) {
             Some(span) if start != end => Place::Span(span),
             _ => Place::At(Tick(start)),
         }))
     }
 }
 
+/// The anchors and the parent `note` gets on `spots` in the project `model`; `now` places it on an item that has no
+/// place of its own. A comment on a comment alone is a reply to that comment's thread.
+pub(super) fn anchored(model: &ProjectModel, spots: &[Spot], note: &Note, now: SessionTime) -> Result<Anchored, ItemError> {
+    if let ([Spot::Entry(entry)], Note::Comment(reply)) = (spots, note)
+        && let (item, Note::Comment(_)) = super::noted(model, *entry)?
+    {
+        // a thread is one level deep, so a reply to a reply goes to the thread
+        let root = item.parent.unwrap_or(*entry);
+        return if reply.tags.is_empty() {
+            Ok((Vec::new(), Some(root)))
+        } else {
+            Err(ItemError::Thread(ThreadError::TagsOnReply))
+        };
+    }
+    let anchors = spots.iter().map(|spot| spot.anchor(model, now)).collect::<Result<_, _>>()?;
+    Ok((anchors, None))
+}
+
 impl Spot {
-    /// The anchors and the parent `note` gets here in the project `model`; `now` places it on an item that has no
-    /// place of its own.
-    pub(super) fn on(&self, model: &ProjectModel, note: &Note, now: SessionTime) -> Result<Anchored, ItemError> {
+    /// The anchor of this spot in the project `model`; `now` places one on an item that has no place of its own.
+    pub(super) fn anchor(&self, model: &ProjectModel, now: SessionTime) -> Result<AnchorOwned, ItemError> {
         let lookup = |error| Err(ItemError::Lookup(error));
-        let anchor = match self {
+        Ok(match self {
             Self::Time(place) => anchor(*place, OnOwned::Time),
             Self::Track(track, _) if !holds(model, *track) => return lookup(LookupError::UnknownTrack),
             Self::Track(track, place) => anchor(*place, OnOwned::Track(track.track)),
-            Self::Item(item, None) => {
+            Self::Items(item, _, None) => {
                 let track = TrackRef { tape: item.run, track: item.track };
                 let known = holds(model, track);
                 return lookup(if known {
@@ -68,33 +110,24 @@ impl Spot {
                     LookupError::UnknownTrack
                 });
             }
-            Self::Item(item, Some(place)) => anchor(*place, OnOwned::Items { first: *item, count: 1, field: String::new() }),
-            Self::Entry(entry) => return on_entry(model, *entry, note, now),
-        };
-        Ok((vec![anchor], None))
+            Self::Items(first, count, Some(place)) => {
+                anchor(*place, OnOwned::Items { first: *first, count: count.get(), field: String::new() })
+            }
+            Self::Entry(entry) => on_entry(model, *entry, now)?,
+        })
     }
 }
 
-/// The anchors and the parent `note` gets on the comment or marker `entry`: a comment on a comment is a reply, anything
-/// else sits where the thread of `entry` does.
-fn on_entry(model: &ProjectModel, entry: EntryRef, note: &Note, now: SessionTime) -> Result<Anchored, ItemError> {
-    let (item, on) = super::noted(model, entry)?;
+/// The anchor of something on the comment or marker `entry`: it sits where the thread of `entry` does.
+fn on_entry(model: &ProjectModel, entry: EntryRef, now: SessionTime) -> Result<AnchorOwned, ItemError> {
+    let (item, _) = super::noted(model, entry)?;
     let root = item.parent.unwrap_or(entry);
-    if let (Note::Comment(reply), Note::Comment(_)) = (note, &on) {
-        // a thread is one level deep, so a reply to a reply goes to the thread
-        return if reply.tags.is_empty() {
-            Ok((Vec::new(), Some(root)))
-        } else {
-            Err(ItemError::TagsOnReply)
-        };
-    }
     let placed = model.state.items.get(&root).and_then(|root| root.anchors.first());
     let on = OnOwned::User(entry);
-    let anchor = match placed {
+    Ok(match placed {
         Some(placed) => AnchorOwned { on, ..placed.clone() },
         None => anchor(Place::At(tick(now)), on),
-    };
-    Ok((vec![anchor], None))
+    })
 }
 
 /// The anchor of something on `on` at `place` of the session's clock.
@@ -116,6 +149,11 @@ fn holds(model: &ProjectModel, track: TrackRef) -> bool {
 /// The tick of session time `at` on the host clock: one a nanosecond.
 fn tick(at: SessionTime) -> Tick {
     Tick(at.raw())
+}
+
+/// The span `range` is on the host clock.
+fn stretch(range: TimeRange) -> Result<Place, ItemError> {
+    span(range).map(Place::Span).ok_or(ItemError::BackwardRange)
 }
 
 /// `range` on the host clock; `None` when it ends before it starts.

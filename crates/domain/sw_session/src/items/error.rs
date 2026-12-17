@@ -15,10 +15,10 @@ pub enum ItemError {
     BackwardRange,
     /// The caller named no item.
     NoItems,
-    /// A reply has no tags: its thread's first comment has them.
-    TagsOnReply,
     /// The text is longer than a marker's name may be.
     NameTooLong,
+    /// A comment thread refused the post or the change.
+    Thread(ThreadError),
     /// The entry cannot be taken back.
     TakeBack(TakeBackError),
     /// The project has no id left for a new item.
@@ -27,6 +27,33 @@ pub enum ItemError {
     Encode(ww_api::shrink_wrap::Error),
     /// The project refused the entry, or a tape could not be read.
     Store(StoreError),
+}
+
+/// A comment thread refused a post or a change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThreadError {
+    /// A reply has no tags: its thread's first comment has them.
+    TagsOnReply,
+    /// The comment changed since the version read.
+    Conflict,
+    /// The thread is on every target named already.
+    Unchanged,
+    /// A thread is on at most `ANCHORS_MAX` targets.
+    TooManyTargets,
+    /// The thread has no target at the index.
+    NoTarget,
+}
+
+impl core::fmt::Display for ThreadError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::TagsOnReply => "a reply has no tags",
+            Self::Conflict => "the comment changed since it was read",
+            Self::Unchanged => "the thread is on every target named already",
+            Self::TooManyTargets => "a thread is on at most 64 targets",
+            Self::NoTarget => "the thread has no target at that index",
+        })
+    }
 }
 
 /// An entry could not be undone, redone or reverted.
@@ -57,8 +84,8 @@ impl core::fmt::Display for ItemError {
             Self::UnknownTarget => f.write_str("a kind of target this version does not know"),
             Self::BackwardRange => f.write_str("the range ends before it starts"),
             Self::NoItems => f.write_str("no item is named"),
-            Self::TagsOnReply => f.write_str("a reply has no tags"),
             Self::NameTooLong => f.write_str("the text is too long for a marker's name"),
+            Self::Thread(error) => error.fmt(f),
             Self::TakeBack(error) => error.fmt(f),
             Self::ItemIds => f.write_str("the project has no id left for a new item"),
             Self::Encode(_) => f.write_str("the item does not encode"),

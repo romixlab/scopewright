@@ -5,6 +5,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- `session.threads`, `reply`, `resolve`, `edit_comment`, `add_targets` and `remove_target` work comment threads (TL-11).
+- A target names a run of items or a stretch of a track (TL-11).
+
+### Changed
+
+- The command contract is version 16, the shared types version 3; `session.comment` takes a list of targets (TL-11).
+- `session.user_items` lists each item's targets and a comment's thread state (TL-11).
+
 ## [0.21.0] - 2026-12-17
 
 ### Added

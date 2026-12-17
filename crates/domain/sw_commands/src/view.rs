@@ -75,9 +75,9 @@ impl sw_view_api::View for ViewArea<'_> {
             return Err(invalid(1, "a marker's name is not blank"));
         }
         let mark = |tapes: &mut Tapes, by: Editor<'_>| tapes.mark(by, &target, &name, kind);
-        let placed = self
-            .shared
-            .edit(cx, mark, |error| edits::lookup(error).map(|lookup| ViewError::Lookup { lookup }))?;
+        let placed = self.shared.edit(cx, edits::Args::FIRST, mark, |error| {
+            edits::lookup(error).map(|lookup| ViewError::Lookup { lookup })
+        })?;
         Ok(placed.item)
     }
 

@@ -5,23 +5,25 @@
 //! names its feature.
 
 use crate::calls::invalid;
-use crate::edits::{self, Made};
+use crate::edits::{self, Args, Made};
 use crate::lock::locked;
 use crate::project;
 use crate::shared::{SESSION, Shared};
 use crate::sources::{source_info, streaming};
 use std::sync::Arc;
-use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned};
-use sw_session::{Editor, ItemError, TakeBackError, Tape, TapeError, Tapes};
+use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned, ThreadState};
+use sw_session::{Editor, ItemError, TakeBackError, Tape, TapeError, Tapes, ThreadError};
 use sw_session_api::{
     Attached, AttachmentId, COMMENT_MAX, Change, DecoderParamsOwned, ENTRIES_MAX, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned,
     ProjectPathOwned, Revision, SESSIONS_MAX, SOURCES_MAX, SessionError, SessionInfoOwned, SourceInfoOwned, TAG_MAX, TAGS_MAX, TAPES_MAX,
-    TapeInfoOwned, UserItemPageOwned,
+    TARGETS_MAX, TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned, UserItemPageOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
 use wire_weaver::stream::{Cursor, Positioned};
 use ww_api::prelude::MaxLen;
+use ww_si::Index;
+use ww_si::units::Item;
 
 /// The name of a session that has no project yet.
 pub const UNTITLED: &str = "untitled";
@@ -54,17 +56,32 @@ impl<'a> SessionArea<'a> {
 
     /// Runs `edit` of the project's comments and markers as the caller.
     fn edit<T: Made>(&self, cx: &CallContext, edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>) -> Reply<T> {
-        self.shared.edit(cx, edit, |error| match error {
+        self.edit_at(cx, Args::FIRST, edit)
+    }
+
+    /// [Self::edit] of a command that takes its targets, text and tags as `args` says.
+    fn edit_at<T: Made>(
+        &self,
+        cx: &CallContext,
+        args: Args,
+        edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>,
+    ) -> Reply<T> {
+        self.shared.edit(cx, args, edit, |error| match error {
             ItemError::TakeBack(TakeBackError::Nothing) => Some(SessionError::NothingToUndo),
+            ItemError::Thread(ThreadError::Conflict) => Some(SessionError::Conflict),
+            ItemError::Thread(ThreadError::TooManyTargets) => {
+                let max = u32::try_from(TARGETS_MAX).expect("the limit fits u32");
+                Some(SessionError::Limit { limit: LimitError::TooMany { max } })
+            }
             other => edits::lookup(other).map(|lookup| SessionError::Lookup { lookup }),
         })
     }
 }
 
-/// Refuses a blank text of a comment or marker, the second argument of its command.
-fn worded(text: &str) -> Reply<()> {
+/// Refuses a blank text of a comment or marker, the argument `arg` of its command.
+fn worded(arg: u8, text: &str) -> Reply<()> {
     if text.trim().is_empty() {
-        Err(invalid(1, "the text is not blank"))
+        Err(invalid(arg, "the text is not blank"))
     } else {
         Ok(())
     }
@@ -205,17 +222,72 @@ impl sw_session_api::Session for SessionArea<'_> {
         Ok(self.shared.tapes().user_items(after, usize::from(limit)))
     }
 
+    async fn threads(&self, _cx: &CallContext, query: ThreadQueryOwned, after: Option<EntryRef>, limit: u16) -> Reply<ThreadPageOwned> {
+        if limit == 0 {
+            return Err(invalid(2, "a page holds at least one thread"));
+        }
+        Ok(self.shared.tapes().threads(&query, after, usize::from(limit)))
+    }
+
     async fn comment(
         &self,
         cx: &CallContext,
-        target: TargetOwned,
+        targets: MaxLen<Vec<TargetOwned>, TARGETS_MAX>,
         text: MaxLen<String, COMMENT_MAX>,
         tags: MaxLen<Vec<MaxLen<String, TAG_MAX>>, TAGS_MAX>,
     ) -> Reply<EntryRef> {
-        worded(&text)?;
+        worded(1, &text)?;
         let tags = tags.into_inner().into_iter().map(MaxLen::into_inner).collect();
-        let placed = self.edit(cx, |tapes, by| tapes.comment(by, &target, &text, tags))?;
+        let placed = self.edit(cx, |tapes, by| tapes.comment(by, &targets, &text, tags))?;
         Ok(placed.item)
+    }
+
+    async fn reply(
+        &self,
+        cx: &CallContext,
+        thread: EntryRef,
+        text: MaxLen<String, COMMENT_MAX>,
+        state: Option<ThreadState>,
+    ) -> Reply<EntryRef> {
+        if state.is_none() {
+            worded(1, &text)?;
+        }
+        Ok(self.edit(cx, |tapes, by| tapes.reply(by, thread, &text, state))?.item)
+    }
+
+    async fn resolve(&self, cx: &CallContext, thread: EntryRef, resolved: bool) -> Reply<EntryRef> {
+        let state = if resolved { ThreadState::Resolved } else { ThreadState::Reopened };
+        Ok(self.edit(cx, |tapes, by| tapes.reply(by, thread, "", Some(state)))?.item)
+    }
+
+    async fn edit_comment(
+        &self,
+        cx: &CallContext,
+        post: EntryRef,
+        read_at: Option<EntryRef>,
+        text: MaxLen<String, COMMENT_MAX>,
+        tags: MaxLen<Vec<MaxLen<String, TAG_MAX>>, TAGS_MAX>,
+    ) -> Reply<()> {
+        worded(2, &text)?;
+        let tags = tags.into_inner().into_iter().map(MaxLen::into_inner).collect();
+        let args = Args { targets: 0, text: 2, tags: 3 };
+        self.edit_at(cx, args, |tapes, by| tapes.edit_comment(by, post, read_at, &text, tags)).map(drop)
+    }
+
+    async fn add_targets(
+        &self,
+        cx: &CallContext,
+        thread: EntryRef,
+        read_at: Option<EntryRef>,
+        targets: MaxLen<Vec<TargetOwned>, TARGETS_MAX>,
+    ) -> Reply<()> {
+        let args = Args { targets: 2, ..Args::FIRST };
+        self.edit_at(cx, args, |tapes, by| tapes.add_targets(by, thread, read_at, &targets)).map(drop)
+    }
+
+    async fn remove_target(&self, cx: &CallContext, thread: EntryRef, read_at: Option<EntryRef>, index: Index<Item, u8>) -> Reply<()> {
+        let args = Args { targets: 2, ..Args::FIRST };
+        self.edit_at(cx, args, |tapes, by| tapes.remove_target(by, thread, read_at, index)).map(drop)
     }
 
     async fn edit_items(
@@ -224,7 +296,7 @@ impl sw_session_api::Session for SessionArea<'_> {
         entries: MaxLen<Vec<EntryRef>, ENTRIES_MAX>,
         text: MaxLen<String, COMMENT_MAX>,
     ) -> Reply<()> {
-        worded(&text)?;
+        worded(1, &text)?;
         self.edit(cx, |tapes, by| tapes.edit_items(by, &entries, &text)).map(drop)
     }
 

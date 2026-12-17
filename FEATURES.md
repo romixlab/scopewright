@@ -67,8 +67,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     `session.user_items` lists them. A discard of a saved project takes back the entries since its last save.
   - Tests: `sw_commands/tests/it/project.rs` and `edits.rs`, `sw_session/src/stored.rs` and `items/tests.rs`,
     `scopewright/tests/it/layouts.rs`, `sw_timeline_ui/tests/it/main.rs`.
-  - Missing: menu, palette and shortcut entries for open and save; several sessions; comments and markers in the
-    window.
+  - Missing: menu, palette and shortcut entries for open and save; several sessions; markers in the window. Comments
+    are TL-11's.
 - 🚧 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
   widget state. Layouts are files. They name sources by role; pinning a role to one device is optional
   (`sw_layouts`). Done: layout files with their widgets, saved, loaded, exported and imported through the `layouts`
@@ -382,6 +382,15 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_capture/src/batched.rs`, `record.rs`). Tests: `sw_commands/tests/it/record.rs`, `sources.rs`.
   - Done: `follow` over MCP and the Device API view's watch show each entry with its time
     (`sw_mcp/src/streams.rs`, `sw_tree_ui/src/stream.rs`).
+- 🚧 **TL-11 Comment threads**: comments are eventfull's threads (its MRK-5): a first comment on any number of
+  targets, replies, a resolve or a reopen, shown in the commentary lane under the ruler, as in Zyablik.
+  - Done: the command API reads and writes them, so an agent over MCP posts, answers and resolves as a person does.
+    `session.comment` takes targets (none: the whole session), and a target names a run of items or a stretch of a
+    track; `session.threads` lists them by state, author, tag or text; `reply`, `resolve`, `edit_comment` with the
+    version read, `add_targets` and `remove_target` (`sw_session/src/items/posts.rs`, `threads.rs`,
+    `sw_commands/src/session.rs`). Comments saved before read as threads: the stored items did not change.
+  - Tests: `sw_session/src/items/thread_tests.rs`, `sw_commands/tests/it/threads.rs`.
+  - Missing: the commentary lane in the window.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
