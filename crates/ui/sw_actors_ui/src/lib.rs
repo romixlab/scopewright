@@ -4,7 +4,7 @@
 //! Every action is a command of the actors area, sent through the gate as the person at the window, the same way
 //! an agent's calls go; the panel never changes the domain itself. It draws nothing over the work: a call that
 //! waits blinks its card here, and the app's shell follows the waiting calls with [Waiting] for its notices and
-//! the count on the Agents tab. [AgentsWidget] puts the panel in the app's tiles.
+//! the count on the Agents tool. The app draws the panel as its Agents tool; [AgentsWidget] puts it in the tiles.
 //!
 //! The panel reads the area when the session's change feed tells of a change in it, and when a call or a grant runs
 //! out (AI-13).
@@ -32,7 +32,7 @@ pub use sw_panels::Api;
 pub use waiting::Waiting;
 pub use widget::{AGENTS_INFO, AgentsWidget, is_agents};
 
-/// The panel's title, also its tab's name.
+/// The panel's title, also its tool's name.
 pub const AGENTS_TITLE: &str = "Agents";
 
 /// Placeholder rows while the first read of the actors runs.

@@ -20,9 +20,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **PLAT-2 App shell**: on vhrd_egui's `ve_app`. Four pages: Timeline (the default), Devices, Library and
   Captures, each with tiles of its own. A pane sits in the page's tiles, floats, or moves to an OS window: alone, or
   into that window's tiles. The layout saves each place.
-  - The left panel's rail shows the four pages as icons, a divider, then the Sources and Agents tabs (vhrd_egui
-    CHR-36). A page icon shows the page and leaves the panel as it was; the picked page and the picked tab are lit
-    each. A layout saved on the old Pages tab opens on Sources. The right panel is the Inspector.
+  - The left panel's rail shows the four pages as icons (vhrd_egui CHR-36), and the Sources and Agents tools at
+    its foot (PLAT-21). A page icon shows the page and leaves the open tool as it was. The right panel is the
+    Inspector.
   - Pages: the rail, the View menu with Ctrl+1 to Ctrl+4, and the palette's `@` group.
   - The Timeline page always holds the timeline and the Devices page the device list, each a tile like any other: a
     layout without it, or a close, opens it again. The item table and the control widgets open beside the timeline.
@@ -31,7 +31,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     The Library and Captures pages say what will appear there.
   - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs`; `sw_session_ui::SourcesPanel`,
     `sw_inspector_ui::inspector`, `sw_timeline_ui::take_start`. Tests: `tests/it/pages.rs`, `tests/it/ui.rs`,
-    snapshots `tests/snapshots/page_*.png`, `timeline_empty.png` and `sources_tab.png`.
+    snapshots `tests/snapshots/page_*.png` and `timeline_empty.png`.
 - 📋 **PLAT-3 Translations**: every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then
   denies literals.
 - 📋 **PLAT-4 `--version` on Windows**: a release build has no console, so the line is lost there.
@@ -118,6 +118,13 @@ This file is the single source of truth for what Scopewright does, what is broke
   start on a shared clock.
 - 📋 **PLAT-20 Untitled recovery**: an untitled project with tapes stays in `untitled/` when the app ends or
   crashes. The next start offers it back, and removes those left without tapes.
+- ✅ **PLAT-21 Tool panels**: Sources and Agents are tools at the foot of the left panel's rail (vhrd_egui CHR-37),
+  drawn pressed while open; one is open at a time. The open tool fills the left panel, since no page has a panel
+  of its own yet. A fresh layout opens Sources; a saved one keeps its open tool, or none.
+  - The Agents tool draws the Agents panel itself: the waiting calls with their answers, actors, grants, the
+    policy and the stop. The Agents widget shows the same in the centre, from the open-widget menu.
+  - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs` (`tools`). Tests: `tests/it/pages.rs`,
+    `tests/it/agents.rs`, snapshots `tests/snapshots/sources_tool.png` and `agents_tool.png`.
 
 ## Agents (`AI`)
 
@@ -136,9 +143,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   approve one action, grant a device for the session, or let an agent run fully on its own.
   - The policy, grants, approvals held up to 5 minutes, the stop switch and path confinement live in `sw_actors`.
     The gate asks them on every call (`sw_commands/src/gate.rs`, `held.rs`).
-  - The Agents panel, a widget, answers waiting calls, lists actors and grants, edits the policy and holds the one
-    stop button (`sw_actors_ui`).
-  - A call that starts to wait wakes the window: the Agents tab on the rail counts and blinks, and the bottom bar
+  - The Agents panel, the Agents tool and a widget, answers waiting calls, lists actors and grants, edits the policy
+    and holds the one stop button (`sw_actors_ui`, PLAT-21).
+  - A call that starts to wait wakes the window: the Agents tool on the rail counts and blinks, and the bottom bar
     names the call (`sw_actors_ui/src/waiting.rs`).
   - Command-api.md section 7 runs as a test (`sw_commands/tests/it`, `sw_actors_ui/tests/it`).
 - 🚧 **AI-4 Who track**: every action on hardware, with its actor, on the timeline next to what followed. A passive
@@ -364,7 +371,7 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **TL-4 Recording goes on when a device returns**: a stream that ends while it is recorded is opened again once its
   device is back, with a gap on its track.
 - ✅ **TL-5 Record button**: start and stop a recording from the window, its sources picked from the Sources tree.
-  - The Sources tab lists each device by role with its sources as check boxes; one that cannot be recorded is
+  - The Sources tool lists each device by role with its sources as check boxes; one that cannot be recorded is
     disabled with the reason. Record sends `capture.record` with the sources ticked, Stop sends `capture.stop`
     (`sw_session_ui`: `tree.rs`, `record.rs`).
   - While a tape records, the tab shows its length and marks the sources it writes, also for a recording an agent

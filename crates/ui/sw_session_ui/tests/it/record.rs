@@ -1,4 +1,4 @@
-//! Record and Stop in the Sources tab: the sources ticked are what the recording writes.
+//! Record and Stop in the Sources tool: the sources ticked are what the recording writes.
 
 use crate::{Bench, disabled, until};
 use egui_kittest::kittest::Queryable as _;

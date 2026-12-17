@@ -16,6 +16,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The command contract is version 17, the shared types version 3; `session.comment` takes a list of targets (TL-11).
 - `session.user_items` lists each item's targets and a comment's thread state (TL-11).
 - Comments saved before open as threads unchanged; the command API has no outside users, so it changed freely (TL-11).
+- Sources and Agents are tools at the rail's foot, opened in the left panel, pressed while open (PLAT-21).
+- The Agents tool shows the Agents panel itself, not a button that opens it in the centre (PLAT-21).
 
 ## [0.21.0] - 2026-12-17
 

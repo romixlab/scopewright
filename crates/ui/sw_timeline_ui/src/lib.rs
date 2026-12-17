@@ -253,7 +253,7 @@ pub fn is_timeline(widget: &dyn Widget) -> bool {
 fn empty(ui: &mut egui::Ui) {
     let shown = EmptyState::new(EMPTY_TITLE)
         .text(
-            "Connect a device, tick its sources in the Sources tab and press Record: its streams show here while they \
+            "Connect a device, tick its sources in the Sources tool and press Record: its streams show here while they \
              are recorded, and so does each act on hardware. Or open what was recorded before, or try the demo.",
         )
         .action(EmptyAction::new(
