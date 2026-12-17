@@ -21,6 +21,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Comments saved before open as threads unchanged; the command API has no outside users, so it changed freely (TL-11).
 - Sources and Agents are tools at the rail's foot, opened in the left panel, pressed while open (PLAT-21).
 - The Agents tool shows the Agents panel itself, not a button that opens it in the centre (PLAT-21).
+- Stored items are wire `w1.3`: they take eventfull core `w4.10`, which adds the Burst item (TL-10).
 - The command contract is version 16: `session.spectrogram`, `spectrograms`, `drop_spectrogram` and the `Jobs` change (TL-10).
 
 ## [0.21.0] - 2026-12-17
