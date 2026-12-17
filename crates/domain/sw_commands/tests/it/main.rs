@@ -19,6 +19,7 @@ mod sessions;
 mod sound;
 mod sources;
 mod spectrogram;
+mod tapes;
 mod threads;
 mod uart;
 mod view;

@@ -31,15 +31,33 @@ impl core::fmt::Display for SessionId {
     }
 }
 
-/// A tape of a session: its eventfull run.
-pub type TapeId = RunId;
+/// A tape of a session: a named group of runs, numbered from 1 in its project.
+///
+/// A recording, the acts of a bench and a file opened each add a run, to tape 1 unless one starts a tape of its own.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash))]
+pub struct TapeId(pub u32);
 
-/// A track of a tape.
+impl core::fmt::Display for TapeId {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "tape {}", self.0)
+    }
+}
+
+/// A run of a tape: where a recording, the acts of a bench or a file went.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
+pub struct TapeRun {
+    /// The tape.
+    pub tape: TapeId,
+    /// The run, which the tape's tracks name.
+    pub run: RunId,
+}
+
+/// A track of a run of a tape.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
 pub struct TrackRef {
-    /// The tape the track is on.
-    pub tape: TapeId,
-    /// The track within the tape.
+    /// The run the track is in.
+    pub run: RunId,
+    /// The track within the run.
     pub track: TrackId,
 }
 

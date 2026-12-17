@@ -3,8 +3,8 @@
 use crate::Bench;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_api_types::{LookupError, SessionId, TapeId};
-use sw_capture_api::{Capture as _, CaptureError, CaptureState, RecordSpecOwned};
+use sw_api_types::{LookupError, SessionId, TapeRun};
+use sw_capture_api::{Capture as _, CaptureError, CaptureState, RecordOntoOwned, RecordSpecOwned};
 use sw_commands::{SESSION, UNTITLED};
 use sw_fake_device::{vbus_cycle_args, vbus_cycle_path};
 use sw_session_api::{JobId, Session as _, SessionError};
@@ -25,13 +25,15 @@ pub(crate) fn name(text: &str) -> MaxLen<String, 64> {
 }
 
 /// The person cycles VBUS: an act, which opens a bench tape. Its id.
-pub(crate) async fn cycle(bench: &Bench) -> TapeId {
+pub(crate) async fn cycle(bench: &Bench) -> TapeRun {
     let cx = Bench::person();
     let slot = bench.served.devices(&cx, bench.index).await.expect("pw0 is there");
     let args = vbus_cycle_args(Millis::new(200)).expect("the arguments serialize");
     slot.call(&cx, &vbus_cycle_path(), args).await.expect("the cycle runs");
     let tapes = bench.served.session().tapes(&cx).await.expect("readable");
-    tapes.last().expect("the act opened a tape").tape
+    let tape = tapes.last().expect("the act opened a tape");
+    let run = tape.runs.last().expect("the act opened a run");
+    TapeRun { tape: tape.tape, run: run.run }
 }
 
 #[tokio::test(start_paused = true)]
@@ -60,12 +62,15 @@ async fn an_act_opens_a_tape_the_person_renames() {
     assert_eq!((info.name.as_str(), info.end), ("tape-1", None), "a bench tape is written on");
     assert!(session.current(&cx).await.expect("the one session").unsaved, "nothing saves the tape");
 
-    session.rename_tape(&cx, tape, name("plug test")).await.expect("a tape of the session");
+    session.rename_tape(&cx, tape.tape, name("plug test")).await.expect("a tape of the session");
     assert_eq!(session.tapes(&cx).await.expect("readable")[0].name.as_str(), "plug test");
-    assert!(matches!(session.rename_tape(&cx, tape, name(" ")).await, Err(CallError::Common(_))), "a blank name");
-    session.remove_tape(&cx, tape).await.expect("removed");
+    assert!(
+        matches!(session.rename_tape(&cx, tape.tape, name(" ")).await, Err(CallError::Common(_))),
+        "a blank name"
+    );
+    session.remove_tape(&cx, tape.tape).await.expect("removed");
     let unknown = Some(SessionError::Lookup { lookup: LookupError::UnknownTape });
-    assert_eq!(refused(session.rename_tape(&cx, tape, name("gone")).await), unknown);
+    assert_eq!(refused(session.rename_tape(&cx, tape.tape, name("gone")).await), unknown);
 }
 
 #[tokio::test(start_paused = true)]
@@ -73,7 +78,7 @@ async fn an_agents_remove_tape_asks_the_person_first() {
     let bench = Bench::new();
     let tape = cycle(&bench).await;
     let served = Arc::clone(&bench.served);
-    let call = tokio::spawn(async move { served.session().remove_tape(&Bench::agent(), tape).await });
+    let call = tokio::spawn(async move { served.session().remove_tape(&Bench::agent(), tape.tape).await });
     let pending = bench.pending().await;
     assert_eq!(pending[0].path.as_str(), "session.remove_tape");
     assert_eq!(
@@ -93,7 +98,7 @@ async fn nothing_records_without_a_live_source() {
     bench.commands.unmount("pw0");
     let capture = bench.served.capture();
     let cx = Bench::person();
-    let all = RecordSpecOwned { sources: None, name: None };
+    let all = RecordSpecOwned { sources: None, onto: RecordOntoOwned::Gathering };
     assert_eq!(refused(capture.record(&cx, all).await), Some(CaptureError::NoSources));
     assert_eq!(capture.state(&cx).await.expect("readable"), CaptureState::Idle);
     assert_eq!(refused(capture.stop(&cx).await), Some(CaptureError::NotRecording));

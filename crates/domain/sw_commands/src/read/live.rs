@@ -1,6 +1,6 @@
 //! `capture.live`: how the tracks of a recording grow, told at most once per interval.
 
-use super::{Opened, Reply, tape, time};
+use super::{Opened, Reply, time};
 use crate::calls::invalid;
 use crate::state::Session;
 use crate::{Clock, marks};
@@ -114,12 +114,12 @@ impl Live {
     }
 }
 
-/// What the run of `track` holds now, and whether its recording ended. `None` once its tape left the session or its
+/// What the run of `track` holds now, and whether its recording ended. `None` once its run left the session or its
 /// run closed.
 fn run_of(session: &Session, track: TrackRef) -> Option<(RunSnapshot, bool)> {
     let tapes = session.tapes();
-    let tape = tape(&tapes, track).ok()?;
-    Some((tape.snapshot()?, tape.end().is_some()))
+    let run = super::run_of(&tapes, track).ok()?;
+    Some((run.snapshot()?, run.end().is_some()))
 }
 
 fn told(track: TrackRef, grown: Grown) -> TrackTick {

@@ -1,8 +1,10 @@
-//! `session.open_sound`: a sound file (WAV, FLAC) opened into the session as a tape of its own (FILE-2).
+//! `session.open_sound`: a sound file (WAV, FLAC) opened into the session as a run of the gathering tape, or of a tape
+//! of its own (FILE-2, PLAT-8).
 //!
-//! The file is read in pure Rust ([sw_sound]) and its samples written on a series track of the tape's run, which then
+//! The file is read in pure Rust ([sw_sound]) and its samples written on a series track of its run, which then
 //! closes; the store holds the sound from then on, so a saved project keeps it without the file. An agent's path is
-//! joined to the app's sounds folder and kept inside it (AI-9); a person's path is used as given.
+//! joined to the app's sounds folder and kept inside it (AI-9); a person's path is used as given. A file at least as
+//! large as the setting `session.new_tape_offer_bytes` that joined the gathering tape is offered a tape of its own.
 
 use crate::calls::cut;
 use crate::calls::tape_error;
@@ -10,9 +12,10 @@ use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
 use std::path::{Path, PathBuf};
-use sw_api_types::{SessionTime, TAPE_NAME_MAX, TapeId};
+use sw_api_types::{SessionTime, TAPE_NAME_MAX};
 use sw_capture::Tick;
-use sw_session_api::SessionError;
+use sw_session::Joins;
+use sw_session_api::{OpenedFile, SessionError};
 use sw_sound::{SoundError, SoundFile};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -25,15 +28,22 @@ const NOT_OPENED: &str = "a sound file did not open";
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
 
-/// Opens the sound file at `path` as a tape of the caller's session, from `start` or else from now. The file is
-/// written without the tapes' lock, which the app takes every frame.
-pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, start: Option<SessionTime>) -> Reply<TapeId> {
+/// Opens the sound file at `path` as a run of the caller's session, from `start` or else from now, on the gathering
+/// tape or on a tape of its own when `own_tape`. The file is written without the tapes' lock, which the app takes
+/// every frame.
+pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_tape): (Option<SessionTime>, bool)) -> Reply<OpenedFile> {
     let file = sound_file(process, cx, path)?;
     let session = process.session(cx);
     let mut sound = SoundFile::open_path(&file).map_err(|e| refused(&SoundError::File(e)))?;
     let name = tape_name(&file);
+    let large = std::fs::metadata(&file).is_ok_and(|meta| meta.len() >= locked(&process.tape_settings).new_tape_offer_bytes.get());
+    let joins = if own_tape {
+        Joins::Own(Some(name.clone()))
+    } else {
+        Joins::Gathering
+    };
     let start = start.unwrap_or_else(|| session.clock.now());
-    let mut run = session.tapes().begin_file().map_err(tape_error)?;
+    let mut run = session.tapes().begin_file(&joins).map_err(tape_error)?;
     let opened = match sw_sound::write(run.capture(), &mut sound, &name, Tick(start.raw())) {
         Ok(opened) => opened,
         Err(error) => {
@@ -44,7 +54,8 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, start: Optio
         }
     };
     let end = SessionTime::new(Nanos::new(opened.span.end().0));
-    session.change_tapes(|tapes| tapes.add_file(run, name, (start, end))).map_err(tape_error)
+    let at = session.change_tapes(|tapes| tapes.add_file(run, joins, (start, end))).map_err(tape_error)?;
+    Ok(OpenedFile { at, offer_own_tape: large && !own_tape })
 }
 
 /// The file `path` names for the caller: a person's as given, an agent's inside the sounds folder.
@@ -68,7 +79,8 @@ fn sound_file(process: &Process, cx: &CallContext, path: &str) -> Reply<PathBuf>
     Ok(file)
 }
 
-/// The tape's name: the file's, cut to the length a tape name takes.
+/// The name of the file's track, and of its tape when it has one of its own: the file's, cut to the length a tape
+/// name takes.
 fn tape_name(file: &Path) -> MaxLen<String, TAPE_NAME_MAX> {
     let name = file.file_name().map_or_else(|| "sound".into(), |name| name.to_string_lossy());
     MaxLen::new(cut(&name, TAPE_NAME_MAX).to_owned()).expect("cut to TAPE_NAME_MAX")

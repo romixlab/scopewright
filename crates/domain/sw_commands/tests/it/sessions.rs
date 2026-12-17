@@ -79,7 +79,7 @@ async fn an_agent_attached_to_b_marks_b_only() {
 
     assert_eq!(markers(&bench, &agent).await, [("boot".to_owned(), Bench::agent_id())]);
     let tapes = bench.served.session().tapes(&agent).await.expect("readable");
-    assert_eq!(tapes.iter().map(|info| info.tape).collect::<Vec<_>>(), [tape], "the person's act went to B");
+    assert_eq!(tapes.iter().map(|info| info.tape).collect::<Vec<_>>(), [tape.tape], "the person's act went to B");
     bench.served.session().attach(&Bench::person(), SESSION).await.expect("an open session");
     assert_eq!(markers(&bench, &Bench::person()).await, [("in A".to_owned(), Bench::person_id())]);
     assert!(bench.served.session().tapes(&Bench::person()).await.expect("readable").is_empty());

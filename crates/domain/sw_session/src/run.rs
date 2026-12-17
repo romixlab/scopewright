@@ -1,0 +1,222 @@
+//! One run of a tape: a recording, the acts of a bench, a file opened. Each is a run of the session's eventfull store,
+//! written while the session holds its writer and closed after.
+
+use crate::buses::BusTracks;
+use crate::record::DeviceTrack;
+use crate::who::WhoTrack;
+use sw_api_types::{ActViewOwned, ActorId, ItemRef, RunId, SessionTime, TimeRange};
+use sw_capture::eventfull_store::{EventItem, Refused, RunSnapshot, StoreError};
+use sw_capture::{Capture, CaptureError, Captures, ClockKey, Recorder, RunPlace, TickSpan};
+
+/// How a run began.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunKind {
+    /// A recording started it.
+    Recording,
+    /// An act on hardware while nothing recorded: the run holds the Who track, and a recording continues on it.
+    Bench,
+    /// A file opened into the session, such as a sound file ([Tapes::begin_file](crate::Tapes::begin_file)); written
+    /// once and closed.
+    File,
+}
+
+/// One run of a tape: being written, or written before.
+pub struct Run {
+    id: RunId,
+    kind: RunKind,
+    /// When it began, on the session's clock.
+    start: SessionTime,
+    /// Set when its recording stops or it closes.
+    pub(crate) end: Option<SessionTime>,
+    /// Where it sits on the session's clock: a run of an earlier session is shifted by when it was recorded.
+    place: RunPlace,
+    /// Its writer while the session writes it.
+    pub(crate) capture: Option<Capture>,
+    /// Appears with its first act.
+    pub(crate) who: Option<WhoTrack>,
+    /// The device streams recorded on it.
+    pub(crate) devices: Vec<DeviceTrack>,
+    /// A track per I2C bus the session made calls on.
+    pub(crate) buses: BusTracks,
+    /// Writes the device streams, until the recording stops.
+    pub(crate) recorder: Option<Recorder>,
+}
+
+impl core::fmt::Debug for Run {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Run")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("start", &self.start)
+            .field("end", &self.end)
+            .field("place", &self.place)
+            .field("who", &self.who)
+            .field("devices", &self.devices.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Run {
+    /// A run the session writes through `capture` on its `clock`, from `start`.
+    pub(crate) fn written((capture, clock): (Capture, ClockKey), kind: RunKind, start: SessionTime) -> Self {
+        Self {
+            id: capture.id(),
+            kind,
+            start,
+            end: None,
+            place: RunPlace::own(clock),
+            capture: Some(capture),
+            who: None,
+            devices: Vec::new(),
+            buses: BusTracks::default(),
+            recorder: None,
+        }
+    }
+
+    /// A run written before at `place`, closed, from `start` to `end` on the session's clock, with the Who track it
+    /// holds.
+    pub(crate) fn closed(
+        (id, place): (RunId, RunPlace),
+        kind: RunKind,
+        (start, end): (SessionTime, Option<SessionTime>),
+        who: Option<WhoTrack>,
+    ) -> Self {
+        Self {
+            id,
+            kind,
+            start,
+            end,
+            place,
+            capture: None,
+            who,
+            devices: Vec::new(),
+            buses: BusTracks::default(),
+            recorder: None,
+        }
+    }
+
+    /// Its id in the store.
+    pub fn id(&self) -> RunId {
+        self.id
+    }
+
+    /// How it began.
+    pub fn kind(&self) -> RunKind {
+        self.kind
+    }
+
+    /// When it began: its recording's start, its first act's, or the file's.
+    pub fn start(&self) -> SessionTime {
+        self.start
+    }
+
+    /// When its recording stopped or it closed; `None` while it is written.
+    pub fn end(&self) -> Option<SessionTime> {
+        self.end
+    }
+
+    /// Where it sits on the session's clock.
+    pub fn place(&self) -> RunPlace {
+        self.place
+    }
+
+    /// Its Who track, once it has an act.
+    pub fn who(&self) -> Option<&WhoTrack> {
+        self.who.as_ref()
+    }
+
+    /// The tracks of the device streams recorded on it.
+    pub fn devices(&self) -> &[DeviceTrack] {
+        &self.devices
+    }
+
+    /// Its I2C tracks.
+    pub fn buses(&self) -> &BusTracks {
+        &self.buses
+    }
+
+    /// Whether the session writes it: a run closed, at a save or an open, is not.
+    pub fn is_written(&self) -> bool {
+        self.capture.is_some()
+    }
+
+    /// What is written on it so far, while the session writes it.
+    pub fn snapshot(&self) -> Option<RunSnapshot> {
+        self.capture.as_ref().map(Capture::snapshot)
+    }
+
+    /// Ends it at `now` and closes its writer; whether its end was set by this. The store ends a run only once its
+    /// lanes' writers are gone.
+    pub(crate) fn close(&mut self, now: SessionTime) -> Result<bool, CaptureError> {
+        let Some(capture) = self.capture.take() else { return Ok(false) };
+        if let Some(who) = &mut self.who {
+            who.close();
+        }
+        self.buses.close();
+        self.recorder = None;
+        let ended = self.end.is_none();
+        self.end.get_or_insert(now);
+        capture.close()?;
+        Ok(ended)
+    }
+
+    /// Leaves the store: its writer aborted, its puts withdrawn and the run hidden. Its bytes stay until the project
+    /// is compacted.
+    pub(crate) fn drop_from(self, captures: &Captures, why: &str) -> Result<(), CaptureError> {
+        let id = self.id;
+        drop((self.who, self.buses, self.recorder));
+        if let Some(capture) = self.capture {
+            capture.abort(why)?;
+        }
+        captures.unshow(id)?;
+        captures.store().delete_run(id)?;
+        Ok(())
+    }
+
+    /// The acts on its Who track that overlap `range`, of `actor` when given: from its writer while it is written,
+    /// else from the project.
+    pub(crate) fn acts(&self, captures: &Captures, range: TimeRange, actor: Option<ActorId>) -> Vec<ActViewOwned> {
+        let Some(who) = &self.who else { return Vec::new() };
+        let store = captures.store();
+        if let Some(capture) = &self.capture {
+            let run = capture.snapshot();
+            let read = |track, span: Option<TickSpan>| {
+                // late items went to the backfill run, under the same track
+                let runs = core::iter::once(&run).chain(run.backfill.as_deref());
+                let tracks = runs.filter_map(|run| run.tracks.get(&track));
+                tracks.filter_map(|t| t.items(span, store.cache()).ok()).flat_map(|read| read.items).collect()
+            };
+            return who.acts(&read, (range, self.place.shift), actor);
+        }
+        // A run that does not read has no acts to show; its tape still lists.
+        let Ok(held) = store.read_relations(self.id) else {
+            return Vec::new();
+        };
+        let read = |track, span: Option<TickSpan>| -> Vec<EventItem> {
+            let runs = core::iter::once(held.run()).chain(held.backfill());
+            let reads = runs.filter_map(|run| run.events.items(track, span).ok());
+            reads.flat_map(|read| read.items).collect()
+        };
+        who.acts(&read, (range, self.place.shift), actor)
+    }
+
+    /// The start and end ticks of `item` on the session's clock; `None` when the run has no such track, or the track
+    /// no such item.
+    pub(crate) fn item_times(&self, captures: &Captures, item: ItemRef) -> Result<Option<(i64, i64)>, StoreError> {
+        let store = captures.store();
+        let times = if let Some(capture) = &self.capture {
+            let run = capture.snapshot();
+            let Some(track) = run.tracks.get(&item.track) else {
+                return Ok(None);
+            };
+            track.reads(store.cache().clone())?.times(item.ordinal)?
+        } else {
+            match store.read_run(item.run)?.events.event_reads(item.track) {
+                Err(StoreError::Refused(Refused::UnknownTrackId { .. })) => return Ok(None),
+                reads => reads?.times(item.ordinal)?,
+            }
+        };
+        let shift = self.place.shift.0;
+        Ok(times.map(|times| (times.start.saturating_add(shift), times.end.saturating_add(shift))))
+    }
+}

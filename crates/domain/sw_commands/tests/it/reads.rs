@@ -5,7 +5,7 @@ use crate::record::{of_pw0, record, recorded};
 use futures_lite::StreamExt as _;
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_api_types::{LookupError, RoleOwned, SessionTime, SourceRefOwned, TapeId, TimeRange, TrackId, TrackRef};
+use sw_api_types::{LookupError, RoleOwned, RunId, SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackId, TrackRef};
 use sw_capture_api::{
     Capture as _, CaptureError, Detail, FieldOp, FieldTestOwned, ItemFilterOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, KindStatsOwned,
     Measure, MeasurementOwned, TrackFilterOwned, TrackInfoOwned, TrackKind,
@@ -80,7 +80,7 @@ fn lines(page: &ItemPageOwned) -> Vec<&str> {
 }
 
 /// A recording of `paths` in which `feed` runs at 1, 2, .. ms, for `items` items in all. It is 10 ms long and stopped.
-async fn recording(bench: &Bench, paths: &[&str], items: usize, feed: impl Fn(usize)) -> TapeId {
+async fn recording(bench: &Bench, paths: &[&str], items: usize, feed: impl Fn(usize)) -> TapeRun {
     let tape = record(bench, of_pw0(paths)).await.expect("a tape");
     // the streams open before the first item is fed
     recorded(bench, tape, 0).await;
@@ -96,7 +96,7 @@ async fn recording(bench: &Bench, paths: &[&str], items: usize, feed: impl Fn(us
 }
 
 /// A recording of `paths` while the person cycles VBUS.
-async fn of_acts(bench: &Bench, paths: &[&str]) -> TapeId {
+async fn of_acts(bench: &Bench, paths: &[&str]) -> TapeRun {
     let tape = record(bench, of_pw0(paths)).await.expect("a tape");
     let cx = Bench::person();
     let plug = bench.served.devices(&cx, bench.index).await.expect("pw0 is mounted");
@@ -137,7 +137,7 @@ async fn tracks_are_the_streams_and_the_lanes_of_the_acts() {
         ("Who roman", TrackKind::Spans, false),
     ];
     assert_eq!(seen, expected, "each stream recorded, then who did what");
-    assert!(tracks.iter().all(|info| info.track.tape == tape), "{tracks:?}");
+    assert!(tracks.iter().all(|info| info.track.run == tape.run), "{tracks:?}");
 
     let named = MaxLen::new("PLUG".to_owned()).expect("short");
     assert_eq!(listed(&bench, TrackFilterOwned { name: Some(named), ..everything() }).await, tracks[..2]);
@@ -342,7 +342,7 @@ async fn what_is_not_there_is_named() {
     let capture = bench.served.capture();
     let cx = Bench::agent();
     let place = |track, nth| ItemPlace { track, at: ms(1), nth: Index::new(nth) };
-    let no_tape = TrackRef { tape: TapeId { record: [9; 16], nonce: 0 }, ..known };
+    let no_tape = TrackRef { run: RunId { record: [9; 16], nonce: 0 }, ..known };
     let no_track = TrackRef { track: TrackId(99), ..known };
     for (item, lookup) in [
         (place(no_tape, 0), LookupError::UnknownTape),

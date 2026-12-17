@@ -77,6 +77,7 @@ fn config_show_names_the_origin_of_each_value() {
             r#"longest = "1 s", fft = 256 }]  # default"#,
         )
         .to_owned(),
+        "session.new_tape_offer_bytes = 4294967296  # default".to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }

@@ -4,7 +4,7 @@ use crate::{Bench, disabled, until};
 use egui_kittest::kittest::Queryable as _;
 use std::sync::atomic::Ordering;
 use sw_api::Scopewright as _;
-use sw_api::sw_capture_api::{Capture as _, CaptureState, RecordSpecOwned};
+use sw_api::sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwned};
 use sw_session_ui::{RECORD, STOP};
 use wire_weaver::CallContext;
 
@@ -69,7 +69,7 @@ fn a_source_that_cannot_record_is_disabled() {
 fn a_recording_started_over_the_api_shows_and_stops_here() {
     let bench = Bench::new();
     let mut h = bench.harness();
-    let every = RecordSpecOwned { sources: None, name: None };
+    let every = RecordSpecOwned { sources: None, onto: RecordOntoOwned::Gathering };
     futures_lite::future::block_on(bench.served.capture().record(&CallContext::local(), every)).expect("a tape records");
     until(&mut h, "Stop", |h| h.query_by_label(STOP).is_some());
     assert_eq!(h.query_all_by_label("rec").count(), bench.recorded().len(), "each source recorded is marked");

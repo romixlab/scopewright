@@ -13,10 +13,10 @@ use crate::sources::source_ref;
 use crate::state::Session;
 use core::ops::Range;
 use sw_actors::clipped;
-use sw_api_types::{LookupError, RoleOwned, SessionTime, SourceRefOwned, TapeId, TimeRange, TrackId, TrackRef};
+use sw_api_types::{LookupError, RoleOwned, RunId, SessionTime, SourceRefOwned, TapeId, TimeRange, TrackId, TrackRef};
 use sw_capture::{ItemDecoder, ReadError, Tick, TrackReader, TrackShape};
 use sw_capture_api::{CaptureError, NAME_MAX, SCAN_MAX, TRACKS_PAGE_MAX, TrackFilterOwned, TrackInfoOwned, TrackKind, TrackPageOwned};
-use sw_session::{Tape, Tapes};
+use sw_session::{Run, Tapes};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
@@ -33,7 +33,7 @@ struct Opened {
     info: TrackInfoOwned,
     reader: TrackReader,
     decoder: ItemDecoder,
-    /// When its tape began, and how long it has been written: to the end of its recording, or to now.
+    /// When its run began, and how long it has been written: to the end of its recording, or to now.
     written: Range<Tick>,
 }
 
@@ -43,20 +43,21 @@ struct Found {
     decoder: ItemDecoder,
 }
 
-/// A page of the tracks that pass `filter`, after the track `after`: the tapes oldest first, each with its device
-/// tracks, then the lanes of its acts, then its I2C tracks.
+/// A page of the tracks that pass `filter`, after the track `after`: the tapes oldest first, their runs oldest first,
+/// each with its device tracks, then the lanes of its acts, then its I2C tracks.
 pub(crate) fn tracks(session: &Session, filter: &TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
     let limit = page_limit(2, limit, TRACKS_PAGE_MAX)?;
-    let mut all: Vec<TrackInfoOwned> = {
+    let mut all: Vec<(TapeId, TrackInfoOwned)> = {
         let tapes = session.tapes();
-        tapes.list().iter().flat_map(|tape| on_tape(tape).map(|found| found.info)).collect()
+        let runs = tapes.list().iter().flat_map(|tape| tape.runs().iter().map(|run| (tape.id(), run)));
+        runs.flat_map(|(tape, run)| in_run(run).map(move |found| (tape, found.info))).collect()
     };
     if let Some(after) = after {
-        let at = all.iter().position(|info| info.track == after);
+        let at = all.iter().position(|(_, info)| info.track == after);
         let at = at.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
         all.drain(..=at);
     }
-    let mut passing = all.into_iter().filter(|info| passes(filter, info));
+    let mut passing = all.into_iter().filter(|(tape, info)| passes(filter, *tape, info)).map(|(_, info)| info);
     let page: Vec<_> = passing.by_ref().take(limit).collect();
     let next = passing.next().and_then(|_| page.last()).map(|info| info.track);
     Ok(TrackPageOwned {
@@ -65,19 +66,20 @@ pub(crate) fn tracks(session: &Session, filter: &TrackFilterOwned, after: Option
     })
 }
 
-fn passes(filter: &TrackFilterOwned, info: &TrackInfoOwned) -> bool {
+/// Whether the track `info` of a run of `tape` passes `filter`.
+fn passes(filter: &TrackFilterOwned, tape: TapeId, info: &TrackInfoOwned) -> bool {
     let named = |name: &str| info.name.to_lowercase().contains(&name.to_lowercase());
-    filter.tape.is_none_or(|tape| tape == info.track.tape)
+    filter.tape.is_none_or(|filtered| filtered == tape)
         && filter.source.as_ref().is_none_or(|source| info.source.as_ref() == Some(source))
         && filter.name.as_ref().is_none_or(|name| named(name))
 }
 
-/// The tracks of `tape` while the session writes its run.
-fn on_tape(tape: &Tape) -> impl Iterator<Item = Found> + '_ {
-    let id = tape.id();
-    let devices = tape.devices().iter().filter(|_| tape.is_written()).map(move |device| Found {
+/// The tracks of `run` while the session writes it.
+fn in_run(run: &Run) -> impl Iterator<Item = Found> + '_ {
+    let id = run.id();
+    let devices = run.devices().iter().filter(|_| run.is_written()).map(move |device| Found {
         info: TrackInfoOwned {
-            track: TrackRef { tape: id, track: device.id },
+            track: TrackRef { run: id, track: device.id },
             source: Some(source_ref(&device.source.role, &device.source.stream)),
             name: name(&device.source.stream.name),
             kind: match device.source.shape() {
@@ -89,14 +91,14 @@ fn on_tape(tape: &Tape) -> impl Iterator<Item = Found> + '_ {
         },
         decoder: ItemDecoder::device(&device.source),
     });
-    let lanes = tape
+    let lanes = run
         .who()
         .into_iter()
         .flat_map(sw_session::WhoTrack::lanes)
         .map(move |(track, actor)| Found { info: lane_info(id, track, actor), decoder: ItemDecoder::acts() });
-    let buses = tape.buses().tracks().filter(|_| tape.is_written()).map(move |(track, role, bus)| Found {
+    let buses = run.buses().tracks().filter(|_| run.is_written()).map(move |(track, role, bus)| Found {
         info: TrackInfoOwned {
-            track: TrackRef { tape: id, track },
+            track: TrackRef { run: id, track },
             source: bus_source(role, bus),
             name: name(&format!("I2C {bus}")),
             kind: TrackKind::Spans,
@@ -115,9 +117,9 @@ fn bus_source(role: &str, bus: &str) -> Option<SourceRefOwned> {
 }
 
 /// The lane of `actor`'s acts as a list shows it.
-fn lane_info(tape: TapeId, track: TrackId, actor: &str) -> TrackInfoOwned {
+fn lane_info(run: RunId, track: TrackId, actor: &str) -> TrackInfoOwned {
     TrackInfoOwned {
-        track: TrackRef { tape, track },
+        track: TrackRef { run, track },
         source: None,
         name: name(&format!("Who {actor}")),
         kind: TrackKind::Spans,
@@ -130,12 +132,12 @@ impl Opened {
         let now = Tick(session.clock.now().raw());
         let (found, run, written, cache) = {
             let tapes = session.tapes();
-            let tape = tape(&tapes, track)?;
-            let found = on_tape(tape).find(|found| found.info.track == track);
+            let held = run_of(&tapes, track)?;
+            let found = in_run(held).find(|found| found.info.track == track);
             let found = found.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
             // TODO(TL-7): read the tracks of a closed run from the project
-            let run = tape.snapshot().ok_or_else(|| unknown(LookupError::UnknownTrack))?;
-            let written = tick(tape.start())..tape.end().map_or(now, tick);
+            let run = held.snapshot().ok_or_else(|| unknown(LookupError::UnknownTrack))?;
+            let written = tick(held.start())..held.end().map_or(now, tick);
             (found, run, written, tapes.captures().store().cache().clone())
         };
         let reader = TrackReader::open(&run, track.track, &cache, SCAN_MAX).map_err(|error| match error {
@@ -157,9 +159,10 @@ impl Opened {
     }
 }
 
-fn tape(tapes: &Tapes, track: TrackRef) -> Reply<&Tape> {
-    let tape = tapes.list().iter().find(|tape| tape.id() == track.tape);
-    tape.ok_or_else(|| unknown(LookupError::UnknownTape))
+/// The run that holds `track`.
+fn run_of(tapes: &Tapes, track: TrackRef) -> Reply<&Run> {
+    let found = tapes.run(track.run).map(|(_, run)| run);
+    found.ok_or_else(|| unknown(LookupError::UnknownTape))
 }
 
 /// The limit of a page as argument `arg` gives it, at most `max`.
@@ -224,7 +227,7 @@ mod tests {
             .expect("readable")
             .expect("the run has it");
         let info = TrackInfoOwned {
-            track: TrackRef { tape: TapeId { record: [0; 16], nonce: 0 }, track: id },
+            track: TrackRef { run: RunId { record: [0; 16], nonce: 0 }, track: id },
             source: None,
             name: name("text"),
             kind: TrackKind::Points,

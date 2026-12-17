@@ -19,6 +19,7 @@ mod capture;
 mod clock;
 mod devices;
 mod edits;
+mod extract;
 mod feed;
 mod gate;
 mod held;
@@ -208,11 +209,13 @@ impl Commands {
         self.process.focused().id
     }
 
-    /// The track of `actor`'s lane on the Who track of the newest tape it acted on, in the focused session.
+    /// The track of `actor`'s lane on the Who track of the newest run it acted on, in the focused session.
     pub fn who_lane(&self, actor: ActorId) -> Option<TrackId> {
         let session = self.process.focused();
         let tapes = session.tapes();
-        tapes.list().iter().rev().find_map(|tape| tape.who()?.lane(actor))
+        let runs = tapes.list().iter().flat_map(sw_session::Tape::runs);
+        let lanes = runs.filter_map(|run| Some((run.start(), run.who()?.lane(actor)?)));
+        lanes.max_by_key(|(start, _)| *start).map(|(_, lane)| lane)
     }
 
     /// The targets of the command API that the focused project's `anchors` are, in order; `None` for one it has none
@@ -238,6 +241,11 @@ impl Commands {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn use_folders(&self, folders: sw_paths::Folders) {
         *locked(&self.process.files) = Some(Arc::new(layouts::Files::new(folders)));
+    }
+
+    /// Groups the sessions' runs into tapes as `settings` says (PLAT-8).
+    pub fn use_session_settings(&self, settings: sw_settings::SessionSettings) {
+        *locked(&self.process.tape_settings) = settings;
     }
 
     /// Lets a layout arrange the app shell through `arranger`: a save asks it for the arrangement, a load hands the

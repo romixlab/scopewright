@@ -193,8 +193,15 @@ mod tests {
     #[test]
     fn completion_offers_every_setting() {
         let shown: Vec<String> = super::setting_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();
-        let keys = ["mcp.socket", "mcp.list_page_max", "mcp.batch_max", "mcp.reply_max", "bursts.presets"];
-        assert_eq!(shown, [&["mcp", "bursts"][..], &keys].concat());
+        let keys = [
+            "mcp.socket",
+            "mcp.list_page_max",
+            "mcp.batch_max",
+            "mcp.reply_max",
+            "bursts.presets",
+            "session.new_tape_offer_bytes",
+        ];
+        assert_eq!(shown, [&["mcp", "bursts", "session"][..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();
         assert_eq!(set[0], "mcp.socket=");
     }

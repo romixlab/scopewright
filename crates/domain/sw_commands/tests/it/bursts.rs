@@ -22,17 +22,17 @@ const SAMPLES: usize = 57_600;
 /// Samples of a click: 2 ms.
 const CLICK: usize = 96;
 
-/// A sound file of three clicks in a quiet noise opened as a tape of the bench's session; its sound track.
+/// A sound file of three clicks in a quiet noise opened as a run of the bench's session; its sound track.
 async fn clicks(bench: &Bench) -> TrackRef {
     let session = bench.served.session();
     let file = bench.root.path().join("crackle.wav");
     let samples = sw_sound_testkit::clicks(16, SAMPLES, &CLICKS, CLICK);
     Clip { rate: RATE, bytes: 2 }.wav(&file, &samples).expect("the clip written");
     let file = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
-    let tape = session.open_sound(&Bench::person(), file, None).await.expect("opened");
-    let described = bench.commands.captures().store().described(tape).expect("described");
+    let run = session.open_sound(&Bench::person(), file, None, false).await.expect("opened").at.run;
+    let described = bench.commands.captures().store().described(run).expect("described");
     let def = described.tracks.values().find(|def| def.label == sw_sound::LABEL).expect("a sound track");
-    TrackRef { tape, track: describe::track_def_id(def) }
+    TrackRef { run, track: describe::track_def_id(def) }
 }
 
 /// Lets the job run on the test's runtime until it ends; how it ended.
@@ -50,7 +50,7 @@ async fn ended(bench: &Bench, job: JobId) -> JobStateOwned {
 
 /// The spans the events track `output` holds in `store`.
 fn spans(store: &Store, output: TrackRef) -> u64 {
-    let held = store.read_run(output.tape).expect("the result's run reads");
+    let held = store.read_run(output.run).expect("the result's run reads");
     held.chain_of(output.track).event_reads(output.track).expect("its events read").len()
 }
 
@@ -74,7 +74,7 @@ async fn the_clicks_are_found_and_new_settings_find_them_again() {
     assert_eq!((first.input, first.settings, first.job), (input, BurstsSettings::DEFAULT, Some(job)), "{first:?}");
     assert_eq!(first.found.get(), 3, "a burst per click");
     assert_eq!(spans(&store, first.output), 3, "a span per burst");
-    assert!(shows(&store, first.output.tape), "the result shows over its track");
+    assert!(shows(&store, first.output.run), "the result shows over its track");
 
     let deaf = BurstsSettings { level: Some(Thresholds::db(-3, -6)), ..BurstsSettings::DEFAULT };
     let rerun = session.find_bursts(&cx, input, deaf).await.expect("begun again");
@@ -83,12 +83,12 @@ async fn the_clicks_are_found_and_new_settings_find_them_again() {
     assert_eq!(listed.len(), 1, "one per track");
     let second = listed.first().copied().expect("one result");
     assert_eq!((second.settings, second.job, second.found.get()), (deaf, Some(rerun), 0), "clicks under the level");
-    assert!(!shows(&store, first.output.tape), "the old run is gone");
-    assert!(shows(&store, second.output.tape), "the new one shows");
+    assert!(!shows(&store, first.output.run), "the old run is gone");
+    assert!(shows(&store, second.output.run), "the new one shows");
 
     session.drop_bursts(&cx, input).await.expect("dropped");
     assert!(session.bursts(&cx).await.expect("the bursts").is_empty(), "none left");
-    assert!(!shows(&store, second.output.tape), "its run is gone");
+    assert!(!shows(&store, second.output.run), "its run is gone");
     assert_eq!(refused(session.drop_bursts(&cx, input).await), Some(SessionError::NotFound));
 }
 
@@ -135,7 +135,7 @@ async fn bad_settings_tapes_and_channels_are_refused() {
         let reply = session.find_bursts(&cx, input, bad).await;
         assert!(matches!(reply, Err(CallError::Common(_))), "{bad:?}: {reply:?}");
     }
-    let elsewhere = TrackRef { tape: RunId { record: [9; 16], nonce: 9 }, ..input };
+    let elsewhere = TrackRef { run: RunId { record: [9; 16], nonce: 9 }, ..input };
     let reply = session.find_bursts(&cx, elsewhere, default).await;
     assert_eq!(refused(reply), Some(SessionError::Lookup { lookup: LookupError::UnknownTape }));
     let no_track = TrackRef { track: sw_api_types::TrackId(0xdead), ..input };

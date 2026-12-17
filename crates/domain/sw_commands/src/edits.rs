@@ -53,7 +53,8 @@ impl Session {
         let me = self.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         let doer = Doer { name: me.name.as_str(), kind: me.kind };
         let by = Editor { actor: me.id, doer, now: self.clock.now() };
-        let made = edit(&mut self.tapes(), by).map_err(|error| refused(&error).map_or_else(|| answer(&error, args), CallError::Api))?;
+        let made = self.change_tapes(|tapes| edit(tapes, by));
+        let made = made.map_err(|error| refused(&error).map_or_else(|| answer(&error, args), CallError::Api))?;
         self.note(ChangeKind::Entry(made.entry()));
         Ok(made)
     }
@@ -77,7 +78,9 @@ fn answer<E>(error: &ItemError, args: Args) -> CallError<E> {
         ItemError::NameTooLong => invalid(args.text, &reason),
         ItemError::Thread(ThreadError::TagsOnReply) => invalid(args.tags, &reason),
         ItemError::TakeBack(_) | ItemError::Thread(_) => wrong_state(&reason),
-        ItemError::Lookup(_) | ItemError::ItemIds | ItemError::Encode(_) | ItemError::Store(_) => internal(error).into(),
+        ItemError::Lookup(_) | ItemError::ItemIds | ItemError::Encode(_) | ItemError::Store(_) | ItemError::Tape(_) => {
+            internal(error).into()
+        }
     }
 }
 

@@ -18,9 +18,10 @@ use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, 
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
     Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, Change, DecoderParamsOwned,
-    ENTRIES_MAX, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned, PRESETS_MAX, ProjectPathOwned, Revision, SESSION_NAME_MAX, SESSIONS_MAX,
-    SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned, SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, TAG_MAX,
-    TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned, UserItemPageOwned,
+    ENTRIES_MAX, EXTRACT_TRACKS_MAX, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned, RUNS_MAX,
+    Revision, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned,
+    SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned,
+    ThreadQueryOwned, UserItemPageOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -33,6 +34,7 @@ use ww_si::units::Item;
 pub const UNTITLED: &str = "untitled";
 
 const _: () = assert!(sw_session::TAPES_MAX <= TAPES_MAX, "every tape of the session fits in `session.tapes`");
+const _: () = assert!(sw_session::RUNS_MAX <= RUNS_MAX, "every run of a tape fits in its `TapeInfo`");
 
 /// Why the browser computes no spectrogram.
 #[cfg(target_arch = "wasm32")]
@@ -91,12 +93,24 @@ fn worded(arg: u8, text: &str) -> Reply<()> {
 
 /// `tape` as `session.tapes` lists it.
 fn tape_info(tape: &Tape) -> TapeInfoOwned {
+    let runs = tape.runs().iter().map(|run| RunInfo {
+        run: run.id(),
+        kind: match run.kind() {
+            sw_session::RunKind::Recording => RunKind::Recording,
+            sw_session::RunKind::Bench => RunKind::Bench,
+            sw_session::RunKind::File => RunKind::File,
+        },
+        start: run.start(),
+        end: run.end(),
+    });
     TapeInfoOwned {
         tape: tape.id(),
         name: tape_name(tape),
         start: tape.start(),
         end: tape.end(),
-        estimated: tape.place().is_estimated(),
+        estimated: tape.runs().iter().any(|run| run.place().is_estimated()),
+        gathers: tape.gathers(),
+        runs: MaxLen::new(runs.collect()).expect("a tape holds at most RUNS_MAX runs"),
     }
 }
 
@@ -166,19 +180,34 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
-    async fn open_sound(&self, cx: &CallContext, path: FilePathOwned, start: Option<SessionTime>) -> Reply<TapeId> {
+    async fn open_sound(&self, cx: &CallContext, path: FilePathOwned, start: Option<SessionTime>, own_tape: bool) -> Reply<OpenedFile> {
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::sound::open(self.process, cx, &path.0, start);
+        return crate::sound::open(self.process, cx, &path.0, (start, own_tape));
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }
 
+    async fn extract_tape(
+        &self,
+        cx: &CallContext,
+        tracks: MaxLen<Vec<TrackRef>, EXTRACT_TRACKS_MAX>,
+        name: Option<MaxLen<String, TAPE_NAME_MAX>>,
+    ) -> Reply<TapeId> {
+        crate::extract::extract(&self.session(cx), cx, &tracks, name)
+    }
+
     async fn remove_tape(&self, cx: &CallContext, tape: TapeId) -> Reply<()> {
         let session = self.session(cx);
-        session.change_tapes(|tapes| tapes.remove(tape)).map_err(tape_error)?;
+        let runs = session.change_tapes(|tapes| {
+            let runs: Vec<_> = tapes.tape(tape).iter().flat_map(|tape| tape.runs()).map(sw_session::Run::id).collect();
+            tapes.remove(tape).map(|()| runs)
+        });
+        #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser computes no spectrograms"))]
+        let runs = runs.map_err(tape_error)?;
         #[cfg(not(target_arch = "wasm32"))]
-        crate::spectrogram::drop_of_tape(&session, tape);
-        crate::bursts::drop_of_tape(&session, tape);
+        crate::spectrogram::drop_of_runs(&session, &runs);
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::bursts::drop_of_runs(&session, &runs);
         Ok(())
     }
 

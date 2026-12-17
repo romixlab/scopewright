@@ -4,7 +4,7 @@ use crate::process::Process;
 use crate::read;
 use crate::session::tape_name;
 use std::sync::Arc;
-use sw_api_types::{SessionTime, TapeId, TimeRange, TrackRef};
+use sw_api_types::{SessionTime, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
     CaptureError, CaptureState, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned, LIVE_TRACKS_MAX, Measure,
     MeasurementOwned, RecordSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick,
@@ -29,7 +29,7 @@ impl<'a> CaptureArea<'a> {
 }
 
 impl sw_capture_api::Capture for CaptureArea<'_> {
-    async fn record(&self, cx: &CallContext, spec: RecordSpecOwned) -> Reply<TapeId> {
+    async fn record(&self, cx: &CallContext, spec: RecordSpecOwned) -> Reply<TapeRun> {
         crate::record::record(self.process, cx, spec).await
     }
 
@@ -37,10 +37,11 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
         let session = self.process.session(cx);
         let now = session.clock.now();
         let stopped = session.change_tapes(|tapes| {
-            tapes.stop_recording(now).map(|tape| StoppedTapeOwned {
+            tapes.stop_recording(now).map(|(tape, run)| StoppedTapeOwned {
                 tape: tape.id(),
+                run: run.id(),
                 name: tape_name(tape),
-                range: TimeRange { start: tape.start(), end: now },
+                range: TimeRange { start: run.start(), end: now },
             })
         });
         stopped.ok_or(CallError::Api(CaptureError::NotRecording))
@@ -49,7 +50,7 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
     async fn state(&self, cx: &CallContext) -> Reply<CaptureState> {
         let session = self.process.session(cx);
         Ok(match session.tapes().recording() {
-            Some((tape, since)) => CaptureState::Recording { tape, since },
+            Some((at, since)) => CaptureState::Recording { at, since },
             None => CaptureState::Idle,
         })
     }

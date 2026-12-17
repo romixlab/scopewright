@@ -159,8 +159,8 @@ mod tests {
     }
 
     fn track(number: u64) -> TrackRef {
-        let tape = RunId { record: [0; 16], nonce: 0 };
-        TrackRef { tape, track: TrackId(number) }
+        let run = RunId { record: [0; 16], nonce: 0 };
+        TrackRef { run, track: TrackId(number) }
     }
 
     fn items(track: TrackRef, from: i64, to: i64, added: u32) -> ChangeKind {

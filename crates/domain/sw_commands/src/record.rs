@@ -10,15 +10,14 @@ use crate::sources::{Streaming, streaming};
 use crate::state::Session;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use sw_api_types::{LimitError, LookupError, SessionId, SourceRefOwned, TAPE_NAME_MAX, TapeId};
+use sw_api_types::{LimitError, LookupError, SessionId, SourceRefOwned, TapeRun};
 use sw_capture::{DeviceClock, DeviceSource, Items, Now, OpenStream, Tick};
-use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordSpecOwned};
+use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
 use sw_devices::{DeviceStream, device_time};
-use sw_session::TapeError;
+use sw_session::{Joins, TapeError};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp};
 use wire_weaver::call::{CallError, Error};
-use ww_api::prelude::MaxLen;
 
 /// What the background work that writes a recording is called.
 const RECORDER: &str = "sw-recorder";
@@ -59,14 +58,19 @@ fn claim<'a>(process: &'a Process, session: &Session, picked: &mut Vec<Picked<'_
 
 /// Records what `spec` asks for in the caller's session; a source it names must open, one of "every live source" that
 /// does not is logged and left out.
-pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: RecordSpecOwned) -> Result<TapeId, CallError<CaptureError>> {
+pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: RecordSpecOwned) -> Result<TapeRun, CallError<CaptureError>> {
     let session = process.session(cx);
     if session.tapes().recording().is_some() {
         return Err(CallError::Api(CaptureError::Recording));
     }
-    if spec.name.as_ref().is_some_and(|name| name.trim().is_empty()) {
-        return Err(invalid(0, "a tape name is not blank"));
-    }
+    let joins = match spec.onto {
+        RecordOntoOwned::Gathering => Joins::Gathering,
+        RecordOntoOwned::Own { name } if name.as_ref().is_some_and(|name| name.trim().is_empty()) => {
+            return Err(invalid(0, "a tape name is not blank"));
+        }
+        RecordOntoOwned::Own { name } => Joins::Own(name),
+        RecordOntoOwned::Unknown(_) => return Err(invalid(0, "a tape to record onto of a later version")),
+    };
     let devices = streaming(process, cx).await;
     let mut picked = match &spec.sources {
         Some(sources) => named(&devices, sources).map_err(CallError::Api)?,
@@ -78,7 +82,7 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
     if streams.is_empty() {
         return Err(CallError::Api(CaptureError::NoSources));
     }
-    let tape = start(&session, spec.name, streams)?;
+    let tape = start(&session, joins, streams)?;
     claimed.started = true;
     Ok(tape)
 }
@@ -128,16 +132,12 @@ async fn clocks(session: &Session, cx: &CallContext, picked: &[Picked<'_>]) -> B
     clocks
 }
 
-/// Starts writing `streams` on the current tape of `session`.
-fn start(
-    session: &Session,
-    name: Option<MaxLen<String, TAPE_NAME_MAX>>,
-    streams: Vec<OpenStream>,
-) -> Result<TapeId, CallError<CaptureError>> {
+/// Starts writing `streams` on a run of `session` on the tape `joins` names.
+fn start(session: &Session, joins: Joins, streams: Vec<OpenStream>) -> Result<TapeRun, CallError<CaptureError>> {
     let clock = session.clock.clone();
     let now: Now = Arc::new(move || Tick(clock.now().raw()));
     session.change_tapes(|tapes| {
-        let (tape, work) = tapes.start_recording(session.clock.now(), name, streams, now).map_err(tape_error)?;
+        let (tape, work) = tapes.start_recording(session.clock.now(), joins, streams, now).map_err(tape_error)?;
         if let Err(error) = session.tasks.spawn(RECORDER, work) {
             // Nothing writes the tape: it stays, empty, and the session records no more.
             tapes.stop_recording(session.clock.now());
@@ -210,7 +210,7 @@ pub(crate) fn too_many(max: usize) -> CaptureError {
 fn tape_error(error: TapeError) -> CallError<CaptureError> {
     match error {
         TapeError::Recording => CallError::Api(CaptureError::Recording),
-        TapeError::TooMany { max } => CallError::Api(too_many(max)),
+        TapeError::TooMany { max } | TapeError::Full { max } => CallError::Api(too_many(max)),
         error => {
             marks::not_recorded(&error);
             Error::internal(error.to_string()).into()

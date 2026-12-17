@@ -217,7 +217,7 @@ impl Session {
         locked(&self.presence).publish(&now);
     }
 
-    /// Writes `act` on the Who track of the current tape, opening a bench tape outside a recording.
+    /// Writes `act` on the Who track of the current run, opening a bench run outside a recording.
     pub(crate) fn record(&self, act: ActViewOwned) {
         // An actor gone before its act is written is named by its id.
         let info = self.actors.get(act.actor);
@@ -229,7 +229,7 @@ impl Session {
         // A full set of tapes keeps the act off the track; the session shows the tape limit, not each act.
         match self.change_tapes(|tapes| tapes.record_act(&act, doer)) {
             Ok(lane) => {
-                let track = TrackRef { tape: lane.tape, track: lane.track };
+                let track = TrackRef { run: lane.at.run, track: lane.track };
                 self.note(ChangeKind::Items { track, range: act.span, added: ww_si::Count::new(1) });
             }
             Err(error) => self.unrecorded(&error),

@@ -175,6 +175,7 @@ impl App {
             shell.messages().push(Message::new(Tone::Warn, format!("Settings: {problem}")));
         }
         let commands = session.commands().clone();
+        commands.use_session_settings(layered.settings().session);
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         let opener = Opener::new(Arc::new(commands.clone().served()));
         let sources = SourcesPanel::new(Arc::new(commands.clone().served()), {
@@ -264,6 +265,7 @@ impl App {
                 self.warn(format!("Settings: {problem}"));
             }
         }
+        self.session.commands().use_session_settings(self.layered.settings().session);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some((dir, running)) = &self.agents_on
             && *running != self.layered.settings().mcp

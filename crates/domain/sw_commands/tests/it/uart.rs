@@ -5,7 +5,7 @@ use crate::Bench;
 use crate::record::{of_pw0, record, recorded, sources};
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_api_types::{SessionTime, TapeId, TimeRange};
+use sw_api_types::{SessionTime, TapeRun, TimeRange};
 use sw_capture::END_ESTIMATED;
 use sw_capture_api::{Capture as _, Detail, ItemFilterOwned, ItemQueryOwned, TrackFilterOwned, TrackKind};
 use sw_uart::port::{Method, configure_args, port};
@@ -16,12 +16,12 @@ use ww_uart::{Second, UartConfig};
 /// The item id of `uart[]` in the fake's root.
 const UART_ITEM: u32 = 7;
 
-/// The spans of the first track of `tape`: start, end and flags.
-fn spans(bench: &Bench, tape: TapeId) -> Vec<(i64, i64, u32)> {
+/// The spans of the first track of the run `at`: start, end and flags.
+fn spans(bench: &Bench, at: TapeRun) -> Vec<(i64, i64, u32)> {
     let captures = bench.commands.captures();
     let store = captures.store();
     let snapshot = store.snapshot().expect("the store is readable");
-    let run = snapshot.runs.get(&tape).expect("the tape is written");
+    let run = snapshot.runs.get(&at.run).expect("the run is written");
     let track = run.tracks.values().next().expect("one track");
     let read = track.items(None, store.cache()).expect("the track reads");
     read.items.into_iter().map(|item| (item.start, item.end, item.flags)).collect()

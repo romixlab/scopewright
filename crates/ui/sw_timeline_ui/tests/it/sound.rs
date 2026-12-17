@@ -61,7 +61,7 @@ pub(crate) fn opened_at(dir: &std::path::Path, rate: u32, samples: &[i64]) -> (C
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(path).expect("a short path"));
     let served = commands.clone().served();
     let start = Some(SessionTime::new(Nanos::new(0)));
-    futures_lite::future::block_on(served.session().open_sound(&CallContext::local(), path, start)).expect("opened");
+    futures_lite::future::block_on(served.session().open_sound(&CallContext::local(), path, start, false)).expect("opened");
     let sound = TrackSound::at(commands.captures().store(), Tick(1)).expect("a read").expect("the clip is there");
     (commands, sound.track())
 }

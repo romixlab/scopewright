@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::future::Future;
 use std::sync::Arc;
 use sw_api::sw_api_types::{SessionTime, SourceRefOwned};
-use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordSpecOwned, TRACKS_PAGE_MAX, TrackFilterOwned};
+use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned, TRACKS_PAGE_MAX, TrackFilterOwned};
 use sw_api::sw_session_api::{ChangeKind, SourceInfoOwned};
 use sw_panels::Api;
 use wire_weaver::CallContext;
@@ -86,8 +86,8 @@ pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
             let sources = api.session().sources(&cx).await.map_err(|e| e.to_string())?.into_inner();
             let state = api.capture().state(&cx).await.map_err(|e| e.to_string())?;
             let recorded = match state {
-                CaptureState::Recording { tape, .. } => {
-                    let filter = TrackFilterOwned { tape: Some(tape), source: None, name: None };
+                CaptureState::Recording { at, .. } => {
+                    let filter = TrackFilterOwned { tape: Some(at.tape), source: None, name: None };
                     let page = api.capture().tracks(&cx, filter, None, TRACKS_READ).await.map_err(|e| e.to_string())?;
                     page.tracks.into_inner().iter().filter_map(|track| track.source.as_ref().map(Key::of)).collect()
                 }
@@ -107,7 +107,7 @@ pub(crate) fn send(api: Api, command: Command, what: String) -> impl Future<Outp
         let result = match command {
             Command::Record(sources) => match MaxLen::new(sources) {
                 Ok(sources) => {
-                    let spec = RecordSpecOwned { sources: Some(sources), name: None };
+                    let spec = RecordSpecOwned { sources: Some(sources), onto: RecordOntoOwned::Gathering };
                     area.record(&cx, spec).await.map(|_tape| ()).map_err(|e| e.to_string())
                 }
                 Err(error) => Err(format!("at most {RECORD_SOURCES_MAX} sources record at once: {error}")),

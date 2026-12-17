@@ -3,8 +3,8 @@
 use crate::Bench;
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_api_types::{LookupError, RoleOwned, SourceRefOwned, TapeId};
-use sw_capture_api::{Capture as _, CaptureError, CaptureState, RECORD_SOURCES_MAX, RecordSpecOwned};
+use sw_api_types::{LookupError, RoleOwned, SourceRefOwned, TapeRun};
+use sw_capture_api::{Capture as _, CaptureError, CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
 use sw_fake_device::{FakeNumbers, ReceivedOwned, SAMPLE_STEP, TICKS};
 use sw_session_api::Session as _;
 use wire_weaver::call::CallError;
@@ -30,25 +30,28 @@ pub(crate) fn sources(role: &str, paths: &[&str]) -> MaxLen<Vec<SourceRefOwned>,
 
 /// A recording of the streams of `pw0` at `paths`.
 pub(crate) fn of_pw0(paths: &[&str]) -> RecordSpecOwned {
-    RecordSpecOwned { sources: Some(sources("pw0", paths)), name: None }
+    RecordSpecOwned {
+        sources: Some(sources("pw0", paths)),
+        onto: RecordOntoOwned::Gathering,
+    }
 }
 
-pub(crate) async fn record(bench: &Bench, spec: RecordSpecOwned) -> Result<TapeId, CallError<CaptureError>> {
+pub(crate) async fn record(bench: &Bench, spec: RecordSpecOwned) -> Result<TapeRun, CallError<CaptureError>> {
     bench.served.capture().record(&Bench::person(), spec).await
 }
 
-/// The items of every track of `tape`.
-fn tracks(bench: &Bench, tape: TapeId) -> Vec<Items> {
+/// The items of every track of the run `at`.
+fn tracks(bench: &Bench, at: TapeRun) -> Vec<Items> {
     let captures = bench.commands.captures();
     let store = captures.store();
     let snapshot = store.snapshot().expect("the store is readable");
-    let run = snapshot.runs.get(&tape).expect("the tape is written");
+    let run = snapshot.runs.get(&at.run).expect("the run is written");
     let read = run.tracks.values().map(|track| track.items(None, store.cache()).expect("the track reads"));
     read.map(|read| read.items.into_iter().map(|item| (item.start, item.payload)).collect()).collect()
 }
 
-/// The tracks of `tape` once they hold `count` items together.
-pub(crate) async fn recorded(bench: &Bench, tape: TapeId, count: usize) -> Vec<Items> {
+/// The tracks of the run `tape` once they hold `count` items together.
+pub(crate) async fn recorded(bench: &Bench, tape: TapeRun, count: usize) -> Vec<Items> {
     for _ in 0..TURNS_MAX {
         let tracks = tracks(bench, tape);
         if tracks.iter().map(Vec::len).sum::<usize>() >= count {
@@ -59,13 +62,13 @@ pub(crate) async fn recorded(bench: &Bench, tape: TapeId, count: usize) -> Vec<I
     panic!("the recorder wrote fewer than {count} items: {:?}", tracks(bench, tape));
 }
 
-/// The gaps of every track of `tape`, in the order of [tracks]: where its stream lost items.
-fn gaps(bench: &Bench, tape: TapeId) -> Vec<Vec<(i64, i64)>> {
+/// The gaps of every track of the run `at`, in the order of [tracks]: where its stream lost items.
+fn gaps(bench: &Bench, at: TapeRun) -> Vec<Vec<(i64, i64)>> {
     let captures = bench.commands.captures();
     let store = captures.store();
     let snapshot = store.snapshot().expect("the store is readable");
-    let run = snapshot.runs.get(&tape).expect("the tape is written");
-    let spans = run.tracks.keys().map(|track| store.gaps(tape, *track));
+    let run = snapshot.runs.get(&at.run).expect("the run is written");
+    let spans = run.tracks.keys().map(|track| store.gaps(at.run, *track));
     spans.map(|spans| spans.into_iter().map(|span| (span.start().0, span.end().0)).collect()).collect()
 }
 
@@ -79,7 +82,7 @@ async fn a_stream_is_recorded_at_the_times_its_items_arrive() {
     let tape = record(&bench, of_pw0(&["console[0].received"])).await.expect("a tape");
     let capture = bench.served.capture();
     let state = capture.state(&Bench::person()).await.expect("readable");
-    assert!(matches!(state, CaptureState::Recording { tape: on, .. } if on == tape), "{state:?}");
+    assert!(matches!(state, CaptureState::Recording { at, .. } if at == tape), "{state:?}");
 
     for (number, said) in ["boot", "ready"].into_iter().enumerate() {
         tokio::time::advance(Duration::from_millis(5)).await;
@@ -93,7 +96,7 @@ async fn a_stream_is_recorded_at_the_times_its_items_arrive() {
 
     tokio::time::advance(Duration::from_millis(5)).await;
     let stopped = capture.stop(&Bench::person()).await.expect("it records");
-    assert_eq!((stopped.tape, stopped.range.end.raw()), (tape, 15_000_000));
+    assert_eq!((stopped.tape, stopped.run, stopped.range.end.raw()), (tape.tape, tape.run, 15_000_000));
     bench.device.consoles()[0].receive("late");
     tokio::task::yield_now().await;
     assert_eq!(recorded(&bench, tape, 2).await, tracks, "an item after the stop is not written");
@@ -150,7 +153,9 @@ async fn a_counted_byte_stream_records_each_byte() {
 async fn without_sources_every_one_that_can_be_recorded_is() {
     let bench = Bench::new();
     let name = MaxLen::new("power up".to_owned()).expect("short");
-    let tape = record(&bench, RecordSpecOwned { sources: None, name: Some(name) }).await.expect("a tape");
+    let tape = record(&bench, RecordSpecOwned { sources: None, onto: RecordOntoOwned::Own { name: Some(name) } })
+        .await
+        .expect("a tape");
     bench.device.consoles()[1].receive("hello");
     bench.device.consoles()[0].change(Timed::new(DeviceMicros::from_raw(7_u32), true));
     let tracks = recorded(&bench, tape, 2).await;
@@ -186,7 +191,7 @@ async fn a_source_that_cannot_be_recorded_is_refused_and_opens_no_tape() {
 async fn a_removed_tape_stops_its_recording() {
     let bench = Bench::new();
     let tape = record(&bench, of_pw0(&["console[0].received"])).await.expect("a tape");
-    bench.served.session().remove_tape(&Bench::person(), tape).await.expect("removed");
+    bench.served.session().remove_tape(&Bench::person(), tape.tape).await.expect("removed");
     let state = bench.served.capture().state(&Bench::person()).await.expect("readable");
     assert_eq!(state, CaptureState::Idle);
     let next = record(&bench, of_pw0(&["console[0].received"])).await.expect("a new tape");
@@ -197,7 +202,10 @@ async fn a_removed_tape_stops_its_recording() {
 async fn a_batched_stream_records_each_entry_at_its_own_time() {
     let bench = Bench::new();
     bench.commands.mount("nb0", std::sync::Arc::new(FakeNumbers::new())).expect("nb0 is a role");
-    let spec = RecordSpecOwned { sources: Some(sources("nb0", &["sampled", "burst"])), name: None };
+    let spec = RecordSpecOwned {
+        sources: Some(sources("nb0", &["sampled", "burst"])),
+        onto: RecordOntoOwned::Gathering,
+    };
     let tape = record(&bench, spec).await.expect("batched streams record");
     let ticks = usize::try_from(TICKS).expect("a few ticks");
     let tracks = recorded(&bench, tape, 2 * ticks).await;

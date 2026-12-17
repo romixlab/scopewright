@@ -9,7 +9,7 @@ use sw_api::sw_api_types::{
     AnswerOwned, GrantEnd, LimitError, LookupError, OutcomeOwned, RoleOwned, SessionId, SessionTime, SourceRefOwned, TargetOwned,
     TimeRange, TrackRef,
 };
-use sw_api::sw_capture_api::{CaptureError, CaptureState, Measure};
+use sw_api::sw_capture_api::{CaptureError, CaptureState, Measure, RecordOntoOwned};
 use sw_api::sw_session_api::{Change, ChangeKind, Revision};
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
@@ -20,8 +20,12 @@ fn at(nanos: i64) -> SessionTime {
     SessionTime::new(Nanos::new(nanos))
 }
 
-fn tape() -> sw_api::sw_api_types::TapeId {
-    sw_api::sw_api_types::TapeId { record: [7; 16], nonce: 42 }
+fn run() -> sw_api::sw_api_types::RunId {
+    sw_api::sw_api_types::RunId { record: [7; 16], nonce: 42 }
+}
+
+fn tape_run() -> sw_api::sw_api_types::TapeRun {
+    sw_api::sw_api_types::TapeRun { tape: sw_api::sw_api_types::TapeId(1), run: run() }
 }
 
 /// Rust bytes, read through the model as `path`, to JSON and back, give the same bytes and the same Rust value.
@@ -46,7 +50,7 @@ fn targets() {
     let range = TimeRange::new(at(1_000), at(2_500)).expect("the end follows the start");
     check("sw_api_types::Target", &TargetOwned::Range(range));
     check("sw_api_types::Target", &TargetOwned::Time(at(-3)));
-    check("sw_api_types::Target", &TargetOwned::Track(TrackRef { tape: tape(), track: eventfull_track(9) }));
+    check("sw_api_types::Target", &TargetOwned::Track(TrackRef { run: run(), track: eventfull_track(9) }));
     let role = RoleOwned(MaxLen::new("pw0".to_owned()).expect("short"));
     let path = MaxLen::new("plug.vbus".to_owned()).expect("short");
     check("sw_api_types::Target", &TargetOwned::Source(SourceRefOwned { role, path }));
@@ -76,11 +80,13 @@ fn actors() {
 
 #[test]
 fn capture_and_changes() {
-    check("sw_capture_api::CaptureState", &CaptureState::Recording { tape: tape(), since: at(12) });
+    check("sw_capture_api::CaptureState", &CaptureState::Recording { at: tape_run(), since: at(12) });
+    let name = Some(MaxLen::new("sdr".to_owned()).expect("short"));
+    check("sw_capture_api::RecordOnto", &RecordOntoOwned::Own { name });
     check("sw_capture_api::Measure", &Measure::Integral);
     let rev = Revision { session: SessionId(3), seq: Seq::<Event, u64>::new(77) };
     let what = ChangeKind::Items {
-        track: TrackRef { tape: tape(), track: eventfull_track(1) },
+        track: TrackRef { run: run(), track: eventfull_track(1) },
         range: TimeRange::new(at(0), at(10)).expect("the end follows the start"),
         added: Count::<Item, u32>::new(5),
     };

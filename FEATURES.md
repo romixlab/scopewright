@@ -46,9 +46,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   (`assets/logo/trigger/`). `deploy/scopewright.svg` is the window and launcher icon (`just icon`); the README header
   comes in light and dark. The earlier trace S stays in `assets/logo/trace-s/`.
 
-- 🚧 **PLAT-8 Projects, tapes and sessions**: a tape is one recording, a project holds tapes, devices, decoders,
-  comments and its last layout. Each open project is a session in a tab, or in its own window. One timeline shows
-  tracks of several tapes, aligned by time or by a marker (`sw_session`).
+- 🚧 **PLAT-8 Projects, tapes and sessions**: a tape is a named group of runs, a project holds tapes, devices,
+  decoders, comments and its last layout. Each open project is a session in a tab, or in its own window. One
+  timeline shows tracks of several tapes, aligned by time or by a marker (`sw_session`).
   - Done: the window holds one session, the command API behind its gate with the logged-in person as its first
     actor, on the host's clock (`scopewright/src/session.rs`, `sw_commands::SystemClock`).
   - Done: every widget takes its commands from the shared context (`sw_panels`).
@@ -68,17 +68,29 @@ This file is the single source of truth for what Scopewright does, what is broke
     at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_commands/src/recorders.rs`).
     Changes of the process (devices, roles, sources, layouts, actors, grants, approvals) reach every session's
     feed.
-  - Done: each tape is a user item of the project (`sw_items::tape`), put at a save and deleted with the tape. An
-    opened project lists its tapes, their runs closed, and reads their acts (`sw_session/src/stored.rs`).
-  - A save closes the tapes' runs: refused while a recording runs, and the next act opens a new tape. A close is
-    refused while changes are unsaved. The timeline draws the focused session's store (`Commands::stores`).
+  - Done: each tape is a user item of the project (`sw_items::tape`, wire line w1.4), put at a save and deleted with
+    the tape. An opened project lists its tapes, their runs closed, and reads their acts. A project of the line w1.3
+    opens each old tape as a tape of one run that gathers nothing (`sw_session/src/stored.rs`).
+  - Done: one tape by default. A tape has its own id and holds runs: a recording, a bench run of acts, an opened
+    file. Tape 1 gathers every new run; a recording continues the open bench run (`sw_session/src/tapes.rs`,
+    `run.rs`, `tape.rs`). `capture.record` with `RecordOnto::Own` starts a tape of its own for a source heavy from
+    its start, and closes the bench run. A growing capture is cut into chain pieces of its run, never into tapes.
+  - Done: `session.open_sound` puts a file on tape 1, or on a tape of its own with `own_tape`. A file at least
+    `session.new_tape_offer_bytes` large (default 4 GiB) comes back with `offer_own_tape`
+    (`sw_settings/src/session.rs`, `sw_commands/src/sound.rs`).
+  - Done: `session.extract_tape` moves whole runs to a new tape as one entry of the caller; `session.undo` takes it
+    back. After an undo, a redo or a revert each run follows its tape's item (`sw_session/src/extract.rs`,
+    `sw_commands/src/extract.rs`).
+  - A save closes the tapes' runs: refused while a recording runs, and the next act opens a new run on tape 1. A
+    close is refused while changes are unsaved. The timeline draws the focused session's store (`Commands::stores`).
   - Done: comments and markers are eventfull's own user items, put, changed and deleted as entries of the project
     track, each by its actor (`sw_session/src/items/`). An actor undoes its own entries; anyone reverts any entry.
     `session.user_items` lists them. A discard of a saved project takes back the entries since its last save.
-  - Tests: `sw_commands/tests/it/project.rs`, `sessions.rs` and `edits.rs`, `sw_session/src/stored.rs` and
-    `items/tests.rs`, `scopewright/tests/it/layouts.rs`, `sw_timeline_ui/tests/it/main.rs`.
+  - Tests: `sw_commands/tests/it/project.rs`, `sessions.rs`, `edits.rs` and `tapes.rs`, `sw_session/src/stored.rs`,
+    `tape_tests.rs` and `items/tests.rs`, `scopewright/tests/it/layouts.rs`, `sw_timeline_ui/tests/it/main.rs`.
   - Missing: menu, palette and shortcut entries for open and save; the tab strip, a tab per session bound as its own
-    connection of the person; markers in the window. Comments are TL-11's.
+    connection of the person; markers in the window; the bar offering a large file a tape of its own. Comments are
+    TL-11's. A measured rate is PLAT-26, a part of a run extracted is PLAT-27, a rate the device declares is PLAT-28.
 - 🚧 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
   widget state. Layouts are files. They name sources by role; pinning a role to one device is optional
   (`sw_layouts`). Done: layout files with their widgets, saved, loaded, exported and imported through the `layouts`
@@ -142,8 +154,14 @@ This file is the single source of truth for what Scopewright does, what is broke
     policy and the stop. The Agents widget shows the same in the centre, from the open-widget menu.
   - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs` (`tools`). Tests: `tests/it/pages.rs`,
     `tests/it/agents.rs`, snapshots `tests/snapshots/sources_tool.png` and `agents_tool.png`.
-- 🐛 **PLAT-24 Track-less tape placement**: a tape whose run has no track names no clock, so an opened project
-  shows it where its own session put it, not by wall time (PLAT-19). Code: `sw_session/src/stored.rs` (`load`).
+- 🐛 **PLAT-24 Track-less tape placement**: a run with no track names no clock, so an opened project
+  shows it where its own session put it, not by wall time (PLAT-19). Code: `sw_session/src/stored.rs` (`closed_run`).
+- 📋 **PLAT-26 Heavy rate measured**: a lane of tape 1 that writes more than the setting `session.heavy_rate` moves
+  to a tape of its own while it records. Needs a byte-rate unit type. Today only `RecordOnto::Own` declares it.
+- 📋 **PLAT-27 Extract part of a run**: `session.extract_tape` moves whole runs today and refuses a run with a
+  track not named (`SessionError::PartOfRun`). Moving some tracks needs eventfull to split a run's tracks.
+- 📋 **PLAT-28 Rate declared by the device**: a device stream states its data rate, so a heavy stream starts on a
+  tape of its own without the caller naming it.
 
 ## Agents (`AI`)
 
@@ -464,9 +482,10 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 - 📋 **CAN-1 CAN**: frames on the timeline, send, DBC. `later`
 - 📋 **FILE-1 Import**: CSV for CAN and I2C captures. `later`
-- ✅ **FILE-2 Sound files**: a WAV or FLAC file opens as a tape of its own, read in pure Rust: no FFmpeg, no C.
+- ✅ **FILE-2 Sound files**: a WAV or FLAC file opens as a run of tape 1, or of a tape of its own (PLAT-8), read in
+  pure Rust: no FFmpeg, no C.
   - Done: `session.open_sound` reads the file through eventfull's symphonia reader and writes its samples as the file
-    stores them, 16-bit, 32-bit or float, on a series track of a new tape, from the time given or now. The store holds
+    stores them, 16-bit, 32-bit or float, on a series track of a new run, from the time given or now. The store holds
     them, so a saved project keeps the sound and producers run on the track (`sw_sound/src/write.rs`,
     `sw_commands/src/sound.rs`). The file is written outside the tapes' lock; a recording goes on meanwhile
     (`sw_session/src/file.rs`). An agent's path stays inside the app's sounds folder (AI-9).

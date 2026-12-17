@@ -41,7 +41,7 @@ async fn a_project_saved_under_a_name_opens_again_with_its_tapes() {
     let session = bench.served.session();
     let cx = Bench::person();
     let tape = cycle(&bench).await;
-    session.rename_tape(&cx, tape, name("plug test")).await.expect("a tape of the session");
+    session.rename_tape(&cx, tape.tape, name("plug test")).await.expect("a tape of the session");
     assert_eq!(scratch(&bench).len(), 1, "the untitled project is written to its folder");
     let file = kept.path().join("bench.wwt");
     session.save_as(&cx, at(&file)).await.expect("saved");
@@ -50,7 +50,8 @@ async fn a_project_saved_under_a_name_opens_again_with_its_tapes() {
     assert!(scratch(&bench).is_empty(), "the untitled project's folder is gone");
 
     let next = cycle(&bench).await;
-    assert_ne!(next, tape, "the next act opens a new tape");
+    assert_eq!(next.tape, tape.tape, "the next act joins tape 1");
+    assert_ne!(next.run, tape.run, "on a run of its own: the save closed the first");
     assert!(session.current(&cx).await.expect("the one session").unsaved);
     session.save(&cx).await.expect("saved again");
     drop(bench);
@@ -59,8 +60,8 @@ async fn a_project_saved_under_a_name_opens_again_with_its_tapes() {
     let session = bench.served.session();
     session.open(&cx, at(&file)).await.expect("opened");
     let tapes = session.tapes(&cx).await.expect("readable");
-    let names: Vec<_> = tapes.iter().map(|tape| (tape.name.as_str(), tape.end.is_some())).collect();
-    assert_eq!(names, [("plug test", true), ("tape-2", true)]);
+    let names: Vec<_> = tapes.iter().map(|tape| (tape.name.as_str(), tape.end.is_some(), tape.runs.len())).collect();
+    assert_eq!(names, [("plug test", true, 2)], "one tape of both runs");
     assert_eq!(bench.acts().await.len(), 2, "the acts read from the project");
     assert!(scratch(&bench).is_empty(), "the untitled project made at the start is gone");
 }

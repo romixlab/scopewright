@@ -89,10 +89,10 @@ impl Bench {
 
     /// The sources the running recording writes, in the order of its tracks.
     fn recorded(&self) -> Vec<SourceRefOwned> {
-        let CaptureState::Recording { tape, .. } = self.state() else {
+        let CaptureState::Recording { at, .. } = self.state() else {
             panic!("nothing records");
         };
-        let filter = TrackFilterOwned { tape: Some(tape), source: None, name: None };
+        let filter = TrackFilterOwned { tape: Some(at.tape), source: None, name: None };
         let page = futures_lite::future::block_on(self.served.capture().tracks(&CallContext::local(), filter, None, 100));
         let tracks = page.expect("the tracks read").tracks.into_inner();
         tracks.into_iter().filter_map(|track| track.source).collect()

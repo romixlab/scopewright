@@ -1,9 +1,10 @@
 //! What the unit tests share: acts, their doers and times.
 
 use crate::tape_error::TapeError;
+use crate::tapes::Joins;
 use crate::tapes::Tapes;
 use crate::who::Doer;
-use sw_api_types::{ActViewOwned, ActorId, ActorKind, Authority, Effects, OutcomeOwned, SessionTime, TapeId, TimeRange};
+use sw_api_types::{ActViewOwned, ActorId, ActorKind, Authority, Effects, OutcomeOwned, SessionTime, TapeRun, TimeRange};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
@@ -51,8 +52,13 @@ pub(crate) fn name(text: &str) -> MaxLen<String, { sw_api_types::TAPE_NAME_MAX }
     MaxLen::new(text.to_owned()).expect("a short name")
 }
 
-/// Starts a recording without a stream at `at`.
-pub(crate) fn start(tapes: &mut Tapes, at: SessionTime) -> Result<TapeId, TapeError> {
+/// Starts a recording without a stream at `at`, on the gathering tape.
+pub(crate) fn start(tapes: &mut Tapes, at: SessionTime) -> Result<TapeRun, TapeError> {
+    start_on(tapes, at, Joins::Gathering)
+}
+
+/// Starts a recording without a stream at `at`, on the tape `joins` names.
+pub(crate) fn start_on(tapes: &mut Tapes, at: SessionTime, joins: Joins) -> Result<TapeRun, TapeError> {
     let now = std::sync::Arc::new(move || sw_capture::Tick(at.raw()));
-    tapes.start_recording(at, None, Vec::new(), now).map(|(tape, _)| tape)
+    tapes.start_recording(at, joins, Vec::new(), now).map(|(placed, _)| placed)
 }

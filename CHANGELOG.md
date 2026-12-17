@@ -15,6 +15,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Setting `bursts.presets` names threshold presets for bursts, "Ice crackle" and "Clicks" by default (TL-15).
 - Analyse ▸ Bursts on a series lane; the bursts lane's menu sets thresholds, applies presets and removes it (TL-15).
 - A burst on the timeline reads as its peak in dBFS and centroid; its tooltip lists every feature (TL-15).
+- `session.extract_tape` moves whole runs to a new tape as one entry that `session.undo` takes back (PLAT-8).
+- Setting `session.new_tape_offer_bytes`: a larger opened file comes back offered a tape of its own (PLAT-8).
+- `capture.record` with `RecordOnto::Own` records a heavy source onto a tape of its own from its start (PLAT-8).
 
 ### Changed
 
@@ -24,10 +27,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Each session records on a clock of its own, anchored to UTC in the project (PLAT-19).
 - Tapes and acts of an earlier session lie at their wall time, before the tapes recorded now (PLAT-19).
 - A project saved by 0.22 or earlier is placed by its file's time; its lanes and `TapeInfo.estimated` say so (PLAT-19).
+- A tape is a named group of runs; recordings, acts and opened files join tape 1 by default (PLAT-8).
+- `session.open_sound` puts a sound file on tape 1 unless `own_tape` asks for a tape of its own (FILE-2).
+- Projects of the old tape line open, each old tape as a tape of one run (PLAT-8).
 
 - The command contract is version 18: `CaptureError::Taken` names the session that records a stream (PLAT-8).
 - The command contract is version 19: the bursts commands and `SessionError::NotSeries` (TL-15).
 - The command contract is version 20: `TapeInfo.estimated` flags a tape placed by its file's time (PLAT-19).
+- The command contract is version 21: a track names its run, a tape lists its runs (PLAT-8).
 
 ## [0.22.0] - 2026-12-17
 

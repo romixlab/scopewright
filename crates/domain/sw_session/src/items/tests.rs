@@ -86,15 +86,15 @@ fn a_track_and_one_of_its_items_take_a_comment_while_the_tape_is_written_and_aft
     let path = dir.path().join("bench.wwt");
     let mut tapes = on(&path, 1);
     let lane = tapes.record_act(&act(2, 10), doer("agent")).expect("an act");
-    let track = TargetOwned::Track(TrackRef { tape: lane.tape, track: lane.track });
-    let item = |ordinal| TargetOwned::Item(ItemRef { run: lane.tape, track: lane.track, ordinal });
+    let track = TargetOwned::Track(TrackRef { run: lane.at.run, track: lane.track });
+    let item = |ordinal| TargetOwned::Item(ItemRef { run: lane.at.run, track: lane.track, ordinal });
     let targets = [track.clone(), item(0)];
     for target in &targets {
         tapes
             .comment(by(ANNA), core::slice::from_ref(target), "live", Vec::new())
             .expect("on a tape still written");
     }
-    let no_track = TrackRef { tape: lane.tape, track: sw_api_types::TrackId(9) };
+    let no_track = TrackRef { run: lane.at.run, track: sw_api_types::TrackId(9) };
     assert_eq!(unknown(tapes.comment(by(ANNA), &[item(7)], "x", Vec::new())), LookupError::UnknownItem);
     assert_eq!(
         unknown(tapes.comment(by(ANNA), &[TargetOwned::Track(no_track)], "x", Vec::new())),

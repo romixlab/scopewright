@@ -10,8 +10,8 @@ mod threads;
 pub use threads::*;
 
 use sw_api_types::{
-    ACTOR_NAME_MAX, ActorId, ApprovalId, EntryRef, LimitError, LookupError, MarkerKind, SessionId, SessionTime, SourceRef, TAPE_NAME_MAX,
-    TapeId, Target, ThreadState, TimeRange, TrackRef,
+    ACTOR_NAME_MAX, ActorId, ApprovalId, EntryRef, LimitError, LookupError, MarkerKind, RunId, SessionId, SessionTime, SourceRef,
+    TAPE_NAME_MAX, TapeId, TapeRun, Target, ThreadState, TimeRange, TrackRef,
 };
 #[cfg(feature = "std")]
 use sw_api_types::{SourceRefOwned, TargetOwned};
@@ -32,6 +32,10 @@ pub use spectrogram::{FFT_MAX, FFT_MIN, SPECTROGRAMS_MAX, SpectrogramInfo, Spect
 pub const SESSIONS_MAX: usize = 16;
 /// Most tapes of a session.
 pub const TAPES_MAX: usize = 64;
+/// Most runs of one tape.
+pub const RUNS_MAX: usize = 256;
+/// Most tracks one `extract_tape` takes.
+pub const EXTRACT_TRACKS_MAX: usize = 256;
 /// Most sources of a session.
 pub const SOURCES_MAX: usize = 256;
 /// Most jobs listed.
@@ -90,20 +94,59 @@ pub struct SessionInfo<'i> {
     pub unsaved: bool,
 }
 
-/// A tape of the session.
+/// A tape of the session: a named group of runs. Tape 1 gathers the bench's acts, the recordings and the files
+/// opened; a source heavy from its start, or an extract, makes a tape of its own.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct TapeInfo<'i> {
     /// Its id.
     pub tape: TapeId,
     /// Its name: "tape-2", or one given by `rename_tape`.
     pub name: MaxLen<&'i str, TAPE_NAME_MAX>,
+    /// Where its first run starts on the session's timeline.
+    pub start: SessionTime,
+    /// Where its last run ends; `None` while one is written.
+    pub end: Option<SessionTime>,
+    /// Whether its place is estimated: a run of it is of a project saved before sessions had clocks of their own,
+    /// placed by the file's time.
+    pub estimated: bool,
+    /// New runs join it.
+    pub gathers: bool,
+    /// Its runs, oldest first.
+    pub runs: MaxLen<RefVec<'i, RunInfo>, RUNS_MAX>,
+}
+
+/// A run of a tape: one stretch the store wrote, its tracks named by `TrackRef::run`.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct RunInfo {
+    /// Its id in the store.
+    pub run: RunId,
+    /// How it began.
+    pub kind: RunKind,
     /// Where it starts on the session's timeline.
     pub start: SessionTime,
-    /// Where it ends; `None` while it records.
+    /// Where it ends; `None` while it is written.
     pub end: Option<SessionTime>,
-    /// Whether its place is estimated: a tape of a project saved before sessions had clocks of their own, placed by
-    /// the file's time.
-    pub estimated: bool,
+}
+
+/// How a run began.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum RunKind {
+    /// A recording of device streams.
+    Recording,
+    /// The acts on hardware while nothing recorded.
+    Bench,
+    /// A file opened into the session.
+    File,
+}
+
+/// Where a file opened into the session went.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct OpenedFile {
+    /// Its tape and run.
+    pub at: TapeRun,
+    /// It joined the gathering tape and is at least as large as the setting `session.new_tape_offer_bytes`: the
+    /// app offers to move it to a tape of its own with `extract_tape`.
+    pub offer_own_tape: bool,
 }
 
 /// What a source is.
@@ -372,10 +415,19 @@ pub trait SessionApi {
     #[effect(edit)]
     fn rename_tape(tape: TapeId, name: MaxLen<&'i str, TAPE_NAME_MAX>) -> Result<(), SessionError>;
 
-    /// Opens a sound file (WAV, FLAC) into the session as a tape of its own, a track holding its samples, from `start`
-    /// or else from now. An agent's path is relative to the app's sounds folder. A recording goes on meanwhile.
+    /// Opens a sound file (WAV, FLAC) into the session as a run of the gathering tape, or of a tape of its own when
+    /// `own_tape`, a track holding its samples, from `start` or else from now. An agent's path is relative to the
+    /// app's sounds folder. A recording goes on meanwhile.
     #[effect(edit)]
-    fn open_sound(path: FilePath<'i>, start: Option<SessionTime>) -> Result<TapeId, SessionError>;
+    fn open_sound(path: FilePath<'i>, start: Option<SessionTime>, own_tape: bool) -> Result<OpenedFile, SessionError>;
+
+    /// Moves the runs of `tracks` to a new tape named `name`, else "tape-N", as one entry that `undo` takes back. A
+    /// run moves whole, so `tracks` names every track of each; a tape left without runs goes.
+    #[effect(edit)]
+    fn extract_tape(
+        tracks: MaxLen<RefVec<'i, TrackRef>, EXTRACT_TRACKS_MAX>,
+        name: Option<MaxLen<&'i str, TAPE_NAME_MAX>>,
+    ) -> Result<TapeId, SessionError>;
 
     /// Removes a tape and its tracks from the session.
     #[effect(destructive)]
@@ -563,6 +615,8 @@ pub enum SessionError {
     Conflict,
     /// The track is no series of numbers the analysis reads, or the channel is past its channels.
     NotSeries,
+    /// A run moves to another tape whole: name every track of it.
+    PartOfRun,
 }
 ww_api::api_error!(SessionError);
 

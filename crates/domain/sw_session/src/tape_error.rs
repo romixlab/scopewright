@@ -7,13 +7,20 @@ use sw_capture::CaptureError;
 /// A tape could not be opened, or an act not written on it.
 #[derive(Debug)]
 pub enum TapeError {
-    /// No such tape in the session.
+    /// No such tape or run in the session.
     Unknown,
     /// The session holds [crate::TAPES_MAX] tapes.
     TooMany {
         /// The most tapes allowed.
         max: usize,
     },
+    /// The tape holds [RUNS_MAX](crate::RUNS_MAX) runs.
+    Full {
+        /// The most runs allowed.
+        max: usize,
+    },
+    /// A track named shares its run with tracks not named: a run moves whole.
+    PartOfRun,
     /// The store refused the tape's run.
     Capture(CaptureError),
     /// The act could not be written on the Who track.
@@ -33,8 +40,10 @@ pub enum TapeError {
 impl core::fmt::Display for TapeError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            TapeError::Unknown => f.write_str("no such tape in the session"),
+            TapeError::Unknown => f.write_str("no such tape or run in the session"),
             TapeError::TooMany { max } => write!(f, "the session holds {max} tapes, the most it may"),
+            TapeError::Full { max } => write!(f, "the tape holds {max} runs, the most it may"),
+            TapeError::PartOfRun => f.write_str("a track shares its run with tracks not named; a run moves whole"),
             TapeError::Capture(_) => f.write_str("the store refused the tape"),
             TapeError::Who(_) => f.write_str("the act could not be written on the Who track"),
             TapeError::Bus(_) => f.write_str("the I2C transaction could not be written on its bus's track"),
@@ -49,7 +58,13 @@ impl core::fmt::Display for TapeError {
 impl core::error::Error for TapeError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            TapeError::Unknown | TapeError::TooMany { .. } | TapeError::Recording | TapeError::ItemIds | TapeError::Moved => None,
+            TapeError::Unknown
+            | TapeError::TooMany { .. }
+            | TapeError::Full { .. }
+            | TapeError::PartOfRun
+            | TapeError::Recording
+            | TapeError::ItemIds
+            | TapeError::Moved => None,
             TapeError::Capture(e) => Some(e),
             TapeError::Who(e) => Some(e),
             TapeError::Bus(e) => Some(e),

@@ -253,10 +253,10 @@ mod tests {
     }
 
     fn appended(added: u32) -> ChangeKind {
-        let tape = RunId { record: [0; 16], nonce: 0 };
+        let run = RunId { record: [0; 16], nonce: 0 };
         let zero = SessionTime::new(Nanos::new(0));
         ChangeKind::Items {
-            track: TrackRef { tape, track: TrackId(1) },
+            track: TrackRef { run, track: TrackId(1) },
             range: TimeRange { start: zero, end: zero },
             added: Count::new(added),
         }

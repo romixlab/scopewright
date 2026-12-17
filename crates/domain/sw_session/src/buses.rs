@@ -1,9 +1,9 @@
-//! The I2C tracks of a tape: a span per transaction the session made on a bus, from the call to its answer, on a
+//! The I2C tracks of a run: a span per transaction the session made on a bus, from the call to its answer, on a
 //! track per bus (I2C-2). The calls come from the session's own sends, so the track holds what the app did to the
 //! bus, whoever asked.
 
 use crate::tape_error::TapeError;
-use crate::tapes::{Tape, TapeKind, Tapes};
+use crate::tapes::Tapes;
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture::eventfull_store::EventsWriter;
 use sw_capture::{Capture, EventsTrack, Tick, TrackHints};
@@ -11,13 +11,13 @@ use sw_items::i2c::{BUS_DIMENSION, DEVICE_DIMENSION, I2C_CALL_PATH, I2C_LABEL, I
 use sw_items::{ITEMS_VERSION, WIRE};
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned;
 
-/// Most buses with a track on one tape; a call on one more is not written.
+/// Most buses with a track on one run; a call on one more is not written.
 pub const BUS_TRACKS_MAX: usize = 64;
 
 /// A transaction could not be written on its bus's track.
 #[derive(Debug)]
 pub enum BusError {
-    /// The tape has a track for [BUS_TRACKS_MAX] buses.
+    /// The run has a track for [BUS_TRACKS_MAX] buses.
     TooManyBuses {
         /// The most tracks allowed.
         max: usize,
@@ -31,7 +31,7 @@ pub enum BusError {
 impl core::fmt::Display for BusError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            BusError::TooManyBuses { max } => write!(f, "the tape has a track for {max} buses, the most it may"),
+            BusError::TooManyBuses { max } => write!(f, "the run has a track for {max} buses, the most it may"),
             BusError::Encode(_) => f.write_str("the transaction does not encode as an item"),
             BusError::Capture(_) => f.write_str("the store refused the transaction"),
         }
@@ -54,11 +54,11 @@ struct BusTrack {
     device: String,
     /// The bus's path on the device: "i2c\[0\]".
     bus: String,
-    /// Its writer; none once the tape's run is closed.
+    /// Its writer; none once the run is closed.
     writer: Option<EventsWriter>,
 }
 
-/// The I2C tracks of one tape, a track per bus.
+/// The I2C tracks of one run, a track per bus.
 #[derive(Default)]
 pub struct BusTracks {
     tracks: Vec<BusTrack>,
@@ -91,7 +91,7 @@ impl BusTracks {
             None => self.add(capture, device, bus)?,
         };
         let kept = self.tracks.get_mut(at).expect("the position of a track in the list");
-        let writer = kept.writer.as_mut().expect("a tape's tracks are written while its run is");
+        let writer = kept.writer.as_mut().expect("a run's tracks are written while it is");
         let (start, end) = (Tick(call.start.get()), Tick(call.end.get()));
         writer.push(start, end.max(start), 0, &payload).map_err(|e| BusError::Capture(e.into()))?;
         Ok(kept.track)
@@ -125,28 +125,18 @@ impl BusTracks {
     }
 }
 
-impl Tape {
-    /// Its I2C tracks.
-    pub fn buses(&self) -> &BusTracks {
-        &self.buses
-    }
-}
-
 impl Tapes {
-    /// Writes `call` on the track of the bus `bus` of the device of role `device` on the current tape, opening a bench
-    /// tape when there is none.
+    /// Writes `call` on the track of the bus `bus` of the device of role `device` on the current run, opening a bench
+    /// run when there is none.
     ///
     /// # Errors
     ///
-    /// [TapeError] when a bench tape cannot be opened or the call cannot be written.
+    /// [TapeError] when a bench run cannot be opened or the call cannot be written.
     pub fn record_i2c(&mut self, call: &I2cCallOwned, device: &str, bus: &str) -> Result<TrackRef, TapeError> {
-        let at = match self.current {
-            Some(at) => at,
-            None => self.open(TapeKind::Bench, sw_api_types::SessionTime::new(call.start))?,
-        };
-        let tape = self.tape_mut(at);
-        let capture = tape.capture.as_mut().expect("the current tape's run is written");
-        let track = tape.buses.push(capture, call, (device, bus)).map_err(TapeError::Bus)?;
-        Ok(TrackRef { tape: tape.id(), track })
+        let at = self.bench_run(sw_api_types::SessionTime::new(call.start))?;
+        let run = self.run_mut(at.run);
+        let capture = run.capture.as_mut().expect("the current run is written");
+        let track = run.buses.push(capture, call, (device, bus)).map_err(TapeError::Bus)?;
+        Ok(TrackRef { run: at.run, track })
     }
 }

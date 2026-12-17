@@ -131,7 +131,9 @@ impl Tapes {
     /// [ItemError::TakeBack(TakeBackError::Nothing)] when there is none. [ItemError::TakeBack(TakeBackError::ChangedSince)] when another actor changed the same
     /// items since.
     pub fn undo(&mut self, by: Editor<'_>) -> Result<EntryRef, ItemError> {
-        self.edit(by, |model, _| model.undo_next(by.actor).ok_or(ItemError::TakeBack(TakeBackError::Nothing)))
+        let entry = self.edit(by, |model, _| model.undo_next(by.actor).ok_or(ItemError::TakeBack(TakeBackError::Nothing)))?;
+        self.resync();
+        Ok(entry)
     }
 
     /// Takes back the last undo of `by`, when it made no edit since.
@@ -141,7 +143,9 @@ impl Tapes {
     /// [ItemError::TakeBack(TakeBackError::Nothing)] when there is none. [ItemError::TakeBack(TakeBackError::ChangedSince)] when another actor changed the same
     /// items since.
     pub fn redo(&mut self, by: Editor<'_>) -> Result<EntryRef, ItemError> {
-        self.edit(by, |model, _| model.redo_next(by.actor).ok_or(ItemError::TakeBack(TakeBackError::Nothing)))
+        let entry = self.edit(by, |model, _| model.redo_next(by.actor).ok_or(ItemError::TakeBack(TakeBackError::Nothing)))?;
+        self.resync();
+        Ok(entry)
     }
 
     /// Takes back the entry `entry` of any actor. The id of a comment or marker stands for the entry that last
@@ -154,13 +158,15 @@ impl Tapes {
     /// is taken back already.
     pub fn revert(&mut self, by: Editor<'_>, entry: EntryRef) -> Result<EntryRef, ItemError> {
         let app = self.captures().actor().id;
-        self.edit(by, |model, _| {
+        let entry = self.edit(by, |model, _| {
             let of = model.item_version(entry).or_else(|| model.item_gone_by(entry)).unwrap_or(entry);
             if model.actor_of(of).is_none_or(|actor| actor == app) {
                 return Err(ItemError::Lookup(LookupError::UnknownEntry));
             }
             Ok(CallOwned::Revert(Revert { of }))
-        })
+        })?;
+        self.resync();
+        Ok(entry)
     }
 
     /// Takes back every entry of an actor made since the last save, newest first, as entries of the app.
@@ -183,10 +189,14 @@ impl Tapes {
             match made.map_err(ItemError::from) {
                 // the app's own entries, and those an undo took back, stay as they are
                 Ok(_) | Err(ItemError::TakeBack(TakeBackError::NotInForce)) => {}
-                Err(error) => return Err(error),
+                Err(error) => {
+                    self.resync();
+                    return Err(error);
+                }
             }
         }
         self.unsaved = None;
+        self.resync();
         Ok(())
     }
 
@@ -214,7 +224,7 @@ impl Tapes {
 
     /// Makes the call `make` gives as an entry of `by`, the actor named in the project first. The session has
     /// unsaved changes then.
-    fn edit(
+    pub(crate) fn edit(
         &mut self,
         by: Editor<'_>,
         make: impl FnOnce(&ProjectModel, EntryRef) -> Result<CallOwned, ItemError>,

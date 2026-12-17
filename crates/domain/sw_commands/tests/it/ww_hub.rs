@@ -6,9 +6,9 @@ use std::future::poll_fn;
 use std::sync::Arc;
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
-use sw_api_types::{DeviceKeyOwned, RoleOwned, SessionTime, TapeId};
+use sw_api_types::{DeviceKeyOwned, RoleOwned, SessionTime, TapeRun};
 use sw_capture::Captures;
-use sw_capture_api::{Capture as _, RecordSpecOwned};
+use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_commands::{Clock, Commands, Served};
 use sw_devices::{HubAt, HubPort as _, Listing, WwHub};
 use sw_devices_api::Hub as _;
@@ -65,15 +65,15 @@ async fn connected(hub: &TestHub) -> (Served, Captures) {
     (served, captures)
 }
 
-/// When each item of `tape` starts, by track, once there are `count` of them.
-async fn starts(captures: &Captures, tape: TapeId, count: usize) -> Vec<Vec<i64>> {
+/// When each item of the run `at` starts, by track, once there are `count` of them.
+async fn starts(captures: &Captures, at: TapeRun, count: usize) -> Vec<Vec<i64>> {
     let store = captures.store();
     let mut changes = store.subscribe();
     loop {
         // the first look is ready at once; `captures` holds the store meanwhile
         poll_fn(|cx| changes.poll_changed(cx)).await;
         let snapshot = store.snapshot().expect("the store is readable");
-        let run = snapshot.runs.get(&tape).expect("the tape is written");
+        let run = snapshot.runs.get(&at.run).expect("the run is written");
         let read = run.tracks.values().map(|track| track.items(None, store.cache()).expect("the track reads").items);
         let starts: Vec<Vec<i64>> = read.map(|items| items.iter().map(|item| item.start).collect()).collect();
         if starts.iter().map(Vec::len).sum::<usize>() >= count {
@@ -86,7 +86,10 @@ async fn starts(captures: &Captures, tape: TapeId, count: usize) -> Vec<Vec<i64>
 async fn a_stamped_item_stands_at_its_devices_time_and_one_without_a_stamp_at_its_arrival() {
     let hub = TestHub::start("record-clock");
     let (served, captures) = connected(&hub).await;
-    let spec = RecordSpecOwned { sources: Some(sources("dut", &["level", "count"])), name: None };
+    let spec = RecordSpecOwned {
+        sources: Some(sources("dut", &["level", "count"])),
+        onto: RecordOntoOwned::Gathering,
+    };
     let tape = served.capture().record(&Bench::person(), spec).await.expect("a tape");
 
     hub.send_level(DeviceMicros::from_raw(CLOCK.raw() - 2_000), true);

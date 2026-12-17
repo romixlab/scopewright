@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
-use sw_api_types::{RoleOwned, SourceRefOwned, TapeId, TrackId};
-use sw_capture_api::{Capture as _, RecordSpecOwned};
+use sw_api_types::{RoleOwned, RunId, SourceRefOwned, TrackId};
+use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_commands::{Clock as _, Commands, Tasks};
 use sw_fake_device::{FakePortwright, PortState};
 use tokio::runtime::{Builder, Handle, Runtime};
@@ -60,20 +60,20 @@ impl Bench {
         self.runtime.block_on(work)
     }
 
-    /// Records the streams of pw0 at `paths` from now on.
-    pub(crate) fn record(&self, paths: &[&str]) -> TapeId {
+    /// Records the streams of pw0 at `paths` from now on, on a run it answers.
+    pub(crate) fn record(&self, paths: &[&str]) -> RunId {
         let source = |path: &str| SourceRefOwned {
             role: RoleOwned(MaxLen::new("pw0".to_owned()).expect("short")),
             path: MaxLen::new(path.to_owned()).expect("short"),
         };
         let sources = MaxLen::new(paths.iter().copied().map(source).collect()).expect("few sources");
-        let spec = RecordSpecOwned { sources: Some(sources), name: None };
+        let spec = RecordSpecOwned { sources: Some(sources), onto: RecordOntoOwned::Gathering };
         let served = self.commands.clone().served();
-        self.run(async { served.capture().record(&CallContext::local(), spec).await }).expect("a tape")
+        self.run(async { served.capture().record(&CallContext::local(), spec).await }).expect("a run").run
     }
 
-    /// The tracks of `tape`, in the order of the paths recorded, and how many items they hold together.
-    pub(crate) fn tracks(&self, tape: TapeId) -> (Vec<TrackId>, usize) {
+    /// The tracks of the run `tape`, in the order of the paths recorded, and how many items they hold together.
+    pub(crate) fn tracks(&self, tape: RunId) -> (Vec<TrackId>, usize) {
         let captures = self.commands.captures();
         let store = captures.store();
         let snapshot = store.snapshot().expect("the store is readable");
@@ -85,8 +85,8 @@ impl Bench {
         (run.tracks.keys().copied().collect(), items.sum())
     }
 
-    /// At `at_ns` of session time, what `feed` makes the device send is on `tape`.
-    pub(crate) fn send(&self, tape: TapeId, at_ns: i64, feed: impl FnOnce(&FakePortwright)) {
+    /// At `at_ns` of session time, what `feed` makes the device send is on the run `tape`.
+    pub(crate) fn send(&self, tape: RunId, at_ns: i64, feed: impl FnOnce(&FakePortwright)) {
         let before = self.tracks(tape).1;
         self.clock.now_ns.store(at_ns, Ordering::SeqCst);
         feed(&self.device);
@@ -100,7 +100,7 @@ impl Bench {
     }
 
     /// Two seconds of a device that attaches and draws current: the port, the current and what the UART says.
-    fn power_up(&self, tape: TapeId, from_ns: i64) {
+    fn power_up(&self, tape: RunId, from_ns: i64) {
         self.send(tape, from_ns, |pw0| pw0.plug().bring(PortState::Attached { contract: Fixed::new(5_000) }));
         for (nth, milliamps) in [80, 250, 900, 1_400, 1_250, 600, 620, 610, 600, 605].into_iter().enumerate() {
             let at = i64::try_from(nth).expect("few samples") * SAMPLE_NS;

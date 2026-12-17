@@ -1,10 +1,11 @@
 //! Where a comment or a marker sits: a target of the command API as an anchor of the project, on the session's clock.
 
 use super::{ItemError, ThreadError, note::Note};
-use crate::tapes::{Tape, Tapes};
+use crate::run::Run;
+use crate::tapes::Tapes;
 use core::num::NonZeroU64;
 use sw_api_types::eventfull_core::{AnchorOwned, OnOwned, Place, ProjectModel};
-use sw_api_types::{EntryRef, ItemRef, LookupError, SessionTime, TapeId, TargetOwned, TimeRange, TrackRef};
+use sw_api_types::{EntryRef, ItemRef, LookupError, RunId, SessionTime, TargetOwned, TimeRange, TrackRef};
 use sw_capture::{ClockKey, Tick, TickSpan};
 
 /// The anchors of a new user item, and the comment it replies to.
@@ -14,7 +15,7 @@ type Anchored = (Vec<AnchorOwned>, Option<EntryRef>);
 pub(super) enum Spot {
     /// A time, alone.
     Time(Place),
-    /// A track, over its whole tape or a stretch of it.
+    /// A track, over its whole run or a stretch of it.
     Track(TrackRef, Place),
     /// Items of a track in a row, from the first, how many, and when they were; no time when the track does not hold
     /// them all.
@@ -24,7 +25,7 @@ pub(super) enum Spot {
 }
 
 impl Tapes {
-    /// What `target` names at `now`, the end so far of a tape still written.
+    /// What `target` names at `now`, the end so far of a run still written.
     pub(super) fn spot(&self, target: &TargetOwned, now: SessionTime) -> Result<Spot, ItemError> {
         Ok(match target {
             TargetOwned::Time(at) => Spot::Time(Place::At(tick(*at))),
@@ -37,13 +38,13 @@ impl Tapes {
         })
     }
 
-    /// What `target` names on a track: the track over its whole tape, a stretch of it, or items.
+    /// What `target` names on a track: the track over its whole run, a stretch of it, or items.
     fn track_spot(&self, target: &TargetOwned, now: SessionTime) -> Result<Spot, ItemError> {
         let items = |first: ItemRef, count| Ok(Spot::Items(first, count, self.items_place(first, count)?));
         match target {
-            TargetOwned::Track(track) => Ok(Spot::Track(*track, whole(self.tape(track.tape)?, now))),
+            TargetOwned::Track(track) => Ok(Spot::Track(*track, whole(self.run_of(track.run)?, now))),
             TargetOwned::Stretch { track, range } => {
-                self.tape(track.tape)?;
+                self.run_of(track.run)?;
                 Ok(Spot::Track(*track, stretch(*range)?))
             }
             TargetOwned::Item(item) => items(*item, NonZeroU64::MIN),
@@ -52,19 +53,19 @@ impl Tapes {
         }
     }
 
-    fn tape(&self, id: TapeId) -> Result<&Tape, ItemError> {
-        self.list().iter().find(|tape| tape.id() == id).ok_or(ItemError::Lookup(LookupError::UnknownTape))
+    fn run_of(&self, id: RunId) -> Result<&Run, ItemError> {
+        self.run(id).map(|(_, run)| run).ok_or(ItemError::Lookup(LookupError::UnknownTape))
     }
 
     /// From the start of item `first` to the end of the item `count` - 1 after it; `None` when its track does not
     /// hold them all.
     fn items_place(&self, first: ItemRef, count: NonZeroU64) -> Result<Option<Place>, ItemError> {
-        let tape = self.tape(first.run)?;
+        let run = self.run_of(first.run)?;
         let Some(ordinal) = first.ordinal.checked_add(count.get() - 1) else {
             return Ok(None);
         };
         let last = ItemRef { ordinal, ..first };
-        let times = |item| tape.item_times(self.captures(), item).map_err(ItemError::Store);
+        let times = |item| run.item_times(self.captures(), item).map_err(ItemError::Store);
         let (Some((start, _)), Some((_, end))) = (times(first)?, times(last)?) else {
             return Ok(None);
         };
@@ -108,7 +109,7 @@ impl Spot {
             Self::Track(track, _) if !holds(model, *track) => return lookup(LookupError::UnknownTrack),
             Self::Track(track, place) => anchor(clock, *place, OnOwned::Track(track.track)),
             Self::Items(item, _, None) => {
-                let track = TrackRef { tape: item.run, track: item.track };
+                let track = TrackRef { run: item.run, track: item.track };
                 let known = holds(model, track);
                 return lookup(if known {
                     LookupError::UnknownItem
@@ -141,15 +142,15 @@ fn anchor(clock: ClockKey, place: Place, on: OnOwned) -> AnchorOwned {
     AnchorOwned { clock, place, on }
 }
 
-/// All of `tape`, up to `now` while it is written.
-fn whole(tape: &Tape, now: SessionTime) -> Place {
-    let end = tape.end().unwrap_or(now).max(tape.start());
-    Place::Span(span(TimeRange { start: tape.start(), end }).expect("the end is at the start or later"))
+/// All of `run`, up to `now` while it is written.
+fn whole(run: &Run, now: SessionTime) -> Place {
+    let end = run.end().unwrap_or(now).max(run.start());
+    Place::Span(span(TimeRange { start: run.start(), end }).expect("the end is at the start or later"))
 }
 
-/// Whether the project knows `track` on its tape.
+/// Whether the project knows `track` in its run.
 fn holds(model: &ProjectModel, track: TrackRef) -> bool {
-    model.state.runs.get(&track.tape).is_some_and(|run| run.tracks.contains(&track.track))
+    model.state.runs.get(&track.run).is_some_and(|run| run.tracks.contains(&track.track))
 }
 
 /// The tick of session time `at` on the host clock: one a nanosecond.

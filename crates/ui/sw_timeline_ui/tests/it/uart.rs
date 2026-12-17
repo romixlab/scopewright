@@ -38,8 +38,8 @@ fn slow_line(bench: &Bench) {
     });
 }
 
-/// The labels the timeline's decoders give each item of the one track of the tape `tape`, with its flags.
-fn labelled(bench: &Bench, tape: sw_api_types::TapeId) -> Vec<(String, u32)> {
+/// The labels the timeline's decoders give each item of the one track of the run `tape`, with its flags.
+fn labelled(bench: &Bench, tape: sw_api_types::RunId) -> Vec<(String, u32)> {
     let captures = bench.commands.captures();
     let store = captures.store();
     let snapshot = store.snapshot().expect("the store is readable");

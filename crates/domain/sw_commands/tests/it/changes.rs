@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
 use sw_api_types::{AnswerOwned, CursorId, GrantEnd, SessionTime, TrackRef};
-use sw_capture_api::{Capture as _, RecordSpecOwned};
+use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_devices::{FakeHub, HubPort, Listing, PortError, Route};
 use sw_devices_api::Hub as _;
 use sw_layouts_api::Layouts as _;
@@ -98,7 +98,7 @@ async fn an_act_changes_the_tapes_and_adds_an_item_to_its_lane() {
     let acts = bench.acts().await;
     let track = bench.commands.who_lane(Bench::person_id()).expect("the person's lane");
     let added = ChangeKind::Items {
-        track: TrackRef { tape, track },
+        track: TrackRef { run: tape.run, track },
         range: acts[0].span,
         added: Count::new(1),
     };
@@ -106,11 +106,11 @@ async fn an_act_changes_the_tapes_and_adds_an_item_to_its_lane() {
 
     let session = bench.served.session();
     let cx = Bench::person();
-    session.rename_tape(&cx, tape, name("plug test")).await.expect("a tape of the session");
+    session.rename_tape(&cx, tape.tape, name("plug test")).await.expect("a tape of the session");
     assert_eq!(follower.seen(), [ChangeKind::Tapes]);
-    session.rename_tape(&cx, tape, name("plug test")).await.expect("a tape of the session");
+    session.rename_tape(&cx, tape.tape, name("plug test")).await.expect("a tape of the session");
     assert_eq!(follower.seen(), [], "its name already");
-    session.remove_tape(&cx, tape).await.expect("a tape of the session");
+    session.remove_tape(&cx, tape.tape).await.expect("a tape of the session");
     assert_eq!(follower.seen(), [ChangeKind::Tapes]);
 }
 
@@ -241,7 +241,7 @@ async fn a_recording_changes_the_tapes_and_the_capture() {
     let capture = bench.served.capture();
     let spec = || RecordSpecOwned {
         sources: Some(sources("pw0", &["console[0].received"])),
-        name: None,
+        onto: RecordOntoOwned::Gathering,
     };
     let both = [ChangeKind::Tapes, ChangeKind::Capture];
     capture.record(&cx, spec()).await.expect("a tape");

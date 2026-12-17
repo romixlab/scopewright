@@ -84,10 +84,10 @@ fn shown(captures: &Captures) -> Vec<Entry> {
 /// The entry of `found`, the result of run `run`; `None` for settings the wire cannot say.
 fn entry_of(captures: &Captures, run: RunId, found: BurstsFound) -> Option<Entry> {
     Some(Entry {
-        input: TrackRef { tape: found.input.0, track: found.input.1 },
+        input: TrackRef { run: found.input.0, track: found.input.1 },
         settings: wire(found.settings)?,
         job: None,
-        output: TrackRef { tape: run, track: found.track },
+        output: TrackRef { run, track: found.track },
         found: found.found,
         captures: captures.clone(),
         finding: None,
@@ -113,8 +113,8 @@ pub(crate) fn start(session: &Arc<Session>, cx: &CallContext, input: TrackRef, s
         nonce,
         ..sw_capture::eventfull_store::RunOptions::deterministic()
     };
-    let bursts = Bursts::begin(captures.store(), (input.tape, input.track), producer(settings), options).map_err(|e| refused(&e))?;
-    let output = TrackRef { tape: bursts.run(), track: bursts.track() };
+    let bursts = Bursts::begin(captures.store(), (input.run, input.track), producer(settings), options).map_err(|e| refused(&e))?;
+    let output = TrackRef { run: bursts.run(), track: bursts.track() };
     let Ok((job, stop)) = locked(&session.jobs).start(PATH, me.id, PHASE) else {
         close(&captures, bursts, true);
         return Err(CallError::Api(SessionError::Limit {
@@ -164,10 +164,10 @@ fn put(list: &mut List, store: (u64, &Captures), entry: Entry) -> Reply<Option<E
     Ok(old)
 }
 
-/// A nonce for a run of the session, refused for an input on a tape the session does not hold.
+/// A nonce for a run of the session, refused for an input on a run the session does not hold.
 fn nonce_of(session: &Session, input: TrackRef) -> Reply<u64> {
     let mut tapes = session.tapes();
-    if !tapes.list().iter().any(|tape| tape.id() == input.tape) {
+    if tapes.run(input.run).is_none() {
         return Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownTape }));
     }
     Ok(tapes.take_nonce())
@@ -216,10 +216,10 @@ pub(crate) fn drop_one(session: &Session, input: TrackRef) -> Reply<()> {
     Ok(())
 }
 
-/// Drops the bursts of the series tracks of `tape`, a tape removed.
-pub(crate) fn drop_of_tape(session: &Session, tape: sw_api_types::TapeId) {
+/// Drops the bursts of the series tracks of `runs`, the runs of a tape removed.
+pub(crate) fn drop_of_runs(session: &Session, runs: &[sw_api_types::RunId]) {
     let mut list = locked(&session.bursts);
-    let (gone, kept) = core::mem::take(&mut list.entries).into_iter().partition(|entry| entry.input.tape == tape);
+    let (gone, kept) = core::mem::take(&mut list.entries).into_iter().partition(|entry| runs.contains(&entry.input.run));
     list.entries = kept;
     drop(list);
     for old in &gone {
@@ -235,7 +235,7 @@ pub(crate) fn drop_of_tape(session: &Session, tape: sw_api_types::TapeId) {
 fn retire(old: &Entry) {
     match &old.finding {
         Some(stop) => stop.ask(),
-        None => drop_run(&old.captures, old.output.tape),
+        None => drop_run(&old.captures, old.output.run),
     }
 }
 

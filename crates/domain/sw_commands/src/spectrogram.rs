@@ -59,7 +59,7 @@ pub(crate) fn start(
         nonce,
         ..sw_capture::eventfull_store::RunOptions::deterministic()
     };
-    let begun = Spectrogram::begin(Arc::clone(captures.store()), (input.tape, input.track), producer(settings), options, threads());
+    let begun = Spectrogram::begin(Arc::clone(captures.store()), (input.run, input.track), producer(settings), options, threads());
     let spectrogram = begun.map_err(|error| refused(&error))?;
     let run = spectrogram.run();
     let started = locked(&session.jobs).start(PATH, me.id, PHASE);
@@ -95,10 +95,10 @@ pub(crate) fn start(
     Ok(job)
 }
 
-/// The captures of the tape of `input`, and a nonce for a run of it.
+/// The captures of the run of `input`, and a nonce for a run of the spectrogram.
 fn tape_of(session: &Session, input: TrackRef) -> Reply<(Captures, u64)> {
     let mut tapes = session.tapes();
-    if !tapes.list().iter().any(|tape| tape.id() == input.tape) {
+    if tapes.run(input.run).is_none() {
         return Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownTape }));
     }
     Ok((tapes.captures().clone(), tapes.take_nonce()))
@@ -127,7 +127,7 @@ pub(crate) fn list(session: &Session) -> Vec<SpectrogramInfo> {
             input: entry.input,
             settings: entry.settings,
             job: entry.job,
-            output: entry.output.map(|track| TrackRef { tape: entry.run, track }),
+            output: entry.output.map(|track| TrackRef { run: entry.run, track }),
         })
         .collect()
 }
@@ -144,10 +144,10 @@ pub(crate) fn drop_one(session: &Session, input: TrackRef) -> Reply<()> {
     Ok(())
 }
 
-/// Drops the spectrograms of the sound tracks of `tape`, a tape removed.
-pub(crate) fn drop_of_tape(session: &Session, tape: sw_api_types::TapeId) {
+/// Drops the spectrograms of the sound tracks of `runs`, the runs of a tape removed.
+pub(crate) fn drop_of_runs(session: &Session, runs: &[sw_api_types::RunId]) {
     let mut list = locked(&session.spectrograms);
-    let (gone, kept) = core::mem::take(&mut list.0).into_iter().partition(|entry| entry.input.tape == tape);
+    let (gone, kept) = core::mem::take(&mut list.0).into_iter().partition(|entry| runs.contains(&entry.input.run));
     list.0 = kept;
     drop(list);
     for old in &gone {

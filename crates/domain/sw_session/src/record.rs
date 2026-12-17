@@ -1,12 +1,12 @@
-//! A recording: the device streams it writes on the current tape, each on a track of its own.
+//! A recording: the device streams it writes on a run of a tape, each on a track of its own.
 
+use crate::run::RunKind;
 use crate::tape_error::TapeError;
-use crate::tapes::{TapeKind, Tapes};
-use sw_api_types::{SessionTime, TAPE_NAME_MAX, TapeId, TrackId};
+use crate::tapes::{Joins, Tapes};
+use sw_api_types::{SessionTime, TapeRun, TrackId};
 use sw_capture::{DeviceSource, Input, Now, OpenStream, Recorder, RecorderTask};
-use ww_api::prelude::MaxLen;
 
-/// The track of a device stream on a tape.
+/// The track of a device stream on a run.
 #[derive(Clone, Debug)]
 pub struct DeviceTrack {
     /// The track.
@@ -16,35 +16,38 @@ pub struct DeviceTrack {
 }
 
 impl Tapes {
-    /// Starts recording `streams` at `start`: on the bench tape when acts opened one, else on a new tape, named `name`
-    /// when given. Each item is placed at the time its device took it, where the device's clock is known, else at the time
-    /// it arrives, by `now`. The caller runs the future, which writes the
-    /// items until the recording stops.
+    /// Starts recording `streams` at `start`. On the gathering tape it continues on the bench run when acts opened
+    /// one, else it opens a run there; a tape of its own closes the bench run and opens a new tape. Each item is
+    /// placed at the time its device took it, where the device's clock is known, else at the time it arrives, by
+    /// `now`. The caller runs the future, which writes the items until the recording stops.
     ///
     /// # Errors
     ///
-    /// [TapeError::Recording] while a recording runs, [TapeError::TooMany] when a new tape is needed and the session
-    /// holds [TAPES_MAX](crate::TAPES_MAX), [TapeError::Capture] when the store refuses the tape or a track. No tape
-    /// is left behind then.
+    /// [TapeError::Recording] while a recording runs, [TapeError::TooMany] or [TapeError::Full] when there is no room
+    /// for the run, [TapeError::Capture] when the store refuses the run or a track. No run is left behind then.
+    ///
+    /// # Panics
+    ///
+    /// When the run it opened is on no tape, which the session never lets happen.
     pub fn start_recording(
         &mut self,
         start: SessionTime,
-        name: Option<MaxLen<String, TAPE_NAME_MAX>>,
+        joins: Joins,
         streams: Vec<OpenStream>,
         now: Now,
-    ) -> Result<(TapeId, RecorderTask), TapeError> {
+    ) -> Result<(TapeRun, RecorderTask), TapeError> {
         if self.recording().is_some() {
             return Err(TapeError::Recording);
         }
-        let (at, opened) = match self.current {
-            Some(at) => (at, false),
-            None => (self.open(TapeKind::Recording, start)?, true),
+        let bench = self.current;
+        let (placed, opened) = match (&joins, bench) {
+            (Joins::Gathering, Some(run)) => (self.tape_run(run).expect("the current run is on a tape"), false),
+            _ => (self.open_run(joins, RunKind::Recording, start)?, true),
         };
-        let tape = self.tape_mut(at);
-        let id = tape.id();
+        let run = self.run_mut(placed.run);
         let mut tracks = Vec::with_capacity(streams.len());
         let mut inputs = Vec::with_capacity(streams.len());
-        let capture = tape.capture.as_mut().expect("the current tape's run is written");
+        let capture = run.capture.as_mut().expect("the current run is written");
         for OpenStream { source, items, clock } in streams {
             match capture.add_device(&source) {
                 Ok((track, writer)) => {
@@ -56,23 +59,22 @@ impl Tapes {
                 Err(error) => {
                     drop(inputs);
                     if opened {
-                        self.remove(id)?;
+                        self.drop_run(placed.run)?;
                     }
                     return Err(TapeError::Capture(error));
                 }
             }
         }
-        let named = name.is_some();
-        if let Some(name) = name {
-            tape.name = name;
-        }
         let (recorder, work) = Recorder::new(inputs, now);
-        tape.devices.retain(|before| !tracks.iter().any(|track| track.id == before.id));
-        tape.devices.extend(tracks);
-        tape.recorder = Some(recorder);
+        run.devices.retain(|before| !tracks.iter().any(|track| track.id == before.id));
+        run.devices.extend(tracks);
+        run.recorder = Some(recorder);
+        if let Some(bench) = bench.filter(|_| opened) {
+            self.close_run(bench, start)?;
+        }
+        self.current = Some(placed.run);
         self.recording = Some(start);
         self.moved.recording = true;
-        self.moved.tapes |= named;
-        Ok((id, work))
+        Ok((placed, work))
     }
 }

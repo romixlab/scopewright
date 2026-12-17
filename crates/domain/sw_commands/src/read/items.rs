@@ -246,12 +246,12 @@ fn meets(test: &FieldTestOwned, value: &ItemValue<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_api_types::{TapeId, TrackId};
+    use sw_api_types::{RunId, TrackId};
 
     /// The track of the pages; no store is read.
     fn track() -> TrackRef {
-        let tape = TapeId { record: [1; 16], nonce: 1 };
-        TrackRef { tape, track: TrackId(1) }
+        let run = RunId { record: [1; 16], nonce: 1 };
+        TrackRef { run, track: TrackId(1) }
     }
 
     fn view(at: i64) -> ItemViewOwned {

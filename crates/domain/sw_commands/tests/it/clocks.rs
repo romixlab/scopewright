@@ -1,5 +1,5 @@
-//! The clocks of a project's sessions (PLAT-19): a project recorded a day before and opened again places its tapes
-//! by wall time, before the tapes recorded now; one saved before sessions had clocks is placed by its file's time.
+//! The clocks of a project's sessions (PLAT-19): a project recorded a day before and opened again places its runs
+//! by wall time, before the runs recorded now; one saved before sessions had clocks is placed by its file's time.
 
 use crate::project::at;
 use crate::session::cycle;
@@ -10,7 +10,7 @@ use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TimeRange};
 use sw_commands::Tick;
-use sw_session_api::{Session as _, TapeInfoOwned};
+use sw_session_api::{RunInfo, Session as _, TapeInfoOwned};
 use ww_si::Nanos;
 
 /// Nanoseconds in a day.
@@ -36,13 +36,14 @@ async fn a_project_of_a_day_before_lies_a_day_before_the_tapes_of_now() {
     let bench = Bench::on_files_at([1; 16], before);
     cycle(&bench).await;
     bench.served.session().save_as(&Bench::person(), at(&file)).await.expect("saved");
-    let old = tapes(&bench).await.pop().expect("the tape of the day before");
+    let old = *tapes(&bench).await.pop().expect("the tape of the day before").runs.last().expect("its run");
     drop(bench);
 
     let bench = Bench::on_files_at([2; 16], WALL_ZERO);
     bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened");
     cycle(&bench).await;
-    let [then, now] = <[TapeInfoOwned; 2]>::try_from(tapes(&bench).await).expect("the two tapes");
+    let [tape] = <[TapeInfoOwned; 1]>::try_from(tapes(&bench).await).expect("one tape gathers both days");
+    let [then, now] = <[RunInfo; 2]>::try_from(tape.runs.into_inner()).expect("a run of each day");
     let (then_end, old_end) = (then.end.expect("closed"), old.end.expect("closed"));
     assert!(then_end < now.start, "no overlap: {then_end:?} before {:?}", now.start);
     assert!((wall(WALL_ZERO, then.start) - wall(before, old.start)).abs() <= SLACK, "start by wall time");

@@ -27,6 +27,8 @@ pub enum ItemError {
     Encode(ww_api::shrink_wrap::Error),
     /// The project refused the entry, or a tape could not be read.
     Store(StoreError),
+    /// The tapes refused the change.
+    Tape(crate::TapeError),
 }
 
 /// A comment thread refused a post or a change.
@@ -90,6 +92,7 @@ impl core::fmt::Display for ItemError {
             Self::ItemIds => f.write_str("the project has no id left for a new item"),
             Self::Encode(_) => f.write_str("the item does not encode"),
             Self::Store(_) => f.write_str("the project refused"),
+            Self::Tape(error) => error.fmt(f),
         }
     }
 }
@@ -99,6 +102,7 @@ impl core::error::Error for ItemError {
         match self {
             Self::Encode(e) => Some(e),
             Self::Store(e) => Some(e),
+            Self::Tape(e) => Some(e),
             _ => None,
         }
     }

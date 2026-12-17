@@ -25,17 +25,17 @@ const SMALL: SpectrogramSettings = SpectrogramSettings {
     ..SpectrogramSettings::DEFAULT
 };
 
-/// A sound file of a sawtooth opened as a tape of the bench's session; its sound track.
+/// A sound file of a sawtooth opened as a run of the bench's session; its sound track.
 async fn sound(bench: &Bench) -> TrackRef {
     let session = bench.served.session();
     let file = bench.root.path().join("ice.wav");
     let samples: Vec<i64> = sw_sound_testkit::saw(16).take(usize::try_from(SAMPLES).expect("a few")).collect();
     Clip { rate: 192_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
     let file = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
-    let tape = session.open_sound(&Bench::person(), file, None).await.expect("opened");
-    let described = bench.commands.captures().store().described(tape).expect("described");
+    let run = session.open_sound(&Bench::person(), file, None, false).await.expect("opened").at.run;
+    let described = bench.commands.captures().store().described(run).expect("described");
     let def = described.tracks.values().find(|def| def.label == sw_sound::LABEL).expect("a sound track");
-    TrackRef { tape, track: describe::track_def_id(def) }
+    TrackRef { run, track: describe::track_def_id(def) }
 }
 
 /// Lets the job run on the test's runtime until it ends; how it ended.
@@ -76,7 +76,7 @@ async fn a_spectrogram_shows_and_new_settings_replace_it() {
     let first = listed.first().copied().expect("one spectrogram");
     assert_eq!((first.input, first.settings, first.job), (input, SMALL, job), "{first:?}");
     let output = first.output.expect("its grid track");
-    assert!(shows(&store, output.tape), "the result shows over its track");
+    assert!(shows(&store, output.run), "the result shows over its track");
 
     let wider = SpectrogramSettings { fft: Count::new(2048), overlap: Count::new(1024), ..SMALL };
     let rerun = session.spectrogram(&cx, input, wider).await.expect("begun again");
@@ -85,13 +85,13 @@ async fn a_spectrogram_shows_and_new_settings_replace_it() {
     assert_eq!(listed.len(), 1, "one per track");
     let second = listed.first().copied().expect("one spectrogram");
     assert_eq!((second.settings, second.job), (wider, rerun), "the new settings");
-    assert!(hidden(&store, output.tape) && !shows(&store, output.tape), "the old run is gone");
+    assert!(hidden(&store, output.run) && !shows(&store, output.run), "the old run is gone");
     let second = second.output.expect("its grid track");
-    assert!(shows(&store, second.tape), "the new one shows");
+    assert!(shows(&store, second.run), "the new one shows");
 
     session.drop_spectrogram(&cx, input).await.expect("dropped");
     assert!(session.spectrograms(&cx).await.expect("the spectrograms").is_empty(), "none left");
-    assert!(hidden(&store, second.tape), "its run is hidden");
+    assert!(hidden(&store, second.run), "its run is hidden");
     assert_eq!(refused(session.drop_spectrogram(&cx, input).await), Some(SessionError::NotFound));
 }
 
@@ -116,8 +116,8 @@ async fn a_job_cancelled_or_replaced_before_it_runs_stops() {
     let shown: Vec<_> = store.snapshot().expect("a snapshot").layers.values().flatten().map(|layer| layer.run).collect();
     let listed = session.spectrograms(&cx).await.expect("listed");
     let output = listed.first().and_then(|s| s.output).expect("the last one's track");
-    assert!(shown.contains(&output.tape), "the last one shows");
-    assert_eq!(shown.iter().filter(|run| **run != input.tape).count(), 1, "nothing else of the spectrograms shows");
+    assert!(shown.contains(&output.run), "the last one shows");
+    assert_eq!(shown.iter().filter(|run| **run != input.run).count(), 1, "nothing else of the spectrograms shows");
     assert_eq!(refused(session.cancel_job(&cx, JobId(77)).await), Some(SessionError::UnknownJob));
 }
 
@@ -136,7 +136,7 @@ async fn bad_settings_tapes_and_tracks_are_refused() {
         let reply = session.spectrogram(&cx, input, bad).await;
         assert!(matches!(reply, Err(CallError::Common(_))), "{bad:?}: {reply:?}");
     }
-    let elsewhere = TrackRef { tape: RunId { record: [9; 16], nonce: 9 }, ..input };
+    let elsewhere = TrackRef { run: RunId { record: [9; 16], nonce: 9 }, ..input };
     let reply = session.spectrogram(&cx, elsewhere, SMALL).await;
     assert_eq!(refused(reply), Some(SessionError::Lookup { lookup: LookupError::UnknownTape }));
     let no_track = TrackRef { track: sw_api_types::TrackId(0xdead), ..input };

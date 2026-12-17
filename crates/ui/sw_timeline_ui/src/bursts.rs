@@ -43,7 +43,7 @@ pub(crate) fn series_of(store: &Store, track: TrackId) -> Option<TrackRef> {
     let runs: BTreeSet<_> = shown.layers.get(&track)?.iter().map(|layer| layer.run).collect();
     runs.into_iter()
         .find(|run| Bursts::channels_of(store, (*run, track)).is_some())
-        .map(|tape| TrackRef { tape, track })
+        .map(|run| TrackRef { run, track })
 }
 
 /// The entry Analyse ▸ Bursts of a series lane; off when `has` bursts already.
@@ -309,7 +309,7 @@ mod tests {
 
     /// Bursts of channel 0 of a series of two channels, with `settings`.
     fn info(settings: BurstsSettings) -> BurstsInfo {
-        let input = TrackRef { tape: RunId { record: [1; 16], nonce: 1 }, track: TrackId(1) };
+        let input = TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(1) };
         BurstsInfo {
             input,
             settings,

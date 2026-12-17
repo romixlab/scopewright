@@ -10,7 +10,8 @@
 #[cfg(feature = "std")]
 use sw_api_types::SourceRefOwned;
 use sw_api_types::{
-    ItemRef, LimitError, LookupError, SessionId, SessionSpan, SessionTime, SourceRef, TAPE_NAME_MAX, TapeId, TimeRange, TrackRef,
+    ItemRef, LimitError, LookupError, RunId, SessionId, SessionSpan, SessionTime, SourceRef, TAPE_NAME_MAX, TapeId, TapeRun, TimeRange,
+    TrackRef,
 };
 use ww_api::prelude::*;
 #[cfg(feature = "std")]
@@ -53,9 +54,9 @@ pub const VALUE_TEXT_MAX: usize = 256;
 /// Commands that record and read tracks of the caller's session.
 #[ww_trait(local = "Capture")]
 pub trait CaptureApi {
-    /// Starts recording onto a new tape.
+    /// Starts recording: a new run on the gathering tape, or on a tape of its own.
     #[effect(edit)]
-    fn record(spec: RecordSpec<'i>) -> Result<TapeId, CaptureError>;
+    fn record(spec: RecordSpec<'i>) -> Result<TapeRun, CaptureError>;
 
     /// Stops recording.
     #[effect(edit)]
@@ -103,18 +104,32 @@ pub trait CaptureApi {
 pub struct RecordSpec<'i> {
     /// The sources to record; `None` records every live source.
     pub sources: Option<MaxLen<RefVec<'i, SourceRef<'i>>, RECORD_SOURCES_MAX>>,
-    /// The tape's name; `None` names it "tape-N".
-    pub name: Option<MaxLen<&'i str, TAPE_NAME_MAX>>,
+    /// The tape it goes on.
+    pub onto: RecordOnto<'i>,
 }
 
-/// A tape that stopped recording.
+/// The tape a recording goes on.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
+pub enum RecordOnto<'i> {
+    /// The gathering tape, with the bench's acts and the files opened; it continues the bench's run.
+    Gathering,
+    /// A tape of its own, for sources heavy from their start, such as an SDR's samples.
+    Own {
+        /// Its name; `None` names it "tape-N".
+        name: Option<MaxLen<&'i str, TAPE_NAME_MAX>>,
+    },
+}
+
+/// A recording that stopped.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct StoppedTape<'i> {
-    /// The tape.
+    /// Its tape.
     pub tape: TapeId,
-    /// Its name.
+    /// Its run.
+    pub run: RunId,
+    /// The tape's name.
     pub name: MaxLen<&'i str, TAPE_NAME_MAX>,
-    /// The time range it covers.
+    /// The time range the run covers.
     pub range: TimeRange,
 }
 
@@ -123,10 +138,10 @@ pub struct StoppedTape<'i> {
 pub enum CaptureState {
     /// Nothing records.
     Idle,
-    /// A tape records.
+    /// A run records.
     Recording {
-        /// The tape.
-        tape: TapeId,
+        /// Its tape and run.
+        at: TapeRun,
         /// When it started.
         since: SessionTime,
     },
@@ -135,7 +150,7 @@ pub enum CaptureState {
 /// Which tracks to list.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct TrackFilter<'i> {
-    /// Only tracks of this tape.
+    /// Only tracks of the runs of this tape.
     pub tape: Option<TapeId>,
     /// Only tracks of this source.
     pub source: Option<SourceRef<'i>>,

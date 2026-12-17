@@ -7,9 +7,11 @@
 
 mod bursts;
 mod mcp;
+mod session;
 
 pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use mcp::{McpSettings, ReplySize};
+pub use session::{FileSize, SessionSettings};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -28,6 +30,8 @@ pub struct Settings {
     pub mcp: McpSettings,
     /// What the bursts lanes offer (TL-15).
     pub bursts: BurstsSettings,
+    /// How a session groups its runs into tapes.
+    pub session: SessionSettings,
 }
 
 /// The settings of Scopewright `version` with their schema; `version` is named where a file has a key it does not
@@ -52,7 +56,8 @@ mod tests {
                 "mcp.list_page_max",
                 "mcp.batch_max",
                 "mcp.reply_max",
-                "bursts.presets"
+                "bursts.presets",
+                "session.new_tape_offer_bytes"
             ]
         );
         for key in &keys {

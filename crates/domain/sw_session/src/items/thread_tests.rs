@@ -38,9 +38,9 @@ fn a_thread_on_items_a_stretch_and_a_time_lists_each_target_and_their_span() {
     let mut tapes = tapes();
     let lane = tapes.record_act(&act(2, 10), doer("agent")).expect("an act");
     tapes.record_act(&act(2, 30), doer("agent")).expect("an act");
-    let track = TrackRef { tape: lane.tape, track: lane.track };
+    let track = TrackRef { run: lane.at.run, track: lane.track };
     let items = TargetOwned::Items {
-        first: ItemRef { run: lane.tape, track: lane.track, ordinal: 0 },
+        first: ItemRef { run: lane.at.run, track: lane.track, ordinal: 0 },
         count: Count::new(2),
     };
     let stretch = TargetOwned::Stretch { track, range: TimeRange { start: at(12), end: at(20) } };
@@ -53,12 +53,12 @@ fn a_thread_on_items_a_stretch_and_a_time_lists_each_target_and_their_span() {
     assert_eq!(listed[0].range, Some(TimeRange { start: at(10), end: at(40) }), "from the first item to the time");
     assert!(listed[1].targets.is_empty() && listed[1].range.is_none(), "about the whole session");
     let none = TargetOwned::Items {
-        first: ItemRef { run: lane.tape, track: lane.track, ordinal: 0 },
+        first: ItemRef { run: lane.at.run, track: lane.track, ordinal: 0 },
         count: Count::new(0),
     };
     assert!(matches!(tapes.comment(by(ANNA), &[none], "x", Vec::new()), Err(ItemError::NoItems)));
     let past = TargetOwned::Items {
-        first: ItemRef { run: lane.tape, track: lane.track, ordinal: 1 },
+        first: ItemRef { run: lane.at.run, track: lane.track, ordinal: 1 },
         count: Count::new(2),
     };
     assert!(matches!(
@@ -72,7 +72,7 @@ fn a_thread_on_items_a_stretch_and_a_time_lists_each_target_and_their_span() {
 fn a_stretch_from_before_its_tape_reads_back_on_its_track() {
     let mut tapes = tapes();
     let lane = tapes.record_act(&act(2, 10), doer("agent")).expect("an act");
-    let track = TrackRef { tape: lane.tape, track: lane.track };
+    let track = TrackRef { run: lane.at.run, track: lane.track };
     let stretch = TargetOwned::Stretch { track, range: TimeRange { start: at(5), end: at(12) } };
     tapes.comment(by(ANNA), core::slice::from_ref(&stretch), "from before", Vec::new()).expect("put");
     let on: Vec<_> = every(&tapes)[0].targets.iter().cloned().collect();

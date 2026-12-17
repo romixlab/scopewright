@@ -104,7 +104,7 @@ impl Analyses {
             }
             if let Some(found) = known.bursts.iter().find(|b| b.output.track == track) {
                 let running = found.job.is_some_and(|job| known.running.contains(&job));
-                let channels = Bursts::channels_of(&store, (found.input.tape, found.input.track));
+                let channels = Bursts::channels_of(&store, (found.input.run, found.input.track));
                 return bursts::settings_entries(found, &known.presets, running, channels);
             }
             let mut entries = sound_of(&store, track).map_or_else(Vec::new, |sound| analyse_entries(&known, sound));
@@ -213,7 +213,7 @@ fn sound_of(store: &Store, track: TrackId) -> Option<TrackRef> {
             .tracks
             .values()
             .any(|def| def.label == sw_sound::LABEL && describe::track_def_id(def) == track);
-        sound.then_some(TrackRef { tape: run, track })
+        sound.then_some(TrackRef { run, track })
     })
 }
 
@@ -370,7 +370,7 @@ mod tests {
     fn every_offered_setting_is_taken_and_ticked_once_per_menu() {
         let info = SpectrogramInfo {
             input: TrackRef {
-                tape: sw_api_types::RunId { record: [1; 16], nonce: 1 },
+                run: sw_api_types::RunId { record: [1; 16], nonce: 1 },
                 track: TrackId(1),
             },
             settings: SpectrogramSettings::DEFAULT,
