@@ -11,4 +11,5 @@ mod log;
 mod open;
 mod pages;
 mod settings;
+mod tabs;
 mod ui;

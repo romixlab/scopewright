@@ -19,7 +19,7 @@ use scopewright::session::Session;
 use crate::ui::{app, app_on};
 
 /// A session clock that never moves: the time left on a card is the same in every run.
-struct StillClock;
+pub(crate) struct StillClock;
 
 impl Clock for StillClock {
     fn now(&self) -> SessionTime {

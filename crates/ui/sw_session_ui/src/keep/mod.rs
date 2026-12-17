@@ -3,8 +3,9 @@
 //! [`Keeper`] reads the caller's session when the change feed tells of a change in its data. The bottom bar shows its
 //! size and whether it is in RAM, in the untitled folder or saved; once it moved to the untitled folder a quiet item
 //! says so and offers Save as there. Save, Save as and Close are actions of the File menu. Closing the session or the
-//! window with unsaved changes asks Save, Discard or Cancel: the app's one modal. Every step is a command of the
-//! session area, sent through the gate as the person at the window.
+//! window with unsaved changes asks Save, Discard or Cancel: the app's one modal. A tab's close focuses its session
+//! first, so the ask names the session it closes. Every step is a command of the session area, sent through the gate
+//! as the person at the window.
 
 mod ask;
 mod bar;
@@ -12,6 +13,7 @@ mod model;
 
 use ask::Ask;
 use model::{Command, Done, Shown};
+use sw_api::sw_api_types::SessionId;
 use sw_panels::{Api, Changes};
 use ve_basics::actions::Action;
 use ve_basics::calls::Feed;
@@ -20,6 +22,7 @@ use ww_si::Millis;
 
 pub use ask::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE};
 pub use bar::{SPILLED, STORAGE};
+pub(crate) use model::shows;
 
 /// The File menu's Save.
 pub const SAVE: &str = "session.save";
@@ -38,6 +41,22 @@ pub struct Notice {
     pub tone: Tone,
     /// What happened.
     pub text: String,
+}
+
+/// Sends `call`, the command `what`, on `feed`; when too many commands wait it is not sent, and a notice in
+/// `notices` says so.
+pub(crate) fn send_or_tell<T>(
+    feed: &mut Feed<T, Changes>,
+    notices: &mut Vec<Notice>,
+    what: String,
+    call: impl Future<Output = T> + Send + 'static,
+) {
+    if feed.send(call).is_err() {
+        notices.push(Notice {
+            tone: Tone::Crit,
+            text: format!("{what} was not sent: too many commands wait"),
+        });
+    }
 }
 
 /// The File menu's actions on the session: Save, Save as and Close.
@@ -73,6 +92,8 @@ pub struct Keeper {
     ask: Option<Ask>,
     /// The person answered the ask: the window's next close goes through.
     may_quit: bool,
+    /// The session of a tab to close, once the caller is bound to it.
+    closing: Option<SessionId>,
     notices: Vec<Notice>,
 }
 
@@ -87,6 +108,7 @@ impl Keeper {
             path: None,
             ask: None,
             may_quit: false,
+            closing: None,
             notices: Vec::new(),
         }
     }
@@ -105,13 +127,6 @@ impl Keeper {
         std::mem::take(&mut self.notices)
     }
 
-    /// The session's name, its path (empty before it is saved) and whether it has unsaved changes, for the top bar.
-    pub fn document(&self) -> Option<(String, String, bool)> {
-        let shown = self.shown.as_ref()?;
-        let path = shown.info.path.as_ref().map(|path| path.0.as_str().to_owned()).unwrap_or_default();
-        Some((shown.info.name.as_str().to_owned(), path, shown.info.unsaved))
-    }
-
     /// The session has changes not saved, as last read.
     pub fn unsaved(&self) -> bool {
         self.shown.as_ref().is_some_and(|shown| shown.info.unsaved)
@@ -127,6 +142,17 @@ impl Keeper {
             _ => return false,
         }
         true
+    }
+
+    /// Closes the session `id` of a tab: focuses it first when it is not the caller's, then closes it as
+    /// [CLOSE] does, asking when it has unsaved changes.
+    pub fn close_tab(&mut self, id: SessionId) {
+        if self.shown.as_ref().is_some_and(|shown| shown.info.id == id) {
+            self.fire(CLOSE);
+            return;
+        }
+        self.closing = Some(id);
+        self.send(Command::Attach(id));
     }
 
     /// Why Save cannot run now, or `None` when it can.
@@ -156,10 +182,7 @@ impl Keeper {
     }
 
     fn send(&mut self, command: Command) {
-        let what = command.what();
-        if self.feed.send(model::send(self.api.clone(), command)).is_err() {
-            self.notice(Tone::Crit, format!("{what} was not sent: too many commands wait"));
-        }
+        send_or_tell(&mut self.feed, &mut self.notices, command.what(), model::send(self.api.clone(), command));
     }
 
     fn notice(&mut self, tone: Tone, text: String) {
@@ -175,7 +198,11 @@ impl Keeper {
                     self.notice(Tone::Warn, text);
                 }
                 self.read_error = None;
+                let close = self.closing.take_if(|id| *id == shown.info.id).is_some();
                 self.shown = Some(shown);
+                if close {
+                    self.fire(CLOSE);
+                }
             }
             Done::Read(Err(error)) => {
                 self.read_error = Some(error);
@@ -193,7 +220,11 @@ impl Keeper {
         match (result, &command) {
             (Ok(()), Command::SaveAs(path)) => self.notice(Tone::Good, format!("Saved as {path}")),
             (Ok(()), Command::Save) => self.notice(Tone::Good, "Saved".to_owned()),
-            (Ok(()), Command::Close { .. }) => {}
+            (Ok(()), Command::Close { .. } | Command::Attach(_)) => {}
+            (Err(error), Command::Attach(_)) => {
+                self.closing = None;
+                self.notice(Tone::Crit, format!("{} failed: {error}", command.what()));
+            }
             (Err(error), _) => self.notice(Tone::Crit, format!("{} failed: {error}", command.what())),
         }
     }

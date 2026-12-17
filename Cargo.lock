@@ -5797,6 +5797,7 @@ dependencies = [
  "sw_fake_device",
  "sw_panels",
  "sw_session",
+ "sw_settings",
  "sw_ui_testkit",
  "ve_basics",
  "ve_dash",

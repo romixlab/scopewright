@@ -87,6 +87,13 @@ This file is the single source of truth for what Scopewright does, what is broke
     empty session takes its place (`sw_commands/src/tabs.rs`).
   - Done: `session.similar` lists the open sessions with the same device and file track keys, Who tracks aside
     (`sw_commands/src/similar.rs`).
+  - Done: a tab per open session at the top of the window, with its unsaved dot and a read-only tag; the panels
+    draw the focused tab's session. A click focuses a tab, `+` opens a new session, a tab's close asks Save,
+    Discard or Cancel when unsaved. A project opened again focuses its tab. The setting `projects.similar_opens`
+    (`tab` or `compare`) says how a similar project opens; until the comparison view exists, `compare` opens a tab
+    and says so (`sw_session_ui/src/tabs/`, `sw_settings/src/projects.rs`). Tests: `scopewright/tests/it/tabs.rs`.
+  - Next: the project's colour band on its tab, a tab in its own OS window, the comparison view behind
+    `projects.similar_opens = "compare"`.
   - Done: a recording and an act on hardware go to the caller's session. A device stream is recorded by one session
     at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_commands/src/recorders.rs`).
     Changes of the process (devices, roles, sources, layouts, actors, grants, approvals) reach every session's

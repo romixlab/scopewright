@@ -22,7 +22,7 @@ use crate::ui::app_on;
 const FRAMES_MAX: usize = 40;
 
 /// `session` with a fake Portwright under role `pw0`, cycled once by the person: a tape not saved.
-fn with_data(session: &Session) {
+pub(crate) fn with_data(session: &Session) {
     let index = session.commands().mount("pw0", Arc::new(FakePortwright::new())).expect("pw0 is a role");
     let cx = CallContext::local();
     let slot = block_on(session.served().devices(&cx, index)).expect("pw0 is there");
@@ -38,7 +38,7 @@ fn unsaved(session: &Session) -> bool {
 }
 
 /// Steps frames until `shown` holds, at most [FRAMES_MAX].
-fn until(h: &mut Harness<'static, App>, what: &str, shown: impl Fn(&Harness<'static, App>) -> bool) {
+pub(crate) fn until(h: &mut Harness<'static, App>, what: &str, shown: impl Fn(&Harness<'static, App>) -> bool) {
     for _ in 0..FRAMES_MAX {
         if shown(h) {
             return;
@@ -58,7 +58,7 @@ fn app_with_data(session: &Session) -> Harness<'static, App> {
 }
 
 /// The ask is open with its three choices.
-fn asks(h: &mut Harness<'static, App>) {
+pub(crate) fn asks(h: &mut Harness<'static, App>) {
     until(h, "the close ask", |h| h.query_by_label(ASK_TITLE).is_some());
     h.get_by_label(ASK_SAVE);
     h.get_by_label(ASK_DISCARD);

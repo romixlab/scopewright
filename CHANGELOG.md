@@ -52,6 +52,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `session.tab` keeps an empty session open in its tab while the person looks at another (PLAT-8).
 - `session.similar` lists open sessions with the same device and file tracks, Who tracks aside (PLAT-8).
 - A change feed follows its connection to another session; `ChangeKind::Sessions` tells the list changed (PLAT-8).
+- A tab per open session at the top of the window; the panels follow the focused tab (PLAT-8).
+- Setting `projects.similar_opens`: a project like an open one opens in a tab, or compared later (PLAT-8).
 
 ### Changed
 
