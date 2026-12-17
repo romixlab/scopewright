@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-17
+
 ### Added
 
 - `session.threads`, `reply`, `resolve`, `edit_comment`, `add_targets` and `remove_target` work comment threads (TL-11).
