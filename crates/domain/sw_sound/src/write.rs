@@ -1,6 +1,7 @@
 //! A sound file written on a series track of a capture, its samples as the file stores them.
 
 use crate::SoundError;
+use core::ops::ControlFlow;
 use eventfull_core::TrackHints;
 use eventfull_core::TrackId;
 use eventfull_sound::AudioInfo;
@@ -8,7 +9,7 @@ use eventfull_store::SeriesWriter;
 use eventfull_symphonia::{Encoding, FileSample, SoundFile};
 use eventfull_time::{Tick, TickSpan};
 use sw_capture::{Capture, SeriesTrack};
-use ww_si::units::Sample;
+use ww_si::units::{Byte, Sample};
 use ww_si::{Count, Magnitude};
 use ww_tape::Element;
 use ww_tape::samples::Scalar;
@@ -44,6 +45,24 @@ pub struct Opened {
 /// [SoundError::File] when the file does not decode; [SoundError::TooLong] past [SAMPLES_MAX] samples;
 /// [SoundError::Capture] when the capture refuses the track or its samples. The track keeps what was written before.
 pub fn write(capture: &mut Capture, file: &mut SoundFile, name: &str, start: Tick) -> Result<Opened, SoundError> {
+    write_paced(capture, file, (name, start), &mut |_| ControlFlow::Continue(()))
+}
+
+/// What a paced write is told after each block of a file: the samples written so far, each with every channel. It
+/// breaks to stop the write.
+pub type Pace<'a> = dyn FnMut(Count<Sample, u64>) -> ControlFlow<()> + 'a;
+
+/// [write], telling `pace` after each block how far it got; a `pace` that breaks stops it with [SoundError::Stopped].
+///
+/// # Errors
+///
+/// As [write]; [SoundError::Stopped] when `pace` broke. The track keeps what was written before.
+pub fn write_paced(
+    capture: &mut Capture,
+    file: &mut SoundFile,
+    (name, start): (&str, Tick),
+    pace: &mut Pace<'_>,
+) -> Result<Opened, SoundError> {
     let info = *file.info();
     let encoding = file.encoding();
     let (element, scale) = stored(encoding);
@@ -60,14 +79,33 @@ pub fn write(capture: &mut Capture, file: &mut SoundFile, name: &str, start: Tic
     file.rewind()?;
     let channels = usize::from(info.channels.get());
     let samples = match encoding {
-        Encoding::Int8 | Encoding::Int16 => pump::<i16>(file, &mut series, channels)?,
-        Encoding::Int24 | Encoding::Int32 => pump::<i32>(file, &mut series, channels)?,
-        Encoding::Float32 | Encoding::Float64 => pump::<f32>(file, &mut series, channels)?,
+        Encoding::Int8 | Encoding::Int16 => pump::<i16>(file, &mut series, channels, pace)?,
+        Encoding::Int24 | Encoding::Int32 => pump::<i32>(file, &mut series, channels, pace)?,
+        Encoding::Float32 | Encoding::Float64 => pump::<f32>(file, &mut series, channels, pace)?,
     };
     let shape = info.shape();
     let end = i64::try_from(samples.get()).ok().and_then(|n| shape.tick_of(start, n));
     let span = end.and_then(|end| TickSpan::new(start, end)).ok_or(SoundError::TooLong { max: SAMPLES_MAX })?;
     Ok(Opened { track, span, info, encoding })
+}
+
+/// The samples `file` holds, each with every channel, as its header counts them; `None` where it does not say.
+pub fn samples(file: &SoundFile) -> Option<Count<Sample, u64>> {
+    let info = file.info();
+    let ticks = u128::try_from(info.length?.0).ok()?;
+    let ticks_per_second = u128::try_from(eventfull_sound::TICKS_PER_SECOND).ok()?;
+    let samples = (ticks * u128::from(info.rate.get())).div_ceil(ticks_per_second);
+    u64::try_from(samples).ok().map(Count::new)
+}
+
+/// Bytes the samples of `file` take on its track, as its header counts them; `None` where it does not say.
+pub fn stored_bytes(file: &SoundFile) -> Option<Count<Byte, u64>> {
+    let width: u64 = match file.encoding() {
+        Encoding::Int8 | Encoding::Int16 => 2,
+        Encoding::Int24 | Encoding::Int32 | Encoding::Float32 | Encoding::Float64 => 4,
+    };
+    let values = samples(file)?.get().checked_mul(u64::from(file.info().channels.get()))?;
+    values.checked_mul(width).map(Count::new)
 }
 
 /// The element and scale a track stores samples of `encoding` with: the scale makes full scale 1.
@@ -84,6 +122,7 @@ fn pump<T: FileSample + ww_tape::Sample>(
     file: &mut SoundFile,
     series: &mut SeriesWriter,
     channels: usize,
+    pace: &mut Pace<'_>,
 ) -> Result<Count<Sample, u64>, SoundError> {
     let mut block = Vec::new();
     let mut written = 0u64;
@@ -103,6 +142,9 @@ fn pump<T: FileSample + ww_tape::Sample>(
         written = written.saturating_add(u64::try_from(fresh.len() / channels).unwrap_or(u64::MAX));
         if written > SAMPLES_MAX.get() {
             return Err(SoundError::TooLong { max: SAMPLES_MAX });
+        }
+        if pace(Count::new(written)).is_break() {
+            return Err(SoundError::Stopped);
         }
     }
     Ok(Count::new(written))
