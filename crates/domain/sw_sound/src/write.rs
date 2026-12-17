@@ -52,11 +52,11 @@ pub fn write(capture: &mut Capture, file: &mut SoundFile, name: &str, start: Tic
 /// breaks to stop the write.
 pub type Pace<'a> = dyn FnMut(Count<Sample, u64>) -> ControlFlow<()> + 'a;
 
-/// [write], telling `pace` after each block how far it got; a `pace` that breaks stops it with [SoundError::Stopped].
+/// [`write()`], telling `pace` after each block how far it got; a `pace` that breaks stops it with [SoundError::Stopped].
 ///
 /// # Errors
 ///
-/// As [write]; [SoundError::Stopped] when `pace` broke. The track keeps what was written before.
+/// As [`write()`]; [SoundError::Stopped] when `pace` broke. The track keeps what was written before.
 pub fn write_paced(
     capture: &mut Capture,
     file: &mut SoundFile,
@@ -92,10 +92,10 @@ pub fn write_paced(
 /// The samples `file` holds, each with every channel, as its header counts them; `None` where it does not say.
 pub fn samples(file: &SoundFile) -> Option<Count<Sample, u64>> {
     let info = file.info();
-    let ticks = u128::try_from(info.length?.0).ok()?;
-    let ticks_per_second = u128::try_from(eventfull_sound::TICKS_PER_SECOND).ok()?;
-    let samples = (ticks * u128::from(info.rate.get())).div_ceil(ticks_per_second);
-    u64::try_from(samples).ok().map(Count::new)
+    let length = u128::try_from(info.length?.0).ok()?;
+    let rate = u128::from(info.rate.get());
+    let whole = (length * rate).div_ceil(u128::try_from(eventfull_sound::TICKS_PER_SECOND).ok()?);
+    u64::try_from(whole).ok().map(Count::new)
 }
 
 /// Bytes the samples of `file` take on its track, as its header counts them; `None` where it does not say.

@@ -42,7 +42,8 @@ impl Clip {
     ///
     /// As [`Self::wav`], or `date` or `time` is longer than its field.
     pub fn bwf(self, path: &Path, values: &[i64], (date, time): (&str, &str)) -> io::Result<()> {
-        assert!(date.len() <= 10 && time.len() <= 8, "a date is 10 bytes and a time 8");
+        assert!(date.len() <= 10, "a date is 10 bytes");
+        assert!(time.len() <= 8, "a time is 8 bytes");
         let mut bext = vec![0u8; 320];
         bext.extend_from_slice(date.as_bytes());
         bext.resize(330, 0);

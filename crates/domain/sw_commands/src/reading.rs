@@ -21,7 +21,9 @@ use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Sample;
-use ww_si::{Count, Nanos, Permille};
+use ww_si::prefix::Milli;
+use ww_si::units::Ratio;
+use ww_si::{Count, Fixed, Nanos, Permille, Range};
 
 /// The name of a read's task.
 const TASK: &str = "sw-sound-read";
@@ -107,7 +109,7 @@ fn read(session: &Session, plan: Plan, mut run: Unjoined, (job, stop): (JobId, &
         let done = permille(written, total);
         if told != Some(done) {
             told = Some(done);
-            progress(session, job, done, READING);
+            progress(session, job, done.unbounded(), READING);
         }
         ControlFlow::Continue(())
     };
@@ -132,13 +134,16 @@ fn read(session: &Session, plan: Plan, mut run: Unjoined, (job, stop): (JobId, &
     }
 }
 
+/// How much of a job is done, in thousandths: 0 to 1000.
+type Done = Fixed<Ratio, Milli, u16, Range<0, 1000>>;
+
 /// How much of `total` samples `written` is, in thousandths; none while the file does not say its length.
-fn permille(written: Count<Sample, u64>, total: Option<Count<Sample, u64>>) -> Permille<u16> {
+fn permille(written: Count<Sample, u64>, total: Option<Count<Sample, u64>>) -> Done {
     let Some(total) = total.filter(|total| total.get() > 0) else {
-        return Permille::new(0);
+        return Done::bounded(0);
     };
     let done = u128::from(written.get().min(total.get())) * 1000 / u128::from(total.get());
-    Permille::new(u16::try_from(done).expect("at most 1000"))
+    Done::try_new(u16::try_from(done).unwrap_or(1000)).unwrap_or(Done::bounded(1000))
 }
 
 /// Notes that job `job` got `done` of its work, in `phase`.
