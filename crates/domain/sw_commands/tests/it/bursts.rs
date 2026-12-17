@@ -29,7 +29,8 @@ pub(crate) async fn clicks(bench: &Bench) -> TrackRef {
     let samples = sw_sound_testkit::clicks(16, SAMPLES, &CLICKS, CLICK);
     Clip { rate: RATE, bytes: 2 }.wav(&file, &samples).expect("the clip written");
     let file = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
-    let run = session.open_sound(&Bench::person(), file, None, false).await.expect("opened").at.run;
+    let opened = session.open_sound(&Bench::person(), file, None, false).await.expect("opened");
+    let run = bench.read(opened).await.run;
     let described = bench.commands.captures().store().described(run).expect("described");
     let def = described.tracks.values().find(|def| def.label == sw_sound::LABEL).expect("a sound track");
     TrackRef { run, track: describe::track_def_id(def) }
@@ -142,7 +143,8 @@ async fn bad_settings_tapes_and_channels_are_refused() {
     assert_eq!(refused(session.find_bursts(&cx, no_track, default).await), Some(SessionError::NotSeries));
     let second_channel = BurstsSettings { channel: 1, ..default };
     assert_eq!(refused(session.find_bursts(&cx, input, second_channel).await), Some(SessionError::NotSeries));
-    assert!(session.jobs(&cx).await.expect("the jobs").is_empty(), "nothing refused starts a job");
+    let jobs = session.jobs(&cx).await.expect("the jobs");
+    assert!(jobs.iter().all(|job| job.path.as_str() == "session.open_sound"), "nothing refused starts a job: {jobs:?}");
 }
 
 /// A preset of the app's settings named `name`, of the defaults but for `gap`.

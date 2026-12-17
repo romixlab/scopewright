@@ -41,6 +41,8 @@ mod process;
 mod project;
 mod rate;
 mod read;
+#[cfg(not(target_arch = "wasm32"))]
+mod reading;
 mod record;
 mod recorders;
 mod root;

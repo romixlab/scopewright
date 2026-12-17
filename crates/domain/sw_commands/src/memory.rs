@@ -248,6 +248,50 @@ fn spills(session: &Session, captures: &Captures) -> bool {
     }
 }
 
+/// Whether `session` can spill to disk now: its store lies in memory alone, and it has a disk.
+pub(crate) fn can_spill(session: &Session) -> bool {
+    let captures = session.tapes().captures().clone();
+    captures.held().is_some() && spills(session, &captures)
+}
+
+/// Whether `bytes` more fit `session`'s store.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Room {
+    /// They fit: in RAM below its limit, or on disk.
+    Fits,
+    /// They fit only once the session spills to disk.
+    Spill,
+    /// They do not fit its RAM limit, this many bytes, and it has no disk.
+    Full(Bytes),
+}
+
+/// Whether `bytes` more fit `session`'s store, with what it holds in RAM now.
+pub(crate) fn room_for(session: &Session, bytes: Bytes) -> Room {
+    let captures = session.tapes().captures().clone();
+    let (Some(held), Some(max)) = (captures.held(), captures.memory_max()) else {
+        return Room::Fits;
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    if captures.spilled_to().is_some() {
+        return Room::Fits;
+    }
+    let held = match held {
+        Ok(held) => held.bytes,
+        Err(error) => {
+            // The store still bounds what it takes, and says so when it is full.
+            marks::project_failed("counted", &error);
+            return Room::Fits;
+        }
+    };
+    if held.get().saturating_add(bytes.get()) <= max.get() {
+        Room::Fits
+    } else if spills(session, &captures) {
+        Room::Spill
+    } else {
+        Room::Full(max)
+    }
+}
+
 /// `session`'s store holds `memory_max`: its recording stops, and its callers are told.
 fn full(session: &Session, memory_max: Option<Bytes>) {
     marks::memory_full(memory_max.map_or(0, |max| max.get()));

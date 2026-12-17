@@ -5,7 +5,7 @@ use super::Picker;
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::sw_api_types::SessionTime;
-use sw_api::sw_session_api::{FileOpened, FilePathOwned, PROJECT_PATH_MAX};
+use sw_api::sw_session_api::{FileOpened, FilePathOwned, PROJECT_PATH_MAX, Spill};
 use sw_panels::Api;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -51,7 +51,7 @@ async fn send(api: &Api, file: &std::path::Path, at: Option<SessionTime>) -> Res
     let path =
         MaxLen::<String, PROJECT_PATH_MAX>::new(text.to_owned()).map_err(|e| format!("a path is at most {PROJECT_PATH_MAX} bytes: {e}"))?;
     api.session()
-        .open_file(&CallContext::local(), FilePathOwned(path), at)
+        .open_file(&CallContext::local(), FilePathOwned(path), at, Spill::Later)
         .await
         .map_err(|e| e.to_string())
 }

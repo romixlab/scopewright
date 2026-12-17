@@ -13,7 +13,7 @@ use std::sync::atomic::AtomicI64;
 use std::time::Duration;
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{FilePathOwned, PROJECT_PATH_MAX, Session as _};
+use sw_api::sw_session_api::{FilePathOwned, JobStateOwned, PROJECT_PATH_MAX, Session as _};
 use sw_api_types::{SessionTime, TrackId};
 use sw_capture::Tick;
 use sw_commands::{Clock as _, Commands, Threads};
@@ -61,7 +61,18 @@ pub(crate) fn opened_at(dir: &std::path::Path, rate: u32, samples: &[i64]) -> (C
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(path).expect("a short path"));
     let served = commands.clone().served();
     let start = Some(SessionTime::new(Nanos::new(0)));
-    futures_lite::future::block_on(served.session().open_sound(&CallContext::local(), path, start, false)).expect("opened");
+    let session = served.session();
+    let opened = futures_lite::future::block_on(session.open_sound(&CallContext::local(), path, start, false)).expect("opened");
+    let since = std::time::Instant::now();
+    loop {
+        let job = futures_lite::future::block_on(session.job(&CallContext::local(), opened.job)).expect("the job is listed");
+        match job.state {
+            JobStateOwned::Running => assert!(since.elapsed() < WAIT, "the clip is still read"),
+            JobStateOwned::Done => break,
+            other => panic!("the clip was not read: {other:?}"),
+        }
+        std::thread::yield_now();
+    }
     let sound = TrackSound::at(commands.captures().store(), Tick(1)).expect("a read").expect("the clip is there");
     (commands, sound.track())
 }

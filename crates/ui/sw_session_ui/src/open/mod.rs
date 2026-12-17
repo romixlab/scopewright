@@ -124,7 +124,7 @@ impl Files {
                     format!("Opened {name} on tape 1; it is large, `extract_tape` gives it a tape of its own"),
                 );
             }
-            FileOpened::Sound(_) | FileOpened::Unknown(_) => self.notice(Tone::Good, format!("Opened {name}")),
+            FileOpened::Sound(_) | FileOpened::SpillAsked { .. } | FileOpened::Unknown(_) => self.notice(Tone::Good, format!("Opened {name}")),
         }
     }
 

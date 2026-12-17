@@ -6,23 +6,21 @@ use crate::project::at;
 use crate::session::{name, refused};
 use crate::sound::{clip, path};
 use sw_api::Scopewright as _;
-use sw_api_types::{RunId, TapeId, TrackRef};
+use sw_api_types::{RunId, TapeId, TapeRun, TrackRef};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_session_api::{RunKind, Session as _, SessionError, TapeInfoOwned};
 use sw_settings::{Bytes, SessionSettings};
 use ww_api::prelude::MaxLen;
 
-/// Opens a clip named `file` into the bench's session, onto a tape of its own when `own_tape`.
-pub(crate) async fn open(bench: &Bench, file: &str, own_tape: bool) -> sw_session_api::OpenedFile {
+/// Opens a clip named `file` into the bench's session, onto a tape of its own when `own_tape`, and lets it be read;
+/// whether it was offered a tape of its own, and where it went.
+pub(crate) async fn open(bench: &Bench, file: &str, own_tape: bool) -> (bool, TapeRun) {
     let file = bench.root.path().join(file);
     clip(&file);
     let file = file.to_str().expect("a scratch path is text");
-    bench
-        .served
-        .session()
-        .open_sound(&Bench::person(), path(file), None, own_tape)
-        .await
-        .expect("opened")
+    let session = bench.served.session();
+    let opened = session.open_sound(&Bench::person(), path(file), None, own_tape).await.expect("opened");
+    (opened.offer_own_tape, bench.read(opened).await)
 }
 
 /// A recording of the plug's current onto `onto`, 1 ms on, stopped.
@@ -61,9 +59,9 @@ fn tracks_of(bench: &Bench, run: RunId) -> Vec<TrackRef> {
 async fn two_sounds_and_a_recording_make_one_tape_of_three_runs_that_a_save_keeps() {
     let kept = tempfile::tempdir().expect("a folder that outlives the bench");
     let bench = Bench::on_files();
-    let first = open(&bench, "one.wav", false).await;
-    let second = open(&bench, "two.wav", false).await;
-    assert_eq!(first.at.tape, second.at.tape, "both on tape 1");
+    let (_, first) = open(&bench, "one.wav", false).await;
+    let (_, second) = open(&bench, "two.wav", false).await;
+    assert_eq!(first.tape, second.tape, "both on tape 1");
     record(&bench, RecordOntoOwned::Gathering).await;
     let three = vec![("tape-1".to_owned(), vec![RunKind::File, RunKind::File, RunKind::Recording])];
     assert_eq!(layout(&bench).await, three);
@@ -101,11 +99,11 @@ async fn a_file_past_the_setting_is_offered_a_tape_of_its_own() {
         new_tape_offer_bytes: Bytes::new(1),
         ..SessionSettings::default()
     });
-    let offered = open(&bench, "big.wav", false).await;
-    assert!(offered.offer_own_tape, "a file past the setting is offered a tape of its own");
-    let own = open(&bench, "big2.wav", true).await;
-    assert!(!own.offer_own_tape, "a file on a tape of its own is offered nothing");
-    assert_ne!(own.at.tape, offered.at.tape);
+    let (offer, offered) = open(&bench, "big.wav", false).await;
+    assert!(offer, "a file past the setting is offered a tape of its own");
+    let (offer, own) = open(&bench, "big2.wav", true).await;
+    assert!(!offer, "a file on a tape of its own is offered nothing");
+    assert_ne!(own.tape, offered.tape);
     let names: Vec<_> = tapes(&bench).await.iter().map(|tape| tape.name.as_str().to_owned()).collect();
     assert_eq!(names, ["tape-1", "big2.wav"], "a file's own tape is named after it");
 }
@@ -115,8 +113,8 @@ async fn an_extract_moves_two_tracks_to_a_new_tape_and_an_undo_takes_it_back() {
     let bench = Bench::new();
     let session = bench.served.session();
     let cx = Bench::person();
-    let first = open(&bench, "one.wav", false).await.at;
-    let second = open(&bench, "two.wav", false).await.at;
+    let (_, first) = open(&bench, "one.wav", false).await;
+    let (_, second) = open(&bench, "two.wav", false).await;
     record(&bench, RecordOntoOwned::Gathering).await;
     let moved: Vec<TrackRef> = [first.run, second.run].iter().flat_map(|run| tracks_of(&bench, *run)).collect();
     assert_eq!(moved.len(), 2, "a sound track per file");

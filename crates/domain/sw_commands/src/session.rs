@@ -18,10 +18,10 @@ use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, 
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
     Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, Change, DecoderParamsOwned,
-    ENTRIES_MAX, EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned, RATES_MAX,
-    RUNS_MAX, RateInfoOwned, RateSettingsOwned, Revision, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX,
-    SessionError, SessionInfoOwned, SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX,
-    TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned, UserItemPageOwned,
+    ENTRIES_MAX, EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned,
+    RATES_MAX, RUNS_MAX, RateInfoOwned, RateSettingsOwned, Revision, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX,
+    SPECTROGRAMS_MAX, SessionError, SessionInfoOwned, SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, Spill, TAG_MAX, TAGS_MAX,
+    TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned, UserItemPageOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -200,9 +200,9 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
-    async fn open_file(&self, cx: &CallContext, path: FilePathOwned, at: Option<SessionTime>) -> Reply<FileOpened> {
+    async fn open_file(&self, cx: &CallContext, path: FilePathOwned, at: Option<SessionTime>, spill: Spill) -> Reply<FileOpened> {
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::file::open(self.process, cx, &path.0, at);
+        return crate::file::open(self.process, cx, &path.0, (at, spill));
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }

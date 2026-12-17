@@ -1,21 +1,24 @@
 //! `session.open_sound`: a sound file (WAV, FLAC) opened into the session as a run of the gathering tape, or of a tape
 //! of its own (FILE-2, PLAT-8).
 //!
-//! The file is read in pure Rust ([sw_sound]) and its samples written on a series track of its run, which then
-//! closes; the store holds the sound from then on, so a saved project keeps it without the file. An agent's path is
-//! joined to the app's sounds folder and kept inside it (AI-9); a person's path is used as given. A file at least as
-//! large as the setting `session.new_tape_offer_bytes` that joined the gathering tape is offered a tape of its own.
+//! The file is read in pure Rust ([sw_sound]) by a job ([crate::reading]), its samples written on a series track of
+//! its run, which then closes; the store holds the sound from then on, so a saved project keeps it without the file.
+//! An agent's path is joined to the app's sounds folder and kept inside it (AI-9); a person's path is used as given.
+//! A file at least as large as the setting `session.new_tape_offer_bytes` that joins the gathering tape is offered a
+//! tape of its own. A session without a disk refuses a file whose samples do not fit its RAM limit, before reading.
 
 use crate::calls::cut;
-use crate::calls::tape_error;
 use crate::lock::locked;
 use crate::marks;
+use crate::memory::Room;
 use crate::process::Process;
+use crate::reading::{self, Plan};
 use std::path::{Path, PathBuf};
 use sw_api_types::{SessionTime, TAPE_NAME_MAX};
 use sw_capture::Tick;
 use sw_session::Joins;
-use sw_session_api::{OpenedFile, SessionError};
+use sw_session_api::{OpenedFile, SessionError, Spill};
+use sw_settings::Bytes;
 use sw_sound::{SoundError, SoundFile};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -23,51 +26,72 @@ use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
 /// What the log says of a sound file that did not open.
-const NOT_OPENED: &str = "a sound file did not open";
+pub(crate) const NOT_OPENED: &str = "a sound file did not open";
 
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
 
-/// Opens the sound file at `path` as a run of the caller's session, from `start` or else from now, on the gathering
-/// tape or on a tape of its own when `own_tape`. The file is written without the tapes' lock, which the app takes
-/// every frame.
-pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_tape): (Option<SessionTime>, bool)) -> Reply<OpenedFile> {
-    open_placed(process, cx, path, (start, own_tape, false))
+/// A sound file found and opened, not read yet.
+pub(crate) struct Found {
+    /// Where it is.
+    pub(crate) file: PathBuf,
+    /// The file, its header read.
+    pub(crate) sound: SoundFile,
+    /// Bytes its samples take in the store; the file's size where its header does not count them.
+    pub(crate) bytes: Bytes,
 }
 
-/// [open] where, without a `start`, a file made by `by_header` starts at the time its own header says it was made (a
-/// Broadcast WAV's `bext` origination), else now (FILE-3).
-pub(crate) fn open_placed(
+/// Opens the sound file at `path` as a run of the caller's session, from `start` or else from now, on the gathering
+/// tape or on a tape of its own when `own_tape`: a job reads it.
+pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_tape): (Option<SessionTime>, bool)) -> Reply<OpenedFile> {
+    let found = find(process, cx, path)?;
+    let start = start.unwrap_or_else(|| process.session(cx).clock.now());
+    read(process, cx, found, (start, own_tape, Spill::Later), "session.open_sound")
+}
+
+/// Finds the sound file `path` names for the caller and reads its header.
+pub(crate) fn find(process: &Process, cx: &CallContext, path: &str) -> Reply<Found> {
+    let file = sound_file(process, cx, path)?;
+    let sound = SoundFile::open_path(&file).map_err(|e| refused(&SoundError::File(e)))?;
+    let bytes = sw_sound::stored_bytes(&sound).unwrap_or_else(|| Bytes::new(std::fs::metadata(&file).map_or(0, |meta| meta.len())));
+    Ok(Found { file, sound, bytes })
+}
+
+/// Starts the job of `command` that reads `found` into the caller's session from `start`, on a tape of its own when
+/// `own_tape`. The session spills to disk first when `spill` is [Spill::First], or when the file would not fit its
+/// RAM limit otherwise; a session without a disk refuses such a file. The file is written without the tapes' lock,
+/// which the app takes every frame.
+pub(crate) fn read(
     process: &Process,
     cx: &CallContext,
-    path: &str,
-    (start, own_tape, by_header): (Option<SessionTime>, bool, bool),
+    found: Found,
+    (start, own_tape, spill): (SessionTime, bool, Spill),
+    command: &'static str,
 ) -> Reply<OpenedFile> {
-    let file = sound_file(process, cx, path)?;
     let session = process.session(cx);
-    let mut sound = SoundFile::open_path(&file).map_err(|e| refused(&SoundError::File(e)))?;
-    let name = tape_name(&file);
-    let large = std::fs::metadata(&file).is_ok_and(|meta| meta.len() >= locked(&process.tape_settings).new_tape_offer_bytes.get());
+    let spill_first = match crate::memory::room_for(&session, found.bytes) {
+        Room::Full(memory_max) => return Err(CallError::Api(SessionError::NoRoom { bytes: found.bytes, memory_max })),
+        Room::Spill => true,
+        Room::Fits => spill == Spill::First && crate::memory::can_spill(&session),
+    };
+    let name = tape_name(&found.file);
+    let large = std::fs::metadata(&found.file).is_ok_and(|meta| meta.len() >= locked(&process.tape_settings).new_tape_offer_bytes.get());
     let joins = if own_tape {
         Joins::Own(Some(name.clone()))
     } else {
         Joins::Gathering
     };
-    let made = || by_header.then(|| header_time(&file, session.clock.wall_zero())).flatten();
-    let start = start.or_else(made).unwrap_or_else(|| session.clock.now());
-    let mut run = session.tapes().begin_file(&joins).map_err(tape_error)?;
-    let opened = match sw_sound::write(run.capture(), &mut sound, &name, Tick(start.raw())) {
-        Ok(opened) => opened,
-        Err(error) => {
-            if let Err(left) = run.abort() {
-                marks::sound_failed(NOT_OPENED, &left);
-            }
-            return Err(refused(&error));
-        }
-    };
-    let end = SessionTime::new(Nanos::new(opened.span.end().0));
-    let at = session.change_tapes(|tapes| tapes.add_file(run, joins, (start, end))).map_err(tape_error)?;
-    Ok(OpenedFile { at, offer_own_tape: large && !own_tape })
+    let bytes = found.bytes;
+    let plan = Plan { found, name, joins, start, spill_first, command };
+    let (job, run) = reading::start(&session, cx, plan)?;
+    Ok(OpenedFile { job, run, bytes, offer_own_tape: large && !own_tape })
+}
+
+/// Where a sound file starts without a time asked: the time its own header says it was made (a Broadcast WAV's
+/// `bext` origination), else now (FILE-3).
+pub(crate) fn made_or_now(process: &Process, cx: &CallContext, file: &Path) -> SessionTime {
+    let session = process.session(cx);
+    header_time(file, session.clock.wall_zero()).unwrap_or_else(|| session.clock.now())
 }
 
 /// Where on the session's clock, whose time 0 is `wall_zero` in UTC, the file says it was made.
@@ -105,7 +129,7 @@ fn tape_name(file: &Path) -> MaxLen<String, TAPE_NAME_MAX> {
 }
 
 /// The answer to a sound that did not open.
-fn refused(error: &SoundError) -> CallError<SessionError> {
+pub(crate) fn refused(error: &SoundError) -> CallError<SessionError> {
     marks::sound_failed(NOT_OPENED, error);
     match error {
         SoundError::File(_) | SoundError::TooLong { .. } | SoundError::NotSound(_) => CallError::Api(SessionError::NotSound),

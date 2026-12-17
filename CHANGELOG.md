@@ -9,6 +9,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - `session.open_file` opens a project or a sound file by its extension; a Broadcast WAV starts at its own time (FILE-3).
 - Setting `session.import_spill_bytes`: a larger file opened into a session in RAM asks to spill first (FILE-2).
+- `session.open_file` takes `Spill`: a large sound asks first, spills the session first, or reads into RAM (FILE-2).
+- A session without a disk refuses a sound file past `session.memory_max` before reading, naming both sizes (FILE-2).
 - Open a sound file or project from the Timeline button, File, Open (Ctrl+O) or a drop (FILE-3).
 - `layouts.open_widget` binds a widget to a track of the session; a layout keeps it (TL-20).
 - Command `session.count_rate` counts an events track's events per window, optionally filtered on a field (TL-17).
@@ -21,6 +23,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Changed
 
 - An empty Timeline page draws the real ruler and lane area, with its start buttons inside the lanes (FILE-3).
+- A sound file opened reads as a job: `session.jobs` shows its progress, `cancel_job` drops its run (FILE-2).
+- `OpenedFile` names the read's job, run and bytes in place of its tape; contract version 25 (FILE-2).
 
 ### Fixed
 
