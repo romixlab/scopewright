@@ -1,6 +1,8 @@
-//! Files opened by their extension through the gate (FILE-3): a project, a sound, and what else is refused.
+//! Files opened by their extension through the gate (FILE-3): a project, a sound, and what else is refused; an
+//! agent's paths as far as the setting `agents.read_anywhere` reaches (AI-9).
 
 use crate::Bench;
+use crate::project::reach;
 use crate::session::{cycle, refused};
 use crate::sound::{clip, path};
 use sw_api::Scopewright as _;
@@ -85,10 +87,23 @@ async fn a_project_opens_and_another_extension_is_refused() {
     assert!(SessionError::NotOpenable.to_string().contains(".wwt"), "the refusal names what opens");
 }
 
-/// An agent's path stays in the app's folders, for a sound and for a project.
+/// An agent opens a file anywhere the user can read while `agents.read_anywhere` is on, as it is by default.
 #[tokio::test(start_paused = true)]
-async fn an_agents_file_stays_in_the_apps_folders() {
+async fn an_agent_opens_a_file_anywhere_by_default() {
     let bench = Bench::on_files();
+    let session = bench.served.session();
+    let agent = Bench::agent();
+    let outside = bench.root.path().join("ice.wav");
+    clip(&outside);
+    let opened = session.open_file(&agent, path(outside.to_str().expect("text")), None).await.expect("a sound outside");
+    assert!(matches!(opened, FileOpened::Sound(_)), "opened as a sound");
+}
+
+/// Without `agents.read_anywhere`, an agent's path stays in the app's folders, for a sound and for a project.
+#[tokio::test(start_paused = true)]
+async fn an_agents_file_stays_in_the_apps_folders_without_read_anywhere() {
+    let bench = Bench::on_files();
+    reach(&bench, (false, false));
     let session = bench.served.session();
     let agent = Bench::agent();
     let outside = bench.root.path().join("ice.wav");
