@@ -39,11 +39,6 @@ impl SessionClock {
         self.key
     }
 
-    /// Its tick 0 in UTC: nanoseconds since the Unix epoch.
-    pub fn wall_zero(&self) -> Tick {
-        self.wall_zero
-    }
-
     /// The clock as a run describes it: 1 GHz, from the session's start.
     pub(crate) fn clock(&self) -> Result<Clock, ClockError> {
         Clock::with_tick_resolution(self.key, ClockOrigin::Boot, nanoseconds(), "host".into())

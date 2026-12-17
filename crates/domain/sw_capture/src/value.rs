@@ -148,7 +148,7 @@ impl ItemValue<'_> {
     }
 
     /// Its number, with the unit of its type: a quantity, or a plain number as a ratio. `None` for anything else.
-    pub fn number(&self) -> Option<DynQuantity> {
+    pub(crate) fn number(&self) -> Option<DynQuantity> {
         let Decoded::Value { api, ty, value } = &self.decoded else {
             return None;
         };

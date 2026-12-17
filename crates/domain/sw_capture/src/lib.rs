@@ -45,17 +45,16 @@ use {
     std::path::{Path, PathBuf},
 };
 
-pub use batched::TimedEntries;
-pub use bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts, BurstsFound, BurstsRead, BurstsSettings, Db, Hysteresis};
+pub use bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts, BurstsSettings, Db, Hysteresis};
 pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
-pub use compare::{FIT_PAIRS_MAX, MEMBER_CLOCKS_MAX, Member, MemberClock};
+pub use compare::{FIT_PAIRS_MAX, Member};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
 pub use eventfull_bursts::Error as BurstsError;
 pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};
 pub use eventfull_rate::{Error as RateError, FieldError as RateFieldError};
 pub use eventfull_store;
 pub use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
-pub use rate::{Rate, RateFilter, RateFound, RateRead, RateSettings};
+pub use rate::{Rate, RateFilter, RateSettings};
 pub use read::{ALL_TIME, Grown, PlacedItem, ReadError, TrackReader};
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use series::SeriesTrack;
@@ -64,7 +63,7 @@ pub use sw_clock::DeviceClock;
 pub use value::{END_ESTIMATED_TEXT, END_FIELD, ItemDecoder, ItemField, ItemValue, hex};
 
 /// Most bytes a store of [Captures::in_memory] holds; past it the oldest pieces of every run go.
-pub const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);
+pub(crate) const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);
 /// The key of the host clock every session counted before each had its own ([SessionClock]): the runs of a project
 /// saved before are on it.
 pub const HOST_CLOCK: ClockKey = ClockKey(0x5357_486f_7374);

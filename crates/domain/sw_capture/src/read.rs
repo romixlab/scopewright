@@ -143,13 +143,8 @@ impl TrackReader {
     }
 
     /// How many items it holds.
-    pub fn len(&self) -> u64 {
+    pub(crate) fn len(&self) -> u64 {
         self.main.as_ref().map_or(0, EventReads::len) + self.late.len() as u64
-    }
-
-    /// Whether it holds no item.
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
     }
 
     /// How many items start in `range`.

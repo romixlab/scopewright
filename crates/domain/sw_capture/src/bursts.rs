@@ -30,13 +30,6 @@ pub struct BurstsRead {
     pub sealed: Count<Sample, u64>,
 }
 
-impl BurstsRead {
-    /// Whether every sealed sample is read.
-    pub fn is_done(&self) -> bool {
-        self.read.get() >= self.sealed.get()
-    }
-}
-
 /// A result found in a project: the input it was found in, its settings and its events track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BurstsFound {
