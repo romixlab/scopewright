@@ -17,7 +17,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::SessionTime;
 use sw_capture::eventfull_store::Subscription;
-use sw_capture::{CaptureError, Captures, SessionClock};
+use sw_capture::{CaptureError, Captures, Held, SessionClock};
 use sw_session_api::{ChangeKind, KeptOwned, StorageOwned};
 use sw_settings::{Bytes, SessionSettings};
 use wire_weaver::call::BoxFuture;
@@ -198,18 +198,9 @@ fn look(session: &Session, stores: u64, watch: &mut Watch) -> (Option<SessionTim
         let tapes = session.tapes();
         (tapes.captures().clone(), tapes.unstored())
     };
-    let held = match captures.held() {
-        Some(Ok(held)) => held,
-        Some(Err(error)) => {
-            marks::project_failed("counted", &error);
-            return (None, false);
-        }
-        None => return (None, false),
+    let Some(held) = counted(session, &captures, stores, watch) else {
+        return (None, false);
     };
-    if held.full && watch.told_full != Some(stores) {
-        watch.told_full = Some(stores);
-        full(session, captures.memory_max());
-    }
     if watch.failed == Some(stores) || !spills(session, &captures) {
         watch.since = None;
         return (None, false);
@@ -227,6 +218,23 @@ fn look(session: &Session, stores: u64, watch: &mut Watch) -> (Option<SessionTim
         watch.failed = Some(stores);
     }
     (None, true)
+}
+
+/// What `session`'s store `captures`, its store `stores` by their count, holds in RAM; `None` for a store of a file or
+/// one whose memory cannot be counted. A full store stops the recording, once per store.
+fn counted(session: &Session, captures: &Captures, stores: u64, watch: &mut Watch) -> Option<Held> {
+    let held = match captures.held()? {
+        Ok(held) => held,
+        Err(error) => {
+            marks::project_failed("counted", &error);
+            return None;
+        }
+    };
+    if held.full && watch.told_full != Some(stores) {
+        watch.told_full = Some(stores);
+        full(session, captures.memory_max());
+    }
+    Some(held)
 }
 
 /// Whether `session`'s store `captures` can spill: it lies in memory alone, and the session has a disk.
@@ -249,7 +257,11 @@ fn full(session: &Session, memory_max: Option<Bytes>) {
 }
 
 /// Moves `session`'s data from RAM to a new folder under the untitled folder, while its runs go on: see the module.
-/// Gives whether it moved; a session on disk already stays where it is.
+/// Gives whether it moved; a session on disk already stays where it is, and one whose tapes moved to another store
+/// meanwhile is looked at again by its keeper.
+///
+/// The store is read before the project's lock is taken: the tapes move to another store only under that lock, so
+/// an unchanged count of stores under it means the store read is still the session's.
 ///
 /// # Errors
 ///
@@ -257,17 +269,23 @@ fn full(session: &Session, memory_max: Option<Bytes>) {
 /// or written, the data left in RAM.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn spill(session: &Session) -> Result<bool, wire_weaver::call::CallError<sw_session_api::SessionError>> {
-    let mut project = locked(&session.project);
-    let Some(project) = project.as_mut() else {
-        return Err(wire_weaver::call::Error::unavailable(crate::project::NO_FILES).into());
-    };
+    let stores = session.stores.load(Ordering::Acquire);
     let captures = session.tapes().captures().clone();
-    if captures.held().is_none() || captures.spilled_to().is_some() {
-        return Ok(false);
+    // A store of a file stays one.
+    let in_memory = captures.held().is_some();
+    {
+        let mut project = locked(&session.project);
+        let Some(project) = project.as_mut() else {
+            return Err(wire_weaver::call::Error::unavailable(crate::project::NO_FILES).into());
+        };
+        let moved = session.stores.load(Ordering::Acquire) != stores;
+        if moved || !in_memory || captures.spilled_to().is_some() {
+            return Ok(false);
+        }
+        let folder = project.spill_folder().map_err(|e| crate::project::io("made", &e))?;
+        captures.spill(&folder).map_err(|e| crate::project::io("spilled", &e))?;
+        project.spilled(folder);
     }
-    let folder = project.spill_folder().map_err(|e| crate::project::io("made", &e))?;
-    captures.spill(&folder).map_err(|e| crate::project::io("spilled", &e))?;
-    project.spilled(folder);
     session.note(ChangeKind::Storage);
     Ok(true)
 }
