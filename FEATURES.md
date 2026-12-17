@@ -427,6 +427,15 @@ This file is the single source of truth for what Scopewright does, what is broke
   (`sw_capture::STORE_MAX`, 256 MiB) drops its oldest pieces past its bound, as eventfull documents. The spectrogram
   of cube_18_water22.wav (45 s at 192 kHz) reaches it at close and then reads from step 253: the lane is blank for
   its first 1.4 s. In a store on file it reads from step 0. Fixed by spilling to disk instead of dropping.
+- 🚧 **TL-15 Bursts lane** of any series track (a sound, an ADC channel, a current, a vibration, an RF magnitude), from
+  eventfull's burst detector (its AX-21), as an events lane under it: one span per burst with its peak, rise, energy
+  and centroid. Missing: the timeline's menus.
+  - Done: `session.find_bursts` finds them as a job, its run shown as it grows; the on and off levels and ratios in
+    dB, the short and long windows, the gap, the longest burst, the centroid's FFT and the channel are its settings,
+    and new ones are a new run in place of the old. `session.bursts` lists them, also those of a saved project
+    opened again, and `drop_bursts` drops them (`sw_capture/src/bursts.rs`, `sw_commands/src/bursts.rs`).
+  - Done: `session.bursts_presets` lists the named presets of the settings the app gives
+    (`Commands::set_bursts_presets`). Tests: `sw_commands/tests/it/bursts.rs`.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

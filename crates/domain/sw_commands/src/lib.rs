@@ -12,6 +12,7 @@
 
 mod acting;
 mod actors;
+mod bursts;
 mod calls;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
@@ -79,7 +80,7 @@ use sw_api_types::{ActorId, SessionId, SessionTime, TargetOwned, TrackId};
 use sw_capture::Captures;
 use sw_devices::HubPort;
 use sw_session::Tapes;
-use sw_session_api::ChangeKind;
+use sw_session_api::{BurstsPresetOwned, ChangeKind, PRESETS_MAX};
 use sw_view_api::{ActivityOwned, ViewError};
 use wire_weaver::authorize::Authorized;
 use wire_weaver::slot::MountBackend;
@@ -257,6 +258,14 @@ impl Commands {
         session.view().set_activity(actor, activity)?;
         session.publish_presence();
         Ok(())
+    }
+
+    /// Sets the named presets of the bursts' settings that `session.bursts_presets` lists, from the app's settings: the
+    /// first [PRESETS_MAX] whose settings are taken, in order.
+    pub fn set_bursts_presets(&self, presets: impl IntoIterator<Item = BurstsPresetOwned>) {
+        let taken = presets.into_iter().filter(|preset| preset.settings.refused().is_none());
+        *locked(&self.process.bursts_presets) = taken.take(PRESETS_MAX).collect();
+        self.process.note(ChangeKind::Jobs);
     }
 
     /// Acts that could not be written because the tapes were full, in every session.

@@ -17,10 +17,10 @@ use std::sync::Arc;
 use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned, ThreadState, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
-    Attached, AttachmentId, COMMENT_MAX, Change, DecoderParamsOwned, ENTRIES_MAX, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned,
-    ProjectPathOwned, Revision, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned,
-    SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned,
-    ThreadQueryOwned, UserItemPageOwned,
+    Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, Change, DecoderParamsOwned,
+    ENTRIES_MAX, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned, PRESETS_MAX, ProjectPathOwned, Revision, SESSION_NAME_MAX, SESSIONS_MAX,
+    SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned, SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, TAG_MAX,
+    TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned, UserItemPageOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -177,6 +177,7 @@ impl sw_session_api::Session for SessionArea<'_> {
         session.change_tapes(|tapes| tapes.remove(tape)).map_err(tape_error)?;
         #[cfg(not(target_arch = "wasm32"))]
         crate::spectrogram::drop_of_tape(&session, tape);
+        crate::bursts::drop_of_tape(&session, tape);
         Ok(())
     }
 
@@ -338,6 +339,24 @@ impl sw_session_api::Session for SessionArea<'_> {
         return crate::spectrogram::drop_one(&session, track);
         #[cfg(target_arch = "wasm32")]
         return Err(CallError::Api(SessionError::NotFound));
+    }
+
+    async fn find_bursts(&self, cx: &CallContext, track: TrackRef, settings: BurstsSettings) -> Reply<JobId> {
+        crate::bursts::start(&self.session(cx), cx, track, settings)
+    }
+
+    async fn bursts(&self, cx: &CallContext) -> Reply<MaxLen<Vec<BurstsInfo>, BURSTS_MAX>> {
+        let list = crate::bursts::list(&self.session(cx));
+        Ok(MaxLen::new(list).expect("the session keeps at most BURSTS_MAX"))
+    }
+
+    async fn drop_bursts(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
+        crate::bursts::drop_one(&self.session(cx), track)
+    }
+
+    async fn bursts_presets(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<BurstsPresetOwned>, PRESETS_MAX>> {
+        let presets = locked(&self.process.bursts_presets).clone();
+        Ok(MaxLen::new(presets).expect("the process keeps at most PRESETS_MAX"))
     }
 
     async fn jobs(&self, cx: &CallContext) -> Reply<MaxLen<Vec<JobInfoOwned>, JOBS_MAX>> {

@@ -1,4 +1,5 @@
-//! Session commands: open, save and close projects, tapes and sources, decoders, spectrograms, comments, undo, jobs
+//! Session commands: open, save and close projects, tapes and sources, decoders, spectrograms, bursts, comments, undo,
+//! jobs
 //! and the change feed.
 //!
 //! [SessionApi] is the `session` area of the command API root (`sw_api`). `sw_session` does the work.
@@ -18,7 +19,13 @@ use ww_api::prelude::*;
 use ww_si::units::{Event, Item};
 use ww_si::{Count, Index, Millis, Permille, Seq};
 
+mod bursts;
 mod spectrogram;
+#[cfg(feature = "std")]
+pub use bursts::BurstsPresetOwned;
+pub use bursts::{
+    BURSTS_MAX, BurstsInfo, BurstsPreset, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, PRESET_NAME_MAX, PRESETS_MAX, Thresholds,
+};
 pub use spectrogram::{FFT_MAX, FFT_MIN, SPECTROGRAMS_MAX, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
 
 /// Most sessions one process keeps open.
@@ -259,8 +266,8 @@ pub enum ChangeKind {
     Actors,
     /// The resume point is gone: read everything again.
     Gap,
-    /// A job started or ended, or a spectrogram's track was written (TL-10): read `session.jobs` and
-    /// `session.spectrograms` again.
+    /// A job started, moved on or ended, a spectrogram's track was written (TL-10) or bursts were found (TL-15):
+    /// read `session.jobs`, `session.spectrograms` and `session.bursts` again.
     Jobs,
 }
 
@@ -473,6 +480,25 @@ pub trait SessionApi {
     #[effect(edit)]
     fn drop_spectrogram(track: TrackRef) -> Result<(), SessionError>;
 
+    /// Finds the bursts of a series track as a job, shown as an events lane under it while they are found (TL-15): a
+    /// span per burst with its peak, rise, energy and centroid. Bursts found before for the track are cancelled and
+    /// dropped: other settings are a new run.
+    #[effect(edit, job)]
+    fn find_bursts(track: TrackRef, settings: BurstsSettings) -> Result<JobId, SessionError>;
+
+    /// The session's bursts results, at most [BURSTS_MAX], those of an opened project among them.
+    #[effect(read)]
+    fn bursts() -> Result<MaxLen<RefVec<'i, BurstsInfo>, BURSTS_MAX>, SessionError>;
+
+    /// Drops the bursts of series track `track`: their job is cancelled and their lane goes. Removing the tape drops
+    /// its bursts too.
+    #[effect(edit)]
+    fn drop_bursts(track: TrackRef) -> Result<(), SessionError>;
+
+    /// The named presets of the bursts' settings, from the app's settings, at most [PRESETS_MAX].
+    #[effect(read)]
+    fn bursts_presets() -> Result<MaxLen<RefVec<'i, BurstsPreset<'i>>, PRESETS_MAX>, SessionError>;
+
     /// The session's jobs, running and recently ended, at most [JOBS_MAX].
     #[effect(read)]
     fn jobs() -> Result<MaxLen<RefVec<'i, JobInfo<'i>>, JOBS_MAX>, SessionError>;
@@ -532,6 +558,8 @@ pub enum SessionError {
     NotSound,
     /// The comment changed since it was read.
     Conflict,
+    /// The track is no series of numbers the analysis reads, or the channel is past its channels.
+    NotSeries,
 }
 ww_api::api_error!(SessionError);
 

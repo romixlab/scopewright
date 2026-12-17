@@ -1,0 +1,170 @@
+//! The bursts of a series track through the gate (TL-15): a job whose events track holds a span per burst, new
+//! settings a new run in place of the old, the result found again in a saved project, and the presets listed.
+
+use crate::Bench;
+use crate::project::at;
+use crate::session::refused;
+use sw_api::Scopewright as _;
+use sw_api_types::{LookupError, RunId, TrackRef};
+use sw_capture::eventfull_store::{Store, describe};
+use sw_session_api::{
+    BurstsPresetOwned, BurstsSettings, FilePathOwned, JobId, JobStateOwned, PRESET_NAME_MAX, PROJECT_PATH_MAX, Session as _, SessionError,
+    Thresholds,
+};
+use sw_sound_testkit::Clip;
+use wire_weaver::call::CallError;
+use ww_api::prelude::MaxLen;
+use ww_si::Micros;
+
+/// Samples a second of the clip.
+const RATE: u32 = 48_000;
+/// Where the clip's clicks start: after the background's 500 ms, 200 ms apart.
+const CLICKS: [usize; 3] = [28_800, 38_400, 48_000];
+/// Samples of the clip: 1.2 s.
+const SAMPLES: usize = 57_600;
+/// Samples of a click: 2 ms.
+const CLICK: usize = 96;
+
+/// A sound file of three clicks in a quiet noise opened as a tape of the bench's session; its sound track.
+async fn clicks(bench: &Bench) -> TrackRef {
+    let session = bench.served.session();
+    let file = bench.root.path().join("crackle.wav");
+    let samples = sw_sound_testkit::clicks(16, SAMPLES, &CLICKS, CLICK);
+    Clip { rate: RATE, bytes: 2 }.wav(&file, &samples).expect("the clip written");
+    let file = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
+    let tape = session.open_sound(&Bench::person(), file, None).await.expect("opened");
+    let described = bench.commands.captures().store().described(tape).expect("described");
+    let def = described.tracks.values().find(|def| def.label == sw_sound::LABEL).expect("a sound track");
+    TrackRef { tape, track: describe::track_def_id(def) }
+}
+
+/// Lets the job run on the test's runtime until it ends; how it ended.
+async fn ended(bench: &Bench, job: JobId) -> JobStateOwned {
+    let session = bench.served.session();
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+        let info = session.job(&Bench::person(), job).await.expect("the job is listed");
+        if info.state != JobStateOwned::Running {
+            return info.state;
+        }
+    }
+    panic!("job {job:?} still runs");
+}
+
+/// The spans the events track `output` holds in `store`.
+fn spans(store: &Store, output: TrackRef) -> u64 {
+    let held = store.read_run(output.tape).expect("the result's run reads");
+    held.chain_of(output.track).event_reads(output.track).expect("its events read").len()
+}
+
+/// Whether `run` shows over a track of `store`.
+fn shows(store: &Store, run: RunId) -> bool {
+    store.snapshot().expect("a snapshot").layers.values().flatten().any(|layer| layer.run == run)
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_clicks_are_found_and_new_settings_find_them_again() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let input = clicks(&bench).await;
+    let store = bench.commands.captures().store().clone();
+
+    let job = session.find_bursts(&cx, input, BurstsSettings::DEFAULT).await.expect("begun");
+    assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
+    let listed = session.bursts(&cx).await.expect("the bursts");
+    let first = listed.first().copied().expect("one result");
+    assert_eq!((first.input, first.settings, first.job), (input, BurstsSettings::DEFAULT, Some(job)), "{first:?}");
+    assert_eq!(first.found.get(), 3, "a burst per click");
+    assert_eq!(spans(&store, first.output), 3, "a span per burst");
+    assert!(shows(&store, first.output.tape), "the result shows over its track");
+
+    let deaf = BurstsSettings { level: Some(Thresholds::db(-3, -6)), ..BurstsSettings::DEFAULT };
+    let rerun = session.find_bursts(&cx, input, deaf).await.expect("begun again");
+    assert_eq!(ended(&bench, rerun).await, JobStateOwned::Done);
+    let listed = session.bursts(&cx).await.expect("the bursts");
+    assert_eq!(listed.len(), 1, "one per track");
+    let second = listed.first().copied().expect("one result");
+    assert_eq!((second.settings, second.job, second.found.get()), (deaf, Some(rerun), 0), "clicks under the level");
+    assert!(!shows(&store, first.output.tape), "the old run is gone");
+    assert!(shows(&store, second.output.tape), "the new one shows");
+
+    session.drop_bursts(&cx, input).await.expect("dropped");
+    assert!(session.bursts(&cx).await.expect("the bursts").is_empty(), "none left");
+    assert!(!shows(&store, second.output.tape), "its run is gone");
+    assert_eq!(refused(session.drop_bursts(&cx, input).await), Some(SessionError::NotFound));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_saved_project_opens_with_its_bursts() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("ice.wwt");
+    let cx = Bench::person();
+    let settings = BurstsSettings { gap: Micros::new(8_000), ..BurstsSettings::DEFAULT };
+    let input = {
+        let bench = Bench::on_files();
+        let session = bench.served.session();
+        let input = clicks(&bench).await;
+        let job = session.find_bursts(&cx, input, settings).await.expect("begun");
+        assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
+        session.save_as(&cx, at(&file)).await.expect("saved");
+        input
+    };
+
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    session.open(&cx, at(&file)).await.expect("opened");
+    let listed = session.bursts(&cx).await.expect("the bursts");
+    let found = listed.first().copied().expect("the saved result");
+    assert_eq!((found.input, found.settings, found.job, found.found.get()), (input, settings, None, 3), "{found:?}");
+    session.drop_bursts(&cx, input).await.expect("dropped");
+    assert!(session.bursts(&cx).await.expect("the bursts").is_empty(), "none left");
+}
+
+#[tokio::test(start_paused = true)]
+async fn bad_settings_tapes_and_channels_are_refused() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let input = clicks(&bench).await;
+    let default = BurstsSettings::DEFAULT;
+    for bad in [
+        BurstsSettings { level: None, ratio: None, ..default },
+        BurstsSettings { ratio: Some(Thresholds::db(6, 12)), ..default },
+        BurstsSettings { short: Micros::new(600_000), ..default },
+        BurstsSettings { gap: Micros::new(0), ..default },
+        BurstsSettings { fft: ww_si::Count::new(1000), ..default },
+    ] {
+        let reply = session.find_bursts(&cx, input, bad).await;
+        assert!(matches!(reply, Err(CallError::Common(_))), "{bad:?}: {reply:?}");
+    }
+    let elsewhere = TrackRef { tape: RunId { record: [9; 16], nonce: 9 }, ..input };
+    let reply = session.find_bursts(&cx, elsewhere, default).await;
+    assert_eq!(refused(reply), Some(SessionError::Lookup { lookup: LookupError::UnknownTape }));
+    let no_track = TrackRef { track: sw_api_types::TrackId(0xdead), ..input };
+    assert_eq!(refused(session.find_bursts(&cx, no_track, default).await), Some(SessionError::NotSeries));
+    let second_channel = BurstsSettings { channel: 1, ..default };
+    assert_eq!(refused(session.find_bursts(&cx, input, second_channel).await), Some(SessionError::NotSeries));
+    assert!(session.jobs(&cx).await.expect("the jobs").is_empty(), "nothing refused starts a job");
+}
+
+/// `name` as a preset's name.
+fn preset(name: &str, settings: BurstsSettings) -> BurstsPresetOwned {
+    BurstsPresetOwned {
+        name: MaxLen::<String, PRESET_NAME_MAX>::new(name.to_owned()).expect("short"),
+        settings,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_presets_of_the_settings_are_listed() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    assert!(session.bursts_presets(&cx).await.expect("the presets").is_empty(), "none before the app gives them");
+    let ice = preset("Ice crackle", BurstsSettings { gap: Micros::new(2_000), ..BurstsSettings::DEFAULT });
+    let broken = preset("Broken", BurstsSettings { level: None, ratio: None, ..BurstsSettings::DEFAULT });
+    bench.commands.set_bursts_presets([ice.clone(), broken]);
+    let listed = session.bursts_presets(&cx).await.expect("the presets");
+    assert_eq!(listed.iter().cloned().collect::<Vec<_>>(), [ice], "settings refused are left out");
+}

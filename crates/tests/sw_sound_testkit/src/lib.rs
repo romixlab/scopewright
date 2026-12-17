@@ -1,4 +1,5 @@
-//! Short sound clips written as WAV files, for the tests of the code that opens and plays sound files (FILE-2).
+//! Short sound clips written as WAV files, for the tests of the code that opens and plays sound files (FILE-2) and finds
+//! the bursts in them (TL-15).
 //!
 //! A test makes the clip it reads, so no recording is ever committed.
 
@@ -53,4 +54,28 @@ impl Clip {
 pub fn saw(bits: u32) -> impl Iterator<Item = i64> {
     let span = 1i64 << bits;
     (0..).map(move |k: i64| (k * 7919 % span) - span / 2)
+}
+
+/// `len` values over the full scale of `bits`: a quiet noise about 78 dB under full scale, and a click of `click`
+/// samples starting at each of `at`, a tone at half the rate a quarter of full scale high that decays to the noise.
+pub fn clicks(bits: u32, len: usize, at: &[usize], click: usize) -> Vec<i64> {
+    let quarter = 1i64 << (bits - 2);
+    let noise = (1i64 << (bits - 1)) >> 13;
+    let mut seed = 0x2545_f491_u64;
+    let mut values: Vec<i64> = (0..len)
+        .map(|_| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            let spread = u64::try_from(2 * noise + 1).expect("the noise is positive");
+            i64::try_from((seed >> 33) % spread).expect("under the noise") - noise
+        })
+        .collect();
+    let width = i64::try_from(click).expect("a click is short");
+    for start in at {
+        for (k, value) in values.iter_mut().skip(*start).take(click).enumerate() {
+            let k = i64::try_from(k).expect("a click is short");
+            let sign = if k % 2 == 0 { 1 } else { -1 };
+            *value += sign * quarter * (width - k) / width;
+        }
+    }
+    values
 }

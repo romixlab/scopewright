@@ -10,6 +10,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `session.new`, `attach`, `list` and `current` act: up to 16 sessions, each call on its connection's session (PLAT-8).
 - An agent starts on the session focused when it connected; `session.attach` moves it to another (PLAT-8).
 - A device stream records in one session at a time; another session asking is refused, naming the first (PLAT-8).
+- Command `session.find_bursts` finds the bursts of a series track as a job, an events lane of spans (TL-15).
+- Commands `session.bursts`, `drop_bursts` and `bursts_presets` list, drop and preset the bursts results (TL-15).
 
 ### Changed
 
@@ -18,6 +20,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Changes of devices, roles, actors and grants reach the feed of every session (PLAT-8).
 
 - The command contract is version 18: `CaptureError::Taken` names the session that records a stream (PLAT-8).
+- The command contract is version 19: the bursts commands and `SessionError::NotSeries` (TL-15).
 
 ## [0.22.0] - 2026-12-17
 

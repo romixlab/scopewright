@@ -20,7 +20,7 @@ use sw_actors::{Actors, Connection, Moved};
 use sw_api_types::{ActorKind, SessionId};
 use sw_devices::HubPort;
 use sw_layouts::Current;
-use sw_session_api::ChangeKind;
+use sw_session_api::{BurstsPresetOwned, ChangeKind};
 use wire_weaver::CallContext;
 
 /// What [Commands](crate::Commands), the [Gate](crate::Gate) and the mounted devices share.
@@ -49,6 +49,8 @@ pub(crate) struct Process {
     pub(crate) bindings: Mutex<Bindings>,
     /// The line each UART port was last set to.
     pub(crate) lines: Arc<Lines>,
+    /// The named presets of the bursts' settings, from the app's settings (TL-15).
+    pub(crate) bursts_presets: Mutex<Vec<BurstsPresetOwned>>,
 }
 
 impl Process {
@@ -72,6 +74,7 @@ impl Process {
             roles: Mutex::default(),
             bindings: Mutex::new(Bindings::default()),
             lines: Arc::default(),
+            bursts_presets: Mutex::default(),
         });
         process.follow_actors();
         process

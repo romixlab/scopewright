@@ -75,6 +75,8 @@ pub(crate) struct Session {
     /// The spectrograms of sound tracks (TL-10).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) spectrograms: Mutex<crate::spectrograms::Spectrograms>,
+    /// The bursts of series tracks (TL-15).
+    pub(crate) bursts: Mutex<crate::bursts::List>,
 }
 
 impl Drop for Session {
@@ -127,6 +129,7 @@ impl Session {
             jobs: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spectrograms: Mutex::default(),
+            bursts: Mutex::default(),
         }
     }
 

@@ -25,7 +25,7 @@ local = ["std", "dep:wire_weaver"]
 wire_weaver = { workspace = true, features = ["std"], optional = true }
 sw_api_types = { workspace = true }
 ww_api = { workspace = true }
-ww_si = { workspace = true, features = ["time", "counting", "dimensionless"] }
+ww_si = { workspace = true, features = ["time", "counting", "dimensionless", "logarithmic"] }
 
 [lints]
 workspace = true

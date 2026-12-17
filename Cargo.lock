@@ -1727,6 +1727,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_bursts"
+version = "0.106.0"
+source = "git+https://github.com/vhrdtech/eventfull#503ec2287ccbf205adac89d7cabd03aad5f2a851"
+dependencies = [
+ "eventfull_core",
+ "eventfull_dsp",
+ "eventfull_follow",
+ "eventfull_store",
+ "eventfull_time",
+ "exact_units",
+ "libm",
+ "shrink_wrap",
+ "ww_tape",
+ "ww_version",
+]
+
+[[package]]
 name = "eventfull_core"
 version = "0.106.0"
 source = "git+https://github.com/vhrdtech/eventfull#503ec2287ccbf205adac89d7cabd03aad5f2a851"
@@ -1745,6 +1762,21 @@ version = "0.106.0"
 source = "git+https://github.com/vhrdtech/eventfull#503ec2287ccbf205adac89d7cabd03aad5f2a851"
 dependencies = [
  "libm",
+]
+
+[[package]]
+name = "eventfull_follow"
+version = "0.106.0"
+source = "git+https://github.com/vhrdtech/eventfull#503ec2287ccbf205adac89d7cabd03aad5f2a851"
+dependencies = [
+ "eventfull_core",
+ "eventfull_dsp",
+ "eventfull_store",
+ "eventfull_time",
+ "exact_units",
+ "shrink_wrap",
+ "ww_tape",
+ "ww_version",
 ]
 
 [[package]]
@@ -4907,6 +4939,7 @@ dependencies = [
 name = "sw_capture"
 version = "0.22.0"
 dependencies = [
+ "eventfull_bursts",
  "eventfull_core",
  "eventfull_store",
  "eventfull_time",

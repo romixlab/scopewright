@@ -5,9 +5,11 @@
 //! ([Captures::open], [Captures::transfer]). [Capture] is one run being written, to which a track is added at any
 //! time: one of the session's own items ([Capture::add_events]), a device stream's ([Capture::add_device]), or samples
 //! on a fixed grid, such as a sound file's ([Capture::add_series]).
-//! [Recorder] writes the items of the streams of a recording on their tracks.
+//! [Recorder] writes the items of the streams of a recording on their tracks. [Bursts] finds the bursts of a series
+//! track as an events track of a run of its own (TL-15).
 
 mod batched;
+mod bursts;
 mod device;
 mod head;
 mod read;
@@ -35,7 +37,9 @@ use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 use {eventfull_store::ProjectOptions, std::path::Path};
 
 pub use batched::TimedEntries;
+pub use bursts::{Bursts, BurstsFound, BurstsRead, BurstsSettings, Db, Hysteresis};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
+pub use eventfull_bursts::Error as BurstsError;
 pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};
 pub use eventfull_store;
 pub use eventfull_time::{Tick, TickSpan};
