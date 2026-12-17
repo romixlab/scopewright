@@ -13,7 +13,7 @@ use sw_settings::{Bytes, SessionSettings};
 use ww_api::prelude::MaxLen;
 
 /// Opens a clip named `file` into the bench's session, onto a tape of its own when `own_tape`.
-async fn open(bench: &Bench, file: &str, own_tape: bool) -> sw_session_api::OpenedFile {
+pub(crate) async fn open(bench: &Bench, file: &str, own_tape: bool) -> sw_session_api::OpenedFile {
     let file = bench.root.path().join(file);
     clip(&file);
     let file = file.to_str().expect("a scratch path is text");

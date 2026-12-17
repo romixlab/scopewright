@@ -23,4 +23,4 @@ pub use eventfull_spectrogram::{EngineKind, Error as SpectrogramError, Settings 
 pub use eventfull_symphonia::{Encoding, Reshape, SoundFile};
 pub use spectrogram::{Read, Spectrogram};
 pub use track::{TrackSound, TrackStream};
-pub use write::{LABEL, Opened, SAMPLES_MAX, write};
+pub use write::{FILE, LABEL, Opened, SAMPLES_MAX, write};

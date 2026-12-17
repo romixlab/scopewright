@@ -21,6 +21,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Settings `session.spill_bytes`, `spill_idle` and `memory_max`: when a session in RAM moves to disk (PLAT-8).
 - A new session keeps its data in RAM and spills to the untitled folder past a size or idle time (PLAT-8).
 - `session.spill` moves the data to disk now; `session.current` tells its size and where it lies (PLAT-8).
+- `session.suggest_path` names a free project file after the first opened file or role, and the date (PLAT-8).
 - Without a disk a recording stops at the RAM limit `session.memory_max`, said in the session's storage (PLAT-8).
 
 ### Changed
@@ -41,7 +42,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The command contract is version 19: the bursts commands and `SessionError::NotSeries` (TL-15).
 - The command contract is version 20: `TapeInfo.estimated` flags a tape placed by its file's time (PLAT-19).
 - The command contract is version 21: a track names its run, a tape lists its runs (PLAT-8).
-- The command contract is version 22: `session.spill`, `SessionInfo.storage` and `ChangeKind::Storage` (PLAT-8).
+- The command contract is version 22: `session.spill`, `suggest_path`, `SessionInfo.storage`, `ChangeKind::Storage` (PLAT-8).
 
 ## [0.22.0] - 2026-12-17
 

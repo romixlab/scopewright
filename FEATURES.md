@@ -61,6 +61,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.save` stores the project in place while its runs go on, a recording too. `session.save_as` of a
     session in RAM or spilled moves it to a folder of pieces there and goes on recording into it; of a project
     opened from disk it copies the project and goes on in the copy (`sw_commands/src/project.rs`).
+  - Done: `session.suggest_path` names a free file in the projects folder after the first opened file, else the
+    first role, and the date (`sw_commands/src/suggest.rs`).
   - Done: the process holds up to 16 sessions, one per open project, apart from its own state: actors, gate,
     devices, hub, roles, UART lines and layouts (`sw_commands/src/process.rs`, `state.rs`, `sessions.rs`). A call acts
     on its connection's session; a connection binds to the focused session when it arrives, and the person's tabs are

@@ -201,3 +201,29 @@ async fn a_project_opened_from_a_folder_saves_under_a_new_name() {
     assert_eq!(bench.acts().await.len(), 1, "the act read from the copy");
     assert!(first.is_dir(), "the first stays");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_suggested_path_names_the_first_role_and_is_free() {
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    cycle(&bench).await;
+    let first = session.suggest_path(&cx).await.expect("a suggestion");
+    let file = PathBuf::from(first.0.as_str());
+    assert_eq!(file.parent(), Some(bench.root.path().join("projects").as_path()), "in the projects folder");
+    let name = file.file_name().and_then(|name| name.to_str()).expect("a name");
+    assert!(name.starts_with("pw0-") && name.ends_with(".wwt"), "the role and the date: {name}");
+    session.save_as(&cx, first.clone()).await.expect("saved there");
+    let second = session.suggest_path(&cx).await.expect("a suggestion");
+    assert!(second.0.as_str().ends_with("-2.wwt"), "the name taken gets a number: {second:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_suggested_path_names_the_first_opened_file_before_a_role() {
+    let bench = Bench::on_files();
+    cycle(&bench).await;
+    crate::tapes::open(&bench, "ice crackle.wav", false).await;
+    let suggested = bench.served.session().suggest_path(&Bench::person()).await.expect("a suggestion");
+    let name = Path::new(suggested.0.as_str()).file_name().and_then(|name| name.to_str()).expect("a name");
+    assert!(name.starts_with("ice crackle-") && name.ends_with(".wwt"), "the file's name and the date: {name}");
+}

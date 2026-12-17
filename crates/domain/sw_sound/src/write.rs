@@ -13,8 +13,11 @@ use ww_si::{Count, Magnitude};
 use ww_tape::Element;
 use ww_tape::samples::Scalar;
 
-/// The label of a sound file's track; its dimension `file` names the file.
+/// The label of a sound file's track; its dimension [FILE] names the file.
 pub const LABEL: &str = "Sound";
+
+/// The dimension of a sound file's track that names the file.
+pub const FILE: &str = "file";
 /// Most samples a file may hold, each with every channel: 2^32, over six hours at 192 kHz.
 pub const SAMPLES_MAX: Count<Sample, u64> = Count::new(1 << 32);
 /// Most values of silence pushed at once over a gap between two of a file's blocks.
@@ -44,7 +47,7 @@ pub fn write(capture: &mut Capture, file: &mut SoundFile, name: &str, start: Tic
     let info = *file.info();
     let encoding = file.encoding();
     let (element, scale) = stored(encoding);
-    let dimensions = [("file", name)];
+    let dimensions = [(FILE, name)];
     let shape = SeriesTrack {
         label: LABEL,
         dimensions: &dimensions,

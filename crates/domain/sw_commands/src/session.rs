@@ -157,6 +157,14 @@ impl sw_session_api::Session for SessionArea<'_> {
         return Err(Error::unavailable(project::NO_FILES).into());
     }
 
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    async fn suggest_path(&self, cx: &CallContext) -> Reply<ProjectPathOwned> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return crate::suggest::path(self.process, &self.session(cx));
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(project::NO_FILES).into());
+    }
+
     async fn spill(&self, cx: &CallContext) -> Reply<()> {
         crate::memory::spill(&self.session(cx)).map(|_| ())
     }

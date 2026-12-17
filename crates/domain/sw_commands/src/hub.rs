@@ -35,6 +35,12 @@ pub(crate) struct Bench {
 }
 
 impl Bench {
+    /// The first role of the bench, as `hub.roles` lists them.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn first_role(&self) -> Option<&str> {
+        self.roles.bindings().first().map(|binding| binding.role.as_str())
+    }
+
     /// What `hub.roles` shows of each role: its name, product, device and whether it is pinned.
     fn bindings(&self) -> Vec<(String, String, Option<String>, bool)> {
         let shown = |binding: &Binding| {

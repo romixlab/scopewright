@@ -435,6 +435,11 @@ pub trait SessionApi {
     #[effect(persist)]
     fn save_as(path: ProjectPath<'i>) -> Result<(), SessionError>;
 
+    /// A free path in the projects folder to save the session under: the first opened file's name, else the first
+    /// device role, with the date (UTC). Unavailable without a disk.
+    #[effect(read)]
+    fn suggest_path() -> Result<ProjectPath<'i>, SessionError>;
+
     /// Moves the session's data from RAM to the untitled folder on disk now, as it does by itself past
     /// `session.spill_bytes` or `session.spill_idle`; a recording goes on through it. A session on disk already is left
     /// as it is. Unavailable without a disk.
