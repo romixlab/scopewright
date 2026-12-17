@@ -52,6 +52,30 @@ async fn a_sound_file_opens_as_a_tape_whose_track_reads_back() {
     assert_eq!((sound.span().start().0, sound.span().end().0), (2_000_000_000, 2_010_000_000), "where the tape is");
 }
 
+/// A sound file's run is shown over its track once closed, so the timeline keeps its lane; removing the tape takes
+/// that back and hides the run.
+#[tokio::test(start_paused = true)]
+async fn a_sound_files_track_shows_until_its_tape_is_removed() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let file = bench.root.path().join("ice.wav");
+    clip(&file);
+    let file = file.to_str().expect("a scratch path is text");
+    let tape = session.open_sound(&cx, path(file), None).await.expect("opened");
+    let store = bench.commands.captures().store().clone();
+    let shows = |store: &sw_capture::eventfull_store::Store| {
+        let snap = store.snapshot().expect("a snapshot");
+        snap.layers.values().flatten().any(|layer| layer.run == tape)
+    };
+    assert!(shows(&store), "the closed run shows over its track");
+
+    session.remove_tape(&cx, tape).await.expect("removed");
+    assert!(!shows(&store), "no longer shown");
+    let state = store.project().state();
+    assert!(state.runs.get(&tape).is_some_and(|run| run.hidden), "the run is hidden");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_file_that_is_no_sound_leaves_no_tape() {
     let bench = Bench::new();

@@ -13,6 +13,7 @@ mod head;
 mod read;
 mod record;
 mod series;
+mod shown;
 mod signal;
 mod stamp;
 mod value;

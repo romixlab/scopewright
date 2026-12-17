@@ -401,6 +401,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     `sw_commands/src/sound.rs`). The file is written outside the tapes' lock; a recording goes on meanwhile
     (`sw_session/src/file.rs`). An agent's path stays inside the app's sounds folder (AI-9).
   - Done: such a track reads back as sound at its own rate, for the player (`sw_sound/src/track.rs`).
+  - Done: the closed run is put over its track, so its lane shows though no writer holds it; removing the tape
+    withdraws the put (`sw_capture/src/shown.rs`).
     Tests: `sw_sound/tests/it`, `sw_commands/tests/it/sound.rs`.
   - Missing: the waveform lane and playback.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a

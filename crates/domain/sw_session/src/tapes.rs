@@ -411,6 +411,7 @@ impl Tapes {
         if let Some(capture) = removed.capture {
             capture.abort("the tape was removed").map_err(TapeError::Capture)?;
         }
+        self.captures.unshow(tape).map_err(TapeError::Capture)?;
         self.captures.store().delete_run(tape).map_err(|e| TapeError::Capture(e.into()))?;
         match removed.item {
             Some(item) => crate::stored::delete(&self.captures, item).map_err(TapeError::Capture),

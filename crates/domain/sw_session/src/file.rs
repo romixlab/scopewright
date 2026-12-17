@@ -56,13 +56,15 @@ impl Tapes {
         Ok(FileRun { capture, store: self.captures().store().clone() })
     }
 
-    /// Closes the run of a file, written from `start` to `end`, and lists it as a tape of kind
-    /// [TapeKind::File](crate::TapeKind::File) named `name`. The current tape stays current, and a recording goes on.
+    /// Closes the run of a file, written from `start` to `end`, shows it over its tracks, and lists it as a tape of
+    /// kind [TapeKind::File](crate::TapeKind::File) named `name`. The current tape stays current, and a recording goes
+    /// on.
     ///
     /// # Errors
     ///
     /// [TapeError::Moved] when another project opened since [Self::begin_file], [TapeError::TooMany] when the session
-    /// holds [TAPES_MAX](crate::TAPES_MAX): the run is dropped then. [TapeError::Capture] when it does not close.
+    /// holds [TAPES_MAX](crate::TAPES_MAX): the run is dropped then. [TapeError::Capture] when it does not close or
+    /// cannot be shown.
     pub fn add_file(
         &mut self,
         run: FileRun,
@@ -82,6 +84,8 @@ impl Tapes {
         }
         let id = run.capture.id();
         run.capture.close().map_err(TapeError::Capture)?;
+        // Closed, the run shows only where a put names it.
+        self.captures().show(id).map_err(TapeError::Capture)?;
         self.push_closed(Tape::file(id, name, span));
         Ok(id)
     }
