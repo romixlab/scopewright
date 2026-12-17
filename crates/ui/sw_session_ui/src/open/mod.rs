@@ -16,7 +16,7 @@ mod model;
 mod native;
 mod reads;
 
-use crate::keep::Notice;
+use crate::notice::Notice;
 use asks::{Answer, Asks};
 use model::{Done, Pick};
 use reads::Reads;

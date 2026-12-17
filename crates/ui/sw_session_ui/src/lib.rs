@@ -6,6 +6,9 @@
 //!
 //! [`ProjectTabs`] draws a tab per open session at the top of the window (PLAT-8); the panels follow the focused one.
 //!
+//! [`Recoverer`] offers back the spilled untitled projects left in the untitled folder by an earlier quit or crash
+//! (PLAT-20): a bar item lists them, each with Open and Discard.
+//!
 //! [`SourcesPanel`] draws the Sources tool of the left panel (TL-5): the record controls on top, then the devices of
 //! the session by role, each with its sources as check boxes. Record starts a recording of the sources picked,
 //! Stop ends it; both are commands of the capture area, sent through the gate as the person at the window, so an
@@ -14,8 +17,10 @@
 
 mod keep;
 mod model;
+mod notice;
 mod open;
 mod record;
+mod recover;
 mod tabs;
 mod tree;
 
@@ -31,12 +36,14 @@ use ww_si::Millis;
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_session as _;
 
-pub use keep::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE, CLOSE, Keeper, Notice, SAVE, SAVE_AS, SPILLED, STORAGE, actions};
+pub use keep::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE, CLOSE, Keeper, SAVE, SAVE_AS, SPILLED, STORAGE, actions};
 pub use model::Now;
+pub use notice::Notice;
 #[cfg(not(target_arch = "wasm32"))]
 pub use open::Dialog;
 pub use open::{DONT_OPEN, Files, KEEP_IN_RAM, NO_DIALOG, OPEN, Picker, SPILL_FIRST, action as open_action};
 pub use record::{RECORD, STOP};
+pub use recover::{Recoverer, UNTITLED};
 pub use sw_panels::Api;
 pub use tabs::{NEW_PROJECT, ProjectTabs};
 
