@@ -1,9 +1,10 @@
 //! How the timeline writes a chunk of a UART's `rx` track (UART-2): its bytes as text, its colour by line errors, its
-//! tooltip, which says when the chunk's end was estimated.
+//! tooltip, which says when the chunk's end was estimated. Its cells are its text, its length and its line errors, for
+//! the event table (TL-18); its number is its length, for the histogram (TL-19).
 
 use eventfull_view::Texts;
 use eventfull_view::card::Mark;
-use eventfull_view::decode::{Decoder, Tooltip};
+use eventfull_view::decode::{Cells, Decoder, NumberField, Tooltip};
 use sw_capture::END_ESTIMATED;
 use sw_uart::chunks::{errors, text};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
@@ -13,6 +14,9 @@ use ww_uart::RxChunkOwned;
 pub(crate) const CHUNK_CRATE: &str = "ww_uart";
 /// A received chunk's type in [CHUNK_CRATE].
 pub(crate) const CHUNK_PATH: &str = "RxChunk";
+
+/// The path of a chunk's length among its numbers.
+const LENGTH: &str = "bytes";
 
 /// Colour category of a chunk received without line errors.
 const CHUNK_CLEAN: u8 = 0;
@@ -61,6 +65,27 @@ impl Decoder for RxChunkDecoder {
         if !errors.is_empty() {
             out.row("line errors", format_args!("{}", errors.join(", "))).mark(mark);
         }
+    }
+
+    fn cells(&self, payload: &[u8], _flags: u32, out: &mut Cells) -> bool {
+        let Some(chunk) = chunk_of(payload) else { return false };
+        out.text("text", format_args!("{}", text(&chunk.bytes)));
+        if let Ok(length) = i64::try_from(chunk.bytes.len()) {
+            out.int(LENGTH, length);
+        }
+        out.text("line errors", format_args!("{}", errors_of(&chunk).join(", ")));
+        true
+    }
+
+    fn numbers(&self, payload: &[u8], _flags: u32, out: &mut Vec<NumberField>) {
+        if chunk_of(payload).is_some() {
+            out.push(NumberField::with_unit(LENGTH, "B"));
+        }
+    }
+
+    fn number(&self, payload: &[u8], _flags: u32, path: &str) -> Option<f64> {
+        let chunk = chunk_of(payload).filter(|_| path == LENGTH)?;
+        u32::try_from(chunk.bytes.len()).ok().map(f64::from)
     }
 }
 
@@ -125,5 +150,18 @@ mod tests {
         assert!(end(rows(&chunk, END_ESTIMATED)).is_some_and(|end| end.starts_with("estimated")));
         let errors = rows(&chunk, 0).into_iter().find(|(name, _)| name == "line errors").map(|(_, errors)| errors);
         assert_eq!(errors.as_deref(), Some("framing, overrun"));
+    }
+
+    #[test]
+    fn its_cells_are_its_text_length_and_errors_and_its_number_its_length() {
+        let mut cells = Cells::default();
+        assert!(RxChunkDecoder.cells(&payload(b"ok\r\n", None), 0, &mut cells), "a chunk fills its cells");
+        let names: Vec<_> = cells.iter().map(|cell| cell.name.to_owned()).collect();
+        assert_eq!(names, ["text", "bytes", "line errors"]);
+        let mut numbers = Vec::new();
+        RxChunkDecoder.numbers(&payload(b"ok", None), 0, &mut numbers);
+        assert_eq!(numbers, [NumberField::with_unit("bytes", "B")]);
+        assert_eq!(RxChunkDecoder.number(&payload(b"ok", None), 0, "bytes"), Some(2.0));
+        assert_eq!(RxChunkDecoder.number(&payload(b"ok", None), 0, "text"), None);
     }
 }

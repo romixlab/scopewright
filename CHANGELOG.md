@@ -31,6 +31,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Command `session.count_rate` counts an events track's events per window, optionally filtered on a field (TL-17).
 - Commands `session.rates` and `drop_rate` list and drop the rate results, also of a reopened project (TL-17).
 - Analyse ▸ Rate on any events lane; the rate lane's menu sets window and step and removes it (TL-17).
+- A burst, a UART chunk and an I2C call list their fields as cells and numbers for tables and histograms (TL-18).
 
 ### Changed
 
