@@ -217,6 +217,10 @@ mod tests {
             SessionTime::new(Nanos::new(nanos))
         }
 
+        fn wall_zero(&self) -> sw_capture::Tick {
+            sw_capture::Tick(0)
+        }
+
         fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
             let nanos = u64::try_from(at.raw()).expect("after the start");
             Box::pin(tokio::time::sleep_until(self.0 + Duration::from_nanos(nanos)))

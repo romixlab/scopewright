@@ -1,0 +1,141 @@
+//! The clocks of a project's sessions (PLAT-19).
+//!
+//! Each session counts its own host clock from its start, under a key of its own ([SessionClock]), and anchors it to
+//! UTC ([WALL_CLOCK]): every run carries the map, and the project holds it as a manual segment from the session's
+//! open on. A project opened again places the runs of earlier sessions on the session's clock through those anchors
+//! ([Placement]), so tapes of different days do not overlap.
+//!
+//! A project saved before has its runs on [HOST_CLOCK] and no anchor. Its anchor is estimated once from the file's
+//! time, which is when its last run ended at the latest ([is_estimated]).
+
+use crate::{CaptureError, HOST_CLOCK};
+use eventfull_core::{CallOwned, PutMapSegment, RunId};
+use eventfull_store::{ClockGraph, Store, StoreError};
+use eventfull_time::{At, Clock, ClockError, ClockKey, ClockMap, ClockOrigin, MapSegment, Rate, Rounding, Tick, Ticks};
+use std::collections::BTreeMap;
+use ww_si::Magnitude;
+use ww_tape::Segment;
+
+/// The key of UTC, the same for every producer: one tick a nanosecond from the Unix epoch.
+pub const WALL_CLOCK: ClockKey = ClockKey(ww_tape::UNIX_CLOCK_KEY.get());
+
+/// A session's host clock: a key of its own and where its tick 0 is in UTC.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SessionClock {
+    key: ClockKey,
+    wall_zero: Tick,
+}
+
+impl SessionClock {
+    /// The clock of the session of `record`, whose tick 0 is `wall_zero` on [WALL_CLOCK].
+    pub fn new(record: [u8; 16], wall_zero: Tick) -> Self {
+        let root = ww_tape::api_root_id(crate::PRODUCER);
+        let key = ww_tape::clock_key(root, &[Segment::Name("session"), Segment::Key(&record)], 0).get();
+        Self { key: ClockKey(key), wall_zero }
+    }
+
+    /// Its key, which the tracks and anchors of the session name.
+    pub fn key(&self) -> ClockKey {
+        self.key
+    }
+
+    /// Its tick 0 in UTC: nanoseconds since the Unix epoch.
+    pub fn wall_zero(&self) -> Tick {
+        self.wall_zero
+    }
+
+    /// The clock as a run describes it: 1 GHz, from the session's start.
+    pub(crate) fn clock(&self) -> Result<Clock, ClockError> {
+        Clock::with_tick_resolution(self.key, ClockOrigin::Boot, nanoseconds(), "host".into())
+    }
+
+    /// Its map onto [WALL_CLOCK], from the Unix epoch on.
+    pub(crate) fn anchor(&self) -> ClockMap {
+        ClockMap::offset(self.key, WALL_CLOCK, Tick(self.wall_zero.0.saturating_neg()), Tick(0))
+    }
+}
+
+/// UTC as a run describes it.
+pub(crate) fn wall() -> Result<Clock, ClockError> {
+    Clock::with_tick_resolution(WALL_CLOCK, ClockOrigin::UnixEpoch, nanoseconds(), "utc".into())
+}
+
+fn nanoseconds() -> Rate {
+    Rate::new(Magnitude::pow10(9))
+}
+
+/// Whether the place of the tracks on `clock` is estimated: those of a project saved before sessions had clocks of
+/// their own, anchored by the file's time.
+pub fn is_estimated(clock: ClockKey) -> bool {
+    clock == HOST_CLOCK
+}
+
+/// Where the clocks of a project's runs sit on the session's clock: the ticks to add to one of theirs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Placement {
+    shifts: BTreeMap<ClockKey, Ticks>,
+}
+
+impl Placement {
+    /// The ticks to add to a tick of `clock` to place it on the session's clock; `None` for a clock with no route to
+    /// it.
+    pub fn shift(&self, clock: ClockKey) -> Option<Ticks> {
+        self.shifts.get(&clock).copied()
+    }
+}
+
+/// Anchors `session` in `store` and, for a project saved before, its runs on [HOST_CLOCK] by `file_time`. Returns
+/// where every clock of the project sits on the session's.
+///
+/// # Errors
+///
+/// [CaptureError::Store] when the graph cannot be read or an anchor cannot be put.
+pub(crate) fn place(store: &Store, session: SessionClock, file_time: Option<Tick>) -> Result<Placement, CaptureError> {
+    let graph = store.clock_graph()?;
+    if graph.current(session.key, WALL_CLOCK).is_none() {
+        put_anchor(store, &session.anchor())?;
+    }
+    let legacy = graph.clocks().any(|clock| clock == HOST_CLOCK) && !graph.has_path(HOST_CLOCK, WALL_CLOCK);
+    if let (true, Some(file_time)) = (legacy, file_time) {
+        let end = host_end(store)?;
+        let estimated = SessionClock {
+            key: HOST_CLOCK,
+            wall_zero: Tick(file_time.0.saturating_sub(end.0)),
+        };
+        put_anchor(store, &estimated.anchor())?;
+    }
+    Ok(placement(&store.clock_graph()?, session.key))
+}
+
+/// Puts the one segment of `map` as the project's own.
+fn put_anchor(store: &Store, map: &ClockMap) -> Result<(), StoreError> {
+    let segment: MapSegment = *map.segments().first().expect("an offset map has one segment");
+    store.call(CallOwned::PutMapSegment(PutMapSegment { from: map.from(), to: map.to(), segment, one_way: false }))?;
+    Ok(())
+}
+
+/// The latest tick any run reaches on [HOST_CLOCK]; 0 when none does.
+fn host_end(store: &Store) -> Result<Tick, StoreError> {
+    let runs: Vec<RunId> = store.project().state().runs.keys().copied().collect();
+    let mut end = Tick(0);
+    for run in runs {
+        if !store.described(run)?.clocks.values().any(|clock| clock.key() == HOST_CLOCK) {
+            continue;
+        }
+        if let Some(reached) = store.read_run(run)?.ends()?.get(&HOST_CLOCK) {
+            end = end.max(*reached);
+        }
+    }
+    Ok(end)
+}
+
+/// Where each clock of `graph` sits on `session`'s clock.
+fn placement(graph: &ClockGraph, session: ClockKey) -> Placement {
+    let mut shifts = BTreeMap::from([(session, Ticks(0))]);
+    for clock in graph.clocks().filter(|clock| *clock != WALL_CLOCK) {
+        if let Ok(on) = graph.convert(At::new(clock, Tick(0)), session, Rounding::NearestEven) {
+            shifts.insert(clock, Ticks(on.mapped.at.tick.0));
+        }
+    }
+    Placement { shifts }
+}

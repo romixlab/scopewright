@@ -1,12 +1,32 @@
 //! The session's store in a project file: opened, sealed, and copied to a new file with its runs.
 
-use sw_capture::{CaptureError, Captures};
+use sw_capture::{CaptureError, Captures, EventsTrack, SessionClock, Tick, Ticks, TrackHints, WALL_CLOCK, is_estimated};
+
+/// Nanoseconds in a day.
+const DAY: i64 = 86_400_000_000_000;
+/// When the sessions of the tests start, in UTC: 2026-12-17 00:00.
+const NOW: Tick = Tick(1_797_465_600_000_000_000);
+
+/// A track of text items.
+const TEXT: EventsTrack<'static> = EventsTrack {
+    label: "text",
+    dimensions: &[],
+    item_crate: sw_items::ITEMS_VERSION,
+    item_path: "Text",
+    item_wire: sw_items::WIRE,
+    spans: false,
+};
+
+/// The clock of session `n`, started at `wall_zero`.
+fn session(n: u8, wall_zero: Tick) -> SessionClock {
+    SessionClock::new([n; 16], wall_zero)
+}
 
 /// A run written in a project file is in the copy a transfer makes, and the copy is open to write.
 #[test]
 fn a_transfer_copies_the_runs_to_a_new_file_and_opens_it() {
     let dir = tempfile::tempdir().expect("a scratch folder");
-    let first = Captures::open(&dir.path().join("first.wwt"), 1).expect("a new project file");
+    let first = Captures::open(&dir.path().join("first.wwt"), 1, session(1, NOW)).expect("a new project file");
     let run = first.begin(7).expect("a run");
     let id = run.id();
     run.close().expect("the run closed");
@@ -25,9 +45,9 @@ fn a_transfer_copies_the_runs_to_a_new_file_and_opens_it() {
 fn a_transfer_is_refused_onto_a_file_or_while_a_run_is_written() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let taken = dir.path().join("taken.wwt");
-    let other = Captures::open(&taken, 1).expect("a project file");
+    let other = Captures::open(&taken, 1, session(1, NOW)).expect("a project file");
     drop(other);
-    let captures = Captures::open(&dir.path().join("first.wwt"), 1).expect("a project file");
+    let captures = Captures::open(&dir.path().join("first.wwt"), 1, session(1, NOW)).expect("a project file");
     assert!(matches!(captures.transfer(&taken, 2), Err(CaptureError::Store(_))), "a file is there");
     let run = captures.begin(7).expect("a run");
     let to = dir.path().join("copy.wwt");
@@ -40,9 +60,44 @@ fn a_transfer_is_refused_onto_a_file_or_while_a_run_is_written() {
 #[test]
 fn a_store_in_memory_is_not_transferred() {
     let dir = tempfile::tempdir().expect("a scratch folder");
-    let captures = Captures::in_memory().expect("a store in memory");
+    let captures = Captures::in_memory(session(1, NOW)).expect("a store in memory");
     assert!(captures.store().path().is_none(), "no file");
     let to = dir.path().join("copy.wwt");
     assert!(matches!(captures.transfer(&to, 2), Err(CaptureError::Store(_))), "refused");
     assert!(!to.exists(), "nothing written");
+}
+
+/// A run of a session a day before sits a day before the new session's start, the new session's runs where it counts.
+#[test]
+fn a_run_of_a_day_before_is_placed_a_day_before() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let path = dir.path().join("days.wwt");
+    let before = Captures::open(&path, 1, session(1, Tick(NOW.0 - DAY))).expect("a new project file");
+    let mut run = before.begin(7).expect("a run");
+    run.add_events(&TEXT, TrackHints::default()).expect("a track");
+    let old = run.id();
+    run.close().expect("closed");
+    before.seal().expect("sealed");
+    drop(before);
+    let now = Captures::open(&path, 2, session(2, NOW)).expect("the project again");
+    assert_ne!(now.clock().key(), session(1, NOW).key(), "each session's clock has its own key");
+    assert_eq!(now.shift_of(old).expect("described"), Some(Ticks(-DAY)), "a day before tick 0");
+    let mut run = now.begin(8).expect("a run");
+    run.add_events(&TEXT, TrackHints::default()).expect("a track");
+    assert_eq!(now.shift_of(run.id()).expect("described"), Some(Ticks(0)), "the session's own run");
+    run.close().expect("closed");
+    let graph = now.store().clock_graph().expect("the graph");
+    assert!(graph.has_path(now.clock().key(), WALL_CLOCK), "the session is anchored");
+    assert!(!is_estimated(now.clock().key()), "a session's own anchor is known");
+}
+
+/// A session with no run is anchored in the project all the same, so what it notes places once opened again.
+#[test]
+fn a_session_without_runs_is_anchored_in_the_project() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let path = dir.path().join("empty.wwt");
+    let first = session(1, Tick(NOW.0 - DAY));
+    drop(Captures::open(&path, 1, first).expect("a new project file"));
+    let now = Captures::open(&path, 2, session(2, NOW)).expect("the project again");
+    assert_eq!(now.placement().shift(first.key()), Some(Ticks(-DAY)), "the first session's clock placed");
 }

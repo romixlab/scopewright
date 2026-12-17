@@ -122,7 +122,7 @@ mod tests {
 
     /// A session on the project file at `path`, its calls in session `session`.
     fn on(path: &Path, session: u8) -> Tapes {
-        let captures = Captures::open(path, u64::from(session)).expect("a project file");
+        let captures = Captures::open(path, u64::from(session), crate::fixtures::clock([session; 16])).expect("a project file");
         Tapes::stored(captures, [session; 16]).expect("the stored tapes")
     }
 
@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn runs_do_not_close_while_a_recording_runs() {
-        let mut tapes = Tapes::new(Captures::in_memory().expect("a store in memory"), [7; 16]);
+        let mut tapes = Tapes::new(Captures::in_memory(crate::fixtures::clock([7; 16])).expect("a store in memory"), [7; 16]);
         start(&mut tapes, at(10)).expect("a tape");
         assert!(matches!(tapes.close_runs(at(20)), Err(TapeError::Recording)));
         assert_eq!(tapes.recording().map(|(_, since)| since), Some(at(10)), "the recording goes on");

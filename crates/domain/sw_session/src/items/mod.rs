@@ -204,8 +204,9 @@ impl Tapes {
     fn put(&mut self, by: Editor<'_>, targets: &[TargetOwned], note: &Note) -> Result<Placed, ItemError> {
         let payload = note.payload()?;
         let spots = targets.iter().map(|target| self.spot(target, by.now)).collect::<Result<Vec<_>, _>>()?;
+        let clock = self.captures().session().key();
         let entry = self.edit(by, |model, at| {
-            let (anchors, parent) = place::anchored(model, &spots, note, by.now)?;
+            let (anchors, parent) = place::anchored(model, &spots, note, (by.now, clock))?;
             new_item(at, anchors, parent, payload)
         })?;
         placed(entry)

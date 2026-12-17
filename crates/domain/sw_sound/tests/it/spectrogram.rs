@@ -56,7 +56,7 @@ fn a_sine_peaks_at_its_bin_over_batches() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let samples = RATE / 8;
     let path = wav(dir.path(), "sine.wav", 2, &sine(samples));
-    let captures = Captures::in_memory().expect("a store in memory");
+    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
     let mut capture = captures.begin(1).expect("a run");
     let input = capture.id();
     let mut file = SoundFile::open_path(&path).expect("the clip opens");
@@ -95,7 +95,7 @@ fn a_sine_peaks_at_its_bin_over_batches() {
 fn refused_settings_begin_no_run() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let path = wav(dir.path(), "sine.wav", 2, &sine(4096));
-    let captures = Captures::in_memory().expect("a store in memory");
+    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
     let mut capture = captures.begin(1).expect("a run");
     let input = capture.id();
     let mut file = SoundFile::open_path(&path).expect("the clip opens");

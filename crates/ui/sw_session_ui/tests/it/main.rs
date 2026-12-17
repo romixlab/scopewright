@@ -38,6 +38,10 @@ impl Clock for TestClock {
         SessionTime::new(Nanos::new(self.nanos.load(Ordering::SeqCst)))
     }
 
+    fn wall_zero(&self) -> sw_commands::Tick {
+        sw_commands::Tick(0)
+    }
+
     fn sleep_until(&self, _at: SessionTime) -> BoxFuture<'static, ()> {
         Box::pin(futures_lite::future::pending())
     }

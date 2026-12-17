@@ -48,6 +48,10 @@ impl Clock for TokioClock {
         SessionTime::new(Nanos::new(nanos))
     }
 
+    fn wall_zero(&self) -> sw_commands::Tick {
+        sw_commands::Tick(0)
+    }
+
     fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
         let nanos = u64::try_from(at.raw()).unwrap_or(0);
         Box::pin(tokio::time::sleep_until(self.zero + Duration::from_nanos(nanos)))

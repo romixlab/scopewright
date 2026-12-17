@@ -32,7 +32,7 @@ fn saw(bits: u32) -> Vec<i64> {
 
 /// The clip at `path` written on a run of a store in memory, the run closed; with the track's sound read back.
 fn written(path: &Path) -> (Opened, TrackSound) {
-    let captures = Captures::in_memory().expect("a store in memory");
+    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
     let mut capture = captures.begin(1).expect("a run");
     let run = capture.id();
     let mut file = SoundFile::open_path(path).expect("the clip opens");
@@ -117,7 +117,7 @@ fn another_shape_is_refused() {
 fn the_sound_under_a_tick_is_the_files_track_that_holds_it() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let path = wav(dir.path(), "16.wav", 2, &[0; 1920]);
-    let captures = Captures::in_memory().expect("a store in memory");
+    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
     let mut capture = captures.begin(1).expect("a run");
     let mut file = SoundFile::open_path(&path).expect("the clip opens");
     let opened = write(&mut capture, &mut file, "clip.wav", START).expect("the clip written");

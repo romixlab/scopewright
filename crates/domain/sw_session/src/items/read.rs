@@ -4,7 +4,7 @@ use super::note::Note;
 use crate::tapes::Tapes;
 use sw_api_types::eventfull_core::{AnchorOwned, OnOwned, Place, ProjectRef, UserItemOwned};
 use sw_api_types::{EntryRef, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
-use sw_capture::{HOST_CLOCK, Tick};
+use sw_capture::{Placement, Tick};
 use sw_session_api::{TARGETS_MAX, USER_ITEMS_PAGE_MAX, UserItemInfoOwned, UserItemKindOwned, UserItemPageOwned};
 use ww_api::prelude::MaxLen;
 use ww_si::{Count, Nanos};
@@ -39,7 +39,7 @@ impl Tapes {
                 actor: put_by.unwrap_or(app),
                 author: put_by.and_then(|actor| actors.get(&actor)).map(|actor| cut(&actor.name)),
                 targets: self.targets(item),
-                range: span_of(&root.map_or(item, |(root, _)| root).anchors),
+                range: span_of(self.captures().placement(), &root.map_or(item, |(root, _)| root).anchors),
                 what: what(note),
             });
             if items.len() == limit {
@@ -70,7 +70,7 @@ impl Tapes {
 
     /// The target of the command API that `anchor` is; `None` when it has none for it.
     fn target_of(&self, anchor: &AnchorOwned) -> Option<TargetOwned> {
-        let range = range(anchor)?;
+        let range = range(self.captures().placement(), anchor)?;
         Some(match &anchor.on {
             OnOwned::Items { first, count: 1, .. } => TargetOwned::Item(*first),
             OnOwned::Items { first, count, .. } => TargetOwned::Items { first: *first, count: Count::new(u32::try_from(*count).ok()?) },
@@ -106,10 +106,10 @@ impl Tapes {
     }
 }
 
-/// From the start of the first of `anchors` to the end of the last on the session's timeline; `None` when none is on
-/// it.
-pub(super) fn span_of(anchors: &[AnchorOwned]) -> Option<TimeRange> {
-    let mut ranges = anchors.iter().filter_map(range);
+/// From the start of the first of `anchors` to the end of the last on the session's timeline, their clocks placed
+/// by `placement`; `None` when none is on it.
+pub(super) fn span_of(placement: &Placement, anchors: &[AnchorOwned]) -> Option<TimeRange> {
+    let mut ranges = anchors.iter().filter_map(|anchor| range(placement, anchor));
     let first = ranges.next()?;
     Some(ranges.fold(first, |all, one| TimeRange { start: all.start.min(one.start), end: all.end.max(one.end) }))
 }
@@ -123,15 +123,16 @@ fn put_entry(id: EntryRef) -> Option<EntryRef> {
     (entry.item_id(nth) == Some(id)).then_some(entry)
 }
 
-/// Where `anchor` is on the session's timeline; `None` on another clock.
-pub(super) fn range(anchor: &AnchorOwned) -> Option<TimeRange> {
+/// Where `anchor` is on the session's timeline, its clock placed by `placement`; `None` on a clock not placed.
+pub(super) fn range(placement: &Placement, anchor: &AnchorOwned) -> Option<TimeRange> {
+    let shift = placement.shift(anchor.clock)?;
     let (start, end) = match anchor.place {
         Place::At(at) => (at, at),
         Place::Span(span) => (span.start(), span.end()),
         Place::Unknown(_) => return None,
     };
-    let time = |at: Tick| SessionTime::new(Nanos::new(at.0));
-    (anchor.clock == HOST_CLOCK).then(|| TimeRange { start: time(start), end: time(end) })
+    let time = |at: Tick| SessionTime::new(Nanos::new(at.0.saturating_add(shift.0)));
+    Some(TimeRange { start: time(start), end: time(end) })
 }
 
 /// `note` as the command API tells it, what another program wrote longer than its limits cut.

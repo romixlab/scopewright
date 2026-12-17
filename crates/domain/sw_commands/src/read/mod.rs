@@ -204,7 +204,7 @@ mod tests {
 
     /// A track of its own run, holding `items` items, from tick 0 on, one apart.
     fn opened(items: usize) -> Opened {
-        let captures = Captures::in_memory().expect("a store in memory");
+        let captures = Captures::in_memory(sw_capture::SessionClock::new([1; 16], sw_capture::Tick(0))).expect("a store in memory");
         let mut capture = captures.begin(1).expect("a run");
         let shape = EventsTrack {
             label: "text",

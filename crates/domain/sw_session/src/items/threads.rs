@@ -48,7 +48,7 @@ impl Tapes {
             root: post_info(&thread.root),
             tags: MaxLen::new(tags).expect("at most TAGS_MAX were taken"),
             targets: MaxLen::new(self.targets_of(&thread.anchors)).expect("at most TARGETS_MAX were taken"),
-            range: span_of(&thread.anchors),
+            range: span_of(self.captures().placement(), &thread.anchors),
             resolved: thread.is_resolved(),
             replies: MaxLen::new(replies).expect("at most REPLIES_MAX were taken"),
             older: Count::new(u32::try_from(older).unwrap_or(u32::MAX)),

@@ -1,15 +1,16 @@
 //! A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into
 //! items.
 //!
-//! [Captures] is the session's eventfull [Store] on the host clock, in memory or, natively, in a project file
-//! ([Captures::open], [Captures::transfer]). [Capture] is one run being written, to which a track is added at any
-//! time: one of the session's own items ([Capture::add_events]), a device stream's ([Capture::add_device]), or samples
-//! on a fixed grid, such as a sound file's ([Capture::add_series]).
+//! [Captures] is the session's eventfull [Store] on the session's own clock ([SessionClock]), in memory or, natively,
+//! in a project file ([Captures::open], [Captures::transfer]). [Capture] is one run being written, to which a track
+//! is added at any time: one of the session's own items ([Capture::add_events]), a device stream's
+//! ([Capture::add_device]), or samples on a fixed grid, such as a sound file's ([Capture::add_series]).
 //! [Recorder] writes the items of the streams of a recording on their tracks. [Bursts] finds the bursts of a series
 //! track as an events track of a run of its own (TL-15).
 
 mod batched;
 mod bursts;
+mod clocks;
 mod device;
 mod head;
 mod read;
@@ -26,11 +27,11 @@ use eventfull_core::{
 use eventfull_store::{
     CloseAs, EventsWriter, MemoryBound, RunOptions, SeriesChain, SeriesWriter, Store, StoreError, StoreOptions, StoreWriter, describe,
 };
-use eventfull_time::{Clock, ClockError, ClockKey, ClockOrigin, Rate};
+use eventfull_time::{Clock, ClockError};
 use std::sync::Arc;
+use ww_si::Count;
 use ww_si::exact_units::Ratio64;
 use ww_si::units::Byte;
-use ww_si::{Count, Magnitude};
 use ww_tape::{ClockNum, DimensionOwned, Segment, TrackDefOwned, TrackNum, TrackRepeat};
 use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 #[cfg(not(target_arch = "wasm32"))]
@@ -38,11 +39,12 @@ use {eventfull_store::ProjectOptions, std::path::Path};
 
 pub use batched::TimedEntries;
 pub use bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts, BurstsFound, BurstsRead, BurstsSettings, Db, Hysteresis};
+pub use clocks::{Placement, SessionClock, WALL_CLOCK, is_estimated};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
 pub use eventfull_bursts::Error as BurstsError;
 pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};
 pub use eventfull_store;
-pub use eventfull_time::{Tick, TickSpan};
+pub use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
 pub use read::{ALL_TIME, Grown, PlacedItem, ReadError, TrackReader};
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use series::SeriesTrack;
@@ -52,7 +54,8 @@ pub use value::{END_ESTIMATED_TEXT, END_FIELD, ItemDecoder, ItemField, ItemValue
 
 /// Most bytes the store in memory holds; past it the oldest pieces of every run go.
 pub const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);
-/// The key of the host clock every track of the session is on: 1 GHz, from the session's start.
+/// The key of the host clock every session counted before each had its own ([SessionClock]): the runs of a project
+/// saved before are on it.
 pub const HOST_CLOCK: ClockKey = ClockKey(0x5357_486f_7374);
 /// The actor of the store's own calls: the app, apart from every person and agent.
 pub(crate) const APP: ActorId = ActorId(0);
@@ -98,37 +101,45 @@ impl From<StoreError> for CaptureError {
     }
 }
 
-/// The session's captures: one eventfull store, its runs on the host clock.
+/// The session's captures: one eventfull store, its runs on the session's clock.
 #[derive(Clone)]
 pub struct Captures {
     store: Arc<Store>,
+    session: SessionClock,
     clock: Clock,
+    wall: Clock,
+    /// Where the clocks of the project's runs sit on the session's, as of the open.
+    placement: Arc<Placement>,
     /// Who makes the store's own calls: the app, in this session.
     actor: Actor,
 }
 
 impl Captures {
-    /// A store in memory of at most [STORE_MAX].
+    /// A store in memory of at most [STORE_MAX], its runs on `clock`.
     ///
     /// # Errors
     ///
     /// [CaptureError] when the store or the clock cannot be made.
-    pub fn in_memory() -> Result<Self, CaptureError> {
+    pub fn in_memory(clock: SessionClock) -> Result<Self, CaptureError> {
         let bound = MemoryBound::dropping(STORE_MAX.get());
         // Nothing of a store in memory outlives the process, so its ids and wall times need not be unique.
-        Self::on(Store::memory(StoreOptions::deterministic(), bound)?, Actor { id: APP, session: 0 })
+        Self::on(Store::memory(StoreOptions::deterministic(), bound)?, Actor { id: APP, session: 0 }, clock, None)
     }
 
     /// The project file at `path`, opened to write or made when missing, its calls made in session `session` of the
-    /// app's actor. Refused while another writer holds the file.
+    /// app's actor and its runs on `clock`. Refused while another writer holds the file.
+    ///
+    /// The runs of earlier sessions are placed on `clock` ([Self::placement]); those of a project saved before each
+    /// session had its own clock by the file's last change ([is_estimated]).
     ///
     /// # Errors
     ///
-    /// [CaptureError] when the file cannot be opened or made, or the clock cannot be made.
+    /// [CaptureError] when the file cannot be opened or made, the clock cannot be made, or the clocks not anchored.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn open(path: &Path, session: u64) -> Result<Self, CaptureError> {
+    pub fn open(path: &Path, session: u64, clock: SessionClock) -> Result<Self, CaptureError> {
         let actor = Actor { id: APP, session };
-        Self::on(Store::open(path, StoreOptions::new(ProjectOptions::new(actor, PRODUCER)))?, actor)
+        let changed = file_time(path);
+        Self::on(Store::open(path, StoreOptions::new(ProjectOptions::new(actor, PRODUCER)))?, actor, clock, changed)
     }
 
     /// Copies the project to a new file at `to`, its stream files with it, and opens the copy to write as
@@ -141,7 +152,7 @@ impl Captures {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn transfer(&self, to: &Path, session: u64) -> Result<Self, CaptureError> {
         self.store.transfer(to)?;
-        Self::open(to, session)
+        Self::open(to, session, self.session)
     }
 
     /// Ends the project file's piece being written, so that what the store holds reads whole from the file.
@@ -159,11 +170,34 @@ impl Captures {
         self.actor
     }
 
-    /// `store` on the host clock, its own calls made by `actor`.
-    fn on(store: Store, actor: Actor) -> Result<Self, CaptureError> {
-        let rate = Rate::new(Magnitude::pow10(9));
-        let clock = Clock::with_tick_resolution(HOST_CLOCK, ClockOrigin::Boot, rate, "host".into()).map_err(CaptureError::Clock)?;
-        Ok(Self { store: Arc::new(store), clock, actor })
+    /// `store` on `session`'s clock, its own calls made by `actor`; `changed` is when its file last changed.
+    fn on(store: Store, actor: Actor, session: SessionClock, changed: Option<Tick>) -> Result<Self, CaptureError> {
+        let clock = session.clock().map_err(CaptureError::Clock)?;
+        let wall = clocks::wall().map_err(CaptureError::Clock)?;
+        let placement = Arc::new(clocks::place(&store, session, changed)?);
+        Ok(Self { store: Arc::new(store), session, clock, wall, placement, actor })
+    }
+
+    /// The session's clock and its anchor in UTC.
+    pub fn session(&self) -> SessionClock {
+        self.session
+    }
+
+    /// Where the clocks of the project's runs sit on the session's, as of the open.
+    pub fn placement(&self) -> &Placement {
+        &self.placement
+    }
+
+    /// The ticks to add to a tick of `run` to place it on the session's clock: zero for the session's own runs; `None`
+    /// for a run with no track on a placed clock.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the run's definitions cannot be read.
+    pub fn shift_of(&self, run: RunId) -> Result<Option<Ticks>, CaptureError> {
+        let described = self.store.described(run)?;
+        let mut keys = described.clocks.values().map(Clock::key).filter(|key| *key != WALL_CLOCK);
+        Ok(keys.find_map(|key| self.placement.shift(key)))
     }
 
     /// The store, for readers and the timeline.
@@ -171,7 +205,7 @@ impl Captures {
         &self.store
     }
 
-    /// The host clock: one tick a nanosecond of session time.
+    /// The session's clock: one tick a nanosecond of session time.
     pub fn clock(&self) -> &Clock {
         &self.clock
     }
@@ -185,6 +219,8 @@ impl Captures {
         let options = RunOptions { nonce, ..RunOptions::deterministic() };
         let mut writer = self.store.begin_run(&record(), options)?;
         let clock = writer.add_clock(&self.clock)?;
+        writer.add_clock(&self.wall)?;
+        writer.add_map(&self.session.anchor())?;
         let ticks_per_second = self.clock.ticks_per_second();
         Ok(Capture { writer, clock, ticks_per_second })
     }
@@ -198,6 +234,14 @@ impl Captures {
         self.store.call(CallOwned::DefineActor(actor))?;
         Ok(())
     }
+}
+
+/// When the file at `path` last changed, on [WALL_CLOCK]; `None` for a file that is not there or tells no time.
+#[cfg(not(target_arch = "wasm32"))]
+fn file_time(path: &Path) -> Option<Tick> {
+    let modified = std::fs::metadata(path).and_then(|meta| meta.modified()).ok()?;
+    let since = modified.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some(Tick(i64::try_from(since.as_nanos()).ok()?))
 }
 
 /// The record of every run of a session: Scopewright of this version.

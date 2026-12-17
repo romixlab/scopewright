@@ -15,7 +15,7 @@ use crate::sessions::{Full, Sessions};
 use crate::state::{Session, record_of};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SessionId};
-use sw_capture::Captures;
+use sw_capture::{Captures, SessionClock};
 use sw_session::Tapes;
 use sw_session_api::{SESSION_NAME_MAX, SESSIONS_MAX, SessionError};
 use wire_weaver::CallContext;
@@ -65,14 +65,15 @@ pub(crate) fn new(process: &Process, cx: &CallContext, name: MaxLen<String, SESS
 
 /// The tapes of a new untitled session with `record`: on files when the process has folders, else in memory.
 fn untitled(process: &Process, record: [u8; 16]) -> Reply<Opened> {
+    let wall_zero = process.common().clock.wall_zero();
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(folders) = locked(&process.folders).clone() {
-        let (tapes, project) = project::untitled(&folders, record).map_err(|e| project::io("made", &e))?;
+        let (tapes, project) = project::untitled(&folders, record, wall_zero).map_err(|e| project::io("made", &e))?;
         return Ok((tapes, Some(project)));
     }
     #[cfg(target_arch = "wasm32")]
     let _ = process;
-    let captures = Captures::in_memory().map_err(|e| Error::internal(e.to_string()))?;
+    let captures = Captures::in_memory(SessionClock::new(record, wall_zero)).map_err(|e| Error::internal(e.to_string()))?;
     Ok((Tapes::new(captures, record), None))
 }
 
@@ -91,7 +92,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     } else {
         let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
         make(process, name, |record| {
-            project::opened(&folders, record, file).map(|(tapes, project)| (tapes, Some(project)))
+            project::opened(&folders, (record, process.common().clock.wall_zero()), file).map(|(tapes, project)| (tapes, Some(project)))
         })?
         .id
     };

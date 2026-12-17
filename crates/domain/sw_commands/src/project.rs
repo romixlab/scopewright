@@ -19,7 +19,7 @@ use crate::state::Session;
 use std::path::{Path, PathBuf};
 use sw_actors::Actors;
 use sw_api_types::LimitError;
-use sw_capture::{CaptureError, Captures};
+use sw_capture::{CaptureError, Captures, SessionClock, Tick};
 use sw_paths::Folders;
 use sw_session::{TapeError, Tapes};
 use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, SESSION_NAME_MAX, SessionError};
@@ -71,6 +71,8 @@ pub(crate) struct Project {
     session: u64,
     /// The record of the session, which names its scratch folders.
     record: [u8; 16],
+    /// The session's clock, on which its projects place their runs.
+    clock: SessionClock,
     /// The file it was opened from or last saved to; none while it is untitled.
     saved: Option<Saved>,
     /// The scratch folder of the untitled project, until it is saved elsewhere or closed.
@@ -102,12 +104,22 @@ impl Saved {
 }
 
 impl Project {
-    /// The project of a session in `folders`, of the session with `record`; untitled until [Self::untitled].
-    pub(crate) fn new(folders: Folders, record: [u8; 16]) -> Self {
+    /// The project of a session in `folders`, of the session with `record` whose time 0 is `wall_zero` in UTC;
+    /// untitled until [Self::untitled].
+    pub(crate) fn new(folders: Folders, record: [u8; 16], wall_zero: Tick) -> Self {
         let mut first = [0; 8];
         first.copy_from_slice(&record[..8]);
         let session = u64::from_le_bytes(first);
-        Self { folders, session, record, saved: None, scratch: None, made: 0 }
+        let clock = SessionClock::new(record, wall_zero);
+        Self {
+            folders,
+            session,
+            record,
+            clock,
+            saved: None,
+            scratch: None,
+            made: 0,
+        }
     }
 
     /// The file the project was opened from or last saved to.
@@ -132,7 +144,7 @@ impl Project {
         let folder = self.folders.untitled().join(format!("{hex}-{}", self.made));
         self.made += 1;
         std::fs::create_dir_all(&folder).map_err(ProjectError::Folder)?;
-        let captures = Captures::open(&folder.join(UNTITLED_FILE), self.session).map_err(ProjectError::Store)?;
+        let captures = Captures::open(&folder.join(UNTITLED_FILE), self.session, self.clock).map_err(ProjectError::Store)?;
         Ok((captures, folder))
     }
 
@@ -186,22 +198,23 @@ pub(crate) fn file_for(folders: &Folders, actors: &Actors, cx: &wire_weaver::Cal
 ///
 /// [ProjectError] when the folder cannot be made or the store cannot be opened in it.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn untitled(folders: &Folders, record: [u8; 16]) -> Result<(Tapes, Project), ProjectError> {
-    let mut project = Project::new(folders.clone(), record);
+pub(crate) fn untitled(folders: &Folders, record: [u8; 16], wall_zero: Tick) -> Result<(Tapes, Project), ProjectError> {
+    let mut project = Project::new(folders.clone(), record, wall_zero);
     let (captures, scratch) = project.untitled()?;
     project.settle(None, Some(scratch));
     Ok((Tapes::new(captures, record), project))
 }
 
-/// The project at `file` for a new session with `record`, its tapes as stored there.
+/// The project at `file` for a new session with `record` whose time 0 is `wall_zero` in UTC, its tapes as stored
+/// there.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn opened(folders: &Folders, record: [u8; 16], file: PathBuf) -> Reply<(Tapes, Project)> {
+pub(crate) fn opened(folders: &Folders, (record, wall_zero): ([u8; 16], Tick), file: PathBuf) -> Reply<(Tapes, Project)> {
     if !file.try_exists().map_err(|e| io("read", &e))? {
         return Err(CallError::Api(SessionError::NotFound));
     }
     let saved = Saved::new(file)?;
-    let mut project = Project::new(folders.clone(), record);
-    let captures = Captures::open(&saved.file, project.session).map_err(|e| open_error(&e))?;
+    let mut project = Project::new(folders.clone(), record, wall_zero);
+    let captures = Captures::open(&saved.file, project.session, project.clock).map_err(|e| open_error(&e))?;
     let tapes = Tapes::stored(captures, record).map_err(tape_error)?;
     project.settle(Some(saved), None);
     Ok((tapes, project))
@@ -273,7 +286,9 @@ pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()>
         unsaved_refused(session)?;
     }
     let (captures, scratch) = match after {
-        After::Untitled => fresh(project.as_mut()).map(|(captures, scratch)| (Some(captures), scratch))?,
+        After::Untitled => {
+            fresh(project.as_mut(), session.tapes().captures().session()).map(|(captures, scratch)| (Some(captures), scratch))?
+        }
         After::Ended => (None, None),
     };
     let saved = project.as_ref().is_some_and(|project| !project.untitled_now());
@@ -318,8 +333,9 @@ fn after_close(project: &mut Project, after: After, scratch: Option<PathBuf>) {
     }
 }
 
-/// The store of a new untitled project: in `project`'s scratch folder, or in memory for a session without files.
-fn fresh(project: Option<&mut Project>) -> Reply<(Captures, Option<PathBuf>)> {
+/// The store of a new untitled project: in `project`'s scratch folder, or in memory on `clock` for a session without
+/// files.
+fn fresh(project: Option<&mut Project>, clock: SessionClock) -> Reply<(Captures, Option<PathBuf>)> {
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(project) = project {
         let (captures, scratch) = project.untitled().map_err(|e| io("made", &e))?;
@@ -327,7 +343,7 @@ fn fresh(project: Option<&mut Project>) -> Reply<(Captures, Option<PathBuf>)> {
     }
     #[cfg(target_arch = "wasm32")]
     let _ = project;
-    let captures = Captures::in_memory().map_err(|e| Error::internal(e.to_string()))?;
+    let captures = Captures::in_memory(clock).map_err(|e| Error::internal(e.to_string()))?;
     Ok((captures, None))
 }
 

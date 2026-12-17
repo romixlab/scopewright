@@ -160,7 +160,8 @@ impl Drawn {
         let stores = commands.stores();
         let captures = commands.captures();
         let clock = captures.clock().clone();
-        let anchor = eventfull_time::AxisAnchor::new(clock.key(), Tick(0));
+        let key = clock.key();
+        let anchor = eventfull_time::AxisAnchor::new(key, Tick(0));
         let window = Window::new(
             anchor,
             eventfull_time::FloatSecs::of(0.0),
@@ -172,7 +173,7 @@ impl Drawn {
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         timeline.set_decoders(Arc::new(decoders()));
         timeline.set_lane_actions(actions);
-        timeline.set_comments(Some(CommentView::new(sw_capture::HOST_CLOCK)));
+        timeline.set_comments(Some(CommentView::new(key)));
         timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
         Ok(Self {

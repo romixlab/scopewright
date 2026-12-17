@@ -66,6 +66,7 @@ pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, LayoutsArea};
 pub use library::LibraryArea;
 pub use project::{EXTENSION, ProjectError};
 pub use session::{SessionArea, UNTITLED};
+pub use sw_capture::Tick;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tasks::Threads;
 pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
@@ -78,7 +79,7 @@ use std::sync::{Arc, OnceLock};
 use sw_actors::Actors;
 use sw_api_types::eventfull_core::AnchorOwned;
 use sw_api_types::{ActorId, SessionId, SessionTime, TargetOwned, TrackId};
-use sw_capture::Captures;
+use sw_capture::{Captures, SessionClock};
 use sw_devices::HubPort;
 use sw_session::Tapes;
 use sw_session_api::ChangeKind;
@@ -106,11 +107,13 @@ impl Commands {
     /// The command API over `actors`, on `clock`, its background work run by `tasks`, its sessions' tapes in stores in
     /// memory, numbered from `record`.
     pub fn new(actors: Arc<Actors>, clock: Arc<dyn Clock>, tasks: Arc<dyn Tasks>, record: [u8; 16]) -> Self {
-        let captures = Captures::in_memory().expect("a store in memory of a fixed bound opens");
+        let session = SessionClock::new(record, clock.wall_zero());
+        let captures = Captures::in_memory(session).expect("a store in memory of a fixed bound opens");
         Self::with_captures(actors, clock, tasks, captures, record)
     }
 
-    /// [Self::new] with the first session's tapes in `captures`.
+    /// [Self::new] with the first session's tapes in `captures`, which count the time of the session of `record` on
+    /// `clock` ([SessionClock]).
     pub fn with_captures(actors: Arc<Actors>, clock: Arc<dyn Clock>, tasks: Arc<dyn Tasks>, captures: Captures, record: [u8; 16]) -> Self {
         Self::starting(&Common { actors, clock, tasks, counts: Arc::default() }, Tapes::new(captures, record), record, None)
     }
@@ -137,7 +140,7 @@ impl Commands {
         folders: sw_paths::Folders,
         record: [u8; 16],
     ) -> Result<Self, ProjectError> {
-        let (tapes, project) = project::untitled(&folders, record)?;
+        let (tapes, project) = project::untitled(&folders, record, clock.wall_zero())?;
         let commands = Self::starting(&Common { actors, clock, tasks, counts: Arc::default() }, tapes, record, Some(project));
         *locked(&commands.process.folders) = Some(folders.clone());
         commands.use_folders(folders);

@@ -13,12 +13,12 @@ const ANNA: ActorId = ActorId(1);
 const AGENT: ActorId = ActorId(2);
 
 fn tapes() -> Tapes {
-    Tapes::new(Captures::in_memory().expect("a store in memory"), [7; 16])
+    Tapes::new(Captures::in_memory(crate::fixtures::clock([7; 16])).expect("a store in memory"), [7; 16])
 }
 
 /// A session on the project file at `path`, its calls in session `session`.
 fn on(path: &Path, session: u8) -> Tapes {
-    let captures = Captures::open(path, u64::from(session)).expect("a project file");
+    let captures = Captures::open(path, u64::from(session), crate::fixtures::clock([session; 16])).expect("a project file");
     Tapes::stored(captures, [session; 16]).expect("the stored tapes")
 }
 

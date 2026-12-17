@@ -5,7 +5,7 @@ use crate::tapes::{Tape, Tapes};
 use core::num::NonZeroU64;
 use sw_api_types::eventfull_core::{AnchorOwned, OnOwned, Place, ProjectModel};
 use sw_api_types::{EntryRef, ItemRef, LookupError, SessionTime, TapeId, TargetOwned, TimeRange, TrackRef};
-use sw_capture::{HOST_CLOCK, Tick, TickSpan};
+use sw_capture::{ClockKey, Tick, TickSpan};
 
 /// The anchors of a new user item, and the comment it replies to.
 type Anchored = (Vec<AnchorOwned>, Option<EntryRef>);
@@ -75,9 +75,14 @@ impl Tapes {
     }
 }
 
-/// The anchors and the parent `note` gets on `spots` in the project `model`; `now` places it on an item that has no
-/// place of its own. A comment on a comment alone is a reply to that comment's thread.
-pub(super) fn anchored(model: &ProjectModel, spots: &[Spot], note: &Note, now: SessionTime) -> Result<Anchored, ItemError> {
+/// The anchors on the session's `clock` and the parent `note` gets on `spots` in the project `model`; `now` places it
+/// on an item that has no place of its own. A comment on a comment alone is a reply to that comment's thread.
+pub(super) fn anchored(
+    model: &ProjectModel,
+    spots: &[Spot],
+    note: &Note,
+    (now, clock): (SessionTime, ClockKey),
+) -> Result<Anchored, ItemError> {
     if let ([Spot::Entry(entry)], Note::Comment(reply)) = (spots, note)
         && let (item, Note::Comment(_)) = super::noted(model, *entry)?
     {
@@ -89,18 +94,19 @@ pub(super) fn anchored(model: &ProjectModel, spots: &[Spot], note: &Note, now: S
             Err(ItemError::Thread(ThreadError::TagsOnReply))
         };
     }
-    let anchors = spots.iter().map(|spot| spot.anchor(model, now)).collect::<Result<_, _>>()?;
+    let anchors = spots.iter().map(|spot| spot.anchor(model, (now, clock))).collect::<Result<_, _>>()?;
     Ok((anchors, None))
 }
 
 impl Spot {
-    /// The anchor of this spot in the project `model`; `now` places one on an item that has no place of its own.
-    pub(super) fn anchor(&self, model: &ProjectModel, now: SessionTime) -> Result<AnchorOwned, ItemError> {
+    /// The anchor of this spot on the session's `clock` in the project `model`; `now` places one on an item that has
+    /// no place of its own.
+    pub(super) fn anchor(&self, model: &ProjectModel, (now, clock): (SessionTime, ClockKey)) -> Result<AnchorOwned, ItemError> {
         let lookup = |error| Err(ItemError::Lookup(error));
         Ok(match self {
-            Self::Time(place) => anchor(*place, OnOwned::Time),
+            Self::Time(place) => anchor(clock, *place, OnOwned::Time),
             Self::Track(track, _) if !holds(model, *track) => return lookup(LookupError::UnknownTrack),
-            Self::Track(track, place) => anchor(*place, OnOwned::Track(track.track)),
+            Self::Track(track, place) => anchor(clock, *place, OnOwned::Track(track.track)),
             Self::Items(item, _, None) => {
                 let track = TrackRef { tape: item.run, track: item.track };
                 let known = holds(model, track);
@@ -111,28 +117,28 @@ impl Spot {
                 });
             }
             Self::Items(first, count, Some(place)) => {
-                anchor(*place, OnOwned::Items { first: *first, count: count.get(), field: String::new() })
+                anchor(clock, *place, OnOwned::Items { first: *first, count: count.get(), field: String::new() })
             }
-            Self::Entry(entry) => on_entry(model, *entry, now)?,
+            Self::Entry(entry) => on_entry(model, *entry, (now, clock))?,
         })
     }
 }
 
 /// The anchor of something on the comment or marker `entry`: it sits where the thread of `entry` does.
-fn on_entry(model: &ProjectModel, entry: EntryRef, now: SessionTime) -> Result<AnchorOwned, ItemError> {
+fn on_entry(model: &ProjectModel, entry: EntryRef, (now, clock): (SessionTime, ClockKey)) -> Result<AnchorOwned, ItemError> {
     let (item, _) = super::noted(model, entry)?;
     let root = item.parent.unwrap_or(entry);
     let placed = model.state.items.get(&root).and_then(|root| root.anchors.first());
     let on = OnOwned::User(entry);
     Ok(match placed {
         Some(placed) => AnchorOwned { on, ..placed.clone() },
-        None => anchor(Place::At(tick(now)), on),
+        None => anchor(clock, Place::At(tick(now)), on),
     })
 }
 
-/// The anchor of something on `on` at `place` of the session's clock.
-fn anchor(place: Place, on: OnOwned) -> AnchorOwned {
-    AnchorOwned { clock: HOST_CLOCK, place, on }
+/// The anchor of something on `on` at `place` of the session's `clock`.
+fn anchor(clock: ClockKey, place: Place, on: OnOwned) -> AnchorOwned {
+    AnchorOwned { clock, place, on }
 }
 
 /// All of `tape`, up to `now` while it is written.

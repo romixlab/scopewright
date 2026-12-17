@@ -29,7 +29,7 @@ use sw_actors::{Actors, Connection, Joining, Settings, actor_id};
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActViewOwned, ActorId, ActorKind, ApprovalOwned, Face, OutcomeOwned, SessionTime, TimeRange};
-use sw_commands::{Clock, Commands, Served, Tasks};
+use sw_commands::{Clock, Commands, Served, Tasks, Tick};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use tokio::time::Instant;
 use wire_weaver::call::{BoxFuture, Error};
@@ -39,12 +39,21 @@ use ww_si::{Millis, Nanos};
 /// The session clock on tokio's clock, which the tests pause.
 struct TokioClock {
     zero: Instant,
+    /// Session time 0 in UTC.
+    wall_zero: Tick,
 }
+
+/// When a bench's session starts in UTC: 2026-12-17 00:00.
+const WALL_ZERO: Tick = Tick(1_797_465_600_000_000_000);
 
 impl Clock for TokioClock {
     fn now(&self) -> SessionTime {
         let nanos = i64::try_from(self.zero.elapsed().as_nanos()).expect("a test runs for less than 292 years");
         SessionTime::new(Nanos::new(nanos))
+    }
+
+    fn wall_zero(&self) -> Tick {
+        self.wall_zero
     }
 
     fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
@@ -89,15 +98,25 @@ impl Bench {
 
     /// The bench with its session on files under its scratch folder.
     fn on_files() -> Self {
-        Self::made(|actors, clock, root| {
-            Commands::on_files(actors, clock, Arc::new(TokioTasks), sw_paths::Folders::under(root.to_owned()), [7; 16])
+        Self::on_files_at([7; 16], WALL_ZERO)
+    }
+
+    /// [Self::on_files] in a process of `record` whose session time 0 is `wall_zero` in UTC.
+    fn on_files_at(record: [u8; 16], wall_zero: Tick) -> Self {
+        Self::made_at(wall_zero, |actors, clock, root| {
+            Commands::on_files(actors, clock, Arc::new(TokioTasks), sw_paths::Folders::under(root.to_owned()), record)
                 .expect("an untitled project")
         })
     }
 
     /// The bench on the commands `make` gives over the actors, the clock and the app's folder.
     fn made(make: impl FnOnce(Arc<Actors>, Arc<TokioClock>, &std::path::Path) -> Commands) -> Self {
-        let clock = Arc::new(TokioClock { zero: Instant::now() });
+        Self::made_at(WALL_ZERO, make)
+    }
+
+    /// [Self::made] on a clock whose session time 0 is `wall_zero` in UTC.
+    fn made_at(wall_zero: Tick, make: impl FnOnce(Arc<Actors>, Arc<TokioClock>, &std::path::Path) -> Commands) -> Self {
+        let clock = Arc::new(TokioClock { zero: Instant::now(), wall_zero });
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let joining = Joining {
             name: "claude-code",

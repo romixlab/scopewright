@@ -1,8 +1,9 @@
 //! The session clock on the host's monotonic clock, for the app and the headless host.
 
 use crate::Clock;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sw_api_types::SessionTime;
+use sw_capture::Tick;
 use wire_weaver::call::BoxFuture;
 use ww_si::Nanos;
 
@@ -14,13 +15,24 @@ use ww_si::Nanos;
 #[derive(Debug, Clone, Copy)]
 pub struct SystemClock {
     zero: Instant,
+    /// The system's UTC as the clock was made.
+    wall_zero: Tick,
 }
 
 impl SystemClock {
     /// A clock whose session time starts now.
     pub fn new() -> Self {
-        Self { zero: Instant::now() }
+        Self { zero: Instant::now(), wall_zero: system_wall() }
     }
+}
+
+/// The system's UTC now: nanoseconds since the Unix epoch, negative before it; past what i64 holds, its bound.
+fn system_wall() -> Tick {
+    let nanos = |since: Duration| i64::try_from(since.as_nanos()).unwrap_or(i64::MAX);
+    Tick(match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(since) => nanos(since),
+        Err(before) => -nanos(before.duration()),
+    })
 }
 
 impl Default for SystemClock {
@@ -34,6 +46,10 @@ impl Clock for SystemClock {
         // A session would have to run for 292 years to pass i64 nanoseconds.
         let elapsed = i64::try_from(self.zero.elapsed().as_nanos()).map_or(Nanos::new(i64::MAX), Nanos::new);
         SessionTime::new(elapsed)
+    }
+
+    fn wall_zero(&self) -> Tick {
+        self.wall_zero
     }
 
     /// Ready once `at` is reached. When no thread can be started it is ready at once, so a held call times out

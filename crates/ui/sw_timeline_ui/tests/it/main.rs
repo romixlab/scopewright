@@ -53,6 +53,10 @@ impl Clock for SteppingClock {
         SessionTime::new(Nanos::new(self.now_ns.fetch_add(step, Ordering::SeqCst)))
     }
 
+    fn wall_zero(&self) -> sw_commands::Tick {
+        sw_commands::Tick(0)
+    }
+
     fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
         self.now_ns.fetch_max(at.raw(), Ordering::SeqCst);
         Box::pin(core::future::ready(()))

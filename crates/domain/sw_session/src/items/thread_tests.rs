@@ -12,7 +12,7 @@ const ANNA: ActorId = ActorId(1);
 const AGENT: ActorId = ActorId(2);
 
 fn tapes() -> Tapes {
-    Tapes::new(Captures::in_memory().expect("a store in memory"), [7; 16])
+    Tapes::new(Captures::in_memory(crate::fixtures::clock([7; 16])).expect("a store in memory"), [7; 16])
 }
 
 fn by(actor: ActorId) -> Editor<'static> {

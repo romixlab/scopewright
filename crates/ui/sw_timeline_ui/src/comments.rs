@@ -15,7 +15,6 @@ use sw_api::sw_api_types::ww_si::Index;
 use sw_api::sw_api_types::ww_si::units::Item;
 use sw_api::sw_api_types::{ActorId, EntryRef, TargetOwned};
 use sw_api::sw_session_api::{COMMENT_MAX, TAG_MAX, TAGS_MAX, TARGETS_MAX};
-use sw_capture::HOST_CLOCK;
 use sw_capture::eventfull_store::{Refused, Store, StoreError};
 use sw_commands::Commands;
 use sw_panels::Api;
@@ -149,7 +148,8 @@ impl Outbox {
     /// `anchors` as the targets of the command API; refused when one is off the session's clock or names what the
     /// API does not.
     fn targets(&self, anchors: &[AnchorOwned]) -> Result<Targets, CommentError> {
-        if anchors.iter().any(|anchor| anchor.clock != HOST_CLOCK) {
+        let clock = self.commands.captures().clock().key();
+        if anchors.iter().any(|anchor| anchor.clock != clock) {
             return Err(vetoed(NOT_NAMED));
         }
         let targets: Option<Vec<_>> = self.commands.targets_of(anchors).into_iter().collect();

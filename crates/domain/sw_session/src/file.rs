@@ -115,7 +115,7 @@ mod tests {
     use sw_capture::Captures;
 
     fn tapes() -> Tapes {
-        Tapes::new(Captures::in_memory().expect("a store in memory"), [7; 16])
+        Tapes::new(Captures::in_memory(crate::fixtures::clock([7; 16])).expect("a store in memory"), [7; 16])
     }
 
     #[test]

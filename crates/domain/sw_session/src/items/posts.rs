@@ -70,12 +70,13 @@ impl Tapes {
         targets: &[TargetOwned],
     ) -> Result<EntryRef, ItemError> {
         let spots = targets.iter().map(|target| self.spot(target, by.now)).collect::<Result<Vec<_>, _>>()?;
+        let clock = self.captures().session().key();
         self.edit(by, |model, _| {
             let root = thread_root(model, thread)?;
             unchanged(model, root.id, read_at)?;
             let mut anchors = root.anchors.clone();
             for spot in &spots {
-                let anchor = spot.anchor(model, by.now)?;
+                let anchor = spot.anchor(model, (by.now, clock))?;
                 if !anchors.contains(&anchor) {
                     anchors.push(anchor);
                 }
