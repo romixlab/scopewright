@@ -1,0 +1,111 @@
+//! What the session's keeping shows, read through the command API, and the commands it sends: every one through the
+//! gate on the app's own connection, as the person at the window.
+
+use std::future::Future;
+use sw_api::sw_session_api::{ChangeKind, KeptOwned, PROJECT_PATH_MAX, ProjectPathOwned, SessionInfoOwned};
+use sw_panels::Api;
+use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
+
+/// One read of the caller's session and a free path to save it under.
+#[derive(Debug, Clone)]
+pub(crate) struct Shown {
+    /// The session: its name, its path, whether it has unsaved changes, where its data lies.
+    pub(crate) info: SessionInfoOwned,
+    /// A free path in the projects folder, or why there is none (no disk, as on the web).
+    pub(crate) suggested: Result<String, String>,
+}
+
+impl Shown {
+    /// The session was opened from or saved to a file.
+    pub(crate) fn named(&self) -> bool {
+        self.info.path.is_some()
+    }
+
+    /// Its data lies in the untitled folder.
+    pub(crate) fn spilled(&self) -> Option<&str> {
+        match &self.info.storage.kept {
+            KeptOwned::Spilled { path } => Some(path.0.as_str()),
+            KeptOwned::Memory | KeptOwned::Saved | KeptOwned::Unknown(_) => None,
+        }
+    }
+}
+
+/// Whether `what` changed something the keeping shows: where the data lies, how much there is, whether it is saved.
+pub(crate) fn shows(what: &ChangeKind) -> bool {
+    matches!(
+        what,
+        ChangeKind::Storage | ChangeKind::Tapes | ChangeKind::Capture | ChangeKind::Items { .. } | ChangeKind::Entry(_)
+    )
+}
+
+/// A command of the session area the keeping sends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Command {
+    /// Save where the session was opened or last saved.
+    Save,
+    /// Save to a new file at this path and go on there.
+    SaveAs(String),
+    /// Close the session; with `discard`, drop its unsaved changes.
+    Close {
+        /// Drop the unsaved changes.
+        discard: bool,
+    },
+}
+
+impl Command {
+    /// The command in words, for a notice: "Save as bench.wwt".
+    pub(crate) fn what(&self) -> String {
+        match self {
+            Self::Save => "Save".to_owned(),
+            Self::SaveAs(path) => format!("Save as {path}"),
+            Self::Close { discard: false } => "Close".to_owned(),
+            Self::Close { discard: true } => "Discard and close".to_owned(),
+        }
+    }
+}
+
+/// What a finished call gives the keeping.
+#[derive(Debug)]
+pub(crate) enum Done {
+    /// A read of the session, or why it failed.
+    Read(Result<Shown, String>),
+    /// A command ended, or why it failed.
+    Sent {
+        /// The command.
+        command: Command,
+        /// Why it failed.
+        result: Result<(), String>,
+    },
+}
+
+/// Reads the caller's session and a free path to save it under.
+pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
+    async move {
+        let cx = CallContext::local();
+        let shown = async {
+            let info = api.session().current(&cx).await.map_err(|e| e.to_string())?;
+            let suggested = api.session().suggest_path(&cx).await.map(|path| path.0.into_inner()).map_err(|e| e.to_string());
+            Ok(Shown { info, suggested })
+        };
+        Done::Read(shown.await)
+    }
+}
+
+/// Sends `command`.
+pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + Send + 'static {
+    async move {
+        let cx = CallContext::local();
+        let area = api.session();
+        let result = match &command {
+            Command::Save => area.save(&cx).await.map_err(|e| e.to_string()),
+            Command::SaveAs(path) => match MaxLen::<String, PROJECT_PATH_MAX>::new(path.clone()) {
+                Ok(path) => area.save_as(&cx, ProjectPathOwned(path)).await.map_err(|e| e.to_string()),
+                Err(error) => Err(format!("a path is at most {PROJECT_PATH_MAX} bytes: {error}")),
+            },
+            Command::Close { discard: false } => area.close(&cx).await.map_err(|e| e.to_string()),
+            Command::Close { discard: true } => area.discard_and_close(&cx).await.map_err(|e| e.to_string()),
+        };
+        Done::Sent { command, result }
+    }
+}

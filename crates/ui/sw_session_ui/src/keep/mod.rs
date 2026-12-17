@@ -1,0 +1,200 @@
+//! Where the session's data lies, Save, Save as and Close (PLAT-8).
+//!
+//! [`Keeper`] reads the caller's session when the change feed tells of a change in its data. The bottom bar shows its
+//! size and whether it is in RAM, in the untitled folder or saved; once it moved to the untitled folder a quiet item
+//! says so and offers Save as there. Save, Save as and Close are actions of the File menu. Closing the session or the
+//! window with unsaved changes asks Save, Discard or Cancel: the app's one modal. Every step is a command of the
+//! session area, sent through the gate as the person at the window.
+
+mod ask;
+mod bar;
+mod model;
+
+use ask::Ask;
+use model::{Command, Done, Shown};
+use sw_panels::{Api, Changes};
+use ve_basics::actions::Action;
+use ve_basics::calls::Feed;
+use ve_theme::Tone;
+use ww_si::Millis;
+
+pub use ask::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE};
+pub use bar::{SPILLED, STORAGE};
+
+/// The File menu's Save.
+pub const SAVE: &str = "session.save";
+/// The File menu's Save as.
+pub const SAVE_AS: &str = "session.save_as";
+/// The File menu's Close session.
+pub const CLOSE: &str = "session.close";
+
+/// How long after a failed read the keeping reads again.
+const RETRY: Millis<u32> = Millis::new(1_000);
+
+/// A short notice for the bottom bar's messages.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notice {
+    /// Its tone, said in the text too.
+    pub tone: Tone,
+    /// What happened.
+    pub text: String,
+}
+
+/// The File menu's actions on the session: Save, Save as and Close.
+pub fn actions() -> [Action; 3] {
+    [
+        Action::new(SAVE, "Save")
+            .group("File")
+            .order(20)
+            .keys(&["Ctrl+S"])
+            .help("Save the session where it was opened or saved; a new one under a free name in the projects folder"),
+        Action::new(SAVE_AS, "Save as new")
+            .group("File")
+            .order(21)
+            .keys(&["Ctrl+Shift+S"])
+            .help("Save the session under a new free name in the projects folder and go on there; a recording goes on"),
+        Action::new(CLOSE, "Close session")
+            .group("File")
+            .order(30)
+            .keys(&["Ctrl+W"])
+            .help("Close the session; with unsaved changes it asks to save, discard or cancel first"),
+    ]
+}
+
+/// The session's keeping: where its data lies, Save, Save as and the close ask.
+pub struct Keeper {
+    api: Api,
+    feed: Feed<Done, Changes>,
+    shown: Option<Shown>,
+    read_error: Option<String>,
+    /// The path Save as writes, once the person typed one; else the suggested one.
+    path: Option<String>,
+    /// The close ask, while it is open.
+    ask: Option<Ask>,
+    /// The person answered the ask: the window's next close goes through.
+    may_quit: bool,
+    notices: Vec<Notice>,
+}
+
+impl Keeper {
+    /// The keeping of the session of `api`, the command API behind its gate.
+    pub fn new(api: Api) -> Self {
+        Self {
+            feed: sw_panels::following(api.clone(), model::shows),
+            api,
+            shown: None,
+            read_error: None,
+            path: None,
+            ask: None,
+            may_quit: false,
+            notices: Vec::new(),
+        }
+    }
+
+    /// Takes the answers of finished reads and commands, and reads when the session changed; never blocks. Call it
+    /// once per frame, before the bar is built.
+    pub fn poll(&mut self, ctx: &egui::Context) {
+        let api = &self.api;
+        for done in self.feed.poll(ctx, || model::read(api.clone())) {
+            self.finish(ctx, done);
+        }
+    }
+
+    /// The notices since the last call: a save, a failed command, a recording stopped at the RAM limit.
+    pub fn take_notices(&mut self) -> Vec<Notice> {
+        std::mem::take(&mut self.notices)
+    }
+
+    /// The session's name, its path (empty before it is saved) and whether it has unsaved changes, for the top bar.
+    pub fn document(&self) -> Option<(String, String, bool)> {
+        let shown = self.shown.as_ref()?;
+        let path = shown.info.path.as_ref().map(|path| path.0.as_str().to_owned()).unwrap_or_default();
+        Some((shown.info.name.as_str().to_owned(), path, shown.info.unsaved))
+    }
+
+    /// The session has changes not saved, as last read.
+    pub fn unsaved(&self) -> bool {
+        self.shown.as_ref().is_some_and(|shown| shown.info.unsaved)
+    }
+
+    /// Runs the action `id` of [actions]; returns whether it was one of them.
+    pub fn fire(&mut self, id: &str) -> bool {
+        match id {
+            SAVE => self.save(),
+            SAVE_AS => self.save_as_new(),
+            CLOSE if self.unsaved() => self.ask = Some(Ask::new(false)),
+            CLOSE => self.send(Command::Close { discard: false }),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Why Save cannot run now, or `None` when it can.
+    pub fn save_blocked(&self) -> Option<String> {
+        let shown = self.shown.as_ref()?;
+        if shown.named() {
+            return None;
+        }
+        shown.suggested.as_ref().err().map(|why| format!("Nowhere to save: {why}"))
+    }
+
+    /// Saves where the session was opened or saved; a new one under the suggested free name.
+    fn save(&mut self) {
+        match &self.shown {
+            Some(shown) if shown.named() => self.send(Command::Save),
+            _ => self.save_as_new(),
+        }
+    }
+
+    /// Saves under the suggested free name.
+    fn save_as_new(&mut self) {
+        match self.shown.as_ref().map(|shown| shown.suggested.clone()) {
+            Some(Ok(path)) => self.send(Command::SaveAs(path)),
+            Some(Err(why)) => self.notice(Tone::Warn, format!("The session cannot be saved: {why}")),
+            None => self.notice(Tone::Warn, "The session cannot be saved yet: it is still being read".to_owned()),
+        }
+    }
+
+    fn send(&mut self, command: Command) {
+        let what = command.what();
+        if self.feed.send(model::send(self.api.clone(), command)).is_err() {
+            self.notice(Tone::Crit, format!("{what} was not sent: too many commands wait"));
+        }
+    }
+
+    fn notice(&mut self, tone: Tone, text: String) {
+        self.notices.push(Notice { tone, text });
+    }
+
+    fn finish(&mut self, ctx: &egui::Context, done: Done) {
+        match done {
+            Done::Read(Ok(shown)) => {
+                let was_full = self.shown.as_ref().is_some_and(|old| old.info.storage.full);
+                if shown.info.storage.full && !was_full {
+                    let text = bar::full_text(&shown.info.storage);
+                    self.notice(Tone::Warn, text);
+                }
+                self.read_error = None;
+                self.shown = Some(shown);
+            }
+            Done::Read(Err(error)) => {
+                self.read_error = Some(error);
+                self.feed.read_within(ctx, RETRY.into());
+            }
+            Done::Sent { command, result } => self.answered(ctx, command, result),
+        }
+    }
+
+    /// A command ended: the ask goes on to its next step, else a save or a failure is a notice.
+    fn answered(&mut self, ctx: &egui::Context, command: Command, result: Result<(), String>) {
+        if self.ask.as_ref().is_some_and(|ask| ask.waits_for(&command)) {
+            return self.ask_answered(ctx, command, result);
+        }
+        match (result, &command) {
+            (Ok(()), Command::SaveAs(path)) => self.notice(Tone::Good, format!("Saved as {path}")),
+            (Ok(()), Command::Save) => self.notice(Tone::Good, "Saved".to_owned()),
+            (Ok(()), Command::Close { .. }) => {}
+            (Err(error), _) => self.notice(Tone::Crit, format!("{} failed: {error}", command.what())),
+        }
+    }
+}

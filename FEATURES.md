@@ -63,6 +63,12 @@ This file is the single source of truth for what Scopewright does, what is broke
     opened from disk it copies the project and goes on in the copy (`sw_commands/src/project.rs`).
   - Done: `session.suggest_path` names a free file in the projects folder after the first opened file, else the
     first role, and the date (`sw_commands/src/suggest.rs`).
+  - Done: the bottom bar shows the session's size and whether it lies in RAM, in the untitled folder or saved; once
+    spilled, a quiet item says where and offers Save as to a path filled with the suggested one. The File menu has
+    Save (Ctrl+S), Save as new (Ctrl+Shift+S) and Close session (Ctrl+W). Closing the session or the window with
+    unsaved changes asks Save, Discard or Cancel, the app's one modal. A recording stopped at the RAM limit is a
+    notice. The limits come from the settings and the machine's RAM, and follow a change of them
+    (`sw_session_ui/src/keep/`, `scopewright/src/app.rs`).
   - Done: the process holds up to 16 sessions, one per open project, apart from its own state: actors, gate,
     devices, hub, roles, UART lines and layouts (`sw_commands/src/process.rs`, `state.rs`, `sessions.rs`). A call acts
     on its connection's session; a connection binds to the focused session when it arrives, and the person's tabs are
@@ -92,9 +98,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: comments and markers are eventfull's own user items, put, changed and deleted as entries of the project
     track, each by its actor (`sw_session/src/items/`). An actor undoes its own entries; anyone reverts any entry.
     `session.user_items` lists them. A discard of a saved project takes back the entries since its last save.
-  - Tests: `sw_commands/tests/it/project.rs`, `sessions.rs`, `edits.rs` and `tapes.rs`, `sw_session/src/stored.rs`,
-    `tape_tests.rs` and `items/tests.rs`, `scopewright/tests/it/layouts.rs`, `sw_timeline_ui/tests/it/main.rs`.
-  - Missing: menu, palette and shortcut entries for open and save; the tab strip, a tab per session bound as its own
+  - Tests: `sw_commands/tests/it/project.rs`, `sessions.rs`, `edits.rs`, `tapes.rs` and `memory.rs`,
+    `sw_session/src/stored.rs`, `tape_tests.rs` and `items/tests.rs`, `scopewright/tests/it/layouts.rs` and `keep.rs`,
+    `sw_timeline_ui/tests/it/main.rs`.
+  - Missing: menu, palette and shortcut entries for open; the tab strip, a tab per session bound as its own
     connection of the person; markers in the window; the bar offering a large file a tape of its own. Comments are
     TL-11's. A measured rate is PLAT-26, a part of a run extracted is PLAT-27, a rate the device declares is PLAT-28.
 - 🚧 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,

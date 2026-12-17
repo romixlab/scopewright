@@ -22,6 +22,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A new session keeps its data in RAM and spills to the untitled folder past a size or idle time (PLAT-8).
 - `session.spill` moves the data to disk now; `session.current` tells its size and where it lies (PLAT-8).
 - `session.suggest_path` names a free project file after the first opened file or role, and the date (PLAT-8).
+- The bottom bar shows the session's size and place: RAM, untitled folder or saved; spilled, it offers Save as (PLAT-8).
+- File menu Save, Save as new and Close session; closing with unsaved changes asks Save, Discard or Cancel (PLAT-8).
 - Without a disk a recording stops at the RAM limit `session.memory_max`, said in the session's storage (PLAT-8).
 
 ### Changed

@@ -1,11 +1,14 @@
 //! The Sources tree, the record controls and the session tabs.
 //!
+//! [`Keeper`] keeps the session (PLAT-8): its size and place on the bottom bar, Save, Save as and the close ask.
+//!
 //! [`SourcesPanel`] draws the Sources tool of the left panel (TL-5): the record controls on top, then the devices of
 //! the session by role, each with its sources as check boxes. Record starts a recording of the sources picked,
 //! Stop ends it; both are commands of the capture area, sent through the gate as the person at the window, so an
 //! agent can do the same. The tab reads the sources and the capture state when the session's change feed tells of
 //! a change in them.
 
+mod keep;
 mod model;
 mod record;
 mod tree;
@@ -22,6 +25,7 @@ use ww_si::Millis;
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_session as _;
 
+pub use keep::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE, CLOSE, Keeper, Notice, SAVE, SAVE_AS, SPILLED, STORAGE, actions};
 pub use model::Now;
 pub use record::{RECORD, STOP};
 pub use sw_panels::Api;

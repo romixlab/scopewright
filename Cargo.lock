@@ -5507,6 +5507,7 @@ dependencies = [
  "sw_session",
  "sw_ui_testkit",
  "ve_basics",
+ "ve_dash",
  "ve_theme",
  "wire_weaver",
  "ww_api",

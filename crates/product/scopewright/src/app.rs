@@ -22,7 +22,7 @@ use std::sync::Arc;
 use sw_actors_ui::{AgentsPanel, Waiting};
 use sw_devices_ui::DevicesWidget;
 use sw_panels::Opener;
-use sw_session_ui::SourcesPanel;
+use sw_session_ui::{Keeper, SourcesPanel};
 use sw_timeline_ui::TimelinePanel;
 
 /// The app's icon, also its mark in the top bar.
@@ -42,6 +42,7 @@ pub fn options(build: BuildInfo) -> ShellOptions {
              timeline.",
         )
         .actions(pages::actions())
+        .actions(sw_session_ui::actions())
         .slot_panels(true, true)
         .first_tool(SOURCES_TOOL);
     Page::ALL.into_iter().fold(options, |options, page| match anchor(page) {
@@ -73,6 +74,15 @@ fn anchor(page: Page) -> Option<Anchor> {
     }
 }
 
+/// The machine's RAM, which `session.memory_max` takes its share of; unknown where the system does not say.
+fn machine_ram() -> Option<sw_settings::Bytes> {
+    #[cfg(target_os = "linux")]
+    if let Ok(info) = ve_os::status::meminfo() {
+        return Some(sw_settings::Bytes::new(info.total_bytes));
+    }
+    None
+}
+
 /// The eframe app.
 pub struct App {
     shell: Shell,
@@ -99,6 +109,10 @@ pub struct App {
     agents_on: Option<(std::path::PathBuf, sw_settings::McpSettings)>,
     /// Transient: the bursts settings the session's presets were last made from (TL-15).
     bursts_given: sw_settings::BurstsSettings,
+    /// Transient: where the session's data lies, Save, Save as and the close ask (PLAT-8).
+    keeper: Keeper,
+    /// Transient: the session settings the limits were last made from, and the machine's RAM, read at start (PLAT-8).
+    session_given: (sw_settings::SessionSettings, Option<sw_settings::Bytes>),
     /// The top bar's mark; the texture lives as long as this handle.
     _logo: Option<TextureHandle>,
 }
@@ -118,7 +132,8 @@ impl App {
         let root = eframe::storage_dir(crate::APP_ID);
         #[cfg(target_arch = "wasm32")]
         let root = None;
-        let (session, no_project) = Session::for_this_user(root);
+        let limits = sw_commands::Limits::of(&layered.settings().session, machine_ram());
+        let (session, no_project) = Session::for_this_user(root, limits);
         #[cfg(not(target_arch = "wasm32"))]
         let found = session.find_devices();
         // TODO(PLAT-9): hand the session an arranger on ve_app's `Shell::arrangement` and `Shell::arrange`, once
@@ -171,6 +186,7 @@ impl App {
             shell.messages().push(Message::new(Tone::Warn, format!("Settings: {problem}")));
         }
         let bursts_given = layered.settings().bursts.clone();
+        let session_given = (layered.settings().session, machine_ram());
         for problem in session.commands().use_bursts_presets(&bursts_given) {
             shell.messages().push(Message::new(Tone::Warn, format!("Settings: {problem}")));
         }
@@ -178,6 +194,7 @@ impl App {
         commands.use_session_settings(layered.settings().session);
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         let opener = Opener::new(Arc::new(commands.clone().served()));
+        let keeper = Keeper::new(Arc::new(commands.clone().served()));
         let sources = SourcesPanel::new(Arc::new(commands.clone().served()), {
             let commands = commands.clone();
             Arc::new(move || commands.now())
@@ -203,6 +220,8 @@ impl App {
             #[cfg(not(target_arch = "wasm32"))]
             agents_on: None,
             bursts_given,
+            keeper,
+            session_given,
             _logo: logo,
         }
     }
@@ -240,6 +259,10 @@ impl App {
         for notice in self.waiting.poll(ctx) {
             self.shell.messages().push(Message::new(notice.tone, notice.text));
         }
+        self.keeper.poll(ctx);
+        for notice in self.keeper.take_notices() {
+            self.shell.messages().push(Message::new(notice.tone, notice.text));
+        }
         for opened in self.opener.poll(ctx) {
             match opened {
                 Ok(widget) => self.shell.open_widget(widget),
@@ -258,6 +281,11 @@ impl App {
     fn follow_settings(&mut self) {
         for failed in self.layered.take_failed() {
             self.warn(format!("The setting was not saved: {failed}"));
+        }
+        let (session, machine) = self.session_given;
+        if session != self.layered.settings().session {
+            self.session_given.0 = self.layered.settings().session;
+            self.session.commands().set_limits(sw_commands::Limits::of(&self.session_given.0, machine));
         }
         if self.bursts_given != self.layered.settings().bursts {
             self.bursts_given = self.layered.settings().bursts.clone();
@@ -339,6 +367,12 @@ impl eframe::App for App {
         self.take_news(ui.ctx());
         self.keep_anchor(ui.ctx());
         let badge = self.waiting.badge(ui.ctx());
+        let blocked = self.keeper.save_blocked().map(std::borrow::Cow::Owned).map_or(Ok(()), Err);
+        self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, blocked.clone());
+        self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, blocked);
+        let document = self.keeper.document();
+        let (storage, spilled) = (self.keeper.storage_item(), self.keeper.spilled_item());
+        let keeper = &mut self.keeper;
         let sources = &mut self.sources;
         let agents = &mut self.agents_tool;
         let places = pages::places(|key| self.shell.is_page_empty(key));
@@ -352,7 +386,20 @@ impl eframe::App for App {
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
             .settings(|s| settings::declare(&mut self.layered, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
+        let slots = match &document {
+            Some((name, path, unsaved)) => slots.document(name, *unsaved).document_path(path),
+            None => slots,
+        };
+        let slots = storage.into_iter().fold(slots, Slots::bottom_right);
+        let slots = match spilled {
+            Some(item) => slots.bottom_left(item).bottom_content(sw_session_ui::SPILLED, |ui| keeper.spilled_ui(ui)),
+            None => slots,
+        };
         let out = self.shell.show(ui, slots);
+        for fired in &out.fired {
+            self.keeper.fire(fired.id);
+        }
+        self.keeper.ask_ui(ui.ctx());
         self.follow_settings();
         let connect = (sw_timeline_ui::take_start(ui.ctx()) == Some(sw_timeline_ui::Start::Connect)).then_some(Page::Devices);
         if let Some(page) = Self::picked(&out).or(connect) {

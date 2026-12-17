@@ -81,6 +81,8 @@ logweaver_log = { workspace = true }
 logweaver_tracing = { workspace = true }
 sw_paths = { workspace = true }
 tracing = { workspace = true }
+# the machine's RAM, which the setting session.memory_max takes its share of (PLAT-8)
+ve_os = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]

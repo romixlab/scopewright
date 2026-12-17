@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 use sw_actors::{Actors, Settings};
-use sw_commands::{Clock, Commands, Served, SystemClock, Threads};
+use sw_commands::{Clock, Commands, Limits, Served, SystemClock, Threads};
 
 /// The person's name when the system gives none that can be an actor's.
 pub const PERSON_FALLBACK: &str = "person";
@@ -35,38 +35,62 @@ impl Session {
         Self::over(Commands::new(Arc::new(actors), clock, Arc::new(Threads), record))
     }
 
-    /// [Self::new] on files under `root`, the app's data folder: its project and the saved layouts lie there
-    /// (PLAT-8, PLAT-9).
+    /// [Self::new] within `limits`: how much a session holds in RAM (PLAT-8).
+    ///
+    /// # Errors
+    ///
+    /// When the store in RAM cannot be made within `limits`.
+    pub fn within(name: &str, record: [u8; 16], limits: Limits) -> Result<Self, sw_commands::ProjectError> {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
+        let actors = person(name, clock.as_ref());
+        Ok(Self::over(Commands::within(Arc::new(actors), clock, Arc::new(Threads), record, limits)?))
+    }
+
+    /// [Self::new] on files under `root`, the app's data folder, within `limits`: its project and the saved layouts
+    /// lie there (PLAT-8, PLAT-9).
     ///
     /// # Errors
     ///
     /// When the folder or the file of the untitled project cannot be made.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn on_files(name: &str, record: [u8; 16], root: std::path::PathBuf) -> Result<Self, sw_commands::ProjectError> {
+    pub fn on_files(name: &str, record: [u8; 16], root: std::path::PathBuf, limits: Limits) -> Result<Self, sw_commands::ProjectError> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
         let actors = person(name, clock.as_ref());
         let folders = sw_paths::Folders::under(root);
-        Ok(Self::over(Commands::on_files(Arc::new(actors), clock, Arc::new(Threads), folders, record, sw_commands::Limits::default())?))
+        Ok(Self::over(Commands::on_files(Arc::new(actors), clock, Arc::new(Threads), folders, record, limits)?))
     }
 
-    /// The session of the person logged in to the system, under a record new to this start: on files under `root`
-    /// when given, else in memory. A project that cannot be made there leaves the session in memory, with the error.
+    /// The session of the person logged in to the system, under a record new to this start, within `limits`: on
+    /// files under `root` when given, else in memory. A project that cannot be made there leaves the session in
+    /// memory, with the error; so do limits that make no store, under the default ones.
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
-    pub fn for_this_user(root: Option<std::path::PathBuf>) -> (Self, Option<String>) {
+    pub fn for_this_user(root: Option<std::path::PathBuf>, limits: Limits) -> (Self, Option<String>) {
         let name = std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_default();
         let record = fresh_record();
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(root) = root {
-            return match Self::on_files(&name, record, root.clone()) {
+            return match Self::on_files(&name, record, root.clone(), limits) {
                 Ok(session) => (session, None),
                 Err(error) => {
-                    let session = Self::new(&name, record);
+                    let (session, also) = Self::in_memory(&name, record, limits);
                     session.commands.use_folders(sw_paths::Folders::under(root));
-                    (session, Some(format!("Projects cannot be saved: {error}: {}", source_of(&error))))
+                    let text = format!("Projects cannot be saved: {error}: {}", source_of(&error));
+                    (session, Some(also.map_or(text.clone(), |also| format!("{text}. {also}"))))
                 }
             };
         }
-        (Self::new(&name, record), None)
+        Self::in_memory(&name, record, limits)
+    }
+
+    /// [Self::within] `limits`, else in memory within the default ones with the error.
+    fn in_memory(name: &str, record: [u8; 16], limits: Limits) -> (Self, Option<String>) {
+        match Self::within(name, record, limits) {
+            Ok(session) => (session, None),
+            Err(error) => (
+                Self::new(name, record),
+                Some(format!("The session settings make no session, so it runs on the defaults: {error}")),
+            ),
+        }
     }
 
     /// The session over `commands`.
