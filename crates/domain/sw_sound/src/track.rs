@@ -171,7 +171,7 @@ fn rate_of((num, den): (u64, u64)) -> Option<NonZeroU32> {
 }
 
 /// The chain of `held` that holds `track`'s samples: its stream file, else the run's own chain.
-fn chain(held: &HeldRun, track: TrackId) -> &ChainReader<ProjectPieces> {
+pub(crate) fn chain(held: &HeldRun, track: TrackId) -> &ChainReader<ProjectPieces> {
     held.streams.get(&track).unwrap_or(&held.events)
 }
 

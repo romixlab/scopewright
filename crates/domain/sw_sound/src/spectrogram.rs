@@ -1,0 +1,117 @@
+//! The spectrogram of a sound track (TL-10): eventfull's producer run over the track, its result a run of the same
+//! store whose grid track the timeline draws as a heat-map lane.
+//!
+//! [Spectrogram::begin] registers the result's run with the store; each [Spectrogram::step] reads a bounded batch of
+//! the sound and seals the time steps it makes, so the caller reports progress and stops between batches. Once the
+//! first time step is written the result shows over its track, and the lane grows as the steps come.
+
+use crate::SoundError;
+use crate::track::chain;
+use eventfull_core::{RunId, TrackId};
+use eventfull_spectrogram::{Producer, Settings};
+use eventfull_store::{HeldRun, RunOptions, Store};
+use std::num::NonZeroUsize;
+use std::sync::Arc;
+use ww_si::Count;
+use ww_si::units::Sample;
+
+/// How far a spectrogram got: the sound's samples read, of all it holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Read {
+    /// Samples read: every time step they make is written.
+    pub read: Count<Sample, u64>,
+    /// Samples the sound holds.
+    pub total: Count<Sample, u64>,
+}
+
+impl Read {
+    /// Whether every sample is read.
+    pub fn is_done(&self) -> bool {
+        self.read.get() >= self.total.get()
+    }
+}
+
+/// A spectrogram being computed over a sound track of a store.
+pub struct Spectrogram {
+    store: Arc<Store>,
+    /// The sound's run, held open while it is read.
+    held: HeldRun,
+    input: TrackId,
+    producer: Producer,
+    /// Whether the result shows over its track.
+    shown: bool,
+}
+
+impl core::fmt::Debug for Spectrogram {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Spectrogram")
+            .field("input", &self.input)
+            .field("run", &self.run())
+            .field("shown", &self.shown)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Spectrogram {
+    /// Begins the spectrogram of sound track `input` of run `input_run` in `store`, computed with `settings` on up to
+    /// `threads` threads, as a run of `store` written with `options`.
+    ///
+    /// # Errors
+    ///
+    /// [SoundError::NotSound] for a track that is no sound, [SoundError::Spectrogram] for settings the producer
+    /// refuses, [SoundError::Store] when the store refuses the run.
+    pub fn begin(
+        store: Arc<Store>,
+        (input_run, input): (RunId, TrackId),
+        settings: Settings,
+        options: RunOptions,
+        threads: NonZeroUsize,
+    ) -> Result<Self, SoundError> {
+        crate::TrackSound::open(Arc::clone(&store), input_run, input)?;
+        let held = store.read_run(input_run)?;
+        let reader = chain(&held, input);
+        let producer = Producer::begin_on(&store, input_run, reader, input, settings, options, threads.get())?;
+        Ok(Self { store, held, input, producer, shown: false })
+    }
+
+    /// The result's run.
+    pub fn run(&self) -> RunId {
+        self.producer.run().id()
+    }
+
+    /// The result's grid track, once the first time step is written.
+    pub fn track(&self) -> Option<TrackId> {
+        self.producer.track()
+    }
+
+    /// Reads at most `samples_max` more of the sound and writes the time steps they make, sealed, so the store's
+    /// readers find them. The result shows over its track once it has one.
+    ///
+    /// # Errors
+    ///
+    /// [SoundError::Spectrogram] when the producer fails to read or write, [SoundError::Store] when the store cannot
+    /// show the result.
+    pub fn step(&mut self, samples_max: Count<Sample, u64>) -> Result<Read, SoundError> {
+        let progress = self.producer.catch_up_by(chain(&self.held, self.input), samples_max.get())?;
+        self.producer.seal()?;
+        if !self.shown && self.producer.track().is_some() {
+            self.store.set_current(self.run())?;
+            self.shown = true;
+        }
+        Ok(Read {
+            read: Count::new(progress.read),
+            total: Count::new(progress.sealed),
+        })
+    }
+
+    /// Closes the result's run: what is written is the whole result. A spectrogram stopped early closes so too; the
+    /// caller drops its run where it is not wanted.
+    ///
+    /// # Errors
+    ///
+    /// [SoundError::Spectrogram] when the run does not close.
+    pub fn finish(self) -> Result<(), SoundError> {
+        self.producer.finish()?;
+        Ok(())
+    }
+}

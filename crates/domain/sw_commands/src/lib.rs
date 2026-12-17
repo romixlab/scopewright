@@ -20,6 +20,7 @@ mod gate;
 mod held;
 mod host;
 mod hub;
+mod jobs;
 mod latest;
 mod layouts;
 mod library;
@@ -35,6 +36,8 @@ mod shared;
 #[cfg(not(target_arch = "wasm32"))]
 mod sound;
 mod sources;
+#[cfg(not(target_arch = "wasm32"))]
+mod spectrogram;
 #[cfg(not(target_arch = "wasm32"))]
 mod tasks;
 mod view;

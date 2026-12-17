@@ -4,6 +4,7 @@ use crate::devices::Devices;
 use crate::feed::Feed;
 use crate::gate::Bindings;
 use crate::hub::Bench;
+use crate::jobs::Jobs;
 use crate::latest::Watchers;
 use crate::layouts::{Arranger, Files};
 use crate::lines::Lines;
@@ -57,6 +58,11 @@ pub(crate) struct Shared {
     pub(crate) unrecorded: AtomicU64,
     /// The line each UART port was last set to.
     pub(crate) lines: Arc<Lines>,
+    /// The long commands running in the background, and those that ended last.
+    pub(crate) jobs: Mutex<Jobs>,
+    /// The spectrograms of sound tracks (TL-10).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) spectrograms: Mutex<crate::spectrogram::Spectrograms>,
 }
 
 impl Drop for Shared {
@@ -104,6 +110,9 @@ impl Shared {
             bindings: Mutex::new(Bindings::default()),
             unrecorded: AtomicU64::new(0),
             lines: Arc::default(),
+            jobs: Mutex::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            spectrograms: Mutex::default(),
         }
     }
 

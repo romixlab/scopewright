@@ -382,6 +382,13 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_capture/src/batched.rs`, `record.rs`). Tests: `sw_commands/tests/it/record.rs`, `sources.rs`.
   - Done: `follow` over MCP and the Device API view's watch show each entry with its time
     (`sw_mcp/src/streams.rs`, `sw_tree_ui/src/stream.rs`).
+- 🚧 **TL-10 Spectrogram lane** of a sound track, from eventfull's spectrogram producer, as a heat-map lane under it.
+  - Done: `session.spectrogram` computes it as a job in batches, its run shown as it grows; FFT size, window, overlap
+    and engine (rustfft by default, exact selectable) are its settings, and new ones are a new run in place of the
+    old. `session.spectrograms`, `drop_spectrogram`, and `jobs`, `job` and `cancel_job` for real
+    (`sw_sound/src/spectrogram.rs`, `sw_commands/src/spectrogram.rs`, `jobs.rs`). Tests:
+    `sw_sound/tests/it/spectrogram.rs`, `sw_commands/tests/it/spectrogram.rs`.
+  - Missing: Analyse ▸ Spectrogram in a sound lane's menu, and the settings in the spectrogram lane's own.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
