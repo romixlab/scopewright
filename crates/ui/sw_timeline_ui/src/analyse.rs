@@ -261,21 +261,40 @@ fn choice(id: String, label: String, hover: String, (menu, holds): (&str, bool))
 /// `settings` with the change of entry `id`; `None` for an id of no setting.
 fn changed(settings: SpectrogramSettings, id: &str) -> Option<SpectrogramSettings> {
     let (kind, value) = id.strip_prefix("spectrogram.")?.split_once('.')?;
-    let mut next = settings;
     match kind {
-        "fft" => {
-            let points: u32 = value.parse().ok()?;
-            // The overlap keeps its share of the frame.
-            let eighths = (settings.overlap.get().saturating_mul(8) / settings.fft.get().max(1)).min(7);
-            next.fft = Count::new(points);
-            next.overlap = Count::new(overlap_of(points, eighths));
-        }
-        "overlap" => next.overlap = Count::new(overlap_of(settings.fft.get(), value.parse().ok()?)),
-        "window" => next.window = WINDOWS.iter().map(|w| w.0).find(|w| window_key(*w) == value)?,
-        "engine" => next.engine = ENGINES.iter().map(|e| e.0).find(|e| engine_key(*e) == value)?,
-        _ => return None,
+        "fft" => with_fft(settings, value),
+        "overlap" => with_overlap(settings, value),
+        "window" => window_of(value).map(|window| SpectrogramSettings { window, ..settings }),
+        "engine" => engine_of(value).map(|engine| SpectrogramSettings { engine, ..settings }),
+        _ => None,
     }
-    Some(next)
+}
+
+/// `settings` with an FFT of `points`, the overlap keeping its share of the frame.
+fn with_fft(settings: SpectrogramSettings, points: &str) -> Option<SpectrogramSettings> {
+    let points: u32 = points.parse().ok()?;
+    let eighths = (settings.overlap.get().saturating_mul(8) / settings.fft.get().max(1)).min(7);
+    Some(SpectrogramSettings {
+        fft: Count::new(points),
+        overlap: Count::new(overlap_of(points, eighths)),
+        ..settings
+    })
+}
+
+/// `settings` with an overlap of `eighths` of the FFT.
+fn with_overlap(settings: SpectrogramSettings, eighths: &str) -> Option<SpectrogramSettings> {
+    let overlap = Count::new(overlap_of(settings.fft.get(), eighths.parse().ok()?));
+    Some(SpectrogramSettings { overlap, ..settings })
+}
+
+/// The window of key `key`.
+fn window_of(key: &str) -> Option<SpectrumWindow> {
+    WINDOWS.iter().map(|w| w.0).find(|w| window_key(*w) == key)
+}
+
+/// The engine of key `key`.
+fn engine_of(key: &str) -> Option<SpectrumEngine> {
+    ENGINES.iter().map(|e| e.0).find(|e| engine_key(*e) == key)
 }
 
 /// Samples of overlap that are `eighths` of an FFT of `points`.

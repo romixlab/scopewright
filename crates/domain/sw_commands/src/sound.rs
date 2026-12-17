@@ -20,6 +20,9 @@ use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
+/// What the log says of a sound file that did not open.
+const NOT_OPENED: &str = "a sound file did not open";
+
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
 
@@ -35,7 +38,7 @@ pub(crate) fn open(shared: &Arc<Shared>, cx: &CallContext, path: &str, start: Op
         Ok(opened) => opened,
         Err(error) => {
             if let Err(left) = run.abort() {
-                marks::sound_failed(&left);
+                marks::sound_failed(NOT_OPENED, &left);
             }
             return Err(refused(&error));
         }
@@ -51,7 +54,7 @@ fn sound_file(shared: &Shared, cx: &CallContext, path: &str) -> Reply<PathBuf> {
     let folder = files.map_or_else(PathBuf::new, |files| files.folders().sounds());
     if me.kind != sw_api_types::ActorKind::Person {
         std::fs::create_dir_all(&folder).map_err(|e| {
-            marks::sound_failed(&e);
+            marks::sound_failed(NOT_OPENED, &e);
             CallError::Api(SessionError::Io)
         })?;
     }
@@ -73,7 +76,7 @@ fn tape_name(file: &Path) -> MaxLen<String, TAPE_NAME_MAX> {
 
 /// The answer to a sound that did not open.
 fn refused(error: &SoundError) -> CallError<SessionError> {
-    marks::sound_failed(error);
+    marks::sound_failed(NOT_OPENED, error);
     match error {
         SoundError::File(_) | SoundError::TooLong { .. } | SoundError::NotSound(_) => CallError::Api(SessionError::NotSound),
         _ => CallError::Api(SessionError::Io),

@@ -178,6 +178,7 @@ eventfull_view = { git = "https://github.com/vhrdtech/eventfull", role = "domain
 eventfull_time = { git = "https://github.com/vhrdtech/eventfull", role = "contracts" }
 eventfull_sound = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_symphonia = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_spectrogram = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_player = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_audio_out = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
 logweaver = { git = "https://github.com/romixlab/logweaver", role = "product" }

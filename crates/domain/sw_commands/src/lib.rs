@@ -39,6 +39,8 @@ mod sources;
 #[cfg(not(target_arch = "wasm32"))]
 mod spectrogram;
 #[cfg(not(target_arch = "wasm32"))]
+mod spectrograms;
+#[cfg(not(target_arch = "wasm32"))]
 mod tasks;
 mod view;
 

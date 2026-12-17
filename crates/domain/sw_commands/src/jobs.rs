@@ -29,7 +29,7 @@ impl Stop {
         self.0.load(Ordering::Relaxed)
     }
 
-    fn ask(&self) {
+    pub(crate) fn ask(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
 }

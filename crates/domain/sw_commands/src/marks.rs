@@ -99,22 +99,14 @@ pub(crate) fn project_failed(what: &'static str, error: &dyn core::error::Error)
     );
 }
 
-/// A spectrogram did not begin, compute or close (TL-10), because of `error`.
+/// A sound file did not open as a tape (FILE-2), or a spectrogram of one did not begin, compute or close (TL-10):
+/// `what` says which, `error` why.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn spectrogram_failed(error: &dyn core::error::Error) {
-    logweaver_marks::warn!(
-        name: "spectrogram.failed",
-        "a spectrogram failed: {error}",
-        error: str = Text::format(format_args!("{error}")).as_str()
-    );
-}
-
-/// A sound file did not open as a tape (FILE-2), because of `error`.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn sound_failed(error: &dyn core::error::Error) {
+pub(crate) fn sound_failed(what: &'static str, error: &dyn core::error::Error) {
     logweaver_marks::warn!(
         name: "sound.failed",
-        "a sound file did not open: {error}",
+        "{what}: {error}",
+        what: str = what,
         error: str = Text::format(format_args!("{error}")).as_str()
     );
 }

@@ -10,17 +10,19 @@ use crate::jobs::{Ended, Stop};
 use crate::lock::locked;
 use crate::marks;
 use crate::shared::Shared;
-use std::num::NonZeroUsize;
+use crate::spectrograms::Entry;
+use std::num::{NonZeroU64, NonZeroUsize};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::{LimitError, LookupError, RunId, TrackId, TrackRef};
 use sw_capture::Captures;
-use sw_session_api::{ChangeKind, SPECTROGRAMS_MAX, SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
+use sw_session_api::{ChangeKind, SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
 use sw_sound::{EngineKind, SoundError, Spectrogram, WindowKind};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
+use ww_si::Count;
+use ww_si::exact_units::{Fixed, Range, prefix::Milli, units::Ratio};
 use ww_si::units::Sample;
-use ww_si::{Count, Permille};
 
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
@@ -33,24 +35,11 @@ const THREADS_MAX: usize = 8;
 const PHASE: &str = "computing";
 /// The command a spectrogram's job names.
 const PATH: &str = "session.spectrogram";
+/// What the log says of a spectrogram that failed.
+const SPECTROGRAM_FAILED: &str = "a spectrogram failed";
 
-/// A spectrogram of the session.
-pub(crate) struct Entry {
-    input: TrackRef,
-    settings: SpectrogramSettings,
-    job: sw_session_api::JobId,
-    /// The result's run.
-    run: RunId,
-    /// The result's grid track, once written.
-    output: Option<TrackId>,
-    /// The store it is in, and which of the session's stores that is ([Shared::stores]).
-    captures: Captures,
-    store: u64,
-}
-
-/// The session's spectrograms, at most [SPECTROGRAMS_MAX], one per input track.
-#[derive(Default)]
-pub(crate) struct Spectrograms(Vec<Entry>);
+/// How much of a job is done, in thousandths: 0 to 1000.
+type Done = Fixed<Ratio, Milli, u16, Range<0, 1000>>;
 
 /// Computes the spectrogram of `input` with `settings` as a job, in place of one computed before.
 pub(crate) fn start(
@@ -64,19 +53,8 @@ pub(crate) fn start(
     }
     let me = shared.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let store = shared.stores.load(Ordering::Acquire);
-    let mut list = locked(&shared.spectrograms);
-    list.0.retain(|entry| entry.store == store);
-    let before = list.0.iter().position(|entry| entry.input == input);
-    if before.is_none() && list.0.len() >= SPECTROGRAMS_MAX {
-        return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max: SPECTROGRAMS_MAX as u32 } }));
-    }
-    let (captures, nonce) = {
-        let mut tapes = shared.tapes();
-        if !tapes.list().iter().any(|tape| tape.id() == input.tape) {
-            return Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownTape }));
-        }
-        (tapes.captures().clone(), tapes.take_nonce())
-    };
+    locked(&shared.spectrograms).room(store, input)?;
+    let (captures, nonce) = tape_of(shared, input)?;
     let options = sw_capture::eventfull_store::RunOptions {
         nonce,
         ..sw_capture::eventfull_store::RunOptions::deterministic()
@@ -84,17 +62,14 @@ pub(crate) fn start(
     let begun = Spectrogram::begin(Arc::clone(captures.store()), (input.tape, input.track), producer(settings), options, threads());
     let spectrogram = begun.map_err(|error| refused(&error))?;
     let run = spectrogram.run();
-    let Ok((job, stop)) = locked(&shared.jobs).start(PATH, me.id, PHASE) else {
+    let started = locked(&shared.jobs).start(PATH, me.id, PHASE);
+    let Ok((job, stop)) = started else {
         close(&captures, spectrogram, true);
         return Err(CallError::Api(SessionError::Limit {
             limit: LimitError::TooMany { max: sw_session_api::JOBS_MAX as u32 },
         }));
     };
-    if let Some(at) = before {
-        let old = list.0.remove(at);
-        retire(shared, &old);
-    }
-    list.0.push(Entry {
+    let entry = Entry {
         input,
         settings,
         job,
@@ -102,16 +77,43 @@ pub(crate) fn start(
         output: None,
         captures: captures.clone(),
         store,
-    });
-    drop(list);
+        computing: Some(stop.clone()),
+    };
+    let put = locked(&shared.spectrograms).put(entry);
+    let old = match put {
+        Ok(old) => old,
+        Err(full) => {
+            close(&captures, spectrogram, true);
+            locked(&shared.jobs).end(job, Ended::Cancelled);
+            return Err(full);
+        }
+    };
+    if let Some(old) = old {
+        retire(&old);
+    }
+    spawn(shared, captures, spectrogram, (job, stop));
+    Ok(job)
+}
+
+/// The captures of the tape of `input`, and a nonce for a run of it.
+fn tape_of(shared: &Shared, input: TrackRef) -> Reply<(Captures, u64)> {
+    let mut tapes = shared.tapes();
+    if !tapes.list().iter().any(|tape| tape.id() == input.tape) {
+        return Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownTape }));
+    }
+    Ok((tapes.captures().clone(), tapes.take_nonce()))
+}
+
+/// Starts the task that computes job `job`'s spectrogram; a task that cannot start fails the job.
+fn spawn(shared: &Arc<Shared>, captures: Captures, spectrogram: Spectrogram, (job, stop): (sw_session_api::JobId, Stop)) {
     let task = Arc::clone(shared);
     let work = Box::pin(async move { compute(&task, &captures, spectrogram, (job, &stop)) });
     if let Err(error) = shared.tasks.spawn("sw-spectrogram", work) {
-        marks::spectrogram_failed(&error);
+        marks::sound_failed(SPECTROGRAM_FAILED, &error);
+        settle(shared, job);
         locked(&shared.jobs).end(job, Ended::Failed("no task started"));
     }
     shared.note(ChangeKind::Jobs);
-    Ok(job)
 }
 
 /// The session's spectrograms, of its store now.
@@ -136,8 +138,8 @@ pub(crate) fn drop_one(shared: &Shared, input: TrackRef) -> Reply<()> {
     let mut list = locked(&shared.spectrograms);
     let at = list.0.iter().position(|entry| entry.input == input && entry.store == store);
     let old = list.0.remove(at.ok_or(CallError::Api(SessionError::NotFound))?);
-    retire(shared, &old);
     drop(list);
+    retire(&old);
     shared.note(ChangeKind::Jobs);
     Ok(())
 }
@@ -147,25 +149,21 @@ pub(crate) fn drop_of_tape(shared: &Shared, tape: sw_api_types::TapeId) {
     let mut list = locked(&shared.spectrograms);
     let (gone, kept) = core::mem::take(&mut list.0).into_iter().partition(|entry| entry.input.tape == tape);
     list.0 = kept;
-    for old in &gone {
-        retire(shared, old);
-    }
     drop(list);
+    for old in &gone {
+        retire(old);
+    }
     if !gone.is_empty() {
         shared.note(ChangeKind::Jobs);
     }
 }
 
-/// Takes `old` off the timeline: a running job is asked to stop and drops its run then, an ended one's run is hidden
-/// now. The caller holds the list, so a job doesn't end in between.
-fn retire(shared: &Shared, old: &Entry) {
-    let running = locked(&shared.jobs)
-        .get(old.job)
-        .is_some_and(|job| job.state == sw_session_api::JobStateOwned::Running);
-    if running {
-        locked(&shared.jobs).cancel(old.job);
-    } else if let Err(error) = old.captures.drop_run(old.run) {
-        marks::spectrogram_failed(&error);
+/// Takes `old`, out of the list, off the timeline: a job still computing is asked to stop and drops its run then
+/// ([settle]), the run of one that ended is dropped now.
+fn retire(old: &Entry) {
+    match &old.computing {
+        Some(stop) => stop.ask(),
+        None => drop_run(&old.captures, old.run),
     }
 }
 
@@ -184,25 +182,34 @@ fn compute(shared: &Shared, captures: &Captures, mut spectrogram: Spectrogram, (
             output = spectrogram.track();
             set_output(shared, job, output);
         }
-        locked(&shared.jobs).progress(job, permille(read), PHASE);
+        locked(&shared.jobs).progress(job, permille(read).unbounded(), PHASE);
         if read.is_done() {
             break Ok(true);
         }
     };
-    let list = locked(&shared.spectrograms);
-    let kept = list.0.iter().any(|entry| entry.job == job);
-    close(captures, spectrogram, !kept);
-    let mut jobs = locked(&shared.jobs);
-    match &ended {
-        Ok(true) => jobs.end(job, Ended::Done),
-        Ok(false) => jobs.end(job, Ended::Cancelled),
-        Err(error) => {
-            marks::spectrogram_failed(error);
-            jobs.end(job, Ended::Failed(&error.to_string()));
-        }
+    let run = spectrogram.run();
+    close(captures, spectrogram, false);
+    if !settle(shared, job) {
+        drop_run(captures, run);
     }
-    drop((jobs, list));
+    let end = match &ended {
+        Ok(true) => Ended::Done,
+        Ok(false) => Ended::Cancelled,
+        Err(error) => {
+            marks::sound_failed(SPECTROGRAM_FAILED, error);
+            Ended::Failed(&error.to_string())
+        }
+    };
+    locked(&shared.jobs).end(job, end);
     shared.note(ChangeKind::Jobs);
+}
+
+/// Notes that job `job` no longer computes, its run closed: whether its spectrogram is still listed, its run then the
+/// list's to drop; else the job drops it.
+fn settle(shared: &Shared, job: sw_session_api::JobId) -> bool {
+    let mut list = locked(&shared.spectrograms);
+    let entry = list.0.iter_mut().find(|entry| entry.job == job);
+    entry.map(|entry| entry.computing = None).is_some()
 }
 
 /// Notes the grid track of job `job`'s spectrogram.
@@ -217,18 +224,27 @@ fn set_output(shared: &Shared, job: sw_session_api::JobId, output: Option<TrackI
 fn close(captures: &Captures, spectrogram: Spectrogram, dropped: bool) {
     let run = spectrogram.run();
     if let Err(error) = spectrogram.finish() {
-        marks::spectrogram_failed(&error);
+        marks::sound_failed(SPECTROGRAM_FAILED, &error);
     }
-    if dropped && let Err(error) = captures.drop_run(run) {
-        marks::spectrogram_failed(&error);
+    if dropped {
+        drop_run(captures, run);
     }
 }
 
-/// How much of the sound is read, in thousandths.
-fn permille(read: sw_sound::Read) -> Permille<u16> {
-    let total = read.total.get().max(1);
-    let done = read.read.get().min(total).saturating_mul(1000) / total;
-    Permille::new(u16::try_from(done).unwrap_or(1000))
+/// Drops run `run` of `captures`, a spectrogram's no longer shown.
+fn drop_run(captures: &Captures, run: RunId) {
+    if let Err(error) = captures.drop_run(run) {
+        marks::sound_failed(SPECTROGRAM_FAILED, &error);
+    }
+}
+
+/// How much of the sound is read, in thousandths: 0 to 1000.
+fn permille(read: sw_sound::Read) -> Done {
+    let Some(total) = NonZeroU64::new(read.total.get()) else {
+        return Done::bounded(1000);
+    };
+    let done = read.read.get().min(total.get()).saturating_mul(1000) / total;
+    Done::try_new(u16::try_from(done).unwrap_or(1000)).unwrap_or(Done::bounded(1000))
 }
 
 /// The producer's settings for those of the wire.
@@ -257,7 +273,7 @@ fn threads() -> NonZeroUsize {
 
 /// The answer to a spectrogram that did not begin.
 fn refused(error: &SoundError) -> CallError<SessionError> {
-    marks::spectrogram_failed(error);
+    marks::sound_failed(SPECTROGRAM_FAILED, error);
     match error {
         SoundError::NotSound(_) | SoundError::Spectrogram(sw_sound::SpectrogramError::Input(_)) => CallError::Api(SessionError::NotSound),
         SoundError::Spectrogram(sw_sound::SpectrogramError::Settings(_)) => invalid(1, "settings the producer refuses"),

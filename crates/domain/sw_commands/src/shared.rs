@@ -62,7 +62,7 @@ pub(crate) struct Shared {
     pub(crate) jobs: Mutex<Jobs>,
     /// The spectrograms of sound tracks (TL-10).
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) spectrograms: Mutex<crate::spectrogram::Spectrograms>,
+    pub(crate) spectrograms: Mutex<crate::spectrograms::Spectrograms>,
 }
 
 impl Drop for Shared {
