@@ -101,6 +101,9 @@ pub struct TapeInfo<'i> {
     pub start: SessionTime,
     /// Where it ends; `None` while it records.
     pub end: Option<SessionTime>,
+    /// Whether its place is estimated: a tape of a project saved before sessions had clocks of their own, placed by
+    /// the file's time.
+    pub estimated: bool,
 }
 
 /// What a source is.

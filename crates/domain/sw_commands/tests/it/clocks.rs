@@ -1,9 +1,11 @@
 //! The clocks of a project's sessions (PLAT-19): a project recorded a day before and opened again places its tapes
-//! by wall time, before the tapes recorded now.
+//! by wall time, before the tapes recorded now; one saved before sessions had clocks is placed by its file's time.
 
 use crate::project::at;
 use crate::session::cycle;
 use crate::{Bench, WALL_ZERO};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
 use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TimeRange};
@@ -56,4 +58,35 @@ async fn a_project_of_a_day_before_lies_a_day_before_the_tapes_of_now() {
     let starts: Vec<_> = acts.iter().map(|act| act.span.start).collect();
     assert_eq!(starts.len(), 2, "the act of each day");
     assert!((wall(WALL_ZERO, starts[0]) - wall(before, old.start)).abs() <= SLACK, "the old act by wall time");
+}
+
+/// A copy of the project 0.22 wrote, with one tape of one act, in `dir`, last written at `written` in UTC.
+fn old_project(dir: &Path, written: Tick) -> PathBuf {
+    let file = dir.join("0.22.wwt");
+    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/project-0.22.wwt"), &file).expect("copied");
+    let since = Duration::from_nanos(u64::try_from(written.0).expect("after the epoch"));
+    let copy = std::fs::File::options().write(true).open(&file).expect("the copy opens");
+    copy.set_modified(UNIX_EPOCH + since).expect("its time is set");
+    file
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_project_saved_before_clocks_is_placed_by_its_files_time() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let written = Tick(WALL_ZERO.0 - DAY);
+    let file = old_project(dir.path(), written);
+    let bench = Bench::on_files_at([2; 16], WALL_ZERO);
+    bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened");
+    cycle(&bench).await;
+    let [old, now] = <[TapeInfoOwned; 2]>::try_from(tapes(&bench).await).expect("the two tapes");
+    assert_eq!((old.name.as_str(), old.estimated, now.estimated), ("old run", true, false));
+    assert!((wall(WALL_ZERO, old.start) - written.0).abs() <= SLACK, "its end at the file's time");
+    drop(bench);
+
+    let file = dir.path().join("0.22.wwt");
+    let bench = Bench::on_files_at([3; 16], Tick(WALL_ZERO.0 + DAY));
+    bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened again");
+    let again = tapes(&bench).await.into_iter().next().expect("the old tape");
+    let wall_then = wall(Tick(WALL_ZERO.0 + DAY), again.start);
+    assert!((wall_then - written.0).abs() <= SLACK, "the estimate kept, not taken from the file's new time");
 }

@@ -23,9 +23,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Changes of devices, roles, actors and grants reach the feed of every session (PLAT-8).
 - Each session records on a clock of its own, anchored to UTC in the project (PLAT-19).
 - Tapes and acts of an earlier session lie at their wall time, before the tapes recorded now (PLAT-19).
+- A project saved by 0.22 or earlier is placed by its file's time; its lanes and `TapeInfo.estimated` say so (PLAT-19).
 
 - The command contract is version 18: `CaptureError::Taken` names the session that records a stream (PLAT-8).
 - The command contract is version 19: the bursts commands and `SessionError::NotSeries` (TL-15).
+- The command contract is version 20: `TapeInfo.estimated` flags a tape placed by its file's time (PLAT-19).
 
 ## [0.22.0] - 2026-12-17
 

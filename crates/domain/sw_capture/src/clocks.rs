@@ -116,9 +116,10 @@ pub(crate) fn place(store: &Store, session: SessionClock, file_time: Option<Tick
     if graph.current(session.key, WALL_CLOCK).is_none() {
         put_anchor(store, &session.anchor())?;
     }
-    let legacy = graph.clocks().any(|clock| clock == HOST_CLOCK) && !graph.has_path(HOST_CLOCK, WALL_CLOCK);
-    if let (true, Some(file_time)) = (legacy, file_time) {
-        let end = host_end(store)?;
+    let unplaced = !graph.has_path(HOST_CLOCK, WALL_CLOCK);
+    if let (true, Some(file_time)) = (unplaced, file_time)
+        && let Some(end) = host_end(store)?
+    {
         let estimated = SessionClock {
             key: HOST_CLOCK,
             wall_zero: Tick(file_time.0.saturating_sub(end.0)),
@@ -135,17 +136,16 @@ fn put_anchor(store: &Store, map: &ClockMap) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// The latest tick any run reaches on [HOST_CLOCK]; 0 when none does.
-fn host_end(store: &Store) -> Result<Tick, StoreError> {
+/// The latest tick any run reaches on [HOST_CLOCK]: 0 for runs that reach none; `None` when no run has a track on it.
+fn host_end(store: &Store) -> Result<Option<Tick>, StoreError> {
     let runs: Vec<RunId> = store.project().state().runs.keys().copied().collect();
-    let mut end = Tick(0);
+    let mut end = None;
     for run in runs {
         if !store.described(run)?.clocks.values().any(|clock| clock.key() == HOST_CLOCK) {
             continue;
         }
-        if let Some(reached) = store.read_run(run)?.ends()?.get(&HOST_CLOCK) {
-            end = end.max(*reached);
-        }
+        let reached = store.read_run(run)?.ends()?.get(&HOST_CLOCK).copied().unwrap_or(Tick(0));
+        end = Some(end.map_or(reached, |end: Tick| end.max(reached)));
     }
     Ok(end)
 }

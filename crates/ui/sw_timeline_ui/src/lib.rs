@@ -35,7 +35,7 @@ mod uart;
 use comments::Sending;
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::theme::{self, Theme};
-use eventfull_timeline::widget::{Frame, LaneActionChosen, LaneActions, Timeline};
+use eventfull_timeline::widget::{Frame, LaneActionChosen, LaneActions, LaneNote, Timeline};
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::comments::{CommentView, CommentWriter};
 use eventfull_view::{LayoutOwned, ViewState, Window, WindowError};
@@ -45,7 +45,7 @@ use std::time::Duration;
 use sw_api_types::TrackId;
 use sw_api_types::ww_si::{Millis, Secs};
 use sw_capture::eventfull_store::{Store, StoreError};
-use sw_capture::{Tick, TickSpan};
+use sw_capture::{ClockKey, Tick, TickSpan};
 use sw_commands::Commands;
 use sw_panels::Api;
 use ve_theme::{EmptyAction, EmptyState};
@@ -149,6 +149,17 @@ struct Drawn {
     lanes: Option<GpuLanes>,
 }
 
+/// What the lane of a track on `clock` says of its place: estimated for a project saved before sessions had clocks of
+/// their own (PLAT-19); nothing otherwise.
+fn estimated_note(clock: ClockKey) -> Option<LaneNote> {
+    sw_capture::is_estimated(clock).then(|| LaneNote {
+        text: "Place estimated: the project was saved before sessions kept their start in UTC, so this tape is placed \
+               by the file's time."
+            .to_owned(),
+        written_by: Vec::new(),
+    })
+}
+
 impl Drawn {
     fn new(
         commands: &Commands,
@@ -173,6 +184,7 @@ impl Drawn {
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         timeline.set_decoders(Arc::new(decoders()));
         timeline.set_lane_actions(actions);
+        timeline.set_lane_notes(Some(Box::new(|facts| estimated_note(facts.clock))));
         timeline.set_comments(Some(CommentView::new(key)));
         timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
@@ -464,5 +476,18 @@ impl Widget for TimelinePanel {
             about: "The session's tracks on one time axis: a lane per recorded stream. The Who track shows each act on hardware, a lane per actor. A sound file opened into the session draws as a waveform; Space with the cursor on it plays it, and its lane's menu offers Analyse ▸ Spectrogram.".to_owned(),
             ..FrameSpec::default()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::estimated_note;
+    use sw_capture::{HOST_CLOCK, SessionClock, Tick};
+
+    #[test]
+    fn only_a_track_of_a_project_saved_before_clocks_says_its_place_is_estimated() {
+        let note = estimated_note(HOST_CLOCK).expect("a note on the old host clock");
+        assert!(note.summary().starts_with("Place estimated"), "{}", note.summary());
+        assert_eq!(estimated_note(SessionClock::new([1; 16], Tick(0)).key()), None, "a session's own clock");
     }
 }

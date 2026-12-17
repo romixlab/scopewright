@@ -96,6 +96,7 @@ fn tape_info(tape: &Tape) -> TapeInfoOwned {
         name: tape_name(tape),
         start: tape.start(),
         end: tape.end(),
+        estimated: tape.place().is_estimated(),
     }
 }
 

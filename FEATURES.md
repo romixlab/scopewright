@@ -123,9 +123,16 @@ This file is the single source of truth for what Scopewright does, what is broke
     its origin and writes a change into the user file, keeping its comments; a setting a later layer decides is off
     with the reason; the rows are vhrd_egui's `ve_settings` (`scopewright/src/settings.rs`). A change to `mcp`
     opens the agents' socket again.
-- 📋 **PLAT-19 Session time across starts**: an opened project's tapes keep the times of the session that wrote
-  them, while a new session's time starts at 0, so new tapes overlap them on the timeline. Each tape needs its
-  start on a shared clock.
+- ✅ **PLAT-19 Session time across starts**: each session records on a clock of its own, keyed by the session's
+  record, and anchors its tick 0 to UTC: every run carries the map, and the project keeps it as a map segment. An
+  opened project places the tapes, acts and comments of earlier sessions on the new session's clock through those
+  anchors, so tapes of different days lie apart by their wall time. Code: `sw_capture/src/clocks.rs`
+  (`SessionClock`, `Placement`), `sw_session/src/stored.rs`, `sw_commands/src/clock.rs` (`wall_zero`).
+  - A project saved before has its runs on the old shared host clock and no anchor. Its anchor is estimated once
+    from the file's time, as when its last run ended, and kept in the project. `TapeInfo.estimated` and the lane's
+    note say so (`sw_timeline_ui`, `estimated_note`).
+  - Tests: `sw_commands/tests/it/clocks.rs` with a project file 0.22 wrote (`tests/fixtures/project-0.22.wwt`),
+    `sw_capture/tests/it/main.rs`.
 - 📋 **PLAT-20 Untitled recovery**: an untitled project with tapes stays in `untitled/` when the app ends or
   crashes. The next start offers it back, and removes those left without tapes.
 - ✅ **PLAT-21 Tool panels**: Sources and Agents are tools at the foot of the left panel's rail (vhrd_egui CHR-37),
