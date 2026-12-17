@@ -1,10 +1,9 @@
 //! What the recovery bar shows, read through the command API, and the commands it sends: every one through the
-//! gate on the app's own connection, as the person at the window.
+//! gate on the window's connection, as the person at the window.
 
 use std::future::Future;
 use sw_api::sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, UntitledInfoOwned};
 use sw_panels::Api;
-use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
 /// A command of the session area the recovery bar sends.
@@ -43,7 +42,7 @@ pub(crate) enum Done {
 /// Reads the spilled untitled projects left to recover.
 pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
     async move {
-        let cx = CallContext::local();
+        let cx = api.cx();
         let list = api.session().untitled(&cx).await.map(MaxLen::into_inner).map_err(|e| e.to_string());
         Done::Read(list)
     }
@@ -59,7 +58,7 @@ fn path_of(path: &str) -> Result<ProjectPathOwned, String> {
 /// Sends `command`.
 pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + Send + 'static {
     async move {
-        let cx = CallContext::local();
+        let cx = api.cx();
         let area = api.session();
         let result = match &command {
             Command::Open(path) => match path_of(path) {
