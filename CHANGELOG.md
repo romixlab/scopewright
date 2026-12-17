@@ -39,6 +39,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Projects of the old tape line open, each old tape as a tape of one run (PLAT-8).
 - A save keeps a recording going into the saved project; a save as of a new session writes a folder (PLAT-8).
 - An untitled project lies in the untitled folder only once it spills or its session ends with data (PLAT-8).
+- A disabled Save names what enables it: the desktop app and a free name in the projects folder (PLAT-8).
 
 - The command contract is version 18: `CaptureError::Taken` names the session that records a stream (PLAT-8).
 - The command contract is version 19: the bursts commands and `SessionError::NotSeries` (TL-15).

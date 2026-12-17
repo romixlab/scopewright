@@ -82,7 +82,7 @@ impl Keeper {
     pub(super) fn path_ui(&mut self, ui: &mut Ui) -> Option<String> {
         let suggested = self.shown.as_ref().map(|shown| shown.suggested.clone());
         if let Some(Err(why)) = &suggested {
-            return Some(format!("Nowhere to save: {why}"));
+            return Some(super::nowhere(why));
         }
         let mut path = self.path_to_save().unwrap_or_default();
         let field = TextEdit::singleline(&mut path).char_limit(PROJECT_PATH_MAX).desired_width(f32::INFINITY);

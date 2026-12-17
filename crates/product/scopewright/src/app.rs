@@ -368,7 +368,9 @@ impl eframe::App for App {
         self.keep_anchor(ui.ctx());
         let badge = self.waiting.badge(ui.ctx());
         let blocked = self.keeper.save_blocked().map(std::borrow::Cow::Owned).map_or(Ok(()), Err);
+        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, blocked.clone());
+        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, blocked);
         let document = self.keeper.document();
         let (storage, spilled) = (self.keeper.storage_item(), self.keeper.spilled_item());

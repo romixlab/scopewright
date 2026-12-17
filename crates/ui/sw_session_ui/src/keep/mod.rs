@@ -135,7 +135,7 @@ impl Keeper {
         if shown.named() {
             return None;
         }
-        shown.suggested.as_ref().err().map(|why| format!("Nowhere to save: {why}"))
+        shown.suggested.as_ref().err().map(String::as_str).map(nowhere)
     }
 
     /// Saves where the session was opened or saved; a new one under the suggested free name.
@@ -197,4 +197,9 @@ impl Keeper {
             (Err(error), _) => self.notice(Tone::Crit, format!("{} failed: {error}", command.what())),
         }
     }
+}
+
+/// Why Save and Save as cannot run for a session with no suggested path, as `why` says, and what enables them.
+fn nowhere(why: &str) -> String {
+    format!("Nowhere to save: {why}. A save needs the desktop app and a free name in its projects folder")
 }
