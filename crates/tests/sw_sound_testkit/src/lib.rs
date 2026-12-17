@@ -26,12 +26,40 @@ impl Clip {
     ///
     /// The clip is wider than 8 bytes, or its data is over 4 GiB.
     pub fn wav(self, path: &Path, values: &[i64]) -> io::Result<()> {
+        self.write(path, values, &[])
+    }
+
+    /// Writes the sample `values` as a Broadcast WAV file at `path` whose `bext` chunk says it was made on `date`
+    /// ("yyyy-mm-dd") at `time` ("hh:mm:ss"), UTC.
+    ///
+    /// # Errors
+    ///
+    /// The file could not be written.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::wav`], or `date` or `time` is longer than its field.
+    pub fn bwf(self, path: &Path, values: &[i64], (date, time): (&str, &str)) -> io::Result<()> {
+        assert!(date.len() <= 10 && time.len() <= 8, "a date is 10 bytes and a time 8");
+        let mut bext = vec![0u8; 320];
+        bext.extend_from_slice(date.as_bytes());
+        bext.resize(330, 0);
+        bext.extend_from_slice(time.as_bytes());
+        bext.resize(602, 0);
+        let mut chunk = b"bext".to_vec();
+        chunk.extend_from_slice(&u32::try_from(bext.len()).expect("a bext chunk is small").to_le_bytes());
+        chunk.extend_from_slice(&bext);
+        self.write(path, values, &chunk)
+    }
+
+    fn write(self, path: &Path, values: &[i64], extra: &[u8]) -> io::Result<()> {
         let width = usize::from(self.bytes);
         assert!((1..=8).contains(&width), "a sample is 1 to 8 bytes, not {width}");
         let data = u32::try_from(values.len() * width).expect("a test clip is far below 4 GiB");
         let mut out = Vec::with_capacity(44 + values.len() * width);
         out.extend_from_slice(b"RIFF");
-        out.extend_from_slice(&(36 + data).to_le_bytes());
+        let extra_len = u32::try_from(extra.len()).expect("extra chunks are small");
+        out.extend_from_slice(&(36 + data + extra_len).to_le_bytes());
         out.extend_from_slice(b"WAVEfmt ");
         out.extend_from_slice(&16u32.to_le_bytes());
         // PCM, one channel
@@ -41,6 +69,7 @@ impl Clip {
         out.extend_from_slice(&(self.rate * u32::from(self.bytes)).to_le_bytes());
         out.extend_from_slice(&self.bytes.to_le_bytes());
         out.extend_from_slice(&(self.bytes * 8).to_le_bytes());
+        out.extend_from_slice(extra);
         out.extend_from_slice(b"data");
         out.extend_from_slice(&data.to_le_bytes());
         for s in values {

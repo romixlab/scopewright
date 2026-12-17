@@ -1,0 +1,94 @@
+//! The time a Broadcast WAV file says it was made: the origination date and time of its `bext` chunk (FILE-1).
+
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+use ww_si::Nanos;
+
+/// Most chunks looked through before the file is taken to have no `bext` chunk.
+const CHUNKS_MAX: u32 = 64;
+/// Where the origination date starts in a `bext` chunk: after the description, originator and its reference.
+const DATE_AT: usize = 256 + 32 + 32;
+/// Bytes the origination date and time take: "yyyy-mm-dd" and "hh:mm:ss".
+const STAMP_LEN: usize = 10 + 8;
+/// Seconds in a day.
+const DAY_SECS: i64 = 86_400;
+
+/// The time the WAV file at `path` was made, in UTC since the Unix epoch, as its `bext` chunk says; `None` for a file
+/// that is no WAV, has no `bext` chunk, or holds no date and time in it.
+pub fn origination(path: &Path) -> Option<Nanos<i64>> {
+    let mut file = File::open(path).ok()?;
+    let mut head = [0u8; 12];
+    file.read_exact(&mut head).ok()?;
+    if !(head.starts_with(b"RIFF") || head.starts_with(b"RF64")) || &head[8..] != b"WAVE" {
+        return None;
+    }
+    for _ in 0..CHUNKS_MAX {
+        let mut chunk = [0u8; 8];
+        file.read_exact(&mut chunk).ok()?;
+        let len = u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
+        if chunk.starts_with(b"bext") {
+            return stamp(&mut file, len);
+        }
+        // A chunk is padded to an even length.
+        let skip = i64::from(len) + i64::from(len & 1);
+        file.seek(SeekFrom::Current(skip)).ok()?;
+    }
+    None
+}
+
+/// The time of the `bext` chunk of `len` bytes at the file's position.
+fn stamp(file: &mut File, len: u32) -> Option<Nanos<i64>> {
+    if usize::try_from(len).ok()? < DATE_AT + STAMP_LEN {
+        return None;
+    }
+    file.seek(SeekFrom::Current(i64::try_from(DATE_AT).ok()?)).ok()?;
+    let mut text = [0u8; STAMP_LEN];
+    file.read_exact(&mut text).ok()?;
+    let text = std::str::from_utf8(&text).ok()?;
+    let (date, time) = text.split_at_checked(10)?;
+    Some(Nanos::new(parse(date, time)?.checked_mul(1_000_000_000)?))
+}
+
+/// Seconds since the Unix epoch of `date` ("yyyy-mm-dd") and `time` ("hh:mm:ss"), UTC.
+fn parse(date: &str, time: &str) -> Option<i64> {
+    let field = |text: &str, at: std::ops::Range<usize>| text.get(at)?.parse::<i64>().ok();
+    let (year, month, day) = (field(date, 0..4)?, field(date, 5..7)?, field(date, 8..10)?);
+    let (hour, minute, second) = (field(time, 0..2)?, field(time, 3..5)?, field(time, 6..8)?);
+    let dashes = date.get(4..5) == Some("-") && date.get(7..8) == Some("-");
+    let colons = time.get(2..3) == Some(":") && time.get(5..6) == Some(":");
+    let valid = dashes && colons && (1..=12).contains(&month) && (1..=31).contains(&day) && hour < 24 && minute < 60 && second < 60;
+    valid.then(|| days_from_civil(year, month, day) * DAY_SECS + hour * 3600 + minute * 60 + second)
+}
+
+/// Days from 1970-01-01 to the given day of the proleptic Gregorian calendar.
+const fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let year_of_era = year - era * 400;
+    let shifted = if month > 2 { month - 3 } else { month + 9 };
+    let day_of_year = (153 * shifted + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+
+    #[test]
+    fn a_date_and_time_count_seconds_from_the_epoch() {
+        assert_eq!(parse("1970-01-01", "00:00:00"), Some(0));
+        assert_eq!(parse("2000-03-01", "00:00:01"), Some(951_868_801));
+        assert_eq!(parse("2026-12-17", "13:25:00"), Some(1_797_513_900));
+        assert_eq!(parse("1969-12-31", "23:59:59"), Some(-1));
+    }
+
+    #[test]
+    fn a_blank_or_impossible_stamp_is_none() {
+        assert_eq!(parse("          ", "        "), None);
+        assert_eq!(parse("2026-13-01", "00:00:00"), None);
+        assert_eq!(parse("2026-12-17", "24:00:00"), None);
+        assert_eq!(parse("2026/12/17", "00:00:00"), None);
+    }
+}

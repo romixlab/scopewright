@@ -1,0 +1,60 @@
+//! `session.open_file`: a file opened by its extension, a project or a sound (FILE-1).
+//!
+//! A project (`.wwt`) opens in a new session the caller is bound to, as `session.open` does. A sound (`.wav`, `.flac`)
+//! joins the gathering tape, as `session.open_sound` does, from the time asked, else the time its own header says it
+//! was made, else now. Any other extension is refused, and the refusal says what opens.
+
+use crate::process::Process;
+use crate::{opening, sound};
+use std::path::Path;
+use sw_api_types::SessionTime;
+use sw_session_api::{FileOpened, SessionError};
+use wire_weaver::CallContext;
+use wire_weaver::call::CallError;
+
+/// What a file the app opens is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// A Scopewright project.
+    Project,
+    /// A sound file.
+    Sound,
+}
+
+/// What the file at `path` is by its extension, in any case; `None` for one nothing opens.
+pub(crate) fn kind(path: &str) -> Option<Kind> {
+    let extension = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
+    match extension.as_str() {
+        "wwt" => Some(Kind::Project),
+        "wav" | "flac" => Some(Kind::Sound),
+        _ => None,
+    }
+}
+
+/// Opens the file at `path` as the caller's: see the module.
+pub(crate) fn open(
+    process: &Process,
+    cx: &CallContext,
+    path: &str,
+    at: Option<SessionTime>,
+) -> Result<FileOpened, CallError<SessionError>> {
+    match kind(path) {
+        Some(Kind::Project) => opening::open(process, cx, path).map(FileOpened::Project),
+        Some(Kind::Sound) => sound::open_placed(process, cx, path, (at, false, true)).map(FileOpened::Sound),
+        None => Err(CallError::Api(SessionError::NotOpenable)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Kind, kind};
+
+    #[test]
+    fn an_extension_picks_what_opens_in_any_case() {
+        assert_eq!(kind("/a/b.wwt"), Some(Kind::Project));
+        assert_eq!(kind("take.WAV"), Some(Kind::Sound));
+        assert_eq!(kind("take.Flac"), Some(Kind::Sound));
+        assert_eq!(kind("notes.txt"), None);
+        assert_eq!(kind("wav"), None);
+    }
+}

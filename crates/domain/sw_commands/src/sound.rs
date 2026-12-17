@@ -32,6 +32,17 @@ type Reply<T> = Result<T, CallError<SessionError>>;
 /// tape or on a tape of its own when `own_tape`. The file is written without the tapes' lock, which the app takes
 /// every frame.
 pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_tape): (Option<SessionTime>, bool)) -> Reply<OpenedFile> {
+    open_placed(process, cx, path, (start, own_tape, false))
+}
+
+/// [open] where, without a `start`, a file made by `by_header` starts at the time its own header says it was made (a
+/// Broadcast WAV's `bext` origination), else now (FILE-1).
+pub(crate) fn open_placed(
+    process: &Process,
+    cx: &CallContext,
+    path: &str,
+    (start, own_tape, by_header): (Option<SessionTime>, bool, bool),
+) -> Reply<OpenedFile> {
     let file = sound_file(process, cx, path)?;
     let session = process.session(cx);
     let mut sound = SoundFile::open_path(&file).map_err(|e| refused(&SoundError::File(e)))?;
@@ -42,7 +53,8 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_
     } else {
         Joins::Gathering
     };
-    let start = start.unwrap_or_else(|| session.clock.now());
+    let made = || by_header.then(|| header_time(&file, session.clock.wall_zero())).flatten();
+    let start = start.or_else(made).unwrap_or_else(|| session.clock.now());
     let mut run = session.tapes().begin_file(&joins).map_err(tape_error)?;
     let opened = match sw_sound::write(run.capture(), &mut sound, &name, Tick(start.raw())) {
         Ok(opened) => opened,
@@ -56,6 +68,12 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_
     let end = SessionTime::new(Nanos::new(opened.span.end().0));
     let at = session.change_tapes(|tapes| tapes.add_file(run, joins, (start, end))).map_err(tape_error)?;
     Ok(OpenedFile { at, offer_own_tape: large && !own_tape })
+}
+
+/// Where on the session's clock, whose time 0 is `wall_zero` in UTC, the file says it was made.
+fn header_time(file: &Path, wall_zero: Tick) -> Option<SessionTime> {
+    let made = sw_sound::origination(file)?;
+    Some(SessionTime::new(Nanos::new(made.get().checked_sub(wall_zero.0)?)))
 }
 
 /// The file `path` names for the caller: a person's as given, an agent's inside the sounds folder.

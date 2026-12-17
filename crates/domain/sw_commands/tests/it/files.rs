@@ -1,0 +1,97 @@
+//! Files opened by their extension through the gate (FILE-1): a project, a sound, and what else is refused.
+
+use crate::Bench;
+use crate::session::{cycle, refused};
+use crate::sound::{clip, path};
+use sw_api::Scopewright as _;
+use sw_api_types::SessionTime;
+use sw_session_api::{FileOpened, RunKind, Session as _, SessionError};
+use sw_sound_testkit::Clip;
+use ww_si::Nanos;
+
+/// A sound opens at the time asked, and a plain one without a time starts now.
+#[tokio::test(start_paused = true)]
+async fn a_sound_file_opens_where_it_was_asked() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let file = bench.root.path().join("ice.WAV");
+    clip(&file);
+    let file = file.to_str().expect("text");
+    let at = SessionTime::new(Nanos::new(5_000_000_000));
+    let FileOpened::Sound(opened) = session.open_file(&cx, path(file), Some(at)).await.expect("opened") else {
+        panic!("a sound")
+    };
+    let tapes = session.tapes(&cx).await.expect("the tapes");
+    let run = tapes.first().and_then(|tape| tape.runs.first()).expect("the file's run");
+    assert_eq!((run.run, run.kind, run.start), (opened.at.run, RunKind::File, at));
+    let FileOpened::Sound(_) = session.open_file(&cx, path(file), None).await.expect("opened without a time") else {
+        panic!("a sound")
+    };
+    let tapes = session.tapes(&cx).await.expect("the tapes");
+    let starts: Vec<_> = tapes.first().expect("tape 1").runs.iter().map(|run| run.start.raw()).collect();
+    assert!(starts.contains(&0), "a plain file without a time starts now, which is 0 on a paused clock: {starts:?}");
+}
+
+/// A Broadcast WAV without a time asked starts where its `bext` chunk says; a time asked wins.
+#[tokio::test(start_paused = true)]
+async fn a_broadcast_wav_starts_at_the_time_it_says() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let file = bench.root.path().join("take.wav");
+    let samples: Vec<i64> = (0..1920).map(|k| k * 8).collect();
+    Clip { rate: 192_000, bytes: 2 }.bwf(&file, &samples, ("2026-12-17", "13:25:00")).expect("written");
+    let file = file.to_str().expect("text");
+    session.open_file(&cx, path(file), None).await.expect("opened");
+    let tapes = session.tapes(&cx).await.expect("the tapes");
+    let start = tapes.first().and_then(|tape| tape.runs.first()).expect("the run").start;
+    // The bench's session starts 2026-12-17 00:00 UTC.
+    assert_eq!(start.raw(), (13 * 3600 + 25 * 60) * 1_000_000_000, "13:25 on the day the session started");
+    let at = SessionTime::new(Nanos::new(1_000_000_000));
+    session.open_file(&cx, path(file), Some(at)).await.expect("opened at a time");
+    let tapes = session.tapes(&cx).await.expect("the tapes");
+    let starts: Vec<_> = tapes.first().expect("tape 1").runs.iter().map(|run| run.start).collect();
+    assert!(starts.contains(&at), "the time asked wins: {starts:?}");
+}
+
+/// A project opens in a session of its own; any other extension is refused with what opens.
+#[tokio::test(start_paused = true)]
+async fn a_project_opens_and_another_extension_is_refused() {
+    let kept = tempfile::tempdir().expect("a folder");
+    let file = kept.path().join("bench.wwt");
+    let file_text = file.to_str().expect("text");
+    {
+        let bench = Bench::on_files();
+        let session = bench.served.session();
+        let cx = Bench::person();
+        cycle(&bench).await;
+        session.save_as(&cx, crate::project::at(&file)).await.expect("saved");
+    }
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let FileOpened::Project(id) = session.open_file(&cx, path(file_text), None).await.expect("opened") else {
+        panic!("a project")
+    };
+    assert_eq!(session.current(&cx).await.expect("bound").id, id, "the caller is bound to it");
+    let notes = kept.path().join("notes.txt");
+    std::fs::write(&notes, "x").expect("written");
+    let reply = session.open_file(&cx, path(notes.to_str().expect("text")), None).await;
+    assert_eq!(refused(reply), Some(SessionError::NotOpenable));
+    assert!(SessionError::NotOpenable.to_string().contains(".wwt"), "the refusal names what opens");
+}
+
+/// An agent's path stays in the app's folders, for a sound and for a project.
+#[tokio::test(start_paused = true)]
+async fn an_agents_file_stays_in_the_apps_folders() {
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    let agent = Bench::agent();
+    let outside = bench.root.path().join("ice.wav");
+    clip(&outside);
+    let reply = session.open_file(&agent, path(outside.to_str().expect("text")), None).await;
+    assert_eq!(refused(reply), Some(SessionError::PathRefused), "a sound outside");
+    let reply = session.open_file(&agent, path("../bench.wwt"), None).await;
+    assert_eq!(refused(reply), Some(SessionError::PathRefused), "a project outside");
+}

@@ -9,6 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Added
 
+- `session.open_file` opens a project or a sound file by its extension; a Broadcast WAV starts at its own time (FILE-3).
 - `session.new`, `attach`, `list` and `current` act: up to 16 sessions, each call on its connection's session (PLAT-8).
 - An agent starts on the session focused when it connected; `session.attach` moves it to another (PLAT-8).
 - A device stream records in one session at a time; another session asking is refused, naming the first (PLAT-8).

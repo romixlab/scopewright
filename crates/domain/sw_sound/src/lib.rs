@@ -6,17 +6,21 @@
 //! floats as `f32`, the track's scale making each full scale 1. The session's store then holds the sound: producers
 //! such as a spectrogram run on the track, and a saved project keeps it without the file.
 //!
+//! [origination] reads the time a Broadcast WAV file says it was made (FILE-1).
+//!
 //! [TrackSound] reads such a track back as a [SoundRead] at its own rate and channels;
 //! the player takes it through [Reshape], at the sound device's shape.
 //!
 //! [Spectrogram] computes the spectrogram of such a track in batches, its result a run of the same store shown as it
 //! grows (TL-10).
 
+mod bext;
 mod error;
 mod spectrogram;
 mod track;
 mod write;
 
+pub use bext::origination;
 pub use error::SoundError;
 pub use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream};
 pub use eventfull_spectrogram::{EngineKind, Error as SpectrogramError, Settings as SpectrogramSettings, WindowKind};

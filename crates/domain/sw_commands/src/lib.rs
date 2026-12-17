@@ -21,6 +21,8 @@ mod devices;
 mod edits;
 mod extract;
 mod feed;
+#[cfg(not(target_arch = "wasm32"))]
+mod file;
 mod gate;
 mod held;
 mod host;

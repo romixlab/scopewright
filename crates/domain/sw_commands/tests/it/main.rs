@@ -5,6 +5,7 @@ mod bursts;
 mod changes;
 mod clocks;
 mod edits;
+mod files;
 mod held;
 mod hub;
 mod i2c;

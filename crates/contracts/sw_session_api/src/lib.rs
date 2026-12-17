@@ -181,6 +181,15 @@ pub struct OpenedFile {
     pub offer_own_tape: bool,
 }
 
+/// What `open_file` opened (FILE-1).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum FileOpened {
+    /// A project (`.wwt`): the new session the caller is bound to.
+    Project(SessionId),
+    /// A sound file (`.wav`, `.flac`): where it went in the session.
+    Sound(OpenedFile),
+}
+
 /// What a source is.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
 pub enum SourceKind {
@@ -468,6 +477,13 @@ pub trait SessionApi {
     #[effect(edit)]
     fn open_sound(path: FilePath<'i>, start: Option<SessionTime>, own_tape: bool) -> Result<OpenedFile, SessionError>;
 
+    /// Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as
+    /// `open` does; a sound file (`.wav`, `.flac`) into the session, as `open_sound` does on the gathering tape. A sound
+    /// starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. Any other
+    /// extension is refused with `NotOpenable`. An agent's path is relative to the app's folders (AI-9).
+    #[effect(edit)]
+    fn open_file(path: FilePath<'i>, at: Option<SessionTime>) -> Result<FileOpened, SessionError>;
+
     /// Moves the runs of `tracks` to a new tape named `name`, else "tape-N", as one entry that `undo` takes back. A
     /// run moves whole, so `tracks` names every track of each; a tape left without runs goes.
     #[effect(edit)]
@@ -664,6 +680,8 @@ pub enum SessionError {
     NotSeries,
     /// A run moves to another tape whole: name every track of it.
     PartOfRun,
+    /// No such file opens: a project is `.wwt`, a sound `.wav` or `.flac`.
+    NotOpenable,
 }
 ww_api::api_error!(SessionError);
 

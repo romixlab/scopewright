@@ -129,3 +129,17 @@ fn the_sound_under_a_tick_is_the_files_track_that_holds_it() {
     assert!(TrackSound::at(store, Tick(START.0 - 1)).expect("a read").is_none(), "nothing before it");
     assert!(TrackSound::at(store, opened.span.end()).expect("a read").is_none(), "nothing at its end");
 }
+
+/// A Broadcast WAV file says the time it was made; a plain one and a FLAC-less path say none.
+#[test]
+fn a_broadcast_wav_says_when_it_was_made() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let clip = Clip { rate: RATE, bytes: 2 };
+    let bwf = dir.path().join("bwf.wav");
+    clip.bwf(&bwf, &saw(16), ("2026-12-17", "13:25:00")).expect("the clip written");
+    let plain = wav(dir.path(), "plain.wav", 2, &saw(16));
+    assert_eq!(sw_sound::origination(&bwf).map(|t| t.get()), Some(1_797_513_900_000_000_000));
+    assert_eq!(sw_sound::origination(&plain), None, "no bext chunk");
+    assert_eq!(sw_sound::origination(&dir.path().join("absent.wav")), None);
+    SoundFile::open_path(&bwf).expect("a file with a bext chunk still reads as sound");
+}
