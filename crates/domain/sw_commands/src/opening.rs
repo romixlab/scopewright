@@ -12,6 +12,7 @@ use crate::lock::locked;
 use crate::memory;
 use crate::process::Process;
 use crate::project::{self, After, Project};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::session::UNTITLED;
 use crate::sessions::{Full, Sessions};
 use crate::state::{Session, record_of};

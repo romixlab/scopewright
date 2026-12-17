@@ -18,6 +18,7 @@ use crate::marks;
 use crate::memory;
 use crate::state::Session;
 use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
 use sw_actors::Actors;
 use sw_api_types::{LimitError, SessionTime};
 use sw_capture::{CaptureError, Captures, SessionClock, Tick};

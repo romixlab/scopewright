@@ -365,10 +365,10 @@ impl sw_session_api::Session for SessionArea<'_> {
         return Err(Error::unavailable(NO_SPECTROGRAMS).into());
     }
 
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser starts no spectrogram"))]
     async fn spectrograms(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SpectrogramInfo>, SPECTROGRAMS_MAX>> {
-        let session = self.session(cx);
         #[cfg(not(target_arch = "wasm32"))]
-        let list = crate::spectrogram::list(&session);
+        let list = crate::spectrogram::list(&self.session(cx));
         #[cfg(target_arch = "wasm32")]
         let list = Vec::new();
         Ok(MaxLen::new(list).expect("the session keeps at most SPECTROGRAMS_MAX"))
