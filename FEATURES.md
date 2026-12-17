@@ -486,6 +486,12 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_timeline_ui/src/bursts.rs`, `burst.rs`). Tests: `sw_timeline_ui/tests/it/bursts.rs`.
 - 📋 **TL-16 Bursts follow a recording**: the bursts of a series that still grows are found as it grows. The job ends once
   it has read what the series holds sealed.
+- ✅ **TL-20 Widgets on a track**: a widget of the layout is bound to a track of the session, as one of a device's
+  is bound to its source: the table and the histogram of an events track (TL-18, TL-19).
+  - Done: `layouts.open_widget` takes a `WidgetSource`, a device's source or a track; a layout file keeps the track by
+    its run and id, and one written before reads as before (`sw_api_types/src/view.rs`, `sw_layouts/src/layout.rs`,
+    `sw_commands/src/layouts.rs`). A widget kind takes either (`sw_panels::WidgetKind`, `device_source`). Tests:
+    `sw_layouts/src/layout.rs`, `sw_commands/tests/it/layouts.rs`.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

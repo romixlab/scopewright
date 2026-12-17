@@ -119,7 +119,7 @@ mod tests {
     use crate::{LayoutsError, Source};
 
     fn uart() -> Option<Source> {
-        Some(Source { role: "pw0".to_owned(), path: "uart[0]".to_owned() })
+        Some(Source::Device { role: "pw0".to_owned(), path: "uart[0]".to_owned() })
     }
 
     #[test]

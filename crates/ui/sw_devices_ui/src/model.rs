@@ -3,7 +3,7 @@
 
 use core::fmt;
 use std::future::Future;
-use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, SourceRefOwned};
+use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, SourceRefOwned, WidgetSourceOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSources, HubError, LABEL_MAX};
 use sw_panels::{Api, DEVICE_API};
 use ve_theme::Tone;
@@ -145,6 +145,9 @@ async fn open_api(api: &Api, cx: &CallContext, role: RoleOwned) -> Result<(), St
     api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
     let kind = MaxLen::new(DEVICE_API.to_owned()).map_err(|_too_long| format!("the kind {DEVICE_API} is too long"))?;
     let path = MaxLen::new(String::new()).map_err(|_too_long| "an empty path is too long".to_owned())?;
-    let opened = api.layouts().open_widget(cx, kind, Some(SourceRefOwned { role, path })).await;
+    let opened = api
+        .layouts()
+        .open_widget(cx, kind, Some(WidgetSourceOwned::Device(SourceRefOwned { role, path })))
+        .await;
     opened.map(drop).map_err(|e| e.to_string())
 }

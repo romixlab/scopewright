@@ -21,7 +21,9 @@ inventory::submit!(WidgetKind {
     about: "An I2C bus: read, write and write-read transactions, saved per bus",
     traits: &[TraitName { krate: sw_i2c::I2C_CRATE, name: sw_i2c::I2C_TRAIT }],
     spawn: |source| {
-        let (role, bus) = source.map(|source| (source.role.0.as_str(), source.path.as_str())).unwrap_or_default();
+        let (role, bus) = sw_panels::device_source(source)
+            .map(|source| (source.role.0.as_str(), source.path.as_str()))
+            .unwrap_or_default();
         Box::new(I2cWidget::new(role.to_owned(), bus.to_owned()))
     },
 });

@@ -4,7 +4,7 @@
 //! never loads a layout by itself; `load` is a person's or an agent's command.
 #![cfg_attr(not(feature = "std"), no_std)]
 
-use sw_api_types::{LAYOUT_NAME_MAX, LimitError, LookupError, SourceRef, WIDGET_KIND_MAX, WidgetRef};
+use sw_api_types::{LAYOUT_NAME_MAX, LimitError, LookupError, WIDGET_KIND_MAX, WidgetRef, WidgetSource};
 use ww_api::prelude::*;
 
 /// Most layouts listed.
@@ -53,9 +53,9 @@ pub trait LayoutsApi {
     #[effect(persist)]
     fn import(path: MaxLen<&'i str, LAYOUT_PATH_MAX>) -> Result<LayoutInfo<'i>, LayoutError>;
 
-    /// Opens a widget in the current layout, bound to a source.
+    /// Opens a widget in the current layout, bound to a source of a device or to a track of the session.
     #[effect(edit)]
-    fn open_widget(kind: MaxLen<&'i str, WIDGET_KIND_MAX>, source: Option<SourceRef<'i>>) -> Result<WidgetRef<'i>, LayoutError>;
+    fn open_widget(kind: MaxLen<&'i str, WIDGET_KIND_MAX>, source: Option<WidgetSource<'i>>) -> Result<WidgetRef<'i>, LayoutError>;
 
     /// Closes a widget of the current layout.
     #[effect(edit)]

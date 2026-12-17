@@ -4,7 +4,7 @@
 use crate::state::Op;
 use std::future::Future;
 use std::pin::Pin;
-use sw_api::sw_api_types::{RoleOwned, SourceRefOwned};
+use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WidgetSourceOwned};
 use sw_tree::device::{self, Reached};
 use sw_tree::{Api, Path};
 use wire_weaver::CallContext;
@@ -116,7 +116,11 @@ pub(crate) fn views(api: Api, role: String, views: Vec<Opening>) -> Pending {
             let kind = MaxLen::new(view.kind.to_owned()).map_err(|_too_long| format!("the kind {} is too long", view.kind));
             let asked = named.and_then(|role| Ok((kind?, SourceRefOwned { role, path: path? })));
             let result = match asked {
-                Ok((kind, source)) => api.layouts().open_widget(&cx, kind, Some(source)).await.map_err(|e| e.to_string()),
+                Ok((kind, source)) => api
+                    .layouts()
+                    .open_widget(&cx, kind, Some(WidgetSourceOwned::Device(source)))
+                    .await
+                    .map_err(|e| e.to_string()),
                 Err(why) => Err(why),
             };
             if let Err(why) = result {

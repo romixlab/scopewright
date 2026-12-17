@@ -66,7 +66,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use sw_actors::{Actors, Settings};
-    use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WIDGET_KIND_MAX};
+    use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WIDGET_KIND_MAX, WidgetSourceOwned};
     use sw_commands::{Clock as _, Commands, SystemClock, Threads};
     use ww_api::prelude::MaxLen;
 
@@ -87,7 +87,8 @@ mod tests {
             role: RoleOwned(MaxLen::new("pw0".to_owned()).expect("short")),
             path: MaxLen::new(String::new()).expect("short"),
         };
-        let opened = futures_lite::future::block_on(api.layouts().open_widget(&CallContext::local(), kind, Some(source)));
+        let opened =
+            futures_lite::future::block_on(api.layouts().open_widget(&CallContext::local(), kind, Some(WidgetSourceOwned::Device(source))));
         opened.expect("a kind of the app");
     }
 
