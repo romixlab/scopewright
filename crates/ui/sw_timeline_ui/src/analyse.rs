@@ -18,6 +18,7 @@ use sw_api::sw_session_api::{
     BurstsInfo, BurstsPresetOwned, ChangeKind, JobId, JobStateOwned, RateInfoOwned, SpectrogramInfo, SpectrogramSettings, SpectrumEngine,
     SpectrumWindow,
 };
+use sw_api_types::ww_si::prefix::Micro;
 use sw_api_types::ww_si::{Count, Nanos};
 use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::Bursts;
@@ -146,36 +147,34 @@ impl Analyses {
     /// The command of `chosen`, said in words, as a call to send.
     fn command(&self, chosen: &LaneActionChosen, store: &Store) -> Option<(String, Call)> {
         let api = self.api.clone();
-        if chosen.id == SPECTROGRAM {
-            let sound = sound_of(store, chosen.track.track)?;
-            let what = "Spectrogram".to_owned();
-            return Some((what.clone(), Box::pin(compute(api, sound, SpectrogramSettings::DEFAULT, what))));
-        }
-        if chosen.id == bursts::BURSTS {
-            return Some(bursts::begin(api, bursts::series_of(store, chosen.track.track)?));
-        }
-        if chosen.id == rate::RATE {
-            return Some(rate::begin(api, rate::events_of(store, chosen.track.track)?));
-        }
-        for (id, kind, what) in [
-            (TABLE, crate::EVENT_TABLE, "Table"),
-            (HISTOGRAM, crate::EVENT_HISTOGRAM, "Histogram"),
-        ] {
-            if chosen.id == id {
-                let input = rate::events_of(store, chosen.track.track)?;
-                return Some((what.to_owned(), Box::pin(open(api, kind, input, what.to_owned()))));
+        let track = chosen.track.track;
+        match chosen.id.as_str() {
+            SPECTROGRAM => {
+                let what = "Spectrogram".to_owned();
+                let call = compute(api, sound_of(store, track)?, SpectrogramSettings::DEFAULT, what.clone());
+                Some((what, Box::pin(call)))
             }
+            bursts::BURSTS => Some(bursts::begin(api, bursts::series_of(store, track)?)),
+            rate::RATE => Some(rate::begin(api, rate::events_of(store, track)?)),
+            TABLE => Some(widget_call(api, crate::EVENT_TABLE, "Table", rate::events_of(store, track)?)),
+            HISTOGRAM => Some(widget_call(api, crate::EVENT_HISTOGRAM, "Histogram", rate::events_of(store, track)?)),
+            _ => self.of_result(api, chosen),
         }
+    }
+
+    /// The command of `chosen` on a result the session already holds: a burst, a rate or a spectrogram.
+    fn of_result(&self, api: Api, chosen: &LaneActionChosen) -> Option<(String, Call)> {
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        let track = chosen.track.track;
         if chosen.id.starts_with(bursts::PREFIX) {
-            let found = known.bursts.iter().find(|b| b.output.track == chosen.track.track)?;
+            let found = known.bursts.iter().find(|b| b.output.track == track)?;
             return bursts::command(api, found, &known.presets, &chosen.id);
         }
         if chosen.id.starts_with(rate::PREFIX) {
-            let found = known.rates.iter().find(|r| r.output.track == chosen.track.track)?;
+            let found = known.rates.iter().find(|r| r.output.track == track)?;
             return rate::command(api, found, &chosen.id);
         }
-        let spectrogram = known.spectrograms.iter().find(|s| s.output.is_some_and(|o| o.track == chosen.track.track))?;
+        let spectrogram = known.spectrograms.iter().find(|s| s.output.is_some_and(|o| o.track == track))?;
         let input = spectrogram.input;
         if chosen.id == REMOVE {
             let what = "Remove spectrogram".to_owned();
@@ -185,6 +184,11 @@ impl Analyses {
         let what = "New spectrogram settings".to_owned();
         Some((what.clone(), Box::pin(compute(api, input, settings, what))))
     }
+}
+
+/// The call that opens the widget `kind` on the events of `input`, said as `what`.
+fn widget_call(api: Api, kind: &'static str, what: &str, input: TrackRef) -> (String, Call) {
+    (what.to_owned(), Box::pin(open(api, kind, input, what.to_owned())))
 }
 
 /// A command sent from a lane's menu.
@@ -368,11 +372,10 @@ fn settings_entries(spectrogram: &SpectrogramInfo, running: bool) -> Vec<LaneAct
 
 /// `time` in words: "250 µs", "5 ms", "1.5 s", "10 min", "1 h"; a time of no whole microsecond in nanoseconds.
 pub(crate) fn time_words(time: Nanos<u64>) -> String {
-    let nanos = time.get();
-    if !nanos.is_multiple_of(1_000) {
-        return format!("{nanos} ns");
-    }
-    let micros = nanos / 1_000;
+    let Some(micros) = time.to::<Micro, u64>() else {
+        return format!("{} ns", time.get());
+    };
+    let micros = micros.get();
     for (unit, scale) in [("h", 3_600_000_000), ("min", 60_000_000)] {
         if micros >= scale && micros.is_multiple_of(scale) {
             return format!("{} {unit}", micros / scale);

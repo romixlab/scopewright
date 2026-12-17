@@ -329,6 +329,27 @@ impl TimelinePanel {
         self.playback.out = play::SoundOut::new(device, wall);
     }
 
+    /// Draws anew when there is nothing drawn yet or the session moved to another store.
+    fn rebuild(&mut self, ui: &mut egui::Ui, cx: &Context, commands: &Commands) {
+        // A project opened, saved under a new name or closed puts the tapes in another store.
+        if self.drawn.as_ref().is_some_and(|drawn| drawn.stores != commands.stores()) {
+            self.drawn = None;
+            self.playback.stop();
+        }
+        if self.drawn.is_none() {
+            let none = holds_none(commands.captures().store()).map_err(|e| e.to_string());
+            self.empty = none == Ok(true);
+            let actions = self.lane_actions(commands);
+            match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx, (actions, &self.sending))) {
+                Ok(drawn) => self.drawn = Some(drawn),
+                Err(error) => {
+                    ui.label(format!("{NOT_DRAWN}: {error}"));
+                    self.error = Some(error);
+                }
+            }
+        }
+    }
+
     /// The entries the panel puts in a lane's menu, over the session's store.
     #[cfg(not(target_arch = "wasm32"))]
     fn lane_actions(&self, commands: &Commands) -> Option<LaneActions> {
@@ -389,7 +410,7 @@ impl Widget for TimelinePanel {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &Context, _id: egui::Id) {
-        let Some(commands) = &self.commands else {
+        let Some(commands) = self.commands.clone() else {
             ui.label("No session: the timeline shows the tracks of an open session.");
             return;
         };
@@ -397,23 +418,7 @@ impl Widget for TimelinePanel {
             ui.ctx().request_repaint();
             return;
         }
-        // A project opened, saved under a new name or closed puts the tapes in another store.
-        if self.drawn.as_ref().is_some_and(|drawn| drawn.stores != commands.stores()) {
-            self.drawn = None;
-            self.playback.stop();
-        }
-        if self.drawn.is_none() {
-            let none = holds_none(commands.captures().store()).map_err(|e| e.to_string());
-            self.empty = none == Ok(true);
-            let actions = self.lane_actions(commands);
-            match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx, (actions, &self.sending))) {
-                Ok(drawn) => self.drawn = Some(drawn),
-                Err(error) => {
-                    ui.label(format!("{NOT_DRAWN}: {error}"));
-                    self.error = Some(error);
-                }
-            }
-        }
+        self.rebuild(ui, cx, &commands);
         let Some(drawn) = &mut self.drawn else { return };
         // The first track comes without a word to the panel; one that goes leaves the hints again.
         if self.empty || !drawn.timeline.settled() {

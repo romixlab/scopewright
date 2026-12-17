@@ -46,9 +46,9 @@ struct Mapped {
     /// Which way time runs.
     orientation: Orientation,
     /// The session time at the lanes' start edge, in nanoseconds.
-    from: i64,
+    from: Tick,
     /// The session time at the lanes' end edge, in nanoseconds.
-    to: i64,
+    to: Tick,
 }
 
 /// The session time under `pos` on the timeline's lanes of the last frame; `None` when `pos` is not over them, or
@@ -67,8 +67,8 @@ pub fn time_at(ctx: &egui::Context, pos: egui::Pos2) -> Option<SessionTime> {
     }
     // Linear between the two edges: exact while the axis folds no gap.
     let share = f64::from(along / len);
-    let nanos = mapped.from + ((mapped.to - mapped.from) as f64 * share).round() as i64;
-    Some(SessionTime::new(Nanos::new(nanos)))
+    let (Tick(from), Tick(to)) = (mapped.from, mapped.to);
+    Some(SessionTime::new(Nanos::new(from + ((to - from) as f64 * share).round() as i64)))
 }
 
 /// A lane size nothing asks for: the empty arrangement has no lane.
@@ -105,7 +105,7 @@ pub(crate) fn publish_pointer(ctx: &egui::Context, view: &ViewState, area: egui:
         Orientation::Vertical => area.height(),
     };
     let Some(vp) = Viewport::new(f64::from(len)) else { return };
-    let edge = |along: f64| view.tick_at_px(along, vp, Rounding::NearestEven).map(|Tick(ns)| ns);
+    let edge = |along: f64| view.tick_at_px(along, vp, Rounding::NearestEven);
     if let (Ok(from), Ok(to)) = (edge(0.0), edge(f64::from(len))) {
         ctx.data_mut(|data| data.insert_temp(time_id(), Mapped { area, orientation, from, to }));
     }
