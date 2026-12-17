@@ -21,6 +21,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - An empty Timeline page draws the real ruler and lane area, with its start buttons inside the lanes (FILE-3).
 
+### Fixed
+
+- A sound file's track lists through `capture.tracks`, so an agent can find it (FILE-2).
+
 ## [0.23.0] - 2026-12-18
 
 ### Added

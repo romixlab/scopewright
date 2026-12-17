@@ -128,6 +128,20 @@ impl TrackSound {
     }
 }
 
+/// The track a sound file wrote on `run`, and the name of its file; `None` when `run` holds no sound track (FILE-2).
+///
+/// # Errors
+///
+/// [SoundError::Store] when the store refuses the read.
+pub fn sound_track(store: &Store, run: RunId) -> Result<Option<(TrackId, String)>, SoundError> {
+    let described = store.described(run)?;
+    let Some(def) = described.tracks.values().find(|def| def.label == LABEL) else {
+        return Ok(None);
+    };
+    let file = def.dimensions.iter().find(|d| d.name == crate::FILE).map_or_else(String::new, |d| d.value.clone());
+    Ok(Some((describe::track_def_id(def), file)))
+}
+
 /// How a series track holds sound: its values, its rate and channels, and what a stored number is worth.
 struct Layout {
     stored: Stored,

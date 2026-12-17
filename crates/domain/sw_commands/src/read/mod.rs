@@ -14,9 +14,10 @@ use crate::state::Session;
 use core::ops::Range;
 use sw_actors::clipped;
 use sw_api_types::{LookupError, RoleOwned, RunId, SessionTime, SourceRefOwned, TapeId, TimeRange, TrackId, TrackRef};
+use sw_capture::eventfull_store::Store;
 use sw_capture::{ItemDecoder, ReadError, Tick, TrackReader, TrackShape};
 use sw_capture_api::{CaptureError, NAME_MAX, SCAN_MAX, TRACKS_PAGE_MAX, TrackFilterOwned, TrackInfoOwned, TrackKind, TrackPageOwned};
-use sw_session::{Run, Tapes};
+use sw_session::{Run, RunKind, Tapes};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
@@ -49,8 +50,9 @@ pub(crate) fn tracks(session: &Session, filter: &TrackFilterOwned, after: Option
     let limit = page_limit(2, limit, TRACKS_PAGE_MAX)?;
     let mut all: Vec<(TapeId, TrackInfoOwned)> = {
         let tapes = session.tapes();
+        let store = tapes.captures().store();
         let runs = tapes.list().iter().flat_map(|tape| tape.runs().iter().map(|run| (tape.id(), run)));
-        runs.flat_map(|(tape, run)| in_run(run).map(move |found| (tape, found.info))).collect()
+        runs.flat_map(|(tape, run)| in_run(run, store).map(move |found| (tape, found.info))).collect()
     };
     if let Some(after) = after {
         let at = all.iter().position(|(_, info)| info.track == after);
@@ -74,8 +76,8 @@ fn passes(filter: &TrackFilterOwned, tape: TapeId, info: &TrackInfoOwned) -> boo
         && filter.name.as_ref().is_none_or(|name| named(name))
 }
 
-/// The tracks of `run` while the session writes it.
-fn in_run(run: &Run) -> impl Iterator<Item = Found> + '_ {
+/// The tracks of `run` while the session writes it, and the sound track of a file run (FILE-2).
+fn in_run<'a>(run: &'a Run, store: &'a Store) -> impl Iterator<Item = Found> + 'a {
     let id = run.id();
     let devices = run.devices().iter().filter(|_| run.is_written()).map(move |device| Found {
         info: TrackInfoOwned {
@@ -105,7 +107,20 @@ fn in_run(run: &Run) -> impl Iterator<Item = Found> + '_ {
         },
         decoder: ItemDecoder::i2c_calls(),
     });
-    devices.chain(lanes).chain(buses)
+    let sound = (run.kind() == RunKind::File)
+        .then(|| sw_sound::sound_track(store, id).ok().flatten())
+        .flatten()
+        .map(move |(track, file)| Found {
+            info: TrackInfoOwned {
+                track: TrackRef { run: id, track },
+                source: None,
+                name: name(&format!("{} {file}", sw_sound::LABEL)),
+                kind: TrackKind::Series,
+            },
+            decoder: ItemDecoder::untyped(),
+        })
+        .into_iter();
+    devices.chain(lanes).chain(buses).chain(sound)
 }
 
 /// The bus `bus` of the device of `role` as a source; `None` for a path longer than a source's.
@@ -132,13 +147,14 @@ impl Opened {
         let now = Tick(session.clock.now().raw());
         let (found, run, written, cache) = {
             let tapes = session.tapes();
+            let store = tapes.captures().store();
             let held = run_of(&tapes, track)?;
-            let found = in_run(held).find(|found| found.info.track == track);
+            let found = in_run(held, store).find(|found| found.info.track == track);
             let found = found.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
             // TODO(TL-7): read the tracks of a closed run from the project
             let run = held.snapshot().ok_or_else(|| unknown(LookupError::UnknownTrack))?;
             let written = tick(held.start())..held.end().map_or(now, tick);
-            (found, run, written, tapes.captures().store().cache().clone())
+            (found, run, written, store.cache().clone())
         };
         let reader = TrackReader::open(&run, track.track, &cache, SCAN_MAX).map_err(|error| match error {
             ReadError::TooManyLate { max } => CallError::Api(too_many(max)),

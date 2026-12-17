@@ -7,7 +7,8 @@ use std::path::Path;
 use sw_api::Scopewright as _;
 use sw_api_types::SessionTime;
 use sw_capture::eventfull_store::describe;
-use sw_session_api::{FilePathOwned, PROJECT_PATH_MAX, RunKind, Session as _, SessionError};
+use sw_capture_api::{Capture as _, TrackFilterOwned, TrackKind};
+use sw_session_api::{BurstsSettings, FilePathOwned, JobStateOwned, PROJECT_PATH_MAX, RunKind, Session as _, SessionError};
 use sw_sound::{SoundRead as _, TrackSound};
 use sw_sound_testkit::Clip;
 use ww_api::prelude::MaxLen;
@@ -78,6 +79,36 @@ async fn a_sound_files_track_shows_until_its_tape_is_removed() {
     assert!(!shows(&store), "no longer shown");
     let state = store.project().state();
     assert!(state.runs.get(&at.run).is_some_and(|run| run.hidden), "the run is hidden");
+}
+
+/// An agent finds a sound file's track through `capture.tracks` (FILE-2) and can run `find_bursts` on it (TL-15).
+#[tokio::test(start_paused = true)]
+async fn a_sound_files_track_is_found_through_capture_tracks_and_takes_bursts() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let file = bench.root.path().join("ice.wav");
+    clip(&file);
+    let file = file.to_str().expect("a scratch path is text");
+    let run = session.open_sound(&cx, path(file), None, false).await.expect("opened").at.run;
+
+    let capture = bench.served.capture();
+    let filter = TrackFilterOwned { tape: None, source: None, name: None };
+    let page = capture.tracks(&Bench::agent(), filter, None, 10).await.expect("the tracks are listed");
+    let found = page.tracks.iter().find(|info| info.track.run == run).expect("the file's track is listed");
+    assert_eq!(found.kind, TrackKind::Series, "a series of samples");
+    assert_eq!(found.name.as_str(), "Sound ice.wav", "named after the file");
+
+    let job = session.find_bursts(&cx, found.track, BurstsSettings::DEFAULT).await.expect("begun");
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+        let info = session.job(&cx, job).await.expect("the job is listed");
+        if info.state != JobStateOwned::Running {
+            assert_eq!(info.state, JobStateOwned::Done, "{info:?}");
+            return;
+        }
+    }
+    panic!("job {job:?} still runs");
 }
 
 #[tokio::test(start_paused = true)]

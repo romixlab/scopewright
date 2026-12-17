@@ -544,6 +544,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     withdraws the put (`sw_capture/src/shown.rs`).
   - Done: the track draws as a waveform lane. Space plays the sound under the cursor through the sound device, the
     cursor following it; without a device the frame's light says so (`sw_timeline_ui/src/play.rs`).
+  - Done: the file's track lists through `capture.tracks`, so an agent gets a `TrackRef` for `find_bursts` and the
+    like (`sw_sound/src/track.rs`, `sw_commands/src/read/mod.rs`).
     Tests: `sw_sound/tests/it`, `sw_commands/tests/it/sound.rs`, `sw_timeline_ui/tests/it/sound.rs`.
 - ✅ **FILE-3 Open any file**: one command opens a file by its extension; the app opens a file from the Timeline
   page's Open button, File, Open (Ctrl+O), the palette, and a drop on the window.

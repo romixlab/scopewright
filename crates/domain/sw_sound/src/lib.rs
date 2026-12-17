@@ -26,5 +26,5 @@ pub use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream};
 pub use eventfull_spectrogram::{EngineKind, Error as SpectrogramError, Settings as SpectrogramSettings, WindowKind};
 pub use eventfull_symphonia::{Encoding, Reshape, SoundFile};
 pub use spectrogram::{Read, Spectrogram};
-pub use track::{TrackSound, TrackStream};
+pub use track::{TrackSound, TrackStream, sound_track};
 pub use write::{FILE, LABEL, Opened, SAMPLES_MAX, write};

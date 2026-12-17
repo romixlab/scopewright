@@ -50,6 +50,11 @@ impl ItemDecoder {
         Self { of: ItemType::I2cCall, name: "I2cCall".to_owned() }
     }
 
+    /// The decoder of a track whose items have no type of their own, such as a sound file's series (FILE-2).
+    pub fn untyped() -> Self {
+        Self { of: ItemType::Untyped, name: UNTYPED.to_owned() }
+    }
+
     /// The decoder of the items of the stream `source`.
     pub fn device(source: &DeviceSource) -> Self {
         let item = item_at(&source.api, &source.stream.path).map(|item| &item.kind);
