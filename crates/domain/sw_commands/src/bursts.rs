@@ -305,7 +305,7 @@ fn close(captures: &Captures, bursts: Bursts, dropped: bool) -> Option<u64> {
         drop_run(captures, run);
     }
     match closed {
-        Ok(()) => Some(found),
+        Ok(_) => Some(found),
         Err(error) => {
             failed(&error);
             None

@@ -99,6 +99,7 @@ pub struct BurstsPreset {
     #[schemars(with = "String")]
     pub longest: Micros<u32>,
     /// Points of the frames a burst's spectral centroid is found over: a power of two from 16 to 65536.
+    // spirit-level: allow(exact-units-bounds) a power of two no bound says; the session leaves out a preset out of range
     #[schemars(with = "u32")]
     pub fft: Count<Sample, u32>,
 }
