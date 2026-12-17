@@ -229,8 +229,18 @@ impl Sending {
         })
     }
 
+    /// Sends what waits over `api`, when the panel has one, and shows the last failure above the timeline.
+    pub(crate) fn frame(&mut self, ui: &mut egui::Ui, api: Option<&Api>) {
+        if let Some(api) = api {
+            self.pump(ui.ctx(), api);
+        }
+        if let Some(failed) = self.failed() {
+            ve_theme::props::notice(ui, ve_theme::Tone::Crit, failed);
+        }
+    }
+
     /// Sends the changes waiting over `api` and takes the answers of those sent before; never blocks.
-    pub(crate) fn pump(&mut self, ctx: &egui::Context, api: &Api) {
+    fn pump(&mut self, ctx: &egui::Context, api: &Api) {
         let waiting: Vec<Call> = self.waiting.lock().unwrap_or_else(PoisonError::into_inner).drain(..).collect();
         for call in waiting {
             if self.calls.start(send(Arc::clone(api), call)).is_err() {

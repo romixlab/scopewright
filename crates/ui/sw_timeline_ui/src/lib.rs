@@ -43,7 +43,7 @@ use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_panels::Api;
-use ve_theme::{EmptyAction, EmptyState, Tone};
+use ve_theme::{EmptyAction, EmptyState};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
@@ -357,6 +357,19 @@ impl TimelinePanel {
     }
 }
 
+/// Takes the answers of `analyses` and runs the entry `chosen` in a lane's menu over `store`.
+#[cfg(not(target_arch = "wasm32"))]
+fn analysed(analyses: &mut analyse::Analyses, ctx: &egui::Context, chosen: Option<&LaneActionChosen>, store: &Store) {
+    analyses.poll(ctx);
+    if let Some(chosen) = chosen {
+        analyses.choose(chosen, store);
+    }
+    // The store says nothing to the panel while a spectrogram grows.
+    if analyses.computing() {
+        ctx.request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
+    }
+}
+
 #[typetag::serde]
 impl Widget for TimelinePanel {
     fn init(&mut self, cx: &Context) {
@@ -406,12 +419,7 @@ impl Widget for TimelinePanel {
             }
         }
         let Some(drawn) = &mut self.drawn else { return };
-        if let Some(api) = &self.api {
-            self.sending.pump(ui.ctx(), api);
-        }
-        if let Some(failed) = self.sending.failed() {
-            ve_theme::props::notice(ui, Tone::Crit, failed);
-        }
+        self.sending.frame(ui, self.api.as_ref());
         let now = Tick(commands.now().raw());
         let chosen = match drawn.show(ui, now, &mut self.playback) {
             Ok(chosen) => {
@@ -426,14 +434,7 @@ impl Widget for TimelinePanel {
         };
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {
-            analyses.poll(ui.ctx());
-            if let Some(chosen) = chosen {
-                analyses.choose(&chosen, &drawn.store);
-            }
-            // The store says nothing to the panel while a spectrogram grows.
-            if analyses.computing() {
-                ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
-            }
+            analysed(analyses, ui.ctx(), chosen.as_ref(), &drawn.store);
         }
         #[cfg(target_arch = "wasm32")]
         debug_assert!(chosen.is_none(), "the web build puts no entries in a lane's menu");
