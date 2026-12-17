@@ -21,6 +21,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A burst, a UART chunk and an I2C call list their fields as cells and numbers for tables and histograms (TL-18).
 - Analyse ▸ Table opens an events lane's events as a table linked to the timeline: selection and hover (TL-18).
 - Analyse ▸ Histogram opens a field's, duration's or gap's distribution, log-log optional; a drag highlights events (TL-19).
+- A spilled untitled project is offered back on the bottom bar after a quit or a crash: Open or Discard (PLAT-20).
+- Setting `session.untitled_keep_days`: days an unopened untitled project is kept before removal, 14 by default (PLAT-20).
 
 ### Changed
 
@@ -28,10 +30,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A sound file opened reads as a job: `session.jobs` shows its progress, `cancel_job` drops its run (FILE-2).
 - `OpenedFile` names the read's job, run and bytes in place of its tape; contract version 26 (FILE-2).
 - The command contract is version 25: `session.tab`, `similar`, `SessionInfo.read_only`, a feed following its connection (PLAT-8).
+- The command contract is version 27: `session.untitled`, `discard_untitled` (PLAT-20).
 
 ### Fixed
 
 - A sound file's track lists through `capture.tracks`, so an agent can find it (FILE-2).
+- Opening a path that is itself the untitled scratch folder no longer gets a forced file extension (PLAT-20).
 
 ## [0.23.0] - 2026-12-18
 

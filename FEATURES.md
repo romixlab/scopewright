@@ -176,8 +176,16 @@ This file is the single source of truth for what Scopewright does, what is broke
     note say so (`sw_timeline_ui`, `estimated_note`).
   - Tests: `sw_commands/tests/it/clocks.rs` with a project file 0.22 wrote (`tests/fixtures/project-0.22.wwt`),
     `sw_capture/tests/it/main.rs`.
-- 📋 **PLAT-20 Untitled recovery**: an untitled project with tapes stays in `untitled/` when the app ends or
-  crashes. The next start offers it back, and removes those left without tapes.
+- ✅ **PLAT-20 Untitled recovery**: a spilled untitled project stays in `untitled/` after a quit or a crash. At
+  start, `recovery::scan` removes those without tapes or user items and those left `session.untitled_keep_days`
+  or more (14 by default), each logged, and keeps the rest as `Recoverable`s on the process
+  (`sw_commands/src/recovery.rs`, `lib.rs`, `process.rs`).
+  - `session.untitled` lists them; `session.open` opens one back as any other project file and drops it from the
+    list; `session.discard_untitled` removes one unopened (`sw_commands/src/session.rs`, `opening.rs`).
+  - The bottom bar's `session.untitled` item names how many; a click opens a popover listing each with its name,
+    size and age, Open and Discard (`sw_session_ui/src/recover`).
+  - Tests: `sw_commands/src/recovery.rs` (empty, old, not-a-project), `sw_commands/tests/it/recover.rs`,
+    `scopewright/tests/it/recover.rs` (kittest: opens one back from the bar).
 - ✅ **PLAT-21 Tool panels**: Sources and Agents are tools at the foot of the left panel's rail (vhrd_egui CHR-37),
   drawn pressed while open; one is open at a time. The open tool fills the left panel, since no page has a panel
   of its own yet. A fresh layout opens Sources; a saved one keeps its open tool, or none.
@@ -196,9 +204,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   track not named (`SessionError::PartOfRun`). Moving some tracks needs eventfull to split a run's tracks.
 - 📋 **PLAT-28 Rate declared by the device**: a device stream states its data rate, so a heavy stream starts on a
   tape of its own without the caller naming it.
-- 🐛 **PLAT-31 Page snapshots follow the wall clock**: `pages.rs`'s `page_snapshots` and
-  `the_empty_timeline_offers_the_ways_to_start` draw the empty timeline's ruler at the system clock's time
-  (`Session::new`), so its labels, and the snapshots, change with the time of day.
+- ✅ **PLAT-31 Page snapshots follow the wall clock**: `pages.rs`'s `page_snapshots` and
+  `the_empty_timeline_offers_the_ways_to_start` drew the empty timeline's ruler at the system clock's time
+  (`Session::new`), so its labels, and the snapshots, changed with the time of day.
+  - Done: fixed by 94634a4, which holds the session clock in the page snapshots (`tests/it/pages.rs`).
 
 ## Agents (`AI`)
 
