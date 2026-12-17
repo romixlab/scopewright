@@ -93,9 +93,8 @@ impl Captures {
         let graph = store.clock_graph()?;
         for run in runs {
             for clock in self.store.described(*run)?.clocks.values().map(eventfull_time::Clock::key) {
-                let anchored = graph.current(clock, WALL_CLOCK).is_some() || graph.current(WALL_CLOCK, clock).is_some();
                 let known = clocks.iter().any(|placed| placed.clock == clock);
-                if clock == WALL_CLOCK || known || !anchored || clocks.len() >= MEMBER_CLOCKS_MAX {
+                if known || clocks.len() >= MEMBER_CLOCKS_MAX || !anchored_on_wall(&graph, clock) {
                     continue;
                 }
                 if let Some(wall_zero) = convert(&graph, (clock, Tick(0)), WALL_CLOCK) {
@@ -391,6 +390,11 @@ impl Captures {
     pub fn attached(&self, project: ProjectId) -> Option<Arc<Store>> {
         self.store.referenced(project)
     }
+}
+
+/// Whether `graph` anchors `clock`, not the wall clock itself, on the wall clock in either direction.
+fn anchored_on_wall(graph: &ClockGraph, clock: ClockKey) -> bool {
+    clock != WALL_CLOCK && (graph.current(clock, WALL_CLOCK).is_some() || graph.current(WALL_CLOCK, clock).is_some())
 }
 
 /// The segment that places `placed` `shift` later than its own project does, from its tick at UTC 0 on.

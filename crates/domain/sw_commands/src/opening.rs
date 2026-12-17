@@ -117,12 +117,18 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     if let Some(session) = process.with_sessions(|sessions| sessions.get(id).cloned()) {
         crate::compare::opened(process, cx, &folders, &session)?;
     }
-    // The project takes the place of the empty session it was opened from, also when a tab holds that one.
+    replace_empty(process, &left, id);
+    Ok(id)
+}
+
+/// The project opened in session `id` takes the place of the empty session `left` it was opened from, also when a tab
+/// holds that one.
+#[cfg(not(target_arch = "wasm32"))]
+fn replace_empty(process: &Process, left: &Session, id: SessionId) {
     if left.id != id && left.pristine() {
         crate::tabs::end(process, left.id);
         process.close_if_unused(left.id);
     }
-    Ok(id)
 }
 
 /// Opens the project `file` in a session of its own, and takes the file off the recoverable ones.

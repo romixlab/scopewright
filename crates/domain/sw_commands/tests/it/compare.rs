@@ -222,5 +222,8 @@ async fn a_session_closed_after_a_save_goes_on_untitled_on_a_clock_of_its_own() 
 
     let a_id = session.open(&person, at(&a)).await.expect("the saved project opens");
     let b_id = session.open(&person, at(&b)).await.expect("the similar one opens");
-    session.compare(&person, sessions(&[a_id, b_id]), AlignmentOwned::Wall).await.expect("not on the same clock");
+    session
+        .compare(&person, sessions(&[a_id, b_id]), AlignmentOwned::Wall)
+        .await
+        .expect("not on the same clock");
 }

@@ -74,14 +74,18 @@ pub(crate) async fn compare(process: &Process, cx: &CallContext, ids: &[SessionI
         tapes.compare(&paths, alignment).map_err(|e| fault(&e))?;
         Ok((tapes, Some(project)))
     });
-    let session = made.inspect_err(|_| {
-        if let Err(error) = std::fs::remove_file(&file) {
-            crate::marks::scratch_kept(&error);
-        }
-    })?;
+    let session = made.inspect_err(|_| remove_scratch(&file))?;
     started(process, cx, &session, &members)?;
     opening::attach(process, cx, session.id)?;
     Ok(session.id)
+}
+
+/// Removes the comparison's file `file` after a comparison that was refused.
+#[cfg(not(target_arch = "wasm32"))]
+fn remove_scratch(file: &Path) {
+    if let Err(error) = std::fs::remove_file(file) {
+        crate::marks::scratch_kept(&error);
+    }
 }
 
 /// The files of the projects of `members`, in order, each spilled from RAM first.
