@@ -67,6 +67,18 @@ fn a_thread_on_items_a_stretch_and_a_time_lists_each_target_and_their_span() {
     ));
 }
 
+/// A stretch picked on the timeline may start before its tape does: it stays on its track, not a bare time.
+#[test]
+fn a_stretch_from_before_its_tape_reads_back_on_its_track() {
+    let mut tapes = tapes();
+    let lane = tapes.record_act(&act(2, 10), doer("agent")).expect("an act");
+    let track = TrackRef { tape: lane.tape, track: lane.track };
+    let stretch = TargetOwned::Stretch { track, range: TimeRange { start: at(5), end: at(12) } };
+    tapes.comment(by(ANNA), core::slice::from_ref(&stretch), "from before", Vec::new()).expect("put");
+    let on: Vec<_> = every(&tapes)[0].targets.iter().cloned().collect();
+    assert_eq!(on, [Some(stretch)]);
+}
+
 #[test]
 fn a_reply_resolves_and_reopens_its_thread_and_the_query_follows() {
     let mut tapes = tapes();

@@ -92,12 +92,13 @@ impl Tapes {
         }
     }
 
-    /// The track `track` on the tape where `at` starts, and whether `at` is all of the tape: an anchor on a track names
-    /// no tape. One made on a tape still written ends where the tape was then, so a stretch from the start of a tape
-    /// still written, or to its end or past, is all of it.
+    /// The track `track` on the first tape `at` overlaps, and whether `at` is all of the tape: an anchor on a track
+    /// names no tape. A stretch picked on the timeline may start before its tape does. One made on a tape still written
+    /// ends where the tape was then, so a stretch from the start of a tape still written, or to its end or past, is all
+    /// of it.
     fn tape_of(&self, track: TrackId, at: TimeRange) -> Option<(TrackRef, bool)> {
         let runs = self.captures().store().project().state().runs;
-        let holds = |tape: &&crate::Tape| tape.start() <= at.start && tape.end().is_none_or(|end| at.start <= end);
+        let holds = |tape: &&crate::Tape| tape.start() <= at.end && tape.end().is_none_or(|end| at.start <= end);
         let mut tapes = self.list().iter().filter(holds);
         let tape = tapes.find(|tape| runs.get(&tape.id()).is_some_and(|run| run.tracks.contains(&track)))?;
         let whole = tape.start() == at.start && tape.end().is_none_or(|end| end <= at.end);
