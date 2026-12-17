@@ -1,0 +1,132 @@
+//! A project in an OS window of its own (PLAT-8): a second shell with the pages and panels, drawn in an immediate
+//! viewport, calling on a connection of its own bound to the project's session.
+
+use eframe::egui;
+use eframe::egui_wgpu::RenderState;
+use std::sync::Arc;
+use sw_api::sw_api_types::SessionId;
+use sw_session_ui::{Notice, Picker, ProjectTabs};
+use ve_app::{Shell, ShellOptions};
+
+use crate::DISPLAY_NAME;
+use crate::settings::Layered;
+use crate::window::{Asked, Window};
+
+/// Where a project window opens: its outer rect on the desktop, in points.
+pub(crate) type Placed = egui::Rect;
+
+/// The share of the main window's size a new project window takes, and how far it lies from the main window's corner.
+const BESIDE_SHARE: f32 = 0.8;
+
+/// Where a project window opens when nothing says: over the lower right of the main window, a bit smaller, so both
+/// stay in reach.
+fn beside(ctx: &egui::Context) -> Placed {
+    let main = ctx.input(|input| input.viewport().outer_rect).unwrap_or_else(|| ctx.content_rect());
+    Placed::from_min_size(main.min + main.size() * (1.0 - BESIDE_SHARE), main.size() * BESIDE_SHARE)
+}
+
+/// A project in an OS window of its own.
+pub(crate) struct ProjectWindow {
+    window: Window,
+    /// The window's connection, which leaves when this drops.
+    _connection: sw_commands::Window,
+    viewport: egui::ViewportId,
+    /// Where to open, until the window was drawn once.
+    at: Option<Placed>,
+    /// Where the window was last, as the system said.
+    rect: Option<Placed>,
+    /// Whether the window showed its session yet.
+    shown: bool,
+    /// The notices before the window showed, for the main window when it never does.
+    early: Vec<Notice>,
+}
+
+/// What a project window shows at first: a session open in the process.
+pub(crate) enum First {
+    /// The session.
+    Session(SessionId),
+}
+
+impl ProjectWindow {
+    /// A window over `connection` showing `first`, its shell from `options`, at `at`, else beside the main window. Its widgets
+    /// draw through `render_state`; its files are asked for through `picker`.
+    pub(crate) fn open(
+        ctx: &egui::Context,
+        connection: sw_commands::Window,
+        first: First,
+        (options, render_state): (ShellOptions, Option<RenderState>),
+        picker: Option<Arc<dyn Picker>>,
+        (layered, at): (&Layered, Option<Placed>),
+    ) -> Self {
+        let at = at.unwrap_or_else(|| beside(ctx));
+        let commands = connection.commands().clone();
+        let key = format!("project-window-{}", connection.connection().0);
+        let cx = sw_panels::context(commands.clone(), render_state);
+        let options = options.persist(false).scope(key.clone());
+        let shell = Shell::with_load(ctx, None, cx, options);
+        let tabs = match first {
+            First::Session(id) => ProjectTabs::only(commands.caller(), id),
+        };
+        Self {
+            window: Window::new(shell, &commands, tabs, picker, layered),
+            _connection: connection,
+            viewport: egui::ViewportId::from_hash_of(&key),
+            at: Some(at),
+            rect: Some(at),
+            shown: false,
+            early: Vec::new(),
+        }
+    }
+
+    /// Opens a project similar to an open one as `opens` says.
+    pub(crate) fn set_similar_opens(&mut self, opens: sw_settings::SimilarOpens) {
+        self.window.tabs.set_similar_opens(opens);
+    }
+
+    /// The session the window shows.
+    pub(crate) fn session(&self) -> Option<SessionId> {
+        self.window.tabs.only_session()
+    }
+
+    /// Whether the window's session closed.
+    pub(crate) fn ended(&self) -> bool {
+        self.window.tabs.ended()
+    }
+
+    /// The notices of a window that never showed, such as why its project did not open.
+    pub(crate) fn take_early(&mut self) -> Vec<Notice> {
+        std::mem::take(&mut self.early)
+    }
+
+    /// Brings the window to the front.
+    pub(crate) fn raise(&self, ctx: &egui::Context) {
+        ctx.send_viewport_cmd_to(self.viewport, egui::ViewportCommand::Focus);
+    }
+
+    /// Takes the window's news and draws it in its viewport, once its connection joined its session; what the
+    /// person asked of the app there. A close of the OS window asks [Asked::Back].
+    pub(crate) fn show(&mut self, ctx: &egui::Context, layered: &mut Layered, badge: u32) -> Vec<Asked> {
+        let notices = self.window.poll(ctx);
+        let (Some(id), true) = (self.session(), self.window.tabs.joined()) else {
+            self.early.extend(notices);
+            return Vec::new();
+        };
+        self.window.tell(notices);
+        let first = !std::mem::replace(&mut self.shown, true);
+        let name = self.window.tabs.name_of(id).unwrap_or("project");
+        let mut builder = egui::ViewportBuilder::default().with_title(format!("{name} - {DISPLAY_NAME}"));
+        if let Some(at) = self.at.take() {
+            builder = builder.with_position(at.min).with_inner_size(at.size());
+        }
+        let window = &mut self.window;
+        let (asked, rect) = ctx.show_viewport_immediate(self.viewport, builder, |ui, _class| {
+            let (out, mut asked) = window.frame(ui, layered, badge);
+            if out.closing {
+                asked.push(Asked::Back);
+            }
+            (asked, ui.ctx().input(|input| input.viewport().outer_rect))
+        });
+        self.rect = rect.or(self.rect);
+        first.then_some(Asked::Shown(id)).into_iter().chain(asked).collect()
+    }
+}

@@ -38,6 +38,8 @@ sw_adc = { workspace = true }
 sw_can_ui = { workspace = true }
 # the session: its commands behind the gate, the actors, the tapes
 sw_commands = { workspace = true }
+# the sessions a project window shows, and the caller each window calls as (PLAT-8)
+sw_api = { workspace = true, features = ["local"] }
 sw_panels = { workspace = true }
 sw_decode = { workspace = true }
 sw_decode_bq769x2 = { workspace = true }
@@ -102,7 +104,6 @@ logweaver_testkit = { workspace = true }
 tempfile = { workspace = true }
 # the answers of `config show --json` and `config schema`, read back
 serde_json = { workspace = true }
-sw_api = { workspace = true, features = ["local"] }
 sw_fake_device = { workspace = true }
 # a sound file of clicks whose bursts a rate filters on their peak (TL-17)
 sw_capture = { workspace = true }

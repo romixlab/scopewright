@@ -1,0 +1,280 @@
+//! One OS window of the app (PLAT-8): its shell around the pages, and the panels that follow the session the
+//! window's connection is bound to.
+//!
+//! The main window calls on the app's own connection and holds a tab per open session. A project window calls on a
+//! connection of its own ([`sw_commands::Window`]) and shows one session, drawn in an immediate viewport; closing it
+//! brings its project back to a tab of the main window.
+
+use eframe::egui;
+use std::sync::Arc;
+use sw_actors_ui::AgentsPanel;
+use sw_api::sw_api_types::SessionId;
+use sw_commands::Commands;
+use sw_session_ui::{Files, Keeper, Notice, Picker, ProjectTabs, Recoverer, SourcesPanel};
+use ve_app::prelude::Widget;
+use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Slots};
+use ve_dash::{Item, Message};
+
+use crate::pages::{self, AGENTS_TOOL, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
+use crate::settings::{self, Layered};
+
+/// The widget a page always holds ([Page::is_anchored]).
+pub(crate) struct Anchor {
+    /// Whether a widget is it.
+    pub(crate) is: fn(&dyn Widget) -> bool,
+    /// A new one.
+    pub(crate) new: fn() -> Box<dyn Widget>,
+}
+
+/// The widget `page` always holds: the timeline on the Timeline page, the device list on the Devices page.
+pub(crate) fn anchor(page: Page) -> Option<Anchor> {
+    match page {
+        Page::Timeline => Some(Anchor {
+            is: sw_timeline_ui::is_timeline,
+            new: || Box::new(sw_timeline_ui::TimelinePanel::default()),
+        }),
+        Page::Devices => Some(Anchor {
+            is: sw_devices_ui::is_devices,
+            new: || Box::new(sw_devices_ui::DevicesWidget::default()),
+        }),
+        Page::Library | Page::Captures => None,
+    }
+}
+
+/// `options` with each page's anchor as its first layout.
+pub(crate) fn anchored(options: ShellOptions) -> ShellOptions {
+    Page::ALL.into_iter().fold(options, |options, page| match anchor(page) {
+        Some(Anchor { new, .. }) => options.page_layout(page.key(), move || Layout::Widget(new())),
+        None => options,
+    })
+}
+
+/// What a window's frame asks of the app, beyond the window itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Asked {
+    /// Move the session of a main window's tab to an OS window of its own.
+    MoveOut(SessionId),
+    /// Move a project window's session back to a tab of the main window.
+    Back,
+    /// Bring the window of a session shown in one of its own to the front.
+    Raise(SessionId),
+    /// A project window shows the session now, so the main window shows another.
+    Shown(SessionId),
+}
+
+/// The parts of one window: its shell and the panels over its caller.
+pub(crate) struct Window {
+    pub(crate) shell: Shell,
+    /// Where the session's data lies, Save, Save as and the close ask.
+    pub(crate) keeper: Keeper,
+    /// The dialogs and drops that open a file (FILE-3).
+    pub(crate) files: Files,
+    /// The window's project tabs.
+    pub(crate) tabs: ProjectTabs,
+    /// The Sources tool, its picks rebuilt each start.
+    sources: SourcesPanel,
+    /// The Agents tool, read again at each start.
+    agents_tool: AgentsPanel,
+    /// The spilled untitled projects left to recover (PLAT-20); the main window's alone.
+    recoverer: Option<Recoverer>,
+}
+
+impl Window {
+    /// The window of `shell`, its panels calling as `commands`' caller, its tabs `tabs`, its files asked for through
+    /// `picker` (the system's dialog when `None`).
+    pub(crate) fn new(shell: Shell, commands: &Commands, tabs: ProjectTabs, picker: Option<Arc<dyn Picker>>, layered: &Layered) -> Self {
+        let caller = commands.caller();
+        let mut tabs = tabs;
+        tabs.set_similar_opens(layered.settings().projects.similar_opens);
+        let now = |commands: &Commands| {
+            let commands = commands.clone();
+            Arc::new(move || commands.now())
+        };
+        Self {
+            shell,
+            keeper: Keeper::new(caller.clone()),
+            files: Files::new(caller.clone(), picker),
+            tabs,
+            sources: SourcesPanel::new(caller.clone(), now(commands)),
+            agents_tool: AgentsPanel::new(caller, now(commands)),
+            recoverer: None,
+        }
+    }
+
+    /// The window, also offering the spilled untitled projects left to recover (PLAT-20), calling as `commands`'
+    /// caller.
+    pub(crate) fn recovering(mut self, commands: &Commands) -> Self {
+        self.recoverer = Some(Recoverer::new(commands.caller()));
+        self
+    }
+
+    /// Shows `text` as a warning in the window's bottom bar.
+    pub(crate) fn warn(&self, text: String) {
+        self.shell.messages().push(Message::new(ve_theme::Tone::Warn, text));
+    }
+
+    /// Takes the answers of the window's panels; gives their notices.
+    pub(crate) fn poll(&mut self, ctx: &egui::Context) -> Vec<Notice> {
+        self.keeper.poll(ctx);
+        self.files.poll(ctx, self.shell.jobs());
+        let tabbed = self.tabs.poll(ctx);
+        let recovered = self.recoverer.as_mut().map_or_else(Vec::new, |recoverer| {
+            recoverer.poll(ctx);
+            recoverer.take_notices()
+        });
+        let notices = self.keeper.take_notices().into_iter().chain(self.files.take_notices());
+        notices.chain(tabbed).chain(recovered).collect()
+    }
+
+    /// Shows `notices` in the window's messages.
+    pub(crate) fn tell(&self, notices: impl IntoIterator<Item = Notice>) {
+        for notice in notices {
+            self.shell.messages().push(Message::new(notice.tone, notice.text));
+        }
+    }
+
+    /// The page shown; the first until one is picked.
+    pub(crate) fn page(&self) -> Page {
+        self.shell.chrome().place().and_then(Page::of).unwrap_or(Page::Timeline)
+    }
+
+    /// Show `page`.
+    pub(crate) fn show_page(&mut self, page: Page) {
+        self.shell.chrome_mut().pick_place(page.key());
+    }
+
+    /// Opens the widget the page shown always holds when none of its tiles, floating windows or OS windows has it:
+    /// after a close, or in a layout saved without it.
+    fn keep_anchor(&mut self, ctx: &egui::Context) {
+        let Some(Anchor { is, new }) = Page::of(self.shell.page()).and_then(anchor) else {
+            return;
+        };
+        if !self.shell.page_widgets(self.shell.page()).any(is) {
+            self.shell.open_widget(new());
+            ctx.request_repaint();
+        }
+    }
+
+    /// Draws the window in `ui` and follows what the person did there. `badge` is the Agents tool's count of the
+    /// calls waiting for the person; `layered` the settings its Settings window changes.
+    pub(crate) fn frame(&mut self, ui: &mut egui::Ui, layered: &mut Layered, badge: u32) -> (ShellOutput, Vec<Asked>) {
+        let shown = self.page();
+        for page in Page::ALL {
+            self.shell.actions_mut().set_checked(page.action_id(), page == shown);
+        }
+        self.keep_anchor(ui.ctx());
+        self.enable_actions();
+        let out = self.show(ui, layered, badge);
+        if let Some(clicked) = &out.bottom.clicked {
+            self.files.answer(clicked);
+        }
+        for fired in &out.fired {
+            self.keeper.fire(fired.id);
+            self.files.fire(fired.id);
+        }
+        self.files.take_drops(ui.ctx(), |pos| sw_timeline_ui::time_at(ui.ctx(), pos));
+        let asked = self.follow_tabs(&out.documents);
+        self.keeper.ask_ui(ui.ctx());
+        let start = sw_timeline_ui::take_start(ui.ctx());
+        if start == Some(sw_timeline_ui::Start::Open) {
+            self.files.ask();
+        }
+        let connect = (start == Some(sw_timeline_ui::Start::Connect)).then_some(Page::Devices);
+        if let Some(page) = picked(&out).or(connect) {
+            self.show_page(page);
+            // This frame's centre still shows the page left.
+            ui.ctx().request_repaint();
+        }
+        (out, asked)
+    }
+
+    /// Save, Save as and Open, each off with its reason when it cannot run.
+    fn enable_actions(&mut self) {
+        let blocked = self.keeper.save_blocked().map(std::borrow::Cow::Owned).map_or(Ok(()), Err);
+        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
+        self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, blocked.clone());
+        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
+        self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, blocked);
+        let no_dialog = self.files.blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err);
+        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
+        self.shell.actions_mut().set_enabled(sw_session_ui::OPEN, no_dialog);
+    }
+
+    /// The shell with the window's slots.
+    fn show(&mut self, ui: &mut egui::Ui, layered: &mut Layered, badge: u32) -> ShellOutput {
+        let (storage, spilled) = (self.keeper.storage_item(), self.keeper.spilled_item());
+        let saving = self.keeper.saving_item();
+        let untitled = self.recoverer.as_ref().and_then(Recoverer::item);
+        let keeper = &mut self.keeper;
+        let recoverer = &mut self.recoverer;
+        let sources = &mut self.sources;
+        let agents = &mut self.agents_tool;
+        let places = pages::places(|key| self.shell.is_page_empty(key));
+        let slots = Slots::new()
+            .documents(self.tabs.strip())
+            .nav(PAGES_TITLE, places, pages::empty)
+            .tools(pages::tools(badge), |ui, tool| match tool {
+                SOURCES_TOOL => sources.ui(ui),
+                AGENTS_TOOL => agents.ui(ui),
+                _ => {}
+            })
+            .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
+            .settings(|s| settings::declare(layered, s))
+            .palette_group(PAGES_GROUP, '@', pages::palette());
+        let slots = saving.into_iter().chain(storage).fold(slots, Slots::bottom_right);
+        let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
+        let slots = with_bottom_item(slots, spilled, sw_session_ui::SPILLED, |ui| keeper.spilled_ui(ui));
+        let slots = with_bottom_item(slots, untitled, sw_session_ui::UNTITLED, |ui| {
+            if let Some(recoverer) = recoverer.as_mut() {
+                recoverer.ui(ui);
+            }
+        });
+        self.shell.show(ui, slots)
+    }
+
+    /// Follows what the person did with the project tabs: focus one, close one (asking when unsaved), open one,
+    /// move one to a window of its own or back.
+    fn follow_tabs(&mut self, did: &ve_theme::topbar::DocTabsOutput) -> Vec<Asked> {
+        let mut asked = Vec::new();
+        if let Some(key) = &did.picked {
+            match self.tabs.session_of(key) {
+                Some(id) if self.tabs.is_elsewhere(id) => asked.push(Asked::Raise(id)),
+                _ => self.tabs.pick(key),
+            }
+        }
+        if let Some(key) = &did.close {
+            match self.tabs.session_of(key) {
+                Some(id) => self.keeper.close_tab(id),
+                None => self.warn(format!("The tab {key} is gone: its session closed")),
+            }
+        }
+        if did.new {
+            self.tabs.open_new();
+        }
+        if let Some(pick) = &did.menu {
+            match (pick.entry.as_str(), self.tabs.session_of(&pick.document)) {
+                (entry, Some(id)) if entry == sw_session_ui::OWN_WINDOW.0 => asked.push(Asked::MoveOut(id)),
+                (entry, Some(_)) if entry == sw_session_ui::BACK.0 => asked.push(Asked::Back),
+                (_, None) => self.warn(format!("The tab {} is gone: its session closed", pick.document)),
+                (_, Some(_)) => {}
+            }
+        }
+        asked
+    }
+}
+
+/// `slots` with `item`'s bottom bar entry and `content` under `id`, once there is an `item`; `slots` as they are
+/// otherwise.
+fn with_bottom_item<'a>(slots: Slots<'a>, item: Option<Item>, id: &'static str, content: impl FnMut(&mut egui::Ui) + 'a) -> Slots<'a> {
+    match item {
+        Some(item) => slots.bottom_left(item).bottom_content(id, content),
+        None => slots,
+    }
+}
+
+/// The page a View menu entry, a key or the command palette picked this frame.
+fn picked(out: &ShellOutput) -> Option<Page> {
+    let fired = out.fired.iter().rev().find_map(|f| Page::of_action(f.id));
+    let listed = out.palette_picked.as_ref().filter(|p| p.group == PAGES_GROUP).and_then(|p| Page::of(&p.id));
+    fired.or(listed)
+}

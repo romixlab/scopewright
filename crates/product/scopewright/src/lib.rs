@@ -10,8 +10,10 @@ pub mod app;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
 pub mod pages;
+mod project_window;
 pub mod session;
 pub mod settings;
+mod window;
 
 pub use app::{App, options};
 pub use session::Session;

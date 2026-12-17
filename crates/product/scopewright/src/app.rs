@@ -5,25 +5,26 @@
 //! connections (rebuilt at start, never saved).
 
 use eframe::egui;
+use eframe::egui_wgpu::RenderState;
 use egui::load::SizedTexture;
 use egui::{ImageSource, TextureHandle};
-use ve_app::prelude::Widget;
-use ve_app::{Layout, Shell, ShellOptions, Slots};
+use ve_app::{Shell, ShellOptions};
 use ve_basics::{BuildInfo, StartupGuard};
-use ve_dash::{Item, Message};
+use ve_dash::Message;
 use ve_theme::Tone;
 use ve_theme::topbar::Logo;
 
 use crate::DISPLAY_NAME;
-use crate::pages::{self, AGENTS_TOOL, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
+use crate::pages::{self, Page, SOURCES_TOOL};
+use crate::project_window::{First, Placed, ProjectWindow};
 use crate::session::Session;
-use crate::settings::{self, Layered};
+use crate::settings::Layered;
+use crate::window::{Asked, Window, anchored};
 use std::sync::Arc;
-use sw_actors_ui::{AgentsPanel, Waiting};
-use sw_devices_ui::DevicesWidget;
+use sw_actors_ui::Waiting;
+use sw_api::sw_api_types::SessionId;
 use sw_panels::Opener;
-use sw_session_ui::{Files, Keeper, Picker, ProjectTabs, Recoverer, SourcesPanel};
-use sw_timeline_ui::TimelinePanel;
+use sw_session_ui::{Picker, ProjectTabs};
 
 /// The app's icon, also its mark in the top bar.
 const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
@@ -46,33 +47,7 @@ pub fn options(build: BuildInfo) -> ShellOptions {
         .actions([sw_session_ui::open_action()])
         .slot_panels(true, true)
         .first_tool(SOURCES_TOOL);
-    Page::ALL.into_iter().fold(options, |options, page| match anchor(page) {
-        Some(Anchor { new, .. }) => options.page_layout(page.key(), move || Layout::Widget(new())),
-        None => options,
-    })
-}
-
-/// The widget a page always holds ([Page::is_anchored]).
-struct Anchor {
-    /// Whether a widget is it.
-    is: fn(&dyn Widget) -> bool,
-    /// A new one.
-    new: fn() -> Box<dyn Widget>,
-}
-
-/// The widget `page` always holds: the timeline on the Timeline page, the device list on the Devices page.
-fn anchor(page: Page) -> Option<Anchor> {
-    match page {
-        Page::Timeline => Some(Anchor {
-            is: sw_timeline_ui::is_timeline,
-            new: || Box::new(TimelinePanel::default()),
-        }),
-        Page::Devices => Some(Anchor {
-            is: sw_devices_ui::is_devices,
-            new: || Box::new(DevicesWidget::default()),
-        }),
-        Page::Library | Page::Captures => None,
-    }
+    anchored(options)
 }
 
 /// The machine's RAM, which `session.memory_max` takes its share of; unknown where the system does not say.
@@ -84,9 +59,21 @@ fn machine_ram() -> Option<sw_settings::Bytes> {
     None
 }
 
+/// Makes the shell's options again, for each window's shell.
+type MakeOptions = Box<dyn Fn() -> ShellOptions>;
+
 /// The eframe app.
 pub struct App {
-    shell: Shell,
+    /// The main window: its shell, a tab per open session, and the panels over the app's own connection.
+    main: Window,
+    /// Transient: the projects shown in OS windows of their own (PLAT-8).
+    windows: Vec<ProjectWindow>,
+    /// The shell's options, for a project window's shell.
+    options: MakeOptions,
+    /// The wgpu render state a project window's widgets draw through.
+    render_state: Option<RenderState>,
+    /// Asks for a file in place of the system's dialog, such as a test's answer.
+    picker: Option<Arc<dyn Picker>>,
     settings: Settings,
     /// The settings from their files, variables and flags (PLAT-18); the Settings window changes them.
     layered: Layered,
@@ -94,10 +81,6 @@ pub struct App {
     session: Session,
     /// Transient: the calls that wait for the person, for the Agents tool's count and the bottom bar.
     waiting: Waiting,
-    /// Transient: the Sources tool, its picks rebuilt each start.
-    sources: SourcesPanel,
-    /// Transient: the Agents tool, read again at each start; the Agents widget shows the same in the centre.
-    agents_tool: AgentsPanel,
     /// Transient: the widgets the layout gains, such as a device's view an agent opened, each opened as a tab.
     opener: Opener,
     guard: Option<StartupGuard>,
@@ -110,14 +93,6 @@ pub struct App {
     agents_on: Option<(std::path::PathBuf, sw_settings::McpSettings)>,
     /// Transient: the bursts settings the session's presets were last made from (TL-15).
     bursts_given: sw_settings::BurstsSettings,
-    /// Transient: where the session's data lies, Save, Save as and the close ask (PLAT-8).
-    keeper: Keeper,
-    /// Transient: the dialogs and drops that open a file (FILE-3).
-    files: Files,
-    /// Transient: a tab per open session at the top; the panels follow the focused one (PLAT-8).
-    tabs: ProjectTabs,
-    /// Transient: the spilled untitled projects left to recover (PLAT-20).
-    recoverer: Recoverer,
     /// Transient: the session settings the limits were last made from, and the machine's RAM, read at start (PLAT-8).
     session_given: (sw_settings::SessionSettings, Option<sw_settings::Bytes>),
     /// The top bar's mark; the texture lives as long as this handle.
@@ -130,11 +105,17 @@ impl App {
     /// `guard` is the startup crash guard from `main` (`None` in tests). `build` is the binary's build info, which
     /// the top bar's badge shows. `layered` are the settings `main` loaded.
     pub fn new(cc: &eframe::CreationContext<'_>, guard: Option<StartupGuard>, build: BuildInfo, layered: Layered) -> Self {
-        Self::with_options(cc, guard, options(build), layered)
+        Self::with_options(cc, guard, move || options(build.clone()), layered)
     }
 
-    /// [`Self::new`] on the shell's `options`, such as [`options`] made the same on every machine for a test.
-    pub fn with_options(cc: &eframe::CreationContext<'_>, guard: Option<StartupGuard>, options: ShellOptions, layered: Layered) -> Self {
+    /// [`Self::new`] on the shell's `options`, such as [`options`] made the same on every machine for a test; each
+    /// window's shell takes them anew.
+    pub fn with_options(
+        cc: &eframe::CreationContext<'_>,
+        guard: Option<StartupGuard>,
+        options: impl Fn() -> ShellOptions + 'static,
+        layered: Layered,
+    ) -> Self {
         #[cfg(not(target_arch = "wasm32"))]
         let root = eframe::storage_dir(crate::APP_ID);
         #[cfg(target_arch = "wasm32")]
@@ -166,19 +147,22 @@ impl App {
     pub fn with_session(
         cc: &eframe::CreationContext<'_>,
         guard: Option<StartupGuard>,
-        options: ShellOptions,
+        options: impl Fn() -> ShellOptions + 'static,
         session: Session,
         layered: Layered,
     ) -> Self {
         let logo = ve_basics::load_icon(&cc.egui_ctx, "scopewright-logo", ICON_PNG);
-        let options = match &logo {
-            Some(texture) => options.logo(Logo::Image(ImageSource::Texture(SizedTexture::from_handle(texture)))),
-            None => options,
+        let options: MakeOptions = match &logo {
+            Some(texture) => {
+                let logo = Logo::Image(ImageSource::Texture(SizedTexture::from_handle(texture)));
+                Box::new(move || options().logo(logo.clone()))
+            }
+            None => Box::new(options),
         };
         let settings = cc.storage.and_then(|s| eframe::get_value(s, eframe::APP_KEY)).unwrap_or_default();
         // Every widget takes the session's commands and the render state from the shared context.
         let cx = sw_panels::context(session.commands().clone(), cc.wgpu_render_state.clone());
-        let shell = Shell::new(cc, cx, options);
+        let shell = Shell::new(cc, cx, options());
         if let Some(moved) = guard.as_ref().and_then(|g| g.recovered.as_ref()) {
             shell.messages().push(Message::new(
                 Tone::Warn,
@@ -201,45 +185,31 @@ impl App {
         commands.use_session_settings(layered.settings().session);
         commands.use_agents_settings(layered.settings().agents());
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
-        let opener = Opener::new(commands.caller());
-        let keeper = Keeper::new(commands.caller());
         #[cfg(not(target_arch = "wasm32"))]
         let picker = Some(Arc::new(sw_session_ui::Dialog) as Arc<dyn Picker>);
         #[cfg(target_arch = "wasm32")]
         let picker: Option<Arc<dyn Picker>> = None;
-        let files = Files::new(commands.caller(), picker);
-        let mut tabs = ProjectTabs::new(commands.caller());
-        tabs.set_similar_opens(layered.settings().projects.similar_opens);
-        let recoverer = Recoverer::new(commands.caller());
-        let sources = SourcesPanel::new(commands.caller(), {
-            let commands = commands.clone();
-            Arc::new(move || commands.now())
-        });
-        let agents_tool = AgentsPanel::new(commands.caller(), {
-            let commands = commands.clone();
-            Arc::new(move || commands.now())
-        });
+        let tabs = ProjectTabs::new(commands.caller());
+        let main = Window::new(shell, &commands, tabs, picker.clone(), &layered).recovering(&commands);
         let now = Arc::new(move || commands.now());
         let waiting = Waiting::new(session.commands().actors().clone(), now, &cc.egui_ctx);
         Self {
-            shell,
+            main,
+            windows: Vec::new(),
+            options,
+            render_state: cc.wgpu_render_state.clone(),
+            picker,
             settings,
             layered,
+            opener: Opener::new(session.commands().caller()),
             session,
             waiting,
-            sources,
-            agents_tool,
-            opener,
             guard,
             #[cfg(not(target_arch = "wasm32"))]
             agents: None,
             #[cfg(not(target_arch = "wasm32"))]
             agents_on: None,
             bursts_given,
-            keeper,
-            files,
-            tabs,
-            recoverer,
             session_given,
             _logo: logo,
         }
@@ -269,37 +239,29 @@ impl App {
 
     /// Shows `text` as a warning in the bottom bar's messages.
     pub fn warn(&self, text: String) {
-        self.shell.messages().push(Message::new(Tone::Warn, text));
+        self.main.warn(text);
     }
 
-    /// What came since the last frame: the notices of the requests that wait, and a tab for each widget the layout
-    /// gained.
+    /// What came since the last frame: the notices of the requests that wait, the main window's panels' answers,
+    /// and a tab for each widget the layout gained.
     fn take_news(&mut self, ctx: &egui::Context) {
         for notice in self.waiting.poll(ctx) {
-            self.shell.messages().push(Message::new(notice.tone, notice.text));
+            self.main.shell.messages().push(Message::new(notice.tone, notice.text));
         }
-        self.keeper.poll(ctx);
-        self.files.poll(ctx, self.shell.jobs());
-        let tabbed = self.tabs.poll(ctx);
-        let notices = self.keeper.take_notices().into_iter().chain(self.files.take_notices()).chain(tabbed);
-        for notice in notices {
-            self.shell.messages().push(Message::new(notice.tone, notice.text));
-        }
-        self.recoverer.poll(ctx);
-        for notice in self.recoverer.take_notices() {
-            self.shell.messages().push(Message::new(notice.tone, notice.text));
-        }
+        let notices = self.main.poll(ctx);
+        self.main.tell(notices);
         for opened in self.opener.poll(ctx) {
             match opened {
-                Ok(widget) => self.shell.open_widget(widget),
+                Ok(widget) => self.main.shell.open_widget(widget),
                 Err(error) => self.warn(error),
             }
         }
     }
 
-    /// Asks for a file through `picker` in place of the system's dialog, such as a test's answer.
+    /// Asks for a file through `picker` in place of the system's dialog, such as a test's answer, in every window.
     pub fn use_picker(&mut self, picker: Arc<dyn Picker>) {
-        self.files.use_picker(picker);
+        self.main.files.use_picker(picker.clone());
+        self.picker = Some(picker);
     }
 
     /// The settings from their layers.
@@ -326,7 +288,11 @@ impl App {
         }
         self.session.commands().use_session_settings(self.layered.settings().session);
         self.session.commands().use_agents_settings(self.layered.settings().agents());
-        self.tabs.set_similar_opens(self.layered.settings().projects.similar_opens);
+        let similar_opens = self.layered.settings().projects.similar_opens;
+        self.main.tabs.set_similar_opens(similar_opens);
+        for window in &mut self.windows {
+            window.set_similar_opens(similar_opens);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some((dir, running)) = &self.agents_on
             && *running != self.layered.settings().mcp
@@ -341,159 +307,152 @@ impl App {
         &self.session
     }
 
-    /// The shell, to read the page shown and the panels.
+    /// The main window's shell, to read the page shown and the panels.
     pub fn shell(&self) -> &Shell {
-        &self.shell
+        &self.main.shell
     }
 
-    /// The page shown; the first until one is picked.
+    /// The page the main window shows; the first until one is picked.
     pub fn page(&self) -> Page {
-        self.shell.chrome().place().and_then(Page::of).unwrap_or(Page::Timeline)
+        self.main.page()
     }
 
-    /// Show `page`.
+    /// Show `page` in the main window.
     pub fn show_page(&mut self, page: Page) {
-        self.shell.chrome_mut().pick_place(page.key());
+        self.main.show_page(page);
     }
 
     /// Opens the Settings window at the page `key`, such as `"mcp"` for Agents.
     pub fn open_settings(&mut self, key: &str) {
-        self.shell.chrome_mut().open_settings(Some(key));
+        self.main.shell.chrome_mut().open_settings(Some(key));
     }
 
-    /// Opens the widget the page shown always holds when none of its tiles, floating windows or OS windows has it:
-    /// after a close, or in a layout saved without it.
-    fn keep_anchor(&mut self, ctx: &egui::Context) {
-        let Some(Anchor { is, new }) = Page::of(self.shell.page()).and_then(anchor) else {
-            return;
+    /// The sessions shown in OS windows of their own, oldest window first.
+    pub fn windowed(&self) -> Vec<SessionId> {
+        self.windows.iter().filter_map(ProjectWindow::session).collect()
+    }
+
+    /// Moves session `id`, a tab of the main window, to an OS window of its own at `at`: the main window focuses
+    /// another tab when it showed it. The main window's last tab stays, with a warning.
+    pub fn move_out(&mut self, ctx: &egui::Context, id: SessionId, at: Option<Placed>) {
+        if let Some(reason) = self.main.tabs.stays(id) {
+            return self.warn(format!("The project stays: {reason}"));
+        }
+        let connection = match self.session.commands().window() {
+            Ok(connection) => connection,
+            Err(error) => return self.warn(format!("The project stays: {error}")),
         };
-        if !self.shell.page_widgets(self.shell.page()).any(is) {
-            self.shell.open_widget(new());
-            ctx.request_repaint();
+        if self.main.tabs.current() == Some(id) && !self.main.tabs.pick_other(id) {
+            return self.warn(format!("The project stays: {}", sw_session_ui::KEEPS_ONE));
+        }
+        self.open_window(ctx, connection, First::Session(id), at);
+    }
+
+    /// A project window over `connection` showing `first`, at `at`.
+    fn open_window(&mut self, ctx: &egui::Context, connection: sw_commands::Window, first: First, at: Option<Placed>) {
+        let made = ((self.options)(), self.render_state.clone());
+        let window = ProjectWindow::open(ctx, connection, first, made, self.picker.clone(), (&self.layered, at));
+        self.windows.push(window);
+        self.main.tabs.set_elsewhere(self.windowed());
+    }
+
+    /// Moves session `id`, shown in an OS window of its own, back to a tab of the main window, which focuses it.
+    pub fn move_back(&mut self, id: SessionId) {
+        if let Some(index) = self.windows.iter().position(|window| window.session() == Some(id)) {
+            self.back(index);
         }
     }
 
-    /// Follows what the person did with the project tabs: focus one, close one (asking when unsaved), open one.
-    fn follow_tabs(&mut self, did: &ve_theme::topbar::DocTabsOutput) {
-        if let Some(key) = &did.picked {
-            self.tabs.pick(key);
+    /// Moves the project of the window at `index` back to a tab of the main window, which focuses it, and closes
+    /// the window.
+    fn back(&mut self, index: usize) {
+        let window = self.windows.remove(index);
+        if let Some(id) = window.session() {
+            self.main.tabs.focus(id);
         }
-        if let Some(key) = &did.close {
-            match self.tabs.session_of(key) {
-                Some(id) => self.keeper.close_tab(id),
-                None => self.warn(format!("The tab {key} is gone: its session closed")),
+        self.main.tabs.set_elsewhere(self.windowed());
+    }
+
+    /// Does what a window asked of the app.
+    fn follow_asked(&mut self, ctx: &egui::Context, asked: Vec<Asked>) {
+        for asked in asked {
+            match asked {
+                Asked::MoveOut(id) => self.move_out(ctx, id, None),
+                Asked::Raise(id) => {
+                    if let Some(window) = self.windows.iter().find(|window| window.session() == Some(id)) {
+                        window.raise(ctx);
+                    }
+                }
+                Asked::Shown(id) => {
+                    if self.main.tabs.current() == Some(id) {
+                        self.main.tabs.pick_other(id);
+                    }
+                    self.main.tabs.set_elsewhere(self.windowed());
+                }
+                // Only a project window asks it, and its frame does it.
+                Asked::Back => {}
             }
         }
-        if did.new {
-            self.tabs.open_new();
+    }
+
+    /// Draws each project window; one whose project closed, or that the person sent back, closes.
+    fn show_windows(&mut self, ctx: &egui::Context, badge: u32) {
+        let mut index = 0;
+        while let Some(window) = self.windows.get_mut(index) {
+            let asked = window.show(ctx, &mut self.layered, badge);
+            if window.ended() {
+                let early = window.take_early();
+                self.main.tell(early);
+                self.windows.remove(index);
+                self.main.tabs.set_elsewhere(self.windowed());
+                continue;
+            }
+            if asked.contains(&Asked::Back) {
+                self.back(index);
+                continue;
+            }
+            self.follow_asked(ctx, asked);
+            index += 1;
         }
-    }
-
-    /// The page a View menu entry, a key or the command palette picked this frame.
-    fn picked(out: &ve_app::ShellOutput) -> Option<Page> {
-        let fired = out.fired.iter().rev().find_map(|f| Page::of_action(f.id));
-        let listed = out.palette_picked.as_ref().filter(|p| p.group == PAGES_GROUP).and_then(|p| Page::of(&p.id));
-        fired.or(listed)
-    }
-}
-
-/// `slots` with `item`'s bottom bar entry and `content` under `id`, once there is an `item`; `slots` as they are
-/// otherwise.
-fn with_bottom_item<'a>(slots: Slots<'a>, item: Option<Item>, id: &'static str, content: impl FnMut(&mut egui::Ui) + 'a) -> Slots<'a> {
-    match item {
-        Some(item) => slots.bottom_left(item).bottom_content(id, content),
-        None => slots,
     }
 }
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         let _logic = logweaver_marks::span!("app.logic");
-        self.shell.host_frame(frame);
-        self.shell.logic(ctx);
+        self.main.shell.host_frame(frame);
+        self.main.shell.logic(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         if let Some(guard) = self.guard.take() {
             guard.first_frame_done(); // this start reached its first frame: a good start
         }
-        let shown = self.page();
-        let _frame = logweaver_marks::span!("app.frame", page: str = shown.key());
-        for page in Page::ALL {
-            self.shell.actions_mut().set_checked(page.action_id(), page == shown);
-        }
-        self.take_news(ui.ctx());
-        self.keep_anchor(ui.ctx());
-        let badge = self.waiting.badge(ui.ctx());
-        let blocked = self.keeper.save_blocked().map(std::borrow::Cow::Owned).map_or(Ok(()), Err);
-        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
-        self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, blocked.clone());
-        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
-        self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, blocked);
-        let no_dialog = self.files.blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err);
-        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
-        self.shell.actions_mut().set_enabled(sw_session_ui::OPEN, no_dialog);
-        let (storage, spilled) = (self.keeper.storage_item(), self.keeper.spilled_item());
-        let saving = self.keeper.saving_item();
-        let untitled = self.recoverer.item();
-        let keeper = &mut self.keeper;
-        let recoverer = &mut self.recoverer;
-        let sources = &mut self.sources;
-        let agents = &mut self.agents_tool;
-        let places = pages::places(|key| self.shell.is_page_empty(key));
-        let slots = Slots::new()
-            .documents(self.tabs.strip())
-            .nav(PAGES_TITLE, places, pages::empty)
-            .tools(pages::tools(badge), |ui, tool| match tool {
-                SOURCES_TOOL => sources.ui(ui),
-                AGENTS_TOOL => agents.ui(ui),
-                _ => {}
-            })
-            .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
-            .settings(|s| settings::declare(&mut self.layered, s))
-            .palette_group(PAGES_GROUP, '@', pages::palette());
-        let slots = saving.into_iter().chain(storage).fold(slots, Slots::bottom_right);
-        let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
-        let slots = with_bottom_item(slots, spilled, sw_session_ui::SPILLED, |ui| keeper.spilled_ui(ui));
-        let slots = with_bottom_item(slots, untitled, sw_session_ui::UNTITLED, |ui| recoverer.ui(ui));
-        let out = self.shell.show(ui, slots);
-        if let Some(clicked) = &out.bottom.clicked {
-            self.files.answer(clicked);
-        }
-        for fired in &out.fired {
-            self.keeper.fire(fired.id);
-            self.files.fire(fired.id);
-        }
-        self.files.take_drops(ui.ctx(), |pos| sw_timeline_ui::time_at(ui.ctx(), pos));
-        self.follow_tabs(&out.documents);
-        self.keeper.ask_ui(ui.ctx());
+        let _frame = logweaver_marks::span!("app.frame", page: str = self.main.page().key());
+        let ctx = ui.ctx().clone();
+        self.take_news(&ctx);
+        let badge = self.waiting.badge(&ctx);
+        self.main.tabs.set_elsewhere(self.windowed());
+        let (_, asked) = self.main.frame(ui, &mut self.layered, badge);
         self.follow_settings();
-        let start = sw_timeline_ui::take_start(ui.ctx());
-        if start == Some(sw_timeline_ui::Start::Open) {
-            self.files.ask();
-        }
-        let connect = (start == Some(sw_timeline_ui::Start::Connect)).then_some(Page::Devices);
-        if let Some(page) = Self::picked(&out).or(connect) {
-            self.show_page(page);
-            // This frame's centre still shows the page left.
-            ui.ctx().request_repaint();
-        }
+        self.follow_asked(&ctx, asked);
+        self.show_windows(&ctx, badge);
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        eframe::App::save(&mut self.shell, storage);
+        eframe::App::save(&mut self.main.shell, storage);
         eframe::set_value(storage, eframe::APP_KEY, &self.settings);
     }
 
     fn persist_egui_memory(&self) -> bool {
-        eframe::App::persist_egui_memory(&self.shell)
+        eframe::App::persist_egui_memory(&self.main.shell)
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        eframe::App::raw_input_hook(&mut self.shell, ctx, raw_input);
+        eframe::App::raw_input_hook(&mut self.main.shell, ctx, raw_input);
     }
 
     fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
-        eframe::App::clear_color(&self.shell, visuals)
+        eframe::App::clear_color(&self.main.shell, visuals)
     }
 }

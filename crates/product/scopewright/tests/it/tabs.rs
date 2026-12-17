@@ -28,24 +28,24 @@ use crate::keep::{asks, until, with_data};
 use crate::ui::app_on;
 
 /// The project file `file` as the session area takes it.
-fn at(file: &Path) -> ProjectPathOwned {
+pub(crate) fn at(file: &Path) -> ProjectPathOwned {
     let text = file.to_str().expect("a scratch path is text").to_owned();
     ProjectPathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(text).expect("a scratch path is short"))
 }
 
 /// The open sessions, oldest first, with their names.
-fn open(session: &Session) -> Vec<(SessionId, String)> {
+pub(crate) fn open(session: &Session) -> Vec<(SessionId, String)> {
     let list = block_on(session.served().session().list(&CallContext::local())).expect("readable");
     list.iter().map(|info| (info.id, info.name.as_str().to_owned())).collect()
 }
 
 /// The window's session.
-fn current(session: &Session) -> SessionId {
+pub(crate) fn current(session: &Session) -> SessionId {
     block_on(session.served().session().current(&CallContext::local())).expect("readable").id
 }
 
 /// Whether the tab named `name` is the focused one.
-fn focused(h: &Harness<'static, App>, name: &str) -> bool {
+pub(crate) fn focused(h: &Harness<'static, App>, name: &str) -> bool {
     h.query_by_label(name).is_some_and(|tab| tab.accesskit_node().toggled() == Some(Toggled::True))
 }
 
@@ -72,7 +72,7 @@ fn records_rx(session: &Session) {
 
 /// Whether the timeline shows no lanes.
 /// The accessible label of the info button on the bench's sound lane.
-const SOUND_LANE: &str = "info on Sound";
+pub(crate) const SOUND_LANE: &str = "info on Sound";
 
 /// Opens a short hum from a WAV file in `dir` at session time 0: an opened file's run keeps its lane across a save
 /// and a reopen.
@@ -97,7 +97,7 @@ fn timeline_empty(h: &Harness<'static, App>) -> bool {
 
 /// Two projects on disk under `root`: `bench.wwt` with a sound file, `empty.wwt` with nothing. The window
 /// is on `empty.wwt`; `bench.wwt` is closed. A tab is named after its file's stem.
-fn two_projects(root: &Path) -> Session {
+pub(crate) fn two_projects(root: &Path) -> Session {
     let session = Session::on_files_at("roman", [1; 16], (root.to_owned(), sw_commands::Limits::default()), Arc::new(StillClock))
         .expect("an untitled project");
     let cx = CallContext::local();

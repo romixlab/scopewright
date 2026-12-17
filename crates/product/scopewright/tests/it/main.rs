@@ -15,3 +15,4 @@ mod recover;
 mod settings;
 mod tabs;
 mod ui;
+mod windows;

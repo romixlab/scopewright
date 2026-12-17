@@ -99,7 +99,13 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`tab` or `compare`) says how a similar project opens; `compare` opens it compared with the similar sessions on
     one timeline (PLAT-32), in a tab tagged `compare` (`sw_session_ui/src/tabs/`, `sw_settings/src/projects.rs`).
     Tests: `scopewright/tests/it/tabs.rs`.
-  - Next: the project's colour band on its tab, a tab in its own OS window.
+  - Done: a tab's menu moves its project to an OS window of its own, with its pages and panels, and back; closing
+    that window brings it back too. The window calls on a connection of its own of the person
+    (`Commands::window`, up to `WINDOWS_MAX`), so its panels draw its session while the main window shows another
+    (`sw_api::Caller`). The main window keeps one tab, marks a tab shown elsewhere and raises its window on a click
+    (`scopewright/src/window.rs`, `project_window.rs`, `sw_commands/src/window.rs`). Tests:
+    `scopewright/tests/it/windows.rs`, `sw_commands/tests/it/windows.rs`.
+  - Next: the project's colour band on its tab.
   - Done: a recording and an act on hardware go to the caller's session. A device stream is recorded by one session
     at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_commands/src/recorders.rs`).
     Changes of the process (devices, roles, sources, layouts, actors, grants, approvals) reach every session's

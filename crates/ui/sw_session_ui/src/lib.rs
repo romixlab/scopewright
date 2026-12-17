@@ -45,7 +45,7 @@ pub use open::{DONT_OPEN, Files, KEEP_IN_RAM, NO_DIALOG, OPEN, Picker, SPILL_FIR
 pub use record::{RECORD, STOP};
 pub use recover::{Recoverer, UNTITLED};
 pub use sw_panels::Api;
-pub use tabs::{NEW_PROJECT, ProjectTabs};
+pub use tabs::{BACK, KEEPS_ONE, NEW_PROJECT, OWN_WINDOW, ProjectTabs};
 
 /// The Sources tool's title, in the left panel's header and on its rail.
 pub const SOURCES_TITLE: &str = "Sources";

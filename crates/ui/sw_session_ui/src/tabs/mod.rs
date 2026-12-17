@@ -5,6 +5,10 @@
 //! tab binds the window to its session, and every panel follows, as they draw the caller's session. The `+` button
 //! opens a new session. A tab's close goes through [`Keeper::close_tab`](crate::Keeper::close_tab), which asks first
 //! when the session has unsaved changes. A session whose project another process writes carries a read-only tag.
+//!
+//! A tab's menu moves its project to an OS window of its own ([`OWN_WINDOW`]) and back ([`BACK`]). The main
+//! window's tabs mark the sessions shown in a window of their own ([`ProjectTabs::set_elsewhere`]); a project
+//! window's tabs show its one session ([`ProjectTabs::only`]).
 
 mod model;
 
@@ -15,13 +19,25 @@ use sw_panels::{Api, Changes};
 use sw_settings::SimilarOpens;
 use ve_basics::calls::Feed;
 use ve_theme::Tone;
-use ve_theme::topbar::{DocTab, DocTabs};
+use ve_theme::topbar::{DocMenuEntry, DocTab, DocTabs};
 use ww_si::Millis;
 
 use crate::notice::{Notice, send_or_notice};
 
 /// The `+` button's tooltip.
 pub const NEW_PROJECT: &str = "New project";
+
+/// The tab menu's entry that moves a project to an OS window of its own: its id and label.
+pub const OWN_WINDOW: (&str, &str) = ("own_window", "Move to its own window");
+
+/// The tab menu's entry that moves a project from its own window back to a tab of the main window: its id and label.
+pub const BACK: (&str, &str) = ("back", "Back to the main window");
+
+/// Why the main window's last tab stays.
+pub const KEEPS_ONE: &str = "The main window keeps one project: open or make another first";
+
+/// The tag of a session shown in a window of its own, and what a click on it does.
+const ELSEWHERE: (&str, &str) = ("own window", "Shown in a window of its own: a click brings that window to the front");
 
 /// What the tabs are, as the fold's menu names them.
 const KIND: &str = "projects";
@@ -50,6 +66,16 @@ pub struct ProjectTabs {
     read_error: Option<String>,
     /// The sessions a tab of the window is kept on, or asked for.
     tabbed: Vec<SessionId>,
+    /// Whether these are a project window's tabs.
+    own: bool,
+    /// The one session a project window shows, `None` while its project opens and in the main window.
+    only: Option<SessionId>,
+    /// Whether a project window's caller was bound to its session yet.
+    joined: bool,
+    /// Whether a project window's session closed.
+    ended: bool,
+    /// The sessions shown in a window of their own, which the main window's strip marks.
+    elsewhere: Vec<SessionId>,
     similar_opens: SimilarOpens,
     notices: Vec<Notice>,
 }
@@ -63,9 +89,98 @@ impl ProjectTabs {
             listed: None,
             read_error: None,
             tabbed: Vec::new(),
+            own: false,
+            only: None,
+            joined: false,
+            ended: false,
+            elsewhere: Vec::new(),
             similar_opens: SimilarOpens::default(),
             notices: Vec::new(),
         }
+    }
+
+    /// The tabs of a project window over `api`, the window's caller: its one session `id`, which they focus.
+    pub fn only(api: Api, id: SessionId) -> Self {
+        let mut tabs = Self { own: true, only: Some(id), ..Self::new(api) };
+        tabs.send(Command::Attach(id));
+        tabs
+    }
+
+    /// The session of a project window, `None` for the main window's tabs. It follows the window's caller to another
+    /// session, as when a project opens in the window.
+    pub fn only_session(&self) -> Option<SessionId> {
+        self.only
+    }
+
+    /// Whether a project window's caller is bound to its session: until then the window shows another.
+    pub fn joined(&self) -> bool {
+        self.joined
+    }
+
+    /// Whether a project window's session closed, so the window closes too.
+    pub fn ended(&self) -> bool {
+        self.ended
+    }
+
+    /// Whether session `id` is shown in a window of its own.
+    pub fn is_elsewhere(&self, id: SessionId) -> bool {
+        self.elsewhere.contains(&id)
+    }
+
+    /// Focuses the tab of session `id`: the window binds to it.
+    pub fn focus(&mut self, id: SessionId) {
+        self.send(Command::Attach(id));
+    }
+
+    /// Marks the sessions `ids` as shown in a window of their own.
+    pub fn set_elsewhere(&mut self, ids: Vec<SessionId>) {
+        self.elsewhere = ids;
+    }
+
+    /// The caller's session, once read.
+    pub fn current(&self) -> Option<SessionId> {
+        self.listed.as_ref().map(|listed| listed.current)
+    }
+
+    /// Whether session `id` was open at the last read; `None` before the first.
+    pub fn is_open(&self, id: SessionId) -> Option<bool> {
+        self.listed.as_ref().map(|listed| listed.tabs.iter().any(|tab| tab.info.id == id))
+    }
+
+    /// The name of session `id`, once read.
+    pub fn name_of(&self, id: SessionId) -> Option<&str> {
+        let listed = self.listed.as_ref()?;
+        listed.tabs.iter().find(|tab| tab.info.id == id).map(|tab| tab.info.name.as_str())
+    }
+
+    /// The saved path of session `id`, once read; `None` for one never saved.
+    pub fn path_of(&self, id: SessionId) -> Option<&str> {
+        let listed = self.listed.as_ref()?;
+        let tab = listed.tabs.iter().find(|tab| tab.info.id == id)?;
+        tab.info.path.as_ref().map(|path| path.0.as_str())
+    }
+
+    /// Focuses another tab of the main window than `leaving`, the newest not shown elsewhere; `false` when there is
+    /// none.
+    pub fn pick_other(&mut self, leaving: SessionId) -> bool {
+        let other = self.listed.as_ref().and_then(|listed| {
+            let stays = |tab: &&model::Tab| tab.info.id != leaving && !self.elsewhere.contains(&tab.info.id);
+            listed.tabs.iter().rev().find(stays).map(|tab| tab.info.id)
+        });
+        match other {
+            Some(id) => {
+                self.send(Command::Attach(id));
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Why the tab of session `id` cannot move to a window of its own, or `None` when it can.
+    pub fn stays(&self, id: SessionId) -> Option<&'static str> {
+        let listed = self.listed.as_ref()?;
+        let others = listed.tabs.iter().filter(|tab| tab.info.id != id && !self.elsewhere.contains(&tab.info.id));
+        (others.count() == 0).then_some(KEEPS_ONE)
     }
 
     /// Opens a project similar to an open one as `opens` says: the setting `projects.similar_opens`.
@@ -84,23 +199,45 @@ impl ProjectTabs {
         std::mem::take(&mut self.notices)
     }
 
-    /// The strip for the top bar; empty until the first read.
+    /// The strip for the top bar; empty until the first read. The main window's has the `+` button and a tab per
+    /// session, each with [OWN_WINDOW] in its menu; a project window's has its one tab, with [BACK].
     pub fn strip(&self) -> DocTabs<'_> {
-        let strip = DocTabs::new().kind(KIND).new_button(NEW_PROJECT);
+        let strip = DocTabs::new().kind(KIND);
+        let strip = if self.own {
+            strip.menu(DocMenuEntry::new(BACK.0, BACK.1).tooltip("Moves the project back to a tab of the main window and closes this one"))
+        } else {
+            strip.new_button(NEW_PROJECT).menu(DocMenuEntry::new(OWN_WINDOW.0, OWN_WINDOW.1).tooltip(
+                "Moves the project to an OS window of its own, with its pages and panels; closing that window brings \
+                 it back here",
+            ))
+        };
         let Some(listed) = &self.listed else {
             return strip;
         };
-        let strip = listed.tabs.iter().fold(strip, |strip, tab| {
-            let info = &tab.info;
-            let path = info.path.as_ref().map_or("", |path| path.0.as_str());
-            let doc = DocTab::new(&tab.key, info.name.as_str()).path(path).dirty(info.unsaved);
-            let doc = if info.read_only { doc.tag(READ_ONLY.0, READ_ONLY.1) } else { doc };
-            let doc = if info.compares { doc.tag(COMPARISON.0, COMPARISON.1) } else { doc };
-            strip.tab(doc)
-        });
+        let shown = listed.tabs.iter().filter(|tab| !self.own || self.only == Some(tab.info.id));
+        let strip = shown.fold(strip, |strip, tab| strip.tab(self.tab(tab)));
         match listed.tabs.iter().find(|tab| tab.info.id == listed.current) {
             Some(focused) => strip.focused(&focused.key),
             None => strip,
+        }
+    }
+
+    /// The strip's tab of `tab`: its name, path, unsaved dot and tags, and why its menu's entry is off.
+    fn tab<'a>(&self, tab: &'a model::Tab) -> DocTab<'a> {
+        let info = &tab.info;
+        let path = info.path.as_ref().map_or("", |path| path.0.as_str());
+        let doc = DocTab::new(&tab.key, info.name.as_str()).path(path).dirty(info.unsaved);
+        let doc = if info.read_only { doc.tag(READ_ONLY.0, READ_ONLY.1) } else { doc };
+        let doc = if info.compares { doc.tag(COMPARISON.0, COMPARISON.1) } else { doc };
+        if self.own {
+            return doc;
+        }
+        if self.elsewhere.contains(&info.id) {
+            return doc.tag(ELSEWHERE.0, ELSEWHERE.1).menu_off(OWN_WINDOW.0, "It is in a window of its own already");
+        }
+        match self.stays(info.id) {
+            Some(reason) => doc.menu_off(OWN_WINDOW.0, reason),
+            None => doc,
         }
     }
 
@@ -158,6 +295,10 @@ impl ProjectTabs {
             .map(|_| listed.current);
         self.tabbed.retain(|id| listed.tabs.iter().any(|tab| tab.info.id == *id));
         let new: Vec<SessionId> = listed.tabs.iter().map(|tab| tab.info.id).filter(|id| !self.tabbed.contains(id)).collect();
+        // The main window's tabs keep every session open; a project window's leave it to them.
+        if self.own {
+            return self.follow_only(listed);
+        }
         self.listed = Some(listed);
         for id in new {
             self.tabbed.push(id);
@@ -166,6 +307,25 @@ impl ProjectTabs {
         if let Some(opened) = opened.filter(|_| self.similar_opens == SimilarOpens::Compare) {
             self.send(Command::Similar { opened });
         }
+    }
+
+    /// A read of a project window's tabs, which show their one session: the window joins it, follows its caller to
+    /// another session, or ends with it.
+    fn follow_only(&mut self, listed: Listed) {
+        let Some(only) = self.only else {
+            self.listed = Some(listed);
+            return;
+        };
+        if listed.current == only {
+            self.joined = true;
+        } else if self.joined {
+            if listed.tabs.iter().any(|tab| tab.info.id == only) {
+                self.only = Some(listed.current);
+            } else {
+                self.ended = true;
+            }
+        }
+        self.listed = Some(listed);
     }
 
     /// A command ended: a failure is a notice; a similar project opened while comparing is wanted is compared with

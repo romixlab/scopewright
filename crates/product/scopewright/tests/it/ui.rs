@@ -62,7 +62,7 @@ pub fn app_saved(storage: Option<&'static MemStorage>) -> Harness<'static, App> 
             cc.storage = Some(s);
         }
         let layered = Layered::defaults(sw_settings::tool("0.0.0"));
-        App::with_session(cc, None, fixed().persist(true), Session::new("roman", [1; 16]), layered)
+        App::with_session(cc, None, || fixed().persist(true), Session::new("roman", [1; 16]), layered)
     });
     h.run_steps(4);
     h
@@ -88,7 +88,7 @@ pub fn app_on(session: Session) -> Harness<'static, App> {
 pub fn app_started(session: Session, layered: Layered) -> Harness<'static, App> {
     let mut h = Harness::builder()
         .with_size(vec2(1100.0, 700.0))
-        .build_eframe(|cc| App::with_session(cc, None, fixed(), session, layered));
+        .build_eframe(|cc| App::with_session(cc, None, fixed, session, layered));
     h.run_steps(4);
     h
 }
