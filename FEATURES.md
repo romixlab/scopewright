@@ -496,7 +496,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     standard `Clock`; every other item stands at its arrival (`sw_clock`, `sw_capture/src/stamp.rs`).
   - Done: `capture` reads the tracks of the session's tapes and the lanes of their acts: the list, a summary, pages of
     items with a filter, one item, the item in effect at a time, a measurement and the growth of a recording
-    (`sw_commands/src/read/`, on `sw_capture/src/read.rs`, `value.rs`, `signal.rs`).
+    (`sw_commands/src/read/`, on `sw_reader/src/read.rs`, `value.rs`, `signal.rs`).
 - 📋 **TL-2 Button and switch events** of a device on the timeline.
 - ✅ **TL-3 Counted and reliable streams recorded**, on wire_weaver's positioned items.
   - Done: they are sources that can be recorded (`sw_devices/src/streams.rs`). `capture.record` takes their positioned
@@ -531,7 +531,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.spectrogram` computes it as a job in batches, its run shown as it grows; FFT size, window, overlap
     and engine (rustfft by default, exact selectable) are its settings, and new ones are a new run in place of the
     old. `session.spectrograms`, `drop_spectrogram`, and `jobs`, `job` and `cancel_job` for real
-    (`sw_sound/src/spectrogram.rs`, `sw_commands/src/spectrogram.rs`, `jobs.rs`). Tests:
+    (`sw_sound/src/spectrogram.rs`, `sw_jobs/src/spectrogram.rs`, `jobs.rs`). Tests:
     `sw_sound/tests/it/spectrogram.rs`, `sw_commands/tests/it/spectrogram.rs`.
   - Done: a sound lane's menu offers Analyse ▸ Spectrogram; the heat-map lane shows right under the sound, its menu
     holds the settings, ticked, and Remove; a change computes it again. Each entry is a session command through the
@@ -561,7 +561,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.find_bursts` finds them as a job, its run shown as it grows; the on and off levels and ratios in
     dB, the short and long windows, the gap, the longest burst, the centroid's FFT and the channel are its settings,
     and new ones are a new run in place of the old. `session.bursts` lists them, also those of a saved project
-    opened again, and `drop_bursts` drops them (`sw_capture/src/bursts.rs`, `sw_commands/src/bursts.rs`).
+    opened again, and `drop_bursts` drops them (`sw_jobs/src/producer/bursts.rs`, `sw_jobs/src/bursts.rs`).
   - Done: the setting `bursts.presets` names presets of the settings, "Ice crackle" and "Clicks" by default, times
     and levels written with their unit ("250 us", "12 dB"); `session.bursts_presets` lists them, and a preset refused
     is a warning (`sw_settings/src/bursts.rs`, `Commands::use_bursts_presets`). Tests: `sw_commands/tests/it/bursts.rs`.
@@ -577,7 +577,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.count_rate` counts them as a job, its run shown over its series track from the first window; the
     window, the step and a filter on a numeric field (a burst's peak over 0.25) are its settings, and new ones are a
     new run in place of the old. `session.rates` lists them, also those of a saved project opened again, and
-    `drop_rate` drops them (`sw_capture/src/rate.rs`, `sw_commands/src/rate.rs`). A field of a quantity type, such
+    `drop_rate` drops them (`sw_jobs/src/producer/rate.rs`, `sw_jobs/src/rate.rs`). A field of a quantity type, such
     as a burst's peak, reads by the API snapshots the app embeds (`Commands::set_snapshots`, eventfull's TL-228).
     Tests: `sw_commands/tests/it/rate.rs`, `scopewright/tests/it/analysis.rs`.
   - Done: an events lane's menu offers Analyse ▸ Rate, also on a recording's lane; the rate lane's menu ticks the
