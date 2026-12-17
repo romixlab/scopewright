@@ -5479,6 +5479,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "typetag",
+ "ve_basics",
  "ve_theme",
  "ve_widget",
  "wire_weaver",

@@ -382,7 +382,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_capture/src/batched.rs`, `record.rs`). Tests: `sw_commands/tests/it/record.rs`, `sources.rs`.
   - Done: `follow` over MCP and the Device API view's watch show each entry with its time
     (`sw_mcp/src/streams.rs`, `sw_tree_ui/src/stream.rs`).
-- 🚧 **TL-11 Comment threads**: comments are eventfull's threads (its MRK-5): a first comment on any number of
+- ✅ **TL-11 Comment threads**: comments are eventfull's threads (its MRK-5): a first comment on any number of
   targets, replies, a resolve or a reopen, shown in the commentary lane under the ruler, as in Zyablik.
   - Done: the command API reads and writes them, so an agent over MCP posts, answers and resolves as a person does.
     `session.comment` takes targets (none: the whole session), and a target names a run of items or a stretch of a
@@ -390,7 +390,11 @@ This file is the single source of truth for what Scopewright does, what is broke
     version read, `add_targets` and `remove_target` (`sw_session/src/items/posts.rs`, `threads.rs`,
     `sw_commands/src/session.rs`). Comments saved before read as threads: the stored items did not change.
   - Tests: `sw_session/src/items/thread_tests.rs`, `sw_commands/tests/it/threads.rs`.
-  - Missing: the commentary lane in the window.
+  - Done: the timeline shows the commentary lane from the first frame. C on a selection opens the composer; a post,
+    reply, resolve, edit, target change, delete or undo there is a session command, sent as the person at the window
+    (`sw_timeline_ui/src/comments.rs`). Tests: `sw_timeline_ui/tests/it/comments.rs`.
+- 📋 **TL-12 Comments on drawn shapes**: a comment on a shape drawn on the timeline keeps its outline (eventfull's
+  drawings). The lane refuses one today, with the reason: the commands carry no outline yet.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

@@ -7,6 +7,10 @@
 //! A sound file opened into the session draws as a waveform lane; Space with the cursor on it plays it through the
 //! sound device (FILE-2, module `play`).
 //!
+//! The commentary lane sits under the ruler (TL-11): the project's comment threads, each a mark at its place. C opens
+//! the composer on the selection; a post, reply or resolve there is a command of the session, sent as the person at the
+//! window (module `comments`).
+//!
 //! The panel draws the session's store of the moment: it is built again when a project opens, is saved under a new
 //! name or closes (PLAT-8).
 //!
@@ -14,15 +18,18 @@
 //! the wgpu render state from the widgets' context (`sw_panels`).
 
 mod act;
+mod comments;
 mod i2c;
 #[cfg(not(target_arch = "wasm32"))]
 mod play;
 mod uart;
 
+use comments::Sending;
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::theme::{self, Theme};
 use eventfull_timeline::widget::{Frame, Timeline};
 use eventfull_view::arrange::NarrowRuler;
+use eventfull_view::comments::{CommentView, CommentWriter};
 use eventfull_view::{LayoutOwned, ViewState, Window, WindowError};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -32,15 +39,13 @@ use sw_api_types::ww_si::{Millis, Secs};
 use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
-use ve_theme::{EmptyAction, EmptyState};
+use sw_panels::Api;
+use ve_theme::{EmptyAction, EmptyState, Tone};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 
 pub use act::decoders;
-
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_api as _;
 
 /// The widget's entry in the open-widget menu.
 const INFO: WidgetInfo = WidgetInfo {
@@ -74,6 +79,12 @@ pub struct TimelinePanel {
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
+    /// Transient: the session's command API behind its gate, which the commentary lane's changes go to.
+    #[serde(skip)]
+    api: Option<Api>,
+    /// Transient: the commentary lane's changes on their way to the session.
+    #[serde(skip)]
+    sending: Sending,
     /// Transient: built at the first frame that finds a track in the store.
     #[serde(skip)]
     drawn: Option<Drawn>,
@@ -127,7 +138,7 @@ struct Drawn {
 }
 
 impl Drawn {
-    fn new(commands: &Commands, ctx: &egui::Context, cx: &Context) -> Result<Self, WindowError> {
+    fn new(commands: &Commands, ctx: &egui::Context, cx: &Context, sending: &Sending) -> Result<Self, WindowError> {
         // Counted first: a store taken after a move is drawn again at the next frame, never missed.
         let stores = commands.stores();
         let captures = commands.captures();
@@ -143,6 +154,8 @@ impl Drawn {
         // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched.
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         timeline.set_decoders(Arc::new(decoders()));
+        timeline.set_comments(Some(CommentView::new(sw_capture::HOST_CLOCK)));
+        timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
         Ok(Self {
             stores,
@@ -254,6 +267,26 @@ impl TimelinePanel {
         self.drawn.as_ref()?.timeline.lane_rect(track)
     }
 
+    /// The commentary lane's threads, focus and draft, once the panel draws a track.
+    pub fn comments(&self) -> Option<&CommentView> {
+        self.drawn.as_ref()?.timeline.comments()
+    }
+
+    /// Where the commentary lane is on screen, when the last frame drew it.
+    pub fn comment_lane_rect(&self) -> Option<egui::Rect> {
+        self.drawn.as_ref()?.timeline.comment_lane_rect()
+    }
+
+    /// Where the mark of the thread of `root` is on the commentary lane, when the last frame drew it.
+    pub fn comment_mark_rect(&self, root: sw_api_types::EntryRef) -> Option<egui::Rect> {
+        self.drawn.as_ref()?.timeline.comment_mark_rect(root)
+    }
+
+    /// What the last change of the commentary lane that failed came to, until the next one goes through.
+    pub fn comment_failed(&self) -> Option<&str> {
+        self.sending.failed()
+    }
+
     /// Whether the last frame drew what the store holds, its reads done.
     pub fn settled(&self) -> bool {
         self.drawn.as_ref().map_or(self.empty, |d| d.timeline.settled())
@@ -287,6 +320,7 @@ impl TimelinePanel {
 impl Widget for TimelinePanel {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
+        self.api = self.commands.clone().map(|commands| Arc::new(commands.served()) as Api);
     }
 
     fn base_title(&self) -> &'static str {
@@ -317,7 +351,7 @@ impl Widget for TimelinePanel {
                 ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
                 return;
             }
-            match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx).map_err(|e| e.to_string())) {
+            match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx, &self.sending).map_err(|e| e.to_string())) {
                 Ok(drawn) => self.drawn = Some(drawn),
                 Err(error) => {
                     ui.label(format!("{NOT_DRAWN}: {error}"));
@@ -326,6 +360,12 @@ impl Widget for TimelinePanel {
             }
         }
         let Some(drawn) = &mut self.drawn else { return };
+        if let Some(api) = &self.api {
+            self.sending.pump(ui.ctx(), api);
+        }
+        if let Some(failed) = self.sending.failed() {
+            ve_theme::props::notice(ui, Tone::Crit, failed);
+        }
         let now = Tick(commands.now().raw());
         self.error = drawn.show(ui, now, &mut self.playback).err();
         if let Some(error) = &self.error {
