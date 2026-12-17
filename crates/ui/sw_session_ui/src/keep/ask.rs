@@ -5,7 +5,7 @@ use super::Keeper;
 use super::model::Command;
 use egui::{Id, Modal, ViewportCommand};
 use ve_basics::trim::bytes_text;
-use ve_theme::{ActionButton, Tone};
+use ve_theme::{ActionButton, Tokens, Tone};
 
 /// The ask's heading.
 pub const ASK_TITLE: &str = "Save the session before closing?";
@@ -53,12 +53,7 @@ impl Keeper {
     /// Asks before the window closes with unsaved changes, and draws the ask while it is open. Call it once per
     /// frame, after the shell.
     pub fn ask_ui(&mut self, ctx: &egui::Context) {
-        if ctx.input(|i| i.viewport().close_requested()) && !self.may_quit && self.unsaved() {
-            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            if self.ask.is_none() {
-                self.ask = Some(Ask::new(true));
-            }
-        }
+        self.ask_on_close(ctx);
         let Some(ask) = &self.ask else {
             return;
         };
@@ -67,23 +62,41 @@ impl Keeper {
         let modal = Modal::new(Id::new("sw_session_ui_close_ask")).show(ctx, |ui| {
             ui.set_width(WIDTH);
             ui.heading(ASK_TITLE);
-            ui.add_space(8.0);
+            let space = Tokens::of_ui(ui).space;
+            ui.add_space(space.m);
             ui.label(self.ask_text());
             let blocked = self.path_ui_when_untitled(ui);
             if let Some(failed) = &failed {
                 ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
             }
-            ui.add_space(12.0);
+            ui.add_space(space.l);
             egui::Sides::new().show(ui, |_| {}, |ui| answer = buttons(ui, busy, blocked, self.save_command()));
         });
         if modal.should_close() && answer.is_none() && !busy {
             answer = Some(Answer::Cancel);
         }
+        if let Some(answer) = answer {
+            self.answer(answer);
+        }
+    }
+
+    /// Opens the ask when the window is asked to close with unsaved changes, and keeps the window open meanwhile.
+    fn ask_on_close(&mut self, ctx: &egui::Context) {
+        if !ctx.input(|i| i.viewport().close_requested()) || self.may_quit || !self.unsaved() {
+            return;
+        }
+        ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+        if self.ask.is_none() {
+            self.ask = Some(Ask::new(true));
+        }
+    }
+
+    /// Sends the command of `answer`, or ends the ask on Cancel.
+    fn answer(&mut self, answer: Answer) {
         match answer {
-            Some(Answer::Save(command)) => self.ask_send(command),
-            Some(Answer::Discard) => self.ask_send(Command::Close { discard: true }),
-            Some(Answer::Cancel) => self.ask = None,
-            None => {}
+            Answer::Save(command) => self.ask_send(command),
+            Answer::Discard => self.ask_send(Command::Close { discard: true }),
+            Answer::Cancel => self.ask = None,
         }
     }
 
@@ -105,7 +118,7 @@ impl Keeper {
         if self.shown.as_ref().is_some_and(super::model::Shown::named) {
             return None;
         }
-        ui.add_space(8.0);
+        ui.add_space(Tokens::of_ui(ui).space.m);
         ui.label("Save to:");
         self.path_ui(ui)
     }
