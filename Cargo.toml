@@ -124,7 +124,7 @@ atomic-waker = { version = "1", default-features = false }
 # Blocking on a future in tests, and the executor-free helpers of async code
 futures-lite = { version = "2", default-features = false, features = ["std"] }
 # The system's file dialog (FILE-3): on Linux through the desktop portal, in pure Rust; native builds only
-rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 # The runtime of the hub port, the races of the MCP face, and tests of async code; each crate names what it uses
 tokio = { version = "1", default-features = false, features = ["rt"] }
 # Scratch folders in tests
