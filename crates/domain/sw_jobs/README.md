@@ -1,0 +1,13 @@
+# sw_jobs
+
+A session's jobs: long commands run in the background, their progress and limits, and the analyses of tracks run as
+jobs.
+
+Layer `domain`, builds for wasm32. `Jobs` lists a session's running jobs and those that ended last, at most
+`JOBS_MAX`. The analyses each read one track and write a result run of their own, shown over it while it grows: the
+spectrogram of a sound track (TL-10), the bursts of a series track (TL-15) and the rate of an events track (TL-17).
+The spectrogram is native only.
+
+A job sees its session through the `Host` trait: its tapes, which store they are in, where background work runs and
+how a change is announced. `sw_commands` implements it for its sessions and calls the analyses from the `session`
+commands.

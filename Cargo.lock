@@ -5296,6 +5296,7 @@ dependencies = [
  "sw_hub_testkit",
  "sw_i2c",
  "sw_items",
+ "sw_jobs",
  "sw_layouts",
  "sw_layouts_api",
  "sw_library_api",
@@ -5580,6 +5581,23 @@ dependencies = [
  "ww_i2c",
  "ww_self",
  "ww_si",
+]
+
+[[package]]
+name = "sw_jobs"
+version = "0.23.0"
+dependencies = [
+ "logweaver_marks",
+ "sw_api_types",
+ "sw_capture",
+ "sw_session",
+ "sw_session_api",
+ "sw_settings",
+ "sw_sound",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+ "ww_snapshots",
 ]
 
 [[package]]

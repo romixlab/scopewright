@@ -299,7 +299,7 @@ impl sw_session_api::Session for SessionArea<'_> {
             tapes.remove(tape).map(|()| runs)
         });
         let runs = runs.map_err(tape_error)?;
-        crate::work::drop_of_runs(&*session, &runs);
+        sw_jobs::drop_of_runs(&*session, &runs);
         Ok(())
     }
 
@@ -443,7 +443,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     async fn spectrogram(&self, cx: &CallContext, track: TrackRef, settings: SpectrogramSettings) -> Reply<JobId> {
         let session = self.analysed(cx, track)?;
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::spectrogram::start((&session, self.me(cx)?), track, settings);
+        return sw_jobs::spectrogram::start((&session, self.me(cx)?), track, settings);
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(NO_SPECTROGRAMS).into());
     }
@@ -451,7 +451,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser starts no spectrogram"))]
     async fn spectrograms(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SpectrogramInfo>, SPECTROGRAMS_MAX>> {
         #[cfg(not(target_arch = "wasm32"))]
-        let list = crate::spectrogram::list(&*self.session(cx));
+        let list = sw_jobs::spectrogram::list(&*self.session(cx));
         #[cfg(target_arch = "wasm32")]
         let list = Vec::new();
         Ok(MaxLen::new(list).expect("the session keeps at most SPECTROGRAMS_MAX"))
@@ -461,36 +461,36 @@ impl sw_session_api::Session for SessionArea<'_> {
     async fn drop_spectrogram(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
         let session = self.session(cx);
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::spectrogram::drop_one(&*session, track);
+        return sw_jobs::spectrogram::drop_one(&*session, track);
         #[cfg(target_arch = "wasm32")]
         return Err(CallError::Api(SessionError::NotFound));
     }
 
     async fn find_bursts(&self, cx: &CallContext, track: TrackRef, settings: BurstsSettings) -> Reply<JobId> {
-        crate::bursts::start((&self.analysed(cx, track)?, self.me(cx)?), track, settings)
+        sw_jobs::bursts::start((&self.analysed(cx, track)?, self.me(cx)?), track, settings)
     }
 
     async fn bursts(&self, cx: &CallContext) -> Reply<MaxLen<Vec<BurstsInfo>, BURSTS_MAX>> {
-        let list = crate::bursts::list(&*self.session(cx));
+        let list = sw_jobs::bursts::list(&*self.session(cx));
         Ok(MaxLen::new(list).expect("the session keeps at most BURSTS_MAX"))
     }
 
     async fn drop_bursts(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
-        crate::bursts::drop_one(&*self.session(cx), track)
+        sw_jobs::bursts::drop_one(&*self.session(cx), track)
     }
 
     async fn count_rate(&self, cx: &CallContext, track: TrackRef, settings: RateSettingsOwned) -> Reply<JobId> {
         let snapshots = *locked(&self.process.snapshots);
-        crate::rate::start((&self.analysed(cx, track)?, self.me(cx)?), (track, settings), snapshots)
+        sw_jobs::rate::start((&self.analysed(cx, track)?, self.me(cx)?), (track, settings), snapshots)
     }
 
     async fn rates(&self, cx: &CallContext) -> Reply<MaxLen<Vec<RateInfoOwned>, RATES_MAX>> {
-        let list = crate::rate::list(&*self.session(cx));
+        let list = sw_jobs::rate::list(&*self.session(cx));
         Ok(MaxLen::new(list).expect("the session keeps at most RATES_MAX"))
     }
 
     async fn drop_rate(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
-        crate::rate::drop_one(&*self.session(cx), track)
+        sw_jobs::rate::drop_one(&*self.session(cx), track)
     }
 
     async fn bursts_presets(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<BurstsPresetOwned>, PRESETS_MAX>> {

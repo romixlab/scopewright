@@ -5,7 +5,6 @@
 //! pieces in flight. `session.cancel_job` stops the read between blocks; a read cancelled or failed drops its run.
 
 use crate::calls::{connection, tape_error};
-use crate::jobs::{Ended, Stop};
 use crate::marks;
 use crate::sound::{Found, NOT_OPENED};
 use crate::state::Session;
@@ -13,6 +12,7 @@ use core::ops::ControlFlow;
 use std::sync::Arc;
 use sw_api_types::{LimitError, RunId, SessionTime, TAPE_NAME_MAX};
 use sw_capture::Tick;
+use sw_jobs::{Ended, Stop};
 use sw_session::{FileRun, Joins};
 use sw_session_api::{ChangeKind, JOBS_MAX, JobId, SessionError};
 use sw_sound::SoundError;

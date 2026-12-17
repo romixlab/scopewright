@@ -12,7 +12,6 @@
 //! anything written to the tapes during the copy, the copy is made again with the tapes held, so nothing is lost.
 
 use crate::calls::{connection, wrong_state};
-use crate::jobs::Ended;
 use crate::lock::locked;
 use crate::project::{self, NO_FILES, Saved};
 use crate::state::Session;
@@ -21,6 +20,7 @@ use std::sync::Arc;
 use sw_actors::Access;
 use sw_api_types::{LimitError, SessionTime};
 use sw_capture::Captures;
+use sw_jobs::Ended;
 use sw_session::Tapes;
 use sw_session_api::{ChangeKind, JOBS_MAX, JobId, JobStateOwned, SessionError};
 use wire_weaver::CallContext;

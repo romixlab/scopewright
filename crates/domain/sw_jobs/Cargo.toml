@@ -1,0 +1,32 @@
+[package]
+name = "sw_jobs"
+description = "A session's jobs: long commands run in the background, their progress and limits, and the analyses of tracks run as jobs"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# a warning in the app's own log when an analysis fails (PLAT-15)
+logweaver_marks = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_session = { workspace = true }
+sw_session_api = { workspace = true, features = ["std"] }
+# the presets of the bursts lanes (TL-15)
+sw_settings = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+# the API snapshots a rate's filter needs (TL-17)
+ww_snapshots = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the spectrograms of sound tracks (TL-10); the browser computes none
+sw_sound = { workspace = true }
+
+[lints]
+workspace = true

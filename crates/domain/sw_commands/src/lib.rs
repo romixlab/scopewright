@@ -12,8 +12,6 @@
 
 mod acting;
 mod actors;
-mod analysis;
-mod bursts;
 mod calls;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
@@ -32,7 +30,6 @@ mod held;
 mod held_tasks;
 mod host;
 mod hub;
-mod jobs;
 mod latest;
 mod layouts;
 mod library;
@@ -43,7 +40,6 @@ mod memory;
 mod opening;
 mod process;
 mod project;
-mod rate;
 mod read;
 mod read_only;
 #[cfg(not(target_arch = "wasm32"))]
@@ -62,10 +58,6 @@ mod similar;
 mod sound;
 mod sources;
 #[cfg(not(target_arch = "wasm32"))]
-mod spectrogram;
-#[cfg(not(target_arch = "wasm32"))]
-mod spectrograms;
-#[cfg(not(target_arch = "wasm32"))]
 mod spilling;
 mod state;
 #[cfg(not(target_arch = "wasm32"))]
@@ -75,10 +67,8 @@ mod tabs;
 mod tasks;
 mod view;
 mod window;
-mod work;
 
 pub use actors::ActorsArea;
-pub use bursts::PresetLeftOut;
 pub use capture::CaptureArea;
 #[cfg(not(target_arch = "wasm32"))]
 pub use clock::SystemClock;
@@ -99,6 +89,7 @@ pub use session::{SessionArea, UNTITLED};
 #[cfg(not(target_arch = "wasm32"))]
 pub use spilling::TASK as SPILL_TASK;
 pub use sw_capture::Tick;
+pub use sw_jobs::bursts::PresetLeftOut;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tasks::Threads;
 pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
@@ -356,7 +347,7 @@ impl Commands {
     /// Takes the presets of the bursts lanes from the app's `settings`: what `session.bursts_presets` lists, at most
     /// [sw_session_api::PRESETS_MAX]. Those it leaves out are named with why.
     pub fn use_bursts_presets(&self, settings: &sw_settings::BurstsSettings) -> Vec<PresetLeftOut> {
-        let (taken, left_out) = bursts::presets(settings);
+        let (taken, left_out) = sw_jobs::bursts::presets(settings);
         *locked(&self.process.bursts_presets) = taken;
         self.process.note(ChangeKind::Jobs);
         left_out
