@@ -249,6 +249,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🐛 **PLAT-35 One clock after close**: a session closed after a save goes on untitled on the saved project's
   clock, so the two cannot be compared (`CompareError::SharedClock`); a similar project opened then stays in a tab
   of its own and the notice says why. Code: `sw_commands/src/project.rs`, `sw_session/src/compare.rs`.
+- 🐛 **PLAT-36 Comparison lanes flip**: the timeline draws the compared projects' lanes in either order from run to
+  run, so the `tabs_comparison` snapshot of `scopewright/tests/it/tabs.rs` fails most runs (5 of 6 on next 6f636dd).
+  Code: `sw_timeline_ui/src/compared.rs`.
 
 ## Agents (`AI`)
 
