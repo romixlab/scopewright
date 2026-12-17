@@ -11,8 +11,8 @@ publish = false
 
 [dependencies]
 sw_paths = { workspace = true }
-# Sizes, times and levels with their unit in the type, read from a file as plain numbers or as "250 us"
-exact_units = { workspace = true, features = ["information", "time", "counting", "levels", "serde"] }
+# Sizes, times, shares and levels with their unit in the type, read from a file as plain numbers or as "250 us"
+exact_units = { workspace = true, features = ["information", "time", "dimensionless", "counting", "levels", "serde"] }
 # The declaration of the settings: serde reads them, their JSON Schema names the keys, docs and defaults
 schemars = { workspace = true }
 serde = { workspace = true }

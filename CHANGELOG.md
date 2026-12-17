@@ -18,6 +18,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `session.extract_tape` moves whole runs to a new tape as one entry that `session.undo` takes back (PLAT-8).
 - Setting `session.new_tape_offer_bytes`: a larger opened file comes back offered a tape of its own (PLAT-8).
 - `capture.record` with `RecordOnto::Own` records a heavy source onto a tape of its own from its start (PLAT-8).
+- Settings `session.spill_bytes`, `spill_idle` and `memory_max`: when a session in RAM moves to disk (PLAT-8).
 
 ### Changed
 

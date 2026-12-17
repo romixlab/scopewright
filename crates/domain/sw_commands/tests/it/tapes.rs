@@ -9,7 +9,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{RunId, TapeId, TrackRef};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_session_api::{RunKind, Session as _, SessionError, TapeInfoOwned};
-use sw_settings::{FileSize, SessionSettings};
+use sw_settings::{Bytes, SessionSettings};
 use ww_api::prelude::MaxLen;
 
 /// Opens a clip named `file` into the bench's session, onto a tape of its own when `own_tape`.
@@ -97,7 +97,7 @@ async fn a_source_heavy_from_its_start_records_onto_a_tape_of_its_own() {
 #[tokio::test(start_paused = true)]
 async fn a_file_past_the_setting_is_offered_a_tape_of_its_own() {
     let bench = Bench::new();
-    bench.commands.use_session_settings(SessionSettings { new_tape_offer_bytes: FileSize::new(1) });
+    bench.commands.use_session_settings(SessionSettings { new_tape_offer_bytes: Bytes::new(1), ..SessionSettings::default() });
     let offered = open(&bench, "big.wav", false).await;
     assert!(offered.offer_own_tape, "a file past the setting is offered a tape of its own");
     let own = open(&bench, "big2.wav", true).await;

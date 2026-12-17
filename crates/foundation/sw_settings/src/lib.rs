@@ -11,7 +11,7 @@ mod session;
 
 pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use mcp::{McpSettings, ReplySize};
-pub use session::{FileSize, SessionSettings};
+pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryMax, SessionSettings};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -30,7 +30,8 @@ pub struct Settings {
     pub mcp: McpSettings,
     /// What the bursts lanes offer (TL-15).
     pub bursts: BurstsSettings,
-    /// How a session groups its runs into tapes.
+    /// How a session groups its runs into tapes, when its data in RAM moves to disk, and how much RAM it may hold
+    /// (PLAT-8).
     pub session: SessionSettings,
 }
 
@@ -49,22 +50,37 @@ mod tests {
     fn every_setting_has_a_doc_line_and_a_default() {
         let keys = tool("0.0.0").keys();
         let names: Vec<&str> = keys.iter().map(|k| k.key.as_str()).collect();
-        assert_eq!(
-            names,
-            [
-                "mcp.socket",
-                "mcp.list_page_max",
-                "mcp.batch_max",
-                "mcp.reply_max",
-                "bursts.presets",
-                "session.new_tape_offer_bytes"
-            ]
-        );
+        let expected = [
+            "mcp.socket",
+            "mcp.list_page_max",
+            "mcp.batch_max",
+            "mcp.reply_max",
+            "bursts.presets",
+            "session.new_tape_offer_bytes",
+            "session.spill_bytes",
+            "session.spill_idle",
+            "session.memory_max",
+        ];
+        assert_eq!(names, expected);
         for key in &keys {
             assert!(!key.doc.is_empty(), "{} has a doc line", key.key);
             assert!(key.default.is_some(), "{} has a default", key.key);
         }
         assert_eq!(keys[0].env, "SCOPEWRIGHT_MCP_SOCKET");
+    }
+
+    #[test]
+    fn a_file_sets_the_ram_limit_in_bytes_or_as_a_share() {
+        use super::{Bytes, MemoryMax};
+        let tool = tool("0.0.0");
+        let file = "[session]\nspill_bytes = 1048576\nmemory_max = { bytes = 67108864 }\n";
+        let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
+        assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+        assert_eq!(loaded.settings.session.spill_bytes, Bytes::new(1 << 20));
+        assert_eq!(loaded.settings.session.memory_max, MemoryMax::Bytes(Bytes::new(64 << 20)));
+        let file = "[session]\nmemory_max = { share = 50 }\n";
+        let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
+        assert_eq!(loaded.settings.session.memory_max.bytes(Some(Bytes::new(1000))), Bytes::new(500));
     }
 
     #[test]

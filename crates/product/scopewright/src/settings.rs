@@ -12,7 +12,11 @@ pub type Layered = ve_settings::Layered<sw_settings::Settings>;
 /// The Settings window's pages: the section of the settings each shows, its title and what it is about.
 const PAGES: [(&str, &str, &str); 2] = [
     ("mcp", "Agents", "How agents reach this app over MCP, and how much one tool call may ask for"),
-    ("session", "Tapes", "How a session groups its recordings and the files opened into tapes"),
+    (
+        "session",
+        "Sessions",
+        "How a session groups its runs into tapes, how much it keeps in RAM, and when it moves to disk",
+    ),
 ];
 
 /// Declares the pages of `layered` on the Settings window.
