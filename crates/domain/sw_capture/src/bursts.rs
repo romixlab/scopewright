@@ -12,7 +12,6 @@ use eventfull_bursts::{Error, PRODUCER, Producer, Settings};
 use eventfull_core::{ItemsOwned, RunId, TrackId, TrackKindOwned};
 use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
 use std::sync::Arc;
-use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_si::Count;
 use ww_si::units::Sample;
 

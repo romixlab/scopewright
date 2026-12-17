@@ -12,7 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A marker or comment on one compared project's tracks lands in that project's session (PLAT-32).
 - A similar project opens compared on one timeline under `projects.similar_opens = "compare"`, its tab tagged (PLAT-32).
 - The timeline draws a comparison's lanes per project and keeps its layout in the comparison (PLAT-32).
-- `session.open_file` opens a project or a sound file by its extension; a Broadcast WAV starts at its own time (FILE-3).
+- `session.open_file` opens a project or sound file by its extension; a Broadcast WAV starts at its own time (FILE-3).
 - Setting `session.import_spill_bytes`: a larger file opened into a session in RAM asks to spill first (FILE-2).
 - `session.open_file` takes `Spill`: a large sound asks first, spills the session first, or reads into RAM (FILE-2).
 - A session without a disk refuses a sound file past `session.memory_max` before reading, naming both sizes (FILE-2).

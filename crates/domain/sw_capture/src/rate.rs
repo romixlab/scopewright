@@ -12,7 +12,6 @@ use eventfull_core::{RunId, TrackId, TrackKindOwned};
 use eventfull_rate::{Error, PRODUCER, Producer, Windows, series_def};
 use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
 use std::sync::Arc;
-use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_self::signature::Resolve;
 use ww_si::Count;
 use ww_si::exact_units::Ratio64;

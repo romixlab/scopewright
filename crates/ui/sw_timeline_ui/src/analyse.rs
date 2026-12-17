@@ -156,8 +156,7 @@ impl Analyses {
             }
             bursts::BURSTS => Some(bursts::begin(api, bursts::series_of(store, track)?)),
             rate::RATE => Some(rate::begin(api, rate::events_of(store, track)?)),
-            TABLE => Some(widget_call(api, crate::EVENT_TABLE, "Table", rate::events_of(store, track)?)),
-            HISTOGRAM => Some(widget_call(api, crate::EVENT_HISTOGRAM, "Histogram", rate::events_of(store, track)?)),
+            TABLE | HISTOGRAM => widget_call(api, &chosen.id, rate::events_of(store, track)?),
             _ => self.of_result(api, chosen),
         }
     }
@@ -186,9 +185,14 @@ impl Analyses {
     }
 }
 
-/// The call that opens the widget `kind` on the events of `input`, said as `what`.
-fn widget_call(api: Api, kind: &'static str, what: &str, input: TrackRef) -> (String, Call) {
-    (what.to_owned(), Box::pin(open(api, kind, input, what.to_owned())))
+/// The call that opens the table or the histogram `id` on the events of `input`.
+fn widget_call(api: Api, id: &str, input: TrackRef) -> Option<(String, Call)> {
+    let (kind, what) = match id {
+        TABLE => (crate::EVENT_TABLE, "Table"),
+        HISTOGRAM => (crate::EVENT_HISTOGRAM, "Histogram"),
+        _ => return None,
+    };
+    Some((what.to_owned(), Box::pin(open(api, kind, input, what.to_owned()))))
 }
 
 /// A command sent from a lane's menu.
