@@ -486,6 +486,15 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_timeline_ui/src/bursts.rs`, `burst.rs`). Tests: `sw_timeline_ui/tests/it/bursts.rs`.
 - 📋 **TL-16 Bursts follow a recording**: the bursts of a series that still grows are found as it grows. The job ends once
   it has read what the series holds sealed.
+- 🚧 **TL-17 Rate lane** of any events track (bursts, decoded frames, edges, log lines), from eventfull's rate
+  producer (its AX-23), as a series lane: the events that start in each window, of those whose field passes a
+  filter. Missing: Analyse ▸ Rate on an events lane.
+  - Done: `session.count_rate` counts them as a job, its run shown over its series track from the first window; the
+    window, the step and a filter on a numeric field (a burst's peak over 0.25) are its settings, and new ones are a
+    new run in place of the old. `session.rates` lists them, also those of a saved project opened again, and
+    `drop_rate` drops them (`sw_capture/src/rate.rs`, `sw_commands/src/rate.rs`). A field of a quantity type, such
+    as a burst's peak, reads by the API snapshots the app embeds (`Commands::set_snapshots`, eventfull's TL-228).
+    Tests: `sw_commands/tests/it/rate.rs`, `scopewright/tests/it/analysis.rs`.
 - ✅ **TL-20 Widgets on a track**: a widget of the layout is bound to a track of the session, as one of a device's
   is bound to its source: the table and the histogram of an events track (TL-18, TL-19).
   - Done: `layouts.open_widget` takes a `WidgetSource`, a device's source or a track; a layout file keeps the track by

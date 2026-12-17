@@ -97,6 +97,8 @@ pub(crate) struct Session {
     pub(crate) spectrograms: Mutex<crate::spectrograms::Spectrograms>,
     /// The bursts of series tracks (TL-15).
     pub(crate) bursts: Mutex<crate::bursts::List>,
+    /// The rates of events tracks (TL-17).
+    pub(crate) rates: Mutex<crate::rate::List>,
 }
 
 impl Drop for Session {
@@ -155,6 +157,7 @@ impl Session {
             #[cfg(not(target_arch = "wasm32"))]
             spectrograms: Mutex::default(),
             bursts: Mutex::default(),
+            rates: Mutex::default(),
         }
     }
 

@@ -1,6 +1,5 @@
-//! Session commands: open, save and close projects, tapes and sources, decoders, spectrograms, bursts, comments, undo,
-//! jobs
-//! and the change feed.
+//! Session commands: open, save and close projects, tapes and sources, decoders, spectrograms, bursts, rates, comments,
+//! undo, jobs and the change feed.
 //!
 //! [SessionApi] is the `session` area of the command API root (`sw_api`). `sw_session` does the work.
 #![cfg_attr(not(feature = "std"), no_std)]
@@ -20,12 +19,16 @@ use ww_si::units::{Byte, Event, Item};
 use ww_si::{Count, Index, Millis, Permille, Seq};
 
 mod bursts;
+mod rate;
 mod spectrogram;
 #[cfg(feature = "std")]
 pub use bursts::BurstsPresetOwned;
 pub use bursts::{
     BURSTS_MAX, BurstsInfo, BurstsPreset, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, PRESET_NAME_MAX, PRESETS_MAX, Thresholds,
 };
+pub use rate::{FIELD_NAMES_MAX, FIELD_PATH_MAX, RATES_MAX, RateFilter, RateInfo, RateSettings};
+#[cfg(feature = "std")]
+pub use rate::{RateFilterOwned, RateInfoOwned, RateSettingsOwned};
 pub use spectrogram::{FFT_MAX, FFT_MIN, SPECTROGRAMS_MAX, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
 
 /// Most sessions one process keeps open.
@@ -344,8 +347,9 @@ pub enum ChangeKind {
     Actors,
     /// The resume point is gone: read everything again.
     Gap,
-    /// A job started, moved on or ended, a spectrogram's track was written (TL-10) or bursts were found (TL-15):
-    /// read `session.jobs`, `session.spectrograms` and `session.bursts` again.
+    /// A job started, moved on or ended, a spectrogram's track was written (TL-10), bursts were found (TL-15) or
+    /// windows counted (TL-17): read `session.jobs`, `session.spectrograms`, `session.bursts` and `session.rates`
+    /// again.
     Jobs,
     /// The session's data moved to disk, or it holds its most in RAM (PLAT-8): read `session.current` again.
     Storage,
@@ -597,6 +601,21 @@ pub trait SessionApi {
     #[effect(edit)]
     fn drop_bursts(track: TrackRef) -> Result<(), SessionError>;
 
+    /// Counts the events of an events track per window as a job, shown as a series lane under it while it grows
+    /// (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. A rate
+    /// counted before for the track is cancelled and dropped: other settings are a new run.
+    #[effect(edit, job)]
+    fn count_rate(track: TrackRef, settings: RateSettings<'i>) -> Result<JobId, SessionError>;
+
+    /// The session's rate results, at most [RATES_MAX], those of an opened project among them.
+    #[effect(read)]
+    fn rates() -> Result<MaxLen<RefVec<'i, RateInfo<'i>>, RATES_MAX>, SessionError>;
+
+    /// Drops the rate of events track `track`: its job is cancelled and its lane goes. Removing the tape drops its
+    /// rates too.
+    #[effect(edit)]
+    fn drop_rate(track: TrackRef) -> Result<(), SessionError>;
+
     /// The named presets of the bursts' settings, from the app's settings, at most [PRESETS_MAX].
     #[effect(read)]
     fn bursts_presets() -> Result<MaxLen<RefVec<'i, BurstsPreset<'i>>, PRESETS_MAX>, SessionError>;
@@ -664,6 +683,8 @@ pub enum SessionError {
     NotSeries,
     /// A run moves to another tape whole: name every track of it.
     PartOfRun,
+    /// The track is no events track the analysis reads: a series, or a state track.
+    NotEvents,
 }
 ww_api::api_error!(SessionError);
 

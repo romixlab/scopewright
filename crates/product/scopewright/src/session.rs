@@ -7,9 +7,16 @@
 //! A widget of another crate cannot name [Session]: the widgets' shared context holds its [Commands] instead
 //! (`sw_panels`), which the widget takes in `Widget::init`. Every [Served] made from them passes the same gate.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use sw_actors::{Actors, Settings};
 use sw_commands::{Clock, Commands, Limits, Served, SystemClock, Threads};
+
+/// The API snapshots of the crates the app's build uses, embedded when it compiles: a rate's filter on a field of a
+/// quantity type reads the field by them, with nothing on disk and no network (TL-17).
+static SNAPSHOTS: ww_snapshots::Set = ww_api::snapshot_set!();
+
+/// Finds the snapshots the bundle of a track's items leaves out, in [SNAPSHOTS].
+static RESOLVER: LazyLock<ww_snapshots::Resolver> = LazyLock::new(|| ww_snapshots::Resolver::new().with_set(&SNAPSHOTS));
 
 /// The person's name when the system gives none that can be an actor's.
 pub const PERSON_FALLBACK: &str = "person";
@@ -95,6 +102,7 @@ impl Session {
 
     /// The session over `commands`.
     fn over(commands: Commands) -> Self {
+        commands.set_snapshots(&RESOLVER);
         let served = Arc::new(commands.clone().served());
         Self { commands, served }
     }

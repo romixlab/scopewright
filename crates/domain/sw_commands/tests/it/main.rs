@@ -13,6 +13,7 @@ mod library;
 mod marks;
 mod memory;
 mod project;
+mod rate;
 mod reads;
 mod record;
 mod session;

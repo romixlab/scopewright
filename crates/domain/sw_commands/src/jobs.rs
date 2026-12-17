@@ -1,15 +1,9 @@
-//! The session's jobs: long commands that run in the background, such as a spectrogram (TL-10), and how far each got.
+//! The session's jobs: long commands that run in the background, such as a spectrogram (TL-10) or a rate (TL-17), and
+//! how far each got.
 //!
 //! A job is started with the command that asked for it, reports its progress as it runs, and ends done, failed or
 //! cancelled. `session.jobs` lists the running ones and those that ended last, at most [JOBS_MAX]; a job that ended
 //! makes room for a new one.
-#![cfg_attr(
-    target_arch = "wasm32",
-    expect(
-        dead_code,
-        reason = "the browser starts no job: its spectrograms need sound tracks read from the store"
-    )
-)]
 
 use crate::calls::cut;
 use std::sync::Arc;

@@ -60,6 +60,9 @@ sw_uart_ui = { workspace = true }
 # The settings in layers, and their pages in the Settings window with the origin of each value (PLAT-18)
 sw_settings = { workspace = true }
 vc_settings = { workspace = true }
+# the API snapshots of the build's crates, embedded for the filter of a rate (TL-17)
+ww_api = { workspace = true }
+ww_snapshots = { workspace = true }
 # the rows of the Settings window, made from the settings type: value, origin, problem, Reset (PLAT-18)
 ve_settings = { workspace = true }
 
@@ -99,6 +102,9 @@ tempfile = { workspace = true }
 serde_json = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_fake_device = { workspace = true }
+# a sound file of clicks whose bursts a rate filters on their peak (TL-17)
+sw_capture = { workspace = true }
+sw_sound_testkit = { workspace = true }
 sw_ui_testkit = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }

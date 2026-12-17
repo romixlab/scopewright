@@ -37,6 +37,7 @@ mod memory;
 mod opening;
 mod process;
 mod project;
+mod rate;
 mod read;
 mod record;
 mod recorders;
@@ -314,6 +315,12 @@ impl Commands {
         *locked(&self.process.bursts_presets) = taken;
         self.process.note(ChangeKind::Jobs);
         left_out
+    }
+
+    /// Finds the API snapshots that the bundle of a track's items leaves out with `resolver`: a rate's filter on a
+    /// field of a quantity type needs them (TL-17). Without one, such a filter is refused.
+    pub fn set_snapshots(&self, resolver: &'static ww_snapshots::Resolver) {
+        *locked(&self.process.snapshots) = Some(resolver);
     }
 
     /// Acts that could not be written because the tapes were full, in every session.

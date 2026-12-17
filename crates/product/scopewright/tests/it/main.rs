@@ -3,6 +3,7 @@
 mod agents;
 #[cfg(unix)]
 mod agents_socket;
+mod analysis;
 mod devices;
 mod keep;
 mod layouts;

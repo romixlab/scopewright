@@ -18,10 +18,10 @@ use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, 
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
     Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, Change, DecoderParamsOwned,
-    ENTRIES_MAX, EXTRACT_TRACKS_MAX, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned, RUNS_MAX,
-    Revision, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned,
-    SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned,
-    ThreadQueryOwned, UserItemPageOwned,
+    ENTRIES_MAX, EXTRACT_TRACKS_MAX, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned, RATES_MAX,
+    RUNS_MAX, RateInfoOwned, RateSettingsOwned, Revision, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX,
+    SessionError, SessionInfoOwned, SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX,
+    TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned, UserItemPageOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -214,12 +214,11 @@ impl sw_session_api::Session for SessionArea<'_> {
             let runs: Vec<_> = tapes.tape(tape).iter().flat_map(|tape| tape.runs()).map(sw_session::Run::id).collect();
             tapes.remove(tape).map(|()| runs)
         });
-        #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser computes no spectrograms"))]
         let runs = runs.map_err(tape_error)?;
         #[cfg(not(target_arch = "wasm32"))]
         crate::spectrogram::drop_of_runs(&session, &runs);
-        #[cfg(not(target_arch = "wasm32"))]
         crate::bursts::drop_of_runs(&session, &runs);
+        crate::rate::drop_of_runs(&session, &runs);
         Ok(())
     }
 
@@ -394,6 +393,20 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     async fn drop_bursts(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
         crate::bursts::drop_one(&self.session(cx), track)
+    }
+
+    async fn count_rate(&self, cx: &CallContext, track: TrackRef, settings: RateSettingsOwned) -> Reply<JobId> {
+        let snapshots = *locked(&self.process.snapshots);
+        crate::rate::start(&self.session(cx), cx, (track, settings), snapshots)
+    }
+
+    async fn rates(&self, cx: &CallContext) -> Reply<MaxLen<Vec<RateInfoOwned>, RATES_MAX>> {
+        let list = crate::rate::list(&self.session(cx));
+        Ok(MaxLen::new(list).expect("the session keeps at most RATES_MAX"))
+    }
+
+    async fn drop_rate(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
+        crate::rate::drop_one(&self.session(cx), track)
     }
 
     async fn bursts_presets(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<BurstsPresetOwned>, PRESETS_MAX>> {

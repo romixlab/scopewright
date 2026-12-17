@@ -1880,6 +1880,148 @@
         ]
       }
     },
+    "session.count_rate": {
+      "description": "Counts the events of an events track per window as a job, shown as a series lane under it while it grows (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. A rate counted before for the track is cancelled and dropped: other settings are a new run.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "settings": {
+            "$ref": "#/$defs/RateSettings"
+          }
+        },
+        "required": [
+          "track",
+          "settings"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JobId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.rates": {
+      "description": "The session's rate results, at most [RATES_MAX], those of an opened project among them.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/RateInfo"
+                },
+                "maxItems": 16
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.drop_rate": {
+      "description": "Drops the rate of events track `track`: its job is cancelled and its lane goes. Removing the tape drops its rates too.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.bursts_presets": {
       "description": "The named presets of the bursts' settings, from the app's settings, at most [PRESETS_MAX].",
       "effects": [
@@ -6047,7 +6189,7 @@
         },
         {
           "const": "Jobs",
-          "description": "A job started, moved on or ended, a spectrogram's track was written (TL-10) or bursts were found (TL-15): read `session.jobs`, `session.spectrograms` and `session.bursts` again."
+          "description": "A job started, moved on or ended, a spectrogram's track was written (TL-10), bursts were found (TL-15) or windows counted (TL-17): read `session.jobs`, `session.spectrograms`, `session.bursts` and `session.rates` again."
         },
         {
           "const": "Storage",
@@ -8551,6 +8693,149 @@
       "description": "One entry of a project track: its place among the project's [Entry] records in track order, from 0.",
       "title": "ProjectRef"
     },
+    "RateFilter": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The field's path from the event's type, its names joined by dots: `peak`, `header.length`. A field of a quantity type is read in its unit without a prefix: a burst's peak as a ratio of full scale, its rise in seconds. At most 128 bytes of UTF-8."
+        },
+        "above": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          ],
+          "description": "An event passes only when its field is over this; `None`: no lower bound."
+        },
+        "below": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          ],
+          "description": "An event passes only when its field is under this; `None`: no upper bound."
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "additionalProperties": false,
+      "description": "A numeric field of the input's events and the range it passes in: a burst's peak over 0.01 of full scale.",
+      "title": "RateFilter"
+    },
+    "RateInfo": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The events track it counts."
+        },
+        "settings": {
+          "$ref": "#/$defs/RateSettings",
+          "description": "How it is counted."
+        },
+        "job": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/JobId"
+            }
+          ],
+          "description": "The job that counts it: `session.job` tells how far it got. `None` for a result found again in an opened project."
+        },
+        "windows": {
+          "type": "string",
+          "description": "Windows written so far: samples of its series. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+          "x-quantity": "fixed",
+          "x-unit": "sample",
+          "x-storage": "u64"
+        },
+        "output": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "Its series track, a count per window, added with the first window. Its `tape` is the result's own run, which `session.tapes` does not list."
+        }
+      },
+      "required": [
+        "input",
+        "settings",
+        "windows",
+        "output"
+      ],
+      "additionalProperties": false,
+      "description": "The rate of an events track the session counted: its input, its settings and the job that counts it.",
+      "title": "RateInfo"
+    },
+    "RateSettings": {
+      "type": "object",
+      "properties": {
+        "window": {
+          "type": "string",
+          "description": "The width of a window. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "u64"
+        },
+        "step": {
+          "type": "string",
+          "description": "From a window's start to the next one's: the period of the result's series. Windows overlap when `window` is over it, and leave events between them uncounted when it is under. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "u64"
+        },
+        "filter": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/RateFilter"
+            }
+          ],
+          "description": "Only the events whose field passes are counted; `None`: every event."
+        }
+      },
+      "required": [
+        "window",
+        "step"
+      ],
+      "additionalProperties": false,
+      "description": "How the rate of an events track is counted.",
+      "title": "RateSettings"
+    },
     "RecordBlock": {
       "oneOf": [
         {
@@ -9101,6 +9386,10 @@
         {
           "const": "PartOfRun",
           "description": "A run moves to another tape whole: name every track of it."
+        },
+        {
+          "const": "NotEvents",
+          "description": "The track is no events track the analysis reads: a series, or a state track."
         },
         {
           "type": "string",

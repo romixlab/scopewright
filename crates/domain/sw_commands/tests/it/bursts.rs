@@ -23,7 +23,7 @@ const SAMPLES: usize = 57_600;
 const CLICK: usize = 96;
 
 /// A sound file of three clicks in a quiet noise opened as a run of the bench's session; its sound track.
-async fn clicks(bench: &Bench) -> TrackRef {
+pub(crate) async fn clicks(bench: &Bench) -> TrackRef {
     let session = bench.served.session();
     let file = bench.root.path().join("crackle.wav");
     let samples = sw_sound_testkit::clicks(16, SAMPLES, &CLICKS, CLICK);
@@ -36,7 +36,7 @@ async fn clicks(bench: &Bench) -> TrackRef {
 }
 
 /// Lets the job run on the test's runtime until it ends; how it ended.
-async fn ended(bench: &Bench, job: JobId) -> JobStateOwned {
+pub(crate) async fn ended(bench: &Bench, job: JobId) -> JobStateOwned {
     let session = bench.served.session();
     for _ in 0..100 {
         tokio::task::yield_now().await;
@@ -55,7 +55,7 @@ fn spans(store: &Store, output: TrackRef) -> u64 {
 }
 
 /// Whether `run` shows over a track of `store`.
-fn shows(store: &Store, run: RunId) -> bool {
+pub(crate) fn shows(store: &Store, run: RunId) -> bool {
     store.snapshot().expect("a snapshot").layers.values().flatten().any(|layer| layer.run == run)
 }
 

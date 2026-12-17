@@ -43,6 +43,8 @@ ww_api = { workspace = true, features = ["std"] }
 ww_keyed = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
+# the API snapshots a rate's filter needs, from the resolver the app passes in (TL-17)
+ww_snapshots = { workspace = true }
 ww_uart = { workspace = true, features = ["std"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

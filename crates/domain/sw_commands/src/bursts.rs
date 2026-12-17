@@ -45,8 +45,9 @@ impl analysis::Producer for Bursts {
         Ok(Stepped::of(read.read, read.sealed))
     }
 
-    fn finish(self) -> Result<(), BurstsError> {
-        Self::finish(self).map(drop)
+    fn finish(self) -> Result<u64, BurstsError> {
+        let found = self.found();
+        Self::finish(self).map(|_| found)
     }
 }
 

@@ -72,12 +72,12 @@ pub(crate) trait Producer: Send + 'static {
     /// [Self::Error] when the input cannot be read or the result not written.
     fn step(&mut self) -> Result<Stepped, Self::Error>;
 
-    /// Writes what is still open and closes the result's run.
+    /// Writes what is still open and closes the result's run: what it holds then.
     ///
     /// # Errors
     ///
     /// [Self::Error] when the rest is not written or the run does not close.
-    fn finish(self) -> Result<(), Self::Error>;
+    fn finish(self) -> Result<u64, Self::Error>;
 }
 
 /// A result of an analysis found in a store: its input, its settings and its track.
@@ -184,7 +184,7 @@ pub(crate) fn start<S: Send + 'static, P: Producer>(
     let me = session.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let (store, captures) = store_now(session);
     room(kind, &mut locked((kind.results)(session)), (store, &captures), input)?;
-    let nonce = nonce_of(session, input)?;
+    let nonce = nonce_of(session, &captures, input)?;
     let options = RunOptions { nonce, ..RunOptions::deterministic() };
     let (producer, track) = begin(&captures, options)?;
     let output = TrackRef { run: producer.run(), track };
@@ -237,13 +237,20 @@ fn put<S>(kind: &Kind<S>, list: &mut Results<S>, store: (u64, &Captures), entry:
     Ok(old)
 }
 
-/// A nonce for a run of the session, refused for an input on a run the session does not hold.
-fn nonce_of(session: &Session, input: TrackRef) -> Reply<u64> {
+/// A nonce for a run of the session, refused for an input on a run the session does not hold: a run of its tapes, or
+/// the run of a result it shows, such as the bursts a rate counts.
+fn nonce_of(session: &Session, captures: &Captures, input: TrackRef) -> Reply<u64> {
     let mut tapes = session.tapes();
-    if tapes.run(input.run).is_none() {
+    if tapes.run(input.run).is_none() && !shown_run(captures, input.run) {
         return Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownTape }));
     }
     Ok(tapes.take_nonce())
+}
+
+/// Whether run `run` shows over a track of `captures`.
+fn shown_run(captures: &Captures, run: RunId) -> bool {
+    let Ok(snapshot) = captures.store().snapshot() else { return false };
+    snapshot.layers.values().flatten().any(|layer| layer.run == run)
 }
 
 /// Starts the task that runs job `job`; a task that cannot start fails the job.
@@ -367,13 +374,12 @@ fn set_written<S>(kind: &Kind<S>, session: &Session, job: JobId, written: u64) {
 /// Closes the run of `producer`, what is still open written, and hides it when `dropped`: what it holds.
 fn close<S, P: Producer>(kind: &Kind<S>, captures: &Captures, producer: P, dropped: bool) -> Option<u64> {
     let result = producer.run();
-    let written = producer.written();
     let closed = producer.finish();
     if dropped {
         drop_run(captures, result);
     }
     match closed {
-        Ok(()) => Some(written),
+        Ok(written) => Some(written),
         Err(error) => {
             failed(kind, &error);
             None

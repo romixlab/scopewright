@@ -1823,6 +1823,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_rate"
+version = "0.107.0"
+source = "git+https://github.com/vhrdtech/eventfull#278c0e4f2805c805251b9144a56970480efb6f3e"
+dependencies = [
+ "eventfull_core",
+ "eventfull_follow",
+ "eventfull_store",
+ "eventfull_time",
+ "exact_units",
+ "shrink_wrap",
+ "ww_quantity",
+ "ww_self",
+ "ww_tape",
+]
+
+[[package]]
 name = "eventfull_sound"
 version = "0.107.0"
 source = "git+https://github.com/vhrdtech/eventfull#278c0e4f2805c805251b9144a56970480efb6f3e"
@@ -4332,6 +4348,7 @@ dependencies = [
  "sw_adc",
  "sw_api",
  "sw_can_ui",
+ "sw_capture",
  "sw_commands",
  "sw_decode",
  "sw_decode_bq769x2",
@@ -4355,6 +4372,7 @@ dependencies = [
  "sw_serve",
  "sw_session_ui",
  "sw_settings",
+ "sw_sound_testkit",
  "sw_timeline_ui",
  "sw_tree_ui",
  "sw_uart_ui",
@@ -4373,7 +4391,9 @@ dependencies = [
  "ve_settings",
  "ve_theme",
  "wire_weaver",
+ "ww_api",
  "ww_si",
+ "ww_snapshots",
 ]
 
 [[package]]
@@ -4940,6 +4960,7 @@ version = "0.23.0"
 dependencies = [
  "eventfull_bursts",
  "eventfull_core",
+ "eventfull_rate",
  "eventfull_store",
  "eventfull_time",
  "futures-channel",
@@ -5017,6 +5038,7 @@ dependencies = [
  "ww_keyed",
  "ww_self",
  "ww_si",
+ "ww_snapshots",
  "ww_uart",
 ]
 
