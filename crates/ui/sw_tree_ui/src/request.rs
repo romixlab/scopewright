@@ -7,7 +7,6 @@ use std::pin::Pin;
 use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WidgetSourceOwned};
 use sw_tree::device::{self, Reached};
 use sw_tree::{Api, Path};
-use wire_weaver::CallContext;
 use wire_weaver::by_path::{PathAnswer, PathOp};
 use wire_weaver::call::{ItemStream, item_source};
 use ww_api::prelude::MaxLen;
@@ -109,7 +108,7 @@ pub(crate) fn watch(api: Api, role: String, path: Path, args: Vec<u8>, ticket: u
 /// Opens each view of `views` on the device of `role`, one after the other.
 pub(crate) fn views(api: Api, role: String, views: Vec<Opening>) -> Pending {
     Box::pin(async move {
-        let cx = CallContext::local();
+        let cx = api.cx();
         for view in views {
             let named = MaxLen::new(role.clone()).map(RoleOwned).map_err(|_too_long| format!("the role {role} is too long"));
             let path = MaxLen::new(view.path.clone()).map_err(|_too_long| format!("the path {} is too long", view.path));
@@ -135,7 +134,7 @@ pub(crate) fn views(api: Api, role: String, views: Vec<Opening>) -> Pending {
 pub(crate) fn connect(api: Api, role: String) -> Pending {
     Box::pin(async move {
         let result = match MaxLen::new(role.clone()) {
-            Ok(named) => api.hub().connect(&CallContext::local(), RoleOwned(named)).await.map_err(|e| e.to_string()),
+            Ok(named) => api.hub().connect(&api.cx(), RoleOwned(named)).await.map_err(|e| e.to_string()),
             Err(_too_long) => Err(format!("the role {role} is too long")),
         };
         Done::Connected(result.map_err(|why| format!("Connecting {role} failed: {why}")))

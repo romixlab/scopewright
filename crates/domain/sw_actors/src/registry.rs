@@ -5,8 +5,9 @@ use ww_api::prelude::MaxLen;
 
 /// Most actors kept, the departed included, so the acts of a departed actor still name it.
 pub const ACTORS_KEPT_MAX: usize = 256;
-/// Most connections one actor is on: the person's window binds one per tab, as many as the sessions it may open.
-pub const CONNECTIONS_PER_ACTOR_MAX: usize = 16;
+/// Most connections one actor is on: the person's main window, and per session the process may open (16) a tab and an
+/// OS window of its own.
+pub const CONNECTIONS_PER_ACTOR_MAX: usize = 33;
 
 /// A connection of a face, by wire_weaver's `ConnectionId` number; the app's own windows use 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

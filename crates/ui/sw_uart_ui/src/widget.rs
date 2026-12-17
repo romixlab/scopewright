@@ -5,7 +5,6 @@
 use crate::panel::{SendSettings, TerminalPanel};
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 use sw_panels::{TraitName, WidgetKind};
 use sw_uart::port::{UART_CRATE, UART_TRAIT};
 use ve_theme::Tone;
@@ -53,7 +52,7 @@ impl UartWidget {
 impl Widget for UartWidget {
     fn init(&mut self, cx: &Context) {
         let (role, port, send) = (self.role.clone(), self.port.clone(), self.send);
-        self.panel = sw_panels::commands(cx).map(|commands| TerminalPanel::new(Arc::new(commands.served()), role, port, send));
+        self.panel = sw_panels::commands(cx).map(|commands| TerminalPanel::new(commands.caller(), role, port, send));
     }
 
     fn base_title(&self) -> &'static str {

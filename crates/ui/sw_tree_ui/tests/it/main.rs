@@ -78,7 +78,7 @@ impl Bench {
         hub.plug("portwright", "0A1B", device.clone());
         hub.plug("numbers", "0C2D", Arc::new(FakeNumbers::new()));
         commands.use_hub(Arc::new(hub));
-        let bench = Self { api: Arc::new(commands.served()), device };
+        let bench = Self { api: commands.caller(), device };
         if connected {
             bench.connect();
         }

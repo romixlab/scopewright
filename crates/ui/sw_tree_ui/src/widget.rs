@@ -5,7 +5,6 @@ use crate::panel::TreePanel;
 use crate::state::Settings;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 use sw_panels::{DEVICE_API, WidgetKind};
 use ve_theme::Tone;
 use ve_widget::context::Context;
@@ -44,7 +43,7 @@ impl DeviceApiWidget {
 impl Widget for DeviceApiWidget {
     fn init(&mut self, cx: &Context) {
         let role = self.role.clone();
-        self.panel = sw_panels::commands(cx).map(|commands| TreePanel::new(Arc::new(commands.served()), role));
+        self.panel = sw_panels::commands(cx).map(|commands| TreePanel::new(commands.caller(), role));
     }
 
     fn base_title(&self) -> &'static str {

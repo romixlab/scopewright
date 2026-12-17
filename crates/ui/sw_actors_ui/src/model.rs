@@ -1,5 +1,5 @@
 //! What the panel shows, read through the command API, and the commands it sends: every one through the gate on
-//! the app's own connection, as the person at the window.
+//! the window's connection, as the person at it.
 
 use crate::is_pending;
 use std::future::Future;
@@ -10,7 +10,6 @@ use sw_api::sw_api_types::{
 };
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::Api;
-use wire_weaver::CallContext;
 
 /// The session clock: what the panel counts an approval's time left from.
 pub type Now = Arc<dyn Fn() -> SessionTime + Send + Sync>;
@@ -77,7 +76,7 @@ pub(crate) enum Done {
 /// Reads the actors, the approvals, the grants and the policy.
 pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
     async move {
-        let cx = CallContext::local();
+        let cx = api.cx();
         let area = api.actors();
         let shown = async {
             let actors = area.list(&cx).await.map_err(|e| e.to_string())?.into_inner();
@@ -94,7 +93,7 @@ pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
 /// Sends `command`, said in words as `what`.
 pub(crate) fn send(api: Api, command: Command, what: String) -> impl Future<Output = Done> + Send + 'static {
     async move {
-        let cx = CallContext::local();
+        let cx = api.cx();
         let area = api.actors();
         let result = match command {
             Command::Answer(approval, answer) => area.answer(&cx, approval, answer).await,

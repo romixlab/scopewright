@@ -201,21 +201,21 @@ impl App {
         commands.use_session_settings(layered.settings().session);
         commands.use_agents_settings(layered.settings().agents());
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
-        let opener = Opener::new(Arc::new(commands.clone().served()));
-        let keeper = Keeper::new(Arc::new(commands.clone().served()));
+        let opener = Opener::new(commands.caller());
+        let keeper = Keeper::new(commands.caller());
         #[cfg(not(target_arch = "wasm32"))]
         let picker = Some(Arc::new(sw_session_ui::Dialog) as Arc<dyn Picker>);
         #[cfg(target_arch = "wasm32")]
         let picker: Option<Arc<dyn Picker>> = None;
-        let files = Files::new(Arc::new(commands.clone().served()), picker);
-        let mut tabs = ProjectTabs::new(Arc::new(commands.clone().served()));
+        let files = Files::new(commands.caller(), picker);
+        let mut tabs = ProjectTabs::new(commands.caller());
         tabs.set_similar_opens(layered.settings().projects.similar_opens);
-        let recoverer = Recoverer::new(Arc::new(commands.clone().served()));
-        let sources = SourcesPanel::new(Arc::new(commands.clone().served()), {
+        let recoverer = Recoverer::new(commands.caller());
+        let sources = SourcesPanel::new(commands.caller(), {
             let commands = commands.clone();
             Arc::new(move || commands.now())
         });
-        let agents_tool = AgentsPanel::new(Arc::new(commands.clone().served()), {
+        let agents_tool = AgentsPanel::new(commands.caller(), {
             let commands = commands.clone();
             Arc::new(move || commands.now())
         });

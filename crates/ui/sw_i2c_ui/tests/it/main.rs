@@ -48,7 +48,7 @@ impl Bench {
         device.i2cs()[0].add_chip(CHIP, &registers);
         hub.plug("portwright", "0A1B", device.clone());
         commands.use_hub(Arc::new(hub));
-        let api: sw_tree::Api = Arc::new(commands.served());
+        let api: sw_tree::Api = commands.caller();
         let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
         block_on(api.hub().connect(&CallContext::local(), role)).expect("found");
         Self { api, device, _root: root }

@@ -34,6 +34,7 @@ mod tapes;
 mod threads;
 mod uart;
 mod view;
+mod windows;
 mod ww_hub;
 
 use std::sync::Arc;

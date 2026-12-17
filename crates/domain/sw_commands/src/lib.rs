@@ -74,6 +74,7 @@ mod tabs;
 #[cfg(not(target_arch = "wasm32"))]
 mod tasks;
 mod view;
+mod window;
 
 pub use actors::ActorsArea;
 pub use bursts::PresetLeftOut;
@@ -100,6 +101,7 @@ pub use sw_capture::Tick;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tasks::Threads;
 pub use view::{PRESENCE_WATCHERS_MAX, ViewArea};
+pub use window::{WINDOWS_MAX, Window, WindowError};
 
 use lock::locked;
 use process::Process;
@@ -131,6 +133,9 @@ pub type Served = Authorized<Commands, Arc<Gate>>;
 #[derive(Clone)]
 pub struct Commands {
     process: Arc<Process>,
+    /// The connection this handle calls on and shows the session of: the main window's, else a window's
+    /// ([Commands::on]).
+    caller: sw_actors::Connection,
 }
 
 impl Commands {
@@ -171,7 +176,7 @@ impl Commands {
         let first = Session::new(common.clone(), (SESSION, name), tapes, record, project);
         let process = Process::new(common, record, first);
         memory::keep(&process.focused());
-        Self { process }
+        Self { process, caller: sw_actors::Connection::LOCAL }
     }
 
     /// [Self::within] on files: each session's untitled project in RAM until it spills to a scratch folder of its own
@@ -264,40 +269,40 @@ impl Commands {
         self.process.clock.now()
     }
 
-    /// The session the window shows: the one the person last attached to, made or opened.
+    /// The session this handle's caller is bound to: the one the person last attached to, made or opened in its window.
     pub fn focused(&self) -> SessionId {
-        self.process.focused().id
+        self.shown().id
     }
 
-    /// The track of `actor`'s lane on the Who track of the newest run it acted on, in the focused session.
+    /// The track of `actor`'s lane on the Who track of the newest run it acted on, in the session shown.
     pub fn who_lane(&self, actor: ActorId) -> Option<TrackId> {
-        let session = self.process.focused();
+        let session = self.shown();
         let tapes = session.tapes();
         let runs = tapes.list().iter().flat_map(sw_session::Tape::runs);
         let lanes = runs.filter_map(|run| Some((run.start(), run.who()?.lane(actor)?)));
         lanes.max_by_key(|(start, _)| *start).map(|(_, lane)| lane)
     }
 
-    /// The targets of the command API that the focused project's `anchors` are, in order; `None` for one it has none
+    /// The targets of the command API that the shown project's `anchors` are, in order; `None` for one it has none
     /// for. The timeline's commentary lane names what it comments on so.
     pub fn targets_of(&self, anchors: &[AnchorOwned]) -> Vec<Option<TargetOwned>> {
-        self.process.focused().tapes().targets_of(anchors)
+        self.shown().tapes().targets_of(anchors)
     }
 
-    /// The store the focused session's tapes are written to, for the timeline to read.
+    /// The store the shown session's tapes are written to, for the timeline to read.
     pub fn captures(&self) -> Captures {
-        self.process.focused().tapes().captures().clone()
+        self.shown().tapes().captures().clone()
     }
 
     /// The layout of the comparison the window shows, the bytes of an eventfull `Layout`; `None` for a session that is
     /// no comparison (PLAT-32).
     pub fn view_layout(&self) -> Option<Vec<u8>> {
-        self.process.focused().tapes().view_layout()
+        self.shown().tapes().view_layout()
     }
 
-    /// How many times the tapes the window shows moved: to another store, as a project opened, was saved under a new
-    /// name or closed, or to another session as the focus moved. A reader of [Self::captures] reads it again when this
-    /// moves. Takes no lock.
+    /// How many times the tapes a window shows moved: to another store, as a project opened, was saved under a new
+    /// name or closed, or to another session as the focus or a window's connection moved. A reader of
+    /// [Self::captures] reads it again when this moves. Takes no lock.
     pub fn stores(&self) -> u64 {
         self.process.counts.shown.load(Ordering::Acquire)
     }
@@ -334,14 +339,14 @@ impl Commands {
         locked(&self.process.layout).set_kinds(kinds);
     }
 
-    /// Sets what `actor` does in the focused session, as a face sees it from the actor's calls, and tells the callers
+    /// Sets what `actor` does in the session shown, as a face sees it from the actor's calls, and tells the callers
     /// that follow the presence there.
     ///
     /// # Errors
     ///
     /// [ViewError::Limit] when as many other actors are present as the view holds.
     pub fn set_activity(&self, actor: sw_api_types::ActorId, activity: ActivityOwned) -> Result<(), ViewError> {
-        let session = self.process.focused();
+        let session = self.shown();
         session.view().set_activity(actor, activity)?;
         session.publish_presence();
         Ok(())

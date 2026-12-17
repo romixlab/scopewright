@@ -1,11 +1,10 @@
 //! What the project tabs show, read through the command API, and the commands they send: every one through the gate
-//! on the app's own connection, as the person at the window.
+//! on the window's connection, as the person at it.
 
 use std::future::Future;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::{AlignmentOwned, COMPARED_MAX, ChangeKind, SESSION_NAME_MAX, SessionInfoOwned};
 use sw_panels::Api;
-use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
 /// The name of a session the `+` button opens.
@@ -89,7 +88,7 @@ pub(crate) enum Done {
 /// Reads the open sessions and the caller's.
 pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
     async move {
-        let cx = CallContext::local();
+        let cx = api.cx();
         let listed = async {
             let current = api.session().current(&cx).await.map_err(|e| e.to_string())?.id;
             let list = api.session().list(&cx).await.map_err(|e| e.to_string())?;
@@ -103,7 +102,7 @@ pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
 /// Sends `command`.
 pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + Send + 'static {
     async move {
-        let cx = CallContext::local();
+        let cx = api.cx();
         let area = api.session();
         let result = match &command {
             Command::Tab(id) => area.tab(&cx, *id).await.map(|()| Vec::new()).map_err(|e| e.to_string()),

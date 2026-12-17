@@ -8,7 +8,6 @@ use sw_api::sw_api_types::WidgetRefOwned;
 use sw_api::sw_session_api::ChangeKind;
 use ve_basics::calls::Feed;
 use ve_widget::Widget;
-use wire_weaver::CallContext;
 
 /// What a read of the layout's widgets gave: the widgets, or why it failed.
 type Read = Result<Vec<WidgetRefOwned>, String>;
@@ -50,7 +49,7 @@ impl Opener {
 
 /// The widgets of the current layout.
 async fn widgets(api: Api) -> Read {
-    let listed = api.layouts().widgets(&CallContext::local()).await;
+    let listed = api.layouts().widgets(&api.cx()).await;
     listed.map(|widgets| widgets.into_inner()).map_err(|error| error.to_string())
 }
 
@@ -87,8 +86,7 @@ mod tests {
             role: RoleOwned(MaxLen::new("pw0".to_owned()).expect("short")),
             path: MaxLen::new(String::new()).expect("short"),
         };
-        let opened =
-            futures_lite::future::block_on(api.layouts().open_widget(&CallContext::local(), kind, Some(WidgetSourceOwned::Device(source))));
+        let opened = futures_lite::future::block_on(api.layouts().open_widget(&api.cx(), kind, Some(WidgetSourceOwned::Device(source))));
         opened.expect("a kind of the app");
     }
 
@@ -98,7 +96,7 @@ mod tests {
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
         commands.set_widget_kinds(["blank-bank".to_owned(), "radar".to_owned()]);
-        let api: Api = Arc::new(commands.served());
+        let api: Api = commands.caller();
         let mut opener = Opener::new(api.clone());
         let ctx = Context::default();
         assert_eq!(frames(&ctx, &mut opener), [], "the layout has none");

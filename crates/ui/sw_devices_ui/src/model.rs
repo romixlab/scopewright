@@ -1,5 +1,5 @@
 //! What the panel shows, read through the command API, and the commands it sends: every one through the gate on the
-//! app's own connection, as the person at the window.
+//! window's connection, as the person at it.
 
 use core::fmt;
 use std::future::Future;
@@ -104,7 +104,7 @@ pub(crate) enum Done {
 /// Reads the devices and the roles.
 pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
     async move {
-        let cx = CallContext::local();
+        let cx = api.cx();
         let area = api.hub();
         let shown = async {
             let devices = area.devices(&cx).await?.into_inner();
@@ -119,7 +119,7 @@ pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
 /// Sends `command`, said in words as `what`, to the device of `key`.
 pub(crate) fn send(api: Api, command: Command, what: String, key: String) -> impl Future<Output = Done> + Send + 'static {
     async move {
-        let cx = CallContext::local();
+        let cx = api.cx();
         let area = api.hub();
         let result = match command {
             Command::Bind(role, device) => area.bind(&cx, role, device).await,

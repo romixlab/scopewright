@@ -1,5 +1,5 @@
-//! The commands the opening sends: a dialog if asked, then `session.open_file`, on the app's own connection as the
-//! person at the window; the reads of the jobs that read sound files, and their cancels (FILE-2).
+//! The commands the opening sends: a dialog if asked, then `session.open_file`, on the window's connection as the
+//! person at it; the reads of the jobs that read sound files, and their cancels (FILE-2).
 
 use super::Picker;
 use std::path::PathBuf;
@@ -7,7 +7,6 @@ use std::sync::Arc;
 use sw_api::sw_api_types::SessionTime;
 use sw_api::sw_session_api::{FileOpened, FilePathOwned, JobId, JobInfoOwned, PROJECT_PATH_MAX, Spill};
 use sw_panels::Api;
-use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
 /// Where the path of an open comes from.
@@ -58,7 +57,7 @@ pub(crate) async fn open(api: Api, pick: Pick, (at, spill): (Option<SessionTime>
 
 /// Reads the jobs `jobs`.
 pub(crate) async fn jobs(api: Api, jobs: Vec<JobId>) -> Done {
-    let cx = CallContext::local();
+    let cx = api.cx();
     let mut read = Vec::with_capacity(jobs.len());
     for job in jobs {
         read.push((job, api.session().job(&cx, job).await.map_err(|e| e.to_string())));
@@ -68,7 +67,7 @@ pub(crate) async fn jobs(api: Api, jobs: Vec<JobId>) -> Done {
 
 /// Asks job `job` to stop.
 pub(crate) async fn cancel(api: Api, job: JobId) -> Done {
-    let result = api.session().cancel_job(&CallContext::local(), job).await.map_err(|e| e.to_string());
+    let result = api.session().cancel_job(&api.cx(), job).await.map_err(|e| e.to_string());
     Done::Stopped { job, result }
 }
 
@@ -77,8 +76,5 @@ async fn send(api: &Api, file: &std::path::Path, (at, spill): (Option<SessionTim
     let text = file.to_str().ok_or_else(|| "its path is not text".to_owned())?;
     let path =
         MaxLen::<String, PROJECT_PATH_MAX>::new(text.to_owned()).map_err(|e| format!("a path is at most {PROJECT_PATH_MAX} bytes: {e}"))?;
-    api.session()
-        .open_file(&CallContext::local(), FilePathOwned(path), at, spill)
-        .await
-        .map_err(|e| e.to_string())
+    api.session().open_file(&api.cx(), FilePathOwned(path), at, spill).await.map_err(|e| e.to_string())
 }

@@ -377,10 +377,10 @@ fn analysed(analyses: &mut analyse::Analyses, ctx: &egui::Context, chosen: Optio
 impl Widget for TimelinePanel {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
-        self.api = self.commands.clone().map(|commands| Arc::new(commands.served()) as Api);
+        self.api = self.commands.as_ref().map(Commands::caller);
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.analyses = self.commands.clone().map(|commands| analyse::Analyses::new(Arc::new(commands.served())));
+            self.analyses = self.commands.as_ref().map(|commands| analyse::Analyses::new(commands.caller()));
         }
     }
 

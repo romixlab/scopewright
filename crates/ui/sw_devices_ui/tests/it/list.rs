@@ -203,7 +203,7 @@ fn open_api_adds_the_devices_generic_view_to_the_layout() {
     commands.set_widget_kinds([sw_panels::DEVICE_API.to_owned()]);
     let mut h = panel(&commands);
     click(&mut h, "Open API");
-    let api: sw_devices_ui::Api = Arc::new(commands.served());
+    let api: sw_devices_ui::Api = commands.caller();
     let widgets = futures_lite::future::block_on(api.layouts().widgets(&wire_weaver::CallContext::local())).expect("read");
     let opened: Vec<_> = widgets
         .into_inner()

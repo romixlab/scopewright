@@ -58,7 +58,7 @@ fn plug(hub: &FakeHub, serial: &str) -> String {
 
 /// The panel over the gated API of `commands`, settled.
 fn panel(commands: &Commands) -> Harness<'static, DevicesPanel> {
-    let api: Api = Arc::new(commands.clone().served());
+    let api: Api = commands.caller();
     let mut h = Harness::builder()
         .with_size(vec2(760.0, 520.0))
         .wgpu()

@@ -12,7 +12,6 @@ use sw_api_types::{TrackId, TrackRef};
 use sw_capture::Rate;
 use sw_capture::eventfull_store::Store;
 use sw_panels::Api;
-use wire_weaver::CallContext;
 
 /// The id of Analyse ▸ Rate.
 pub(crate) const RATE: &str = "analyse.rate";
@@ -127,13 +126,13 @@ pub(crate) fn begin(api: Api, input: TrackRef) -> (String, Call) {
 
 /// Counts the events of `input` with `settings`.
 async fn count(api: Api, input: TrackRef, settings: RateSettingsOwned, what: String) -> Done {
-    let result = api.session().count_rate(&CallContext::local(), input, settings).await;
+    let result = api.session().count_rate(&api.cx(), input, settings).await;
     Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
 }
 
 /// Drops the rate of `input`.
 async fn remove(api: Api, input: TrackRef, what: String) -> Done {
-    let result = api.session().drop_rate(&CallContext::local(), input).await;
+    let result = api.session().drop_rate(&api.cx(), input).await;
     Done::Sent { what, result: result.map_err(|e| e.to_string()) }
 }
 

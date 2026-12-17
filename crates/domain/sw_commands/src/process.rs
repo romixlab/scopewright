@@ -176,7 +176,7 @@ impl Process {
             sessions.bind(connection, id, person)?;
             (left, sessions.focused_id() != focused)
         };
-        if focus_moved {
+        if focus_moved || left != id {
             self.counts.shown.fetch_add(1, Ordering::Release);
         }
         if left != id {
@@ -232,7 +232,8 @@ impl Process {
             let removed = sessions.remove(id);
             (removed, sessions.focused_id() != focused)
         });
-        if focus_moved {
+        // The connections bound to it moved to the focused session.
+        if focus_moved || removed.is_some() {
             self.counts.shown.fetch_add(1, Ordering::Release);
         }
         if let Some(session) = &removed {

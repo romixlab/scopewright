@@ -6,7 +6,6 @@ use sw_api::sw_session_api::{LAYOUT_BYTES_MAX, ViewLayoutOwned};
 use sw_commands::Commands;
 use sw_panels::Api;
 use ve_basics::calls::Calls;
-use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 
@@ -51,7 +50,7 @@ impl Kept {
         let call = async move {
             let layout = ViewLayoutOwned { bytes: kept };
             api.session()
-                .set_layout(&CallContext::local(), layout)
+                .set_layout(&api.cx(), layout)
                 .await
                 .map_err(|e| format!("The layout was not kept: {e}"))
         };

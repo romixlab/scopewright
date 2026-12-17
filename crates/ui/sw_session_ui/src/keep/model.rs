@@ -1,11 +1,10 @@
 //! What the session's keeping shows, read through the command API, and the commands it sends: every one through the
-//! gate on the app's own connection, as the person at the window.
+//! gate on the window's connection, as the person at it.
 
 use std::future::Future;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::{ChangeKind, JobInfoOwned, JobStateOwned, KeptOwned, PROJECT_PATH_MAX, ProjectPathOwned, SessionInfoOwned};
 use sw_panels::Api;
-use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
 /// One read of the caller's session and a free path to save it under.
@@ -99,7 +98,7 @@ fn saves(job: &JobInfoOwned) -> bool {
 /// Reads the caller's session, a free path to save it under and the save that runs.
 pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
     async move {
-        let cx = CallContext::local();
+        let cx = api.cx();
         let shown = async {
             let info = api.session().current(&cx).await.map_err(|e| e.to_string())?;
             let suggested = api.session().suggest_path(&cx).await.map(|path| path.0.into_inner()).map_err(|e| e.to_string());
@@ -114,7 +113,7 @@ pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
 /// Sends `command`.
 pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + Send + 'static {
     async move {
-        let cx = CallContext::local();
+        let cx = api.cx();
         let area = api.session();
         let result = match &command {
             Command::Save => area.save(&cx).await.map_err(|e| e.to_string()),

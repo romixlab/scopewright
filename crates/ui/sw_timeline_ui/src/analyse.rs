@@ -24,7 +24,6 @@ use sw_capture::Bursts;
 use sw_capture::eventfull_store::{Store, describe};
 use sw_panels::{Api, Changes};
 use ve_basics::calls::Feed;
-use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
 /// The id of Analyse ▸ Spectrogram.
@@ -193,7 +192,7 @@ pub(crate) type Call = std::pin::Pin<Box<dyn std::future::Future<Output = Done> 
 
 /// Reads the spectrograms, the bursts, their presets, the rates and the jobs that run.
 async fn read(api: Api) -> Done {
-    let cx = CallContext::local();
+    let cx = api.cx();
     let read = async {
         let session = api.session();
         let spectrograms = session.spectrograms(&cx).await.map_err(|e| e.to_string())?.into_inner();
@@ -209,7 +208,7 @@ async fn read(api: Api) -> Done {
 
 /// Computes the spectrogram of `input` with `settings`.
 async fn compute(api: Api, input: TrackRef, settings: SpectrogramSettings, what: String) -> Done {
-    let result = api.session().spectrogram(&CallContext::local(), input, settings).await;
+    let result = api.session().spectrogram(&api.cx(), input, settings).await;
     Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
 }
 
@@ -217,7 +216,7 @@ async fn compute(api: Api, input: TrackRef, settings: SpectrogramSettings, what:
 async fn open(api: Api, kind: &'static str, input: TrackRef, what: String) -> Done {
     let result = match MaxLen::new(kind.to_owned()) {
         Ok(kind) => {
-            let opened = api.layouts().open_widget(&CallContext::local(), kind, Some(WidgetSourceOwned::Track(input))).await;
+            let opened = api.layouts().open_widget(&api.cx(), kind, Some(WidgetSourceOwned::Track(input))).await;
             opened.map(drop).map_err(|e| e.to_string())
         }
         Err(e) => Err(e.to_string()),
@@ -227,7 +226,7 @@ async fn open(api: Api, kind: &'static str, input: TrackRef, what: String) -> Do
 
 /// Drops the spectrogram of `input`.
 async fn remove(api: Api, input: TrackRef, what: String) -> Done {
-    let result = api.session().drop_spectrogram(&CallContext::local(), input).await;
+    let result = api.session().drop_spectrogram(&api.cx(), input).await;
     Done::Sent { what, result: result.map_err(|e| e.to_string()) }
 }
 

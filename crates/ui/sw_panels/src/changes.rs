@@ -7,7 +7,6 @@ use std::task::Poll;
 use std::time::Duration;
 use sw_api::sw_session_api::{Change, ChangeKind};
 use ve_basics::calls::{Trigger, waker};
-use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, ItemStream};
 use wire_weaver::stream::Positioned;
 use ww_si::units::Item;
@@ -30,7 +29,7 @@ pub(crate) fn opener(api: Api) -> Open {
     Box::new(move || {
         let api = api.clone();
         Box::pin(async move {
-            let opened = api.session().changes(&CallContext::local(), None).await;
+            let opened = api.session().changes(&api.cx(), None).await;
             let ((), changes) = opened.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
             Ok(changes)
         })

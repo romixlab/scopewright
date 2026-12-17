@@ -4,7 +4,6 @@
 use crate::panel::CommanderPanel;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 use sw_panels::{TraitName, WidgetKind};
 use ve_theme::Tone;
 use ve_widget::context::Context;
@@ -50,7 +49,7 @@ impl I2cWidget {
 impl Widget for I2cWidget {
     fn init(&mut self, cx: &Context) {
         let (role, bus) = (self.role.clone(), self.bus.clone());
-        self.panel = sw_panels::commands(cx).map(|commands| CommanderPanel::new(Arc::new(commands.served()), role, bus));
+        self.panel = sw_panels::commands(cx).map(|commands| CommanderPanel::new(commands.caller(), role, bus));
     }
 
     fn base_title(&self) -> &'static str {

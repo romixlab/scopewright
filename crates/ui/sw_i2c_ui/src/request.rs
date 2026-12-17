@@ -6,7 +6,6 @@ use sw_api::sw_library_api::I2cListOwned;
 use sw_i2c::{Method, Reply};
 use sw_tree::device::{self, Reached};
 use sw_tree::{Api, Path};
-use wire_weaver::CallContext;
 use wire_weaver::by_path::PathOp;
 use ww_api::prelude::MaxLen;
 
@@ -65,7 +64,7 @@ fn source(role: &str, bus: &str) -> Result<SourceRefOwned, String> {
 pub(crate) async fn load(api: Api, role: String, bus: String) -> Done {
     let list = async {
         let source = source(&role, &bus)?;
-        api.library().i2c_list(&CallContext::local(), source).await.map_err(|e| e.to_string())
+        api.library().i2c_list(&api.cx(), source).await.map_err(|e| e.to_string())
     };
     let list = list.await;
     Done::Loaded { bus: reach(api, role, &bus).await, list }
@@ -95,10 +94,7 @@ pub(crate) async fn send(api: Api, role: String, path: Vec<u32>, (method, args):
 pub(crate) async fn save(api: Api, role: String, bus: String, list: I2cListOwned) -> Done {
     let saved = async {
         let source = source(&role, &bus)?;
-        api.library()
-            .save_i2c_list(&CallContext::local(), source, list.clone())
-            .await
-            .map_err(|e| e.to_string())
+        api.library().save_i2c_list(&api.cx(), source, list.clone()).await.map_err(|e| e.to_string())
     };
     Done::Saved(saved.await.map(|()| list))
 }

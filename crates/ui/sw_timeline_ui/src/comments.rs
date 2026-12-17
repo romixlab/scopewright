@@ -19,7 +19,6 @@ use sw_capture::eventfull_store::{Refused, Store, StoreError};
 use sw_commands::Commands;
 use sw_panels::Api;
 use ve_basics::calls::Calls;
-use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
 /// Most changes of the lane that wait to be sent; one past it is refused on the lane's card.
@@ -243,7 +242,7 @@ impl Sending {
     fn pump(&mut self, ctx: &egui::Context, api: &Api) {
         let waiting: Vec<Call> = self.waiting.lock().unwrap_or_else(PoisonError::into_inner).drain(..).collect();
         for call in waiting {
-            if self.calls.start(send(Arc::clone(api), call)).is_err() {
+            if self.calls.start(send(api.clone(), call)).is_err() {
                 self.failed = Some(format!("A comment change was not sent: {TOO_MANY}"));
             }
         }
@@ -261,7 +260,7 @@ impl Sending {
 /// Calls `call` on `api` as the person at the window; what it came to, in words.
 fn send(api: Api, call: Call) -> impl Future<Output = Result<(), String>> + Send + 'static {
     async move {
-        let cx = CallContext::local();
+        let cx = api.cx();
         let session = api.session();
         let done = match call {
             Call::Post { targets, text, tags } => session.comment(&cx, targets, text, tags).await.map(drop),

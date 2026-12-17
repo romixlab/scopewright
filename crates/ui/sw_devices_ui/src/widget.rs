@@ -3,7 +3,6 @@
 use crate::{Api, DEVICES_TITLE, DevicesPanel};
 use egui::{Id, Ui};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 
@@ -32,7 +31,7 @@ pub struct DevicesWidget {
 impl Widget for DevicesWidget {
     fn init(&mut self, cx: &Context) {
         self.panel = sw_panels::commands(cx).map(|commands| {
-            let api: Api = Arc::new(commands.served());
+            let api: Api = commands.caller();
             DevicesPanel::new(api)
         });
     }

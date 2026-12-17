@@ -32,7 +32,7 @@ pub struct AgentsWidget {
 impl Widget for AgentsWidget {
     fn init(&mut self, cx: &Context) {
         self.panel = sw_panels::commands(cx).map(|commands| {
-            let api: Api = Arc::new(commands.clone().served());
+            let api: Api = commands.caller();
             AgentsPanel::new(api, Arc::new(move || commands.now()))
         });
     }

@@ -32,7 +32,7 @@ fn bench(connected: bool) -> (Api, Arc<FakePortwright>) {
     let device = Arc::new(FakePortwright::new());
     hub.plug("portwright", "0A1B", device.clone());
     commands.use_hub(Arc::new(hub));
-    let api: Api = Arc::new(commands.served());
+    let api: Api = commands.caller();
     if connected {
         let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
         futures_lite::future::block_on(api.hub().connect(&CallContext::local(), role)).expect("found");

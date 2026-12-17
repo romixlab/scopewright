@@ -55,3 +55,8 @@ mod local {
 }
 #[cfg(feature = "local")]
 pub use local::{Scopewright, ScopewrightByPath, ScopewrightDyn};
+
+#[cfg(feature = "local")]
+mod caller;
+#[cfg(feature = "local")]
+pub use caller::Caller;

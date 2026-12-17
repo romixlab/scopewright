@@ -3,7 +3,6 @@
 
 use core::fmt;
 use std::sync::Arc;
-use sw_api::ScopewrightDyn;
 use wire_weaver::by_path::{PathAnswer, PathOp};
 use wire_weaver::call::Error;
 use wire_weaver::prelude::DeserializeShrinkWrapOwned as _;
@@ -12,8 +11,8 @@ use wire_weaver::ww_api::prelude::MaxLen;
 use wire_weaver::{CallContext, ValidIndicesOwned};
 use ww_self::ApiBundleOwned;
 
-/// The command API the view calls: the session's root behind its gate.
-pub type Api = Arc<dyn ScopewrightDyn + Send + Sync>;
+/// The command API the view calls: the session's root behind its gate, on the connection of the view's window.
+pub type Api = sw_api::Caller;
 
 /// Most indices of one array the view lists.
 pub const INDICES_MAX: usize = 1_024;
@@ -84,7 +83,7 @@ async fn slot_of(api: &Api, cx: &CallContext, role: &str) -> Result<Option<u32>,
 ///
 /// [DeviceError::Call] when the gate refuses to show it.
 pub async fn reach(api: Api, role: String) -> Result<Reached, DeviceError> {
-    let cx = CallContext::local();
+    let cx = api.cx();
     let Some(index) = slot_of(&api, &cx, &role).await? else {
         return Ok(Reached::Absent);
     };
@@ -103,7 +102,7 @@ pub async fn reach(api: Api, role: String) -> Result<Reached, DeviceError> {
 ///
 /// [DeviceError] when no device was connected under the role, the gate refuses or the device answers an error.
 pub async fn request(api: Api, role: String, path: Vec<u32>, op: PathOp) -> Result<PathAnswer, DeviceError> {
-    let cx = CallContext::local();
+    let cx = api.cx();
     let index = slot_of(&api, &cx, &role).await?.ok_or(DeviceError::NoSlot(role))?;
     let slot = api.devices(&cx, index).await?;
     Ok(slot.request(&cx, &path, op).await?)

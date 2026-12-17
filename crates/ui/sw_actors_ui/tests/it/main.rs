@@ -92,7 +92,7 @@ impl Bench {
 
     /// The panel over the gated API, settled.
     fn harness(&self) -> Harness<'static, AgentsPanel> {
-        let api: Api = self.served.clone();
+        let api: Api = sw_api::Caller::local(self.served.clone());
         let commands = self.commands.clone();
         let panel = AgentsPanel::new(api, Arc::new(move || commands.now()));
         let mut h = Harness::builder()

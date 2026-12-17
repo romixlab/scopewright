@@ -66,7 +66,7 @@ impl Bench {
 
     /// The tab over the gated API, once it shows the sources of pw0.
     fn harness(&self) -> Harness<'static, SourcesPanel> {
-        let api: Api = self.served.clone();
+        let api: Api = sw_api::Caller::local(self.served.clone());
         let commands = self.commands.clone();
         let panel = SourcesPanel::new(api, Arc::new(move || commands.now()));
         let mut h = Harness::builder()
