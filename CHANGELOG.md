@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Changed
+
+- The command contract is version 18: `CaptureError::Taken` names the session that records a stream (PLAT-8).
+
 ## [0.22.0] - 2026-12-17
 
 ### Added

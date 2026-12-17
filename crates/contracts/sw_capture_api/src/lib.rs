@@ -9,7 +9,7 @@
 
 #[cfg(feature = "std")]
 use sw_api_types::SourceRefOwned;
-use sw_api_types::{ItemRef, LimitError, LookupError, SessionSpan, SessionTime, SourceRef, TAPE_NAME_MAX, TapeId, TimeRange, TrackRef};
+use sw_api_types::{ItemRef, LimitError, LookupError, SessionId, SessionSpan, SessionTime, SourceRef, TAPE_NAME_MAX, TapeId, TimeRange, TrackRef};
 use ww_api::prelude::*;
 #[cfg(feature = "std")]
 use ww_si::AnyQuantityOwned;
@@ -438,6 +438,11 @@ pub enum CaptureError {
     NotMeasurable,
     /// A source named cannot be recorded: `session.sources` says why.
     NotRecordable,
+    /// Another session records a stream asked for: {session}. A stream is recorded by one session at a time.
+    Taken {
+        /// The session that records it.
+        session: SessionId,
+    },
 }
 ww_api::api_error!(CaptureError);
 

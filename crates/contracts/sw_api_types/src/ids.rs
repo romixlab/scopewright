@@ -25,6 +25,12 @@ pub const SOURCE_PATH_MAX: usize = 128;
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
 pub struct SessionId(pub u32);
 
+impl core::fmt::Display for SessionId {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "session {}", self.0)
+    }
+}
+
 /// A tape of a session: its eventfull run.
 pub type TapeId = RunId;
 
