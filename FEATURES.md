@@ -393,6 +393,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     gate (`sw_timeline_ui/src/analyse.rs`). Test: `sw_timeline_ui/tests/it/spectrogram.rs`.
 - 📋 **TL-11 Spectrograms across a reopen**: a saved project keeps a spectrogram's track, but `session.spectrograms`
   forgets it, so its lane has no settings and the sound offers Analyse ▸ Spectrogram again.
+- 🐛 **TL-12 A closed spectrogram loses its first steps**: of cube_18_water22.wav (45 s at 192 kHz, sealed every
+  2^18 samples) the closed run's grid index starts at step 253, so the lane shows nothing for its first 1.4 s. Live
+  it reads from step 0, as do 40 s of the same file and a synthetic 50 s: eventfull's store loses them at close.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
