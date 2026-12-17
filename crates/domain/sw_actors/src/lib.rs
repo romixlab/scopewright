@@ -17,7 +17,7 @@ mod watch;
 pub use approvals::{Settled, Waiter};
 pub use paths::{PathRefused, confine};
 pub use policy::{Device, counted, default_policy};
-pub use registry::{ACTORS_KEPT_MAX, Connection, JoinError, Joining, actor_id};
+pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};
 pub use ruling::{Call, Refusal, Rights, Ruling, clipped, head};
 pub use watch::{Follower, Moved};
 
@@ -30,6 +30,9 @@ use sw_api_types::{
 };
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
+
+/// Most connections the actors are on at once.
+pub const CONNECTIONS_MAX: usize = ACTORS_MAX * CONNECTIONS_PER_ACTOR_MAX;
 
 /// How long a held call waits for a person by default: five minutes.
 pub const APPROVAL_WAIT_DEFAULT: SessionSpan = Nanos::new(300_000_000_000);
@@ -144,7 +147,13 @@ impl Actors {
         self.change(|state| state.registry.join(connection, joining, max, now))
     }
 
-    /// Unbinds `connection`: its actor's open approvals are withdrawn and an agent's or a tool's grants end.
+    /// Binds `connection` to the actor on `of` too, as the person's window binds one connection per tab.
+    pub fn also_on(&self, of: Connection, connection: Connection) -> Result<ActorId, JoinError> {
+        self.change(|state| state.registry.also_on(of, connection))
+    }
+
+    /// Unbinds `connection`. When it was its actor's last, the actor's open approvals are withdrawn and an agent's or
+    /// a tool's grants end.
     pub fn leave(&self, connection: Connection) {
         self.change(|state| {
             let Some(id) = state.registry.leave(connection) else { return };
@@ -170,9 +179,9 @@ impl Actors {
         self.lock().registry.connected_infos().take(ACTORS_MAX).cloned().collect()
     }
 
-    /// The connections an actor is on, at most [ACTORS_MAX].
+    /// The connections an actor is on, at most [CONNECTIONS_MAX].
     pub fn connections(&self) -> Vec<Connection> {
-        self.lock().registry.connections().take(ACTORS_MAX).collect()
+        self.lock().registry.connections().take(CONNECTIONS_MAX).collect()
     }
 
     /// The policy in force.

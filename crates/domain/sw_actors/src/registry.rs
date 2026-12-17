@@ -5,6 +5,8 @@ use ww_api::prelude::MaxLen;
 
 /// Most actors kept, the departed included, so the acts of a departed actor still name it.
 pub const ACTORS_KEPT_MAX: usize = 256;
+/// Most connections one actor is on: the person's window binds one per tab, as many as the sessions it may open.
+pub const CONNECTIONS_PER_ACTOR_MAX: usize = 16;
 
 /// A connection of a face, by wire_weaver's `ConnectionId` number; the app's own windows use 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -44,6 +46,10 @@ pub enum JoinError {
     NameInUse,
     /// The connection already has an actor.
     ConnectionInUse,
+    /// No actor is on the connection another one is to join.
+    NoActor,
+    /// The actor is on [CONNECTIONS_PER_ACTOR_MAX] connections already.
+    TooManyConnections,
 }
 
 impl core::fmt::Display for JoinError {
@@ -54,6 +60,8 @@ impl core::fmt::Display for JoinError {
             Self::BadClient => write!(f, "the client text is longer than {CLIENT_MAX} bytes"),
             Self::NameInUse => f.write_str("a connected person has that name"),
             Self::ConnectionInUse => f.write_str("the connection already has an actor"),
+            Self::NoActor => f.write_str("no actor is on that connection"),
+            Self::TooManyConnections => write!(f, "the actor is on {CONNECTIONS_PER_ACTOR_MAX} connections already"),
         }
     }
 }
@@ -69,7 +77,8 @@ pub fn actor_id(name: &str) -> ActorId {
 
 struct Entry {
     info: ActorInfoOwned,
-    connection: Option<Connection>,
+    /// The connections the actor is on; none once it departed.
+    connections: Vec<Connection>,
 }
 
 /// The actors known to the process, connected or departed.
@@ -90,7 +99,7 @@ impl Registry {
         connected_max: usize,
         now: SessionTime,
     ) -> Result<ActorId, JoinError> {
-        if self.entries.iter().any(|e| e.connection == Some(connection)) {
+        if self.on(connection).is_some() {
             return Err(JoinError::ConnectionInUse);
         }
         if self.connected().count() >= connected_max {
@@ -111,9 +120,23 @@ impl Registry {
         };
         self.entries.retain(|e| e.info.id != id);
         self.forget_departed();
-        self.entries.push(Entry { info, connection: Some(connection) });
+        self.entries.push(Entry { info, connections: vec![connection] });
         self.moved = true;
         Ok(id)
+    }
+
+    /// Binds `connection` to the actor on `of` too.
+    pub(crate) fn also_on(&mut self, of: Connection, connection: Connection) -> Result<ActorId, JoinError> {
+        if self.on(connection).is_some() {
+            return Err(JoinError::ConnectionInUse);
+        }
+        let entry = self.entries.iter_mut().find(|e| e.connections.contains(&of)).ok_or(JoinError::NoActor)?;
+        if entry.connections.len() >= CONNECTIONS_PER_ACTOR_MAX {
+            return Err(JoinError::TooManyConnections);
+        }
+        entry.connections.push(connection);
+        self.moved = true;
+        Ok(entry.info.id)
     }
 
     /// The name an arriving actor gets: a person's as given, unique among the connected; an agent's or a tool's
@@ -148,23 +171,23 @@ impl Registry {
     /// Drops the oldest departed actors past [ACTORS_KEPT_MAX].
     fn forget_departed(&mut self) {
         while self.entries.len() >= ACTORS_KEPT_MAX {
-            let Some(oldest) = self.entries.iter().position(|e| e.connection.is_none()) else {
+            let Some(oldest) = self.entries.iter().position(|e| e.connections.is_empty()) else {
                 return;
             };
             self.entries.remove(oldest);
         }
     }
 
-    /// Unbinds the connection; returns the actor that was on it.
+    /// Unbinds the connection; returns the actor that was on it when that was its last connection.
     pub(crate) fn leave(&mut self, connection: Connection) -> Option<ActorId> {
-        let entry = self.entries.iter_mut().find(|e| e.connection == Some(connection))?;
-        entry.connection = None;
+        let entry = self.entries.iter_mut().find(|e| e.connections.contains(&connection))?;
+        entry.connections.retain(|c| *c != connection);
         self.moved = true;
-        Some(entry.info.id)
+        entry.connections.is_empty().then_some(entry.info.id)
     }
 
     pub(crate) fn on(&self, connection: Connection) -> Option<&ActorInfoOwned> {
-        self.entries.iter().find(|e| e.connection == Some(connection)).map(|e| &e.info)
+        self.entries.iter().find(|e| e.connections.contains(&connection)).map(|e| &e.info)
     }
 
     pub(crate) fn get(&self, id: ActorId) -> Option<&ActorInfoOwned> {
@@ -186,7 +209,7 @@ impl Registry {
 
     /// The connections that have an actor on them.
     pub(crate) fn connections(&self) -> impl Iterator<Item = Connection> {
-        self.connected().filter_map(|e| e.connection)
+        self.connected().flat_map(|e| e.connections.iter().copied())
     }
 
     pub(crate) fn connected_infos(&self) -> impl Iterator<Item = &ActorInfoOwned> {
@@ -198,13 +221,13 @@ impl Registry {
     }
 
     fn connected(&self) -> impl Iterator<Item = &Entry> {
-        self.entries.iter().filter(|e| e.connection.is_some())
+        self.entries.iter().filter(|e| !e.connections.is_empty())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Connection, JoinError, Joining, Registry, actor_id};
+    use super::{CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, Registry, actor_id};
     use crate::tests::at;
     use sw_api_types::{ActorKind, Face};
 
@@ -238,6 +261,37 @@ mod tests {
         assert_eq!(registry.join(Connection(1), &agent("b"), 2, at(0)), Err(JoinError::ConnectionInUse));
         registry.join(Connection(2), &agent("b"), 2, at(0)).expect("joins");
         assert_eq!(registry.join(Connection(3), &agent("c"), 2, at(0)), Err(JoinError::TooMany { max: 2 }));
+    }
+
+    #[test]
+    fn the_person_is_on_a_connection_per_tab_until_the_last_leaves() {
+        let mut registry = Registry::default();
+        let person = Joining {
+            name: "roman",
+            kind: ActorKind::Person,
+            face: Face::Ui,
+            client: None,
+        };
+        let roman = registry.join(Connection::LOCAL, &person, 8, at(0)).expect("joins");
+        assert_eq!(registry.also_on(Connection::LOCAL, Connection(40)), Ok(roman));
+        assert_eq!(registry.also_on(Connection(9), Connection(41)), Err(JoinError::NoActor));
+        assert_eq!(registry.also_on(Connection::LOCAL, Connection(40)), Err(JoinError::ConnectionInUse));
+        assert_eq!(registry.on(Connection(40)).map(|a| a.id), Some(roman));
+        assert_eq!(registry.connections().count(), 2);
+        assert_eq!(registry.leave(Connection::LOCAL), None, "a tab is still open");
+        assert_eq!(registry.connected_infos().count(), 1, "the person is still connected");
+        assert_eq!(registry.leave(Connection(40)), Some(roman), "the last connection left");
+        assert_eq!(registry.connected_infos().count(), 0);
+    }
+
+    #[test]
+    fn one_actor_is_on_a_bounded_number_of_connections() {
+        let mut registry = Registry::default();
+        registry.join(Connection(1), &agent("a"), 2, at(0)).expect("joins");
+        for n in 2..=u32::try_from(CONNECTIONS_PER_ACTOR_MAX).expect("small") {
+            registry.also_on(Connection(1), Connection(n)).expect("room for it");
+        }
+        assert_eq!(registry.also_on(Connection(1), Connection(99)), Err(JoinError::TooManyConnections));
     }
 
     #[test]
