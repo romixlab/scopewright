@@ -26,6 +26,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - A sound file's track lists through `capture.tracks`, so an agent can find it (FILE-2).
 - A link to nothing inside an app folder no longer leads an agent's write out of it (AI-9).
+- Without `agents.read_anywhere`, an agent's project referring to projects outside the projects folder is refused (AI-9).
 
 ## [0.23.0] - 2026-12-18
 

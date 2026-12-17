@@ -86,6 +86,7 @@ fn untitled(process: &Process, record: [u8; 16]) -> Reply<Opened> {
 pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<SessionId> {
     let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
     let file = project::file_for(&folders, &process.actors, (cx, sw_actors::Access::Read), path)?;
+    let references_in = project::references_in(&folders, &process.actors, cx)?;
     let holder = process
         .sessions()
         .into_iter()
@@ -95,7 +96,8 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     } else {
         let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
         make(process, name, |record| {
-            project::opened(&folders, (record, process.common().clock.wall_zero()), file).map(|(tapes, project)| (tapes, Some(project)))
+            project::opened(&folders, (record, process.common().clock.wall_zero()), (file, references_in.as_deref()))
+                .map(|(tapes, project)| (tapes, Some(project)))
         })?
         .id
     };

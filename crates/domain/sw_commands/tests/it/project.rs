@@ -219,6 +219,41 @@ async fn an_agent_opens_a_project_only_in_the_projects_folder_without_read_anywh
     session.open(&agent, path("inside")).await.expect("inside the projects folder");
 }
 
+/// A project at `top` that refers, whole, to a new project at `base` by the path `recorded`; both empty.
+fn referring(top: &Path, (base, recorded): (&Path, &str)) {
+    use sw_capture::eventfull_store::{ProjectOptions, Store, StoreOptions};
+    let options = || StoreOptions::new(ProjectOptions { deterministic: false, ..ProjectOptions::deterministic() });
+    for file in [top, base] {
+        std::fs::create_dir_all(file.parent().expect("a folder")).expect("its folder");
+    }
+    let below = Store::open(base, options()).expect("the base made");
+    let id = below.project().id();
+    below.close().expect("closed");
+    let store = Store::open(top, options()).expect("the top made");
+    store.refer(id, recorded, true).expect("the base referred to");
+    store.close().expect("closed");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agents_project_refers_outside_the_projects_folder_only_with_read_anywhere() {
+    let bench = Bench::on_files();
+    let projects = bench.root.path().join("projects");
+    referring(&projects.join("top.wwt"), (&bench.root.path().join("elsewhere/base.wwt"), "../elsewhere/base.wwt"));
+    referring(&projects.join("inner.wwt"), (&projects.join("below/base.wwt"), "below/base.wwt"));
+    let session = bench.served.session();
+    let agent = Bench::agent();
+
+    reach(&bench, (false, true));
+    assert_eq!(
+        refused(session.open(&agent, path("top")).await),
+        Some(SessionError::PathRefused),
+        "a reference outside"
+    );
+    session.open(&agent, path("inner")).await.expect("a reference inside the projects folder");
+    reach(&bench, (true, false));
+    session.open(&agent, path("top")).await.expect("a read anywhere follows the reference");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_session_in_memory_has_no_project_file() {
     let bench = Bench::new();

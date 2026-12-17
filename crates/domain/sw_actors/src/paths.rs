@@ -55,6 +55,8 @@ pub enum PathRefused {
     Resolve(std::io::Error),
     /// In the browser an agent or a tool reaches no files.
     NoFiles,
+    /// A project opened refers to a project outside the folder.
+    Reference,
 }
 
 impl core::fmt::Display for PathRefused {
@@ -66,6 +68,7 @@ impl core::fmt::Display for PathRefused {
             Self::Folder(e) => write!(f, "the folder cannot be resolved: {e}"),
             Self::Resolve(e) => write!(f, "the path cannot be resolved: {e}"),
             Self::NoFiles => f.write_str("in the browser an agent reaches no files"),
+            Self::Reference => f.write_str("the project refers to a project outside the folder"),
         }
     }
 }

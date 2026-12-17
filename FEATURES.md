@@ -252,9 +252,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   - The section is used whole or not at all: one that a project file sets, or with a key this version does not know,
     is held, and an agent then reads and writes only inside the app's folders.
   - Layout export and import use the layouts folder (`sw_commands/src/layouts.rs`), sound files the sounds folder.
-  - Project open and save-as use `<data>/projects`; a path without an extension gets `.wwt`. The untitled projects
-    stay out of an agent's reach whatever the settings: they hold other sessions' unsaved data
-    (`sw_commands/src/project.rs`). A save writes the file the project was opened from.
+  - Project open and save-as use `<data>/projects`; a path without an extension gets `.wwt`. Without
+    `agents.read_anywhere`, a project that refers to a project outside the folder (eventfull run references) does
+    not open for an agent. The untitled projects stay out of an agent's reach whatever the settings: they hold other
+    sessions' unsaved data (`sw_commands/src/project.rs`). A save writes the file the project was opened from.
   - Tests: `sw_actors/src/paths.rs`, `sw_settings/src/lib.rs`, `sw_commands/tests/it/{project,sound,layouts}.rs`.
 - ✅ **AI-10 Change feed**: `session.changes` streams what changed in the session, never the data. It resumes from a
   cursor; a resume from before the kept changes starts with a gap (`sw_session/src/changes.rs`,

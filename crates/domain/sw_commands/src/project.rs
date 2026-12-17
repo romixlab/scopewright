@@ -9,7 +9,8 @@
 //!
 //! A person's path is used as given. An agent's or a tool's is resolved by [sw_actors::confine] (AI-9): relative to
 //! the projects folder, an open anywhere the user can read while the setting `agents.read_anywhere` is on, a save as
-//! inside the folder unless `agents.write_anywhere` is on. The untitled folder, which holds the unsaved data
+//! inside the folder unless `agents.write_anywhere` is on. Without `agents.read_anywhere`, a project that refers to a
+//! project outside the folder does not open for an agent either. The untitled folder, which holds the unsaved data
 //! of other sessions, stays out of an agent's reach whatever the settings. A save writes the file the project was
 //! opened from. A path without an extension gets [EXTENSION]. A session in memory, as on the web, has no file: open
 //! and save are unavailable there, and a close of the only session starts a new one in memory.
@@ -211,6 +212,31 @@ pub(crate) fn file_for(
     Ok(file)
 }
 
+/// The folder the projects that a project opened for the caller of `cx` refers to must lie in: the projects folder
+/// for an agent or a tool that does not read anywhere, none for anyone else.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn references_in(folders: &Folders, actors: &Actors, cx: &wire_weaver::CallContext) -> Reply<Option<PathBuf>> {
+    let me = actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+    let confined = me.kind != sw_api_types::ActorKind::Person && !actors.reach().read_anywhere;
+    Ok(confined.then(|| folders.projects()))
+}
+
+/// Refuses `captures` when a project it refers to, at any depth, was found outside `folder`.
+#[cfg(not(target_arch = "wasm32"))]
+fn references_inside(captures: &Captures, folder: &Path) -> Reply<()> {
+    let refused = |refused: &sw_actors::PathRefused| {
+        marks::path_refused(refused);
+        CallError::Api(SessionError::PathRefused)
+    };
+    for reference in captures.store().references() {
+        let Some(found) = reference.found else { continue };
+        if !sw_actors::lies_in(folder, &found).map_err(|e| refused(&e))? {
+            return Err(refused(&sw_actors::PathRefused::Reference));
+        }
+    }
+    Ok(())
+}
+
 /// The untitled project of a new session with `record`, in RAM within `limits` until it spills under `folders`.
 ///
 /// # Errors
@@ -228,15 +254,22 @@ pub(crate) fn untitled(
 }
 
 /// The project at `file` for a new session with `record` whose time 0 is `wall_zero` in UTC, its tapes as stored
-/// there.
+/// there. A project it refers to must lie in `references_in`, when given.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn opened(folders: &Folders, (record, wall_zero): ([u8; 16], Tick), file: PathBuf) -> Reply<(Tapes, Project)> {
+pub(crate) fn opened(
+    folders: &Folders,
+    (record, wall_zero): ([u8; 16], Tick),
+    (file, references_in): (PathBuf, Option<&Path>),
+) -> Reply<(Tapes, Project)> {
     if !file.try_exists().map_err(|e| io("read", &e))? {
         return Err(CallError::Api(SessionError::NotFound));
     }
     let saved = Saved::new(file)?;
     let mut project = Project::new(folders.clone(), record, wall_zero);
     let captures = Captures::open(&saved.file, project.session, project.clock).map_err(|e| open_error(&e))?;
+    if let Some(folder) = references_in {
+        references_inside(&captures, folder)?;
+    }
     let tapes = Tapes::stored(captures, record).map_err(tape_error)?;
     project.settle(Some(saved), None);
     Ok((tapes, project))
