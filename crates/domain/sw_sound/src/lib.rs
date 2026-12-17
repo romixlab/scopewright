@@ -18,3 +18,6 @@ pub use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream};
 pub use eventfull_symphonia::{Encoding, Reshape, SoundFile};
 pub use track::{TrackSound, TrackStream};
 pub use write::{LABEL, Opened, SAMPLES_MAX, write};
+
+// The edges of the crate map; each `as _` goes once code names the crate.
+use eventfull_spectrogram as _;
