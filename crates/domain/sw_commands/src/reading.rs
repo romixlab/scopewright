@@ -66,7 +66,11 @@ pub(crate) fn start(session: &Arc<Session>, cx: &CallContext, plan: Plan) -> Rep
     };
     let task = Arc::clone(session);
     let shared = stop.clone();
-    let work = Box::pin(async move { read(&task, plan, run, (job, &shared)) });
+    let work = Box::pin(async move {
+        if !plan.spill_first || spilled(&task, (job, &shared)).await {
+            read(&task, plan, run, (job, &shared));
+        }
+    });
     if let Err(error) = session.tasks.spawn(TASK, work) {
         // The work was dropped with its run, which the store dropped then.
         marks::sound_failed(NOT_OPENED, &error);
@@ -76,17 +80,24 @@ pub(crate) fn start(session: &Arc<Session>, cx: &CallContext, plan: Plan) -> Rep
     Ok((job, id))
 }
 
-/// Runs the job: spills when asked, writes the file's samples on `run`, and adds the run to its tape.
-fn read(session: &Session, plan: Plan, mut run: Unjoined, (job, stop): (JobId, &Stop)) {
-    let Plan { found, name, joins, start, spill_first, .. } = plan;
-    let Found { mut sound, .. } = found;
-    if spill_first && !stop.asked() {
-        if let Err(error) = crate::memory::spill(session) {
-            marks::sound_failed(NOT_OPENED, &error);
-            return end(session, job, Ended::Failed(&error.to_string()));
-        }
-        progress(session, job, Permille::new(0), READING);
+/// Spills `session` to disk before the job's samples go in, unless the job was cancelled; whether the read goes on.
+async fn spilled(session: &Arc<Session>, (job, stop): (JobId, &Stop)) -> bool {
+    if stop.asked() {
+        return true;
     }
+    if let Err(error) = crate::memory::spill(session).await {
+        marks::sound_failed(NOT_OPENED, &error);
+        end(session, job, Ended::Failed(&error.to_string()));
+        return false;
+    }
+    progress(session, job, Permille::new(0), READING);
+    true
+}
+
+/// Runs the job: writes the file's samples on `run`, and adds the run to its tape.
+fn read(session: &Session, plan: Plan, mut run: Unjoined, (job, stop): (JobId, &Stop)) {
+    let Plan { found, name, joins, start, .. } = plan;
+    let Found { mut sound, .. } = found;
     let total = sw_sound::samples(&sound);
     let mut told = None;
     let mut pace = |written: Count<Sample, u64>| {

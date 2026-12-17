@@ -61,10 +61,13 @@ fn fault(fault: &CompareFault) -> CallError<SessionError> {
 
 /// Compares the projects of `ids` in a new session, lined up by `alignment`, and binds the caller to it.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn compare(process: &Process, cx: &CallContext, ids: &[SessionId], alignment: &AlignmentOwned) -> Reply<SessionId> {
+pub(crate) async fn compare(process: &Process, cx: &CallContext, ids: &[SessionId], alignment: &AlignmentOwned) -> Reply<SessionId> {
     let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
     let members = sessions_of(process, ids)?;
-    let files = members.iter().map(|member| file_of(member)).collect::<Reply<Vec<PathBuf>>>()?;
+    let mut files = Vec::with_capacity(members.len());
+    for member in &members {
+        files.push(file_of(member).await?);
+    }
     let file = free_file(&folders, &members)?;
     let paths: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
     let wall_zero = process.common().clock.wall_zero();
@@ -104,11 +107,11 @@ fn sessions_of(process: &Process, ids: &[SessionId]) -> Reply<Vec<Arc<Session>>>
     Ok(found)
 }
 
-/// The file or folder `session`'s project lies in, spilled from RAM first.
+/// The file or folder `session`'s project lies in, spilled from RAM first: waits for the spill to end.
 #[cfg(not(target_arch = "wasm32"))]
-fn file_of(session: &Session) -> Reply<PathBuf> {
+async fn file_of(session: &Arc<Session>) -> Reply<PathBuf> {
     session.compared.store(true, Ordering::Release);
-    crate::memory::spill(session)?;
+    crate::memory::spill(session).await?;
     session.note(ChangeKind::Storage);
     let captures = session.tapes().captures().clone();
     let path = captures.spilled_to().or_else(|| captures.store().path().map(Path::to_path_buf));

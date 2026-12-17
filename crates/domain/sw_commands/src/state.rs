@@ -74,6 +74,9 @@ pub(crate) struct Session {
     pub(crate) limits: Arc<Mutex<Limits>>,
     /// Wakes the session's keeper ([crate::memory]).
     pub(crate) nudge: Arc<Nudge>,
+    /// Whether a spill runs, one at a time ([crate::spilling]).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) spilling: crate::spilling::Spilling,
     /// The record of the session: see [record_of].
     pub(crate) record: [u8; 16],
     /// The name `session.new` gave it, shown while its project is untitled.
@@ -149,6 +152,8 @@ impl Session {
             counts,
             limits,
             nudge: Arc::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            spilling: crate::spilling::Spilling::default(),
             record,
             name,
             tapes: Mutex::new(tapes),

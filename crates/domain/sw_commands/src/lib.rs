@@ -63,6 +63,8 @@ mod sources;
 mod spectrogram;
 #[cfg(not(target_arch = "wasm32"))]
 mod spectrograms;
+#[cfg(not(target_arch = "wasm32"))]
+mod spilling;
 mod state;
 #[cfg(not(target_arch = "wasm32"))]
 mod suggest;
@@ -90,6 +92,8 @@ pub use project::{EXTENSION, ProjectError};
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
 pub use session::{SessionArea, UNTITLED};
+#[cfg(not(target_arch = "wasm32"))]
+pub use spilling::TASK as SPILL_TASK;
 pub use sw_capture::Tick;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tasks::Threads;

@@ -1,5 +1,5 @@
-//! The session's keeping (PLAT-8): its size and place on the bottom bar, a save that runs while the window works on,
-//! and closing it with unsaved changes asks Save, Discard or Cancel, from the File menu's Close session and from the
+//! The session's keeping (PLAT-8): its size and place on the bottom bar, a save and a spill that run while the window
+//! works on, and closing it with unsaved changes asks Save, Discard or Cancel, from the File menu's Close session and from the
 //! window's close button.
 
 use egui::{Key, Modifiers, ViewportEvent, ViewportId};
@@ -9,7 +9,7 @@ use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{JobStateOwned, Session as _};
-use sw_commands::{HeldTasks, SAVE_TASK, Threads};
+use sw_commands::{HeldTasks, SAVE_TASK, SPILL_TASK, Threads};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use sw_session_ui::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE};
 use wire_weaver::CallContext;
@@ -182,4 +182,30 @@ fn closing_the_window_while_a_save_runs_waits_for_its_end() {
         }
     }
     panic!("the window closes once the save ends, within {FRAMES_MAX} frames");
+}
+
+#[test]
+fn frames_go_on_while_a_spill_copies_the_session() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let tasks = Arc::new(HeldTasks::new(SPILL_TASK, Arc::new(Threads)));
+    let limits = sw_commands::Limits::default();
+    let session =
+        Session::on_files_running("roman", [1; 16], (root.path().to_owned(), limits), tasks.clone()).expect("an untitled project");
+    let mut h = app_with_data(&session);
+    let cx = CallContext::local();
+    let served = session.served();
+    let area = served.session();
+    let mut spill = Box::pin(area.spill(&cx));
+    let answered = block_on(futures_lite::future::poll_once(spill.as_mut()));
+    assert!(answered.is_none(), "the spill copies on a task of its own");
+    let mut work = tasks.take().expect("the spill's copy is held");
+
+    with_data(&session);
+    for _ in 0..FRAMES_MAX {
+        h.step();
+    }
+    assert!(shows(&h, "RAM"), "frames rendered while the copy waits, the session still in RAM");
+    while block_on(futures_lite::future::poll_once(work.as_mut())).is_none() {}
+    block_on(spill).expect("spilled");
+    until(&mut h, "the bar shows the session in the untitled folder", |h| shows(h, "On disk in untitled/"));
 }
