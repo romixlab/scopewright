@@ -276,24 +276,8 @@ pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()>
         After::Untitled => fresh(project.as_mut()).map(|(captures, scratch)| (Some(captures), scratch))?,
         After::Ended => (None, None),
     };
-    let closed = {
-        let mut tapes = session.tapes();
-        let now = session.clock.now();
-        tapes.stop_recording(now);
-        session.settled(&tapes);
-        let mut closed = tapes.close_runs(now).map_err(tape_error);
-        if closed.is_ok() && project.as_ref().is_some_and(|project| !project.untitled_now()) {
-            closed = tapes.take_back().map_err(|e| io("taken back", &e));
-        }
-        if closed.is_ok()
-            && let Some(captures) = captures
-        {
-            *tapes = Tapes::new(captures, session.record);
-            session.swapped(&tapes);
-        }
-        closed
-    };
-    if let Err(error) = closed {
+    let saved = project.as_ref().is_some_and(|project| !project.untitled_now());
+    if let Err(error) = close_tapes(session, saved, captures) {
         // The new untitled project goes unused.
         if let Some(scratch) = scratch {
             Project::remove(&scratch);
@@ -301,14 +285,37 @@ pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()>
         return Err(error);
     }
     if let Some(project) = project.as_mut() {
-        match after {
-            After::Untitled => project.settle(None, scratch),
-            After::Ended if project.untitled_now() => project.drop_scratch(),
-            After::Ended => {}
-        }
+        after_close(project, after, scratch);
     }
     moved(session);
     Ok(())
+}
+
+/// Stops the recording of `session` and closes its tapes' runs. A `saved` project takes back what it did not save;
+/// `captures`, when given, replace the tapes.
+fn close_tapes(session: &Session, saved: bool, captures: Option<Captures>) -> Reply<()> {
+    let mut tapes = session.tapes();
+    let now = session.clock.now();
+    tapes.stop_recording(now);
+    session.settled(&tapes);
+    tapes.close_runs(now).map_err(tape_error)?;
+    if saved {
+        tapes.take_back().map_err(|e| io("taken back", &e))?;
+    }
+    if let Some(captures) = captures {
+        *tapes = Tapes::new(captures, session.record);
+        session.swapped(&tapes);
+    }
+    Ok(())
+}
+
+/// Settles `project` after its close: an untitled project takes its place, or an ended untitled one drops its folder.
+fn after_close(project: &mut Project, after: After, scratch: Option<PathBuf>) {
+    match after {
+        After::Untitled => project.settle(None, scratch),
+        After::Ended if project.untitled_now() => project.drop_scratch(),
+        After::Ended => {}
+    }
 }
 
 /// The store of a new untitled project: in `project`'s scratch folder, or in memory for a session without files.

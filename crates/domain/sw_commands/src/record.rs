@@ -74,6 +74,24 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
     };
     let mut claimed = claim(process, &session, &mut picked, spec.sources.is_none()).map_err(CallError::Api)?;
     let clocks = clocks(&session, cx, &picked).await;
+    let streams = open_all(process, cx, picked, &clocks, spec.sources.is_some()).await?;
+    if streams.is_empty() {
+        return Err(CallError::Api(CaptureError::NoSources));
+    }
+    let tape = start(&session, spec.name, streams)?;
+    claimed.started = true;
+    Ok(tape)
+}
+
+/// Opens the streams of `picked`. One that does not open ends the call when the sources were `named`; else it is
+/// logged and left out.
+async fn open_all(
+    process: &Process,
+    cx: &CallContext,
+    picked: Vec<Picked<'_>>,
+    clocks: &BTreeMap<String, DeviceClock>,
+    named: bool,
+) -> Result<Vec<OpenStream>, CallError<CaptureError>> {
     let mut streams = Vec::with_capacity(picked.len());
     for picked in picked {
         match picked.open(cx).await {
@@ -82,16 +100,11 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
                 items,
                 clock: clocks.get(&picked.device.role).copied(),
             }),
-            Err(error) if spec.sources.is_some() => return Err(error.into()),
+            Err(error) if named => return Err(error.into()),
             Err(error) => marks::not_opened(&picked.device.role, &picked.stream.name, &error),
         }
     }
-    if streams.is_empty() {
-        return Err(CallError::Api(CaptureError::NoSources));
-    }
-    let tape = start(&session, spec.name, streams)?;
-    claimed.started = true;
-    Ok(tape)
+    Ok(streams)
 }
 
 /// The clocks of the devices of `picked` that tell their time, by role: they place stamped items and the head times
