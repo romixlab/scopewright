@@ -31,15 +31,24 @@ ve_widget = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 ww_uart = { workspace = true, features = ["std"] }
 
+# sound files played through the sound device (FILE-2); the player reads and plays on threads, which the web lacks
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+eventfull_audio_out = { workspace = true }
+eventfull_player = { workspace = true }
+sw_sound = { workspace = true }
+
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 eventfull_headless = { workspace = true }
+eventfull_player = { workspace = true, features = ["fakes"] }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
 sw_capture_api = { workspace = true, features = ["std"] }
 sw_fake_device = { workspace = true }
 sw_i2c = { workspace = true }
+sw_sound_testkit = { workspace = true }
 sw_ui_testkit = { workspace = true }
+tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt"] }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_i2c = { workspace = true, features = ["std"] }

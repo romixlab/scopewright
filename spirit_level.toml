@@ -292,8 +292,8 @@ reason = "small units from the start: a new workspace has nothing over the limit
 
 # Native pieces of the windowing stack and of USB; none is built from bundled C sources of a library
 [lints.no-sys-crates]
-allow = ["cc", "io-kit-sys", "objc-sys", "pkg-config", "rayon-core", "wasm-bindgen-shared"]
-reason = "winit and wgpu need them for native windowing; io-kit-sys is nusb's bindings to macOS IOKit, no bundled C, not built on Linux or Windows; rayon-core and wasm-bindgen-shared set `links` only to keep one copy in a graph; named in AGENTS.md"
+allow = ["alsa-sys", "cc", "io-kit-sys", "objc-sys", "pkg-config", "rayon-core", "wasm-bindgen-shared"]
+reason = "winit and wgpu need them for native windowing; io-kit-sys is nusb's bindings to macOS IOKit, no bundled C, not built on Linux or Windows; rayon-core and wasm-bindgen-shared set `links` only to keep one copy in a graph; alsa-sys links the system's ALSA library through cpal, for sound out on Linux, not on the web; named in AGENTS.md"
 
 # No workspace-hack crate until the workspace has enough crates to measure what it saves
 [lints.hakari-generate]

@@ -108,3 +108,21 @@ fn another_shape_is_refused() {
     };
     assert!(matches!(sound.sound(sound.span(), other), Err(SoundError::Shape)), "refused");
 }
+
+/// The sound under a tick is the file's track whose span holds it; before its first sample or at its end there is none.
+#[test]
+fn the_sound_under_a_tick_is_the_files_track_that_holds_it() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let path = wav(dir.path(), "16.wav", 2, &[0; 1920]);
+    let captures = Captures::in_memory().expect("a store in memory");
+    let mut capture = captures.begin(1).expect("a run");
+    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let opened = write(&mut capture, &mut file, "clip.wav", START).expect("the clip written");
+    capture.close().expect("the run closed");
+    let store = captures.store();
+    let inside = TrackSound::at(store, Tick(START.0 + 5_000_000)).expect("a read").expect("the clip is there");
+    assert_eq!(inside.track(), opened.track, "the clip's track");
+    assert_eq!(inside.span(), opened.span, "its span");
+    assert!(TrackSound::at(store, Tick(START.0 - 1)).expect("a read").is_none(), "nothing before it");
+    assert!(TrackSound::at(store, opened.span.end()).expect("a read").is_none(), "nothing at its end");
+}

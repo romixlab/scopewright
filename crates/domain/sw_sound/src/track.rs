@@ -1,6 +1,6 @@
 //! A sound file's track read back from the store as sound, at its own rate and channels.
 
-use crate::SoundError;
+use crate::{LABEL, SoundError};
 use eventfull_core::{ItemsOwned, RunId, TrackId, TrackKindOwned};
 use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream, TICKS_PER_SECOND};
 use eventfull_store::read::ChainReader;
@@ -113,9 +113,40 @@ impl TrackSound {
         })
     }
 
+    /// The sound of a file that stands at `at` in `store`: the first track labelled [LABEL], of the runs the project
+    /// shows in the order of their ids, whose span holds `at`. None where no file's sound stands.
+    ///
+    /// # Errors
+    ///
+    /// [SoundError::Store] when the store refuses a read.
+    pub fn at(store: &Arc<Store>, at: Tick) -> Result<Option<Self>, SoundError> {
+        let state = store.project().state();
+        for (run, _) in state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed) {
+            let described = store.described(*run)?;
+            for def in described.tracks.values().filter(|def| def.label == LABEL) {
+                match Self::open(Arc::clone(store), *run, describe::track_def_id(def)) {
+                    Ok(sound) if sound.span.contains(at) => return Ok(Some(sound)),
+                    Ok(_) | Err(SoundError::NotSound(_)) => {}
+                    Err(e) => return Err(e),
+                }
+            }
+        }
+        Ok(None)
+    }
+
     /// Where its sound stands: from its first sample to just after its last.
     pub const fn span(&self) -> TickSpan {
         self.span
+    }
+
+    /// The run that holds its track.
+    pub const fn run(&self) -> RunId {
+        self.run
+    }
+
+    /// Its track.
+    pub const fn track(&self) -> TrackId {
+        self.track
     }
 }
 

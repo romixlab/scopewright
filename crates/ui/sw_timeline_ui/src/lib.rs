@@ -4,6 +4,9 @@
 //! what will show and offers the ways to start: connect a device, open a capture, the demo; the ones not built yet are
 //! off with the reason. A click on connect is the app's to follow ([take_start]).
 //!
+//! A sound file opened into the session draws as a waveform lane; Space with the cursor on it plays it through the
+//! sound device (FILE-2, [play]).
+//!
 //! The panel draws the session's store of the moment: it is built again when a project opens, is saved under a new
 //! name or closes (PLAT-8).
 //!
@@ -12,6 +15,8 @@
 
 mod act;
 mod i2c;
+#[cfg(not(target_arch = "wasm32"))]
+mod play;
 mod uart;
 
 use eventfull_gpu::GpuLanes;
@@ -78,6 +83,33 @@ pub struct TimelinePanel {
     /// Transient: why the last frame drew nothing.
     #[serde(skip)]
     error: Option<String>,
+    /// Transient: the sound device and the player of the file played last.
+    #[serde(skip)]
+    playback: Playback,
+}
+
+/// The panel's playback of sound files.
+#[cfg(not(target_arch = "wasm32"))]
+type Playback = play::Playback;
+
+/// The web build plays no sound: eventfull's player reads and plays on threads of its own.
+#[cfg(target_arch = "wasm32")]
+#[derive(Default)]
+struct Playback;
+
+#[cfg(target_arch = "wasm32")]
+impl Playback {
+    /// No player ever owns the view's time.
+    const fn holds(&self) -> bool {
+        false
+    }
+
+    const fn stop(&mut self) {}
+
+    /// No sound device is opened, so none fails.
+    const fn fault(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// What the panel draws with: the timeline, its view and layout, and the lane bodies on the GPU.
@@ -85,6 +117,9 @@ struct Drawn {
     /// The count of the session's stores it was built on ([Commands::stores]); another count rebuilds it.
     stores: u64,
     timeline: Timeline,
+    /// The store the timeline reads, where a played file's sound is read too.
+    #[cfg(not(target_arch = "wasm32"))]
+    store: Arc<Store>,
     view: ViewState,
     layout: LayoutOwned,
     /// The span bars' painter; none without a wgpu render state, when only the labels draw.
@@ -112,14 +147,31 @@ impl Drawn {
         Ok(Self {
             stores,
             timeline,
+            #[cfg(not(target_arch = "wasm32"))]
+            store: Arc::clone(captures.store()),
             view,
             layout: LayoutOwned::new("session"),
             lanes,
         })
     }
 
-    fn show(&mut self, ui: &mut egui::Ui, now: Tick) -> Result<(), String> {
-        self.view.follow_to(now).map_err(|e| e.to_string())?;
+    fn show(&mut self, ui: &mut egui::Ui, now: Tick, playback: &mut Playback) -> Result<(), String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let stage = play::Stage {
+                store: &self.store,
+                clock: self.view.clock().key(),
+                ctx: ui.ctx(),
+            };
+            playback.drive(&mut self.view, &stage)?;
+            if playback.plays() {
+                ui.ctx().request_repaint();
+            }
+        }
+        // A file's player owns the view's time while it holds: the window follows its playhead, not the session's.
+        if !playback.holds() {
+            self.view.follow_to(now).map_err(|e| e.to_string())?;
+        }
         let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
         let frame = Frame {
             title: "Session",
@@ -138,10 +190,13 @@ impl Drawn {
     }
 }
 
-/// Whether `store` holds no track yet, of a run being written or of a finished one.
+/// Whether `store` holds no track yet, of a run being written or of a finished one the project shows, such as a file
+/// opened into the session.
 fn holds_none(store: &Store) -> Result<bool, StoreError> {
     let now = store.snapshot()?;
-    Ok(now.layers.is_empty() && now.runs.values().all(|run| run.tracks.is_empty()))
+    let shown = store.project().state();
+    let closed = shown.runs.values().any(|run| !run.hidden && !run.removed && !run.tracks.is_empty());
+    Ok(now.layers.is_empty() && !closed && now.runs.values().all(|run| run.tracks.is_empty()))
 }
 
 /// What a click on the empty timeline asks of the app.
@@ -209,6 +264,19 @@ impl TimelinePanel {
         self.empty
     }
 
+    /// Whether a sound file plays.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn plays(&self) -> bool {
+        self.playback.plays()
+    }
+
+    /// Plays sound files on `device` and runs their player on `wall` while no sound plays, in place of the system's
+    /// default device and clock.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_sound_out(&mut self, device: Arc<dyn eventfull_player::AudioOut>, wall: Arc<dyn eventfull_view::PlayClock>) {
+        self.playback.out = play::SoundOut::new(device, wall);
+    }
+
     /// Why the last frame drew nothing, if it did not.
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()
@@ -237,6 +305,7 @@ impl Widget for TimelinePanel {
         // A project opened, saved under a new name or closed puts the tapes in another store.
         if self.drawn.as_ref().is_some_and(|drawn| drawn.stores != commands.stores()) {
             self.drawn = None;
+            self.playback.stop();
         }
         if self.drawn.is_none() {
             let none = holds_none(commands.captures().store()).map_err(|e| e.to_string());
@@ -258,7 +327,7 @@ impl Widget for TimelinePanel {
         }
         let Some(drawn) = &mut self.drawn else { return };
         let now = Tick(commands.now().raw());
-        self.error = drawn.show(ui, now).err();
+        self.error = drawn.show(ui, now, &mut self.playback).err();
         if let Some(error) = &self.error {
             ui.label(format!("{NOT_DRAWN}: {error}"));
         }
@@ -271,11 +340,14 @@ impl Widget for TimelinePanel {
         let led = match (&self.error, self.drawn.as_ref().map(|d| d.lanes.is_some())) {
             (Some(error), _) => Some((Status::Crit, error.clone())),
             (None, Some(false)) => Some((Status::Warn, "no GPU: lanes show their labels only".to_owned())),
-            _ => None,
+            _ => self
+                .playback
+                .fault()
+                .map(|fault| (Status::Warn, format!("{fault}: sound files play without sound"))),
         };
         FrameSpec {
             led,
-            about: "The session's tracks on one time axis: a lane per recorded stream. The Who track shows each act on hardware, a lane per actor.".to_owned(),
+            about: "The session's tracks on one time axis: a lane per recorded stream. The Who track shows each act on hardware, a lane per actor. A sound file opened into the session draws as a waveform; Space with the cursor on it plays it.".to_owned(),
             ..FrameSpec::default()
         }
     }
