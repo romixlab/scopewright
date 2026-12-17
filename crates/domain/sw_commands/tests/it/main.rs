@@ -20,6 +20,7 @@ mod rate;
 mod read_only;
 mod reads;
 mod record;
+mod recover;
 mod saving;
 mod session;
 mod sessions;
@@ -142,6 +143,14 @@ impl Bench {
         })
     }
 
+    /// A new start on the files `root` already holds, as after a quit or a crash (PLAT-20).
+    fn on_files_again(root: tempfile::TempDir, record: [u8; 16], wall_zero: Tick, limits: Limits) -> Self {
+        Self::made_on(root, wall_zero, |actors, clock, root| {
+            let folders = sw_paths::Folders::under(root.to_owned());
+            Commands::on_files(actors, clock, Arc::new(TokioTasks), folders, record, limits).expect("an untitled project")
+        })
+    }
+
     /// The bench without a disk for its sessions, as on the web, within `limits`.
     fn in_memory_within(limits: Limits) -> Self {
         Self::made(|actors, clock, _root| Commands::within(actors, clock, Arc::new(TokioTasks), [7; 16], limits).expect("a store in RAM"))
@@ -154,6 +163,16 @@ impl Bench {
 
     /// [Self::made] on a clock whose session time 0 is `wall_zero` in UTC.
     fn made_at(wall_zero: Tick, make: impl FnOnce(Arc<Actors>, Arc<TokioClock>, &std::path::Path) -> Commands) -> Self {
+        let root = tempfile::tempdir().expect("a scratch folder");
+        Self::made_on(root, wall_zero, make)
+    }
+
+    /// [Self::made_at] on `root`, a scratch folder of its own or one kept from an earlier bench.
+    fn made_on(
+        root: tempfile::TempDir,
+        wall_zero: Tick,
+        make: impl FnOnce(Arc<Actors>, Arc<TokioClock>, &std::path::Path) -> Commands,
+    ) -> Self {
         let clock = Arc::new(TokioClock { zero: Instant::now(), wall_zero });
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let joining = Joining {
@@ -163,7 +182,6 @@ impl Bench {
             client: None,
         };
         actors.join(AGENT, &joining, clock.now()).expect("the agent joins");
-        let root = tempfile::tempdir().expect("a scratch folder");
         let commands = make(Arc::new(actors), clock, root.path());
         commands.set_widget_kinds(["terminal".to_owned()]);
         let device = Arc::new(FakePortwright::new());

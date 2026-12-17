@@ -139,6 +139,18 @@ pub(crate) fn memory_full(memory_max: u64) {
     );
 }
 
+/// A spilled untitled project at `path` is removed at start, because of `why`: it is empty, or past
+/// `session.untitled_keep_days` (PLAT-20).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn untitled_removed(why: &'static str, path: &str) {
+    logweaver_marks::info!(
+        name: "project.untitled_removed",
+        "a spilled untitled project is removed, {why}: {path}",
+        why: str = why,
+        path: str = head(path, PATH_HEAD_MAX)
+    );
+}
+
 /// The streams of the device under `role` are not listed because of `error`.
 pub(crate) fn no_streams(role: &str, error: &StreamsError) {
     logweaver_marks::warn!(

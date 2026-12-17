@@ -38,6 +38,10 @@ pub(crate) struct Process {
     /// The folders the untitled project of a new session goes in; none for sessions in memory.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) folders: Mutex<Option<sw_paths::Folders>>,
+    /// The spilled untitled projects left in the untitled folder at start, offered back by `session.untitled`
+    /// (PLAT-20).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) recoverable: Mutex<Vec<crate::recovery::Recoverable>>,
     /// The streams each session records.
     pub(crate) recorders: Mutex<Recorders>,
     pub(crate) layout: Mutex<Current>,
@@ -75,6 +79,8 @@ impl Process {
             sessions: Mutex::new(Sessions::new(Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            recoverable: Mutex::default(),
             recorders: Mutex::default(),
             layout: Mutex::default(),
             files: Mutex::default(),
@@ -202,6 +208,21 @@ impl Process {
         let removed = self.with_sessions(|sessions| if unused(sessions) { sessions.remove(id) } else { None });
         // The session drops here, outside the lock, and removes its scratch folder.
         drop((session, removed));
+    }
+
+    /// The spilled untitled projects left in the untitled folder at start, still not opened or discarded (PLAT-20).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn recoverable(&self) -> Vec<crate::recovery::Recoverable> {
+        locked(&self.recoverable).clone()
+    }
+
+    /// Takes the recoverable untitled project at `path` out of the list and gives it, once it is opened or
+    /// discarded; `None` when `path` is not one of them.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn take_recoverable(&self, path: &std::path::Path) -> Option<crate::recovery::Recoverable> {
+        let mut recoverable = locked(&self.recoverable);
+        let at = recoverable.iter().position(|found| found.path == path)?;
+        Some(recoverable.remove(at))
     }
 
     /// Takes session `id` out, unless it is the only one; its connections move to the focused session.

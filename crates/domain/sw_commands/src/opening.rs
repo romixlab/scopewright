@@ -113,11 +113,13 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         session.id
     } else {
         let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
-        make(process, name, |record| {
-            project::opened(&folders, (record, process.common().clock.wall_zero()), (file, references_in.as_deref()))
+        let id = make(process, name, |record| {
+            project::opened(&folders, (record, process.common().clock.wall_zero()), (file.clone(), references_in.as_deref()))
                 .map(|(tapes, project)| (tapes, Some(project)))
         })?
-        .id
+        .id;
+        drop(process.take_recoverable(&file));
+        id
     };
     attach(process, cx, id)?;
     if let Some(session) = process.with_sessions(|sessions| sessions.get(id).cloned()) {

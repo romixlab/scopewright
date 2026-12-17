@@ -13,8 +13,10 @@
 //! inside the folder unless `agents.write_anywhere` is on. Without `agents.read_anywhere`, a project that refers to a
 //! project outside the folder does not open for an agent either. The untitled folder, which holds the unsaved data
 //! of other sessions, stays out of an agent's reach whatever the settings. A save writes the file the project was
-//! opened from. A path without an extension gets [EXTENSION]. A session in memory, as on the web, has no file: open
-//! and save are unavailable there, and a close of the only session starts a new one in memory.
+//! opened from. A path without an extension gets [EXTENSION], unless it already names a folder there: an untitled
+//! project spilled under the untitled folder (PLAT-20) opens or is discarded by that exact path. A session in
+//! memory, as on the web, has no file: open and save are unavailable there, and a close of the only session starts
+//! a new one in memory.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
 use crate::calls::{cut, invalid, wrong_state};
@@ -228,7 +230,7 @@ pub(crate) fn file_for(
 ) -> Reply<PathBuf> {
     let me = actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let mut named = PathBuf::from(path);
-    if named.extension().is_none() {
+    if named.extension().is_none() && !named.exists() {
         named.set_extension(EXTENSION);
     }
     let named = named.to_str().expect("a path made of text and the extension is text");

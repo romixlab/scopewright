@@ -14,7 +14,7 @@ use sw_session_api::{FilePathOwned, KeptOwned, PROJECT_PATH_MAX, Session as _, S
 use sw_sound_testkit::Clip;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
-use ww_si::{Count, Nanos};
+use ww_si::{Count, Nanos, Secs};
 use ww_uart::Second;
 
 /// One MiB.
@@ -28,6 +28,7 @@ pub(crate) fn limits(spill: u64, max: u64) -> Limits {
         spill_bytes: Count::new(spill),
         spill_idle: Nanos::new(300_000_000_000),
         memory_max: Count::new(max),
+        untitled_keep: Secs::new(1_209_600),
     }
 }
 
