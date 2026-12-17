@@ -88,12 +88,22 @@ impl BurstsSettings {
     /// bursts begin.
     #[must_use]
     pub fn refused(&self) -> Option<&'static str> {
+        self.criteria_refused().or_else(|| self.times_refused())
+    }
+
+    /// Why the criteria are refused: none set, or one that ends over where it starts.
+    fn criteria_refused(&self) -> Option<&'static str> {
         if self.level.is_none() && self.ratio.is_none() {
             return Some("a level or a ratio criterion, at least one");
         }
         if [self.level, self.ratio].iter().flatten().any(|t| t.off.get() > t.on.get()) {
             return Some("a criterion ends at or under where it starts");
         }
+        None
+    }
+
+    /// Why the windows, the gap, the longest burst or the centroid's frames are refused.
+    fn times_refused(&self) -> Option<&'static str> {
         if self.short.get() == 0 || self.short.get() >= self.long.get() {
             return Some("the envelope's time constant is above 0 and under the background's");
         }

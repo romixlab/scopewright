@@ -61,6 +61,21 @@ pub(crate) fn analyse_entry(has: bool) -> LaneAction {
     }
 }
 
+/// An entry of a bursts lane's submenu before it is checked against the session: its id, label, hover, submenu and
+/// whether it holds.
+struct Choice {
+    /// The entry's id, from [`PREFIX`].
+    id: String,
+    /// What the entry reads.
+    label: String,
+    /// What it does, in words.
+    hover: String,
+    /// The submenu it is in.
+    menu: &'static str,
+    /// Whether the lane's settings are its own: the entry is ticked.
+    holds: bool,
+}
+
 /// A bursts lane's entries: its thresholds, ticked where they hold, the presets, and Remove. `channels`: the
 /// input's channels, `None` where its run cannot be read.
 pub(crate) fn settings_entries(
@@ -75,69 +90,20 @@ pub(crate) fn settings_entries(
     } else {
         "A change finds them again."
     };
-    let entry = |id: String, label: String, hover: String, (menu, holds): (&str, bool)| {
-        let off = changed(now, &id, presets).map_or_else(
-            || Some("No ratio criterion: choose where a burst starts first".to_owned()),
-            |next| refused(next, channels),
-        );
-        LaneAction {
-            id,
-            label,
-            hover: format!("{hover} {again}"),
-            off,
-            menu: vec![menu.to_owned()],
-            checked: Some(holds),
-        }
-    };
-    let mut entries = Vec::new();
-    let ratio = now.ratio;
-    for on in offered(&RATIOS_ON, ratio.map(|r| r.on.get())) {
-        let hover = format!("A burst starts where its envelope is {} over the background.", db(on));
-        entries.push(entry(
-            format!("bursts.ratio-on.{on}"),
-            db(on),
-            hover,
-            ("Ratio on", ratio.is_some_and(|r| r.on.get() == on)),
-        ));
-    }
-    let hover = "No ratio criterion: the level alone decides.".to_owned();
-    entries.push(entry(NO_RATIO.to_owned(), "None".to_owned(), hover, ("Ratio on", ratio.is_none())));
-    for off in offered(&RATIOS_OFF, ratio.map(|r| r.off.get())) {
-        let hover = format!("A burst may end where its envelope falls under {} over the background.", db(off));
-        entries.push(entry(
-            format!("bursts.ratio-off.{off}"),
-            db(off),
-            hover,
-            ("Ratio off", ratio.is_some_and(|r| r.off.get() == off)),
-        ));
-    }
-    for short in offered(&SHORTS, Some(now.short.get())) {
-        let hover = format!("The envelope averages the signal's power over {}: shorter follows faster clicks.", time(short));
-        entries.push(entry(
-            format!("bursts.short.{short}"),
-            time(short),
-            hover,
-            ("Short window", now.short.get() == short),
-        ));
-    }
-    for long in offered(&LONGS, Some(now.long.get())) {
-        let hover = format!("The background averages the power over {}; no burst starts this long after the start.", time(long));
-        entries.push(entry(format!("bursts.long.{long}"), time(long), hover, ("Long window", now.long.get() == long)));
-    }
-    for gap in offered(&GAPS, Some(now.gap.get())) {
-        let hover = format!("A burst ends after {} under its off thresholds: closer bursts are one.", time(gap));
-        entries.push(entry(format!("bursts.gap.{gap}"), time(gap), hover, ("Min gap", now.gap.get() == gap)));
-    }
-    let listed = channels.unwrap_or(0).min(CHANNELS_MAX);
-    for channel in (0..listed).chain((now.channel >= listed).then_some(now.channel)) {
-        let hover = format!("Reads channel {channel} of the series, counted from 0.");
-        entries.push(entry(
-            format!("bursts.channel.{channel}"),
-            format!("Channel {channel}"),
-            hover,
-            ("Channel", now.channel == channel),
-        ));
-    }
+    let choices = ratio_choices(now).into_iter().chain(time_choices(now)).chain(channel_choices(now, channels));
+    let mut entries: Vec<LaneAction> = choices
+        .map(|choice| LaneAction {
+            off: changed(now, &choice.id, presets).map_or_else(
+                || Some("No ratio criterion: choose where a burst starts first".to_owned()),
+                |next| refused(next, channels),
+            ),
+            id: choice.id,
+            label: choice.label,
+            hover: format!("{} {again}", choice.hover),
+            menu: vec![choice.menu.to_owned()],
+            checked: Some(choice.holds),
+        })
+        .collect();
     entries.extend(preset_entries(now, presets, (running, channels)));
     entries.push(LaneAction {
         id: REMOVE.to_owned(),
@@ -146,6 +112,78 @@ pub(crate) fn settings_entries(
         ..LaneAction::default()
     });
     entries
+}
+
+/// The entries of the Ratio on and Ratio off submenus of a lane with settings `now`.
+fn ratio_choices(now: BurstsSettings) -> Vec<Choice> {
+    let ratio = now.ratio;
+    let ons = offered(&RATIOS_ON, ratio.map(|r| r.on.get())).into_iter().map(|on| Choice {
+        id: format!("bursts.ratio-on.{on}"),
+        label: db(on),
+        hover: format!("A burst starts where its envelope is {} over the background.", db(on)),
+        menu: "Ratio on",
+        holds: ratio.is_some_and(|r| r.on.get() == on),
+    });
+    let none = Choice {
+        id: NO_RATIO.to_owned(),
+        label: "None".to_owned(),
+        hover: "No ratio criterion: the level alone decides.".to_owned(),
+        menu: "Ratio on",
+        holds: ratio.is_none(),
+    };
+    let offs = offered(&RATIOS_OFF, ratio.map(|r| r.off.get())).into_iter().map(|off| Choice {
+        id: format!("bursts.ratio-off.{off}"),
+        label: db(off),
+        hover: format!("A burst may end where its envelope falls under {} over the background.", db(off)),
+        menu: "Ratio off",
+        holds: ratio.is_some_and(|r| r.off.get() == off),
+    });
+    ons.chain([none]).chain(offs).collect()
+}
+
+/// The entries of the Short window, Long window and Min gap submenus of a lane with settings `now`.
+fn time_choices(now: BurstsSettings) -> Vec<Choice> {
+    let menus: [(&str, &'static str, &[u32], Micros<u32>, fn(&str) -> String); 3] = [
+        ("short", "Short window", &SHORTS, now.short, |t| {
+            format!("The envelope averages the signal's power over {t}: shorter follows faster clicks.")
+        }),
+        ("long", "Long window", &LONGS, now.long, |t| {
+            format!("The background averages the power over {t}; no burst starts this long after the start.")
+        }),
+        ("gap", "Min gap", &GAPS, now.gap, |t| {
+            format!("A burst ends after {t} under its off thresholds: closer bursts are one.")
+        }),
+    ];
+    menus
+        .into_iter()
+        .flat_map(|(kind, menu, values, now, hover)| {
+            offered(values, Some(now.get())).into_iter().map(move |value| {
+                let words = time(Micros::new(value));
+                Choice {
+                    id: format!("bursts.{kind}.{value}"),
+                    hover: hover(&words),
+                    label: words,
+                    menu,
+                    holds: now.get() == value,
+                }
+            })
+        })
+        .collect()
+}
+
+/// The entries of the Channel submenu of a lane with settings `now` over an input of `channels`.
+fn channel_choices(now: BurstsSettings, channels: Option<u32>) -> Vec<Choice> {
+    let listed = channels.unwrap_or(0).min(CHANNELS_MAX);
+    (0..listed)
+        .chain((now.channel >= listed).then_some(now.channel))
+        .map(|channel| Choice {
+            id: format!("bursts.channel.{channel}"),
+            label: format!("Channel {channel}"),
+            hover: format!("Reads channel {channel} of the series, counted from 0."),
+            menu: "Channel",
+            holds: now.channel == channel,
+        })
+        .collect()
 }
 
 /// The entries of the Presets submenu: one per preset of the app's settings, ticked where the lane's settings are
@@ -208,20 +246,30 @@ async fn remove(api: Api, input: TrackRef, what: String) -> Done {
 /// that is not set.
 fn changed(settings: BurstsSettings, id: &str, presets: &[BurstsPresetOwned]) -> Option<BurstsSettings> {
     let (kind, value) = id.strip_prefix(PREFIX)?.split_once('.')?;
-    let micros = || value.parse().ok().map(Micros::new);
     match kind {
         "preset" => presets.iter().find(|p| p.name.as_str() == value).map(|p| p.settings),
         "ratio-on" => with_ratio_on(settings, value),
-        "ratio-off" => {
-            let ratio = Thresholds { off: Db::new(value.parse().ok()?), ..settings.ratio? };
-            Some(BurstsSettings { ratio: Some(ratio), ..settings })
-        }
-        "short" => Some(BurstsSettings { short: micros()?, ..settings }),
-        "long" => Some(BurstsSettings { long: micros()?, ..settings }),
-        "gap" => Some(BurstsSettings { gap: micros()?, ..settings }),
+        "ratio-off" => with_ratio_off(settings, value),
         "channel" => Some(BurstsSettings { channel: value.parse().ok()?, ..settings }),
+        other => with_time(settings, other, value),
+    }
+}
+
+/// `settings` with the time `kind` ("short", "long" or "gap") at `value` µs; `None` for another kind.
+fn with_time(settings: BurstsSettings, kind: &str, value: &str) -> Option<BurstsSettings> {
+    let micros = Micros::new(value.parse().ok()?);
+    match kind {
+        "short" => Some(BurstsSettings { short: micros, ..settings }),
+        "long" => Some(BurstsSettings { long: micros, ..settings }),
+        "gap" => Some(BurstsSettings { gap: micros, ..settings }),
         _ => None,
     }
+}
+
+/// `settings` with its ratio criterion ending under `off`, in tenths of a dB; `None` where it has none.
+fn with_ratio_off(settings: BurstsSettings, off: &str) -> Option<BurstsSettings> {
+    let ratio = Thresholds { off: Db::new(off.parse().ok()?), ..settings.ratio? };
+    Some(BurstsSettings { ratio: Some(ratio), ..settings })
 }
 
 /// `settings` with a ratio criterion that starts at `on`, in tenths of a dB, or none for `none`; a new one ends where
@@ -264,8 +312,9 @@ fn db(tenths: i16) -> String {
     }
 }
 
-/// `micros` in words: "250 µs", "5 ms", "1.5 s".
-fn time(micros: u32) -> String {
+/// `time` in words: "250 µs", "5 ms", "1.5 s".
+fn time(time: Micros<u32>) -> String {
+    let micros = time.get();
     let (unit, scale) = match micros {
         1_000_000.. => ("s", 1_000_000),
         1_000.. => ("ms", 1_000),
@@ -291,12 +340,12 @@ fn described(settings: BurstsSettings) -> String {
     format!(
         "Channel {}, windows of {} and {}, {}, {}, gaps of {}, bursts of at most {}",
         settings.channel,
-        time(settings.short.get()),
-        time(settings.long.get()),
+        time(settings.short),
+        time(settings.long),
         criterion("level", settings.level),
         criterion("ratio", settings.ratio),
-        time(settings.gap.get()),
-        time(settings.longest.get()),
+        time(settings.gap),
+        time(settings.longest),
     )
 }
 
@@ -361,6 +410,7 @@ mod tests {
     #[test]
     fn levels_and_times_read_in_words() {
         assert_eq!([db(120), db(95), db(-5), db(-760)], ["12 dB", "9.5 dB", "-0.5 dB", "-76 dB"]);
-        assert_eq!([time(250), time(5_000), time(7_500), time(1_500_000)], ["250 µs", "5 ms", "7.5 ms", "1.5 s"]);
+        let times = [250, 5_000, 7_500, 1_500_000].map(|t| time(Micros::new(t)));
+        assert_eq!(times, ["250 µs", "5 ms", "7.5 ms", "1.5 s"]);
     }
 }

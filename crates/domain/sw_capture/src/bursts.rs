@@ -9,7 +9,7 @@
 
 use eventfull_bursts::{Error, PRODUCER, Producer, Settings};
 use eventfull_core::{ItemsOwned, RunId, TrackId, TrackKindOwned};
-use eventfull_store::{HeldRun, RunOptions, Store, describe};
+use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
 use std::sync::Arc;
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_si::Count;
@@ -132,14 +132,24 @@ impl Bursts {
     /// # Errors
     ///
     /// [Error] when a burst is not written or the run does not close.
-    pub fn finish(self) -> Result<(), Error> {
-        self.producer.finish()?;
-        Ok(())
+    pub fn finish(self) -> Result<RunClosed, Error> {
+        self.producer.finish()
     }
 
     /// The result that run `run` of `store` holds; `None` for a run of another producer, or one whose record names no
     /// series input or settings this version reads.
     pub fn of_run(store: &Store, run: RunId) -> Option<BurstsFound> {
+        let (input, settings) = Self::input_of(store, run)?;
+        let described = store.described(run).ok()?;
+        let track = described.tracks.values().next().map(describe::track_def_id)?;
+        let held = store.read_run(run).ok()?;
+        let found = held.chain_of(track).event_reads(track).ok()?.len();
+        Some(BurstsFound { input, settings, track, found })
+    }
+
+    /// The input and the settings run `run` of `store` records; `None` for a run of another producer, or a record
+    /// this version does not read.
+    fn input_of(store: &Store, run: RunId) -> Option<((RunId, TrackId), Settings)> {
         let record = store.run_record(run).ok()?;
         if record.producer.id != PRODUCER {
             return None;
@@ -147,16 +157,7 @@ impl Bursts {
         let settings = Settings::from_ww_bytes_owned(&record.settings?.value).ok()?;
         let read = record.inputs.first()?;
         let identity = read.tracks.first()?;
-        let described = store.described(run).ok()?;
-        let track = described.tracks.values().next().map(describe::track_def_id)?;
-        let held = store.read_run(run).ok()?;
-        let found = held.chain_of(track).event_reads(track).ok()?.len();
-        Some(BurstsFound {
-            input: (read.run, identity.identity.id()),
-            settings,
-            track,
-            found,
-        })
+        Some(((read.run, identity.identity.id()), settings))
     }
 }
 
