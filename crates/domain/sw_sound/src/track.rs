@@ -1,0 +1,276 @@
+//! A sound file's track read back from the store as sound, at its own rate and channels.
+
+use crate::SoundError;
+use eventfull_core::{ItemsOwned, RunId, TrackId, TrackKindOwned};
+use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream, TICKS_PER_SECOND};
+use eventfull_store::read::ChainReader;
+use eventfull_store::{HeldRun, ProjectPieces, Store, describe};
+use eventfull_time::{Tick, TickSpan};
+use std::num::{NonZeroU16, NonZeroU32};
+use std::sync::Arc;
+use ww_tape::samples::Scalar;
+use ww_tape::{Element, ElementDesc};
+
+/// Most samples one read of a stream takes from the store, each with every channel.
+const READ_SAMPLES_MAX: usize = 1 << 14;
+
+/// How the track stores a value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stored {
+    I16,
+    I32,
+    F32,
+}
+
+/// A series track of sound read back as sound: [SoundRead] at the track's own rate and channels.
+///
+/// Its first sample stands where the track's first sample does; it holds the samples up to its last, as the store
+/// keeps them, times the track's scale. Each [SoundRead::sound] opens the run anew, so it reads what the store holds
+/// then.
+#[derive(Clone)]
+pub struct TrackSound {
+    store: Arc<Store>,
+    run: RunId,
+    track: TrackId,
+    info: AudioInfo,
+    first: Tick,
+    /// From its first sample to just after its last.
+    span: TickSpan,
+    /// The item number of its first sample.
+    base: u64,
+    /// Its samples, each with every channel.
+    samples: i64,
+    stored: Stored,
+    scale: f64,
+}
+
+impl core::fmt::Debug for TrackSound {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("TrackSound")
+            .field("run", &self.run)
+            .field("track", &self.track)
+            .field("info", &self.info)
+            .field("first", &self.first)
+            .finish_non_exhaustive()
+    }
+}
+
+impl TrackSound {
+    /// The sound of series track `track` of run `run` in `store`.
+    ///
+    /// # Errors
+    ///
+    /// [SoundError::NotSound] for a track that is not a series of 16 or 32-bit integers or floats on a grid of a
+    /// whole number of samples a second, or one with no samples; [SoundError::Store] when the store refuses a read.
+    pub fn open(store: Arc<Store>, run: RunId, track: TrackId) -> Result<Self, SoundError> {
+        let described = store.described(run)?;
+        let def = described
+            .tracks
+            .values()
+            .find(|def| describe::track_def_id(def) == track)
+            .ok_or(SoundError::NotSound("no such track in the run"))?;
+        let TrackKindOwned::Series(grid) = &def.kind else {
+            return Err(SoundError::NotSound("not a series"));
+        };
+        let ItemsOwned::Numbers { element, .. } = &def.items else {
+            return Err(SoundError::NotSound("its samples are no numbers"));
+        };
+        let stored = [Stored::I16, Stored::I32, Stored::F32]
+            .into_iter()
+            .find(|stored| ElementDesc::of(Element::of_scalar(stored.scalar())) == *element)
+            .ok_or(SoundError::NotSound("its samples are neither 16 nor 32-bit integers nor floats"))?;
+        let channels = u16::try_from(grid.channels.0).ok().and_then(NonZeroU16::new);
+        let channels = channels.ok_or(SoundError::NotSound("its channels are more than a sound has"))?;
+        let rate = rate_of(grid.period.parts()).ok_or(SoundError::NotSound("its rate is no whole number of hertz"))?;
+        let scale = grid.scale.to_f64();
+        let held = store.read_run(run)?;
+        let (timeline, _) = chain(&held, track).series_timeline(track)?;
+        let (Some(head), Some(tail)) = (timeline.stretches().first(), timeline.stretches().last()) else {
+            return Err(SoundError::NotSound("it has no samples"));
+        };
+        let first = timeline
+            .tick(head.first_item)
+            .map(Tick)
+            .ok_or(SoundError::NotSound("its first sample has no tick"))?;
+        let base = head.first_item.get();
+        let samples = tail.end_item.get().saturating_sub(base);
+        let samples = i64::try_from(samples).ok().ok_or(SoundError::NotSound("it has too many samples"))?;
+        let shape = SoundShape { rate, channels };
+        let end = shape.tick_of(first, samples).ok_or(SoundError::NotSound("it ends past the clock's ticks"))?;
+        let span = TickSpan::new(first, end).ok_or(SoundError::NotSound("it ends before it starts"))?;
+        let info = AudioInfo { rate, channels, length: span.len() };
+        Ok(Self {
+            store,
+            run,
+            track,
+            info,
+            first,
+            span,
+            base,
+            samples,
+            stored,
+            scale,
+        })
+    }
+
+    /// Where its sound stands: from its first sample to just after its last.
+    pub const fn span(&self) -> TickSpan {
+        self.span
+    }
+}
+
+impl Stored {
+    fn scalar(self) -> Scalar {
+        match self {
+            Self::I16 => Scalar::I16,
+            Self::I32 => Scalar::I32,
+            Self::F32 => Scalar::F32,
+        }
+    }
+}
+
+/// The rate of a grid of `num / den` ticks a sample, when it is a whole number of samples a second.
+fn rate_of((num, den): (u64, u64)) -> Option<NonZeroU32> {
+    let per_second = u128::from(den).checked_mul(u128::try_from(TICKS_PER_SECOND).ok()?)?;
+    let num = u128::from(num);
+    if num == 0 || per_second % num != 0 {
+        return None;
+    }
+    u32::try_from(per_second / num).ok().and_then(NonZeroU32::new)
+}
+
+/// The chain of `held` that holds `track`'s samples: its stream file, else the run's own chain.
+fn chain(held: &HeldRun, track: TrackId) -> &ChainReader<ProjectPieces> {
+    held.streams.get(&track).unwrap_or(&held.events)
+}
+
+/// `a / b` rounded up, for `b` above 0.
+const fn div_ceil(a: i128, b: i128) -> i128 {
+    -(-a).div_euclid(b)
+}
+
+/// `a / b` rounded to the nearest, halves up, for `b` above 0.
+const fn div_round(a: i128, b: i128) -> i128 {
+    (2 * a + b).div_euclid(2 * b)
+}
+
+impl SoundRead for TrackSound {
+    type Error = SoundError;
+    type Stream<'r> = TrackStream;
+
+    fn info(&self) -> &AudioInfo {
+        &self.info
+    }
+
+    /// The samples from the one nearest `span`'s start to the last before its end or the track's, with silence
+    /// before the track's first. Only the track's own shape is given.
+    fn sound(&mut self, span: TickSpan, shape: SoundShape) -> Result<TrackStream, SoundError> {
+        if shape != self.info.shape() {
+            return Err(SoundError::Shape);
+        }
+        let rate = i128::from(shape.rate.get());
+        let index = |t: Tick| (i128::from(t.0) - i128::from(self.first.0)) * rate;
+        let from = div_round(index(span.start()), i128::from(TICKS_PER_SECOND));
+        let to = div_ceil(index(span.end()), i128::from(TICKS_PER_SECOND)).min(i128::from(self.samples));
+        let next = i64::try_from(from).ok().ok_or(SoundError::Span)?;
+        let end = i64::try_from(to.max(from)).ok().ok_or(SoundError::Span)?;
+        let start = shape.tick_of(self.first, next).ok_or(SoundError::Span)?;
+        Ok(TrackStream {
+            held: self.store.read_run(self.run)?,
+            track: self.track,
+            base: self.base,
+            stored: self.stored,
+            scale: self.scale,
+            shape,
+            start,
+            next,
+            end,
+        })
+    }
+}
+
+/// The samples of a span of a [TrackSound], read on in order.
+pub struct TrackStream {
+    held: HeldRun,
+    track: TrackId,
+    /// The item number of the track's first sample.
+    base: u64,
+    stored: Stored,
+    scale: f64,
+    shape: SoundShape,
+    start: Tick,
+    /// The next sample, from the track's first; below 0 is silence before it.
+    next: i64,
+    /// Just after the last sample to give.
+    end: i64,
+}
+
+impl core::fmt::Debug for TrackStream {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("TrackStream")
+            .field("track", &self.track)
+            .field("next", &self.next)
+            .field("end", &self.end)
+            .finish_non_exhaustive()
+    }
+}
+
+impl TrackStream {
+    /// Puts the samples `from..to` of the track, counted from its first, as floats, in `out` from its start; a sample the store lacks stays
+    /// as `out` held it.
+    fn fill(&self, from: u64, to: u64, out: &mut [f32]) -> Result<(), SoundError> {
+        match self.stored {
+            Stored::I16 => self.fill_as::<i16>(from, to, out, f64::from),
+            Stored::I32 => self.fill_as::<i32>(from, to, out, f64::from),
+            Stored::F32 => self.fill_as::<f32>(from, to, out, f64::from),
+        }
+    }
+
+    fn fill_as<T: ww_tape::Sample>(&self, from: u64, to: u64, out: &mut [f32], wide: impl Fn(T) -> f64) -> Result<(), SoundError> {
+        let channels = u64::from(self.shape.channels.get());
+        let (from, to) = (from.saturating_add(self.base), to.saturating_add(self.base));
+        let read = chain(&self.held, self.track).samples::<T>(self.track, Some(from..to))?;
+        for run in read.runs {
+            let at = run.first_index.saturating_sub(from).saturating_mul(channels);
+            let at = usize::try_from(at).unwrap_or(usize::MAX);
+            for (o, v) in out.iter_mut().skip(at).zip(run.values) {
+                #[expect(clippy::cast_possible_truncation, reason = "sound plays as f32")]
+                let value = (wide(v) * self.scale) as f32;
+                *o = value;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl SoundStream for TrackStream {
+    type Error = SoundError;
+
+    fn shape(&self) -> SoundShape {
+        self.shape
+    }
+
+    fn start(&self) -> Tick {
+        self.start
+    }
+
+    fn read(&mut self, out: &mut [f32]) -> Result<usize, SoundError> {
+        let channels = usize::from(self.shape.channels.get());
+        let room = i64::try_from((out.len() / channels).min(READ_SAMPLES_MAX)).unwrap_or(0);
+        let n = room.min(self.end - self.next);
+        if n <= 0 {
+            return Ok(0);
+        }
+        let values = usize::try_from(n).unwrap_or(0) * channels;
+        let (out, _) = out.split_at_mut(values);
+        out.fill(0.0);
+        let (from, to) = (self.next.max(0), self.next + n);
+        if from < to {
+            let skip = usize::try_from(from - self.next).unwrap_or(0) * channels;
+            let range = u64::try_from(from).unwrap_or(0)..u64::try_from(to).unwrap_or(0);
+            self.fill(range.start, range.end, out.get_mut(skip..).unwrap_or_default())?;
+        }
+        self.next += n;
+        Ok(values)
+    }
+}

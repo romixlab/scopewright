@@ -1,0 +1,127 @@
+//! Sound files written on a track of a capture and read back from the store as sound.
+
+use eventfull_sound::{SoundRead, SoundShape, SoundStream};
+use eventfull_time::{Tick, TickSpan};
+use std::num::{NonZeroU16, NonZeroU32};
+use std::path::{Path, PathBuf};
+use sw_capture::Captures;
+use sw_sound::{Encoding, Opened, SoundError, SoundFile, TrackSound, write};
+
+/// The rate of the clips: that of the recordings this reads.
+const RATE: u32 = 192_000;
+/// Samples in a clip: a quarter of a second.
+const SAMPLES: u32 = 48_000;
+/// Where the clips start on the host clock.
+const START: Tick = Tick(3_000_000_000);
+
+/// A mono PCM WAV file of `samples`, each `bytes` wide, little-endian, at [RATE].
+fn wav(dir: &Path, name: &str, bytes: u16, samples: &[i64]) -> PathBuf {
+    let data = u32::try_from(samples.len()).expect("a short clip") * u32::from(bytes);
+    let mut out = Vec::new();
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&RATE.to_le_bytes());
+    out.extend_from_slice(&(RATE * u32::from(bytes)).to_le_bytes());
+    out.extend_from_slice(&bytes.to_le_bytes());
+    out.extend_from_slice(&(bytes * 8).to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data.to_le_bytes());
+    for s in samples {
+        out.extend_from_slice(s.to_le_bytes().get(..usize::from(bytes)).expect("at most 8 bytes"));
+    }
+    let path = dir.join(name);
+    std::fs::write(&path, out).expect("the clip written");
+    path
+}
+
+/// A sawtooth over the full scale of `bits`.
+fn saw(bits: u32) -> Vec<i64> {
+    let span = 1i64 << bits;
+    (0..i64::from(SAMPLES)).map(|k| (k * 7919 % span) - span / 2).collect()
+}
+
+/// The clip at `path` written on a run of a store in memory, the run closed; with the track's sound read back.
+fn written(path: &Path) -> (Opened, TrackSound) {
+    let captures = Captures::in_memory().expect("a store in memory");
+    let mut capture = captures.begin(1).expect("a run");
+    let run = capture.id();
+    let mut file = SoundFile::open_path(path).expect("the clip opens");
+    let opened = write(&mut capture, &mut file, "clip.wav", START).expect("the clip written");
+    capture.close().expect("the run closed");
+    let sound = TrackSound::open(captures.store().clone(), run, opened.track).expect("the track reads as sound");
+    (opened, sound)
+}
+
+/// Every sample of `sound` over its own span.
+fn all(sound: &mut TrackSound) -> Vec<f32> {
+    let shape = sound.info().shape();
+    let mut stream = sound.sound(sound.span(), shape).expect("a stream");
+    let mut out = Vec::new();
+    let mut buf = vec![0.0; 5000];
+    loop {
+        let n = stream.read(&mut buf).expect("a read");
+        if n == 0 {
+            return out;
+        }
+        out.extend_from_slice(buf.get(..n).expect("n fits"));
+    }
+}
+
+/// A 16-bit and a 32-bit clip at 192 kHz read back sample for sample, at full scale 1, where they were put.
+#[test]
+fn a_16_and_a_32_bit_clip_read_back_sample_for_sample() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    for (bits, encoding) in [(16, Encoding::Int16), (32, Encoding::Int32)] {
+        let samples = saw(bits);
+        let path = wav(dir.path(), &format!("{bits}.wav"), u16::try_from(bits / 8).expect("2 or 4"), &samples);
+        let (opened, mut sound) = written(&path);
+        assert_eq!(opened.encoding, encoding, "{bits} bits");
+        assert_eq!(opened.span, TickSpan::new(START, Tick(START.0 + 250_000_000)).expect("a span"), "{bits} bits");
+        assert_eq!(sound.span(), opened.span, "the track stands where the file was put");
+        assert_eq!(sound.info().rate.get(), RATE, "its own rate");
+        let read = all(&mut sound);
+        assert_eq!(read.len(), samples.len(), "{bits} bits: every sample");
+        let full = 2f64.powi(i32::try_from(bits).expect("small") - 1);
+        for (k, (got, want)) in read.iter().zip(&samples).enumerate() {
+            #[expect(clippy::cast_precision_loss, reason = "the samples of a test clip")]
+            let want = (*want as f64 / full) as f32;
+            assert!((got - want).abs() <= f32::EPSILON, "{bits} bits, sample {k}: {got} for {want}");
+        }
+    }
+}
+
+/// A span that starts before the track gives silence up to its first sample, then the samples.
+#[test]
+fn a_span_before_the_track_starts_with_silence() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let path = wav(dir.path(), "16.wav", 2, &vec![16_384; 1920]);
+    let (_, mut sound) = written(&path);
+    let shape = sound.info().shape();
+    // 1920 samples at 192 kHz are 10 ms; ask from 5 ms before to 5 ms after the start.
+    let span = TickSpan::new(Tick(START.0 - 5_000_000), Tick(START.0 + 5_000_000)).expect("a span");
+    let mut stream = sound.sound(span, shape).expect("a stream");
+    assert_eq!(stream.start(), Tick(START.0 - 5_000_000), "from the span's start");
+    let mut buf = vec![1.0; 4000];
+    let n = stream.read(&mut buf).expect("a read");
+    assert_eq!(n, 1920, "10 ms of samples");
+    assert!(buf.get(..960).expect("fits").iter().all(|v| *v == 0.0), "silence before the track");
+    assert!(buf.get(960..1920).expect("fits").iter().all(|v| *v == 0.5), "then the samples");
+    assert_eq!(stream.read(&mut buf).expect("a read"), 0, "the span ends");
+}
+
+/// Sound is given only at the track's own shape; the player reshapes it.
+#[test]
+fn another_shape_is_refused() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let path = wav(dir.path(), "16.wav", 2, &[0; 64]);
+    let (_, mut sound) = written(&path);
+    let other = SoundShape {
+        rate: NonZeroU32::new(48_000).expect("not 0"),
+        channels: NonZeroU16::MIN,
+    };
+    assert!(matches!(sound.sound(sound.span(), other), Err(SoundError::Shape)), "refused");
+}
