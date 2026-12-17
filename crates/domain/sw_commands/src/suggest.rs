@@ -15,13 +15,13 @@ use sw_session::{RunKind, Tape};
 use sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, SessionError};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
+use ww_si::exact_units::{Rounding, prefix::One, units::Day};
+use ww_si::{Days, Secs};
 
 /// The name of a session with neither a file nor a device.
 const NAMELESS: &str = "session";
 /// How many numbered names are tried before the suggestion gives up.
 const TRIES_MAX: u32 = 99;
-/// Seconds in a day.
-const DAY_SECS: u64 = 86_400;
 
 /// A free path in the projects folder for `session`: see the module.
 pub(crate) fn path(process: &Process, session: &Session) -> Result<ProjectPathOwned, CallError<SessionError>> {
@@ -67,14 +67,21 @@ fn free(folder: &Path, stem: &str) -> Option<PathBuf> {
 
 /// Today's date in UTC: `2026-12-17`.
 fn today() -> String {
-    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
-    let (year, month, day) = civil(i64::try_from(secs / DAY_SECS).unwrap_or(0));
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let (year, month, day) = civil(days(Secs::new(since.as_secs())));
     format!("{year:04}-{month:02}-{day:02}")
 }
 
+/// The whole days in `since`.
+fn days(since: Secs<u64>) -> Days<i64> {
+    since
+        .convert_rounded::<Day, One, i64>(Rounding::Floor)
+        .expect("u64::MAX seconds in days fit an i64")
+}
+
 /// The date `days` after 1970-01-01, by Howard Hinnant's `civil_from_days`.
-fn civil(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
+fn civil(days: Days<i64>) -> (i64, u32, u32) {
+    let z = days.get() + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
     let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
@@ -88,12 +95,20 @@ fn civil(days: i64) -> (i64, u32, u32) {
 
 #[cfg(test)]
 mod tests {
-    use super::civil;
+    use super::{civil, days};
+    use ww_si::{Days, Secs};
 
     #[test]
     fn days_since_1970_are_a_civil_date() {
-        assert_eq!(civil(0), (1970, 1, 1));
-        assert_eq!(civil(20_804), (2026, 12, 17));
-        assert_eq!(civil(11_016), (2000, 2, 29));
+        assert_eq!(civil(Days::new(0)), (1970, 1, 1));
+        assert_eq!(civil(Days::new(20_804)), (2026, 12, 17));
+        assert_eq!(civil(Days::new(11_016)), (2000, 2, 29));
+    }
+
+    #[test]
+    fn seconds_count_the_whole_days_in_them() {
+        assert_eq!(days(Secs::new(0)), Days::new(0));
+        assert_eq!(days(Secs::new(20_804 * 86_400 + 43_200)), Days::new(20_804));
+        assert_eq!(days(Secs::new(u64::MAX)).get(), i64::try_from(u64::MAX / 86_400).expect("fits"));
     }
 }
