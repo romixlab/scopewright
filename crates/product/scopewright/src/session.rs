@@ -9,7 +9,7 @@
 
 use std::sync::{Arc, LazyLock};
 use sw_actors::{Actors, Settings};
-use sw_commands::{Clock, Commands, Limits, Served, SystemClock, Threads};
+use sw_commands::{Clock, Commands, Limits, Served, SystemClock, Tasks, Threads};
 
 /// The API snapshots of the crates the app's build uses, embedded when it compiles: a rate's filter on a field of a
 /// quantity type reads the field by them, with nothing on disk and no network (TL-17).
@@ -61,10 +61,25 @@ impl Session {
     /// When the folder or the file of the untitled project cannot be made.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn on_files(name: &str, record: [u8; 16], root: std::path::PathBuf, limits: Limits) -> Result<Self, sw_commands::ProjectError> {
+        Self::on_files_running(name, record, (root, limits), Arc::new(Threads))
+    }
+
+    /// [Self::on_files] with its background work run by `tasks`, such as a test's that holds a file's read.
+    ///
+    /// # Errors
+    ///
+    /// When the folder or the file of the untitled project cannot be made.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn on_files_running(
+        name: &str,
+        record: [u8; 16],
+        (root, limits): (std::path::PathBuf, Limits),
+        tasks: Arc<dyn Tasks>,
+    ) -> Result<Self, sw_commands::ProjectError> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
         let actors = person(name, clock.as_ref());
         let folders = sw_paths::Folders::under(root);
-        Ok(Self::over(Commands::on_files(Arc::new(actors), clock, Arc::new(Threads), folders, record, limits)?))
+        Ok(Self::over(Commands::on_files(Arc::new(actors), clock, tasks, folders, record, limits)?))
     }
 
     /// The session of the person logged in to the system, under a record new to this start, within `limits`: on

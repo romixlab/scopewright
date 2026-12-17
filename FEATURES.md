@@ -547,9 +547,18 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the file's track lists through `capture.tracks`, so an agent gets a `TrackRef` for `find_bursts` and the
     like (`sw_sound/src/track.rs`, `sw_commands/src/read/mod.rs`).
     Tests: `sw_sound/tests/it`, `sw_commands/tests/it/sound.rs`, `sw_timeline_ui/tests/it/sound.rs`.
+  - Done: an opened file is read as a session job outside the tapes' lock, its progress in `session.jobs`;
+    `session.cancel_job` stops it between blocks and drops its run (`sw_commands/src/reading.rs`).
+  - Done: `session.open_file` takes `Spill`. A file whose samples take at least `session.import_spill_bytes`, opened
+    into a session in RAM with a disk, answers `SpillAsked`; `First` spills the session before the samples go in, so
+    RAM holds only the pieces in flight. Without a disk a file past `session.memory_max` is refused before reading
+    with `NoRoom`, naming both sizes (`sw_commands/src/memory.rs`). Contract v25.
+    Tests: `sw_commands/tests/it/import.rs`.
+  - Done: the app asks on the bottom bar: Spill first, Keep in RAM or Don't open. The read shows among the bar's jobs
+    with its progress; Cancel there cancels the job (`sw_session_ui/src/open`). Tests: `scopewright/tests/it/import.rs`.
 - ✅ **FILE-3 Open any file**: one command opens a file by its extension; the app opens a file from the Timeline
   page's Open button, File, Open (Ctrl+O), the palette, and a drop on the window.
-  - Done: `session.open_file(path, at)` opens a project (`.wwt`) as `session.open` does, a sound (`.wav`, `.flac`) as
+  - Done: `session.open_file(path, at, spill)` opens a project (`.wwt`) as `session.open` does, a sound (`.wav`, `.flac`) as
     `session.open_sound` does on the gathering tape, and refuses another extension with `NotOpenable`. A sound starts
     at `at`, else at the origination time of its Broadcast WAV `bext` chunk, else now (`sw_commands/src/file.rs`,
     `sw_sound/src/bext.rs`). An agent's path stays in the app's folders (AI-9). Contract v24.

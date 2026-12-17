@@ -269,7 +269,7 @@ impl App {
             self.shell.messages().push(Message::new(notice.tone, notice.text));
         }
         self.keeper.poll(ctx);
-        self.files.poll(ctx);
+        self.files.poll(ctx, self.shell.jobs());
         let notices = self.keeper.take_notices().into_iter().chain(self.files.take_notices());
         for notice in notices {
             self.shell.messages().push(Message::new(notice.tone, notice.text));
@@ -284,7 +284,7 @@ impl App {
 
     /// Asks for a file through `picker` in place of the system's dialog, such as a test's answer.
     pub fn use_picker(&mut self, picker: Arc<dyn Picker>) {
-        self.files = Files::new(Arc::new(self.session.commands().clone().served()), Some(picker));
+        self.files.use_picker(picker);
     }
 
     /// The settings from their layers.
@@ -412,11 +412,15 @@ impl eframe::App for App {
             None => slots,
         };
         let slots = storage.into_iter().fold(slots, Slots::bottom_right);
+        let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
         let slots = match spilled {
             Some(item) => slots.bottom_left(item).bottom_content(sw_session_ui::SPILLED, |ui| keeper.spilled_ui(ui)),
             None => slots,
         };
         let out = self.shell.show(ui, slots);
+        if let Some(clicked) = &out.bottom.clicked {
+            self.files.answer(clicked);
+        }
         for fired in &out.fired {
             self.keeper.fire(fired.id);
             self.files.fire(fired.id);

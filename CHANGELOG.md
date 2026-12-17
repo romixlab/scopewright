@@ -11,6 +11,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Setting `session.import_spill_bytes`: a larger file opened into a session in RAM asks to spill first (FILE-2).
 - `session.open_file` takes `Spill`: a large sound asks first, spills the session first, or reads into RAM (FILE-2).
 - A session without a disk refuses a sound file past `session.memory_max` before reading, naming both sizes (FILE-2).
+- A large file opened in the app asks on the bottom bar: Spill first, Keep in RAM or Don't open (FILE-2).
+- An opened sound file's read shows among the bottom bar's jobs with its progress; Cancel there drops it (FILE-2).
 - Open a sound file or project from the Timeline button, File, Open (Ctrl+O) or a drop (FILE-3).
 - `layouts.open_widget` binds a widget to a track of the session; a layout keeps it (TL-20).
 - Command `session.count_rate` counts an events track's events per window, optionally filtered on a field (TL-17).

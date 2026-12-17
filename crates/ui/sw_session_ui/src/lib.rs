@@ -32,7 +32,7 @@ pub use keep::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE, CLOSE, Keeper, Noti
 pub use model::Now;
 #[cfg(not(target_arch = "wasm32"))]
 pub use open::Dialog;
-pub use open::{Files, NO_DIALOG, OPEN, Picker, action as open_action};
+pub use open::{DONT_OPEN, Files, KEEP_IN_RAM, NO_DIALOG, OPEN, Picker, SPILL_FIRST, action as open_action};
 pub use record::{RECORD, STOP};
 pub use sw_panels::Api;
 
