@@ -25,6 +25,7 @@ use crate::marks;
 use crate::memory;
 use crate::state::Session;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::{Access, Actors};
 use sw_api_types::LimitError;
@@ -438,11 +439,24 @@ fn after_close(project: &mut Project, after: After) {
     }
 }
 
-/// The store in RAM of a new untitled project of `session`, on the session's clock.
+/// The store in RAM of a new untitled project of `session`, on a clock of its own, never the one the project it
+/// held before leaves behind: the two could not be compared else (PLAT-35).
 fn fresh(session: &Session) -> Reply<Captures> {
     let limits = *locked(&session.limits);
-    let clock = session.tapes().captures().session();
+    let wall_zero = session.clock.wall_zero();
+    let generation = session.stores.load(Ordering::Acquire);
+    let clock = SessionClock::new(fresh_record(session.record, generation), wall_zero);
     memory::store(&limits, session.record, clock).map_err(|e| Error::internal(e.to_string()).into())
+}
+
+/// `record` with a salt of `generation` mixed into its last 4 bytes, so each project the session goes on untitled
+/// with gets a clock the one before it did not have.
+fn fresh_record(record: [u8; 16], generation: u64) -> [u8; 16] {
+    let salt = u32::try_from(generation).unwrap_or(u32::MAX).wrapping_add(1);
+    let last = u32::from_le_bytes(record[12..].try_into().expect("4 bytes"));
+    let mut own = record;
+    own[12..].copy_from_slice(&(last ^ salt).to_le_bytes());
+    own
 }
 
 /// Whether `a` and `b` are the same file, both resolved; two paths that do not resolve are not.
