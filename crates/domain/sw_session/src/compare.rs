@@ -76,6 +76,25 @@ impl From<ItemError> for CompareFault {
     }
 }
 
+/// Attaches the project files `files` to `captures`, in order, refusing a comparison among them or two that count one
+/// clock.
+fn attach_all(captures: &Captures, files: &[&Path]) -> Result<Vec<Member>, CompareFault> {
+    let mut members: Vec<Member> = Vec::new();
+    for file in files {
+        let member = captures.attach(file)?;
+        let attached = captures.attached(member.project);
+        if attached.is_some_and(|store| layout_of(&store.project().state()).is_some()) {
+            return Err(CompareFault::Refused(CompareError::Nested));
+        }
+        let shared = members.iter().flat_map(|m| &m.clocks).any(|c| member.clocks.iter().any(|d| d.clock == c.clock));
+        if shared {
+            return Err(CompareFault::Refused(CompareError::SharedClock));
+        }
+        members.push(member);
+    }
+    Ok(members)
+}
+
 impl Tapes {
     /// Makes this project, which holds no runs, a comparison of the project files `files`, each project's lanes kept
     /// apart, lined up by `alignment` as the app's own entries. Returns the projects attached, in order.
@@ -86,19 +105,7 @@ impl Tapes {
     /// be made; [CompareFault::Capture] when a file cannot be attached.
     pub fn compare(&mut self, files: &[&Path], alignment: &AlignmentOwned) -> Result<Vec<ProjectId>, CompareFault> {
         let captures = self.captures().clone();
-        let mut members: Vec<Member> = Vec::new();
-        for file in files {
-            let member = captures.attach(file)?;
-            let attached = captures.attached(member.project);
-            if attached.is_some_and(|store| layout_of(&store.project().state()).is_some()) {
-                return Err(CompareFault::Refused(CompareError::Nested));
-            }
-            let shared = members.iter().flat_map(|m| &m.clocks).any(|c| member.clocks.iter().any(|d| d.clock == c.clock));
-            if shared {
-                return Err(CompareFault::Refused(CompareError::SharedClock));
-            }
-            members.push(member);
-        }
+        let members = attach_all(&captures, files)?;
         let mut layout = LayoutOwned::new(VIEW);
         for member in &members {
             layout.set_apart(member.project, true);

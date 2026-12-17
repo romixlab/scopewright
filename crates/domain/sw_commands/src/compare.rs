@@ -64,10 +64,7 @@ fn fault(fault: &CompareFault) -> CallError<SessionError> {
 pub(crate) async fn compare(process: &Process, cx: &CallContext, ids: &[SessionId], alignment: &AlignmentOwned) -> Reply<SessionId> {
     let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
     let members = sessions_of(process, ids)?;
-    let mut files = Vec::with_capacity(members.len());
-    for member in &members {
-        files.push(file_of(member).await?);
-    }
+    let files = files_of(&members).await?;
     let file = free_file(&folders, &members)?;
     let paths: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
     let wall_zero = process.common().clock.wall_zero();
@@ -85,6 +82,16 @@ pub(crate) async fn compare(process: &Process, cx: &CallContext, ids: &[SessionI
     started(process, cx, &session, &members)?;
     opening::attach(process, cx, session.id)?;
     Ok(session.id)
+}
+
+/// The files of the projects of `members`, in order, each spilled from RAM first.
+#[cfg(not(target_arch = "wasm32"))]
+async fn files_of(members: &[Arc<Session>]) -> Reply<Vec<PathBuf>> {
+    let mut files = Vec::with_capacity(members.len());
+    for member in members {
+        files.push(file_of(member).await?);
+    }
+    Ok(files)
 }
 
 /// The open sessions `ids`, two or more, each once, none a comparison.

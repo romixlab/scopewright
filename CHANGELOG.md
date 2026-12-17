@@ -30,7 +30,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Analyse ▸ Histogram opens a field's, duration's or gap's distribution, log-log optional; a drag highlights events (TL-19).
 - Settings `agents.read_anywhere` (on) and `agents.write_anywhere` (off) say where agents open and save files (AI-9).
 - The bottom bar shows a running save's progress; closing the window waits for the save to end (PLAT-8).
-- A spilled untitled project is offered back on the bottom bar after a quit or a crash: Open or Discard (PLAT-20).
+- A spilled untitled project is offered back on the bottom bar after a quit or crash: Open or Discard (PLAT-20).
 - Setting `session.untitled_keep_days`: days an unopened untitled project is kept before removal, 14 by default (PLAT-20).
 
 ### Changed

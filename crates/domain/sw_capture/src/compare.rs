@@ -80,23 +80,30 @@ impl Captures {
         let state = self.store.project().state();
         let mut runs: Vec<RunId> = state.puts.iter().filter(|(_, put)| put.from == Some(project)).map(|(at, _)| at.run).collect();
         runs.dedup();
-        let mut clocks = Vec::new();
-        if let Some(store) = self.store.referenced(project) {
-            let graph = store.clock_graph()?;
-            for run in &runs {
-                for clock in self.store.described(*run)?.clocks.values().map(eventfull_time::Clock::key) {
-                    let anchored = graph.current(clock, WALL_CLOCK).is_some() || graph.current(WALL_CLOCK, clock).is_some();
-                    let known = clocks.iter().any(|placed: &MemberClock| placed.clock == clock);
-                    if clock == WALL_CLOCK || known || !anchored || clocks.len() >= MEMBER_CLOCKS_MAX {
-                        continue;
-                    }
-                    if let Some(wall_zero) = convert(&graph, (clock, Tick(0)), WALL_CLOCK) {
-                        clocks.push(MemberClock { clock, wall_zero });
-                    }
+        let clocks = self.member_clocks(project, &runs)?;
+        Ok(Member { project, clocks, runs })
+    }
+
+    /// The clocks of `runs` of the attached project `project` that its own store anchors on the wall clock.
+    fn member_clocks(&self, project: ProjectId, runs: &[RunId]) -> Result<Vec<MemberClock>, CaptureError> {
+        let mut clocks: Vec<MemberClock> = Vec::new();
+        let Some(store) = self.store.referenced(project) else {
+            return Ok(clocks);
+        };
+        let graph = store.clock_graph()?;
+        for run in runs {
+            for clock in self.store.described(*run)?.clocks.values().map(eventfull_time::Clock::key) {
+                let anchored = graph.current(clock, WALL_CLOCK).is_some() || graph.current(WALL_CLOCK, clock).is_some();
+                let known = clocks.iter().any(|placed| placed.clock == clock);
+                if clock == WALL_CLOCK || known || !anchored || clocks.len() >= MEMBER_CLOCKS_MAX {
+                    continue;
+                }
+                if let Some(wall_zero) = convert(&graph, (clock, Tick(0)), WALL_CLOCK) {
+                    clocks.push(MemberClock { clock, wall_zero });
                 }
             }
         }
-        Ok(Member { project, clocks, runs })
+        Ok(clocks)
     }
 
     /// The calls that place `member` `shift` later than its own project places it, each of its clocks one segment;

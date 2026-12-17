@@ -109,17 +109,9 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         .into_iter()
         .find(|session| locked(&session.project).as_ref().is_some_and(|project| project.holds(&file)));
     let left = process.session(cx);
-    let id = if let Some(session) = holder {
-        session.id
-    } else {
-        let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
-        let id = make(process, name, |record| {
-            project::opened(&folders, (record, process.common().clock.wall_zero()), (file.clone(), references_in.as_deref()))
-                .map(|(tapes, project)| (tapes, Some(project)))
-        })?
-        .id;
-        drop(process.take_recoverable(&file));
-        id
+    let id = match holder {
+        Some(session) => session.id,
+        None => open_new(process, &folders, (&file, references_in.as_deref()))?,
     };
     attach(process, cx, id)?;
     if let Some(session) = process.with_sessions(|sessions| sessions.get(id).cloned()) {
@@ -130,6 +122,23 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         crate::tabs::end(process, left.id);
         process.close_if_unused(left.id);
     }
+    Ok(id)
+}
+
+/// Opens the project `file` in a session of its own, and takes the file off the recoverable ones.
+#[cfg(not(target_arch = "wasm32"))]
+fn open_new(
+    process: &Process,
+    folders: &sw_paths::Folders,
+    (file, references_in): (&std::path::Path, Option<&std::path::Path>),
+) -> Reply<SessionId> {
+    let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
+    let id = make(process, name, |record| {
+        project::opened(folders, (record, process.common().clock.wall_zero()), (file.to_owned(), references_in))
+            .map(|(tapes, project)| (tapes, Some(project)))
+    })?
+    .id;
+    drop(process.take_recoverable(file));
     Ok(id)
 }
 
