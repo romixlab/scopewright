@@ -10,7 +10,7 @@ pub use threads::*;
 
 use sw_api_types::{
     ACTOR_NAME_MAX, ActorId, ApprovalId, EntryRef, LimitError, LookupError, MarkerKind, RunId, SessionId, SessionTime, SourceRef,
-    TAPE_NAME_MAX, TapeId, TapeRun, Target, ThreadState, TimeRange, TrackRef,
+    TAPE_NAME_MAX, TapeId, Target, ThreadState, TimeRange, TrackRef,
 };
 #[cfg(feature = "std")]
 use sw_api_types::{SourceRefOwned, TargetOwned};
@@ -97,6 +97,8 @@ pub struct SessionInfo<'i> {
     pub unsaved: bool,
     /// Where its data lies and how much there is (PLAT-8).
     pub storage: Storage<'i>,
+    /// Its project is written by another process: opened read-only, it follows the file and refuses every change.
+    pub read_only: bool,
 }
 
 /// Where a session's data lies (PLAT-8).
@@ -174,13 +176,18 @@ pub enum RunKind {
     File,
 }
 
-/// Where a file opened into the session went.
+/// A file being read into the session: its job, and the run it fills.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
 pub struct OpenedFile {
-    /// Its tape and run.
-    pub at: TapeRun,
-    /// It joined the gathering tape and is at least as large as the setting `session.new_tape_offer_bytes`: the
-    /// app offers to move it to a tape of its own with `extract_tape`.
+    /// The job that reads it, listed by `jobs`. Once it is done, its run is listed by `tapes`; cancelled or failed,
+    /// the run is dropped.
+    pub job: JobId,
+    /// Its run, which joins a tape once the file is read.
+    pub run: RunId,
+    /// Bytes its samples take in the store; for a file whose header does not count its samples, the file's size.
+    pub bytes: Count<Byte, u64>,
+    /// It joins the gathering tape and is at least as large as the setting `session.new_tape_offer_bytes`: the
+    /// app offers to move it to a tape of its own with `extract_tape` once it is read.
     pub offer_own_tape: bool,
 }
 
@@ -189,8 +196,25 @@ pub struct OpenedFile {
 pub enum FileOpened {
     /// A project (`.wwt`): the new session the caller is bound to.
     Project(SessionId),
-    /// A sound file (`.wav`, `.flac`): where it went in the session.
+    /// A sound file (`.wav`, `.flac`): the job that reads it into the session.
     Sound(OpenedFile),
+    /// Nothing was read: the file's samples take at least the setting `session.import_spill_bytes`, and the session
+    /// lies in RAM with a disk to spill to. Ask the person, then open it again with `Spill::First` or `Spill::Later`.
+    SpillAsked {
+        /// Bytes its samples take in the store.
+        bytes: Count<Byte, u64>,
+    },
+}
+
+/// Whether a session in RAM spills to disk before a large file is read into it (FILE-2).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum Spill {
+    /// A file past the setting `session.import_spill_bytes` reads nothing and answers `FileOpened::SpillAsked`.
+    Ask,
+    /// The session spills to the untitled folder first, so RAM holds only the pieces in flight.
+    First,
+    /// The file is read into RAM; the session spills by itself past `session.spill_bytes`.
+    Later,
 }
 
 /// What a source is.
@@ -362,6 +386,9 @@ pub enum ChangeKind {
     Jobs,
     /// The session's data moved to disk, or it holds its most in RAM (PLAT-8): read `session.current` again.
     Storage,
+    /// A session of the process opened, closed, or was saved under another name (PLAT-8): read `session.list`
+    /// again.
+    Sessions,
 }
 
 /// What a user item says.
@@ -426,9 +453,20 @@ pub trait SessionApi {
     #[effect(read)]
     fn current() -> Result<SessionInfo<'i>, SessionError>;
 
+    /// The other open sessions similar to the caller's: the same set of device and file track keys, Who tracks
+    /// aside. A session without such tracks is similar to none.
+    #[effect(read)]
+    fn similar() -> Result<MaxLen<RefVec<'i, SessionId>, SESSIONS_MAX>, SessionError>;
+
     /// Binds the caller's connection to a session.
     #[effect(edit)]
     fn attach(session: SessionId) -> Result<(), SessionError>;
+
+    /// Keeps a tab of the caller on a session (PLAT-8): a connection of the caller's actor bound to it, so the session
+    /// stays open while it holds nothing and the caller is elsewhere. The tab ends with its session, or when the caller
+    /// opens a project from it while it holds nothing. A second call for the same session does nothing.
+    #[effect(edit)]
+    fn tab(session: SessionId) -> Result<(), SessionError>;
 
     /// Opens a new, empty session and binds the caller to it.
     #[effect(edit)]
@@ -476,17 +514,19 @@ pub trait SessionApi {
     fn rename_tape(tape: TapeId, name: MaxLen<&'i str, TAPE_NAME_MAX>) -> Result<(), SessionError>;
 
     /// Opens a sound file (WAV, FLAC) into the session as a run of the gathering tape, or of a tape of its own when
-    /// `own_tape`, a track holding its samples, from `start` or else from now. An agent's path is relative to the
-    /// app's sounds folder. A recording goes on meanwhile.
+    /// `own_tape`, a track holding its samples, from `start` or else from now. A job reads it; the run joins its tape
+    /// once read. A session without a disk refuses a file that does not fit its RAM limit with `NoRoom`, before
+    /// reading. An agent's path is relative to the app's sounds folder. A recording goes on meanwhile.
     #[effect(edit)]
     fn open_sound(path: FilePath<'i>, start: Option<SessionTime>, own_tape: bool) -> Result<OpenedFile, SessionError>;
 
     /// Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as
-    /// `open` does; a sound file (`.wav`, `.flac`) into the session, as `open_sound` does on the gathering tape. A sound
-    /// starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. Any other
-    /// extension is refused with `NotOpenable`. An agent's path is relative to the app's folders (AI-9).
+    /// `open` does; a sound file (`.wav`, `.flac`) into the session, as `open_sound` does on the gathering tape, a
+    /// large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header
+    /// says (a Broadcast WAV's `bext` origination), else now. Any other extension is refused with `NotOpenable`. An
+    /// agent's path is relative to the app's folders (AI-9).
     #[effect(edit)]
-    fn open_file(path: FilePath<'i>, at: Option<SessionTime>) -> Result<FileOpened, SessionError>;
+    fn open_file(path: FilePath<'i>, at: Option<SessionTime>, spill: Spill) -> Result<FileOpened, SessionError>;
 
     /// Moves the runs of `tracks` to a new tape named `name`, else "tape-N", as one entry that `undo` takes back. A
     /// run moves whole, so `tracks` names every track of each; a tape left without runs goes.
@@ -703,6 +743,13 @@ pub enum SessionError {
     NotOpenable,
     /// The track is no events track the analysis reads: a series, or a state track.
     NotEvents,
+    /// The file's samples take {bytes}, past the RAM limit session.memory_max of {memory_max}, with no disk to spill to.
+    NoRoom {
+        /// Bytes the file's samples take.
+        bytes: Count<Byte, u64>,
+        /// Most bytes the session holds in RAM.
+        memory_max: Count<Byte, u64>,
+    },
 }
 ww_api::api_error!(SessionError);
 

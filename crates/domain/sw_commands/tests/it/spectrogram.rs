@@ -32,23 +32,11 @@ async fn sound(bench: &Bench) -> TrackRef {
     let samples: Vec<i64> = sw_sound_testkit::saw(16).take(usize::try_from(SAMPLES).expect("a few")).collect();
     Clip { rate: 192_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
     let file = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
-    let run = session.open_sound(&Bench::person(), file, None, false).await.expect("opened").at.run;
+    let opened = session.open_sound(&Bench::person(), file, None, false).await.expect("opened");
+    let run = bench.read(opened).await.run;
     let described = bench.commands.captures().store().described(run).expect("described");
     let def = described.tracks.values().find(|def| def.label == sw_sound::LABEL).expect("a sound track");
     TrackRef { run, track: describe::track_def_id(def) }
-}
-
-/// Lets the job run on the test's runtime until it ends; how it ended.
-async fn ended(bench: &Bench, job: JobId) -> JobStateOwned {
-    let session = bench.served.session();
-    for _ in 0..100 {
-        tokio::task::yield_now().await;
-        let info = session.job(&Bench::person(), job).await.expect("the job is listed");
-        if info.state != JobStateOwned::Running {
-            return info.state;
-        }
-    }
-    panic!("job {job:?} still runs");
 }
 
 /// Whether `run` is hidden in `store`.
@@ -70,7 +58,7 @@ async fn a_spectrogram_shows_and_new_settings_replace_it() {
     let store = bench.commands.captures().store().clone();
 
     let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
-    assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
     assert_eq!(session.job(&cx, job).await.expect("listed").done.get(), 1000, "all of it");
     let listed = session.spectrograms(&cx).await.expect("the spectrograms");
     let first = listed.first().copied().expect("one spectrogram");
@@ -80,7 +68,7 @@ async fn a_spectrogram_shows_and_new_settings_replace_it() {
 
     let wider = SpectrogramSettings { fft: Count::new(2048), overlap: Count::new(1024), ..SMALL };
     let rerun = session.spectrogram(&cx, input, wider).await.expect("begun again");
-    assert_eq!(ended(&bench, rerun).await, JobStateOwned::Done);
+    assert_eq!(bench.ended(rerun).await, JobStateOwned::Done);
     let listed = session.spectrograms(&cx).await.expect("the spectrograms");
     assert_eq!(listed.len(), 1, "one per track");
     let second = listed.first().copied().expect("one spectrogram");
@@ -106,13 +94,13 @@ async fn a_job_cancelled_or_replaced_before_it_runs_stops() {
 
     let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
     session.cancel_job(&cx, job).await.expect("cancelled");
-    assert_eq!(ended(&bench, job).await, JobStateOwned::Cancelled);
+    assert_eq!(bench.ended(job).await, JobStateOwned::Cancelled);
     assert_eq!(session.spectrograms(&cx).await.expect("listed").len(), 1, "a cancelled spectrogram stays");
 
     let replaced = session.spectrogram(&cx, input, SMALL).await.expect("begun");
     let replacing = session.spectrogram(&cx, input, SMALL).await.expect("begun again");
-    assert_eq!(ended(&bench, replaced).await, JobStateOwned::Cancelled, "replaced while it waited");
-    assert_eq!(ended(&bench, replacing).await, JobStateOwned::Done);
+    assert_eq!(bench.ended(replaced).await, JobStateOwned::Cancelled, "replaced while it waited");
+    assert_eq!(bench.ended(replacing).await, JobStateOwned::Done);
     let shown: Vec<_> = store.snapshot().expect("a snapshot").layers.values().flatten().map(|layer| layer.run).collect();
     let listed = session.spectrograms(&cx).await.expect("listed");
     let output = listed.first().and_then(|s| s.output).expect("the last one's track");
@@ -141,5 +129,9 @@ async fn bad_settings_tapes_and_tracks_are_refused() {
     assert_eq!(refused(reply), Some(SessionError::Lookup { lookup: LookupError::UnknownTape }));
     let no_track = TrackRef { track: sw_api_types::TrackId(0xdead), ..input };
     assert_eq!(refused(session.spectrogram(&cx, no_track, SMALL).await), Some(SessionError::NotSound));
-    assert!(session.jobs(&cx).await.expect("the jobs").is_empty(), "nothing refused starts a job");
+    let jobs = session.jobs(&cx).await.expect("the jobs");
+    assert!(
+        jobs.iter().all(|job| job.path.as_str() == "session.open_sound"),
+        "nothing refused starts a job: {jobs:?}"
+    );
 }

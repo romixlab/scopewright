@@ -1,10 +1,12 @@
-//! Short sound clips written as WAV files, for the tests of the code that opens and plays sound files (FILE-2) and finds
-//! the bursts in them (TL-15).
+//! Short sound clips written as WAV and FLAC files, for the tests of the code that opens and plays sound files (FILE-2)
+//! and finds the bursts in them (TL-15).
 //!
 //! A test makes the clip it reads, so no recording is ever committed.
 
 use std::io;
 use std::path::Path;
+
+mod flac;
 
 /// A mono integer PCM clip: its rate and the width of a sample.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +52,20 @@ impl Clip {
         chunk.extend_from_slice(&u32::try_from(bext.len()).expect("a bext chunk is small").to_le_bytes());
         chunk.extend_from_slice(&bext);
         self.write(path, values, &chunk)
+    }
+
+    /// Writes the sample `values` as a FLAC file at `path`, each cut to the clip's width, its frames stored verbatim:
+    /// valid FLAC, not compressed.
+    ///
+    /// # Errors
+    ///
+    /// The file could not be written.
+    ///
+    /// # Panics
+    ///
+    /// The clip is not 1, 2 or 3 bytes wide, its rate is past 20 bits, or it holds 2^36 samples or more.
+    pub fn flac(self, path: &Path, values: &[i64]) -> io::Result<()> {
+        std::fs::write(path, flac::encode(self, values))
     }
 
     fn write(self, path: &Path, values: &[i64], extra: &[u8]) -> io::Result<()> {

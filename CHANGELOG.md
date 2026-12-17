@@ -8,6 +8,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - `session.open_file` opens a project or a sound file by its extension; a Broadcast WAV starts at its own time (FILE-3).
+- Setting `session.import_spill_bytes`: a larger file opened into a session in RAM asks to spill first (FILE-2).
+- `session.open_file` takes `Spill`: a large sound asks first, spills the session first, or reads into RAM (FILE-2).
+- A session without a disk refuses a sound file past `session.memory_max` before reading, naming both sizes (FILE-2).
+- A large file opened in the app asks on the bottom bar: Spill first, Keep in RAM or Don't open (FILE-2).
+- An opened sound file's read shows among the bottom bar's jobs with its progress; Cancel there drops it (FILE-2).
 - Open a sound file or project from the Timeline button, File, Open (Ctrl+O) or a drop (FILE-3).
 - `layouts.open_widget` binds a widget to a track of the session; a layout keeps it (TL-20).
 - Command `session.count_rate` counts an events track's events per window, optionally filtered on a field (TL-17).
@@ -16,18 +21,22 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A burst, a UART chunk and an I2C call list their fields as cells and numbers for tables and histograms (TL-18).
 - Analyse ▸ Table opens an events lane's events as a table linked to the timeline: selection and hover (TL-18).
 - Analyse ▸ Histogram opens a field's, duration's or gap's distribution, log-log optional; a drag highlights events (TL-19).
+- Settings `agents.read_anywhere` (on) and `agents.write_anywhere` (off) say where agents open and save files (AI-9).
 
 ### Changed
 
 - An empty Timeline page draws the real ruler and lane area, with its start buttons inside the lanes (FILE-3).
+- A sound file opened reads as a job: `session.jobs` shows its progress, `cancel_job` drops its run (FILE-2).
+- `OpenedFile` names the read's job, run and bytes in place of its tape; contract version 26 (FILE-2).
+- The command contract is version 25: `session.tab`, `similar`, `SessionInfo.read_only`, a feed following its connection (PLAT-8).
 - An agent opens projects, sound files and layouts anywhere the user can read, unless `agents.read_anywhere` is off (AI-9).
 
 ### Fixed
 
 - A sound file's track lists through `capture.tracks`, so an agent can find it (FILE-2).
-- A link to nothing inside an app folder no longer leads an agent's write out of it (AI-9).
 - Without `agents.read_anywhere`, an agent's project referring to projects outside the projects folder is refused (AI-9).
 
+- A link to nothing inside an app folder no longer leads an agent's write out of it (AI-9).
 ## [0.23.0] - 2026-12-18
 
 ### Added
@@ -50,6 +59,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The bottom bar shows the session's size and place: RAM, untitled folder or saved; spilled, it offers Save as (PLAT-8).
 - File menu Save, Save as new and Close session; closing with unsaved changes asks Save, Discard or Cancel (PLAT-8).
 - Without a disk a recording stops at the RAM limit `session.memory_max`, said in the session's storage (PLAT-8).
+- A project another process writes opens read-only, follows the file and refuses every change (PLAT-8).
+- `session.tab` keeps an empty session open in its tab while the person looks at another (PLAT-8).
+- `session.similar` lists open sessions with the same device and file tracks, Who tracks aside (PLAT-8).
+- A change feed follows its connection to another session; `ChangeKind::Sessions` tells the list changed (PLAT-8).
+- A tab per open session at the top of the window; the panels follow the focused tab (PLAT-8).
+- Setting `projects.similar_opens`: a project like an open one opens in a tab, or compared later (PLAT-8).
 
 ### Changed
 

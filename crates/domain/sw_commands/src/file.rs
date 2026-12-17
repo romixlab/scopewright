@@ -2,13 +2,16 @@
 //!
 //! A project (`.wwt`) opens in a new session the caller is bound to, as `session.open` does. A sound (`.wav`, `.flac`)
 //! joins the gathering tape, as `session.open_sound` does, from the time asked, else the time its own header says it
-//! was made, else now. Any other extension is refused, and the refusal says what opens.
+//! was made, else now. A sound whose samples take at least `session.import_spill_bytes`, opened into a session in RAM
+//! with a disk, is read only once the caller says whether the session spills first (FILE-2). Any other extension is
+//! refused, and the refusal says what opens.
 
+use crate::lock::locked;
 use crate::process::Process;
-use crate::{opening, sound};
+use crate::{memory, opening, sound};
 use std::path::Path;
 use sw_api_types::SessionTime;
-use sw_session_api::{FileOpened, SessionError};
+use sw_session_api::{FileOpened, SessionError, Spill};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 
@@ -36,13 +39,29 @@ pub(crate) fn open(
     process: &Process,
     cx: &CallContext,
     path: &str,
-    at: Option<SessionTime>,
+    (at, spill): (Option<SessionTime>, Spill),
 ) -> Result<FileOpened, CallError<SessionError>> {
     match kind(path) {
         Some(Kind::Project) => opening::open(process, cx, path).map(FileOpened::Project),
-        Some(Kind::Sound) => sound::open_placed(process, cx, path, (at, false, true)).map(FileOpened::Sound),
+        Some(Kind::Sound) => open_sound(process, cx, path, (at, spill)),
         None => Err(CallError::Api(SessionError::NotOpenable)),
     }
+}
+
+/// Opens the sound file at `path` on the gathering tape, or asks first whether the session spills.
+fn open_sound(
+    process: &Process,
+    cx: &CallContext,
+    path: &str,
+    (at, spill): (Option<SessionTime>, Spill),
+) -> Result<FileOpened, CallError<SessionError>> {
+    let found = sound::find(process, cx, path)?;
+    let asks = found.bytes >= locked(&process.tape_settings).import_spill_bytes;
+    if spill == Spill::Ask && asks && memory::can_spill(&process.session(cx)) {
+        return Ok(FileOpened::SpillAsked { bytes: found.bytes });
+    }
+    let start = at.unwrap_or_else(|| sound::made_or_now(process, cx, &found.file));
+    sound::read(process, cx, found, (start, false, spill), "session.open_file").map(FileOpened::Sound)
 }
 
 #[cfg(test)]

@@ -17,7 +17,7 @@ use ww_si::Nanos;
 const POLLS_MAX: u32 = 1_000_000;
 
 /// Waits until `job` of `session` ends; how it ended.
-fn ended(session: &Session, job: JobId) -> JobStateOwned {
+pub(crate) fn ended(session: &Session, job: JobId) -> JobStateOwned {
     for _ in 0..POLLS_MAX {
         let info = block_on(session.served().session().job(&CallContext::local(), job)).expect("the job is listed");
         if info.state != JobStateOwned::Running {
@@ -36,7 +36,9 @@ fn bursts(session: &Session, dir: &std::path::Path) -> TrackRef {
     let samples = sw_sound_testkit::clicks(16, 57_600, &[28_800, 38_400, 48_000], 96);
     Clip { rate: 48_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
-    let run = block_on(api.open_sound(&cx, path, None, false)).expect("opened").at.run;
+    let opened = block_on(api.open_sound(&cx, path, None, false)).expect("opened");
+    assert_eq!(ended(session, opened.job), JobStateOwned::Done, "the clip is read");
+    let run = opened.run;
     let described = session.commands().captures().store().described(run).expect("described");
     let def = described.tracks.values().next().expect("a sound track");
     let input = TrackRef {

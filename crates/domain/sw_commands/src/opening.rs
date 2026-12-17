@@ -20,7 +20,7 @@ use std::sync::Arc;
 use sw_api_types::{LimitError, SessionId};
 use sw_capture::SessionClock;
 use sw_session::Tapes;
-use sw_session_api::{SESSION_NAME_MAX, SESSIONS_MAX, SessionError};
+use sw_session_api::{ChangeKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -42,7 +42,12 @@ fn make(process: &Process, name: MaxLen<String, SESSION_NAME_MAX>, open: impl Fn
         .name()
         .map(|name| MaxLen::new(name.as_str().to_owned()).expect("a layout name fits"));
     session.view().set_layout(layout);
+    #[cfg(not(target_arch = "wasm32"))]
+    if session.read_only() {
+        crate::read_only::follow(&session);
+    }
     process.with_sessions(|sessions| sessions.add(id, Arc::clone(&session))).map_err(full)?;
+    process.note(ChangeKind::Sessions);
     Ok(session)
 }
 
@@ -91,6 +96,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         .sessions()
         .into_iter()
         .find(|session| locked(&session.project).as_ref().is_some_and(|project| project.holds(&file)));
+    let left = process.session(cx);
     let id = if let Some(session) = holder {
         session.id
     } else {
@@ -102,6 +108,11 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         .id
     };
     attach(process, cx, id)?;
+    // The project takes the place of the empty session it was opened from, also when a tab holds that one.
+    if left.id != id && left.pristine() {
+        crate::tabs::end(process, left.id);
+        process.close_if_unused(left.id);
+    }
     Ok(id)
 }
 
@@ -109,7 +120,9 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
 pub(crate) fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply<()> {
     let session = process.session(cx);
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
-        return project::close(&session, discard, After::Untitled);
+        project::close(&session, discard, After::Untitled)?;
+        process.note(ChangeKind::Sessions);
+        return Ok(());
     }
     project::close(&session, discard, After::Ended)?;
     // A session closed by another caller meanwhile is gone already.

@@ -1,11 +1,12 @@
 //! Sound files written on a track of a capture and read back from the store as sound.
 
+use core::ops::ControlFlow;
 use eventfull_sound::{SoundRead, SoundShape, SoundStream};
 use eventfull_time::{Tick, TickSpan};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::path::{Path, PathBuf};
 use sw_capture::Captures;
-use sw_sound::{Encoding, Opened, SoundError, SoundFile, TrackSound, write};
+use sw_sound::{Encoding, Opened, SoundError, SoundFile, TrackSound, write, write_paced};
 use sw_sound_testkit::Clip;
 
 mod spectrogram;
@@ -142,4 +143,83 @@ fn a_broadcast_wav_says_when_it_was_made() {
     assert_eq!(sw_sound::origination(&plain), None, "no bext chunk");
     assert_eq!(sw_sound::origination(&dir.path().join("absent.wav")), None);
     SoundFile::open_path(&bwf).expect("a file with a bext chunk still reads as sound");
+}
+
+/// A 16-bit and a 24-bit FLAC clip, long enough for frame numbers of two bytes, read back sample for sample.
+#[test]
+fn a_flac_clip_reads_back_sample_for_sample() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    for (bits, encoding) in [(16, Encoding::Int16), (24, Encoding::Int24)] {
+        let samples: Vec<i64> = sw_sound_testkit::saw(bits).take(600_000).collect();
+        let path = dir.path().join(format!("{bits}.flac"));
+        let width = u16::try_from(bits / 8).expect("2 or 3");
+        Clip { rate: RATE, bytes: width }.flac(&path, &samples).expect("the clip written");
+        let (opened, mut sound) = written(&path);
+        assert_eq!(opened.encoding, encoding, "{bits} bits");
+        let read = all(&mut sound);
+        assert_eq!(read.len(), samples.len(), "{bits} bits: every sample");
+        let full = 2f64.powi(i32::try_from(bits).expect("small") - 1);
+        for (k, (got, want)) in read.iter().zip(&samples).enumerate() {
+            #[expect(clippy::cast_precision_loss, reason = "the samples of a test clip")]
+            let want = (*want as f64 / full) as f32;
+            assert!((got - want).abs() <= f32::EPSILON, "{bits} bits, sample {k}: {got} for {want}");
+        }
+    }
+}
+
+/// The header of a FLAC or WAV clip says how many samples it holds and so the bytes its track takes: 16-bit samples
+/// as two bytes, 24-bit as four.
+#[test]
+fn a_clips_header_says_the_bytes_its_track_takes() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let samples = saw(16);
+    let flac = dir.path().join("16.flac");
+    Clip { rate: RATE, bytes: 2 }.flac(&flac, &samples).expect("the clip written");
+    let wide = dir.path().join("24.flac");
+    Clip { rate: RATE, bytes: 3 }.flac(&wide, &saw(24)).expect("the clip written");
+    let wav = wav(dir.path(), "16.wav", 2, &samples);
+    for (path, width) in [(&flac, 2), (&wide, 4), (&wav, 2)] {
+        let file = SoundFile::open_path(path).expect("the clip opens");
+        assert_eq!(sw_sound::samples(&file).map(|n| n.get()), Some(u64::from(SAMPLES)), "{}", path.display());
+        assert_eq!(
+            sw_sound::stored_bytes(&file).map(|n| n.get()),
+            Some(u64::from(SAMPLES) * width),
+            "{}",
+            path.display()
+        );
+    }
+}
+
+/// A paced write tells how far it got after each block, and stops where its pace breaks, keeping what it wrote.
+#[test]
+fn a_paced_write_tells_its_progress_and_stops_when_told() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let path = dir.path().join("16.flac");
+    Clip { rate: RATE, bytes: 2 }.flac(&path, &saw(16)).expect("the clip written");
+    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
+    let mut told = Vec::new();
+    let mut capture = captures.begin(1).expect("a run");
+    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    write_paced(&mut capture, &mut file, ("clip.flac", START), &mut |written| {
+        told.push(written.get());
+        ControlFlow::Continue(())
+    })
+    .expect("the clip written");
+    assert!(told.is_sorted() && told.len() > 1, "it rises, block by block: {told:?}");
+    assert_eq!(told.last(), Some(&u64::from(SAMPLES)), "to the end");
+
+    capture.close().expect("the run closed");
+    let mut capture = captures.begin(2).expect("a second run");
+    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let mut blocks = 0;
+    let stopped = write_paced(&mut capture, &mut file, ("clip.flac", START), &mut |_| {
+        blocks += 1;
+        if blocks == 2 {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    });
+    assert!(matches!(stopped, Err(SoundError::Stopped)), "{stopped:?}");
+    assert_eq!(blocks, 2, "it stopped at the break");
 }

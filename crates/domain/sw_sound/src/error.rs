@@ -29,6 +29,8 @@ pub enum SoundError {
     NotSound(&'static str),
     /// The spectrogram producer refused its settings, or failed to read the sound or write its result (TL-10).
     Spectrogram(eventfull_spectrogram::Error),
+    /// The write was stopped before the file's end.
+    Stopped,
 }
 
 impl core::fmt::Display for SoundError {
@@ -42,6 +44,7 @@ impl core::fmt::Display for SoundError {
             Self::Span => f.write_str("the span asked lies past the clock's ticks"),
             Self::NotSound(why) => write!(f, "the track holds no sound: {why}"),
             Self::Spectrogram(e) => write!(f, "the spectrogram failed: {e}"),
+            Self::Stopped => f.write_str("the sound file's read was stopped"),
         }
     }
 }
@@ -53,7 +56,7 @@ impl core::error::Error for SoundError {
             Self::Capture(e) => Some(e),
             Self::Store(e) => Some(e),
             Self::Spectrogram(e) => Some(e),
-            Self::TooLong { .. } | Self::Shape | Self::Span | Self::NotSound(_) => None,
+            Self::TooLong { .. } | Self::Shape | Self::Span | Self::NotSound(_) | Self::Stopped => None,
         }
     }
 }

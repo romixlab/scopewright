@@ -6,6 +6,9 @@
 //! floats as `f32`, the track's scale making each full scale 1. The session's store then holds the sound: producers
 //! such as a spectrogram run on the track, and a saved project keeps it without the file.
 //!
+//! [write_paced] does the same, telling its caller how far it got after each block and stopping when told to;
+//! [stored_bytes] says beforehand how much the track will hold.
+//!
 //! [origination] reads the time a Broadcast WAV file says it was made (FILE-3).
 //!
 //! [TrackSound] reads such a track back as a [SoundRead] at its own rate and channels;
@@ -27,4 +30,4 @@ pub use eventfull_spectrogram::{EngineKind, Error as SpectrogramError, Settings 
 pub use eventfull_symphonia::{Encoding, Reshape, SoundFile};
 pub use spectrogram::{Read, Spectrogram};
 pub use track::{TrackSound, TrackStream, sound_track};
-pub use write::{FILE, LABEL, Opened, SAMPLES_MAX, write};
+pub use write::{FILE, LABEL, Opened, Pace, SAMPLES_MAX, samples, stored_bytes, write, write_paced};

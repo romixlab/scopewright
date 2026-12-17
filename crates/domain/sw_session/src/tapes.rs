@@ -110,6 +110,16 @@ impl Tapes {
         Ok(session)
     }
 
+    /// The tapes read again from a project another process writes ([Captures::open_read]), as it has them now.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError::TooMany] when the project stores more than [TAPES_MAX] tapes; the tapes before stay.
+    pub fn reread(&mut self) -> Result<(), TapeError> {
+        self.tapes = crate::stored::load(&self.captures)?;
+        Ok(())
+    }
+
     /// Puts each tape changed since the last call as its item of the project. Its comments, markers and edits are in
     /// the project already: from here on they count as saved.
     ///

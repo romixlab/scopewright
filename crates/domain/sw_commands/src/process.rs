@@ -58,6 +58,8 @@ pub(crate) struct Process {
     pub(crate) snapshots: Mutex<Option<&'static ww_snapshots::Resolver>>,
     /// How the sessions group their runs into tapes.
     pub(crate) tape_settings: Mutex<sw_settings::SessionSettings>,
+    /// The window's tabs, one per session (PLAT-8).
+    pub(crate) tabs: Mutex<crate::tabs::Tabs>,
 }
 
 impl Process {
@@ -85,6 +87,7 @@ impl Process {
             bursts_presets: Mutex::default(),
             snapshots: Mutex::default(),
             tape_settings: Mutex::default(),
+            tabs: Mutex::default(),
         });
         process.follow_actors();
         process
@@ -171,6 +174,9 @@ impl Process {
             self.counts.shown.fetch_add(1, Ordering::Release);
         }
         if left != id {
+            if let Some(session) = self.with_sessions(|sessions| sessions.get(left).cloned()) {
+                session.feed.wake();
+            }
             self.close_if_unused(left);
         }
         Some(())
@@ -182,7 +188,7 @@ impl Process {
     }
 
     /// Closes session `id` when it holds nothing, is not focused and none of the person's connections is bound to it.
-    fn close_if_unused(&self, id: SessionId) {
+    pub(crate) fn close_if_unused(&self, id: SessionId) {
         // Read before the lock: the actors take their own.
         let people: Vec<Connection> = self.actors.connections().into_iter().filter(|connection| self.is_person(*connection)).collect();
         let tab = |connection| people.contains(&connection);
@@ -207,6 +213,11 @@ impl Process {
         });
         if focus_moved {
             self.counts.shown.fetch_add(1, Ordering::Release);
+        }
+        if let Some(session) = &removed {
+            crate::tabs::end(self, id);
+            session.feed.wake();
+            self.note(ChangeKind::Sessions);
         }
         removed
     }

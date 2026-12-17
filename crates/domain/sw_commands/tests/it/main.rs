@@ -9,19 +9,23 @@ mod files;
 mod held;
 mod hub;
 mod i2c;
+mod import;
 mod layouts;
 mod library;
 mod marks;
 mod memory;
 mod project;
 mod rate;
+mod read_only;
 mod reads;
 mod record;
 mod session;
 mod sessions;
+mod similar;
 mod sound;
 mod sources;
 mod spectrogram;
+mod tabs;
 mod tapes;
 mod threads;
 mod uart;
@@ -33,9 +37,10 @@ use std::time::Duration;
 use sw_actors::{Actors, Connection, Joining, Settings, actor_id};
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
-use sw_api_types::{ActViewOwned, ActorId, ActorKind, ApprovalOwned, Face, OutcomeOwned, SessionTime, TimeRange};
+use sw_api_types::{ActViewOwned, ActorId, ActorKind, ApprovalOwned, Face, OutcomeOwned, SessionTime, TapeRun, TimeRange};
 use sw_commands::{Clock, Commands, Limits, Served, Tasks, Tick};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
+use sw_session_api::{JobId, JobStateOwned, OpenedFile, Session as _};
 use tokio::time::Instant;
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::{CallContext, ConnectionId};
@@ -202,6 +207,27 @@ impl Bench {
         let approval = self.pending().await.remove(0);
         let answer = sw_api_types::AnswerOwned::Once;
         self.served.actors().answer(&Self::person(), approval.id, answer).await.expect("the person answers");
+    }
+
+    /// Lets job `job` run on the test's runtime until it ends; how it ended.
+    async fn ended(&self, job: JobId) -> JobStateOwned {
+        let session = self.served.session();
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+            let info = session.job(&Self::person(), job).await.expect("the job is listed");
+            if info.state != JobStateOwned::Running {
+                return info.state;
+            }
+        }
+        panic!("job {job:?} still runs");
+    }
+
+    /// Lets the job that reads `opened` run until it is done; the tape and run the file went to.
+    async fn read(&self, opened: OpenedFile) -> TapeRun {
+        assert_eq!(self.ended(opened.job).await, JobStateOwned::Done, "the file is read");
+        let tapes = self.served.session().tapes(&Self::person()).await.expect("the tapes");
+        let tape = tapes.iter().find(|tape| tape.runs.iter().any(|run| run.run == opened.run));
+        TapeRun { tape: tape.expect("the run joined a tape").tape, run: opened.run }
     }
 
     /// Every act on the Who track.

@@ -129,6 +129,26 @@ pub(crate) fn place(store: &Store, session: SessionClock, file_time: Option<Tick
     Ok(placement(&store.clock_graph()?, session.key))
 }
 
+/// [place] for a store opened to read, which takes no anchor: each clock placed through its route to [WALL_CLOCK],
+/// [HOST_CLOCK] without one by the file's last change, as [place] estimates it.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn place_read(store: &Store, session: SessionClock, file_time: Option<Tick>) -> Result<Placement, CaptureError> {
+    let graph = store.clock_graph()?;
+    let on_session = |wall: Tick| Ticks(wall.0.saturating_sub(session.wall_zero.0));
+    let mut shifts = BTreeMap::from([(session.key, Ticks(0))]);
+    for clock in graph.clocks().filter(|clock| *clock != WALL_CLOCK) {
+        if let Ok(on) = graph.convert(At::new(clock, Tick(0)), WALL_CLOCK, Rounding::NearestEven) {
+            shifts.insert(clock, on_session(on.mapped.at.tick));
+        }
+    }
+    if let (false, Some(file_time)) = (graph.has_path(HOST_CLOCK, WALL_CLOCK), file_time)
+        && let Some(end) = host_end(store)?
+    {
+        shifts.insert(HOST_CLOCK, on_session(Tick(file_time.0.saturating_sub(end.0))));
+    }
+    Ok(Placement { shifts })
+}
+
 /// Puts the one segment of `map` as the project's own.
 fn put_anchor(store: &Store, map: &ClockMap) -> Result<(), StoreError> {
     let segment: MapSegment = *map.segments().first().expect("an offset map has one segment");

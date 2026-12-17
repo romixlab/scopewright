@@ -23,6 +23,10 @@ pub struct SessionSettings {
     /// of its own; below it, nothing is asked. The default is 4 GiB.
     #[schemars(with = "u64")]
     pub new_tape_offer_bytes: Bytes,
+    /// A file opened into a session in RAM whose samples take at least this many bytes asks first whether the session
+    /// spills to disk before the file is read, so RAM holds only the pieces in flight. The default is 256 MiB.
+    #[schemars(with = "u64")]
+    pub import_spill_bytes: Bytes,
     /// Bytes of data past which a session in RAM spills to the untitled folder on disk.
     #[schemars(with = "u64")]
     pub spill_bytes: Bytes,
@@ -38,6 +42,7 @@ impl Default for SessionSettings {
     fn default() -> Self {
         Self {
             new_tape_offer_bytes: Bytes::new(4 << 30),
+            import_spill_bytes: Bytes::new(256 << 20),
             spill_bytes: Bytes::new(512 << 20),
             spill_idle: Secs::new(300),
             memory_max: MemoryMax::default(),

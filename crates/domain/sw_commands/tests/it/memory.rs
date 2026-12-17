@@ -18,12 +18,12 @@ use ww_si::{Count, Nanos};
 use ww_uart::Second;
 
 /// One MiB.
-const MIB: u64 = 1 << 20;
+pub(crate) const MIB: u64 = 1 << 20;
 /// How often a test waits a quarter second for the keeper before it gives up.
 const WAITS_MAX: usize = 400;
 
 /// Spill past `spill` bytes or after 5 minutes of unsaved data, and hold at most `max` bytes in RAM.
-fn limits(spill: u64, max: u64) -> Limits {
+pub(crate) fn limits(spill: u64, max: u64) -> Limits {
     Limits {
         spill_bytes: Count::new(spill),
         spill_idle: Nanos::new(300_000_000_000),
@@ -32,7 +32,7 @@ fn limits(spill: u64, max: u64) -> Limits {
 }
 
 /// Where the session's data lies now.
-async fn storage(bench: &Bench) -> StorageOwned {
+pub(crate) async fn storage(bench: &Bench) -> StorageOwned {
     bench.served.session().current(&Bench::person()).await.expect("the one session").storage
 }
 
@@ -86,7 +86,8 @@ async fn a_session_spills_once_it_holds_its_spill_bytes() {
     let samples: Vec<i64> = noise(600_000, 7).chunks(2).map(|pair| i64::from(i16::from_le_bytes([pair[0], pair[1]]))).collect();
     Clip { rate: 48_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
-    let tape = bench.served.session().open_sound(&Bench::person(), path, None, false).await.expect("opened").at;
+    let opened = bench.served.session().open_sound(&Bench::person(), path, None, false).await.expect("opened");
+    let tape = bench.read(opened).await;
 
     let spilled = until_kept(&bench, |kept| matches!(kept, KeptOwned::Spilled { .. })).await;
     let folders = scratch(&bench);

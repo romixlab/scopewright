@@ -5,22 +5,34 @@
 //! where the timeline's pointer is starts at the time under the pointer; one dropped elsewhere starts at the time its
 //! own header says, else now. A dialog is a [Picker]: the app's is the system's file dialog, a test's one that answers
 //! a path.
+//!
+//! A sound file is read as a session job, shown among the bottom bar's jobs until it ends (FILE-2). One whose samples
+//! take at least `session.import_spill_bytes`, opened into a session in RAM, first asks on the bar whether the
+//! session spills to disk before it is read.
 
+mod asks;
 mod model;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
+mod reads;
 
 use crate::keep::Notice;
+use asks::{Answer, Asks};
 use model::{Done, Pick};
+use reads::Reads;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use sw_api::sw_api_types::SessionTime;
-use sw_api::sw_session_api::{FileOpened, OpenedFile};
-use sw_panels::Api;
+use sw_api::sw_session_api::{ChangeKind, FileOpened, Spill};
+use sw_panels::{Api, Changes};
 use ve_basics::actions::Action;
-use ve_basics::calls::Calls;
+use ve_basics::calls::{Calls, Feed};
+use ve_dash::{Item, Jobs};
 use ve_theme::Tone;
 use wire_weaver::call::BoxFuture;
+
+pub use asks::{DONT_OPEN, KEEP_IN_RAM, SPILL_FIRST};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::Dialog;
@@ -44,11 +56,15 @@ pub trait Picker: Send + Sync {
     fn pick(&self) -> BoxFuture<'static, Option<PathBuf>>;
 }
 
-/// The opening of files: the dialogs, the drops and the commands that follow them.
+/// The opening of files: the dialogs, the drops, the commands that follow them and the reads they start.
 pub struct Files {
     api: Api,
     picker: Option<Arc<dyn Picker>>,
     calls: Calls<Done>,
+    /// The reads' jobs, read again when the session's jobs change, and their cancels.
+    feed: Feed<Done, Changes>,
+    asks: Asks,
+    reads: Reads,
     notices: Vec<Notice>,
 }
 
@@ -56,7 +72,20 @@ impl Files {
     /// The opening of the session of `api`, the command API behind its gate, asking through `picker`; with none,
     /// only a drop opens.
     pub fn new(api: Api, picker: Option<Arc<dyn Picker>>) -> Self {
-        Self { api, picker, calls: Calls::new(), notices: Vec::new() }
+        Self {
+            feed: sw_panels::following(api.clone(), |what| matches!(what, ChangeKind::Jobs)),
+            api,
+            picker,
+            calls: Calls::new(),
+            asks: Asks::default(),
+            reads: Reads::default(),
+            notices: Vec::new(),
+        }
+    }
+
+    /// Asks for a file through `picker` from now on, such as a test's answer.
+    pub fn use_picker(&mut self, picker: Arc<dyn Picker>) {
+        self.picker = Some(picker);
     }
 
     /// Why a dialog cannot ask now, or `None` when it can.
@@ -78,12 +107,12 @@ impl Files {
         let Some(picker) = self.picker.clone() else {
             return self.notice(Tone::Warn, NO_DIALOG.to_owned());
         };
-        self.start(model::open(self.api.clone(), Pick::Ask(picker), None));
+        self.start(model::open(self.api.clone(), Pick::Ask(picker), (None, Spill::Ask)));
     }
 
     /// Opens `path`, starting a sound at `at` when it is known: the time under the pointer.
     pub fn open(&mut self, path: PathBuf, at: Option<SessionTime>) {
-        self.start(model::open(self.api.clone(), Pick::Path(path), at));
+        self.start(model::open(self.api.clone(), Pick::Path(path), (at, Spill::Ask)));
     }
 
     /// Opens each file dropped on the window since the last frame; `at` says the time under the pointer.
@@ -98,15 +127,37 @@ impl Files {
         }
     }
 
-    /// Takes the answers of the opens that finished; never blocks. Call it once per frame.
-    pub fn poll(&mut self, ctx: &egui::Context) {
+    /// Takes the answers of the opens that finished and the state of the reads, showing each read in `jobs`; sends
+    /// the cancels asked for there. Never blocks. Call it once per frame.
+    pub fn poll(&mut self, ctx: &egui::Context, jobs: &Jobs) {
         for done in self.calls.poll(ctx) {
-            match done {
-                Done::Cancelled => {}
-                Done::Opened { file, result: Ok(opened) } => self.opened(&file, opened),
-                Done::Opened { file, result: Err(error) } => self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file))),
+            self.done(ctx, jobs, done);
+        }
+        let (api, read) = (self.api.clone(), self.reads.jobs());
+        for done in self.feed.poll(ctx, || model::jobs(api, read)) {
+            self.done(ctx, jobs, done);
+        }
+        for job in self.reads.take_stops() {
+            if self.feed.send(model::cancel(self.api.clone(), job)).is_err() {
+                self.notice(Tone::Crit, "A read was not cancelled: too many commands wait".to_owned());
             }
         }
+    }
+
+    /// The bottom bar's items: the question of each large file that waits for an answer.
+    pub fn bar_items(&self) -> Vec<Item> {
+        self.asks.items()
+    }
+
+    /// Takes the bottom bar's click on `clicked`; returns whether it answered a question.
+    pub fn answer(&mut self, clicked: &str) -> bool {
+        let Some((ask, answer)) = self.asks.answer(clicked) else {
+            return false;
+        };
+        if let Answer::Open(spill) = answer {
+            self.start(model::open(self.api.clone(), Pick::Path(ask.file), (ask.at, spill)));
+        }
+        true
     }
 
     /// The notices since the last call: what opened, and what did not.
@@ -114,17 +165,40 @@ impl Files {
         std::mem::take(&mut self.notices)
     }
 
-    fn opened(&mut self, file: &std::path::Path, opened: FileOpened) {
-        let name = name(file);
+    fn done(&mut self, ctx: &egui::Context, jobs: &Jobs, done: Done) {
+        match done {
+            Done::Cancelled | Done::Stopped { result: Ok(()), .. } => {}
+            Done::Opened { file, at, result: Ok(opened) } => self.opened(ctx, jobs, file, (at, opened)),
+            Done::Opened { file, result: Err(error), .. } => self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file))),
+            Done::Jobs(read) => {
+                for (job, listed) in read {
+                    let notice = self.reads.update(job, listed);
+                    self.notices.extend(notice);
+                }
+            }
+            Done::Stopped { job, result: Err(error) } => self.notice(Tone::Crit, format!("Job {} was not cancelled: {error}", job.0)),
+        }
+    }
+
+    fn opened(&mut self, ctx: &egui::Context, jobs: &Jobs, file: PathBuf, (at, opened): (Option<SessionTime>, FileOpened)) {
+        let name = name(&file);
         match opened {
             FileOpened::Project(_) => self.notice(Tone::Good, format!("Opened the project {name}")),
-            FileOpened::Sound(OpenedFile { offer_own_tape: true, .. }) => {
-                self.notice(
-                    Tone::Good,
-                    format!("Opened {name} on tape 1; it is large, `extract_tape` gives it a tape of its own"),
-                );
+            FileOpened::Sound(opened) => {
+                if self.reads.push(jobs, file, opened) {
+                    self.feed.read_within(ctx, Duration::ZERO);
+                } else {
+                    let text = format!("{name} is read, but not shown: {} reads are shown already", reads::READS_MAX);
+                    self.notice(Tone::Warn, text);
+                }
             }
-            FileOpened::Sound(_) | FileOpened::Unknown(_) => self.notice(Tone::Good, format!("Opened {name}")),
+            FileOpened::SpillAsked { bytes } => {
+                if !self.asks.push(file, at, bytes) {
+                    let text = format!("{name} was not opened: {} files wait for an answer", asks::ASKS_MAX);
+                    self.notice(Tone::Crit, text);
+                }
+            }
+            FileOpened::Unknown(_) => self.notice(Tone::Good, format!("Opened {name}")),
         }
     }
 

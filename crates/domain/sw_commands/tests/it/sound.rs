@@ -40,20 +40,22 @@ async fn a_sound_file_opens_as_a_run_of_tape_1_whose_track_reads_back() {
     let file = file.to_str().expect("a scratch path is text");
     let opened = session.open_sound(&cx, path(file), Some(start), false).await.expect("opened");
     assert!(!opened.offer_own_tape, "a small file is not offered a tape of its own");
+    assert_eq!(opened.bytes.get(), u64::from(SAMPLES) * 2, "16-bit samples, two bytes each");
+    let at = bench.read(opened).await;
 
     let tapes = session.tapes(&cx).await.expect("the tapes");
     let [listed] = tapes.as_slice() else {
         panic!("one tape: {tapes:?}")
     };
-    assert_eq!((listed.tape, listed.name.as_str(), listed.gathers), (opened.at.tape, "tape-1", true), "tape 1");
+    assert_eq!((listed.tape, listed.name.as_str(), listed.gathers), (at.tape, "tape-1", true), "tape 1");
     let end = SessionTime::new(Nanos::new(2_010_000_000));
     let run = listed.runs.first().expect("the file's run");
-    assert_eq!((run.run, run.kind, run.start, run.end), (opened.at.run, RunKind::File, start, Some(end)), "10 ms");
+    assert_eq!((run.run, run.kind, run.start, run.end), (at.run, RunKind::File, start, Some(end)), "10 ms");
 
     let store = bench.commands.captures().store().clone();
-    let described = store.described(opened.at.run).expect("the run is described");
+    let described = store.described(at.run).expect("the run is described");
     let def = described.tracks.values().find(|def| def.label == sw_sound::LABEL).expect("a sound track");
-    let sound = TrackSound::open(store, opened.at.run, describe::track_def_id(def)).expect("the track reads as sound");
+    let sound = TrackSound::open(store, at.run, describe::track_def_id(def)).expect("the track reads as sound");
     assert_eq!(sound.info().rate.get(), 192_000, "at the file's rate");
     assert_eq!((sound.span().start().0, sound.span().end().0), (2_000_000_000, 2_010_000_000), "where the tape is");
 }
@@ -68,7 +70,8 @@ async fn a_sound_files_track_shows_until_its_tape_is_removed() {
     let file = bench.root.path().join("ice.wav");
     clip(&file);
     let file = file.to_str().expect("a scratch path is text");
-    let at = session.open_sound(&cx, path(file), None, false).await.expect("opened").at;
+    let opened = session.open_sound(&cx, path(file), None, false).await.expect("opened");
+    let at = bench.read(opened).await;
     let store = bench.commands.captures().store().clone();
     let shows = |store: &sw_capture::eventfull_store::Store| {
         let snap = store.snapshot().expect("a snapshot");
@@ -91,7 +94,8 @@ async fn a_sound_files_track_is_found_through_capture_tracks_and_takes_bursts() 
     let file = bench.root.path().join("ice.wav");
     clip(&file);
     let file = file.to_str().expect("a scratch path is text");
-    let run = session.open_sound(&cx, path(file), None, false).await.expect("opened").at.run;
+    let opened = session.open_sound(&cx, path(file), None, false).await.expect("opened");
+    let run = bench.read(opened).await.run;
 
     let capture = bench.served.capture();
     let filter = TrackFilterOwned { tape: None, source: None, name: None };
@@ -157,5 +161,6 @@ async fn an_agents_sound_file_lies_in_the_sounds_folder_without_read_anywhere() 
     let sounds = bench.root.path().join("sounds");
     std::fs::create_dir_all(&sounds).expect("the sounds folder");
     clip(&sounds.join("ice.wav"));
-    session.open_sound(&agent, path("ice.wav"), None, false).await.expect("inside the sounds folder");
+    let opened = session.open_sound(&agent, path("ice.wav"), None, false).await.expect("inside the sounds folder");
+    bench.read(opened).await;
 }

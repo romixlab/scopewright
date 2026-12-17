@@ -2,6 +2,7 @@
 //! gate on the app's own connection, as the person at the window.
 
 use std::future::Future;
+use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::{ChangeKind, KeptOwned, PROJECT_PATH_MAX, ProjectPathOwned, SessionInfoOwned};
 use sw_panels::Api;
 use wire_weaver::CallContext;
@@ -51,6 +52,8 @@ pub(crate) enum Command {
         /// Drop the unsaved changes.
         discard: bool,
     },
+    /// Bind the caller to the session of a tab to close.
+    Attach(SessionId),
 }
 
 impl Command {
@@ -61,6 +64,7 @@ impl Command {
             Self::SaveAs(path) => format!("Save as {path}"),
             Self::Close { discard: false } => "Close".to_owned(),
             Self::Close { discard: true } => "Discard and close".to_owned(),
+            Self::Attach(id) => format!("Focusing session {id} to close it"),
         }
     }
 }
@@ -105,6 +109,7 @@ pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + S
             },
             Command::Close { discard: false } => area.close(&cx).await.map_err(|e| e.to_string()),
             Command::Close { discard: true } => area.discard_and_close(&cx).await.map_err(|e| e.to_string()),
+            Command::Attach(id) => area.attach(&cx, *id).await.map_err(|e| e.to_string()),
         };
         Done::Sent { command, result }
     }

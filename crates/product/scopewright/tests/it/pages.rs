@@ -7,7 +7,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use scopewright::App;
 use scopewright::pages::Page;
 
-use crate::ui::app;
+use crate::ui::{app, held_app};
 
 /// What the Devices panel says in a session without the device list.
 const NO_DEVICES: &str = "This session reaches no devices";
@@ -85,7 +85,7 @@ fn a_pick_in_the_palette_shows_that_page() {
 /// connect and open on, the demo not built yet off with the reason. It stays on its page: a close opens it again.
 #[test]
 fn the_empty_timeline_offers_the_ways_to_start() {
-    let mut h = app();
+    let mut h = held_app();
     h.get_by_label(sw_timeline_ui::EMPTY_TITLE);
     assert!(h.query_by_label("Open the timeline").is_none(), "the page shows the timeline straight away");
     for label in ["Connect a device", "Open a capture or import a file"] {
@@ -203,7 +203,7 @@ fn the_open_widget_menu_offers_the_app_s_panels() {
 
 #[test]
 fn page_snapshots() {
-    let mut h = app();
+    let mut h = held_app();
     for page in Page::ALL {
         h.state_mut().show_page(page);
         h.run_steps(4);

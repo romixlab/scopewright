@@ -49,7 +49,7 @@ impl Picker for Answers {
 }
 
 /// A short sound file `name` in `dir`.
-fn sound(dir: &Path, name: &str) -> PathBuf {
+pub(crate) fn sound(dir: &Path, name: &str) -> PathBuf {
     let file = dir.join(name);
     let samples: Vec<i64> = (0..1920).map(|k| k * 8).collect();
     Clip { rate: 192_000, bytes: 2 }.wav(&file, &samples).expect("written");
@@ -57,13 +57,13 @@ fn sound(dir: &Path, name: &str) -> PathBuf {
 }
 
 /// The starts of the runs the session's tapes hold, in nanoseconds of session time.
-fn starts(session: &Session) -> Vec<i64> {
+pub(crate) fn starts(session: &Session) -> Vec<i64> {
     let tapes = block_on(sw_api::sw_session_api::Session::tapes(&session.served().session(), &CallContext::local())).expect("the tapes");
     tapes.iter().flat_map(|tape| tape.runs.iter().map(|run| run.start.raw())).collect()
 }
 
 /// Steps frames until `shown` holds, at most [FRAMES_MAX].
-fn until(h: &mut Harness<'static, App>, what: &str, shown: impl Fn(&Harness<'static, App>) -> bool) {
+pub(crate) fn until(h: &mut Harness<'static, App>, what: &str, shown: impl Fn(&Harness<'static, App>) -> bool) {
     for _ in 0..FRAMES_MAX {
         if shown(h) {
             return;
@@ -75,7 +75,7 @@ fn until(h: &mut Harness<'static, App>, what: &str, shown: impl Fn(&Harness<'sta
 }
 
 /// Drops `path` with the pointer at `pos`, and steps the frames that take it.
-fn drop_at(h: &mut Harness<'static, App>, pos: Pos2, path: PathBuf) {
+pub(crate) fn drop_at(h: &mut Harness<'static, App>, pos: Pos2, path: PathBuf) {
     h.hover_at(pos);
     h.step();
     h.input_mut().dropped_files.push(Arc::new(Dropped(path)));
@@ -83,7 +83,7 @@ fn drop_at(h: &mut Harness<'static, App>, pos: Pos2, path: PathBuf) {
 }
 
 /// A point over the lane area of the empty timeline: the middle of its hints.
-fn over_lanes(h: &Harness<'static, App>) -> Pos2 {
+pub(crate) fn over_lanes(h: &Harness<'static, App>) -> Pos2 {
     h.get_by_label(sw_timeline_ui::EMPTY_TITLE).rect().center() + egui::vec2(40.0, 0.0)
 }
 

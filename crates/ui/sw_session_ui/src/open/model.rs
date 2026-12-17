@@ -1,11 +1,11 @@
 //! The commands the opening sends: a dialog if asked, then `session.open_file`, on the app's own connection as the
-//! person at the window.
+//! person at the window; the reads of the jobs that read sound files, and their cancels (FILE-2).
 
 use super::Picker;
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::sw_api_types::SessionTime;
-use sw_api::sw_session_api::{FileOpened, FilePathOwned, PROJECT_PATH_MAX};
+use sw_api::sw_session_api::{FileOpened, FilePathOwned, JobId, JobInfoOwned, PROJECT_PATH_MAX, Spill};
 use sw_panels::Api;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -18,7 +18,7 @@ pub(crate) enum Pick {
     Path(PathBuf),
 }
 
-/// How an open ended.
+/// How a call of the opening ended.
 #[derive(Debug)]
 pub(crate) enum Done {
     /// The person closed the dialog without a pick.
@@ -27,13 +27,24 @@ pub(crate) enum Done {
     Opened {
         /// The file.
         file: PathBuf,
+        /// The time it was asked to start at.
+        at: Option<SessionTime>,
         /// What opened, or why it did not.
         result: Result<FileOpened, String>,
     },
+    /// The jobs of the reads, each as the session lists it or why not.
+    Jobs(Vec<(JobId, Result<JobInfoOwned, String>)>),
+    /// A read's job was asked to stop, or why not.
+    Stopped {
+        /// The job.
+        job: JobId,
+        /// Why the cancel failed.
+        result: Result<(), String>,
+    },
 }
 
-/// Gets the path, then opens it from `at`.
-pub(crate) async fn open(api: Api, pick: Pick, at: Option<SessionTime>) -> Done {
+/// Gets the path, then opens it from `at`, answering a large sound's question by `spill`.
+pub(crate) async fn open(api: Api, pick: Pick, (at, spill): (Option<SessionTime>, Spill)) -> Done {
     let file = match pick {
         Pick::Path(file) => file,
         Pick::Ask(picker) => match picker.pick().await {
@@ -41,17 +52,33 @@ pub(crate) async fn open(api: Api, pick: Pick, at: Option<SessionTime>) -> Done 
             None => return Done::Cancelled,
         },
     };
-    let result = send(&api, &file, at).await;
-    Done::Opened { file, result }
+    let result = send(&api, &file, (at, spill)).await;
+    Done::Opened { file, at, result }
+}
+
+/// Reads the jobs `jobs`.
+pub(crate) async fn jobs(api: Api, jobs: Vec<JobId>) -> Done {
+    let cx = CallContext::local();
+    let mut read = Vec::with_capacity(jobs.len());
+    for job in jobs {
+        read.push((job, api.session().job(&cx, job).await.map_err(|e| e.to_string())));
+    }
+    Done::Jobs(read)
+}
+
+/// Asks job `job` to stop.
+pub(crate) async fn cancel(api: Api, job: JobId) -> Done {
+    let result = api.session().cancel_job(&CallContext::local(), job).await.map_err(|e| e.to_string());
+    Done::Stopped { job, result }
 }
 
 /// `session.open_file` of `file`.
-async fn send(api: &Api, file: &std::path::Path, at: Option<SessionTime>) -> Result<FileOpened, String> {
+async fn send(api: &Api, file: &std::path::Path, (at, spill): (Option<SessionTime>, Spill)) -> Result<FileOpened, String> {
     let text = file.to_str().ok_or_else(|| "its path is not text".to_owned())?;
     let path =
         MaxLen::<String, PROJECT_PATH_MAX>::new(text.to_owned()).map_err(|e| format!("a path is at most {PROJECT_PATH_MAX} bytes: {e}"))?;
     api.session()
-        .open_file(&CallContext::local(), FilePathOwned(path), at)
+        .open_file(&CallContext::local(), FilePathOwned(path), at, spill)
         .await
         .map_err(|e| e.to_string())
 }

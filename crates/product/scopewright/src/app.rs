@@ -22,7 +22,7 @@ use std::sync::Arc;
 use sw_actors_ui::{AgentsPanel, Waiting};
 use sw_devices_ui::DevicesWidget;
 use sw_panels::Opener;
-use sw_session_ui::{Files, Keeper, Picker, SourcesPanel};
+use sw_session_ui::{Files, Keeper, Picker, ProjectTabs, SourcesPanel};
 use sw_timeline_ui::TimelinePanel;
 
 /// The app's icon, also its mark in the top bar.
@@ -114,6 +114,8 @@ pub struct App {
     keeper: Keeper,
     /// Transient: the dialogs and drops that open a file (FILE-3).
     files: Files,
+    /// Transient: a tab per open session at the top; the panels follow the focused one (PLAT-8).
+    tabs: ProjectTabs,
     /// Transient: the session settings the limits were last made from, and the machine's RAM, read at start (PLAT-8).
     session_given: (sw_settings::SessionSettings, Option<sw_settings::Bytes>),
     /// The top bar's mark; the texture lives as long as this handle.
@@ -204,6 +206,8 @@ impl App {
         #[cfg(target_arch = "wasm32")]
         let picker: Option<Arc<dyn Picker>> = None;
         let files = Files::new(Arc::new(commands.clone().served()), picker);
+        let mut tabs = ProjectTabs::new(Arc::new(commands.clone().served()));
+        tabs.set_similar_opens(layered.settings().projects.similar_opens);
         let sources = SourcesPanel::new(Arc::new(commands.clone().served()), {
             let commands = commands.clone();
             Arc::new(move || commands.now())
@@ -231,6 +235,7 @@ impl App {
             bursts_given,
             keeper,
             files,
+            tabs,
             session_given,
             _logo: logo,
         }
@@ -270,8 +275,9 @@ impl App {
             self.shell.messages().push(Message::new(notice.tone, notice.text));
         }
         self.keeper.poll(ctx);
-        self.files.poll(ctx);
-        let notices = self.keeper.take_notices().into_iter().chain(self.files.take_notices());
+        self.files.poll(ctx, self.shell.jobs());
+        let tabbed = self.tabs.poll(ctx);
+        let notices = self.keeper.take_notices().into_iter().chain(self.files.take_notices()).chain(tabbed);
         for notice in notices {
             self.shell.messages().push(Message::new(notice.tone, notice.text));
         }
@@ -285,7 +291,7 @@ impl App {
 
     /// Asks for a file through `picker` in place of the system's dialog, such as a test's answer.
     pub fn use_picker(&mut self, picker: Arc<dyn Picker>) {
-        self.files = Files::new(Arc::new(self.session.commands().clone().served()), Some(picker));
+        self.files.use_picker(picker);
     }
 
     /// The settings from their layers.
@@ -312,6 +318,7 @@ impl App {
         }
         self.session.commands().use_session_settings(self.layered.settings().session);
         self.session.commands().use_agents_settings(self.layered.settings().agents());
+        self.tabs.set_similar_opens(self.layered.settings().projects.similar_opens);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some((dir, running)) = &self.agents_on
             && *running != self.layered.settings().mcp
@@ -358,6 +365,22 @@ impl App {
         }
     }
 
+    /// Follows what the person did with the project tabs: focus one, close one (asking when unsaved), open one.
+    fn follow_tabs(&mut self, did: &ve_theme::topbar::DocTabsOutput) {
+        if let Some(key) = &did.picked {
+            self.tabs.pick(key);
+        }
+        if let Some(key) = &did.close {
+            match self.tabs.session_of(key) {
+                Some(id) => self.keeper.close_tab(id),
+                None => self.warn(format!("The tab {key} is gone: its session closed")),
+            }
+        }
+        if did.new {
+            self.tabs.open_new();
+        }
+    }
+
     /// The page a View menu entry, a key or the command palette picked this frame.
     fn picked(out: &ve_app::ShellOutput) -> Option<Page> {
         let fired = out.fired.iter().rev().find_map(|f| Page::of_action(f.id));
@@ -393,13 +416,13 @@ impl eframe::App for App {
         let no_dialog = self.files.blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err);
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::OPEN, no_dialog);
-        let document = self.keeper.document();
         let (storage, spilled) = (self.keeper.storage_item(), self.keeper.spilled_item());
         let keeper = &mut self.keeper;
         let sources = &mut self.sources;
         let agents = &mut self.agents_tool;
         let places = pages::places(|key| self.shell.is_page_empty(key));
         let slots = Slots::new()
+            .documents(self.tabs.strip())
             .nav(PAGES_TITLE, places, pages::empty)
             .tools(pages::tools(badge), |ui, tool| match tool {
                 SOURCES_TOOL => sources.ui(ui),
@@ -409,21 +432,22 @@ impl eframe::App for App {
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
             .settings(|s| settings::declare(&mut self.layered, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
-        let slots = match &document {
-            Some((name, path, unsaved)) => slots.document(name, *unsaved).document_path(path),
-            None => slots,
-        };
         let slots = storage.into_iter().fold(slots, Slots::bottom_right);
+        let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
         let slots = match spilled {
             Some(item) => slots.bottom_left(item).bottom_content(sw_session_ui::SPILLED, |ui| keeper.spilled_ui(ui)),
             None => slots,
         };
         let out = self.shell.show(ui, slots);
+        if let Some(clicked) = &out.bottom.clicked {
+            self.files.answer(clicked);
+        }
         for fired in &out.fired {
             self.keeper.fire(fired.id);
             self.files.fire(fired.id);
         }
         self.files.take_drops(ui.ctx(), |pos| sw_timeline_ui::time_at(ui.ctx(), pos));
+        self.follow_tabs(&out.documents);
         self.keeper.ask_ui(ui.ctx());
         self.follow_settings();
         let start = sw_timeline_ui::take_start(ui.ctx());
