@@ -5,6 +5,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- `layouts.open_widget` binds a widget to a track of the session; a layout keeps it (TL-20).
+- Command `session.count_rate` counts an events track's events per window, optionally filtered on a field (TL-17).
+- Commands `session.rates` and `drop_rate` list and drop the rate results, also of a reopened project (TL-17).
+- Analyse ▸ Rate on any events lane; the rate lane's menu sets window and step and removes it (TL-17).
+- A burst, a UART chunk and an I2C call list their fields as cells and numbers for tables and histograms (TL-18).
+- Analyse ▸ Table opens an events lane's events as a table linked to the timeline: selection and hover (TL-18).
+- Analyse ▸ Histogram opens a field's, duration's or gap's distribution, log-log optional; a drag highlights events (TL-19).
+
 ## [0.23.0] - 2026-12-18
 
 ### Added
@@ -27,13 +37,6 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The bottom bar shows the session's size and place: RAM, untitled folder or saved; spilled, it offers Save as (PLAT-8).
 - File menu Save, Save as new and Close session; closing with unsaved changes asks Save, Discard or Cancel (PLAT-8).
 - Without a disk a recording stops at the RAM limit `session.memory_max`, said in the session's storage (PLAT-8).
-- `layouts.open_widget` binds a widget to a track of the session; a layout keeps it (TL-20).
-- Command `session.count_rate` counts an events track's events per window, optionally filtered on a field (TL-17).
-- Commands `session.rates` and `drop_rate` list and drop the rate results, also of a reopened project (TL-17).
-- Analyse ▸ Rate on any events lane; the rate lane's menu sets window and step and removes it (TL-17).
-- A burst, a UART chunk and an I2C call list their fields as cells and numbers for tables and histograms (TL-18).
-- Analyse ▸ Table opens an events lane's events as a table linked to the timeline: selection and hover (TL-18).
-- Analyse ▸ Histogram opens a field's, duration's or gap's distribution, log-log optional; a drag highlights events (TL-19).
 
 ### Changed
 
