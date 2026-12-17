@@ -88,7 +88,8 @@ impl Analyses {
     /// The entries of a lane's menu over `store`, for [eventfull_timeline::widget::Timeline::set_lane_actions].
     pub(crate) fn actions(&self, store: Arc<Store>) -> LaneActions {
         let known = Arc::clone(&self.known);
-        Box::new(move |track| {
+        Box::new(move |lane| {
+            let track = lane.track;
             let known = known.lock().unwrap_or_else(PoisonError::into_inner);
             match known.spectrograms.iter().find(|s| s.output.is_some_and(|o| o.track == track)) {
                 Some(spectrogram) => settings_entries(spectrogram, known.running.contains(&spectrogram.job)),
@@ -131,12 +132,12 @@ impl Analyses {
     fn command(&self, chosen: &LaneActionChosen, store: &Store) -> Option<(String, Call)> {
         let api = self.api.clone();
         if chosen.id == SPECTROGRAM {
-            let sound = sound_of(store, chosen.track)?;
+            let sound = sound_of(store, chosen.track.track)?;
             let what = "Spectrogram".to_owned();
             return Some((what.clone(), Box::pin(compute(api, sound, SpectrogramSettings::DEFAULT, what))));
         }
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
-        let spectrogram = known.spectrograms.iter().find(|s| s.output.is_some_and(|o| o.track == chosen.track))?;
+        let spectrogram = known.spectrograms.iter().find(|s| s.output.is_some_and(|o| o.track == chosen.track.track))?;
         let input = spectrogram.input;
         if chosen.id == REMOVE {
             let what = "Remove spectrogram".to_owned();

@@ -110,7 +110,7 @@ impl Captures {
     ///
     /// [CaptureError] when the store or the clock cannot be made.
     pub fn in_memory() -> Result<Self, CaptureError> {
-        let bound = MemoryBound { bytes_max: STORE_MAX.get() };
+        let bound = MemoryBound::dropping(STORE_MAX.get());
         // Nothing of a store in memory outlives the process, so its ids and wall times need not be unique.
         Self::on(Store::memory(StoreOptions::deterministic(), bound)?, Actor { id: APP, session: 0 })
     }
