@@ -97,7 +97,12 @@ impl Drawn {
         let stores = commands.stores();
         let captures = commands.captures();
         let clock = captures.clock().clone();
-        let window = Window::new(eventfull_time::AxisAnchor::new(clock.key(), Tick(0)), 0.0, f64::from(WINDOW_SPAN.get()))?;
+        let anchor = eventfull_time::AxisAnchor::new(clock.key(), Tick(0));
+        let window = Window::new(
+            anchor,
+            eventfull_time::FloatSecs::of(0.0),
+            eventfull_time::FloatSecs::of(f64::from(WINDOW_SPAN.get())),
+        )?;
         let mut view = ViewState::new(clock, window)?;
         view.set_following(true)?;
         // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched.

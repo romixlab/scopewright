@@ -204,6 +204,7 @@ fn record() -> RunRecordOwned {
         settings: None,
         inputs: Vec::new(),
         covers: None,
+        covers_parts: Vec::new(),
         application: None,
         aliases: Vec::new(),
     }
