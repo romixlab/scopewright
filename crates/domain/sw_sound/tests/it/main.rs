@@ -143,3 +143,25 @@ fn a_broadcast_wav_says_when_it_was_made() {
     assert_eq!(sw_sound::origination(&dir.path().join("absent.wav")), None);
     SoundFile::open_path(&bwf).expect("a file with a bext chunk still reads as sound");
 }
+
+/// A 16-bit and a 24-bit FLAC clip, long enough for frame numbers of two bytes, read back sample for sample.
+#[test]
+fn a_flac_clip_reads_back_sample_for_sample() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    for (bits, encoding) in [(16, Encoding::Int16), (24, Encoding::Int24)] {
+        let samples: Vec<i64> = sw_sound_testkit::saw(bits).take(600_000).collect();
+        let path = dir.path().join(format!("{bits}.flac"));
+        let width = u16::try_from(bits / 8).expect("2 or 3");
+        Clip { rate: RATE, bytes: width }.flac(&path, &samples).expect("the clip written");
+        let (opened, mut sound) = written(&path);
+        assert_eq!(opened.encoding, encoding, "{bits} bits");
+        let read = all(&mut sound);
+        assert_eq!(read.len(), samples.len(), "{bits} bits: every sample");
+        let full = 2f64.powi(i32::try_from(bits).expect("small") - 1);
+        for (k, (got, want)) in read.iter().zip(&samples).enumerate() {
+            #[expect(clippy::cast_precision_loss, reason = "the samples of a test clip")]
+            let want = (*want as f64 / full) as f32;
+            assert!((got - want).abs() <= f32::EPSILON, "{bits} bits, sample {k}: {got} for {want}");
+        }
+    }
+}
