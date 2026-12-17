@@ -72,6 +72,7 @@ pub(crate) fn load(captures: &Captures) -> Result<Vec<Tape>, TapeError> {
         let kind = match tape.kind {
             stored::TapeKind::Recording => TapeKind::Recording,
             stored::TapeKind::Bench => TapeKind::Bench,
+            stored::TapeKind::File => TapeKind::File,
             // a kind of a later revision: a tape all the same
             stored::TapeKind::Unknown(_) => TapeKind::Recording,
         };
@@ -104,6 +105,7 @@ fn stored_tape(tape: &Tape) -> TapeOwned {
         kind: match tape.kind() {
             TapeKind::Recording => stored::TapeKind::Recording,
             TapeKind::Bench => stored::TapeKind::Bench,
+            TapeKind::File => stored::TapeKind::File,
         },
         name: tape.name().clone(),
         start: Nanos::new(tape.start().raw()),

@@ -36,4 +36,7 @@ pub enum TapeKind {
     Recording,
     /// An act on hardware while nothing recorded.
     Bench,
+    /// A file opened into the session, such as a sound file.
+    #[since = "w1.2"]
+    File,
 }

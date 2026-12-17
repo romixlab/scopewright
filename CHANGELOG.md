@@ -5,6 +5,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- Command `session.open_sound` opens a WAV or FLAC file as a tape, its samples on a series track (FILE-2).
+- Projects store tapes of opened files; the stored items are version 6, wire `w1.2` (FILE-2).
+- An opened sound file draws as a waveform lane; Space plays it through the sound device (FILE-2).
+
+### Changed
+
+- The command contract is version 15: `session.open_sound`, and `SessionError::NotSound` (FILE-2).
+
 ### Fixed
 
 - Open API connects the device itself; it no longer shows "No device connected" until Reconnect was clicked (DEV-17).

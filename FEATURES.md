@@ -394,6 +394,18 @@ This file is the single source of truth for what Scopewright does, what is broke
 
 - 📋 **CAN-1 CAN**: frames on the timeline, send, DBC. `later`
 - 📋 **FILE-1 Import**: CSV for CAN and I2C captures. `later`
+- ✅ **FILE-2 Sound files**: a WAV or FLAC file opens as a tape of its own, read in pure Rust: no FFmpeg, no C.
+  - Done: `session.open_sound` reads the file through eventfull's symphonia reader and writes its samples as the file
+    stores them, 16-bit, 32-bit or float, on a series track of a new tape, from the time given or now. The store holds
+    them, so a saved project keeps the sound and producers run on the track (`sw_sound/src/write.rs`,
+    `sw_commands/src/sound.rs`). The file is written outside the tapes' lock; a recording goes on meanwhile
+    (`sw_session/src/file.rs`). An agent's path stays inside the app's sounds folder (AI-9).
+  - Done: such a track reads back as sound at its own rate, for the player (`sw_sound/src/track.rs`).
+  - Done: the closed run is put over its track, so its lane shows though no writer holds it; removing the tape
+    withdraws the put (`sw_capture/src/shown.rs`).
+  - Done: the track draws as a waveform lane. Space plays the sound under the cursor through the sound device, the
+    cursor following it; without a device the frame's light says so (`sw_timeline_ui/src/play.rs`).
+    Tests: `sw_sound/tests/it`, `sw_commands/tests/it/sound.rs`, `sw_timeline_ui/tests/it/sound.rs`.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

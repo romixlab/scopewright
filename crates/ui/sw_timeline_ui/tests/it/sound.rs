@@ -1,0 +1,104 @@
+//! A sound file opened into the session draws as a waveform lane; a click on it and Space play it on the sound device
+//! through eventfull's player, a second Space pauses it (FILE-2). A fake device and a manual wall clock: what plays
+//! follows from the steps the test takes.
+
+use crate::{HELD_AT_NS, PERSON, State, SteppingClock, harness_of, settle};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2};
+use egui_kittest::Harness;
+use eventfull_player::FakeAudioOut;
+use eventfull_view::ManualPlayClock;
+use std::num::{NonZeroU16, NonZeroU32};
+use std::sync::Arc;
+use std::sync::atomic::AtomicI64;
+use std::time::Duration;
+use sw_actors::{Actors, Settings};
+use sw_api::Scopewright as _;
+use sw_api::sw_session_api::{FilePathOwned, PROJECT_PATH_MAX, Session as _};
+use sw_api_types::{SessionTime, TrackId};
+use sw_capture::Tick;
+use sw_commands::{Clock as _, Commands, Threads};
+use sw_sound::{SoundShape, TrackSound};
+use sw_sound_testkit::Clip;
+use sw_timeline_ui::TimelinePanel;
+use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
+use ww_si::Nanos;
+
+/// The clip's rate: low, so a clip that covers the whole window stays short.
+const RATE: u32 = 8_000;
+/// The clip's length: from 0 it covers the window around the held session time, wherever follow puts it.
+const SECONDS: u32 = 20;
+/// The fake device's rate: the player resamples the clip to it.
+const DEVICE_RATE: u32 = 48_000;
+/// Samples the fake device takes at one callback: a tenth of a second.
+const CALLBACK_SAMPLES: usize = 4_800;
+/// Against a hang only: the player's reader fills the feed long before.
+const WAIT: Duration = Duration::from_secs(60);
+
+/// Samples of a ramp of the clip, over its full scale: about a second at [RATE].
+const RAMP_SAMPLES: i64 = 8_192;
+
+/// A session holding a 16-bit clip of [SECONDS] opened at session time 0, and the clip's track: a ramp over full scale
+/// that repeats, so its waveform shows its shape.
+fn opened(dir: &std::path::Path) -> (Commands, TrackId) {
+    let clock = Arc::new(SteppingClock { now_ns: AtomicI64::new(HELD_AT_NS), step_ns: AtomicI64::new(0) });
+    let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
+    let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
+    let file = dir.join("ice.wav");
+    let ramps: Vec<i64> = (0..i64::from(RATE * SECONDS)).map(|k| (k % RAMP_SAMPLES) * 8 - 32_768).collect();
+    Clip { rate: RATE, bytes: 2 }.wav(&file, &ramps).expect("the clip written");
+    let path = file.to_str().expect("a scratch path is text").to_owned();
+    let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(path).expect("a short path"));
+    let served = commands.clone().served();
+    let start = Some(SessionTime::new(Nanos::new(0)));
+    futures_lite::future::block_on(served.session().open_sound(&CallContext::local(), path, start)).expect("opened");
+    let sound = TrackSound::at(commands.captures().store(), Tick(1)).expect("a read").expect("the clip is there");
+    (commands, sound.track())
+}
+
+fn press(h: &mut Harness<'_, State>, at: Pos2, pressed: bool) {
+    h.event(Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    });
+    h.step();
+}
+
+fn click(h: &mut Harness<'_, State>, at: Pos2) {
+    h.hover_at(at);
+    press(h, at, true);
+    press(h, at, false);
+}
+
+#[test]
+fn a_sound_file_draws_as_a_waveform_and_plays_on_space() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (commands, track) = opened(dir.path());
+    let shape = SoundShape {
+        rate: NonZeroU32::new(DEVICE_RATE).expect("not 0"),
+        channels: NonZeroU16::MIN,
+    };
+    let device = Arc::new(FakeAudioOut::new(shape, 0, WAIT));
+    let mut panel = TimelinePanel::default();
+    panel.set_sound_out(device.clone(), Arc::new(ManualPlayClock::new()));
+    let mut h = harness_of(commands, panel);
+    settle(&mut h);
+    assert_eq!(h.state().panel.error(), None);
+    let lane = h.state().panel.lane_rect(track).expect("the clip's lane is on screen");
+    h.snapshot_options("sound_track", &sw_ui_testkit::snapshot_options());
+
+    click(&mut h, Pos2::new(lane.left() + lane.width() * 0.75, lane.center().y));
+    h.key_press(Key::Space);
+    h.step();
+    assert!(h.state().panel.plays(), "Space on the clip plays it");
+    assert_eq!(device.play(CALLBACK_SAMPLES), CALLBACK_SAMPLES, "the device takes the clip's sound");
+    let peak = device.played().iter().fold(0.0f32, |peak, v| peak.max(v.abs()));
+    // The resampler rings a little at each ramp's jump, past full scale.
+    assert!((0.1..1.25).contains(&peak), "the ramps are heard, not silence: peak {peak}");
+
+    h.key_press(Key::Space);
+    h.step();
+    assert!(!h.state().panel.plays(), "a second Space pauses it");
+}

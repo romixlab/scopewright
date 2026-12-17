@@ -26,6 +26,8 @@ pub enum TapeError {
     Encode(ww_api::shrink_wrap::Error),
     /// The project has no id left for a new item.
     ItemIds,
+    /// Another project opened while a file was written into the session's store.
+    Moved,
 }
 
 impl core::fmt::Display for TapeError {
@@ -39,6 +41,7 @@ impl core::fmt::Display for TapeError {
             TapeError::Recording => f.write_str("a recording runs"),
             TapeError::Encode(_) => f.write_str("the tape does not encode as the project's item"),
             TapeError::ItemIds => f.write_str("the project has no id left for a new item"),
+            TapeError::Moved => f.write_str("another project opened while the file was written"),
         }
     }
 }
@@ -46,7 +49,7 @@ impl core::fmt::Display for TapeError {
 impl core::error::Error for TapeError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            TapeError::Unknown | TapeError::TooMany { .. } | TapeError::Recording | TapeError::ItemIds => None,
+            TapeError::Unknown | TapeError::TooMany { .. } | TapeError::Recording | TapeError::ItemIds | TapeError::Moved => None,
             TapeError::Capture(e) => Some(e),
             TapeError::Who(e) => Some(e),
             TapeError::Bus(e) => Some(e),

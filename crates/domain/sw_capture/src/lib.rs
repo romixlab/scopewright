@@ -3,7 +3,8 @@
 //!
 //! [Captures] is the session's eventfull [Store] on the host clock, in memory or, natively, in a project file
 //! ([Captures::open], [Captures::transfer]). [Capture] is one run being written, to which a track is added at any
-//! time: one of the session's own items ([Capture::add_events]), or a device stream's ([Capture::add_device]).
+//! time: one of the session's own items ([Capture::add_events]), a device stream's ([Capture::add_device]), or samples
+//! on a fixed grid, such as a sound file's ([Capture::add_series]).
 //! [Recorder] writes the items of the streams of a recording on their tracks.
 
 mod batched;
@@ -11,6 +12,8 @@ mod device;
 mod head;
 mod read;
 mod record;
+mod series;
+mod shown;
 mod signal;
 mod stamp;
 mod value;
@@ -18,7 +21,9 @@ mod value;
 use eventfull_core::{
     ActorId, Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, WireVersion,
 };
-use eventfull_store::{CloseAs, EventsWriter, MemoryBound, RunOptions, Store, StoreError, StoreOptions, StoreWriter, describe};
+use eventfull_store::{
+    CloseAs, EventsWriter, MemoryBound, RunOptions, SeriesChain, SeriesWriter, Store, StoreError, StoreOptions, StoreWriter, describe,
+};
 use eventfull_time::{Clock, ClockError, ClockKey, ClockOrigin, Rate};
 use std::sync::Arc;
 use ww_si::units::Byte;
@@ -35,6 +40,7 @@ pub use eventfull_store;
 pub use eventfull_time::{Tick, TickSpan};
 pub use read::{ALL_TIME, Grown, PlacedItem, ReadError, TrackReader};
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
+pub use series::SeriesTrack;
 pub use signal::{Signal, length_of};
 pub use sw_clock::DeviceClock;
 pub use value::{END_ESTIMATED_TEXT, END_FIELD, ItemDecoder, ItemField, ItemValue, hex};
@@ -43,6 +49,8 @@ pub use value::{END_ESTIMATED_TEXT, END_FIELD, ItemDecoder, ItemField, ItemValue
 pub const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);
 /// The key of the host clock every track of the session is on: 1 GHz, from the session's start.
 pub const HOST_CLOCK: ClockKey = ClockKey(0x5357_486f_7374);
+/// Ticks a second of [HOST_CLOCK], as its rate states.
+const HOST_TICKS_PER_SECOND: u64 = 1_000_000_000;
 /// The actor of the store's own calls: the app, apart from every person and agent.
 pub(crate) const APP: ActorId = ActorId(0);
 /// The root of the keys of the session's own tracks ([Capture::add_events]).
@@ -204,6 +212,7 @@ fn record() -> RunRecordOwned {
         settings: None,
         inputs: Vec::new(),
         covers: None,
+        covers_parts: Vec::new(),
         application: None,
         aliases: Vec::new(),
     }
@@ -281,6 +290,21 @@ impl Capture {
         self.writer.hint(id, hints)?;
         let events = self.writer.add_events_track(&def)?;
         Ok((id, events))
+    }
+
+    /// Adds a series track of `shape` whose first sample stands at `first`, placed as `hints` say, its samples in a
+    /// stream of their own. Returns its id and its writer.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store refuses the track: one of the same label and dimensions, or a shape it
+    /// cannot keep.
+    pub fn add_series(&mut self, shape: &SeriesTrack<'_>, first: Tick, hints: TrackHints) -> Result<(TrackId, SeriesWriter), CaptureError> {
+        let def = shape.def(self.writer.next_track_number()?, self.clock);
+        let id = describe::track_def_id(&def);
+        self.writer.hint(id, hints)?;
+        let series = self.writer.add_series_track(&def, first, None, SeriesChain::Own)?;
+        Ok((id, series))
     }
 
     /// Ends the run complete: what it wrote stays, and the store reads it from the project from then on.

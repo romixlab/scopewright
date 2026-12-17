@@ -32,6 +32,8 @@ mod record;
 mod root;
 mod session;
 mod shared;
+#[cfg(not(target_arch = "wasm32"))]
+mod sound;
 mod sources;
 #[cfg(not(target_arch = "wasm32"))]
 mod tasks;

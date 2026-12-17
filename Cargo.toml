@@ -65,14 +65,19 @@ typetag = { version = "0.2", default-features = false }
 egui_kittest = { version = "0.36", default-features = false }
 # wire_weaver, its base types and eventfull by git, no pin (Cargo.lock fixes the commit): the command API's traits,
 # effects, quantities, mount names, and the ids of runs, tracks, items and actors it shares with eventfull
-eventfull_core = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
-eventfull_gpu = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
-eventfull_headless = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_core = { git = "https://github.com/vhrdtech/eventfull", branch = "s/17dec2026-sw-sound-file", default-features = false }
+eventfull_gpu = { git = "https://github.com/vhrdtech/eventfull", branch = "s/17dec2026-sw-sound-file", default-features = false }
+eventfull_headless = { git = "https://github.com/vhrdtech/eventfull", branch = "s/17dec2026-sw-sound-file", default-features = false }
 # The store of every tape's runs and tracks, and its time types
-eventfull_store = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
-eventfull_time = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
-eventfull_timeline = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
-eventfull_view = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_store = { git = "https://github.com/vhrdtech/eventfull", branch = "s/17dec2026-sw-sound-file", default-features = false }
+eventfull_time = { git = "https://github.com/vhrdtech/eventfull", branch = "s/17dec2026-sw-sound-file", default-features = false }
+eventfull_timeline = { git = "https://github.com/vhrdtech/eventfull", branch = "s/17dec2026-sw-sound-file", default-features = false }
+eventfull_view = { git = "https://github.com/vhrdtech/eventfull", branch = "s/17dec2026-sw-sound-file", default-features = false }
+# Sound files (FILE-2): the sound contract, WAV and FLAC read in pure Rust, the player and its sound device
+eventfull_sound = { git = "https://github.com/vhrdtech/eventfull", branch = "s/17dec2026-sw-sound-file", default-features = false }
+eventfull_symphonia = { git = "https://github.com/vhrdtech/eventfull", branch = "s/17dec2026-sw-sound-file", default-features = false }
+eventfull_player = { git = "https://github.com/vhrdtech/eventfull", branch = "s/17dec2026-sw-sound-file", default-features = false }
+eventfull_audio_out = { git = "https://github.com/vhrdtech/eventfull", branch = "s/17dec2026-sw-sound-file", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
 # The key and the layout of a device stream's track, from the device's API
@@ -169,6 +174,7 @@ sw_regmap = { path = "crates/foundation/sw_regmap" }
 sw_regmap_ui = { path = "crates/ui/sw_regmap_ui" }
 sw_serve = { path = "crates/faces/sw_serve" }
 sw_session = { path = "crates/domain/sw_session" }
+sw_sound = { path = "crates/domain/sw_sound" }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }
 sw_panels = { path = "crates/ui/sw_panels" }
 sw_session_ui = { path = "crates/ui/sw_session_ui" }
@@ -176,6 +182,7 @@ sw_settings = { path = "crates/foundation/sw_settings" }
 sw_timeline_ui = { path = "crates/ui/sw_timeline_ui" }
 sw_tree = { path = "crates/domain/sw_tree" }
 sw_tree_ui = { path = "crates/ui/sw_tree_ui" }
+sw_sound_testkit = { path = "crates/tests/sw_sound_testkit" }
 sw_ui_testkit = { path = "crates/tests/sw_ui_testkit" }
 sw_uart = { path = "crates/domain/sw_uart" }
 sw_uart_ui = { path = "crates/ui/sw_uart_ui" }

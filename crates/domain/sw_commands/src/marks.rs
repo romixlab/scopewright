@@ -99,12 +99,22 @@ pub(crate) fn project_failed(what: &'static str, error: &dyn core::error::Error)
     );
 }
 
-/// An agent's or a tool's project path was refused, because of `refused`.
+/// A sound file did not open as a tape (FILE-2), because of `error`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn sound_failed(error: &dyn core::error::Error) {
+    logweaver_marks::warn!(
+        name: "sound.failed",
+        "a sound file did not open: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// An agent's or a tool's path of a project or a sound file was refused, because of `refused`.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn path_refused(refused: &PathRefused) {
     logweaver_marks::info!(
         name: "project.path_refused",
-        "a project path was refused: {refused}",
+        "a file path was refused: {refused}",
         refused: str = Text::format(format_args!("{refused}")).as_str()
     );
 }

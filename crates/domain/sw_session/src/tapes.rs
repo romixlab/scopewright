@@ -23,6 +23,8 @@ pub enum TapeKind {
     Recording,
     /// An act on hardware while nothing recorded: the tape holds the Who track, and a recording continues on it.
     Bench,
+    /// A file opened into the session, such as a sound file ([Tapes::begin_file]); its run is written once and closed.
+    File,
 }
 
 /// One tape of the session: a run being written, or one written before.
@@ -86,6 +88,24 @@ impl Tape {
             recorder: None,
             item: Some(item),
             stored: true,
+        }
+    }
+
+    /// A tape of a file, whose run `id` closed, from `start` to `end`; not stored yet.
+    pub(crate) fn file(id: TapeId, name: MaxLen<String, TAPE_NAME_MAX>, (start, end): (SessionTime, SessionTime)) -> Self {
+        Self {
+            id,
+            kind: TapeKind::File,
+            name,
+            start,
+            end: Some(end),
+            capture: None,
+            who: None,
+            devices: Vec::new(),
+            buses: BusTracks::default(),
+            recorder: None,
+            item: None,
+            stored: false,
         }
     }
 
@@ -391,6 +411,7 @@ impl Tapes {
         if let Some(capture) = removed.capture {
             capture.abort("the tape was removed").map_err(TapeError::Capture)?;
         }
+        self.captures.unshow(tape).map_err(TapeError::Capture)?;
         self.captures.store().delete_run(tape).map_err(|e| TapeError::Capture(e.into()))?;
         match removed.item {
             Some(item) => crate::stored::delete(&self.captures, item).map_err(TapeError::Capture),
@@ -460,12 +481,24 @@ impl Tapes {
         self.tapes.iter().position(|t| t.id() == tape).ok_or(TapeError::Unknown)
     }
 
+    /// Begins a new run in the store, for a tape.
+    pub(crate) fn begin_run(&mut self) -> Result<Capture, TapeError> {
+        let capture = self.captures.begin(self.next_nonce).map_err(TapeError::Capture)?;
+        self.next_nonce = self.next_nonce.wrapping_add(1);
+        Ok(capture)
+    }
+
+    /// Adds `tape`, whose run is closed, as the newest.
+    pub(crate) fn push_closed(&mut self, tape: Tape) {
+        self.tapes.push(tape);
+        self.moved.tapes = true;
+    }
+
     pub(crate) fn open(&mut self, kind: TapeKind, start: SessionTime) -> Result<usize, TapeError> {
         if self.tapes.len() >= TAPES_MAX {
             return Err(TapeError::TooMany { max: TAPES_MAX });
         }
-        let capture = self.captures.begin(self.next_nonce).map_err(TapeError::Capture)?;
-        self.next_nonce = self.next_nonce.wrapping_add(1);
+        let capture = self.begin_run()?;
         self.opened += 1;
         let name = MaxLen::new(format!("tape-{}", self.opened)).expect("tape-N is shorter than TAPE_NAME_MAX");
         let id = capture.id();

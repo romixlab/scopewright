@@ -1,0 +1,73 @@
+//! Why a sound file could not be opened, or a track not read as sound.
+
+use eventfull_store::StoreError;
+use eventfull_symphonia::SymphoniaError;
+use sw_capture::CaptureError;
+use ww_si::Count;
+use ww_si::units::Sample;
+
+/// A sound file could not be opened or written, or a track not read as sound.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum SoundError {
+    /// The file could not be opened or decoded.
+    File(SymphoniaError),
+    /// The capture refused the track or its samples.
+    Capture(CaptureError),
+    /// The store refused a write or a read of the samples.
+    Store(StoreError),
+    /// The file holds more samples than [crate::SAMPLES_MAX].
+    TooLong {
+        /// The most samples a file may hold.
+        max: Count<Sample, u64>,
+    },
+    /// The sound was asked at another rate or channels than its own.
+    Shape,
+    /// The span asked lies past the clock's ticks.
+    Span,
+    /// The track holds no sound: no series, a series of no numbers, or one of no samples.
+    NotSound(&'static str),
+}
+
+impl core::fmt::Display for SoundError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::File(_) => f.write_str("the sound file could not be read"),
+            Self::Capture(_) => f.write_str("the capture refused the sound"),
+            Self::Store(_) => f.write_str("the store refused the sound's samples"),
+            Self::TooLong { max } => write!(f, "the sound file holds more than {} samples", max.get()),
+            Self::Shape => f.write_str("the sound was asked at another rate or channels than its own"),
+            Self::Span => f.write_str("the span asked lies past the clock's ticks"),
+            Self::NotSound(why) => write!(f, "the track holds no sound: {why}"),
+        }
+    }
+}
+
+impl core::error::Error for SoundError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::File(e) => Some(e),
+            Self::Capture(e) => Some(e),
+            Self::Store(e) => Some(e),
+            Self::TooLong { .. } | Self::Shape | Self::Span | Self::NotSound(_) => None,
+        }
+    }
+}
+
+impl From<SymphoniaError> for SoundError {
+    fn from(e: SymphoniaError) -> Self {
+        Self::File(e)
+    }
+}
+
+impl From<CaptureError> for SoundError {
+    fn from(e: CaptureError) -> Self {
+        Self::Capture(e)
+    }
+}
+
+impl From<StoreError> for SoundError {
+    fn from(e: StoreError) -> Self {
+        Self::Store(e)
+    }
+}
