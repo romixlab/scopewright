@@ -65,6 +65,7 @@ mod tests {
             "session.spill_bytes",
             "session.spill_idle",
             "session.memory_max",
+            "session.open_max",
             "projects.similar_opens",
         ];
         assert_eq!(names, expected);

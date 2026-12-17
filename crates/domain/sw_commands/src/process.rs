@@ -56,7 +56,7 @@ pub(crate) struct Process {
     pub(crate) bursts_presets: Mutex<Vec<BurstsPresetOwned>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
     pub(crate) snapshots: Mutex<Option<&'static ww_snapshots::Resolver>>,
-    /// How the sessions group their runs into tapes.
+    /// How the sessions group their runs into tapes, and how many may be open at once.
     pub(crate) tape_settings: Mutex<sw_settings::SessionSettings>,
     /// The window's tabs, one per session (PLAT-8).
     pub(crate) tabs: Mutex<crate::tabs::Tabs>,

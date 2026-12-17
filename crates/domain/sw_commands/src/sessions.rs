@@ -1,4 +1,4 @@
-//! The sessions open in the process (PLAT-8): one per open project, at most [SESSIONS_MAX], and the session each
+//! The sessions open in the process (PLAT-8): one per open project, at most the caller's `max`, and the session each
 //! connection is bound to.
 //!
 //! A connection acts on the session it is bound to. A connection that arrives binds to the focused session: the one
@@ -8,9 +8,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_actors::Connection;
 use sw_api_types::SessionId;
-use sw_session_api::SESSIONS_MAX;
 
-/// No room for one more session: [SESSIONS_MAX] are open.
+/// No room for one more session: as many as the caller's `max` are open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Full;
 
@@ -36,19 +35,20 @@ impl<S> Sessions<S> {
         }
     }
 
-    /// An id for a session about to open; the id is spent even when the session never opens.
-    pub(crate) fn reserve(&mut self) -> Result<SessionId, Full> {
-        if self.open.len() >= SESSIONS_MAX {
+    /// An id for a session about to open, refused past `max` open already; the id is spent even when the session
+    /// never opens.
+    pub(crate) fn reserve(&mut self, max: usize) -> Result<SessionId, Full> {
+        if self.open.len() >= max {
             return Err(Full);
         }
         self.last += 1;
         Ok(SessionId(self.last))
     }
 
-    /// Adds `session` under the id [Self::reserve] gave.
-    pub(crate) fn add(&mut self, id: SessionId, session: Arc<S>) -> Result<(), Full> {
+    /// Adds `session` under the id [Self::reserve] gave, refused past `max` open already.
+    pub(crate) fn add(&mut self, id: SessionId, session: Arc<S>, max: usize) -> Result<(), Full> {
         assert!(id.0 <= self.last, "a session opens under an id reserve gave");
-        if self.open.len() >= SESSIONS_MAX {
+        if self.open.len() >= max {
             return Err(Full);
         }
         self.open.push((id, session));
@@ -143,8 +143,8 @@ mod tests {
 
     fn two() -> Sessions<&'static str> {
         let mut sessions = Sessions::new(Arc::new("a"));
-        let b = sessions.reserve().expect("room");
-        sessions.add(b, Arc::new("b")).expect("room");
+        let b = sessions.reserve(SESSIONS_MAX).expect("room");
+        sessions.add(b, Arc::new("b"), SESSIONS_MAX).expect("room");
         sessions.follow(&[Connection::LOCAL, AGENT]);
         sessions
     }
@@ -167,12 +167,22 @@ mod tests {
         let mut sessions = two();
         let removed = sessions.remove(SessionId(2));
         assert!(removed.is_some());
-        assert_eq!(sessions.reserve(), Ok(SessionId(3)));
+        assert_eq!(sessions.reserve(SESSIONS_MAX), Ok(SessionId(3)));
         for _ in 1..SESSIONS_MAX {
-            let id = sessions.reserve().expect("room");
-            sessions.add(id, Arc::new("more")).expect("room");
+            let id = sessions.reserve(SESSIONS_MAX).expect("room");
+            sessions.add(id, Arc::new("more"), SESSIONS_MAX).expect("room");
         }
-        assert_eq!(sessions.reserve(), Err(Full));
+        assert_eq!(sessions.reserve(SESSIONS_MAX), Err(Full));
+    }
+
+    #[test]
+    fn the_count_is_bounded_by_the_callers_own_max() {
+        let mut sessions = two();
+        assert_eq!(sessions.reserve(2), Err(Full), "two are open already");
+        sessions.remove(SessionId(2));
+        let id = sessions.reserve(2).expect("room for a second");
+        sessions.add(id, Arc::new("b"), 2).expect("room for a second");
+        assert_eq!(sessions.reserve(2), Err(Full));
     }
 
     #[test]

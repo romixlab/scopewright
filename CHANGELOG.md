@@ -28,6 +28,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A sound file opened reads as a job: `session.jobs` shows its progress, `cancel_job` drops its run (FILE-2).
 - `OpenedFile` names the read's job, run and bytes in place of its tape; contract version 26 (FILE-2).
 - The command contract is version 25: `session.tab`, `similar`, `SessionInfo.read_only`, a feed following its connection (PLAT-8).
+- Sessions open at once up to the setting `session.open_max`, default 16, under the contract's own bound (PLAT-8).
 
 ### Fixed
 

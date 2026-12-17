@@ -14,7 +14,6 @@ use crate::process::Process;
 use crate::project::{self, After, Project};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::session::UNTITLED;
-use crate::sessions::{Full, Sessions};
 use crate::state::{Session, record_of};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SessionId};
@@ -33,7 +32,8 @@ type Opened = (Tapes, Option<Project>);
 
 /// Makes a session named `name` whose tapes and project `open` gives for its record, and lists it.
 fn make(process: &Process, name: MaxLen<String, SESSION_NAME_MAX>, open: impl FnOnce([u8; 16]) -> Reply<Opened>) -> Reply<Arc<Session>> {
-    let id = process.with_sessions(Sessions::reserve).map_err(full)?;
+    let max = open_max(process);
+    let id = process.with_sessions(|sessions| sessions.reserve(max)).map_err(|_| full(max))?;
     let record = record_of(process.record, id);
     let (tapes, project) = open(record)?;
     let session = Arc::new(Session::new(process.common(), (id, name), tapes, record, project));
@@ -46,14 +46,20 @@ fn make(process: &Process, name: MaxLen<String, SESSION_NAME_MAX>, open: impl Fn
     if session.read_only() {
         crate::read_only::follow(&session);
     }
-    process.with_sessions(|sessions| sessions.add(id, Arc::clone(&session))).map_err(full)?;
+    process.with_sessions(|sessions| sessions.add(id, Arc::clone(&session), max)).map_err(|_| full(max))?;
     process.note(ChangeKind::Sessions);
     Ok(session)
 }
 
-/// The answer to one session more than [SESSIONS_MAX].
-fn full(_: Full) -> CallError<SessionError> {
-    let max = u32::try_from(SESSIONS_MAX).expect("the limit fits u32");
+/// Most sessions `process` opens at once: the setting `session.open_max`, under the contract's own bound,
+/// [SESSIONS_MAX].
+fn open_max(process: &Process) -> usize {
+    locked(&process.tape_settings).open_max.get().min(SESSIONS_MAX)
+}
+
+/// The answer to one session more than `max`.
+fn full(max: usize) -> CallError<SessionError> {
+    let max = u32::try_from(max).unwrap_or(u32::MAX);
     CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } })
 }
 

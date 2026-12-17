@@ -82,6 +82,7 @@ fn config_show_names_the_origin_of_each_value() {
         "session.spill_bytes = 536870912  # default".to_owned(),
         "session.spill_idle = 300  # default".to_owned(),
         "session.memory_max = { share = 80 }  # default".to_owned(),
+        "session.open_max = 16  # default".to_owned(),
         r#"projects.similar_opens = "tab"  # default"#.to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");

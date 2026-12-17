@@ -69,13 +69,14 @@ This file is the single source of truth for what Scopewright does, what is broke
     unsaved changes asks Save, Discard or Cancel, the app's one modal. A recording stopped at the RAM limit is a
     notice. The limits come from the settings and the machine's RAM, and follow a change of them
     (`sw_session_ui/src/keep/`, `scopewright/src/app.rs`).
-  - Done: the process holds up to 16 sessions, one per open project, apart from its own state: actors, gate,
-    devices, hub, roles, UART lines and layouts (`sw_commands/src/process.rs`, `state.rs`, `sessions.rs`). A call acts
-    on its connection's session; a connection binds to the focused session when it arrives, and the person's tabs are
-    more connections of the person (`Actors::also_on`). `session.list`, `current`, `attach` and `new` act;
-    `session.open` opens a project in a session of its own, or attaches to the one that has it. `close` and
-    `discard_and_close` end the caller's session, or start an untitled project in the only one. A session left
-    empty closes unless a tab of the person is on it (`sw_commands/src/opening.rs`).
+  - Done: the process holds up to `session.open_max` sessions (default 16, never past the contract's own bound,
+    `sw_session_api::SESSIONS_MAX`), one per open project, apart from its own state: actors, gate, devices, hub,
+    roles, UART lines and layouts (`sw_settings/src/session.rs`, `sw_commands/src/process.rs`, `state.rs`,
+    `sessions.rs`). A call acts on its connection's session; a connection binds to the focused session when it
+    arrives, and the person's tabs are more connections of the person (`Actors::also_on`). `session.list`,
+    `current`, `attach` and `new` act; `session.open` opens a project in a session of its own, or attaches to the
+    one that has it. `close` and `discard_and_close` end the caller's session, or start an untitled project in the
+    only one. A session left empty closes unless a tab of the person is on it (`sw_commands/src/opening.rs`).
   - Done: a change feed follows its connection: once the connection moves, it goes on with the new session's
     changes (`sw_commands/src/following.rs`). A session opened, closed or saved under another name is
     `ChangeKind::Sessions`.
