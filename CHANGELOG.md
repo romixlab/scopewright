@@ -5,7 +5,17 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- `session.new`, `attach`, `list` and `current` act: up to 16 sessions, each call on its connection's session (PLAT-8).
+- An agent starts on the session focused when it connected; `session.attach` moves it to another (PLAT-8).
+- A device stream records in one session at a time; another session asking is refused, naming the first (PLAT-8).
+
 ### Changed
+
+- `session.open` opens a project in a session of its own, or attaches to the session that has it (PLAT-8).
+- `session.close` ends the caller's session; the only session starts an untitled project instead (PLAT-8).
+- Changes of devices, roles, actors and grants reach the feed of every session (PLAT-8).
 
 - The command contract is version 18: `CaptureError::Taken` names the session that records a stream (PLAT-8).
 

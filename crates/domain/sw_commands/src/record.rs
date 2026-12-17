@@ -1,13 +1,16 @@
-//! `capture.record`: opens the sources asked for and writes their items on the current tape until the recording stops.
+//! `capture.record`: opens the sources asked for and writes their items on the current tape of the caller's session
+//! until the recording stops. A stream another session records is refused, naming that session ([crate::recorders]).
 
 use crate::calls::invalid;
 use crate::lines::{self, Lines};
+use crate::lock::locked;
 use crate::marks;
-use crate::shared::Shared;
+use crate::process::Process;
 use crate::sources::{Streaming, streaming};
+use crate::state::Session;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use sw_api_types::{LimitError, LookupError, SourceRefOwned, TAPE_NAME_MAX, TapeId};
+use sw_api_types::{LimitError, LookupError, SessionId, SourceRefOwned, TAPE_NAME_MAX, TapeId};
 use sw_capture::{DeviceClock, DeviceSource, Items, Now, OpenStream, Tick};
 use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordSpecOwned};
 use sw_devices::{DeviceStream, device_time};
@@ -26,26 +29,56 @@ struct Picked<'a> {
     stream: &'a DeviceStream,
 }
 
-/// Records what `spec` asks for; a source it names must open, one of "every live source" that does not is logged and
-/// left out.
-pub(crate) async fn record(shared: &Arc<Shared>, cx: &CallContext, spec: RecordSpecOwned) -> Result<TapeId, CallError<CaptureError>> {
-    if shared.tapes().recording().is_some() {
+/// The streams a session claimed for its recording; they are let go unless the recording started.
+struct Claimed<'a> {
+    process: &'a Process,
+    session: SessionId,
+    started: bool,
+}
+
+impl Drop for Claimed<'_> {
+    fn drop(&mut self) {
+        let mut recorders = locked(&self.process.recorders);
+        if self.started {
+            recorders.started(self.session);
+        } else {
+            recorders.release(self.session);
+        }
+    }
+}
+
+/// Claims the streams of `picked` for `session`: see [crate::recorders::Recorders::claim]. Leaves out of `picked`
+/// those another session records.
+fn claim<'a>(process: &'a Process, session: &Session, picked: &mut Vec<Picked<'_>>, every: bool) -> Result<Claimed<'a>, CaptureError> {
+    let wanted: Vec<_> = picked.iter().map(Picked::source_ref).collect();
+    let claimed = locked(&process.recorders).claim(session.id, session.recording(), &wanted, every);
+    let claimed = claimed.map_err(|session| CaptureError::Taken { session })?;
+    picked.retain(|source| claimed.contains(&source.source_ref()));
+    Ok(Claimed { process, session: session.id, started: false })
+}
+
+/// Records what `spec` asks for in the caller's session; a source it names must open, one of "every live source" that
+/// does not is logged and left out.
+pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: RecordSpecOwned) -> Result<TapeId, CallError<CaptureError>> {
+    let session = process.session(cx);
+    if session.tapes().recording().is_some() {
         return Err(CallError::Api(CaptureError::Recording));
     }
     if spec.name.as_ref().is_some_and(|name| name.trim().is_empty()) {
         return Err(invalid(0, "a tape name is not blank"));
     }
-    let devices = streaming(shared, cx).await;
-    let picked = match &spec.sources {
+    let devices = streaming(process, cx).await;
+    let mut picked = match &spec.sources {
         Some(sources) => named(&devices, sources).map_err(CallError::Api)?,
         None => every(&devices).map_err(CallError::Api)?,
     };
-    let clocks = clocks(shared, cx, &picked).await;
+    let mut claimed = claim(process, &session, &mut picked, spec.sources.is_none()).map_err(CallError::Api)?;
+    let clocks = clocks(&session, cx, &picked).await;
     let mut streams = Vec::with_capacity(picked.len());
     for picked in picked {
         match picked.open(cx).await {
             Ok(items) => streams.push(OpenStream {
-                source: picked.source(&shared.lines),
+                source: picked.source(&process.lines),
                 items,
                 clock: clocks.get(&picked.device.role).copied(),
             }),
@@ -56,13 +89,15 @@ pub(crate) async fn record(shared: &Arc<Shared>, cx: &CallContext, spec: RecordS
     if streams.is_empty() {
         return Err(CallError::Api(CaptureError::NoSources));
     }
-    start(shared, spec.name, streams)
+    let tape = start(&session, spec.name, streams)?;
+    claimed.started = true;
+    Ok(tape)
 }
 
 /// The clocks of the devices of `picked` that tell their time, by role: they place stamped items and the head times
 /// of counted streams. One that does not answer is logged and left out: its items are placed at their arrival.
-async fn clocks(shared: &Shared, cx: &CallContext, picked: &[Picked<'_>]) -> BTreeMap<String, DeviceClock> {
-    let now = || Tick(shared.clock.now().raw());
+async fn clocks(session: &Session, cx: &CallContext, picked: &[Picked<'_>]) -> BTreeMap<String, DeviceClock> {
+    let now = || Tick(session.clock.now().raw());
     let mut clocks = BTreeMap::new();
     let mut asked = BTreeSet::new();
     for source in picked {
@@ -80,19 +115,19 @@ async fn clocks(shared: &Shared, cx: &CallContext, picked: &[Picked<'_>]) -> BTr
     clocks
 }
 
-/// Starts writing `streams` on the current tape.
+/// Starts writing `streams` on the current tape of `session`.
 fn start(
-    shared: &Arc<Shared>,
+    session: &Session,
     name: Option<MaxLen<String, TAPE_NAME_MAX>>,
     streams: Vec<OpenStream>,
 ) -> Result<TapeId, CallError<CaptureError>> {
-    let clock = shared.clock.clone();
+    let clock = session.clock.clone();
     let now: Now = Arc::new(move || Tick(clock.now().raw()));
-    shared.change_tapes(|tapes| {
-        let (tape, work) = tapes.start_recording(shared.clock.now(), name, streams, now).map_err(tape_error)?;
-        if let Err(error) = shared.tasks.spawn(RECORDER, work) {
+    session.change_tapes(|tapes| {
+        let (tape, work) = tapes.start_recording(session.clock.now(), name, streams, now).map_err(tape_error)?;
+        if let Err(error) = session.tasks.spawn(RECORDER, work) {
             // Nothing writes the tape: it stays, empty, and the session records no more.
-            tapes.stop_recording(shared.clock.now());
+            tapes.stop_recording(session.clock.now());
             return Err(Error::internal(format!("the recorder did not start: {error}")).into());
         }
         Ok(tape)
@@ -100,6 +135,11 @@ fn start(
 }
 
 impl Picked<'_> {
+    /// The stream as `session.sources` names it.
+    fn source_ref(&self) -> SourceRefOwned {
+        crate::sources::source_ref(&self.device.role, self.stream)
+    }
+
     /// The stream as a source of a recording, the extent of its items from the lines the session set.
     fn source(&self, lines: &Arc<Lines>) -> DeviceSource {
         DeviceSource {

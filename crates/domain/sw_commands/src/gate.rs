@@ -3,7 +3,7 @@
 
 use crate::held;
 use crate::marks;
-use crate::shared::Shared;
+use crate::process::Process;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use sw_actors::{Call, Connection, Device, Rights, Ruling, clipped, counted};
@@ -33,18 +33,18 @@ const TAKES_AWAY: [&str; 2] = ["stop", "revoke"];
 
 /// Decides each call of the command API with the actors.
 pub struct Gate {
-    shared: Arc<Shared>,
+    process: Arc<Process>,
 }
 
 impl Gate {
-    pub(crate) fn new(shared: Arc<Shared>) -> Self {
-        Self { shared }
+    pub(crate) fn new(process: Arc<Process>) -> Self {
+        Self { process }
     }
 }
 
 impl Authorize for Gate {
     fn check(&self, cx: &CallContext, resource: &Resource<'_>) -> Verdict {
-        let asked = Asked::of(&self.shared, cx, resource);
+        let asked = Asked::of(&self.process, cx, resource);
         let mut check = marks::gate_check(asked.path());
         let call = Call {
             connection: Connection(cx.connection.0),
@@ -54,22 +54,22 @@ impl Authorize for Gate {
             effects: asked.effects,
             rights: asked.rights,
         };
-        let ruling = self.shared.actors.rule(&call, asked.start);
+        let ruling = self.process.actors.rule(&call, asked.start);
         marks::ruled(&mut check, &ruling);
         match ruling {
             Ruling::Allow { actor, via } => {
-                asked.bind(&self.shared, actor, None, via);
+                asked.bind(&self.process, actor, None, via);
                 Verdict::Allow
             }
             Ruling::Refuse { actor, why } => {
                 if let Some(actor) = actor {
-                    asked.ended(&self.shared, actor, OutcomeOwned::Denied);
+                    asked.ended(&self.process, actor, OutcomeOwned::Denied);
                 }
                 Verdict::Deny(Denied::because(why.to_string()))
             }
             Ruling::Held { actor, approval, expires, waiter } => {
                 let held = held::Held { actor, approval, expires, waiter };
-                Verdict::Pending(Pending::new(held::wait(self.shared.clone(), asked, held)))
+                Verdict::Pending(Pending::new(held::wait(self.process.clone(), asked, held)))
             }
         }
     }
@@ -91,12 +91,12 @@ pub(crate) struct Asked {
 }
 
 impl Asked {
-    fn of(shared: &Shared, cx: &CallContext, resource: &Resource<'_>) -> Self {
+    fn of(process: &Process, cx: &CallContext, resource: &Resource<'_>) -> Self {
         let effects = counted(match resource.access {
             Access::Read | Access::Observe | Access::Introspect => Effects::READ,
             Access::Call | Access::Write | Access::Stream => resource.effects(),
         });
-        let role = resource.mount.and_then(device_index).and_then(|at| shared.devices.role(at));
+        let role = resource.mount.and_then(device_index).and_then(|at| process.devices.role(at));
         let path = match (resource.mount, &role) {
             (Some(mount), Some(role)) => {
                 let below = resource.path.and_then(|path| path.get(mount.api_path.len()..)).unwrap_or_default();
@@ -114,7 +114,7 @@ impl Asked {
             role,
             path,
             effects,
-            start: shared.clock.now(),
+            start: process.clock.now(),
         }
     }
 
@@ -123,7 +123,7 @@ impl Asked {
     }
 
     /// Leaves what let the call run for the device's act.
-    pub(crate) fn bind(self, shared: &Shared, actor: ActorId, approver: Option<ActorId>, via: Authority) {
+    pub(crate) fn bind(self, process: &Process, actor: ActorId, approver: Option<ActorId>, via: Authority) {
         if !self.acting {
             return;
         }
@@ -135,11 +135,11 @@ impl Asked {
             args: self.args,
             effects: self.effects,
         };
-        crate::lock::locked(&shared.bindings).put(self.key, binding);
+        crate::lock::locked(&process.bindings).put(self.key, binding);
     }
 
     /// Writes the act of a call that ended before it ran: refused, timed out.
-    pub(crate) fn ended(self, shared: &Shared, actor: ActorId, outcome: OutcomeOwned) {
+    pub(crate) fn ended(self, process: &Process, actor: ActorId, outcome: OutcomeOwned) {
         if !self.acting {
             return;
         }
@@ -151,7 +151,8 @@ impl Asked {
             args: self.args,
             effects: self.effects,
         };
-        shared.record(binding.act(self.role.as_deref(), &self.path, shared.clock.now(), outcome));
+        let session = process.session_of(sw_actors::Connection(self.key.connection));
+        session.record(binding.act(self.role.as_deref(), &self.path, process.clock.now(), outcome));
     }
 }
 

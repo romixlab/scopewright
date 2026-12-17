@@ -2,7 +2,7 @@
 
 use super::{Opened, Reply, name, page_limit, tick, ticks, time, unknown, unread};
 use crate::calls::invalid;
-use crate::shared::Shared;
+use crate::state::Session;
 use core::cmp::Ordering;
 use core::ops::Range;
 use sw_actors::clipped;
@@ -28,7 +28,7 @@ const ITEM_FRAME_JSON: usize = 640;
 const FIELD_FRAME_JSON: usize = 24;
 
 /// A page of the items of a track, as `query` asks.
-pub(crate) fn page(shared: &Shared, query: &ItemQueryOwned) -> Reply<ItemPageOwned> {
+pub(crate) fn page(session: &Session, query: &ItemQueryOwned) -> Reply<ItemPageOwned> {
     let limit = page_limit(0, query.limit, ITEMS_PAGE_MAX)?;
     if query.after.is_some_and(|after| after.track != query.track) {
         return Err(invalid(0, "the cursor is of another track"));
@@ -36,7 +36,7 @@ pub(crate) fn page(shared: &Shared, query: &ItemQueryOwned) -> Reply<ItemPageOwn
     if query.filter.field.as_ref().is_some_and(|test| matches!(test.op, FieldOp::Unknown(_))) {
         return Err(invalid(0, "a comparison of a later version"));
     }
-    let opened = Opened::new(shared, query.track)?;
+    let opened = Opened::new(session, query.track)?;
     let range = ticks(query.range);
     let page = Page::new(limit, query.after);
     if passes_all(&query.filter) {
@@ -47,8 +47,8 @@ pub(crate) fn page(shared: &Shared, query: &ItemQueryOwned) -> Reply<ItemPageOwn
 }
 
 /// The item at `place` in full.
-pub(crate) fn item(shared: &Shared, place: ItemPlace) -> Reply<ItemDetailOwned> {
-    let opened = Opened::new(shared, place.track)?;
+pub(crate) fn item(session: &Session, place: ItemPlace) -> Reply<ItemDetailOwned> {
+    let opened = Opened::new(session, place.track)?;
     let found = opened.reader.item(tick(place.at), place.nth.get()).map_err(|e| unread(&e))?;
     let found = found.ok_or_else(|| unknown(LookupError::UnknownItem))?;
     let (view, _) = opened.view(&found, &opened.decoder.decode(&found.payload), Detail::Fields);
@@ -60,8 +60,8 @@ pub(crate) fn item(shared: &Shared, place: ItemPlace) -> Reply<ItemDetailOwned> 
 }
 
 /// The item of `track` in effect at `at`.
-pub(crate) fn value_at(shared: &Shared, track: TrackRef, at: SessionTime) -> Reply<Option<ItemViewOwned>> {
-    let opened = Opened::new(shared, track)?;
+pub(crate) fn value_at(session: &Session, track: TrackRef, at: SessionTime) -> Reply<Option<ItemViewOwned>> {
+    let opened = Opened::new(session, track)?;
     let found = opened.reader.last_at(tick(at)).map_err(|e| unread(&e))?;
     Ok(found.map(|item| opened.view(&item, &opened.decoder.decode(&item.payload), Detail::Fields).0))
 }

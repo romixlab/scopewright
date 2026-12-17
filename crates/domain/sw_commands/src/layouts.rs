@@ -11,7 +11,7 @@
 use crate::calls::{connection, invalid};
 use crate::hub;
 use crate::lock::locked;
-use crate::shared::Shared;
+use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::{LAYOUT_NAME_MAX, LimitError, RoleOwned, SessionSpan, SourceRefOwned, WIDGET_KIND_MAX, WidgetRefOwned};
 use sw_devices::{RolesError, Wanted};
@@ -69,49 +69,51 @@ impl Files {
 
 /// The `layouts` area, as [Commands](crate::Commands) serves it.
 pub struct LayoutsArea<'a> {
-    shared: &'a Arc<Shared>,
+    process: &'a Arc<Process>,
 }
 
 impl<'a> LayoutsArea<'a> {
-    pub(crate) fn new(shared: &'a Arc<Shared>) -> Self {
-        Self { shared }
+    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+        Self { process }
     }
 
     fn current(&self) -> std::sync::MutexGuard<'_, Current> {
-        locked(&self.shared.layout)
+        locked(&self.process.layout)
     }
 
     /// The layout files, or why there are none.
     fn files(&self) -> Result<Arc<Files>, CallError<LayoutError>> {
-        locked(&self.shared.files)
+        locked(&self.process.files)
             .clone()
             .ok_or_else(|| Error::unavailable("no folder for layout files").into())
     }
 
     /// The path the caller may use for `path`: a person's as given, an agent's inside the layouts folder.
     fn confined(&self, cx: &CallContext, files: &Files, path: &str) -> Reply<std::path::PathBuf> {
-        let me = self.shared.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         std::fs::create_dir_all(files.folders.layouts()).map_err(|e| api(LayoutsError::Io(e), 0))?;
         sw_actors::confine(me.kind, &files.folders.layouts(), path).map_err(|_refused| CallError::Api(LayoutError::PathRefused))
     }
 
-    /// Notes that the layouts changed, and tells the view the name of the current one.
+    /// Notes that the layouts changed, and tells the view of each session the name of the current one.
     fn changed(&self) {
         let name = self.current().name().map(|name| MaxLen::new(name.as_str().to_owned()).expect("a layout name fits"));
-        self.shared.change_view(|view| view.set_layout(name));
-        self.shared.note(ChangeKind::Layout);
+        for session in self.process.sessions() {
+            session.change_view(|view| view.set_layout(name.clone()));
+        }
+        self.process.note(ChangeKind::Layout);
     }
 
     /// The arranger, once the app gave one.
     fn arranger(&self) -> Option<Arc<dyn Arranger>> {
-        locked(&self.shared.arranger).clone()
+        locked(&self.process.arranger).clone()
     }
 
     /// Takes the shell's arrangement into the current layout, waiting at most [ARRANGEMENT_WAIT_MAX].
     async fn take_arrangement(&self) -> Reply<()> {
         let Some(arranger) = self.arranger() else { return Ok(()) };
         let given = async { Some(arranger.arrangement().await) };
-        let expired = self.shared.clock.sleep_until(self.shared.clock.now() + ARRANGEMENT_WAIT_MAX);
+        let expired = self.process.clock.sleep_until(self.process.clock.now() + ARRANGEMENT_WAIT_MAX);
         let waited = futures_lite::future::or(given, async {
             expired.await;
             None
@@ -130,7 +132,7 @@ impl<'a> LayoutsArea<'a> {
         let files = self.files()?;
         self.take_arrangement().await?;
         let mut layout = self.current().layout().clone();
-        layout.roles = hub::named(self.shared).into_iter().map(named_role).collect();
+        layout.roles = hub::named(self.process).into_iter().map(named_role).collect();
         let stored = if add {
             files.shelf.add(&name, &layout)
         } else {
@@ -164,8 +166,8 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         let name = layout_name(&name, 0)?;
         let layout = self.files()?.shelf.read(&name).map_err(|e| api(e, 0))?;
         let wanted: Vec<Wanted> = layout.roles.iter().map(wanted).collect();
-        hub::want(self.shared, &wanted).map_err(roles_error)?;
-        hub::rearrange(self.shared).map_err(|e| Error::internal(e.to_string()))?;
+        hub::want(self.process, &wanted).map_err(roles_error)?;
+        hub::rearrange(self.process).map_err(|e| Error::internal(e.to_string()))?;
         let shell = layout.shell.clone();
         self.current().loaded(name, layout);
         if let Some(arranger) = self.arranger()
@@ -212,7 +214,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         let files = self.files()?;
         let from = self.confined(cx, &files, &path)?;
         let name = files.shelf.import(&from).map_err(|e| api(e, 0))?;
-        self.shared.note(ChangeKind::Layout);
+        self.process.note(ChangeKind::Layout);
         Ok(info(name.as_str(), false, &self.current()))
     }
 
@@ -223,7 +225,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         source: Option<SourceRefOwned>,
     ) -> Reply<WidgetRefOwned> {
         let widget = self.current().open_widget(&kind, source.clone().map(source_of)).map_err(|e| api(e, 0))?;
-        self.shared.note(ChangeKind::Layout);
+        self.process.note(ChangeKind::Layout);
         Ok(WidgetRefOwned { kind, source, instance: widget.instance })
     }
 
@@ -240,7 +242,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
             instance: widget.instance,
         };
         self.current().close_widget(&widget).map_err(|e| api(e, 0))?;
-        self.shared.note(ChangeKind::Layout);
+        self.process.note(ChangeKind::Layout);
         Ok(())
     }
 }

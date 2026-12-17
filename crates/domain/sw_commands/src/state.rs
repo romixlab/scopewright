@@ -1,63 +1,75 @@
-//! The state of the session, which every area of the API works on.
+//! The state of one session (PLAT-8): an open project, its tapes and their runs, its view and presence, its jobs, and
+//! what changed in it.
 
-use crate::devices::Devices;
 use crate::feed::Feed;
-use crate::gate::Bindings;
-use crate::hub::Bench;
 use crate::jobs::Jobs;
 use crate::latest::Watchers;
-use crate::layouts::{Arranger, Files};
-use crate::lines::Lines;
 use crate::lock::locked;
 use crate::project::Project;
 use crate::view::PRESENCE_WATCHERS_MAX;
 use crate::{Clock, Tasks, marks};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use sw_actors::{Actors, Moved};
+use sw_actors::Actors;
 use sw_api_types::{ActViewOwned, ActorKind, SessionId, TimeRange, TrackRef};
-use sw_devices::HubPort;
 use sw_items::i2c::I2cCallOwned;
-use sw_layouts::Current;
 use sw_session::{Doer, TapeError, Tapes, View};
-use sw_session_api::ChangeKind;
+use sw_session_api::{ChangeKind, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned};
 use sw_view_api::PresenceOwned;
+use ww_api::prelude::MaxLen;
 
-/// The id of the process's one session.
-// TODO(PLAT-8): a process holds several sessions, one per open project.
-pub const SESSION: SessionId = SessionId(1);
+/// What the process counts across its sessions.
+#[derive(Default)]
+pub(crate) struct Counts {
+    /// Acts that could not be written because the tapes were full.
+    pub(crate) unrecorded: AtomicU64,
+    /// How many times the tapes the window shows moved: to another store, or to another session as the focus moved.
+    pub(crate) shown: AtomicU64,
+}
 
-/// What [Commands](crate::Commands), the [Gate](crate::Gate) and the mounted devices share.
-pub(crate) struct Shared {
+/// What a session shares with its process.
+#[derive(Clone)]
+pub(crate) struct Common {
     pub(crate) actors: Arc<Actors>,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) tasks: Arc<dyn Tasks>,
-    pub(crate) tapes: Mutex<Tapes>,
-    /// The record of the process, which numbers the runs of the tapes.
+    pub(crate) counts: Arc<Counts>,
+}
+
+/// The record of session `id` of the process with `record`: session 1 has the process's, each later one its first
+/// bytes mixed with its id. It numbers the runs of the session's tapes, names its scratch folders and its feed.
+pub(crate) fn record_of(record: [u8; 16], id: SessionId) -> [u8; 16] {
+    let mut first = [0; 4];
+    first.copy_from_slice(&record[..4]);
+    let mixed = u32::from_le_bytes(first) ^ id.0.wrapping_sub(1);
+    let mut own = record;
+    own[..4].copy_from_slice(&mixed.to_le_bytes());
+    own
+}
+
+/// One session of the process.
+pub(crate) struct Session {
+    pub(crate) id: SessionId,
+    pub(crate) actors: Arc<Actors>,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) tasks: Arc<dyn Tasks>,
+    counts: Arc<Counts>,
+    /// The record of the session: see [record_of].
     pub(crate) record: [u8; 16],
+    /// The name `session.new` gave it, shown while its project is untitled.
+    name: MaxLen<String, SESSION_NAME_MAX>,
+    pub(crate) tapes: Mutex<Tapes>,
+    /// Whether a recording runs on the tapes, read without their lock.
+    recording: Arc<AtomicBool>,
     /// Where the project lies on disk; none for a session in memory.
     pub(crate) project: Mutex<Option<Project>>,
     /// How many times the tapes moved to another store: an open, a save under a new name, a close.
     pub(crate) stores: AtomicU64,
     pub(crate) view: Mutex<View>,
-    pub(crate) layout: Mutex<Current>,
-    pub(crate) files: Mutex<Option<Arc<Files>>>,
-    /// The app shell a layout arranges, once the app gave one.
-    pub(crate) arranger: Mutex<Option<Arc<dyn Arranger>>>,
     /// The callers that follow the presence of actors in the view.
     pub(crate) presence: Mutex<Watchers<PresenceOwned, PRESENCE_WATCHERS_MAX>>,
-    pub(crate) devices: Devices,
-    /// The WireWeaver hub, once the app gave one.
-    pub(crate) hub: Mutex<Option<Arc<dyn HubPort>>>,
-    /// The session's roles, the project's labels of devices, and the devices last found.
-    pub(crate) roles: Mutex<Bench>,
-    pub(crate) bindings: Mutex<Bindings>,
     /// What changed, for `session.changes`.
     pub(crate) feed: Feed,
-    /// Acts that could not be written because the tapes were full.
-    pub(crate) unrecorded: AtomicU64,
-    /// The line each UART port was last set to.
-    pub(crate) lines: Arc<Lines>,
     /// The long commands running in the background, and those that ended last.
     pub(crate) jobs: Mutex<Jobs>,
     /// The spectrograms of sound tracks (TL-10).
@@ -65,7 +77,7 @@ pub(crate) struct Shared {
     pub(crate) spectrograms: Mutex<crate::spectrograms::Spectrograms>,
 }
 
-impl Drop for Shared {
+impl Drop for Session {
     /// Removes the scratch folder of an untitled project without tapes, comments and markers; one with some stays to
     /// be recovered.
     fn drop(&mut self) {
@@ -83,51 +95,39 @@ impl Drop for Shared {
     }
 }
 
-impl Shared {
-    /// The state of a session over `actors` and `tapes`, its changes told on `clock` and numbered by `record`.
-    pub(crate) fn new(actors: Arc<Actors>, clock: Arc<dyn Clock>, tasks: Arc<dyn Tasks>, tapes: Tapes, record: [u8; 16]) -> Self {
+impl Session {
+    /// Session `id` named `name`, with `tapes` numbered by `record`, its project on disk in `project`.
+    pub(crate) fn new(
+        common: Common,
+        (id, name): (SessionId, MaxLen<String, SESSION_NAME_MAX>),
+        tapes: Tapes,
+        record: [u8; 16],
+        project: Option<Project>,
+    ) -> Self {
+        let Common { actors, clock, tasks, counts } = common;
         let mut view = View::default();
-        if let Ok(person) = actors.me(sw_actors::Connection(wire_weaver::ConnectionId::LOCAL.0)) {
+        if let Ok(person) = actors.me(sw_actors::Connection::LOCAL) {
             view.set_person(person.id);
         }
         Self {
+            id,
+            feed: Feed::new(id, clock.clone(), record),
             actors,
-            feed: Feed::new(SESSION, clock.clone(), record),
             clock,
             tasks,
-            tapes: Mutex::new(tapes),
+            counts,
             record,
-            project: Mutex::default(),
+            name,
+            tapes: Mutex::new(tapes),
+            recording: Arc::default(),
+            project: Mutex::new(project),
             stores: AtomicU64::new(0),
             view: Mutex::new(view),
-            layout: Mutex::default(),
-            files: Mutex::default(),
-            arranger: Mutex::default(),
             presence: Mutex::default(),
-            devices: Devices::default(),
-            hub: Mutex::default(),
-            roles: Mutex::default(),
-            bindings: Mutex::new(Bindings::default()),
-            unrecorded: AtomicU64::new(0),
-            lines: Arc::default(),
             jobs: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spectrograms: Mutex::default(),
         }
-    }
-
-    /// Notes from now on what changes of the actors.
-    pub(crate) fn following_actors(self: Arc<Self>) -> Arc<Self> {
-        let session = Arc::downgrade(&self);
-        self.actors.follow(Arc::new(move |moved| {
-            let Some(shared) = session.upgrade() else { return };
-            shared.note(match moved {
-                Moved::Actors => ChangeKind::Actors,
-                Moved::Grants => ChangeKind::Grants,
-                Moved::Approval(approval) => ChangeKind::Approval(approval),
-            });
-        }));
-        self
     }
 
     pub(crate) fn tapes(&self) -> MutexGuard<'_, Tapes> {
@@ -138,11 +138,36 @@ impl Shared {
         locked(&self.view)
     }
 
+    /// The flag that tells, without a lock, whether a recording runs.
+    pub(crate) fn recording(&self) -> &Arc<AtomicBool> {
+        &self.recording
+    }
+
+    /// The session as `session.list` shows it.
+    pub(crate) fn info(&self) -> SessionInfoOwned {
+        let saved = locked(&self.project).as_ref().and_then(|project| project.saved().cloned());
+        SessionInfoOwned {
+            id: self.id,
+            name: saved.as_ref().map_or_else(|| self.name.clone(), |saved| saved.name.clone()),
+            path: saved.map(|saved| ProjectPathOwned(saved.path)),
+            unsaved: self.tapes().unstored(),
+        }
+    }
+
+    /// Whether the session holds nothing to keep: an untitled project without tapes, comments and markers.
+    pub(crate) fn pristine(&self) -> bool {
+        let untitled = locked(&self.project).as_ref().is_none_or(Project::untitled_now);
+        let tapes = self.tapes();
+        untitled && tapes.list().is_empty() && !tapes.has_items() && !tapes.unstored()
+    }
+
     /// Runs `change` on the tapes, and notes what it changed of them.
     pub(crate) fn change_tapes<T>(&self, change: impl FnOnce(&mut Tapes) -> T) -> T {
         let (done, moved) = {
             let mut tapes = self.tapes();
-            (change(&mut tapes), tapes.take_moved())
+            let done = change(&mut tapes);
+            self.recording.store(tapes.recording().is_some(), Ordering::Release);
+            (done, tapes.take_moved())
         };
         if moved.tapes {
             self.note(ChangeKind::Tapes);
@@ -151,6 +176,18 @@ impl Shared {
             self.note(ChangeKind::Capture);
         }
         done
+    }
+
+    /// Takes whether a recording runs from `tapes`, changed without [Self::change_tapes].
+    pub(crate) fn settled(&self, tapes: &Tapes) {
+        self.recording.store(tapes.recording().is_some(), Ordering::Release);
+    }
+
+    /// Counts a move of the tapes to another store, made while `tapes` held them.
+    pub(crate) fn swapped(&self, tapes: &Tapes) {
+        self.settled(tapes);
+        self.stores.fetch_add(1, Ordering::Release);
+        self.counts.shown.fetch_add(1, Ordering::Release);
     }
 
     /// Runs `change` on the view, and notes it when the view is another one then.
@@ -205,7 +242,23 @@ impl Shared {
     }
 
     fn unrecorded(&self, error: &TapeError) {
-        self.unrecorded.fetch_add(1, Ordering::Relaxed);
+        self.counts.unrecorded.fetch_add(1, Ordering::Relaxed);
         marks::unrecorded(error);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::record_of;
+    use sw_api_types::SessionId;
+
+    #[test]
+    fn the_first_session_has_the_process_record_and_each_later_one_its_own() {
+        let record = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+        assert_eq!(record_of(record, SessionId(1)), record);
+        let second = record_of(record, SessionId(2));
+        assert_ne!(second[..4], record[..4], "the feed's wire differs");
+        assert_eq!(second[4..], record[4..]);
+        assert_ne!(record_of(record, SessionId(3)), second);
     }
 }

@@ -6,7 +6,7 @@ use crate::session::{cycle, name, refused};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_commands::UNTITLED;
+use sw_commands::{SESSION, UNTITLED};
 use sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -66,7 +66,7 @@ async fn a_project_saved_under_a_name_opens_again_with_its_tapes() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn unsaved_changes_hold_an_open_and_a_close_until_discarded() {
+async fn unsaved_changes_hold_a_close_until_discarded() {
     let bench = Bench::on_files();
     let session = bench.served.session();
     let cx = Bench::person();
@@ -74,15 +74,44 @@ async fn unsaved_changes_hold_an_open_and_a_close_until_discarded() {
     session.save_as(&cx, at(&other)).await.expect("an empty project saves");
     session.close(&cx).await.expect("nothing to save");
     cycle(&bench).await;
-    assert!(wrong_state(&session.open(&cx, at(&other)).await), "an open waits for a save");
     assert!(wrong_state(&session.close(&cx).await), "a close waits for a save");
     session.discard_and_close(&cx).await.expect("discarded");
     let current = session.current(&cx).await.expect("the one session");
-    assert_eq!((current.name.as_str(), current.path, current.unsaved), (UNTITLED, None, false));
+    assert_eq!((current.id, current.name.as_str(), current.path, current.unsaved), (SESSION, UNTITLED, None, false));
     assert!(session.tapes(&cx).await.expect("readable").is_empty());
     assert_eq!(scratch(&bench).len(), 1, "a new untitled project, the one before gone");
     session.open(&cx, at(&other)).await.expect("nothing to save");
-    assert!(scratch(&bench).is_empty(), "the empty untitled project is gone");
+    assert!(scratch(&bench).is_empty(), "the empty untitled session is gone");
+    assert_eq!(session.list(&cx).await.expect("readable").len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_project_opens_beside_a_session_with_unsaved_changes() {
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let other = bench.root.path().join("other.wwt");
+    session.save_as(&cx, at(&other)).await.expect("an empty project saves");
+    session.close(&cx).await.expect("nothing to save");
+    cycle(&bench).await;
+    let opened = session.open(&cx, at(&other)).await.expect("in a session of its own");
+    assert_ne!(opened, SESSION);
+    let list = session.list(&cx).await.expect("readable");
+    let unsaved: Vec<_> = list.iter().map(|info| (info.id, info.unsaved)).collect();
+    assert_eq!(unsaved, [(SESSION, true), (opened, false)], "the first keeps its changes");
+    assert_eq!(
+        session.open(&cx, at(&other)).await.expect("open already"),
+        opened,
+        "a project open already is attached to"
+    );
+
+    session.attach(&cx, SESSION).await.expect("an open session");
+    assert!(wrong_state(&session.close(&cx).await), "a close waits for a save");
+    session.discard_and_close(&cx).await.expect("discarded");
+    let current = session.current(&cx).await.expect("the session left");
+    assert_eq!((current.id, current.path, current.unsaved), (opened, Some(at(&other)), false));
+    assert!(scratch(&bench).is_empty(), "the discarded untitled project's folder is gone");
+    assert_eq!(session.list(&cx).await.expect("readable").len(), 1);
 }
 
 #[tokio::test(start_paused = true)]

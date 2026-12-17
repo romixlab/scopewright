@@ -2,7 +2,7 @@
 
 use crate::gate::Asked;
 use crate::marks;
-use crate::shared::Shared;
+use crate::process::Process;
 use futures_channel::oneshot::Canceled;
 use std::sync::Arc;
 use sw_actors::{Settled, Waiter};
@@ -39,7 +39,7 @@ impl Woke {
 
 /// While armed, a wait given up by its caller: the approval is withdrawn and the act ends cancelled.
 struct GivenUp {
-    shared: Arc<Shared>,
+    process: Arc<Process>,
     actor: ActorId,
     approval: ApprovalId,
     asked: Option<Asked>,
@@ -55,18 +55,18 @@ impl GivenUp {
 impl Drop for GivenUp {
     fn drop(&mut self) {
         if let Some(asked) = self.asked.take() {
-            marks::held("given up", self.shared.clock.now() - asked.start, asked.path());
-            self.shared.actors.withdraw(self.approval);
-            asked.ended(&self.shared, self.actor, OutcomeOwned::Cancelled);
+            marks::held("given up", self.process.clock.now() - asked.start, asked.path());
+            self.process.actors.withdraw(self.approval);
+            asked.ended(&self.process, self.actor, OutcomeOwned::Cancelled);
         }
     }
 }
 
 /// Waits for the answer to `held`, then lets the call run on the approver's authority or refuses it.
-pub(crate) async fn wait(shared: Arc<Shared>, asked: Asked, held: Held) -> Verdict {
+pub(crate) async fn wait(process: Arc<Process>, asked: Asked, held: Held) -> Verdict {
     let Held { actor, approval, expires, waiter } = held;
-    let given_up = GivenUp { shared: shared.clone(), actor, approval, asked: Some(asked) };
-    let sleep = shared.clock.sleep_until(expires);
+    let given_up = GivenUp { process: process.clone(), actor, approval, asked: Some(asked) };
+    let sleep = process.clock.sleep_until(expires);
     let settled = async { Woke::Settled(waiter.await) };
     let expired = async {
         sleep.await;
@@ -74,21 +74,21 @@ pub(crate) async fn wait(shared: Arc<Shared>, asked: Asked, held: Held) -> Verdi
     };
     let woke = futures_lite::future::or(settled, expired).await;
     let asked = given_up.disarm();
-    marks::held(woke.name(), shared.clock.now() - asked.start, asked.path());
+    marks::held(woke.name(), process.clock.now() - asked.start, asked.path());
     let (outcome, why) = match woke {
         Woke::Settled(Ok(Settled::Approved { by, .. })) => {
-            asked.bind(&shared, actor, Some(by), Authority::Approval(approval));
+            asked.bind(&process, actor, Some(by), Authority::Approval(approval));
             return Verdict::AllowFor(Principal(by.0));
         }
         Woke::Settled(Ok(Settled::Refused { name, why, .. })) => (OutcomeOwned::Denied, format!("refused by {name}: {why}")),
         Woke::Expired => {
-            shared.actors.expire(approval);
+            process.actors.expire(approval);
             (OutcomeOwned::TimedOut, String::from("no answer before the approval expired"))
         }
         Woke::Settled(Ok(Settled::Expired)) => (OutcomeOwned::TimedOut, String::from("the approval expired")),
         Woke::Settled(Ok(Settled::Stopped)) => (OutcomeOwned::Cancelled, String::from("the caller was stopped")),
         Woke::Settled(Err(Canceled)) => (OutcomeOwned::Cancelled, String::from("the approval was closed unanswered")),
     };
-    asked.ended(&shared, actor, outcome);
+    asked.ended(&process, actor, outcome);
     Verdict::Deny(Denied::because(why))
 }

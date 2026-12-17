@@ -55,20 +55,30 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: tapes are named, renamed and removed (`sw_session/src/tapes.rs`, `sw_commands/src/session.rs`).
   - Done: the session writes to an eventfull project file from its start. An untitled one lies in
     `untitled/<record>-<n>/` under the data folder, removed once saved elsewhere, closed, or left without tapes.
-    `session.save_as` copies the project to a new file and goes on there; `session.save` stores it in place;
-    `session.open` takes a project in place of the session's; `close` and `discard_and_close` start an untitled one
-    (`sw_commands/src/project.rs`, `Session::on_files`).
+    `session.save_as` copies the project to a new file and goes on there; `session.save` stores it in place
+    (`sw_commands/src/project.rs`, `Commands::on_files`).
+  - Done: the process holds up to 16 sessions, one per open project, apart from its own state: actors, gate,
+    devices, hub, roles, UART lines and layouts (`sw_commands/src/process.rs`, `state.rs`, `sessions.rs`). A call acts
+    on its connection's session; a connection binds to the focused session when it arrives, and the person's tabs are
+    more connections of the person (`Actors::also_on`). `session.list`, `current`, `attach` and `new` act;
+    `session.open` opens a project in a session of its own, or attaches to the one that has it. `close` and
+    `discard_and_close` end the caller's session, or start an untitled project in the only one. A session left
+    empty closes unless a tab of the person is on it (`sw_commands/src/opening.rs`).
+  - Done: a recording and an act on hardware go to the caller's session. A device stream is recorded by one session
+    at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_commands/src/recorders.rs`).
+    Changes of the process (devices, roles, sources, layouts, actors, grants, approvals) reach every session's
+    feed.
   - Done: each tape is a user item of the project (`sw_items::tape`), put at a save and deleted with the tape. An
     opened project lists its tapes, their runs closed, and reads their acts (`sw_session/src/stored.rs`).
-  - A save closes the tapes' runs: refused while a recording runs, and the next act opens a new tape. An open or a
-    close is refused while changes are unsaved. The timeline draws the new store (`Commands::stores`).
+  - A save closes the tapes' runs: refused while a recording runs, and the next act opens a new tape. A close is
+    refused while changes are unsaved. The timeline draws the focused session's store (`Commands::stores`).
   - Done: comments and markers are eventfull's own user items, put, changed and deleted as entries of the project
     track, each by its actor (`sw_session/src/items/`). An actor undoes its own entries; anyone reverts any entry.
     `session.user_items` lists them. A discard of a saved project takes back the entries since its last save.
-  - Tests: `sw_commands/tests/it/project.rs` and `edits.rs`, `sw_session/src/stored.rs` and `items/tests.rs`,
-    `scopewright/tests/it/layouts.rs`, `sw_timeline_ui/tests/it/main.rs`.
-  - Missing: menu, palette and shortcut entries for open and save; several sessions; markers in the window. Comments
-    are TL-11's.
+  - Tests: `sw_commands/tests/it/project.rs`, `sessions.rs` and `edits.rs`, `sw_session/src/stored.rs` and
+    `items/tests.rs`, `scopewright/tests/it/layouts.rs`, `sw_timeline_ui/tests/it/main.rs`.
+  - Missing: menu, palette and shortcut entries for open and save; the tab strip, a tab per session bound as its own
+    connection of the person; markers in the window. Comments are TL-11's.
 - 🚧 **PLAT-9 Layouts**: save and load the whole arrangement by name: windows with size and monitor, tabs, tiles,
   widget state. Layouts are files. They name sources by role; pinning a role to one device is optional
   (`sw_layouts`). Done: layout files with their widgets, saved, loaded, exported and imported through the `layouts`

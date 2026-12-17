@@ -1,23 +1,26 @@
-//! `session`: the one session of the process, its tapes through [sw_session::Tapes], its jobs and what changed in it.
+//! `session`: the sessions of the process, and the caller's: its tapes through [sw_session::Tapes], its jobs and
+//! what changed in it.
 //!
-//! A project opens, saves and closes through [crate::project], and its comments and markers are edited through
-//! [crate::edits] (PLAT-8). Its jobs are long commands in the background, such as a spectrogram (TL-10). More sessions, sources and decoders answer `unimplemented` until their features land; each
-//! names its feature.
+//! Sessions are made, opened, attached to and closed through [crate::opening], a project saved through
+//! [crate::project], and its comments and markers are edited through [crate::edits] (PLAT-8). A session's jobs are
+//! long commands in the background, such as a spectrogram (TL-10). Decoders answer `unimplemented` until their
+//! feature lands.
 
 use crate::calls::{invalid, tape_error};
 use crate::edits::{self, Args, Made};
 use crate::lock::locked;
-use crate::project;
-use crate::shared::{SESSION, Shared};
+use crate::process::Process;
 use crate::sources::{source_info, streaming};
+use crate::state::Session;
+use crate::{opening, project};
 use std::sync::Arc;
 use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned, ThreadState, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
     Attached, AttachmentId, COMMENT_MAX, Change, DecoderParamsOwned, ENTRIES_MAX, FilePathOwned, JOBS_MAX, JobId, JobInfoOwned,
-    ProjectPathOwned, Revision, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned, SourceInfoOwned,
-    SpectrogramInfo, SpectrogramSettings, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned,
-    UserItemPageOwned,
+    ProjectPathOwned, Revision, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned,
+    SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned,
+    ThreadQueryOwned, UserItemPageOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -40,23 +43,17 @@ type Reply<T> = Result<T, CallError<SessionError>>;
 
 /// The `session` area, as [Commands](crate::Commands) serves it.
 pub struct SessionArea<'a> {
-    shared: &'a Arc<Shared>,
+    process: &'a Arc<Process>,
 }
 
 impl<'a> SessionArea<'a> {
-    pub(crate) fn new(shared: &'a Arc<Shared>) -> Self {
-        Self { shared }
+    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+        Self { process }
     }
 
-    fn info(&self) -> SessionInfoOwned {
-        let saved = locked(&self.shared.project).as_ref().and_then(|project| project.saved().cloned());
-        let untitled = || MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
-        SessionInfoOwned {
-            id: SESSION,
-            name: saved.as_ref().map_or_else(untitled, |saved| saved.name.clone()),
-            path: saved.map(|saved| ProjectPathOwned(saved.path)),
-            unsaved: self.shared.tapes().unstored(),
-        }
+    /// The caller's session.
+    fn session(&self, cx: &CallContext) -> Arc<Session> {
+        self.process.session(cx)
     }
 
     /// Runs `edit` of the project's comments and markers as the caller.
@@ -71,7 +68,7 @@ impl<'a> SessionArea<'a> {
         args: Args,
         edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>,
     ) -> Reply<T> {
-        self.shared.edit(cx, args, edit, |error| match error {
+        self.session(cx).edit(cx, args, edit, |error| match error {
             ItemError::TakeBack(TakeBackError::Nothing) => Some(SessionError::NothingToUndo),
             ItemError::Thread(ThreadError::Conflict) => Some(SessionError::Conflict),
             ItemError::Thread(ThreadError::TooManyTargets) => {
@@ -109,86 +106,83 @@ pub(crate) fn tape_name(tape: &Tape) -> MaxLen<String, TAPE_NAME_MAX> {
 
 impl sw_session_api::Session for SessionArea<'_> {
     async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {
-        Ok(MaxLen::new(vec![self.info()]).expect("one session"))
+        let infos = self.process.sessions().iter().map(|session| session.info()).take(SESSIONS_MAX).collect();
+        Ok(MaxLen::new(infos).expect("at most SESSIONS_MAX"))
     }
 
-    async fn current(&self, _cx: &CallContext) -> Reply<SessionInfoOwned> {
-        Ok(self.info())
+    async fn current(&self, cx: &CallContext) -> Reply<SessionInfoOwned> {
+        Ok(self.session(cx).info())
     }
 
-    async fn attach(&self, _cx: &CallContext, session: SessionId) -> Reply<()> {
-        // Every connection is on the one session already.
-        if session == SESSION {
-            Ok(())
-        } else {
-            Err(invalid(0, "no such session"))
-        }
+    async fn attach(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
+        opening::attach(self.process, cx, session)
     }
 
-    async fn new(&self, _cx: &CallContext, _name: MaxLen<String, 64>) -> Reply<SessionId> {
-        // TODO(PLAT-8): open a second session.
-        Err(Error::unimplemented("session.new").into())
+    async fn new(&self, cx: &CallContext, name: MaxLen<String, SESSION_NAME_MAX>) -> Reply<SessionId> {
+        opening::new(self.process, cx, name)
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn open(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<SessionId> {
-        // The process's one session takes the project in place of its own.
         #[cfg(not(target_arch = "wasm32"))]
-        return project::open(self.shared, cx, &path.0).map(|()| SESSION);
+        return opening::open(self.process, cx, &path.0);
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }
 
-    async fn save(&self, _cx: &CallContext) -> Reply<()> {
-        project::save(self.shared)
+    async fn save(&self, cx: &CallContext) -> Reply<()> {
+        project::save(&self.session(cx))
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn save_as(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<()> {
         #[cfg(not(target_arch = "wasm32"))]
-        return project::save_as(self.shared, cx, &path.0);
+        return project::save_as(&self.session(cx), cx, &path.0);
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }
 
-    async fn close(&self, _cx: &CallContext) -> Reply<()> {
-        project::close(self.shared, false)
+    async fn close(&self, cx: &CallContext) -> Reply<()> {
+        opening::close(self.process, cx, false)
     }
 
-    async fn discard_and_close(&self, _cx: &CallContext) -> Reply<()> {
-        project::close(self.shared, true)
+    async fn discard_and_close(&self, cx: &CallContext) -> Reply<()> {
+        opening::close(self.process, cx, true)
     }
 
-    async fn tapes(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<TapeInfoOwned>, TAPES_MAX>> {
-        let tapes = self.shared.tapes().list().iter().map(tape_info).collect();
+    async fn tapes(&self, cx: &CallContext) -> Reply<MaxLen<Vec<TapeInfoOwned>, TAPES_MAX>> {
+        let session = self.session(cx);
+        let tapes = session.tapes().list().iter().map(tape_info).collect();
         Ok(MaxLen::new(tapes).expect("a session holds at most TAPES_MAX tapes"))
     }
 
-    async fn rename_tape(&self, _cx: &CallContext, tape: TapeId, name: MaxLen<String, TAPE_NAME_MAX>) -> Reply<()> {
+    async fn rename_tape(&self, cx: &CallContext, tape: TapeId, name: MaxLen<String, TAPE_NAME_MAX>) -> Reply<()> {
+        let session = self.session(cx);
         if name.trim().is_empty() {
             return Err(invalid(1, "a tape name is not blank"));
         }
-        self.shared.change_tapes(|tapes| tapes.rename(tape, name)).map_err(tape_error)
+        session.change_tapes(|tapes| tapes.rename(tape, name)).map_err(tape_error)
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
     async fn open_sound(&self, cx: &CallContext, path: FilePathOwned, start: Option<SessionTime>) -> Reply<TapeId> {
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::sound::open(self.shared, cx, &path.0, start);
+        return crate::sound::open(self.process, cx, &path.0, start);
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }
 
-    async fn remove_tape(&self, _cx: &CallContext, tape: TapeId) -> Reply<()> {
-        self.shared.change_tapes(|tapes| tapes.remove(tape)).map_err(tape_error)?;
+    async fn remove_tape(&self, cx: &CallContext, tape: TapeId) -> Reply<()> {
+        let session = self.session(cx);
+        session.change_tapes(|tapes| tapes.remove(tape)).map_err(tape_error)?;
         #[cfg(not(target_arch = "wasm32"))]
-        crate::spectrogram::drop_of_tape(self.shared, tape);
+        crate::spectrogram::drop_of_tape(&session, tape);
         Ok(())
     }
 
     // TODO(DEC-1): what decoders and tapes make, once a decoder takes them as inputs.
     async fn sources(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SourceInfoOwned>, SOURCES_MAX>> {
-        let devices = streaming(self.shared, cx).await;
+        let devices = streaming(self.process, cx).await;
         let sources: Vec<_> = devices
             .iter()
             .flat_map(|device| device.streams.iter().map(|stream| source_info(&device.role, stream)))
@@ -216,18 +210,20 @@ impl sw_session_api::Session for SessionArea<'_> {
         Err(Error::unimplemented("session.detach_decoder").into())
     }
 
-    async fn user_items(&self, _cx: &CallContext, after: Option<EntryRef>, limit: u16) -> Reply<UserItemPageOwned> {
+    async fn user_items(&self, cx: &CallContext, after: Option<EntryRef>, limit: u16) -> Reply<UserItemPageOwned> {
+        let session = self.session(cx);
         if limit == 0 {
             return Err(invalid(1, "a page holds at least one item"));
         }
-        Ok(self.shared.tapes().user_items(after, usize::from(limit)))
+        Ok(session.tapes().user_items(after, usize::from(limit)))
     }
 
-    async fn threads(&self, _cx: &CallContext, query: ThreadQueryOwned, after: Option<EntryRef>, limit: u16) -> Reply<ThreadPageOwned> {
+    async fn threads(&self, cx: &CallContext, query: ThreadQueryOwned, after: Option<EntryRef>, limit: u16) -> Reply<ThreadPageOwned> {
+        let session = self.session(cx);
         if limit == 0 {
             return Err(invalid(2, "a page holds at least one thread"));
         }
-        Ok(self.shared.tapes().threads(&query, after, usize::from(limit)))
+        Ok(session.tapes().threads(&query, after, usize::from(limit)))
     }
 
     async fn comment(
@@ -319,39 +315,45 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser reads no sound tracks"))]
     async fn spectrogram(&self, cx: &CallContext, track: TrackRef, settings: SpectrogramSettings) -> Reply<JobId> {
+        let session = self.session(cx);
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::spectrogram::start(self.shared, cx, track, settings);
+        return crate::spectrogram::start(&session, cx, track, settings);
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(NO_SPECTROGRAMS).into());
     }
 
-    async fn spectrograms(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<SpectrogramInfo>, SPECTROGRAMS_MAX>> {
+    async fn spectrograms(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SpectrogramInfo>, SPECTROGRAMS_MAX>> {
+        let session = self.session(cx);
         #[cfg(not(target_arch = "wasm32"))]
-        let list = crate::spectrogram::list(self.shared);
+        let list = crate::spectrogram::list(&session);
         #[cfg(target_arch = "wasm32")]
         let list = Vec::new();
         Ok(MaxLen::new(list).expect("the session keeps at most SPECTROGRAMS_MAX"))
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser reads no sound tracks"))]
-    async fn drop_spectrogram(&self, _cx: &CallContext, track: TrackRef) -> Reply<()> {
+    async fn drop_spectrogram(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
+        let session = self.session(cx);
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::spectrogram::drop_one(self.shared, track);
+        return crate::spectrogram::drop_one(&session, track);
         #[cfg(target_arch = "wasm32")]
         return Err(CallError::Api(SessionError::NotFound));
     }
 
-    async fn jobs(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<JobInfoOwned>, JOBS_MAX>> {
-        let jobs = locked(&self.shared.jobs).list().cloned().collect();
+    async fn jobs(&self, cx: &CallContext) -> Reply<MaxLen<Vec<JobInfoOwned>, JOBS_MAX>> {
+        let session = self.session(cx);
+        let jobs = locked(&session.jobs).list().cloned().collect();
         Ok(MaxLen::new(jobs).expect("the session keeps at most JOBS_MAX"))
     }
 
-    async fn job(&self, _cx: &CallContext, job: JobId) -> Reply<JobInfoOwned> {
-        locked(&self.shared.jobs).get(job).cloned().ok_or(CallError::Api(SessionError::UnknownJob))
+    async fn job(&self, cx: &CallContext, job: JobId) -> Reply<JobInfoOwned> {
+        let session = self.session(cx);
+        locked(&session.jobs).get(job).cloned().ok_or(CallError::Api(SessionError::UnknownJob))
     }
 
-    async fn cancel_job(&self, _cx: &CallContext, job: JobId) -> Reply<()> {
-        if locked(&self.shared.jobs).cancel(job) {
+    async fn cancel_job(&self, cx: &CallContext, job: JobId) -> Reply<()> {
+        let session = self.session(cx);
+        if locked(&session.jobs).cancel(job) {
             Ok(())
         } else {
             Err(CallError::Api(SessionError::UnknownJob))
@@ -360,13 +362,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     async fn changes(
         &self,
-        _cx: &CallContext,
+        cx: &CallContext,
         after: Option<Revision>,
     ) -> Result<Result<((), ItemStream<Positioned<Change>>), SessionError>, Error> {
-        Ok(Ok(((), self.shared.feed.changes(after)?)))
+        let session = self.session(cx);
+        Ok(Ok(((), session.feed.changes(after)?)))
     }
 
-    async fn changes_resume(&self, _cx: &CallContext, cursor: Cursor) -> Result<ItemStream<Positioned<Change>>, Error> {
-        self.shared.feed.resume(cursor)
+    async fn changes_resume(&self, cx: &CallContext, cursor: Cursor) -> Result<ItemStream<Positioned<Change>>, Error> {
+        let session = self.session(cx);
+        session.feed.resume(cursor)
     }
 }

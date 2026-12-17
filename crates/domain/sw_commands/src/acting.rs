@@ -1,11 +1,13 @@
-//! A mounted device seen through the session: a call the gate let act on hardware leaves its act on the Who track,
-//! a call on an I2C bus its transaction on the bus's track (I2C-2), and a UART port's `configure` its line (UART-2).
+//! A mounted device seen through the process: a call the gate let act on hardware leaves its act on the Who track of
+//! the caller's session, a call on an I2C bus its transaction on the bus's track there (I2C-2), and a UART port's
+//! `configure` its line (UART-2).
 
 use crate::gate::{BindingKey, device_path};
 use crate::lines::{configure_of, configured};
 use crate::lock::locked;
 use crate::marks;
-use crate::shared::Shared;
+use crate::process::Process;
+use crate::state::Session;
 use std::sync::{Arc, Weak};
 use sw_actors::clipped;
 use sw_api_types::{OutcomeOwned, REASON_MAX, SessionTime, TimeRange};
@@ -21,16 +23,16 @@ use ww_si::Nanos;
 /// A device mounted under a role; requests go to `inner`.
 struct Acting {
     inner: Arc<dyn MountBackend>,
-    /// The session; a device outliving it forwards its requests without acts.
-    shared: Weak<Shared>,
+    /// The process; a device outliving it forwards its requests without acts.
+    process: Weak<Process>,
     role: String,
 }
 
-/// `backend` as the session mounts it under `role`.
-pub(crate) fn around(backend: Arc<dyn MountBackend>, shared: &Arc<Shared>, role: &str) -> Arc<dyn MountBackend> {
+/// `backend` as the process mounts it under `role`.
+pub(crate) fn around(backend: Arc<dyn MountBackend>, process: &Arc<Process>, role: &str) -> Arc<dyn MountBackend> {
     Arc::new(Acting {
         inner: backend,
-        shared: Arc::downgrade(shared),
+        process: Arc::downgrade(process),
         role: role.to_owned(),
     })
 }
@@ -41,27 +43,28 @@ impl ByPath for Acting {
     }
 
     fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
-        let Some(shared) = self.shared.upgrade() else {
+        let Some(process) = self.process.upgrade() else {
             return self.inner.request(cx, path, op);
         };
+        let session = process.session(cx);
         let api = self.inner.api();
         let text = device_path(&self.role, api.as_deref(), path);
-        let binding = locked(&shared.bindings).take(&BindingKey::of(cx, &text));
+        let binding = locked(&process.bindings).take(&BindingKey::of(cx, &text));
         let line = configure_of(api.as_deref(), path);
         let i2c = api.and_then(|api| sw_i2c::bus_call(&api, path)).zip(match &op {
             PathOp::Call(args) => Some(args.clone()),
             _ => None,
         });
         Box::pin(async move {
-            let sent = shared.clock.now();
+            let sent = process.clock.now();
             let answer = self.inner.request(cx, path, op).await;
-            let answered = shared.clock.now();
+            let answered = process.clock.now();
             marks::device_call(answer.as_ref().err(), answered - sent, &text);
             if let Some(port) = line {
-                configured(&shared.lines, &self.role, port, &answer);
+                configured(&process.lines, &self.role, port, &answer);
             }
             if let Some((call, args)) = i2c {
-                transcribe(&shared, (&self.role, call), &args, &answer, (sent, answered));
+                transcribe(&session, (&self.role, call), &args, &answer, (sent, answered));
             }
             let Some(binding) = binding else {
                 return answer;
@@ -70,7 +73,7 @@ impl ByPath for Acting {
                 Ok(_) => OutcomeOwned::Ok,
                 Err(e) => failed(e),
             };
-            shared.record(binding.act(Some(&self.role), &text, answered, outcome));
+            session.record(binding.act(Some(&self.role), &text, answered, outcome));
             answer
         })
     }
@@ -89,7 +92,7 @@ impl MountBackend for Acting {
 /// Writes the I2C call `call` of the device of `role`, with the argument bytes `args`, answered as `answer` over
 /// `sent..answered`, on its bus's track; a call whose bytes are no call of its method is left off.
 fn transcribe(
-    shared: &Shared,
+    session: &Session,
     (role, call): (&str, BusCall),
     args: &[u8],
     answer: &Result<PathAnswer, Error>,
@@ -109,7 +112,7 @@ fn transcribe(
         return;
     };
     let span = TimeRange::new(sent, answered.max(sent)).expect("a span that ends at or after its start");
-    shared.record_i2c(&item, (role, &call.bus), span);
+    session.record_i2c(&item, (role, &call.bus), span);
 }
 
 /// The outcome of a call the device answered with `error`.

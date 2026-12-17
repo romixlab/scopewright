@@ -2,7 +2,7 @@
 //! follow the session's changes, and what a refused one answers.
 
 use crate::calls::{connection, invalid, wrong_state};
-use crate::shared::Shared;
+use crate::state::Session;
 use sw_api_types::{EntryRef, LookupError};
 use sw_session::{Doer, Editor, ItemError, Placed, Tapes, ThreadError};
 use sw_session_api::ChangeKind;
@@ -40,7 +40,7 @@ impl Args {
     pub(crate) const FIRST: Self = Self { targets: 0, text: 1, tags: 2 };
 }
 
-impl Shared {
+impl Session {
     /// Runs `edit` as the caller of `cx`, and notes the entry it made. `refused` gives the answer of the area to an
     /// error it has a variant for; another names the argument of `args` it is about.
     pub(crate) fn edit<T: Made, E>(

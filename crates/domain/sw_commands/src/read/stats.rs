@@ -2,7 +2,7 @@
 
 use super::{Opened, Reply, name, ticks, time, unread};
 use crate::calls::invalid;
-use crate::shared::Shared;
+use crate::state::Session;
 use core::cmp::Reverse;
 use core::ops::Range;
 use std::collections::BTreeMap;
@@ -21,15 +21,15 @@ use ww_si::ww_numeric::NumericValue;
 use ww_si::{AnyQuantityOwned, Count, Nanos, Prefix, SIExprOwned};
 
 /// What `track` holds over `range`, or over all of it.
-pub(crate) fn summary(shared: &Shared, track: TrackRef, range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {
-    let opened = Opened::new(shared, track)?;
+pub(crate) fn summary(session: &Session, track: TrackRef, range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {
+    let opened = Opened::new(session, track)?;
     let range = range.map_or(ALL_TIME, ticks);
     opened.summary(&range).map_err(|e| unread(&e))
 }
 
 /// Measures `track` over `range`.
-pub(crate) fn measure(shared: &Shared, track: TrackRef, range: TimeRange, measure: Measure) -> Reply<MeasurementOwned> {
-    let opened = Opened::new(shared, track)?;
+pub(crate) fn measure(session: &Session, track: TrackRef, range: TimeRange, measure: Measure) -> Reply<MeasurementOwned> {
+    let opened = Opened::new(session, track)?;
     let range = ticks(range);
     match measure {
         Measure::Mean => opened.measure_signal(&range, Signal::mean),

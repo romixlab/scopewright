@@ -3,7 +3,7 @@
 
 use crate::devices::Presences;
 use crate::marks;
-use crate::shared::Shared;
+use crate::process::Process;
 use core::future::poll_fn;
 use core::task::{Context, Poll};
 use futures_channel::mpsc::Receiver;
@@ -32,9 +32,9 @@ pub(crate) struct Streaming {
 }
 
 /// The devices under a role that tell their streams; one that does not is logged and left out, so it hides no other.
-pub(crate) async fn streaming(shared: &Shared, cx: &CallContext) -> Vec<Streaming> {
+pub(crate) async fn streaming(process: &Process, cx: &CallContext) -> Vec<Streaming> {
     let mut all = Vec::new();
-    for (role, device) in shared.devices.mounted() {
+    for (role, device) in process.devices.mounted() {
         let Some(hash) = api_hash(&device) else { continue };
         match device_streams(&*device, cx).await {
             Ok(DeviceStreams { api, streams, clock }) => all.push(Streaming { role, device, api, hash, streams, clock }),
@@ -47,22 +47,22 @@ pub(crate) async fn streaming(shared: &Shared, cx: &CallContext) -> Vec<Streamin
 /// The name of the work of [follow].
 const FOLLOWER: &str = "sw-sources";
 
-/// Notes from now on when the sources are others, as the devices under the roles come and go. Once per session, and
+/// Notes from now on when the sources are others, as the devices under the roles come and go. Once per process, and
 /// nothing before its first device.
-pub(crate) fn follow(shared: &Arc<Shared>) {
-    let Some(arrivals) = shared.devices.arrivals() else { return };
-    let work = noted(Arc::downgrade(shared), arrivals);
-    if let Err(error) = shared.tasks.spawn(FOLLOWER, Box::pin(work)) {
+pub(crate) fn follow(process: &Arc<Process>) {
+    let Some(arrivals) = process.devices.arrivals() else { return };
+    let work = noted(Arc::downgrade(process), arrivals);
+    if let Err(error) = process.tasks.spawn(FOLLOWER, Box::pin(work)) {
         marks::sources_not_followed(&error);
     }
 }
 
 /// Notes each change of the sources until the session ends.
-async fn noted(session: Weak<Shared>, mut arrivals: Receiver<Presences>) {
+async fn noted(process: Weak<Process>, mut arrivals: Receiver<Presences>) {
     let mut roles = Vec::new();
     while poll_fn(|cx| poll_moved(&mut arrivals, &mut roles, cx)).await.is_some() {
-        let Some(shared) = session.upgrade() else { return };
-        shared.note(ChangeKind::Sources);
+        let Some(live) = process.upgrade() else { return };
+        live.note(ChangeKind::Sources);
     }
 }
 

@@ -1,22 +1,23 @@
-//! The session's project (PLAT-8): the file its store writes, and opening, saving and closing it.
+//! A session's project (PLAT-8): the file its store writes, and opening, saving and closing it.
 //!
 //! A session on files writes its store to a project file from the start: an untitled one to a scratch folder of its
-//! own under the untitled folder, which no agent reaches by a path; a named one to its file. A save stores the tapes
+//! own under the untitled folder, which no agent reaches by a path; a named one to its file. A project opens in a
+//! session of its own ([crate::opening]). A save stores the tapes
 //! as items of the project and seals it; a save under a new name copies the project there and goes on in the copy,
 //! the scratch folder removed. Both close the tapes' runs, so they are refused while a recording runs, and the next
 //! act opens a new bench tape.
 //!
 //! A person's path is used as given; an agent's or a tool's lies inside the projects folder (AI-9), resolved by
 //! [sw_actors::confine]. A path without an extension gets [EXTENSION]. A session in memory, as on the web, has no
-//! file: open and save are unavailable there, and a close starts a new session in memory.
+//! file: open and save are unavailable there, and a close of the only session starts a new one in memory.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
 use crate::calls::{cut, invalid, wrong_state};
 use crate::lock::locked;
 use crate::marks;
-use crate::shared::Shared;
-use std::path::PathBuf;
-use std::sync::Arc;
+use crate::state::Session;
+use std::path::{Path, PathBuf};
+use sw_actors::Actors;
 use sw_api_types::LimitError;
 use sw_capture::{CaptureError, Captures};
 use sw_paths::Folders;
@@ -68,7 +69,7 @@ pub(crate) struct Project {
     folders: Folders,
     /// The session of the app's calls in each project it writes: the record's first bytes.
     session: u64,
-    /// The record of the process, which names its scratch folders.
+    /// The record of the session, which names its scratch folders.
     record: [u8; 16],
     /// The file it was opened from or last saved to; none while it is untitled.
     saved: Option<Saved>,
@@ -101,7 +102,7 @@ impl Saved {
 }
 
 impl Project {
-    /// The project of a session in `folders`, of the process with `record`; untitled until [Self::untitled].
+    /// The project of a session in `folders`, of the session with `record`; untitled until [Self::untitled].
     pub(crate) fn new(folders: Folders, record: [u8; 16]) -> Self {
         let mut first = [0; 8];
         first.copy_from_slice(&record[..8]);
@@ -112,6 +113,12 @@ impl Project {
     /// The file the project was opened from or last saved to.
     pub(crate) fn saved(&self) -> Option<&Saved> {
         self.saved.as_ref()
+    }
+
+    /// Whether the project was opened from or last saved to `file`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn holds(&self, file: &Path) -> bool {
+        self.saved.as_ref().is_some_and(|saved| same_file(&saved.file, file))
     }
 
     /// Makes a new untitled project in a scratch folder of its own; the one before stays until [Self::settle].
@@ -149,135 +156,140 @@ impl Project {
     }
 
     /// Removes the scratch `folder`; a folder that stays is logged.
-    fn remove(folder: &std::path::Path) {
+    fn remove(folder: &Path) {
         if let Err(error) = std::fs::remove_dir_all(folder) {
             marks::scratch_kept(&error);
         }
     }
+}
 
-    /// The file `path` names for the caller of `cx`: see the module.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn file_for(&self, shared: &Shared, cx: &wire_weaver::CallContext, path: &str) -> Reply<PathBuf> {
-        let me = shared.actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-        let mut named = PathBuf::from(path);
-        if named.extension().is_none() {
-            named.set_extension(EXTENSION);
-        }
-        let named = named.to_str().expect("a path made of text and the extension is text");
-        let folder = self.folders.projects();
-        std::fs::create_dir_all(&folder).map_err(|e| io("made", &e))?;
-        sw_actors::confine(me.kind, &folder, named).map_err(|refused| {
-            marks::path_refused(&refused);
-            CallError::Api(SessionError::PathRefused)
-        })
+/// The file `path` names for the caller of `cx`, a project file in `folders`: see the module.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn file_for(folders: &Folders, actors: &Actors, cx: &wire_weaver::CallContext, path: &str) -> Reply<PathBuf> {
+    let me = actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+    let mut named = PathBuf::from(path);
+    if named.extension().is_none() {
+        named.set_extension(EXTENSION);
     }
+    let named = named.to_str().expect("a path made of text and the extension is text");
+    let folder = folders.projects();
+    std::fs::create_dir_all(&folder).map_err(|e| io("made", &e))?;
+    sw_actors::confine(me.kind, &folder, named).map_err(|refused| {
+        marks::path_refused(&refused);
+        CallError::Api(SessionError::PathRefused)
+    })
+}
+
+/// The untitled project of a new session with `record`, in a scratch folder of its own under `folders`.
+///
+/// # Errors
+///
+/// [ProjectError] when the folder cannot be made or the store cannot be opened in it.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn untitled(folders: &Folders, record: [u8; 16]) -> Result<(Tapes, Project), ProjectError> {
+    let mut project = Project::new(folders.clone(), record);
+    let (captures, scratch) = project.untitled()?;
+    project.settle(None, Some(scratch));
+    Ok((Tapes::new(captures, record), project))
+}
+
+/// The project at `file` for a new session with `record`, its tapes as stored there.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn opened(folders: &Folders, record: [u8; 16], file: PathBuf) -> Reply<(Tapes, Project)> {
+    if !file.try_exists().map_err(|e| io("read", &e))? {
+        return Err(CallError::Api(SessionError::NotFound));
+    }
+    let saved = Saved::new(file)?;
+    let mut project = Project::new(folders.clone(), record);
+    let captures = Captures::open(&saved.file, project.session).map_err(|e| open_error(&e))?;
+    let tapes = Tapes::stored(captures, record).map_err(tape_error)?;
+    project.settle(Some(saved), None);
+    Ok((tapes, project))
 }
 
 /// The session's project, or why it has none.
-fn project(shared: &Shared) -> Reply<std::sync::MutexGuard<'_, Option<Project>>> {
-    let project = locked(&shared.project);
+fn project(session: &Session) -> Reply<std::sync::MutexGuard<'_, Option<Project>>> {
+    let project = locked(&session.project);
     if project.is_none() {
         return Err(Error::unavailable(NO_FILES).into());
     }
     Ok(project)
 }
 
-/// Opens the project at `path` in place of the session's, refused while the session has unsaved changes.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn open(shared: &Arc<Shared>, cx: &wire_weaver::CallContext, path: &str) -> Reply<()> {
-    let mut held = project(shared)?;
-    let project = held.as_mut().expect("checked by project()");
-    let file = project.file_for(shared, cx, path)?;
-    if !file.try_exists().map_err(|e| io("read", &e))? {
-        return Err(CallError::Api(SessionError::NotFound));
-    }
-    if project.saved().is_some_and(|saved| same_file(&saved.file, &file)) {
-        return Ok(());
-    }
-    let saved = Saved::new(file)?;
-    switch(shared, project, saved)
-}
-
-/// Puts the project `saved` names in place of `project`, refused while the session has unsaved changes.
-#[cfg(not(target_arch = "wasm32"))]
-fn switch(shared: &Shared, project: &mut Project, saved: Saved) -> Reply<()> {
-    unsaved_refused(shared)?;
-    let captures = Captures::open(&saved.file, project.session).map_err(|e| open_error(&e))?;
-    let opened = Tapes::stored(captures, shared.record).map_err(tape_error)?;
-    {
-        let mut tapes = shared.tapes();
-        // A change may have come while the project was read.
-        if tapes.unstored() {
-            return Err(unsaved());
-        }
-        tapes.close_runs(shared.clock.now()).map_err(tape_error)?;
-        *tapes = opened;
-        swapped(shared);
-    }
-    project.settle(Some(saved), None);
-    moved(shared);
-    Ok(())
-}
-
 /// Saves the project to its file: the tapes' runs closed and stored, the file sealed.
-pub(crate) fn save(shared: &Arc<Shared>) -> Reply<()> {
-    let held = project(shared)?;
+pub(crate) fn save(session: &Session) -> Reply<()> {
+    let held = project(session)?;
     if held.as_ref().expect("checked by project()").saved().is_none() {
         return Err(wrong_state("an untitled project is saved with session.save_as"));
     }
     {
-        let mut tapes = shared.tapes();
-        tapes.close_runs(shared.clock.now()).map_err(tape_error)?;
+        let mut tapes = session.tapes();
+        tapes.close_runs(session.clock.now()).map_err(tape_error)?;
         tapes.store().map_err(tape_error)?;
         tapes.captures().seal().map_err(|e| io("sealed", &e))?;
     }
-    moved(shared);
+    moved(session);
     Ok(())
 }
 
 /// Saves the project to a new file at `path` and goes on in it. The tapes are held while the project is copied: an act
 /// meanwhile waits for the copy.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn save_as(shared: &Arc<Shared>, cx: &wire_weaver::CallContext, path: &str) -> Reply<()> {
-    let mut held = project(shared)?;
+pub(crate) fn save_as(session: &Session, cx: &wire_weaver::CallContext, path: &str) -> Reply<()> {
+    let mut held = project(session)?;
     let project = held.as_mut().expect("checked by project()");
-    let saved = Saved::new(project.file_for(shared, cx, path)?)?;
+    let saved = Saved::new(file_for(&project.folders, &session.actors, cx, path)?)?;
     if saved.file.try_exists().map_err(|e| io("read", &e))? {
         return Err(CallError::Api(SessionError::Exists));
     }
     {
-        let mut tapes = shared.tapes();
-        tapes.close_runs(shared.clock.now()).map_err(tape_error)?;
+        let mut tapes = session.tapes();
+        tapes.close_runs(session.clock.now()).map_err(tape_error)?;
         tapes.store().map_err(tape_error)?;
         let copy = tapes.captures().transfer(&saved.file, project.session).map_err(|e| copy_error(&e))?;
-        *tapes = Tapes::stored(copy, shared.record).map_err(tape_error)?;
-        swapped(shared);
+        *tapes = Tapes::stored(copy, session.record).map_err(tape_error)?;
+        session.swapped(&tapes);
     }
     project.settle(Some(saved), None);
-    moved(shared);
+    moved(session);
     Ok(())
 }
 
-/// Closes the project and starts an untitled one; refused while the session has unsaved changes, unless `discard`.
-/// Discarded, a recording stops and the tapes not saved are dropped: those of an untitled project with its folder. A
-/// saved project has its comments and markers as they come, so those not saved are taken back in its file.
-pub(crate) fn close(shared: &Arc<Shared>, discard: bool) -> Reply<()> {
-    let mut project = locked(&shared.project);
+/// What follows the close of a session's project.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum After {
+    /// An untitled project takes its place: the session was the only one.
+    Untitled,
+    /// The session ends.
+    Ended,
+}
+
+/// Closes the project; refused while the session has unsaved changes, unless `discard`. Discarded, a recording stops
+/// and the tapes not saved are dropped: those of an untitled project with its folder. A saved project has its
+/// comments and markers as they come, so those not saved are taken back in its file.
+pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()> {
+    let mut project = locked(&session.project);
     if !discard {
-        unsaved_refused(shared)?;
+        unsaved_refused(session)?;
     }
-    let (captures, scratch) = fresh(project.as_mut())?;
+    let (captures, scratch) = match after {
+        After::Untitled => fresh(project.as_mut()).map(|(captures, scratch)| (Some(captures), scratch))?,
+        After::Ended => (None, None),
+    };
     let closed = {
-        let mut tapes = shared.tapes();
-        let now = shared.clock.now();
+        let mut tapes = session.tapes();
+        let now = session.clock.now();
         tapes.stop_recording(now);
+        session.settled(&tapes);
         let mut closed = tapes.close_runs(now).map_err(tape_error);
         if closed.is_ok() && project.as_ref().is_some_and(|project| !project.untitled_now()) {
             closed = tapes.take_back().map_err(|e| io("taken back", &e));
         }
-        if closed.is_ok() {
-            *tapes = Tapes::new(captures, shared.record);
-            swapped(shared);
+        if closed.is_ok()
+            && let Some(captures) = captures
+        {
+            *tapes = Tapes::new(captures, session.record);
+            session.swapped(&tapes);
         }
         closed
     };
@@ -289,9 +301,13 @@ pub(crate) fn close(shared: &Arc<Shared>, discard: bool) -> Reply<()> {
         return Err(error);
     }
     if let Some(project) = project.as_mut() {
-        project.settle(None, scratch);
+        match after {
+            After::Untitled => project.settle(None, scratch),
+            After::Ended if project.untitled_now() => project.drop_scratch(),
+            After::Ended => {}
+        }
     }
-    moved(shared);
+    moved(session);
     Ok(())
 }
 
@@ -310,7 +326,7 @@ fn fresh(project: Option<&mut Project>) -> Reply<(Captures, Option<PathBuf>)> {
 
 /// Whether `a` and `b` are the same file, both resolved; two paths that do not resolve are not.
 #[cfg(not(target_arch = "wasm32"))]
-fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+fn same_file(a: &Path, b: &Path) -> bool {
     match (a.canonicalize(), b.canonicalize()) {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
@@ -318,8 +334,8 @@ fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
 }
 
 /// Refuses while the session has changes not saved.
-fn unsaved_refused(shared: &Shared) -> Reply<()> {
-    if shared.tapes().unstored() { Err(unsaved()) } else { Ok(()) }
+fn unsaved_refused(session: &Session) -> Reply<()> {
+    if session.tapes().unstored() { Err(unsaved()) } else { Ok(()) }
 }
 
 /// The refusal of a session with changes not saved.
@@ -327,19 +343,14 @@ fn unsaved() -> CallError<SessionError> {
     wrong_state("the session has unsaved changes: save or discard them first")
 }
 
-/// Counts a move of the tapes to another store, made while `tapes` held them.
-fn swapped(shared: &Shared) {
-    shared.stores.fetch_add(1, std::sync::atomic::Ordering::Release);
-}
-
 /// Tells the callers that follow the session that its tapes and capture state are others now.
-fn moved(shared: &Shared) {
-    shared.note(ChangeKind::Tapes);
-    shared.note(ChangeKind::Capture);
+fn moved(session: &Session) {
+    session.note(ChangeKind::Tapes);
+    session.note(ChangeKind::Capture);
 }
 
 /// A file of the project could not be `what`, for `error`, which the log keeps.
-fn io(what: &'static str, error: &dyn core::error::Error) -> CallError<SessionError> {
+pub(crate) fn io(what: &'static str, error: &dyn core::error::Error) -> CallError<SessionError> {
     marks::project_failed(what, error);
     CallError::Api(SessionError::Io)
 }

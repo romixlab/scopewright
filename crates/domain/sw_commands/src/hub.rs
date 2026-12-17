@@ -7,7 +7,7 @@
 use crate::acting;
 use crate::devices::{MountError, Seating};
 use crate::lock::locked;
-use crate::shared::Shared;
+use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
 use sw_devices::{Binding, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Roles, RolesError, Sources, Wanted};
@@ -56,89 +56,89 @@ impl Bench {
 
 /// Runs `change` on the roles and devices, and notes what the hub area shows otherwise then. Each read of the devices
 /// comes here, so only a difference is a change: a reader of the changes that reads the devices again gets no new one.
-fn change<T>(shared: &Shared, change: impl FnOnce(&mut Bench) -> T) -> T {
+fn change<T>(process: &Process, change: impl FnOnce(&mut Bench) -> T) -> T {
     let (done, roles, devices) = {
-        let mut bench = locked(&shared.roles);
+        let mut bench = locked(&process.roles);
         let (bindings, devices, reached, sources) = (bench.bindings(), bench.devices(), bench.reached, bench.sources);
         let done = change(&mut bench);
         let devices = bench.devices() != devices || bench.reached != reached || bench.sources != sources;
         (done, bench.bindings() != bindings, devices)
     };
     if devices {
-        shared.note(ChangeKind::Devices);
+        process.note(ChangeKind::Devices);
     }
     if roles {
-        shared.note(ChangeKind::Roles);
+        process.note(ChangeKind::Roles);
     }
     done
 }
 
 /// Binds the session's roles to the devices of `listing`, and mounts the open ones under the roles they have then.
-pub(crate) fn arrange(shared: &Arc<Shared>, listing: &Listing) -> Result<(), MountError> {
+pub(crate) fn arrange(process: &Arc<Process>, listing: &Listing) -> Result<(), MountError> {
     let found = listing.found.get(..DEVICES_MAX).unwrap_or(&listing.found);
-    let seating = change(shared, |bench| {
+    let seating = change(process, |bench| {
         bench.roles.resolve(found);
         found.clone_into(&mut bench.found);
         bench.sources = listing.sources;
         bench.reached = true;
         Seating::of(&bench.roles)
     });
-    seat(shared, &seating)
+    seat(process, &seating)
 }
 
 /// Notes that the devices cannot be read, so a reader of them learns it; the roles keep their devices until they can.
-pub(crate) fn lost(shared: &Shared) {
-    change(shared, |bench| bench.reached = false);
+pub(crate) fn lost(process: &Process) {
+    change(process, |bench| bench.reached = false);
 }
 
 /// The roles a person named or pinned, as a layout keeps them.
-pub(crate) fn named(shared: &Shared) -> Vec<Wanted> {
-    locked(&shared.roles).roles.named()
+pub(crate) fn named(process: &Process) -> Vec<Wanted> {
+    locked(&process.roles).roles.named()
 }
 
 /// Takes the roles `wanted` into the session, all or none; [rearrange] then binds them.
-pub(crate) fn want(shared: &Shared, wanted: &[Wanted]) -> Result<(), RolesError> {
-    change(shared, |bench| bench.roles.want(wanted))
+pub(crate) fn want(process: &Process, wanted: &[Wanted]) -> Result<(), RolesError> {
+    change(process, |bench| bench.roles.want(wanted))
 }
 
 /// Binds the roles to the devices last found again, and mounts the open ones under the roles they have then.
-pub(crate) fn rearrange(shared: &Arc<Shared>) -> Result<(), MountError> {
+pub(crate) fn rearrange(process: &Arc<Process>) -> Result<(), MountError> {
     let listing = {
-        let bench = locked(&shared.roles);
+        let bench = locked(&process.roles);
         Listing { found: bench.found.clone(), sources: bench.sources }
     };
-    arrange(shared, &listing)
+    arrange(process, &listing)
 }
 
 /// Mounts the open devices under the roles of `seating`.
 /// Views of a role read its slot on a change of the devices: one comes after each mount, also of a device the hub
 /// told of as open before it was.
-fn seat(shared: &Arc<Shared>, seating: &Seating) -> Result<(), MountError> {
-    let seated = shared.devices.seat(seating, |role, backend| acting::around(backend, shared, role));
-    crate::sources::follow(shared);
+fn seat(process: &Arc<Process>, seating: &Seating) -> Result<(), MountError> {
+    let seated = process.devices.seat(seating, |role, backend| acting::around(backend, process, role));
+    crate::sources::follow(process);
     if seated.as_ref().map_or(true, |changed| *changed) {
-        shared.note(ChangeKind::Devices);
+        process.note(ChangeKind::Devices);
     }
     seated.map(drop)
 }
 
 /// The `hub` area, as [Commands](crate::Commands) serves it.
 pub struct HubArea<'a> {
-    shared: &'a Arc<Shared>,
+    process: &'a Arc<Process>,
 }
 
 impl<'a> HubArea<'a> {
-    pub(crate) fn new(shared: &'a Arc<Shared>) -> Self {
-        Self { shared }
+    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+        Self { process }
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, Bench> {
-        locked(&self.shared.roles)
+        locked(&self.process.roles)
     }
 
     /// The hub, or [HubError::NoHub] while the session has none.
     fn port(&self) -> Reply<Arc<dyn HubPort>> {
-        locked(&self.shared.hub).clone().ok_or(CallError::Api(HubError::NoHub))
+        locked(&self.process.hub).clone().ok_or(CallError::Api(HubError::NoHub))
     }
 
     /// The devices found, with the roles bound to them again, and where they were looked for.
@@ -147,7 +147,7 @@ impl<'a> HubArea<'a> {
         if listing.found.len() > DEVICES_MAX {
             return Err(limit(DEVICES_MAX));
         }
-        arrange(self.shared, &listing).map_err(mount_error)?;
+        arrange(self.process, &listing).map_err(mount_error)?;
         Ok(listing)
     }
 
@@ -223,16 +223,16 @@ impl sw_devices_api::Hub for HubArea<'_> {
         let port = self.port()?;
         let found = self.found(port.as_ref()).await?.found;
         let device = found.iter().find(|found| found.key == *device.0).ok_or(CallError::Api(HubError::UnknownDevice))?;
-        let seating = change(self.shared, |bench| {
+        let seating = change(self.process, |bench| {
             bench.roles.bind(&role.0, device)?;
             Ok(Seating::of(&bench.roles))
         });
         let seating = seating.map_err(roles_error)?;
-        Ok(seat(self.shared, &seating).map_err(mount_error)?)
+        Ok(seat(self.process, &seating).map_err(mount_error)?)
     }
 
     async fn pin(&self, _cx: &CallContext, role: RoleOwned, pinned: bool) -> Reply<()> {
-        change(self.shared, |bench| bench.roles.pin(&role.0, pinned)).map_err(roles_error)
+        change(self.process, |bench| bench.roles.pin(&role.0, pinned)).map_err(roles_error)
     }
 
     async fn label(&self, _cx: &CallContext, device: DeviceKeyOwned, text: Option<MaxLen<String, LABEL_MAX>>) -> Reply<()> {
@@ -242,23 +242,23 @@ impl sw_devices_api::Hub for HubArea<'_> {
             return Err(CallError::Api(HubError::UnknownDevice));
         }
         let label = text.map(MaxLen::into_inner);
-        change(self.shared, |bench| bench.roles.set_label(&device.0, label)).map_err(roles_error)
+        change(self.process, |bench| bench.roles.set_label(&device.0, label)).map_err(roles_error)
     }
 
     async fn connect(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
         let port = self.port()?;
         let key = self.device_of(port.as_ref(), &role.0).await?;
         let api = port.open(&key).await.map_err(port_error)?;
-        self.shared.devices.open(&key, api);
+        self.process.devices.open(&key, api);
         let seating = Seating::of(&self.state().roles);
-        Ok(seat(self.shared, &seating).map_err(mount_error)?)
+        Ok(seat(self.process, &seating).map_err(mount_error)?)
     }
 
     async fn disconnect(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
         let port = self.port()?;
         let key = self.device_of(port.as_ref(), &role.0).await?;
-        if self.shared.devices.close(&key) {
-            self.shared.note(ChangeKind::Devices);
+        if self.process.devices.close(&key) {
+            self.process.note(ChangeKind::Devices);
         }
         port.close(&key).await.map_err(port_error)
     }
@@ -280,8 +280,8 @@ impl sw_devices_api::Hub for HubArea<'_> {
     }
 
     async fn remove(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
-        let seating = change(self.shared, |bench| bench.roles.remove(&role.0).map(|()| Seating::of(&bench.roles))).map_err(roles_error)?;
-        Ok(seat(self.shared, &seating).map_err(mount_error)?)
+        let seating = change(self.process, |bench| bench.roles.remove(&role.0).map(|()| Seating::of(&bench.roles))).map_err(roles_error)?;
+        Ok(seat(self.process, &seating).map_err(mount_error)?)
     }
 }
 

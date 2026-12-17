@@ -13,6 +13,7 @@ mod project;
 mod reads;
 mod record;
 mod session;
+mod sessions;
 mod sound;
 mod sources;
 mod spectrogram;

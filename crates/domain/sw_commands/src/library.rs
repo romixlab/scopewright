@@ -4,7 +4,7 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lock::locked;
-use crate::shared::Shared;
+use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::SourceRefOwned;
 use sw_library_api::{DecoderDetailOwned, DecoderInfoOwned, I2C_LISTS_MAX, I2cListOwned, LibraryError, RegmapInfoOwned, RegmapPageOwned};
@@ -18,18 +18,18 @@ type Reply<T> = Result<T, CallError<LibraryError>>;
 /// The `library` area, as [Commands](crate::Commands) serves it.
 pub struct LibraryArea<'a> {
     #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the web build has no folders to read"))]
-    shared: &'a Arc<Shared>,
+    process: &'a Arc<Process>,
 }
 
 impl<'a> LibraryArea<'a> {
-    pub(crate) fn new(shared: &'a Arc<Shared>) -> Self {
-        Self { shared }
+    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+        Self { process }
     }
 
     /// The shelf of the saved I2C lists, or why there is none.
     #[cfg(not(target_arch = "wasm32"))]
     fn shelf(&self) -> Reply<sw_i2c::Shelf> {
-        let files = locked(&self.shared.files).clone();
+        let files = locked(&self.process.files).clone();
         let files = files.ok_or_else(|| Error::unavailable("no folder for saved I2C lists"))?;
         Ok(sw_i2c::Shelf::new(files.folders().i2c_lists()))
     }

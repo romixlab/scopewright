@@ -9,8 +9,8 @@ mod stats;
 use crate::calls::invalid;
 use crate::marks;
 use crate::record::too_many;
-use crate::shared::Shared;
 use crate::sources::source_ref;
+use crate::state::Session;
 use core::ops::Range;
 use sw_actors::clipped;
 use sw_api_types::{LookupError, RoleOwned, SessionTime, SourceRefOwned, TapeId, TimeRange, TrackId, TrackRef};
@@ -45,10 +45,10 @@ struct Found {
 
 /// A page of the tracks that pass `filter`, after the track `after`: the tapes oldest first, each with its device
 /// tracks, then the lanes of its acts, then its I2C tracks.
-pub(crate) fn tracks(shared: &Shared, filter: &TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
+pub(crate) fn tracks(session: &Session, filter: &TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
     let limit = page_limit(2, limit, TRACKS_PAGE_MAX)?;
     let mut all: Vec<TrackInfoOwned> = {
-        let tapes = shared.tapes();
+        let tapes = session.tapes();
         tapes.list().iter().flat_map(|tape| on_tape(tape).map(|found| found.info)).collect()
     };
     if let Some(after) = after {
@@ -126,10 +126,10 @@ fn lane_info(tape: TapeId, track: TrackId, actor: &str) -> TrackInfoOwned {
 
 impl Opened {
     /// Opens `track` for reading.
-    fn new(shared: &Shared, track: TrackRef) -> Reply<Self> {
-        let now = Tick(shared.clock.now().raw());
+    fn new(session: &Session, track: TrackRef) -> Reply<Self> {
+        let now = Tick(session.clock.now().raw());
         let (found, run, written, cache) = {
-            let tapes = shared.tapes();
+            let tapes = session.tapes();
             let tape = tape(&tapes, track)?;
             let found = on_tape(tape).find(|found| found.info.track == track);
             let found = found.ok_or_else(|| unknown(LookupError::UnknownTrack))?;

@@ -8,9 +8,8 @@ use crate::calls::cut;
 use crate::calls::tape_error;
 use crate::lock::locked;
 use crate::marks;
-use crate::shared::Shared;
+use crate::process::Process;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use sw_api_types::{SessionTime, TAPE_NAME_MAX, TapeId};
 use sw_capture::Tick;
 use sw_session_api::SessionError;
@@ -26,14 +25,15 @@ const NOT_OPENED: &str = "a sound file did not open";
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
 
-/// Opens the sound file at `path` as a tape of the session, from `start` or else from now. The file is written
-/// without the tapes' lock, which the app takes every frame.
-pub(crate) fn open(shared: &Arc<Shared>, cx: &CallContext, path: &str, start: Option<SessionTime>) -> Reply<TapeId> {
-    let file = sound_file(shared, cx, path)?;
+/// Opens the sound file at `path` as a tape of the caller's session, from `start` or else from now. The file is
+/// written without the tapes' lock, which the app takes every frame.
+pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, start: Option<SessionTime>) -> Reply<TapeId> {
+    let file = sound_file(process, cx, path)?;
+    let session = process.session(cx);
     let mut sound = SoundFile::open_path(&file).map_err(|e| refused(&SoundError::File(e)))?;
     let name = tape_name(&file);
-    let start = start.unwrap_or_else(|| shared.clock.now());
-    let mut run = shared.tapes().begin_file().map_err(tape_error)?;
+    let start = start.unwrap_or_else(|| session.clock.now());
+    let mut run = session.tapes().begin_file().map_err(tape_error)?;
     let opened = match sw_sound::write(run.capture(), &mut sound, &name, Tick(start.raw())) {
         Ok(opened) => opened,
         Err(error) => {
@@ -44,13 +44,13 @@ pub(crate) fn open(shared: &Arc<Shared>, cx: &CallContext, path: &str, start: Op
         }
     };
     let end = SessionTime::new(Nanos::new(opened.span.end().0));
-    shared.change_tapes(|tapes| tapes.add_file(run, name, (start, end))).map_err(tape_error)
+    session.change_tapes(|tapes| tapes.add_file(run, name, (start, end))).map_err(tape_error)
 }
 
 /// The file `path` names for the caller: a person's as given, an agent's inside the sounds folder.
-fn sound_file(shared: &Shared, cx: &CallContext, path: &str) -> Reply<PathBuf> {
-    let me = shared.actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-    let files = locked(&shared.files).clone();
+fn sound_file(process: &Process, cx: &CallContext, path: &str) -> Reply<PathBuf> {
+    let me = process.actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+    let files = locked(&process.files).clone();
     let folder = files.map_or_else(PathBuf::new, |files| files.folders().sounds());
     if me.kind != sw_api_types::ActorKind::Person {
         std::fs::create_dir_all(&folder).map_err(|e| {

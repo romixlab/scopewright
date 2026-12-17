@@ -18,6 +18,7 @@ use sw_devices_api::Hub as _;
 use sw_layouts_api::Layouts as _;
 use sw_session_api::{Change, ChangeKind, Revision, Session as _};
 use sw_view_api::View as _;
+use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, ItemStream};
 use wire_weaver::slot::MountBackend;
 use wire_weaver::stream::{Cursor, Positioned, Run};
@@ -33,11 +34,16 @@ pub(crate) struct Follower {
 
 impl Follower {
     pub(crate) async fn new(bench: &Bench) -> Self {
-        let opened = bench.served.session().changes(&Bench::agent(), None).await;
-        let ((), stream) = opened.expect("the stream opens").expect("from now on");
-        let mut follower = Self::reading(stream).await;
+        let mut follower = Self::on(bench, &Bench::agent()).await;
         assert_eq!(follower.next().await, ChangeKind::Sources, "those of the device the bench mounts");
         follower
+    }
+
+    /// The follower of the changes of the session of `cx`, from now on.
+    pub(crate) async fn on(bench: &Bench, cx: &CallContext) -> Self {
+        let opened = bench.served.session().changes(cx, None).await;
+        let ((), stream) = opened.expect("the stream opens").expect("from now on");
+        Self::reading(stream).await
     }
 
     async fn reading(mut stream: ItemStream<Positioned<Change>>) -> Self {

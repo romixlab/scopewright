@@ -1,8 +1,8 @@
 //! `capture`: records the session's sources onto its tapes, through [sw_session::Tapes].
 
+use crate::process::Process;
 use crate::read;
 use crate::session::tape_name;
-use crate::shared::Shared;
 use std::sync::Arc;
 use sw_api_types::{SessionTime, TapeId, TimeRange, TrackRef};
 use sw_capture_api::{
@@ -19,23 +19,24 @@ type Reply<T> = Result<T, CallError<CaptureError>>;
 
 /// The `capture` area, as [Commands](crate::Commands) serves it.
 pub struct CaptureArea<'a> {
-    shared: &'a Arc<Shared>,
+    process: &'a Arc<Process>,
 }
 
 impl<'a> CaptureArea<'a> {
-    pub(crate) fn new(shared: &'a Arc<Shared>) -> Self {
-        Self { shared }
+    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+        Self { process }
     }
 }
 
 impl sw_capture_api::Capture for CaptureArea<'_> {
     async fn record(&self, cx: &CallContext, spec: RecordSpecOwned) -> Reply<TapeId> {
-        crate::record::record(self.shared, cx, spec).await
+        crate::record::record(self.process, cx, spec).await
     }
 
-    async fn stop(&self, _cx: &CallContext) -> Reply<StoppedTapeOwned> {
-        let now = self.shared.clock.now();
-        let stopped = self.shared.change_tapes(|tapes| {
+    async fn stop(&self, cx: &CallContext) -> Reply<StoppedTapeOwned> {
+        let session = self.process.session(cx);
+        let now = session.clock.now();
+        let stopped = session.change_tapes(|tapes| {
             tapes.stop_recording(now).map(|tape| StoppedTapeOwned {
                 tape: tape.id(),
                 name: tape_name(tape),
@@ -45,44 +46,52 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
         stopped.ok_or(CallError::Api(CaptureError::NotRecording))
     }
 
-    async fn state(&self, _cx: &CallContext) -> Reply<CaptureState> {
-        Ok(match self.shared.tapes().recording() {
+    async fn state(&self, cx: &CallContext) -> Reply<CaptureState> {
+        let session = self.process.session(cx);
+        Ok(match session.tapes().recording() {
             Some((tape, since)) => CaptureState::Recording { tape, since },
             None => CaptureState::Idle,
         })
     }
 
-    async fn tracks(&self, _cx: &CallContext, filter: TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
-        read::tracks(self.shared, &filter, after, limit)
+    async fn tracks(&self, cx: &CallContext, filter: TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
+        let session = self.process.session(cx);
+        read::tracks(&session, &filter, after, limit)
     }
 
-    async fn summary(&self, _cx: &CallContext, track: TrackRef, range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {
-        read::summary(self.shared, track, range)
+    async fn summary(&self, cx: &CallContext, track: TrackRef, range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {
+        let session = self.process.session(cx);
+        read::summary(&session, track, range)
     }
 
-    async fn items(&self, _cx: &CallContext, query: ItemQueryOwned) -> Reply<ItemPageOwned> {
-        read::page(self.shared, &query)
+    async fn items(&self, cx: &CallContext, query: ItemQueryOwned) -> Reply<ItemPageOwned> {
+        let session = self.process.session(cx);
+        read::page(&session, &query)
     }
 
-    async fn item(&self, _cx: &CallContext, item: ItemPlace) -> Reply<ItemDetailOwned> {
-        read::item(self.shared, item)
+    async fn item(&self, cx: &CallContext, item: ItemPlace) -> Reply<ItemDetailOwned> {
+        let session = self.process.session(cx);
+        read::item(&session, item)
     }
 
-    async fn value_at(&self, _cx: &CallContext, track: TrackRef, at: SessionTime) -> Reply<Option<ItemViewOwned>> {
-        read::value_at(self.shared, track, at)
+    async fn value_at(&self, cx: &CallContext, track: TrackRef, at: SessionTime) -> Reply<Option<ItemViewOwned>> {
+        let session = self.process.session(cx);
+        read::value_at(&session, track, at)
     }
 
-    async fn measure(&self, _cx: &CallContext, track: TrackRef, range: TimeRange, measure: Measure) -> Reply<MeasurementOwned> {
-        read::measure(self.shared, track, range, measure)
+    async fn measure(&self, cx: &CallContext, track: TrackRef, range: TimeRange, measure: Measure) -> Reply<MeasurementOwned> {
+        let session = self.process.session(cx);
+        read::measure(&session, track, range, measure)
     }
 
     async fn live(
         &self,
-        _cx: &CallContext,
+        cx: &CallContext,
         tracks: MaxLen<Vec<TrackRef>, LIVE_TRACKS_MAX>,
         every: Millis<u32>,
     ) -> Result<Result<((), ItemStream<TrackTick>), CaptureError>, Error> {
-        match read::live(self.shared, &tracks, every) {
+        let session = self.process.session(cx);
+        match read::live(&session, &tracks, every) {
             Ok(ticks) => Ok(Ok(((), ticks))),
             Err(error) => error.into_api().map(Err),
         }

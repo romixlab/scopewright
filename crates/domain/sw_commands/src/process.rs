@@ -1,0 +1,199 @@
+//! The state of the process, which every area of the API works on (PLAT-8): the actors and the gate's bindings, the
+//! devices, the hub and the roles, the UART lines, the layouts, and the sessions, one per open project.
+//!
+//! A call acts on the session its connection is bound to ([crate::sessions]). A change of the process (devices,
+//! roles, sources, layouts, actors, grants, approvals) reaches every session's feed.
+
+use crate::devices::Devices;
+use crate::gate::Bindings;
+use crate::hub::Bench;
+use crate::layouts::{Arranger, Files};
+use crate::lines::Lines;
+use crate::lock::locked;
+use crate::recorders::Recorders;
+use crate::sessions::Sessions;
+use crate::state::{Common, Counts, Session};
+use crate::{Clock, Tasks};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use sw_actors::{Actors, Connection, Moved};
+use sw_api_types::{ActorKind, SessionId};
+use sw_devices::HubPort;
+use sw_layouts::Current;
+use sw_session_api::ChangeKind;
+use wire_weaver::CallContext;
+
+/// What [Commands](crate::Commands), the [Gate](crate::Gate) and the mounted devices share.
+pub(crate) struct Process {
+    pub(crate) actors: Arc<Actors>,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) tasks: Arc<dyn Tasks>,
+    /// The record of the process, from which each session's is made.
+    pub(crate) record: [u8; 16],
+    pub(crate) counts: Arc<Counts>,
+    sessions: Mutex<Sessions<Session>>,
+    /// The folders the untitled project of a new session goes in; none for sessions in memory.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) folders: Mutex<Option<sw_paths::Folders>>,
+    /// The streams each session records.
+    pub(crate) recorders: Mutex<Recorders>,
+    pub(crate) layout: Mutex<Current>,
+    pub(crate) files: Mutex<Option<Arc<Files>>>,
+    /// The app shell a layout arranges, once the app gave one.
+    pub(crate) arranger: Mutex<Option<Arc<dyn Arranger>>>,
+    pub(crate) devices: Devices,
+    /// The WireWeaver hub, once the app gave one.
+    pub(crate) hub: Mutex<Option<Arc<dyn HubPort>>>,
+    /// The roles, the project's labels of devices, and the devices last found.
+    pub(crate) roles: Mutex<Bench>,
+    pub(crate) bindings: Mutex<Bindings>,
+    /// The line each UART port was last set to.
+    pub(crate) lines: Arc<Lines>,
+}
+
+impl Process {
+    /// The process over `actors`, its changes told on `clock` and numbered by `record`, with `first` as session 1.
+    pub(crate) fn new(common: &Common, record: [u8; 16], first: Session) -> Arc<Self> {
+        let process = Arc::new(Self {
+            actors: common.actors.clone(),
+            clock: common.clock.clone(),
+            tasks: common.tasks.clone(),
+            record,
+            counts: common.counts.clone(),
+            sessions: Mutex::new(Sessions::new(Arc::new(first))),
+            #[cfg(not(target_arch = "wasm32"))]
+            folders: Mutex::default(),
+            recorders: Mutex::default(),
+            layout: Mutex::default(),
+            files: Mutex::default(),
+            arranger: Mutex::default(),
+            devices: Devices::default(),
+            hub: Mutex::default(),
+            roles: Mutex::default(),
+            bindings: Mutex::new(Bindings::default()),
+            lines: Arc::default(),
+        });
+        process.follow_actors();
+        process
+    }
+
+    /// What a session of the process shares with it.
+    pub(crate) fn common(&self) -> Common {
+        Common {
+            actors: self.actors.clone(),
+            clock: self.clock.clone(),
+            tasks: self.tasks.clone(),
+            counts: self.counts.clone(),
+        }
+    }
+
+    /// Notes from now on what changes of the actors, and binds each connection that arrives to the focused session.
+    fn follow_actors(self: &Arc<Self>) {
+        let process = Arc::downgrade(self);
+        self.actors.follow(Arc::new(move |moved| {
+            let Some(process) = process.upgrade() else { return };
+            if matches!(moved, Moved::Actors) {
+                process.follow_connections();
+            }
+            process.note(match moved {
+                Moved::Actors => ChangeKind::Actors,
+                Moved::Grants => ChangeKind::Grants,
+                Moved::Approval(approval) => ChangeKind::Approval(approval),
+            });
+        }));
+        self.follow_connections();
+    }
+
+    /// Binds the connections the actors are on that have no session yet, and forgets those that left.
+    fn follow_connections(&self) {
+        let connected = self.actors.connections();
+        locked(&self.sessions).follow(&connected);
+    }
+
+    /// The session the caller of `cx` acts on.
+    pub(crate) fn session(&self, cx: &CallContext) -> Arc<Session> {
+        self.session_of(crate::calls::connection(cx))
+    }
+
+    /// The session `connection` acts on.
+    pub(crate) fn session_of(&self, connection: Connection) -> Arc<Session> {
+        locked(&self.sessions).of(connection).clone()
+    }
+
+    /// The session the window shows: the one the person last attached to, made or opened.
+    pub(crate) fn focused(&self) -> Arc<Session> {
+        locked(&self.sessions).focused().clone()
+    }
+
+    /// The open sessions, oldest first.
+    pub(crate) fn sessions(&self) -> Vec<Arc<Session>> {
+        locked(&self.sessions).all().into_iter().map(|(_, session)| session).collect()
+    }
+
+    /// Notes that `what` of the process changed, in the feed of every session.
+    pub(crate) fn note(&self, what: ChangeKind) {
+        for session in self.sessions() {
+            session.note(what);
+        }
+    }
+
+    /// Runs `with` on the registry of the sessions.
+    pub(crate) fn with_sessions<T>(&self, with: impl FnOnce(&mut Sessions<Session>) -> T) -> T {
+        with(&mut locked(&self.sessions))
+    }
+
+    /// Binds `connection` to session `id`; the person's connection also moves the focus there. The session the
+    /// connection leaves closes when it holds nothing and is not one of the person's tabs; the agents on it move to the
+    /// focused session. `None` for a session not open.
+    pub(crate) fn attach(&self, connection: Connection, id: SessionId) -> Option<()> {
+        let person = self.is_person(connection);
+        let (left, focus_moved) = {
+            let mut sessions = locked(&self.sessions);
+            let (left, focused) = (sessions.id_of(connection), sessions.focused_id());
+            sessions.bind(connection, id, person)?;
+            (left, sessions.focused_id() != focused)
+        };
+        if focus_moved {
+            self.counts.shown.fetch_add(1, Ordering::Release);
+        }
+        if left != id {
+            self.close_if_unused(left);
+        }
+        Some(())
+    }
+
+    /// Whether `connection` is one of the person's.
+    fn is_person(&self, connection: Connection) -> bool {
+        self.actors.me(connection).is_ok_and(|me| me.kind == ActorKind::Person)
+    }
+
+    /// Closes session `id` when it holds nothing, is not focused and none of the person's connections is bound to it.
+    fn close_if_unused(&self, id: SessionId) {
+        // Read before the lock: the actors take their own.
+        let people: Vec<Connection> = self.actors.connections().into_iter().filter(|connection| self.is_person(*connection)).collect();
+        let tab = |connection| people.contains(&connection);
+        let unused = |sessions: &Sessions<Session>| sessions.unused(id, tab);
+        let Some(session) = self.with_sessions(|sessions| unused(sessions).then(|| sessions.get(id).cloned()).flatten()) else {
+            return;
+        };
+        if !session.pristine() {
+            return;
+        }
+        let removed = self.with_sessions(|sessions| if unused(sessions) { sessions.remove(id) } else { None });
+        // The session drops here, outside the lock, and removes its scratch folder.
+        drop((session, removed));
+    }
+
+    /// Takes session `id` out, unless it is the only one; its connections move to the focused session.
+    pub(crate) fn remove(&self, id: SessionId) -> Option<Arc<Session>> {
+        let (removed, focus_moved) = self.with_sessions(|sessions| {
+            let focused = sessions.focused_id();
+            let removed = sessions.remove(id);
+            (removed, sessions.focused_id() != focused)
+        });
+        if focus_moved {
+            self.counts.shown.fetch_add(1, Ordering::Release);
+        }
+        removed
+    }
+}

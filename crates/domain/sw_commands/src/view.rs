@@ -3,7 +3,7 @@
 use crate::calls::{connection, invalid};
 use crate::edits;
 use crate::lock::locked;
-use crate::shared::Shared;
+use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::{
     ActorId, ActorKind, CursorId, EntryRef, MarkerKind, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackRef, ViewStateOwned,
@@ -19,35 +19,38 @@ pub const PRESENCE_WATCHERS_MAX: usize = 16;
 
 /// The `view` area, as [Commands](crate::Commands) serves it.
 pub struct ViewArea<'a> {
-    shared: &'a Arc<Shared>,
+    process: &'a Arc<Process>,
 }
 
 impl<'a> ViewArea<'a> {
-    pub(crate) fn new(shared: &'a Arc<Shared>) -> Self {
-        Self { shared }
+    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+        Self { process }
     }
 
     /// The caller, as the view knows it.
     fn mover(&self, cx: &CallContext) -> Result<Mover, Error> {
-        let me = self.shared.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         Ok(Mover { actor: me.id, kind: me.kind })
     }
 }
 
 impl sw_view_api::View for ViewArea<'_> {
-    async fn get(&self, _cx: &CallContext) -> Result<ViewStateOwned, CallError<ViewError>> {
-        Ok(self.shared.view().get().clone())
+    async fn get(&self, cx: &CallContext) -> Result<ViewStateOwned, CallError<ViewError>> {
+        let session = self.process.session(cx);
+        Ok(session.view().get().clone())
     }
 
     async fn select(&self, cx: &CallContext, selection: SelectionOwned) -> Result<(), CallError<ViewError>> {
+        let session = self.process.session(cx);
         let by = self.mover(cx)?;
-        self.shared.change_view(|view| view.select(by, selection)).map_err(CallError::Api)
+        session.change_view(|view| view.select(by, selection)).map_err(CallError::Api)
     }
 
     async fn set_cursor(&self, cx: &CallContext, cursor: CursorId, at: Option<SessionTime>) -> Result<(), CallError<ViewError>> {
+        let session = self.process.session(cx);
         let by = self.mover(cx)?;
         let cursor = Cursor::of(cursor).ok_or_else(|| invalid(0, "a cursor this build does not know"))?;
-        self.shared.change_view(|view| view.set_cursor(by, cursor, at)).map_err(CallError::Api)
+        session.change_view(|view| view.set_cursor(by, cursor, at)).map_err(CallError::Api)
     }
 
     async fn show(
@@ -56,11 +59,12 @@ impl sw_view_api::View for ViewArea<'_> {
         range: TimeRange,
         tracks: Option<MaxLen<Vec<TrackRef>, 64>>,
     ) -> Result<(), CallError<ViewError>> {
+        let session = self.process.session(cx);
         let by = self.mover(cx)?;
-        self.shared
+        session
             .change_view(|view| view.show(by, range, tracks.map(MaxLen::into_inner)))
             .map_err(CallError::Api)?;
-        self.shared.publish_presence();
+        session.publish_presence();
         Ok(())
     }
 
@@ -71,26 +75,28 @@ impl sw_view_api::View for ViewArea<'_> {
         name: MaxLen<String, MARKER_NAME_MAX>,
         kind: MarkerKind,
     ) -> Result<EntryRef, CallError<ViewError>> {
+        let session = self.process.session(cx);
         if name.trim().is_empty() {
             return Err(invalid(1, "a marker's name is not blank"));
         }
         let mark = |tapes: &mut Tapes, by: Editor<'_>| tapes.mark(by, &target, &name, kind);
-        let placed = self.shared.edit(cx, edits::Args::FIRST, mark, |error| {
+        let placed = session.edit(cx, edits::Args::FIRST, mark, |error| {
             edits::lookup(error).map(|lookup| ViewError::Lookup { lookup })
         })?;
         Ok(placed.item)
     }
 
     async fn follow(&self, cx: &CallContext, actor: ActorId, on: bool) -> Result<(), CallError<ViewError>> {
+        let session = self.process.session(cx);
         if self.mover(cx)?.kind != ActorKind::Person {
             return Err(Error::denied("a person alone chooses whom the view follows").into());
         }
         // one that left is still taken off
-        if on && self.shared.actors.get(actor).is_none() {
+        if on && self.process.actors.get(actor).is_none() {
             return Err(invalid(0, "no such actor"));
         }
-        self.shared.view().follow(actor, on).map_err(CallError::Api)?;
-        self.shared.publish_presence();
+        session.view().follow(actor, on).map_err(CallError::Api)?;
+        session.publish_presence();
         Ok(())
     }
 
@@ -100,16 +106,18 @@ impl sw_view_api::View for ViewArea<'_> {
         target: Option<TargetOwned>,
         note: Option<MaxLen<String, NOTE_MAX>>,
     ) -> Result<(), CallError<ViewError>> {
+        let session = self.process.session(cx);
         let by = self.mover(cx)?;
         let pointer = target.map(|target| Pointer { target, note });
-        self.shared.view().point(by.actor, pointer).map_err(CallError::Api)?;
-        self.shared.publish_presence();
+        session.view().point(by.actor, pointer).map_err(CallError::Api)?;
+        session.publish_presence();
         Ok(())
     }
 
-    async fn presence(&self, _cx: &CallContext) -> Result<Result<((), ItemStream<PresenceOwned>), ViewError>, Error> {
-        let now = self.shared.view().presence();
-        let stream = locked(&self.shared.presence).watch(now);
+    async fn presence(&self, cx: &CallContext) -> Result<Result<((), ItemStream<PresenceOwned>), ViewError>, Error> {
+        let session = self.process.session(cx);
+        let now = session.view().presence();
+        let stream = locked(&session.presence).watch(now);
         Ok(Ok(((), Box::pin(stream))))
     }
 }

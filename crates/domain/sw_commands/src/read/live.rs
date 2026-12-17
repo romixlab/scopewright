@@ -2,7 +2,7 @@
 
 use super::{Opened, Reply, tape, time};
 use crate::calls::invalid;
-use crate::shared::Shared;
+use crate::state::Session;
 use crate::{Clock, marks};
 use core::future::poll_fn;
 use futures_lite::stream;
@@ -16,7 +16,7 @@ use wire_weaver::call::{Error, ItemStream, item_stream};
 use ww_si::{Index, Millis, Nanos};
 
 /// The growth of `tracks`: each as it is now, then at most once per `every` those that grew.
-pub(crate) fn live(shared: &Arc<Shared>, tracks: &[TrackRef], every: Millis<u32>) -> Reply<ItemStream<TrackTick>> {
+pub(crate) fn live(session: &Arc<Session>, tracks: &[TrackRef], every: Millis<u32>) -> Reply<ItemStream<TrackTick>> {
     if tracks.is_empty() {
         return Err(invalid(0, "name a track to follow"));
     }
@@ -26,15 +26,15 @@ pub(crate) fn live(shared: &Arc<Shared>, tracks: &[TrackRef], every: Millis<u32>
     let mut followed = Vec::with_capacity(tracks.len());
     for track in tracks {
         if !followed.iter().any(|known: &Followed| known.track == *track) {
-            Opened::new(shared, *track)?;
+            Opened::new(session, *track)?;
             followed.push(Followed { track: *track, told: None });
         }
     }
-    let news = shared.tapes().captures().store().subscribe();
+    let news = session.tapes().captures().store().subscribe();
     let every = Nanos::new(i64::from(every.get()).saturating_mul(1_000_000));
     let live = Live {
-        shared: Arc::downgrade(shared),
-        clock: shared.clock.clone(),
+        session: Arc::downgrade(session),
+        clock: session.clock.clone(),
         news,
         tracks: followed,
         ready: VecDeque::new(),
@@ -54,7 +54,7 @@ struct Followed {
 
 /// One caller's view of growing tracks. It ends with the session, or once no track of it can grow.
 struct Live {
-    shared: Weak<Shared>,
+    session: Weak<Session>,
     clock: Arc<dyn Clock>,
     /// Tells that the store changed.
     news: Subscription,
@@ -90,11 +90,11 @@ impl Live {
 
     /// Looks at every track. `None` once the session ended.
     fn look(&mut self) -> Option<()> {
-        let shared = self.shared.upgrade()?;
-        self.looked = Some(shared.clock.now());
+        let session = self.session.upgrade()?;
+        self.looked = Some(session.clock.now());
         // From here on a change is news: a look drops what the store told before it.
         self.news.take();
-        let (ready, clock) = (&mut self.ready, &shared);
+        let (ready, clock) = (&mut self.ready, &session);
         self.tracks.retain_mut(|followed| {
             let Some((run, ended)) = run_of(clock, followed.track) else {
                 return false;
@@ -116,8 +116,8 @@ impl Live {
 
 /// What the run of `track` holds now, and whether its recording ended. `None` once its tape left the session or its
 /// run closed.
-fn run_of(shared: &Shared, track: TrackRef) -> Option<(RunSnapshot, bool)> {
-    let tapes = shared.tapes();
+fn run_of(session: &Session, track: TrackRef) -> Option<(RunSnapshot, bool)> {
+    let tapes = session.tapes();
     let tape = tape(&tapes, track).ok()?;
     Some((tape.snapshot()?, tape.end().is_some()))
 }

@@ -25,51 +25,51 @@ impl sw_api::Scopewright for Commands {
     type Actors<'a> = ActorsArea<'a>;
 
     fn session(&self) -> SessionArea<'_> {
-        SessionArea::new(&self.shared)
+        SessionArea::new(&self.process)
     }
 
     fn capture(&self) -> CaptureArea<'_> {
-        CaptureArea::new(&self.shared)
+        CaptureArea::new(&self.process)
     }
 
     fn hub(&self) -> HubArea<'_> {
-        HubArea::new(&self.shared)
+        HubArea::new(&self.process)
     }
 
     fn view(&self) -> ViewArea<'_> {
-        ViewArea::new(&self.shared)
+        ViewArea::new(&self.process)
     }
 
     fn layouts(&self) -> LayoutsArea<'_> {
-        LayoutsArea::new(&self.shared)
+        LayoutsArea::new(&self.process)
     }
 
     fn library(&self) -> LibraryArea<'_> {
-        LibraryArea::new(&self.shared)
+        LibraryArea::new(&self.process)
     }
 
     fn actors(&self) -> ActorsArea<'_> {
-        ActorsArea::new(&self.shared)
+        ActorsArea::new(&self.process)
     }
 
     async fn devices(&self, _cx: &CallContext, index: u32) -> Result<SlotView<'_>, Error> {
-        let cell = self.shared.devices.slot(index)?;
+        let cell = self.process.devices.slot(index)?;
         Ok(SlotView::new(cell as Arc<dyn MountBackend>))
     }
 
     async fn devices_valid_indices(&self, _cx: &CallContext) -> Result<ValidIndicesOwned, Error> {
-        Ok(self.shared.devices.valid_indices())
+        Ok(self.process.devices.valid_indices())
     }
 
     async fn devices_index_of(&self, _cx: &CallContext, key: MountNameOwned) -> Result<Option<u32>, Error> {
-        Ok(self.shared.devices.index_of(&key.0))
+        Ok(self.process.devices.index_of(&key.0))
     }
 
     async fn devices_key(&self, _cx: &CallContext, index: u32) -> Result<MountNameOwned, Error> {
-        self.shared.devices.key(index)
+        self.process.devices.key(index)
     }
 
     async fn devices_keys(&self, _cx: &CallContext) -> Result<ItemStream<KeyEvent<u32, MountNameOwned>>, Error> {
-        Ok(self.shared.devices.keys())
+        Ok(self.process.devices.keys())
     }
 }
