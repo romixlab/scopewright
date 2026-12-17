@@ -3,6 +3,7 @@
 //!
 //! [Jobs] lists a session's jobs; the analyses ([spectrogram], [bursts], [rate]) each write a result run of their own
 //! over the track they read. A job sees its session through [Host], whose [Work] holds the jobs and the results.
+//! [Bursts] and [Rate] are the eventfull producers the bursts and rate analyses run.
 
 mod analysis;
 pub mod bursts;
