@@ -24,6 +24,7 @@ mod extract;
 mod feed;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
+mod following;
 mod gate;
 mod held;
 mod host;

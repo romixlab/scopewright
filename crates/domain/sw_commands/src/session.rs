@@ -6,13 +6,13 @@
 //! long commands in the background, such as a spectrogram (TL-10). Decoders answer `unimplemented` until their
 //! feature lands.
 
-use crate::calls::{invalid, tape_error};
+use crate::calls::{connection, invalid, tape_error};
 use crate::edits::{self, Args, Made};
 use crate::lock::locked;
 use crate::process::Process;
 use crate::sources::{source_info, streaming};
 use crate::state::Session;
-use crate::{opening, project};
+use crate::{following, opening, project};
 use std::sync::Arc;
 use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned, ThreadState, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
@@ -448,11 +448,13 @@ impl sw_session_api::Session for SessionArea<'_> {
         after: Option<Revision>,
     ) -> Result<Result<((), ItemStream<Positioned<Change>>), SessionError>, Error> {
         let session = self.session(cx);
-        Ok(Ok(((), session.feed.changes(after)?)))
+        let changes = session.feed.changes(after)?;
+        Ok(Ok(((), following::follow(self.process, connection(cx), session.id, changes))))
     }
 
     async fn changes_resume(&self, cx: &CallContext, cursor: Cursor) -> Result<ItemStream<Positioned<Change>>, Error> {
         let session = self.session(cx);
-        session.feed.resume(cursor)
+        let changes = session.feed.resume(cursor)?;
+        Ok(following::follow(self.process, connection(cx), session.id, changes))
     }
 }

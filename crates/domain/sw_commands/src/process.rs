@@ -171,6 +171,9 @@ impl Process {
             self.counts.shown.fetch_add(1, Ordering::Release);
         }
         if left != id {
+            if let Some(session) = self.with_sessions(|sessions| sessions.get(left).cloned()) {
+                session.feed.wake();
+            }
             self.close_if_unused(left);
         }
         Some(())
@@ -207,6 +210,9 @@ impl Process {
         });
         if focus_moved {
             self.counts.shown.fetch_add(1, Ordering::Release);
+        }
+        if let Some(session) = &removed {
+            session.feed.wake();
         }
         removed
     }

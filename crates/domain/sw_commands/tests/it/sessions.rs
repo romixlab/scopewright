@@ -6,13 +6,15 @@ use crate::edits::{text, time};
 use crate::record::{of_pw0, record};
 use crate::session::{cycle, name, refused};
 use crate::{AGENT, Bench};
+use futures_lite::{StreamExt, future};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, MarkerKind, SessionId};
 use sw_capture_api::{Capture as _, CaptureError};
 use sw_commands::{SESSION, UNTITLED};
-use sw_session_api::{ChangeKind, Session as _, UserItemKindOwned};
+use sw_session_api::{Change, ChangeKind, Session as _, UserItemKindOwned};
 use sw_view_api::View as _;
-use wire_weaver::call::CallError;
+use wire_weaver::call::{CallError, ItemStream};
+use wire_weaver::stream::Positioned;
 use wire_weaver::{CallContext, ConnectionId};
 
 /// The person's second tab.
@@ -117,4 +119,46 @@ async fn a_change_of_the_process_reaches_every_sessions_feed() {
     assert_eq!(in_b.seen(), [ChangeKind::Devices]);
     bench.commands.actors().leave(AGENT);
     assert_eq!(in_b.seen(), [ChangeKind::Actors], "the agent's leaving");
+}
+
+/// The next item of `stream` that is ready, `None` when none is.
+fn ready(stream: &mut ItemStream<Positioned<Change>>) -> Option<Positioned<Change>> {
+    future::block_on(future::poll_once(stream.next())).flatten().map(|item| item.expect("an item"))
+}
+
+/// The changes `stream` has ready, after the start of a session's feed it may begin with.
+fn changed(stream: &mut ItemStream<Positioned<Change>>) -> Vec<ChangeKind> {
+    std::iter::from_fn(|| ready(stream))
+        .filter_map(|item| match item {
+            Positioned::Item { value, .. } => Some(value.what),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_feed_of_a_connection_follows_it_to_another_session() {
+    let bench = Bench::new();
+    let person = Bench::person();
+    let ((), mut feed) = bench.served.session().changes(&person, None).await.expect("the stream opens").expect("from now on");
+    assert!(matches!(ready(&mut feed), Some(Positioned::Session(_))), "a feed starts with its session");
+    changed(&mut feed);
+
+    let b = second(&bench).await;
+    let Some(Positioned::Session(started)) = ready(&mut feed) else {
+        panic!("the feed starts again in B")
+    };
+    assert!(started.resume_from.is_none(), "a reader reads B whole");
+    bench.served.view().mark(&person, time(30), text("in B"), MarkerKind::Note).await.expect("put");
+    assert!(changed(&mut feed).iter().any(|what| matches!(what, ChangeKind::Entry(_))), "B's marker");
+
+    bench.served.session().attach(&Bench::agent(), SESSION).await.expect("an open session");
+    bench
+        .served
+        .view()
+        .mark(&Bench::agent(), time(40), text("in A"), MarkerKind::Note)
+        .await
+        .expect("put");
+    assert_eq!(changed(&mut feed), [], "A's marker is not B's change");
+    assert_eq!(on(&bench, &person).await, b);
 }
