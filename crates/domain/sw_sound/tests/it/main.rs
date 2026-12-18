@@ -145,6 +145,31 @@ fn a_broadcast_wav_says_when_it_was_made() {
     SoundFile::open_path(&bwf).expect("a file with a bext chunk still reads as sound");
 }
 
+/// Each sound file says when it was made and what says so: a `bext` before an `ICRD`, a FLAC `DATE` tag, else the
+/// time it was modified (FILE-4).
+#[test]
+fn a_sound_file_says_when_it_was_made_and_what_says_so() {
+    use sw_sound::MadeSource;
+    let dir = tempfile::tempdir().expect("a folder");
+    let clip = Clip { rate: RATE, bytes: 2 };
+    let secs = |path: &std::path::Path| sw_sound::made(path).map(|(at, source)| (at.get() / 1_000_000_000, source));
+    let bwf = dir.path().join("bwf.wav");
+    clip.bwf(&bwf, &saw(16), ("2026-12-17", "13:25:00")).expect("written");
+    assert_eq!(secs(&bwf), Some((1_797_513_900, MadeSource::Bext)));
+    let info = dir.path().join("info.wav");
+    clip.wav_created(&info, &[0; 64], "2026-12-17").expect("written");
+    assert_eq!(secs(&info), Some((1_797_465_600, MadeSource::ListInfo)), "a date alone at midnight");
+    SoundFile::open_path(&info).expect("a file with a LIST chunk still reads as sound");
+    let flac = dir.path().join("dated.flac");
+    clip.flac_dated(&flac, &[0; 64], "2026-12-17T13:25:00").expect("written");
+    assert_eq!(secs(&flac), Some((1_797_513_900, MadeSource::FlacTag)));
+    SoundFile::open_path(&flac).expect("a FLAC file with tags still reads as sound");
+    let plain = wav(dir.path(), "plain.wav", 2, &[0; 64]);
+    assert_eq!(secs(&plain).map(|(_, source)| source), Some(MadeSource::Modified));
+    assert_eq!(sw_sound::header_made(&plain), None, "no header time");
+    assert_eq!(sw_sound::made(&dir.path().join("absent.wav")), None);
+}
+
 /// A 16-bit and a 24-bit FLAC clip, long enough for frame numbers of two bytes, read back sample for sample.
 #[test]
 fn a_flac_clip_reads_back_sample_for_sample() {

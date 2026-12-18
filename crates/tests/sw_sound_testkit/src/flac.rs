@@ -10,8 +10,8 @@ const CRC8_POLY: u8 = 0x07;
 /// The polynomial of a frame's CRC-16.
 const CRC16_POLY: u16 = 0x8005;
 
-/// The bytes of a FLAC file of `values` as `clip` says: mono, its rate and its width.
-pub(crate) fn encode(clip: Clip, values: &[i64]) -> Vec<u8> {
+/// The bytes of a FLAC file of `values` as `clip` says: mono, its rate and its width; with a `DATE` tag of `date`.
+pub(crate) fn encode_tagged(clip: Clip, values: &[i64], date: Option<&str>) -> Vec<u8> {
     let width = usize::from(clip.bytes);
     assert!((1..=3).contains(&width), "a FLAC clip is 1, 2 or 3 bytes wide, not {width}");
     let size_code = [0b001, 0b100, 0b110][width - 1];
@@ -19,8 +19,8 @@ pub(crate) fn encode(clip: Clip, values: &[i64]) -> Vec<u8> {
     let total = u64::try_from(values.len()).expect("a test clip's length fits u64");
     assert!(total < 1 << 36, "a FLAC clip holds fewer than 2^36 samples");
     let mut out = b"fLaC".to_vec();
-    // The last metadata block, STREAMINFO, 34 bytes.
-    out.extend_from_slice(&[0x80, 0, 0, 34]);
+    // STREAMINFO, 34 bytes: the last metadata block unless tags follow.
+    out.extend_from_slice(&[if date.is_some() { 0 } else { 0x80 }, 0, 0, 34]);
     let block = u16::try_from(BLOCK).expect("a block fits u16");
     out.extend_from_slice(&block.to_be_bytes());
     out.extend_from_slice(&block.to_be_bytes());
@@ -31,10 +31,28 @@ pub(crate) fn encode(clip: Clip, values: &[i64]) -> Vec<u8> {
     out.extend_from_slice(&packed.to_be_bytes());
     // No MD5.
     out.extend_from_slice(&[0; 16]);
+    if let Some(date) = date {
+        tags(&mut out, date);
+    }
     for (number, block) in values.chunks(BLOCK).enumerate() {
         frame(&mut out, (number, size_code, width), block);
     }
     out
+}
+
+/// Appends the last metadata block: a Vorbis comment of one tag, `DATE`.
+fn tags(out: &mut Vec<u8>, date: &str) {
+    let comment = format!("DATE={date}");
+    let len = |text: &str| u32::try_from(text.len()).expect("a short tag").to_le_bytes();
+    let mut block = Vec::new();
+    block.extend_from_slice(&len("sw"));
+    block.extend_from_slice(b"sw");
+    block.extend_from_slice(&1u32.to_le_bytes());
+    block.extend_from_slice(&len(&comment));
+    block.extend_from_slice(comment.as_bytes());
+    let size = u32::try_from(block.len()).expect("a short block").to_be_bytes();
+    out.extend_from_slice(&[0x84, size[1], size[2], size[3]]);
+    out.extend_from_slice(&block);
 }
 
 /// Appends frame `number` of `block`, each `width` bytes wide, of sample size code `size_code`.

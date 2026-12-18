@@ -55,6 +55,46 @@ impl Clip {
         self.write(path, values, &chunk)
     }
 
+    /// Writes the sample `values` as a WAV file at `path` whose `LIST` `INFO` chunk says it was created at `made`, its
+    /// `ICRD`: "yyyy-mm-dd", with a time or not (FILE-4).
+    ///
+    /// # Errors
+    ///
+    /// The file could not be written.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::wav`].
+    pub fn wav_created(self, path: &Path, values: &[i64], made: &str) -> io::Result<()> {
+        let mut text = made.as_bytes().to_vec();
+        text.push(0);
+        let len = |bytes: &[u8]| u32::try_from(bytes.len()).expect("a short tag").to_le_bytes();
+        let mut info = b"INFOICRD".to_vec();
+        info.extend_from_slice(&len(&text));
+        info.extend_from_slice(&text);
+        if text.len() % 2 == 1 {
+            info.push(0);
+        }
+        let mut chunk = b"LIST".to_vec();
+        chunk.extend_from_slice(&len(&info));
+        chunk.extend_from_slice(&info);
+        self.write(path, values, &chunk)
+    }
+
+    /// Writes the sample `values` as a FLAC file at `path` as [`Self::flac`] does, with a `DATE` tag of `made`
+    /// (FILE-4).
+    ///
+    /// # Errors
+    ///
+    /// The file could not be written.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::flac`].
+    pub fn flac_dated(self, path: &Path, values: &[i64], made: &str) -> io::Result<()> {
+        std::fs::write(path, flac::encode_tagged(self, values, Some(made)))
+    }
+
     /// Writes the sample `values` as a FLAC file at `path`, each cut to the clip's width, its frames stored verbatim:
     /// valid FLAC, not compressed.
     ///
@@ -66,7 +106,7 @@ impl Clip {
     ///
     /// The clip is not 1, 2 or 3 bytes wide, its rate is past 20 bits, or it holds 2^36 samples or more.
     pub fn flac(self, path: &Path, values: &[i64]) -> io::Result<()> {
-        std::fs::write(path, flac::encode(self, values))
+        std::fs::write(path, flac::encode_tagged(self, values, None))
     }
 
     fn write(self, path: &Path, values: &[i64], extra: &[u8]) -> io::Result<()> {
