@@ -4,7 +4,7 @@
 use super::Keeper;
 use super::model::{Command, Shown};
 use egui::{TextEdit, Ui};
-use sw_api::sw_session_api::{KeptOwned, PROJECT_PATH_MAX, SpillNote, SpillWhy, StorageOwned};
+use sw_api::sw_session_api::{AtLimit, KeptOwned, PROJECT_PATH_MAX, SpillNote, SpillWhy, StorageOwned};
 use ve_basics::trim::bytes_text;
 use ve_dash::{Item, Jobs};
 use ve_theme::{ActionButton, Tone};
@@ -56,12 +56,13 @@ impl Keeper {
         let shown = self.shown.as_ref()?;
         let storage = &shown.info.storage;
         let size = bytes_text(storage.bytes.get());
+        let near = storage.full_in.is_some() || storage.dropped.get() > 0;
         let (label, tone) = match (&storage.kept, storage.full) {
-            (_, true) => ("RAM full", Some(Tone::Crit)),
-            (KeptOwned::Memory, false) => ("RAM", None),
-            (KeptOwned::Spilled { .. }, false) => ("Untitled", Some(Tone::Warn)),
-            (KeptOwned::Saved, false) => ("Saved", None),
-            (KeptOwned::Unknown(_), false) => ("Kept", Some(Tone::Off)),
+            (_, true) => ("RAM full".to_owned(), Some(Tone::Crit)),
+            (KeptOwned::Memory, false) => (format!("RAM {}", super::ram::share_text(storage)), near.then_some(Tone::Warn)),
+            (KeptOwned::Spilled { .. }, false) => ("Untitled".to_owned(), Some(Tone::Warn)),
+            (KeptOwned::Saved, false) => ("Saved".to_owned(), None),
+            (KeptOwned::Unknown(_), false) => ("Kept".to_owned(), Some(Tone::Off)),
         };
         let item = Item::readout(STORAGE, label, size, SIZE_CHARS).hover(storage_hover(shown));
         Some(match tone {
@@ -81,8 +82,24 @@ impl Keeper {
         job.set(listed.map_or(0.0, |info| f32::from(info.done.get()) / 1000.0));
     }
 
+    /// The item of where the session lies, and its id: [Self::memory_item](super::Keeper) while it is in RAM,
+    /// [SPILLED] while in the untitled folder, none once saved. A click opens [Self::place_ui].
+    pub fn place_item(&self) -> Option<(&'static str, Item)> {
+        let spilled = self.spilled_item().map(|item| (SPILLED, item));
+        spilled.or_else(|| self.memory_item().map(|item| (super::ram::MEMORY, item)))
+    }
+
+    /// The popover of [Self::place_item].
+    pub fn place_ui(&mut self, ui: &mut Ui) {
+        if self.shown.as_ref().and_then(Shown::spilled).is_some() {
+            self.spilled_ui(ui);
+        } else {
+            self.memory_ui(ui);
+        }
+    }
+
     /// The quiet item while the session lies in the untitled folder: a click opens [Self::spilled_ui].
-    pub fn spilled_item(&self) -> Option<Item> {
+    fn spilled_item(&self) -> Option<Item> {
         let (folder, note) = self.shown.as_ref()?.spilled()?;
         let name = folder.rsplit(['/', '\\']).next().unwrap_or(folder);
         let when = note.map(|note| format!(" {}", spill_text(note))).unwrap_or_default();
@@ -93,7 +110,7 @@ impl Keeper {
     }
 
     /// The popover of [Self::spilled_item]: where the data lies, the path to save to, and Save as.
-    pub fn spilled_ui(&mut self, ui: &mut Ui) {
+    fn spilled_ui(&mut self, ui: &mut Ui) {
         let Some((folder, note)) = self
             .shown
             .as_ref()
@@ -147,12 +164,16 @@ fn storage_hover(shown: &Shown) -> String {
     let (bytes, in_memory, max) = (storage.bytes.get(), storage.in_memory.get(), storage.memory_max.get());
     let held = format!("The session's data: {}, {} of it in RAM.", bytes_text(bytes), bytes_text(in_memory));
     let place = match (&storage.kept, &shown.suggested) {
-        (KeptOwned::Memory, Ok(_)) => "Nothing of it is on disk yet: it moves to the untitled folder past the setting \
-                                       session.spill_bytes, or once it sat unsaved for session.spill_idle."
-            .to_owned(),
+        (KeptOwned::Memory, Ok(_)) => format!(
+            "Nothing of it is on disk: it stays in RAM, up to {} (setting session.memory_max), until it is saved or \
+             spilled to the untitled folder, or the settings session.spill_bytes or session.spill_idle spill it. {}",
+            bytes_text(max),
+            at_limit_text(storage.at_limit)
+        ),
         (KeptOwned::Memory, Err(_)) => format!(
-            "There is no disk: it stays in RAM up to {} (setting session.memory_max), and a recording stops there.",
-            bytes_text(max)
+            "There is no disk: it stays in RAM up to {} (setting session.memory_max). {}",
+            bytes_text(max),
+            at_limit_text(storage.at_limit)
         ),
         (KeptOwned::Spilled { path, spill }, _) => {
             let when = spill.as_ref().map(|note| format!(" {}", spill_text(note))).unwrap_or_default();
@@ -166,4 +187,13 @@ fn storage_hover(shown: &Shown) -> String {
     };
     let unsaved = if shown.info.unsaved { " It has changes not saved." } else { "" };
     format!("{held} {place}{unsaved}")
+}
+
+/// What happens at the RAM limit, as a sentence of the readout's tooltip.
+fn at_limit_text(at_limit: AtLimit) -> &'static str {
+    match at_limit {
+        AtLimit::Stop => "There a recording stops; nothing is dropped.",
+        AtLimit::DropOldest => "There a recording goes on and its oldest data leaves RAM, read as holes.",
+        AtLimit::Unknown(_) => "What happens there is a kind this build does not know.",
+    }
 }

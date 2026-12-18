@@ -225,3 +225,32 @@ fn a_spill_says_when_and_why_in_a_notice() {
     assert!(shows(&h, "session.spill moved its"), "the notice names the reason");
     assert!(shows(&h, "On disk in untitled/"), "the bar says where");
 }
+
+#[test]
+fn the_bar_says_what_happens_at_the_ram_limit_and_spills_from_there() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let limits = sw_commands::Limits {
+        memory_full: sw_settings::MemoryFull::DropOldest,
+        ..sw_commands::Limits::default()
+    };
+    let session = Session::on_files("roman", [1; 16], root.path().to_owned(), limits).expect("an untitled project");
+    let mut h = app_with_data(&session);
+    until(&mut h, "the bar says what happens at the limit", |h| shows(h, "Limit: drop oldest"));
+    assert!(shows(&h, "RAM 0%"), "how full its RAM limit is");
+    h.get_by_label_contains("Limit: drop oldest").click();
+    until(&mut h, "the popover offers a spill", |h| h.query_by_label("Spill to disk").is_some());
+    assert!(h.query_by_label("Save as").is_some(), "and Save as");
+    let enabled = |h: &Harness<'static, App>| h.query_by_label("Spill to disk").is_some_and(|b| !b.accesskit_node().is_disabled());
+    until(&mut h, "Spill is on once the popover is laid out", enabled);
+    h.get_by_label("Spill to disk").click();
+    until(&mut h, "the bar shows the session in the untitled folder", |h| shows(h, "On disk in untitled/"));
+    assert!(!shows(&h, "Limit: "), "on disk, the RAM limit is no more the bar's");
+}
+
+#[test]
+fn by_default_a_full_session_stops() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let session = Session::on_files("roman", [1; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
+    let mut h = app_with_data(&session);
+    until(&mut h, "the bar says what happens at the limit", |h| shows(h, "Limit: stop"));
+}

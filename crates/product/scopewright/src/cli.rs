@@ -206,6 +206,8 @@ mod tests {
             "session.spill_bytes",
             "session.spill_idle",
             "session.memory_max",
+            "session.memory_full",
+            "session.memory_warn",
             "session.open_max",
             "session.untitled_keep_days",
             "projects.similar_opens",

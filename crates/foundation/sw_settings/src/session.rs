@@ -1,5 +1,5 @@
-//! The settings of a session: how it groups its runs into tapes, how much data it keeps in RAM, when that moves to
-//! disk, and how many may be open at once (PLAT-8).
+//! The settings of a session: how it groups its runs into tapes, how much data it keeps in RAM and what happens at
+//! that limit, when it moves to disk, and how many may be open at once (PLAT-8).
 
 use core::num::NonZeroUsize;
 use exact_units::units::Byte;
@@ -16,10 +16,11 @@ pub const MACHINE_BYTES_UNKNOWN: Bytes = Bytes::new(4 << 30);
 /// How a session groups its runs into tapes, when a session in RAM moves to disk, how much RAM it may hold, how
 /// many sessions may be open at once, and how long a spilled untitled project stays to be recovered.
 ///
-/// A new session keeps its data in RAM and never drops any of it. Where it has a disk, it spills to the untitled
-/// folder past [Self::spill_bytes] or once data sat unsaved for [Self::spill_idle]. Without a disk (the web build, a
-/// spill that failed) only [Self::memory_max] bounds it: there a recording stops. A spilled untitled project left
-/// past [Self::untitled_keep], or one without tapes and user items, is removed at the next start (PLAT-20).
+/// A new session keeps its data in RAM up to [Self::memory_max]; there [Self::memory_full] stops its recording or
+/// drops its oldest data. A forecast warns [Self::memory_warn] before that. Where it has a disk, it spills to the
+/// untitled folder past [Self::spill_bytes] or once data sat unsaved for [Self::spill_idle], both off by default:
+/// `session.spill` and Save move it. A spilled untitled project left past [Self::untitled_keep], or one without tapes
+/// and user items, is removed at the next start (PLAT-20).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionSettings {
     /// A file opened into the session at least this large, in bytes, joins tape 1 and shows a bar offering it a tape
@@ -30,15 +31,21 @@ pub struct SessionSettings {
     /// spills to disk before the file is read, so RAM holds only the pieces in flight. The default is 256 MiB.
     #[schemars(with = "u64")]
     pub import_spill_bytes: Bytes,
-    /// Bytes of data past which a session in RAM spills to the untitled folder on disk.
-    #[schemars(with = "u64")]
-    pub spill_bytes: Bytes,
-    /// Seconds data stays unsaved in RAM before the session spills to the untitled folder on disk.
-    #[schemars(with = "u32")]
-    pub spill_idle: Secs<u32>,
-    /// Most RAM a session's data holds: a share of the machine's RAM, or bytes. Past it a recording stops; data is
-    /// never dropped.
+    /// Bytes of data past which a session in RAM spills to the untitled folder on disk: `"off"` (the default) or
+    /// `{ bytes = N }`.
+    pub spill_bytes: SpillBytes,
+    /// How long data stays unsaved in RAM before the session spills to the untitled folder on disk: `"off"` (the
+    /// default) or `{ secs = N }`.
+    pub spill_idle: SpillIdle,
+    /// Most RAM a session's data holds: a share of the machine's RAM, or bytes. What happens there is
+    /// `session.memory_full`.
     pub memory_max: MemoryMax,
+    /// What a session in RAM does at `session.memory_max`: `"stop"` its recording, nothing dropped (the default), or
+    /// `"drop_oldest"`, the recording going on and its oldest data leaving RAM.
+    pub memory_full: MemoryFull,
+    /// Seconds before `session.memory_max` is expected at the current fill rate that a notice warns; 0 never warns.
+    #[schemars(with = "u32")]
+    pub memory_warn: Secs<u32>,
     /// Most sessions open at once, one per open project; past it `session.new` and `open` are refused. The contract
     /// keeps a hard upper bound of its own for its lists, so a value past it counts as that bound instead.
     pub open_max: NonZeroUsize,
@@ -54,13 +61,68 @@ impl Default for SessionSettings {
         Self {
             new_tape_offer_bytes: Bytes::new(4 << 30),
             import_spill_bytes: Bytes::new(256 << 20),
-            spill_bytes: Bytes::new(512 << 20),
-            spill_idle: Secs::new(300),
+            spill_bytes: SpillBytes::Off,
+            spill_idle: SpillIdle::Off,
             memory_max: MemoryMax::default(),
+            memory_full: MemoryFull::Stop,
+            memory_warn: Secs::new(300),
             open_max: NonZeroUsize::new(16).expect("not zero"),
             untitled_keep: Days::new(14),
         }
     }
+}
+
+/// When a session in RAM spills to disk by its size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SpillBytes {
+    /// Never by its size.
+    #[default]
+    Off,
+    /// Past this many bytes in RAM.
+    Bytes(#[schemars(with = "u64")] Bytes),
+}
+
+impl SpillBytes {
+    /// The bytes past which it spills; `None` when off.
+    pub fn bytes(self) -> Option<Bytes> {
+        match self {
+            Self::Off => None,
+            Self::Bytes(bytes) => Some(bytes),
+        }
+    }
+}
+
+/// When a session in RAM spills to disk by the time its data sat unsaved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SpillIdle {
+    /// Never by that time.
+    #[default]
+    Off,
+    /// Once data sat unsaved this many seconds.
+    Secs(#[schemars(with = "u32")] Secs<u32>),
+}
+
+impl SpillIdle {
+    /// The time after which it spills; `None` when off.
+    pub fn secs(self) -> Option<Secs<u32>> {
+        match self {
+            Self::Off => None,
+            Self::Secs(secs) => Some(secs),
+        }
+    }
+}
+
+/// What a session in RAM does once it holds `session.memory_max`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryFull {
+    /// Its recording stops; nothing is dropped.
+    #[default]
+    Stop,
+    /// The recording goes on; its oldest data leaves RAM, counted and shown as holes.
+    DropOldest,
 }
 
 /// The most RAM a session's data holds.
@@ -95,7 +157,7 @@ impl MemoryMax {
 
 #[cfg(test)]
 mod tests {
-    use super::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryMax, SessionSettings};
+    use super::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
     use exact_units::Percent;
 
     #[test]
@@ -106,6 +168,15 @@ mod tests {
         assert_eq!(MemoryMax::Share(Percent::new(100)).bytes(Some(machine)), machine);
         assert_eq!(MemoryMax::Share(Percent::new(250)).bytes(None), MACHINE_BYTES_UNKNOWN, "past 100 % is all of it");
         assert_eq!(MemoryMax::Bytes(Bytes::new(1 << 20)).bytes(Some(machine)), Bytes::new(1 << 20));
+    }
+
+    #[test]
+    fn automatic_spill_is_off_and_a_full_session_stops_by_default() {
+        let settings = SessionSettings::default();
+        assert_eq!((settings.spill_bytes, settings.spill_idle), (SpillBytes::Off, SpillIdle::Off));
+        assert_eq!((settings.spill_bytes.bytes(), settings.spill_idle.secs()), (None, None));
+        assert_eq!(settings.memory_full, MemoryFull::Stop);
+        assert_eq!(settings.memory_warn.get(), 300, "a notice 5 minutes before the RAM limit");
     }
 
     #[test]

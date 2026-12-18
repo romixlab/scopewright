@@ -1,13 +1,17 @@
 //! A session's data in RAM (PLAT-8).
 //!
-//! A new session keeps its data in a store in memory that drops nothing ([sw_capture::Captures::kept]). A keeper,
-//! one task per session, moves it to a folder of its own under the untitled folder once it holds more than
-//! `session.spill_bytes`, or once data sat unsaved for `session.spill_idle` ([crate::spilling]); a recording goes on
-//! through it. Without
-//! a disk (a session in memory, as on the web, or a spill that failed) only `session.memory_max` bounds it: once the
-//! store holds that much it refuses data, the keeper stops the recording, and the session says so in its storage.
-//! Nothing is dropped.
+//! A new session keeps its data in a store in memory ([sw_capture::Captures::kept]) of at most `session.memory_max`.
+//! There, as `session.memory_full` says, the store refuses data and a keeper, one task per session, stops the
+//! recording; or the store drops its oldest pieces and the recording goes on, what was dropped counted and read as
+//! evicted holes (PLAT-39). The keeper forecasts when the store reaches its limit from the rate it filled at lately
+//! ([crate::fill]), and the session tells that within `session.memory_warn`.
+//!
+//! The keeper moves the store to a folder of its own under the untitled folder once it holds more than
+//! `session.spill_bytes`, or once data sat unsaved for `session.spill_idle`, each when set ([crate::spilling]); a
+//! recording goes on through it. Both are off by default: `session.spill` and Save move it then. A spilled store keeps
+//! every piece.
 
+use crate::fill::{self, Fill};
 use crate::lock::locked;
 use crate::marks;
 use crate::project::Project;
@@ -19,8 +23,8 @@ use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::SessionTime;
 use sw_capture::eventfull_store::Subscription;
 use sw_capture::{CaptureError, Captures, Held, SessionClock};
-use sw_session_api::{ChangeKind, KeptOwned, SpillNote, SpillWhy, StorageOwned};
-use sw_settings::{Bytes, SessionSettings};
+use sw_session_api::{AtLimit, ChangeKind, KeptOwned, SpillNote, SpillWhy, StorageOwned};
+use sw_settings::{Bytes, MemoryFull, SessionSettings};
 use wire_weaver::call::BoxFuture;
 use ww_si::exact_units::prefix::One;
 use ww_si::exact_units::units::Second;
@@ -36,17 +40,24 @@ const KEEPER: &str = "sw-session-keeper";
 /// The least time between two looks of the keeper: a recording changes the store at every item, and a look counts
 /// the store's memory under its lock.
 const LOOK_GAP: Millis<i64> = Millis::new(200);
+/// How often the keeper looks again while it forecasts the limit, also with no change of the store: a recording that
+/// stopped lets the forecast fade.
+const FORECAST_GAP: Nanos<i64> = Nanos::new(5_000_000_000);
 
 /// When a session's data in RAM moves to disk, how much RAM it holds, and how long a spilled untitled project stays
 /// to be recovered: the settings `session.*` on this machine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// Bytes of data in RAM past which a session spills to disk.
-    pub spill_bytes: Bytes,
-    /// How long data stays unsaved in RAM before the session spills to disk.
-    pub spill_idle: Nanos<i64>,
+    /// Bytes of data in RAM past which a session spills to disk; `None` spills never by its size.
+    pub spill_bytes: Option<Bytes>,
+    /// How long data stays unsaved in RAM before the session spills to disk; `None` spills never by that time.
+    pub spill_idle: Option<Nanos<i64>>,
     /// Most bytes a session's store holds in RAM.
     pub memory_max: Bytes,
+    /// What a new session's store does at `memory_max`.
+    pub memory_full: MemoryFull,
+    /// How long before `memory_max` is expected a session tells it; 0 never.
+    pub memory_warn: Secs<u32>,
     /// How long a spilled untitled project stays in the untitled folder before it is removed unopened (PLAT-20).
     pub untitled_keep: Secs<u64>,
 }
@@ -54,24 +65,29 @@ pub struct Limits {
 impl Limits {
     /// The limits `settings` set on a machine of `machine` bytes of RAM, `None` when not known.
     pub fn of(settings: &SessionSettings, machine: Option<Bytes>) -> Self {
-        let idle = i64::from(settings.spill_idle.get()).saturating_mul(1_000_000_000);
+        let idle = settings
+            .spill_idle
+            .secs()
+            .map(|secs| Nanos::new(i64::from(secs.get()).saturating_mul(1_000_000_000)));
         let keep = settings
             .untitled_keep
             .convert::<Second, One, u64>()
             .expect("every day count is a whole number of seconds");
         Self {
-            spill_bytes: settings.spill_bytes,
-            spill_idle: Nanos::new(idle),
+            spill_bytes: settings.spill_bytes.bytes(),
+            spill_idle: idle,
             memory_max: settings.memory_max.bytes(machine),
+            memory_full: settings.memory_full,
+            memory_warn: settings.memory_warn,
             untitled_keep: keep,
         }
     }
+}
 
-    /// `spill_idle` in whole seconds, as the setting gives it; past `u32::MAX` seconds, that.
-    fn idle_secs(&self) -> Secs<u32> {
-        let secs = self.spill_idle.get() / 1_000_000_000;
-        Secs::new(u32::try_from(secs.max(0)).unwrap_or(u32::MAX))
-    }
+/// `idle` in whole seconds, as the setting gives it; past `u32::MAX` seconds, that.
+fn idle_secs(idle: Nanos<i64>) -> Secs<u32> {
+    let secs = idle.get() / 1_000_000_000;
+    Secs::new(u32::try_from(secs.max(0)).unwrap_or(u32::MAX))
 }
 
 impl Default for Limits {
@@ -81,13 +97,15 @@ impl Default for Limits {
     }
 }
 
-/// A store in memory for a new session with `record` on `clock`, kept whole within `limits`.
+/// A store in memory for a new session with `record` on `clock`, of at most `limits.memory_max`, that stops or drops
+/// there as `limits.memory_full` says.
 ///
 /// # Errors
 ///
 /// [CaptureError] when the store cannot be made, such as a `memory_max` below eventfull's least.
 pub(crate) fn store(limits: &Limits, record: [u8; 16], clock: SessionClock) -> Result<Captures, CaptureError> {
-    Captures::kept(limits.memory_max, limits.spill_bytes, app_session(record), clock)
+    let drops = limits.memory_full == MemoryFull::DropOldest;
+    Captures::kept(limits.memory_max, drops, app_session(record), clock)
 }
 
 /// The session of the app's calls in each store a session with `record` writes: the record's first bytes.
@@ -148,6 +166,10 @@ struct Watch {
     failed: Option<u64>,
     /// The store the session told it was full, by the same count.
     told_full: Option<u64>,
+    /// The store the session told it dropped, by the same count.
+    told_dropping: Option<u64>,
+    /// What the store took in lately, for the forecast, and which store it is by the same count.
+    fill: (u64, Fill),
 }
 
 /// A wait of the keeper until its session's unsaved data comes due, kept across its looks: a wait of the system
@@ -217,43 +239,106 @@ async fn wait(subscription: &mut Subscription, nudge: &Nudge, due: &mut Due) -> 
 
 /// What the keeper does after a look.
 enum Then {
-    /// Waits for a change of the store or a nudge, and for `at` when the unsaved data comes due then. Only a session
-    /// that can spill reads its clock: one without a disk is `timed` not, and looked at by its changes alone.
+    /// Waits for a change of the store or a nudge, and for `at` when the unsaved data comes due then or the forecast
+    /// is due a look. Only a session that can spill or forecasts reads its clock: another is `timed` not, and looked
+    /// at by its changes alone.
     Wait { at: Option<SessionTime>, timed: bool },
     /// Spills the session now, because of this.
     Spill(SpillWhy),
 }
 
-/// Whether `session` spills now, as its data came due, and stops its recording once its store is full; see [Then].
+/// Whether `session` spills now, as its data came due, and stops its recording once its store is full; when it
+/// reaches its limit; see [Then].
 fn look(session: &Session, stores: u64, watch: &mut Watch) -> Then {
-    let (captures, unsaved) = {
+    let (captures, unsaved, recording) = {
         let tapes = session.tapes();
-        (tapes.captures().clone(), tapes.unstored())
+        (tapes.captures().clone(), tapes.unstored(), tapes.recording().is_some())
     };
     let Some(held) = counted(session, &captures, stores, watch) else {
+        tell_forecast(session, None);
         return Then::Wait { at: None, timed: false };
     };
-    if watch.failed == Some(stores) || !spills(session, &captures) {
+    let spilling = watch.failed != Some(stores) && spills(session, &captures);
+    if !recording {
+        // Only a recording fills RAM toward its limit; the clock is read for a spill alone.
+        watch.fill = (stores, Fill::default());
+        tell_forecast(session, None);
+    }
+    if !recording && !spilling {
         watch.since = None;
         return Then::Wait { at: None, timed: false };
     }
     let now = session.clock.now();
-    watch.since = if unsaved { Some(watch.since.unwrap_or(now)) } else { None };
     let limits = *locked(&session.limits);
-    let due = watch
-        .since
-        .map(|since| SessionTime::new(Nanos::new(since.raw().saturating_add(limits.spill_idle.get()))));
-    if held.bytes >= limits.spill_bytes {
-        return Then::Spill(SpillWhy::Size { spill_bytes: limits.spill_bytes });
+    let again = (recording && forecast(session, &captures, (stores, &held), (now, limits.memory_warn), &mut watch.fill)).then(|| {
+        let gap = FORECAST_GAP.get();
+        SessionTime::new(Nanos::new((now.raw() / gap).saturating_add(1).saturating_mul(gap)))
+    });
+    if !spilling {
+        watch.since = None;
+        return Then::Wait { at: again, timed: again.is_some() };
     }
-    if due.is_some_and(|due| now >= due) {
-        return Then::Spill(SpillWhy::Idle { spill_idle: limits.idle_secs() });
+    watch.since = if unsaved { Some(watch.since.unwrap_or(now)) } else { None };
+    if let Some(spill_bytes) = limits.spill_bytes
+        && held.bytes >= spill_bytes
+    {
+        return Then::Spill(SpillWhy::Size { spill_bytes });
     }
-    Then::Wait { at: due, timed: true }
+    let due = limits
+        .spill_idle
+        .zip(watch.since)
+        .map(|(idle, since)| (SessionTime::new(Nanos::new(since.raw().saturating_add(idle.get()))), idle));
+    if let Some((at, idle)) = due
+        && now >= at
+    {
+        return Then::Spill(SpillWhy::Idle { spill_idle: idle_secs(idle) });
+    }
+    let at = [due.map(|(at, _)| at), again].into_iter().flatten().min();
+    Then::Wait { at, timed: true }
+}
+
+/// When `session`'s store `captures`, its store `stores` by their count and holding `held`, reaches its limit, with
+/// what it took in by `now` noted in `fill`; told within `warn` alone. Whether it forecasts one.
+fn forecast(
+    session: &Session,
+    captures: &Captures,
+    (stores, held): (u64, &Held),
+    (now, warn): (SessionTime, Secs<u32>),
+    fill: &mut (u64, Fill),
+) -> bool {
+    if fill.0 != stores {
+        *fill = (stores, Fill::default());
+    }
+    fill.1.add(now, Bytes::new(held.bytes.get().saturating_add(held.dropped.get())));
+    let ahead = match captures.memory_max() {
+        Some(max) if !on_disk(captures) => fill::forecast(&fill.1, held, max, warn),
+        _ => None,
+    };
+    tell_forecast(session, ahead);
+    ahead.is_some()
+}
+
+/// Keeps `ahead` as `session`'s forecast, and tells its callers when it changed.
+fn tell_forecast(session: &Session, ahead: Option<Secs<u32>>) {
+    let before = core::mem::replace(&mut *locked(&session.full_in), ahead);
+    if before != ahead {
+        session.note(ChangeKind::Storage);
+    }
+}
+
+/// Whether the store `captures` moved to a folder.
+fn on_disk(captures: &Captures) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    return captures.spilled_to().is_some();
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = captures;
+        false
+    }
 }
 
 /// What `session`'s store `captures`, its store `stores` by their count, holds in RAM; `None` for a store of a file or
-/// one whose memory cannot be counted. A full store stops the recording, once per store.
+/// one whose memory cannot be counted. A full store stops the recording, and one that drops is told, once per store.
 fn counted(session: &Session, captures: &Captures, stores: u64, watch: &mut Watch) -> Option<Held> {
     let held = match captures.held()? {
         Ok(held) => held,
@@ -265,6 +350,11 @@ fn counted(session: &Session, captures: &Captures, stores: u64, watch: &mut Watc
     if held.full && watch.told_full != Some(stores) {
         watch.told_full = Some(stores);
         full(session, captures.memory_max());
+    }
+    if held.dropped.get() > 0 && watch.told_dropping != Some(stores) {
+        watch.told_dropping = Some(stores);
+        marks::memory_dropping(captures.memory_max().map_or(0, |max| max.get()));
+        session.note(ChangeKind::Storage);
     }
     Some(held)
 }
@@ -289,7 +379,7 @@ pub(crate) fn can_spill(session: &Session) -> bool {
 /// Whether `bytes` more fit `session`'s store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Room {
-    /// They fit: in RAM below its limit, or on disk.
+    /// They fit: in RAM below its limit, or on disk; in a store that drops, they fit its limit alone.
     Fits,
     /// They fit only once the session spills to disk.
     Spill,
@@ -297,7 +387,8 @@ pub(crate) enum Room {
     Full(Bytes),
 }
 
-/// Whether `bytes` more fit `session`'s store, with what it holds in RAM now.
+/// Whether `bytes` more fit `session`'s store, with what it holds in RAM now; a store that drops makes room by dropping
+/// its oldest pieces, so only `bytes` count there.
 pub(crate) fn room_for(session: &Session, bytes: Bytes) -> Room {
     let captures = session.tapes().captures().clone();
     let (Some(held), Some(max)) = (captures.held(), captures.memory_max()) else {
@@ -308,6 +399,7 @@ pub(crate) fn room_for(session: &Session, bytes: Bytes) -> Room {
         return Room::Fits;
     }
     let held = match held {
+        Ok(_) if captures.drops() => Bytes::new(0),
         Ok(held) => held.bytes,
         Err(error) => {
             // The store still bounds what it takes, and says so when it is full.
@@ -371,14 +463,18 @@ pub(crate) fn storage(session: &Session, saved: bool) -> StorageOwned {
     let held = captures.held().and_then(Result::ok);
     let in_memory = held.map_or(0, |held| held.bytes.get());
     let note = locked(&session.project).as_ref().and_then(Project::spill_note);
-    let (kept, on_disk) = kept(&captures, saved, note);
+    let full_in = *locked(&session.full_in);
+    let (kept, disk) = kept(&captures, saved, note);
     StorageOwned {
         kept: if held.is_none() && !saved { KeptOwned::Saved } else { kept },
-        bytes: Bytes::new(in_memory.saturating_add(on_disk)),
+        bytes: Bytes::new(in_memory.saturating_add(disk)),
         in_memory: Bytes::new(in_memory),
         memory_max: captures.memory_max().unwrap_or(Bytes::new(0)),
         full: held.is_some_and(|held| held.full),
         compared: session.compared.load(Ordering::Acquire),
+        at_limit: if captures.drops() { AtLimit::DropOldest } else { AtLimit::Stop },
+        dropped: held.map_or(Bytes::new(0), |held| held.dropped),
+        full_in: full_in.filter(|_| held.is_some() && !on_disk(&captures)),
     }
 }
 

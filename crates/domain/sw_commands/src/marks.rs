@@ -138,6 +138,15 @@ pub(crate) fn memory_full(memory_max: u64) {
     );
 }
 
+/// A session's store holds `memory_max` bytes in RAM and drops its oldest pieces from now on (PLAT-39).
+pub(crate) fn memory_dropping(memory_max: u64) {
+    logweaver_marks::warn!(
+        name: "session.memory_dropping",
+        "a session holds {memory_max} bytes in RAM, its most: its oldest data leaves RAM",
+        memory_max: u64 = memory_max
+    );
+}
+
 /// A session's data in RAM moved to the untitled folder, as `note` says (PLAT-8).
 pub(crate) fn spilled(note: &sw_session_api::SpillNote) {
     use sw_session_api::SpillWhy;

@@ -228,7 +228,7 @@ impl Window {
 
     /// The shell with the window's slots.
     fn show(&mut self, ui: &mut egui::Ui, layered: &mut Layered, badge: u32) -> ShellOutput {
-        let (storage, spilled) = (self.keeper.storage_item(), self.keeper.spilled_item());
+        let (storage, place) = (self.keeper.storage_item(), self.keeper.place_item());
         let untitled = self.recoverer.as_ref().and_then(Recoverer::item);
         let keeper = &mut self.keeper;
         let recoverer = &mut self.recoverer;
@@ -250,7 +250,10 @@ impl Window {
         let slots = with_timeline_bar(slots, timeline, ui.ctx());
         let slots = storage.into_iter().fold(slots, Slots::bottom_right);
         let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
-        let slots = with_bottom_item(slots, spilled, sw_session_ui::SPILLED, |ui| keeper.spilled_ui(ui));
+        let slots = match place {
+            Some((id, item)) => with_bottom_item(slots, Some(item), id, |ui| keeper.place_ui(ui)),
+            None => slots,
+        };
         let slots = with_bottom_item(slots, untitled, sw_session_ui::UNTITLED, |ui| {
             if let Some(recoverer) = recoverer.as_mut() {
                 recoverer.ui(ui);

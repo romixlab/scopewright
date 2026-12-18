@@ -19,12 +19,17 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A sound file dragged over a sound lane shows drop zones: at the drop time, append, at file time, new track (FILE-4).
 - The bottom bar's Placed choice moves a drop's files to another place afterwards (FILE-4).
 - A lane holding several files names each file's run in its source badge and layer list (FILE-4).
+- `session.memory_full` drop_oldest keeps a recording going at the RAM limit, dropping the oldest data as holes (PLAT-39).
+- A notice and the bottom bar tell when the RAM limit is due, within `session.memory_warn`, with Save and Spill (PLAT-39).
 
 ### Changed
 
 - A spectrogram stores its cells as 0.1 dB levels, about a tenth of the bytes before (TL-235).
 - `session.spectrograms` lists each spectrogram's time steps and track from the start; contract version 29 (TL-13).
 - `session.current` tells when and why a session spilled (`SpillNote`); contract version 31 (PLAT-8).
+- `session.spill_bytes` and `session.spill_idle` are off by default; a session spills only when asked (PLAT-8).
+- `session.current` tells what happens at the RAM limit, what was dropped and when it is due; contract version 34 (PLAT-39).
+- The bottom bar's RAM readout shows how full the limit is and what happens there (PLAT-39).
 - A save shows in the bottom bar's Jobs with its progress and no Cancel; the separate readout is gone (PLAT-8).
 - Timeline tooltips and `capture.items` tell an item from one description: the tooltip's title is the item's line (AI-20).
 - A UART chunk's tooltip is titled by its text, a burst's by its peak and centroid (AI-20).
