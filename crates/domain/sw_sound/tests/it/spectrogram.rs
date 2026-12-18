@@ -24,15 +24,16 @@ fn sine(samples: u32) -> Vec<i64> {
         .collect()
 }
 
-/// The bin of the largest cell of grid track `track` of `run`.
+/// The bin of the largest cell of grid track `track` of `run`, whose cells are levels in steps of 0.1 dB
+/// (`Precision::DEFAULT`). Every block must read: a block of another element type is passed over, not an error.
 fn peak(captures: &Captures, run: eventfull_core::RunId, track: eventfull_core::TrackId) -> (u32, u64) {
     let held = captures.store().read_run(run).expect("the result reads");
     let chain = held.chain_of(track);
     let index = chain.grid_index(track).expect("a grid");
     let bins = FFT / 2 + 1;
-    let (mut best, mut at, mut steps) = (f32::MIN, 0, 0u64);
-    chain
-        .grid_cells::<f32>(&index, i64::MIN..i64::MAX, &[0..bins], 0, |c| {
+    let (mut best, mut at, mut steps) = (i16::MIN, 0, 0u64);
+    let visit = chain
+        .grid_cells::<i16>(&index, i64::MIN..i64::MAX, &[0..bins], 0, |c| {
             let eventfull_store::read::GridValues::Cells(values) = c.values else {
                 return;
             };
@@ -47,6 +48,8 @@ fn peak(captures: &Captures, run: eventfull_core::RunId, track: eventfull_core::
             }
         })
         .expect("the cells read");
+    assert_eq!(visit.unread, 0, "every block reads: {:?}", visit.first_unread);
+    assert!(visit.blocks > 0, "blocks read");
     (at, steps)
 }
 
