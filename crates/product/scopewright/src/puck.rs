@@ -7,6 +7,7 @@
 //! The app holds one [Puck] in the egui context ([Shared]), so the frame loop and the Settings window of every window
 //! reach the same device.
 
+#[cfg(unix)]
 use std::sync::{Arc, Mutex};
 use ve_theme::settings::SettingsUi;
 
@@ -25,13 +26,11 @@ pub(crate) struct Puck {
     panel: ve_spacemouse::SettingsPanel,
 }
 
-/// No device where spacenavd's socket cannot be.
-#[cfg(not(unix))]
-pub(crate) struct Puck;
-
 /// The app's [Puck], kept in the egui context.
+#[cfg(unix)]
 pub(crate) type Shared = Arc<Mutex<Puck>>;
 
+#[cfg(unix)]
 fn key() -> egui::Id {
     egui::Id::new("scopewright::puck")
 }
