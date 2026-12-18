@@ -1,11 +1,12 @@
-//! The commands the opening sends: a dialog if asked, then `session.open_file`, on the window's connection as the
-//! person at it; the reads of the jobs that read sound files, and their cancels (FILE-2).
+//! The commands the opening sends: a dialog if asked, then `session.open_file`, or `session.open_file_onto` for a file
+//! dropped on a sound lane (FILE-4), on the window's connection as the person at it; the reads of the jobs that read
+//! sound files, and their cancels (FILE-2); and `session.remove_file_run` of the files a drop moves.
 
 use super::{PickKind, Picker};
 use std::path::PathBuf;
 use std::sync::Arc;
-use sw_api::sw_api_types::SessionTime;
-use sw_api::sw_session_api::{FileOpened, FilePathOwned, JobId, JobInfoOwned, PROJECT_PATH_MAX, Spill};
+use sw_api::sw_api_types::{RunId, SessionTime, TrackRef};
+use sw_api::sw_session_api::{FileOpened, FilePathOwned, JobId, JobInfoOwned, OntoStart, PROJECT_PATH_MAX, Spill};
 use sw_panels::Api;
 use ww_api::prelude::MaxLen;
 
@@ -17,6 +18,15 @@ pub(crate) enum Pick {
     Path(PathBuf),
 }
 
+/// Where an open places a sound file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum How {
+    /// On a track of its own, from this time; none: the time its header says, else now.
+    New(Option<SessionTime>),
+    /// Onto this track, from where this says.
+    Onto(TrackRef, OntoStart),
+}
+
 /// How a call of the opening ended.
 #[derive(Debug)]
 pub(crate) enum Done {
@@ -26,10 +36,19 @@ pub(crate) enum Done {
     Opened {
         /// The file.
         file: PathBuf,
-        /// The time it was asked to start at.
-        at: Option<SessionTime>,
+        /// Where it was asked to go.
+        how: How,
+        /// The drop it came from, whose place the bar offers to change.
+        offer: Option<u32>,
         /// What opened, or why it did not.
         result: Result<FileOpened, String>,
+    },
+    /// The runs of the drop `offer` were removed to be placed again, or why not.
+    Removed {
+        /// The drop.
+        offer: u32,
+        /// Why a removal failed; the runs before it are gone.
+        result: Result<(), String>,
     },
     /// The jobs of the reads, each as the session lists it or why not.
     Jobs(Vec<(JobId, Result<JobInfoOwned, String>)>),
@@ -42,8 +61,8 @@ pub(crate) enum Done {
     },
 }
 
-/// Gets the path, then opens it from `at`, answering a large sound's question by `spill`.
-pub(crate) async fn open(api: Api, pick: Pick, (at, spill): (Option<SessionTime>, Spill)) -> Done {
+/// Gets the path, then opens it as `how` says, answering a large sound's question by `spill`, for the drop `offer`.
+pub(crate) async fn open(api: Api, pick: Pick, (how, spill): (How, Spill), offer: Option<u32>) -> Done {
     let file = match pick {
         Pick::Path(file) => file,
         Pick::Ask(picker, kind) => match picker.pick(kind).await {
@@ -51,8 +70,19 @@ pub(crate) async fn open(api: Api, pick: Pick, (at, spill): (Option<SessionTime>
             None => return Done::Cancelled,
         },
     };
-    let result = send(&api, &file, (at, spill)).await;
-    Done::Opened { file, at, result }
+    let result = send(&api, &file, (how, spill)).await;
+    Done::Opened { file, how, offer, result }
+}
+
+/// Removes `runs`, the files of the drop `offer`, in order; stops at the first that fails.
+pub(crate) async fn remove(api: Api, offer: u32, runs: Vec<RunId>) -> Done {
+    let cx = api.cx();
+    for run in runs {
+        if let Err(error) = api.session().remove_file_run(&cx, run).await {
+            return Done::Removed { offer, result: Err(error.to_string()) };
+        }
+    }
+    Done::Removed { offer, result: Ok(()) }
 }
 
 /// Reads the jobs `jobs`.
@@ -71,10 +101,15 @@ pub(crate) async fn cancel(api: Api, job: JobId) -> Done {
     Done::Stopped { job, result }
 }
 
-/// `session.open_file` of `file`.
-async fn send(api: &Api, file: &std::path::Path, (at, spill): (Option<SessionTime>, Spill)) -> Result<FileOpened, String> {
+/// `session.open_file` of `file`, or `session.open_file_onto` where `how` names a track.
+async fn send(api: &Api, file: &std::path::Path, (how, spill): (How, Spill)) -> Result<FileOpened, String> {
     let text = file.to_str().ok_or_else(|| "its path is not text".to_owned())?;
     let path =
         MaxLen::<String, PROJECT_PATH_MAX>::new(text.to_owned()).map_err(|e| format!("a path is at most {PROJECT_PATH_MAX} bytes: {e}"))?;
-    api.session().open_file(&api.cx(), FilePathOwned(path), at, spill).await.map_err(|e| e.to_string())
+    let (path, cx) = (FilePathOwned(path), api.cx());
+    let opened = match how {
+        How::New(at) => api.session().open_file(&cx, path, at, spill).await,
+        How::Onto(track, start) => api.session().open_file_onto(&cx, path, track, start, spill).await,
+    };
+    opened.map_err(|e| e.to_string())
 }

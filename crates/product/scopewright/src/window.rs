@@ -175,11 +175,14 @@ impl Window {
         if let Some(clicked) = &out.bottom.clicked {
             self.files.answer(clicked);
         }
+        if let Some((id, index)) = &out.bottom.chosen {
+            self.files.choose(id, *index);
+        }
         for fired in &out.fired {
             self.keeper.fire(fired.id);
             self.files.fire(fired.id);
         }
-        self.files.take_drops(ui.ctx(), |pos| sw_timeline_ui::time_at(ui.ctx(), pos));
+        self.files.take_drops(ui.ctx(), |pos| drop_at(ui.ctx(), pos));
         let asked = self.follow_tabs(&out.documents);
         self.keeper.ask_ui(ui.ctx());
         let start = sw_timeline_ui::take_start(ui.ctx());
@@ -327,4 +330,21 @@ fn picked(out: &ShellOutput) -> Option<Page> {
     let fired = out.fired.iter().rev().find_map(|f| Page::of_action(f.id));
     let listed = out.palette_picked.as_ref().filter(|p| p.group == PAGES_GROUP).and_then(|p| Page::of(&p.id));
     fired.or(listed)
+}
+
+/// Where a file dropped at `pos` goes: onto the sound lane under it as its zone says, else from the time under it on
+/// the timeline's lanes (FILE-4).
+fn drop_at(ctx: &egui::Context, pos: egui::Pos2) -> sw_session_ui::DropAt {
+    use sw_session_ui::{DropAt, Place};
+    use sw_timeline_ui::Zone;
+    if let Some(onto) = sw_timeline_ui::onto_at(ctx, pos) {
+        let place = match onto.zone {
+            Zone::At => Place::At,
+            Zone::Append => Place::Append,
+            Zone::FileTime => Place::FileTime,
+            Zone::NewTrack => Place::NewTrack,
+        };
+        return DropAt::Onto { track: onto.track, place, at: onto.at };
+    }
+    sw_timeline_ui::time_at(ctx, pos).map_or(DropAt::Off, DropAt::Time)
 }

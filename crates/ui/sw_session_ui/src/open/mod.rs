@@ -8,6 +8,10 @@
 //! time its own header says, else now. A dialog is a [Picker]: the app's is the system's file dialog, a test's one
 //! that answers a path.
 //!
+//! A sound file dropped on a sound lane goes where the zone under the pointer says (FILE-4): onto that track with
+//! `session.open_file_onto`, from the drop's time, after the track's end or at the file's own time, or on a track
+//! of its own. The bottom bar then offers to move the drop's files to another of those places (module `placed`).
+//!
 //! A sound file is read as a session job, shown among the bottom bar's jobs until it ends (FILE-2). One whose samples
 //! take at least `session.import_spill_bytes`, opened into a session in RAM, first asks on the bar whether the
 //! session spills to disk before it is read.
@@ -16,16 +20,18 @@ mod asks;
 mod model;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
+mod placed;
 mod reads;
 
 use crate::notice::Notice;
 use asks::{Answer, Asks};
-use model::{Done, Pick};
+use model::{Done, How, Pick};
+use placed::Offer;
 use reads::Reads;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use sw_api::sw_api_types::SessionTime;
+use sw_api::sw_api_types::{SessionTime, TrackRef};
 use sw_api::sw_session_api::{ChangeKind, FileOpened, Spill};
 use sw_panels::{Api, Changes};
 use ve_basics::actions::Action;
@@ -35,6 +41,7 @@ use ve_theme::Tone;
 use wire_weaver::call::BoxFuture;
 
 pub use asks::{DONT_OPEN, KEEP_IN_RAM, SPILL_FIRST};
+pub use placed::{KEEP, PLACED, Place};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::Dialog;
@@ -95,6 +102,24 @@ pub fn actions() -> [Action; 5] {
     ]
 }
 
+/// Where a drop on the window places its files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropAt {
+    /// Off the timeline's lanes: each from the time its header says, else now.
+    Off,
+    /// On the lanes, over no sound lane: each on a track of its own from this time.
+    Time(SessionTime),
+    /// On a sound lane (FILE-4).
+    Onto {
+        /// The track the lane shows.
+        track: TrackRef,
+        /// The zone's place.
+        place: Place,
+        /// The session time under the pointer.
+        at: SessionTime,
+    },
+}
+
 /// What asks the person for a path: the system's file dialog, or a test's answer.
 pub trait Picker: Send + Sync {
     /// Asks for a file of `kind`; `None` when the person closed the dialog without a pick.
@@ -110,6 +135,10 @@ pub struct Files {
     feed: Feed<Done, Changes>,
     asks: Asks,
     reads: Reads,
+    /// The last drop on a sound lane, whose place the bar offers to change.
+    offer: Option<Offer>,
+    /// The key of the next drop on a sound lane.
+    drops: u32,
     notices: Vec<Notice>,
 }
 
@@ -124,6 +153,8 @@ impl Files {
             calls: Calls::new(),
             asks: Asks::default(),
             reads: Reads::default(),
+            offer: None,
+            drops: 0,
             notices: Vec::new(),
         }
     }
@@ -163,24 +194,44 @@ impl Files {
         let Some(picker) = self.picker.clone() else {
             return self.notice(Tone::Warn, NO_DIALOG.to_owned());
         };
-        self.start(model::open(self.api.clone(), Pick::Ask(picker, kind), (None, Spill::Ask)));
+        self.start(model::open(self.api.clone(), Pick::Ask(picker, kind), (How::New(None), Spill::Ask), None));
     }
 
     /// Opens `path`, starting a sound at `at` when it is known: the time under the pointer.
     pub fn open(&mut self, path: PathBuf, at: Option<SessionTime>) {
-        self.start(model::open(self.api.clone(), Pick::Path(path), (at, Spill::Ask)));
+        self.start(model::open(self.api.clone(), Pick::Path(path), (How::New(at), Spill::Ask), None));
     }
 
-    /// Opens each file dropped on the window since the last frame; `at` says the time under the pointer.
-    pub fn take_drops(&mut self, ctx: &egui::Context, at: impl Fn(egui::Pos2) -> Option<SessionTime>) {
+    /// Opens each file dropped on the window since the last frame; `at` says where a drop at a point goes.
+    pub fn take_drops(&mut self, ctx: &egui::Context, at: impl Fn(egui::Pos2) -> DropAt) {
         let dropped = ctx.input(|input| input.raw.dropped_files.clone());
         if dropped.is_empty() {
             return;
         }
-        let time = ctx.input(|input| input.pointer.hover_pos()).and_then(at);
+        let (how, offer) = match ctx.input(|input| input.pointer.hover_pos()).map_or(DropAt::Off, at) {
+            DropAt::Off => (How::New(None), None),
+            DropAt::Time(at) => (How::New(Some(at)), None),
+            DropAt::Onto { track, place, at } => {
+                let offer = Offer::new(self.drops, (track, at), place);
+                self.drops = self.drops.wrapping_add(1);
+                let how = offer.how();
+                let key = offer.key();
+                self.offer = Some(offer);
+                (how, Some(key))
+            }
+        };
         for file in dropped {
-            self.open(file.path().to_path_buf(), time);
+            self.start(model::open(self.api.clone(), Pick::Path(file.path().to_path_buf()), (how, Spill::Ask), offer));
         }
+    }
+
+    /// Takes the bottom bar's choice of option `index` in `id`; returns whether it moved the last drop's files.
+    pub fn choose(&mut self, id: &str, index: usize) -> bool {
+        let Some(offer) = &mut self.offer else { return false };
+        let key = offer.key();
+        let Some(runs) = offer.choose(id, index) else { return false };
+        self.start(model::remove(self.api.clone(), key, runs));
+        true
     }
 
     /// Takes the answers of the opens that finished and the state of the reads, showing each read in `jobs`; sends
@@ -200,18 +251,27 @@ impl Files {
         }
     }
 
-    /// The bottom bar's items: the question of each large file that waits for an answer.
+    /// The bottom bar's items: the question of each large file that waits for an answer, and where the last drop on
+    /// a sound lane placed its files.
     pub fn bar_items(&self) -> Vec<Item> {
-        self.asks.items()
+        let mut items = self.asks.items();
+        if let Some(offer) = &self.offer {
+            items.extend(offer.items(&self.reads.jobs()));
+        }
+        items
     }
 
     /// Takes the bottom bar's click on `clicked`; returns whether it answered a question.
     pub fn answer(&mut self, clicked: &str) -> bool {
+        if self.offer.as_ref().is_some_and(|offer| offer.kept(clicked)) {
+            self.offer = None;
+            return true;
+        }
         let Some((ask, answer)) = self.asks.answer(clicked) else {
             return false;
         };
         if let Answer::Open(spill) = answer {
-            self.start(model::open(self.api.clone(), Pick::Path(ask.file), (ask.at, spill)));
+            self.start(model::open(self.api.clone(), Pick::Path(ask.file), (ask.how, spill), ask.offer));
         }
         true
     }
@@ -224,8 +284,9 @@ impl Files {
     fn done(&mut self, ctx: &egui::Context, jobs: &Jobs, done: Done) {
         match done {
             Done::Cancelled | Done::Stopped { result: Ok(()), .. } => {}
-            Done::Opened { file, at, result: Ok(opened) } => self.opened(ctx, jobs, file, (at, opened)),
+            Done::Opened { file, how, offer, result: Ok(opened) } => self.opened(ctx, jobs, file, ((how, offer), opened)),
             Done::Opened { file, result: Err(error), .. } => self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file))),
+            Done::Removed { offer, result } => self.removed(offer, result),
             Done::Jobs(read) => {
                 for (job, listed) in read {
                     let notice = self.reads.update(job, listed);
@@ -236,11 +297,14 @@ impl Files {
         }
     }
 
-    fn opened(&mut self, ctx: &egui::Context, jobs: &Jobs, file: PathBuf, (at, opened): (Option<SessionTime>, FileOpened)) {
+    fn opened(&mut self, ctx: &egui::Context, jobs: &Jobs, file: PathBuf, ((how, offer), opened): ((How, Option<u32>), FileOpened)) {
         let name = name(&file);
         match opened {
             FileOpened::Project(_) => self.notice(Tone::Good, format!("Opened the project {name}")),
             FileOpened::Sound(opened) => {
+                if let Some(current) = self.offer.as_mut().filter(|current| Some(current.key()) == offer) {
+                    current.push(file.clone(), opened.run, opened.job);
+                }
                 if self.reads.push(jobs, file, opened) {
                     self.feed.read_within(ctx, Duration::ZERO);
                 } else {
@@ -249,12 +313,27 @@ impl Files {
                 }
             }
             FileOpened::SpillAsked { bytes } => {
-                if !self.asks.push(file, at, bytes) {
+                if !self.asks.push(file, (how, offer), bytes) {
                     let text = format!("{name} was not opened: {} files wait for an answer", asks::ASKS_MAX);
                     self.notice(Tone::Crit, text);
                 }
             }
             FileOpened::Unknown(_) => self.notice(Tone::Good, format!("Opened {name}")),
+        }
+    }
+
+    /// The runs of the drop `key` were removed, or why not: its files open again at their new place.
+    fn removed(&mut self, key: u32, result: Result<(), String>) {
+        let Some(offer) = self.offer.as_mut().filter(|offer| offer.key() == key) else {
+            return;
+        };
+        if let Err(error) = result {
+            offer.stuck();
+            return self.notice(Tone::Crit, format!("The drop's files were not moved: {error}"));
+        }
+        let (files, how) = (offer.moved(), offer.how());
+        for file in files {
+            self.start(model::open(self.api.clone(), Pick::Path(file), (how, Spill::Ask), Some(key)));
         }
     }
 

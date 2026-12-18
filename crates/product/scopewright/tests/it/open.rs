@@ -25,7 +25,7 @@ const DRIFT_NS_MAX: i64 = 1_000_000_000;
 
 /// A file dropped on the window, as the windowing gives it.
 #[derive(Debug)]
-struct Dropped(PathBuf);
+pub(crate) struct Dropped(pub(crate) PathBuf);
 
 impl egui::DroppedFile for Dropped {
     fn path(&self) -> &Path {

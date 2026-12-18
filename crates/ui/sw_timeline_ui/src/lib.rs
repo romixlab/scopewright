@@ -39,6 +39,7 @@ mod hints;
 mod histogram;
 mod i2c;
 mod linked;
+mod onto;
 #[cfg(not(target_arch = "wasm32"))]
 mod play;
 #[cfg(not(target_arch = "wasm32"))]
@@ -70,6 +71,7 @@ use ve_widget::{FrameSpec, Widget, WidgetInfo};
 pub use act::decoders;
 pub use app_bar::{AppBar, app_bar};
 pub use hints::{Start, take_start, time_at};
+pub use onto::{Onto, Zone, onto_at};
 
 /// Whether `widget` is the timeline panel.
 pub fn is_timeline(widget: &dyn Widget) -> bool {
@@ -135,6 +137,10 @@ pub struct TimelinePanel {
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     analyses: Option<analyse::Analyses>,
+    /// Transient: the zones over a sound lane while a file is dragged over it (FILE-4).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[serde(skip)]
+    onto: onto::Hover,
 }
 
 /// The panel's playback of sound files.
@@ -239,6 +245,8 @@ impl Drawn {
         timeline.set_decoders(Arc::new(decoders()));
         timeline.set_lane_actions(actions);
         timeline.set_lane_notes(Some(Box::new(|facts| estimated_note(facts.clock))));
+        let named = commands.clone();
+        timeline.set_run_names(Some(Box::new(move |run| named.file_of(run))));
         timeline.set_comments(Some(CommentView::new(key)));
         timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
@@ -534,6 +542,9 @@ impl Widget for TimelinePanel {
         if let Some(analyses) = &mut self.analyses {
             analysed(analyses, ui.ctx(), chosen.as_ref(), &drawn.store);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.onto
+            .frame(ui, self.api.as_ref(), (&drawn.timeline, &drawn.store, drawn.layout.arrangement.orientation));
         #[cfg(target_arch = "wasm32")]
         debug_assert!(chosen.is_none(), "the web build puts no entries in a lane's menu");
         if let Some(kept) = &mut drawn.kept {

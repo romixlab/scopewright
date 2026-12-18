@@ -42,8 +42,8 @@ pub use notice::Notice;
 #[cfg(not(target_arch = "wasm32"))]
 pub use open::Dialog;
 pub use open::{
-    DONT_OPEN, Files, IMPORT_AUDIO, IMPORT_CSV, IMPORT_LOG, IMPORT_PCAP, KEEP_IN_RAM, NO_CSV, NO_DIALOG, NO_LOG, NO_PCAP, OPEN, PickKind,
-    Picker, SPILL_FIRST, actions as open_actions,
+    DONT_OPEN, DropAt, Files, IMPORT_AUDIO, IMPORT_CSV, IMPORT_LOG, IMPORT_PCAP, KEEP, KEEP_IN_RAM, NO_CSV, NO_DIALOG, NO_LOG, NO_PCAP,
+    OPEN, PLACED, PickKind, Picker, Place, SPILL_FIRST, actions as open_actions,
 };
 pub use record::{RECORD, STOP};
 pub use recover::{Recoverer, UNTITLED};
