@@ -73,10 +73,8 @@ fn the_windows_head_names_the_session() {
     let (_clock, commands) = fresh();
     let mut h = harness(commands);
     settle(&mut h);
-    let head = h.get_by_label("eventfull").rect().center();
-    h.hover_at(pos2(head.x as f32, head.y as f32));
-    for _ in 0..60 {
-        h.step();
-    }
-    assert!(h.query_by_label(sw_commands::UNTITLED).is_some(), "the head's tooltip names the session");
+    let head = h.get_by_label(sw_commands::UNTITLED).rect();
+    let lanes = h.state().panel.lanes_rect().expect("the lane area is drawn");
+    assert!(head.max.y <= lanes.top(), "the name stands in the head, over the lanes: {head:?}, {lanes:?}");
+    assert!(h.query_by_label("eventfull").is_none(), "no fixed word in the name's place");
 }

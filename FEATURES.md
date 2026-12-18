@@ -657,6 +657,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   overhead, not the f32 values. Planned in eventfull: no space overviews and larger tiles for a grid track, and a
   setting to keep power as dB in i16 or u8 over a stated range, with a test of the heat map's difference. Then the
   spectrogram settings offer it (`sw_jobs/src/spectrogram.rs`).
+- 🐛 **TL-236 Stepping-clock snapshots flake under load**: run with all the UI crates at once, `who_track`,
+  `i2c_track` and `commentary_lane` of `sw_timeline_ui` sometimes draw the act one clock step (750 ms) late; alone
+  they pass. Their clock moves on every read; likely another thread reads it during the act.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

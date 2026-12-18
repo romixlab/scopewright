@@ -39,12 +39,20 @@ fn crackling() -> Vec<i64> {
         .collect()
 }
 
-/// Right-clicks the head of `track`'s lane: its menu opens.
+/// Right-clicks the head of `track`'s lane on its name, on the gear's row left of it, clear of the source badge and
+/// the light: its menu opens.
 pub(crate) fn open_menu(h: &mut Harness<'_, State>, track: TrackId) {
     let head = h.state().panel.head_rect(track).expect("the lane's head is on screen");
-    h.hover_at(head.center());
-    press_with(h, head.center(), true, PointerButton::Secondary);
-    press_with(h, head.center(), false, PointerButton::Secondary);
+    let gear = h
+        .query_all_by_label("Lane settings")
+        .filter_map(|n| n.accesskit_node().bounding_box())
+        .map(|b| egui::pos2(b.x0 as f32, ((b.y0 + b.y1) / 2.0) as f32))
+        .find(|p| head.contains(*p))
+        .expect("the lane's gear");
+    let at = egui::pos2((head.left() + gear.x) / 2.0, gear.y);
+    h.hover_at(at);
+    press_with(h, at, true, PointerButton::Secondary);
+    press_with(h, at, false, PointerButton::Secondary);
     h.run_steps(2);
 }
 

@@ -44,9 +44,12 @@ pub(crate) fn current(session: &Session) -> SessionId {
     block_on(session.served().session().current(&CallContext::local())).expect("readable").id
 }
 
-/// Whether the tab named `name` is the focused one.
+/// Whether the tab named `name` is the focused one. The timeline's head names the session too, as a label: the tab is
+/// the node with a selected state.
 pub(crate) fn focused(h: &Harness<'static, App>, name: &str) -> bool {
-    h.query_by_label(name).is_some_and(|tab| tab.accesskit_node().toggled() == Some(Toggled::True))
+    h.query_all_by_label(name)
+        .find(|n| n.accesskit_node().toggled().is_some())
+        .is_some_and(|tab| tab.accesskit_node().toggled() == Some(Toggled::True))
 }
 
 /// Clicks the close button of the oldest tab named `name`: two untitled sessions share a name.
