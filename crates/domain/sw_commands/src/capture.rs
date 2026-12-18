@@ -1,14 +1,18 @@
 //! `capture`: records the session's sources onto its tapes, through [sw_session::Tapes].
 
+use crate::lock::locked;
 use crate::process::Process;
 use crate::read;
 use crate::session::tape_name;
 use std::sync::Arc;
-use sw_api_types::{SessionTime, TapeRun, TimeRange, TrackRef};
+use sw_api_types::{SessionTime, TapeRun, TimeRange, TrackId, TrackRef};
 use sw_capture_api::{
-    CaptureError, CaptureState, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned, LIVE_TRACKS_MAX, Measure,
-    MeasurementOwned, RecordSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick,
+    ANALYSES_MAX, AnalysisOfferOwned, CaptureError, CaptureState, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned,
+    LIVE_TRACKS_MAX, Measure, MeasurementOwned, RecordSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned,
+    TrackTick,
 };
+use sw_jobs::Offer;
+use sw_session_api::JobStateOwned;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
 use ww_api::prelude::MaxLen;
@@ -97,4 +101,53 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
             Err(error) => error.into_api().map(Err),
         }
     }
+
+    async fn analyses(&self, cx: &CallContext, track: TrackId) -> Reply<MaxLen<Vec<AnalysisOfferOwned>, ANALYSES_MAX>> {
+        let session = self.process.session(cx);
+        let store = session.tapes().captures().store().clone();
+        let known = sw_jobs::Known {
+            spectrograms: spectrograms(&session),
+            bursts: sw_jobs::bursts::list(&*session),
+            presets: locked(&self.process.bursts_presets).clone(),
+            rates: sw_jobs::rate::list(&*session),
+            running: session
+                .work
+                .jobs()
+                .list()
+                .filter(|job| job.state == JobStateOwned::Running)
+                .map(|job| job.id)
+                .collect(),
+        };
+        let offers = sw_jobs::offers::of(&store, track, &known);
+        Ok(MaxLen::new(offers.into_iter().map(offer_wire).collect()).expect("ANALYSES_MAX bounds a track's lane"))
+    }
+}
+
+/// The session's spectrograms, of its store now; none in the browser, which computes none.
+#[cfg(not(target_arch = "wasm32"))]
+fn spectrograms(session: &crate::state::Session) -> Vec<sw_session_api::SpectrogramInfo> {
+    sw_jobs::spectrogram::list(session)
+}
+
+/// The session's spectrograms, of its store now; none in the browser, which computes none.
+#[cfg(target_arch = "wasm32")]
+fn spectrograms(_session: &crate::state::Session) -> Vec<sw_session_api::SpectrogramInfo> {
+    Vec::new()
+}
+
+/// `offer` as the wire says it.
+fn offer_wire(offer: Offer) -> AnalysisOfferOwned {
+    AnalysisOfferOwned {
+        id: clipped(offer.id),
+        label: clipped(offer.label),
+        hover: clipped(offer.hover),
+        off: offer.off.map(clipped),
+        menu: MaxLen::new(offer.menu.into_iter().map(clipped).collect()).expect("a lane's entry sits in at most OFFER_MENU_MAX submenus"),
+        checked: offer.checked,
+    }
+}
+
+/// `text`, cut to the bound its field holds.
+fn clipped<const N: usize>(text: String) -> MaxLen<String, N> {
+    MaxLen::new(sw_actors::clipped(&text, N)).expect("clipped to the bound")
 }

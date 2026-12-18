@@ -9,6 +9,7 @@
 mod analysis;
 pub mod bursts;
 mod jobs;
+pub mod offers;
 mod producer;
 pub mod rate;
 pub mod recipes;
@@ -17,6 +18,7 @@ pub mod spectrogram;
 mod work;
 
 pub use jobs::{Busy, Ended, Jobs, Stop};
+pub use offers::{Known, Offer};
 pub use producer::bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts};
 pub use producer::rate::Rate;
 pub use work::{Host, Reply, Work, drop_of_runs};
