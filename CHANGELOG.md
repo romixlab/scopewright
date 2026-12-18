@@ -29,6 +29,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Setting `analysis.<kind>.added` (compute, wait) decides whether a run placed later is analysed at once (TL-244).
 - A result lane offers Compute for the runs waiting for their part (TL-244).
 - An untitled session's first Save As keeps the analyses its setting saves or the person kept (TL-230).
+- `just test-against LIB REV` runs the full tests with a library moved to a commit (PLAT-42).
 
 ### Changed
 
@@ -45,6 +46,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A UART chunk's tooltip is titled by its text, a burst's by its peak and centroid (AI-20).
 - `capture.items` gives a UART chunk's text, length and line errors as its fields (AI-20).
 - File, Open and the Timeline page's Open button now ask for a project only; import moved to File, Import (FILE-3).
+- Contract versions move once per release: sessions write `schema/unreleased.json`, `just release-files` numbers it (PLAT-41).
 
 ### Fixed
 

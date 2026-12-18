@@ -32,6 +32,23 @@ snapshots:
 api-snapshots:
     WW_API_SAVE=1 cargo nextest run -p sw_items -E 'test(evolution)'
 
+# `perch release` runs it after its version bump. A contract whose schema/unreleased.json changed gets VERSION + 1
+# and schema/vN.json; the crates of stored types save their API snapshots.
+# Write the files a release adds: numbered contract schemas, API snapshots
+release-files:
+    SW_RELEASE_FILES=1 cargo nextest run -p sw_api --no-capture -E 'test(=release::release_files)'
+    {{ just_executable() }} api-snapshots
+
+# LIB: eventfull, vhrd_egui, wire_weaver, or any crate of a git dependency; every crate of its repo moves. ALSO:
+# crates of the git dependencies LIB shares, moved to their newest commit, as cargo moves the part LIB uses: one
+# commit per repo (`just test-against eventfull REV wire_weaver`). A library runs it before its release tag, in a
+# check checkout: it changes Cargo.lock there.
+# The full tests with library LIB moved to commit REV
+test-against lib rev *also:
+    cargo update -p {{ if lib == "eventfull" { "eventfull_core" } else if lib == "vhrd_egui" { "ve_basics" } else { lib } }} --precise {{ rev }}
+    {{ if also == "" { "true" } else { "cargo update " + prepend("-p ", also) } }}
+    {{ just_executable() }} test-all
+
 # Re-render the window icon from deploy/scopewright.svg
 icon:
     rsvg-convert -w 256 -h 256 deploy/scopewright.svg -o crates/product/scopewright/assets/icon_256.png

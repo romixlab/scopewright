@@ -5175,6 +5175,7 @@ dependencies = [
  "sw_library_api",
  "sw_session_api",
  "sw_view_api",
+ "tempfile",
  "wire_weaver",
  "ww_api",
  "ww_json",
