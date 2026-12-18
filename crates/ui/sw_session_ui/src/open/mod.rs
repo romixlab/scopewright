@@ -1,10 +1,12 @@
-//! Opening a file: File, Open and the Timeline page's Open button ask the person for a sound file or a project, and a
-//! file dropped on the window opens at once (FILE-3).
+//! Opening a file: File, Open asks for a project; File, Import asks for a sound file (Audio…) or names the importer
+//! not built yet (CSV, pcap, a device's log). The Timeline page's own two buttons, and a file dropped on the window,
+//! open or import at once by the file's kind (FILE-3).
 //!
-//! Every way is the command `session.open_file`, sent through the gate as the person at the window. A file dropped
-//! where the timeline's pointer is starts at the time under the pointer; one dropped elsewhere starts at the time its
-//! own header says, else now. A dialog is a [Picker]: the app's is the system's file dialog, a test's one that answers
-//! a path.
+//! Every way that can run sends the command `session.open_file`, through the gate as the person at the window: it
+//! opens a project or reads a sound file by the path's extension, whatever dialog or drop it came from. A file
+//! dropped where the timeline's pointer is starts at the time under the pointer; one dropped elsewhere starts at the
+//! time its own header says, else now. A dialog is a [Picker]: the app's is the system's file dialog, a test's one
+//! that answers a path.
 //!
 //! A sound file is read as a session job, shown among the bottom bar's jobs until it ends (FILE-2). One whose samples
 //! take at least `session.import_spill_bytes`, opened into a session in RAM, first asks on the bar whether the
@@ -37,23 +39,66 @@ pub use asks::{DONT_OPEN, KEEP_IN_RAM, SPILL_FIRST};
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::Dialog;
 
-/// The File menu's Open: a sound file or a project, asked for in a dialog.
+/// The File menu's Open: a project, asked for in a dialog.
 pub const OPEN: &str = "session.open_file";
+/// The File, Import menu's Audio…: a sound file, asked for in a dialog.
+pub const IMPORT_AUDIO: &str = "session.import_audio";
+/// The File, Import menu's CSV…: not built yet.
+pub const IMPORT_CSV: &str = "session.import_csv";
+/// The File, Import menu's pcap…: not built yet.
+pub const IMPORT_PCAP: &str = "session.import_pcap";
+/// The File, Import menu's device log…: not built yet.
+pub const IMPORT_LOG: &str = "session.import_log";
 
 /// Why a dialog cannot ask: the web build has no file to give a path of.
 pub const NO_DIALOG: &str = "The web build opens no file by a path";
+/// Why Import, CSV… cannot run: FILE-1 is not built yet.
+pub const NO_CSV: &str = "FILE-1 csv-import is not built yet: no CSV importer for CAN or I2C captures";
+/// Why Import, pcap… cannot run: NET-1 is not built yet.
+pub const NO_PCAP: &str = "NET-1 pcap-import is not built yet: no network capture importer";
+/// Why Import, device log… cannot run: not built yet.
+pub const NO_LOG: &str = "Not built yet: no importer for a device's own saved log";
 
-/// The File menu's Open.
-pub fn action() -> Action {
-    Action::new(OPEN, "Open file").group("File").order(10).keys(&["Ctrl+O"]).help(
-        "Open a sound file (WAV, FLAC) as a track of the session, or a project (.wwt): pick it in a dialog that lists sound files first",
-    )
+/// What a dialog is asked to pick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PickKind {
+    /// A project (.wwt).
+    Project,
+    /// A sound file (WAV, FLAC).
+    Audio,
+}
+
+/// The File menu's Open, and its Import submenu.
+pub fn actions() -> [Action; 5] {
+    [
+        Action::new(OPEN, "Open file")
+            .group("File")
+            .order(10)
+            .keys(&["Ctrl+O"])
+            .help("Open a project (.wwt) as the session: pick it in a dialog"),
+        Action::new(IMPORT_AUDIO, "Audio…")
+            .group("File/Import")
+            .order(11)
+            .help("Import a sound file (WAV, FLAC) as a track of the session: pick it in a dialog"),
+        Action::new(IMPORT_CSV, "CSV…")
+            .group("File/Import")
+            .order(12)
+            .help("Import CAN or I2C captures from a CSV file"),
+        Action::new(IMPORT_PCAP, "pcap…")
+            .group("File/Import")
+            .order(13)
+            .help("Import a network capture (pcap, pcapng)"),
+        Action::new(IMPORT_LOG, "Device log…")
+            .group("File/Import")
+            .order(14)
+            .help("Import a device's own saved log"),
+    ]
 }
 
 /// What asks the person for a path: the system's file dialog, or a test's answer.
 pub trait Picker: Send + Sync {
-    /// Asks for a sound file or a project; `None` when the person closed the dialog without a pick.
-    fn pick(&self) -> BoxFuture<'static, Option<PathBuf>>;
+    /// Asks for a file of `kind`; `None` when the person closed the dialog without a pick.
+    fn pick(&self, kind: PickKind) -> BoxFuture<'static, Option<PathBuf>>;
 }
 
 /// The opening of files: the dialogs, the drops, the commands that follow them and the reads they start.
@@ -93,21 +138,32 @@ impl Files {
         self.picker.is_none().then_some(NO_DIALOG)
     }
 
-    /// Runs the action `id` of [action]; returns whether it was that one.
+    /// Runs the action `id` of [actions]; returns whether it was one of them.
     pub fn fire(&mut self, id: &str) -> bool {
-        let fires = id == OPEN;
-        if fires {
-            self.ask();
+        match id {
+            OPEN => self.ask_project(),
+            IMPORT_AUDIO => self.ask_audio(),
+            _ => return false,
         }
-        fires
+        true
     }
 
-    /// Asks the person for a file and opens it.
-    pub fn ask(&mut self) {
+    /// Asks the person for a project and opens it.
+    pub fn ask_project(&mut self) {
+        self.ask(PickKind::Project);
+    }
+
+    /// Asks the person for a sound file and imports it.
+    pub fn ask_audio(&mut self) {
+        self.ask(PickKind::Audio);
+    }
+
+    /// Asks the person for a file of `kind` and opens it.
+    fn ask(&mut self, kind: PickKind) {
         let Some(picker) = self.picker.clone() else {
             return self.notice(Tone::Warn, NO_DIALOG.to_owned());
         };
-        self.start(model::open(self.api.clone(), Pick::Ask(picker), (None, Spill::Ask)));
+        self.start(model::open(self.api.clone(), Pick::Ask(picker, kind), (None, Spill::Ask)));
     }
 
     /// Opens `path`, starting a sound at `at` when it is known: the time under the pointer.

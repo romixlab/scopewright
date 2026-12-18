@@ -82,13 +82,14 @@ fn a_pick_in_the_palette_shows_that_page() {
 }
 
 /// The timeline with nothing recorded draws its ruler and lane area, and offers the ways to start inside the lanes:
-/// connect and open on, the demo not built yet off with the reason. It stays on its page: a close opens it again.
+/// connect, open a project and import a file on, the demo not built yet off with the reason. It stays on its page: a
+/// close opens it again.
 #[test]
 fn the_empty_timeline_offers_the_ways_to_start() {
     let mut h = held_app();
     h.get_by_label(sw_timeline_ui::EMPTY_TITLE);
     assert!(h.query_by_label("Open the timeline").is_none(), "the page shows the timeline straight away");
-    for label in ["Connect a device", "Open a capture or import a file"] {
+    for label in ["Connect a device", "Open a project", "Import a file"] {
         assert!(!h.get_by_label(label).accesskit_node().is_disabled(), "{label} is on");
     }
     let demo = h.get_by_label("Try the demo");

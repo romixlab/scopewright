@@ -1,7 +1,7 @@
 //! The commands the opening sends: a dialog if asked, then `session.open_file`, on the window's connection as the
 //! person at it; the reads of the jobs that read sound files, and their cancels (FILE-2).
 
-use super::Picker;
+use super::{PickKind, Picker};
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::sw_api_types::SessionTime;
@@ -11,8 +11,8 @@ use ww_api::prelude::MaxLen;
 
 /// Where the path of an open comes from.
 pub(crate) enum Pick {
-    /// The person picks it in a dialog.
-    Ask(Arc<dyn Picker>),
+    /// The person picks a file of this kind in a dialog.
+    Ask(Arc<dyn Picker>, PickKind),
     /// It is known: a file dropped.
     Path(PathBuf),
 }
@@ -46,7 +46,7 @@ pub(crate) enum Done {
 pub(crate) async fn open(api: Api, pick: Pick, (at, spill): (Option<SessionTime>, Spill)) -> Done {
     let file = match pick {
         Pick::Path(file) => file,
-        Pick::Ask(picker) => match picker.pick().await {
+        Pick::Ask(picker, kind) => match picker.pick(kind).await {
             Some(file) => file,
             None => return Done::Cancelled,
         },

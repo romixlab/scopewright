@@ -676,9 +676,13 @@ This file is the single source of truth for what Scopewright does, what is broke
     Tests: `sw_commands/tests/it/files.rs`, `sw_sound/tests/it`.
   - Done: with no track the Timeline page still draws the ruler, axis and lane area, with the start buttons inside the
     lane area (`sw_timeline_ui/src/hints.rs`). A drop anywhere on the window opens at the time under the pointer on
-    the lanes; the Open button, File, Open (Ctrl+O) and the palette ask a file dialog that lists sound files first
-    (`sw_session_ui/src/open`, native only: the web build has the action off with the reason).
+    the lanes, by its extension, whatever entry a path comes from.
     Tests: `scopewright/tests/it/open.rs`, `pages.rs`.
+  - Done: File, Open (Ctrl+O), the Timeline page's Open a project button and the palette ask for a project only; File,
+    Import has Audio… (the Timeline page's Import a file button does the same), and CSV…, pcap… and Device log…, off
+    with the reason until their importer (FILE-1, NET-1) lands (`sw_session_ui/src/open`, native only: the web build
+    has every entry off with the reason).
+    Tests: `scopewright/tests/it/open.rs`, `pages.rs`, `sw_session_ui/src/open/native.rs`.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

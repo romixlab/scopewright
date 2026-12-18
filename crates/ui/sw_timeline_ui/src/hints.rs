@@ -1,7 +1,7 @@
 //! The empty timeline: the real ruler, time axis and lane area, with the ways to start inside the lane area, and the
 //! time under the pointer there for a file dropped on it (FILE-3).
 
-use crate::{CONNECT, DEMO, EMPTY_TITLE, OPEN};
+use crate::{CONNECT, DEMO, EMPTY_TITLE, IMPORT_FILE, OPEN_PROJECT};
 use eventfull_time::{Rounding, Tick};
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::Frame;
@@ -19,8 +19,10 @@ use ve_theme::{EmptyAction, EmptyState};
 pub enum Start {
     /// Show the Devices page, where a device is connected.
     Connect,
-    /// Ask for a file to open: a sound file, or a project.
-    Open,
+    /// Ask for a project to open.
+    OpenProject,
+    /// Ask for a file to import: a sound file.
+    ImportAudio,
 }
 
 /// Where a click on the empty timeline waits for the app, in egui's memory of the frame.
@@ -118,8 +120,8 @@ pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect) {
             EmptyState::new(EMPTY_TITLE)
                 .text(
                     "Connect a device, tick its sources in the Sources tool and press Record: its streams show here while \
-                     they are recorded, and so does each act on hardware. Or open a sound file or a project, or drop one \
-                     here: a sound file starts where you drop it.",
+                     they are recorded, and so does each act on hardware. Or open a project, import a sound file, or drop \
+                     one here: a sound file starts where you drop it.",
                 )
                 .action(EmptyAction::new(
                     CONNECT,
@@ -127,9 +129,14 @@ pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect) {
                     "Shows the Devices page: pick a device the WireWeaver hub finds",
                 ))
                 .action(EmptyAction::new(
-                    OPEN,
-                    "Open a capture or import a file",
-                    "Pick a sound file (WAV, FLAC) to add as a track, or a project to open; Ctrl+O does the same",
+                    OPEN_PROJECT,
+                    "Open a project",
+                    "Pick a project (.wwt) to open; Ctrl+O does the same",
+                ))
+                .action(EmptyAction::new(
+                    IMPORT_FILE,
+                    "Import a file",
+                    "Pick a sound file (WAV, FLAC) to add as a track; File, Import has the other importers",
                 ))
                 .action(
                     EmptyAction::new(DEMO, "Try the demo", "Record a fake Portwright live, with no hardware")
@@ -141,7 +148,8 @@ pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect) {
     // TODO(AI-1): a click on the demo runs its command once the feature behind it exists.
     let start = match shown.clicked.as_deref() {
         Some(CONNECT) => Some(Start::Connect),
-        Some(OPEN) => Some(Start::Open),
+        Some(OPEN_PROJECT) => Some(Start::OpenProject),
+        Some(IMPORT_FILE) => Some(Start::ImportAudio),
         _ => None,
     };
     if start.is_some() {

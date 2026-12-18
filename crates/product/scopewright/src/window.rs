@@ -176,8 +176,10 @@ impl Window {
         let asked = self.follow_tabs(&out.documents);
         self.keeper.ask_ui(ui.ctx());
         let start = sw_timeline_ui::take_start(ui.ctx());
-        if start == Some(sw_timeline_ui::Start::Open) {
-            self.files.ask();
+        match start {
+            Some(sw_timeline_ui::Start::OpenProject) => self.files.ask_project(),
+            Some(sw_timeline_ui::Start::ImportAudio) => self.files.ask_audio(),
+            Some(sw_timeline_ui::Start::Connect) | None => {}
         }
         let connect = (start == Some(sw_timeline_ui::Start::Connect)).then_some(Page::Devices);
         if let Some(page) = picked(&out).or(connect) {
@@ -197,7 +199,21 @@ impl Window {
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, blocked);
         let no_dialog = self.files.blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err);
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
-        self.shell.actions_mut().set_enabled(sw_session_ui::OPEN, no_dialog);
+        self.shell.actions_mut().set_enabled(sw_session_ui::OPEN, no_dialog.clone());
+        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
+        self.shell.actions_mut().set_enabled(sw_session_ui::IMPORT_AUDIO, no_dialog);
+        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
+        self.shell
+            .actions_mut()
+            .set_enabled(sw_session_ui::IMPORT_CSV, Err(std::borrow::Cow::Borrowed(sw_session_ui::NO_CSV)));
+        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
+        self.shell
+            .actions_mut()
+            .set_enabled(sw_session_ui::IMPORT_PCAP, Err(std::borrow::Cow::Borrowed(sw_session_ui::NO_PCAP)));
+        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
+        self.shell
+            .actions_mut()
+            .set_enabled(sw_session_ui::IMPORT_LOG, Err(std::borrow::Cow::Borrowed(sw_session_ui::NO_LOG)));
     }
 
     /// The shell with the window's slots.

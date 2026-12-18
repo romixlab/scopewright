@@ -2,8 +2,9 @@
 //! recorded stream of a device has a lane, and the Who track shows each act on hardware as a span on its actor's lane
 //! (AI-8). Each I2C bus the session made calls on has a lane of its transactions (I2C-2). With no track yet it still
 //! draws the ruler, the time axis and the lane area, and the lane area says what will show and offers the ways to
-//! start: connect a device, open a file, the demo; the one not built yet is off with the reason. A click on connect or
-//! open is the app's to follow ([take_start]), and a file dropped on the lanes starts at [time_at] the pointer (FILE-3).
+//! start: connect a device, open a project, import a file, the demo; the one not built yet is off with the reason. A
+//! click on any of them is the app's to follow ([take_start]), and a file dropped on the lanes starts at [time_at]
+//! the pointer (FILE-3).
 //!
 //! A sound file opened into the session draws as a waveform lane; Space with the cursor on it plays it through the
 //! sound device (FILE-2, module `play`). Its lane's menu offers Analyse ▸ Spectrogram: the spectrogram shows as a
@@ -92,8 +93,10 @@ const FOLLOW_REPAINT: Millis<u64> = Millis::new(100);
 pub const EMPTY_TITLE: &str = "No tracks yet";
 /// Id of the empty timeline's action that connects a device.
 const CONNECT: &str = "timeline.connect";
-/// Id of the empty timeline's action that opens a capture or imports a file.
-const OPEN: &str = "timeline.open";
+/// Id of the empty timeline's action that opens a project.
+const OPEN_PROJECT: &str = "timeline.open_project";
+/// Id of the empty timeline's action that imports a file.
+const IMPORT_FILE: &str = "timeline.import_file";
 /// Id of the empty timeline's action that starts the demo.
 const DEMO: &str = "timeline.demo";
 /// What stands before the cause when the timeline did not draw.

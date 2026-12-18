@@ -1,14 +1,14 @@
-//! Files opened in the app (FILE-3): dropped on the Timeline page, empty or with tracks, from its Open button through a
-//! test's file picker, and from File, Open on Ctrl+O.
+//! Files opened in the app (FILE-3): dropped on the Timeline page, empty or with tracks, opened or imported through a
+//! test's file picker from the Timeline page's own buttons and from File, Open on Ctrl+O.
 
 use egui::{Key, Modifiers, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use futures_lite::future::block_on;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use sw_api::Scopewright as _;
-use sw_session_ui::Picker;
+use sw_session_ui::{PickKind, Picker};
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
 use wire_weaver::call::BoxFuture;
@@ -37,12 +37,23 @@ impl egui::DroppedFile for Dropped {
     }
 }
 
-/// A picker that answers `path` at once, and counts its questions.
-struct Answers(PathBuf, std::sync::atomic::AtomicUsize);
+/// A picker that answers `path` at once, and records the kind each question asked for.
+struct Answers(PathBuf, Mutex<Vec<PickKind>>);
+
+impl Answers {
+    fn new(path: PathBuf) -> Self {
+        Self(path, Mutex::new(Vec::new()))
+    }
+
+    /// The kinds asked for, oldest first.
+    fn asked(&self) -> Vec<PickKind> {
+        self.1.lock().expect("not poisoned").clone()
+    }
+}
 
 impl Picker for Answers {
-    fn pick(&self) -> BoxFuture<'static, Option<PathBuf>> {
-        self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    fn pick(&self, kind: PickKind) -> BoxFuture<'static, Option<PathBuf>> {
+        self.1.lock().expect("not poisoned").push(kind);
         let path = self.0.clone();
         Box::pin(async move { Some(path) })
     }
@@ -118,22 +129,24 @@ fn a_dropped_sound_opens_at_the_time_under_the_pointer() {
     );
 }
 
-/// The Open button asks the picker, and the file it answers opens; a file that opens nothing is said in a notice.
+/// The Open button asks the picker for a project (the dialog filters to `.wwt`, see `open::native`'s own test); it
+/// still opens whatever path the picker answers, by the path's own extension. A file that opens nothing is said in a
+/// notice.
 #[test]
-fn the_open_button_opens_what_the_picker_answers() {
+fn the_open_button_asks_for_a_project_and_opens_what_it_answers() {
     let dir = tempfile::tempdir().expect("a folder");
     let session = Session::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
-    let picker = Arc::new(Answers(sound(dir.path(), "picked.flac.wav"), 0.into()));
+    let picker = Arc::new(Answers::new(sound(dir.path(), "picked.flac.wav")));
     h.state_mut().use_picker(picker.clone());
     h.run_steps(2);
-    let button = h.get_by_label("Open a capture or import a file");
-    assert!(!button.accesskit_node().is_disabled(), "the button opens a file now");
+    let button = h.get_by_label("Open a project");
+    assert!(!button.accesskit_node().is_disabled(), "the button opens a project now");
     button.click();
     until(&mut h, "the file opens", |h| h.query_by_label_contains("Opened picked.flac.wav").is_some());
-    assert_eq!(picker.1.load(std::sync::atomic::Ordering::SeqCst), 1, "one dialog");
+    assert_eq!(picker.asked(), [PickKind::Project], "the Open dialog asked for a project");
     assert_eq!(starts(&session).len(), 1);
-    let other = Arc::new(Answers(dir.path().join("notes.txt"), 0.into()));
+    let other = Arc::new(Answers::new(dir.path().join("notes.txt")));
     h.state_mut().use_picker(other);
     h.key_press_modifiers(Modifiers::COMMAND, Key::O);
     until(&mut h, "the refusal", |h| h.query_by_label_contains("notes.txt was not opened").is_some());
@@ -146,10 +159,28 @@ fn ctrl_o_opens_a_file() {
     let dir = tempfile::tempdir().expect("a folder");
     let session = Session::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
-    let picker = Arc::new(Answers(sound(dir.path(), "keys.wav"), 0.into()));
+    let picker = Arc::new(Answers::new(sound(dir.path(), "keys.wav")));
     h.state_mut().use_picker(picker.clone());
     h.run_steps(2);
     h.key_press_modifiers(Modifiers::COMMAND, Key::O);
     until(&mut h, "the file opens", |h| h.query_by_label_contains("Opened keys.wav").is_some());
-    assert_eq!(picker.1.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(picker.asked(), [PickKind::Project]);
+}
+
+/// The Timeline page's Import a file button is File, Import, Audio: it asks the picker for a sound file, which opens
+/// as a track.
+#[test]
+fn import_a_file_asks_for_audio_and_imports_a_wav() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let session = Session::new("roman", [1; 16]);
+    let mut h = app_on(session.clone());
+    let picker = Arc::new(Answers::new(sound(dir.path(), "track.wav")));
+    h.state_mut().use_picker(picker.clone());
+    h.run_steps(2);
+    let button = h.get_by_label("Import a file");
+    assert!(!button.accesskit_node().is_disabled(), "the button imports a file now");
+    button.click();
+    until(&mut h, "the file opens", |h| h.query_by_label_contains("Opened track.wav").is_some());
+    assert_eq!(picker.asked(), [PickKind::Audio], "the Import, Audio dialog asked for a sound file");
+    assert_eq!(starts(&session).len(), 1);
 }

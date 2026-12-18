@@ -45,7 +45,7 @@ pub fn options(build: BuildInfo) -> ShellOptions {
         )
         .actions(pages::actions())
         .actions(sw_session_ui::actions())
-        .actions([sw_session_ui::open_action()])
+        .actions(sw_session_ui::open_actions())
         .slot_panels(true, true)
         .first_tool(SOURCES_TOOL);
     anchored(options)
