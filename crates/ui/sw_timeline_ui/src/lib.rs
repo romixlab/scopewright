@@ -26,18 +26,16 @@
 //! The panel is a `ve_widget` widget: the shell's open-widget menu offers it, and it takes the session's commands and
 //! the wgpu render state from the widgets' context (`sw_panels`).
 
-mod act;
 #[cfg(not(target_arch = "wasm32"))]
 mod analyse;
 mod app_bar;
-mod burst;
 #[cfg(not(target_arch = "wasm32"))]
 mod bursts;
 mod comments;
 mod compared;
+mod described;
 mod hints;
 mod histogram;
-mod i2c;
 mod linked;
 mod onto;
 #[cfg(not(target_arch = "wasm32"))]
@@ -45,7 +43,6 @@ mod play;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
 mod table;
-mod uart;
 
 use comments::Sending;
 use eventfull_gpu::GpuLanes;
@@ -68,8 +65,8 @@ use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 
-pub use act::decoders;
 pub use app_bar::{AppBar, app_bar};
+pub use described::decoders;
 pub use hints::{Start, take_start, time_at};
 pub use onto::{Onto, Zone, onto_at};
 
@@ -242,7 +239,7 @@ impl Drawn {
         view.link(&linked::view_context(ctx, key)).map_err(|e| e.to_string())?;
         // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched.
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
-        timeline.set_decoders(Arc::new(decoders()));
+        timeline.set_decoders(Arc::new(decoders(commands.describers())));
         timeline.set_lane_actions(actions);
         timeline.set_lane_notes(Some(Box::new(|facts| estimated_note(facts.clock))));
         let named = commands.clone();

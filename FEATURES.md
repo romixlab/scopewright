@@ -322,7 +322,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the stored act is `sw_items::act::Act`, its own type on wire line `w1.1` with an API snapshot and an
     evolution test (`sw_items/tests/it`). The call API's `ActView` stays on `w0`; `who.rs` converts.
   - Done: the timeline panel draws each act on its actor's lane, named by its command, coloured by its outcome
-    (`sw_timeline_ui`). Its tooltip says who acted, on what authority, with which arguments and effects.
+    (`sw_session/src/describe.rs`, AI-20). Its tooltip says who acted, on what authority, with which arguments and
+    effects.
   - Missing: each actor's lane beside the device tracks its acts touched.
 - ✅ **AI-13 Actors change feed**: the Agents panel follows `session.changes` and reads the actors area when an
   approval, a grant, an actor or the policy changed (`sw_actors_ui`, `sw_panels/src/changes.rs`).
@@ -379,6 +380,14 @@ This file is the single source of truth for what Scopewright does, what is broke
     (contract version 32).
   - Test: `sw_commands/tests/it/analyses.rs` proves a sound track's answer equals what `sw_jobs::offers::of` gives
     the lane menu.
+- ✅ **AI-20 Items told once**: the crate that owns an item type tells its items through one `Describe`
+  (`sw_capture/src/describing.rs`): a line, a short label, a class, the rows of its details and its fields. The
+  timeline draws them (`sw_timeline_ui/src/described.rs`) and `capture.items` answers with them
+  (`sw_reader/src/value.rs`): an agent reads an item in the line its tooltip is titled with.
+  - Describers: acts (`sw_session/src/describe.rs`), I2C calls (`sw_i2c/src/describe.rs`), UART chunks
+    (`sw_uart/src/describe.rs`) and bursts (`sw_jobs/src/describe.rs`); `sw_commands/src/describe.rs` registers them.
+  - Tests: each describer's unit tests; `sw_timeline_ui/tests/it/i2c.rs` reads a transaction over MCP and in its
+    tooltip.
 
 ## Devices (`DEV`)
 
@@ -479,7 +488,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     `sw_uart/src/terminal.rs`).
 - ✅ **UART-2 Bytes on the timeline**, split into chunks by time.
   - Done: a recorded `uart[i].rx` is a spans track; each chunk spans its first byte to its last, labelled by its text
-    and coloured by its line errors (`sw_uart/src/chunks.rs`, `sw_timeline_ui/src/uart.rs`).
+    and coloured by its line errors (`sw_uart/src/chunks.rs`, `sw_uart/src/describe.rs`).
   - Done: the end is the chunk's measured `end`; without one the bytes are a character apart on the line the
     session's last `configure` set, else on the 115 200 8N1 default (`sw_commands/src/lines.rs`).
   - Done: such an end is flagged `END_ESTIMATED`; the tooltip and the inspector's `end_estimated` field say so.
@@ -495,7 +504,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     track of the current tape, from the request to its answer (`sw_session/src/buses.rs`,
     `sw_commands/src/acting.rs`). A bench tape opens when none is current.
   - Done: `capture.tracks` lists it as `I2C i2c[0]`; its items read as `0x68 W 75 R 71` with the outcome in their
-    fields. The timeline draws a span per call, coloured by outcome (`sw_timeline_ui/src/i2c.rs`).
+    fields. The timeline draws a span per call, coloured by outcome (`sw_i2c/src/describe.rs`).
 - 📋 **I2C-3 Register editor in the commander**: a chip's registers by its register map, once `sw_regmap` models
   them (DEC-2).
 - 📋 **GPIO-1 Pin table**: mode, level, pull and speed per pin, read and set.
@@ -593,7 +602,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: a series lane's menu offers Analyse ▸ Bursts; the bursts lane's menu ticks the ratio's on and off, the
     short and long windows, the gap and the channel, applies a preset and removes it. An entry the session would
     refuse stays, off, saying why. A burst reads as its peak in dBFS and its centroid, its tooltip every feature
-    (`sw_timeline_ui/src/bursts.rs`, `burst.rs`). Tests: `sw_timeline_ui/tests/it/bursts.rs`.
+    (`sw_timeline_ui/src/bursts.rs`, `sw_jobs/src/describe.rs`). Tests: `sw_timeline_ui/tests/it/bursts.rs`.
 - 📋 **TL-16 Bursts follow a recording**: the bursts of a series that still grows are found as it grows. The job ends once
   it has read what the series holds sealed.
 - ✅ **TL-17 Rate lane** of any events track (bursts, decoded frames, edges, log lines), from eventfull's rate

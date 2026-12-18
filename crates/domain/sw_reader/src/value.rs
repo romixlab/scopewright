@@ -1,15 +1,12 @@
-//! The items of a track as values: decoded with the device's API, as acts or as I2C calls, told as text, fields and
-//! numbers.
+//! The items of a track as values: told by the describer of their type (AI-20), else decoded with the device's API,
+//! as text, fields and numbers.
 
 use core::cmp::Ordering;
 use core::fmt::Write as _;
 use serde_json::Value as Json;
 use std::sync::Arc;
-use sw_capture::{DeviceSource, END_ESTIMATED, is_timed};
-use sw_items::act::ActOwned;
-use sw_items::i2c::I2cCallOwned;
+use sw_capture::{Describe, Describers, Description, DeviceSource, END_ESTIMATED, FieldValue, is_timed};
 use wire_weaver::by_path::item_at;
-use wire_weaver::ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_json::Codec;
 use ww_quantity::{DynQuantity, DynUnit, parse_quantity};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, FieldsValueOwned, TypeOwned, ValueOwned};
@@ -21,6 +18,8 @@ const TYPE_NAME_MAX: usize = 256;
 const WHOLE: &str = "value";
 /// The type of an item whose track tells none.
 const UNTYPED: &str = "bytes";
+/// Significant digits of the floats of a told item: as the details of a lane of the default digits write them.
+pub const DIGITS: u8 = eventfull_view::series::Digits::DEFAULT.readout();
 
 /// Turns the payloads of a track's items into values.
 #[derive(Clone, Debug)]
@@ -30,23 +29,28 @@ pub struct ItemDecoder {
     name: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 enum ItemType {
-    Act,
-    I2cCall,
+    Told(Arc<dyn Describe>),
     Device { api: Arc<ApiBundleOwned>, ty: TypeOwned },
     Untyped,
 }
 
-impl ItemDecoder {
-    /// The decoder of a lane of acts.
-    pub fn acts() -> Self {
-        Self { of: ItemType::Act, name: "Act".to_owned() }
+impl core::fmt::Debug for ItemType {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            ItemType::Told(describer) => f.debug_tuple("Told").field(&describer.kind()).finish(),
+            ItemType::Device { ty, .. } => f.debug_struct("Device").field("ty", ty).finish_non_exhaustive(),
+            ItemType::Untyped => f.write_str("Untyped"),
+        }
     }
+}
 
-    /// The decoder of a bus's I2C track (I2C-2).
-    pub fn i2c_calls() -> Self {
-        Self { of: ItemType::I2cCall, name: "I2cCall".to_owned() }
+impl ItemDecoder {
+    /// The decoder of a track whose items `describer` tells: a lane of acts, a bus's I2C track (AI-20).
+    pub fn told(describer: Arc<dyn Describe>) -> Self {
+        let name = describer.kind().name().to_owned();
+        Self { of: ItemType::Told(describer), name }
     }
 
     /// The decoder of a track whose items have no type of their own, such as a sound file's series (FILE-2).
@@ -54,8 +58,13 @@ impl ItemDecoder {
         Self { of: ItemType::Untyped, name: UNTYPED.to_owned() }
     }
 
-    /// The decoder of the items of the stream `source`.
-    pub fn device(source: &DeviceSource) -> Self {
+    /// The decoder of the items of the stream `source`: told by the describer of their type among `describers`, else
+    /// decoded with the device's API.
+    pub fn device(source: &DeviceSource, describers: &Describers) -> Self {
+        let told = source.item_type().and_then(|ty| describers.of(&ty.krate.crate_id, &ty.path).cloned());
+        if let Some(describer) = told {
+            return Self::told(describer);
+        }
         let item = item_at(&source.api, &source.stream.path).map(|item| &item.kind);
         let Some(ApiItemKindOwned::Stream { ty, .. } | ApiItemKindOwned::StreamFn { ty, .. }) = item else {
             return Self { of: ItemType::Untyped, name: UNTYPED.to_owned() };
@@ -68,11 +77,10 @@ impl ItemDecoder {
         }
     }
 
-    /// The item of `payload`; one that does not decode shows its bytes.
-    pub fn decode<'a>(&'a self, payload: &'a [u8]) -> ItemValue<'a> {
+    /// The item of `payload` with `flags`; one that does not decode shows its bytes.
+    pub fn decode<'a>(&'a self, payload: &'a [u8], flags: u32) -> ItemValue<'a> {
         let decoded = match &self.of {
-            ItemType::Act => ActOwned::from_ww_bytes_owned(payload).ok().map(|act| Decoded::Act(Box::new(act))),
-            ItemType::I2cCall => I2cCallOwned::from_ww_bytes_owned(payload).ok().map(|call| Decoded::I2cCall(Box::new(call))),
+            ItemType::Told(describer) => describer.describe(payload, flags, DIGITS).map(|told| Decoded::Told(Box::new(told))),
             ItemType::Device { api, ty } => {
                 ValueOwned::des_shrink_wrap_dyn(payload, ty, api)
                     .ok()
@@ -98,8 +106,7 @@ pub struct ItemValue<'a> {
 
 #[derive(Debug)]
 enum Decoded<'a> {
-    Act(Box<ActOwned>),
-    I2cCall(Box<I2cCallOwned>),
+    Told(Box<Description>),
     Value {
         api: &'a ApiBundleOwned,
         ty: &'a TypeOwned,
@@ -116,15 +123,15 @@ impl ItemValue<'_> {
                 ValueOwned::Enum { variant, .. } => variant,
                 _ => self.name,
             },
-            Decoded::Act(_) | Decoded::I2cCall(_) | Decoded::Bytes => self.name,
+            Decoded::Told(_) | Decoded::Bytes => self.name,
         }
     }
 
-    /// The item in one line: an act's path, an I2C call's bytes, a value's text, else the type and its fields as `name=text`.
+    /// The item in one line: the line its describer tells, a value's text, else the type and its fields as
+    /// `name=text`.
     pub fn line(&self) -> String {
         match &self.decoded {
-            Decoded::Act(act) => act.line(),
-            Decoded::I2cCall(call) => call.line(),
+            Decoded::Told(told) => told.line.clone(),
             Decoded::Value { api, ty, value } => {
                 let (ty, value) = plain(api, ty, value);
                 json(api, ty, value).map_or_else(|| hex(self.payload), |json| self.line_of(value, &json))
@@ -136,11 +143,7 @@ impl ItemValue<'_> {
     /// Its decoded fields, in order; none for one that does not decode.
     pub fn fields(&self) -> Vec<ItemField> {
         match &self.decoded {
-            Decoded::Act(act) => {
-                let facts = core::iter::once(("path", act.path.as_str().to_owned())).chain(act.facts());
-                facts.map(text_field).collect()
-            }
-            Decoded::I2cCall(call) => call.facts().into_iter().map(text_field).collect(),
+            Decoded::Told(told) => told.fields().iter().map(|field| told_field(field.name, &field.value)).collect(),
             Decoded::Value { api, ty, value } => json(api, ty, value).map(|json| leaves(inside(value, &json))).unwrap_or_default(),
             Decoded::Bytes => Vec::new(),
         }
@@ -176,7 +179,20 @@ impl ItemValue<'_> {
     }
 }
 
-/// The fact `name` of an act or an I2C call, a text.
+/// The field `name` of a told item: a flag as one, a number without a unit as one, else its text with its unit.
+fn told_field(name: &str, value: &FieldValue) -> ItemField {
+    let value = match value {
+        FieldValue::Flag(flag) => Json::Bool(*flag),
+        FieldValue::Integer { value, unit: "" } => Json::from(*value),
+        FieldValue::Number { value, unit: "" } => {
+            serde_json::Number::from_f64(*value).map_or_else(|| Json::String(value.to_string()), Json::Number)
+        }
+        other => Json::String(other.to_string()),
+    };
+    ItemField { name: name.to_owned(), value }
+}
+
+/// The field `name`, a text.
 fn text_field((name, text): (&str, String)) -> ItemField {
     ItemField { name: name.to_owned(), value: Json::String(text) }
 }
@@ -334,11 +350,40 @@ mod tests {
         assert_eq!(found, expected);
     }
 
+    /// Tells a payload of one byte by its value.
+    struct Bytes;
+
+    impl Describe for Bytes {
+        fn kind(&self) -> sw_capture::ItemKind {
+            sw_capture::ItemKind { krate: "tests", path: "One" }
+        }
+
+        fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {
+            let [byte] = payload else { return None };
+            let mut told = Description::new(format!("one {byte}"), String::new(), 0);
+            told.field("value", FieldValue::Integer { value: i64::from(*byte), unit: "B" });
+            told.field("odd", FieldValue::Flag(byte % 2 == 1));
+            Some(told)
+        }
+    }
+
+    #[test]
+    fn a_told_item_has_its_describers_line_and_fields() {
+        let told = ItemDecoder::told(Arc::new(Bytes));
+        let item = told.decode(&[3], 0);
+        assert_eq!((item.type_name(), item.line()), ("One", "one 3".to_owned()));
+        let fields: Vec<_> = item.fields().iter().map(|field| (field.name.clone(), field.text())).collect();
+        assert_eq!(fields, [("value".to_owned(), "3 B".to_owned()), ("odd".to_owned(), "true".to_owned())]);
+        let fields = item.fields();
+        let value = fields.first().expect("its value");
+        assert_eq!(value.compare("2 B"), Some(Ordering::Greater), "a filter compares it by size");
+    }
+
     #[test]
     fn an_item_that_does_not_decode_shows_its_bytes() {
-        let acts = ItemDecoder::acts();
-        let item = acts.decode(&[0xff]);
-        assert_eq!((item.type_name(), item.line()), ("Act", "ff".to_owned()));
+        let told = ItemDecoder::told(Arc::new(Bytes));
+        let item = told.decode(&[0xff, 0x01], 0);
+        assert_eq!((item.type_name(), item.line()), ("One", "ff01".to_owned()));
         assert!(item.fields().is_empty() && item.number().is_none(), "{item:?}");
     }
 }

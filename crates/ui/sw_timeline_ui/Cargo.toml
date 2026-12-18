@@ -25,16 +25,12 @@ sw_capture = { workspace = true }
 # the bursts and the rate a lane shows (TL-15, TL-17)
 sw_jobs = { workspace = true }
 sw_commands = { workspace = true }
-sw_items = { workspace = true, features = ["std"] }
 sw_panels = { workspace = true }
-# a UART's received chunks: their text and line errors (UART-2)
-sw_uart = { workspace = true }
 typetag = { workspace = true }
 ve_basics = { workspace = true }
 ve_theme = { workspace = true }
 ve_widget = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
-ww_uart = { workspace = true, features = ["std"] }
 
 # sound files played through the sound device (FILE-2); the player reads and plays on threads, which the web lacks
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -47,18 +43,24 @@ egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 eventfull_headless = { workspace = true }
 eventfull_player = { workspace = true, features = ["fakes"] }
 futures-lite = { workspace = true }
+# an agent reads an I2C transaction over MCP as the tooltip titles it (AI-20)
+rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
+serde_json = { workspace = true }
 sw_capture_api = { workspace = true, features = ["std"] }
 sw_fake_device = { workspace = true }
 # the presets of the bursts' thresholds the app gives the session (TL-15)
 sw_settings = { workspace = true }
 sw_i2c = { workspace = true }
+sw_mcp = { workspace = true }
 sw_sound_testkit = { workspace = true }
+sw_uart = { workspace = true }
 sw_ui_testkit = { workspace = true }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["rt", "io-util"] }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_i2c = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
+ww_uart = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

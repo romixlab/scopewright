@@ -6,11 +6,13 @@
 //! ([Captures::open], [Captures::transfer]). [Capture] is one run being written, to which a track is added at any
 //! time: one of the session's own items ([Capture::add_events]), a device stream's ([Capture::add_device]), or
 //! samples on a fixed grid, such as a sound file's ([Capture::add_series]).
-//! [Recorder] writes the items of the streams of a recording on their tracks.
+//! [Recorder] writes the items of the streams of a recording on their tracks. [Describe] tells an item as text, for a
+//! person and an agent alike.
 
 mod batched;
 mod clocks;
 mod compare;
+mod describing;
 mod device;
 mod head;
 mod record;
@@ -40,6 +42,7 @@ use {
 
 pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
 pub use compare::{FIT_PAIRS_MAX, Member};
+pub use describing::{Describe, Describers, Description, Field, FieldValue, ItemKind, Row};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};
 pub use eventfull_store;

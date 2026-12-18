@@ -47,12 +47,12 @@ impl Signal {
     pub fn over(reader: &TrackReader, decoder: &ItemDecoder, range: &Range<Tick>, until: Tick) -> Result<Option<Self>, StoreError> {
         let mut signal = None;
         let before = range.start.0.checked_sub(1).map(|at| reader.last_at(Tick(at))).transpose()?.flatten();
-        if let Some(number) = before.and_then(|item| decoder.decode(&item.payload).number()) {
+        if let Some(number) = before.and_then(|item| decoder.decode(&item.payload, item.flags).number()) {
             signal = Self::begin(number, range.start, Count::new(0));
         }
         for item in reader.items(range)? {
             let item = item?;
-            let Some(number) = decoder.decode(&item.payload).number() else {
+            let Some(number) = decoder.decode(&item.payload, item.flags).number() else {
                 continue;
             };
             match &mut signal {

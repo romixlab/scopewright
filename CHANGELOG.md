@@ -26,6 +26,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `session.spectrograms` lists each spectrogram's time steps and track from the start; contract version 29 (TL-13).
 - `session.current` tells when and why a session spilled (`SpillNote`); contract version 31 (PLAT-8).
 - A save shows in the bottom bar's Jobs with its progress and no Cancel; the separate readout is gone (PLAT-8).
+- Timeline tooltips and `capture.items` tell an item from one description: the tooltip's title is the item's line (AI-20).
+- A UART chunk's tooltip is titled by its text, a burst's by its peak and centroid (AI-20).
+- `capture.items` gives a UART chunk's text, length and line errors as its fields (AI-20).
 - File, Open and the Timeline page's Open button now ask for a project only; import moved to File, Import (FILE-3).
 
 ### Fixed

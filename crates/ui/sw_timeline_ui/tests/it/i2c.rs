@@ -1,6 +1,11 @@
 //! The person's I2C transactions draw on their bus's lane (I2C-2): one span per call, from the request to its answer.
+//! An agent reads a transaction over MCP in the line its tooltip is titled with (AI-20).
 
 use crate::{PERSON, SteppingClock, harness, settle};
+use egui_kittest::kittest::Queryable as _;
+use rmcp::ServiceExt as _;
+use rmcp::model::{CallToolRequestParams, ClientCapabilities, ClientConfig, Implementation};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use sw_actors::{Actors, Settings};
@@ -10,6 +15,8 @@ use sw_api_types::{RoleOwned, SourceRefOwned, TrackId};
 use sw_capture_api::{Capture as _, TrackFilterOwned};
 use sw_commands::{Clock as _, Commands, Threads};
 use sw_fake_device::FakePortwright;
+use sw_mcp::McpFace;
+use sw_settings::McpSettings;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::ByPath as _;
 use ww_api::prelude::MaxLen;
@@ -24,6 +31,8 @@ const SENT_AT_NS: i64 = 1_000_000_000;
 const STEP_NS: i64 = 600_000_000;
 /// Where the session clock is held once both transactions are done. Nothing records, so the view stays where it opened.
 const HELD_AT_NS: i64 = 6_000_000_000;
+/// Bytes the in-memory pipe between the agent and the MCP face buffers each way.
+const PIPE_BYTES: usize = 64 * 1024;
 
 /// The session with pw0 mounted and a chip on its first bus, after the person read the chip's WHO_AM_I and a chip
 /// that is not there; the lane of the bus.
@@ -74,4 +83,72 @@ fn each_transaction_draws_as_a_span_on_its_bus_lane() {
     let rect = h.state().panel.lane_rect(lane).expect("the bus's lane is on screen");
     assert!(rect.width() > 0.0, "the lane has room: {rect:?}");
     h.snapshot_options("i2c_track", &sw_ui_testkit::snapshot_options());
+}
+
+#[test]
+fn an_agent_reads_a_transaction_in_the_line_its_tooltip_is_titled_with() {
+    let (commands, lane) = sent();
+    let (line, span) = first_over_mcp(&commands);
+    let mut h = harness(commands);
+    settle(&mut h);
+    assert!(h.query_by_label(&line).is_none(), "no tooltip before the pointer is on the span: {line}");
+    let rect = h.state().panel.lane_rect(lane).expect("the bus's lane is on screen");
+    let window = h.state().panel.window().expect("the view is drawn");
+    let along = (f64::midpoint(span.start, span.end) - window.start().get()) / window.span().get();
+    h.hover_at(egui::pos2(rect.left() + rect.width() * along as f32, rect.center().y));
+    // Past egui's tooltip delay at 60 frames a second.
+    h.run_steps(60);
+    assert!(h.query_by_label(&line).is_some(), "the tooltip of the first transaction is titled {line}");
+}
+
+/// The seconds of a time an agent reads: `1.6 s`.
+fn seconds(time: &Value) -> f64 {
+    let text = time
+        .as_str()
+        .and_then(|text| text.strip_suffix(" s"))
+        .unwrap_or_else(|| panic!("a time in seconds: {time}"));
+    text.parse().expect("a number of seconds")
+}
+
+/// The line of the first item of the I2C track `capture.items` gives an agent over MCP, and the seconds of session
+/// time it spans.
+fn first_over_mcp(commands: &Commands) -> (String, std::ops::Range<f64>) {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+    runtime.block_on(async {
+        let face = McpFace::new(commands, McpSettings::default());
+        let (server_io, client_io) = tokio::io::duplex(PIPE_BYTES);
+        let serving = tokio::spawn(async move { face.serve(server_io).await });
+        let client = Implementation::new("claude-code", "2.1.0");
+        let client = ClientConfig::new(ClientCapabilities::default(), client)
+            .serve(client_io)
+            .await
+            .expect("the session opens");
+        let execute = async |path: &str, args: Value| {
+            let Value::Object(args) = json!({ "path": path, "args": args }) else {
+                unreachable!("an object")
+            };
+            let result = client.peer().call_tool(CallToolRequestParams::new("execute").with_arguments(args)).await;
+            let result = result.expect("the tool answers");
+            let text: String = result.content.iter().filter_map(|block| block.as_text()).map(|text| text.text.as_str()).collect();
+            assert_ne!(result.is_error, Some(true), "{path} failed: {text}");
+            serde_json::from_str::<Value>(&text).expect("a tool answers JSON")
+        };
+        let filter = json!({ "tape": null, "source": { "role": "pw0", "path": "i2c[0]" }, "name": null });
+        let tracks = execute("capture.tracks", json!({ "filter": filter, "after": null, "limit": 10 })).await;
+        let track = tracks.pointer("/Ok/tracks/0/track").cloned().unwrap_or_else(|| panic!("the bus's track: {tracks}"));
+        let query = json!({
+            "track": track,
+            "range": { "start": "0 s", "end": "10 s" },
+            "filter": { "types": [], "text": null, "field": null },
+            "detail": "Line",
+            "after": null,
+            "limit": 1,
+        });
+        let items = execute("capture.items", json!({ "query": query })).await;
+        drop(client);
+        serving.abort();
+        let first = items.pointer("/Ok/items/0").unwrap_or_else(|| panic!("the first item: {items}"));
+        let line = first["line"].as_str().expect("the item's line").to_owned();
+        (line, seconds(&first["at"])..seconds(&first["end"]))
+    })
 }

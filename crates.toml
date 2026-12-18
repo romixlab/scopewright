@@ -107,7 +107,7 @@ sw_link = { layer = "domain", wasm = true, desc = "Connections between Scopewrig
 
 # --- domain: one crate per standard interface (UART, I2C, GPIO, ADC) and per device
 sw_uart = { layer = "domain", wasm = true, desc = "UART ports: line settings, send, received bytes as chunks on a track", deps = ["sw_devices", "sw_capture", "sw_items"] }
-sw_i2c = { layer = "domain", wasm = true, desc = "I2C buses: read, write and write-read transactions, saved command lists, transactions on a track", deps = ["sw_items", "sw_library_api"] }
+sw_i2c = { layer = "domain", wasm = true, desc = "I2C buses: read, write and write-read transactions, saved command lists, transactions on a track", deps = ["sw_capture", "sw_items", "sw_library_api"] }
 sw_gpio = { layer = "domain", wasm = true, desc = "GPIO banks: mode, level, pull and speed per pin, edges on a track", deps = ["sw_devices", "sw_capture", "sw_items"] }
 sw_adc = { layer = "domain", wasm = true, desc = "Analog-to-digital converter channels as series tracks", deps = ["sw_devices", "sw_capture", "sw_items"] }
 sw_log = { layer = "domain", wasm = true, desc = "Device logs as a text track, defmt frames decoded with the firmware's table", deps = ["sw_devices", "sw_capture", "sw_items"] }
@@ -132,7 +132,7 @@ sw_inspector_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "T
 sw_actors_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The Agents panel: connected agents, their commands, pending approvals, grants and the stop button", deps = ["sw_actors", "sw_api", "sw_panels"] }
 sw_devices_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device list with identify, the info panel, the settings editor and firmware update", deps = ["sw_devices", "sw_dfu", "sw_api", "sw_panels"] }
 sw_tree_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The generic device view: the interface tree with calls, property editors and stream watchers", deps = ["sw_tree", "sw_api", "sw_panels"] }
-sw_timeline_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The timeline panel: tracks of every source on one time axis, and an events track's table and histogram", deps = ["sw_capture", "sw_capture_api", "sw_api", "sw_api_types", "sw_commands", "sw_items", "sw_jobs", "sw_panels", "sw_actors", "sw_fake_device", "sw_i2c", "sw_settings", "sw_sound", "sw_sound_testkit", "sw_uart"] }
+sw_timeline_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The timeline panel: tracks of every source on one time axis, and an events track's table and histogram", deps = ["sw_capture", "sw_capture_api", "sw_api", "sw_api_types", "sw_commands", "sw_jobs", "sw_panels", "sw_actors", "sw_fake_device", "sw_i2c", "sw_mcp", "sw_settings", "sw_sound", "sw_sound_testkit", "sw_uart"] }
 sw_decode_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Decoders attached to tracks, their parameters, and decoded items as tables", deps = ["sw_decode", "sw_capture", "sw_api"] }
 sw_regmap_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The register and bit-field editor over a register map", deps = ["sw_regmap"] }
 sw_uart_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The UART terminal: received text with escape codes, send, line settings", deps = ["sw_uart", "sw_api", "sw_tree", "sw_panels"] }

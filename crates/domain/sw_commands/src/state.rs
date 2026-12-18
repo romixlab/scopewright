@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_actors::Actors;
 use sw_api_types::{ActViewOwned, ActorKind, SessionId, TimeRange, TrackRef};
+use sw_capture::Describers;
 use sw_items::i2c::I2cCallOwned;
 use sw_jobs::{Host, Work};
 use sw_session::{Doer, TapeError, Tapes, View};
@@ -39,6 +40,8 @@ pub(crate) struct Common {
     pub(crate) counts: Arc<Counts>,
     /// How much a session keeps in RAM, and when it moves to disk; the settings may change them while it runs.
     pub(crate) limits: Arc<Mutex<Limits>>,
+    /// How the items of each type the app knows are told as text (AI-20).
+    pub(crate) describers: Arc<Describers>,
 }
 
 impl Common {
@@ -50,6 +53,7 @@ impl Common {
             tasks,
             counts: Arc::default(),
             limits: Arc::new(Mutex::new(limits)),
+            describers: Arc::new(crate::describe::describers()),
         }
     }
 }
@@ -74,6 +78,8 @@ pub(crate) struct Session {
     counts: Arc<Counts>,
     /// How much the session keeps in RAM, and when it moves to disk ([crate::memory]).
     pub(crate) limits: Arc<Mutex<Limits>>,
+    /// How the items of each type the app knows are told as text (AI-20).
+    pub(crate) describers: Arc<Describers>,
     /// Wakes the session's keeper ([crate::memory]).
     pub(crate) nudge: Arc<Nudge>,
     /// Whether a spill runs, one at a time ([crate::spilling]).
@@ -133,7 +139,7 @@ impl Session {
         record: [u8; 16],
         project: Option<Project>,
     ) -> Self {
-        let Common { actors, clock, tasks, counts, limits } = common;
+        let Common { actors, clock, tasks, counts, limits, describers } = common;
         let mut view = View::default();
         if let Ok(person) = actors.me(sw_actors::Connection::LOCAL) {
             view.set_person(person.id);
@@ -146,6 +152,7 @@ impl Session {
             tasks,
             counts,
             limits,
+            describers,
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spilling: crate::spilling::Spilling::default(),

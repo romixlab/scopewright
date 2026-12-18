@@ -101,7 +101,7 @@ impl Reading {
             return Err(TableError::OtherClock { track: track.track, clock: counts });
         }
         let held = store.read_run(track.run)?;
-        let decoder = decoders().for_run_track(&def.items, RunAt::new(track.run, &held));
+        let decoder = decoders(commands.describers()).for_run_track(&def.items, RunAt::new(track.run, &held));
         Ok(Self { store, track, decoder, label: def.label.clone(), clock })
     }
 

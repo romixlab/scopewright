@@ -138,8 +138,8 @@ impl Opened {
     fn by_type(&self, range: &Range<Tick>) -> Result<Option<KindStatsOwned>, StoreError> {
         let mut types = BTreeMap::<String, u64>::new();
         for item in self.reader.items(range)? {
-            let payload = item?.payload;
-            let value = self.decoder.decode(&payload);
+            let item = item?;
+            let value = self.decoder.decode(&item.payload, item.flags);
             match types.get_mut(value.type_name()) {
                 Some(items) => *items += 1,
                 None => {
@@ -163,13 +163,13 @@ impl Opened {
             *total = total.saturating_add(span.end.0.saturating_sub(span.start.0).max(0));
         };
         let before = range.start.0.checked_sub(1).map(|at| self.reader.last_at(Tick(at))).transpose()?.flatten();
-        let mut current = before.map(|item| (self.decoder.decode(&item.payload).line(), range.start));
+        let mut current = before.map(|item| (self.decoder.decode(&item.payload, item.flags).line(), range.start));
         for item in self.reader.items(range)? {
             let item = item?;
             if let Some((value, since)) = current.take() {
                 hold(value, since..item.start);
             }
-            current = Some((self.decoder.decode(&item.payload).line(), item.start));
+            current = Some((self.decoder.decode(&item.payload, item.flags).line(), item.start));
         }
         if let Some((value, since)) = current {
             hold(value, since..range.end.min(self.written.end));

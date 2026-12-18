@@ -4,10 +4,12 @@
 //! [Jobs] lists a session's jobs; the analyses ([spectrogram], [bursts], [rate]) each write a result run of their own
 //! over the track they read. A job sees its session through [Host], whose [Work] holds the jobs and the results.
 //! [Bursts] and [Rate] are the eventfull producers the bursts and rate analyses run. A save writes each result's
-//! recipe, and an opened project computes again the results it lacks the data of ([recipes]).
+//! recipe, and an opened project computes again the results it lacks the data of ([recipes]). [BurstDescriber] tells a
+//! burst as text (AI-20).
 
 mod analysis;
 pub mod bursts;
+mod describe;
 mod jobs;
 pub mod offers;
 mod producer;
@@ -17,6 +19,7 @@ pub mod recipes;
 pub mod spectrogram;
 mod work;
 
+pub use describe::{BURST_CUT, BURST_WHOLE, BurstDescriber};
 pub use jobs::{Busy, Ended, Jobs, Stop};
 pub use offers::{Known, Offer};
 pub use producer::bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts};

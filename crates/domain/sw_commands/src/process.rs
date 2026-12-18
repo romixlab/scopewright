@@ -19,6 +19,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, Connection, Moved};
 use sw_api_types::{ActorKind, SessionId};
+use sw_capture::Describers;
 use sw_devices::HubPort;
 use sw_layouts::Current;
 use sw_session_api::{BurstsPresetOwned, ChangeKind};
@@ -34,6 +35,8 @@ pub(crate) struct Process {
     pub(crate) counts: Arc<Counts>,
     /// How much each session keeps in RAM, and when it moves to disk ([crate::memory]).
     pub(crate) limits: Arc<Mutex<Limits>>,
+    /// How the items of each type the app knows are told as text (AI-20).
+    pub(crate) describers: Arc<Describers>,
     sessions: Mutex<Sessions<Session>>,
     /// The folders the untitled project of a new session goes in; none for sessions in memory.
     #[cfg(not(target_arch = "wasm32"))]
@@ -76,6 +79,7 @@ impl Process {
             record,
             counts: common.counts.clone(),
             limits: common.limits.clone(),
+            describers: common.describers.clone(),
             sessions: Mutex::new(Sessions::new(Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),
@@ -107,6 +111,7 @@ impl Process {
             tasks: self.tasks.clone(),
             counts: self.counts.clone(),
             limits: self.limits.clone(),
+            describers: self.describers.clone(),
         }
     }
 

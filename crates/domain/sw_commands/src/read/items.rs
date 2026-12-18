@@ -52,7 +52,7 @@ pub(crate) fn item(session: &Session, place: ItemPlace) -> Reply<ItemDetailOwned
     let opened = Opened::new(session, place.track)?;
     let found = opened.reader.item(tick(place.at), place.nth.get()).map_err(|e| unread(&e))?;
     let found = found.ok_or_else(|| unknown(LookupError::UnknownItem))?;
-    let (view, _) = opened.view(&found, &opened.decoder.decode(&found.payload), Detail::Fields);
+    let (view, _) = opened.view(&found, &opened.decoder.decode(&found.payload, found.flags), Detail::Fields);
     let size = u32::try_from(found.payload.len()).unwrap_or(u32::MAX);
     let mut payload = found.payload;
     payload.truncate(ITEM_DETAIL_MAX);
@@ -64,7 +64,7 @@ pub(crate) fn item(session: &Session, place: ItemPlace) -> Reply<ItemDetailOwned
 pub(crate) fn value_at(session: &Session, track: TrackRef, at: SessionTime) -> Reply<Option<ItemViewOwned>> {
     let opened = Opened::new(session, track)?;
     let found = opened.reader.last_at(tick(at)).map_err(|e| unread(&e))?;
-    Ok(found.map(|item| opened.view(&item, &opened.decoder.decode(&item.payload), Detail::Fields).0))
+    Ok(found.map(|item| opened.view(&item, &opened.decoder.decode(&item.payload, item.flags), Detail::Fields).0))
 }
 
 /// The items of a page so far.
@@ -129,7 +129,7 @@ impl Opened {
         for item in self.reader.items(&(from..range.end))? {
             let item = item?;
             if page.reaches(&item) {
-                page.take(|| self.view(&item, &self.decoder.decode(&item.payload), detail));
+                page.take(|| self.view(&item, &self.decoder.decode(&item.payload, item.flags), detail));
             }
             if page.more {
                 break;
@@ -143,7 +143,7 @@ impl Opened {
         let mut passing = 0_u64;
         for item in self.reader.items(range)? {
             let item = item?;
-            let value = self.decoder.decode(&item.payload);
+            let value = self.decoder.decode(&item.payload, item.flags);
             if !passes(&query.filter, &value) {
                 continue;
             }

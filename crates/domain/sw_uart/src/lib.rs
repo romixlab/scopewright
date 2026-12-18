@@ -7,14 +7,18 @@
 //! - [mod@port]: the calls of `ww_uart::Uart` that drive a port, found by path in a device's API;
 //! - [mod@line]: the line settings, each checked against what the port can do;
 //! - [mod@timing]: when each byte of a received chunk arrived;
-//! - [mod@chunks]: received chunks as spans on the port's `rx` track.
+//! - [mod@chunks]: received chunks as spans on the port's `rx` track;
+//! - [ChunkDescriber]: a received chunk told as text, for a person and an agent (AI-20).
 
 pub mod chunks;
+mod describe;
 pub mod line;
 pub mod port;
 pub mod send;
 pub mod terminal;
 pub mod timing;
+
+pub use describe::{CHUNK_CLEAN, CHUNK_CRATE, CHUNK_ERRORS, CHUNK_PATH, ChunkDescriber};
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_devices as _;

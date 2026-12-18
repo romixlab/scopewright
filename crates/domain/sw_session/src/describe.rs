@@ -1,0 +1,96 @@
+//! An act of the Who track as a person and an agent read it (AI-8, AI-20): its command, its class by outcome, who
+//! acted and on what authority.
+
+use sw_capture::{Describe, Description, ItemKind};
+use sw_items::ITEMS_CRATE;
+use sw_items::act::{ACT_PATH, ActOwned, OutcomeOwned};
+use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
+
+/// Class of an act that succeeded.
+pub const ACT_OK: u8 = 0;
+/// Class of an act that failed, timed out or was cancelled.
+pub const ACT_FAILED: u8 = 1;
+/// Class of an act the gate refused.
+pub const ACT_DENIED: u8 = 2;
+
+/// Tells an [ActOwned] in shrink_wrap bytes, as the Who track stores it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ActDescriber;
+
+/// The command's last part: `vbus_cycle` of `devices.pw0.plug.vbus_cycle`.
+fn short(path: &str) -> &str {
+    path.rsplit('.').next().unwrap_or(path)
+}
+
+fn class_of(outcome: &OutcomeOwned) -> u8 {
+    match outcome {
+        OutcomeOwned::Ok => ACT_OK,
+        OutcomeOwned::Denied => ACT_DENIED,
+        OutcomeOwned::Failed { .. } | OutcomeOwned::Cancelled | OutcomeOwned::TimedOut | OutcomeOwned::Unknown(_) => ACT_FAILED,
+    }
+}
+
+impl Describe for ActDescriber {
+    fn kind(&self) -> ItemKind {
+        ItemKind { krate: ITEMS_CRATE, path: ACT_PATH }
+    }
+
+    fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {
+        let act = ActOwned::from_ww_bytes_owned(payload).ok()?;
+        let path = act.path.as_str();
+        let mut told = Description::new(act.line(), short(path).to_owned(), class_of(&act.outcome));
+        told.text("path", path.to_owned());
+        for (name, text) in act.facts() {
+            let row = told.row(name, text.clone());
+            if name == "outcome" {
+                row.mark();
+            }
+            told.text(name, text);
+        }
+        Some(told)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_api_types::{ActorId, Effects};
+    use sw_items::act::Authority;
+    use ww_api::prelude::MaxLen;
+    use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
+    use ww_si::Nanos;
+
+    fn payload(outcome: OutcomeOwned) -> Vec<u8> {
+        let act = ActOwned {
+            start: Nanos::new(5),
+            end: Nanos::new(5),
+            actor: ActorId(1),
+            approver: None,
+            via: Authority::Policy,
+            role: None,
+            path: MaxLen::new("devices.pw0.plug.vbus_cycle".to_owned()).expect("short"),
+            args: MaxLen::new(String::new()).expect("empty"),
+            effects: sw_items::act::Effects(Effects::ACTUATE.0),
+            outcome,
+        };
+        act.to_ww_bytes_owned().expect("the act encodes")
+    }
+
+    #[test]
+    fn an_act_is_told_by_its_command_and_classed_by_its_outcome() {
+        let ok = ActDescriber.describe(&payload(OutcomeOwned::Ok), 0, 3).expect("an act");
+        assert_eq!(
+            (ok.line.as_str(), ok.short.as_str(), ok.class),
+            ("devices.pw0.plug.vbus_cycle", "vbus_cycle", ACT_OK)
+        );
+        let denied = ActDescriber.describe(&payload(OutcomeOwned::Denied), 0, 3).expect("an act");
+        assert_eq!((denied.line.as_str(), denied.class), ("devices.pw0.plug.vbus_cycle: denied", ACT_DENIED));
+        assert!(denied.rows().iter().any(|row| row.name == "outcome" && row.marked), "{denied:?}");
+        assert_eq!(denied.fields().first().map(|field| field.name), Some("path"), "an agent reads the path first");
+    }
+
+    #[test]
+    fn a_payload_that_is_no_act_is_told_as_none() {
+        assert!(ActDescriber.describe(&[0xff, 0x01], 0, 3).is_none());
+    }
+}

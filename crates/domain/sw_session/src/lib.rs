@@ -3,16 +3,18 @@
 //! Written so far: the session's [Tapes], each a named group of [Run]s of the session's eventfull store
 //! ([sw_capture::Captures]); tape 1 gathers them all (PLAT-8). The first act on hardware opens a bench run when nothing
 //! records (Q5); a recording and a file opened ([Tapes::begin_file], FILE-2) each add a run. Each run has its
-//! [WhoTrack] of acts, spans there, a track per actor (AI-8), and its [DeviceTrack]s. [Changes] keeps what changed, for
-//! the session's change feed (AI-10), and [View] is the shared view. The I2C transactions the session made are spans of
-//! a track per bus ([BusTracks], I2C-2). A saved project stores each tape as a user item, and the recipe of each
-//! derived track ([recipes]); [Tapes::extract] moves runs to a tape of their own as one entry.
+//! [WhoTrack] of acts, spans there, a track per actor (AI-8), and its [DeviceTrack]s; [ActDescriber] tells an act as
+//! text (AI-20). [Changes] keeps what changed, for the session's change feed (AI-10), and [View] is the shared view.
+//! The I2C transactions the session made are spans of a track per bus ([BusTracks], I2C-2). A saved project stores
+//! each tape as a user item, and the recipe of each derived track ([recipes]); [Tapes::extract] moves runs to a tape of
+//! their own as one entry.
 //! Comments and markers are user items too, put and changed by the actors as entries of the project track ([Editor]).
 
 mod buses;
 mod changes;
 mod colour;
 mod compare;
+mod describe;
 mod extract;
 mod file;
 #[cfg(test)]
@@ -33,6 +35,7 @@ mod who;
 pub use buses::{BusError, BusTracks};
 pub use changes::{Changes, Position, Reading};
 pub use compare::{CompareFault, apart};
+pub use describe::{ACT_DENIED, ACT_FAILED, ACT_OK, ActDescriber};
 pub use extract::Extracted;
 pub use file::FileRun;
 pub use items::{ArgumentError, Editor, ItemError, Placed, TakeBackError, ThreadError};

@@ -18,6 +18,7 @@ mod capture;
 mod clock;
 mod colour;
 mod compare;
+mod describe;
 mod devices;
 mod edits;
 mod extract;
@@ -107,7 +108,7 @@ use std::sync::{Arc, OnceLock};
 use sw_actors::Actors;
 use sw_api_types::eventfull_core::AnchorOwned;
 use sw_api_types::{ActorId, RunId, SessionId, SessionTime, TargetOwned, TrackId};
-use sw_capture::{Captures, SessionClock};
+use sw_capture::{Captures, Describers, SessionClock};
 use sw_devices::HubPort;
 use sw_session::Tapes;
 use sw_session_api::ChangeKind;
@@ -307,6 +308,11 @@ impl Commands {
     /// The store the shown session's tapes are written to, for the timeline to read.
     pub fn captures(&self) -> Captures {
         self.shown().tapes().captures().clone()
+    }
+
+    /// How the items of each type the app knows are told as text: by the timeline as by `capture.items` (AI-20).
+    pub fn describers(&self) -> &Arc<Describers> {
+        &self.process.describers
     }
 
     /// The layout of the comparison the window shows, the bytes of an eventfull `Layout`; `None` for a session that is

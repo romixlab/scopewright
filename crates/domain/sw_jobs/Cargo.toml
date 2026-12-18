@@ -16,6 +16,8 @@ eventfull_core = { workspace = true, features = ["std"] }
 # The rate of an events track as a series (TL-17)
 eventfull_rate = { workspace = true }
 eventfull_store = { workspace = true }
+# a burst's floats written to a lane's digits, as the timeline writes them (AI-20)
+eventfull_view = { workspace = true }
 # a warning in the app's own log when an analysis fails (PLAT-15)
 logweaver_marks = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }

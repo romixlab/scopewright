@@ -99,6 +99,11 @@ impl DeviceSource {
         TimedEntries::of(&self.api, &self.stream.path)
     }
 
+    /// The type of its items, where it has a name on a stable wire line, as its track names it.
+    pub fn item_type(&self) -> Option<TypeRefOwned> {
+        item_type(&self.api, &self.hash, &self.stream.path)
+    }
+
     /// What its items are, as the device's API lays them out; instants where it does not tell.
     pub fn shape(&self) -> TrackShape {
         if self.extent.is_some() {

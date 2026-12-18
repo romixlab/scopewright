@@ -12,11 +12,15 @@ use crate::record::too_many;
 use crate::sources::source_ref;
 use crate::state::Session;
 use core::ops::Range;
+use std::sync::Arc;
 use sw_actors::clipped;
 use sw_api_types::{LookupError, RoleOwned, RunId, SessionTime, SourceRefOwned, TapeId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
-use sw_capture::{Tick, TrackShape};
+use sw_capture::{Describers, Tick, TrackShape};
 use sw_capture_api::{CaptureError, NAME_MAX, SCAN_MAX, TRACKS_PAGE_MAX, TrackFilterOwned, TrackInfoOwned, TrackKind, TrackPageOwned};
+use sw_items::ITEMS_CRATE;
+use sw_items::act::ACT_PATH;
+use sw_items::i2c::I2C_CALL_PATH;
 use sw_reader::{ItemDecoder, ReadError, TrackReader};
 use sw_session::{Run, RunKind, Tapes};
 use wire_weaver::call::{CallError, Error};
@@ -53,7 +57,8 @@ pub(crate) fn tracks(session: &Session, filter: &TrackFilterOwned, after: Option
         let tapes = session.tapes();
         let store = tapes.captures().store();
         let runs = tapes.list().iter().flat_map(|tape| tape.runs().iter().map(|run| (tape.id(), run)));
-        runs.flat_map(|(tape, run)| in_run(run, store).map(move |found| (tape, found.info))).collect()
+        runs.flat_map(|(tape, run)| in_run(run, store, &session.describers).map(move |found| (tape, found.info)))
+            .collect()
     };
     if let Some(after) = after {
         let at = all.iter().position(|(_, info)| info.track == after);
@@ -78,7 +83,7 @@ fn passes(filter: &TrackFilterOwned, tape: TapeId, info: &TrackInfoOwned) -> boo
 }
 
 /// The tracks of `run` while the session writes it, and the sound track of a file run (FILE-2).
-fn in_run<'a>(run: &'a Run, store: &'a Store) -> impl Iterator<Item = Found> + 'a {
+fn in_run<'a>(run: &'a Run, store: &'a Store, describers: &'a Describers) -> impl Iterator<Item = Found> + 'a {
     let id = run.id();
     let devices = run.devices().iter().filter(|_| run.is_written()).map(move |device| Found {
         info: TrackInfoOwned {
@@ -92,13 +97,12 @@ fn in_run<'a>(run: &'a Run, store: &'a Store) -> impl Iterator<Item = Found> + '
                 TrackShape::State => TrackKind::State,
             },
         },
-        decoder: ItemDecoder::device(&device.source),
+        decoder: ItemDecoder::device(&device.source, describers),
     });
-    let lanes = run
-        .who()
-        .into_iter()
-        .flat_map(sw_session::WhoTrack::lanes)
-        .map(move |(track, actor)| Found { info: lane_info(id, track, actor), decoder: ItemDecoder::acts() });
+    let lanes = run.who().into_iter().flat_map(sw_session::WhoTrack::lanes).map(move |(track, actor)| Found {
+        info: lane_info(id, track, actor),
+        decoder: told(describers, ACT_PATH),
+    });
     let buses = run.buses().tracks().filter(|_| run.is_written()).map(move |(track, role, bus)| Found {
         info: TrackInfoOwned {
             track: TrackRef { run: id, track },
@@ -106,10 +110,17 @@ fn in_run<'a>(run: &'a Run, store: &'a Store) -> impl Iterator<Item = Found> + '
             name: name(&format!("I2C {bus}")),
             kind: TrackKind::Spans,
         },
-        decoder: ItemDecoder::i2c_calls(),
+        decoder: told(describers, I2C_CALL_PATH),
     });
     let sound = sound_found(run, store, id);
     devices.chain(lanes).chain(buses).chain(sound)
+}
+
+/// The decoder of the items of `sw_items`' type at `path`, told by its describer among `describers`.
+fn told(describers: &Describers, path: &str) -> ItemDecoder {
+    describers
+        .of(ITEMS_CRATE, path)
+        .map_or_else(ItemDecoder::untyped, |describer| ItemDecoder::told(Arc::clone(describer)))
 }
 
 /// The sound track of a file run (FILE-2), named by the run's own file: a run placed onto an earlier file's track
@@ -164,7 +175,7 @@ impl Opened {
             let tapes = session.tapes();
             let store = tapes.captures().store();
             let held = run_of(&tapes, track)?;
-            let found = in_run(held, store).find(|found| found.info.track == track);
+            let found = in_run(held, store, &session.describers).find(|found| found.info.track == track);
             let found = found.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
             // TODO(TL-7): read the tracks of a closed run from the project
             let run = held.snapshot().ok_or_else(|| unknown(LookupError::UnknownTrack))?;
@@ -267,7 +278,7 @@ mod tests {
         Opened {
             info,
             reader,
-            decoder: ItemDecoder::acts(),
+            decoder: told(&crate::describe::describers(), ACT_PATH),
             written: Tick(0)..Tick(items as i64),
         }
     }
