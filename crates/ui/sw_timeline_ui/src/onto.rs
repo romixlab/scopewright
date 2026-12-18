@@ -144,6 +144,9 @@ mod hover {
     use eventfull_view::Orientation;
     use std::path::PathBuf;
     use sw_api::sw_session_api::{FilePathOwned, FileTime, FileTimeSource, PROJECT_PATH_MAX};
+    use sw_api_types::ww_si::exact_units::Rounding;
+    use sw_api_types::ww_si::exact_units::prefix::{Milli, One};
+    use sw_api_types::ww_si::{Nanos, Secs};
     use sw_api_types::{SessionTime, TrackRef};
     use sw_capture::eventfull_store::Store;
     use sw_panels::Api;
@@ -320,13 +323,14 @@ mod hover {
 
     /// `at` as the ruler reads session time: hours, minutes, seconds and thousandths, before the start with a minus.
     fn secs(at: SessionTime) -> String {
-        const MS_PER_S: u64 = 1000;
-        const MS_PER_MIN: u64 = 60 * MS_PER_S;
-        const MS_PER_H: u64 = 60 * MS_PER_MIN;
+        const MINUTE: Secs<u64> = Secs::new(60);
+        const HOUR: Secs<u64> = Secs::new(3600);
         let sign = if at.raw() < 0 { "-" } else { "" };
-        let ms = at.raw().unsigned_abs() / 1_000_000;
-        let (h, min) = (ms / MS_PER_H, ms % MS_PER_H / MS_PER_MIN);
-        let (s, frac) = (ms % MS_PER_MIN / MS_PER_S, ms % MS_PER_S);
+        let since = Nanos::<u64>::new(at.raw().unsigned_abs());
+        let whole = since.to_saturating::<One, u64>(Rounding::Truncate);
+        let frac = since.saturating_sub(whole.to_saturating(Rounding::Truncate));
+        let frac = frac.to_saturating::<Milli, u64>(Rounding::Truncate).get();
+        let (h, min, s) = (whole.get() / HOUR.get(), whole.get() % HOUR.get() / MINUTE.get(), whole.get() % MINUTE.get());
         format!("{sign}{h:02}:{min:02}:{s:02}.{frac:03}")
     }
 

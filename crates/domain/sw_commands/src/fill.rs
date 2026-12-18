@@ -9,6 +9,8 @@ use std::collections::VecDeque;
 use sw_api_types::SessionTime;
 use sw_capture::Held;
 use sw_settings::Bytes;
+use ww_si::exact_units::Rounding;
+use ww_si::exact_units::prefix::One;
 use ww_si::{Nanos, Secs};
 
 /// How far back the rate looks.
@@ -19,8 +21,6 @@ const SPAN_MIN: Nanos<i64> = Nanos::new(5_000_000_000);
 const SAMPLE_GAP: Nanos<i64> = Nanos::new(500_000_000);
 /// Most samples kept: [WINDOW] over [SAMPLE_GAP], and one more.
 const SAMPLES_MAX: usize = 61;
-/// Nanoseconds of a second.
-const SECOND: Nanos<i64> = Nanos::new(1_000_000_000);
 
 /// The bytes a store took in, sampled over the last [WINDOW].
 #[derive(Debug, Default)]
@@ -59,10 +59,11 @@ impl Fill {
         if span < SPAN_MIN.get() || taken == 0 {
             return None;
         }
-        // room / (taken / span), in seconds, rounded up
-        let nanos = u128::from(room.get()) * u128::from(span.unsigned_abs());
-        let secs = nanos.div_ceil(u128::from(taken) * u128::from(SECOND.get().unsigned_abs()));
-        Some(Secs::new(u32::try_from(secs).unwrap_or(u32::MAX)))
+        // room / (taken / span), rounded up; a whole nanosecond up rounds up to the same second
+        let wait = (u128::from(room.get()) * u128::from(span.unsigned_abs())).div_ceil(u128::from(taken));
+        // past u64 nanoseconds, more than 500 years, is past u32 seconds too
+        let wait = Nanos::<u64>::new(u64::try_from(wait).unwrap_or(u64::MAX));
+        Some(wait.to_saturating::<One, u32>(Rounding::Ceil))
     }
 }
 
