@@ -148,6 +148,8 @@ reason = "tests: raised from the tier level for a workspace without a backlog"
 
 [lints.fix-without-test]
 level = "deny"
+# pushed history is never rewritten: 30cc5bdb7c40 on next fixes without a test, and takes no trailer now
+after = "30cc5bdb7c406537725e813c87e7b64019058ade"
 reason = "tests: raised from the tier level for a workspace without a backlog"
 
 [lints.test-lines]
