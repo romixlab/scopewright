@@ -705,9 +705,14 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: eventfull 0.109 (its AX-26) stores cells as levels in 0.1 dB, fft/256 bins a tile, no space overviews; a
     spectrogram takes that form by default (`sw_jobs/src/spectrogram.rs`). A project saved before keeps its recipe.
   - Missing: the spectrogram settings offering the precision (f32 power, 0.01, 0.1 or 1 dB).
-- 🐛 **TL-236 Stepping-clock snapshots flake under load**: run with all the UI crates at once, `who_track`,
+- ✅ **TL-236 Stepping-clock snapshots flake under load**: run with all the UI crates at once, `who_track`,
   `i2c_track` and `commentary_lane` of `sw_timeline_ui` sometimes draw the act one clock step (750 ms) late; alone
   they pass. Their clock moves on every read; likely another thread reads it during the act.
+  - Done: confirmed the cause, a race rather than a wall-clock read: the test's `SteppingClock` advanced on every
+    `.now()` regardless of caller, so a background job of the session's own `Threads` (a store-change reader, such
+    as a forecast) reading the clock mid-act stole a step meant for the act, shifting every read after it. The
+    clock now only advances for the thread its `drive` named, until the next `hold`; every other reader sees it as
+    it stands (`sw_timeline_ui/tests/it/main.rs`).
 - ✅ **TL-237 A short sound's heat map has no contrast**: since eventfull 0.109 (its AX-26, TL-223) the heat map of
   a spectrogram of 20 s at 8 kHz spanned eventfull's default -120 to 0 dB instead of its levels (-77 to -29 dB
   before), so its colours washed out.

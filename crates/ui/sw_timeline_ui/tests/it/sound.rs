@@ -9,7 +9,6 @@ use eventfull_player::FakeAudioOut;
 use eventfull_view::ManualPlayClock;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Arc;
-use std::sync::atomic::AtomicI64;
 use std::time::Duration;
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
@@ -60,7 +59,7 @@ pub(crate) fn opened_at(dir: &std::path::Path, rate: u32, samples: &[i64]) -> (C
 
 /// The person and a clock held at [HELD_AT_NS], as a session of the tests takes them.
 pub(crate) fn person_at_held() -> (Arc<Actors>, Arc<dyn Clock>) {
-    let clock = Arc::new(SteppingClock { now_ns: AtomicI64::new(HELD_AT_NS), step_ns: AtomicI64::new(0) });
+    let clock = Arc::new(SteppingClock::new(HELD_AT_NS));
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
     (Arc::new(actors), clock)
 }

@@ -7,7 +7,6 @@ use rmcp::ServiceExt as _;
 use rmcp::model::{CallToolRequestParams, ClientCapabilities, ClientConfig, Implementation};
 use serde_json::{Value, json};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api::sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned};
@@ -37,7 +36,7 @@ const PIPE_BYTES: usize = 64 * 1024;
 /// The session with pw0 mounted and a chip on its first bus, after the person read the chip's WHO_AM_I and a chip
 /// that is not there; the lane of the bus.
 fn sent() -> (Commands, TrackId) {
-    let clock = Arc::new(SteppingClock { now_ns: AtomicI64::new(0), step_ns: AtomicI64::new(0) });
+    let clock = Arc::new(SteppingClock::new(0));
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
     let commands = Commands::new(Arc::new(actors), clock.clone(), Arc::new(Threads), [7; 16]);
     let device = Arc::new(FakePortwright::new());
@@ -45,8 +44,7 @@ fn sent() -> (Commands, TrackId) {
     let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");
     let served = commands.clone().served();
     let cx = CallContext::local();
-    clock.now_ns.store(SENT_AT_NS, Ordering::SeqCst);
-    clock.step_ns.store(STEP_NS, Ordering::SeqCst);
+    clock.drive(SENT_AT_NS, STEP_NS);
     let register = MaxLen::new(vec![0x00]).expect("short");
     let kinds = [
         (0x68, I2cTransactionKindOwned::WriteRead { write: register, len: Bytes::new(1) }),
@@ -62,8 +60,7 @@ fn sent() -> (Commands, TrackId) {
             slot.call(&cx, &path, args).await.expect("the device answers");
         }
     });
-    clock.step_ns.store(0, Ordering::SeqCst);
-    clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
+    clock.hold(HELD_AT_NS);
     let source = SourceRefOwned {
         role: RoleOwned(MaxLen::new("pw0".to_owned()).expect("short")),
         path: MaxLen::new("i2c[0]".to_owned()).expect("short"),
