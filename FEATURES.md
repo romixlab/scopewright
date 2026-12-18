@@ -376,7 +376,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the menu's logic moved out of `sw_timeline_ui` into `sw_jobs::offers`, pure and UI-independent
     (`sw_jobs/src/offers.rs`, `bursts.rs`, `rate.rs`, `spectrogram.rs`); the panel and the command both call it.
   - Done: the wire type `AnalysisOffer` and the command sit in `sw_capture_api` and `sw_commands/src/capture.rs`
-    (contract version 33).
+    (contract version 32).
   - Test: `sw_commands/tests/it/analyses.rs` proves a sound track's answer equals what `sw_jobs::offers::of` gives
     the lane menu.
 
