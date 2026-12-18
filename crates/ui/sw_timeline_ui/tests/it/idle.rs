@@ -66,17 +66,14 @@ fn a_recording_turns_follow_on_and_the_window_moves_with_it() {
     );
 }
 
-/// The window's head names the session: an untitled one is `untitled`, never a fixed "Session".
+/// The window's head names the session: an untitled one is `untitled`, never a fixed "Session" or the timeline's
+/// own name.
 #[test]
 fn the_windows_head_names_the_session() {
     use egui_kittest::kittest::Queryable as _;
     let (_clock, commands) = fresh();
     let mut h = harness(commands);
     settle(&mut h);
-    let head = h.get_by_label("eventfull").rect().center();
-    h.hover_at(pos2(head.x as f32, head.y as f32));
-    for _ in 0..60 {
-        h.step();
-    }
-    assert!(h.query_by_label(sw_commands::UNTITLED).is_some(), "the head's tooltip names the session");
+    assert!(h.query_by_label(sw_commands::UNTITLED).is_some(), "the head names the session");
+    assert!(h.query_by_label("eventfull").is_none(), "never the timeline's own name");
 }
