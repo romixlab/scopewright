@@ -273,6 +273,12 @@ fn look(session: &Session, stores: u64, watch: &mut Watch) -> Then {
         watch.since = None;
         return Then::Wait { at: again, timed: again.is_some() };
     }
+    spill_due(watch, (&limits, &held), (now, unsaved, again))
+}
+
+/// Whether a session that can spill, holding `held` under `limits`, spills `now`: past its size, or idle since
+/// `watch.since` while `unsaved`; else when to look again, at the forecast `again` or when it comes idle.
+fn spill_due(watch: &mut Watch, (limits, held): (&Limits, &Held), (now, unsaved, again): (SessionTime, bool, Option<SessionTime>)) -> Then {
     watch.since = if unsaved { Some(watch.since.unwrap_or(now)) } else { None };
     if let Some(spill_bytes) = limits.spill_bytes
         && held.bytes >= spill_bytes
