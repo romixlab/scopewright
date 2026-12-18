@@ -1,7 +1,7 @@
 //! When a session's store in RAM is expected to reach its limit (PLAT-39).
 //!
 //! The keeper samples how much the store took in, what it holds and what it dropped, at each look. [Fill] keeps the
-//! samples of the last [WINDOW], one per [SAMPLE_GAP], and gives the rate over them once they span [SPAN_MIN];
+//! samples of the last 30 s, one per 0.5 s, and gives the rate over them once they span 5 s;
 //! [forecast] turns it into the time left until the store holds its limit, told only within the setting
 //! `session.memory_warn`.
 
@@ -23,7 +23,7 @@ const SAMPLE_GAP: Nanos<i64> = Nanos::new(500_000_000);
 /// Most samples kept: [WINDOW] over [SAMPLE_GAP], and one more.
 const SAMPLES_MAX: Count<Sample, u8> = Count::new(61);
 
-/// The bytes a store took in, sampled over the last [WINDOW].
+/// The bytes a store took in, sampled over the last 30 s.
 #[derive(Debug, Default)]
 pub struct Fill {
     /// When, and the bytes it held and dropped together then; oldest first.
@@ -52,7 +52,7 @@ impl Fill {
     }
 
     /// The time until `room` more bytes are taken in at the rate of the samples; `None` while they span less than
-    /// [SPAN_MIN] or the store takes nothing in.
+    /// 5 s or the store takes nothing in.
     pub fn time_to(&self, room: Bytes) -> Option<Secs<u32>> {
         let (Some((first, from)), Some((last, to))) = (self.samples.front(), self.samples.back()) else {
             return None;
