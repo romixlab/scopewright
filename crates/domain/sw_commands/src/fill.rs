@@ -11,7 +11,8 @@ use sw_capture::Held;
 use sw_settings::Bytes;
 use ww_si::exact_units::Rounding;
 use ww_si::exact_units::prefix::One;
-use ww_si::{Nanos, Secs};
+use ww_si::units::Sample;
+use ww_si::{Count, Nanos, Secs};
 
 /// How far back the rate looks.
 const WINDOW: Nanos<i64> = Nanos::new(30_000_000_000);
@@ -20,7 +21,7 @@ const SPAN_MIN: Nanos<i64> = Nanos::new(5_000_000_000);
 /// The least time between two samples kept: a later one within it of the one before the last replaces the last.
 const SAMPLE_GAP: Nanos<i64> = Nanos::new(500_000_000);
 /// Most samples kept: [WINDOW] over [SAMPLE_GAP], and one more.
-const SAMPLES_MAX: usize = 61;
+const SAMPLES_MAX: Count<Sample, u8> = Count::new(61);
 
 /// The bytes a store took in, sampled over the last [WINDOW].
 #[derive(Debug, Default)]
@@ -42,7 +43,9 @@ impl Fill {
         if before_last.is_some_and(|(before, _)| since(*before) < SAMPLE_GAP.get()) {
             self.samples.pop_back();
         }
-        while self.samples.len() >= SAMPLES_MAX || self.samples.front().is_some_and(|(first, _)| since(*first) > WINDOW.get()) {
+        while self.samples.len() >= usize::from(SAMPLES_MAX.get())
+            || self.samples.front().is_some_and(|(first, _)| since(*first) > WINDOW.get())
+        {
             self.samples.pop_front();
         }
         self.samples.push_back((at, total));
@@ -144,7 +147,7 @@ mod tests {
         }
         let left = fill.time_to(Bytes::new(100 * MIB)).map(Secs::get).expect("a rate");
         assert!((15..=40).contains(&left), "the old rate fades out of the window: {left} s");
-        assert!(fill.samples.len() <= SAMPLES_MAX, "{}", fill.samples.len());
+        assert!(fill.samples.len() <= usize::from(SAMPLES_MAX.get()), "{}", fill.samples.len());
         fill.add(at(71.0), Bytes::new(MIB));
         assert_eq!(fill.samples.len(), 1, "a spill or a new store starts the samples anew");
     }
