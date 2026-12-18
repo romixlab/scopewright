@@ -107,7 +107,7 @@ impl AppBar {
         ask_timeline(ui.ctx(), ask);
     }
 
-    /// The width of the readout's slot: room for every field up to [READOUT_MAX_PX]; none without a field.
+    /// The width of the readout's slot: room for every field up to the longest the slot gets; none without a field.
     pub fn readout_width(&self, ctx: &egui::Context) -> Option<f32> {
         self.parts.fields().next()?;
         let painter = ctx.layer_painter(egui::LayerId::background());
