@@ -53,6 +53,16 @@ impl Recipes {
     }
 }
 
+/// Saves into the project of `session` each unsaved result its kind's setting now keeps, inputs before what reads them
+/// (TL-230). Call it before [Recipes::of], which names the results still unsaved.
+pub fn keep<H: Host>(session: &H) {
+    let settings = session.analysis();
+    #[cfg(not(target_arch = "wasm32"))]
+    analysis::keep(&crate::spectrogram::KIND, session, &settings);
+    analysis::keep(&crate::bursts::KIND, session, &settings);
+    analysis::keep(&crate::rate::KIND, session, &settings);
+}
+
 /// Computes again, as jobs of `actor`, the results the opened project of `session` lacks the data of.
 ///
 /// `snapshots` are those `rate::start` takes. A recipe that does not begin is logged and left: its result shows what

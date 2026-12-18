@@ -18,7 +18,7 @@ use crate::state::Session;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_actors::Access;
-use sw_api_types::{LimitError, SessionTime};
+use sw_api_types::{ActorId, LimitError, SessionTime};
 use sw_capture::Captures;
 use sw_jobs::Ended;
 use sw_jobs::recipes::Recipes;
@@ -62,11 +62,12 @@ pub(crate) async fn save(session: &Arc<Session>, cx: &CallContext, path: Option<
         Some(path) => (SAVE_AS, To::New(file_for(session, cx, path)?)),
     };
     let job = start(session, command, me.id)?;
+    let actor = me.id;
     let (answer, answered) = futures_channel::oneshot::channel();
     let task = Arc::clone(session);
     let work = Box::pin(async move {
         let saved = match task.spilling.ended().await {
-            Ok(()) => run(&task, to, job).await,
+            Ok(()) => run(&task, to, (job, actor)).await,
             Err(error) => Err(error),
         };
         ended(&task, job, &saved);
@@ -140,10 +141,10 @@ async fn step(session: &Session, job: JobId, (phase, done): (&str, u16)) {
     futures_lite::future::yield_now().await;
 }
 
-async fn run(session: &Session, to: To, job: JobId) -> Reply<()> {
+async fn run(session: &Arc<Session>, to: To, (job, actor): (JobId, ActorId)) -> Reply<()> {
     match to {
         To::Same => same(session, job).await,
-        To::New(file) => new(session, job, file).await,
+        To::New(file) => new(session, (job, actor), file).await,
     }
 }
 
@@ -157,6 +158,7 @@ async fn same(session: &Session, job: JobId) -> Reply<()> {
         }
     }
     let now = session.clock.now();
+    sw_jobs::recipes::keep(session);
     let recipes = Recipes::of(session);
     let captures = session.change_tapes(|tapes| stored(tapes, now, &recipes))?;
     step(session, job, SEALING).await;
@@ -165,8 +167,9 @@ async fn same(session: &Session, job: JobId) -> Reply<()> {
     Ok(())
 }
 
-/// Saves the project to the new project file `file` and goes on in it.
-async fn new(session: &Session, job: JobId, file: PathBuf) -> Reply<()> {
+/// Saves the project to the new project file `file` and goes on in it. A copy of a project on disk leaves its unsaved
+/// results behind: they are computed again in the copy, as jobs of `actor` (TL-230).
+async fn new(session: &Arc<Session>, (job, actor): (JobId, ActorId), file: PathBuf) -> Reply<()> {
     let app_session = {
         let project = locked(&session.project);
         project.as_ref().ok_or_else(|| Error::unavailable(NO_FILES))?.app_session()
@@ -180,6 +183,7 @@ async fn new(session: &Session, job: JobId, file: PathBuf) -> Reply<()> {
         moved_to(session, job, saved.file()).await?;
     } else {
         copied_tapes(session, job, saved.file(), app_session).await?;
+        sw_jobs::recipes::resume((session, actor), *locked(&session.snapshots));
     }
     if let Some(project) = locked(&session.project).as_mut() {
         project.settle(Some(saved), None);

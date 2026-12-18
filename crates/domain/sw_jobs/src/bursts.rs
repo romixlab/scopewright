@@ -48,6 +48,7 @@ pub(crate) static KIND: Kind<BurstsSettings> = Kind {
     max: BURSTS_MAX,
     results: |work| &work.bursts,
     found,
+    save: |settings| settings.bursts.save,
 };
 
 impl analysis::Producer for Bursts {

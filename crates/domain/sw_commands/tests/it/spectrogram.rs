@@ -22,7 +22,7 @@ use ww_si::Count;
 const SAMPLES: u32 = 9600;
 
 /// Settings small enough for a short clip: 1024 points, half of them shared.
-const SMALL: SpectrogramSettings = SpectrogramSettings {
+pub(crate) const SMALL: SpectrogramSettings = SpectrogramSettings {
     fft: Count::new(1024),
     overlap: Count::new(512),
     engine: SpectrumEngine::Exact,
@@ -30,7 +30,7 @@ const SMALL: SpectrogramSettings = SpectrogramSettings {
 };
 
 /// A sound file of a sawtooth opened as a run of the bench's session; its sound track.
-async fn sound(bench: &Bench) -> TrackRef {
+pub(crate) async fn sound(bench: &Bench) -> TrackRef {
     let session = bench.served.session();
     let file = bench.root.path().join("ice.wav");
     let samples: Vec<i64> = sw_sound_testkit::saw(16).take(usize::try_from(SAMPLES).expect("a few")).collect();
@@ -43,13 +43,25 @@ async fn sound(bench: &Bench) -> TrackRef {
     TrackRef { run, track: describe::track_def_id(def) }
 }
 
-/// Whether `run` is hidden in `store`.
-fn hidden(store: &Store, run: RunId) -> bool {
-    store.project().state().runs.get(&run).is_some_and(|run| run.hidden)
+/// The sound track of the bench's session, as an opened project holds it.
+pub(crate) fn sound_of(bench: &Bench) -> TrackRef {
+    let store = bench.commands.captures().store().clone();
+    let runs: Vec<RunId> = store.project().state().runs.keys().copied().collect();
+    let sound = runs.into_iter().find_map(|run| {
+        let described = store.described(run).ok()?;
+        let def = described.tracks.values().find(|def| def.label == sw_sound::LABEL)?;
+        Some(TrackRef { run, track: describe::track_def_id(def) })
+    });
+    sound.expect("a sound track")
+}
+
+/// Whether `run`, a spectrogram left out of saves by default (TL-230), was discarded: nothing of it is kept.
+fn discarded(store: &Store, run: RunId) -> bool {
+    !store.is_unsaved(run) && !store.project().state().runs.contains_key(&run) && !shows(store, run)
 }
 
 /// Whether `run` shows over a track of `store`.
-fn shows(store: &Store, run: RunId) -> bool {
+pub(crate) fn shows(store: &Store, run: RunId) -> bool {
     store.snapshot().expect("a snapshot").layers.values().flatten().any(|layer| layer.run == run)
 }
 
@@ -77,13 +89,13 @@ async fn a_spectrogram_shows_and_new_settings_replace_it() {
     assert_eq!(listed.len(), 1, "one per track");
     let second = listed.first().copied().expect("one spectrogram");
     assert_eq!((second.settings, second.job), (wider, Some(rerun)), "the new settings");
-    assert!(hidden(&store, output.run) && !shows(&store, output.run), "the old run is gone");
+    assert!(discarded(&store, output.run), "the old run is gone");
     let second = second.output;
     assert!(shows(&store, second.run), "the new one shows");
 
     session.drop_spectrogram(&cx, input).await.expect("dropped");
     assert!(session.spectrograms(&cx).await.expect("the spectrograms").is_empty(), "none left");
-    assert!(hidden(&store, second.run), "its run is hidden");
+    assert!(discarded(&store, second.run), "its run is gone");
     assert_eq!(refused(session.drop_spectrogram(&cx, input).await), Some(SessionError::NotFound));
 }
 
@@ -94,6 +106,8 @@ async fn a_saved_project_opens_with_its_spectrogram() {
     let cx = Bench::person();
     let saved = {
         let bench = Bench::on_files();
+        let always = sw_settings::AnalysisKind { save: sw_settings::SaveData::Always };
+        bench.commands.use_analysis_settings(sw_settings::AnalysisSettings { spectrogram: always, ..Default::default() });
         let session = bench.served.session();
         let input = sound(&bench).await;
         let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");

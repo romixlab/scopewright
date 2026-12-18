@@ -16,6 +16,7 @@ use sw_items::i2c::I2cCallOwned;
 use sw_jobs::{Host, Work};
 use sw_session::{Doer, TapeError, Tapes, View};
 use sw_session_api::{ChangeKind, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned};
+use sw_settings::{AnalysisSettings, Bytes};
 use sw_view_api::PresenceOwned;
 use ww_api::prelude::MaxLen;
 use ww_si::Secs;
@@ -43,6 +44,10 @@ pub(crate) struct Common {
     pub(crate) limits: Arc<Mutex<Limits>>,
     /// How the items of each type the app knows are told as text (AI-20).
     pub(crate) describers: Arc<Describers>,
+    /// What a save keeps of the analyses' results (TL-230); the settings may change it while it runs.
+    pub(crate) analysis: Arc<Mutex<AnalysisSettings>>,
+    /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
+    pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
 }
 
 impl Common {
@@ -55,6 +60,8 @@ impl Common {
             counts: Arc::default(),
             limits: Arc::new(Mutex::new(limits)),
             describers: Arc::new(crate::describe::describers()),
+            analysis: Arc::default(),
+            snapshots: Arc::default(),
         }
     }
 }
@@ -81,6 +88,10 @@ pub(crate) struct Session {
     pub(crate) limits: Arc<Mutex<Limits>>,
     /// How the items of each type the app knows are told as text (AI-20).
     pub(crate) describers: Arc<Describers>,
+    /// What a save keeps of the analyses' results (TL-230).
+    pub(crate) analysis: Arc<Mutex<AnalysisSettings>>,
+    /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
+    pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
     /// Wakes the session's keeper ([crate::memory]).
     pub(crate) nudge: Arc<Nudge>,
     /// Whether a spill runs, one at a time ([crate::spilling]).
@@ -143,7 +154,7 @@ impl Session {
         record: [u8; 16],
         project: Option<Project>,
     ) -> Self {
-        let Common { actors, clock, tasks, counts, limits, describers } = common;
+        let Common { actors, clock, tasks, counts, limits, describers, analysis, snapshots } = common;
         let mut view = View::default();
         if let Ok(person) = actors.me(sw_actors::Connection::LOCAL) {
             view.set_person(person.id);
@@ -157,6 +168,8 @@ impl Session {
             counts,
             limits,
             describers,
+            analysis,
+            snapshots,
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spilling: crate::spilling::Spilling::default(),
@@ -348,6 +361,14 @@ impl Host for Session {
 
     fn note(&self, what: ChangeKind) {
         Self::note(self, what);
+    }
+
+    fn analysis(&self) -> AnalysisSettings {
+        *locked(&self.analysis)
+    }
+
+    fn memory_max(&self) -> Bytes {
+        locked(&self.limits).memory_max
     }
 }
 

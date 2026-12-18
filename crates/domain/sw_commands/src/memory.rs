@@ -407,7 +407,7 @@ pub(crate) fn room_for(session: &Session, bytes: Bytes) -> Room {
             return Room::Fits;
         }
     };
-    if held.get().saturating_add(bytes.get()) <= max.get() {
+    if held.get().saturating_add(unsaved_bytes(&captures)).saturating_add(bytes.get()) <= max.get() {
         Room::Fits
     } else if spills(session, &captures) {
         Room::Spill
@@ -461,7 +461,7 @@ pub(crate) async fn spill(
 pub(crate) fn storage(session: &Session, saved: bool) -> StorageOwned {
     let captures = session.tapes().captures().clone();
     let held = captures.held().and_then(Result::ok);
-    let in_memory = held.map_or(0, |held| held.bytes.get());
+    let in_memory = held.map_or(0, |held| held.bytes.get()).saturating_add(unsaved_bytes(&captures));
     let note = locked(&session.project).as_ref().and_then(Project::spill_note);
     let full_in = *locked(&session.full_in);
     let (kept, disk) = kept(&captures, saved, note);
@@ -475,6 +475,17 @@ pub(crate) fn storage(session: &Session, saved: bool) -> StorageOwned {
         at_limit: if captures.drops() { AtLimit::DropOldest } else { AtLimit::Stop },
         dropped: held.map_or(Bytes::new(0), |held| held.dropped),
         full_in: full_in.filter(|_| held.is_some() && !on_disk(&captures)),
+    }
+}
+
+/// Bytes the unsaved runs of `captures` hold in RAM: the derived tracks a save leaves out (TL-230).
+fn unsaved_bytes(captures: &Captures) -> u64 {
+    match captures.store().unsaved_total() {
+        Ok((held, _)) => held,
+        Err(error) => {
+            marks::project_failed("counted", &error);
+            0
+        }
     }
 }
 

@@ -49,6 +49,7 @@ pub(crate) static KIND: Kind<RateSettingsOwned> = Kind {
     max: RATES_MAX,
     results: |work| &work.rates,
     found,
+    save: |settings| settings.rate.save,
 };
 
 impl analysis::Producer for Rate {

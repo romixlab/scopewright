@@ -2,8 +2,8 @@
 //! as it does for a sound file opened into the session (FILE-2).
 
 use crate::{CaptureError, Captures};
-use eventfull_core::{ClockSpan, FactRef, RunId, Shows, TrackId};
-use eventfull_store::Aborted;
+use eventfull_core::{ClockSpan, FactRef, Refusal, RunId, Shows, TrackId};
+use eventfull_store::{Aborted, StoreError};
 use eventfull_time::{Tick, TickSpan};
 
 impl Captures {
@@ -53,14 +53,23 @@ impl Captures {
         Ok(())
     }
 
-    /// Takes back every put that shows `run`, then hides it: its bytes stay in the store, nothing shows it.
+    /// Takes back every put that shows `run`, then hides it: its bytes stay in the store, nothing shows it. An
+    /// unsaved run is discarded instead, its puts with it, and its RAM let go; one saved since is only taken back.
     ///
     /// # Errors
     ///
-    /// [CaptureError::Store] when the store cannot be read, or refuses a withdrawal or the hiding.
+    /// [CaptureError::Store] when the store cannot be read, or refuses a withdrawal, the hiding or the discard: an
+    /// unsaved run still written.
     pub fn drop_run(&self, run: RunId) -> Result<(), CaptureError> {
+        if self.store().is_unsaved(run) {
+            self.store().discard_run(run)?;
+            return Ok(());
+        }
         self.unshow(run)?;
-        self.store().delete_run(run)?;
-        Ok(())
+        match self.store().delete_run(run) {
+            // A run kept by a save of its own lies in a project the store references: nothing shows it now.
+            Err(StoreError::Project(Refusal::WrittenElsewhere { .. })) | Ok(()) => Ok(()),
+            Err(error) => Err(error.into()),
+        }
     }
 }

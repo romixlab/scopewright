@@ -186,6 +186,7 @@ impl App {
         }
         let commands = session.commands().clone();
         commands.use_session_settings(layered.settings().session);
+        commands.use_analysis_settings(layered.settings().analysis);
         commands.use_agents_settings(layered.settings().agents());
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         #[cfg(not(target_arch = "wasm32"))]
@@ -276,7 +277,7 @@ impl App {
     }
 
     /// Follows a change on the Settings window: a change that was not saved is a warning, and the agents' socket, their
-    /// file reach and the bursts lanes' presets take changed settings.
+    /// file reach, the bursts lanes' presets and what a save keeps of the analyses take changed settings.
     fn follow_settings(&mut self) {
         for failed in self.layered.take_failed() {
             self.warn(format!("The setting was not saved: {failed}"));
@@ -293,6 +294,7 @@ impl App {
             }
         }
         self.session.commands().use_session_settings(self.layered.settings().session);
+        self.session.commands().use_analysis_settings(self.layered.settings().analysis);
         self.session.commands().use_agents_settings(self.layered.settings().agents());
         let similar_opens = self.layered.settings().projects.similar_opens;
         self.main.tabs.set_similar_opens(similar_opens);

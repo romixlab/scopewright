@@ -21,6 +21,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A lane holding several files names each file's run in its source badge and layer list (FILE-4).
 - `session.memory_full` drop_oldest keeps a recording going at the RAM limit, dropping the oldest data as holes (PLAT-39).
 - A notice and the bottom bar tell when the RAM limit is due, within `session.memory_warn`, with Save and Spill (PLAT-39).
+- Setting `analysis.<kind>.save` (always, never, under a size) decides whether a save keeps an analysis' data (TL-230).
+- An analysis a save leaves out shows a hatched band on its lane head and counts toward `session.memory_max` (TL-230).
 
 ### Changed
 
@@ -38,6 +40,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Fixed
 
+- A removed spectrogram that is not saved with the project lets its RAM go (TL-234).
 - A saved project lists its spectrograms again on open, their lanes keeping settings and Remove (TL-13).
 - An idle session's timeline holds still: follow turns on while a recording runs or a sound file plays (TL-231).
 - An empty session's overview strip draws no window box; the timeline's head names the session (TL-231).

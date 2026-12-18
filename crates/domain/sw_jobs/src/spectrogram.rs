@@ -62,6 +62,7 @@ pub(crate) static KIND: Kind<SpectrogramSettings> = Kind {
     max: SPECTROGRAMS_MAX,
     results: |work| &work.spectrograms,
     found,
+    save: |settings| settings.spectrogram.save,
 };
 
 /// A spectrogram being computed, and the time steps it wrote.

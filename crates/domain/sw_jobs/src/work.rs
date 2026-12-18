@@ -4,6 +4,7 @@ use crate::jobs::Jobs;
 use std::sync::{Mutex, MutexGuard};
 use sw_session::Tapes;
 use sw_session_api::{BurstsSettings, ChangeKind, RateSettingsOwned, SessionError};
+use sw_settings::{AnalysisSettings, Bytes};
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
 use ww_api::ww_error::{CommonErrorOwned, DetailOwned};
@@ -31,6 +32,12 @@ pub trait Host: Send + Sync + 'static {
 
     /// Tells the session's callers that `what` changed.
     fn note(&self, what: ChangeKind);
+
+    /// What a save keeps of the analyses' results (TL-230).
+    fn analysis(&self) -> AnalysisSettings;
+
+    /// Most bytes the session holds in RAM: an unsaved result counts toward it.
+    fn memory_max(&self) -> Bytes;
 }
 
 /// The session's jobs, running and ended, and the results of its analyses.

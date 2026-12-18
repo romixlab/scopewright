@@ -19,6 +19,7 @@ pub mod recipes;
 pub mod spectrogram;
 mod work;
 
+pub use analysis::bound_unsaved;
 pub use describe::{BURST_CUT, BURST_WHOLE, BurstDescriber};
 pub use jobs::{Busy, Ended, Jobs, Stop};
 pub use offers::{Known, Offer};

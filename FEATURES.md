@@ -663,10 +663,15 @@ This file is the single source of truth for what Scopewright does, what is broke
     its data is whole (`sw_items/src/derived.rs`, `sw_session/src/recipes.rs`, `sw_jobs/src/recipes.rs`). An opened
     project computes again, as a job, each result whose job still ran at the save, and those reading one computed
     again, in the order of their inputs. Test: `sw_commands/tests/it/spectrogram.rs`.
-  - Planned: the `analysis.<kind>.save` setting, and a result left out of the save shown as a hole "not saved,
-    recomputing". Such a result does not count toward `session.spill_bytes`: a spill for it would write to disk what
-    a save leaves out. It counts toward `session.memory_max`. It waits on eventfull's runs not saved with the
-    project.
+  - Done: the setting `analysis.<kind>.save` (`sw_settings/src/analysis.rs`). A result whose setting is not
+    `always`, or whose input is itself unsaved, is computed as an eventfull unsaved run: its lane head shows the
+    hatched band, a save leaves its data out and writes its recipe as not saved, and an opened project, or a Save As
+    copy of one, computes it again (`sw_jobs/src/analysis.rs`, `storage`, `keep`; `sw_commands/src/saving.rs`). A
+    save keeps an unsaved result whose setting now says so: `always`, or `under` and smaller. Its bytes count toward
+    `session.memory_max` and its own bound, not toward `session.spill_bytes`; dropping it lets its RAM go
+    (`sw_commands/src/memory.rs`, `sw_capture/src/shown.rs`). Test: `sw_commands/tests/it/derived.rs`.
+  - Missing: an untitled session's first Save As cannot keep an unsaved result, because eventfull's `save_run`
+    refuses a memory store. The result is computed again on open instead. It waits on eventfull (P2555).
 - ✅ **TL-231 An idle session followed its clock**: a fresh session's timeline opened in Follow, so the ruler
   scrolled with the session's clock and the overview strip's window box grew, though nothing recorded.
   - Done: follow is off at rest and turns on as a recording starts or a sound file plays, off as it stops. The
@@ -682,8 +687,11 @@ This file is the single source of truth for what Scopewright does, what is broke
     `scopewright/src/window.rs`). A click there goes to the timeline. Tests: `scopewright/tests/it/timeline_bar.rs`.
 - 🐛 **TL-234 A removed spectrogram keeps its RAM**: Remove or a change of settings hides the spectrogram's run, but
   a session in RAM keeps its bytes, and they count toward `session.spill_bytes`. On a 45 s sound file a spectrogram
-  replaced once holds 410 MB. An eventfull memory store cannot drop a run; it waits on that, or on TL-230's runs not
-  saved with the project.
+  replaced once holds 410 MB.
+  - Done: a result not saved with the project (TL-230), the spectrogram's default, is discarded on Remove and its
+    RAM goes (`sw_capture/src/shown.rs`, `drop_run`). Test: `sw_commands/tests/it/derived.rs`.
+  - Missing: a result saved with the project (`analysis.<kind>.save = "always"`) keeps its RAM, because an eventfull
+    memory store cannot drop a run.
 - 🚧 **TL-235 Compact spectrogram storage**: a spectrogram took 22.7 KB per step in the store, 774 MB for 3 min of
   192 kHz sound at the default settings, 8 times its sound. Most of it was eventfull's space overviews and per-block
   overhead, not the f32 values.
