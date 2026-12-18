@@ -9,7 +9,8 @@
 //! [write_paced] does the same, telling its caller how far it got after each block and stopping when told to;
 //! [stored_bytes] says beforehand how much the track will hold.
 //!
-//! [origination] reads the time a Broadcast WAV file says it was made (FILE-3).
+//! [origination] reads the time a Broadcast WAV file says it was made (FILE-3); [made] the time any sound file says,
+//! and what says it (FILE-4).
 //!
 //! [TrackSound] reads such a track back as a [SoundRead] at its own rate and channels;
 //! the player takes it through [Reshape], at the sound device's shape.
@@ -19,6 +20,7 @@
 
 mod bext;
 mod error;
+mod made;
 mod spectrogram;
 mod track;
 mod write;
@@ -30,6 +32,7 @@ pub use eventfull_spectrogram::{
     EngineKind, Error as SpectrogramError, PRODUCER as SPECTROGRAM_PRODUCER, Settings as SpectrogramSettings, WindowKind,
 };
 pub use eventfull_symphonia::{Encoding, Reshape, SoundFile};
+pub use made::{MadeSource, header_made, made};
 pub use spectrogram::{Read, Spectrogram};
 pub use track::{TrackSound, TrackStream, sound_track};
 pub use write::{FILE, LABEL, Opened, Pace, SAMPLES_MAX, samples, stored_bytes, write, write_paced};
