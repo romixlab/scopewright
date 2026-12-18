@@ -43,6 +43,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Fixed
 
 - A removed spectrogram that is not saved with the project lets its RAM go (TL-234).
+- A second source's spectrogram no longer lands on the first's lane and hides it: eventfull's AX-27 (TL-243).
 - A saved project lists its spectrograms again on open, their lanes keeping settings and Remove (TL-13).
 - An idle session's timeline holds still: follow turns on while a recording runs or a sound file plays (TL-231).
 - An empty session's overview strip draws no window box; the timeline's head names the session (TL-231).

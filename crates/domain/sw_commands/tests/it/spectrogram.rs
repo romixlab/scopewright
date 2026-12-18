@@ -31,8 +31,13 @@ pub(crate) const SMALL: SpectrogramSettings = SpectrogramSettings {
 
 /// A sound file of a sawtooth opened as a run of the bench's session; its sound track.
 pub(crate) async fn sound(bench: &Bench) -> TrackRef {
+    sound_named(bench, "ice.wav").await
+}
+
+/// A sound file named `name`, a sawtooth, opened as a run of the bench's session; its sound track.
+async fn sound_named(bench: &Bench, name: &str) -> TrackRef {
     let session = bench.served.session();
-    let file = bench.root.path().join("ice.wav");
+    let file = bench.root.path().join(name);
     let samples: Vec<i64> = sw_sound_testkit::saw(16).take(usize::try_from(SAMPLES).expect("a few")).collect();
     Clip { rate: 192_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
     let file = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
@@ -97,6 +102,46 @@ async fn a_spectrogram_shows_and_new_settings_replace_it() {
     assert!(session.spectrograms(&cx).await.expect("the spectrograms").is_empty(), "none left");
     assert!(discarded(&store, second.run), "its run is gone");
     assert_eq!(refused(session.drop_spectrogram(&cx, input).await), Some(SessionError::NotFound));
+}
+
+/// Two sound tracks each get the spectrogram's own lane, neither hiding the other's; a rerun of one touches only its
+/// own (eventfull's AX-27: a result track's identity takes its input's, so two inputs of one label are two tracks).
+#[tokio::test(start_paused = true)]
+async fn two_sound_tracks_spectrograms_land_on_lanes_of_their_own_and_a_rerun_touches_only_its_own() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let one = sound_named(&bench, "one.wav").await;
+    let two = sound_named(&bench, "two.wav").await;
+    assert_ne!(one, two, "two distinct sound tracks");
+    let store = bench.commands.captures().store().clone();
+
+    let first_job = session.spectrogram(&cx, one, SMALL).await.expect("begun");
+    assert_eq!(bench.ended(first_job).await, JobStateOwned::Done);
+    let second_job = session.spectrogram(&cx, two, SMALL).await.expect("begun");
+    assert_eq!(bench.ended(second_job).await, JobStateOwned::Done);
+
+    let listed = session.spectrograms(&cx).await.expect("the spectrograms");
+    assert_eq!(listed.len(), 2, "one lane per source");
+    let first = listed.iter().find(|s| s.input == one).copied().expect("the first source's spectrogram");
+    let second = listed.iter().find(|s| s.input == two).copied().expect("the second source's spectrogram");
+    assert_ne!(first.output.track, second.output.track, "each source's own lane, not merged (AX-27)");
+    assert!(shows(&store, first.output.run), "the first lane shows");
+    assert!(shows(&store, second.output.run), "the second lane shows too, not hidden by the first");
+
+    let wider = SpectrogramSettings { fft: Count::new(2048), overlap: Count::new(1024), ..SMALL };
+    let rerun = session.spectrogram(&cx, one, wider).await.expect("begun again");
+    assert_eq!(bench.ended(rerun).await, JobStateOwned::Done);
+
+    let listed = session.spectrograms(&cx).await.expect("the spectrograms");
+    assert_eq!(listed.len(), 2, "still one lane per source");
+    let first_again = listed.iter().find(|s| s.input == one).copied().expect("the first source's spectrogram");
+    let second_again = listed.iter().find(|s| s.input == two).copied().expect("the second source's spectrogram");
+    assert_eq!((first_again.settings, first_again.job), (wider, Some(rerun)), "the first's rerun took");
+    assert_eq!(second_again, second, "the second untouched by the first's rerun");
+    assert!(discarded(&store, first.output.run), "the first's old run is gone");
+    assert!(shows(&store, first_again.output.run), "the first's new run shows");
+    assert!(shows(&store, second_again.output.run), "the second still shows, undisturbed");
 }
 
 #[tokio::test(start_paused = true)]
