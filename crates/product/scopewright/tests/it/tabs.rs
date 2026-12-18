@@ -1,7 +1,7 @@
 //! The project tabs (PLAT-8): a tab per open session at the top of the window, the panels following the focused
 //! one; a project opened again focuses its tab, and closing an unsaved tab asks first.
 
-use egui::accesskit::Toggled;
+use egui::accesskit::{Role, Toggled};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use futures_lite::future::block_on;
@@ -44,9 +44,11 @@ pub(crate) fn current(session: &Session) -> SessionId {
     block_on(session.served().session().current(&CallContext::local())).expect("readable").id
 }
 
-/// Whether the tab named `name` is the focused one.
+/// Whether the tab named `name` is the focused one. The timeline's head names its session too: the tab is the
+/// button of that name.
 pub(crate) fn focused(h: &Harness<'static, App>, name: &str) -> bool {
-    h.query_by_label(name).is_some_and(|tab| tab.accesskit_node().toggled() == Some(Toggled::True))
+    let mut tabs = h.query_all_by_label(name).filter(|node| node.accesskit_node().role() == Role::Button);
+    tabs.next().is_some_and(|tab| tab.accesskit_node().toggled() == Some(Toggled::True))
 }
 
 /// Clicks the close button of the oldest tab named `name`: two untitled sessions share a name.
