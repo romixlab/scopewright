@@ -831,6 +831,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the Audio dialog picks several files, all imported, up to `PICKED_MAX` (64): one answer places all of
     them, or Each file asks about one after the other (`sw_session_ui/src/open/native.rs`, `model.rs`).
     Tests: `sw_commands/tests/it/onto.rs`, `scopewright/tests/it/onto.rs`.
+- ✅ **FILE-8 Dialogs open where the last pick was**: File, Open and File, Import open their dialog in the folder
+  the last pick of their kind came from, projects and sound files apart, kept over a restart.
+  - Done: `Folders` is shared by the app's windows and saved in the app's settings (`app.ron`)
+    (`sw_session_ui/src/open/folders.rs`, `scopewright/src/app.rs`). Tests: `scopewright/tests/it/open.rs`.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

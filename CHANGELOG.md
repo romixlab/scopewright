@@ -9,6 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - File, Import asks on the bottom bar which track and start a sound file takes before reading it (FILE-5).
 - `session.onto_tracks` lists the tracks a file can be placed onto, with why each would refuse it (FILE-5).
+- File, Open and File, Import open their dialog in the folder last picked from, per kind (FILE-8).
 
 ### Fixed
 

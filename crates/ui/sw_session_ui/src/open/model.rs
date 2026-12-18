@@ -3,7 +3,7 @@
 //! sound files, and their cancels (FILE-2); `session.remove_file_run` of the files a drop moves; and for File, Import
 //! the dialog and `session.onto_tracks`, the tracks the picked file can go onto (FILE-5).
 
-use super::{PICKED_MAX, PickKind, Picker};
+use super::{Folders, PICKED_MAX, PickKind, Picker};
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::sw_api_types::{RunId, SessionTime, TrackRef};
@@ -13,8 +13,8 @@ use ww_api::prelude::MaxLen;
 
 /// Where the path of an open comes from.
 pub(crate) enum Pick {
-    /// The person picks a file of this kind in a dialog.
-    Ask(Arc<dyn Picker>, PickKind),
+    /// The person picks a file of this kind in a dialog that opens where the last pick of that kind came from.
+    Ask(Arc<dyn Picker>, PickKind, Folders),
     /// It is known: a file dropped.
     Path(PathBuf),
 }
@@ -74,8 +74,11 @@ pub(crate) enum Done {
 pub(crate) async fn open(api: Api, pick: Pick, (how, spill): (How, Spill), offer: Option<u32>) -> Done {
     let file = match pick {
         Pick::Path(file) => file,
-        Pick::Ask(picker, kind) => match picker.pick(kind).await.into_iter().next() {
-            Some(file) => file,
+        Pick::Ask(picker, kind, folders) => match picker.pick(kind, folders.of(kind)).await.into_iter().next() {
+            Some(file) => {
+                folders.picked(kind, &file);
+                file
+            }
             None => return Done::Cancelled,
         },
     };
@@ -84,11 +87,12 @@ pub(crate) async fn open(api: Api, pick: Pick, (how, spill): (How, Spill), offer
 }
 
 /// Asks for sound files to import, then reads the tracks each can go onto.
-pub(crate) async fn pick_import(api: Api, picker: Arc<dyn Picker>) -> Done {
-    let mut files = picker.pick(PickKind::Audio).await;
-    if files.is_empty() {
+pub(crate) async fn pick_import(api: Api, (picker, folders): (Arc<dyn Picker>, Folders)) -> Done {
+    let mut files = picker.pick(PickKind::Audio, folders.of(PickKind::Audio)).await;
+    let Some(first) = files.first() else {
         return Done::Cancelled;
-    }
+    };
+    folders.picked(PickKind::Audio, first);
     let left = files.split_off(files.len().min(PICKED_MAX));
     let mut picked = Vec::with_capacity(files.len());
     for file in files {

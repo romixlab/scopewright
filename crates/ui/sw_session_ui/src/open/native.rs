@@ -8,10 +8,14 @@ use wire_weaver::call::BoxFuture;
 pub struct Dialog;
 
 impl Picker for Dialog {
-    fn pick(&self, kind: PickKind) -> BoxFuture<'static, Vec<PathBuf>> {
+    fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>> {
         let (title, label, extensions) = spec(kind);
         Box::pin(async move {
             let dialog = rfd::AsyncFileDialog::new().set_title(title).add_filter(label, extensions);
+            let dialog = match from {
+                Some(folder) => dialog.set_directory(folder),
+                None => dialog,
+            };
             let picked = match kind {
                 PickKind::Project => dialog.pick_file().await.into_iter().collect(),
                 PickKind::Audio => dialog.pick_files().await.unwrap_or_default(),

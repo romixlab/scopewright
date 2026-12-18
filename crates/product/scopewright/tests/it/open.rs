@@ -37,8 +37,9 @@ impl egui::DroppedFile for Dropped {
     }
 }
 
-/// A picker that answers its paths at once, and records the kind each question asked for.
-pub(crate) struct Answers(Vec<PathBuf>, Mutex<Vec<PickKind>>);
+/// A picker that answers its paths at once, and records the kind each question asked for and the folder its dialog
+/// opened in.
+pub(crate) struct Answers(Vec<PathBuf>, Mutex<Vec<(PickKind, Option<PathBuf>)>>);
 
 impl Answers {
     pub(crate) fn new(path: PathBuf) -> Self {
@@ -52,13 +53,18 @@ impl Answers {
 
     /// The kinds asked for, oldest first.
     fn asked(&self) -> Vec<PickKind> {
-        self.1.lock().expect("not poisoned").clone()
+        self.1.lock().expect("not poisoned").iter().map(|(kind, _)| *kind).collect()
+    }
+
+    /// The folders the dialogs opened in, oldest first.
+    fn froms(&self) -> Vec<Option<PathBuf>> {
+        self.1.lock().expect("not poisoned").iter().map(|(_, from)| from.clone()).collect()
     }
 }
 
 impl Picker for Answers {
-    fn pick(&self, kind: PickKind) -> BoxFuture<'static, Vec<PathBuf>> {
-        self.1.lock().expect("not poisoned").push(kind);
+    fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>> {
+        self.1.lock().expect("not poisoned").push((kind, from));
         let paths = self.0.clone();
         Box::pin(async move { paths })
     }
@@ -188,4 +194,36 @@ fn import_a_file_asks_for_audio_and_imports_a_wav() {
     until(&mut h, "the file opens", |h| h.query_by_label_contains("Opened track.wav").is_some());
     assert_eq!(picker.asked(), [PickKind::Audio], "the Import, Audio dialog asked for a sound file");
     assert_eq!(starts(&session).len(), 1);
+}
+
+/// Import and Open each open their dialog in the folder their own kind was last picked from, kept over a restart
+/// (FILE-8).
+#[test]
+fn a_dialog_opens_in_the_folder_of_its_kinds_last_pick() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let sounds = dir.path().join("sounds");
+    std::fs::create_dir(&sounds).expect("made");
+    let mut h = crate::ui::app_saved(None);
+    let picker = Arc::new(Answers::new(sound(&sounds, "a.wav")));
+    h.state_mut().use_picker(picker.clone());
+    h.run_steps(2);
+    h.get_by_label("Import a file").click();
+    until(&mut h, "the file opens", |h| h.query_by_label_contains("Opened a.wav").is_some());
+    crate::onto::import_audio(&mut h);
+    until(&mut h, "the second dialog asks", |_| picker.asked().len() == 2);
+    assert_eq!(picker.froms(), [None, Some(sounds.clone())], "the second opens where the first picked");
+
+    let mut storage = crate::ui::MemStorage::default();
+    eframe::App::save(h.state_mut(), &mut storage);
+    let storage: &'static crate::ui::MemStorage = Box::leak(Box::new(storage));
+    let mut h = crate::ui::app_saved(Some(storage));
+    let picker = Arc::new(Answers::new(sound(&sounds, "b.wav")));
+    h.state_mut().use_picker(picker.clone());
+    h.run_steps(2);
+    h.get_by_label("Import a file").click();
+    until(&mut h, "the dialog asks", |_| picker.asked().len() == 1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::O);
+    until(&mut h, "Open asks", |_| picker.asked().len() == 2);
+    assert_eq!(picker.asked(), [PickKind::Audio, PickKind::Project]);
+    assert_eq!(picker.froms(), [Some(sounds), None], "after a restart; a project's dialog keeps its own folder");
 }

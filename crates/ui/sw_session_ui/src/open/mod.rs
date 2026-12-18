@@ -16,11 +16,14 @@
 //! track that holds files of its kind, after its end, at the file's own time or at a time typed in, or on a track of
 //! its own. A session without such a track reads it at once, on a track of its own.
 //!
+//! A dialog opens in the folder the last pick of its kind came from (FILE-8, module `folders`).
+//!
 //! A sound file is read as a session job, shown among the bottom bar's jobs until it ends (FILE-2). One whose samples
 //! take at least `session.import_spill_bytes`, opened into a session in RAM, first asks on the bar whether the
 //! session spills to disk before it is read.
 
 mod asks;
+mod folders;
 mod import;
 mod model;
 #[cfg(not(target_arch = "wasm32"))]
@@ -49,6 +52,7 @@ use ww_si::Index;
 use ww_si::units::Entry;
 
 pub use asks::{DONT_OPEN, KEEP_IN_RAM, SPILL_FIRST};
+pub use folders::Folders;
 pub use import::{DONT_IMPORT, EACH_FILE, IMPORT, IMPORT_TIME, NEW_TRACK, ONTO, START, TIME_FIELD};
 pub use placed::{KEEP, PLACED, Place};
 
@@ -134,15 +138,25 @@ pub const PICKED_MAX: usize = 64;
 
 /// What asks the person for a path: the system's file dialog, or a test's answer.
 pub trait Picker: Send + Sync {
-    /// Asks for files of `kind`: one project, or any number of sound files; none when the person closed the dialog
-    /// without a pick.
-    fn pick(&self, kind: PickKind) -> BoxFuture<'static, Vec<PathBuf>>;
+    /// Asks for files of `kind` in a dialog that opens in `from`, else where the system says: one project, or any
+    /// number of sound files; none when the person closed the dialog without a pick.
+    fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>>;
+}
+
+/// How a window asks for files: the dialog, none on the web, and the folder each kind was last picked from.
+#[derive(Clone, Default)]
+pub struct Dialogs {
+    /// What asks; with none, only a drop opens.
+    pub picker: Option<Arc<dyn Picker>>,
+    /// Where each kind's dialog opens, shared by the windows.
+    pub folders: Folders,
 }
 
 /// The opening of files: the dialogs, the drops, the commands that follow them and the reads they start.
 pub struct Files {
     api: Api,
     picker: Option<Arc<dyn Picker>>,
+    folders: Folders,
     calls: Calls<Done>,
     /// The reads' jobs, read again when the session's jobs change, and their cancels.
     feed: Feed<Done, Changes>,
@@ -160,13 +174,14 @@ pub struct Files {
 }
 
 impl Files {
-    /// The opening of the session of `api`, the command API behind its gate, asking through `picker`; with none,
-    /// only a drop opens.
-    pub fn new(api: Api, picker: Option<Arc<dyn Picker>>) -> Self {
+    /// The opening of the session of `api`, the command API behind its gate, asking through `dialogs`.
+    pub fn new(api: Api, dialogs: Dialogs) -> Self {
+        let Dialogs { picker, folders } = dialogs;
         Self {
             feed: sw_panels::following(api.clone(), |what| matches!(what, ChangeKind::Jobs)),
             api,
             picker,
+            folders,
             calls: Calls::new(),
             asks: Asks::default(),
             reads: Reads::default(),
@@ -208,7 +223,7 @@ impl Files {
         let Some(picker) = self.picker.clone() else {
             return self.notice(Tone::Warn, NO_DIALOG.to_owned());
         };
-        self.start(model::pick_import(self.api.clone(), picker));
+        self.start(model::pick_import(self.api.clone(), (picker, self.folders.clone())));
     }
 
     /// Asks the person for a file of `kind` and opens it.
@@ -216,7 +231,8 @@ impl Files {
         let Some(picker) = self.picker.clone() else {
             return self.notice(Tone::Warn, NO_DIALOG.to_owned());
         };
-        self.start(model::open(self.api.clone(), Pick::Ask(picker, kind), (How::New(None), Spill::Ask), None));
+        let pick = Pick::Ask(picker, kind, self.folders.clone());
+        self.start(model::open(self.api.clone(), pick, (How::New(None), Spill::Ask), None));
     }
 
     /// Opens `path`, starting a sound at `at` when it is known: the time under the pointer.

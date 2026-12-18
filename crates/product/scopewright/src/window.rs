@@ -10,7 +10,7 @@ use std::sync::Arc;
 use sw_actors_ui::AgentsPanel;
 use sw_api::sw_api_types::SessionId;
 use sw_commands::Commands;
-use sw_session_ui::{Files, Keeper, Notice, Picker, ProjectTabs, Recoverer, SourcesPanel};
+use sw_session_ui::{Dialogs, Files, Keeper, Notice, ProjectTabs, Recoverer, SourcesPanel};
 use ve_app::prelude::Widget;
 use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Slots};
 use ve_dash::{Item, Message};
@@ -88,8 +88,8 @@ pub(crate) struct Window {
 
 impl Window {
     /// The window of `shell`, its panels calling as `commands`' caller, its tabs `tabs`, its files asked for through
-    /// `picker` (the system's dialog when `None`).
-    pub(crate) fn new(shell: Shell, commands: &Commands, tabs: ProjectTabs, picker: Option<Arc<dyn Picker>>, layered: &Layered) -> Self {
+    /// `dialogs`.
+    pub(crate) fn new(shell: Shell, commands: &Commands, tabs: ProjectTabs, dialogs: Dialogs, layered: &Layered) -> Self {
         let caller = commands.caller();
         let mut tabs = tabs;
         tabs.set_similar_opens(layered.settings().projects.similar_opens);
@@ -100,7 +100,7 @@ impl Window {
         Self {
             shell,
             keeper: Keeper::new(caller.clone()),
-            files: Files::new(caller.clone(), picker),
+            files: Files::new(caller.clone(), dialogs),
             tabs,
             sources: SourcesPanel::new(caller.clone(), now(commands)),
             agents_tool: AgentsPanel::new(caller, now(commands)),

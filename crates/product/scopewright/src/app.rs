@@ -25,7 +25,7 @@ use std::sync::Arc;
 use sw_actors_ui::Waiting;
 use sw_api::sw_api_types::SessionId;
 use sw_panels::Opener;
-use sw_session_ui::{Picker, ProjectTabs};
+use sw_session_ui::{Dialogs, Folders, PickKind, Picker, ProjectTabs};
 
 /// The app's icon, also its mark in the top bar.
 const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
@@ -33,7 +33,12 @@ const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
 /// What the user configured; persisted between runs through eframe storage (`app.ron`).
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
-pub struct Settings {}
+pub struct Settings {
+    /// The folder File, Open last picked a project from, where its dialog opens (FILE-8).
+    pub projects_folder: Option<std::path::PathBuf>,
+    /// The folder File, Import last picked a sound file from, where its dialog opens (FILE-8).
+    pub audio_folder: Option<std::path::PathBuf>,
+}
 
 /// The shell's options for Scopewright: the pages' actions, both side panels from the app; the open-widget menu
 /// offers every widget the app links.
@@ -76,7 +81,8 @@ pub struct App {
     /// The wgpu render state a project window's widgets draw through.
     render_state: Option<RenderState>,
     /// Asks for a file in place of the system's dialog, such as a test's answer.
-    picker: Option<Arc<dyn Picker>>,
+    /// How every window asks for files, and where each kind's dialog opens.
+    dialogs: Dialogs,
     settings: Settings,
     /// The settings from their files, variables and flags (PLAT-18); the Settings window changes them.
     layered: Layered,
@@ -162,7 +168,7 @@ impl App {
             }
             None => Box::new(options),
         };
-        let settings = cc.storage.and_then(|s| eframe::get_value(s, eframe::APP_KEY)).unwrap_or_default();
+        let settings: Settings = cc.storage.and_then(|s| eframe::get_value(s, eframe::APP_KEY)).unwrap_or_default();
         // Every widget takes the session's commands and the render state from the shared context.
         let cx = sw_panels::context(session.commands().clone(), cc.wgpu_render_state.clone());
         let shell = Shell::new(cc, cx, options());
@@ -196,7 +202,11 @@ impl App {
         let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
         commands.use_arranger(arranger);
         let tabs = ProjectTabs::new(commands.caller());
-        let main = Window::new(shell, &commands, tabs, picker.clone(), &layered).recovering(&commands);
+        let dialogs = Dialogs {
+            picker,
+            folders: Folders::new(settings.projects_folder.clone(), settings.audio_folder.clone()),
+        };
+        let main = Window::new(shell, &commands, tabs, dialogs.clone(), &layered).recovering(&commands);
         let now = Arc::new(move || commands.now());
         let waiting = Waiting::new(session.commands().actors().clone(), now, &cc.egui_ctx);
         Self {
@@ -205,7 +215,7 @@ impl App {
             arrangements,
             options,
             render_state: cc.wgpu_render_state.clone(),
-            picker,
+            dialogs,
             settings,
             layered,
             opener: Opener::new(session.commands().caller()),
@@ -268,7 +278,7 @@ impl App {
     /// Asks for a file through `picker` in place of the system's dialog, such as a test's answer, in every window.
     pub fn use_picker(&mut self, picker: Arc<dyn Picker>) {
         self.main.files.use_picker(picker.clone());
-        self.picker = Some(picker);
+        self.dialogs.picker = Some(picker);
     }
 
     /// The settings from their layers.
@@ -359,7 +369,7 @@ impl App {
     /// A project window over `connection` showing `first`, at `at`.
     fn open_window(&mut self, ctx: &egui::Context, connection: sw_commands::Window, first: First, at: Option<Placed>) {
         let made = ((self.options)(), self.render_state.clone());
-        let window = ProjectWindow::open(ctx, connection, first, made, self.picker.clone(), (&self.layered, at));
+        let window = ProjectWindow::open(ctx, connection, first, made, self.dialogs.clone(), (&self.layered, at));
         self.windows.push(window);
         self.main.tabs.set_elsewhere(self.windowed());
     }
@@ -466,6 +476,8 @@ impl eframe::App for App {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::App::save(&mut self.main.shell, storage);
+        self.settings.projects_folder = self.dialogs.folders.of(PickKind::Project);
+        self.settings.audio_folder = self.dialogs.folders.of(PickKind::Audio);
         eframe::set_value(storage, eframe::APP_KEY, &self.settings);
     }
 

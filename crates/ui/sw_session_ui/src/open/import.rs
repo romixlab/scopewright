@@ -339,10 +339,7 @@ mod tests {
     }
 
     fn track(nonce: u64, name: &str, refused: Option<SessionError>) -> OntoTrackOwned {
-        let track = TrackRef {
-            run: RunId { record: [1; 16], nonce },
-            track: TrackId(nonce),
-        };
+        let track = TrackRef { run: RunId { record: [1; 16], nonce }, track: TrackId(nonce) };
         OntoTrackOwned {
             track,
             name: MaxLen::new(name.to_owned()).expect("short"),

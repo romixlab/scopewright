@@ -240,7 +240,7 @@ fn a_dated_wav_dropped_on_file_time_starts_at_its_date() {
 }
 
 /// Runs File, Import, Audio… from the command palette.
-fn import_audio(h: &mut Harness<'static, App>) {
+pub(crate) fn import_audio(h: &mut Harness<'static, App>) {
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
     h.run_steps(4);
     h.event(egui::Event::Text("Audio".to_owned()));
