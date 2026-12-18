@@ -600,257 +600,6 @@
         ]
       }
     },
-    "session.save": {
-      "description": "Saves the session's project where it was opened or last saved. A recording goes on into it.",
-      "effects": [
-        "persist"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.save_as": {
-      "description": "Saves the session's project to a new file and goes on there; refuses a file that exists. A recording of a session kept in RAM or in the untitled folder goes on into it; one of a project opened from a file is refused for now (PLAT-25).",
-      "effects": [
-        "persist"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "path": {
-            "$ref": "#/$defs/ProjectPath"
-          }
-        },
-        "required": [
-          "path"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.suggest_path": {
-      "description": "A free path in the projects folder to save the session under: the first opened file's name, else the first device role, with the date (UTC). Unavailable without a disk.",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/ProjectPath"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.spill": {
-      "description": "Moves the session's data from RAM to the untitled folder on disk now, as it does by itself past the settings `session.spill_bytes` or `session.spill_idle` once they are set; a recording goes on through it. A session that dropped data keeps its holes and drops no more. A session on disk already is left as it is. Unavailable without a disk.",
-      "effects": [
-        "persist"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.close": {
-      "description": "Closes the session; refuses unsaved changes.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.discard_and_close": {
-      "description": "Closes the session and drops its unsaved changes.",
-      "effects": [
-        "destructive"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
     "session.tapes": {
       "description": "The session's tapes, at most [TAPES_MAX].",
       "effects": [
@@ -2946,6 +2695,297 @@
               "Ok": {
                 "type": "array",
                 "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.project.save": {
+      "description": "Saves the session's project where it was opened or last saved. A recording goes on into it.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.project.save_as": {
+      "description": "Saves the session's project to a new file and goes on there; refuses a file that exists. A recording of a session kept in RAM or in the untitled folder goes on into it; one of a project opened from a file is refused for now (PLAT-25).",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/ProjectPath"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.project.suggest_path": {
+      "description": "A free path in the projects folder to save the session under: the first opened file's name, else the first device role, with the date (UTC). Unavailable without a disk.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ProjectPath"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.project.spill": {
+      "description": "Moves the session's data from RAM to the untitled folder on disk now, as it does by itself past the settings `session.spill_bytes` or `session.spill_idle` once they are set; a recording goes on through it. A session that dropped data keeps its holes and drops no more. A session on disk already is left as it is. Unavailable without a disk.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.project.close": {
+      "description": "Closes the session; refuses unsaved changes.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.project.discard_and_close": {
+      "description": "Closes the session and drops its unsaved changes.",
+      "effects": [
+        "destructive"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.project.storage": {
+      "description": "Where the session's data lies and how much there is (PLAT-8).",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Storage"
               }
             },
             "required": [
@@ -7109,7 +7149,7 @@
         },
         {
           "const": "Storage",
-          "description": "The session's data moved to disk, or it holds its most in RAM (PLAT-8): read `session.current` again."
+          "description": "The session's data moved to disk, or it holds its most in RAM (PLAT-8): read `session.project.storage` again."
         },
         {
           "const": "Sessions",
@@ -10774,10 +10814,6 @@
           "type": "boolean",
           "description": "It has changes not saved."
         },
-        "storage": {
-          "$ref": "#/$defs/Storage",
-          "description": "Where its data lies and how much there is (PLAT-8)."
-        },
         "read_only": {
           "type": "boolean",
           "description": "Its project is written by another process: opened read-only, it follows the file and refuses every change."
@@ -10805,7 +10841,6 @@
         "id",
         "name",
         "unsaved",
-        "storage",
         "read_only",
         "compares"
       ],
@@ -11135,7 +11170,7 @@
         },
         {
           "const": "Asked",
-          "description": "`session.spill` asked for it."
+          "description": "`session.project.spill` asked for it."
         },
         {
           "const": "Opened",

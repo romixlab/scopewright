@@ -1,5 +1,5 @@
-//! `session.save` and `session.save_as` as a job of the session (PLAT-8): a save runs on a task of its own, the call
-//! answers once it ends, and `session.jobs.list` shows how far it got.
+//! `session.project.save` and `session.project.save_as` as a job of the session (PLAT-8): a save runs on a task of its
+//! own, the call answers once it ends, and `session.jobs.list` shows how far it got.
 //!
 //! A call of the window's own is polled from its frames, so the save never runs there. It takes the tapes' lock only
 //! to store them and close or seal their runs, and the project's only to read where it goes and to settle there: the
@@ -28,10 +28,10 @@ use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_si::Permille;
 
-/// The job of `session.save`.
-pub(crate) const SAVE: &str = "session.save";
-/// The job of `session.save_as`.
-pub(crate) const SAVE_AS: &str = "session.save_as";
+/// The job of `session.project.save`.
+pub(crate) const SAVE: &str = "session.project.save";
+/// The job of `session.project.save_as`.
+pub(crate) const SAVE_AS: &str = "session.project.save_as";
 /// The task a save runs on.
 pub const TASK: &str = "sw-save";
 
@@ -154,7 +154,7 @@ async fn same(session: &Session, job: JobId) -> Reply<()> {
         let project = locked(&session.project);
         let project = project.as_ref().ok_or_else(|| Error::unavailable(NO_FILES))?;
         if project.saved().is_none() {
-            return Err(wrong_state("an untitled project is saved with session.save_as"));
+            return Err(wrong_state("an untitled project is saved with session.project.save_as"));
         }
     }
     let now = session.clock.now();

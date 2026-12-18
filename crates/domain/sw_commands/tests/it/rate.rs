@@ -12,7 +12,8 @@ use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_session_api::{
-    BurstsSettings, FIELD_PATH_MAX, JobStateOwned, Jobs as _, RateFilterOwned, RateInfoOwned, RateSettingsOwned, Session as _, SessionError,
+    BurstsSettings, FIELD_PATH_MAX, JobStateOwned, Jobs as _, Project as _, RateFilterOwned, RateInfoOwned, RateSettingsOwned,
+    Session as _, SessionError,
 };
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -134,7 +135,7 @@ async fn a_saved_project_opens_with_its_rates() {
         let bench = Bench::on_files();
         let input = bursts(&bench).await;
         counted(&bench, input, windows()).await;
-        bench.served.session().save_as(&cx, at(&file)).await.expect("saved");
+        bench.served.session().project().save_as(&cx, at(&file)).await.expect("saved");
         input
     };
 

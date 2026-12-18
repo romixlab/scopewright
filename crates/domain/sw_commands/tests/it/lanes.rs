@@ -9,7 +9,7 @@ use crate::sound::path;
 use crate::spectrogram::SMALL;
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId, TrackRef};
-use sw_session_api::{BurstsSettings, FileOpened, JobId, JobStateOwned, OntoStart, Session as _, Spill};
+use sw_session_api::{BurstsSettings, FileOpened, JobId, JobStateOwned, OntoStart, Project as _, Session as _, Spill};
 use sw_settings::{AddedRun, AnalysisKind, AnalysisSettings};
 use sw_sound_testkit::Clip;
 use ww_si::{Micros, Nanos};
@@ -192,7 +192,7 @@ async fn an_opened_project_computes_what_its_lane_lacks() {
         done(&bench, [Some(job)]).await;
         let placed = onto(&bench, &saw(&bench, "second.wav"), track, second(1)).await;
         assert_eq!(session.spectrograms(&cx).await.expect("listed").len(), 1, "it waits");
-        session.save_as(&cx, at(&file)).await.expect("saved");
+        session.project().save_as(&cx, at(&file)).await.expect("saved");
         (track, placed)
     };
 

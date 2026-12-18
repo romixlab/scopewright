@@ -7,11 +7,13 @@
 mod compare;
 pub mod history;
 pub mod jobs;
+pub mod project;
 mod threads;
 
 pub use compare::*;
 pub use history::*;
 pub use jobs::*;
+pub use project::*;
 pub use threads::*;
 
 use sw_api_types::{
@@ -120,8 +122,6 @@ pub struct SessionInfo<'i> {
     pub path: Option<ProjectPath<'i>>,
     /// It has changes not saved.
     pub unsaved: bool,
-    /// Where its data lies and how much there is (PLAT-8).
-    pub storage: Storage<'i>,
     /// Its project is written by another process: opened read-only, it follows the file and refuses every change.
     pub read_only: bool,
     /// It is a comparison of other projects (PLAT-32): `compared` says which.
@@ -170,7 +170,7 @@ pub enum SpillWhy {
         /// The setting then.
         spill_idle: Secs<u32>,
     },
-    /// `session.spill` asked for it.
+    /// `session.project.spill` asked for it.
     Asked,
     /// A file opened into it spilled it first: asked to, or too large for its RAM limit (FILE-2).
     Opened,
@@ -513,7 +513,7 @@ pub enum ChangeKind {
     /// windows counted (TL-17): read `session.jobs.list`, `session.spectrograms`, `session.bursts` and `session.rates`
     /// again.
     Jobs,
-    /// The session's data moved to disk, or it holds its most in RAM (PLAT-8): read `session.current` again.
+    /// The session's data moved to disk, or it holds its most in RAM (PLAT-8): read `session.project.storage` again.
     Storage,
     /// A session of the process opened, closed, or was saved under another name (PLAT-8): read `session.list`
     /// again.
@@ -639,36 +639,6 @@ pub trait SessionApi {
     /// Removes a spilled untitled project from the untitled folder without opening it.
     #[effect(destructive)]
     fn discard_untitled(path: ProjectPath<'i>) -> Result<(), SessionError>;
-
-    /// Saves the session's project where it was opened or last saved. A recording goes on into it.
-    #[effect(persist)]
-    fn save() -> Result<(), SessionError>;
-
-    /// Saves the session's project to a new file and goes on there; refuses a file that exists. A recording of a
-    /// session kept in RAM or in the untitled folder goes on into it; one of a project opened from a file is refused
-    /// for now (PLAT-25).
-    #[effect(persist)]
-    fn save_as(path: ProjectPath<'i>) -> Result<(), SessionError>;
-
-    /// A free path in the projects folder to save the session under: the first opened file's name, else the first
-    /// device role, with the date (UTC). Unavailable without a disk.
-    #[effect(read)]
-    fn suggest_path() -> Result<ProjectPath<'i>, SessionError>;
-
-    /// Moves the session's data from RAM to the untitled folder on disk now, as it does by itself past the settings
-    /// `session.spill_bytes` or `session.spill_idle` once they are set; a recording goes on through it. A session that
-    /// dropped data keeps its holes and drops no more. A session on disk already is left as it is. Unavailable without
-    /// a disk.
-    #[effect(persist)]
-    fn spill() -> Result<(), SessionError>;
-
-    /// Closes the session; refuses unsaved changes.
-    #[effect(edit)]
-    fn close() -> Result<(), SessionError>;
-
-    /// Closes the session and drops its unsaved changes.
-    #[effect(destructive)]
-    fn discard_and_close() -> Result<(), SessionError>;
 
     /// The session's tapes, at most [TAPES_MAX].
     #[effect(read)]
@@ -867,6 +837,9 @@ pub trait SessionApi {
 
     /// The session's jobs: long commands in the background.
     ww_impl!(jobs: JobsApi);
+
+    /// The session's project: saved, moved to disk or closed, and where its data lies.
+    ww_impl!(project: ProjectApi);
 }
 
 /// Why a session command failed.

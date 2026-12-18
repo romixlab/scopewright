@@ -15,7 +15,7 @@ use sw_capture::Describers;
 use sw_items::i2c::I2cCallOwned;
 use sw_jobs::{Host, Work};
 use sw_session::{Doer, TapeError, Tapes, View};
-use sw_session_api::{ChangeKind, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned};
+use sw_session_api::{ChangeKind, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned, StorageOwned};
 use sw_settings::{AnalysisSettings, Bytes};
 use sw_view_api::PresenceOwned;
 use ww_api::prelude::MaxLen;
@@ -222,13 +222,18 @@ impl Session {
         SessionInfoOwned {
             id: self.id,
             name: saved.as_ref().map_or_else(|| self.name.clone(), |saved| saved.name.clone()),
-            storage: memory::storage(self, saved.is_some()),
             path: saved.map(|saved| ProjectPathOwned(saved.path)),
             unsaved,
             read_only: self.read_only(),
             compares: self.compares(),
             colour,
         }
+    }
+
+    /// Where this session's data lies and how much there is (PLAT-8).
+    pub(crate) fn storage(&self) -> StorageOwned {
+        let saved = locked(&self.project).as_ref().is_some_and(|project| project.saved().is_some());
+        memory::storage(self, saved)
     }
 
     /// This session's own colour, an index into the host's palette; `None` for one not coloured yet (PLAT-8).

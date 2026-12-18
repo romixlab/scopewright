@@ -8,8 +8,8 @@
 //!
 //! The keeper moves the store to a folder of its own under the untitled folder once it holds more than
 //! `session.spill_bytes`, or once data sat unsaved for `session.spill_idle`, each when set ([crate::spilling]); a
-//! recording goes on through it. Both are off by default: `session.spill` and Save move it then. A spilled store keeps
-//! every piece.
+//! recording goes on through it. Both are off by default: `session.project.spill` and Save move it then. A spilled
+//! store keeps every piece.
 
 use crate::fill::{self, Fill};
 use crate::lock::locked;
@@ -144,7 +144,7 @@ impl Nudge {
 }
 
 /// Starts the keeper of `session`, which ends with it. A keeper that does not start is logged: the session then
-/// spills only through `session.spill`, and keeps recording into a full store until it is stopped.
+/// spills only through `session.project.spill`, and keeps recording into a full store until it is stopped.
 pub(crate) fn keep(session: &Arc<Session>) {
     let work = keeper(Arc::downgrade(session), Arc::clone(&session.nudge));
     if let Err(error) = session.tasks.spawn(KEEPER, Box::pin(work)) {

@@ -19,8 +19,8 @@ pub const MACHINE_BYTES_UNKNOWN: Bytes = Bytes::new(4 << 30);
 /// A new session keeps its data in RAM up to [Self::memory_max]; there [Self::memory_full] stops its recording or
 /// drops its oldest data. A forecast warns [Self::memory_warn] before that. Where it has a disk, it spills to the
 /// untitled folder past [Self::spill_bytes] or once data sat unsaved for [Self::spill_idle], both off by default:
-/// `session.spill` and Save move it. A spilled untitled project left past [Self::untitled_keep], or one without tapes
-/// and user items, is removed at the next start (PLAT-20).
+/// `session.project.spill` and Save move it. A spilled untitled project left past [Self::untitled_keep], or one without
+/// tapes and user items, is removed at the next start (PLAT-20).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionSettings {
     /// A file opened into the session at least this large, in bytes, joins tape 1 and shows a bar offering it a tape

@@ -8,12 +8,12 @@
 
 mod history;
 mod jobs;
+mod project;
 
 use crate::calls::{connection, invalid, tape_error};
 use crate::edits::{self, Args, Made};
 use crate::lock::locked;
 use crate::process::Process;
-use crate::project;
 use crate::sources::{source_info, streaming};
 use crate::state::Session;
 use crate::{colour, compare, opening, similar, tabs};
@@ -22,11 +22,11 @@ use sw_api_types::{EntryRef, LimitError, RunId, SessionId, SessionTime, TAPE_NAM
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
     AlignmentOwned, Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, COMPARED_MAX,
-    ChangeKind, ComparisonOwned, DecoderParamsOwned, ENTRIES_MAX, EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, FileTime, JobId,
-    ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned, RATES_MAX, RUNS_MAX, RateInfoOwned,
-    RateSettingsOwned, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned,
-    SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, Spill, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned,
-    ThreadPageOwned, ThreadQueryOwned, UNTITLED_MAX, UntitledInfoOwned, UserItemPageOwned, ViewLayoutOwned,
+    ComparisonOwned, DecoderParamsOwned, ENTRIES_MAX, EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, FileTime, JobId, ONTO_TRACKS_MAX,
+    OntoStart, OntoTrackOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned, RATES_MAX, RUNS_MAX, RateInfoOwned, RateSettingsOwned, RunInfo,
+    RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned, SourceInfoOwned,
+    SpectrogramInfo, SpectrogramSettings, Spill, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned,
+    ThreadQueryOwned, UNTITLED_MAX, UntitledInfoOwned, UserItemPageOwned, ViewLayoutOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -146,6 +146,15 @@ impl sw_session_api::Session for SessionArea<'_> {
         history::HistoryLevel::new(self.process)
     }
 
+    type Project<'a>
+        = project::ProjectLevel<'a>
+    where
+        Self: 'a;
+
+    fn project(&self) -> project::ProjectLevel<'_> {
+        project::ProjectLevel::new(self.process)
+    }
+
     async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {
         let infos = self.process.sessions().iter().map(|session| session.info()).take(SESSIONS_MAX).collect();
         Ok(MaxLen::new(infos).expect("at most SESSIONS_MAX"))
@@ -182,7 +191,7 @@ impl sw_session_api::Session for SessionArea<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         return compare::compare(self.process, cx, &sessions, &alignment).await;
         #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(project::NO_FILES).into());
+        return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
 
     async fn compared(&self, cx: &CallContext) -> Reply<ComparisonOwned> {
@@ -206,7 +215,7 @@ impl sw_session_api::Session for SessionArea<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         return opening::open(self.process, cx, &path.0);
         #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(project::NO_FILES).into());
+        return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
@@ -231,50 +240,13 @@ impl sw_session_api::Session for SessionArea<'_> {
     async fn discard_untitled(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<()> {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let folders = locked(&self.process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
-            let file = project::file_for(&folders, &self.process.actors, (cx, sw_actors::Access::Write), &path.0)?;
+            let folders = locked(&self.process.folders).clone().ok_or_else(|| Error::unavailable(crate::project::NO_FILES))?;
+            let file = crate::project::file_for(&folders, &self.process.actors, (cx, sw_actors::Access::Write), &path.0)?;
             let found = self.process.take_recoverable(&file).ok_or(CallError::Api(SessionError::NotFound))?;
-            std::fs::remove_dir_all(&found.path).map_err(|error| project::io("removed", &error))
+            std::fs::remove_dir_all(&found.path).map_err(|error| crate::project::io("removed", &error))
         }
         #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(project::NO_FILES).into());
-    }
-
-    async fn save(&self, cx: &CallContext) -> Reply<()> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return crate::saving::save(&self.session(cx), cx, None).await;
-        #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(project::NO_FILES).into());
-    }
-
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
-    async fn save_as(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<()> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return crate::saving::save(&self.session(cx), cx, Some(&path.0))
-            .await
-            .inspect(|()| self.process.note(ChangeKind::Sessions));
-        #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(project::NO_FILES).into());
-    }
-
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
-    async fn suggest_path(&self, cx: &CallContext) -> Reply<ProjectPathOwned> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return crate::suggest::path(self.process, &self.session(cx));
-        #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(project::NO_FILES).into());
-    }
-
-    async fn spill(&self, cx: &CallContext) -> Reply<()> {
-        crate::memory::spill(&self.session(cx), sw_session_api::SpillWhy::Asked).await.map(|_| ())
-    }
-
-    async fn close(&self, cx: &CallContext) -> Reply<()> {
-        opening::close(self.process, cx, false)
-    }
-
-    async fn discard_and_close(&self, cx: &CallContext) -> Reply<()> {
-        opening::close(self.process, cx, true)
+        return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
 
     async fn tapes(&self, cx: &CallContext) -> Reply<MaxLen<Vec<TapeInfoOwned>, TAPES_MAX>> {
@@ -296,7 +268,7 @@ impl sw_session_api::Session for SessionArea<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         return crate::sound::open(self.process, cx, &path.0, (start, own_tape));
         #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(project::NO_FILES).into());
+        return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
@@ -304,7 +276,7 @@ impl sw_session_api::Session for SessionArea<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         return crate::file::open(self.process, cx, &path.0, (at, spill));
         #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(project::NO_FILES).into());
+        return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
@@ -319,7 +291,7 @@ impl sw_session_api::Session for SessionArea<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         return crate::onto::open(self.process, cx, &path.0, (track, start, spill));
         #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(project::NO_FILES).into());
+        return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
@@ -327,7 +299,7 @@ impl sw_session_api::Session for SessionArea<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         return crate::onto::file_time(self.process, cx, &path.0);
         #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(project::NO_FILES).into());
+        return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
@@ -343,7 +315,7 @@ impl sw_session_api::Session for SessionArea<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         return crate::onto::remove(self.process, (cx, self.me(cx)?), run);
         #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(project::NO_FILES).into());
+        return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
 
     async fn extract_tape(

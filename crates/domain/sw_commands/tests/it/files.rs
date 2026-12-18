@@ -7,7 +7,7 @@ use crate::session::{cycle, refused};
 use crate::sound::{clip, path};
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TapeRun};
-use sw_session_api::{FileOpened, RunKind, Session as _, SessionError, Spill};
+use sw_session_api::{FileOpened, Project as _, RunKind, Session as _, SessionError, Spill};
 use sw_sound_testkit::Clip;
 use ww_si::Nanos;
 
@@ -76,7 +76,7 @@ async fn a_project_opens_and_another_extension_is_refused() {
         let session = bench.served.session();
         let cx = Bench::person();
         cycle(&bench).await;
-        session.save_as(&cx, crate::project::at(&file)).await.expect("saved");
+        session.project().save_as(&cx, crate::project::at(&file)).await.expect("saved");
     }
     let bench = Bench::on_files();
     let session = bench.served.session();

@@ -2,7 +2,7 @@
 
 use sw_api::Scopewright as _;
 use sw_api::sw_layouts_api::Layouts as _;
-use sw_api::sw_session_api::{ProjectPathOwned, Session as _};
+use sw_api::sw_session_api::{Project as _, ProjectPathOwned, Session as _};
 use wire_weaver::CallContext;
 use wire_weaver::ww_api::prelude::MaxLen;
 
@@ -29,7 +29,7 @@ fn the_session_keeps_its_project_in_ram_until_saved_under_the_data_folder() {
     assert_eq!(untitled(), 0, "a new session lies in RAM, nothing in the untitled folder");
     let file = root.path().join("bench.wwt");
     let path = ProjectPathOwned(MaxLen::new(file.to_str().expect("text").to_owned()).expect("short"));
-    futures_lite::future::block_on(session.served().session().save_as(&CallContext::local(), path)).expect("saved");
+    futures_lite::future::block_on(session.served().session().project().save_as(&CallContext::local(), path)).expect("saved");
     assert!(file.is_dir(), "the project, a folder of pieces");
     assert_eq!(untitled(), 0, "nothing in the untitled folder");
 }

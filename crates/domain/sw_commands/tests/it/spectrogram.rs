@@ -11,7 +11,8 @@ use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
 use sw_commands::HeldTasks;
 use sw_session_api::{
-    FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _, SessionError, SpectrogramSettings, SpectrumEngine,
+    FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, Session as _, SessionError, SpectrogramSettings,
+    SpectrumEngine,
 };
 use sw_sound_testkit::Clip;
 use wire_weaver::call::CallError;
@@ -163,7 +164,7 @@ async fn a_saved_project_opens_with_its_spectrogram() {
         let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
         assert_eq!(bench.ended(job).await, JobStateOwned::Done);
         let saved = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one spectrogram");
-        session.save_as(&cx, at(&file)).await.expect("saved");
+        session.project().save_as(&cx, at(&file)).await.expect("saved");
         saved
     };
     assert!(saved.steps.get() > 0, "time steps written: {saved:?}");
@@ -199,7 +200,7 @@ async fn a_spectrogram_computed_at_a_save_is_computed_again_on_open() {
         let session = bench.served.session();
         let input = sound(&bench).await;
         let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
-        session.save_as(&cx, at(&file)).await.expect("saved");
+        session.project().save_as(&cx, at(&file)).await.expect("saved");
         assert!(tasks.take().is_some(), "the job is held: it runs past the save");
         assert_eq!(session.jobs().one(&cx, job).await.expect("listed").state, JobStateOwned::Running);
         input

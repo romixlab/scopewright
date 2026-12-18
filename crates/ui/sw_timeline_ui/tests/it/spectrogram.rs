@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{JobStateOwned, Jobs as _, PROJECT_PATH_MAX, ProjectPathOwned, Session as _, SpectrogramInfo};
+use sw_api::sw_session_api::{JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, ProjectPathOwned, Session as _, SpectrogramInfo};
 use sw_api_types::TrackId;
 use sw_commands::{Commands, Limits, Threads, Tick};
 use sw_sound::TrackSound;
@@ -192,7 +192,7 @@ fn on_disk(dir: &Path) -> (Commands, TrackId) {
     let cx = CallContext::local();
     let first = on_files("first");
     opened_in(&first, dir, RATE, &crackling());
-    futures_lite::future::block_on(first.served().session().save_as(&cx, path())).expect("saved");
+    futures_lite::future::block_on(first.served().session().project().save_as(&cx, path())).expect("saved");
     let commands = on_files("second");
     futures_lite::future::block_on(commands.clone().served().session().open(&cx, path())).expect("opened");
     let sound = TrackSound::at(commands.captures().store(), Tick(1)).expect("a read").expect("the clip is there");

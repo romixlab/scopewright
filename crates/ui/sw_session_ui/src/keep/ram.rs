@@ -64,7 +64,7 @@ impl Keeper {
     /// a click opens [Self::memory_ui].
     pub(super) fn memory_item(&self) -> Option<Item> {
         let shown = self.shown.as_ref()?;
-        let storage = &shown.info.storage;
+        let storage = &shown.storage;
         if !matches!(storage.kept, KeptOwned::Memory) {
             return None;
         }
@@ -85,7 +85,7 @@ impl Keeper {
     /// The popover of [Self::memory_item]: the RAM limit, what happens there and when, the path to save to, Save as
     /// and Spill.
     pub(super) fn memory_ui(&mut self, ui: &mut Ui) {
-        let Some(storage) = self.shown.as_ref().map(|shown| shown.info.storage.clone()) else {
+        let Some(storage) = self.shown.as_ref().map(|shown| shown.storage.clone()) else {
             ui.weak("The session is still being read.");
             return;
         };

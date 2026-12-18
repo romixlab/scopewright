@@ -7,7 +7,7 @@ use crate::project::{at, scratch, wrong_state};
 use crate::session::refused;
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, EntryRef, LookupError, MarkerKind, SessionTime, TargetOwned};
-use sw_session_api::{ChangeKind, History as _, Session as _, SessionError, UserItemInfoOwned, UserItemKindOwned};
+use sw_session_api::{ChangeKind, History as _, Project as _, Session as _, SessionError, UserItemInfoOwned, UserItemKindOwned};
 use sw_view_api::{View as _, ViewError};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
@@ -125,7 +125,7 @@ async fn a_save_keeps_the_comments_and_a_discard_drops_the_later_ones() {
     let session = bench.served.session();
     let cx = Bench::person();
     let first = comment(&bench, &cx, "kept").await;
-    session.save_as(&cx, at(&file)).await.expect("saved");
+    session.project().save_as(&cx, at(&file)).await.expect("saved");
     assert!(!session.current(&cx).await.expect("the one session").unsaved);
 
     comment(&bench, &Bench::agent(), "dropped").await;
@@ -133,8 +133,8 @@ async fn a_save_keeps_the_comments_and_a_discard_drops_the_later_ones() {
         .edit_items(&cx, entries(&[first]), text("edited"))
         .await
         .expect("an item of before the save");
-    assert!(wrong_state(&session.close(&cx).await), "a close waits for a save");
-    session.discard_and_close(&cx).await.expect("discarded");
+    assert!(wrong_state(&session.project().close(&cx).await), "a close waits for a save");
+    session.project().discard_and_close(&cx).await.expect("discarded");
     assert!(said(&bench).await.is_empty(), "the new project has none");
 
     session.open(&cx, at(&file)).await.expect("opened");

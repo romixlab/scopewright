@@ -6,7 +6,7 @@ use crate::session::name;
 use sw_api::Scopewright as _;
 use sw_api_types::SessionId;
 use sw_commands::SESSION;
-use sw_session_api::Session as _;
+use sw_session_api::{Project as _, Session as _};
 
 /// The ids of the open sessions.
 async fn open(bench: &Bench) -> Vec<SessionId> {
@@ -28,7 +28,7 @@ async fn a_tab_keeps_an_empty_session_open_until_it_closes() {
     let connections = bench.commands.actors().connections().len();
 
     session.attach(&cx, b).await.expect("an open session");
-    session.close(&cx).await.expect("nothing to save");
+    session.project().close(&cx).await.expect("nothing to save");
     assert_eq!(open(&bench).await, [SESSION]);
     assert_eq!(bench.commands.actors().connections().len(), connections - 1, "B's tab left with it");
     assert!(session.tab(&cx, b).await.is_err(), "no such session");
@@ -40,12 +40,12 @@ async fn a_project_takes_the_place_of_the_empty_tab_it_was_opened_from() {
     let session = bench.served.session();
     let cx = Bench::person();
     let file = bench.root.path().join("kept.wwt");
-    session.save_as(&cx, at(&file)).await.expect("an empty project saves");
+    session.project().save_as(&cx, at(&file)).await.expect("an empty project saves");
     let b = session.new(&cx, name("bench B")).await.expect("room for one more");
     session.tab(&cx, SESSION).await.expect("a tab");
     session.tab(&cx, b).await.expect("a tab");
     session.attach(&cx, SESSION).await.expect("an open session");
-    session.close(&cx).await.expect("nothing to save");
+    session.project().close(&cx).await.expect("nothing to save");
     assert_eq!(open(&bench).await, [b]);
 
     let opened = session.open(&cx, at(&file)).await.expect("opened");

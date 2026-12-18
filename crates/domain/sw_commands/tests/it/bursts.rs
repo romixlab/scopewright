@@ -8,7 +8,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
 use sw_session_api::{
-    BurstsSettings, FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _, SessionError, Thresholds,
+    BurstsSettings, FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, Session as _, SessionError, Thresholds,
 };
 use sw_sound_testkit::Clip;
 use wire_weaver::call::CallError;
@@ -107,7 +107,7 @@ async fn a_saved_project_opens_with_its_bursts() {
         let input = clicks(&bench).await;
         let job = session.find_bursts(&cx, input, settings).await.expect("begun");
         assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
-        session.save_as(&cx, at(&file)).await.expect("saved");
+        session.project().save_as(&cx, at(&file)).await.expect("saved");
         input
     };
 

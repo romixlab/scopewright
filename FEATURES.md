@@ -53,19 +53,18 @@ This file is the single source of truth for what Scopewright does, what is broke
     actor, on the host's clock (`scopewright/src/session.rs`, `sw_commands::SystemClock`).
   - Done: every widget takes its commands from the shared context (`sw_panels`).
   - Done: tapes are named, renamed and removed (`sw_session/src/tapes.rs`, `sw_commands/src/session.rs`).
-  - Done: a new session keeps its data in RAM, up to `session.memory_max`, a share of the machine's RAM; what
-    happens there is PLAT-39 ram-limit-mode. It spills to `untitled/<record>-<n>/` under the data folder on
-    `session.spill`, when the session ends with tapes or comments, and, once set, past `session.spill_bytes` or after
-    data sat unsaved for `session.spill_idle`; both are off by default. A recording goes on through the spill.
-    `session.current` tells the size and where the data lies (`sw_commands/src/memory.rs`).
-    A spill copies on a task of its own with no lock of the session held, so the window and the acts go on
-    (`sw_commands/src/spilling.rs`).
-  - Done: `session.save` stores the project in place while its runs go on, a recording too. `session.save_as` of a
-    session in RAM or spilled moves it to a folder of pieces there and goes on recording into it; of a project opened
-    from disk it copies the project and goes on in the copy. A save runs as a job of the session on a task of its own:
-    `session.jobs.list` shows its step, the session answers meanwhile, one save runs at a time and to its end, and a
-    close waits for it (`sw_commands/src/saving.rs`).
-  - Done: `session.suggest_path` names a free file in the projects folder after the first opened file, else the
+  - Done: a new session keeps its data in RAM, up to `session.memory_max`, a share of the machine's RAM; what happens
+    there is PLAT-39 ram-limit-mode. It spills to `untitled/<record>-<n>/` under the data folder on
+    `session.project.spill`, when the session ends with tapes or comments, and, once set, past `session.spill_bytes` or
+    after data sat unsaved for `session.spill_idle`; both are off by default. A recording goes on through the spill.
+    `session.current` tells the size and where the data lies (`sw_commands/src/memory.rs`). A spill copies on a task of
+    its own with no lock of the session held, so the window and the acts go on (`sw_commands/src/spilling.rs`).
+  - Done: `session.project.save` stores the project in place while its runs go on, a recording too.
+    `session.project.save_as` of a session in RAM or spilled moves it to a folder of pieces there and goes on recording
+    into it; of a project opened from disk it copies the project and goes on in the copy. A save runs as a job of the
+    session on a task of its own: `session.jobs.list` shows its step, the session answers meanwhile, one save runs at a
+    time and to its end, and a close waits for it (`sw_commands/src/saving.rs`).
+  - Done: `session.project.suggest_path` names a free file in the projects folder after the first opened file, else the
     first role, and the date (`sw_commands/src/suggest.rs`).
   - Done: the bottom bar shows the session's size and whether it lies in RAM, in the untitled folder or saved; once
     spilled, a quiet item says where and offers Save as to a path filled with the suggested one. A spill says when on
@@ -219,7 +218,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     `tests/it/agents.rs`, snapshots `tests/snapshots/sources_tool.png` and `agents_tool.png`.
 - 🐛 **PLAT-24 Track-less tape placement**: a run with no track names no clock, so an opened project
   shows it where its own session put it, not by wall time (PLAT-19). Code: `sw_session/src/stored.rs` (`closed_run`).
-- 📋 **PLAT-25 Save as while recording, from disk**: `session.save_as` of a project opened from a file closes its
+- 📋 **PLAT-25 Save as while recording, from disk**: `session.project.save_as` of a project opened from a file closes its
   runs, so it is refused while a recording runs. It waits for eventfull to transfer a project of piece files
   (CORE-182; `sw_commands/src/saving.rs`).
 - 📋 **PLAT-26 Heavy rate measured**: a lane of tape 1 that writes more than the setting `session.heavy_rate` moves
@@ -250,8 +249,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   `session.set_layout`; its tab is named `<a>-vs-<b>` and tagged `compare`. Code: `sw_commands/src/compare.rs`,
   `sw_session/src/compare.rs`, `sw_capture/src/compare.rs`, `sw_session_api/src/compare.rs`,
   `sw_timeline_ui/src/compared.rs`. Tests: `sw_commands/tests/it/compare.rs`, `scopewright/tests/it/tabs.rs`.
-- 🐛 **PLAT-33 Compared project moved**: `session.save_as` of a compared project moves its store, and the comparison
-  still references the old path until it is relinked (`Store::relink`). Code: `sw_commands/src/compare.rs`.
+- 🐛 **PLAT-33 Compared project moved**: `session.project.save_as` of a compared project moves its store, and the
+  comparison still references the old path until it is relinked (`Store::relink`). Code: `sw_commands/src/compare.rs`.
 - 🐛 **PLAT-34 Shadowed map tracks**: two compared projects of the same device share track ids, so their map tracks
   hide each other's (TRK-21). A comparison places each project's anchored clocks by manual segments instead; a clock
   only a map track anchors stays unplaced (`sw_capture/src/compare.rs`).
@@ -299,7 +298,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🚧 **AI-22 Session API levels**: the `session` area holds the process's sessions and one level per concern of
   the caller's session, each name without its area's prefix (`sw_session_api`, `sw_commands/src/session/`).
   - Done: `session.jobs` (`list`, `one`, `cancel`), `session.history` (`undo`, `redo`, `revert`, `changes`).
-  - Missing: `project`, `tapes`, `sources`, `threads`, `analyses`; the MCP list grouped by level.
+  - Done: `session.project` (`save`, `save_as`, `suggest_path`, `spill`, `close`, `discard_and_close`, `storage`):
+    the RAM state left `SessionInfo` for `storage`.
+  - Missing: `tapes`, `sources`, `threads`, `analyses`; the MCP list grouped by level.
 - ✅ **AI-2 MCP**: list, describe, query, execute and batch over the command API by dotted path, devices included
   (`sw_mcp`). The schema and the JSON come from the API's model through `ww_json`, nothing per command. Each
   session is an agent actor, and every call goes through the gate as it. A held call reports its approval as

@@ -8,7 +8,7 @@ use crate::sound::{clip, path};
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, TapeId, TapeRun, TrackRef};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
-use sw_session_api::{History as _, RunKind, Session as _, SessionError, TapeInfoOwned};
+use sw_session_api::{History as _, Project as _, RunKind, Session as _, SessionError, TapeInfoOwned};
 use sw_settings::{Bytes, SessionSettings};
 use ww_api::prelude::MaxLen;
 
@@ -68,7 +68,7 @@ async fn two_sounds_and_a_recording_make_one_tape_of_three_runs_that_a_save_keep
 
     let file = kept.path().join("three.wwt");
     let cx = Bench::person();
-    bench.served.session().save_as(&cx, at(&file)).await.expect("saved");
+    bench.served.session().project().save_as(&cx, at(&file)).await.expect("saved");
     drop(bench);
     let bench = Bench::on_files();
     bench.served.session().open(&cx, at(&file)).await.expect("opened");

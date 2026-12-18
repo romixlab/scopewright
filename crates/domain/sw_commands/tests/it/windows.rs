@@ -4,7 +4,7 @@ use crate::Bench;
 use crate::session::name;
 use sw_api::Scopewright as _;
 use sw_commands::SESSION;
-use sw_session_api::Session as _;
+use sw_session_api::{Project as _, Session as _};
 
 #[tokio::test(start_paused = true)]
 async fn a_window_shows_its_own_session_beside_the_main_one() {
@@ -45,7 +45,7 @@ async fn a_window_takes_the_session_of_a_closed_project_from_the_focus() {
     session.attach(&Bench::person(), SESSION).await.expect("an open session");
 
     let before = bench.commands.stores();
-    caller.session().close(&caller.cx()).await.expect("nothing to save");
+    caller.session().project().close(&caller.cx()).await.expect("nothing to save");
     assert_eq!(window.commands().focused(), SESSION, "the window moved to the focused session");
     assert_ne!(bench.commands.stores(), before, "its tapes moved");
 }

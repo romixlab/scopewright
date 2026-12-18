@@ -8,7 +8,7 @@ use crate::session::{cycle, refused};
 use crate::{Bench, WALL_ZERO};
 use sw_api::Scopewright as _;
 use sw_commands::Limits;
-use sw_session_api::{Session as _, SessionError};
+use sw_session_api::{Project as _, Session as _, SessionError};
 use ww_api::prelude::MaxLen;
 
 /// The record of the bench's first session, so a restart on the same root opens the same one.
@@ -32,7 +32,7 @@ async fn a_spilled_session_is_listed_and_opens_back_with_what_it_held() {
         let cx = Bench::person();
         cycle(&bench).await;
         commented(&bench).await;
-        bench.served.session().spill(&cx).await.expect("spilled");
+        bench.served.session().project().spill(&cx).await.expect("spilled");
         assert_eq!(scratch(&bench).len(), 1, "one scratch folder");
         let Bench { root, .. } = bench;
         root
@@ -61,7 +61,7 @@ async fn a_spilled_session_is_discarded_unopened() {
         let cx = Bench::person();
         cycle(&bench).await;
         commented(&bench).await;
-        bench.served.session().spill(&cx).await.expect("spilled");
+        bench.served.session().project().spill(&cx).await.expect("spilled");
         let [folder] = scratch(&bench).try_into().expect("one scratch folder");
         let Bench { root, .. } = bench;
         (root, folder)
@@ -92,7 +92,7 @@ async fn an_old_or_empty_spilled_session_is_not_offered_back() {
         let bench = Bench::on_files();
         let cx = Bench::person();
         cycle(&bench).await;
-        bench.served.session().spill(&cx).await.expect("spilled");
+        bench.served.session().project().spill(&cx).await.expect("spilled");
         let [folder] = scratch(&bench).try_into().expect("one scratch folder");
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2_419_200);
         for entry in std::fs::read_dir(&folder).expect("the scratch folder reads") {

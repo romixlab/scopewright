@@ -28,8 +28,8 @@ const SESSION_KEEPS: [&str; 8] = [
     "tab",
     "new",
     "open",
-    "close",
-    "discard_and_close",
+    "project.close",
+    "project.discard_and_close",
     "jobs.cancel",
     "compare",
 ];
@@ -144,7 +144,7 @@ mod tests {
         assert!(refuses("session.comment", false, false));
         assert!(refuses("capture.record", false, false));
         assert!(refuses("pw0.gpio.set", false, true), "an act the session would write");
-        assert!(!refuses("session.close", false, false), "a close ends it");
+        assert!(!refuses("session.project.close", false, false), "a close ends it");
         assert!(!refuses("session.attach", false, false));
         assert!(!refuses("view.set_cursor", false, false), "the view moves, the data stays");
         assert!(!refuses("session.tapes", true, false), "a read");

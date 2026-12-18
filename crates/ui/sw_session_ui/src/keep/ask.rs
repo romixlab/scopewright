@@ -132,7 +132,7 @@ impl Keeper {
         let Some(shown) = &self.shown else {
             return "The session has changes that are not saved.".to_owned();
         };
-        let size = bytes_text(shown.info.storage.bytes.get());
+        let size = bytes_text(shown.storage.bytes.get());
         match shown.spilled() {
             Some((folder, _)) => format!("{} holds {size} not saved under a name, in {folder}.", shown.info.name.as_str()),
             None if shown.named() => format!("{} has changes that are not saved.", shown.info.name.as_str()),
