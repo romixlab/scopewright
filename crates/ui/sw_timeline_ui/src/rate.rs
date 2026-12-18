@@ -5,8 +5,7 @@
 //! the menu offers is `sw_jobs::rate`; this module only sends the chosen command.
 
 use crate::analyse::{Analysis, Call, removed, started};
-use sw_api::sw_session_api::{RateInfoOwned, RateSettingsOwned};
-use sw_api_types::TrackRef;
+use sw_api::sw_session_api::RateInfoOwned;
 use sw_panels::Api;
 
 /// The command of entry `id` of the lane of `rate`, said in words, as a call to send.
@@ -21,10 +20,4 @@ pub(crate) fn command(api: Api, rate: &RateInfoOwned, id: &str) -> Option<(Strin
     let settings = sw_jobs::rate::changed(&rate.settings, id)?;
     let what = "New rate settings".to_owned();
     Some((what.clone(), Box::pin(started(api, rate.input, settings.into(), what))))
-}
-
-/// Counts the events of track `input` with the default settings, said in words, as a call to send.
-pub(crate) fn begin(api: Api, input: TrackRef) -> (String, Call) {
-    let what = "Rate".to_owned();
-    (what.clone(), Box::pin(started(api, input, RateSettingsOwned::DEFAULT.into(), what)))
 }

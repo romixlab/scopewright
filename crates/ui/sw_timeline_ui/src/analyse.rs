@@ -21,7 +21,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::sw_api_types::WidgetSourceOwned;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_api::sw_session_api::SpectrogramSettings;
-use sw_api::sw_session_api::{Analyses as _, AnalysesByKind, AnalysisKind, AnalysisSettingsOwned, ChangeKind, JobStateOwned};
+use sw_api::sw_session_api::{
+    Analyses as _, AnalysesByKind, AnalysisKind, AnalysisSettingsOwned, BurstsSettings, ChangeKind, JobStateOwned, RateSettingsOwned,
+};
 use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_jobs::offers::Offer;
@@ -148,8 +150,10 @@ impl Analyses {
             return Some(begun);
         }
         match chosen.id.as_str() {
-            sw_jobs::bursts::BURSTS => Some(bursts::begin(api, sw_jobs::bursts::series_of(store, track)?)),
-            sw_jobs::rate::RATE => Some(rate::begin(api, sw_jobs::rate::events_of(store, track)?)),
+            sw_jobs::bursts::BURSTS => {
+                Some(begun(api, sw_jobs::bursts::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts"))
+            }
+            sw_jobs::rate::RATE => Some(begun(api, sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate")),
             sw_jobs::offers::TABLE | sw_jobs::offers::HISTOGRAM => widget_call(api, &chosen.id, sw_jobs::rate::events_of(store, track)?),
             _ => self.of_result(api, chosen),
         }
@@ -178,14 +182,12 @@ fn begin_spectrogram(api: Api, store: &Store, track: TrackId, id: &str) -> Optio
     if id != sw_jobs::spectrogram::SPECTROGRAM {
         return None;
     }
-    let what = "Spectrogram".to_owned();
-    let call = started(
+    Some(begun(
         api,
         sw_jobs::spectrogram::sound_of(store, track)?,
         SpectrogramSettings::DEFAULT.into(),
-        what.clone(),
-    );
-    Some((what, Box::pin(call)))
+        "Spectrogram",
+    ))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -265,6 +267,11 @@ async fn read(api: Api) -> Done {
         Ok(Known { spectrograms, bursts, presets, rates, running })
     };
     Done::Read(read.await)
+}
+
+/// Starts the analysis of `input` with the default `settings` of its kind, said in words as `what`, as a call to send.
+fn begun(api: Api, input: TrackRef, settings: AnalysisSettingsOwned, what: &str) -> (String, Call) {
+    (what.to_owned(), Box::pin(started(api, input, settings, what.to_owned())))
 }
 
 /// Starts the analysis of `input` with `settings`, whose kind is the analysis'.

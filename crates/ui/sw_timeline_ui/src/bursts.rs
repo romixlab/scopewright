@@ -7,8 +7,7 @@
 //! `sw_jobs::bursts`; this module only sends the chosen command.
 
 use crate::analyse::{Analysis, Call, removed, started};
-use sw_api::sw_session_api::{AnalysisPresetOwned, BurstsInfo, BurstsSettings};
-use sw_api_types::TrackRef;
+use sw_api::sw_session_api::{AnalysisPresetOwned, BurstsInfo};
 use sw_panels::Api;
 
 /// The command of entry `id` of the lane of `bursts`, said in words, as a call to send.
@@ -23,10 +22,4 @@ pub(crate) fn command(api: Api, bursts: &BurstsInfo, presets: &[AnalysisPresetOw
     let settings = sw_jobs::bursts::changed(bursts.settings, id, presets)?;
     let what = "New bursts settings".to_owned();
     Some((what.clone(), Box::pin(started(api, bursts.input, settings.into(), what))))
-}
-
-/// Finds the bursts of series track `input` with the default settings, said in words, as a call to send.
-pub(crate) fn begin(api: Api, input: TrackRef) -> (String, Call) {
-    let what = "Bursts".to_owned();
-    (what.clone(), Box::pin(started(api, input, BurstsSettings::DEFAULT.into(), what)))
 }
