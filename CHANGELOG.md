@@ -29,6 +29,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Setting `analysis.<kind>.added` (compute, wait) decides whether a run placed later is analysed at once (TL-244).
 - A result lane offers Compute for the runs waiting for their part (TL-244).
 - An untitled session's first Save As keeps the analyses its setting saves or the person kept (TL-230).
+- `just test-against LIB REV` runs the full tests with a library moved to a commit (PLAT-42).
 
 ### Changed
 

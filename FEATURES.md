@@ -284,6 +284,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   also saves the API snapshots.
   - Done: `sw_api/tests/it/release.rs` (`release_files`, run with `SW_RELEASE_FILES=1`; scratch-release tests); the
     schema test writes `unreleased.json` (`schema.rs`).
+- ✅ **PLAT-42 Tests against a library commit**: `just test-against LIB REV` runs the full tests with LIB moved to
+  REV in Cargo.lock. LIB is eventfull, vhrd_egui, wire_weaver, or any crate of a git dependency. Crates named after
+  REV move the git dependencies LIB shares to their newest commit. Cargo moves only the part LIB uses, and nextest
+  refuses a repo at two commits. A library runs it in a check checkout before its release tag (`justfile`).
 
 ## Agents (`AI`)
 

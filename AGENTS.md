@@ -140,7 +140,7 @@ One version for the workspace. Work commits add CHANGELOG entries under `[Unrele
 turns them into the next version's section. `--version` prints the version, the git SHA and the commit time.
 `just release-files`, which `perch release` runs after its bump, writes the rest: each contract whose
 `schema/unreleased.json` changed gets `VERSION` + 1 and `schema/v<N>.json`, and each crate of stored types its API
-snapshot.
+snapshot. A library (eventfull, vhrd_egui, wire_weaver) runs `just test-against LIB REV` here before its tag.
 
 ## Template upgrades
 
