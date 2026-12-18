@@ -708,19 +708,19 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🐛 **TL-236 Stepping-clock snapshots flake under load**: run with all the UI crates at once, `who_track`,
   `i2c_track` and `commentary_lane` of `sw_timeline_ui` sometimes draw the act one clock step (750 ms) late; alone
   they pass. Their clock moves on every read; likely another thread reads it during the act.
-- 🐛 **TL-237 A short sound's heat map has no contrast**: since eventfull 0.109 (its AX-26, TL-223) the heat map of
-  a spectrogram of 20 s at 8 kHz spans eventfull's default -120 to 0 dB instead of its levels (-77 to -29 dB before),
-  so its colours wash out (`sw_timeline_ui` snapshot `spectrogram_track`). Likely its grid has too few steps for a
-  summary level, from which eventfull takes the floor. To fix in eventfull.
-- 🚧 **TL-242 Save or discard an unsaved result from its band**: the hatched band on the head of a result not saved
+- ✅ **TL-237 A short sound's heat map has no contrast**: since eventfull 0.109 (its AX-26, TL-223) the heat map of
+  a spectrogram of 20 s at 8 kHz spanned eventfull's default -120 to 0 dB instead of its levels (-77 to -29 dB
+  before), so its colours washed out.
+  - Done: eventfull 0.109.1 takes the range from the cells; it spans -76 to -29 dB again (`sw_timeline_ui` snapshot
+    `spectrogram_track`).
+- ✅ **TL-242 Save or discard an unsaved result from its band**: the hatched band on the head of a result not saved
   with the project (TL-230) opens Save and Discard. Each goes through a session command, as every act does (AI-1).
-  - Done: Discard drops the result with its command (`drop_spectrogram`, `drop_bursts`, `drop_rate`), so the session
-    lists it no more and its job stops. Save keeps it with `session.keep_derived`, which saves its data into the
-    project whatever its setting says (`sw_timeline_ui/src/analyse.rs`, `Analyses::unsaved`;
-    `sw_jobs/src/analysis/keep.rs`, `keep_one`). Tests: `sw_timeline_ui/tests/it/spectrogram.rs`,
+  - Done: eventfull's band only reports the choice (`SaveAsked`, `DiscardAsked`). Discard drops the result with its
+    command (`drop_spectrogram`, `drop_bursts`, `drop_rate`), so the session lists it no more, its job stops and its
+    run goes. Save keeps it with `session.keep_derived`, which saves its data into the project whatever its setting
+    says; in an untitled session in RAM it is marked and its first Save As saves it (`sw_timeline_ui/src/analyse.rs`,
+    `Analyses::unsaved`; `sw_jobs/src/analysis/keep.rs`, `keep_one`). Tests: `sw_timeline_ui/tests/it/spectrogram.rs`,
     `sw_commands/tests/it/derived.rs`.
-  - Missing: eventfull's band saves or discards in the store itself before it reports the choice; it should only
-    report it (P2555). An untitled session cannot keep a result yet (TL-230).
 - ✅ **TL-244 An analysis follows its lane**: a spectrogram, bursts or rate is of a lane, not of one run. It covers
   every run placed on its track, such as a file dropped onto it (FILE-4), a part per run over that run's own span, so
   the gap between two files stays a gap. All parts show on one result lane.

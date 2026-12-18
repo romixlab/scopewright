@@ -47,6 +47,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Fixed
 
+- A short sound's spectrogram spans its own levels again, not -120 to 0 dB (TL-237).
 - A removed spectrogram that is not saved with the project lets its RAM go (TL-234).
 - A second source's spectrogram no longer lands on the first's lane and hides it: eventfull's AX-27 (TL-243).
 - A saved project lists its spectrograms again on open, their lanes keeping settings and Remove (TL-13).

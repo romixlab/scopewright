@@ -101,21 +101,17 @@ impl Analyses {
         }
     }
 
-    /// Follows the choice on an unsaved lane's band: a result saved is kept with `session.keep_derived`, one discarded,
-    /// or asked to be, is dropped with its command; a refusal shows.
+    /// Follows the choice on an unsaved lane's band: a result asked to be saved is kept with `session.keep_derived`,
+    /// one asked to be discarded is dropped with its command, which lets its run go.
     pub(crate) fn unsaved(&mut self, chosen: &UnsavedChosen) {
-        let calls: Vec<(String, Call)> = match chosen {
-            UnsavedChosen::Saved(attached) => attached.runs.iter().filter_map(|(run, _)| self.kept(*run)).collect(),
-            UnsavedChosen::Discarded(run) | UnsavedChosen::DiscardAsked(run) => self.dropped(*run).into_iter().collect(),
-            UnsavedChosen::Refused(_, error) => {
-                self.failed = Some(format!("The unsaved track was not saved or discarded: {error}"));
-                return;
-            }
+        let call = match chosen {
+            UnsavedChosen::SaveAsked(run) => self.kept(*run),
+            UnsavedChosen::DiscardAsked(run) => self.dropped(*run),
         };
-        for (what, call) in calls {
-            if self.feed.send(call).is_err() {
-                self.failed = Some(format!("{what} was not sent: too many commands wait"));
-            }
+        if let Some((what, call)) = call
+            && self.feed.send(call).is_err()
+        {
+            self.failed = Some(format!("{what} was not sent: too many commands wait"));
         }
     }
 
