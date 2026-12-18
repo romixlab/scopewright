@@ -370,6 +370,15 @@ This file is the single source of truth for what Scopewright does, what is broke
     no way around the gate.
   - Bounds: 32 sessions at once, 30 s to open one, 1 MiB a message.
   - Tests: `sw_serve/tests/it`, `scopewright/tests/it/agents_socket.rs`.
+- ✅ **AI-21 Analyses offers**: `capture.analyses(track)` answers the exact entries a track's lane menu offers: its
+  own settings and Remove where it holds a result, and Analyse ▸ Spectrogram, Bursts, Table and Histogram where the
+  track takes them.
+  - Done: the menu's logic moved out of `sw_timeline_ui` into `sw_jobs::offers`, pure and UI-independent
+    (`sw_jobs/src/offers.rs`, `bursts.rs`, `rate.rs`, `spectrogram.rs`); the panel and the command both call it.
+  - Done: the wire type `AnalysisOffer` and the command sit in `sw_capture_api` and `sw_commands/src/capture.rs`
+    (contract version 33).
+  - Test: `sw_commands/tests/it/analyses.rs` proves a sound track's answer equals what `sw_jobs::offers::of` gives
+    the lane menu.
 
 ## Devices (`DEV`)
 
