@@ -245,6 +245,10 @@ reason = "repo: raised from the tier level for a workspace without a backlog"
 level = "deny"
 reason = "repo: raised from the tier level for a workspace without a backlog"
 
+[lints.fixes-tag]
+after = "30cc5bdb7c406537725e813c87e7b64019058ade"
+reason = "pushed history is never rewritten: 30cc5bdb7c40 and edc8ca17f692 on next name no commit in Fixes:"
+
 [lints.commit-mixed-move]
 level = "deny"
 reason = "repo: raised from the tier level for a workspace without a backlog"
