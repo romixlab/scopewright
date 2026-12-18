@@ -11,6 +11,7 @@ use crate::tape::{RUNS_MAX, Tape};
 use crate::tape_error::{TapeError, TrackError};
 use crate::who::{Doer, WhoTrack};
 use logweaver_marks::Text;
+use sw_api_types::eventfull_core::TypedItemOwned;
 use sw_api_types::{ActViewOwned, ActorId, RunId, SessionTime, TAPE_NAME_MAX, TapeId, TapeRun, TimeRange, TrackId};
 use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures};
 use ww_api::prelude::MaxLen;
@@ -384,9 +385,9 @@ impl Tapes {
         nonce
     }
 
-    /// Begins a new run in the store, for a tape.
-    pub(crate) fn begin_run(&mut self) -> Result<Capture, TapeError> {
-        let capture = self.captures.begin(self.next_nonce).map_err(TapeError::Capture)?;
+    /// Begins a new run in the store, for a tape, its record holding `application`.
+    pub(crate) fn begin_run(&mut self, application: Option<TypedItemOwned>) -> Result<Capture, TapeError> {
+        let capture = self.captures.begin_holding(self.next_nonce, application).map_err(TapeError::Capture)?;
         self.next_nonce = self.next_nonce.wrapping_add(1);
         Ok(capture)
     }
@@ -394,7 +395,7 @@ impl Tapes {
     /// Opens a run of `kind` from `start` on the tape `joins` names; it is not the current run yet.
     pub(crate) fn open_run(&mut self, joins: Joins, kind: RunKind, start: SessionTime) -> Result<TapeRun, TapeError> {
         let at = self.room_for(&joins)?;
-        let capture = self.begin_run()?;
+        let capture = self.begin_run(None)?;
         let run = Run::written((capture, self.captures.clock().key()), kind, start);
         Ok(self.add_run(at, joins, run))
     }

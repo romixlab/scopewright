@@ -21,7 +21,8 @@ mod shown;
 mod stamp;
 
 use eventfull_core::{
-    ActorId, Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, WireVersion,
+    ActorId, Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, TypedItemOwned,
+    WireVersion,
 };
 use eventfull_store::{
     CloseAs, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, RunOptions, SeriesChain, SeriesWriter, Store, StoreError, StoreOptions,
@@ -355,8 +356,18 @@ impl Captures {
     ///
     /// [CaptureError::Store] when the store refuses the run, such as one of the same nonce.
     pub fn begin(&self, nonce: u64) -> Result<Capture, CaptureError> {
+        self.begin_holding(nonce, None)
+    }
+
+    /// [Self::begin], the run's record holding `application`: what the application keeps with the run, such as what a
+    /// file read onto it said of itself (FILE-6).
+    ///
+    /// # Errors
+    ///
+    /// As [Self::begin].
+    pub fn begin_holding(&self, nonce: u64, application: Option<TypedItemOwned>) -> Result<Capture, CaptureError> {
         let options = RunOptions { nonce, ..RunOptions::deterministic() };
-        let mut writer = self.store.begin_run(&record(), options)?;
+        let mut writer = self.store.begin_run(&record(application), options)?;
         let clock = writer.add_clock(&self.clock)?;
         writer.add_clock(&self.wall)?;
         writer.add_map(&self.session.anchor())?;
@@ -383,8 +394,8 @@ fn file_time(path: &Path) -> Option<Tick> {
     Some(Tick(i64::try_from(since.as_nanos()).ok()?))
 }
 
-/// The record of every run of a session: Scopewright of this version.
-fn record() -> RunRecordOwned {
+/// The record of a run of a session: Scopewright of this version, holding `application`.
+fn record(application: Option<TypedItemOwned>) -> RunRecordOwned {
     let version = VersionOwned::new(
         env!("CARGO_PKG_VERSION_MAJOR").parse().unwrap_or(0),
         env!("CARGO_PKG_VERSION_MINOR").parse().unwrap_or(0),
@@ -400,7 +411,7 @@ fn record() -> RunRecordOwned {
         inputs: Vec::new(),
         covers: None,
         covers_parts: Vec::new(),
-        application: None,
+        application,
         aliases: Vec::new(),
     }
 }

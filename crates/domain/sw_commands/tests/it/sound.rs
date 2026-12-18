@@ -9,9 +9,10 @@ use sw_api::Scopewright as _;
 use sw_api_types::SessionTime;
 use sw_capture::eventfull_store::describe;
 use sw_capture_api::{Capture as _, TrackFilterOwned, TrackKind};
+use sw_items::sound::SampleFormat;
 use sw_session_api::{
-    Analyses as _, BurstsSettings, FilePathOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, ResultLane, RunKind, Session as _,
-    SessionError, Tapes as _,
+    Analyses as _, BurstsSettings, FilePathOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, ResultLane, RunKind,
+    Session as _, SessionError, Tapes as _,
 };
 use sw_sound::{SoundRead as _, TrackSound};
 use sw_sound_testkit::Clip;
@@ -180,4 +181,40 @@ async fn an_agents_sound_file_lies_in_the_sounds_folder_without_read_anywhere() 
         .await
         .expect("inside the sounds folder");
     bench.read(opened).await;
+}
+
+/// What a sound file said of itself, its sample format, container, codec and tags among it, stays with its run, and a
+/// saved project keeps it (FILE-6).
+#[tokio::test(start_paused = true)]
+async fn a_sound_files_run_keeps_what_the_file_said_across_save_and_reopen() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let project = kept.path().join("sound.wwt");
+    let bench = Bench::on_files();
+    let cx = Bench::person();
+    let file = bench.root.path().join("ice.wav");
+    let samples: Vec<i64> = (0..i64::from(SAMPLES)).map(|k| k * 8).collect();
+    Clip { rate: 192_000, bytes: 2 }
+        .wav_created(&file, &samples, "2026-12-18")
+        .expect("the clip written");
+    let file = file.to_str().expect("a scratch path is text");
+    let opened = bench.served.session().tapes().open_sound(&cx, path(file), None, false).await.expect("opened");
+    let at = bench.read(opened).await;
+    let source = |bench: &Bench| {
+        let described = bench.commands.captures().store().described(at.run).expect("the run is described");
+        sw_sound::source_of(described.run.as_ref().expect("the run's record")).expect("the file's source")
+    };
+    let said = source(&bench);
+    assert_eq!((said.rate.get(), said.channels.get()), (192_000, 1), "{said:?}");
+    assert_eq!(said.format, SampleFormat::Int16, "{said:?}");
+    assert_eq!(said.bits.map(|b| b.get()), Some(16), "{said:?}");
+    assert_eq!(said.samples.map(|s| s.get()), Some(u64::from(SAMPLES)), "{said:?}");
+    assert_eq!((said.container.as_str(), said.codec.as_str()), ("wave", "pcm_s16le"), "{said:?}");
+    let tag = |name: &str| said.tags.iter().find(|t| t.name.as_str() == name).map(|t| t.value.as_str().to_owned());
+    assert_eq!(tag("date").as_deref(), Some("2026-12-18"), "{said:?}");
+
+    bench.served.session().project().save_as(&cx, crate::project::at(&project)).await.expect("saved");
+    drop(bench);
+    let bench = Bench::on_files_at([2; 16], crate::WALL_ZERO);
+    bench.served.session().open(&cx, crate::project::at(&project)).await.expect("opened");
+    assert_eq!(source(&bench), said, "the saved project keeps it");
 }

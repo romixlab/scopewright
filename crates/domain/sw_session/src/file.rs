@@ -9,6 +9,7 @@ use crate::run::{Run, RunKind};
 use crate::tape_error::TapeError;
 use crate::tapes::{Joins, Tapes};
 use std::sync::Arc;
+use sw_api_types::eventfull_core::TypedItemOwned;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId};
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Capture, CaptureError, RunPlace};
@@ -63,16 +64,16 @@ impl FileRun {
 }
 
 impl Tapes {
-    /// Begins the run of a file opened into the session, which joins the tape `joins` names; [Self::add_file] adds
-    /// it there once written.
+    /// Begins the run of a file opened into the session, which joins the tape `joins` names, its record holding
+    /// `source`: what the file said of itself (FILE-6). [Self::add_file] adds it there once written.
     ///
     /// # Errors
     ///
     /// [TapeError::TooMany] or [TapeError::Full] when there is no room for it, [TapeError::Capture] when the store
     /// refuses the run.
-    pub fn begin_file(&mut self, joins: &Joins) -> Result<FileRun, TapeError> {
+    pub fn begin_file(&mut self, joins: &Joins, source: Option<TypedItemOwned>) -> Result<FileRun, TapeError> {
         self.room_for(joins)?;
-        let capture = self.begin_run()?;
+        let capture = self.begin_run(source)?;
         Ok(FileRun {
             capture,
             store: self.captures().store().clone(),
@@ -155,7 +156,7 @@ mod tests {
     #[test]
     fn a_file_joins_the_gathering_tape_closed_and_leaves_the_current_run() {
         let mut tapes = tapes();
-        let run = tapes.begin_file(&Joins::Gathering).expect("begun");
+        let run = tapes.begin_file(&Joins::Gathering, None).expect("begun");
         assert!(tapes.list().is_empty(), "listed only once written");
         let placed = tapes.add_file(run, Joins::Gathering, (at(10), at(30))).expect("added");
         let tape = tapes.list().first().expect("one tape");
@@ -171,9 +172,9 @@ mod tests {
     #[test]
     fn a_file_of_its_own_starts_a_tape_that_gathers_nothing() {
         let mut tapes = tapes();
-        let run = tapes.begin_file(&Joins::Own(None)).expect("begun");
+        let run = tapes.begin_file(&Joins::Own(None), None).expect("begun");
         let own = tapes.add_file(run, Joins::Own(Some(name("clip.wav"))), (at(10), at(30))).expect("added");
-        let run = tapes.begin_file(&Joins::Gathering).expect("begun");
+        let run = tapes.begin_file(&Joins::Gathering, None).expect("begun");
         let next = tapes.add_file(run, Joins::Gathering, (at(40), at(50))).expect("added");
         assert_ne!(own.tape, next.tape, "the next file goes to a gathering tape");
         let names: Vec<_> = tapes.list().iter().map(|tape| (tape.name().as_str(), tape.gathers())).collect();
@@ -183,7 +184,7 @@ mod tests {
     #[test]
     fn a_file_run_aborted_leaves_no_tape() {
         let mut tapes = tapes();
-        let run = tapes.begin_file(&Joins::Gathering).expect("begun");
+        let run = tapes.begin_file(&Joins::Gathering, None).expect("begun");
         let id = run.capture.id();
         run.abort().expect("dropped");
         assert!(tapes.list().is_empty(), "no tape");
@@ -194,7 +195,7 @@ mod tests {
     #[test]
     fn a_file_written_into_a_store_left_behind_is_refused() {
         let mut tapes = tapes();
-        let run = tapes.begin_file(&Joins::Gathering).expect("begun");
+        let run = tapes.begin_file(&Joins::Gathering, None).expect("begun");
         tapes = super::tests::tapes();
         assert!(matches!(tapes.add_file(run, Joins::Gathering, (at(10), at(30))), Err(TapeError::Moved)), "refused");
         assert!(tapes.list().is_empty(), "no tape");
@@ -204,7 +205,7 @@ mod tests {
     fn a_recording_goes_on_while_a_file_joins_its_tape() {
         let mut tapes = tapes();
         let recorded = start(&mut tapes, at(5)).expect("recording");
-        let run = tapes.begin_file(&Joins::Gathering).expect("begun");
+        let run = tapes.begin_file(&Joins::Gathering, None).expect("begun");
         let file = tapes.add_file(run, Joins::Gathering, (at(10), at(30))).expect("added");
         assert_eq!(tapes.recording().map(|(at, _)| at), Some(recorded), "the recording goes on");
         assert_eq!(file.tape, recorded.tape, "on the same tape");

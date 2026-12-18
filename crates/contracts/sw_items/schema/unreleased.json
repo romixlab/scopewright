@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "sw_items",
-  "description": "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the tapes of a project, the recipes of derived tracks, the I2C transactions the app sent.",
-  "wire": "w1.7",
+  "description": "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the tapes of a project, the recipes of derived tracks, the I2C transactions the app sent, what a sound file said of itself.",
+  "wire": "w1.8",
   "items": {
     "sw_items::act::Act": {
       "description": "One act on hardware: a span item of a tape's Who track, from the call's start to its answer. One track per actor, labelled Who, with the dimension actor.",
@@ -35,6 +35,12 @@
       "description": "One tape of a project: a named group of runs with its own number. A user item of the project without anchors, one per tape.",
       "value": {
         "$ref": "#/$defs/Tape"
+      }
+    },
+    "sw_items::sound::SoundSource": {
+      "description": "What a sound file said of itself when it was read onto a run: its rate, channels, sample format and length, its container and codec, and its tags. The application item of the record of the run the file was read onto, a run of a File tape.",
+      "value": {
+        "$ref": "#/$defs/SoundSource"
       }
     }
   },
@@ -633,6 +639,134 @@
       "additionalProperties": false,
       "title": "TapeRun",
       "description": "One run of a tape: a recording, the acts of a bench, a file opened."
+    },
+    "SoundSource": {
+      "type": "object",
+      "properties": {
+        "rate": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Samples a second, each with every channel, in Hz."
+        },
+        "channels": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Its channels."
+        },
+        "format": {
+          "$ref": "#/$defs/SampleFormat",
+          "description": "How it stores a sample."
+        },
+        "bits": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            }
+          ],
+          "description": "Bits a sample as the file says, which may be fewer than its format holds (20 in 24); null where it does not say."
+        },
+        "samples": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ],
+          "description": "Its samples, each with every channel, as its header counts them; null where it does not say."
+        },
+        "container": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Its container by symphonia's short name: wave, flac. At most 32 bytes of UTF-8."
+        },
+        "codec": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Its codec by symphonia's short name: pcm_s24le, flac. At most 32 bytes of UTF-8."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SoundTag"
+          },
+          "maxItems": 64,
+          "description": "Its tags, in the file's order. At most 64."
+        }
+      },
+      "required": [
+        "rate",
+        "channels",
+        "format",
+        "bits",
+        "samples",
+        "container",
+        "codec",
+        "tags"
+      ],
+      "additionalProperties": false,
+      "description": "What a sound file said of itself. Since w1.8.",
+      "title": "SoundSource"
+    },
+    "SampleFormat": {
+      "oneOf": [
+        {
+          "const": "Int8",
+          "description": "A signed integer of 8 bits."
+        },
+        {
+          "const": "Int16",
+          "description": "A signed integer of 16 bits."
+        },
+        {
+          "const": "Int24",
+          "description": "A signed integer of 24 bits."
+        },
+        {
+          "const": "Int32",
+          "description": "A signed integer of 32 bits."
+        },
+        {
+          "const": "Float32",
+          "description": "A float of 32 bits."
+        },
+        {
+          "const": "Float64",
+          "description": "A float of 64 bits."
+        }
+      ],
+      "description": "How a sound file stores a sample. Since w1.8.",
+      "title": "SampleFormat"
+    },
+    "SoundTag": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name. At most 64 bytes of UTF-8."
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Its value. At most 1024 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "A tag of a sound file: a plain name where one fits (title, date, originator), else the file's own key. Since w1.8.",
+      "title": "SoundTag"
     }
   }
 }

@@ -5874,8 +5874,10 @@ dependencies = [
  "eventfull_symphonia",
  "eventfull_time",
  "sw_capture",
+ "sw_items",
  "sw_sound_testkit",
  "tempfile",
+ "ww_api",
  "ww_si",
  "ww_tape",
 ]

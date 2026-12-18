@@ -62,7 +62,8 @@ pub(crate) struct Plan {
 /// [SessionError::Limit] when every job of the session runs; the tapes' errors when there is no room for the run.
 pub(crate) fn start(session: &Arc<Session>, cx: &CallContext, plan: Plan) -> Reply<(JobId, RunId)> {
     let me = session.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-    let mut run = session.tapes().begin_file(&plan.joins).map_err(tape_error)?;
+    let source = sw_sound::source_item(&sw_sound::source(&plan.found.sound)).map_err(|e| Error::internal(e.to_string()))?;
+    let mut run = session.tapes().begin_file(&plan.joins, Some(source)).map_err(tape_error)?;
     run.name(plan.file.clone());
     if let Some(track) = plan.layer {
         run.layer_of(track);

@@ -19,6 +19,8 @@ eventfull_time = { workspace = true, features = ["std"] }
 ww_si = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 sw_sound_testkit = { workspace = true }
