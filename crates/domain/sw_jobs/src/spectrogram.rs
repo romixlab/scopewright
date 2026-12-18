@@ -24,8 +24,6 @@ pub const TASK: &str = "sw-spectrogram";
 const BATCH: Count<Sample, u64> = Count::new(1 << 18);
 /// Most threads one spectrogram computes on; it takes at most half the machine's.
 const THREADS_MAX: usize = 8;
-/// Bins a tile of the grid holds, as [sw_sound::SpectrogramSettings::stft] makes them.
-const TILE_BINS: u32 = 4;
 
 /// The spectrogram analysis.
 pub(crate) static KIND: Kind<SpectrogramSettings> = Kind {
@@ -140,7 +138,9 @@ fn producer(settings: SpectrogramSettings) -> sw_sound::SpectrogramSettings {
     }
 }
 
-/// The wire's settings for those of the producer; `None` for those [producer] does not make or the wire refuses.
+/// The wire's settings for those of the producer; `None` for those [producer] does not make or the wire refuses. How
+/// the grid stores its cells (tiles, precision, overviews) is left aside: a project saved before eventfull's compact
+/// form (its AX-26) keeps its recipe.
 fn wire(settings: sw_sound::SpectrogramSettings) -> Option<SpectrogramSettings> {
     let window = match settings.window {
         WindowKind::Rectangular => SpectrumWindow::Rectangular,
@@ -153,7 +153,7 @@ fn wire(settings: sw_sound::SpectrogramSettings) -> Option<SpectrogramSettings> 
         EngineKind::RustFft => SpectrumEngine::RustFft,
         EngineKind::Unknown(_) => return None,
     };
-    let stft = settings.overlap == 0 && settings.tile_bins == TILE_BINS && settings.channel == 0;
+    let stft = settings.overlap == 0 && settings.channel == 0;
     let overlap = settings.fft.checked_sub(settings.step).filter(|_| stft && settings.step > 0)?;
     let wire = SpectrogramSettings {
         fft: Count::new(settings.fft),
@@ -194,6 +194,12 @@ mod tests {
         };
         assert_eq!(wire(producer(settings)), Some(settings), "the same settings");
         assert_eq!(wire(producer(SpectrogramSettings::DEFAULT)), Some(SpectrogramSettings::DEFAULT), "the default");
+        let saved_before = sw_sound::SpectrogramSettings {
+            tile_bins: 4,
+            overviews: true,
+            ..producer(SpectrogramSettings::DEFAULT)
+        };
+        assert_eq!(wire(saved_before), Some(SpectrogramSettings::DEFAULT), "a grid of the form before, same recipe");
         let welch = sw_sound::SpectrogramSettings::averaged(1024, 4096, 512);
         assert_eq!(wire(welch), None, "an average the wire cannot say");
     }

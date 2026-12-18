@@ -653,14 +653,19 @@ This file is the single source of truth for what Scopewright does, what is broke
   a session in RAM keeps its bytes, and they count toward `session.spill_bytes`. On a 45 s sound file a spectrogram
   replaced once holds 410 MB. An eventfull memory store cannot drop a run; it waits on that, or on TL-230's runs not
   saved with the project.
-- 📋 **TL-235 Compact spectrogram storage**: a spectrogram takes 22.7 KB per step in the store, 774 MB for 3 min of
-  192 kHz sound at the default settings, 8 times its sound. Most of it is eventfull's space overviews and per-block
-  overhead, not the f32 values. Planned in eventfull: no space overviews and larger tiles for a grid track, and a
-  setting to keep power as dB in i16 or u8 over a stated range, with a test of the heat map's difference. Then the
-  spectrogram settings offer it (`sw_jobs/src/spectrogram.rs`).
+- 🚧 **TL-235 Compact spectrogram storage**: a spectrogram took 22.7 KB per step in the store, 774 MB for 3 min of
+  192 kHz sound at the default settings, 8 times its sound. Most of it was eventfull's space overviews and per-block
+  overhead, not the f32 values.
+  - Done: eventfull 0.109 (its AX-26) stores cells as levels in 0.1 dB, fft/256 bins a tile, no space overviews; a
+    spectrogram takes that form by default (`sw_jobs/src/spectrogram.rs`). A project saved before keeps its recipe.
+  - Missing: the spectrogram settings offering the precision (f32 power, 0.01, 0.1 or 1 dB).
 - 🐛 **TL-236 Stepping-clock snapshots flake under load**: run with all the UI crates at once, `who_track`,
   `i2c_track` and `commentary_lane` of `sw_timeline_ui` sometimes draw the act one clock step (750 ms) late; alone
   they pass. Their clock moves on every read; likely another thread reads it during the act.
+- 🐛 **TL-237 A short sound's heat map has no contrast**: since eventfull 0.109 (its AX-26, TL-223) the heat map of
+  a spectrogram of 20 s at 8 kHz spans eventfull's default -120 to 0 dB instead of its levels (-77 to -29 dB before),
+  so its colours wash out (`sw_timeline_ui` snapshot `spectrogram_track`). Likely its grid has too few steps for a
+  summary level, from which eventfull takes the floor. To fix in eventfull.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
