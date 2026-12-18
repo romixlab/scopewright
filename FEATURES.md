@@ -828,6 +828,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the bottom bar asks Onto (each such track, or New track), Start (Append, At file time or At time, with a
     typed time) and Import or Don't import; a session without such a track imports at once
     (`sw_session_ui/src/open/import.rs`).
+  - Done: the Audio dialog picks several files, all imported, up to `PICKED_MAX` (64): one answer places all of
+    them, or Each file asks about one after the other (`sw_session_ui/src/open/native.rs`, `model.rs`).
     Tests: `sw_commands/tests/it/onto.rs`, `scopewright/tests/it/onto.rs`.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`

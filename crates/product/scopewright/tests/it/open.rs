@@ -37,12 +37,17 @@ impl egui::DroppedFile for Dropped {
     }
 }
 
-/// A picker that answers `path` at once, and records the kind each question asked for.
-pub(crate) struct Answers(PathBuf, Mutex<Vec<PickKind>>);
+/// A picker that answers its paths at once, and records the kind each question asked for.
+pub(crate) struct Answers(Vec<PathBuf>, Mutex<Vec<PickKind>>);
 
 impl Answers {
     pub(crate) fn new(path: PathBuf) -> Self {
-        Self(path, Mutex::new(Vec::new()))
+        Self::several(vec![path])
+    }
+
+    /// A picker that answers all of `paths`, as a dialog where several files were selected.
+    pub(crate) fn several(paths: Vec<PathBuf>) -> Self {
+        Self(paths, Mutex::new(Vec::new()))
     }
 
     /// The kinds asked for, oldest first.
@@ -52,10 +57,10 @@ impl Answers {
 }
 
 impl Picker for Answers {
-    fn pick(&self, kind: PickKind) -> BoxFuture<'static, Option<PathBuf>> {
+    fn pick(&self, kind: PickKind) -> BoxFuture<'static, Vec<PathBuf>> {
         self.1.lock().expect("not poisoned").push(kind);
-        let path = self.0.clone();
-        Box::pin(async move { Some(path) })
+        let paths = self.0.clone();
+        Box::pin(async move { paths })
     }
 }
 

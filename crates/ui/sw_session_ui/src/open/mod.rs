@@ -30,7 +30,7 @@ mod reads;
 
 use crate::notice::Notice;
 use asks::{Answer, Asks};
-use import::Question;
+use import::{Picked, Question};
 use model::{Done, How, Pick};
 use placed::Offer;
 use reads::Reads;
@@ -49,7 +49,7 @@ use ww_si::Index;
 use ww_si::units::Entry;
 
 pub use asks::{DONT_OPEN, KEEP_IN_RAM, SPILL_FIRST};
-pub use import::{DONT_IMPORT, IMPORT, IMPORT_TIME, NEW_TRACK, ONTO, START, TIME_FIELD};
+pub use import::{DONT_IMPORT, EACH_FILE, IMPORT, IMPORT_TIME, NEW_TRACK, ONTO, START, TIME_FIELD};
 pub use placed::{KEEP, PLACED, Place};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -129,10 +129,14 @@ pub enum DropAt {
     },
 }
 
+/// Most files one File, Import reads; the dialog's other picks are named in a notice.
+pub const PICKED_MAX: usize = 64;
+
 /// What asks the person for a path: the system's file dialog, or a test's answer.
 pub trait Picker: Send + Sync {
-    /// Asks for a file of `kind`; `None` when the person closed the dialog without a pick.
-    fn pick(&self, kind: PickKind) -> BoxFuture<'static, Option<PathBuf>>;
+    /// Asks for files of `kind`: one project, or any number of sound files; none when the person closed the dialog
+    /// without a pick.
+    fn pick(&self, kind: PickKind) -> BoxFuture<'static, Vec<PathBuf>>;
 }
 
 /// The opening of files: the dialogs, the drops, the commands that follow them and the reads they start.
@@ -199,7 +203,7 @@ impl Files {
         self.ask(PickKind::Project);
     }
 
-    /// Asks the person for a sound file, then where it goes, and imports it there.
+    /// Asks the person for sound files, then where they go, and imports them there.
     pub fn ask_audio(&mut self) {
         let Some(picker) = self.picker.clone() else {
             return self.notice(Tone::Warn, NO_DIALOG.to_owned());
@@ -298,8 +302,10 @@ impl Files {
 
     /// Takes the bottom bar's click on `clicked`; returns whether it answered a question.
     pub fn answer(&mut self, clicked: &str) -> bool {
-        if let Some(answer) = self.import.as_ref().and_then(|question| question.answer(clicked)) {
-            self.import = None;
+        if let Some(answer) = self.import.as_mut().and_then(|question| question.answer(clicked)) {
+            if self.import.as_ref().is_some_and(Question::is_answered) {
+                self.import = None;
+            }
             if let import::Answer::Import(how, files) = answer {
                 for file in files {
                     self.start(model::open(self.api.clone(), Pick::Path(file), (how, Spill::Ask), None));
@@ -328,7 +334,7 @@ impl Files {
     fn done(&mut self, ctx: &egui::Context, jobs: &Jobs, done: Done) {
         match done {
             Done::Cancelled | Done::Stopped { result: Ok(()), .. } => {}
-            Done::Picked { files, tracks } => self.picked(files, tracks),
+            Done::Picked { picked, left } => self.picked(picked, left),
             Done::Opened { file, how, offer, result: Ok(opened) } => self.opened(ctx, jobs, file, ((how, offer), opened)),
             Done::Opened { file, result: Err(error), .. } => self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file))),
             Done::Removed { offer, result } => self.removed(offer, result),
@@ -367,20 +373,35 @@ impl Files {
         }
     }
 
-    /// Files File, Import picked: asks where they go when the session has tracks of their kind, else reads them at
-    /// once on tracks of their own. A question still unanswered gives way to the new one.
-    fn picked(&mut self, files: Vec<PathBuf>, tracks: Result<Vec<sw_api::sw_session_api::OntoTrackOwned>, String>) {
-        let tracks = tracks.unwrap_or_else(|error| {
-            self.notice(Tone::Warn, format!("Imported on a track of its own: the session's tracks were not read: {error}"));
-            Vec::new()
-        });
-        if tracks.is_empty() {
-            for file in files {
-                self.start(model::open(self.api.clone(), Pick::Path(file), (How::New(None), Spill::Ask), None));
+    /// Files File, Import picked, each with the tracks it can go onto or why those were not read, and the picks past
+    /// [PICKED_MAX]: asks where they go when the session has tracks of their kind, else reads them at once on tracks
+    /// of their own. A question still unanswered gives way to the new one.
+    fn picked(&mut self, read: Vec<(PathBuf, Result<Vec<sw_api::sw_session_api::OntoTrackOwned>, String>)>, left: Vec<PathBuf>) {
+        if !left.is_empty() {
+            let names: Vec<String> = left.iter().map(|file| name(file)).collect();
+            self.notice(
+                Tone::Warn,
+                format!("Not imported, one import reads at most {PICKED_MAX} files: {}", names.join(", ")),
+            );
+        }
+        let mut picked = Vec::with_capacity(read.len());
+        for (file, tracks) in read {
+            let tracks = tracks.unwrap_or_else(|error| {
+                self.notice(
+                    Tone::Warn,
+                    format!("{} goes on a track of its own: the tracks it fits were not read: {error}", name(&file)),
+                );
+                Vec::new()
+            });
+            picked.push(Picked { file, tracks });
+        }
+        if picked.iter().all(|one| one.tracks.is_empty()) {
+            for one in picked {
+                self.start(model::open(self.api.clone(), Pick::Path(one.file), (How::New(None), Spill::Ask), None));
             }
             return;
         }
-        self.import = Some(Question::new(self.imports, files, tracks));
+        self.import = Some(Question::new(self.imports, picked));
         self.imports = self.imports.wrapping_add(1);
     }
 

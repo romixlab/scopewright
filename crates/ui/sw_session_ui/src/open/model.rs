@@ -3,7 +3,7 @@
 //! sound files, and their cancels (FILE-2); `session.remove_file_run` of the files a drop moves; and for File, Import
 //! the dialog and `session.onto_tracks`, the tracks the picked file can go onto (FILE-5).
 
-use super::{PickKind, Picker};
+use super::{PICKED_MAX, PickKind, Picker};
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::sw_api_types::{RunId, SessionTime, TrackRef};
@@ -33,12 +33,13 @@ pub(crate) enum How {
 pub(crate) enum Done {
     /// The person closed the dialog without a pick.
     Cancelled,
-    /// The files File, Import picked, with the tracks they can go onto or why those were not read.
+    /// The files File, Import picked, each with the tracks of the session that hold files of its kind, oldest first,
+    /// or why those were not read.
     Picked {
-        /// The files.
-        files: Vec<PathBuf>,
-        /// The tracks of the session that hold files of their kind, oldest first.
-        tracks: Result<Vec<OntoTrackOwned>, String>,
+        /// The files read, up to `PICKED_MAX`.
+        picked: Vec<(PathBuf, Result<Vec<OntoTrackOwned>, String>)>,
+        /// The picks past `PICKED_MAX`, not read.
+        left: Vec<PathBuf>,
     },
     /// The file was opened, or why not.
     Opened {
@@ -73,7 +74,7 @@ pub(crate) enum Done {
 pub(crate) async fn open(api: Api, pick: Pick, (how, spill): (How, Spill), offer: Option<u32>) -> Done {
     let file = match pick {
         Pick::Path(file) => file,
-        Pick::Ask(picker, kind) => match picker.pick(kind).await {
+        Pick::Ask(picker, kind) => match picker.pick(kind).await.into_iter().next() {
             Some(file) => file,
             None => return Done::Cancelled,
         },
@@ -82,21 +83,27 @@ pub(crate) async fn open(api: Api, pick: Pick, (how, spill): (How, Spill), offer
     Done::Opened { file, how, offer, result }
 }
 
-/// Asks for a sound file to import, then reads the tracks it can go onto.
+/// Asks for sound files to import, then reads the tracks each can go onto.
 pub(crate) async fn pick_import(api: Api, picker: Arc<dyn Picker>) -> Done {
-    let Some(file) = picker.pick(PickKind::Audio).await else {
+    let mut files = picker.pick(PickKind::Audio).await;
+    if files.is_empty() {
         return Done::Cancelled;
-    };
-    let tracks = match file_path(&file) {
-        Ok(path) => api
-            .session()
-            .onto_tracks(&api.cx(), path)
-            .await
-            .map(|tracks| tracks.into_inner())
-            .map_err(|e| e.to_string()),
-        Err(why) => Err(why),
-    };
-    Done::Picked { files: vec![file], tracks }
+    }
+    let left = files.split_off(files.len().min(PICKED_MAX));
+    let mut picked = Vec::with_capacity(files.len());
+    for file in files {
+        let tracks = match file_path(&file) {
+            Ok(path) => api
+                .session()
+                .onto_tracks(&api.cx(), path)
+                .await
+                .map(|tracks| tracks.into_inner())
+                .map_err(|e| e.to_string()),
+            Err(why) => Err(why),
+        };
+        picked.push((file, tracks));
+    }
+    Done::Picked { picked, left }
 }
 
 /// Removes `runs`, the files of the drop `offer`, in order; stops at the first that fails.

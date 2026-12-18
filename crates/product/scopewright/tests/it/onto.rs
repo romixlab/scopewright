@@ -302,3 +302,51 @@ fn an_import_onto_a_new_track_at_a_typed_time() {
     let [run] = runs.as_slice() else { panic!("one run: {runs:?}") };
     assert_eq!(span_of(&session, *run).0, SessionTime::new(Nanos::new(7_500_000_000)), "from the time typed in");
 }
+
+/// Several files picked at once are all imported: into a session without a sound track at once, each on a track of
+/// its own; into one with a sound track by one answer for all of them.
+#[test]
+fn an_import_of_several_files_imports_all_of_them() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let session = Session::new("roman", [1; 16]);
+    let mut h = app_on(session.clone());
+    let both = vec![sound(dir.path(), "first.wav"), sound(dir.path(), "second.wav")];
+    h.state_mut().use_picker(Arc::new(crate::open::Answers::several(both)));
+    import_audio(&mut h);
+    until(&mut h, "both files open", |_| layers(&session).len() == 2);
+
+    let more = vec![sound(dir.path(), "third.wav"), sound(dir.path(), "fourth.wav")];
+    h.state_mut().use_picker(Arc::new(crate::open::Answers::several(more)));
+    import_audio(&mut h);
+    until(&mut h, "the bar asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
+    assert!(h.query_by_label_contains("Import 2 files").is_some(), "one answer for both");
+    h.get_by_label(sw_session_ui::IMPORT).click();
+    let onto = |_: &Harness<'static, App>| layers(&session).iter().filter(|(_, runs)| runs.len() == 3).count() == 1;
+    until(&mut h, "both files go onto the first sound track", onto);
+    assert_eq!(layers(&session).len(), 2, "no new track");
+}
+
+/// Each file asks on its own once the person says so: the first goes onto the track, the second is not imported.
+#[test]
+fn an_import_asks_about_each_file_when_told() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let session = Session::new("roman", [1; 16]);
+    let mut h = app_on(session.clone());
+    let (track, ..) = first(&mut h, &session, dir.path());
+    let more = vec![sound(dir.path(), "second.wav"), sound(dir.path(), "third.wav")];
+    h.state_mut().use_picker(Arc::new(crate::open::Answers::several(more)));
+    import_audio(&mut h);
+    until(&mut h, "the bar asks where", |h| h.query_by_label(sw_session_ui::EACH_FILE).is_some());
+    h.get_by_label(sw_session_ui::EACH_FILE).click();
+    h.run_steps(2);
+    assert!(h.query_by_label_contains("Import second.wav").is_some(), "the first file first");
+    h.get_by_label(sw_session_ui::IMPORT).click();
+    h.run_steps(2);
+    assert!(h.query_by_label_contains("Import third.wav").is_some(), "then the second");
+    h.get_by_label(sw_session_ui::DONT_IMPORT).click();
+    let joined = |_: &Harness<'static, App>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
+    until(&mut h, "the second file joins the first's track", joined);
+    h.run_steps(4);
+    assert!(h.query_by_label(sw_session_ui::IMPORT).is_none(), "every file is answered");
+    assert_eq!(spans(&session).len(), 2, "the third file is not read");
+}
