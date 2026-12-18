@@ -129,6 +129,7 @@ pub fn list<H: Host>(session: &H) -> Vec<SpectrogramInfo> {
 }
 
 /// What `session.spectrograms` says of `entry`.
+// spirit-level: allow(near-duplicate-fns) a struct literal of SpectrogramInfo, whose count of steps bursts::info lacks
 fn info(entry: &Entry<SpectrogramSettings>) -> SpectrogramInfo {
     SpectrogramInfo {
         input: entry.input,
