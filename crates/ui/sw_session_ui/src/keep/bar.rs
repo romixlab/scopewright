@@ -6,7 +6,7 @@ use super::model::{Command, Shown};
 use egui::{TextEdit, Ui};
 use sw_api::sw_session_api::{KeptOwned, PROJECT_PATH_MAX, StorageOwned};
 use ve_basics::trim::bytes_text;
-use ve_dash::Item;
+use ve_dash::{Item, Jobs};
 use ve_theme::{ActionButton, Tone};
 
 /// The readout of the session's size and where it lies; its id in the bar's settings.
@@ -15,11 +15,8 @@ pub const STORAGE: &str = "session.storage";
 /// The item that says the session lies in the untitled folder and offers Save as.
 pub const SPILLED: &str = "session.spilled";
 
-/// The readout of a save that runs: how far it got.
-pub const SAVING: &str = "session.saving";
-
-/// The save readout's value width: "100 %".
-const PERCENT_CHARS: usize = 5;
+/// Why the save's job has no Cancel.
+const UNCANCELLABLE: &str = "A save runs to its end: stopping it would leave the project half written";
 
 /// The readout's value width: "1023.9 MiB".
 const SIZE_CHARS: usize = 10;
@@ -53,23 +50,15 @@ impl Keeper {
         })
     }
 
-    /// The readout of a save of the session while it runs: how far it got, the step in its tooltip.
-    pub fn saving_item(&self) -> Option<Item> {
+    /// Keeps the save's entry in `jobs` while a save runs: its progress moves, no Cancel is offered.
+    pub(super) fn show_save(&mut self, jobs: &Jobs) {
         if !self.saving() {
-            return None;
+            self.job = None;
+            return;
         }
-        let job = self.shown.as_ref().and_then(|shown| shown.saving.as_ref());
-        let percent = job.map_or(0, |job| job.done.get() / 10);
-        let step = job.map_or("starting", |job| job.phase.as_str());
-        let hover = format!(
-            "The session is being saved, {percent} % done: {step}. The window, a recording and the acts go on \
-             meanwhile; Save and closing the window wait for its end."
-        );
-        Some(
-            Item::readout(SAVING, "Saving", format!("{percent} %"), PERCENT_CHARS)
-                .tone(Tone::Accent)
-                .hover(hover),
-        )
+        let job = self.job.get_or_insert_with(|| jobs.start("Saving the session").uncancellable(UNCANCELLABLE));
+        let listed = self.shown.as_ref().and_then(|shown| shown.saving.as_ref());
+        job.set(listed.map_or(0.0, |info| f32::from(info.done.get()) / 1000.0));
     }
 
     /// The quiet item while the session lies in the untitled folder: a click opens [Self::spilled_ui].

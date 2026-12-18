@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Changed
+
+- A save shows in the bottom bar's Jobs with its progress and no Cancel; the separate readout is gone (PLAT-8).
+
 ## [0.24.0] - 2026-12-18
 
 ### Added

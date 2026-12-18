@@ -136,17 +136,20 @@ fn frames_go_on_while_a_save_runs_and_the_bar_shows_it() {
         Session::on_files_running("roman", [1; 16], (root.path().to_owned(), limits), tasks.clone()).expect("an untitled project");
     let mut h = app_with_data(&session);
     h.key_press_modifiers(Modifiers::COMMAND, Key::S);
-    until(&mut h, "the bar shows the save", |h| shows(h, "Saving"));
+    until(&mut h, "the jobs show the save", |h| shows(h, "Saving the session"));
     for _ in 0..FRAMES_MAX {
         h.step();
     }
     let jobs = block_on(session.served().session().jobs(&CallContext::local())).expect("listed").into_inner();
     let save = jobs.iter().find(|job| job.path.as_str() == "session.save_as").expect("the save is a job");
     assert_eq!(save.state, JobStateOwned::Running, "frames rendered while the save waits: {save:?}");
-    assert!(shows(&h, "Saving"), "the bar shows the save as long as it runs");
+    assert!(shows(&h, "Saving the session"), "the jobs show the save as long as it runs");
+    h.get_by_label_contains("Saving the session").click();
+    h.run_steps(2);
+    assert!(h.query_by_label("Cancel").is_none(), "a save offers no Cancel");
 
     run_held_save(&tasks);
-    until(&mut h, "the bar shows the session saved", |h| !shows(h, "Saving"));
+    until(&mut h, "the bar shows the session saved", |h| !shows(h, "Saving the session"));
     assert!(!unsaved(&session), "saved");
     assert!(shows(&h, "Saved"), "the bar says where it lies");
 }
@@ -160,7 +163,7 @@ fn closing_the_window_while_a_save_runs_waits_for_its_end() {
         Session::on_files_running("roman", [1; 16], (root.path().to_owned(), limits), tasks.clone()).expect("an untitled project");
     let mut h = app_with_data(&session);
     h.key_press_modifiers(Modifiers::COMMAND, Key::S);
-    until(&mut h, "the bar shows the save", |h| shows(h, "Saving"));
+    until(&mut h, "the jobs show the save", |h| shows(h, "Saving the session"));
     h.input_mut().viewports.entry(ViewportId::ROOT).or_default().events.push(ViewportEvent::Close);
     h.step();
     let commands = |h: &Harness<'static, App>| {

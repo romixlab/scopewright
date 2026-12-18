@@ -23,7 +23,7 @@ use ve_theme::Tone;
 use ww_si::Millis;
 
 pub use ask::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE};
-pub use bar::{SAVING, SPILLED, STORAGE};
+pub use bar::{SPILLED, STORAGE};
 pub(crate) use model::shows;
 
 /// The File menu's Save.
@@ -76,6 +76,8 @@ pub struct Keeper {
     /// The window was asked to close while a save ran: it closes once a read shows the save ended.
     quit_when_saved: bool,
     notices: Vec<Notice>,
+    /// The save's entry in the bar's jobs, while one runs; dropped, it leaves.
+    job: Option<ve_dash::Job>,
 }
 
 impl Keeper {
@@ -93,15 +95,17 @@ impl Keeper {
             sending_save: false,
             quit_when_saved: false,
             notices: Vec::new(),
+            job: None,
         }
     }
 
     /// Takes the answers of finished reads and commands, and reads when the session changed; never blocks. Call it
-    /// once per frame, before the bar is built.
-    pub fn poll(&mut self, ctx: &egui::Context) {
+    /// once per frame, before the bar is built. A save that runs is shown in `jobs`, with its progress and no Cancel.
+    pub fn poll(&mut self, ctx: &egui::Context, jobs: &ve_dash::Jobs) {
         for done in poll_feed(&mut self.feed, ctx, self.api.clone(), model::read) {
             self.finish(ctx, done);
         }
+        self.show_save(jobs);
     }
 
     /// The notices since the last call: a save, a failed command, a recording stopped at the RAM limit.
@@ -145,7 +149,7 @@ impl Keeper {
     /// Why Save cannot run now, or `None` when it can.
     pub fn save_blocked(&self) -> Option<String> {
         if self.saving() {
-            return Some("The session is being saved: the bottom bar shows how far".to_owned());
+            return Some("The session is being saved: the bar's jobs show how far".to_owned());
         }
         let shown = self.shown.as_ref()?;
         if shown.named() {

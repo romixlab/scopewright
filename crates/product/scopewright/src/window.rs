@@ -115,7 +115,7 @@ impl Window {
 
     /// Takes the answers of the window's panels; gives their notices.
     pub(crate) fn poll(&mut self, ctx: &egui::Context) -> Vec<Notice> {
-        self.keeper.poll(ctx);
+        self.keeper.poll(ctx, self.shell.jobs());
         self.files.poll(ctx, self.shell.jobs());
         let tabbed = self.tabs.poll(ctx);
         let recovered = self.recoverer.as_mut().map_or_else(Vec::new, |recoverer| {
@@ -203,7 +203,6 @@ impl Window {
     /// The shell with the window's slots.
     fn show(&mut self, ui: &mut egui::Ui, layered: &mut Layered, badge: u32) -> ShellOutput {
         let (storage, spilled) = (self.keeper.storage_item(), self.keeper.spilled_item());
-        let saving = self.keeper.saving_item();
         let untitled = self.recoverer.as_ref().and_then(Recoverer::item);
         let keeper = &mut self.keeper;
         let recoverer = &mut self.recoverer;
@@ -221,7 +220,7 @@ impl Window {
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
             .settings(|s| settings::declare(layered, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
-        let slots = saving.into_iter().chain(storage).fold(slots, Slots::bottom_right);
+        let slots = storage.into_iter().fold(slots, Slots::bottom_right);
         let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
         let slots = with_bottom_item(slots, spilled, sw_session_ui::SPILLED, |ui| keeper.spilled_ui(ui));
         let slots = with_bottom_item(slots, untitled, sw_session_ui::UNTITLED, |ui| {
