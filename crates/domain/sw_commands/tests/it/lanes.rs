@@ -83,11 +83,21 @@ fn added(added: AddedRun) -> AnalysisSettings {
     }
 }
 
+/// The process records the lane tests sweep: the ids of the runs hash them, so the parts' ids come in either order.
+const RECORDS: core::ops::Range<u8> = 0..16;
+
 /// A spectrogram covers every file on its lane: one placed later gets its own part over its own span, computed once,
-/// and the first part is not computed again.
+/// and the first part is not computed again. The parts lie by where they are placed, whatever their runs' ids.
 #[tokio::test(start_paused = true)]
 async fn a_file_placed_onto_a_track_gets_its_own_spectrogram() {
-    let bench = Bench::new();
+    for record in RECORDS {
+        a_file_gets_its_own_spectrogram([record; 16]).await;
+    }
+}
+
+/// [a_file_placed_onto_a_track_gets_its_own_spectrogram] in a process of `record`.
+async fn a_file_gets_its_own_spectrogram(record: [u8; 16]) {
+    let bench = Bench::numbered(record);
     let session = bench.served.session();
     let cx = Bench::person();
     let first = sound(&bench, &saw(&bench, "first.wav"), Some(second(0))).await;
@@ -110,7 +120,11 @@ async fn a_file_placed_onto_a_track_gets_its_own_spectrogram() {
     let shown = layers(&bench, before.output.track);
     let end = (1_000_000_000 + 50_000_000) as i64;
     assert_eq!(shown.len(), 2, "both parts show: {shown:?}");
-    assert_eq!(shown.first().map(|layer| layer.0), Some(before.output.run), "the first part below");
+    assert_eq!(
+        shown.first().map(|layer| layer.0),
+        Some(before.output.run),
+        "the first part below, record {record:?}"
+    );
     assert_eq!(
         shown.last().copied(),
         Some((added.output.run, Some((1_000_000_000, end)))),

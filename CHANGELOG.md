@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Fixed
+
+- An analysis lane's parts lie by where they are placed, no longer by run id (TL-244).
+
 ## [0.25.0] - 2026-12-18
 
 ### Added
