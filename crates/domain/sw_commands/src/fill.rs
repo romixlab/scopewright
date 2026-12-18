@@ -88,7 +88,6 @@ mod tests {
     const MIB: u64 = 1 << 20;
 
     fn at(secs: f64) -> SessionTime {
-        // spirit-level: allow(C0040) a test's times in seconds, exact to the nanosecond here
         SessionTime::new(Nanos::new((secs * 1e9) as i64))
     }
 

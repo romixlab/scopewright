@@ -51,8 +51,6 @@ impl Recoverer {
 
     /// Takes the answers of finished reads and commands; never blocks. Call it once per frame, before the bar is
     /// built.
-    // spirit-level: allow(near-duplicate-fns) shares its polling through poll_feed already; the rest is each
-    // struct's own finish, which cannot be shared further
     pub fn poll(&mut self, ctx: &egui::Context) {
         for done in poll_feed(&mut self.feed, ctx, self.api.clone(), model::read) {
             self.finish(done);
