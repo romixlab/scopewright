@@ -631,6 +631,12 @@ This file is the single source of truth for what Scopewright does, what is broke
     overview strip has no run on an empty session, so it draws no box; otherwise the run's end moves only while the
     session records or the view follows (`sw_timeline_ui/src/lib.rs`, `Commands::records`). The window's head takes
     the session's name (`Commands::session_name`). Tests: `sw_timeline_ui/tests/it/idle.rs`, `sound.rs`.
+- ✅ **TL-233 Only timeline's bar in the app bar**: while a window shows one timeline, its cursor readout sits at the
+  left of the app's bottom bar and its selection tools and view width at the right; its own bar is hidden and the
+  lanes take its room. A timeline in a tab behind another is not shown. With two or more shown, each keeps its own.
+  - Done: eventfull's bar parts (its TL-233) in two slots of vhrd_egui's bottom bar (its CHR-44): `Timeline readout`
+    and `Timeline tools` (`sw_timeline_ui/src/app_bar.rs`, `scopewright/src/window.rs`). A click there goes to the
+    timeline. Tests: `scopewright/tests/it/timeline_bar.rs`.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

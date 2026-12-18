@@ -29,6 +29,7 @@
 mod act;
 #[cfg(not(target_arch = "wasm32"))]
 mod analyse;
+mod app_bar;
 mod burst;
 #[cfg(not(target_arch = "wasm32"))]
 mod bursts;
@@ -66,6 +67,7 @@ use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 
 pub use act::decoders;
+pub use app_bar::{AppBar, app_bar};
 pub use hints::{Start, take_start, time_at};
 
 /// Whether `widget` is the timeline panel.
@@ -292,7 +294,7 @@ impl Drawn {
             .show(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes)
             .map_err(|e| e.to_string())?;
         ui.advance_cursor_after_rect(rect);
-        self.lanes_area = hints::lanes_rect(&theme, rect, &self.layout, &frame);
+        self.lanes_area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
         hints::publish_pointer(ui.ctx(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         Ok((response.lane_action, self.lanes_area))
     }
@@ -468,7 +470,7 @@ impl Widget for TimelinePanel {
         INFO.base_title
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &Context, _id: egui::Id) {
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &Context, id: egui::Id) {
         let Some(commands) = self.commands.clone() else {
             ui.label("No session: the timeline shows the tracks of an open session.");
             return;
@@ -489,7 +491,14 @@ impl Widget for TimelinePanel {
             records: commands.records(),
             empty: self.empty,
         };
-        let chosen = match drawn.show(ui, now, &mut self.playback) {
+        let (hosting, ask) = app_bar::Hosting::start(ui.ctx(), id);
+        drawn.timeline.set_own_bar(!hosting.hosted());
+        if let Some(ask) = ask {
+            drawn.timeline.ask_bar(ui.ctx(), ask);
+        }
+        let shown = drawn.show(ui, now, &mut self.playback);
+        hosting.end(ui.ctx(), drawn.timeline.bar_parts());
+        let chosen = match shown {
             Ok((chosen, lanes)) => {
                 self.error = None;
                 if self.empty {

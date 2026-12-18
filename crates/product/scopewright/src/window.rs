@@ -18,6 +18,11 @@ use ve_dash::{Item, Message};
 use crate::pages::{self, AGENTS_TOOL, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
 use crate::settings::{self, Layered};
 
+/// The bottom bar's slot of the only timeline's readout (TL-233).
+const TIMELINE_READOUT: &str = "timeline.readout";
+/// The bottom bar's slot of the only timeline's selection tools and width (TL-233).
+const TIMELINE_TOOLS: &str = "timeline.tools";
+
 /// The widget a page always holds ([Page::is_anchored]).
 pub(crate) struct Anchor {
     /// Whether a widget is it.
@@ -225,6 +230,7 @@ impl Window {
         let sources = &mut self.sources;
         let agents = &mut self.agents_tool;
         let places = pages::places(|key| self.shell.is_page_empty(key));
+        let timeline = sw_timeline_ui::app_bar(ui.ctx());
         let slots = Slots::new()
             .documents(self.tabs.strip())
             .nav(PAGES_TITLE, places, pages::empty)
@@ -236,6 +242,7 @@ impl Window {
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
             .settings(|s| settings::declare(layered, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
+        let slots = with_timeline_bar(slots, timeline, ui.ctx());
         let slots = storage.into_iter().fold(slots, Slots::bottom_right);
         let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
         let slots = with_bottom_item(slots, spilled, sw_session_ui::SPILLED, |ui| keeper.spilled_ui(ui));
@@ -283,6 +290,21 @@ impl Window {
 fn with_bottom_item<'a>(slots: Slots<'a>, item: Option<Item>, id: &'static str, content: impl FnMut(&mut egui::Ui) + 'a) -> Slots<'a> {
     match item {
         Some(item) => slots.bottom_left(item).bottom_content(id, content),
+        None => slots,
+    }
+}
+
+/// `slots` with the readout bar of the window's only timeline (TL-233): its cursor readout first on the bottom bar's
+/// left, its selection tools and width first on the right; `slots` as they are while the window shows none or several.
+fn with_timeline_bar<'a>(slots: Slots<'a>, bar: Option<sw_timeline_ui::AppBar>, ctx: &egui::Context) -> Slots<'a> {
+    let Some(bar) = bar else { return slots };
+    let tools = bar.clone();
+    let item = Item::slot(TIMELINE_TOOLS, "Timeline tools", bar.tools_width(ctx));
+    let slots = slots.bottom_right(item).bottom_content(TIMELINE_TOOLS, move |ui| tools.tools_ui(ui));
+    match bar.readout_width(ctx) {
+        Some(width) => slots
+            .bottom_left(Item::slot(TIMELINE_READOUT, "Timeline readout", width))
+            .bottom_content(TIMELINE_READOUT, move |ui| bar.readout_ui(ui)),
         None => slots,
     }
 }

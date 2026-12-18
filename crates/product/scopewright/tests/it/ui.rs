@@ -84,6 +84,17 @@ pub fn app_on(session: Session) -> Harness<'static, App> {
     app_started(session, Layered::defaults(sw_settings::tool("0.0.0")))
 }
 
+/// [app] with the Timeline page laid out as `layout`, as on a first start.
+pub fn app_laid(layout: fn() -> ve_app::Layout) -> Harness<'static, App> {
+    let mut h = Harness::builder().with_size(vec2(1100.0, 700.0)).build_eframe(move |cc| {
+        let layered = Layered::defaults(sw_settings::tool("0.0.0"));
+        let options = move || fixed().page_layout(scopewright::pages::Page::Timeline.key(), layout);
+        App::with_session(cc, None, options, Session::new("roman", [1; 16]), layered)
+    });
+    h.run_steps(4);
+    h
+}
+
 /// [app_on] with the settings `layered`, such as ones from a scratch file.
 pub fn app_started(session: Session, layered: Layered) -> Harness<'static, App> {
     let mut h = Harness::builder()

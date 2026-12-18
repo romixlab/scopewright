@@ -79,9 +79,12 @@ fn no_lane<T>(_: T, _: Option<u16>) -> LaneSize {
 }
 
 /// Where the lanes are in the timeline drawn in `rect` while it has none: what the arrangement leaves between the
-/// ruler, the heads and the edges.
-pub(crate) fn lanes_rect(theme: &Theme, rect: egui::Rect, layout: &LayoutOwned, frame: &Frame<'_>) -> egui::Rect {
-    let sizes = window::sizes(theme, layout.arrangement.orientation);
+/// ruler, the heads and the edges, and the readout bar while the timeline shows its `own_bar`.
+pub(crate) fn lanes_rect(theme: &Theme, rect: egui::Rect, (layout, frame): (&LayoutOwned, &Frame<'_>), own_bar: bool) -> egui::Rect {
+    let mut sizes = window::sizes(theme, layout.arrangement.orientation);
+    if !own_bar {
+        sizes.readout = 0.0;
+    }
     let lanes = Lanes::default();
     let by_view = |_: &str, _: Option<u16>| no_lane((), None);
     let area = arrange::arrange(&Input {

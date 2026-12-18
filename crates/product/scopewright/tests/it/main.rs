@@ -14,5 +14,6 @@ mod pages;
 mod recover;
 mod settings;
 mod tabs;
+mod timeline_bar;
 mod ui;
 mod windows;
