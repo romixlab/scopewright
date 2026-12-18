@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-18
+
 ### Added
 
 - Command `session.compare` shows several projects on one timeline in a `.compare.wwt` comparison, lanes per project (PLAT-32).
