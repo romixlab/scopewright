@@ -118,9 +118,9 @@ impl From<StoreError> for CaptureError {
 pub struct Held {
     /// Bytes of its pieces in memory, the one written too.
     pub bytes: Count<Byte, u64>,
-    /// It holds more than the bytes past which it spills ([Captures::kept]).
-    pub over_spill: bool,
-    /// It holds its most: data is refused until it spills.
+    /// Bytes of the oldest pieces it dropped at its bound, since it began: of a store that drops ([Captures::kept]).
+    pub dropped: Count<Byte, u64>,
+    /// It holds its most: data is refused until it spills. A store that drops is never full.
     pub full: bool,
 }
 
@@ -137,6 +137,8 @@ pub struct Captures {
     actor: Actor,
     /// The most a store of [Self::kept] holds in memory; `None` for any other.
     memory_max: Option<Count<Byte, u64>>,
+    /// A store of [Self::kept] drops its oldest pieces at `memory_max`, until it spills.
+    drops: bool,
 }
 
 impl Captures {
@@ -152,22 +154,21 @@ impl Captures {
         Self::on(Store::memory(StoreOptions::deterministic(), bound)?, Actor { id: APP, session: 0 }, clock, None)
     }
 
-    /// A store in memory that drops nothing, its runs on `clock` and its calls made in session `session` of the app's
-    /// actor. It holds at
-    /// most `bytes_max`, then refuses data until it spills ([Self::spill]); past `spill_bytes` it shows as
-    /// [Held::over_spill]. Natively its ids and wall times are unique, as its data may outlive the process.
+    /// A store in memory for a session, its runs on `clock` and its calls made in session `session` of the app's actor.
+    /// It holds at most `bytes_max`; then, unless it `drops`, it refuses data until it spills ([Self::spill]). One
+    /// that `drops` lets its oldest pieces go instead, counted in [Held::dropped] and read as evicted holes; once
+    /// spilled it keeps every piece. Natively its ids and wall times are unique, as its data may outlive the process.
     ///
     /// # Errors
     ///
     /// [CaptureError] when the store or the clock cannot be made, such as a `bytes_max` below eventfull's least.
-    pub fn kept(
-        bytes_max: Count<Byte, u64>,
-        spill_bytes: Count<Byte, u64>,
-        session: u64,
-        clock: SessionClock,
-    ) -> Result<Self, CaptureError> {
+    pub fn kept(bytes_max: Count<Byte, u64>, drops: bool, session: u64, clock: SessionClock) -> Result<Self, CaptureError> {
         let actor = Actor { id: APP, session };
-        let bound = MemoryBound::keeping(bytes_max.get(), spill_bytes.get().min(bytes_max.get()));
+        let bound = if drops {
+            MemoryBound::dropping(bytes_max.get())
+        } else {
+            MemoryBound::keeping(bytes_max.get(), bytes_max.get())
+        };
         #[cfg(not(target_arch = "wasm32"))]
         let mut options = StoreOptions::new(ProjectOptions::new(actor, PRODUCER));
         // The browser has no disk to spill to, and no wall clock the store reads.
@@ -177,7 +178,13 @@ impl Captures {
         options.project.cut.bytes = Bytes::new(MEMORY_PIECE_BYTES_MAX);
         let mut kept = Self::on(Store::memory(options, bound)?, actor, clock, None)?;
         kept.memory_max = Some(bytes_max);
+        kept.drops = drops;
         Ok(kept)
+    }
+
+    /// A store of [Self::kept] that drops its oldest pieces at its most.
+    pub fn drops(&self) -> bool {
+        self.drops
     }
 
     /// The most a store of [Self::kept] holds in memory; `None` for any other.
@@ -187,12 +194,13 @@ impl Captures {
 
     /// Moves a store of [Self::kept] to a new folder `dir` of piece files while its runs go on being written; it
     /// writes there from then on, and `dir` opens as a project ([Self::open]). A store spilled before copies its
-    /// files from the folder it spilled to last, which stays as it was.
+    /// files from the folder it spilled to last, which stays as it was. A store that drops keeps every piece once
+    /// spilled; what it dropped before stays evicted holes in `dir`.
     ///
     /// # Errors
     ///
-    /// [CaptureError::Store] for a store of a file, one that drops its oldest pieces, a `dir` that exists, or a copy
-    /// that fails: one before the store moved removes `dir` again and leaves the store as it was.
+    /// [CaptureError::Store] for a store of a file, a `dir` that exists, or a copy that fails: one before the store
+    /// moved removes `dir` again and leaves the store as it was.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn spill(&self, dir: &Path) -> Result<(), CaptureError> {
         self.store.spill(dir)?;
@@ -218,7 +226,7 @@ impl Captures {
         };
         Some(Ok(Held {
             bytes: Count::new(held.bytes),
-            over_spill: held.warned,
+            dropped: Count::new(held.dropped_bytes),
             full: held.full,
         }))
     }
@@ -302,6 +310,7 @@ impl Captures {
             placement,
             actor,
             memory_max: None,
+            drops: false,
         })
     }
 

@@ -17,6 +17,7 @@ use sw_session::{Doer, TapeError, Tapes, View};
 use sw_session_api::{ChangeKind, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned};
 use sw_view_api::PresenceOwned;
 use ww_api::prelude::MaxLen;
+use ww_si::Secs;
 
 /// Most callers that follow the presence at once; one more replaces the oldest.
 pub const PRESENCE_WATCHERS_MAX: usize = 16;
@@ -101,6 +102,9 @@ pub(crate) struct Session {
     pub(crate) compares: AtomicBool,
     /// A comparison attaches the session's project (PLAT-32).
     pub(crate) compared: AtomicBool,
+    /// When its store is expected to hold its RAM limit, as its keeper last forecast it: within the setting
+    /// `session.memory_warn` alone ([crate::fill]).
+    pub(crate) full_in: Mutex<Option<Secs<u32>>>,
 }
 
 impl Drop for Session {
@@ -160,6 +164,7 @@ impl Session {
             work: Work::default(),
             compares: AtomicBool::new(false),
             compared: AtomicBool::new(false),
+            full_in: Mutex::new(None),
         }
     }
 

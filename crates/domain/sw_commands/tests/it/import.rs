@@ -89,7 +89,7 @@ async fn a_flac_past_the_setting_asks_then_spills_first_and_reads_back_whole() {
 
 #[tokio::test(start_paused = true)]
 async fn a_file_read_later_stays_in_ram_unless_it_would_not_fit() {
-    let bench = Bench::on_files_within(limits(64 * MIB, 64 * MIB));
+    let bench = Bench::on_files_within(limits(64 * MIB));
     let session = bench.served.session();
     let cx = Bench::person();
     let file = flac(&bench);
@@ -99,7 +99,7 @@ async fn a_file_read_later_stays_in_ram_unless_it_would_not_fit() {
     bench.read(opened).await;
     assert_eq!(storage(&bench).await.kept, KeptOwned::Memory, "below its limits the session stays in RAM");
 
-    let small = Bench::on_files_within(limits(64 * MIB, MIB));
+    let small = Bench::on_files_within(limits(MIB));
     let file = flac(&small);
     let reply = small.served.session().open_file(&cx, path(&file), None, Spill::Later).await;
     let FileOpened::Sound(opened) = reply.expect("opened") else {
@@ -115,7 +115,7 @@ async fn a_file_read_later_stays_in_ram_unless_it_would_not_fit() {
 
 #[tokio::test(start_paused = true)]
 async fn a_file_past_the_ram_limit_is_refused_before_reading_without_a_disk() {
-    let bench = Bench::in_memory_within(limits(MIB, MIB));
+    let bench = Bench::in_memory_within(limits(MIB));
     let session = bench.served.session();
     let cx = Bench::person();
     let file = flac(&bench);

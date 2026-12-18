@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "sw_api",
   "description": "The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area, each with its effect",
-  "version": 31,
+  "version": 32,
   "items": {
     "session.list": {
       "description": "The sessions open in the process, at most [SESSIONS_MAX].",
@@ -729,7 +729,7 @@
       }
     },
     "session.spill": {
-      "description": "Moves the session's data from RAM to the untitled folder on disk now, as it does by itself past `session.spill_bytes` or `session.spill_idle`; a recording goes on through it. A session on disk already is left as it is. Unavailable without a disk.",
+      "description": "Moves the session's data from RAM to the untitled folder on disk now, as it does by itself past the settings `session.spill_bytes` or `session.spill_idle` once they are set; a recording goes on through it. A session that dropped data keeps its holes and drops no more. A session on disk already is left as it is. Unavailable without a disk.",
       "effects": [
         "persist"
       ],
@@ -6235,6 +6235,25 @@
       "description": "Where an approval stands.",
       "title": "ApprovalState"
     },
+    "AtLimit": {
+      "oneOf": [
+        {
+          "const": "Stop",
+          "description": "A recording stops; nothing is dropped."
+        },
+        {
+          "const": "DropOldest",
+          "description": "A recording goes on; the oldest data leaves RAM, counted in `Storage::dropped`, until the session spills."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a session in RAM does once it holds its RAM limit, the setting `session.memory_max` (PLAT-39).",
+      "title": "AtLimit"
+    },
     "Attached": {
       "type": "object",
       "properties": {
@@ -10677,6 +10696,32 @@
         "compared": {
           "type": "boolean",
           "description": "A comparison attaches its project (PLAT-32): in RAM, it spilled to disk for that."
+        },
+        "at_limit": {
+          "$ref": "#/$defs/AtLimit",
+          "description": "What happens once it holds `memory_max` in RAM: the setting `session.memory_full` when it started (PLAT-39)."
+        },
+        "dropped": {
+          "type": "string",
+          "description": "Bytes of its oldest data that left RAM at `memory_max`, since it started; they read as evicted holes and stay so in a saved project. Only a session that drops ([AtLimit::DropOldest]) drops them. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "full_in": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Second, written as text with its unit: `5 s`, in whole s (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as s. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+              "x-quantity": "fixed",
+              "x-unit": "s",
+              "x-storage": "u32"
+            }
+          ],
+          "description": "When it is expected to hold `memory_max`, at the rate it took data in over the last half minute: within the setting `session.memory_warn` alone, and never once it is full, drops or lies on disk (PLAT-39)."
         }
       },
       "required": [
@@ -10685,7 +10730,9 @@
         "in_memory",
         "memory_max",
         "full",
-        "compared"
+        "compared",
+        "at_limit",
+        "dropped"
       ],
       "additionalProperties": false,
       "description": "How much data a session holds, and where (PLAT-8).",

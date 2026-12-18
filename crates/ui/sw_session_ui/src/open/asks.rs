@@ -91,7 +91,7 @@ fn items(ask: &Ask) -> [Item; 4] {
         Item::button(id("spill"), SPILL_FIRST)
             .hover(format!("Move the session's data to disk, then read {name}: RAM holds only the pieces in flight")),
         Item::button(id("ram"), KEEP_IN_RAM).hover(format!(
-            "Read {name} into RAM; the session spills later, past session.spill_bytes or session.memory_max"
+            "Read {name} into RAM, up to session.memory_max; at that limit the session does what session.memory_full says"
         )),
         Item::button(id("skip"), DONT_OPEN).hover(format!("Leave {name} unopened")),
     ]

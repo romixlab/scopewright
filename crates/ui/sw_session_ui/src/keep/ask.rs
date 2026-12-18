@@ -184,7 +184,7 @@ impl Keeper {
             }
             (Command::Save | Command::SaveAs(_), false) => self.ask_send(Command::Close { discard: false }),
             (Command::Close { .. }, false) => self.ask = None,
-            (Command::Attach(_), _) => {}
+            (Command::Attach(_) | Command::Spill, _) => {}
         }
     }
 }

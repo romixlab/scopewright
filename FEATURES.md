@@ -53,11 +53,11 @@ This file is the single source of truth for what Scopewright does, what is broke
     actor, on the host's clock (`scopewright/src/session.rs`, `sw_commands::SystemClock`).
   - Done: every widget takes its commands from the shared context (`sw_panels`).
   - Done: tapes are named, renamed and removed (`sw_session/src/tapes.rs`, `sw_commands/src/session.rs`).
-  - Done: a new session keeps its data in RAM, in an eventfull store that never drops data. It spills to
-    `untitled/<record>-<n>/` under the data folder past `session.spill_bytes`, once data sat unsaved for
-    `session.spill_idle`, on `session.spill`, or when the session ends with tapes or comments; a recording goes on
-    through the spill. Without a disk (the web, a failed spill) a recording stops at `session.memory_max`, a share
-    of the machine's RAM. `session.current` tells the size and where the data lies (`sw_commands/src/memory.rs`).
+  - Done: a new session keeps its data in RAM, up to `session.memory_max`, a share of the machine's RAM; what
+    happens there is PLAT-39 ram-limit-mode. It spills to `untitled/<record>-<n>/` under the data folder on
+    `session.spill`, when the session ends with tapes or comments, and, once set, past `session.spill_bytes` or after
+    data sat unsaved for `session.spill_idle`; both are off by default. A recording goes on through the spill.
+    `session.current` tells the size and where the data lies (`sw_commands/src/memory.rs`).
     A spill copies on a task of its own with no lock of the session held, so the window and the acts go on
     (`sw_commands/src/spilling.rs`).
   - Done: `session.save` stores the project in place while its runs go on, a recording too. `session.save_as` of a
@@ -265,6 +265,18 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: eventfull's `Apart` tie-broke lanes on the projects' random ids; eventfull 0.108.0 keeps attach order
     instead (eventfull TRK-21). Repinned Cargo.lock. Test:
     `comparing_the_same_two_projects_draws_their_lanes_in_the_same_order_every_time` in `tabs.rs`.
+- ✅ **PLAT-39 RAM limit mode**: `session.memory_full` says what a session in RAM does at `session.memory_max`: stop
+  the recording (the default), or drop the oldest data and go on. Dropped stretches read as evicted holes and stay
+  holes in a spill and a save; a spilled session keeps every piece. A forecast from the fill rate of the last half
+  minute tells when the limit is due, once within `session.memory_warn` (default 300 s, 0 for never).
+  - Done: the store drops through eventfull's dropping `MemoryBound` (`sw_capture`, `Captures::kept`); the keeper
+    samples the fill and forecasts (`sw_commands/src/fill.rs`, `memory.rs`). `session.current` tells `at_limit`,
+    `dropped` and `full_in`; contract version 32. The log has `session.memory_dropping`.
+  - Done: the bottom bar's readout shows how full the limit is ("RAM 45%"). An item beside it says what happens at
+    the limit, when it is due, or how much was dropped; its popover offers Save as and Spill to disk. A notice tells
+    the forecast and the first drop (`sw_session_ui/src/keep/ram.rs`).
+  - Tests: `sw_commands/tests/it/memory.rs` (both modes at the limit, a spill and save after drops, the forecast,
+    defaults off), `fill.rs`, `ram.rs`, `scopewright/tests/it/keep.rs`.
 
 ## Agents (`AI`)
 

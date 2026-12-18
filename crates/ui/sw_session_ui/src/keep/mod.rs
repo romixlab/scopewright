@@ -1,8 +1,9 @@
 //! Where the session's data lies, Save, Save as and Close (PLAT-8).
 //!
 //! [`Keeper`] reads the caller's session when the change feed tells of a change in its data. The bottom bar shows its
-//! size and whether it is in RAM, in the untitled folder or saved; once it moved to the untitled folder a quiet item
-//! says so and offers Save as there. Save, Save as and Close are actions of the File menu. Closing the session or the
+//! size and whether it is in RAM, in the untitled folder or saved. While in RAM an item says what happens at the RAM
+//! limit, when it is due and what was dropped, and offers Save as and Spill to disk (PLAT-39); once it moved to the
+//! untitled folder a quiet item says so and offers Save as there. Save, Save as and Close are actions of the File menu. Closing the session or the
 //! window with unsaved changes asks Save, Discard or Cancel: the app's one modal. A tab's close focuses its session
 //! first, so the ask names the session it closes. A save runs as a job of the session: the bar shows how far it got,
 //! the window works on, and closing the window waits for its end. Every step is a command of the session area, sent
@@ -11,6 +12,7 @@
 mod ask;
 mod bar;
 mod model;
+mod ram;
 
 use crate::notice::{Notice, poll_feed, send_or_notice};
 use ask::Ask;
@@ -25,6 +27,7 @@ use ww_si::Millis;
 pub use ask::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE};
 pub use bar::{SPILLED, STORAGE};
 pub(crate) use model::shows;
+pub use ram::MEMORY;
 
 /// The File menu's Save.
 pub const SAVE: &str = "session.save";
@@ -108,7 +111,8 @@ impl Keeper {
         self.show_save(jobs);
     }
 
-    /// The notices since the last call: a save, a failed command, a recording stopped at the RAM limit.
+    /// The notices since the last call: a save, a failed command, a recording stopped at the RAM limit, the limit
+    /// expected soon, the oldest data dropped.
     pub fn take_notices(&mut self) -> Vec<Notice> {
         std::mem::take(&mut self.notices)
     }
@@ -199,6 +203,17 @@ impl Keeper {
         }
     }
 
+    /// Notices once the session read before is expected to reach its RAM limit within `session.memory_warn`, and
+    /// once it begins to drop its oldest data, since that read.
+    fn notice_limit(&mut self, shown: &Shown) {
+        let Some(before) = self.shown.as_ref().filter(|before| before.info.id == shown.info.id) else {
+            return;
+        };
+        for text in ram::limit_notices(&before.info.storage, &shown.info.storage) {
+            self.notice(Tone::Warn, text);
+        }
+    }
+
     fn finish(&mut self, ctx: &egui::Context, done: Done) {
         match done {
             Done::Read(Ok(shown)) => {
@@ -208,6 +223,7 @@ impl Keeper {
                     self.notice(Tone::Warn, text);
                 }
                 self.notice_spill(&shown);
+                self.notice_limit(&shown);
                 self.read_error = None;
                 let close = self.closing.take_if(|id| *id == shown.info.id).is_some();
                 self.shown = Some(shown);
@@ -239,7 +255,7 @@ impl Keeper {
         match (result, &command) {
             (Ok(()), Command::SaveAs(path)) => self.notice(Tone::Good, format!("Saved as {path}")),
             (Ok(()), Command::Save) => self.notice(Tone::Good, "Saved".to_owned()),
-            (Ok(()), Command::Close { .. } | Command::Attach(_)) => {}
+            (Ok(()), Command::Close { .. } | Command::Attach(_) | Command::Spill) => {}
             (Err(error), Command::Attach(_)) => {
                 self.closing = None;
                 self.notice(Tone::Crit, format!("{} failed: {error}", command.what()));

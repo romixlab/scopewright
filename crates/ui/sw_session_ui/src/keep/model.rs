@@ -57,6 +57,8 @@ pub(crate) enum Command {
     },
     /// Bind the caller to the session of a tab to close.
     Attach(SessionId),
+    /// Move the session's data from RAM to the untitled folder.
+    Spill,
 }
 
 impl Command {
@@ -73,6 +75,7 @@ impl Command {
             Self::Close { discard: false } => "Close".to_owned(),
             Self::Close { discard: true } => "Discard and close".to_owned(),
             Self::Attach(id) => format!("Focusing session {id} to close it"),
+            Self::Spill => "Spill to disk".to_owned(),
         }
     }
 }
@@ -126,6 +129,7 @@ pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + S
             Command::Close { discard: false } => area.close(&cx).await.map_err(|e| e.to_string()),
             Command::Close { discard: true } => area.discard_and_close(&cx).await.map_err(|e| e.to_string()),
             Command::Attach(id) => area.attach(&cx, *id).await.map_err(|e| e.to_string()),
+            Command::Spill => area.spill(&cx).await.map_err(|e| e.to_string()),
         };
         Done::Sent { command, result }
     }

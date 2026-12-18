@@ -188,6 +188,23 @@ pub struct Storage<'i> {
     pub full: bool,
     /// A comparison attaches its project (PLAT-32): in RAM, it spilled to disk for that.
     pub compared: bool,
+    /// What happens once it holds `memory_max` in RAM: the setting `session.memory_full` when it started (PLAT-39).
+    pub at_limit: AtLimit,
+    /// Bytes of its oldest data that left RAM at `memory_max`, since it started; they read as evicted holes and stay
+    /// so in a saved project. Only a session that drops ([AtLimit::DropOldest]) drops them.
+    pub dropped: Count<Byte, u64>,
+    /// When it is expected to hold `memory_max`, at the rate it took data in over the last half minute: within the
+    /// setting `session.memory_warn` alone, and never once it is full, drops or lies on disk (PLAT-39).
+    pub full_in: Option<Secs<u32>>,
+}
+
+/// What a session in RAM does once it holds its RAM limit, the setting `session.memory_max` (PLAT-39).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum AtLimit {
+    /// A recording stops; nothing is dropped.
+    Stop,
+    /// A recording goes on; the oldest data leaves RAM, counted in `Storage::dropped`, until the session spills.
+    DropOldest,
 }
 
 /// A tape of the session: a named group of runs. Tape 1 gathers the bench's acts, the recordings and the files
@@ -585,9 +602,10 @@ pub trait SessionApi {
     #[effect(read)]
     fn suggest_path() -> Result<ProjectPath<'i>, SessionError>;
 
-    /// Moves the session's data from RAM to the untitled folder on disk now, as it does by itself past
-    /// `session.spill_bytes` or `session.spill_idle`; a recording goes on through it. A session on disk already is left
-    /// as it is. Unavailable without a disk.
+    /// Moves the session's data from RAM to the untitled folder on disk now, as it does by itself past the settings
+    /// `session.spill_bytes` or `session.spill_idle` once they are set; a recording goes on through it. A session that
+    /// dropped data keeps its holes and drops no more. A session on disk already is left as it is. Unavailable without
+    /// a disk.
     #[effect(persist)]
     fn spill() -> Result<(), SessionError>;
 

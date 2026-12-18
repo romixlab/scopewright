@@ -15,7 +15,7 @@ pub use agents::AgentsSettings;
 pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
-pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryMax, SessionSettings};
+pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -81,6 +81,8 @@ mod tests {
             "session.spill_bytes",
             "session.spill_idle",
             "session.memory_max",
+            "session.memory_full",
+            "session.memory_warn",
             "session.open_max",
             "session.untitled_keep_days",
             "projects.similar_opens",
@@ -95,12 +97,15 @@ mod tests {
 
     #[test]
     fn a_file_sets_the_ram_limit_in_bytes_or_as_a_share() {
-        use super::{Bytes, MemoryMax};
+        use super::{Bytes, MemoryFull, MemoryMax, SpillBytes, SpillIdle};
+        use exact_units::Secs;
         let tool = tool("0.0.0");
-        let file = "[session]\nspill_bytes = 1048576\nmemory_max = { bytes = 67108864 }\n";
+        let file = "[session]\nspill_bytes = { bytes = 1048576 }\nspill_idle = { secs = 60 }\nmemory_max = { bytes = 67108864 }\nmemory_full = \"drop_oldest\"\n";
         let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
         assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
-        assert_eq!(loaded.settings.session.spill_bytes, Bytes::new(1 << 20));
+        assert_eq!(loaded.settings.session.spill_bytes, SpillBytes::Bytes(Bytes::new(1 << 20)));
+        assert_eq!(loaded.settings.session.spill_idle, SpillIdle::Secs(Secs::new(60)));
+        assert_eq!(loaded.settings.session.memory_full, MemoryFull::DropOldest);
         assert_eq!(loaded.settings.session.memory_max, MemoryMax::Bytes(Bytes::new(64 << 20)));
         let file = "[session]\nmemory_max = { share = 50 }\n";
         let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
