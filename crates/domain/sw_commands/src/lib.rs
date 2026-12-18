@@ -297,6 +297,14 @@ impl Commands {
         Some(tapes.run(run)?.1.file()?.to_owned())
     }
 
+    /// Where the last closed run of the shown session ends; `None` without one. A file placed later than the
+    /// session's time ends after it (FILE-7): the timeline's run reaches that far.
+    pub fn runs_end(&self) -> Option<SessionTime> {
+        let session = self.shown();
+        let tapes = session.tapes();
+        tapes.list().iter().flat_map(sw_session::Tape::runs).filter_map(sw_session::Run::end).max()
+    }
+
     /// The shown session's name: its project's, or the name it was made with, such as `untitled`.
     pub fn session_name(&self) -> String {
         self.shown().info().name.into_inner()

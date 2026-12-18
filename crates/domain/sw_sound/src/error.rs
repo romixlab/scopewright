@@ -1,7 +1,7 @@
 //! Why a sound file could not be opened, or a track not read as sound.
 
 use eventfull_store::StoreError;
-use eventfull_symphonia::SymphoniaError;
+use eventfull_symphonia::{ReshapeError, SymphoniaError};
 use sw_capture::CaptureError;
 use ww_si::Count;
 use ww_si::units::Sample;
@@ -31,6 +31,8 @@ pub enum SoundError {
     Spectrogram(eventfull_spectrogram::Error),
     /// The write was stopped before the file's end.
     Stopped,
+    /// A run's sound could not be mixed or resampled to the shape asked (FILE-7).
+    Reshape(Box<ReshapeError<SoundError>>),
 }
 
 impl core::fmt::Display for SoundError {
@@ -45,6 +47,7 @@ impl core::fmt::Display for SoundError {
             Self::NotSound(why) => write!(f, "the track holds no sound: {why}"),
             Self::Spectrogram(e) => write!(f, "the spectrogram failed: {e}"),
             Self::Stopped => f.write_str("the sound file's read was stopped"),
+            Self::Reshape(e) => write!(f, "the sound could not be reshaped: {e}"),
         }
     }
 }
@@ -56,6 +59,7 @@ impl core::error::Error for SoundError {
             Self::Capture(e) => Some(e),
             Self::Store(e) => Some(e),
             Self::Spectrogram(e) => Some(e),
+            Self::Reshape(e) => Some(e),
             Self::TooLong { .. } | Self::Shape | Self::Span | Self::NotSound(_) | Self::Stopped => None,
         }
     }
@@ -82,5 +86,15 @@ impl From<StoreError> for SoundError {
 impl From<eventfull_spectrogram::Error> for SoundError {
     fn from(e: eventfull_spectrogram::Error) -> Self {
         Self::Spectrogram(e)
+    }
+}
+
+impl From<ReshapeError<Self>> for SoundError {
+    /// A read of the run's own sound fails as itself; a failed resampler is [Self::Reshape].
+    fn from(e: ReshapeError<Self>) -> Self {
+        match e {
+            ReshapeError::Source(e) => e,
+            other => Self::Reshape(Box::new(other)),
+        }
     }
 }

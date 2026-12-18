@@ -9,6 +9,7 @@ use sw_capture::Captures;
 use sw_sound::{Encoding, Opened, SoundError, SoundFile, TrackSound, write, write_paced};
 use sw_sound_testkit::Clip;
 
+mod lane;
 mod spectrogram;
 
 /// The rate of the clips: that of the recordings this reads.

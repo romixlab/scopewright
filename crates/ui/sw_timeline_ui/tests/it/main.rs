@@ -10,6 +10,7 @@ mod i2c;
 mod idle;
 mod rate;
 mod record;
+mod runs;
 mod sound;
 mod spectrogram;
 mod uart;

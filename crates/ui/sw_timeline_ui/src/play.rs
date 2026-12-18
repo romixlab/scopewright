@@ -1,6 +1,7 @@
-//! Playback of opened sound files (FILE-2): Space with the cursor on a file's sound plays it through eventfull's
-//! player, which owns the view's time while it plays. The player stays while the cursor stands within the file; a
-//! cursor put elsewhere lets it go, and the view replays the session on its own again. The sound device opens on a
+//! Playback of opened sound files (FILE-2): Space with the cursor on a lane of files' sound plays the lane through
+//! eventfull's player, which owns the view's time while it plays: from the cursor, silence over a gap between two
+//! files, on into the next (FILE-7). The player stays while the cursor stands within the lane; a cursor put elsewhere
+//! lets it go, and the view replays the session on its own again. The sound device opens on a
 //! thread of its own, as it may take seconds; the cursor waits for it.
 
 use eventfull_audio_out::{CpalOut, OutputSettings};
@@ -12,7 +13,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Tick, TickSpan};
 use sw_commands::{Tasks as _, Threads};
-use sw_sound::{Reshape, TrackSound};
+use sw_sound::LaneSound;
 
 /// Where the panel's sound goes, and the wall clock its player runs on while no sound plays.
 pub(crate) struct SoundOut {
@@ -123,19 +124,19 @@ fn open_default(ctx: &egui::Context) -> std::io::Result<Receiver<Result<CpalOut,
     Ok(opened)
 }
 
-/// A file's sound with its player.
+/// A lane's sound with its player.
 pub(crate) struct Playing {
     player: Player,
     span: TickSpan,
 }
 
 impl Playing {
-    fn new(sound: TrackSound, device: Option<Arc<dyn AudioOut>>, wall: &Arc<dyn PlayClock>, stage: &Stage<'_>) -> Result<Self, String> {
+    fn new(sound: LaneSound, device: Option<Arc<dyn AudioOut>>, wall: &Arc<dyn PlayClock>, stage: &Stage<'_>) -> Result<Self, String> {
         let span = sound.span();
         let repaint = stage.ctx.clone();
         let player = Player::new(PlayerInput::<NoVideo, _> {
             video: None,
-            sound: Some(Reshape::new(sound)),
+            sound: Some(sound),
             out: device,
             wall: Arc::clone(wall),
             clock: stage.clock,
@@ -151,7 +152,7 @@ impl Playing {
         self.player.speed().is_some()
     }
 
-    /// Whether `cursor` stands within the file, its end included: play pauses there.
+    /// Whether `cursor` stands within the lane, its end included: play pauses there.
     fn holds(&self, cursor: Option<Tick>) -> bool {
         cursor.is_some_and(|c| self.span.contains(c) || c == self.span.end())
     }
@@ -164,24 +165,24 @@ pub(crate) struct Stage<'a> {
     pub ctx: &'a egui::Context,
 }
 
-/// The panel's playback: where sound goes and the player of the file played last.
+/// The panel's playback: where sound goes and the player of the lane played last.
 #[derive(Default)]
 pub(crate) struct Playback {
     pub out: SoundOut,
     playing: Option<Playing>,
-    /// The view was asked to play at the last frame: a file is looked for only when play starts.
+    /// The view was asked to play at the last frame: a lane is looked for only when play starts.
     asked: bool,
-    /// The file's sound to play once the sound device has opened.
-    waiting: Option<TrackSound>,
+    /// The lane's sound to play once the sound device has opened.
+    waiting: Option<LaneSound>,
 }
 
 impl Playback {
-    /// Whether a file's player plays.
+    /// Whether a lane's player plays.
     pub(crate) fn plays(&self) -> bool {
         self.playing.as_ref().is_some_and(Playing::plays)
     }
 
-    /// Whether a file's player owns the view's time.
+    /// Whether a lane's player owns the view's time.
     pub(crate) fn holds(&self) -> bool {
         self.playing.is_some()
     }
@@ -198,8 +199,8 @@ impl Playback {
         self.asked = false;
     }
 
-    /// Drives the file's player over `view` for this frame: lets it go when the cursor left the file, starts one
-    /// when the view was asked to play with the cursor on a file's sound, once the sound device is open.
+    /// Drives the lane's player over `view` for this frame: lets it go when the cursor left the lane, starts one
+    /// when the view was asked to play with the cursor on a lane of files' sound, once the sound device is open.
     pub(crate) fn drive(&mut self, view: &mut ViewState, stage: &Stage<'_>) -> Result<(), String> {
         if self.playing.as_ref().is_some_and(|p| !p.holds(view.cursor())) {
             self.playing = None;
@@ -214,7 +215,7 @@ impl Playback {
             && starts
             && let Some(cursor) = view.cursor()
         {
-            self.waiting = TrackSound::at(stage.store, cursor).map_err(|e| e.to_string())?;
+            self.waiting = LaneSound::at(stage.store, cursor).map_err(|e| e.to_string())?;
         }
         self.start(view, stage)?;
         if let Some(p) = &mut self.playing {

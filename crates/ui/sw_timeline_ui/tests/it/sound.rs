@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{FilePathOwned, JobStateOwned, PROJECT_PATH_MAX, Session as _};
+use sw_api::sw_session_api::{FilePathOwned, JobId, JobStateOwned, PROJECT_PATH_MAX, Session as _};
 use sw_api_types::{SessionTime, TrackId};
 use sw_capture::Tick;
 use sw_commands::{Clock, Commands, Threads};
@@ -75,18 +75,25 @@ pub(crate) fn opened_in(commands: &Commands, dir: &std::path::Path, rate: u32, s
     let start = Some(SessionTime::new(Nanos::new(0)));
     let session = served.session();
     let opened = futures_lite::future::block_on(session.open_sound(&CallContext::local(), path, start, false)).expect("opened");
+    read(commands, opened.job);
+    let sound = TrackSound::at(commands.captures().store(), Tick(1)).expect("a read").expect("the clip is there");
+    sound.track()
+}
+
+/// Waits until the session of `commands` has read the file of job `job`.
+pub(crate) fn read(commands: &Commands, job: JobId) {
+    let served = commands.clone().served();
+    let session = served.session();
     let since = std::time::Instant::now();
     loop {
-        let job = futures_lite::future::block_on(session.job(&CallContext::local(), opened.job)).expect("the job is listed");
-        match job.state {
+        let info = futures_lite::future::block_on(session.job(&CallContext::local(), job)).expect("the job is listed");
+        match info.state {
             JobStateOwned::Running => assert!(since.elapsed() < WAIT, "the clip is still read"),
-            JobStateOwned::Done => break,
+            JobStateOwned::Done => return,
             other => panic!("the clip was not read: {other:?}"),
         }
         std::thread::yield_now();
     }
-    let sound = TrackSound::at(commands.captures().store(), Tick(1)).expect("a read").expect("the clip is there");
-    sound.track()
 }
 
 fn press(h: &mut Harness<'_, State>, at: Pos2, pressed: bool) {
