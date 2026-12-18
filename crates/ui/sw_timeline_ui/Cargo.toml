@@ -26,6 +26,8 @@ sw_capture = { workspace = true }
 sw_jobs = { workspace = true }
 sw_commands = { workspace = true }
 sw_panels = { workspace = true }
+# what a sound file said of itself, on its lane (FILE-6); the player below plays it
+sw_sound = { workspace = true }
 typetag = { workspace = true }
 ve_basics = { workspace = true }
 ve_theme = { workspace = true }
@@ -36,7 +38,6 @@ ww_api = { workspace = true, features = ["std"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 eventfull_audio_out = { workspace = true }
 eventfull_player = { workspace = true }
-sw_sound = { workspace = true }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }

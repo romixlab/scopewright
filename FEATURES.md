@@ -872,14 +872,15 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the Audio dialog picks several files, all imported, up to `PICKED_MAX` (64): one answer places all of
     them, or Each file asks about one after the other (`sw_session_ui/src/open/native.rs`, `model.rs`).
     Tests: `sw_commands/tests/it/onto.rs`, `scopewright/tests/it/onto.rs`.
-- 🚧 **FILE-6 Sound file metadata**: a sound track keeps what its file said of itself, and its info shows the
+- ✅ **FILE-6 Sound file metadata**: a sound track keeps what its file said of itself, and its info shows the
   track as a sound, not a bare series.
   - Done: reading a sound file keeps its rate, channels, sample format, bits a sample, length, container, codec and
     tags (title, date, originator and the like from INFO, bext or Vorbis comments, eventfull TL-249) as a
     `sw_items::sound::SoundSource` (w1.8), the application item of the file run's record, so a saved project keeps it
     (`sw_sound/src/source.rs`, `sw_commands/src/reading.rs`, `sw_capture` `begin_holding`).
-    Tests: `sw_commands/tests/it/sound.rs`.
-  - Open: the info window shows it.
+  - Done: the lane's card and info window name the track `sound · WAV · 48 kHz · 24-bit · 2 channels`, with File
+    and Tags rows (eventfull TL-250, `sw_timeline_ui/src/notes.rs`). Tests: `sw_commands/tests/it/sound.rs`,
+    `sw_timeline_ui/tests/it/sound.rs`.
 - ✅ **FILE-7 Play across a lane of files**: Space plays the files' runs on a lane as one. Play starts at the cursor,
   is silent over a gap and goes on into the next file.
   - Done: `LaneSound` reads every shown run of a track as one sound at any shape (`sw_sound/src/lane.rs`). Where runs

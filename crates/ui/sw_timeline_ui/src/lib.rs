@@ -37,6 +37,7 @@ mod described;
 mod hints;
 mod histogram;
 mod linked;
+mod notes;
 mod onto;
 #[cfg(not(target_arch = "wasm32"))]
 mod play;
@@ -208,7 +209,7 @@ fn project_colours(ui: &egui::Ui, commands: &Commands) -> ColourHook {
 
 /// What the lane of a track on `clock` says of its place: estimated for a project saved before sessions had clocks of
 /// their own (PLAT-19); nothing otherwise.
-fn estimated_note(clock: ClockKey) -> Option<LaneNote> {
+pub(crate) fn estimated_note(clock: ClockKey) -> Option<LaneNote> {
     sw_capture::is_estimated(clock).then(|| LaneNote {
         text: "Place estimated: the project was saved before sessions kept their start in UTC, so this tape is placed \
                by the file's time."
@@ -244,7 +245,7 @@ impl Drawn {
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         timeline.set_decoders(Arc::new(decoders(commands.describers())));
         timeline.set_lane_actions(actions);
-        timeline.set_lane_notes(Some(Box::new(|facts| estimated_note(facts.clock))));
+        timeline.set_lane_notes(Some(notes::lane_notes(Arc::clone(captures.store()))));
         let named = commands.clone();
         timeline.set_run_names(Some(Box::new(move |run| named.file_of(run))));
         timeline.set_comments(Some(CommentView::new(key)));

@@ -5,6 +5,7 @@
 use crate::{HELD_AT_NS, PERSON, State, SteppingClock, harness_of, settle};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
 use eventfull_player::FakeAudioOut;
 use eventfull_view::ManualPlayClock;
 use std::num::{NonZeroU16, NonZeroU32};
@@ -69,6 +70,12 @@ pub(crate) fn person_at_held() -> (Arc<Actors>, Arc<dyn Clock>) {
 pub(crate) fn opened_in(commands: &Commands, dir: &std::path::Path, rate: u32, samples: &[i64]) -> TrackId {
     let file = dir.join("ice.wav");
     Clip { rate, bytes: 2 }.wav(&file, samples).expect("the clip written");
+    read_in(commands, &file)
+}
+
+/// Opens the sound file at `file` into the session of `commands` at session time 0 and waits until it is read: its
+/// track.
+fn read_in(commands: &Commands, file: &std::path::Path) -> TrackId {
     let path = file.to_str().expect("a scratch path is text").to_owned();
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(path).expect("a short path"));
     let served = commands.clone().served();
@@ -145,4 +152,37 @@ fn a_sound_file_draws_as_a_waveform_and_plays_on_space() {
     assert!(!h.state().panel.plays(), "a second Space pauses it");
     h.step();
     assert!(!h.state().panel.follows(), "a paused clip lets the view rest");
+}
+
+/// A sound file's lane says it is sound, in what the file said of itself, not a bare series: its line on the name
+/// and in its info window, and the window's rows of the file and its tags (FILE-6).
+#[test]
+fn a_sound_files_info_shows_it_as_sound_with_what_the_file_said() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (actors, clock) = person_at_held();
+    let commands = Commands::new(actors, clock, Arc::new(Threads), [7; 16]);
+    let file = dir.path().join("ice.wav");
+    let samples: Vec<i64> = (0..i64::from(RATE)).map(|k| (k % RAMP_SAMPLES) * 8 - 32_768).collect();
+    Clip { rate: RATE, bytes: 2 }.wav_created(&file, &samples, "2026-12-18").expect("the clip written");
+    let track = read_in(&commands, &file);
+    let mut h = harness_of(commands, TimelinePanel::default());
+    settle(&mut h);
+    let head = h.state().panel.head_rect(track).expect("the clip's head is on screen");
+    let line = "sound · WAV · 8 kHz · 16-bit · 1 channel";
+    h.ctx.all_styles_mut(|s| s.interaction.tooltip_delay = 0.0);
+    h.hover_at(head.left_center() + egui::vec2(20.0, 0.0));
+    h.run_steps(2);
+    h.get_by_label(line);
+
+    h.query_by_label_contains("info on").expect("the lane's i button").click();
+    for _ in 0..40 {
+        h.step();
+        if h.query_by_label("pcm_s16le").is_some() {
+            break;
+        }
+    }
+    h.get_by_label(line);
+    h.get_by_label("pcm_s16le");
+    h.get_by_label("2026-12-18");
+    assert!(h.query_by_label_contains("series ·").is_none(), "named sound, not a bare series");
 }
