@@ -779,6 +779,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   inside its tile. Its frame is flush now: vhrd_egui's `FrameSpec::flush` (its FRM-24), set in
   `sw_timeline_ui/src/lib.rs` (`frame_spec`). Tests: `sw_timeline_ui/tests/it/main.rs`
   `the_timeline_fills_its_tile_to_the_edges`; the app's snapshots show it.
+- ✅ **TL-248 A lane's info window has a compact header**: the i button on a lane opened a window with a large title.
+  eventfull draws it with vhrd_egui's `ve_theme::window::Window` now (its TL-143, tested there by
+  `an_info_window_has_the_compact_header`); it came with eventfull next 57cf2a6.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

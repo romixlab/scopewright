@@ -24,6 +24,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Analyses moved to `session.analyses`: one `start` by kind, `list`, `drop`, `keep`, `offers`, `presets` (AI-22).
 - The MCP `list` names each area and level with its summary before its commands (AI-22).
 - The timeline meets its tile's edges: no inset around it (TL-246).
+- A lane's info window has the compact header of vhrd_egui's windows instead of a large title (TL-248).
 
 ### Fixed
 
