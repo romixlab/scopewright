@@ -43,7 +43,12 @@ fn colour_of(state: &ProjectState) -> Option<(EntryRef, u8)> {
 
 /// The type of the colour item: `sw_items::ProjectColour` on the crate's stable line.
 fn colour_type() -> TypeRefOwned {
-    TypeRefOwned { bundle: Vec::new(), krate: ITEMS_VERSION.make_owned(), path: PROJECT_COLOUR_PATH.into(), wire: Some(WIRE) }
+    TypeRefOwned {
+        bundle: Vec::new(),
+        krate: ITEMS_VERSION.make_owned(),
+        path: PROJECT_COLOUR_PATH.into(),
+        wire: Some(WIRE),
+    }
 }
 
 #[cfg(test)]

@@ -19,8 +19,8 @@ use sw_api::sw_session_api::COMPARED_MAX;
 use sw_panels::{Api, Changes};
 use sw_settings::SimilarOpens;
 use ve_basics::calls::Feed;
-use ve_theme::{Tokens, Tone};
 use ve_theme::topbar::{DocMenuEntry, DocTab, DocTabs};
+use ve_theme::{Tokens, Tone};
 use ww_si::Millis;
 
 use crate::notice::{Notice, send_or_notice};
@@ -38,8 +38,13 @@ pub const BACK: (&str, &str) = ("back", "Back to the main window");
 pub const KEEPS_ONE: &str = "The main window keeps one project: open or make another first";
 
 /// The tab menu's colour entries (PLAT-8): each the host palette's index, its entry id and its label.
-const COLOURS: [(u8, &str, &str); 5] =
-    [(0, "colour_0", "Violet"), (1, "colour_1", "Teal"), (2, "colour_2", "Blue"), (3, "colour_3", "Pink"), (4, "colour_4", "Lime")];
+const COLOURS: [(u8, &str, &str); 5] = [
+    (0, "colour_0", "Violet"),
+    (1, "colour_1", "Teal"),
+    (2, "colour_2", "Blue"),
+    (3, "colour_3", "Pink"),
+    (4, "colour_4", "Lime"),
+];
 
 /// What picking a colour entry does.
 const COLOUR_TOOLTIP: &str =
@@ -234,7 +239,9 @@ impl ProjectTabs {
                  it back here",
             ))
         };
-        let strip = COLOURS.iter().fold(strip, |strip, (_, id, label)| strip.menu(DocMenuEntry::new(id, label).tooltip(COLOUR_TOOLTIP)));
+        let strip = COLOURS
+            .iter()
+            .fold(strip, |strip, (_, id, label)| strip.menu(DocMenuEntry::new(id, label).tooltip(COLOUR_TOOLTIP)));
         let Some(listed) = &self.listed else {
             return strip;
         };
@@ -258,7 +265,11 @@ impl ProjectTabs {
             None => doc,
         };
         let doc = COLOURS.iter().fold(doc, |doc, (index, id, _)| {
-            if info.colour == Some(*index) { doc.menu_off(id, "Already this project's colour") } else { doc }
+            if info.colour == Some(*index) {
+                doc.menu_off(id, "Already this project's colour")
+            } else {
+                doc
+            }
         });
         let doc = if info.read_only { doc.tag(READ_ONLY.0, READ_ONLY.1) } else { doc };
         let doc = if info.compares { doc.tag(COMPARISON.0, COMPARISON.1) } else { doc };
