@@ -21,7 +21,8 @@ use sw_settings::SimilarOpens;
 use ve_basics::calls::Feed;
 use ve_theme::topbar::{DocMenuEntry, DocTab, DocTabs};
 use ve_theme::{Tokens, Tone};
-use ww_si::Millis;
+use ww_si::units::Entry;
+use ww_si::{Index, Millis};
 
 use crate::notice::{Notice, send_or_notice};
 
@@ -38,12 +39,12 @@ pub const BACK: (&str, &str) = ("back", "Back to the main window");
 pub const KEEPS_ONE: &str = "The main window keeps one project: open or make another first";
 
 /// The tab menu's colour entries (PLAT-8): each the host palette's index, its entry id and its label.
-const COLOURS: [(u8, &str, &str); 5] = [
-    (0, "colour_0", "Violet"),
-    (1, "colour_1", "Teal"),
-    (2, "colour_2", "Blue"),
-    (3, "colour_3", "Pink"),
-    (4, "colour_4", "Lime"),
+const COLOURS: [(Index<Entry, u8>, &str, &str); 5] = [
+    (Index::new(0), "colour_0", "Violet"),
+    (Index::new(1), "colour_1", "Teal"),
+    (Index::new(2), "colour_2", "Blue"),
+    (Index::new(3), "colour_3", "Pink"),
+    (Index::new(4), "colour_4", "Lime"),
 ];
 
 /// What picking a colour entry does.
@@ -51,7 +52,7 @@ const COLOUR_TOOLTIP: &str =
     "Bands this project's tab with this colour, and its lanes' heads and source badge when it compares with another";
 
 /// The index into the host's palette a tab menu's entry `id` gives, `None` for an entry not about a colour.
-pub fn colour_of(id: &str) -> Option<u8> {
+pub fn colour_of(id: &str) -> Option<Index<Entry, u8>> {
     COLOURS.iter().find(|(_, entry, _)| *entry == id).map(|(index, _, _)| *index)
 }
 
@@ -260,7 +261,7 @@ impl ProjectTabs {
         let info = &tab.info;
         let path = info.path.as_ref().map_or("", |path| path.0.as_str());
         let doc = DocTab::new(&tab.key, info.name.as_str()).path(path).dirty(info.unsaved);
-        let doc = match info.colour.and_then(|index| tokens.colors.cat.get(usize::from(index))) {
+        let doc = match info.colour.and_then(|index| tokens.colors.cat.get(usize::from(index.get()))) {
             Some(colour) => doc.color(*colour),
             None => doc,
         };
@@ -287,7 +288,7 @@ impl ProjectTabs {
 
     /// Gives session `id`'s project colour `index` from the host's palette (PLAT-8); the tab menu's colour entries
     /// call this.
-    pub fn set_colour(&mut self, id: SessionId, index: u8) {
+    pub fn set_colour(&mut self, id: SessionId, index: Index<Entry, u8>) {
         self.send(Command::SetColour { session: id, index });
     }
 

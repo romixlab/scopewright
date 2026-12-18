@@ -18,6 +18,7 @@ use sw_view_api::View as _;
 use wire_weaver::call::{CallError, ItemStream};
 use wire_weaver::stream::Positioned;
 use wire_weaver::{CallContext, ConnectionId};
+use ww_si::Index;
 
 /// The person's second tab.
 fn tab() -> CallContext {
@@ -195,7 +196,7 @@ async fn three_new_sessions_take_distinct_default_colours() {
     let c = session.new(&person, name("bench C")).await.expect("room for one more");
     session.tab(&person, c).await.expect("a tab on C");
     let list = session.list(&person).await.expect("readable");
-    let colours: std::collections::BTreeSet<u8> = list.iter().filter_map(|info| info.colour).collect();
+    let colours: std::collections::BTreeSet<u8> = list.iter().filter_map(|info| info.colour).map(Index::get).collect();
     assert_eq!(colours.len(), 3, "three sessions, three distinct colours: {list:?}");
 }
 
@@ -206,11 +207,11 @@ async fn session_set_colour_gives_the_sessions_project_a_colour() {
     let bench = Bench::new();
     let person = Bench::person();
     let session = bench.served.session();
-    session.set_colour(&person, SESSION, 3).await.expect("a colour in the host's palette");
+    session.set_colour(&person, SESSION, Index::new(3)).await.expect("a colour in the host's palette");
     let list = session.list(&person).await.expect("readable");
     let info = list.iter().find(|info| info.id == SESSION).expect("the session");
-    assert_eq!(info.colour, Some(3));
-    let past_the_palette = session.set_colour(&person, SESSION, PROJECT_COLOURS_MAX).await;
+    assert_eq!(info.colour, Some(Index::new(3)));
+    let past_the_palette = session.set_colour(&person, SESSION, Index::new(PROJECT_COLOURS_MAX.get())).await;
     assert!(matches!(past_the_palette, Err(CallError::Common(_))), "no such colour in the host's palette");
 }
 

@@ -9,10 +9,12 @@ use sw_api_types::eventfull_core::{EntryRef, ProjectState, TypeRefOwned, TypedIt
 use sw_items::colour::{PROJECT_COLOUR_PATH, ProjectColour};
 use sw_items::{ITEMS_CRATE, ITEMS_VERSION, WIRE};
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
+use ww_si::Index;
+use ww_si::units::Entry;
 
 impl Tapes {
     /// This project's own colour, an index into the host's palette; `None` for a project that never had one.
-    pub fn colour(&self) -> Option<u8> {
+    pub fn colour(&self) -> Option<Index<Entry, u8>> {
         colour_of(&self.captures().store().project().state()).map(|(_, index)| index)
     }
 
@@ -21,7 +23,7 @@ impl Tapes {
     /// # Errors
     ///
     /// Whatever the store refuses the entry for.
-    pub fn set_colour(&mut self, index: u8) -> Result<(), TapeError> {
+    pub fn set_colour(&mut self, index: Index<Entry, u8>) -> Result<(), TapeError> {
         let value = ProjectColour { index }.to_ww_bytes_owned().map_err(TapeError::Encode)?;
         let payload = TypedItemOwned { ty: colour_type(), value };
         let had = colour_of(&self.captures().store().project().state()).map(|(id, _)| id);
@@ -31,7 +33,7 @@ impl Tapes {
 }
 
 /// The colour item of the project of `state` and its index; `None` for a project with none.
-fn colour_of(state: &ProjectState) -> Option<(EntryRef, u8)> {
+fn colour_of(state: &ProjectState) -> Option<(EntryRef, Index<Entry, u8>)> {
     state.items.iter().find_map(|(id, item)| {
         let ty = &item.payload.ty;
         if ty.krate.crate_id != ITEMS_CRATE || ty.path != PROJECT_COLOUR_PATH {
@@ -55,6 +57,7 @@ fn colour_type() -> TypeRefOwned {
 mod tests {
     use crate::Tapes;
     use sw_capture::Captures;
+    use ww_si::Index;
 
     /// A session on the project file at `path`.
     fn on(path: &std::path::Path, session: u8) -> Tapes {
@@ -68,12 +71,12 @@ mod tests {
         let path = dir.path().join("coloured.wwt");
         let mut tapes = on(&path, 1);
         assert_eq!(tapes.colour(), None, "no colour until one is set");
-        tapes.set_colour(2).expect("kept");
-        assert_eq!(tapes.colour(), Some(2));
+        tapes.set_colour(Index::new(2)).expect("kept");
+        assert_eq!(tapes.colour(), Some(Index::new(2)));
         drop(tapes);
         let mut tapes = on(&path, 2);
-        assert_eq!(tapes.colour(), Some(2), "the colour opens again with the project");
-        tapes.set_colour(4).expect("kept again");
-        assert_eq!(tapes.colour(), Some(4), "the item is replaced, not added to");
+        assert_eq!(tapes.colour(), Some(Index::new(2)), "the colour opens again with the project");
+        tapes.set_colour(Index::new(4)).expect("kept again");
+        assert_eq!(tapes.colour(), Some(Index::new(4)), "the item is replaced, not added to");
     }
 }

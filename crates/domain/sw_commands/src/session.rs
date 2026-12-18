@@ -31,7 +31,7 @@ use wire_weaver::stream::{Cursor, Positioned};
 use ww_api::prelude::MaxLen;
 use ww_si::Index;
 use ww_si::Secs;
-use ww_si::units::Item;
+use ww_si::units::{Entry, Item};
 
 /// The name of a session that has no project yet.
 pub const UNTITLED: &str = "untitled";
@@ -148,7 +148,7 @@ impl sw_session_api::Session for SessionArea<'_> {
         tabs::tab(self.process, cx, session)
     }
 
-    async fn set_colour(&self, _cx: &CallContext, session: SessionId, index: u8) -> Reply<()> {
+    async fn set_colour(&self, _cx: &CallContext, session: SessionId, index: Index<Entry, u8>) -> Reply<()> {
         colour::set_colour(self.process, session, index)
     }
 

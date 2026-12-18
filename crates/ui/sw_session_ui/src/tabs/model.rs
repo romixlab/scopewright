@@ -8,6 +8,8 @@ use sw_api::sw_session_api::{
 };
 use sw_panels::Api;
 use ww_api::prelude::MaxLen;
+use ww_si::Index;
+use ww_si::units::Entry;
 
 /// The name of a session the `+` button opens.
 pub(crate) const NEW_NAME: &str = "untitled";
@@ -65,8 +67,8 @@ pub(crate) enum Command {
     SetColour {
         /// The session.
         session: SessionId,
-        /// The colour's index into the host's palette.
-        index: u8,
+        /// The colour's entry of the host's palette.
+        index: Index<Entry, u8>,
     },
 }
 
@@ -80,7 +82,7 @@ impl Command {
             Self::OpenOwn(path) => format!("Opening {path} in a window of its own"),
             Self::Similar { opened } => format!("Comparing session {opened} with the open ones"),
             Self::Compare(ids) => format!("Comparing {} sessions on one timeline", ids.len()),
-            Self::SetColour { session, index } => format!("Giving session {session} colour {index}"),
+            Self::SetColour { session, index } => format!("Giving session {session} colour {}", index.get()),
         }
     }
 }

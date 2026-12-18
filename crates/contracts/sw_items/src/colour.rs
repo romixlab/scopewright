@@ -5,6 +5,8 @@
 //! The payload is a [`ProjectColour`] in `shrink_wrap` bytes.
 
 use ww_api::prelude::*;
+use ww_si::Index;
+use ww_si::units::Entry;
 
 /// The type's path in [`ITEMS_CRATE`](crate::ITEMS_CRATE): `sw_items::ProjectColour`.
 pub const PROJECT_COLOUR_PATH: &str = "ProjectColour";
@@ -12,6 +14,6 @@ pub const PROJECT_COLOUR_PATH: &str = "ProjectColour";
 /// A project's colour, as it stores it.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
 pub struct ProjectColour {
-    /// Its index into the host's palette.
-    pub index: u8,
+    /// Its entry of the host's palette.
+    pub index: Index<Entry, u8>,
 }

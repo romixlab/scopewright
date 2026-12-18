@@ -200,7 +200,7 @@ struct Drawn {
 fn project_colours(ui: &egui::Ui, commands: &Commands) -> ColourHook {
     let tokens = Tokens::of_ui(ui);
     let commands = commands.clone();
-    Box::new(move |project| tokens.colors.cat.get(usize::from(commands.project_colour(project)?)).copied())
+    Box::new(move |project| tokens.colors.cat.get(usize::from(commands.project_colour(project)?.get())).copied())
 }
 
 /// What the lane of a track on `clock` says of its place: estimated for a project saved before sessions had clocks of

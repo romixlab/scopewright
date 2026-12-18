@@ -28,6 +28,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Changed
 
+- A project's colour is a palette entry: JSON gives `session.set_colour` `3 entry`; contract version 36 (PLAT-8).
 - A spectrogram stores its cells as 0.1 dB levels, about a tenth of the bytes before (TL-235).
 - `session.spectrograms` lists each spectrogram's time steps and track from the start; contract version 29 (TL-13).
 - `session.current` tells when and why a session spilled (`SpillNote`); contract version 31 (PLAT-8).

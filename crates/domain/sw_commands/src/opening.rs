@@ -23,6 +23,8 @@ use sw_session_api::{ChangeKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
+use ww_si::Index;
+use ww_si::units::Entry;
 
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
@@ -50,7 +52,7 @@ pub(crate) fn make(
     if session.read_only() {
         crate::read_only::follow(&session);
     }
-    let used: Vec<u8> = process.sessions().iter().filter_map(|other| other.colour()).collect();
+    let used: Vec<Index<Entry, u8>> = process.sessions().iter().filter_map(|other| other.colour()).collect();
     session.ensure_colour(&used);
     process
         .with_sessions(|sessions| sessions.add(id, Arc::clone(&session), max))

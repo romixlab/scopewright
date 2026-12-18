@@ -19,7 +19,8 @@ use sw_session_api::{ChangeKind, ProjectPathOwned, SESSION_NAME_MAX, SessionInfo
 use sw_settings::{AnalysisSettings, Bytes};
 use sw_view_api::PresenceOwned;
 use ww_api::prelude::MaxLen;
-use ww_si::Secs;
+use ww_si::units::Entry;
+use ww_si::{Index, Secs};
 
 /// Most callers that follow the presence at once; one more replaces the oldest.
 pub const PRESENCE_WATCHERS_MAX: usize = 16;
@@ -222,13 +223,13 @@ impl Session {
     }
 
     /// This session's own colour, an index into the host's palette; `None` for one not coloured yet (PLAT-8).
-    pub(crate) fn colour(&self) -> Option<u8> {
+    pub(crate) fn colour(&self) -> Option<Index<Entry, u8>> {
         self.tapes().colour()
     }
 
     /// Gives this session a colour from the host's palette among those `used` holds the fewest, unless it already
     /// has one or follows another process's file (PLAT-8).
-    pub(crate) fn ensure_colour(&self, used: &[u8]) {
+    pub(crate) fn ensure_colour(&self, used: &[Index<Entry, u8>]) {
         if self.read_only() || self.colour().is_some() {
             return;
         }
