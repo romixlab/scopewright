@@ -183,6 +183,6 @@ impl Rate {
         let (&number, clock) = described.clocks.iter().next()?;
         let windows = Windows::new(settings.window, settings.step, clock.ticks_per_second()).ok()?;
         let step = Ratio64::int(windows.step())?;
-        Some(describe::track_def_id(&series_def(&input_def, 1, number, step)))
+        Some(describe::track_def_id(&series_def(&input_def, 1, number, (step, settings.instance))))
     }
 }

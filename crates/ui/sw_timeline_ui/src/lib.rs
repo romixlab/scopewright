@@ -210,7 +210,7 @@ fn estimated_note(clock: ClockKey) -> Option<LaneNote> {
         text: "Place estimated: the project was saved before sessions kept their start in UTC, so this tape is placed \
                by the file's time."
             .to_owned(),
-        written_by: Vec::new(),
+        ..LaneNote::default()
     })
 }
 

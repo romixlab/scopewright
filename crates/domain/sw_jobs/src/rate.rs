@@ -231,12 +231,20 @@ fn producer(settings: &RateSettingsOwned) -> RateSettings {
         above: f.above,
         below: f.below,
     });
-    RateSettings { window: settings.window, step: settings.step, filter, span: None }
+    // the app keeps one result per input (AX-28)
+    RateSettings {
+        window: settings.window,
+        step: settings.step,
+        filter,
+        span: None,
+        instance: 0,
+    }
 }
 
-/// The wire's settings for those of the producer; `None` for those the wire refuses or cannot say: a span.
+/// The wire's settings for those of the producer; `None` for those the wire refuses or cannot say: a span, or a
+/// result other than the input's first (AX-28).
 fn wire(settings: RateSettings) -> Option<RateSettingsOwned> {
-    if settings.span.is_some() {
+    if settings.span.is_some() || settings.instance != 0 {
         return None;
     }
     let filter = match settings.filter {

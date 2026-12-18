@@ -425,11 +425,17 @@ fn producer(settings: BurstsSettings) -> crate::producer::bursts::BurstsSettings
         gap: settings.gap,
         longest: settings.longest,
         fft: settings.fft.get(),
+        // the app keeps one result per input (AX-28)
+        instance: 0,
     }
 }
 
-/// The wire's settings for those of the detector; `None` for those the wire refuses.
+/// The wire's settings for those of the detector; `None` for those the wire refuses or cannot say: a result other
+/// than the input's first (AX-28).
 fn wire(settings: crate::producer::bursts::BurstsSettings) -> Option<BurstsSettings> {
+    if settings.instance != 0 {
+        return None;
+    }
     let thresholds = |h: Hysteresis| Thresholds { on: h.on, off: h.off };
     let wire = BurstsSettings {
         channel: settings.channel,
