@@ -2776,143 +2776,6 @@
         ]
       }
     },
-    "session.jobs": {
-      "description": "The session's jobs, running and recently ended, at most [JOBS_MAX].",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/JobInfo"
-                },
-                "maxItems": 32
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.job": {
-      "description": "One job.",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "job": {
-            "$ref": "#/$defs/JobId"
-          }
-        },
-        "required": [
-          "job"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/JobInfo"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.cancel_job": {
-      "description": "Cancels a job; a dropped connection never does.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "job": {
-            "$ref": "#/$defs/JobId"
-          }
-        },
-        "required": [
-          "job"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
     "session.changes": {
       "description": "The session's changes after `after`, or from now on: what changed, never the data.",
       "effects": [
@@ -2966,6 +2829,143 @@
       },
       "value": {
         "$ref": "#/$defs/Change"
+      }
+    },
+    "session.jobs.list": {
+      "description": "The session's jobs, running and recently ended, at most [JOBS_MAX].",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/JobInfo"
+                },
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.jobs.one": {
+      "description": "One job.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "job": {
+            "$ref": "#/$defs/JobId"
+          }
+        },
+        "required": [
+          "job"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JobInfo"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.jobs.cancel": {
+      "description": "Cancels a job; a dropped connection never does.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "job": {
+            "$ref": "#/$defs/JobId"
+          }
+        },
+        "required": [
+          "job"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
       }
     },
     "capture.record": {
@@ -6709,7 +6709,7 @@
               "$ref": "#/$defs/JobId"
             }
           ],
-          "description": "The job that finds them: `session.job` tells how far it got. `None` for a result found again in an opened project."
+          "description": "The job that finds them: `session.jobs.one` tells how far it got. `None` for a result found again in an opened project."
         },
         "found": {
           "type": "string",
@@ -7105,7 +7105,7 @@
         },
         {
           "const": "Jobs",
-          "description": "A job started, moved on or ended, a spectrogram's track was written (TL-10), bursts were found (TL-15) or windows counted (TL-17): read `session.jobs`, `session.spectrograms`, `session.bursts` and `session.rates` again."
+          "description": "A job started, moved on or ended, a spectrogram's track was written (TL-10), bursts were found (TL-15) or windows counted (TL-17): read `session.jobs.list`, `session.spectrograms`, `session.bursts` and `session.rates` again."
         },
         {
           "const": "Storage",
@@ -10018,7 +10018,7 @@
               "$ref": "#/$defs/JobId"
             }
           ],
-          "description": "The job that counts it: `session.job` tells how far it got. `None` for a result found again in an opened project."
+          "description": "The job that counts it: `session.jobs.one` tells how far it got. `None` for a result found again in an opened project."
         },
         "windows": {
           "type": "string",
@@ -10923,7 +10923,7 @@
               "$ref": "#/$defs/JobId"
             }
           ],
-          "description": "The job that computes it: `session.job` tells how far it got. `None` for a spectrogram found again in an opened project."
+          "description": "The job that computes it: `session.jobs.one` tells how far it got. `None` for a spectrogram found again in an opened project."
         },
         "steps": {
           "type": "string",

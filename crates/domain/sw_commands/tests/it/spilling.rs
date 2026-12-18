@@ -9,7 +9,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_commands::{HeldTasks, SPILL_TASK};
-use sw_session_api::{JobStateOwned, KeptOwned, Session as _, SpillWhy};
+use sw_session_api::{JobStateOwned, Jobs as _, KeptOwned, Session as _, SpillWhy};
 use tokio::task::JoinHandle;
 
 /// Steps the test runtime takes at most for a call to reach a state.
@@ -89,7 +89,7 @@ async fn a_save_waits_for_the_spill_that_runs() {
     let to = at(&file);
     let save = tokio::spawn(async move { served.session().save_as(&Bench::person(), to).await });
     steps().await;
-    let jobs = bench.served.session().jobs(&Bench::person()).await.expect("listed").into_inner();
+    let jobs = bench.served.session().jobs().list(&Bench::person()).await.expect("listed").into_inner();
     let job = jobs.iter().find(|job| job.path.as_str() == "session.save_as").expect("the save is a job");
     assert_eq!(job.state, JobStateOwned::Running, "{job:?}");
     assert!(!save.is_finished() && !file.exists(), "the save waits for the spill");

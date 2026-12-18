@@ -7,7 +7,7 @@ use sw_api_types::{LookupError, SessionId, TapeRun};
 use sw_capture_api::{Capture as _, CaptureError, CaptureState, RecordOntoOwned, RecordSpecOwned};
 use sw_commands::{SESSION, UNTITLED};
 use sw_fake_device::{vbus_cycle_args, vbus_cycle_path};
-use sw_session_api::{JobId, Session as _, SessionError};
+use sw_session_api::{JobId, Jobs as _, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::Millis;
@@ -46,9 +46,9 @@ async fn the_process_holds_one_session_without_jobs() {
     assert_eq!(session.list(&cx).await.expect("readable").into_inner(), [current]);
     session.attach(&cx, SESSION).await.expect("the session there is");
     assert!(matches!(session.attach(&cx, SessionId(9)).await, Err(CallError::Common(_))), "no such session");
-    assert!(session.jobs(&cx).await.expect("readable").is_empty());
-    assert_eq!(refused(session.job(&cx, JobId(1)).await), Some(SessionError::UnknownJob));
-    assert_eq!(refused(session.cancel_job(&cx, JobId(1)).await), Some(SessionError::UnknownJob));
+    assert!(session.jobs().list(&cx).await.expect("readable").is_empty());
+    assert_eq!(refused(session.jobs().one(&cx, JobId(1)).await), Some(SessionError::UnknownJob));
+    assert_eq!(refused(session.jobs().cancel(&cx, JobId(1)).await), Some(SessionError::UnknownJob));
 }
 
 #[tokio::test(start_paused = true)]

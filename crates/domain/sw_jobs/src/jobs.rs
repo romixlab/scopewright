@@ -2,7 +2,7 @@
 //! how far each got.
 //!
 //! A job is started with the command that asked for it, reports its progress as it runs, and ends done, failed or
-//! cancelled. `session.jobs` lists the running ones and those that ended last, at most [JOBS_MAX]; a job that ended
+//! cancelled. `session.jobs.list` lists the running ones and those that ended last, at most [JOBS_MAX]; a job that ended
 //! makes room for a new one.
 
 use crate::work::bounded;
@@ -70,7 +70,7 @@ impl Jobs {
         Ok((id, stop))
     }
 
-    /// The job `id`, as `session.job` gives it.
+    /// The job `id`, as `session.jobs.one` gives it.
     pub fn get(&self, id: JobId) -> Option<&JobInfoOwned> {
         self.job(id).map(|job| &job.info)
     }

@@ -89,7 +89,7 @@ pub struct SpectrogramInfo {
     pub input: TrackRef,
     /// How it is computed.
     pub settings: SpectrogramSettings,
-    /// The job that computes it: `session.job` tells how far it got. `None` for a spectrogram found again in an
+    /// The job that computes it: `session.jobs.one` tells how far it got. `None` for a spectrogram found again in an
     /// opened project.
     pub job: Option<JobId>,
     /// Time steps written so far: samples of its grid track.

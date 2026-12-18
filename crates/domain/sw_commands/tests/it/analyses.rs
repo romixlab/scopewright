@@ -5,7 +5,7 @@ use crate::Bench;
 use sw_api::Scopewright as _;
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture_api::Capture as _;
-use sw_session_api::{FilePathOwned, JobStateOwned, PROJECT_PATH_MAX, Session as _, SpectrogramSettings};
+use sw_session_api::{FilePathOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _, SpectrogramSettings};
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -38,7 +38,7 @@ async fn known(bench: &Bench, cx: &CallContext) -> sw_jobs::Known {
     let bursts = session.bursts(cx).await.expect("read").into_inner();
     let presets = session.bursts_presets(cx).await.expect("read").into_inner();
     let rates = session.rates(cx).await.expect("read").into_inner();
-    let jobs = session.jobs(cx).await.expect("read").into_inner();
+    let jobs = session.jobs().list(cx).await.expect("read").into_inner();
     let running = jobs.iter().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
     sw_jobs::Known { spectrograms, bursts, presets, rates, running }
 }

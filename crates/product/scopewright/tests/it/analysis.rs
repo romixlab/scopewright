@@ -6,7 +6,8 @@ use scopewright::session::Session;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::TrackRef;
 use sw_api::sw_session_api::{
-    BurstsSettings, FIELD_PATH_MAX, FilePathOwned, JobId, JobStateOwned, PROJECT_PATH_MAX, RateFilterOwned, RateSettingsOwned, Session as _,
+    BurstsSettings, FIELD_PATH_MAX, FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, RateFilterOwned, RateSettingsOwned,
+    Session as _,
 };
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
@@ -19,7 +20,7 @@ const POLLS_MAX: u32 = 1_000_000;
 /// Waits until `job` of `session` ends; how it ended.
 pub(crate) fn ended(session: &Session, job: JobId) -> JobStateOwned {
     for _ in 0..POLLS_MAX {
-        let info = block_on(session.served().session().job(&CallContext::local(), job)).expect("the job is listed");
+        let info = block_on(session.served().session().jobs().one(&CallContext::local(), job)).expect("the job is listed");
         if info.state != JobStateOwned::Running {
             return info.state;
         }

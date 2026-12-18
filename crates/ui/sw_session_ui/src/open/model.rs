@@ -126,14 +126,14 @@ pub(crate) async fn jobs(api: Api, jobs: Vec<JobId>) -> Done {
     let cx = api.cx();
     let mut read = Vec::with_capacity(jobs.len());
     for job in jobs {
-        read.push((job, api.session().job(&cx, job).await.map_err(|e| e.to_string())));
+        read.push((job, api.session().jobs().one(&cx, job).await.map_err(|e| e.to_string())));
     }
     Done::Jobs(read)
 }
 
 /// Asks job `job` to stop.
 pub(crate) async fn cancel(api: Api, job: JobId) -> Done {
-    let result = api.session().cancel_job(&api.cx(), job).await.map_err(|e| e.to_string());
+    let result = api.session().jobs().cancel(&api.cx(), job).await.map_err(|e| e.to_string());
     Done::Stopped { job, result }
 }
 

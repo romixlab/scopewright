@@ -1,5 +1,5 @@
 //! `session.save` and `session.save_as` as a job of the session (PLAT-8): a save runs on a task of its own, the call
-//! answers once it ends, and `session.jobs` shows how far it got.
+//! answers once it ends, and `session.jobs.list` shows how far it got.
 //!
 //! A call of the window's own is polled from its frames, so the save never runs there. It takes the tapes' lock only
 //! to store them and close or seal their runs, and the project's only to read where it goes and to settle there: the

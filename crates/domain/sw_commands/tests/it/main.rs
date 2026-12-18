@@ -49,7 +49,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{ActViewOwned, ActorId, ActorKind, ApprovalOwned, Face, OutcomeOwned, SessionTime, TapeRun, TimeRange};
 use sw_commands::{Clock, Commands, Limits, Served, Tasks, Tick};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
-use sw_session_api::{JobId, JobStateOwned, OpenedFile, Session as _};
+use sw_session_api::{JobId, JobStateOwned, Jobs as _, OpenedFile, Session as _};
 use tokio::time::Instant;
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::{CallContext, ConnectionId};
@@ -250,7 +250,7 @@ impl Bench {
         let session = self.served.session();
         for _ in 0..100 {
             tokio::task::yield_now().await;
-            let info = session.job(&Self::person(), job).await.expect("the job is listed");
+            let info = session.jobs().one(&Self::person(), job).await.expect("the job is listed");
             if info.state != JobStateOwned::Running {
                 return info.state;
             }

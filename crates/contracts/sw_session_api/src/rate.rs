@@ -109,7 +109,7 @@ pub struct RateInfo<'i> {
     pub input: TrackRef,
     /// How it is counted.
     pub settings: RateSettings<'i>,
-    /// The job that counts it: `session.job` tells how far it got. `None` for a result found again in an opened
+    /// The job that counts it: `session.jobs.one` tells how far it got. `None` for a result found again in an opened
     /// project.
     pub job: Option<JobId>,
     /// Windows written so far: samples of its series.

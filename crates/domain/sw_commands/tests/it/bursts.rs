@@ -7,7 +7,9 @@ use crate::session::refused;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
-use sw_session_api::{BurstsSettings, FilePathOwned, JobId, JobStateOwned, PROJECT_PATH_MAX, Session as _, SessionError, Thresholds};
+use sw_session_api::{
+    BurstsSettings, FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _, SessionError, Thresholds,
+};
 use sw_sound_testkit::Clip;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -41,7 +43,7 @@ pub(crate) async fn ended(bench: &Bench, job: JobId) -> JobStateOwned {
     let session = bench.served.session();
     for _ in 0..100 {
         tokio::task::yield_now().await;
-        let info = session.job(&Bench::person(), job).await.expect("the job is listed");
+        let info = session.jobs().one(&Bench::person(), job).await.expect("the job is listed");
         if info.state != JobStateOwned::Running {
             return info.state;
         }
@@ -143,7 +145,7 @@ async fn bad_settings_tapes_and_channels_are_refused() {
     assert_eq!(refused(session.find_bursts(&cx, no_track, default).await), Some(SessionError::NotSeries));
     let second_channel = BurstsSettings { channel: 1, ..default };
     assert_eq!(refused(session.find_bursts(&cx, input, second_channel).await), Some(SessionError::NotSeries));
-    let jobs = session.jobs(&cx).await.expect("the jobs");
+    let jobs = session.jobs().list(&cx).await.expect("the jobs");
     assert!(
         jobs.iter().all(|job| job.path.as_str() == "session.open_sound"),
         "nothing refused starts a job: {jobs:?}"

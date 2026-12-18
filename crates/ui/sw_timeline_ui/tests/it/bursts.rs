@@ -10,7 +10,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{BurstsInfo, JobId, JobStateOwned, Session as _};
+use sw_api::sw_session_api::{BurstsInfo, JobId, JobStateOwned, Jobs as _, Session as _};
 use sw_api_types::TrackId;
 use sw_commands::Commands;
 use sw_timeline_ui::TimelinePanel;
@@ -37,7 +37,7 @@ pub(crate) fn found(h: &mut Harness<'_, State>, commands: &Commands, before: Opt
         h.step();
         let (listed, jobs) = futures_lite::future::block_on(async {
             let session = served.session();
-            (session.bursts(&cx).await.expect("listed"), session.jobs(&cx).await.expect("listed"))
+            (session.bursts(&cx).await.expect("listed"), session.jobs().list(&cx).await.expect("listed"))
         });
         let done = jobs.iter().all(|job| job.state != JobStateOwned::Running);
         if let Some(one) = listed.first().copied().filter(|one| done && one.job.is_some() && one.job != before) {

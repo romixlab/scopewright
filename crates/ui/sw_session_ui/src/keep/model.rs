@@ -107,7 +107,7 @@ pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
         let shown = async {
             let info = api.session().current(&cx).await.map_err(|e| e.to_string())?;
             let suggested = api.session().suggest_path(&cx).await.map(|path| path.0.into_inner()).map_err(|e| e.to_string());
-            let jobs = api.session().jobs(&cx).await.map_err(|e| e.to_string())?.into_inner();
+            let jobs = api.session().jobs().list(&cx).await.map_err(|e| e.to_string())?.into_inner();
             let saving = jobs.into_iter().find(saves);
             Ok(Shown { info, suggested, saving })
         };

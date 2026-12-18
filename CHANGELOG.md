@@ -11,6 +11,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `session.onto_tracks` lists the tracks a file can be placed onto, with why each would refuse it (FILE-5).
 - File, Open and File, Import open their dialog in the folder last picked from, per kind (FILE-8).
 
+### Changed
+
+- Job commands moved to the `session.jobs` level: `list`, `one`, `cancel` (AI-22).
+
 ### Fixed
 
 - File, Import imports every selected sound file, placed by one answer for all or one each (FILE-5).

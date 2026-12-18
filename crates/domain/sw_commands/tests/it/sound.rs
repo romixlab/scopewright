@@ -9,7 +9,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::SessionTime;
 use sw_capture::eventfull_store::describe;
 use sw_capture_api::{Capture as _, TrackFilterOwned, TrackKind};
-use sw_session_api::{BurstsSettings, FilePathOwned, JobStateOwned, PROJECT_PATH_MAX, RunKind, Session as _, SessionError};
+use sw_session_api::{BurstsSettings, FilePathOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, RunKind, Session as _, SessionError};
 use sw_sound::{SoundRead as _, TrackSound};
 use sw_sound_testkit::Clip;
 use ww_api::prelude::MaxLen;
@@ -107,7 +107,7 @@ async fn a_sound_files_track_is_found_through_capture_tracks_and_takes_bursts() 
     let job = session.find_bursts(&cx, found.track, BurstsSettings::DEFAULT).await.expect("begun");
     for _ in 0..100 {
         tokio::task::yield_now().await;
-        let info = session.job(&cx, job).await.expect("the job is listed");
+        let info = session.jobs().one(&cx, job).await.expect("the job is listed");
         if info.state != JobStateOwned::Running {
             assert_eq!(info.state, JobStateOwned::Done, "{info:?}");
             return;

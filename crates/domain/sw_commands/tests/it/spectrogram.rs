@@ -11,7 +11,7 @@ use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
 use sw_commands::HeldTasks;
 use sw_session_api::{
-    FilePathOwned, JobId, JobStateOwned, PROJECT_PATH_MAX, Session as _, SessionError, SpectrogramSettings, SpectrumEngine,
+    FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _, SessionError, SpectrogramSettings, SpectrumEngine,
 };
 use sw_sound_testkit::Clip;
 use wire_weaver::call::CallError;
@@ -80,7 +80,7 @@ async fn a_spectrogram_shows_and_new_settings_replace_it() {
 
     let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
-    assert_eq!(session.job(&cx, job).await.expect("listed").done.get(), 1000, "all of it");
+    assert_eq!(session.jobs().one(&cx, job).await.expect("listed").done.get(), 1000, "all of it");
     let listed = session.spectrograms(&cx).await.expect("the spectrograms");
     let first = listed.first().copied().expect("one spectrogram");
     assert_eq!((first.input, first.settings, first.job), (input, SMALL, Some(job)), "{first:?}");
@@ -201,7 +201,7 @@ async fn a_spectrogram_computed_at_a_save_is_computed_again_on_open() {
         let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
         session.save_as(&cx, at(&file)).await.expect("saved");
         assert!(tasks.take().is_some(), "the job is held: it runs past the save");
-        assert_eq!(session.job(&cx, job).await.expect("listed").state, JobStateOwned::Running);
+        assert_eq!(session.jobs().one(&cx, job).await.expect("listed").state, JobStateOwned::Running);
         input
     };
 
@@ -227,7 +227,7 @@ async fn a_job_cancelled_or_replaced_before_it_runs_stops() {
     let store = bench.commands.captures().store().clone();
 
     let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
-    session.cancel_job(&cx, job).await.expect("cancelled");
+    session.jobs().cancel(&cx, job).await.expect("cancelled");
     assert_eq!(bench.ended(job).await, JobStateOwned::Cancelled);
     assert_eq!(session.spectrograms(&cx).await.expect("listed").len(), 1, "a cancelled spectrogram stays");
 
@@ -240,7 +240,7 @@ async fn a_job_cancelled_or_replaced_before_it_runs_stops() {
     let output = listed.first().map(|s| s.output).expect("the last one's track");
     assert!(shown.contains(&output.run), "the last one shows");
     assert_eq!(shown.iter().filter(|run| **run != input.run).count(), 1, "nothing else of the spectrograms shows");
-    assert_eq!(refused(session.cancel_job(&cx, JobId(77)).await), Some(SessionError::UnknownJob));
+    assert_eq!(refused(session.jobs().cancel(&cx, JobId(77)).await), Some(SessionError::UnknownJob));
 }
 
 /// Settings out of range, a tape the session doesn't hold and a track that is no sound are refused.
@@ -263,7 +263,7 @@ async fn bad_settings_tapes_and_tracks_are_refused() {
     assert_eq!(refused(reply), Some(SessionError::Lookup { lookup: LookupError::UnknownTape }));
     let no_track = TrackRef { track: sw_api_types::TrackId(0xdead), ..input };
     assert_eq!(refused(session.spectrogram(&cx, no_track, SMALL).await), Some(SessionError::NotSound));
-    let jobs = session.jobs(&cx).await.expect("the jobs");
+    let jobs = session.jobs().list(&cx).await.expect("the jobs");
     assert!(
         jobs.iter().all(|job| job.path.as_str() == "session.open_sound"),
         "nothing refused starts a job: {jobs:?}"

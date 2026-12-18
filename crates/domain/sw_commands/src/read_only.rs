@@ -30,7 +30,7 @@ const SESSION_KEEPS: [&str; 8] = [
     "open",
     "close",
     "discard_and_close",
-    "cancel_job",
+    "jobs.cancel",
     "compare",
 ];
 

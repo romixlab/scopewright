@@ -12,7 +12,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{JobId, JobStateOwned, RateInfoOwned, Session as _};
+use sw_api::sw_session_api::{JobId, JobStateOwned, Jobs as _, RateInfoOwned, Session as _};
 use sw_capture_api::Capture as _;
 use sw_commands::Commands;
 use wire_weaver::CallContext;
@@ -32,7 +32,7 @@ fn counted(h: &mut Harness<'_, State>, commands: &Commands, before: Option<JobId
         turn();
         let (listed, jobs) = futures_lite::future::block_on(async {
             let session = served.session();
-            (session.rates(&cx).await.expect("listed"), session.jobs(&cx).await.expect("listed"))
+            (session.rates(&cx).await.expect("listed"), session.jobs().list(&cx).await.expect("listed"))
         });
         let done = jobs.iter().all(|job| job.state != JobStateOwned::Running);
         if let Some(one) = listed.first().cloned().filter(|one| done && one.job.is_some() && one.job != before) {

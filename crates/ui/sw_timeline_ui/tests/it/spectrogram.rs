@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{JobStateOwned, PROJECT_PATH_MAX, ProjectPathOwned, Session as _, SpectrogramInfo};
+use sw_api::sw_session_api::{JobStateOwned, Jobs as _, PROJECT_PATH_MAX, ProjectPathOwned, Session as _, SpectrogramInfo};
 use sw_api_types::TrackId;
 use sw_commands::{Commands, Limits, Threads, Tick};
 use sw_sound::TrackSound;
@@ -76,7 +76,7 @@ fn computed(h: &mut Harness<'_, State>, commands: &Commands) -> SpectrogramInfo 
         h.step();
         let (listed, jobs) = futures_lite::future::block_on(async {
             let session = served.session();
-            (session.spectrograms(&cx).await.expect("listed"), session.jobs(&cx).await.expect("listed"))
+            (session.spectrograms(&cx).await.expect("listed"), session.jobs().list(&cx).await.expect("listed"))
         });
         let done = jobs.iter().all(|job| job.state != JobStateOwned::Running);
         let one = listed.first().copied();

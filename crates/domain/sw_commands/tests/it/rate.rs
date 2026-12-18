@@ -12,7 +12,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_session_api::{
-    BurstsSettings, FIELD_PATH_MAX, JobStateOwned, RateFilterOwned, RateInfoOwned, RateSettingsOwned, Session as _, SessionError,
+    BurstsSettings, FIELD_PATH_MAX, JobStateOwned, Jobs as _, RateFilterOwned, RateInfoOwned, RateSettingsOwned, Session as _, SessionError,
 };
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -102,7 +102,8 @@ async fn a_filter_on_the_peak_reads_it_by_the_snapshots_given() {
     assert!(matches!(reply, Err(CallError::Common(_))), "no snapshots, no quantity field: {reply:?}");
     assert!(
         session
-            .jobs(&cx)
+            .jobs()
+            .list(&cx)
             .await
             .expect("the jobs")
             .iter()
@@ -181,6 +182,6 @@ async fn bad_settings_tapes_and_tracks_are_refused() {
     assert_eq!(refused(session.count_rate(&cx, sound, windows()).await), Some(SessionError::NotEvents), "a series");
     let no_track = TrackRef { track: sw_api_types::TrackId(0xdead), ..input };
     assert_eq!(refused(session.count_rate(&cx, no_track, windows()).await), Some(SessionError::NotEvents));
-    let jobs = session.jobs(&cx).await.expect("the jobs");
+    let jobs = session.jobs().list(&cx).await.expect("the jobs");
     assert!(jobs.iter().all(|job| job.path.as_str() != "session.count_rate"), "nothing refused starts a job");
 }

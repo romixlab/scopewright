@@ -256,7 +256,7 @@ async fn read(api: Api) -> Done {
         let bursts = session.bursts(&cx).await.map_err(|e| e.to_string())?.into_inner();
         let presets = session.bursts_presets(&cx).await.map_err(|e| e.to_string())?.into_inner();
         let rates = session.rates(&cx).await.map_err(|e| e.to_string())?.into_inner();
-        let jobs = session.jobs(&cx).await.map_err(|e| e.to_string())?.into_inner();
+        let jobs = session.jobs().list(&cx).await.map_err(|e| e.to_string())?.into_inner();
         let running = jobs.iter().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
         Ok(Known { spectrograms, bursts, presets, rates, running })
     };

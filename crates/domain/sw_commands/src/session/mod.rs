@@ -6,6 +6,8 @@
 //! long commands in the background, such as a spectrogram (TL-10). Decoders answer `unimplemented` until their
 //! feature lands.
 
+mod jobs;
+
 use crate::calls::{connection, invalid, tape_error};
 use crate::edits::{self, Args, Made};
 use crate::lock::locked;
@@ -19,11 +21,11 @@ use sw_api_types::{EntryRef, LimitError, RunId, SessionId, SessionTime, TAPE_NAM
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
     AlignmentOwned, Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, COMPARED_MAX, Change,
-    ChangeKind, ComparisonOwned, DecoderParamsOwned, ENTRIES_MAX, EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, FileTime, JOBS_MAX, JobId,
-    JobInfoOwned, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned, RATES_MAX, RUNS_MAX,
-    RateInfoOwned, RateSettingsOwned, Revision, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX,
-    SessionError, SessionInfoOwned, SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, Spill, TAG_MAX, TAGS_MAX, TAPES_MAX,
-    TARGETS_MAX, TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned, UNTITLED_MAX, UntitledInfoOwned, UserItemPageOwned, ViewLayoutOwned,
+    ChangeKind, ComparisonOwned, DecoderParamsOwned, ENTRIES_MAX, EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, FileTime, JobId,
+    ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned, RATES_MAX, RUNS_MAX, RateInfoOwned,
+    RateSettingsOwned, Revision, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError,
+    SessionInfoOwned, SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, Spill, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX,
+    TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned, UNTITLED_MAX, UntitledInfoOwned, UserItemPageOwned, ViewLayoutOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -126,6 +128,15 @@ pub(crate) fn tape_name(tape: &Tape) -> MaxLen<String, TAPE_NAME_MAX> {
 }
 
 impl sw_session_api::Session for SessionArea<'_> {
+    type Jobs<'a>
+        = jobs::JobsLevel<'a>
+    where
+        Self: 'a;
+
+    fn jobs(&self) -> jobs::JobsLevel<'_> {
+        jobs::JobsLevel::new(self.process)
+    }
+
     async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {
         let infos = self.process.sessions().iter().map(|session| session.info()).take(SESSIONS_MAX).collect();
         Ok(MaxLen::new(infos).expect("at most SESSIONS_MAX"))
@@ -542,30 +553,6 @@ impl sw_session_api::Session for SessionArea<'_> {
     async fn bursts_presets(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<BurstsPresetOwned>, PRESETS_MAX>> {
         let presets = locked(&self.process.bursts_presets).clone();
         Ok(MaxLen::new(presets).expect("the process keeps at most PRESETS_MAX"))
-    }
-
-    async fn jobs(&self, cx: &CallContext) -> Reply<MaxLen<Vec<JobInfoOwned>, JOBS_MAX>> {
-        let session = self.session(cx);
-        let jobs = session.work.jobs().list().cloned().collect();
-        Ok(MaxLen::new(jobs).expect("the session keeps at most JOBS_MAX"))
-    }
-
-    async fn job(&self, cx: &CallContext, job: JobId) -> Reply<JobInfoOwned> {
-        let session = self.session(cx);
-        session.work.jobs().get(job).cloned().ok_or(CallError::Api(SessionError::UnknownJob))
-    }
-
-    async fn cancel_job(&self, cx: &CallContext, job: JobId) -> Reply<()> {
-        let session = self.session(cx);
-        #[cfg(not(target_arch = "wasm32"))]
-        if crate::saving::uncancellable(&session, job) {
-            return Err(crate::saving::busy());
-        }
-        if session.work.jobs().cancel(job) {
-            Ok(())
-        } else {
-            Err(CallError::Api(SessionError::UnknownJob))
-        }
     }
 
     async fn changes(

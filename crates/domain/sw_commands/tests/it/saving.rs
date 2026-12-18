@@ -1,5 +1,5 @@
 //! A save as a job of the session (PLAT-8): it runs on a task of its own while the session answers, shows in
-//! `session.jobs`, runs one at a time and to its end, and a copy of a project on disk keeps what was written meanwhile.
+//! `session.jobs.list`, runs one at a time and to its end, and a copy of a project on disk keeps what was written meanwhile.
 
 use crate::project::{at, wrong_state};
 use crate::session::cycle;
@@ -9,7 +9,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_commands::{HeldTasks, SAVE_TASK};
-use sw_session_api::{JobInfoOwned, JobStateOwned, Session as _};
+use sw_session_api::{JobInfoOwned, JobStateOwned, Jobs as _, Session as _};
 
 /// Steps the test runtime takes at most for a call to reach a state.
 const STEPS_MAX: usize = 64;
@@ -26,7 +26,7 @@ fn step(work: &mut Pin<Box<dyn Future<Output = ()> + Send>>) -> bool {
 
 /// The save jobs of the bench's session.
 async fn saves(bench: &Bench) -> Vec<JobInfoOwned> {
-    let jobs = bench.served.session().jobs(&Bench::person()).await.expect("listed").into_inner();
+    let jobs = bench.served.session().jobs().list(&Bench::person()).await.expect("listed").into_inner();
     jobs.into_iter().filter(|job| job.path.as_str().starts_with("session.save")).collect()
 }
 
@@ -60,7 +60,7 @@ async fn a_save_runs_as_a_job_while_the_session_answers() {
     assert!(!file.exists(), "nothing written before the job runs");
     assert!(wrong_state(&session.save(&cx).await), "one save at a time");
     assert!(wrong_state(&session.discard_and_close(&cx).await), "no close while a save runs");
-    assert!(wrong_state(&session.cancel_job(&cx, job.id).await), "a save runs to its end");
+    assert!(wrong_state(&session.jobs().cancel(&cx, job.id).await), "a save runs to its end");
 
     let mut work = tasks.take().expect("a save is held");
     while !step(&mut work) {}

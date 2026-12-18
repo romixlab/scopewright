@@ -63,7 +63,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.save` stores the project in place while its runs go on, a recording too. `session.save_as` of a
     session in RAM or spilled moves it to a folder of pieces there and goes on recording into it; of a project
     opened from disk it copies the project and goes on in the copy. A save runs as a job of the session on a task of
-    its own: `session.jobs` shows its step, the session answers meanwhile, one save runs at a time and to its end, and
+    its own: `session.jobs.list` shows its step, the session answers meanwhile, one save runs at a time and to its end, and
     a close waits for it (`sw_commands/src/saving.rs`).
   - Done: `session.suggest_path` names a free file in the projects folder after the first opened file, else the
     first role, and the date (`sw_commands/src/suggest.rs`).
@@ -297,6 +297,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   the device mounts. A JSON round trip checks every command, and `sw_api/schema/` holds their schema
   (`sw_api/tests/it`). `sw_commands` serves the root behind the gate (`Served`) and mounts devices by role
   (`devices.<role>`); the areas it does not serve yet are AI-7.
+- 🚧 **AI-22 Session API levels**: the `session` area holds the process's sessions and one level per concern of
+  the caller's session, each name without its area's prefix (`sw_session_api`, `sw_commands/src/session/`).
+  - Done: `session.jobs` (`list`, `one`, `cancel`).
+  - Missing: `project`, `tapes`, `sources`, `threads`, `history`, `analyses`; the MCP list grouped by level.
 - ✅ **AI-2 MCP**: list, describe, query, execute and batch over the command API by dotted path, devices included
   (`sw_mcp`). The schema and the JSON come from the API's model through `ww_json`, nothing per command. Each
   session is an agent actor, and every call goes through the gate as it. A held call reports its approval as
@@ -776,8 +780,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the file's track lists through `capture.tracks`, so an agent gets a `TrackRef` for `find_bursts` and the
     like (`sw_sound/src/track.rs`, `sw_commands/src/read/mod.rs`).
     Tests: `sw_sound/tests/it`, `sw_commands/tests/it/sound.rs`, `sw_timeline_ui/tests/it/sound.rs`.
-  - Done: an opened file is read as a session job outside the tapes' lock, its progress in `session.jobs`;
-    `session.cancel_job` stops it between blocks and drops its run (`sw_commands/src/reading.rs`).
+  - Done: an opened file is read as a session job outside the tapes' lock, its progress in `session.jobs.list`;
+    `session.jobs.cancel` stops it between blocks and drops its run (`sw_commands/src/reading.rs`).
   - Done: `session.open_file` takes `Spill`. A file whose samples take at least `session.import_spill_bytes`, opened
     into a session in RAM with a disk, answers `SpillAsked`; `First` spills the session before the samples go in, so
     RAM holds only the pieces in flight. Without a disk a file past `session.memory_max` is refused before reading

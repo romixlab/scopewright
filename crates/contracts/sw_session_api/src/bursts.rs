@@ -134,7 +134,7 @@ pub struct BurstsInfo {
     pub input: TrackRef,
     /// How they are found.
     pub settings: BurstsSettings,
-    /// The job that finds them: `session.job` tells how far it got. `None` for a result found again in an opened
+    /// The job that finds them: `session.jobs.one` tells how far it got. `None` for a result found again in an opened
     /// project.
     pub job: Option<JobId>,
     /// Bursts found so far.

@@ -5,9 +5,11 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 mod compare;
+pub mod jobs;
 mod threads;
 
 pub use compare::*;
+pub use jobs::*;
 pub use threads::*;
 
 use sw_api_types::{
@@ -506,7 +508,7 @@ pub enum ChangeKind {
     /// The resume point is gone: read everything again.
     Gap,
     /// A job started, moved on or ended, a spectrogram's track was written (TL-10), bursts were found (TL-15) or
-    /// windows counted (TL-17): read `session.jobs`, `session.spectrograms`, `session.bursts` and `session.rates`
+    /// windows counted (TL-17): read `session.jobs.list`, `session.spectrograms`, `session.bursts` and `session.rates`
     /// again.
     Jobs,
     /// The session's data moved to disk, or it holds its most in RAM (PLAT-8): read `session.current` again.
@@ -871,22 +873,13 @@ pub trait SessionApi {
     #[effect(read)]
     fn bursts_presets() -> Result<MaxLen<RefVec<'i, BurstsPreset<'i>>, PRESETS_MAX>, SessionError>;
 
-    /// The session's jobs, running and recently ended, at most [JOBS_MAX].
-    #[effect(read)]
-    fn jobs() -> Result<MaxLen<RefVec<'i, JobInfo<'i>>, JOBS_MAX>, SessionError>;
-
-    /// One job.
-    #[effect(read)]
-    fn job(job: JobId) -> Result<JobInfo<'i>, SessionError>;
-
-    /// Cancels a job; a dropped connection never does.
-    #[effect(edit)]
-    fn cancel_job(job: JobId) -> Result<(), SessionError>;
-
     /// The session's changes after `after`, or from now on: what changed, never the data.
     #[effect(read)]
     #[stream(Change, reliable)]
     fn changes(after: Option<Revision>) -> Result<(), SessionError>;
+
+    /// The session's jobs: long commands in the background.
+    ww_impl!(jobs: JobsApi);
 }
 
 /// Why a session command failed.
