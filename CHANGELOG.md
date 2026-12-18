@@ -16,11 +16,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A spill to the untitled folder says when and why in a notice, the bottom bar and the log (PLAT-8).
 - `capture.analyses` answers the entries a track's lane menu offers to analyse; contract version 32 (AI-21).
 - Commands `session.open_file_onto`, `file_time` and `remove_file_run` place a sound onto an earlier file's track; contract 33 (FILE-4).
-- A sound file dragged over a sound lane shows drop zones: at the drop time, append, at file time, new track (FILE-4).
+- A sound file dragged over a sound lane shows drop zones: drop time, append, file time, new track (FILE-4).
 - The bottom bar's Placed choice moves a drop's files to another place afterwards (FILE-4).
 - A lane holding several files names each file's run in its source badge and layer list (FILE-4).
 - `session.memory_full` drop_oldest keeps a recording going at the RAM limit, dropping the oldest data as holes (PLAT-39).
-- A notice and the bottom bar tell when the RAM limit is due, within `session.memory_warn`, with Save and Spill (PLAT-39).
+- A notice and the bottom bar tell when the RAM limit is due, with Save and Spill (`session.memory_warn`, PLAT-39).
 - Setting `analysis.<kind>.save` (always, never, under a size) decides whether a save keeps an analysis' data (TL-230).
 - An analysis a save leaves out shows a hatched band on its lane head and counts toward `session.memory_max` (TL-230).
 - Discard on an unsaved analysis' hatched band removes the analysis and stops its job (TL-242).
@@ -33,7 +33,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `session.spectrograms` lists each spectrogram's time steps and track from the start; contract version 29 (TL-13).
 - `session.current` tells when and why a session spilled (`SpillNote`); contract version 31 (PLAT-8).
 - `session.spill_bytes` and `session.spill_idle` are off by default; a session spills only when asked (PLAT-8).
-- `session.current` tells what happens at the RAM limit, what was dropped and when it is due; contract version 34 (PLAT-39).
+- `session.current` tells what happens at the RAM limit, what was dropped, when the limit is due; contract 34 (PLAT-39).
 - The bottom bar's RAM readout shows how full the limit is and what happens there (PLAT-39).
 - A save shows in the bottom bar's Jobs with its progress and no Cancel; the separate readout is gone (PLAT-8).
 - Timeline tooltips and `capture.items` tell an item from one description: the tooltip's title is the item's line (AI-20).
