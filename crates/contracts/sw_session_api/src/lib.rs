@@ -10,7 +10,7 @@ pub mod jobs;
 pub mod project;
 pub mod sources;
 pub mod tapes;
-mod threads;
+pub mod threads;
 
 pub use compare::*;
 pub use history::*;
@@ -494,7 +494,8 @@ pub enum ChangeKind {
         /// How many were added.
         added: Count<Item, u32>,
     },
-    /// Comments or markers were put, changed or deleted: read `session.threads` or `session.user_items` again.
+    /// Comments or markers were put, changed or deleted: read `session.threads.list` or `session.threads.user_items`
+    /// again.
     /// `session.history.revert` takes this entry back.
     Entry(EntryRef),
     /// The shared view.
@@ -644,66 +645,6 @@ pub trait SessionApi {
     #[effect(destructive)]
     fn discard_untitled(path: ProjectPath<'i>) -> Result<(), SessionError>;
 
-    /// The comment threads of the project that `query` names, of every actor, by the id of their first comment. The
-    /// page starts after the thread `after` and holds at most `limit`.
-    #[effect(read)]
-    fn threads(query: ThreadQuery<'i>, after: Option<EntryRef>, limit: u16) -> Result<ThreadPage<'i>, SessionError>;
-
-    /// The comments and markers of the project, of every actor, ordered by id. The page starts after the item `after`
-    /// and holds at most `limit`.
-    #[effect(read)]
-    fn user_items(after: Option<EntryRef>, limit: u16) -> Result<UserItemPage<'i>, SessionError>;
-
-    /// Starts a comment thread on `targets` and returns its id; no target: about the whole session. On a comment
-    /// alone it is a reply to that comment's thread, which has no tags. In a comparison, a comment on tracks of one
-    /// compared project alone goes into that project.
-    #[effect(edit)]
-    fn comment(
-        targets: MaxLen<RefVec<'i, Target<'i>>, TARGETS_MAX>,
-        text: MaxLen<&'i str, COMMENT_MAX>,
-        tags: MaxLen<RefVec<'i, MaxLen<&'i str, TAG_MAX>>, TAGS_MAX>,
-    ) -> Result<EntryRef, SessionError>;
-
-    /// Replies to the thread of the comment `thread` and returns the reply's id. With `state` it resolves or reopens
-    /// the thread too, and the text may be blank.
-    #[effect(edit)]
-    fn reply(thread: EntryRef, text: MaxLen<&'i str, COMMENT_MAX>, state: Option<ThreadState>) -> Result<EntryRef, SessionError>;
-
-    /// Resolves the thread of the comment `thread`, or with `resolved` false opens it again: a reply without text.
-    #[effect(edit)]
-    fn resolve(thread: EntryRef, resolved: bool) -> Result<EntryRef, SessionError>;
-
-    /// Changes a comment's text and tags; a reply has no tags. With `read_at`, the version read (its `changed`), a
-    /// change since refuses with `Conflict`.
-    #[effect(edit)]
-    fn edit_comment(
-        post: EntryRef,
-        read_at: Option<EntryRef>,
-        text: MaxLen<&'i str, COMMENT_MAX>,
-        tags: MaxLen<RefVec<'i, MaxLen<&'i str, TAG_MAX>>, TAGS_MAX>,
-    ) -> Result<(), SessionError>;
-
-    /// Adds `targets` to the thread of the comment `thread`, those it is not on yet. `read_at` as for `edit_comment`.
-    #[effect(edit)]
-    fn add_targets(
-        thread: EntryRef,
-        read_at: Option<EntryRef>,
-        targets: MaxLen<RefVec<'i, Target<'i>>, TARGETS_MAX>,
-    ) -> Result<(), SessionError>;
-
-    /// Takes the target at `index` of the thread's `targets` off the thread of the comment `thread`. `read_at` as for
-    /// `edit_comment`.
-    #[effect(edit)]
-    fn remove_target(thread: EntryRef, read_at: Option<EntryRef>, index: Index<Item, u8>) -> Result<(), SessionError>;
-
-    /// Changes the text of comments and the name of markers, of any actor: all of them, or none.
-    #[effect(edit)]
-    fn edit_items(entries: MaxLen<RefVec<'i, EntryRef>, ENTRIES_MAX>, text: MaxLen<&'i str, COMMENT_MAX>) -> Result<(), SessionError>;
-
-    /// Deletes comments, with their replies, and markers, of any actor: all of them, or none.
-    #[effect(edit)]
-    fn delete_items(entries: MaxLen<RefVec<'i, EntryRef>, ENTRIES_MAX>) -> Result<(), SessionError>;
-
     /// Computes the spectrogram of the lane of a sound track as jobs, shown as a heat-map lane while it grows (TL-10):
     /// a part per sound file placed on the track, over that file's span (TL-244). With the lane's settings only the
     /// parts it lacks are computed; other settings compute every part anew. Answers the job of `track`'s part.
@@ -766,6 +707,9 @@ pub trait SessionApi {
 
     /// The session's jobs: long commands in the background.
     ww_impl!(jobs: JobsApi);
+
+    /// The session's comment threads and markers.
+    ww_impl!(threads: ThreadsApi);
 
     /// The session's sources and the decoders attached to them.
     ww_impl!(sources: SourcesApi);

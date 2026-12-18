@@ -13,7 +13,8 @@ use sw_api_types::{ActorId, LimitError, MarkerKind, SessionId};
 use sw_capture_api::{Capture as _, CaptureError};
 use sw_commands::{SESSION, UNTITLED};
 use sw_session_api::{
-    Change, ChangeKind, History as _, PROJECT_COLOURS_MAX, SESSIONS_MAX, Session as _, SessionError, Tapes as _, UserItemKindOwned,
+    Change, ChangeKind, History as _, PROJECT_COLOURS_MAX, SESSIONS_MAX, Session as _, SessionError, Tapes as _, Threads as _,
+    UserItemKindOwned,
 };
 use sw_settings::SessionSettings;
 use sw_view_api::View as _;
@@ -34,7 +35,7 @@ async fn on(bench: &Bench, cx: &CallContext) -> SessionId {
 
 /// The names of the markers of the session `cx` acts on, and who put them.
 async fn markers(bench: &Bench, cx: &CallContext) -> Vec<(String, ActorId)> {
-    let page = bench.served.session().user_items(cx, None, 50).await.expect("readable");
+    let page = bench.served.session().threads().user_items(cx, None, 50).await.expect("readable");
     let marker = |item: &sw_session_api::UserItemInfoOwned| match &item.what {
         UserItemKindOwned::Marker { name, .. } => Some((name.as_str().to_owned(), item.actor)),
         _ => None,

@@ -48,36 +48,36 @@ type Targets = MaxLen<Vec<TargetOwned>, TARGETS_MAX>;
 /// One change of the lane, as a command of the session takes it.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Call {
-    /// `session.comment`: a new thread.
+    /// `session.threads.comment`: a new thread.
     Post { targets: Targets, text: Text, tags: Tags },
-    /// `session.reply`.
+    /// `session.threads.reply`.
     Reply {
         root: EntryRef,
         text: Text,
         state: Option<ThreadState>,
     },
-    /// `session.edit_comment`.
+    /// `session.threads.edit`.
     Edit {
         post: EntryRef,
         read_at: EntryRef,
         text: Text,
         tags: Tags,
     },
-    /// `session.resolve`.
+    /// `session.threads.resolve`.
     Resolve { root: EntryRef, resolved: bool },
-    /// `session.add_targets`.
+    /// `session.threads.add_targets`.
     AddTargets {
         root: EntryRef,
         read_at: EntryRef,
         targets: Targets,
     },
-    /// `session.remove_target`.
+    /// `session.threads.remove_target`.
     RemoveTarget {
         root: EntryRef,
         read_at: EntryRef,
         index: Index<Item, u8>,
     },
-    /// `session.delete_items` of one post.
+    /// `session.threads.delete_items` of one post.
     Delete(EntryRef),
     /// `session.history.undo`.
     Undo,
@@ -263,13 +263,13 @@ fn send(api: Api, call: Call) -> impl Future<Output = Result<(), String>> + Send
         let cx = api.cx();
         let session = api.session();
         let done = match call {
-            Call::Post { targets, text, tags } => session.comment(&cx, targets, text, tags).await.map(drop),
-            Call::Reply { root, text, state } => session.reply(&cx, root, text, state).await.map(drop),
-            Call::Edit { post, read_at, text, tags } => session.edit_comment(&cx, post, Some(read_at), text, tags).await,
-            Call::Resolve { root, resolved } => session.resolve(&cx, root, resolved).await.map(drop),
-            Call::AddTargets { root, read_at, targets } => session.add_targets(&cx, root, Some(read_at), targets).await,
-            Call::RemoveTarget { root, read_at, index } => session.remove_target(&cx, root, Some(read_at), index).await,
-            Call::Delete(post) => session.delete_items(&cx, MaxLen::new(vec![post]).expect("one post")).await,
+            Call::Post { targets, text, tags } => session.threads().comment(&cx, targets, text, tags).await.map(drop),
+            Call::Reply { root, text, state } => session.threads().reply(&cx, root, text, state).await.map(drop),
+            Call::Edit { post, read_at, text, tags } => session.threads().edit(&cx, post, Some(read_at), text, tags).await,
+            Call::Resolve { root, resolved } => session.threads().resolve(&cx, root, resolved).await.map(drop),
+            Call::AddTargets { root, read_at, targets } => session.threads().add_targets(&cx, root, Some(read_at), targets).await,
+            Call::RemoveTarget { root, read_at, index } => session.threads().remove_target(&cx, root, Some(read_at), index).await,
+            Call::Delete(post) => session.threads().delete_items(&cx, MaxLen::new(vec![post]).expect("one post")).await,
             Call::Undo => session.history().undo(&cx).await,
             Call::Redo => session.history().redo(&cx).await,
         };

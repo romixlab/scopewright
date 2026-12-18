@@ -13,7 +13,7 @@ use sw_capture_api::{Capture as _, TrackFilterOwned};
 use sw_commands::SESSION;
 use sw_session_api::{
     AlignmentOwned, COMPARED_MAX, CompareError, ComparisonOwned, History as _, KeptOwned, Project as _, Session as _, SessionError,
-    UserItemKindOwned, ViewLayoutOwned,
+    Threads as _, UserItemKindOwned, ViewLayoutOwned,
 };
 use sw_view_api::View as _;
 use ww_api::prelude::MaxLen;
@@ -82,7 +82,7 @@ async fn starts(bench: &Bench) -> Vec<SessionTime> {
 
 /// The comments and markers of the person's session, by text or name.
 async fn items(bench: &Bench) -> Vec<String> {
-    let page = bench.served.session().user_items(&Bench::person(), None, 50).await.expect("readable");
+    let page = bench.served.session().threads().user_items(&Bench::person(), None, 50).await.expect("readable");
     let said = |item: &sw_session_api::UserItemInfoOwned| match &item.what {
         UserItemKindOwned::Marker { name, .. } => Some(name.as_str().to_owned()),
         UserItemKindOwned::Comment { text, .. } => Some(text.as_str().to_owned()),
@@ -132,7 +132,7 @@ async fn a_marker_on_one_projects_lane_lands_in_its_session_and_a_comment_on_two
     marked.expect("put in B");
     let tags = MaxLen::new(Vec::new()).expect("none");
     let both = on(&[TargetOwned::Track(a_rx), TargetOwned::Track(b_rx)]);
-    session.comment(&person, both, text("both"), tags).await.expect("put in the comparison");
+    session.threads().comment(&person, both, text("both"), tags).await.expect("put in the comparison");
     assert_eq!(items(&bench).await, ["both"], "the comparison holds the comment on two projects alone");
 
     session.attach(&person, b).await.expect("open");

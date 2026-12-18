@@ -1,12 +1,13 @@
-//! Comment threads as `session.threads` reads them: a first comment on its targets, its replies and its state.
+//! `session.threads`: the comment threads and markers of the caller's session, and the threads `list` reads: a first
+//! comment on its targets, its replies and its state.
 
-use crate::{COMMENT_MAX, TAG_MAX, TAGS_MAX};
+use crate::{COMMENT_MAX, ENTRIES_MAX, SessionError, TAG_MAX, TAGS_MAX, UserItemPage};
 #[cfg(feature = "std")]
 use sw_api_types::TargetOwned;
 use sw_api_types::{ACTOR_NAME_MAX, ActorId, EntryRef, Target, ThreadState, TimeRange};
 use ww_api::prelude::*;
-use ww_si::Count;
 use ww_si::units::Item;
+use ww_si::{Count, Index};
 
 /// Most targets of one thread: eventfull's anchors of one item.
 pub const TARGETS_MAX: usize = 64;
@@ -17,7 +18,7 @@ pub const THREADS_PAGE_MAX: usize = 50;
 /// Longest text a thread query looks for, in bytes.
 pub const QUERY_TEXT_MAX: usize = 256;
 
-/// Which threads `session.threads` lists; each field set narrows the list.
+/// Which threads `session.threads.list` lists; each field set narrows the list.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq, Default))]
 pub struct ThreadQuery<'i> {
     /// Resolved threads only, or open ones only.
@@ -62,7 +63,7 @@ pub struct ThreadInfo<'i> {
     pub resolved: bool,
     /// Its newest replies, oldest first, at most [REPLIES_MAX].
     pub replies: MaxLen<RefVec<'i, PostInfo<'i>>, REPLIES_MAX>,
-    /// How many older replies are left out; `session.user_items` lists them.
+    /// How many older replies are left out; `session.threads.user_items` lists them.
     pub older: Count<Item, u32>,
 }
 
@@ -74,3 +75,70 @@ pub struct ThreadPage<'i> {
     /// The cursor of the next page; `None` after the last.
     pub next: Option<EntryRef>,
 }
+
+/// The comment threads and user items of the caller's session.
+#[ww_trait(local = "Threads")]
+pub trait ThreadsApi {
+    /// The comment threads of the project that `query` names, of every actor, by the id of their first comment. The
+    /// page starts after the thread `after` and holds at most `limit`.
+    #[effect(read)]
+    fn list(query: ThreadQuery<'i>, after: Option<EntryRef>, limit: u16) -> Result<ThreadPage<'i>, SessionError>;
+
+    /// The comments and markers of the project, of every actor, ordered by id. The page starts after the item `after`
+    /// and holds at most `limit`.
+    #[effect(read)]
+    fn user_items(after: Option<EntryRef>, limit: u16) -> Result<UserItemPage<'i>, SessionError>;
+
+    /// Starts a comment thread on `targets` and returns its id; no target: about the whole session. On a comment
+    /// alone it is a reply to that comment's thread, which has no tags. In a comparison, a comment on tracks of one
+    /// compared project alone goes into that project.
+    #[effect(edit)]
+    fn comment(
+        targets: MaxLen<RefVec<'i, Target<'i>>, TARGETS_MAX>,
+        text: MaxLen<&'i str, COMMENT_MAX>,
+        tags: MaxLen<RefVec<'i, MaxLen<&'i str, TAG_MAX>>, TAGS_MAX>,
+    ) -> Result<EntryRef, SessionError>;
+
+    /// Replies to the thread of the comment `thread` and returns the reply's id. With `state` it resolves or reopens
+    /// the thread too, and the text may be blank.
+    #[effect(edit)]
+    fn reply(thread: EntryRef, text: MaxLen<&'i str, COMMENT_MAX>, state: Option<ThreadState>) -> Result<EntryRef, SessionError>;
+
+    /// Resolves the thread of the comment `thread`, or with `resolved` false opens it again: a reply without text.
+    #[effect(edit)]
+    fn resolve(thread: EntryRef, resolved: bool) -> Result<EntryRef, SessionError>;
+
+    /// Changes a comment's text and tags; a reply has no tags. With `read_at`, the version read (its `changed`), a
+    /// change since refuses with `Conflict`.
+    #[effect(edit)]
+    fn edit(
+        post: EntryRef,
+        read_at: Option<EntryRef>,
+        text: MaxLen<&'i str, COMMENT_MAX>,
+        tags: MaxLen<RefVec<'i, MaxLen<&'i str, TAG_MAX>>, TAGS_MAX>,
+    ) -> Result<(), SessionError>;
+
+    /// Adds `targets` to the thread of the comment `thread`, those it is not on yet. `read_at` as for `edit_comment`.
+    #[effect(edit)]
+    fn add_targets(
+        thread: EntryRef,
+        read_at: Option<EntryRef>,
+        targets: MaxLen<RefVec<'i, Target<'i>>, TARGETS_MAX>,
+    ) -> Result<(), SessionError>;
+
+    /// Takes the target at `index` of the thread's `targets` off the thread of the comment `thread`. `read_at` as for
+    /// `edit_comment`.
+    #[effect(edit)]
+    fn remove_target(thread: EntryRef, read_at: Option<EntryRef>, index: Index<Item, u8>) -> Result<(), SessionError>;
+
+    /// Changes the text of comments and the name of markers, of any actor: all of them, or none.
+    #[effect(edit)]
+    fn edit_items(entries: MaxLen<RefVec<'i, EntryRef>, ENTRIES_MAX>, text: MaxLen<&'i str, COMMENT_MAX>) -> Result<(), SessionError>;
+
+    /// Deletes comments, with their replies, and markers, of any actor: all of them, or none.
+    #[effect(edit)]
+    fn delete_items(entries: MaxLen<RefVec<'i, EntryRef>, ENTRIES_MAX>) -> Result<(), SessionError>;
+}
+
+#[cfg(feature = "local")]
+pub use crate::local::{Threads, ThreadsDyn};

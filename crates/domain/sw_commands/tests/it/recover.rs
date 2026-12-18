@@ -8,7 +8,7 @@ use crate::session::{cycle, refused};
 use crate::{Bench, WALL_ZERO};
 use sw_api::Scopewright as _;
 use sw_commands::Limits;
-use sw_session_api::{Project as _, Session as _, SessionError};
+use sw_session_api::{Project as _, Session as _, SessionError, Threads as _};
 use ww_api::prelude::MaxLen;
 
 /// The record of the bench's first session, so a restart on the same root opens the same one.
@@ -20,6 +20,7 @@ async fn commented(bench: &Bench) {
     bench
         .served
         .session()
+        .threads()
         .comment(&Bench::person(), on(&[time(10)]), text("do not lose me"), tags)
         .await
         .expect("put");
@@ -49,7 +50,7 @@ async fn a_spilled_session_is_listed_and_opens_back_with_what_it_held() {
 
     let path = recovered.path.clone();
     session.open(&cx, path).await.expect("opened back");
-    let items = session.user_items(&cx, None, 50).await.expect("readable");
+    let items = session.threads().user_items(&cx, None, 50).await.expect("readable");
     assert_eq!(items.items.len(), 1, "the comment comes back: {items:?}");
     assert!(session.untitled(&cx).await.expect("readable").is_empty(), "removed from the list once opened");
 }

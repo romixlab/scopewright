@@ -600,601 +600,6 @@
         ]
       }
     },
-    "session.threads": {
-      "description": "The comment threads of the project that `query` names, of every actor, by the id of their first comment. The page starts after the thread `after` and holds at most `limit`.",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "query": {
-            "$ref": "#/$defs/ThreadQuery"
-          },
-          "after": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/$defs/EntryRef"
-              }
-            ]
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 65535
-          }
-        },
-        "required": [
-          "query",
-          "limit"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/ThreadPage"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.user_items": {
-      "description": "The comments and markers of the project, of every actor, ordered by id. The page starts after the item `after` and holds at most `limit`.",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "after": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/$defs/EntryRef"
-              }
-            ]
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 65535
-          }
-        },
-        "required": [
-          "limit"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/UserItemPage"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.comment": {
-      "description": "Starts a comment thread on `targets` and returns its id; no target: about the whole session. On a comment alone it is a reply to that comment's thread, which has no tags. In a comparison, a comment on tracks of one compared project alone goes into that project.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "targets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/Target"
-            },
-            "maxItems": 64
-          },
-          "text": {
-            "type": "string",
-            "maxLength": 4096,
-            "description": "At most 4096 bytes of UTF-8."
-          },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 32,
-              "description": "At most 32 bytes of UTF-8."
-            },
-            "maxItems": 8
-          }
-        },
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/EntryRef"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.reply": {
-      "description": "Replies to the thread of the comment `thread` and returns the reply's id. With `state` it resolves or reopens the thread too, and the text may be blank.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "thread": {
-            "$ref": "#/$defs/EntryRef"
-          },
-          "text": {
-            "type": "string",
-            "maxLength": 4096,
-            "description": "At most 4096 bytes of UTF-8."
-          },
-          "state": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/$defs/ThreadState"
-              }
-            ]
-          }
-        },
-        "required": [
-          "thread"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/EntryRef"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.resolve": {
-      "description": "Resolves the thread of the comment `thread`, or with `resolved` false opens it again: a reply without text.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "thread": {
-            "$ref": "#/$defs/EntryRef"
-          },
-          "resolved": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "thread",
-          "resolved"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/EntryRef"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.edit_comment": {
-      "description": "Changes a comment's text and tags; a reply has no tags. With `read_at`, the version read (its `changed`), a change since refuses with `Conflict`.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "post": {
-            "$ref": "#/$defs/EntryRef"
-          },
-          "read_at": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/$defs/EntryRef"
-              }
-            ]
-          },
-          "text": {
-            "type": "string",
-            "maxLength": 4096,
-            "description": "At most 4096 bytes of UTF-8."
-          },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 32,
-              "description": "At most 32 bytes of UTF-8."
-            },
-            "maxItems": 8
-          }
-        },
-        "required": [
-          "post"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.add_targets": {
-      "description": "Adds `targets` to the thread of the comment `thread`, those it is not on yet. `read_at` as for `edit_comment`.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "thread": {
-            "$ref": "#/$defs/EntryRef"
-          },
-          "read_at": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/$defs/EntryRef"
-              }
-            ]
-          },
-          "targets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/Target"
-            },
-            "maxItems": 64
-          }
-        },
-        "required": [
-          "thread"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.remove_target": {
-      "description": "Takes the target at `index` of the thread's `targets` off the thread of the comment `thread`. `read_at` as for `edit_comment`.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "thread": {
-            "$ref": "#/$defs/EntryRef"
-          },
-          "read_at": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/$defs/EntryRef"
-              }
-            ]
-          },
-          "index": {
-            "type": "string",
-            "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 255). a plain number is taken in its unit",
-            "x-quantity": "count",
-            "x-unit": "item"
-          }
-        },
-        "required": [
-          "thread",
-          "index"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.edit_items": {
-      "description": "Changes the text of comments and the name of markers, of any actor: all of them, or none.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "entries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/EntryRef"
-            },
-            "maxItems": 64
-          },
-          "text": {
-            "type": "string",
-            "maxLength": 4096,
-            "description": "At most 4096 bytes of UTF-8."
-          }
-        },
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.delete_items": {
-      "description": "Deletes comments, with their replies, and markers, of any actor: all of them, or none.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "entries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/EntryRef"
-            },
-            "maxItems": 64
-          }
-        },
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
     "session.spectrogram": {
       "description": "Computes the spectrogram of the lane of a sound track as jobs, shown as a heat-map lane while it grows (TL-10): a part per sound file placed on the track, over that file's span (TL-244). With the lane's settings only the parts it lacks are computed; other settings compute every part anew. Answers the job of `track`'s part.",
       "effects": [
@@ -2002,6 +1407,601 @@
         "required": [
           "job"
         ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.threads.list": {
+      "description": "The comment threads of the project that `query` names, of every actor, by the id of their first comment. The page starts after the thread `after` and holds at most `limit`.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "query": {
+            "$ref": "#/$defs/ThreadQuery"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/EntryRef"
+              }
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        },
+        "required": [
+          "query",
+          "limit"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ThreadPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.threads.user_items": {
+      "description": "The comments and markers of the project, of every actor, ordered by id. The page starts after the item `after` and holds at most `limit`.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/EntryRef"
+              }
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        },
+        "required": [
+          "limit"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/UserItemPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.threads.comment": {
+      "description": "Starts a comment thread on `targets` and returns its id; no target: about the whole session. On a comment alone it is a reply to that comment's thread, which has no tags. In a comparison, a comment on tracks of one compared project alone goes into that project.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Target"
+            },
+            "maxItems": 64
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "At most 4096 bytes of UTF-8."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 32,
+              "description": "At most 32 bytes of UTF-8."
+            },
+            "maxItems": 8
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/EntryRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.threads.reply": {
+      "description": "Replies to the thread of the comment `thread` and returns the reply's id. With `state` it resolves or reopens the thread too, and the text may be blank.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "thread": {
+            "$ref": "#/$defs/EntryRef"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "At most 4096 bytes of UTF-8."
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/ThreadState"
+              }
+            ]
+          }
+        },
+        "required": [
+          "thread"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/EntryRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.threads.resolve": {
+      "description": "Resolves the thread of the comment `thread`, or with `resolved` false opens it again: a reply without text.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "thread": {
+            "$ref": "#/$defs/EntryRef"
+          },
+          "resolved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "thread",
+          "resolved"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/EntryRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.threads.edit": {
+      "description": "Changes a comment's text and tags; a reply has no tags. With `read_at`, the version read (its `changed`), a change since refuses with `Conflict`.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "post": {
+            "$ref": "#/$defs/EntryRef"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/EntryRef"
+              }
+            ]
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "At most 4096 bytes of UTF-8."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 32,
+              "description": "At most 32 bytes of UTF-8."
+            },
+            "maxItems": 8
+          }
+        },
+        "required": [
+          "post"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.threads.add_targets": {
+      "description": "Adds `targets` to the thread of the comment `thread`, those it is not on yet. `read_at` as for `edit_comment`.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "thread": {
+            "$ref": "#/$defs/EntryRef"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/EntryRef"
+              }
+            ]
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Target"
+            },
+            "maxItems": 64
+          }
+        },
+        "required": [
+          "thread"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.threads.remove_target": {
+      "description": "Takes the target at `index` of the thread's `targets` off the thread of the comment `thread`. `read_at` as for `edit_comment`.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "thread": {
+            "$ref": "#/$defs/EntryRef"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/EntryRef"
+              }
+            ]
+          },
+          "index": {
+            "type": "string",
+            "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 255). a plain number is taken in its unit",
+            "x-quantity": "count",
+            "x-unit": "item"
+          }
+        },
+        "required": [
+          "thread",
+          "index"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.threads.edit_items": {
+      "description": "Changes the text of comments and the name of markers, of any actor: all of them, or none.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/EntryRef"
+            },
+            "maxItems": 64
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "At most 4096 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.threads.delete_items": {
+      "description": "Deletes comments, with their replies, and markers, of any actor: all of them, or none.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/EntryRef"
+            },
+            "maxItems": 64
+          }
+        },
+        "required": []
       },
       "result": {
         "oneOf": [
@@ -4309,7 +4309,7 @@
       }
     },
     "view.mark": {
-      "description": "Places a named marker on a target and returns its id; `session.user_items` lists it.",
+      "description": "Places a named marker on a target and returns its id; `session.threads.user_items` lists it.",
       "effects": [
         "edit"
       ],
@@ -7100,7 +7100,7 @@
             "Entry"
           ],
           "additionalProperties": false,
-          "description": "Comments or markers were put, changed or deleted: read `session.threads` or `session.user_items` again. `session.history.revert` takes this entry back."
+          "description": "Comments or markers were put, changed or deleted: read `session.threads.list` or `session.threads.user_items` again. `session.history.revert` takes this entry back."
         },
         {
           "const": "View",
@@ -11596,7 +11596,7 @@
         },
         "older": {
           "type": "string",
-          "description": "How many older replies are left out; `session.user_items` lists them. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "description": "How many older replies are left out; `session.threads.user_items` lists them. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
           "x-quantity": "fixed",
           "x-unit": "item",
           "x-storage": "u32"
@@ -11698,7 +11698,7 @@
       },
       "required": [],
       "additionalProperties": false,
-      "description": "Which threads `session.threads` lists; each field set narrows the list.",
+      "description": "Which threads `session.threads.list` lists; each field set narrows the list.",
       "title": "ThreadQuery"
     },
     "ThreadState": {

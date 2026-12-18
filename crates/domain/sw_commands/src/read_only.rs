@@ -141,7 +141,7 @@ mod tests {
     #[test]
     fn a_read_only_session_refuses_changes_and_keeps_moves() {
         assert!(refuses("view.mark", false, false), "a marker is a change");
-        assert!(refuses("session.comment", false, false));
+        assert!(refuses("session.threads.comment", false, false));
         assert!(refuses("capture.record", false, false));
         assert!(refuses("pw0.gpio.set", false, true), "an act the session would write");
         assert!(!refuses("session.project.close", false, false), "a close ends it");

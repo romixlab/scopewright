@@ -8,7 +8,7 @@ use futures_lite::StreamExt;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{CursorId, MarkerKind, SessionTime};
-use sw_session_api::{ChangeKind, History as _, Project as _, Session as _};
+use sw_session_api::{ChangeKind, History as _, Project as _, Session as _, Threads as _};
 use sw_view_api::View as _;
 use wire_weaver::call::CallError;
 use wire_weaver::stream::Positioned;
@@ -79,6 +79,6 @@ async fn a_read_only_session_hears_what_the_writer_adds() {
         panic!("the feed ended");
     };
     tokio::time::timeout(FOLLOW_MAX, gap).await.expect("the reader hears of the marker");
-    let items = reader.served.session().user_items(&cx, None, 10).await.expect("readable");
+    let items = reader.served.session().threads().user_items(&cx, None, 10).await.expect("readable");
     assert_eq!(items.items.len(), 1, "the writer's marker reads");
 }

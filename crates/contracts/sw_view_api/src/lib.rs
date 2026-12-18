@@ -44,7 +44,7 @@ pub trait ViewApi {
     #[effect(edit)]
     fn show(range: TimeRange, tracks: Option<MaxLen<RefVec<'i, TrackRef>, TRACKS_MAX>>) -> Result<(), ViewError>;
 
-    /// Places a named marker on a target and returns its id; `session.user_items` lists it.
+    /// Places a named marker on a target and returns its id; `session.threads.user_items` lists it.
     #[effect(edit)]
     fn mark(target: Target<'i>, name: MaxLen<&'i str, MARKER_NAME_MAX>, kind: MarkerKind) -> Result<EntryRef, ViewError>;
 

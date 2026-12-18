@@ -8,7 +8,7 @@ use crate::session::refused;
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, EntryRef, LookupError, MarkerKind, SessionTime, TargetOwned};
 use sw_session_api::{
-    ChangeKind, History as _, Project as _, Session as _, SessionError, Tapes as _, UserItemInfoOwned, UserItemKindOwned,
+    ChangeKind, History as _, Project as _, Session as _, SessionError, Tapes as _, Threads as _, UserItemInfoOwned, UserItemKindOwned,
 };
 use sw_view_api::{View as _, ViewError};
 use wire_weaver::CallContext;
@@ -37,12 +37,12 @@ pub(crate) fn time(nanos: i64) -> TargetOwned {
 /// `words` as a comment of `cx`. Its id.
 async fn comment(bench: &Bench, cx: &CallContext, words: &str) -> EntryRef {
     let tags = MaxLen::new(Vec::new()).expect("none");
-    bench.served.session().comment(cx, on(&[time(10)]), text(words), tags).await.expect("put")
+    bench.served.session().threads().comment(cx, on(&[time(10)]), text(words), tags).await.expect("put")
 }
 
 /// The comments and markers as an agent reads them.
 async fn items(bench: &Bench) -> Vec<UserItemInfoOwned> {
-    let page = bench.served.session().user_items(&Bench::agent(), None, 50).await.expect("readable");
+    let page = bench.served.session().threads().user_items(&Bench::agent(), None, 50).await.expect("readable");
     page.items.into_inner()
 }
 
@@ -73,12 +73,12 @@ async fn a_person_and_an_agent_comment_edit_and_take_back() {
     assert!(session.tapes().list(&person).await.expect("readable").is_empty(), "no edit opens a tape");
     assert!(session.current(&person).await.expect("the one session").unsaved);
 
-    session.edit_items(&agent, entries(&[mine, marked]), text("noise")).await.expect("both");
+    session.threads().edit_items(&agent, entries(&[mine, marked]), text("noise")).await.expect("both");
     let [ChangeKind::Entry(edit)] = follower.seen()[..] else {
         panic!("one entry for both")
     };
     session.history().revert(&person, edit).await.expect("the agent's edit");
-    session.delete_items(&person, entries(&[marked])).await.expect("deleted");
+    session.threads().delete_items(&person, entries(&[marked])).await.expect("deleted");
     assert_eq!(said(&bench).await, [("a spike".to_owned(), Bench::person_id())]);
     session.history().undo(&person).await.expect("the delete");
     session.history().redo(&person).await.expect("the delete again");
@@ -100,11 +100,11 @@ async fn an_edit_that_fits_nothing_is_refused_with_the_reason() {
     assert_eq!(refused(session.history().undo(&cx).await), Some(SessionError::NothingToUndo));
     assert_eq!(refused(session.history().redo(&cx).await), Some(SessionError::NothingToUndo));
     let tags = || MaxLen::new(Vec::new()).expect("none");
-    let blank = session.comment(&cx, on(&[time(1)]), text(" "), tags()).await;
+    let blank = session.threads().comment(&cx, on(&[time(1)]), text(" "), tags()).await;
     assert!(matches!(blank, Err(CallError::Common(_))), "{blank:?}");
     let blank = bench.served.view().mark(&cx, time(1), text(" "), MarkerKind::Note).await;
     assert!(matches!(blank, Err(CallError::Common(_))), "{blank:?}");
-    let none = session.user_items(&cx, None, 0).await;
+    let none = session.threads().user_items(&cx, None, 0).await;
     assert!(matches!(none, Err(CallError::Common(_))), "{none:?}");
     assert!(follower.seen().is_empty(), "nothing changed");
 
@@ -112,7 +112,7 @@ async fn an_edit_that_fits_nothing_is_refused_with_the_reason() {
     let put = items(&bench).await[0].changed;
     session.history().undo(&cx).await.expect("taken back");
     let unknown = LookupError::UnknownEntry;
-    let reply = session.comment(&cx, on(&[TargetOwned::Entry(gone)]), text("why?"), tags()).await;
+    let reply = session.threads().comment(&cx, on(&[TargetOwned::Entry(gone)]), text("why?"), tags()).await;
     assert_eq!(refused(reply), Some(SessionError::Lookup { lookup: unknown }));
     let marker = bench.served.view().mark(&cx, TargetOwned::Entry(gone), text("here"), MarkerKind::Note).await;
     assert_eq!(refused(marker), Some(ViewError::Lookup { lookup: unknown }));
@@ -132,6 +132,7 @@ async fn a_save_keeps_the_comments_and_a_discard_drops_the_later_ones() {
 
     comment(&bench, &Bench::agent(), "dropped").await;
     session
+        .threads()
         .edit_items(&cx, entries(&[first]), text("edited"))
         .await
         .expect("an item of before the save");

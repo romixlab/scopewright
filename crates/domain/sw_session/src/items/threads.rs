@@ -1,5 +1,5 @@
-//! The project's comment threads as `session.threads` lists them (MRK-5): eventfull's threads, their targets on the
-//! command API.
+//! The project's comment threads as `session.threads.list` lists them (MRK-5): eventfull's threads, their targets on
+//! the command API.
 
 use super::read::{PAGE_TEXT_MAX, cut, span_of};
 use crate::tapes::Tapes;
@@ -39,7 +39,7 @@ impl Tapes {
         }
     }
 
-    /// `thread` as `session.threads` lists it.
+    /// `thread` as `session.threads.list` lists it.
     fn thread_info(&self, thread: &Thread) -> ThreadInfoOwned {
         let older = thread.replies.len().saturating_sub(REPLIES_MAX);
         let replies = thread.replies[older..].iter().map(post_info).collect();
@@ -56,7 +56,7 @@ impl Tapes {
     }
 }
 
-/// `post` as `session.threads` lists it, what another program wrote longer than its limits cut.
+/// `post` as `session.threads.list` lists it, what another program wrote longer than its limits cut.
 fn post_info(post: &Post) -> PostInfoOwned {
     PostInfoOwned {
         id: post.id,

@@ -135,7 +135,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     refused while changes are unsaved. The timeline draws the focused session's store (`Commands::stores`).
   - Done: comments and markers are eventfull's own user items, put, changed and deleted as entries of the project
     track, each by its actor (`sw_session/src/items/`). An actor undoes its own entries; anyone reverts any entry.
-    `session.user_items` lists them. A discard of a saved project takes back the entries since its last save.
+    `session.threads.user_items` lists them. A discard of a saved project takes back the entries since its last save.
   - Tests: `sw_commands/tests/it/project.rs`, `saving.rs`, `spilling.rs`, `sessions.rs`, `edits.rs`, `tapes.rs` and
     `memory.rs`, `sw_session/src/stored.rs`, `tape_tests.rs` and `items/tests.rs`, `scopewright/tests/it/layouts.rs`
     and `keep.rs`, `sw_timeline_ui/tests/it/main.rs`.
@@ -303,7 +303,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.tapes` (`list`, `rename`, `open_sound`, `open_file`, `open_file_onto`, `file_time`,
     `remove_file_run`, `extract`, `remove`).
   - Done: `session.sources` (`list`, `attach_decoder`, `detach_decoder`).
-  - Missing: `threads`, `analyses`; the MCP list grouped by level.
+  - Done: `session.threads` (`list`, `user_items`, `comment`, `reply`, `resolve`, `edit`, `add_targets`,
+    `remove_target`, `edit_items`, `delete_items`).
+  - Missing: `analyses`; the MCP list grouped by level.
 - ✅ **AI-2 MCP**: list, describe, query, execute and batch over the command API by dotted path, devices included
   (`sw_mcp`). The schema and the JSON come from the API's model through `ww_json`, nothing per command. Each
   session is an agent actor, and every call goes through the gate as it. A held call reports its approval as
@@ -605,9 +607,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **TL-11 Comment threads**: comments are eventfull's threads (its MRK-5): a first comment on any number of
   targets, replies, a resolve or a reopen, shown in the commentary lane under the ruler, as in Zyablik.
   - Done: the command API reads and writes them, so an agent over MCP posts, answers and resolves as a person does.
-    `session.comment` takes targets (none: the whole session), and a target names a run of items or a stretch of a
-    track; `session.threads` lists them by state, author, tag or text; `reply`, `resolve`, `edit_comment` with the
-    version read, `add_targets` and `remove_target` (`sw_session/src/items/posts.rs`, `threads.rs`,
+    `session.threads.comment` takes targets (none: the whole session), and a target names a run of items or a stretch of
+    a track; `session.threads.list` lists them by state, author, tag or text; `reply`, `resolve`, `edit_comment` with
+    the version read, `add_targets` and `remove_target` (`sw_session/src/items/posts.rs`, `threads.rs`,
     `sw_commands/src/session.rs`). Comments saved before read as threads: the stored items did not change.
   - Tests: `sw_session/src/items/thread_tests.rs`, `sw_commands/tests/it/threads.rs`.
   - Done: the timeline shows the commentary lane from the first frame. C on a selection opens the composer; a post,

@@ -18,6 +18,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Save, spill and close moved to `session.project`; the RAM state left `SessionInfo` for `session.project.storage` (AI-22).
 - Tape and file commands moved to `session.tapes`: `list`, `rename`, `extract`, `remove`, the opens (AI-22).
 - Sources and decoder attachments moved to `session.sources`: `list`, `attach_decoder`, `detach_decoder` (AI-22).
+- Comment and marker commands moved to `session.threads`; `edit_comment` is now `threads.edit` (AI-22).
 
 ### Fixed
 
