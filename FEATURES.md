@@ -68,7 +68,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.suggest_path` names a free file in the projects folder after the first opened file, else the
     first role, and the date (`sw_commands/src/suggest.rs`).
   - Done: the bottom bar shows the session's size and whether it lies in RAM, in the untitled folder or saved; once
-    spilled, a quiet item says where and offers Save as to a path filled with the suggested one. The File menu has
+    spilled, a quiet item says where and offers Save as to a path filled with the suggested one. A spill says when on
+    the session's clock and why (past `session.spill_bytes`, unsaved for `session.spill_idle`, asked, a file opened
+    or a comparison), with the bytes it held, in a notice, that item and `session.current` (`SpillNote`); the log
+    has `session.spilled`. The File menu has
     Save (Ctrl+S), Save as new (Ctrl+Shift+S) and Close session (Ctrl+W). Closing the session or the window with
     unsaved changes asks Save, Discard or Cancel, the app's one modal. A recording stopped at the RAM limit is a
     notice. The limits come from the settings and the machine's RAM, and follow a change of them. While a save runs,
@@ -105,7 +108,14 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_api::Caller`). The main window keeps one tab, marks a tab shown elsewhere and raises its window on a click
     (`scopewright/src/window.rs`, `project_window.rs`, `sw_commands/src/window.rs`). Tests:
     `scopewright/tests/it/windows.rs`, `sw_commands/tests/it/windows.rs`.
-  - Next: the project's colour band on its tab.
+  - Done: each project has its own colour, an index into the host's palette, kept as a user item of the project; a
+    new session's default is picked among the colours the sessions open hold the fewest, lowest index first
+    (`sw_items::colour`, `sw_session/src/colour.rs`, `sw_commands/src/colour.rs`). `session.set_colour` and a tab's
+    menu change it; the colour bands the tab, with a menu entry per colour (`sw_session_ui/src/tabs/`). Tests:
+    `sw_session/src/colour.rs`, `sw_commands/src/colour.rs`, `sw_commands/tests/it/sessions.rs`.
+  - Done: through eventfull's project colours (TRK-22), the colour bands a comparison's lane heads and source
+    badges too, read by `Commands::project_colour` across the open sessions (`sw_commands/src/colour.rs`,
+    `sw_timeline_ui/src/lib.rs`). Tests: `scopewright/tests/it/tabs.rs`.
   - Done: a recording and an act on hardware go to the caller's session. A device stream is recorded by one session
     at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_commands/src/recorders.rs`).
     Changes of the process (devices, roles, sources, layouts, actors, grants, approvals) reach every session's
@@ -622,8 +632,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     its data is whole (`sw_items/src/derived.rs`, `sw_session/src/recipes.rs`, `sw_jobs/src/recipes.rs`). An opened
     project computes again, as a job, each result whose job still ran at the save, and those reading one computed
     again, in the order of their inputs. Test: `sw_commands/tests/it/spectrogram.rs`.
-  - Planned: the `analysis.<kind>.save` setting, a result left out of the save shown as a hole "not saved,
-    recomputing", and spill and memory limits counting it alike. It waits on eventfull's runs not saved with the
+  - Planned: the `analysis.<kind>.save` setting, and a result left out of the save shown as a hole "not saved,
+    recomputing". Such a result does not count toward `session.spill_bytes`: a spill for it would write to disk what
+    a save leaves out. It counts toward `session.memory_max`. It waits on eventfull's runs not saved with the
     project.
 - ✅ **TL-231 An idle session followed its clock**: a fresh session's timeline opened in Follow, so the ruler
   scrolled with the session's clock and the overview strip's window box grew, though nothing recorded.
@@ -637,6 +648,15 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: eventfull's bar parts (its TL-233) in two slots of vhrd_egui's bottom bar (its CHR-44): `Timeline readout`
     and `Timeline tools` (`sw_timeline_ui/src/app_bar.rs`, `scopewright/src/window.rs`). A click there goes to the
     timeline. Tests: `scopewright/tests/it/timeline_bar.rs`.
+- 🐛 **TL-234 A removed spectrogram keeps its RAM**: Remove or a change of settings hides the spectrogram's run, but
+  a session in RAM keeps its bytes, and they count toward `session.spill_bytes`. On a 45 s sound file a spectrogram
+  replaced once holds 410 MB. An eventfull memory store cannot drop a run; it waits on that, or on TL-230's runs not
+  saved with the project.
+- 📋 **TL-235 Compact spectrogram storage**: a spectrogram takes 22.7 KB per step in the store, 774 MB for 3 min of
+  192 kHz sound at the default settings, 8 times its sound. Most of it is eventfull's space overviews and per-block
+  overhead, not the f32 values. Planned in eventfull: no space overviews and larger tiles for a grid track, and a
+  setting to keep power as dB in i16 or u8 over a stated range, with a test of the heat map's difference. Then the
+  spectrogram settings offer it (`sw_jobs/src/spectrogram.rs`).
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

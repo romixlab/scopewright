@@ -9,7 +9,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_commands::{HeldTasks, SPILL_TASK};
-use sw_session_api::{JobStateOwned, KeptOwned, Session as _};
+use sw_session_api::{JobStateOwned, KeptOwned, Session as _, SpillWhy};
 use tokio::task::JoinHandle;
 
 /// Steps the test runtime takes at most for a call to reach a state.
@@ -73,7 +73,11 @@ async fn a_spill_copies_on_a_task_of_its_own_while_the_session_answers() {
     assert!(tasks.take().is_none(), "one spill");
     let [folder] = scratch(&bench).try_into().expect("one scratch folder");
     let current = session.current(&cx).await.expect("the one session");
-    assert_eq!(current.storage.kept, KeptOwned::Spilled { path: at(&folder) }, "the session says where it lies");
+    let KeptOwned::Spilled { path, spill: Some(note) } = current.storage.kept else {
+        panic!("spilled with a note")
+    };
+    assert_eq!(path, at(&folder), "the session says where it lies");
+    assert_eq!(note.why, SpillWhy::Asked, "spilled by session.spill");
 }
 
 #[tokio::test(start_paused = true)]

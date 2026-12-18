@@ -10,7 +10,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::TapeRun;
 use sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwned};
 use sw_commands::Limits;
-use sw_session_api::{FilePathOwned, KeptOwned, PROJECT_PATH_MAX, Session as _, StorageOwned, TapeInfoOwned};
+use sw_session_api::{FilePathOwned, KeptOwned, PROJECT_PATH_MAX, Session as _, SpillWhy, StorageOwned, TapeInfoOwned};
 use sw_sound_testkit::Clip;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -93,7 +93,12 @@ async fn a_session_spills_once_it_holds_its_spill_bytes() {
     let spilled = until_kept(&bench, |kept| matches!(kept, KeptOwned::Spilled { .. })).await;
     let folders = scratch(&bench);
     assert_eq!(folders.len(), 1, "one scratch folder");
-    assert_eq!(spilled.kept, KeptOwned::Spilled { path: at(&folders[0]) }, "the session says where it lies");
+    let KeptOwned::Spilled { path, spill: Some(note) } = &spilled.kept else {
+        panic!("spilled with a note: {spilled:?}")
+    };
+    assert_eq!(*path, at(&folders[0]), "the session says where it lies");
+    assert_eq!(note.why, SpillWhy::Size { spill_bytes: Count::new(MIB / 4) }, "past spill_bytes");
+    assert!(note.in_memory.get() >= MIB / 4, "the bytes it held then: {note:?}");
     assert!(spilled.bytes.get() >= MIB / 4, "{spilled:?}");
     let tapes = bench.served.session().tapes(&Bench::person()).await.expect("readable");
     assert!(tapes.iter().any(|listed| listed.tape == tape.tape), "the tape reads on from the folder");
@@ -108,6 +113,10 @@ async fn a_session_spills_once_its_data_sat_unsaved() {
     tokio::time::sleep(Duration::from_secs(20)).await;
     let spilled = until_kept(&bench, |kept| matches!(kept, KeptOwned::Spilled { .. })).await;
     assert_eq!(scratch(&bench).len(), 1, "spilled after 5 minutes: {spilled:?}");
+    let KeptOwned::Spilled { spill: Some(note), .. } = &spilled.kept else {
+        panic!("spilled with a note: {spilled:?}")
+    };
+    assert_eq!(note.why, SpillWhy::Idle { spill_idle: Secs::new(300) }, "unsaved past spill_idle");
     assert!(storage(&bench).await.in_memory.get() < spilled.bytes.get(), "the pieces moved left RAM");
 }
 

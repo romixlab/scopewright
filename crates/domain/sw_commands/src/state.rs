@@ -179,14 +179,37 @@ impl Session {
     /// The session as `session.list` shows it.
     pub(crate) fn info(&self) -> SessionInfoOwned {
         let saved = locked(&self.project).as_ref().and_then(|project| project.saved().cloned());
+        // One lock of `tapes`: two live in the same struct literal would deadlock on each other.
+        let (unsaved, colour) = {
+            let tapes = self.tapes();
+            (tapes.unstored(), tapes.colour())
+        };
         SessionInfoOwned {
             id: self.id,
             name: saved.as_ref().map_or_else(|| self.name.clone(), |saved| saved.name.clone()),
             storage: memory::storage(self, saved.is_some()),
             path: saved.map(|saved| ProjectPathOwned(saved.path)),
-            unsaved: self.tapes().unstored(),
+            unsaved,
             read_only: self.read_only(),
             compares: self.compares(),
+            colour,
+        }
+    }
+
+    /// This session's own colour, an index into the host's palette; `None` for one not coloured yet (PLAT-8).
+    pub(crate) fn colour(&self) -> Option<u8> {
+        self.tapes().colour()
+    }
+
+    /// Gives this session a colour from the host's palette among those `used` holds the fewest, unless it already
+    /// has one or follows another process's file (PLAT-8).
+    pub(crate) fn ensure_colour(&self, used: &[u8]) {
+        if self.read_only() || self.colour().is_some() {
+            return;
+        }
+        let colour = crate::colour::default_colour(used);
+        if let Err(error) = self.change_tapes(|tapes| tapes.set_colour(colour)) {
+            self.unrecorded(&error);
         }
     }
 

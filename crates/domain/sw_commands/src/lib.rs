@@ -16,6 +16,7 @@ mod calls;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
 mod clock;
+mod colour;
 mod compare;
 mod devices;
 mod edits;
@@ -167,6 +168,7 @@ impl Commands {
     fn starting(common: &Common, tapes: Tapes, record: [u8; 16], project: Option<project::Project>) -> Self {
         let name = ww_api::prelude::MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
         let first = Session::new(common.clone(), (SESSION, name), tapes, record, project);
+        first.ensure_colour(&[]);
         let process = Process::new(common, record, first);
         memory::keep(&process.focused());
         Self { process, caller: sw_actors::Connection::LOCAL }

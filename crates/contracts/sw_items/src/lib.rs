@@ -3,8 +3,8 @@
 //!
 //! An item type is named as eventfull names one, by crate and path ([ITEMS_CRATE] and the type's path). Written so
 //! far: the [act] on hardware, a span item of the Who track (AI-8), the [tape], a user item of the project per tape
-//! (PLAT-8), the [derived] track's recipe, a user item of the project per result of an analysis, and the [i2c] call,
-//! a span item of a bus's I2C track (I2C-2).
+//! (PLAT-8), the [derived] track's recipe, a user item of the project per result of an analysis, the [colour] of
+//! the project itself (PLAT-8), and the [i2c] call, a span item of a bus's I2C track (I2C-2).
 //!
 //! Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes
 //! only as wire_weaver's evolution rules allow (its docs, `evolution/versions.md`). It names no type of a crate on
@@ -15,6 +15,7 @@
 pub mod act;
 #[cfg(feature = "std")]
 mod act_text;
+pub mod colour;
 pub mod derived;
 pub mod i2c;
 #[cfg(feature = "std")]

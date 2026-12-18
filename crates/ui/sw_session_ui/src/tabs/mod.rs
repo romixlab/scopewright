@@ -6,9 +6,10 @@
 //! opens a new session. A tab's close goes through [`Keeper::close_tab`](crate::Keeper::close_tab), which asks first
 //! when the session has unsaved changes. A session whose project another process writes carries a read-only tag.
 //!
-//! A tab's menu moves its project to an OS window of its own ([`OWN_WINDOW`]) and back ([`BACK`]). The main
-//! window's tabs mark the sessions shown in a window of their own ([`ProjectTabs::set_elsewhere`]); a project
-//! window's tabs show its one session ([`ProjectTabs::only`]).
+//! A tab's menu moves its project to an OS window of its own ([`OWN_WINDOW`]) and back ([`BACK`]), and gives its
+//! project a colour (PLAT-8): a band on the tab, and through eventfull's project colours, on its lanes' heads and
+//! source badge. The main window's tabs mark the sessions shown in a window of their own
+//! ([`ProjectTabs::set_elsewhere`]); a project window's tabs show its one session ([`ProjectTabs::only`]).
 
 mod model;
 
@@ -18,7 +19,7 @@ use sw_api::sw_session_api::COMPARED_MAX;
 use sw_panels::{Api, Changes};
 use sw_settings::SimilarOpens;
 use ve_basics::calls::Feed;
-use ve_theme::Tone;
+use ve_theme::{Tokens, Tone};
 use ve_theme::topbar::{DocMenuEntry, DocTab, DocTabs};
 use ww_si::Millis;
 
@@ -35,6 +36,19 @@ pub const BACK: (&str, &str) = ("back", "Back to the main window");
 
 /// Why the main window's last tab stays.
 pub const KEEPS_ONE: &str = "The main window keeps one project: open or make another first";
+
+/// The tab menu's colour entries (PLAT-8): each the host palette's index, its entry id and its label.
+const COLOURS: [(u8, &str, &str); 5] =
+    [(0, "colour_0", "Violet"), (1, "colour_1", "Teal"), (2, "colour_2", "Blue"), (3, "colour_3", "Pink"), (4, "colour_4", "Lime")];
+
+/// What picking a colour entry does.
+const COLOUR_TOOLTIP: &str =
+    "Bands this project's tab with this colour, and its lanes' heads and source badge when it compares with another";
+
+/// The index into the host's palette a tab menu's entry `id` gives, `None` for an entry not about a colour.
+pub fn colour_of(id: &str) -> Option<u8> {
+    COLOURS.iter().find(|(_, entry, _)| *entry == id).map(|(index, _, _)| *index)
+}
 
 /// The tag of a session shown in a window of its own, and what a click on it does.
 const ELSEWHERE: (&str, &str) = ("own window", "Shown in a window of its own: a click brings that window to the front");
@@ -208,8 +222,9 @@ impl ProjectTabs {
     }
 
     /// The strip for the top bar; empty until the first read. The main window's has the `+` button and a tab per
-    /// session, each with [OWN_WINDOW] in its menu; a project window's has its one tab, with [BACK].
-    pub fn strip(&self) -> DocTabs<'_> {
+    /// session, each with [`OWN_WINDOW`] and the colour entries in its menu; a project window's has its one tab, with
+    /// [BACK] and the colour entries. `ui` resolves the colour band from the host's palette.
+    pub fn strip(&self, ui: &egui::Ui) -> DocTabs<'_> {
         let strip = DocTabs::new().kind(KIND);
         let strip = if self.own {
             strip.menu(DocMenuEntry::new(BACK.0, BACK.1).tooltip("Moves the project back to a tab of the main window and closes this one"))
@@ -219,22 +234,32 @@ impl ProjectTabs {
                  it back here",
             ))
         };
+        let strip = COLOURS.iter().fold(strip, |strip, (_, id, label)| strip.menu(DocMenuEntry::new(id, label).tooltip(COLOUR_TOOLTIP)));
         let Some(listed) = &self.listed else {
             return strip;
         };
+        let tokens = Tokens::of_ui(ui);
         let shown = listed.tabs.iter().filter(|tab| !self.own || self.only == Some(tab.info.id));
-        let strip = shown.fold(strip, |strip, tab| strip.tab(self.tab(tab)));
+        let strip = shown.fold(strip, |strip, tab| strip.tab(self.tab(tab, &tokens)));
         match listed.tabs.iter().find(|tab| tab.info.id == listed.current) {
             Some(focused) => strip.focused(&focused.key),
             None => strip,
         }
     }
 
-    /// The strip's tab of `tab`: its name, path, unsaved dot and tags, and why its menu's entry is off.
-    fn tab<'a>(&self, tab: &'a model::Tab) -> DocTab<'a> {
+    /// The strip's tab of `tab`: its name, path, colour band, unsaved dot and tags, and why its menu's entry is off.
+    /// `tokens` resolves the colour band from the host's palette.
+    fn tab<'a>(&self, tab: &'a model::Tab, tokens: &Tokens) -> DocTab<'a> {
         let info = &tab.info;
         let path = info.path.as_ref().map_or("", |path| path.0.as_str());
         let doc = DocTab::new(&tab.key, info.name.as_str()).path(path).dirty(info.unsaved);
+        let doc = match info.colour.and_then(|index| tokens.colors.cat.get(usize::from(index))) {
+            Some(colour) => doc.color(*colour),
+            None => doc,
+        };
+        let doc = COLOURS.iter().fold(doc, |doc, (index, id, _)| {
+            if info.colour == Some(*index) { doc.menu_off(id, "Already this project's colour") } else { doc }
+        });
         let doc = if info.read_only { doc.tag(READ_ONLY.0, READ_ONLY.1) } else { doc };
         let doc = if info.compares { doc.tag(COMPARISON.0, COMPARISON.1) } else { doc };
         if self.own {
@@ -247,6 +272,12 @@ impl ProjectTabs {
             Some(reason) => doc.menu_off(OWN_WINDOW.0, reason),
             None => doc,
         }
+    }
+
+    /// Gives session `id`'s project colour `index` from the host's palette (PLAT-8); the tab menu's colour entries
+    /// call this.
+    pub fn set_colour(&mut self, id: SessionId, index: u8) {
+        self.send(Command::SetColour { session: id, index });
     }
 
     /// Why the tabs show no session, when the last read failed.

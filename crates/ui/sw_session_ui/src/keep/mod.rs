@@ -186,6 +186,19 @@ impl Keeper {
         self.notices.push(Notice { tone, text });
     }
 
+    /// A notice once the session read before moved to the untitled folder since that read: when and why. Another
+    /// session, focused now, says it on the bar alone.
+    fn notice_spill(&mut self, shown: &Shown) {
+        let Some((_, Some(note))) = shown.spilled() else { return };
+        let Some(before) = self.shown.as_ref().filter(|before| before.info.id == shown.info.id) else {
+            return;
+        };
+        if before.spilled().and_then(|(_, old)| old) != Some(note) {
+            let text = format!("The session moved to disk. {} Save it as a project from the bottom bar.", bar::spill_text(note));
+            self.notice(Tone::Accent, text);
+        }
+    }
+
     fn finish(&mut self, ctx: &egui::Context, done: Done) {
         match done {
             Done::Read(Ok(shown)) => {
@@ -194,6 +207,7 @@ impl Keeper {
                     let text = bar::full_text(&shown.info.storage);
                     self.notice(Tone::Warn, text);
                 }
+                self.notice_spill(&shown);
                 self.read_error = None;
                 let close = self.closing.take_if(|id| *id == shown.info.id).is_some();
                 self.shown = Some(shown);

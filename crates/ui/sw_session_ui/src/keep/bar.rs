@@ -1,10 +1,10 @@
 //! The session's items on the bottom bar: its size and where it lies, and once it moved to the untitled folder, a
-//! quiet item that says where and offers Save as.
+//! quiet item that says where, when and why, and offers Save as.
 
 use super::Keeper;
 use super::model::{Command, Shown};
 use egui::{TextEdit, Ui};
-use sw_api::sw_session_api::{KeptOwned, PROJECT_PATH_MAX, StorageOwned};
+use sw_api::sw_session_api::{KeptOwned, PROJECT_PATH_MAX, SpillNote, SpillWhy, StorageOwned};
 use ve_basics::trim::bytes_text;
 use ve_dash::{Item, Jobs};
 use ve_theme::{ActionButton, Tone};
@@ -28,6 +28,26 @@ pub(super) fn full_text(storage: &StorageOwned) -> String {
          recorded until it is closed.",
         bytes_text(storage.memory_max.get())
     )
+}
+
+/// When and why the session moved to the untitled folder: "At 0:47 on the session's clock its 830 MiB in RAM passed
+/// the setting `session.spill_bytes`, 512 MiB."
+pub(super) fn spill_text(note: &SpillNote) -> String {
+    let held = bytes_text(note.in_memory.get());
+    let why = match note.why {
+        SpillWhy::Size { spill_bytes } => {
+            format!("its {held} in RAM passed the setting session.spill_bytes, {}", bytes_text(spill_bytes.get()))
+        }
+        SpillWhy::Idle { spill_idle } => {
+            format!("its {held} in RAM sat unsaved for the setting session.spill_idle, {} s", spill_idle.get())
+        }
+        SpillWhy::Asked => format!("session.spill moved its {held} in RAM"),
+        SpillWhy::Opened => format!("a file opened into it moved its {held} in RAM first"),
+        SpillWhy::Compared => format!("a comparison attached it and moved its {held} in RAM"),
+        SpillWhy::Unknown(_) => format!("its {held} in RAM moved for a reason this build does not know"),
+    };
+    let at = ve_basics::countdown(0, note.at.raw() / 1_000_000_000);
+    format!("At {at} on the session's clock {why}.")
 }
 
 impl Keeper {
@@ -63,20 +83,30 @@ impl Keeper {
 
     /// The quiet item while the session lies in the untitled folder: a click opens [Self::spilled_ui].
     pub fn spilled_item(&self) -> Option<Item> {
-        let folder = self.shown.as_ref()?.spilled()?;
+        let (folder, note) = self.shown.as_ref()?.spilled()?;
         let name = folder.rsplit(['/', '\\']).next().unwrap_or(folder);
+        let when = note.map(|note| format!(" {}", spill_text(note))).unwrap_or_default();
         Some(Item::popover(SPILLED, format!("On disk in untitled/{name}")).hover(format!(
-            "The session's data moved from RAM to {folder}; it is not saved under a name. Click to save it as a project."
+            "The session's data moved from RAM to {folder}; it is not saved under a name.{when} Click to save it as a \
+             project."
         )))
     }
 
     /// The popover of [Self::spilled_item]: where the data lies, the path to save to, and Save as.
     pub fn spilled_ui(&mut self, ui: &mut Ui) {
-        let Some(folder) = self.shown.as_ref().and_then(Shown::spilled).map(str::to_owned) else {
+        let Some((folder, note)) = self
+            .shown
+            .as_ref()
+            .and_then(Shown::spilled)
+            .map(|(folder, note)| (folder.to_owned(), note.copied()))
+        else {
             ui.weak("The session lies in RAM or in its project again.");
             return;
         };
         ui.label(format!("The session's data lies in {folder}, not saved under a name."));
+        if let Some(note) = note {
+            ui.label(spill_text(&note));
+        }
         let blocked = self.path_ui(ui);
         let busy = !self.feed.commands().is_empty();
         let why = blocked.or_else(|| busy.then(|| "A command of the session still runs".to_owned()));
@@ -124,7 +154,10 @@ fn storage_hover(shown: &Shown) -> String {
             "There is no disk: it stays in RAM up to {} (setting session.memory_max), and a recording stops there.",
             bytes_text(max)
         ),
-        (KeptOwned::Spilled { path }, _) => format!("It lies in {}, not saved under a name.", path.0.as_str()),
+        (KeptOwned::Spilled { path, spill }, _) => {
+            let when = spill.as_ref().map(|note| format!(" {}", spill_text(note))).unwrap_or_default();
+            format!("It lies in {}, not saved under a name.{when}", path.0.as_str())
+        }
         (KeptOwned::Saved, _) => {
             let path = shown.info.path.as_ref().map_or("its project", |path| path.0.as_str());
             format!("It is saved in {path}.")

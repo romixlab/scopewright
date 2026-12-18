@@ -11,6 +11,7 @@
 
 mod buses;
 mod changes;
+mod colour;
 mod compare;
 mod extract;
 mod file;

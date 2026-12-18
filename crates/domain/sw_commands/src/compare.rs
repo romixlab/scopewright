@@ -122,7 +122,7 @@ fn sessions_of(process: &Process, ids: &[SessionId]) -> Reply<Vec<Arc<Session>>>
 #[cfg(not(target_arch = "wasm32"))]
 async fn file_of(session: &Arc<Session>) -> Reply<PathBuf> {
     session.compared.store(true, Ordering::Release);
-    crate::memory::spill(session).await?;
+    crate::memory::spill(session, sw_session_api::SpillWhy::Compared).await?;
     session.note(ChangeKind::Storage);
     let captures = session.tapes().captures().clone();
     let path = captures.spilled_to().or_else(|| captures.store().path().map(Path::to_path_buf));
@@ -215,7 +215,7 @@ fn member_session(
 }
 
 /// The open session whose project is `project`.
-fn holder(process: &Process, project: ProjectId) -> Option<Arc<Session>> {
+pub(crate) fn holder(process: &Process, project: ProjectId) -> Option<Arc<Session>> {
     process
         .sessions()
         .into_iter()

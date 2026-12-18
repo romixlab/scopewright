@@ -1,5 +1,5 @@
 //! The session's keeping (PLAT-8): its size and place on the bottom bar, a save and a spill that run while the window
-//! works on, and closing it with unsaved changes asks Save, Discard or Cancel, from the File menu's Close session and from the
+//! works on, a notice of when and why it spilled, and closing it with unsaved changes asks Save, Discard or Cancel, from the File menu's Close session and from the
 //! window's close button.
 
 use egui::{Key, Modifiers, ViewportEvent, ViewportId};
@@ -211,4 +211,17 @@ fn frames_go_on_while_a_spill_copies_the_session() {
     while block_on(futures_lite::future::poll_once(work.as_mut())).is_none() {}
     block_on(spill).expect("spilled");
     until(&mut h, "the bar shows the session in the untitled folder", |h| shows(h, "On disk in untitled/"));
+}
+
+#[test]
+fn a_spill_says_when_and_why_in_a_notice() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let session = Session::on_files("roman", [1; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
+    let mut h = app_with_data(&session);
+    block_on(session.served().session().spill(&CallContext::local())).expect("spilled");
+    until(&mut h, "a notice says when and why", |h| {
+        shows(h, "The session moved to disk. At 0:00 on the session's clock")
+    });
+    assert!(shows(&h, "session.spill moved its"), "the notice names the reason");
+    assert!(shows(&h, "On disk in untitled/"), "the bar says where");
 }

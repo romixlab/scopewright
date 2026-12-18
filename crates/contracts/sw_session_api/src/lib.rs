@@ -79,6 +79,9 @@ pub const JOB_ERROR_MAX: usize = 256;
 /// Most spilled untitled projects offered back at start (PLAT-20).
 pub const UNTITLED_MAX: usize = 32;
 
+/// Most colours in the host's palette (PLAT-8): `session.set_colour` refuses an index past this.
+pub const PROJECT_COLOURS_MAX: u8 = 5;
+
 /// The path of a project file; native only, the web build answers `Unsupported`.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ProjectPath<'i>(pub MaxLen<&'i str, PROJECT_PATH_MAX>);
@@ -117,6 +120,8 @@ pub struct SessionInfo<'i> {
     pub read_only: bool,
     /// It is a comparison of other projects (PLAT-32): `compared` says which.
     pub compares: bool,
+    /// Its own colour, an index into the host's palette (PLAT-8): `None` for a read-only session never given one.
+    pub colour: Option<u8>,
 }
 
 /// Where a session's data lies (PLAT-8).
@@ -128,9 +133,43 @@ pub enum Kept<'i> {
     Spilled {
         /// The folder.
         path: ProjectPath<'i>,
+        /// When and why it spilled; `None` while the spill settles.
+        spill: Option<SpillNote>,
     },
     /// In its project, where it was opened or last saved.
     Saved,
+}
+
+/// When and why a session's data moved from RAM to the untitled folder (PLAT-8).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct SpillNote {
+    /// Why it spilled.
+    pub why: SpillWhy,
+    /// When it began, on the session's clock.
+    pub at: SessionTime,
+    /// Bytes it held in RAM then.
+    pub in_memory: Count<Byte, u64>,
+}
+
+/// Why a session's data moved from RAM to the untitled folder (PLAT-8).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum SpillWhy {
+    /// Its data in RAM passed the setting `session.spill_bytes`, this many bytes.
+    Size {
+        /// The setting then.
+        spill_bytes: Count<Byte, u64>,
+    },
+    /// Its data sat unsaved for the setting `session.spill_idle`, this many seconds.
+    Idle {
+        /// The setting then.
+        spill_idle: Secs<u32>,
+    },
+    /// `session.spill` asked for it.
+    Asked,
+    /// A file opened into it spilled it first: asked to, or too large for its RAM limit (FILE-2).
+    Opened,
+    /// A comparison attached its project (PLAT-32).
+    Compared,
 }
 
 /// How much data a session holds, and where (PLAT-8).
@@ -487,6 +526,11 @@ pub trait SessionApi {
     /// opens a project from it while it holds nothing. A second call for the same session does nothing.
     #[effect(edit)]
     fn tab(session: SessionId) -> Result<(), SessionError>;
+
+    /// Gives `session` colour `index` into the host's palette (PLAT-8), kept in its project across save and
+    /// reopen; refused past [PROJECT_COLOURS_MAX]. The tab's menu calls this on the project it belongs to.
+    #[effect(edit)]
+    fn set_colour(session: SessionId, index: u8) -> Result<(), SessionError>;
 
     /// Opens a new, empty session and binds the caller to it.
     #[effect(edit)]

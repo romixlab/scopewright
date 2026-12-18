@@ -16,8 +16,9 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use sw_api_types::LimitError;
 use sw_capture::Captures;
-use sw_session_api::{ChangeKind, JOBS_MAX, SessionError};
+use sw_session_api::{ChangeKind, JOBS_MAX, SessionError, SpillNote, SpillWhy};
 use wire_weaver::call::{CallError, Error};
+use ww_si::Count;
 
 /// The task a spill copies the store on.
 pub const TASK: &str = "sw-spill";
@@ -97,27 +98,29 @@ impl Drop for Claim {
     }
 }
 
-/// What a spill moves: the store, which of the session's stores it is by their count, and the folder it goes to.
+/// What a spill moves: the store, which of the session's stores it is by their count, the folder it goes to, and
+/// when and why.
 struct Move {
     captures: Captures,
     stores: u64,
     folder: PathBuf,
+    note: SpillNote,
 }
 
-/// Moves `session`'s data from RAM to a new folder under the untitled folder, while its runs go on: see the module.
-/// Answers once it ended, with whether it moved; a session on disk already stays where it is, and one that spills
-/// already waits for that spill to end.
+/// Moves `session`'s data from RAM to a new folder under the untitled folder, because of `why`, while its runs go
+/// on: see the module. Answers once it ended, with whether it moved; a session on disk already stays where it is, and
+/// one that spills already waits for that spill to end.
 ///
 /// # Errors
 ///
 /// Unavailable without a disk; [SessionError::Io](sw_session_api::SessionError::Io) when the folder cannot be made
 /// or written, the data left in RAM.
-pub(crate) async fn spill(session: &Arc<Session>) -> Reply<bool> {
+pub(crate) async fn spill(session: &Arc<Session>, why: SpillWhy) -> Reply<bool> {
     let Some(claim) = Claim::new(session) else {
         session.spilling.ended().await?;
         return Ok(false);
     };
-    let Some(to) = begun(session)? else { return Ok(false) };
+    let Some(to) = begun(session, why)? else { return Ok(false) };
     let (answer, answered) = futures_channel::oneshot::channel();
     let work = Box::pin(async move {
         let spilled = copied(&claim.0, to);
@@ -129,36 +132,39 @@ pub(crate) async fn spill(session: &Arc<Session>) -> Reply<bool> {
     answered.await.map_err(|gone| Error::internal(gone.to_string()))?
 }
 
-/// Where `session`'s store spills, picked under the project's lock; `None` when it does not.
+/// Where `session`'s store spills because of `why`, picked under the project's lock; `None` when it does not.
 ///
 /// The store is read before the project's lock is taken: the tapes move to another store only under that lock, so
 /// an unchanged count of stores under it means the store read is still the session's.
-fn begun(session: &Session) -> Reply<Option<Move>> {
+fn begun(session: &Session, why: SpillWhy) -> Reply<Option<Move>> {
     let stores = session.stores.load(Ordering::Acquire);
     let captures = session.tapes().captures().clone();
     // A store of a file stays one.
-    let in_memory = captures.held().is_some();
+    let Some(held) = captures.held() else { return Ok(None) };
+    // A store whose memory cannot be counted still spills; its note says it held nothing.
+    let in_memory = held.map_or(0, |held| held.bytes.get());
+    let note = SpillNote { why, at: session.clock.now(), in_memory: Count::new(in_memory) };
     let mut project = locked(&session.project);
     let project = project.as_mut().ok_or_else(|| Error::unavailable(NO_FILES))?;
     let moved = session.stores.load(Ordering::Acquire) != stores;
     // A save moves the store itself, and nudges the keeper once it ends.
-    if moved || !in_memory || captures.spilled_to().is_some() || crate::saving::runs(session) {
+    if moved || captures.spilled_to().is_some() || crate::saving::runs(session) {
         return Ok(None);
     }
     let folder = project.spill_folder().map_err(|e| project::io("made", &e))?;
-    Ok(Some(Move { captures, stores, folder }))
+    Ok(Some(Move { captures, stores, folder, note }))
 }
 
 /// Copies the store of `to` into its folder with no lock held, then settles the project there; whether it did.
 fn copied(session: &Session, to: Move) -> Reply<bool> {
-    let Move { captures, stores, folder } = to;
+    let Move { captures, stores, folder, note } = to;
     captures.spill(&folder).map_err(|e| project::io("spilled", &e))?;
     let settled = {
         let mut project = locked(&session.project);
         let same = session.stores.load(Ordering::Acquire) == stores;
         match project.as_mut() {
             Some(project) if same && !project.ended() => {
-                project.spilled(folder.clone());
+                project.spilled(folder.clone(), Some(note));
                 true
             }
             _ => false,
@@ -169,6 +175,7 @@ fn copied(session: &Session, to: Move) -> Reply<bool> {
         project::discard(&folder);
         return Ok(false);
     }
+    crate::marks::spilled(&note);
     session.note(ChangeKind::Storage);
     Ok(true)
 }

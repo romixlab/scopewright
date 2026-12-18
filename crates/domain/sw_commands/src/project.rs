@@ -32,7 +32,7 @@ use sw_api_types::LimitError;
 use sw_capture::{CaptureError, Captures, SessionClock, Tick};
 use sw_paths::Folders;
 use sw_session::{TapeError, Tapes};
-use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, SESSION_NAME_MAX, SessionError};
+use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, SESSION_NAME_MAX, SessionError, SpillNote};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
@@ -84,6 +84,8 @@ pub(crate) struct Project {
     saved: Option<Saved>,
     /// The scratch folder the untitled project spilled to, until it is saved elsewhere or closed.
     scratch: Option<PathBuf>,
+    /// When and why the untitled project spilled to `scratch`.
+    spill: Option<SpillNote>,
     /// Scratch folders the session named, each spill in a folder of its own.
     made: u32,
     /// The project was closed with its session: nothing of it is kept to be recovered.
@@ -132,6 +134,7 @@ impl Project {
             clock: SessionClock::new(record, wall_zero),
             saved: None,
             scratch: None,
+            spill: None,
             made: 0,
             ended: false,
             read_only: false,
@@ -181,10 +184,16 @@ impl Project {
         Ok(folder)
     }
 
-    /// The untitled project spilled to `folder`.
-    pub(crate) fn spilled(&mut self, folder: PathBuf) {
+    /// The untitled project spilled to `folder`, as `note` says; `None` for a spill at the end of its session.
+    pub(crate) fn spilled(&mut self, folder: PathBuf, note: Option<SpillNote>) {
         self.drop_scratch();
         self.scratch = Some(folder);
+        self.spill = note;
+    }
+
+    /// When and why the untitled project spilled to the scratch folder it lies in.
+    pub(crate) fn spill_note(&self) -> Option<SpillNote> {
+        self.spill
     }
 
     /// The session goes on in `saved`, or untitled in `scratch`, written by this process: the scratch folder before
@@ -198,6 +207,7 @@ impl Project {
 
     /// Removes the scratch folder of the untitled project; a folder that stays is logged.
     pub(crate) fn drop_scratch(&mut self) {
+        self.spill = None;
         if let Some(folder) = self.scratch.take() {
             Self::remove(&folder);
         }

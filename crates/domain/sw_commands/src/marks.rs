@@ -138,6 +138,25 @@ pub(crate) fn memory_full(memory_max: u64) {
     );
 }
 
+/// A session's data in RAM moved to the untitled folder, as `note` says (PLAT-8).
+pub(crate) fn spilled(note: &sw_session_api::SpillNote) {
+    use sw_session_api::SpillWhy;
+    let why = match note.why {
+        SpillWhy::Size { spill_bytes } => Text::format(format_args!("past session.spill_bytes {}", spill_bytes.get())),
+        SpillWhy::Idle { spill_idle } => Text::format(format_args!("unsaved for session.spill_idle {} s", spill_idle.get())),
+        SpillWhy::Asked => Text::format(format_args!("asked by session.spill")),
+        SpillWhy::Opened => Text::format(format_args!("a file opened into it")),
+        SpillWhy::Compared => Text::format(format_args!("a comparison attached it")),
+        SpillWhy::Unknown(_) => Text::format(format_args!("a reason this build does not name")),
+    };
+    logweaver_marks::info!(
+        name: "session.spilled",
+        "a session's {in_memory} bytes in RAM moved to the untitled folder: {why}",
+        in_memory: u64 = note.in_memory.get(),
+        why: str = why.as_str()
+    );
+}
+
 /// A spilled untitled project at `path` is removed at start, because of `why`: it is empty, or past
 /// `session.untitled_keep_days` (PLAT-20).
 #[cfg(not(target_arch = "wasm32"))]

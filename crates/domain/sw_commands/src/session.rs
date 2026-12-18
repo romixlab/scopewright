@@ -13,7 +13,7 @@ use crate::process::Process;
 use crate::project;
 use crate::sources::{source_info, streaming};
 use crate::state::Session;
-use crate::{compare, following, opening, similar, tabs};
+use crate::{colour, compare, following, opening, similar, tabs};
 use std::sync::Arc;
 use sw_api_types::{EntryRef, LimitError, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned, ThreadState, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
@@ -148,6 +148,10 @@ impl sw_session_api::Session for SessionArea<'_> {
         tabs::tab(self.process, cx, session)
     }
 
+    async fn set_colour(&self, _cx: &CallContext, session: SessionId, index: u8) -> Reply<()> {
+        colour::set_colour(self.process, session, index)
+    }
+
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn compare(
         &self,
@@ -242,7 +246,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn spill(&self, cx: &CallContext) -> Reply<()> {
-        crate::memory::spill(&self.session(cx)).await.map(|_| ())
+        crate::memory::spill(&self.session(cx), sw_session_api::SpillWhy::Asked).await.map(|_| ())
     }
 
     async fn close(&self, cx: &CallContext) -> Reply<()> {
