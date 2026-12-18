@@ -15,8 +15,9 @@ use crate::memory::Room;
 use crate::process::Process;
 use crate::reading::{self, Plan};
 use std::path::{Path, PathBuf};
-use sw_api_types::{SessionTime, TAPE_NAME_MAX};
+use sw_api_types::{SessionTime, TAPE_NAME_MAX, TapeId, TrackId};
 use sw_capture::Tick;
+use sw_items::tape::FILE_NAME_MAX;
 use sw_session::Joins;
 use sw_session_api::{OpenedFile, SessionError, Spill};
 use sw_settings::Bytes;
@@ -42,12 +43,33 @@ pub(crate) struct Found {
     pub(crate) bytes: Bytes,
 }
 
+/// Where a sound file's run goes.
+pub(crate) enum Placing {
+    /// On the gathering tape, a track of its own.
+    Gathering,
+    /// On a tape of its own, named after the file.
+    OwnTape,
+    /// Onto the track of an earlier file, a layer of it (FILE-4).
+    Layer(Layer),
+}
+
+/// The track of an earlier file a sound file is placed onto (FILE-4).
+pub(crate) struct Layer {
+    /// The tape of its run, which the new run joins.
+    pub(crate) tape: TapeId,
+    /// The track, which the new run writes on.
+    pub(crate) track: TrackId,
+    /// The name of the earlier file, which names the track: the new run writes under it to land on that track.
+    pub(crate) file: MaxLen<String, TAPE_NAME_MAX>,
+}
+
 /// Opens the sound file at `path` as a run of the caller's session, from `start` or else from now, on the gathering
 /// tape or on a tape of its own when `own_tape`: a job reads it.
 pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_tape): (Option<SessionTime>, bool)) -> Reply<OpenedFile> {
     let found = find(process, cx, path)?;
     let start = start.unwrap_or_else(|| process.session(cx).clock.now());
-    read(process, cx, found, (start, own_tape, Spill::Later), "session.open_sound")
+    let placing = if own_tape { Placing::OwnTape } else { Placing::Gathering };
+    read(process, cx, found, (start, placing, Spill::Later), "session.open_sound")
 }
 
 /// Finds the sound file `path` names for the caller and reads its header.
@@ -58,15 +80,15 @@ pub(crate) fn find(process: &Process, cx: &CallContext, path: &str) -> Reply<Fou
     Ok(Found { file, sound, bytes })
 }
 
-/// Starts the job of `command` that reads `found` into the caller's session from `start`, on a tape of its own when
-/// `own_tape`. The session spills to disk first when `spill` is [Spill::First], or when the file would not fit its
-/// RAM limit otherwise; a session without a disk refuses such a file. The file is written without the tapes' lock,
-/// which the app takes every frame.
+/// Starts the job of `command` that reads `found` into the caller's session from `start`, where `placing` says. The
+/// session spills to disk first when `spill` is [Spill::First], or when the file would not fit its RAM limit
+/// otherwise; a session without a disk refuses such a file. The file is written without the tapes' lock, which the
+/// app takes every frame.
 pub(crate) fn read(
     process: &Process,
     cx: &CallContext,
     found: Found,
-    (start, own_tape, spill): (SessionTime, bool, Spill),
+    (start, placing, spill): (SessionTime, Placing, Spill),
     command: &'static str,
 ) -> Reply<OpenedFile> {
     let session = process.session(cx);
@@ -75,17 +97,18 @@ pub(crate) fn read(
         Room::Spill => true,
         Room::Fits => spill == Spill::First && crate::memory::can_spill(&session),
     };
-    let name = tape_name(&found.file);
+    let file = file_name(&found.file);
     let large = std::fs::metadata(&found.file).is_ok_and(|meta| meta.len() >= locked(&process.tape_settings).new_tape_offer_bytes.get());
-    let joins = if own_tape {
-        Joins::Own(Some(name.clone()))
-    } else {
-        Joins::Gathering
+    let gathers = matches!(placing, Placing::Gathering);
+    let (name, joins, layer) = match placing {
+        Placing::Gathering => (tape_name(&found.file), Joins::Gathering, None),
+        Placing::OwnTape => (tape_name(&found.file), Joins::Own(Some(tape_name(&found.file))), None),
+        Placing::Layer(Layer { tape, track, file }) => (file, Joins::Tape(tape), Some(track)),
     };
     let bytes = found.bytes;
-    let plan = Plan { found, name, joins, start, spill_first, command };
+    let plan = Plan { found, name, file, layer, joins, start, spill_first, command };
     let (job, run) = reading::start(&session, cx, plan)?;
-    Ok(OpenedFile { job, run, bytes, offer_own_tape: large && !own_tape })
+    Ok(OpenedFile { job, run, bytes, offer_own_tape: large && gathers })
 }
 
 /// Where a sound file starts without a time asked: the time its own header says it was made (a Broadcast WAV's
@@ -97,12 +120,16 @@ pub(crate) fn made_or_now(process: &Process, cx: &CallContext, file: &Path) -> S
 
 /// Where on the session's clock, whose time 0 is `wall_zero` in UTC, the file says it was made.
 fn header_time(file: &Path, wall_zero: Tick) -> Option<SessionTime> {
-    let made = sw_sound::origination(file)?;
-    Some(SessionTime::new(Nanos::new(made.get().checked_sub(wall_zero.0)?)))
+    on_session(sw_sound::origination(file)?, wall_zero)
+}
+
+/// The time `utc`, since the Unix epoch, on the session's clock whose time 0 is `wall_zero` in UTC.
+pub(crate) fn on_session(utc: Nanos<i64>, wall_zero: Tick) -> Option<SessionTime> {
+    Some(SessionTime::new(Nanos::new(utc.get().checked_sub(wall_zero.0)?)))
 }
 
 /// The file `path` names for the caller: a person's as given, an agent's as its reach allows a read.
-fn sound_file(process: &Process, cx: &CallContext, path: &str) -> Reply<PathBuf> {
+pub(crate) fn sound_file(process: &Process, cx: &CallContext, path: &str) -> Reply<PathBuf> {
     let me = process.actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let files = locked(&process.files).clone();
     let folder = files.map_or_else(PathBuf::new, |files| files.folders().sounds());
@@ -128,6 +155,12 @@ fn sound_file(process: &Process, cx: &CallContext, path: &str) -> Reply<PathBuf>
 fn tape_name(file: &Path) -> MaxLen<String, TAPE_NAME_MAX> {
     let name = file.file_name().map_or_else(|| "sound".into(), |name| name.to_string_lossy());
     MaxLen::new(cut(&name, TAPE_NAME_MAX).to_owned()).expect("cut to TAPE_NAME_MAX")
+}
+
+/// The name a run of a file keeps: the file's, cut to the length a run's file name takes (FILE-4).
+fn file_name(file: &Path) -> MaxLen<String, FILE_NAME_MAX> {
+    let name = file.file_name().map_or_else(|| "sound".into(), |name| name.to_string_lossy());
+    MaxLen::new(cut(&name, FILE_NAME_MAX).to_owned()).expect("cut to FILE_NAME_MAX")
 }
 
 /// The answer to a sound that did not open.

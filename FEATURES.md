@@ -703,6 +703,19 @@ This file is the single source of truth for what Scopewright does, what is broke
     with the reason until their importer (FILE-1, NET-1) lands (`sw_session_ui/src/open`, native only: the web build
     has every entry off with the reason).
     Tests: `scopewright/tests/it/open.rs`, `pages.rs`, `sw_session_ui/src/open/native.rs`.
+- 🚧 **FILE-4 Files onto a track**: a sound file goes onto the track of an earlier one, so recordings of several
+  experiments lie on one lane: after its end, at a time, or at the time the file says it was made. A new track stays
+  a choice. Missing: the drop zones on a lane and the toast's choice to move it afterwards.
+  - Done: `session.open_file_onto(path, track, start, spill)` joins the track's tape and writes under the earlier
+    file's name, so the run lands on that track; it is shown over its own span, the runs below showing around it.
+    `Append` starts where the last run on the track ends, `At` at a time, `FileTime` where the file says. Another
+    channel count is refused with `OtherChannels`. Every file run keeps its file's name, saved with its tape (sw_items
+    w1.7), which names its track (`sw_commands/src/onto.rs`, `sw_session/src/file.rs`, `sw_capture/src/shown.rs`).
+  - Done: `session.file_time(path)` says when a file was made and from where: a Broadcast WAV `bext` chunk, a RIFF
+    LIST INFO `ICRD`, a FLAC Vorbis comment `DATE`, else the file's modified time, which may be wrong
+    (`sw_sound/src/made.rs`, `sw_sound/src/bext.rs`).
+  - Done: `session.remove_file_run(run)` takes a file's run back, so a placed file can be placed again. Contract v32.
+    Tests: `sw_commands/tests/it/onto.rs`, `sw_sound/tests/it`.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

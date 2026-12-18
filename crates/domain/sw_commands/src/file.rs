@@ -61,7 +61,7 @@ fn open_sound(
         return Ok(FileOpened::SpillAsked { bytes: found.bytes });
     }
     let start = at.unwrap_or_else(|| sound::made_or_now(process, cx, &found.file));
-    sound::read(process, cx, found, (start, false, spill), "session.open_file").map(FileOpened::Sound)
+    sound::read(process, cx, found, (start, sound::Placing::Gathering, spill), "session.open_file").map(FileOpened::Sound)
 }
 
 #[cfg(test)]

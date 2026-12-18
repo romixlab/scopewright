@@ -13,6 +13,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A project's colour bands its tab; the tab's menu picks it (PLAT-8).
 - A project's colour also bands its lane heads and source badge in a comparison (PLAT-8, TRK-22).
 - A spill to the untitled folder says when and why in a notice, the bottom bar and the log (PLAT-8).
+- Commands `session.open_file_onto`, `file_time` and `remove_file_run` place a sound onto an earlier file's track; contract 32 (FILE-4).
 
 ### Changed
 

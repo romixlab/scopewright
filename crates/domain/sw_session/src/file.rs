@@ -1,5 +1,6 @@
 //! A file opened into the session as a run of a tape (FILE-2): written once, then closed. It joins the gathering
-//! tape, or starts a tape of its own.
+//! tape, or starts a tape of its own, or joins the tape of a track it is placed onto and shows on that track's lane
+//! over its own span, a layer over the runs there before (FILE-4). The run keeps its file's name.
 //!
 //! Writing a long file takes a while, so it happens outside the tapes: [Tapes::begin_file] begins the run,
 //! the caller writes it through [FileRun::capture], and [Tapes::add_file] closes it and adds it to its tape.
@@ -8,15 +9,21 @@ use crate::run::{Run, RunKind};
 use crate::tape_error::TapeError;
 use crate::tapes::{Joins, Tapes};
 use std::sync::Arc;
-use sw_api_types::{SessionTime, TapeRun};
+use sw_api_types::{RunId, SessionTime, TapeRun, TrackId};
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Capture, CaptureError, RunPlace};
+use sw_items::tape::FILE_NAME_MAX;
+use ww_api::prelude::MaxLen;
 
 /// The run of a file being opened into the session, written while the tapes are free to change.
 pub struct FileRun {
     capture: Capture,
     /// The store the run is in, to tell whether the session still writes to it.
     store: Arc<Store>,
+    /// The file's name, which the run keeps.
+    file: Option<MaxLen<String, FILE_NAME_MAX>>,
+    /// The track of an earlier file it is a layer of: shown there over its own span alone (FILE-4).
+    layer_of: Option<TrackId>,
 }
 
 impl core::fmt::Debug for FileRun {
@@ -29,6 +36,17 @@ impl FileRun {
     /// The run, to write the file on.
     pub fn capture(&mut self) -> &mut Capture {
         &mut self.capture
+    }
+
+    /// Names the run by its file, `file`.
+    pub fn name(&mut self, file: MaxLen<String, FILE_NAME_MAX>) {
+        self.file = Some(file);
+    }
+
+    /// Makes the run a layer of track `track` of an earlier file, which the caller writes its samples on: once added,
+    /// it shows there over its own span alone, the runs below showing around it (FILE-4).
+    pub fn layer_of(&mut self, track: TrackId) {
+        self.layer_of = Some(track);
     }
 
     /// Drops the run: it ends, aborted, and is hidden in its store.
@@ -55,7 +73,12 @@ impl Tapes {
     pub fn begin_file(&mut self, joins: &Joins) -> Result<FileRun, TapeError> {
         self.room_for(joins)?;
         let capture = self.begin_run()?;
-        Ok(FileRun { capture, store: self.captures().store().clone() })
+        Ok(FileRun {
+            capture,
+            store: self.captures().store().clone(),
+            file: None,
+            layer_of: None,
+        })
     }
 
     /// Closes the run of a file, written from `start` to `end`, shows it over its tracks, and adds it to the tape
@@ -81,12 +104,32 @@ impl Tapes {
                 return Err(refused);
             }
         };
-        let id = run.capture.id();
-        run.capture.close().map_err(TapeError::Capture)?;
+        let FileRun { capture, file, layer_of, .. } = run;
+        let id = capture.id();
+        capture.close().map_err(TapeError::Capture)?;
         // Closed, the run shows only where a put names it.
-        self.captures().show(id).map_err(TapeError::Capture)?;
+        match layer_of {
+            Some(track) => self.captures().show_over(id, track, (start.raw(), end.raw())),
+            None => self.captures().show(id),
+        }
+        .map_err(TapeError::Capture)?;
         let place = RunPlace::own(self.captures().clock().key());
-        Ok(self.add_run(at, joins, Run::closed((id, place), RunKind::File, (start, Some(end)), None)))
+        let mut closed = Run::closed((id, place), RunKind::File, (start, Some(end)), None);
+        closed.file = file;
+        Ok(self.add_run(at, joins, closed))
+    }
+
+    /// Removes run `run` of a file from its tape and its lane (FILE-4); a tape left without runs goes with its item.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError::Unknown] for a run the session does not hold or that no file wrote, [TapeError::Capture] when the
+    /// store does not drop it.
+    pub fn remove_file_run(&mut self, run: RunId) -> Result<(), TapeError> {
+        match self.run(run) {
+            Some((_, held)) if held.kind() == RunKind::File => self.drop_run(run),
+            _ => Err(TapeError::Unknown),
+        }
     }
 }
 

@@ -10,8 +10,9 @@ use crate::sound::{Found, NOT_OPENED};
 use crate::state::Session;
 use core::ops::ControlFlow;
 use std::sync::Arc;
-use sw_api_types::{LimitError, RunId, SessionTime, TAPE_NAME_MAX};
+use sw_api_types::{LimitError, RunId, SessionTime, TAPE_NAME_MAX, TrackId};
 use sw_capture::Tick;
+use sw_items::tape::FILE_NAME_MAX;
 use sw_jobs::{Ended, Stop};
 use sw_session::{FileRun, Joins};
 use sw_session_api::{ChangeKind, JOBS_MAX, JobId, SessionError};
@@ -38,8 +39,12 @@ type Reply<T> = Result<T, CallError<SessionError>>;
 pub(crate) struct Plan {
     /// The file, its header read.
     pub(crate) found: Found,
-    /// The name of its track.
+    /// The name of its track: its file's, or the earlier file's whose track it is a layer of.
     pub(crate) name: MaxLen<String, TAPE_NAME_MAX>,
+    /// Its file's name, which its run keeps (FILE-4).
+    pub(crate) file: MaxLen<String, FILE_NAME_MAX>,
+    /// The track of an earlier file it is a layer of (FILE-4).
+    pub(crate) layer: Option<TrackId>,
     /// The tape its run joins.
     pub(crate) joins: Joins,
     /// Where its first sample goes.
@@ -58,6 +63,10 @@ pub(crate) struct Plan {
 pub(crate) fn start(session: &Arc<Session>, cx: &CallContext, plan: Plan) -> Reply<(JobId, RunId)> {
     let me = session.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let mut run = session.tapes().begin_file(&plan.joins).map_err(tape_error)?;
+    run.name(plan.file.clone());
+    if let Some(track) = plan.layer {
+        run.layer_of(track);
+    }
     let id = run.capture().id();
     let phase = if plan.spill_first { SPILLING } else { READING };
     let started = session.work.jobs().start(plan.command, me.id, phase);

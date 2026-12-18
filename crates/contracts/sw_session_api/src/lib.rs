@@ -276,6 +276,40 @@ pub enum Spill {
     Later,
 }
 
+/// Where a sound file placed onto a track starts (FILE-4).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum OntoStart {
+    /// Right after the track's end: the end of the last run on it.
+    Append,
+    /// At a time of the session, such as where it was dropped.
+    At(SessionTime),
+    /// At the time the file says it was made, as `file_time` reads it.
+    FileTime,
+}
+
+/// What says when a sound file was made (FILE-4). Each may be wrong: a tag holds no zone, a copy sets the time it was
+/// modified anew.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum FileTimeSource {
+    /// A Broadcast WAV's `bext` origination date and time.
+    Bext,
+    /// A WAV's `LIST` `INFO` creation date (`ICRD`), at midnight where it holds no time.
+    ListInfo,
+    /// A FLAC file's `DATE` tag, at midnight where it holds no time.
+    FlacTag,
+    /// The time the file was last modified.
+    Modified,
+}
+
+/// When a sound file says it was made, on the session's clock, and what says so (FILE-4).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct FileTime {
+    /// The time, on the session's clock: before its start for a file made before the session.
+    pub at: SessionTime,
+    /// What says so.
+    pub source: FileTimeSource,
+}
+
 /// What a source is.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
 pub enum SourceKind {
@@ -622,6 +656,24 @@ pub trait SessionApi {
     #[effect(edit)]
     fn open_file(path: FilePath<'i>, at: Option<SessionTime>, spill: Spill) -> Result<FileOpened, SessionError>;
 
+    /// Opens the sound file at `path` onto the sound track `track` of an earlier file, as `open_file` does a sound
+    /// (FILE-4): its run joins the tape of the track's run and shows on the same lane, over its own span, from `start`.
+    /// The run keeps its own file's name. A track of no sound file is refused with `NotSound`, a file of another
+    /// channel count with `OtherChannels`; any rate fits. A large file asks first as `open_file` does.
+    #[effect(edit)]
+    fn open_file_onto(path: FilePath<'i>, track: TrackRef, start: OntoStart, spill: Spill) -> Result<FileOpened, SessionError>;
+
+    /// When the sound file at `path` says it was made, and what says so (FILE-4): its `bext`, else its `ICRD`, else
+    /// its FLAC `DATE` tag, else the time it was last modified. An agent's path is as `open_file` takes it.
+    #[effect(read)]
+    fn file_time(path: FilePath<'i>) -> Result<FileTime, SessionError>;
+
+    /// Removes run `run` of a file opened into the session, from its tape and its lane (FILE-4), so it can be opened
+    /// again elsewhere; a tape left without runs goes. Refused with `NotFileRun` for any other run, and for a file
+    /// still read.
+    #[effect(destructive)]
+    fn remove_file_run(run: RunId) -> Result<(), SessionError>;
+
     /// Moves the runs of `tracks` to a new tape named `name`, else "tape-N", as one entry that `undo` takes back. A
     /// run moves whole, so `tracks` names every track of each; a tape left without runs goes.
     #[effect(edit)]
@@ -850,6 +902,15 @@ pub enum SessionError {
         /// Why the comparison was refused.
         why: CompareError,
     },
+    /// The file holds {file} channels, the track {track}: a sound goes onto a track of as many channels.
+    OtherChannels {
+        /// Channels of the track.
+        track: u16,
+        /// Channels of the file.
+        file: u16,
+    },
+    /// No such run of a file in the session, or the file is still read.
+    NotFileRun,
 }
 ww_api::api_error!(SessionError);
 

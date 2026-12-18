@@ -1,0 +1,144 @@
+//! A sound file placed onto the track of an earlier one (FILE-4): at a time, after its end, or at the time the file
+//! says it was made; the runs lie as layers of one track, and a placed run can be taken back.
+
+use crate::Bench;
+use crate::files::sound;
+use crate::session::refused;
+use crate::sound::{clip, path};
+use sw_api::Scopewright as _;
+use sw_api_types::{RunId, SessionTime, TapeRun, TrackId, TrackRef};
+use sw_capture_api::{Capture as _, TrackFilterOwned};
+use sw_session_api::{FileOpened, FileTimeSource, OntoStart, Session as _, SessionError, Spill};
+use sw_sound_testkit::Clip;
+use ww_si::Nanos;
+
+/// The sound track of `run`.
+fn track_of(bench: &Bench, run: RunId) -> TrackRef {
+    let captures = bench.commands.captures();
+    let (track, _) = sw_sound::sound_track(captures.store(), run).expect("readable").expect("a sound track");
+    TrackRef { run, track }
+}
+
+/// Places the sound `file` onto `track` from `start` and lets it be read.
+async fn onto(bench: &Bench, file: &str, track: TrackRef, start: OntoStart) -> TapeRun {
+    let reply = bench.served.session().open_file_onto(&Bench::person(), path(file), track, start, Spill::Ask).await;
+    let FileOpened::Sound(opened) = reply.expect("placed") else {
+        panic!("a sound, read at once")
+    };
+    bench.read(opened).await
+}
+
+/// The runs `track` shows, oldest first.
+fn layers(bench: &Bench, track: TrackId) -> Vec<RunId> {
+    let snap = bench.commands.captures().store().snapshot().expect("a snapshot");
+    snap.layers(track).iter().map(|layer| layer.run).collect()
+}
+
+/// Where run `run` starts and ends, as the tapes list it.
+async fn span(bench: &Bench, run: RunId) -> (SessionTime, Option<SessionTime>) {
+    let tapes = bench.served.session().tapes(&Bench::person()).await.expect("the tapes");
+    let listed = tapes.iter().flat_map(|tape| tape.runs.iter()).find(|listed| listed.run == run).expect("listed");
+    (listed.start, listed.end)
+}
+
+/// A file placed at a time joins the earlier file's tape and track, both runs shown as its layers.
+#[tokio::test(start_paused = true)]
+async fn a_file_placed_at_a_time_lies_on_the_earlier_files_track() {
+    let bench = Bench::new();
+    let first = bench.root.path().join("first.wav");
+    let second = bench.root.path().join("second.wav");
+    clip(&first);
+    clip(&second);
+    let at = sound(&bench, first.to_str().expect("text"), Some(SessionTime::new(Nanos::new(0)))).await;
+    let track = track_of(&bench, at.run);
+    let later = SessionTime::new(Nanos::new(1_000_000_000));
+    let placed = onto(&bench, second.to_str().expect("text"), track, OntoStart::At(later)).await;
+    assert_eq!(placed.tape, at.tape, "the earlier file's tape");
+    assert_eq!(span(&bench, placed.run).await.0, later, "at the time asked");
+    assert_eq!(track_of(&bench, placed.run).track, track.track, "on the same track");
+    assert_eq!(layers(&bench, track.track), vec![at.run, placed.run], "both shown, the placed one on top");
+    let filter = TrackFilterOwned { tape: None, source: None, name: None };
+    let page = bench.served.capture().tracks(&Bench::person(), filter, None, 10).await.expect("the tracks");
+    let names: Vec<_> = page.tracks.iter().map(|info| info.name.as_str()).collect();
+    assert!(names.contains(&"Sound second.wav"), "the placed run's track is named by its own file: {names:?}");
+}
+
+/// Appended, a file starts where the last run on the track ends; again, after that one.
+#[tokio::test(start_paused = true)]
+async fn an_appended_file_starts_where_the_track_ends() {
+    let bench = Bench::new();
+    let file = bench.root.path().join("take.wav");
+    clip(&file);
+    let file = file.to_str().expect("text");
+    let at = sound(&bench, file, Some(SessionTime::new(Nanos::new(2_000_000_000)))).await;
+    let track = track_of(&bench, at.run);
+    let second = onto(&bench, file, track, OntoStart::Append).await;
+    let end = span(&bench, at.run).await.1.expect("closed");
+    assert_eq!(span(&bench, second.run).await.0, end, "right after the first");
+    let third = onto(&bench, file, track, OntoStart::Append).await;
+    let end = span(&bench, second.run).await.1.expect("closed");
+    assert_eq!(span(&bench, third.run).await.0, end, "right after the second");
+}
+
+/// A WAV whose LIST INFO says when it was made is placed at that time, and `file_time` says so and from where.
+#[tokio::test(start_paused = true)]
+async fn a_wav_with_a_date_is_placed_at_it() {
+    let bench = Bench::new();
+    let first = bench.root.path().join("first.wav");
+    clip(&first);
+    let dated = bench.root.path().join("dated.wav");
+    let samples: Vec<i64> = (0..1920).map(|k| k * 8).collect();
+    Clip { rate: 192_000, bytes: 2 }
+        .wav_created(&dated, &samples, "2026-12-17T09:30:00")
+        .expect("written");
+    let dated = dated.to_str().expect("text");
+    let at = sound(&bench, first.to_str().expect("text"), None).await;
+    // The bench's session starts 2026-12-17 00:00 UTC.
+    let made = SessionTime::new(Nanos::new((9 * 3600 + 30 * 60) * 1_000_000_000));
+    let said = bench.served.session().file_time(&Bench::person(), path(dated)).await.expect("a time");
+    assert_eq!((said.at, said.source), (made, FileTimeSource::ListInfo), "09:30 from LIST INFO");
+    let placed = onto(&bench, dated, track_of(&bench, at.run), OntoStart::FileTime).await;
+    assert_eq!(span(&bench, placed.run).await.0, made, "placed at the time the file says");
+}
+
+/// A track that is not a file's sound, and a file that is not a sound, are refused.
+#[tokio::test(start_paused = true)]
+async fn only_a_sound_goes_onto_a_files_sound_track() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let file = bench.root.path().join("take.wav");
+    clip(&file);
+    let file = file.to_str().expect("text");
+    let at = sound(&bench, file, None).await;
+    let track = track_of(&bench, at.run);
+    let wrong = TrackRef { run: at.run, track: TrackId(0xdead) };
+    let reply = session.open_file_onto(&cx, path(file), wrong, OntoStart::Append, Spill::Ask).await;
+    assert_eq!(refused(reply), Some(SessionError::NotSound), "another track");
+    let notes = bench.root.path().join("notes.txt");
+    std::fs::write(&notes, "x").expect("written");
+    let reply = session
+        .open_file_onto(&cx, path(notes.to_str().expect("text")), track, OntoStart::Append, Spill::Ask)
+        .await;
+    assert_eq!(refused(reply), Some(SessionError::NotOpenable), "not a sound");
+}
+
+/// A placed run is taken back, which shows the earlier file alone again; a run not of a file is refused.
+#[tokio::test(start_paused = true)]
+async fn a_placed_run_is_taken_back() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let file = bench.root.path().join("take.wav");
+    clip(&file);
+    let file = file.to_str().expect("text");
+    let at = sound(&bench, file, None).await;
+    let track = track_of(&bench, at.run);
+    let placed = onto(&bench, file, track, OntoStart::Append).await;
+    session.remove_file_run(&cx, placed.run).await.expect("removed");
+    assert_eq!(layers(&bench, track.track), vec![at.run], "the earlier file alone");
+    let tapes = session.tapes(&cx).await.expect("the tapes");
+    assert!(tapes.iter().flat_map(|tape| tape.runs.iter()).all(|run| run.run != placed.run), "no longer listed");
+    let reply = session.remove_file_run(&cx, RunId { record: [5; 16], nonce: 9 }).await;
+    assert_eq!(refused(reply), Some(SessionError::NotFileRun));
+}

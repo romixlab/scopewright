@@ -25,6 +25,8 @@ pub enum Joins {
     Gathering,
     /// A new tape of its own, named "tape-N" without a name.
     Own(Option<MaxLen<String, TAPE_NAME_MAX>>),
+    /// The tape of this id, such as the tape of a track a file is placed onto (FILE-4).
+    Tape(TapeId),
 }
 
 /// Where an act went: the tape, the run, and the track of its actor's lane on that run's Who track.
@@ -397,12 +399,14 @@ impl Tapes {
         Ok(self.add_run(at, joins, run))
     }
 
-    /// Where a run `joins` goes: the gathering tape's index, or `None` for a new tape. Refuses when that tape holds
-    /// [RUNS_MAX] runs, or a new tape is needed and the session holds [TAPES_MAX].
+    /// Where a run `joins` goes: the index of the gathering tape or of the tape named, or `None` for a new tape.
+    /// Refuses a tape named that the session does not hold, a tape that holds [RUNS_MAX] runs, or a new tape when the
+    /// session holds [TAPES_MAX].
     pub(crate) fn room_for(&self, joins: &Joins) -> Result<Option<usize>, TapeError> {
         let gathering = match joins {
             Joins::Gathering => self.tapes.iter().position(Tape::gathers),
             Joins::Own(_) => None,
+            Joins::Tape(id) => Some(self.tapes.iter().position(|tape| tape.id() == *id).ok_or(TapeError::Unknown)?),
         };
         match gathering {
             Some(at) if self.tapes.get(at).is_some_and(|tape| tape.runs.len() >= RUNS_MAX) => Err(TapeError::Full { max: RUNS_MAX }),
@@ -418,6 +422,8 @@ impl Tapes {
             let (name, gathers) = match joins {
                 Joins::Gathering => (None, true),
                 Joins::Own(name) => (name, false),
+                // room_for found the tape, so this is never reached
+                Joins::Tape(_) => (None, false),
             };
             let id = self.new_tape_id();
             let name = name.unwrap_or_else(|| default_name(id));

@@ -112,12 +112,14 @@ fn in_run<'a>(run: &'a Run, store: &'a Store) -> impl Iterator<Item = Found> + '
     devices.chain(lanes).chain(buses).chain(sound)
 }
 
-/// The sound track of a file run (FILE-2).
+/// The sound track of a file run (FILE-2), named by the run's own file: a run placed onto an earlier file's track
+/// writes under that file's name (FILE-4).
 #[cfg(not(target_arch = "wasm32"))]
 fn sound_found<'a>(run: &'a Run, store: &'a Store, id: RunId) -> impl Iterator<Item = Found> + 'a {
     (run.kind() == RunKind::File)
         .then(|| sw_sound::sound_track(store, id).ok().flatten())
         .flatten()
+        .map(move |(track, file)| (track, run.file().map_or(file, str::to_owned)))
         .map(move |(track, file)| Found {
             info: TrackInfoOwned {
                 track: TrackRef { run: id, track },

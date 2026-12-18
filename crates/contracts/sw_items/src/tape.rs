@@ -21,6 +21,9 @@ pub const NAME_MAX: usize = 64;
 /// Most runs of one tape.
 pub const RUNS_MAX: usize = 256;
 
+/// Longest name of the file a run read, in bytes.
+pub const FILE_NAME_MAX: usize = 255;
+
 /// One tape, as the project stores it.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct Tape<'i> {
@@ -47,6 +50,20 @@ pub struct Tape<'i> {
     #[since = "w1.4"]
     #[default = false]
     pub gathers: bool,
+    /// The names of the files its runs of [TapeKind::File] read, so several on one track are told apart (FILE-4);
+    /// empty up to `w1.6`.
+    #[since = "w1.7"]
+    #[default = Default::default()]
+    pub files: MaxLen<RefVec<'i, RunFile<'i>>, RUNS_MAX>,
+}
+
+/// The name of the file a run of a tape read (FILE-4).
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct RunFile<'i> {
+    /// The run.
+    pub run: RunId,
+    /// The file's name, without its folder.
+    pub name: MaxLen<&'i str, FILE_NAME_MAX>,
 }
 
 /// One run of a tape: a recording, the acts of a bench, a file opened.

@@ -8,9 +8,9 @@ use crate::who::WhoTrack;
 use sw_api_types::eventfull_core::{
     CallOwned, DeleteItem, EntryRef, NewItemOwned, ProjectState, PutItemsOwned, TypeRefOwned, TypedItemOwned, UserItemOwned,
 };
-use sw_api_types::{SessionTime, TAPE_NAME_MAX, TapeId};
+use sw_api_types::{RunId, SessionTime, TAPE_NAME_MAX, TapeId};
 use sw_capture::{CaptureError, Captures, RunPlace};
-use sw_items::tape::{self as stored, NAME_MAX, TAPE_PATH, TapeOwned, TapeRun};
+use sw_items::tape::{self as stored, FILE_NAME_MAX, NAME_MAX, RunFileOwned, TAPE_PATH, TapeOwned, TapeRun};
 use sw_items::{ITEMS_CRATE, ITEMS_VERSION, WIRE};
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
@@ -99,9 +99,10 @@ pub(crate) fn load(captures: &Captures) -> Result<Vec<Tape>, TapeError> {
             next
         };
         let listed = runs_of(&found);
-        let mut tape = Tape::new(TapeId(id), found.name, found.gathers);
+        let mut tape = Tape::new(TapeId(id), found.name.clone(), found.gathers);
         for run in listed {
-            if let Some(run) = closed_run(captures, &state, &run)? {
+            if let Some(mut run) = closed_run(captures, &state, &run)? {
+                run.file = file_of(&found, run.id());
                 tape.push(run);
             }
         }
@@ -137,6 +138,11 @@ pub(crate) fn runs_of(tape: &TapeOwned) -> Vec<TapeRun> {
         return tape.runs.iter().copied().take(RUNS_MAX).collect();
     }
     vec![TapeRun { run: tape.run, kind: tape.kind, start: tape.start, end: tape.end }]
+}
+
+/// The name of the file run `run` of stored tape `tape` read, where it lists one (FILE-4).
+fn file_of(tape: &TapeOwned, run: RunId) -> Option<MaxLen<String, FILE_NAME_MAX>> {
+    tape.files.iter().find(|file| file.run == run).map(|file| file.name.clone())
 }
 
 /// The run `run` as written before, placed on the session's clock, when the project holds it and shows it.
@@ -191,7 +197,13 @@ fn stored_tape(parts: Parts<'_>, runs: &[&Run]) -> TapeOwned {
         id: Some(parts.id.0),
         runs: MaxLen::new(listed).expect("a tape holds at most RUNS_MAX runs"),
         gathers: parts.gathers,
+        files: MaxLen::new(runs.iter().filter_map(|run| run_file(run)).collect()).expect("a tape holds at most RUNS_MAX runs"),
     }
+}
+
+/// The name of the file `run` read, as a stored tape lists it.
+fn run_file(run: &Run) -> Option<RunFileOwned> {
+    Some(RunFileOwned { run: run.id(), name: run.file.clone()? })
 }
 
 /// `run` as a stored tape lists it: on its own clock.
