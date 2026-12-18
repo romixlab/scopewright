@@ -14,6 +14,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Fixed
 
 - File, Import imports every selected sound file, placed by one answer for all or one each (FILE-5).
+- An analysis lane's parts lie by where they are placed, no longer by run id (TL-244).
 
 ## [0.25.0] - 2026-12-18
 

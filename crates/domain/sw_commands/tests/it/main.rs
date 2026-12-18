@@ -108,8 +108,13 @@ struct Bench {
 
 impl Bench {
     fn new() -> Self {
+        Self::numbered([7; 16])
+    }
+
+    /// [Self::new] in a process of `record`, which the ids of the session's runs hash.
+    fn numbered(record: [u8; 16]) -> Self {
         Self::made(|actors, clock, root| {
-            let commands = Commands::new(actors, clock, Arc::new(TokioTasks), [7; 16]);
+            let commands = Commands::new(actors, clock, Arc::new(TokioTasks), record);
             commands.use_folders(sw_paths::Folders::under(root.to_owned()));
             commands
         })

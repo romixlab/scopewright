@@ -746,7 +746,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     part (`lane::fill`, called by `sw_commands/src/reading.rs`, `onto.rs` and at a part's end). A part shows over
     its input's span (`sw_jobs/src/analysis/mod.rs`, `range_of`). The recipe names the lane by its input track, so
     an opened project computes the parts it lacks (`sw_jobs/src/recipes.rs`, `resume`). Contract v37.
-  - Tests: `sw_commands/tests/it/lanes.rs`.
+  - The parts lie by where they are placed, then by the order they were begun, never by run id: eventfull orders
+    the unsaved runs' layers so (CORE-188).
+  - Tests: `sw_commands/tests/it/lanes.rs`, swept over process records so the runs' ids come in either order.
 - 📋 **TL-245 A waiting lane shows stale**: while a run on an analysed lane waits for its part (TL-244), the result
   lane's status light shows stale. Waits on eventfull's status light (its TL-243).
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
