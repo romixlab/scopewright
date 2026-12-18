@@ -6,18 +6,39 @@
 //! (`Commands::set_snapshots` of `sw_commands`).
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
+use crate::offers::{Offer, choice};
 use crate::producer::rate::{Rate, RateFilter, RateSettings};
 use crate::work::{Host, Reply, UNREAD, settings_refused};
 use eventfull_rate::{Error as RateError, FieldError as RateFieldError};
 use std::sync::Arc;
-use sw_api_types::{ActorId, RunId, TrackRef};
+use sw_api_types::{ActorId, RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_session_api::{JobId, RATES_MAX, RateFilterOwned, RateInfoOwned, RateSettingsOwned, SessionError};
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_api::prelude::MaxLen;
-use ww_si::Count;
+use ww_si::{Count, Nanos};
 use ww_snapshots::Resolver;
+
+/// The id of Analyse ▸ Rate.
+pub const RATE: &str = "analyse.rate";
+/// What the ids of a rate lane's entries start with.
+pub const PREFIX: &str = "rate.";
+/// The id of Remove on a rate lane.
+pub const REMOVE: &str = "rate.remove";
+/// The id of the entry that says the filter.
+pub const FILTER: &str = "rate.filter";
+/// The windows and steps the menu offers, in nanoseconds: 10 ms to 1 h.
+const SPANS: [u64; 8] = [
+    10_000_000,
+    100_000_000,
+    1_000_000_000,
+    10_000_000_000,
+    60_000_000_000,
+    600_000_000_000,
+    3_600_000_000_000,
+    86_400_000_000_000,
+];
 
 /// The rate analysis.
 pub(crate) static KIND: Kind<RateSettingsOwned> = Kind {
@@ -114,6 +135,93 @@ pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
     analysis::drop_of_runs(&KIND, session, runs);
 }
 
+/// The events track `track` of a run the store shows; `None` for a track the rate does not read.
+pub fn events_of(store: &Store, track: TrackId) -> Option<TrackRef> {
+    crate::offers::runs_over(store, track)
+        .into_iter()
+        .find(|run| Rate::reads(store, (*run, track)))
+        .map(|run| TrackRef { run, track })
+}
+
+/// The entry Analyse ▸ Rate of an events lane; off when it has a rate already.
+pub fn analyse_entry(has: bool) -> Offer {
+    let every = crate::offers::time_words(RateSettingsOwned::DEFAULT.window);
+    Offer {
+        id: RATE.to_owned(),
+        label: "Rate".to_owned(),
+        hover: format!(
+            "Counts this lane's events per window of {every} in the background, as a series lane: how many start in \
+             each window. Its window and step are in that lane's menu."
+        ),
+        off: has.then(|| "It has one: the rate lane. Its menu holds the window, the step and Remove.".to_owned()),
+        menu: vec![crate::offers::ANALYSE.to_owned()],
+        checked: None,
+    }
+}
+
+/// A rate lane's entries: its window and step, ticked where they hold, its filter, and Remove.
+pub fn settings_entries(rate: &RateInfoOwned, running: bool) -> Vec<Offer> {
+    let now = &rate.settings;
+    let again = if running {
+        "It is being counted: a change starts again."
+    } else {
+        "A change counts again."
+    };
+    let mut entries = Vec::new();
+    for window in crate::bursts::offered(&SPANS, Some(now.window.get())) {
+        let words = crate::offers::time_words(Nanos::new(window));
+        let hover = format!("Counts the events that start in each {words}. {again}");
+        entries.push(choice(format!("rate.window.{window}"), words, hover, ("Window", now.window.get() == window)));
+    }
+    for step in crate::bursts::offered(&SPANS, Some(now.step.get())) {
+        let words = crate::offers::time_words(Nanos::new(step));
+        let hover = format!(
+            "A window starts every {words}: under the window they overlap and smooth the rate, over it the events \
+             between windows are not counted. {again}"
+        );
+        entries.push(choice(format!("rate.step.{step}"), words, hover, ("Step", now.step.get() == step)));
+    }
+    entries.push(Offer {
+        id: FILTER.to_owned(),
+        label: now.filter.as_ref().map_or_else(|| "Every event".to_owned(), filtered),
+        hover: "The events it counts. A change of the window or the step keeps the filter.".to_owned(),
+        off: Some("Only the command session.count_rate sets a filter".to_owned()),
+        menu: vec!["Filter".to_owned()],
+        checked: None,
+    });
+    entries.push(Offer {
+        id: REMOVE.to_owned(),
+        label: "Remove rate".to_owned(),
+        hover: "Stops counting and takes its lane off the timeline; Analyse ▸ Rate on the events counts them again".to_owned(),
+        off: None,
+        menu: Vec::new(),
+        checked: None,
+    });
+    entries
+}
+
+/// What `filter` passes, in words: "peak over 0.25", "length 4 to 16".
+fn filtered(filter: &RateFilterOwned) -> String {
+    let field = filter.field.as_str();
+    match (filter.above, filter.below) {
+        (Some(above), Some(below)) => format!("{field} {above} to {below}"),
+        (Some(above), None) => format!("{field} over {above}"),
+        (None, Some(below)) => format!("{field} under {below}"),
+        (None, None) => format!("{field}: no bound"),
+    }
+}
+
+/// `settings` with the change of entry `id`; `None` for an id of no setting.
+pub fn changed(settings: &RateSettingsOwned, id: &str) -> Option<RateSettingsOwned> {
+    let (kind, value) = id.strip_prefix(PREFIX)?.split_once('.')?;
+    let span = Nanos::new(value.parse().ok()?);
+    match kind {
+        "window" => Some(RateSettingsOwned { window: span, ..settings.clone() }),
+        "step" => Some(RateSettingsOwned { step: span, ..settings.clone() }),
+        _ => None,
+    }
+}
+
 /// The producer's settings for those of the wire: the whole input.
 fn producer(settings: &RateSettingsOwned) -> RateSettings {
     let filter = settings.filter.as_ref().map(|f| RateFilter {
@@ -152,5 +260,64 @@ fn refused(error: &RateError, resolving: bool) -> CallError<SessionError> {
         }
         RateError::Field(_) => settings_refused("the filter's field is not read from the events"),
         other => Error::internal(other.to_string()).into(),
+    }
+}
+
+#[cfg(test)]
+mod offers_tests {
+    use super::*;
+
+    /// The rate of an events track, counted with `settings`.
+    fn info(settings: RateSettingsOwned) -> RateInfoOwned {
+        let input = TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(1) };
+        RateInfoOwned {
+            input,
+            settings,
+            job: None,
+            windows: Count::new(0),
+            output: TrackRef { track: TrackId(2), ..input },
+        }
+    }
+
+    #[test]
+    fn the_window_and_the_step_are_ticked_once_and_a_change_keeps_the_filter() {
+        let field = MaxLen::<String, { sw_session_api::FIELD_PATH_MAX }>::new("peak".to_owned()).expect("short");
+        let filter = RateFilterOwned { field, above: Some(0.25), below: None };
+        let now = RateSettingsOwned { filter: Some(filter.clone()), ..RateSettingsOwned::DEFAULT };
+        let entries = settings_entries(&info(now.clone()), false);
+        for menu in ["Window", "Step"] {
+            let ticked = entries.iter().filter(|e| e.menu == [menu] && e.checked == Some(true)).count();
+            assert_eq!(ticked, 1, "{menu}");
+        }
+        for entry in entries.iter().filter(|e| e.menu == ["Window"] || e.menu == ["Step"]) {
+            let next = changed(&now, &entry.id).expect("a setting");
+            assert_eq!((next.refused(), next.filter.as_ref()), (None, Some(&filter)), "{}", entry.id);
+        }
+        let said = entries.iter().find(|e| e.id == FILTER).expect("the filter");
+        assert_eq!((said.label.as_str(), said.off.is_some()), ("peak over 0.25", true));
+    }
+
+    #[test]
+    fn a_window_off_the_list_is_listed_too() {
+        let odd = RateSettingsOwned::every(Nanos::new(250_000_000), Nanos::new(1_500));
+        let entries = settings_entries(&info(odd), false);
+        let window = entries.iter().find(|e| e.id == "rate.window.250000000").expect("the window that holds");
+        assert_eq!((window.label.as_str(), window.checked), ("250 ms", Some(true)));
+        let step = entries.iter().find(|e| e.id == "rate.step.1500").expect("the step that holds");
+        assert_eq!(step.label, "1500 ns");
+    }
+
+    #[test]
+    fn spans_read_in_words() {
+        let words = [
+            1_000,
+            250_000_000,
+            1_500_000_000,
+            600_000_000_000,
+            86_400_000_000_000,
+            90_000_000_000,
+        ]
+        .map(|n| crate::offers::time_words(Nanos::new(n)));
+        assert_eq!(words, ["1 µs", "250 ms", "1.5 s", "10 min", "24 h", "90 s"]);
     }
 }

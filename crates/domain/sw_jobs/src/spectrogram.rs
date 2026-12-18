@@ -5,11 +5,12 @@
 //! it again when opened (TL-13): its run's record names the sound and the settings.
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
+use crate::offers::{Offer, choice};
 use crate::producer::recorded;
 use crate::work::{Host, Reply, UNREAD, settings_refused};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
-use sw_api_types::{ActorId, RunId, TrackRef};
+use sw_api_types::{ActorId, RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
 use sw_session_api::{JobId, SPECTROGRAMS_MAX, SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
 use sw_sound::{EngineKind, SoundError, Spectrogram, WindowKind};
@@ -20,12 +21,39 @@ use ww_si::units::Sample;
 
 /// The name of a spectrogram job's task.
 pub const TASK: &str = "sw-spectrogram";
+/// The id of Analyse ▸ Spectrogram.
+pub const SPECTROGRAM: &str = "analyse.spectrogram";
+/// The id of Remove on a spectrogram's lane.
+pub const REMOVE: &str = "spectrogram.remove";
 /// Samples of the sound a job reads between two looks at its stop flag: about a second at 192 kHz.
 const BATCH: Count<Sample, u64> = Count::new(1 << 18);
 /// Most threads one spectrogram computes on; it takes at most half the machine's.
 const THREADS_MAX: usize = 8;
 /// Bins a tile of the grid holds, as [sw_sound::SpectrogramSettings::stft] makes them.
 const TILE_BINS: u32 = 4;
+/// The FFT sizes a spectrogram's menu offers, in points.
+const FFT_SIZES: [u32; 9] = [256, 512, 1024, 2048, 4096, 8192, 16_384, 32_768, 65_536];
+/// The overlaps a spectrogram's menu offers, in eighths of its FFT, with their names.
+const OVERLAPS: [(u32, &str); 4] = [(0, "None"), (4, "50 %"), (6, "75 %"), (7, "87.5 %")];
+/// The windows a spectrogram's menu offers, with their names and what they do.
+const WINDOWS: [(SpectrumWindow, &str, &str); 3] = [
+    (SpectrumWindow::Rectangular, "Rectangular", "No weighing: the narrowest peaks, sidelobes at -13 dB"),
+    (SpectrumWindow::Hann, "Hann", "Sidelobes at -31 dB: the usual choice"),
+    (
+        SpectrumWindow::BlackmanHarris,
+        "Blackman-Harris",
+        "Wider peaks, sidelobes under -92 dB: faint tones beside loud ones",
+    ),
+];
+/// The engines a spectrogram's menu offers, with their names and what they do.
+const ENGINES: [(SpectrumEngine, &str, &str); 2] = [
+    (
+        SpectrumEngine::RustFft,
+        "rustfft",
+        "Fast, with SIMD; its last bits depend on the CPU. The default for display",
+    ),
+    (SpectrumEngine::Exact, "Exact", "The same bits on every machine, slower: for results to compare"),
+];
 
 /// The spectrogram analysis.
 pub(crate) static KIND: Kind<SpectrogramSettings> = Kind {
@@ -122,6 +150,137 @@ pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
     analysis::drop_of_runs(&KIND, session, runs);
 }
 
+/// The sound track `track` of a run the store shows; `None` for a track that holds no sound file's samples.
+pub fn sound_of(store: &Store, track: TrackId) -> Option<TrackRef> {
+    crate::offers::runs_over(store, track).into_iter().find_map(|run| {
+        let described = store.described(run).ok()?;
+        let sound = described
+            .tracks
+            .values()
+            .any(|def| def.label == sw_sound::LABEL && describe::track_def_id(def) == track);
+        sound.then_some(TrackRef { run, track })
+    })
+}
+
+/// A sound lane's Analyse ▸ Spectrogram, off once it has one.
+pub fn analyse_entry(has: bool) -> Offer {
+    Offer {
+        id: SPECTROGRAM.to_owned(),
+        label: "Spectrogram".to_owned(),
+        hover: "Computes this sound's spectrogram in the background, as a heat-map lane right under it: FFT of 4096 \
+                points, Hann window, 75 % overlap. Its settings are in that lane's menu."
+            .to_owned(),
+        off: has.then(|| "It has one: the lane under it. Its menu holds the settings and Remove.".to_owned()),
+        menu: vec![crate::offers::ANALYSE.to_owned()],
+        checked: None,
+    }
+}
+
+/// A spectrogram lane's entries: its settings, ticked where they hold, and Remove.
+pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool) -> Vec<Offer> {
+    let now = spectrogram.settings;
+    let again = if running {
+        "It is being computed: a change starts it again."
+    } else {
+        "A change computes it again."
+    };
+    let mut entries = Vec::new();
+    for points in FFT_SIZES {
+        entries.push(choice(
+            format!("spectrogram.fft.{points}"),
+            format!("{points} points"),
+            format!(
+                "Frames of {points} samples: {} frequency bins, finer in frequency and coarser in time as it grows. {again}",
+                points / 2 + 1
+            ),
+            ("FFT size", now.fft.get() == points),
+        ));
+    }
+    for (eighths, name) in OVERLAPS {
+        let hover = format!("Each frame shares {name} of its samples with the one before: more steps in time. {again}");
+        let holds = now.overlap.get() == overlap_of(now.fft.get(), eighths);
+        entries.push(choice(format!("spectrogram.overlap.{eighths}"), name.to_owned(), hover, ("Overlap", holds)));
+    }
+    for (window, name, does) in WINDOWS {
+        let id = format!("spectrogram.window.{}", window_key(window));
+        entries.push(choice(id, name.to_owned(), format!("{does}. {again}"), ("Window", now.window == window)));
+    }
+    for (engine, name, does) in ENGINES {
+        let id = format!("spectrogram.engine.{}", engine_key(engine));
+        entries.push(choice(id, name.to_owned(), format!("{does}. {again}"), ("Engine", now.engine == engine)));
+    }
+    entries.push(Offer {
+        id: REMOVE.to_owned(),
+        label: "Remove spectrogram".to_owned(),
+        hover: "Stops computing it and takes its lane off the timeline; Analyse ▸ Spectrogram on the sound makes it again".to_owned(),
+        off: None,
+        menu: Vec::new(),
+        checked: None,
+    });
+    entries
+}
+
+/// `settings` with the change of entry `id`; `None` for an id of no setting.
+pub fn changed(settings: SpectrogramSettings, id: &str) -> Option<SpectrogramSettings> {
+    let (kind, value) = id.strip_prefix("spectrogram.")?.split_once('.')?;
+    match kind {
+        "fft" => with_fft(settings, value),
+        "overlap" => with_overlap(settings, value),
+        "window" => window_of(value).map(|window| SpectrogramSettings { window, ..settings }),
+        "engine" => engine_of(value).map(|engine| SpectrogramSettings { engine, ..settings }),
+        _ => None,
+    }
+}
+
+/// `settings` with an FFT of `points`, the overlap keeping its share of the frame.
+fn with_fft(settings: SpectrogramSettings, points: &str) -> Option<SpectrogramSettings> {
+    let points: u32 = points.parse().ok()?;
+    let eighths = (settings.overlap.get().saturating_mul(8) / settings.fft.get().max(1)).min(7);
+    Some(SpectrogramSettings {
+        fft: Count::new(points),
+        overlap: Count::new(overlap_of(points, eighths)),
+        ..settings
+    })
+}
+
+/// `settings` with an overlap of `eighths` of the FFT.
+fn with_overlap(settings: SpectrogramSettings, eighths: &str) -> Option<SpectrogramSettings> {
+    let overlap = Count::new(overlap_of(settings.fft.get(), eighths.parse().ok()?));
+    Some(SpectrogramSettings { overlap, ..settings })
+}
+
+/// The window of key `key`.
+fn window_of(key: &str) -> Option<SpectrumWindow> {
+    WINDOWS.iter().map(|w| w.0).find(|w| window_key(*w) == key)
+}
+
+/// The engine of key `key`.
+fn engine_of(key: &str) -> Option<SpectrumEngine> {
+    ENGINES.iter().map(|e| e.0).find(|e| engine_key(*e) == key)
+}
+
+/// Samples of overlap that are `eighths` of an FFT of `points`.
+const fn overlap_of(points: u32, eighths: u32) -> u32 {
+    points / 8 * eighths
+}
+
+/// A window's key in an entry's id.
+fn window_key(window: SpectrumWindow) -> &'static str {
+    match window {
+        SpectrumWindow::Rectangular => "rectangular",
+        SpectrumWindow::BlackmanHarris => "blackman-harris",
+        SpectrumWindow::Hann | SpectrumWindow::Unknown(_) => "hann",
+    }
+}
+
+/// An engine's key in an entry's id.
+fn engine_key(engine: SpectrumEngine) -> &'static str {
+    match engine {
+        SpectrumEngine::Exact => "exact",
+        SpectrumEngine::RustFft | SpectrumEngine::Unknown(_) => "rustfft",
+    }
+}
+
 /// The producer's settings for those of the wire.
 fn producer(settings: SpectrogramSettings) -> sw_sound::SpectrogramSettings {
     let window = match settings.window {
@@ -196,5 +355,40 @@ mod tests {
         assert_eq!(wire(producer(SpectrogramSettings::DEFAULT)), Some(SpectrogramSettings::DEFAULT), "the default");
         let welch = sw_sound::SpectrogramSettings::averaged(1024, 4096, 512);
         assert_eq!(wire(welch), None, "an average the wire cannot say");
+    }
+
+    #[test]
+    fn a_new_fft_size_keeps_the_overlaps_share() {
+        let at = SpectrogramSettings::DEFAULT;
+        let next = changed(at, "spectrogram.fft.1024").expect("a setting");
+        assert_eq!((next.fft.get(), next.overlap.get()), (1024, 768), "three quarters still");
+        let none = changed(at, "spectrogram.overlap.0").expect("a setting");
+        assert_eq!(none.overlap.get(), 0, "no overlap");
+        let window = changed(at, "spectrogram.window.blackman-harris").expect("a setting");
+        assert_eq!(window.window, SpectrumWindow::BlackmanHarris);
+        let engine = changed(at, "spectrogram.engine.exact").expect("a setting");
+        assert_eq!(engine.engine, SpectrumEngine::Exact);
+        assert!(changed(at, "spectrogram.window.square").is_none(), "no such window");
+        assert!(changed(at, "analyse.spectrogram").is_none(), "no setting");
+    }
+
+    #[test]
+    fn every_offered_setting_is_taken_and_ticked_once_per_menu() {
+        let info = SpectrogramInfo {
+            input: TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(1) },
+            settings: SpectrogramSettings::DEFAULT,
+            job: Some(JobId(0)),
+            steps: Count::new(0),
+            output: TrackRef { run: RunId { record: [2; 16], nonce: 2 }, track: TrackId(1) },
+        };
+        let entries = settings_entries(&info, false);
+        for menu in ["FFT size", "Overlap", "Window", "Engine"] {
+            let ticked = entries.iter().filter(|e| e.menu == [menu] && e.checked == Some(true)).count();
+            assert_eq!(ticked, 1, "{menu}");
+        }
+        for entry in entries.iter().filter(|e| e.id != REMOVE) {
+            let next = changed(info.settings, &entry.id).expect("a setting");
+            assert_eq!(next.refused(), None, "{}", entry.id);
+        }
     }
 }
