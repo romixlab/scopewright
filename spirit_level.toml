@@ -293,8 +293,8 @@ reason = "small units from the start: a new workspace has nothing over the limit
 
 [lints.crate-lines]
 level = "deny"
-max-lines = 8000
-reason = "small units from the start: a new workspace has nothing over the limit (owner, 8 Dec 2026)"
+max-lines = 20000
+reason = "spl's medium-tier size: one crate is one serial compile step; module cycles are C0011's, not a size matter (owner, 18 Dec 2026)"
 
 # Native pieces of the windowing stack and of USB; none is built from bundled C sources of a library
 [lints.no-sys-crates]
