@@ -294,6 +294,15 @@ impl Commands {
         Some(tapes.run(run)?.1.file()?.to_owned())
     }
 
+    /// Where run `run` of the shown session starts and ends; `None` for a run it does not list, or one still written.
+    /// The timeline glides to an imported file's run so (FILE-5).
+    pub fn run_span(&self, run: RunId) -> Option<(SessionTime, SessionTime)> {
+        let session = self.shown();
+        let tapes = session.tapes();
+        let (_, run) = tapes.run(run)?;
+        Some((run.start(), run.end()?))
+    }
+
     /// Where the last closed run of the shown session ends; `None` without one. A file placed later than the
     /// session's time ends after it (FILE-7): the timeline's run reaches that far.
     pub fn runs_end(&self) -> Option<SessionTime> {

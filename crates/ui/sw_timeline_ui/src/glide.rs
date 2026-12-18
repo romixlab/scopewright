@@ -1,0 +1,47 @@
+//! The timeline glides to the files File, Import read (FILE-5): the app gives their runs ([glide_to_runs]), and the
+//! timeline drawn next fits the span they cover together, over the theme's glide.
+
+use eventfull_timeline::theme::Theme;
+use sw_api_types::RunId;
+use sw_capture::{Tick, TickSpan};
+use sw_commands::Commands;
+
+/// Most runs waiting for a timeline to glide to them; the app gives at most a few per frame.
+const RUNS_MAX: usize = 64;
+
+/// The runs given and not taken yet, one list for the app's windows.
+fn runs_id() -> egui::Id {
+    egui::Id::new("sw_timeline_ui::glide_runs")
+}
+
+/// Gives the timelines `runs` to glide to: the next one drawn fits the span they cover with the runs given before it.
+/// Past 64 waiting, the rest are not glided to.
+pub fn glide_to_runs(ctx: &egui::Context, runs: &[RunId]) {
+    if runs.is_empty() {
+        return;
+    }
+    ctx.data_mut(|data| {
+        let waiting = data.get_temp_mut_or_default::<Vec<RunId>>(runs_id());
+        let room = RUNS_MAX.saturating_sub(waiting.len());
+        waiting.extend(runs.iter().copied().take(room));
+    });
+}
+
+/// The runs given and not taken yet; they are taken.
+fn take(ctx: &egui::Context) -> Vec<RunId> {
+    ctx.data_mut(|data| data.remove_temp::<Vec<RunId>>(runs_id())).unwrap_or_default()
+}
+
+impl crate::Drawn {
+    /// Starts a glide to the span the runs given cover, of those `commands`' session lists, as long as `theme` says.
+    pub(crate) fn glide_to_given(&mut self, ctx: &egui::Context, commands: &Commands, theme: &Theme) -> Result<(), String> {
+        let spans = take(ctx).into_iter().filter_map(|run| commands.run_span(run));
+        let Some((start, end)) = spans.reduce(|(s0, e0), (s1, e1)| (s0.min(s1), e0.max(e1))) else {
+            return Ok(());
+        };
+        let Some(span) = TickSpan::new(Tick(start.raw()), Tick(end.raw())) else {
+            return Ok(());
+        };
+        self.view.fit_gliding(span, theme.motion.glide).map_err(|e| e.to_string())
+    }
+}

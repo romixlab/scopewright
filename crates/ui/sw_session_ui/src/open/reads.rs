@@ -1,8 +1,10 @@
 //! The sound files being read into the session (FILE-2): each read is a session job, shown among the bottom bar's
-//! jobs with its progress. Cancel on the bar cancels the session's job; its end becomes a notice.
+//! jobs with its progress. Cancel on the bar cancels the session's job; its end becomes a notice. The run of an
+//! import read to its end is handed on: the timeline glides to it (FILE-5).
 
 use crate::notice::Notice;
 use std::path::PathBuf;
+use sw_api::sw_api_types::RunId;
 use sw_api::sw_session_api::{JOBS_MAX, JobId, JobInfoOwned, JobStateOwned, OpenedFile};
 use ve_theme::Tone;
 
@@ -19,6 +21,8 @@ pub(super) struct Read {
     shown: ve_dash::Job,
     /// The cancel was sent.
     stopping: bool,
+    /// The timeline glides to its run once it is read: File, Import read it.
+    glides: bool,
 }
 
 /// The reads followed, oldest first.
@@ -28,13 +32,14 @@ pub(super) struct Reads {
 }
 
 impl Reads {
-    /// Follows the read `opened` of `file`, shown in `jobs`; `false` when [READS_MAX] are followed already.
-    pub(super) fn push(&mut self, jobs: &ve_dash::Jobs, file: PathBuf, opened: OpenedFile) -> bool {
+    /// Follows the read `opened` of `file`, shown in `jobs`, whose run the timeline glides to once read when
+    /// `glides`; `false` when [READS_MAX] are followed already.
+    pub(super) fn push(&mut self, jobs: &ve_dash::Jobs, (file, opened): (PathBuf, OpenedFile), glides: bool) -> bool {
         if self.list.len() >= READS_MAX {
             return false;
         }
         let shown = jobs.start(format!("Reading {}", super::name(&file)));
-        self.list.push(Read { file, opened, shown, stopping: false });
+        self.list.push(Read { file, opened, shown, stopping: false, glides });
         true
     }
 
@@ -55,19 +60,23 @@ impl Reads {
     }
 
     /// Takes the state of `job` the session listed: a running job moves its bar; one that ended leaves, with a
-    /// notice.
-    pub(super) fn update(&mut self, job: JobId, listed: Result<JobInfoOwned, String>) -> Option<Notice> {
+    /// notice, and with its run when it was read to its end and the timeline glides to it.
+    pub(super) fn update(&mut self, job: JobId, listed: Result<JobInfoOwned, String>) -> Option<(Notice, Option<RunId>)> {
         let at = self.list.iter().position(|read| read.opened.job == job)?;
         match listed {
             Ok(info) if info.state == JobStateOwned::Running => {
                 self.list.get(at)?.shown.set(f32::from(info.done.get()) / 1000.0);
                 None
             }
-            Ok(info) => Some(ended(&self.list.remove(at), info.state)),
+            Ok(info) => {
+                let read = self.list.remove(at);
+                let glide = (read.glides && info.state == JobStateOwned::Done).then_some(read.opened.run);
+                Some((ended(&read, info.state), glide))
+            }
             Err(error) => {
                 let read = self.list.remove(at);
                 let text = format!("{}: its read is not listed any more: {error}", super::name(&read.file));
-                Some(Notice { tone: Tone::Warn, text })
+                Some((Notice { tone: Tone::Warn, text }, None))
             }
         }
     }

@@ -188,6 +188,8 @@ impl Window {
         self.files.take_drops(ui.ctx(), |pos| drop_at(ui.ctx(), pos));
         let asked = self.follow_tabs(&out.documents);
         self.keeper.ask_ui(ui.ctx());
+        self.files.dialog_ui(ui.ctx());
+        sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
         let start = sw_timeline_ui::take_start(ui.ctx());
         match start {
             Some(sw_timeline_ui::Start::OpenProject) => self.files.ask_project(),
@@ -253,12 +255,6 @@ impl Window {
         let slots = with_timeline_bar(slots, timeline, ui.ctx());
         let slots = storage.into_iter().fold(slots, Slots::bottom_right);
         let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
-        let files = &mut self.files;
-        let slots = if files.asks_time() {
-            slots.bottom_content(sw_session_ui::IMPORT_TIME, |ui| files.time_ui(ui))
-        } else {
-            slots
-        };
         let slots = match place {
             Some((id, item)) => with_bottom_item(slots, Some(item), id, |ui| keeper.place_ui(ui)),
             None => slots,

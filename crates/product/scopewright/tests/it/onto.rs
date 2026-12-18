@@ -1,8 +1,10 @@
 //! A sound file dragged over a sound lane (FILE-4): the lane shows its zones, and a drop places the file where the
 //! zone under the pointer says: on that track at the drop's time, right after its end, at the time the file says it
-//! was made, or on a track of its own. The bottom bar then moves the drop's files to another place.
+//! was made, or on a track of its own. The bottom bar then moves the drop's files to another place. File, Import asks
+//! in a dialog where a file goes, and the view glides to it once read (FILE-5).
 
 use egui::Pos2;
+use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use futures_lite::future::block_on;
@@ -249,8 +251,24 @@ pub(crate) fn import_audio(h: &mut Harness<'static, App>) {
     h.run_steps(4);
 }
 
-/// File, Import of a sound file into a session with a sound track asks on the bar where it goes before it reads it
-/// (FILE-5): Import keeps the offer, after that track's end; nothing is read before the answer.
+/// Whether radio button `label` is the one chosen.
+fn chosen(h: &Harness<'static, App>, label: &str) -> bool {
+    let radio = h.get_by_role_and_label(Role::RadioButton, label);
+    radio.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+}
+
+/// Whether the timeline is fitted to `run`: it shows all of it, with at most a fifth of its length beside it.
+fn fits(h: &Harness<'static, App>, session: &Session, run: RunId) -> bool {
+    let (start, end) = span_of(session, run);
+    let end = end.expect("the run ended");
+    let room = (end.raw() - start.raw()) / 5;
+    sw_timeline_ui::shown_span(&h.ctx)
+        .is_some_and(|(from, to)| from <= start && end <= to && (to.raw() - from.raw()) - (end.raw() - start.raw()) <= room)
+}
+
+/// File, Import of a sound file into a session with a sound track asks in a dialog where it goes before it reads it
+/// (FILE-5): Import keeps the offer, after that track's end; nothing is read before the answer. Once read, the view
+/// glides to the file. The dialog's look: snapshot `import_dialog`.
 #[test]
 fn an_import_asks_where_and_appends_to_the_sound_track() {
     let dir = tempfile::tempdir().expect("a folder");
@@ -259,10 +277,11 @@ fn an_import_asks_where_and_appends_to_the_sound_track() {
     let (track, first_run, _) = first(&mut h, &session, dir.path());
     h.state_mut().use_picker(Arc::new(crate::open::Answers::new(sound(dir.path(), "second.wav"))));
     import_audio(&mut h);
-    until(&mut h, "the bar asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
-    assert!(h.query_by_label("Onto first.wav").is_some(), "the offer is the sound track");
-    assert!(h.query_by_label("Start Append").is_some(), "after its end");
+    until(&mut h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
+    assert!(chosen(&h, "first.wav"), "the offer is the sound track");
+    assert!(chosen(&h, "Append"), "after its end");
     assert_eq!(spans(&session).len(), 1, "nothing is read before the answer");
+    h.snapshot_options("import_dialog", &sw_ui_testkit::snapshot_options());
     h.get_by_label(sw_session_ui::IMPORT).click();
     let joined = |_: &Harness<'static, App>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
     until(&mut h, "the second file joins the first's track", joined);
@@ -270,6 +289,26 @@ fn an_import_asks_where_and_appends_to_the_sound_track() {
     let placed = other(&session, first_run);
     let end = span_of(&session, first_run).1.expect("the first file ended");
     assert_eq!(span_of(&session, placed).0, end, "right after the first file");
+    assert!(!fits(&h, &session, placed), "the view is not on the second file yet");
+    until(&mut h, "the view glides to the second file", |h| fits(h, &session, placed));
+}
+
+/// Escape closes the import's dialog without reading the file, and the view stays where it was.
+#[test]
+fn escape_closes_the_import_dialog_and_reads_nothing() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let session = Session::new("roman", [1; 16]);
+    let mut h = app_on(session.clone());
+    first(&mut h, &session, dir.path());
+    let before = sw_timeline_ui::shown_span(&h.ctx);
+    h.state_mut().use_picker(Arc::new(crate::open::Answers::new(sound(dir.path(), "second.wav"))));
+    import_audio(&mut h);
+    until(&mut h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(4);
+    assert!(h.query_by_label(sw_session_ui::IMPORT).is_none(), "the dialog is closed");
+    assert_eq!(spans(&session).len(), 1, "the file is not read");
+    assert_eq!(sw_timeline_ui::shown_span(&h.ctx), before, "the view stays");
 }
 
 /// The import's question offers a new track and a typed time: the file opens on a track of its own from that time.
@@ -281,14 +320,11 @@ fn an_import_onto_a_new_track_at_a_typed_time() {
     let (track, ..) = first(&mut h, &session, dir.path());
     h.state_mut().use_picker(Arc::new(crate::open::Answers::new(sound(dir.path(), "second.wav"))));
     import_audio(&mut h);
-    until(&mut h, "the bar asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
-    h.get_by_label("Onto first.wav").click();
+    until(&mut h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
+    h.get_by_role_and_label(Role::RadioButton, sw_session_ui::NEW_TRACK).click();
     h.run_steps(2);
-    h.get_by_label(sw_session_ui::NEW_TRACK).click();
-    h.run_steps(2);
-    h.get_by_label("Start At header time").click();
-    h.run_steps(2);
-    h.get_by_label("At time").click();
+    assert!(chosen(&h, "At header time"), "a new track starts at the header's time");
+    h.get_by_role_and_label(Role::RadioButton, "At time").click();
     h.run_steps(2);
     h.get_by_label(sw_session_ui::TIME_FIELD).click();
     h.run_steps(2);
@@ -318,7 +354,7 @@ fn an_import_of_several_files_imports_all_of_them() {
     let more = vec![sound(dir.path(), "third.wav"), sound(dir.path(), "fourth.wav")];
     h.state_mut().use_picker(Arc::new(crate::open::Answers::several(more)));
     import_audio(&mut h);
-    until(&mut h, "the bar asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
+    until(&mut h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
     assert!(h.query_by_label_contains("Import 2 files").is_some(), "one answer for both");
     h.get_by_label(sw_session_ui::IMPORT).click();
     let onto = |_: &Harness<'static, App>| layers(&session).iter().filter(|(_, runs)| runs.len() == 3).count() == 1;
@@ -336,7 +372,7 @@ fn an_import_asks_about_each_file_when_told() {
     let more = vec![sound(dir.path(), "second.wav"), sound(dir.path(), "third.wav")];
     h.state_mut().use_picker(Arc::new(crate::open::Answers::several(more)));
     import_audio(&mut h);
-    until(&mut h, "the bar asks where", |h| h.query_by_label(sw_session_ui::EACH_FILE).is_some());
+    until(&mut h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::EACH_FILE).is_some());
     h.get_by_label(sw_session_ui::EACH_FILE).click();
     h.run_steps(2);
     assert!(h.query_by_label_contains("Import second.wav").is_some(), "the first file first");

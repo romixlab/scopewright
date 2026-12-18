@@ -53,6 +53,12 @@ struct Mapped {
     to: Tick,
 }
 
+/// The session time at the start and end edge of the timeline's lanes of the last frame; `None` when no timeline drew.
+pub fn shown_span(ctx: &egui::Context) -> Option<(SessionTime, SessionTime)> {
+    let mapped = ctx.data(|data| data.get_temp::<Mapped>(time_id()))?;
+    Some((SessionTime::new(Nanos::new(mapped.from.0)), SessionTime::new(Nanos::new(mapped.to.0))))
+}
+
 /// The session time under `pos` on the timeline's lanes of the last frame; `None` when `pos` is not over them, or
 /// no timeline drew.
 pub fn time_at(ctx: &egui::Context, pos: egui::Pos2) -> Option<SessionTime> {

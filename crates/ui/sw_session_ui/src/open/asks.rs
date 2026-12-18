@@ -1,7 +1,7 @@
 //! The question a large sound file asks before it is read into a session in RAM (FILE-2): on the bottom bar, its
 //! size and three buttons, spill the session to disk first, read it into RAM, or leave it unopened.
 
-use super::model::How;
+use super::model::{How, Origin};
 use std::path::PathBuf;
 use sw_api::sw_session_api::Spill;
 use ve_dash::Item;
@@ -28,8 +28,8 @@ pub(super) struct Ask {
     pub(super) file: PathBuf,
     /// Where it was asked to go.
     pub(super) how: How,
-    /// The drop it came from.
-    pub(super) offer: Option<u32>,
+    /// What it came from.
+    pub(super) origin: Origin,
     /// What its samples take.
     bytes: Count<Byte, u64>,
     /// Its items' ids end in it.
@@ -52,13 +52,13 @@ pub(super) struct Asks {
 }
 
 impl Asks {
-    /// Asks about `file` of the drop `offer`, to go as `how` says, whose samples take `bytes`; `false` when
+    /// Asks about `file` from `origin`, to go as `how` says, whose samples take `bytes`; `false` when
     /// [ASKS_MAX] wait already.
-    pub(super) fn push(&mut self, file: PathBuf, (how, offer): (How, Option<u32>), bytes: Count<Byte, u64>) -> bool {
+    pub(super) fn push(&mut self, file: PathBuf, (how, origin): (How, Origin), bytes: Count<Byte, u64>) -> bool {
         if self.list.len() >= ASKS_MAX {
             return false;
         }
-        self.list.push(Ask { file, how, offer, bytes, key: self.next });
+        self.list.push(Ask { file, how, origin, bytes, key: self.next });
         self.next = self.next.wrapping_add(1);
         true
     }

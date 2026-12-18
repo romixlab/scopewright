@@ -28,6 +28,27 @@ pub(crate) enum How {
     Onto(TrackRef, OntoStart),
 }
 
+/// What an open came from, which says what follows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Origin {
+    /// File, Open, or a drop off the sound lanes: nothing follows.
+    Plain,
+    /// The drop on a sound lane with this key, whose place the bar offers to change (FILE-4).
+    Drop(u32),
+    /// File, Import: the timeline glides to the file once it is read (FILE-5).
+    Import,
+}
+
+impl Origin {
+    /// The key of the drop it came from.
+    pub(crate) fn drop_key(self) -> Option<u32> {
+        match self {
+            Self::Drop(key) => Some(key),
+            Self::Plain | Self::Import => None,
+        }
+    }
+}
+
 /// How a call of the opening ended.
 #[derive(Debug)]
 pub(crate) enum Done {
@@ -47,8 +68,8 @@ pub(crate) enum Done {
         file: PathBuf,
         /// Where it was asked to go.
         how: How,
-        /// The drop it came from, whose place the bar offers to change.
-        offer: Option<u32>,
+        /// What it came from.
+        origin: Origin,
         /// What opened, or why it did not.
         result: Result<FileOpened, String>,
     },
@@ -70,8 +91,8 @@ pub(crate) enum Done {
     },
 }
 
-/// Gets the path, then opens it as `how` says, answering a large sound's question by `spill`, for the drop `offer`.
-pub(crate) async fn open(api: Api, pick: Pick, (how, spill): (How, Spill), offer: Option<u32>) -> Done {
+/// Gets the path, then opens it as `how` says, answering a large sound's question by `spill`, for `origin`.
+pub(crate) async fn open(api: Api, pick: Pick, (how, spill): (How, Spill), origin: Origin) -> Done {
     let file = match pick {
         Pick::Path(file) => file,
         Pick::Ask(picker, kind, folders) => match picker.pick(kind, folders.of(kind)).await.into_iter().next() {
@@ -83,7 +104,7 @@ pub(crate) async fn open(api: Api, pick: Pick, (how, spill): (How, Spill), offer
         },
     };
     let result = send(&api, &file, (how, spill)).await;
-    Done::Opened { file, how, offer, result }
+    Done::Opened { file, how, origin, result }
 }
 
 /// Asks for sound files to import, then reads the tracks each can go onto.

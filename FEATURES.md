@@ -866,9 +866,11 @@ This file is the single source of truth for what Scopewright does, what is broke
   a drop on a lane offers (FILE-4).
   - Done: `session.tapes.onto_tracks(path)` lists the tracks that hold files of the file's kind (sound tracks today),
     each with its end and why it would refuse the file (`sw_commands/src/onto.rs`).
-  - Done: the bottom bar asks Onto (each such track, or New track), Start (Append, At file time or At time, with a
-    typed time) and Import or Don't import; a session without such a track imports at once
-    (`sw_session_ui/src/open/import.rs`).
+  - Done: a modal dialog (vhrd_egui's `ve_theme::Dialog`) asks Onto (each such track, or New track), Start (Append,
+    At file time or At time, with a typed time) and Import or Don't import; Escape or a click outside imports
+    nothing. A session without such a track imports at once (`sw_session_ui/src/open/import.rs`).
+  - Done: once an imported file is read, the timeline glides to its run, zooming on a log scale (eventfull TL-60,
+    `sw_timeline_ui/src/glide.rs`, `sw_session_ui/src/open/reads.rs`).
   - Done: the Audio dialog picks several files, all imported, up to `PICKED_MAX` (64): one answer places all of
     them, or Each file asks about one after the other (`sw_session_ui/src/open/native.rs`, `model.rs`).
     Tests: `sw_commands/tests/it/onto.rs`, `scopewright/tests/it/onto.rs`.

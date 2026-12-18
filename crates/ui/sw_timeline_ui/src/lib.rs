@@ -4,7 +4,7 @@
 //! draws the ruler, the time axis and the lane area, and the lane area says what will show and offers the ways to
 //! start: connect a device, open a project, import a file, the demo; the one not built yet is off with the reason. A
 //! click on any of them is the app's to follow ([take_start]), and a file dropped on the lanes starts at [time_at]
-//! the pointer (FILE-3).
+//! the pointer (FILE-3). Once File, Import read a file, the view glides to it ([glide_to_runs], FILE-5).
 //!
 //! A sound file opened into the session draws as a waveform lane; Space with the cursor on it plays it through the
 //! sound device (FILE-2, module `play`). Its lane's menu offers Analyse ▸ Spectrogram: the spectrogram shows as a
@@ -34,6 +34,7 @@ mod bursts;
 mod comments;
 mod compared;
 mod described;
+mod glide;
 mod hints;
 mod histogram;
 mod linked;
@@ -70,7 +71,8 @@ use ve_widget::{FrameSpec, Widget, WidgetInfo};
 
 pub use app_bar::{AppBar, app_bar};
 pub use described::decoders;
-pub use hints::{Start, take_start, time_at};
+pub use glide::glide_to_runs;
+pub use hints::{Start, shown_span, take_start, time_at};
 pub use onto::{Onto, Zone, onto_at};
 pub use puck::{Puck, give_puck, given_puck};
 
@@ -284,6 +286,7 @@ impl Drawn {
         self.drive(ui.ctx(), playback)?;
         self.follow(now, playback)?;
         let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
+        self.glide_to_given(ui.ctx(), commands, &theme)?;
         let frame = Frame {
             title: &self.name,
             clock_name: CLOCK_NAME,

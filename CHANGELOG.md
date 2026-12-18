@@ -5,6 +5,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- Once File, Import has read a file, the timeline glides to it (FILE-5).
+
+### Changed
+
+- File, Import asks where a file goes in a modal dialog, no longer on the bottom bar (FILE-5).
+
 ## [0.26.0] - 2026-12-18
 
 ### Added
