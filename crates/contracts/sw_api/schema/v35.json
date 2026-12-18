@@ -729,7 +729,7 @@
       }
     },
     "session.spill": {
-      "description": "Moves the session's data from RAM to the untitled folder on disk now, as it does by itself past `session.spill_bytes` or `session.spill_idle`; a recording goes on through it. A session on disk already is left as it is. Unavailable without a disk.",
+      "description": "Moves the session's data from RAM to the untitled folder on disk now, as it does by itself past the settings `session.spill_bytes` or `session.spill_idle` once they are set; a recording goes on through it. A session that dropped data keeps its holes and drops no more. A session on disk already is left as it is. Unavailable without a disk.",
       "effects": [
         "persist"
       ],
@@ -1053,6 +1053,157 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/FileOpened"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.open_file_onto": {
+      "description": "Opens the sound file at `path` onto the sound track `track` of an earlier file, as `open_file` does a sound (FILE-4): its run joins the tape of the track's run and shows on the same lane, over its own span, from `start`. The run keeps its own file's name. A track of no sound file is refused with `NotSound`, a file of another channel count with `OtherChannels`; any rate fits. A large file asks first as `open_file` does.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/FilePath"
+          },
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "start": {
+            "$ref": "#/$defs/OntoStart"
+          },
+          "spill": {
+            "$ref": "#/$defs/Spill"
+          }
+        },
+        "required": [
+          "path",
+          "track",
+          "start",
+          "spill"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/FileOpened"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.file_time": {
+      "description": "When the sound file at `path` says it was made, and what says so (FILE-4): its `bext`, else its `ICRD`, else its FLAC `DATE` tag, else the time it was last modified. An agent's path is as `open_file` takes it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/FilePath"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/FileTime"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.remove_file_run": {
+      "description": "Removes run `run` of a file opened into the session, from its tape and its lane (FILE-4), so it can be opened again elsewhere; a tape left without runs goes. Refused with `NotFileRun` for any other run, and for a file still read.",
+      "effects": [
+        "destructive"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/$defs/RunId"
+          }
+        },
+        "required": [
+          "run"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
               }
             },
             "required": [
@@ -6395,6 +6546,25 @@
       "description": "Where an approval stands.",
       "title": "ApprovalState"
     },
+    "AtLimit": {
+      "oneOf": [
+        {
+          "const": "Stop",
+          "description": "A recording stops; nothing is dropped."
+        },
+        {
+          "const": "DropOldest",
+          "description": "A recording goes on; the oldest data leaves RAM, counted in `Storage::dropped`, until the session spills."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a session in RAM does once it holds its RAM limit, the setting `session.memory_max` (PLAT-39).",
+      "title": "AtLimit"
+    },
     "Attached": {
       "type": "object",
       "properties": {
@@ -7781,6 +7951,56 @@
       "maxLength": 1024,
       "description": "The path of a file to open into the session, such as a sound file; native only, the web build answers `Unsupported`. At most 1024 bytes of UTF-8.",
       "title": "FilePath"
+    },
+    "FileTime": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "The time, on the session's clock: before its start for a file made before the session. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "source": {
+          "$ref": "#/$defs/FileTimeSource",
+          "description": "What says so."
+        }
+      },
+      "required": [
+        "at",
+        "source"
+      ],
+      "additionalProperties": false,
+      "description": "When a sound file says it was made, on the session's clock, and what says so (FILE-4).",
+      "title": "FileTime"
+    },
+    "FileTimeSource": {
+      "oneOf": [
+        {
+          "const": "Bext",
+          "description": "A Broadcast WAV's `bext` origination date and time."
+        },
+        {
+          "const": "ListInfo",
+          "description": "A WAV's `LIST` `INFO` creation date (`ICRD`), at midnight where it holds no time."
+        },
+        {
+          "const": "FlacTag",
+          "description": "A FLAC file's `DATE` tag, at midnight where it holds no time."
+        },
+        {
+          "const": "Modified",
+          "description": "The time the file was last modified."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What says when a sound file was made (FILE-4). Each may be wrong: a tag holds no zone, a copy sets the time it was modified anew.",
+      "title": "FileTimeSource"
     },
     "Grant": {
       "type": "object",
@@ -9283,6 +9503,42 @@
       "description": "Why a move of a device failed. The device stays where it was, except after [MoveError::Lost].",
       "title": "MoveError"
     },
+    "OntoStart": {
+      "oneOf": [
+        {
+          "const": "Append",
+          "description": "Right after the track's end: the end of the last run on it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "At": {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          },
+          "required": [
+            "At"
+          ],
+          "additionalProperties": false,
+          "description": "At a time of the session, such as where it was dropped."
+        },
+        {
+          "const": "FileTime",
+          "description": "At the time the file says it was made, as `file_time` reads it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where a sound file placed onto a track starts (FILE-4).",
+      "title": "OntoStart"
+    },
     "OpenedFile": {
       "type": "object",
       "properties": {
@@ -10350,6 +10606,42 @@
           "description": "{why}"
         },
         {
+          "type": "object",
+          "properties": {
+            "OtherChannels": {
+              "type": "object",
+              "properties": {
+                "track": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Channels of the track."
+                },
+                "file": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Channels of the file."
+                }
+              },
+              "required": [
+                "track",
+                "file"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "OtherChannels"
+          ],
+          "additionalProperties": false,
+          "description": "The file holds {file} channels, the track {track}: a sound goes onto a track of as many channels."
+        },
+        {
+          "const": "NotFileRun",
+          "description": "No such run of a file in the session, or the file is still read."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -10837,6 +11129,32 @@
         "compared": {
           "type": "boolean",
           "description": "A comparison attaches its project (PLAT-32): in RAM, it spilled to disk for that."
+        },
+        "at_limit": {
+          "$ref": "#/$defs/AtLimit",
+          "description": "What happens once it holds `memory_max` in RAM: the setting `session.memory_full` when it started (PLAT-39)."
+        },
+        "dropped": {
+          "type": "string",
+          "description": "Bytes of its oldest data that left RAM at `memory_max`, since it started; they read as evicted holes and stay so in a saved project. Only a session that drops ([AtLimit::DropOldest]) drops them. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "full_in": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Second, written as text with its unit: `5 s`, in whole s (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as s. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+              "x-quantity": "fixed",
+              "x-unit": "s",
+              "x-storage": "u32"
+            }
+          ],
+          "description": "When it is expected to hold `memory_max`, at the rate it took data in over the last half minute: within the setting `session.memory_warn` alone, and never once it is full, drops or lies on disk (PLAT-39)."
         }
       },
       "required": [
@@ -10845,7 +11163,9 @@
         "in_memory",
         "memory_max",
         "full",
-        "compared"
+        "compared",
+        "at_limit",
+        "dropped"
       ],
       "additionalProperties": false,
       "description": "How much data a session holds, and where (PLAT-8).",
