@@ -187,6 +187,24 @@ impl Session {
             unsaved: self.tapes().unstored(),
             read_only: self.read_only(),
             compares: self.compares(),
+            colour: self.colour(),
+        }
+    }
+
+    /// This session's own colour, an index into the host's palette; `None` for one not coloured yet (PLAT-8).
+    pub(crate) fn colour(&self) -> Option<u8> {
+        self.tapes().colour()
+    }
+
+    /// Gives this session a colour from the host's palette among those `used` holds the fewest, unless it already
+    /// has one or follows another process's file (PLAT-8).
+    pub(crate) fn ensure_colour(&self, used: &[u8]) {
+        if self.read_only() || self.colour().is_some() {
+            return;
+        }
+        let colour = crate::colour::default_colour(used);
+        if let Err(error) = self.change_tapes(|tapes| tapes.set_colour(colour)) {
+            self.unrecorded(&error);
         }
     }
 

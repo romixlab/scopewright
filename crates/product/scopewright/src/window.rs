@@ -226,7 +226,7 @@ impl Window {
         let agents = &mut self.agents_tool;
         let places = pages::places(|key| self.shell.is_page_empty(key));
         let slots = Slots::new()
-            .documents(self.tabs.strip())
+            .documents(self.tabs.strip(ui))
             .nav(PAGES_TITLE, places, pages::empty)
             .tools(pages::tools(badge), |ui, tool| match tool {
                 SOURCES_TOOL => sources.ui(ui),
@@ -270,8 +270,12 @@ impl Window {
             match (pick.entry.as_str(), self.tabs.session_of(&pick.document)) {
                 (entry, Some(id)) if entry == sw_session_ui::OWN_WINDOW.0 => asked.push(Asked::MoveOut(id)),
                 (entry, Some(_)) if entry == sw_session_ui::BACK.0 => asked.push(Asked::Back),
+                (entry, Some(id)) => {
+                    if let Some(index) = sw_session_ui::colour_of(entry) {
+                        self.tabs.set_colour(id, index);
+                    }
+                }
                 (_, None) => self.warn(format!("The tab {} is gone: its session closed", pick.document)),
-                (_, Some(_)) => {}
             }
         }
         asked

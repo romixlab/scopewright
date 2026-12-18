@@ -12,7 +12,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, LimitError, MarkerKind, SessionId};
 use sw_capture_api::{Capture as _, CaptureError};
 use sw_commands::{SESSION, UNTITLED};
-use sw_session_api::{Change, ChangeKind, SESSIONS_MAX, Session as _, SessionError, UserItemKindOwned};
+use sw_session_api::{Change, ChangeKind, PROJECT_COLOURS_MAX, SESSIONS_MAX, Session as _, SessionError, UserItemKindOwned};
 use sw_settings::SessionSettings;
 use sw_view_api::View as _;
 use wire_weaver::call::{CallError, ItemStream};
@@ -181,6 +181,34 @@ async fn session_open_max_refuses_past_the_setting() {
     bench.served.session().new(&person, name("bench B")).await.expect("room for a second");
     let third = bench.served.session().new(&person, name("bench C")).await;
     assert_eq!(refused(third), Some(SessionError::Limit { limit: LimitError::TooMany { max: 2 } }));
+}
+
+/// Three new sessions take three distinct default colours from the host's palette (PLAT-8).
+#[tokio::test(start_paused = true)]
+async fn three_new_sessions_take_distinct_default_colours() {
+    let bench = Bench::new();
+    let person = Bench::person();
+    let session = bench.served.session();
+    session.new(&person, name("bench B")).await.expect("room for one more");
+    session.new(&person, name("bench C")).await.expect("room for one more");
+    let list = session.list(&person).await.expect("readable");
+    let colours: std::collections::BTreeSet<u8> = list.iter().filter_map(|info| info.colour).collect();
+    assert_eq!(colours.len(), 3, "three sessions, three distinct colours: {list:?}");
+}
+
+/// `session.set_colour` gives a session's project a colour from the host's palette, kept on its `SessionInfo`;
+/// refused past [`PROJECT_COLOURS_MAX`] (PLAT-8).
+#[tokio::test(start_paused = true)]
+async fn session_set_colour_gives_the_sessions_project_a_colour() {
+    let bench = Bench::new();
+    let person = Bench::person();
+    let session = bench.served.session();
+    session.set_colour(&person, SESSION, 3).await.expect("a colour in the host's palette");
+    let list = session.list(&person).await.expect("readable");
+    let info = list.iter().find(|info| info.id == SESSION).expect("the session");
+    assert_eq!(info.colour, Some(3));
+    let past_the_palette = session.set_colour(&person, SESSION, PROJECT_COLOURS_MAX).await;
+    assert!(matches!(past_the_palette, Err(CallError::Common(_))), "no such colour in the host's palette");
 }
 
 /// A `session.open_max` past the contract's own bound counts as that bound instead (PLAT-8).

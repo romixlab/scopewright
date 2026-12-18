@@ -61,6 +61,13 @@ pub(crate) enum Command {
     },
     /// Compare the projects of the sessions on one timeline, in a new session focused.
     Compare(Vec<SessionId>),
+    /// Gives the session's project a colour from the host's palette, by index.
+    SetColour {
+        /// The session.
+        session: SessionId,
+        /// The colour's index into the host's palette.
+        index: u8,
+    },
 }
 
 impl Command {
@@ -73,6 +80,7 @@ impl Command {
             Self::OpenOwn(path) => format!("Opening {path} in a window of its own"),
             Self::Similar { opened } => format!("Comparing session {opened} with the open ones"),
             Self::Compare(ids) => format!("Comparing {} sessions on one timeline", ids.len()),
+            Self::SetColour { session, index } => format!("Giving session {session} colour {index}"),
         }
     }
 }
@@ -122,6 +130,9 @@ pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + S
             Command::Compare(ids) => {
                 let ids = MaxLen::<Vec<SessionId>, COMPARED_MAX>::new(ids.clone()).expect("at most COMPARED_MAX");
                 area.compare(&cx, ids, AlignmentOwned::Wall).await.map(|_| Vec::new()).map_err(|e| e.to_string())
+            }
+            Command::SetColour { session, index } => {
+                area.set_colour(&cx, *session, *index).await.map(|()| Vec::new()).map_err(|e| e.to_string())
             }
         };
         Done::Sent { command, result }

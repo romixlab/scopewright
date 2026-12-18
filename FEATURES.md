@@ -105,7 +105,12 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_api::Caller`). The main window keeps one tab, marks a tab shown elsewhere and raises its window on a click
     (`scopewright/src/window.rs`, `project_window.rs`, `sw_commands/src/window.rs`). Tests:
     `scopewright/tests/it/windows.rs`, `sw_commands/tests/it/windows.rs`.
-  - Next: the project's colour band on its tab.
+  - Done: each project has its own colour, an index into the host's palette, kept as a user item of the project; a
+    new session's default is picked among the colours the sessions open hold the fewest, lowest index first
+    (`sw_items::colour`, `sw_session/src/colour.rs`, `sw_commands/src/colour.rs`). `session.set_colour` and a tab's
+    menu change it; the colour bands the tab, with a menu entry per colour (`sw_session_ui/src/tabs/`). Tests:
+    `sw_session/src/colour.rs`, `sw_commands/src/colour.rs`, `sw_commands/tests/it/sessions.rs`.
+  - Next: through eventfull's project colours (TRK-22), the band at each lane head and on the source badge.
   - Done: a recording and an act on hardware go to the caller's session. A device stream is recorded by one session
     at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_commands/src/recorders.rs`).
     Changes of the process (devices, roles, sources, layouts, actors, grants, approvals) reach every session's

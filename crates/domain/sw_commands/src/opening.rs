@@ -50,6 +50,8 @@ pub(crate) fn make(
     if session.read_only() {
         crate::read_only::follow(&session);
     }
+    let used: Vec<u8> = process.sessions().iter().filter_map(|other| other.colour()).collect();
+    session.ensure_colour(&used);
     process
         .with_sessions(|sessions| sessions.add(id, Arc::clone(&session), max))
         .map_err(|_| full(max))?;
