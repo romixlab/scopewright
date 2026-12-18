@@ -8,6 +8,8 @@
 //! feed tells of changes with [following]. [show] draws a panel in its widget. [WidgetKind] names a widget a layout
 //! opens on a source, such as a device's view; [Opener] hands the app each widget the layout gained.
 
+pub mod clock;
+
 mod changes;
 mod kinds;
 mod opener;
