@@ -15,7 +15,8 @@ use sw_api_types::{ActorId, RunId, TrackRef};
 use sw_capture::Captures;
 use sw_items::derived::{DerivedData, DerivedOwned};
 use sw_session::TapeError;
-use sw_session_api::JobId;
+use sw_session_api::{JobId, SessionError};
+use wire_weaver::call::CallError;
 use ww_snapshots::Resolver;
 
 /// The eventfull producers of the analyses this build runs.
@@ -61,6 +62,21 @@ pub fn keep<H: Host>(session: &H) {
     analysis::keep(&crate::spectrogram::KIND, session, &settings);
     analysis::keep(&crate::bursts::KIND, session, &settings);
     analysis::keep(&crate::rate::KIND, session, &settings);
+}
+
+/// Saves derived track `output` into the project of `session` from now on, whatever its kind's setting says (TL-242).
+///
+/// # Errors
+///
+/// [SessionError::NotFound] for a track no analysis writes; a wrong state when the store refuses the save.
+pub fn keep_derived<H: Host>(session: &H, output: TrackRef) -> Reply<()> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(kept) = analysis::keep_one(&crate::spectrogram::KIND, session, output) {
+        return kept;
+    }
+    analysis::keep_one(&crate::bursts::KIND, session, output)
+        .or_else(|| analysis::keep_one(&crate::rate::KIND, session, output))
+        .unwrap_or(Err(CallError::Api(SessionError::NotFound)))
 }
 
 /// Computes again, as jobs of `actor`, the results the opened project of `session` lacks the data of.

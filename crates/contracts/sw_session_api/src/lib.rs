@@ -837,6 +837,11 @@ pub trait SessionApi {
     #[effect(edit)]
     fn drop_rate(track: TrackRef) -> Result<(), SessionError>;
 
+    /// Keeps derived track `track`, a spectrogram's, bursts' or rate's, with the project from now on: its data is
+    /// saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.
+    #[effect(edit)]
+    fn keep_derived(track: TrackRef) -> Result<(), SessionError>;
+
     /// The named presets of the bursts' settings, from the app's settings, at most [PRESETS_MAX].
     #[effect(read)]
     fn bursts_presets() -> Result<MaxLen<RefVec<'i, BurstsPreset<'i>>, PRESETS_MAX>, SessionError>;

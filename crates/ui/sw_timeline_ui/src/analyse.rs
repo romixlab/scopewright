@@ -11,8 +11,9 @@
 //! the session's change feed tells of a job, never blocking a frame.
 //!
 //! A result its setting leaves out of a save is an unsaved run, and its lane's head shows eventfull's hatched band
-//! (TL-230). Its Discard lets the run go in the store; the panel then drops the result with its command, so the session
-//! lists it no more and a job that still writes it stops.
+//! (TL-230). The band's Save and Discard go through the session's commands (TL-242): Save keeps the result with
+//! `session.keep_derived`, Discard drops it with its drop command, so the session lists it no more and a job that
+//! still writes it stops.
 
 use crate::{bursts, rate};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, UnsavedChosen};
@@ -100,21 +101,33 @@ impl Analyses {
         }
     }
 
-    /// Follows the choice on an unsaved lane's band: a result discarded, or asked to be, is dropped with its command;
-    /// a refusal shows.
+    /// Follows the choice on an unsaved lane's band: a result saved is kept with `session.keep_derived`, one discarded,
+    /// or asked to be, is dropped with its command; a refusal shows.
     pub(crate) fn unsaved(&mut self, chosen: &UnsavedChosen) {
-        let run = match chosen {
-            UnsavedChosen::Discarded(run) | UnsavedChosen::DiscardAsked(run) => *run,
+        let calls: Vec<(String, Call)> = match chosen {
+            UnsavedChosen::Saved(attached) => attached.runs.iter().filter_map(|(run, _)| self.kept(*run)).collect(),
+            UnsavedChosen::Discarded(run) | UnsavedChosen::DiscardAsked(run) => self.dropped(*run).into_iter().collect(),
             UnsavedChosen::Refused(_, error) => {
                 self.failed = Some(format!("The unsaved track was not saved or discarded: {error}"));
                 return;
             }
-            UnsavedChosen::Saved(_) => return,
         };
-        let Some((what, call)) = self.dropped(run) else { return };
-        if self.feed.send(call).is_err() {
-            self.failed = Some(format!("{what} was not sent: too many commands wait"));
+        for (what, call) in calls {
+            if self.feed.send(call).is_err() {
+                self.failed = Some(format!("{what} was not sent: too many commands wait"));
+            }
         }
+    }
+
+    /// The command that keeps the result written to run `run` with the project; `None` for a run of no result.
+    fn kept(&self, run: RunId) -> Option<(String, Call)> {
+        let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        let bursts = known.bursts.iter().map(|b| b.output);
+        let rates = known.rates.iter().map(|r| r.output);
+        let mut outputs = bursts.chain(rates).chain(known.spectrograms.iter().map(|s| s.output));
+        let output = outputs.find(|output| output.run == run)?;
+        let what = "Keep the unsaved track".to_owned();
+        Some((what.clone(), Box::pin(keep(self.api.clone(), output, what))))
     }
 
     /// The command that drops the result written to run `run`; `None` for a run of no result.
@@ -268,6 +281,12 @@ async fn open(api: Api, kind: &'static str, input: TrackRef, what: String) -> Do
         Err(e) => Err(e.to_string()),
     };
     Done::Sent { what, result }
+}
+
+/// Keeps derived track `output` with the project.
+async fn keep(api: Api, output: TrackRef, what: String) -> Done {
+    let result = api.session().keep_derived(&api.cx(), output).await;
+    Done::Sent { what, result: result.map_err(|e| e.to_string()) }
 }
 
 /// Drops the spectrogram of `input`.

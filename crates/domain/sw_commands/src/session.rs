@@ -528,6 +528,10 @@ impl sw_session_api::Session for SessionArea<'_> {
         sw_jobs::rate::drop_one(&*self.session(cx), track)
     }
 
+    async fn keep_derived(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
+        sw_jobs::recipes::keep_derived(&*self.session(cx), track)
+    }
+
     async fn bursts_presets(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<BurstsPresetOwned>, PRESETS_MAX>> {
         let presets = locked(&self.process.bursts_presets).clone();
         Ok(MaxLen::new(presets).expect("the process keeps at most PRESETS_MAX"))
