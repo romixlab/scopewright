@@ -489,7 +489,7 @@ pub enum CaptureError {
     NoSources,
     /// The track holds no values to measure that way.
     NotMeasurable,
-    /// A source named cannot be recorded: `session.sources` says why.
+    /// A source named cannot be recorded: `session.sources.list` says why.
     NotRecordable,
     /// Another session records a stream asked for: {session}. A stream is recorded by one session at a time.
     Taken {

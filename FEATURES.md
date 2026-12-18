@@ -302,7 +302,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     the RAM state left `SessionInfo` for `storage`.
   - Done: `session.tapes` (`list`, `rename`, `open_sound`, `open_file`, `open_file_onto`, `file_time`,
     `remove_file_run`, `extract`, `remove`).
-  - Missing: `sources`, `threads`, `analyses`; the MCP list grouped by level.
+  - Done: `session.sources` (`list`, `attach_decoder`, `detach_decoder`).
+  - Missing: `threads`, `analyses`; the MCP list grouped by level.
 - ✅ **AI-2 MCP**: list, describe, query, execute and batch over the command API by dotted path, devices included
   (`sw_mcp`). The schema and the JSON come from the API's model through `ww_json`, nothing per command. Each
   session is an agent actor, and every call goes through the gate as it. A held call reports its approval as
@@ -339,7 +340,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     `read/`).
   - Done: `session` opens and saves projects, edits and lists their comments and markers, and takes edits back
     (`project.rs`, `edits.rs`).
-  - Done: `session.sources` lists the streams of every device under a role (`sources.rs`).
+  - Done: `session.sources.list` lists the streams of every device under a role (`sources.rs`).
   - Missing: commands that wait for their feature answer `unimplemented` and name it in a `TODO`: those of
     decoders wait for DEC-1.
   - Missing: `library` waits for the decoder contract and a register-map model (PLAT-12).

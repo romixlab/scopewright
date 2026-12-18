@@ -8,6 +8,7 @@ mod compare;
 pub mod history;
 pub mod jobs;
 pub mod project;
+pub mod sources;
 pub mod tapes;
 mod threads;
 
@@ -15,6 +16,7 @@ pub use compare::*;
 pub use history::*;
 pub use jobs::*;
 pub use project::*;
+pub use sources::*;
 pub use tapes::*;
 pub use threads::*;
 
@@ -479,7 +481,7 @@ pub struct Change {
 pub enum ChangeKind {
     /// The tapes: read `session.tapes.list` again.
     Tapes,
-    /// The sources: read `session.sources` again.
+    /// The sources: read `session.sources.list` again.
     Sources,
     /// The capture state: read `capture.state` again.
     Capture,
@@ -642,22 +644,6 @@ pub trait SessionApi {
     #[effect(destructive)]
     fn discard_untitled(path: ProjectPath<'i>) -> Result<(), SessionError>;
 
-    /// The session's sources, at most [SOURCES_MAX].
-    #[effect(read)]
-    fn sources() -> Result<MaxLen<RefVec<'i, SourceInfo<'i>>, SOURCES_MAX>, SessionError>;
-
-    /// Attaches a decoder to sources; decoding stored data runs as a job.
-    #[effect(edit, job)]
-    fn attach_decoder(
-        decoder: MaxLen<&'i str, DECODER_ID_MAX>,
-        inputs: MaxLen<RefVec<'i, SourceRef<'i>>, DECODER_INPUTS_MAX>,
-        params: DecoderParams<'i>,
-    ) -> Result<Attached, SessionError>;
-
-    /// Detaches a decoder and drops the tracks it made.
-    #[effect(edit)]
-    fn detach_decoder(attachment: AttachmentId) -> Result<(), SessionError>;
-
     /// The comment threads of the project that `query` names, of every actor, by the id of their first comment. The
     /// page starts after the thread `after` and holds at most `limit`.
     #[effect(read)]
@@ -780,6 +766,9 @@ pub trait SessionApi {
 
     /// The session's jobs: long commands in the background.
     ww_impl!(jobs: JobsApi);
+
+    /// The session's sources and the decoders attached to them.
+    ww_impl!(sources: SourcesApi);
 
     /// The session's tapes: listed, renamed, opened from files, split and removed.
     ww_impl!(tapes: TapesApi);

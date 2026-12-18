@@ -14,7 +14,7 @@ pub fn bundle() -> &'static ApiBundleOwned {
     })
 }
 
-/// Every item with its dotted path (`session.attach_decoder`), in model order. An area (`ww_impl!`) is walked
+/// Every item with its dotted path (`session.sources.attach_decoder`), in model order. An area (`ww_impl!`) is walked
 /// into and not listed itself.
 pub fn items(bundle: &ApiBundleOwned) -> Vec<(String, &ApiItemOwned)> {
     let mut out = Vec::new();

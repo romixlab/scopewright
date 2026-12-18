@@ -600,158 +600,6 @@
         ]
       }
     },
-    "session.sources": {
-      "description": "The session's sources, at most [SOURCES_MAX].",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/SourceInfo"
-                },
-                "maxItems": 256
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.attach_decoder": {
-      "description": "Attaches a decoder to sources; decoding stored data runs as a job.",
-      "effects": [
-        "edit",
-        "job"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "decoder": {
-            "type": "string",
-            "maxLength": 64,
-            "description": "At most 64 bytes of UTF-8."
-          },
-          "inputs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/SourceRef"
-            },
-            "maxItems": 8
-          },
-          "params": {
-            "$ref": "#/$defs/DecoderParams"
-          }
-        },
-        "required": [
-          "decoder",
-          "inputs",
-          "params"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/Attached"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.detach_decoder": {
-      "description": "Detaches a decoder and drops the tracks it made.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "attachment": {
-            "$ref": "#/$defs/AttachmentId"
-          }
-        },
-        "required": [
-          "attachment"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
     "session.threads": {
       "description": "The comment threads of the project that `query` names, of every actor, by the id of their first comment. The page starts after the thread `after` and holds at most `limit`.",
       "effects": [
@@ -2153,6 +2001,158 @@
         },
         "required": [
           "job"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.sources.list": {
+      "description": "The session's sources, at most [SOURCES_MAX].",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/SourceInfo"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.sources.attach_decoder": {
+      "description": "Attaches a decoder to sources; decoding stored data runs as a job.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "decoder": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/SourceRef"
+            },
+            "maxItems": 8
+          },
+          "params": {
+            "$ref": "#/$defs/DecoderParams"
+          }
+        },
+        "required": [
+          "decoder",
+          "inputs",
+          "params"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Attached"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.sources.detach_decoder": {
+      "description": "Detaches a decoder and drops the tracks it made.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "attachment": {
+            "$ref": "#/$defs/AttachmentId"
+          }
+        },
+        "required": [
+          "attachment"
         ]
       },
       "result": {
@@ -6939,7 +6939,7 @@
         },
         {
           "const": "NotRecordable",
-          "description": "A source named cannot be recorded: `session.sources` says why."
+          "description": "A source named cannot be recorded: `session.sources.list` says why."
         },
         {
           "type": "object",
@@ -7047,7 +7047,7 @@
         },
         {
           "const": "Sources",
-          "description": "The sources: read `session.sources` again."
+          "description": "The sources: read `session.sources.list` again."
         },
         {
           "const": "Capture",
@@ -7416,7 +7416,7 @@
               "maxItems": 8
             }
           ],
-          "description": "The hash of its parameters type, given back to `session.attach_decoder`. 8 bytes: a hex string of 16 digits, or a list of 8 numbers 0 to 255."
+          "description": "The hash of its parameters type, given back to `session.sources.attach_decoder`. 8 bytes: a hex string of 16 digits, or a list of 8 numbers 0 to 255."
         },
         "params_model": {
           "anyOf": [

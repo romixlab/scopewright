@@ -153,7 +153,7 @@ fn start(session: &Session, joins: Joins, streams: Vec<OpenStream>) -> Result<Ta
 }
 
 impl Picked<'_> {
-    /// The stream as `session.sources` names it.
+    /// The stream as `session.sources.list` names it.
     fn source_ref(&self) -> SourceRefOwned {
         crate::sources::source_ref(&self.device.role, self.stream)
     }

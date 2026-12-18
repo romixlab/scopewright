@@ -9,24 +9,23 @@
 mod history;
 mod jobs;
 mod project;
+mod sources;
 mod tapes;
 
 use crate::calls::{connection, invalid};
 use crate::edits::{self, Args, Made};
 use crate::lock::locked;
 use crate::process::Process;
-use crate::sources::{source_info, streaming};
 use crate::state::Session;
 use crate::{colour, compare, opening, similar, tabs};
 use std::sync::Arc;
 use sw_api_types::{EntryRef, LimitError, SessionId, TAPE_NAME_MAX, TargetOwned, ThreadState, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
-    AlignmentOwned, Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, COMPARED_MAX,
-    ComparisonOwned, DecoderParamsOwned, ENTRIES_MAX, JobId, PRESETS_MAX, ProjectPathOwned, RATES_MAX, RUNS_MAX, RateInfoOwned,
-    RateSettingsOwned, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned,
-    SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned,
-    ThreadQueryOwned, UNTITLED_MAX, UntitledInfoOwned, UserItemPageOwned, ViewLayoutOwned,
+    AlignmentOwned, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, COMPARED_MAX, ComparisonOwned, ENTRIES_MAX,
+    JobId, PRESETS_MAX, ProjectPathOwned, RATES_MAX, RUNS_MAX, RateInfoOwned, RateSettingsOwned, RunInfo, RunKind, SESSION_NAME_MAX,
+    SESSIONS_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned, SpectrogramInfo, SpectrogramSettings, TAG_MAX, TAGS_MAX, TAPES_MAX,
+    TARGETS_MAX, TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned, UNTITLED_MAX, UntitledInfoOwned, UserItemPageOwned, ViewLayoutOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -135,6 +134,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     fn tapes(&self) -> tapes::TapesLevel<'_> {
         tapes::TapesLevel::new(self.process)
+    }
+
+    type Sources<'a>
+        = sources::SourcesLevel<'a>
+    where
+        Self: 'a;
+
+    fn sources(&self) -> sources::SourcesLevel<'_> {
+        sources::SourcesLevel::new(self.process)
     }
 
     type Jobs<'a>
@@ -256,36 +264,6 @@ impl sw_session_api::Session for SessionArea<'_> {
         }
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
-    }
-
-    // TODO(DEC-1): what decoders and tapes make, once a decoder takes them as inputs.
-    async fn sources(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SourceInfoOwned>, SOURCES_MAX>> {
-        let devices = streaming(self.process, cx).await;
-        let sources: Vec<_> = devices
-            .iter()
-            .flat_map(|device| device.streams.iter().map(|stream| source_info(&device.role, stream)))
-            .collect();
-        if sources.len() > SOURCES_MAX {
-            let max = u32::try_from(SOURCES_MAX).expect("the limit fits u32");
-            return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } }));
-        }
-        Ok(MaxLen::new(sources).expect("checked against SOURCES_MAX"))
-    }
-
-    async fn attach_decoder(
-        &self,
-        _cx: &CallContext,
-        _decoder: MaxLen<String, 64>,
-        _inputs: MaxLen<Vec<sw_api_types::SourceRefOwned>, 8>,
-        _params: DecoderParamsOwned,
-    ) -> Reply<Attached> {
-        // TODO(DEC-1): attach a decoder through the decoder host.
-        Err(Error::unimplemented("session.attach_decoder").into())
-    }
-
-    async fn detach_decoder(&self, _cx: &CallContext, _attachment: AttachmentId) -> Reply<()> {
-        // TODO(DEC-1): detach a decoder through the decoder host.
-        Err(Error::unimplemented("session.detach_decoder").into())
     }
 
     async fn user_items(&self, cx: &CallContext, after: Option<EntryRef>, limit: u16) -> Reply<UserItemPageOwned> {

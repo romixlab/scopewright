@@ -140,7 +140,7 @@ pub struct DecoderDetail<'i> {
     pub inputs: MaxLen<RefVec<'i, PortInfo<'i>>, PORTS_MAX>,
     /// Its outputs, at most [PORTS_MAX].
     pub outputs: MaxLen<RefVec<'i, PortInfo<'i>>, PORTS_MAX>,
-    /// The hash of its parameters type, given back to `session.attach_decoder`.
+    /// The hash of its parameters type, given back to `session.sources.attach_decoder`.
     pub params_hash: [u8; PARAMS_HASH_LEN],
     /// The wire_weaver model of its parameters type, to turn JSON into the parameters' bytes.
     pub params_model: MaxLen<RefVec<'i, u8>, PARAMS_MODEL_MAX>,
