@@ -842,6 +842,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   the last pick of their kind came from, projects and sound files apart, kept over a restart.
   - Done: `Folders` is shared by the app's windows and saved in the app's settings (`app.ron`)
     (`sw_session_ui/src/open/folders.rs`, `scopewright/src/app.rs`). Tests: `scopewright/tests/it/open.rs`.
+- ✅ **FILE-9 Seek a playing lane from a linked view**: a cursor put in another timeline, a table or a histogram seeks
+  the lane playing. Off the lane it lets the player go; it never snaps back to the playhead.
+  - Done: `Playback::drive` takes in the linked view first (`sw_timeline_ui/src/play.rs`); the player syncs its view
+    before it reads the cursor (eventfull 6b976725, TL-104). Tests: `sw_timeline_ui/tests/it/linked.rs`.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

@@ -48,7 +48,7 @@ fn opened(h: &mut Harness<'_, State>, commands: &Commands, (track, entry): (Trac
 }
 
 /// Puts `side` beside the timeline and steps until it read every event.
-fn beside(h: &mut Harness<'_, State>, mut side: Side) {
+pub(crate) fn beside(h: &mut Harness<'_, State>, mut side: Side) {
     side.widget().init(&h.state().cx);
     h.state_mut().side = Some(side);
     for _ in 0..FRAMES_MAX {
@@ -56,6 +56,7 @@ fn beside(h: &mut Harness<'_, State>, mut side: Side) {
         let whole = match &h.state().side {
             Some(Side::Table(table)) => table.whole(),
             Some(Side::Histogram(histogram)) => histogram.whole(),
+            Some(Side::Timeline(timeline)) => timeline.settled(),
             None => false,
         };
         if whole && h.state().panel.settled() {

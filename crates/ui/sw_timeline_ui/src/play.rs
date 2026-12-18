@@ -199,9 +199,12 @@ impl Playback {
         self.asked = false;
     }
 
-    /// Drives the lane's player over `view` for this frame: lets it go when the cursor left the lane, starts one
-    /// when the view was asked to play with the cursor on a lane of files' sound, once the sound device is open.
+    /// Drives the lane's player over `view` for this frame: lets it go when the cursor left the lane, set here or in
+    /// a linked view, and starts one when the view was asked to play with the cursor on a lane of files' sound, once
+    /// the sound device is open.
     pub(crate) fn drive(&mut self, view: &mut ViewState, stage: &Stage<'_>) -> Result<(), String> {
+        // A cursor put in a linked view, such as another timeline, counts before the player reads it.
+        view.sync();
         if self.playing.as_ref().is_some_and(|p| !p.holds(view.cursor())) {
             self.playing = None;
             let transport = view.transport_mut();

@@ -29,13 +29,13 @@ const CALLBACK_SAMPLES: usize = 800;
 /// Against a hang only.
 const WAIT: Duration = Duration::from_secs(60);
 /// Each file's length.
-const FILE_NS: i64 = 1_500_000_000;
+pub(crate) const FILE_NS: i64 = 1_500_000_000;
 /// Where the first file starts: right of the lane heads, which cover the window's first seconds.
-const FIRST_NS: i64 = 4_000_000_000;
+pub(crate) const FIRST_NS: i64 = 4_000_000_000;
 /// The gap between the files: shorter than the idle stretch the axis folds, so a click can land in it.
 const GAP_NS: i64 = 400_000_000;
 /// Where the second file starts: [GAP_NS] after the first ends, past the session's time.
-const SECOND_NS: i64 = FIRST_NS + FILE_NS + GAP_NS;
+pub(crate) const SECOND_NS: i64 = FIRST_NS + FILE_NS + GAP_NS;
 /// The first file's value, a quarter of full scale.
 const FIRST: f32 = 0.25;
 /// The second file's value, half of full scale.
@@ -82,7 +82,7 @@ fn two_files(dir: &Path) -> (Commands, TrackId) {
 }
 
 /// The panel over a session of [two_files], settled, playing on a fake device.
-fn panel(dir: &Path) -> (Harness<'static, State>, Arc<FakeAudioOut>, TrackId) {
+pub(crate) fn panel(dir: &Path) -> (Harness<'static, State>, Arc<FakeAudioOut>, TrackId) {
     let (commands, track) = two_files(dir);
     let shape = SoundShape {
         rate: NonZeroU32::new(DEVICE_RATE).expect("not 0"),
@@ -100,12 +100,21 @@ fn panel(dir: &Path) -> (Harness<'static, State>, Arc<FakeAudioOut>, TrackId) {
 /// Frames between two clicks, so egui takes them for two single clicks: over half a second at 60 frames a second.
 const CLICK_APART_FRAMES: usize = 40;
 
-/// Clicks the lane of `track` at `x`, apart from the click before: where the click put the cursor.
-fn click_at(h: &mut Harness<'_, State>, track: TrackId, x: f32) -> f64 {
+/// Which of the window's timelines a click goes to.
+pub(crate) type Pick = fn(&State) -> &TimelinePanel;
+
+/// The window's first timeline.
+pub(crate) fn first(s: &State) -> &TimelinePanel {
+    &s.panel
+}
+
+/// Clicks the lane of `track` on the timeline `pick` gives at `x`, apart from the click before: where the click put
+/// that timeline's cursor.
+pub(crate) fn click_at(h: &mut Harness<'_, State>, (pick, track): (Pick, TrackId), x: f32) -> f64 {
     for _ in 0..CLICK_APART_FRAMES {
         h.step();
     }
-    let lane = h.state().panel.lane_rect(track).expect("the lane is on screen");
+    let lane = pick(h.state()).lane_rect(track).expect("the lane is on screen");
     let at = Pos2::new(x, lane.center().y);
     h.hover_at(at);
     for pressed in [true, false] {
@@ -118,7 +127,7 @@ fn click_at(h: &mut Harness<'_, State>, track: TrackId, x: f32) -> f64 {
         h.step();
     }
     #[expect(clippy::cast_precision_loss, reason = "a time of seconds")]
-    let at = h.state().panel.cursor().expect("a click puts the cursor").0 as f64;
+    let at = pick(h.state()).cursor().expect("a click puts the cursor").0 as f64;
     at
 }
 
@@ -127,17 +136,17 @@ const NEAR_NS: i64 = GAP_NS / 4;
 /// Clicks [cursor_at] takes at most.
 const CLICKS_MAX: usize = 16;
 
-/// Puts the cursor within [NEAR_NS] of session time `ns` on the lane of `track`: the clicks halve the lane until one
-/// lands near, as the axis need not be linear.
-fn cursor_at(h: &mut Harness<'_, State>, track: TrackId, ns: i64) {
-    let lane = h.state().panel.lane_rect(track).expect("the lane is on screen");
+/// Puts the cursor of the timeline `pick` gives within [NEAR_NS] of session time `ns` on the lane of `track`: the
+/// clicks halve the lane until one lands near, as the axis need not be linear. Where the last click went.
+pub(crate) fn cursor_at(h: &mut Harness<'_, State>, (pick, track): (Pick, TrackId), ns: i64) -> f32 {
+    let lane = pick(h.state()).lane_rect(track).expect("the lane is on screen");
     let (mut left, mut right) = (lane.left(), lane.right());
     for _ in 0..CLICKS_MAX {
         let x = f32::midpoint(left, right);
         #[expect(clippy::cast_possible_truncation, reason = "a time of seconds")]
-        let at = click_at(h, track, x) as i64;
+        let at = click_at(h, (pick, track), x) as i64;
         if (at - ns).abs() < NEAR_NS {
-            return;
+            return x;
         }
         if at < ns { left = x } else { right = x }
     }
@@ -147,7 +156,7 @@ fn cursor_at(h: &mut Harness<'_, State>, track: TrackId, ns: i64) {
 /// Puts the cursor near session time `ns` with a click and plays: where the cursor stood when play began, and the
 /// sound heard over `heard_ns` from there, a callback at a time.
 fn play_from(h: &mut Harness<'_, State>, (device, track): (&FakeAudioOut, TrackId), ns: i64, heard_ns: i64) -> (i64, Vec<f32>) {
-    cursor_at(h, track, ns);
+    cursor_at(h, (first, track), ns);
     let from = h.state().panel.cursor().expect("the click put the cursor").0;
     h.key_press(Key::Space);
     h.step();
