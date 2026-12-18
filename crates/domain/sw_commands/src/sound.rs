@@ -17,7 +17,6 @@ use crate::reading::{self, Plan};
 use std::path::{Path, PathBuf};
 use sw_api_types::{SessionTime, TAPE_NAME_MAX, TapeId, TrackId};
 use sw_capture::Tick;
-use sw_items::tape::FILE_NAME_MAX;
 use sw_session::Joins;
 use sw_session_api::{OpenedFile, SessionError, Spill};
 use sw_settings::Bytes;
@@ -97,12 +96,12 @@ pub(crate) fn read(
         Room::Spill => true,
         Room::Fits => spill == Spill::First && crate::memory::can_spill(&session),
     };
-    let file = file_name(&found.file);
+    let file = name_of(&found.file);
     let large = std::fs::metadata(&found.file).is_ok_and(|meta| meta.len() >= locked(&process.tape_settings).new_tape_offer_bytes.get());
     let gathers = matches!(placing, Placing::Gathering);
     let (name, joins, layer) = match placing {
-        Placing::Gathering => (tape_name(&found.file), Joins::Gathering, None),
-        Placing::OwnTape => (tape_name(&found.file), Joins::Own(Some(tape_name(&found.file))), None),
+        Placing::Gathering => (name_of(&found.file), Joins::Gathering, None),
+        Placing::OwnTape => (name_of(&found.file), Joins::Own(Some(name_of(&found.file))), None),
         Placing::Layer(Layer { tape, track, file }) => (file, Joins::Tape(tape), Some(track)),
     };
     let bytes = found.bytes;
@@ -150,17 +149,11 @@ pub(crate) fn sound_file(process: &Process, cx: &CallContext, path: &str) -> Rep
     Ok(file)
 }
 
-/// The name of the file's track, and of its tape when it has one of its own: the file's, cut to the length a tape
-/// name takes.
-fn tape_name(file: &Path) -> MaxLen<String, TAPE_NAME_MAX> {
+/// The file's name cut to `N` bytes: the name of its track, of its own tape (`TAPE_NAME_MAX`) and of its run's file
+/// (`sw_items::tape::FILE_NAME_MAX`, FILE-4).
+fn name_of<const N: usize>(file: &Path) -> MaxLen<String, N> {
     let name = file.file_name().map_or_else(|| "sound".into(), |name| name.to_string_lossy());
-    MaxLen::new(cut(&name, TAPE_NAME_MAX).to_owned()).expect("cut to TAPE_NAME_MAX")
-}
-
-/// The name a run of a file keeps: the file's, cut to the length a run's file name takes (FILE-4).
-fn file_name(file: &Path) -> MaxLen<String, FILE_NAME_MAX> {
-    let name = file.file_name().map_or_else(|| "sound".into(), |name| name.to_string_lossy());
-    MaxLen::new(cut(&name, FILE_NAME_MAX).to_owned()).expect("cut to FILE_NAME_MAX")
+    MaxLen::new(cut(&name, N).to_owned()).expect("cut to N bytes")
 }
 
 /// The answer to a sound that did not open.
