@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- BUILDING.md describes the Windows build; `just install` and the other recipes run on Windows (PLAT-43).
+
 ### Fixed
 
 - A build in a new Cargo home found no wire_weaver checkout: the lock names its commit (PLAT-43).

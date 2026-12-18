@@ -1,3 +1,7 @@
+# Git for Windows' bash at its default place, so the recipes run unchanged on Windows; the `bash` on PATH there may
+# be WSL's. Its system bashrc fails under -u, so no startup files
+set windows-shell := ["C:/Program Files/Git/bin/bash.exe", "--noprofile", "--norc", "-euo", "pipefail", "-c"]
+
 # `just jobs=N <recipe>` caps build and test parallelism for that run; unset leaves cargo's and nextest's defaults.
 jobs := ""
 export CARGO_BUILD_JOBS := if jobs != "" { jobs } else { env_var_or_default('CARGO_BUILD_JOBS', num_cpus()) }
@@ -56,10 +60,18 @@ icon:
 # binkeep's kept releases where it is installed (the set links the entry and icon, KEEP-36), else cargo install and
 # a copy of the two files.
 # Build scopewright and put it on PATH once, with its launcher entry and icon
+[unix]
 install:
     cargo build --profile deploy --locked
     if command -v binkeep >/dev/null; then {{ just_executable() }} install-kept; else {{ just_executable() }} install-plain; fi
     -gtk-update-icon-cache ~/.local/share/icons/hicolor
+
+# cargo puts it in %USERPROFILE%\.cargo\bin, which rustup's installer adds to PATH. The Start menu entry is
+# PLAT-5's packages.
+# Build scopewright and put it on PATH once
+[windows]
+install:
+    cargo install --locked --path crates/product/scopewright
 
 # The set of deploy/binkeep.toml from target/deploy, with the entry and icon it links
 [private]
