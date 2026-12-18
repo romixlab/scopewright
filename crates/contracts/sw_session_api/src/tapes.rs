@@ -1,4 +1,4 @@
-//! `session.tapes.list`: the tapes of the caller's session, and the files opened onto them.
+//! `session.tapes`: the tapes of the caller's session, and the files opened onto them.
 
 use crate::{
     EXTRACT_TRACKS_MAX, FileOpened, FilePath, FileTime, ONTO_TRACKS_MAX, OntoStart, OntoTrack, OpenedFile, SessionError, Spill, TAPES_MAX,

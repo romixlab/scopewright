@@ -1,4 +1,4 @@
-//! `session.tapes.list`: the tapes of the caller's session, and the files opened onto them.
+//! `session.tapes`: the tapes of the caller's session, and the files opened onto them.
 
 use super::{Reply, SessionArea, tape_info};
 use crate::calls::{invalid, tape_error};

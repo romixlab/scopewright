@@ -1,4 +1,4 @@
-//! `session.sources.list`: the sources the caller's session reads, and the decoders attached to them.
+//! `session.sources`: the sources the caller's session reads, and the decoders attached to them.
 
 use super::{Reply, SessionArea};
 use crate::process::Process;

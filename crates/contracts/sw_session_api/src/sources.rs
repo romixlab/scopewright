@@ -1,4 +1,4 @@
-//! `session.sources.list`: the sources the caller's session reads, and the decoders attached to them.
+//! `session.sources`: the sources the caller's session reads, and the decoders attached to them.
 
 use crate::{Attached, AttachmentId, DECODER_ID_MAX, DECODER_INPUTS_MAX, DecoderParams, SOURCES_MAX, SessionError, SourceInfo};
 use sw_api_types::SourceRef;
