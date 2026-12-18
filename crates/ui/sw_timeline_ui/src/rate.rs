@@ -1,12 +1,11 @@
 //! The rate of an events lane from its menu (TL-17). Any events lane's menu (bursts, decoded frames, edges, log lines)
 //! offers Analyse ▸ Rate: the events are counted per window in the background and show as a series lane, a count per
 //! window. That lane's own menu holds the window and the step, each ticked where it holds, Compute for the runs placed
-//! on the events track later (TL-244) and Remove; a change counts them again and keeps the filter an agent set. What the menu offers is `sw_jobs::rate`; this module only sends the
-//! chosen command.
+//! on the events track later (TL-244) and Remove; a change counts them again and keeps the filter an agent set. What
+//! the menu offers is `sw_jobs::rate`; this module only sends the chosen command.
 
-use crate::analyse::{Analysis, Call, Done, removed};
-use sw_api::sw_session_api::{RateInfoOwned, RateSettingsOwned};
-use sw_api_types::TrackRef;
+use crate::analyse::{Analysis, Call, removed, started};
+use sw_api::sw_session_api::RateInfoOwned;
 use sw_panels::Api;
 
 /// The command of entry `id` of the lane of `rate`, said in words, as a call to send.
@@ -16,21 +15,9 @@ pub(crate) fn command(api: Api, rate: &RateInfoOwned, id: &str) -> Option<(Strin
     }
     if id == sw_jobs::rate::COMPUTE {
         let what = "Compute waiting rates".to_owned();
-        return Some((what.clone(), Box::pin(count(api, rate.input, rate.settings.clone(), what))));
+        return Some((what.clone(), Box::pin(started(api, rate.input, rate.settings.clone().into(), what))));
     }
     let settings = sw_jobs::rate::changed(&rate.settings, id)?;
     let what = "New rate settings".to_owned();
-    Some((what.clone(), Box::pin(count(api, rate.input, settings, what))))
-}
-
-/// Counts the events of track `input` with the default settings, said in words, as a call to send.
-pub(crate) fn begin(api: Api, input: TrackRef) -> (String, Call) {
-    let what = "Rate".to_owned();
-    (what.clone(), Box::pin(count(api, input, RateSettingsOwned::DEFAULT, what)))
-}
-
-/// Counts the events of `input` with `settings`.
-async fn count(api: Api, input: TrackRef, settings: RateSettingsOwned, what: String) -> Done {
-    let result = api.session().count_rate(&api.cx(), input, settings).await;
-    Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
+    Some((what.clone(), Box::pin(started(api, rate.input, settings.into(), what))))
 }

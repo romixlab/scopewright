@@ -3,6 +3,7 @@
 //! again in a saved project.
 
 use crate::Bench;
+use crate::analyses::analysed;
 use crate::bursts::{clicks, ended, shows};
 use crate::project::at;
 use crate::session::refused;
@@ -12,7 +13,8 @@ use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_session_api::{
-    BurstsSettings, FIELD_PATH_MAX, JobStateOwned, RateFilterOwned, RateInfoOwned, RateSettingsOwned, Session as _, SessionError,
+    Analyses as _, AnalysisKind, BurstsSettings, FIELD_PATH_MAX, JobStateOwned, Jobs as _, Project as _, RateFilterOwned, RateInfoOwned,
+    RateSettingsOwned, Session as _, SessionError,
 };
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -41,18 +43,22 @@ fn peak_over(above: f64) -> RateSettingsOwned {
 async fn bursts(bench: &Bench) -> TrackRef {
     let session = bench.served.session();
     let input = clicks(bench).await;
-    let job = session.find_bursts(&Bench::person(), input, BurstsSettings::DEFAULT).await.expect("begun");
+    let job = session
+        .analyses()
+        .start(&Bench::person(), input, BurstsSettings::DEFAULT.into())
+        .await
+        .expect("begun");
     assert_eq!(ended(bench, job).await, JobStateOwned::Done);
-    let listed = session.bursts(&Bench::person()).await.expect("the bursts");
+    let listed = analysed(&session, &Bench::person()).await.bursts;
     listed.first().expect("one result").output
 }
 
-/// Counts `input` with `settings` to the end; what `session.rates` then lists.
+/// Counts `input` with `settings` to the end; the rates `session.analyses.list` then lists.
 async fn counted(bench: &Bench, input: TrackRef, settings: RateSettingsOwned) -> Vec<RateInfoOwned> {
     let session = bench.served.session();
-    let job = session.count_rate(&Bench::person(), input, settings).await.expect("begun");
+    let job = session.analyses().start(&Bench::person(), input, settings.into()).await.expect("begun");
     assert_eq!(ended(bench, job).await, JobStateOwned::Done);
-    session.rates(&Bench::person()).await.expect("the rates").into_inner()
+    analysed(&session, &Bench::person()).await.rates
 }
 
 /// The counts the series track `output` holds in `store`.
@@ -84,10 +90,10 @@ async fn the_bursts_are_counted_per_window_and_new_settings_count_them_again() {
     assert_eq!((&second.settings, second.windows.get()), (&tenth, 5));
     assert!(!shows(&store, first.output.run), "the old run is gone");
 
-    session.drop_rate(&cx, input).await.expect("dropped");
-    assert!(session.rates(&cx).await.expect("the rates").is_empty(), "none left");
+    session.analyses().drop(&cx, input, AnalysisKind::Rate).await.expect("dropped");
+    assert!(analysed(&session, &cx).await.rates.is_empty(), "none left");
     assert!(!shows(&store, second.output.run), "its run is gone");
-    assert_eq!(refused(session.drop_rate(&cx, input).await), Some(SessionError::NotFound));
+    assert_eq!(refused(session.analyses().drop(&cx, input, AnalysisKind::Rate).await), Some(SessionError::NotFound));
 }
 
 #[tokio::test(start_paused = true)]
@@ -98,16 +104,10 @@ async fn a_filter_on_the_peak_reads_it_by_the_snapshots_given() {
     let input = bursts(&bench).await;
     let store = bench.commands.captures().store().clone();
 
-    let reply = session.count_rate(&cx, input, peak_over(0.25)).await;
+    let before = session.jobs().list(&cx).await.expect("the jobs");
+    let reply = session.analyses().start(&cx, input, peak_over(0.25).into()).await;
     assert!(matches!(reply, Err(CallError::Common(_))), "no snapshots, no quantity field: {reply:?}");
-    assert!(
-        session
-            .jobs(&cx)
-            .await
-            .expect("the jobs")
-            .iter()
-            .all(|job| job.path.as_str() != "session.count_rate")
-    );
+    assert_eq!(session.jobs().list(&cx).await.expect("the jobs"), before, "no job started");
 
     bench.commands.set_snapshots(&SNAPSHOTS);
     let loud = counted(&bench, input, peak_over(0.25)).await;
@@ -120,7 +120,10 @@ async fn a_filter_on_the_peak_reads_it_by_the_snapshots_given() {
     assert_eq!(counts(&store, louder.first().expect("one result").output), [0, 0], "none over 0.9");
     let unknown = MaxLen::<String, FIELD_PATH_MAX>::new("loudness".to_owned()).expect("short");
     let filter = RateFilterOwned { field: unknown, above: Some(0.1), below: None };
-    let reply = session.count_rate(&cx, input, RateSettingsOwned { filter: Some(filter), ..windows() }).await;
+    let reply = session
+        .analyses()
+        .start(&cx, input, RateSettingsOwned { filter: Some(filter), ..windows() }.into())
+        .await;
     assert!(matches!(reply, Err(CallError::Common(_))), "no such field: {reply:?}");
 }
 
@@ -133,22 +136,22 @@ async fn a_saved_project_opens_with_its_rates() {
         let bench = Bench::on_files();
         let input = bursts(&bench).await;
         counted(&bench, input, windows()).await;
-        bench.served.session().save_as(&cx, at(&file)).await.expect("saved");
+        bench.served.session().project().save_as(&cx, at(&file)).await.expect("saved");
         input
     };
 
     let bench = Bench::on_files();
     let session = bench.served.session();
     session.open(&cx, at(&file)).await.expect("opened");
-    let listed = session.rates(&cx).await.expect("the rates");
+    let listed = analysed(&session, &cx).await.rates;
     let found = listed.first().cloned().expect("the saved result");
     assert_eq!(
         (found.input, &found.settings, found.job, found.windows.get()),
         (input, &windows(), None, 2),
         "{found:?}"
     );
-    session.drop_rate(&cx, input).await.expect("dropped");
-    assert!(session.rates(&cx).await.expect("the rates").is_empty(), "none left");
+    session.analyses().drop(&cx, input, AnalysisKind::Rate).await.expect("dropped");
+    assert!(analysed(&session, &cx).await.rates.is_empty(), "none left");
 }
 
 #[tokio::test(start_paused = true)]
@@ -158,6 +161,7 @@ async fn bad_settings_tapes_and_tracks_are_refused() {
     let cx = Bench::person();
     let sound = clicks(&bench).await;
     let input = bursts(&bench).await;
+    let before = session.jobs().list(&cx).await.expect("the jobs");
     let field = |path: &str| MaxLen::<String, FIELD_PATH_MAX>::new(path.to_owned()).expect("short");
     let filtered = |field, above, below| RateSettingsOwned {
         filter: Some(RateFilterOwned { field, above, below }),
@@ -172,15 +176,21 @@ async fn bad_settings_tapes_and_tracks_are_refused() {
         filtered(field("a..b"), Some(0.5), None),
         RateSettingsOwned::every(Nanos::new(1 << 17), Nanos::new(1)),
     ] {
-        let reply = session.count_rate(&cx, input, bad.clone()).await;
+        let reply = session.analyses().start(&cx, input, bad.clone().into()).await;
         assert!(matches!(reply, Err(CallError::Common(_))), "{bad:?}: {reply:?}");
     }
     let elsewhere = TrackRef { run: RunId { record: [9; 16], nonce: 9 }, ..input };
-    let reply = session.count_rate(&cx, elsewhere, windows()).await;
+    let reply = session.analyses().start(&cx, elsewhere, windows().into()).await;
     assert_eq!(refused(reply), Some(SessionError::Lookup { lookup: LookupError::UnknownTape }));
-    assert_eq!(refused(session.count_rate(&cx, sound, windows()).await), Some(SessionError::NotEvents), "a series");
+    assert_eq!(
+        refused(session.analyses().start(&cx, sound, windows().into()).await),
+        Some(SessionError::NotEvents),
+        "a series"
+    );
     let no_track = TrackRef { track: sw_api_types::TrackId(0xdead), ..input };
-    assert_eq!(refused(session.count_rate(&cx, no_track, windows()).await), Some(SessionError::NotEvents));
-    let jobs = session.jobs(&cx).await.expect("the jobs");
-    assert!(jobs.iter().all(|job| job.path.as_str() != "session.count_rate"), "nothing refused starts a job");
+    assert_eq!(
+        refused(session.analyses().start(&cx, no_track, windows().into()).await),
+        Some(SessionError::NotEvents)
+    );
+    assert_eq!(session.jobs().list(&cx).await.expect("the jobs"), before, "nothing refused starts a job");
 }

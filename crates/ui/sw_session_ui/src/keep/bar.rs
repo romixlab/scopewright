@@ -10,7 +10,7 @@ use ve_dash::{Item, Jobs};
 use ve_theme::{ActionButton, Tone};
 
 /// The readout of the session's size and where it lies; its id in the bar's settings.
-pub const STORAGE: &str = "session.storage";
+pub const STORAGE: &str = "session.project.storage";
 
 /// The item that says the session lies in the untitled folder and offers Save as.
 pub const SPILLED: &str = "session.spilled";
@@ -41,7 +41,7 @@ pub(super) fn spill_text(note: &SpillNote) -> String {
         SpillWhy::Idle { spill_idle } => {
             format!("its {held} in RAM sat unsaved for the setting session.spill_idle, {} s", spill_idle.get())
         }
-        SpillWhy::Asked => format!("session.spill moved its {held} in RAM"),
+        SpillWhy::Asked => format!("session.project.spill moved its {held} in RAM"),
         SpillWhy::Opened => format!("a file opened into it moved its {held} in RAM first"),
         SpillWhy::Compared => format!("a comparison attached it and moved its {held} in RAM"),
         SpillWhy::Unknown(_) => format!("its {held} in RAM moved for a reason this build does not know"),
@@ -54,7 +54,7 @@ impl Keeper {
     /// The readout of the session's size and where it lies, once read.
     pub fn storage_item(&self) -> Option<Item> {
         let shown = self.shown.as_ref()?;
-        let storage = &shown.info.storage;
+        let storage = &shown.storage;
         let size = bytes_text(storage.bytes.get());
         let near = storage.full_in.is_some() || storage.dropped.get() > 0;
         let (label, tone) = match (&storage.kept, storage.full) {
@@ -160,7 +160,7 @@ impl Keeper {
 
 /// The readout's tooltip: how much data there is, where it lies, and the limits that move it.
 fn storage_hover(shown: &Shown) -> String {
-    let storage = &shown.info.storage;
+    let storage = &shown.storage;
     let (bytes, in_memory, max) = (storage.bytes.get(), storage.in_memory.get(), storage.memory_max.get());
     let held = format!("The session's data: {}, {} of it in RAM.", bytes_text(bytes), bytes_text(in_memory));
     let place = match (&storage.kept, &shown.suggested) {

@@ -2,6 +2,7 @@
 //! gets its own part over its own span while the parts before stay, and a file taken back takes its part along.
 
 use crate::Bench;
+use crate::analyses::analysed;
 use crate::bursts::ended;
 use crate::files::sound;
 use crate::project::at;
@@ -9,7 +10,9 @@ use crate::sound::path;
 use crate::spectrogram::SMALL;
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId, TrackRef};
-use sw_session_api::{BurstsSettings, FileOpened, JobId, JobStateOwned, OntoStart, Session as _, Spill};
+use sw_session_api::{
+    Analyses as _, BurstsSettings, FileOpened, JobId, JobStateOwned, OntoStart, Project as _, Session as _, Spill, Tapes as _,
+};
 use sw_settings::{AddedRun, AnalysisKind, AnalysisSettings};
 use sw_sound_testkit::Clip;
 use ww_si::{Micros, Nanos};
@@ -50,7 +53,10 @@ fn track_of(bench: &Bench, run: RunId) -> TrackRef {
 /// Places the sound `file` onto `track` at `start` and lets it be read.
 async fn onto(bench: &Bench, file: &str, track: TrackRef, start: SessionTime) -> TapeRun {
     let session = bench.served.session();
-    let reply = session.open_file_onto(&Bench::person(), path(file), track, OntoStart::At(start), Spill::Ask).await;
+    let reply = session
+        .tapes()
+        .open_file_onto(&Bench::person(), path(file), track, OntoStart::At(start), Spill::Ask)
+        .await;
     let FileOpened::Sound(opened) = reply.expect("placed") else {
         panic!("a sound, read at once")
     };
@@ -102,15 +108,15 @@ async fn a_file_gets_its_own_spectrogram(record: [u8; 16]) {
     let cx = Bench::person();
     let first = sound(&bench, &saw(&bench, "first.wav"), Some(second(0))).await;
     let track = track_of(&bench, first.run);
-    let job = session.spectrogram(&cx, track, SMALL).await.expect("begun");
+    let job = session.analyses().start(&cx, track, SMALL.into()).await.expect("begun");
     done(&bench, [Some(job)]).await;
-    let before = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one part");
+    let before = analysed(&session, &cx).await.spectrograms.first().copied().expect("one part");
 
     let placed = onto(&bench, &saw(&bench, "second.wav"), track, second(1)).await;
-    let listed = session.spectrograms(&cx).await.expect("listed");
+    let listed = analysed(&session, &cx).await.spectrograms;
     assert_eq!(listed.len(), 2, "a part per file: {listed:?}");
     done(&bench, listed.iter().map(|part| part.job)).await;
-    let listed = session.spectrograms(&cx).await.expect("listed");
+    let listed = analysed(&session, &cx).await.spectrograms;
     let kept = listed.iter().find(|part| part.input == track).expect("the first file's part");
     assert_eq!(*kept, before, "the first part is not computed again");
     let added = listed.iter().find(|part| part.input.run == placed.run).expect("the placed file's part");
@@ -131,8 +137,8 @@ async fn a_file_gets_its_own_spectrogram(record: [u8; 16]) {
         "over the placed file alone"
     );
 
-    session.remove_file_run(&cx, placed.run).await.expect("removed");
-    let listed = session.spectrograms(&cx).await.expect("listed");
+    session.tapes().remove_file_run(&cx, placed.run).await.expect("removed");
+    let listed = analysed(&session, &cx).await.spectrograms;
     assert_eq!(listed.as_slice(), [before].as_slice(), "the placed file's part goes with it");
     assert_eq!(layers(&bench, before.output.track).len(), 1, "its run no longer shows");
 }
@@ -146,15 +152,15 @@ async fn a_file_placed_onto_a_track_gets_its_own_bursts() {
     let first = sound(&bench, &clicks(&bench, "first.wav"), Some(second(0))).await;
     let track = track_of(&bench, first.run);
     let settings = BurstsSettings { gap: Micros::new(8_000), ..BurstsSettings::DEFAULT };
-    let job = session.find_bursts(&cx, track, settings).await.expect("begun");
+    let job = session.analyses().start(&cx, track, settings.into()).await.expect("begun");
     done(&bench, [Some(job)]).await;
-    let before = session.bursts(&cx).await.expect("listed").first().copied().expect("one part");
+    let before = analysed(&session, &cx).await.bursts.first().copied().expect("one part");
     assert_eq!(before.found.get(), 3, "three clicks: {before:?}");
 
     let placed = onto(&bench, &clicks(&bench, "second.wav"), track, second(2)).await;
-    let listed = session.bursts(&cx).await.expect("listed");
+    let listed = analysed(&session, &cx).await.bursts;
     done(&bench, listed.iter().map(|part| part.job)).await;
-    let listed = session.bursts(&cx).await.expect("listed");
+    let listed = analysed(&session, &cx).await.bursts;
     assert_eq!(listed.len(), 2, "a part per file: {listed:?}");
     let kept = listed.iter().find(|part| part.input == track).expect("the first file's part");
     assert_eq!(*kept, before, "the first part is not searched again");
@@ -173,16 +179,16 @@ async fn an_added_file_waits_when_the_setting_says_so() {
     let cx = Bench::person();
     let first = sound(&bench, &saw(&bench, "first.wav"), Some(second(0))).await;
     let track = track_of(&bench, first.run);
-    let job = session.spectrogram(&cx, track, SMALL).await.expect("begun");
+    let job = session.analyses().start(&cx, track, SMALL.into()).await.expect("begun");
     done(&bench, [Some(job)]).await;
-    let before = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one part");
+    let before = analysed(&session, &cx).await.spectrograms.first().copied().expect("one part");
 
     let placed = onto(&bench, &saw(&bench, "second.wav"), track, second(1)).await;
-    assert_eq!(session.spectrograms(&cx).await.expect("listed").as_slice(), [before].as_slice(), "it waits");
+    assert_eq!(analysed(&session, &cx).await.spectrograms.as_slice(), [before].as_slice(), "it waits");
 
-    let job = session.spectrogram(&cx, track, SMALL).await.expect("begun");
+    let job = session.analyses().start(&cx, track, SMALL.into()).await.expect("begun");
     done(&bench, [Some(job)]).await;
-    let listed = session.spectrograms(&cx).await.expect("listed");
+    let listed = analysed(&session, &cx).await.spectrograms;
     assert_eq!(listed.len(), 2, "{listed:?}");
     assert!(listed.contains(&before), "the first part stays as it was");
     let added = listed.iter().find(|part| part.input.run == placed.run).expect("the placed file's part");
@@ -202,20 +208,20 @@ async fn an_opened_project_computes_what_its_lane_lacks() {
         let session = bench.served.session();
         let first = sound(&bench, &saw(&bench, "first.wav"), Some(second(0))).await;
         let track = track_of(&bench, first.run);
-        let job = session.spectrogram(&cx, track, SMALL).await.expect("begun");
+        let job = session.analyses().start(&cx, track, SMALL.into()).await.expect("begun");
         done(&bench, [Some(job)]).await;
         let placed = onto(&bench, &saw(&bench, "second.wav"), track, second(1)).await;
-        assert_eq!(session.spectrograms(&cx).await.expect("listed").len(), 1, "it waits");
-        session.save_as(&cx, at(&file)).await.expect("saved");
+        assert_eq!(analysed(&session, &cx).await.spectrograms.len(), 1, "it waits");
+        session.project().save_as(&cx, at(&file)).await.expect("saved");
         (track, placed)
     };
 
     let bench = Bench::on_files();
     let session = bench.served.session();
     session.open(&cx, at(&file)).await.expect("opened");
-    let listed = session.spectrograms(&cx).await.expect("listed");
+    let listed = analysed(&session, &cx).await.spectrograms;
     done(&bench, listed.iter().map(|part| part.job)).await;
-    let listed = session.spectrograms(&cx).await.expect("listed");
+    let listed = analysed(&session, &cx).await.spectrograms;
     let mut inputs: Vec<RunId> = listed.iter().map(|part| part.input.run).collect();
     inputs.sort_unstable();
     let mut wanted = vec![track.run, placed.run];

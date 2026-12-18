@@ -1,4 +1,4 @@
-//! The spectrogram of a sound track (TL-10): its settings, and what `session.spectrograms` lists.
+//! The spectrogram of a sound track (TL-10): its settings, and what `session.analyses.list` lists of it.
 
 use crate::JobId;
 use sw_api_types::TrackRef;
@@ -89,12 +89,12 @@ pub struct SpectrogramInfo {
     pub input: TrackRef,
     /// How it is computed.
     pub settings: SpectrogramSettings,
-    /// The job that computes it: `session.job` tells how far it got. `None` for a spectrogram found again in an
+    /// The job that computes it: `session.jobs.one` tells how far it got. `None` for a spectrogram found again in an
     /// opened project.
     pub job: Option<JobId>,
     /// Time steps written so far: samples of its grid track.
     pub steps: Count<Sample, u64>,
     /// Its heat-map track, added with the first time step. Its `tape` is the spectrogram's own run, which
-    /// `session.tapes` does not list.
+    /// `session.tapes.list` does not list.
     pub output: TrackRef,
 }

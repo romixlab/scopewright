@@ -3,6 +3,7 @@
 //! its data.
 
 use crate::Bench;
+use crate::analyses::analysed;
 use crate::bursts::{clicks, ended};
 use crate::memory::storage;
 use crate::project::at;
@@ -10,7 +11,9 @@ use crate::session::refused;
 use crate::spectrogram::{SMALL, shows, sound};
 use std::path::Path;
 use sw_api::Scopewright as _;
-use sw_session_api::{BurstsSettings, JobStateOwned, RateSettingsOwned, Session as _, SessionError, SpectrogramInfo};
+use sw_session_api::{
+    Analyses as _, BurstsSettings, JobStateOwned, Project as _, RateSettingsOwned, Session as _, SessionError, SpectrogramInfo,
+};
 use sw_settings::{AnalysisKind, AnalysisSettings, Bytes, SaveData};
 use ww_si::Nanos;
 
@@ -47,9 +50,9 @@ async fn saved_with(settings: AnalysisSettings, file: &Path) -> (SpectrogramInfo
     let cx = Bench::person();
     let input = sound(&bench).await;
     let before = storage(&bench).await;
-    let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
+    let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
-    let made = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one spectrogram");
+    let made = analysed(&session, &cx).await.spectrograms.first().copied().expect("one spectrogram");
     let store = bench.commands.captures().store().clone();
     let held = store.is_unsaved(made.output.run).then(|| {
         let held = store.unsaved_held(made.output.run).expect("an unsaved run holds");
@@ -61,7 +64,7 @@ async fn saved_with(settings: AnalysisSettings, file: &Path) -> (SpectrogramInfo
         let grew = after.in_memory.get().saturating_sub(before.in_memory.get());
         assert!(grew >= held, "the session's RAM counts the unsaved run: {grew} of {held}");
     }
-    session.save_as(&cx, at(file)).await.expect("saved");
+    session.project().save_as(&cx, at(file)).await.expect("saved");
     assert!(shows(&store, made.output.run), "its lane still shows after the save");
     (made, held)
 }
@@ -72,15 +75,15 @@ async fn on_disk_with_spectrogram(file: &Path) -> (Bench, SpectrogramInfo) {
     {
         let bench = Bench::on_files();
         sound(&bench).await;
-        bench.served.session().save_as(&cx, at(file)).await.expect("saved");
+        bench.served.session().project().save_as(&cx, at(file)).await.expect("saved");
     }
     let bench = Bench::on_files();
     let session = bench.served.session();
     session.open(&cx, at(file)).await.expect("opened");
     let input = crate::spectrogram::sound_of(&bench);
-    let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
+    let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
-    let made = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one spectrogram");
+    let made = analysed(&session, &cx).await.spectrograms.first().copied().expect("one spectrogram");
     (bench, made)
 }
 
@@ -104,10 +107,10 @@ async fn a_spectrogram_is_left_out_by_default_and_saved_when_the_setting_says() 
     let bench = Bench::on_files();
     let session = bench.served.session();
     session.open(&cx, at(&left_file)).await.expect("opened");
-    let listed = session.spectrograms(&cx).await.expect("the spectrograms");
+    let listed = analysed(&session, &cx).await.spectrograms;
     let job = listed.first().and_then(|found| found.job).expect("computed again as a job");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
-    let again = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one");
+    let again = analysed(&session, &cx).await.spectrograms.first().copied().expect("one");
     assert_eq!((again.input, again.settings, again.steps), (left.input, left.settings, left.steps), "the same lane");
     let store = bench.commands.captures().store().clone();
     assert!(shows(&store, again.output.run), "its lane shows");
@@ -116,7 +119,7 @@ async fn a_spectrogram_is_left_out_by_default_and_saved_when_the_setting_says() 
     let bench = Bench::on_files();
     let session = bench.served.session();
     session.open(&cx, at(&saved_file)).await.expect("opened");
-    let found = session.spectrograms(&cx).await.expect("listed").first().copied().expect("the saved spectrogram");
+    let found = analysed(&session, &cx).await.spectrograms.first().copied().expect("the saved spectrogram");
     assert_eq!(found, SpectrogramInfo { job: None, ..saved }, "found with its data, not computed again");
 }
 
@@ -135,10 +138,10 @@ async fn a_later_save_keeps_an_unsaved_spectrogram_its_setting_now_saves() {
         assert!(storage(&bench).await.in_memory.get() >= held, "a project on disk counts the unsaved run in RAM");
 
         bench.commands.use_analysis_settings(spectrogram_saved(SaveData::Under(Bytes::new(held - 1))));
-        session.save(&cx).await.expect("saved");
+        session.project().save(&cx).await.expect("saved");
         assert!(store.is_unsaved(made.output.run), "larger than the setting allows: left out");
         bench.commands.use_analysis_settings(spectrogram_saved(SaveData::Under(Bytes::new(held))));
-        session.save(&cx).await.expect("saved");
+        session.project().save(&cx).await.expect("saved");
         assert!(!store.is_unsaved(made.output.run), "within the setting: kept");
         assert!(shows(&store, made.output.run), "its lane shows");
         made
@@ -146,9 +149,13 @@ async fn a_later_save_keeps_an_unsaved_spectrogram_its_setting_now_saves() {
     let bench = Bench::on_files();
     let session = bench.served.session();
     session.open(&cx, at(&file)).await.expect("opened");
-    let found = session.spectrograms(&cx).await.expect("listed").first().copied().expect("the kept spectrogram");
+    let found = analysed(&session, &cx).await.spectrograms.first().copied().expect("the kept spectrogram");
     assert_eq!(found, SpectrogramInfo { job: None, ..made }, "opens with its data");
-    session.drop_spectrogram(&cx, found.input).await.expect("dropped");
+    session
+        .analyses()
+        .drop(&cx, found.input, sw_session_api::AnalysisKind::Spectrogram)
+        .await
+        .expect("dropped");
     let store = bench.commands.captures().store().clone();
     assert!(!shows(&store, found.output.run), "a kept spectrogram drops as any saved result");
 }
@@ -161,13 +168,17 @@ async fn a_dropped_unsaved_spectrogram_lets_its_ram_go() {
     let cx = Bench::person();
     let input = sound(&bench).await;
     let store = bench.commands.captures().store().clone();
-    let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
+    let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
-    let first = session.spectrograms(&cx).await.expect("listed").first().map(|s| s.output.run).expect("one");
-    let job = session.spectrogram(&cx, input, SMALL).await.expect("begun again");
+    let first = analysed(&session, &cx).await.spectrograms.first().map(|s| s.output.run).expect("one");
+    let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun again");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
     assert!(!store.unsaved_runs().contains(&first), "the replaced one is discarded");
-    session.drop_spectrogram(&cx, input).await.expect("dropped");
+    session
+        .analyses()
+        .drop(&cx, input, sw_session_api::AnalysisKind::Spectrogram)
+        .await
+        .expect("dropped");
     assert!(store.unsaved_runs().is_empty(), "nothing unsaved is left");
     assert_eq!(store.unsaved_total().expect("counted").0, 0, "no RAM held for it");
 }
@@ -183,15 +194,15 @@ async fn a_rate_of_unsaved_bursts_is_unsaved() {
     let session = bench.served.session();
     let cx = Bench::person();
     let input = clicks(&bench).await;
-    let job = session.find_bursts(&cx, input, BurstsSettings::DEFAULT).await.expect("begun");
+    let job = session.analyses().start(&cx, input, BurstsSettings::DEFAULT.into()).await.expect("begun");
     assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
-    let bursts = session.bursts(&cx).await.expect("the bursts").first().expect("one").output;
+    let bursts = analysed(&session, &cx).await.bursts.first().expect("one").output;
     let store = bench.commands.captures().store().clone();
     assert!(store.is_unsaved(bursts.run), "bursts left out by their setting");
     let every = RateSettingsOwned::every(Nanos::new(350_000_000), Nanos::new(350_000_000));
-    let job = session.count_rate(&cx, bursts, every).await.expect("begun");
+    let job = session.analyses().start(&cx, bursts, every.into()).await.expect("begun");
     assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
-    let rate = session.rates(&cx).await.expect("the rates").first().expect("one").output;
+    let rate = analysed(&session, &cx).await.rates.first().expect("one").output;
     assert!(store.is_unsaved(rate.run), "a rate of unsaved bursts is unsaved");
 }
 
@@ -204,20 +215,20 @@ async fn a_copy_of_a_project_on_disk_computes_its_unsaved_spectrogram_again() {
     {
         let bench = Bench::on_files();
         sound(&bench).await;
-        bench.served.session().save_as(&cx, at(&file)).await.expect("saved");
+        bench.served.session().project().save_as(&cx, at(&file)).await.expect("saved");
     }
     let bench = Bench::on_files();
     let session = bench.served.session();
     session.open(&cx, at(&file)).await.expect("opened");
     let input = crate::spectrogram::sound_of(&bench);
-    let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
+    let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
-    let made = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one spectrogram");
-    session.save_as(&cx, at(&copy)).await.expect("copied");
-    let listed = session.spectrograms(&cx).await.expect("the spectrograms");
+    let made = analysed(&session, &cx).await.spectrograms.first().copied().expect("one spectrogram");
+    session.project().save_as(&cx, at(&copy)).await.expect("copied");
+    let listed = analysed(&session, &cx).await.spectrograms;
     let job = listed.first().and_then(|found| found.job).expect("computed again in the copy");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
-    let again = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one");
+    let again = analysed(&session, &cx).await.spectrograms.first().copied().expect("one");
     assert_eq!((again.settings, again.steps), (made.settings, made.steps), "the same lane");
     let store = bench.commands.captures().store().clone();
     assert!(shows(&store, again.output.run), "its lane shows in the copy");
@@ -233,13 +244,13 @@ async fn a_result_a_save_kept_drops_at_once() {
     let session = bench.served.session();
     let store = bench.commands.captures().store().clone();
     bench.commands.use_analysis_settings(spectrogram_saved(SaveData::Always));
-    session.save(&cx).await.expect("saved");
+    session.project().save(&cx).await.expect("saved");
     assert!(!store.is_unsaved(made.output.run), "kept by the save");
     bench.commands.captures().drop_run(made.output.run).expect("a kept result drops");
     assert!(!shows(&store, made.output.run), "nothing shows it");
 }
 
-/// `session.keep_derived` keeps a spectrogram its setting leaves out: the save writes its data and the project opens
+/// `session.analyses.keep` keeps a spectrogram its setting leaves out: the save writes its data and the project opens
 /// with it (TL-242). A track no analysis writes is not found.
 #[tokio::test(start_paused = true)]
 async fn a_kept_spectrogram_is_saved_whatever_its_setting() {
@@ -251,17 +262,17 @@ async fn a_kept_spectrogram_is_saved_whatever_its_setting() {
         let session = bench.served.session();
         let store = bench.commands.captures().store().clone();
         assert!(store.is_unsaved(made.output.run), "left out by default");
-        assert_eq!(refused(session.keep_derived(&cx, made.input).await), Some(SessionError::NotFound), "the sound");
-        session.keep_derived(&cx, made.output).await.expect("kept");
+        assert_eq!(refused(session.analyses().keep(&cx, made.input).await), Some(SessionError::NotFound), "the sound");
+        session.analyses().keep(&cx, made.output).await.expect("kept");
         assert!(!store.is_unsaved(made.output.run), "saved into the project's folder");
-        session.keep_derived(&cx, made.output).await.expect("kept already");
-        session.save(&cx).await.expect("saved");
+        session.analyses().keep(&cx, made.output).await.expect("kept already");
+        session.project().save(&cx).await.expect("saved");
         made
     };
     let bench = Bench::on_files();
     let session = bench.served.session();
     session.open(&cx, at(&file)).await.expect("opened");
-    let found = session.spectrograms(&cx).await.expect("listed").first().copied().expect("the kept spectrogram");
+    let found = analysed(&session, &cx).await.spectrograms.first().copied().expect("the kept spectrogram");
     assert_eq!(found, SpectrogramInfo { job: None, ..made }, "opens with its data, not computed again");
 }
 
@@ -283,19 +294,19 @@ async fn an_untitled_save_as_keeps_what_the_setting_or_the_person_keeps() {
             bench.commands.use_analysis_settings(spectrogram_saved(save));
             let session = bench.served.session();
             let input = sound(&bench).await;
-            let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
+            let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
             assert_eq!(bench.ended(job).await, JobStateOwned::Done);
-            let made = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one spectrogram");
+            let made = analysed(&session, &cx).await.spectrograms.first().copied().expect("one spectrogram");
             if keep {
-                session.keep_derived(&cx, made.output).await.expect("kept");
+                session.analyses().keep(&cx, made.output).await.expect("kept");
             }
-            session.save_as(&cx, at(&file)).await.expect("saved");
+            session.project().save_as(&cx, at(&file)).await.expect("saved");
             made
         };
         let bench = Bench::on_files();
         let session = bench.served.session();
         session.open(&cx, at(&file)).await.expect("opened");
-        let found = session.spectrograms(&cx).await.expect("listed").first().copied().expect("the kept spectrogram");
+        let found = analysed(&session, &cx).await.spectrograms.first().copied().expect("the kept spectrogram");
         assert_eq!(found, SpectrogramInfo { job: None, ..made }, "kept by {keep}: opens with its data");
     }
 }

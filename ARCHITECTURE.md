@@ -130,6 +130,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_portwright`](crates/domain/sw_portwright) | domain | Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers |
 | [`sw_reader`](crates/domain/sw_reader) | domain | Reads a capture's tracks: items in time order, their values as fields and text, a series as a signal |
 | [`sw_session`](crates/domain/sw_session) | domain | Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file |
+| [`sw_session_host`](crates/domain/sw_session_host) | domain | The process side of the open sessions: which are open and bound to whom, which records each stream, how fast each store fills |
 | [`sw_sound`](crates/domain/sw_sound) | domain | Sound files (WAV, FLAC) read in pure Rust onto a series track of a tape, and such a track read back as sound to play |
 | [`sw_tree`](crates/domain/sw_tree) | domain | A device's interface tree from introspection: call any method, read and write any property, watch any stream |
 | [`sw_uart`](crates/domain/sw_uart) | domain | UART ports: line settings, send, received bytes as chunks on a track |

@@ -4,14 +4,13 @@
 //! There, as `session.memory_full` says, the store refuses data and a keeper, one task per session, stops the
 //! recording; or the store drops its oldest pieces and the recording goes on, what was dropped counted and read as
 //! evicted holes (PLAT-39). The keeper forecasts when the store reaches its limit from the rate it filled at lately
-//! ([crate::fill]), and the session tells that within `session.memory_warn`.
+//! ([sw_session_host::fill]), and the session tells that within `session.memory_warn`.
 //!
 //! The keeper moves the store to a folder of its own under the untitled folder once it holds more than
 //! `session.spill_bytes`, or once data sat unsaved for `session.spill_idle`, each when set ([crate::spilling]); a
-//! recording goes on through it. Both are off by default: `session.spill` and Save move it then. A spilled store keeps
-//! every piece.
+//! recording goes on through it. Both are off by default: `session.project.spill` and Save move it then. A spilled
+//! store keeps every piece.
 
-use crate::fill::{self, Fill};
 use crate::lock::locked;
 use crate::marks;
 use crate::project::Project;
@@ -24,6 +23,7 @@ use sw_api_types::SessionTime;
 use sw_capture::eventfull_store::Subscription;
 use sw_capture::{CaptureError, Captures, Held, SessionClock};
 use sw_session_api::{AtLimit, ChangeKind, KeptOwned, SpillNote, SpillWhy, StorageOwned};
+use sw_session_host::fill::{self, Fill};
 use sw_settings::{Bytes, MemoryFull, SessionSettings};
 use wire_weaver::call::BoxFuture;
 use ww_si::exact_units::Rounding;
@@ -144,7 +144,7 @@ impl Nudge {
 }
 
 /// Starts the keeper of `session`, which ends with it. A keeper that does not start is logged: the session then
-/// spills only through `session.spill`, and keeps recording into a full store until it is stopped.
+/// spills only through `session.project.spill`, and keeps recording into a full store until it is stopped.
 pub(crate) fn keep(session: &Arc<Session>) {
     let work = keeper(Arc::downgrade(session), Arc::clone(&session.nudge));
     if let Err(error) = session.tasks.spawn(KEEPER, Box::pin(work)) {

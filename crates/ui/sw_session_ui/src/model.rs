@@ -41,7 +41,7 @@ impl Key {
 /// One read of the sources and the capture state.
 #[derive(Debug, Clone)]
 pub(crate) struct Shown {
-    /// The session's sources, as `session.sources` lists them.
+    /// The session's sources, as `session.sources.list` lists them.
     pub(crate) sources: Vec<SourceInfoOwned>,
     /// Whether a tape records.
     pub(crate) state: CaptureState,
@@ -82,7 +82,7 @@ pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
     async move {
         let cx = api.cx();
         let shown = async {
-            let sources = api.session().sources(&cx).await.map_err(|e| e.to_string())?.into_inner();
+            let sources = api.session().sources().list(&cx).await.map_err(|e| e.to_string())?.into_inner();
             let state = api.capture().state(&cx).await.map_err(|e| e.to_string())?;
             let recorded = match state {
                 CaptureState::Recording { at, .. } => {

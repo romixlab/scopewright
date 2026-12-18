@@ -53,30 +53,28 @@ This file is the single source of truth for what Scopewright does, what is broke
     actor, on the host's clock (`scopewright/src/session.rs`, `sw_commands::SystemClock`).
   - Done: every widget takes its commands from the shared context (`sw_panels`).
   - Done: tapes are named, renamed and removed (`sw_session/src/tapes.rs`, `sw_commands/src/session.rs`).
-  - Done: a new session keeps its data in RAM, up to `session.memory_max`, a share of the machine's RAM; what
-    happens there is PLAT-39 ram-limit-mode. It spills to `untitled/<record>-<n>/` under the data folder on
-    `session.spill`, when the session ends with tapes or comments, and, once set, past `session.spill_bytes` or after
-    data sat unsaved for `session.spill_idle`; both are off by default. A recording goes on through the spill.
-    `session.current` tells the size and where the data lies (`sw_commands/src/memory.rs`).
-    A spill copies on a task of its own with no lock of the session held, so the window and the acts go on
-    (`sw_commands/src/spilling.rs`).
-  - Done: `session.save` stores the project in place while its runs go on, a recording too. `session.save_as` of a
-    session in RAM or spilled moves it to a folder of pieces there and goes on recording into it; of a project
-    opened from disk it copies the project and goes on in the copy. A save runs as a job of the session on a task of
-    its own: `session.jobs` shows its step, the session answers meanwhile, one save runs at a time and to its end, and
-    a close waits for it (`sw_commands/src/saving.rs`).
-  - Done: `session.suggest_path` names a free file in the projects folder after the first opened file, else the
+  - Done: a new session keeps its data in RAM, up to `session.memory_max`, a share of the machine's RAM; what happens
+    there is PLAT-39 ram-limit-mode. It spills to `untitled/<record>-<n>/` under the data folder on
+    `session.project.spill`, when the session ends with tapes or comments, and, once set, past `session.spill_bytes` or
+    after data sat unsaved for `session.spill_idle`; both are off by default. A recording goes on through the spill.
+    `session.current` tells the size and where the data lies (`sw_commands/src/memory.rs`). A spill copies on a task of
+    its own with no lock of the session held, so the window and the acts go on (`sw_commands/src/spilling.rs`).
+  - Done: `session.project.save` stores the project in place while its runs go on, a recording too.
+    `session.project.save_as` of a session in RAM or spilled moves it to a folder of pieces there and goes on recording
+    into it; of a project opened from disk it copies the project and goes on in the copy. A save runs as a job of the
+    session on a task of its own: `session.jobs.list` shows its step, the session answers meanwhile, one save runs at a
+    time and to its end, and a close waits for it (`sw_commands/src/saving.rs`).
+  - Done: `session.project.suggest_path` names a free file in the projects folder after the first opened file, else the
     first role, and the date (`sw_commands/src/suggest.rs`).
   - Done: the bottom bar shows the session's size and whether it lies in RAM, in the untitled folder or saved; once
     spilled, a quiet item says where and offers Save as to a path filled with the suggested one. A spill says when on
-    the session's clock and why (past `session.spill_bytes`, unsaved for `session.spill_idle`, asked, a file opened
-    or a comparison), with the bytes it held, in a notice, that item and `session.current` (`SpillNote`); the log
-    has `session.spilled`. The File menu has
-    Save (Ctrl+S), Save as new (Ctrl+Shift+S) and Close session (Ctrl+W). Closing the session or the window with
-    unsaved changes asks Save, Discard or Cancel, the app's one modal. A recording stopped at the RAM limit is a
-    notice. The limits come from the settings and the machine's RAM, and follow a change of them. While a save runs,
-    the bar's Jobs list shows how far it got, with no Cancel, the window works on, and closing the window waits for the save's end
-    (`sw_session_ui/src/keep/`, `scopewright/src/app.rs`).
+    the session's clock and why (past `session.spill_bytes`, unsaved for `session.spill_idle`, asked, a file opened or a
+    comparison), with the bytes it held, in a notice, that item and `session.current` (`SpillNote`); the log has
+    `session.spilled`. The File menu has Save (Ctrl+S), Save as new (Ctrl+Shift+S) and Close session (Ctrl+W). Closing
+    the session or the window with unsaved changes asks Save, Discard or Cancel, the app's one modal. A recording
+    stopped at the RAM limit is a notice. The limits come from the settings and the machine's RAM, and follow a change
+    of them. While a save runs, the bar's Jobs list shows how far it got, with no Cancel, the window works on, and
+    closing the window waits for the save's end (`sw_session_ui/src/keep/`, `scopewright/src/app.rs`).
   - Done: the process holds up to `session.open_max` sessions (default 16, never past the contract's own bound,
     `sw_session_api::SESSIONS_MAX`), one per open project, apart from its own state: actors, gate, devices, hub,
     roles, UART lines and layouts (`sw_settings/src/session.rs`, `sw_commands/src/process.rs`, `state.rs`,
@@ -117,7 +115,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     badges too, read by `Commands::project_colour` across the open sessions (`sw_commands/src/colour.rs`,
     `sw_timeline_ui/src/lib.rs`). Tests: `scopewright/tests/it/tabs.rs`.
   - Done: a recording and an act on hardware go to the caller's session. A device stream is recorded by one session
-    at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_commands/src/recorders.rs`).
+    at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_session_host/src/recorders.rs`).
     Changes of the process (devices, roles, sources, layouts, actors, grants, approvals) reach every session's
     feed.
   - Done: each tape is a user item of the project (`sw_items::tape`, wire line w1.4), put at a save and deleted with
@@ -127,17 +125,17 @@ This file is the single source of truth for what Scopewright does, what is broke
     file. Tape 1 gathers every new run; a recording continues the open bench run (`sw_session/src/tapes.rs`,
     `run.rs`, `tape.rs`). `capture.record` with `RecordOnto::Own` starts a tape of its own for a source heavy from
     its start, and closes the bench run. A growing capture is cut into chain pieces of its run, never into tapes.
-  - Done: `session.open_sound` puts a file on tape 1, or on a tape of its own with `own_tape`. A file at least
+  - Done: `session.tapes.open_sound` puts a file on tape 1, or on a tape of its own with `own_tape`. A file at least
     `session.new_tape_offer_bytes` large (default 4 GiB) comes back with `offer_own_tape`
     (`sw_settings/src/session.rs`, `sw_commands/src/sound.rs`).
-  - Done: `session.extract_tape` moves whole runs to a new tape as one entry of the caller; `session.undo` takes it
-    back. After an undo, a redo or a revert each run follows its tape's item (`sw_session/src/extract.rs`,
+  - Done: `session.tapes.extract` moves whole runs to a new tape as one entry of the caller; `session.history.undo`
+    takes it back. After an undo, a redo or a revert each run follows its tape's item (`sw_session/src/extract.rs`,
     `sw_commands/src/extract.rs`).
   - A save without a recording closes the tapes' runs, and the next act opens a new run on tape 1. A close is
     refused while changes are unsaved. The timeline draws the focused session's store (`Commands::stores`).
   - Done: comments and markers are eventfull's own user items, put, changed and deleted as entries of the project
     track, each by its actor (`sw_session/src/items/`). An actor undoes its own entries; anyone reverts any entry.
-    `session.user_items` lists them. A discard of a saved project takes back the entries since its last save.
+    `session.threads.user_items` lists them. A discard of a saved project takes back the entries since its last save.
   - Tests: `sw_commands/tests/it/project.rs`, `saving.rs`, `spilling.rs`, `sessions.rs`, `edits.rs`, `tapes.rs` and
     `memory.rs`, `sw_session/src/stored.rs`, `tape_tests.rs` and `items/tests.rs`, `scopewright/tests/it/layouts.rs`
     and `keep.rs`, `sw_timeline_ui/tests/it/main.rs`.
@@ -220,12 +218,12 @@ This file is the single source of truth for what Scopewright does, what is broke
     `tests/it/agents.rs`, snapshots `tests/snapshots/sources_tool.png` and `agents_tool.png`.
 - 🐛 **PLAT-24 Track-less tape placement**: a run with no track names no clock, so an opened project
   shows it where its own session put it, not by wall time (PLAT-19). Code: `sw_session/src/stored.rs` (`closed_run`).
-- 📋 **PLAT-25 Save as while recording, from disk**: `session.save_as` of a project opened from a file closes its
+- 📋 **PLAT-25 Save as while recording, from disk**: `session.project.save_as` of a project opened from a file closes its
   runs, so it is refused while a recording runs. It waits for eventfull to transfer a project of piece files
   (CORE-182; `sw_commands/src/saving.rs`).
 - 📋 **PLAT-26 Heavy rate measured**: a lane of tape 1 that writes more than the setting `session.heavy_rate` moves
   to a tape of its own while it records. Needs a byte-rate unit type. Today only `RecordOnto::Own` declares it.
-- 📋 **PLAT-27 Extract part of a run**: `session.extract_tape` moves whole runs today and refuses a run with a
+- 📋 **PLAT-27 Extract part of a run**: `session.tapes.extract` moves whole runs today and refuses a run with a
   track not named (`SessionError::PartOfRun`). Moving some tracks needs eventfull to split a run's tracks.
 - 📋 **PLAT-28 Rate declared by the device**: a device stream states its data rate, so a heavy stream starts on a
   tape of its own without the caller naming it.
@@ -251,8 +249,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   `session.set_layout`; its tab is named `<a>-vs-<b>` and tagged `compare`. Code: `sw_commands/src/compare.rs`,
   `sw_session/src/compare.rs`, `sw_capture/src/compare.rs`, `sw_session_api/src/compare.rs`,
   `sw_timeline_ui/src/compared.rs`. Tests: `sw_commands/tests/it/compare.rs`, `scopewright/tests/it/tabs.rs`.
-- 🐛 **PLAT-33 Compared project moved**: `session.save_as` of a compared project moves its store, and the comparison
-  still references the old path until it is relinked (`Store::relink`). Code: `sw_commands/src/compare.rs`.
+- 🐛 **PLAT-33 Compared project moved**: `session.project.save_as` of a compared project moves its store, and the
+  comparison still references the old path until it is relinked (`Store::relink`). Code: `sw_commands/src/compare.rs`.
 - 🐛 **PLAT-34 Shadowed map tracks**: two compared projects of the same device share track ids, so their map tracks
   hide each other's (TRK-21). A comparison places each project's anchored clocks by manual segments instead; a clock
   only a map track anchors stays unplaced (`sw_capture/src/compare.rs`).
@@ -271,8 +269,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   minute of a recording tells when the limit is due, once within `session.memory_warn` (default 300 s, 0 for
   never).
   - Done: the store drops through eventfull's dropping `MemoryBound` (`sw_capture`, `Captures::kept`); the keeper
-    samples the fill and forecasts (`sw_commands/src/fill.rs`, `memory.rs`). `session.current` tells `at_limit`,
-    `dropped` and `full_in`; contract version 34. The log has `session.memory_dropping`.
+    samples the fill and forecasts (`sw_session_host/src/fill.rs`, `sw_commands/src/memory.rs`). `session.current` tells
+    `at_limit`, `dropped` and `full_in`; contract version 34. The log has `session.memory_dropping`.
   - Done: the bottom bar's readout shows how full the limit is ("RAM 45%"). An item on the bar's left says what
     happens at the limit, when it is due, or how much was dropped; its popover offers Save as and Spill to disk. A
     notice tells the forecast and the first drop (`sw_session_ui/src/keep/ram.rs`).
@@ -297,6 +295,21 @@ This file is the single source of truth for what Scopewright does, what is broke
   the device mounts. A JSON round trip checks every command, and `sw_api/schema/` holds their schema
   (`sw_api/tests/it`). `sw_commands` serves the root behind the gate (`Served`) and mounts devices by role
   (`devices.<role>`); the areas it does not serve yet are AI-7.
+- ✅ **AI-22 Session API levels**: the `session` area holds the process's sessions and one level per concern of
+  the caller's session, each name without its area's prefix (`sw_session_api`, `sw_commands/src/session/`).
+  - Done: `session.jobs` (`list`, `one`, `cancel`), `session.history` (`undo`, `redo`, `revert`, `changes`).
+  - Done: `session.project` (`save`, `save_as`, `suggest_path`, `spill`, `close`, `discard_and_close`, `storage`):
+    the RAM state left `SessionInfo` for `storage`.
+  - Done: `session.tapes` (`list`, `rename`, `open_sound`, `open_file`, `open_file_onto`, `file_time`,
+    `remove_file_run`, `extract`, `remove`).
+  - Done: `session.sources` (`list`, `attach_decoder`, `detach_decoder`).
+  - Done: `session.threads` (`list`, `user_items`, `comment`, `reply`, `resolve`, `edit`, `add_targets`,
+    `remove_target`, `edit_items`, `delete_items`).
+  - Done: `session.analyses` (`start`, `list`, `drop`, `keep`, `offers`, `presets`): a spectrogram, bursts and a
+    rate are kinds of one `start`, and `capture.analyses` moved to `offers`. A job of every kind is
+    `session.analyses.start`, and a preset names its kind.
+  - Done: the MCP `list` names each area and level with its summary before its commands
+    (`sw_mcp/src/catalogue.rs`). Tests: `sw_mcp/tests/it/catalogue.rs`, each level's in `sw_commands/tests/it`.
 - ✅ **AI-2 MCP**: list, describe, query, execute and batch over the command API by dotted path, devices included
   (`sw_mcp`). The schema and the JSON come from the API's model through `ww_json`, nothing per command. Each
   session is an agent actor, and every call goes through the gate as it. A held call reports its approval as
@@ -333,7 +346,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     `read/`).
   - Done: `session` opens and saves projects, edits and lists their comments and markers, and takes edits back
     (`project.rs`, `edits.rs`).
-  - Done: `session.sources` lists the streams of every device under a role (`sources.rs`).
+  - Done: `session.sources.list` lists the streams of every device under a role (`sources.rs`).
   - Missing: commands that wait for their feature answer `unimplemented` and name it in a `TODO`: those of
     decoders wait for DEC-1.
   - Missing: `library` waits for the decoder contract and a register-map model (PLAT-12).
@@ -348,7 +361,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_session/src/describe.rs`, AI-20). Its tooltip says who acted, on what authority, with which arguments and
     effects.
   - Missing: each actor's lane beside the device tracks its acts touched.
-- ✅ **AI-13 Actors change feed**: the Agents panel follows `session.changes` and reads the actors area when an
+- ✅ **AI-13 Actors change feed**: the Agents panel follows `session.history.changes` and reads the actors area when an
   approval, a grant, an actor or the policy changed (`sw_actors_ui`, `sw_panels/src/changes.rs`).
   - The end of a timed grant or of a waiting call is no change: the panel reads again at that time.
   - A feed that ended or was refused is opened again after a second, and the area read anew.
@@ -369,8 +382,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     sessions' unsaved data (`sw_commands/src/project.rs`). A save writes the file the project was opened from.
   - Tests: `sw_actors/src/paths.rs`, `sw_settings/src/lib.rs`,
     `sw_commands/tests/it/{project,sound,layouts,files}.rs`.
-- ✅ **AI-10 Change feed**: `session.changes` streams what changed in the session, never the data. It resumes from a
-  cursor; a resume from before the kept changes starts with a gap (`sw_session/src/changes.rs`,
+- ✅ **AI-10 Change feed**: `session.history.changes` streams what changed in the session, never the data. It resumes
+  from a cursor; a resume from before the kept changes starts with a gap (`sw_session/src/changes.rs`,
   `sw_commands/src/feed.rs`).
   - Every area served notes its changes: tapes, recording and acts, comments and markers, the view, the layouts, the
     devices and roles, the actors, grants and approvals. A policy change counts as one of the actors. A refused call,
@@ -379,8 +392,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - The sources change as a device under a role comes, goes or serves another API (`sw_commands/src/sources.rs`).
 - ✅ **AI-11 Streams over MCP**: an agent follows a stream or feeds a sink by path, through the gate with its
   policy and acts (`sw_mcp/src/streams.rs`).
-  - `follow` takes a stream's items for up to 30 s or 1000 items. A counted or reliable stream, `session.changes`
-    among them, answers each item at its position, its gaps and a cursor; `from` goes on from it.
+  - `follow` takes a stream's items for up to 30 s or 1000 items. A counted or reliable stream,
+    `session.history.changes` among them, answers each item at its position, its gaps and a cursor; `from` goes on from
+    it.
   - `follow` opens only streams that only read. `send` writes up to 256 items into a sink; each item passes the gate.
   - Tests: `sw_mcp/tests/it/streams.rs`, against `sw_fake_device::FakeNumbers`.
 - ✅ **AI-12 MCP hosted**: a running Scopewright takes agents over MCP. `claude mcp add scopewright -- scopewright mcp`
@@ -394,13 +408,13 @@ This file is the single source of truth for what Scopewright does, what is broke
     no way around the gate.
   - Bounds: 32 sessions at once, 30 s to open one, 1 MiB a message.
   - Tests: `sw_serve/tests/it`, `scopewright/tests/it/agents_socket.rs`.
-- ✅ **AI-21 Analyses offers**: `capture.analyses(track)` answers the exact entries a track's lane menu offers: its
-  own settings and Remove where it holds a result, and Analyse ▸ Spectrogram, Bursts, Table and Histogram where the
+- ✅ **AI-21 Analyses offers**: `session.analyses.offers(track)` answers the exact entries a track's lane menu offers:
+  its own settings and Remove where it holds a result, and Analyse ▸ Spectrogram, Bursts, Table and Histogram where the
   track takes them.
   - Done: the menu's logic moved out of `sw_timeline_ui` into `sw_jobs::offers`, pure and UI-independent
     (`sw_jobs/src/offers.rs`, `bursts.rs`, `rate.rs`, `spectrogram.rs`); the panel and the command both call it.
-  - Done: the wire type `AnalysisOffer` and the command sit in `sw_capture_api` and `sw_commands/src/capture.rs`
-    (contract version 32).
+  - Done: the wire type `AnalysisOffer` and the command sit in `sw_session_api/src/analyses.rs` and
+    `sw_commands/src/session/analyses.rs`; `capture.analyses` moved there (AI-22).
   - Test: `sw_commands/tests/it/analyses.rs` proves a sound track's answer equals what `sw_jobs::offers::of` gives
     the lane menu.
 - ✅ **AI-20 Items told once**: the crate that owns an item type tells its items through one `Describe`
@@ -462,8 +476,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - `hub.remove` (`sw_devices_api`, `Roles::remove` in `sw_devices`, `HubArea::remove` in `sw_commands`).
   - The Remove button in "Roles without a device" (`sw_devices_ui/src/roles.rs`). Tests: `sw_devices/tests/it/main.rs`,
     `sw_commands/tests/it/hub.rs`, `sw_devices_ui/tests/it/list.rs`.
-- ✅ **DEV-12 Devices follow the changes**: the Devices panel reads the devices again when `session.changes` tells
-  of a change of the devices or roles: a device plugged in or out, the hub gone or back.
+- ✅ **DEV-12 Devices follow the changes**: the Devices panel reads the devices again when `session.history.changes`
+  tells of a change of the devices or roles: a device plugged in or out, the hub gone or back.
   - The port tells its followers each listing, with where it looked, and `None` while the devices cannot be read
     (`sw_devices/src/port.rs`, `ww_hub/mod.rs`); the session notes either as a change of the devices
     (`sw_commands/src/hub.rs`). The panel: `sw_devices_ui/src/lib.rs`.
@@ -537,9 +551,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 ## Timeline and decoding (`TL`, `DEC`)
 
 - ✅ **TL-1 Timeline**: tracks of every source on one time axis, on eventfull's store and widgets.
-  - Done: the Timeline widget draws the tracks of the session's store, following session time while it records (`sw_timeline_ui`): a
-    lane per recorded stream and the lanes of the acts. The Timeline page always holds it (PLAT-2); while there is no
-    track it says how tracks get there and offers the ways to start.
+  - Done: the Timeline widget draws the tracks of the session's store, following session time while it records
+    (`sw_timeline_ui`): a lane per recorded stream and the lanes of the acts. The Timeline page always holds it
+    (PLAT-2); while there is no track it says how tracks get there and offers the ways to start.
   - Done: a device's streams are found by walking its introspected API, each with its path and why it cannot be
     recorded, if so (`sw_devices/src/streams.rs`).
   - Done: `capture.record` opens the streams asked for, or every one that can be recorded, and writes each on a track
@@ -566,7 +580,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     disabled with the reason. Record sends `capture.record` with the sources ticked, Stop sends `capture.stop`
     (`sw_session_ui`: `tree.rs`, `record.rs`).
   - While a tape records, the tab shows its length and marks the sources it writes, also for a recording an agent
-    started. It follows `session.changes` (`model.rs`). Tests: `sw_session_ui/tests/it/record.rs`.
+    started. It follows `session.history.changes` (`model.rs`). Tests: `sw_session_ui/tests/it/record.rs`.
 - 📋 **TL-6 Device lanes show decoded values**: a lane shows its items as text or hex until eventfull's timeline takes
   a decoder that a device's own API description built. `capture.items` decodes them already.
 - 📋 **TL-7 Reads of a closed tape**: a tape's run closes at a save or an open; its device tracks and lanes then leave
@@ -581,9 +595,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `follow` over MCP and the Device API view's watch show each entry with its time
     (`sw_mcp/src/streams.rs`, `sw_tree_ui/src/stream.rs`).
 - ✅ **TL-10 Spectrogram lane** of a sound track, from eventfull's spectrogram producer, as a heat-map lane under it.
-  - Done: `session.spectrogram` computes it as a job in batches, its run shown as it grows; FFT size, window, overlap
+  - Done: `session.analyses.start` computes it as a job in batches, its run shown as it grows; FFT size, window, overlap
     and engine (rustfft by default, exact selectable) are its settings, and new ones are a new run in place of the
-    old. `session.spectrograms`, `drop_spectrogram`, and `jobs`, `job` and `cancel_job` for real
+    old. `session.analyses.list`, `session.analyses.drop` and the `session.jobs` level for real
     (`sw_sound/src/spectrogram.rs`, `sw_jobs/src/spectrogram.rs`, `jobs.rs`). Tests:
     `sw_sound/tests/it/spectrogram.rs`, `sw_commands/tests/it/spectrogram.rs`.
   - Done: a sound lane's menu offers Analyse ▸ Spectrogram; the heat-map lane shows right under the sound, its menu
@@ -597,9 +611,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **TL-11 Comment threads**: comments are eventfull's threads (its MRK-5): a first comment on any number of
   targets, replies, a resolve or a reopen, shown in the commentary lane under the ruler, as in Zyablik.
   - Done: the command API reads and writes them, so an agent over MCP posts, answers and resolves as a person does.
-    `session.comment` takes targets (none: the whole session), and a target names a run of items or a stretch of a
-    track; `session.threads` lists them by state, author, tag or text; `reply`, `resolve`, `edit_comment` with the
-    version read, `add_targets` and `remove_target` (`sw_session/src/items/posts.rs`, `threads.rs`,
+    `session.threads.comment` takes targets (none: the whole session), and a target names a run of items or a stretch of
+    a track; `session.threads.list` lists them by state, author, tag or text; `reply`, `resolve`, `edit_comment` with
+    the version read, `add_targets` and `remove_target` (`sw_session/src/items/posts.rs`, `threads.rs`,
     `sw_commands/src/session.rs`). Comments saved before read as threads: the stored items did not change.
   - Tests: `sw_session/src/items/thread_tests.rs`, `sw_commands/tests/it/threads.rs`.
   - Done: the timeline shows the commentary lane from the first frame. C on a selection opens the composer; a post,
@@ -610,7 +624,7 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **TL-13 Spectrograms across a reopen**: a saved project lists its spectrograms again, so their lanes keep their
   settings and Remove.
   - Done: the spectrogram is one of the analyses, as bursts and rate are; its run's record names the sound and the
-    settings, and an opened project's runs are read for them. `session.spectrograms` lists each with its time steps,
+    settings, and an opened project's runs are read for them. `session.analyses.list` lists each with its time steps,
     its track known from the start and no job when found again; contract version 29 (`sw_jobs/src/spectrogram.rs`,
     `analysis.rs`). Test: `sw_commands/tests/it/spectrogram.rs`.
 - 🐛 **TL-14 A spectrogram past the session's memory loses its first steps**: the session's store in memory
@@ -620,25 +634,25 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **TL-15 Bursts lane** of any series track (a sound, an ADC channel, a current, a vibration, an RF magnitude), from
   eventfull's burst detector (its AX-21), as an events lane under it: one span per burst with its peak, rise, energy
   and centroid.
-  - Done: `session.find_bursts` finds them as a job, its run shown as it grows; the on and off levels and ratios in
+  - Done: `session.analyses.start` finds them as a job, its run shown as it grows; the on and off levels and ratios in
     dB, the short and long windows, the gap, the longest burst, the centroid's FFT and the channel are its settings,
-    and new ones are a new run in place of the old. `session.bursts` lists them, also those of a saved project
+    and new ones are a new run in place of the old. `session.analyses.list` lists them, also those of a saved project
     opened again, and `drop_bursts` drops them (`sw_jobs/src/producer/bursts.rs`, `sw_jobs/src/bursts.rs`).
   - Done: the setting `bursts.presets` names presets of the settings, "Ice crackle" and "Clicks" by default, times
-    and levels written with their unit ("250 us", "12 dB"); `session.bursts_presets` lists them, and a preset refused
+    and levels written with their unit ("250 us", "12 dB"); `session.analyses.presets` lists them, and a preset refused
     is a warning (`sw_settings/src/bursts.rs`, `Commands::use_bursts_presets`). Tests: `sw_commands/tests/it/bursts.rs`.
   - Done: a series lane's menu offers Analyse ▸ Bursts; the bursts lane's menu ticks the ratio's on and off, the
     short and long windows, the gap and the channel, applies a preset and removes it. An entry the session would
     refuse stays, off, saying why. A burst reads as its peak in dBFS and its centroid, its tooltip every feature
     (`sw_timeline_ui/src/bursts.rs`, `sw_jobs/src/describe.rs`). Tests: `sw_timeline_ui/tests/it/bursts.rs`.
-- 📋 **TL-16 Bursts follow a recording**: the bursts of a series that still grows are found as it grows. The job ends once
-  it has read what the series holds sealed.
+- 📋 **TL-16 Bursts follow a recording**: the bursts of a series that still grows are found as it grows. The job ends
+  once it has read what the series holds sealed.
 - ✅ **TL-17 Rate lane** of any events track (bursts, decoded frames, edges, log lines), from eventfull's rate
   producer (its AX-23), as a series lane: the events that start in each window, of those whose field passes a
   filter. A recording that runs is counted as far as it is sealed when the rate begins, as bursts are (TL-16).
-  - Done: `session.count_rate` counts them as a job, its run shown over its series track from the first window; the
+  - Done: `session.analyses.start` counts them as a job, its run shown over its series track from the first window; the
     window, the step and a filter on a numeric field (a burst's peak over 0.25) are its settings, and new ones are a
-    new run in place of the old. `session.rates` lists them, also those of a saved project opened again, and
+    new run in place of the old. `session.analyses.list` lists them, also those of a saved project opened again, and
     `drop_rate` drops them (`sw_jobs/src/producer/rate.rs`, `sw_jobs/src/rate.rs`). A field of a quantity type, such
     as a burst's peak, reads by the API snapshots the app embeds (`Commands::set_snapshots`, eventfull's TL-228).
     Tests: `sw_commands/tests/it/rate.rs`, `scopewright/tests/it/analysis.rs`.
@@ -732,7 +746,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   with the project (TL-230) opens Save and Discard. Each goes through a session command, as every act does (AI-1).
   - Done: eventfull's band only reports the choice (`SaveAsked`, `DiscardAsked`). Discard drops the result with its
     command (`drop_spectrogram`, `drop_bursts`, `drop_rate`), so the session lists it no more, its job stops and its
-    run goes. Save keeps it with `session.keep_derived`, which saves its data into the project whatever its setting
+    run goes. Save keeps it with `session.analyses.keep`, which saves its data into the project whatever its setting
     says; in an untitled session in RAM it is marked and its first Save As saves it (`sw_timeline_ui/src/analyse.rs`,
     `Analyses::unsaved`; `sw_jobs/src/analysis/keep.rs`, `keep_one`). Tests: `sw_timeline_ui/tests/it/spectrogram.rs`,
     `sw_commands/tests/it/derived.rs`.
@@ -765,9 +779,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **FILE-1 Import**: CSV for CAN and I2C captures. `later`
 - ✅ **FILE-2 Sound files**: a WAV or FLAC file opens as a run of tape 1, or of a tape of its own (PLAT-8), read in
   pure Rust: no FFmpeg, no C.
-  - Done: `session.open_sound` reads the file through eventfull's symphonia reader and writes its samples as the file
-    stores them, 16-bit, 32-bit or float, on a series track of a new run, from the time given or now. The store holds
-    them, so a saved project keeps the sound and producers run on the track (`sw_sound/src/write.rs`,
+  - Done: `session.tapes.open_sound` reads the file through eventfull's symphonia reader and writes its samples as the
+    file stores them, 16-bit, 32-bit or float, on a series track of a new run, from the time given or now. The store
+    holds them, so a saved project keeps the sound and producers run on the track (`sw_sound/src/write.rs`,
     `sw_commands/src/sound.rs`). The file is written outside the tapes' lock; a recording goes on meanwhile
     (`sw_session/src/file.rs`). An agent's path reaches as far as `agents.read_anywhere` lets it (AI-9).
   - Done: such a track reads back as sound at its own rate, for the player (`sw_sound/src/track.rs`).
@@ -778,22 +792,22 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the file's track lists through `capture.tracks`, so an agent gets a `TrackRef` for `find_bursts` and the
     like (`sw_sound/src/track.rs`, `sw_commands/src/read/mod.rs`).
     Tests: `sw_sound/tests/it`, `sw_commands/tests/it/sound.rs`, `sw_timeline_ui/tests/it/sound.rs`.
-  - Done: an opened file is read as a session job outside the tapes' lock, its progress in `session.jobs`;
-    `session.cancel_job` stops it between blocks and drops its run (`sw_commands/src/reading.rs`).
-  - Done: `session.open_file` takes `Spill`. A file whose samples take at least `session.import_spill_bytes`, opened
-    into a session in RAM with a disk, answers `SpillAsked`; `First` spills the session before the samples go in, so
-    RAM holds only the pieces in flight. Without a disk a file past `session.memory_max` is refused before reading
-    with `NoRoom`, naming both sizes (`sw_commands/src/memory.rs`). Contract v26.
-    Tests: `sw_commands/tests/it/import.rs`.
+  - Done: an opened file is read as a session job outside the tapes' lock, its progress in `session.jobs.list`;
+    `session.jobs.cancel` stops it between blocks and drops its run (`sw_commands/src/reading.rs`).
+  - Done: `session.tapes.open_file` takes `Spill`. A file whose samples take at least `session.import_spill_bytes`,
+    opened into a session in RAM with a disk, answers `SpillAsked`; `First` spills the session before the samples go in,
+    so RAM holds only the pieces in flight. Without a disk a file past `session.memory_max` is refused before reading
+    with `NoRoom`, naming both sizes (`sw_commands/src/memory.rs`). Contract v26. Tests:
+    `sw_commands/tests/it/import.rs`.
   - Done: the app asks on the bottom bar: Spill first, Keep in RAM or Don't open. The read shows among the bar's jobs
     with its progress; Cancel there cancels the job (`sw_session_ui/src/open`). Tests: `scopewright/tests/it/import.rs`.
 - ✅ **FILE-3 Open any file**: one command opens a file by its extension; the app opens a file from the Timeline
   page's Open button, File, Open (Ctrl+O), the palette, and a drop on the window.
-  - Done: `session.open_file(path, at, spill)` opens a project (`.wwt`) as `session.open` does, a sound (`.wav`, `.flac`) as
-    `session.open_sound` does on the gathering tape, and refuses another extension with `NotOpenable`. A sound starts
-    at `at`, else at the origination time of its Broadcast WAV `bext` chunk, else now (`sw_commands/src/file.rs`,
-    `sw_sound/src/bext.rs`). An agent's path stays in the app's folders (AI-9). Contract v24.
-    Tests: `sw_commands/tests/it/files.rs`, `sw_sound/tests/it`.
+  - Done: `session.tapes.open_file(path, at, spill)` opens a project (`.wwt`) as `session.open` does, a sound (`.wav`,
+    `.flac`) as `session.tapes.open_sound` does on the gathering tape, and refuses another extension with `NotOpenable`.
+    A sound starts at `at`, else at the origination time of its Broadcast WAV `bext` chunk, else now
+    (`sw_commands/src/file.rs`, `sw_sound/src/bext.rs`). An agent's path stays in the app's folders (AI-9). Contract
+    v24. Tests: `sw_commands/tests/it/files.rs`, `sw_sound/tests/it`.
   - Done: with no track the Timeline page still draws the ruler, axis and lane area, with the start buttons inside the
     lane area (`sw_timeline_ui/src/hints.rs`). A drop anywhere on the window opens at the time under the pointer on
     the lanes, by its extension, whatever entry a path comes from.
@@ -806,16 +820,16 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **FILE-4 Files onto a track**: a sound file goes onto the track of an earlier one, so recordings of several
   experiments lie on one lane: after its end, at a time, or at the time the file says it was made. A new track stays
   a choice.
-  - Done: `session.open_file_onto(path, track, start, spill)` joins the track's tape and writes under the earlier
+  - Done: `session.tapes.open_file_onto(path, track, start, spill)` joins the track's tape and writes under the earlier
     file's name, so the run lands on that track; it is shown over its own span, the runs below showing around it.
     `Append` starts where the last run on the track ends, `At` at a time, `FileTime` where the file says. Another
     channel count is refused with `OtherChannels`. Every file run keeps its file's name, saved with its tape (sw_items
     w1.7), which names its track (`sw_commands/src/onto.rs`, `sw_session/src/file.rs`, `sw_capture/src/shown.rs`).
-  - Done: `session.file_time(path)` says when a file was made and from where: a Broadcast WAV `bext` chunk, a RIFF
+  - Done: `session.tapes.file_time(path)` says when a file was made and from where: a Broadcast WAV `bext` chunk, a RIFF
     LIST INFO `ICRD`, a FLAC Vorbis comment `DATE`, else the file's modified time, which may be wrong
     (`sw_sound/src/made.rs`, `sw_sound/src/bext.rs`).
-  - Done: `session.remove_file_run(run)` takes a file's run back, so a placed file can be placed again. Contract v33.
-    Tests: `sw_commands/tests/it/onto.rs`, `sw_sound/tests/it`.
+  - Done: `session.tapes.remove_file_run(run)` takes a file's run back, so a placed file can be placed again. Contract
+    v33. Tests: `sw_commands/tests/it/onto.rs`, `sw_sound/tests/it`.
   - Done: a file dragged over a sound lane shows its zones: the lane's body places it at the time under the pointer,
     which a line names; at the lane's end Append, At file time (the time read, with its source and "may be wrong"
     for a modified time) and New track, each with a tooltip (`sw_timeline_ui/src/onto.rs`).
@@ -825,8 +839,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     `Commands::file_of`). Tests: `scopewright/tests/it/onto.rs`, snapshot `onto_zones`.
 - ✅ **FILE-5 Import asks where**: File, Import asks where the picked file goes before it reads it, with the places
   a drop on a lane offers (FILE-4).
-  - Done: `session.onto_tracks(path)` lists the tracks that hold files of the file's kind (sound tracks today), each
-    with its end and why it would refuse the file (`sw_commands/src/onto.rs`).
+  - Done: `session.tapes.onto_tracks(path)` lists the tracks that hold files of the file's kind (sound tracks today),
+    each with its end and why it would refuse the file (`sw_commands/src/onto.rs`).
   - Done: the bottom bar asks Onto (each such track, or New track), Start (Append, At file time or At time, with a
     typed time) and Import or Don't import; a session without such a track imports at once
     (`sw_session_ui/src/open/import.rs`).

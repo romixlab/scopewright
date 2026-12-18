@@ -1,5 +1,5 @@
 //! `capture.record`: opens the sources asked for and writes their items on the current tape of the caller's session
-//! until the recording stops. A stream another session records is refused, naming that session ([crate::recorders]).
+//! until the recording stops. A stream another session records is refused, naming that session ([sw_session_host::recorders]).
 
 use crate::calls::invalid;
 use crate::lines::{self, Lines};
@@ -46,7 +46,7 @@ impl Drop for Claimed<'_> {
     }
 }
 
-/// Claims the streams of `picked` for `session`: see [crate::recorders::Recorders::claim]. Leaves out of `picked`
+/// Claims the streams of `picked` for `session`: see [sw_session_host::recorders::Recorders::claim]. Leaves out of `picked`
 /// those another session records.
 fn claim<'a>(process: &'a Process, session: &Session, picked: &mut Vec<Picked<'_>>, every: bool) -> Result<Claimed<'a>, CaptureError> {
     let wanted: Vec<_> = picked.iter().map(Picked::source_ref).collect();
@@ -153,7 +153,7 @@ fn start(session: &Session, joins: Joins, streams: Vec<OpenStream>) -> Result<Ta
 }
 
 impl Picked<'_> {
-    /// The stream as `session.sources` names it.
+    /// The stream as `session.sources.list` names it.
     fn source_ref(&self) -> SourceRefOwned {
         crate::sources::source_ref(&self.device.role, self.stream)
     }

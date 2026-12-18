@@ -28,9 +28,9 @@ const SESSION_KEEPS: [&str; 8] = [
     "tab",
     "new",
     "open",
-    "close",
-    "discard_and_close",
-    "cancel_job",
+    "project.close",
+    "project.discard_and_close",
+    "jobs.cancel",
     "compare",
 ];
 
@@ -141,13 +141,13 @@ mod tests {
     #[test]
     fn a_read_only_session_refuses_changes_and_keeps_moves() {
         assert!(refuses("view.mark", false, false), "a marker is a change");
-        assert!(refuses("session.comment", false, false));
+        assert!(refuses("session.threads.comment", false, false));
         assert!(refuses("capture.record", false, false));
         assert!(refuses("pw0.gpio.set", false, true), "an act the session would write");
-        assert!(!refuses("session.close", false, false), "a close ends it");
+        assert!(!refuses("session.project.close", false, false), "a close ends it");
         assert!(!refuses("session.attach", false, false));
         assert!(!refuses("view.set_cursor", false, false), "the view moves, the data stays");
-        assert!(!refuses("session.tapes", true, false), "a read");
+        assert!(!refuses("session.tapes.list", true, false), "a read");
         assert!(!refuses("actors.grant", false, false), "the process, not the session");
     }
 }

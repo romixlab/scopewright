@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::ThreadId;
 use sw_actors::{Actors, Settings, actor_id};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::Session as _;
+use sw_api::sw_session_api::{Project as _, Session as _};
 use sw_api_types::SessionTime;
 use sw_commands::{Clock, Commands, Threads};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
@@ -261,7 +261,7 @@ fn a_closed_session_leaves_the_timeline() {
     let mut h = harness(commands);
     settle(&mut h);
     assert!(h.state().panel.lane_rect(lane).is_some(), "the person's lane is drawn");
-    futures_lite::future::block_on(served.session().discard_and_close(&CallContext::local())).expect("closed");
+    futures_lite::future::block_on(served.session().project().discard_and_close(&CallContext::local())).expect("closed");
     settle(&mut h);
     assert_eq!(h.state().panel.lane_rect(lane), None, "the lane went with its store");
 }

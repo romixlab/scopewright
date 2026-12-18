@@ -1,6 +1,6 @@
 //! The session's keeping (PLAT-8): its size and place on the bottom bar, a save and a spill that run while the window
-//! works on, a notice of when and why it spilled, and closing it with unsaved changes asks Save, Discard or Cancel, from the File menu's Close session and from the
-//! window's close button.
+//! works on, a notice of when and why it spilled, and closing it with unsaved changes asks Save, Discard or Cancel,
+//! from the File menu's Close session and from the window's close button.
 
 use egui::{Key, Modifiers, ViewportEvent, ViewportId};
 use egui_kittest::Harness;
@@ -8,7 +8,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable};
 use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{JobStateOwned, Session as _};
+use sw_api::sw_session_api::{JobStateOwned, Jobs as _, Project as _, Session as _};
 use sw_commands::{HeldTasks, SAVE_TASK, SPILL_TASK, Threads};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use sw_session_ui::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE};
@@ -140,8 +140,10 @@ fn frames_go_on_while_a_save_runs_and_the_bar_shows_it() {
     for _ in 0..FRAMES_MAX {
         h.step();
     }
-    let jobs = block_on(session.served().session().jobs(&CallContext::local())).expect("listed").into_inner();
-    let save = jobs.iter().find(|job| job.path.as_str() == "session.save_as").expect("the save is a job");
+    let jobs = block_on(session.served().session().jobs().list(&CallContext::local()))
+        .expect("listed")
+        .into_inner();
+    let save = jobs.iter().find(|job| job.path.as_str() == "session.project.save_as").expect("the save is a job");
     assert_eq!(save.state, JobStateOwned::Running, "frames rendered while the save waits: {save:?}");
     assert!(shows(&h, "Saving the session"), "the jobs show the save as long as it runs");
     h.get_by_label_contains("Saving the session").click();
@@ -198,7 +200,8 @@ fn frames_go_on_while_a_spill_copies_the_session() {
     let cx = CallContext::local();
     let served = session.served();
     let area = served.session();
-    let mut spill = Box::pin(area.spill(&cx));
+    let project = area.project();
+    let mut spill = Box::pin(project.spill(&cx));
     let answered = block_on(futures_lite::future::poll_once(spill.as_mut()));
     assert!(answered.is_none(), "the spill copies on a task of its own");
     let mut work = tasks.take().expect("the spill's copy is held");
@@ -218,11 +221,11 @@ fn a_spill_says_when_and_why_in_a_notice() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let session = Session::on_files("roman", [1; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
     let mut h = app_with_data(&session);
-    block_on(session.served().session().spill(&CallContext::local())).expect("spilled");
+    block_on(session.served().session().project().spill(&CallContext::local())).expect("spilled");
     until(&mut h, "a notice says when and why", |h| {
         shows(h, "The session moved to disk. At 0:00 on the session's clock")
     });
-    assert!(shows(&h, "session.spill moved its"), "the notice names the reason");
+    assert!(shows(&h, "session.project.spill moved its"), "the notice names the reason");
     assert!(shows(&h, "On disk in untitled/"), "the bar says where");
 }
 

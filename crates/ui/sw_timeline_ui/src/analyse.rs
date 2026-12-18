@@ -7,13 +7,13 @@
 //!
 //! Every entry runs a command of the session through the gate, as the person at the window, so an agent can do the
 //! same (AI-1); the lanes show what the store holds. What a lane's menu offers is `sw_jobs::offers::of`, the same
-//! `capture.analyses` answers (AI-1). The panel reads the spectrograms, the bursts, their presets and the rates when
-//! the session's change feed tells of a job, never blocking a frame.
+//! `session.analyses.offers` answers (AI-1). The panel reads the spectrograms, the bursts, their presets and the rates
+//! when the session's change feed tells of a job, never blocking a frame.
 //!
 //! A result its setting leaves out of a save is an unsaved run, and its lane's head shows eventfull's hatched band
 //! (TL-230). The band's Save and Discard go through the session's commands (TL-242): Save keeps the result with
-//! `session.keep_derived`, Discard drops it with its drop command, so the session lists it no more and a job that
-//! still writes it stops.
+//! `session.analyses.keep`, Discard drops it with `session.analyses.drop`, so the session lists it no more and a job
+//! that still writes it stops.
 
 use crate::{bursts, rate};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, UnsavedChosen};
@@ -21,7 +21,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::sw_api_types::WidgetSourceOwned;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_api::sw_session_api::SpectrogramSettings;
-use sw_api::sw_session_api::{ChangeKind, JobStateOwned};
+use sw_api::sw_session_api::{
+    Analyses as _, AnalysesByKind, AnalysisKind, AnalysisSettingsOwned, BurstsSettings, ChangeKind, JobStateOwned, RateSettingsOwned,
+};
 use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_jobs::offers::Offer;
@@ -101,7 +103,7 @@ impl Analyses {
         }
     }
 
-    /// Follows the choice on an unsaved lane's band: a result asked to be saved is kept with `session.keep_derived`,
+    /// Follows the choice on an unsaved lane's band: a result asked to be saved is kept with `session.analyses.keep`,
     /// one asked to be discarded is dropped with its command, which lets its run go.
     pub(crate) fn unsaved(&mut self, chosen: &UnsavedChosen) {
         let call = match chosen {
@@ -148,8 +150,10 @@ impl Analyses {
             return Some(begun);
         }
         match chosen.id.as_str() {
-            sw_jobs::bursts::BURSTS => Some(bursts::begin(api, sw_jobs::bursts::series_of(store, track)?)),
-            sw_jobs::rate::RATE => Some(rate::begin(api, sw_jobs::rate::events_of(store, track)?)),
+            sw_jobs::bursts::BURSTS => {
+                Some(begun(api, sw_jobs::bursts::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts"))
+            }
+            sw_jobs::rate::RATE => Some(begun(api, sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate")),
             sw_jobs::offers::TABLE | sw_jobs::offers::HISTOGRAM => widget_call(api, &chosen.id, sw_jobs::rate::events_of(store, track)?),
             _ => self.of_result(api, chosen),
         }
@@ -178,9 +182,12 @@ fn begin_spectrogram(api: Api, store: &Store, track: TrackId, id: &str) -> Optio
     if id != sw_jobs::spectrogram::SPECTROGRAM {
         return None;
     }
-    let what = "Spectrogram".to_owned();
-    let call = compute(api, sw_jobs::spectrogram::sound_of(store, track)?, SpectrogramSettings::DEFAULT, what.clone());
-    Some((what, Box::pin(call)))
+    Some(begun(
+        api,
+        sw_jobs::spectrogram::sound_of(store, track)?,
+        SpectrogramSettings::DEFAULT.into(),
+        "Spectrogram",
+    ))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -210,11 +217,11 @@ fn spectrogram_result(api: Api, id: &str, known: &Known, track: TrackId) -> Opti
     }
     if id == sw_jobs::spectrogram::COMPUTE {
         let what = "Compute waiting spectrograms".to_owned();
-        return Some((what.clone(), Box::pin(compute(api, input, spectrogram.settings, what))));
+        return Some((what.clone(), Box::pin(started(api, input, spectrogram.settings.into(), what))));
     }
     let settings = sw_jobs::spectrogram::changed(spectrogram.settings, id)?;
     let what = "New spectrogram settings".to_owned();
-    Some((what.clone(), Box::pin(compute(api, input, settings, what))))
+    Some((what.clone(), Box::pin(started(api, input, settings.into(), what))))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -252,21 +259,24 @@ async fn read(api: Api) -> Done {
     let cx = api.cx();
     let read = async {
         let session = api.session();
-        let spectrograms = session.spectrograms(&cx).await.map_err(|e| e.to_string())?.into_inner();
-        let bursts = session.bursts(&cx).await.map_err(|e| e.to_string())?.into_inner();
-        let presets = session.bursts_presets(&cx).await.map_err(|e| e.to_string())?.into_inner();
-        let rates = session.rates(&cx).await.map_err(|e| e.to_string())?.into_inner();
-        let jobs = session.jobs(&cx).await.map_err(|e| e.to_string())?.into_inner();
+        let list = session.analyses().list(&cx).await.map_err(|e| e.to_string())?.into_inner();
+        let AnalysesByKind { spectrograms, bursts, rates } = AnalysesByKind::of(list);
+        let presets = session.analyses().presets(&cx).await.map_err(|e| e.to_string())?.into_inner();
+        let jobs = session.jobs().list(&cx).await.map_err(|e| e.to_string())?.into_inner();
         let running = jobs.iter().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
         Ok(Known { spectrograms, bursts, presets, rates, running })
     };
     Done::Read(read.await)
 }
 
-/// Computes the spectrogram of `input` with `settings`.
-#[cfg(not(target_arch = "wasm32"))]
-async fn compute(api: Api, input: TrackRef, settings: SpectrogramSettings, what: String) -> Done {
-    let result = api.session().spectrogram(&api.cx(), input, settings).await;
+/// Starts the analysis of `input` with the default `settings` of its kind, said in words as `what`, as a call to send.
+fn begun(api: Api, input: TrackRef, settings: AnalysisSettingsOwned, what: &str) -> (String, Call) {
+    (what.to_owned(), Box::pin(started(api, input, settings, what.to_owned())))
+}
+
+/// Starts the analysis of `input` with `settings`, whose kind is the analysis'.
+pub(crate) async fn started(api: Api, input: TrackRef, settings: AnalysisSettingsOwned, what: String) -> Done {
+    let result = api.session().analyses().start(&api.cx(), input, settings).await;
     Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
 }
 
@@ -284,7 +294,7 @@ async fn open(api: Api, kind: &'static str, input: TrackRef, what: String) -> Do
 
 /// Keeps derived track `output` with the project.
 async fn keep(api: Api, output: TrackRef, what: String) -> Done {
-    let result = api.session().keep_derived(&api.cx(), output).await;
+    let result = api.session().analyses().keep(&api.cx(), output).await;
     Done::Sent { what, result: result.map_err(|e| e.to_string()) }
 }
 
@@ -313,9 +323,9 @@ pub(crate) fn removed(api: Api, analysis: Analysis, input: TrackRef) -> (String,
 async fn remove(api: Api, analysis: Analysis, input: TrackRef, what: String) -> Done {
     let (session, cx) = (api.session(), api.cx());
     let result = match analysis {
-        Analysis::Bursts => session.drop_bursts(&cx, input).await,
-        Analysis::Rate => session.drop_rate(&cx, input).await,
-        Analysis::Spectrogram => session.drop_spectrogram(&cx, input).await,
+        Analysis::Bursts => session.analyses().drop(&cx, input, AnalysisKind::Bursts).await,
+        Analysis::Rate => session.analyses().drop(&cx, input, AnalysisKind::Rate).await,
+        Analysis::Spectrogram => session.analyses().drop(&cx, input, AnalysisKind::Spectrogram).await,
     };
     Done::Sent { what, result: result.map_err(|e| e.to_string()) }
 }

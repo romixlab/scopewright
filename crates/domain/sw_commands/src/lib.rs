@@ -1,9 +1,9 @@
 //! Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs
 //! edits per actor.
 //!
-//! [Commands] implements `sw_api`'s root, [sw_api::Scopewright], and [Gate] decides every call made through it: wrapped as
-//! [Served], a call reaches [Commands] only once the gate asked [sw_actors::Actors] and the answer allows
-//! it, at once or after a person approved. A device is mounted under its role ([Commands::mount]) and reached as
+//! [Commands] implements `sw_api`'s root, [sw_api::Scopewright], and [Gate] decides every call made through it: wrapped
+//! as [Served], a call reaches [Commands] only once the gate asked [sw_actors::Actors] and the answer allows it, at
+//! once or after a person approved. A device is mounted under its role ([Commands::mount]) and reached as
 //! `devices.<role>`; each call on it that acts on hardware lands on the Who track of the caller's session as an act,
 //! with the actor, what let it run and how it ended.
 //!
@@ -25,7 +25,6 @@ mod extract;
 mod feed;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
-mod fill;
 mod following;
 mod gate;
 mod held;
@@ -50,14 +49,12 @@ mod read_only;
 #[cfg(not(target_arch = "wasm32"))]
 mod reading;
 mod record;
-mod recorders;
 #[cfg(not(target_arch = "wasm32"))]
 mod recovery;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]
 mod saving;
 mod session;
-mod sessions;
 mod similar;
 #[cfg(not(target_arch = "wasm32"))]
 mod sound;
@@ -390,11 +387,11 @@ impl Commands {
         Ok(())
     }
 
-    /// Takes the presets of the bursts lanes from the app's `settings`: what `session.bursts_presets` lists, at most
+    /// Takes the presets of the bursts lanes from the app's `settings`: what `session.analyses.presets` lists, at most
     /// [sw_session_api::PRESETS_MAX]. Those it leaves out are named with why.
     pub fn use_bursts_presets(&self, settings: &sw_settings::BurstsSettings) -> Vec<PresetLeftOut> {
         let (taken, left_out) = sw_jobs::bursts::presets(settings);
-        *locked(&self.process.bursts_presets) = taken;
+        *locked(&self.process.analysis_presets) = taken;
         self.process.note(ChangeKind::Jobs);
         left_out
     }

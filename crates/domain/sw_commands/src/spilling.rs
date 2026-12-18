@@ -35,12 +35,13 @@ pub(crate) struct Spilling {
 #[derive(Default)]
 struct State {
     runs: bool,
-    /// The calls that wait for the spill to end: a save, the reads that spill first, the keeper, `session.spill`.
+    /// The calls that wait for the spill to end: a save, the reads that spill first, the keeper,
+    /// `session.project.spill`.
     waiters: Vec<Waker>,
 }
 
 /// Most calls that wait for a spill at once: each job of the session, a save or a read, and as many calls of the
-/// keeper and of `session.spill`.
+/// keeper and of `session.project.spill`.
 const WAITERS_MAX: usize = 2 * JOBS_MAX;
 
 impl Spilling {

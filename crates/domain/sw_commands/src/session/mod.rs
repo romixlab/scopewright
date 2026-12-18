@@ -1,0 +1,301 @@
+//! `session`: the sessions of the process, and the caller's: its tapes through [sw_session::Tapes], its jobs and
+//! what changed in it.
+//!
+//! Sessions are made, opened, attached to and closed through [crate::opening], a project saved through
+//! [crate::project], and its comments and markers are edited through [crate::edits] (PLAT-8). A session's jobs are
+//! long commands in the background, such as a spectrogram (TL-10). Decoders answer `unimplemented` until their
+//! feature lands.
+
+mod analyses;
+mod history;
+mod jobs;
+mod project;
+mod sources;
+mod tapes;
+mod threads;
+
+use crate::calls::{connection, invalid};
+use crate::edits::{self, Args, Made};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::lock::locked;
+use crate::process::Process;
+use crate::state::Session;
+use crate::{colour, compare, opening, similar, tabs};
+use std::sync::Arc;
+use sw_api_types::{LimitError, SessionId, TAPE_NAME_MAX, TargetOwned, TrackRef};
+use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
+use sw_session_api::{
+    AlignmentOwned, COMPARED_MAX, ComparisonOwned, ProjectPathOwned, RUNS_MAX, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX,
+    SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, UNTITLED_MAX, UntitledInfoOwned, ViewLayoutOwned,
+};
+use wire_weaver::CallContext;
+use wire_weaver::call::{CallError, Error};
+use ww_api::prelude::MaxLen;
+use ww_si::Index;
+use ww_si::Secs;
+use ww_si::units::Entry;
+
+/// The name of a session that has no project yet.
+pub const UNTITLED: &str = "untitled";
+
+const _: () = assert!(sw_session::TAPES_MAX <= TAPES_MAX, "every tape of the session fits in `session.tapes.list`");
+const _: () = assert!(sw_session::RUNS_MAX <= RUNS_MAX, "every run of a tape fits in its `TapeInfo`");
+
+/// What a session command answers.
+type Reply<T> = Result<T, CallError<SessionError>>;
+
+/// The `session` area, as [Commands](crate::Commands) serves it.
+pub struct SessionArea<'a> {
+    process: &'a Arc<Process>,
+}
+
+impl<'a> SessionArea<'a> {
+    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+        Self { process }
+    }
+
+    /// The caller's session.
+    fn session(&self, cx: &CallContext) -> Arc<Session> {
+        self.process.session(cx)
+    }
+
+    /// The actor the caller is, who a job it starts is of.
+    fn me(&self, cx: &CallContext) -> Reply<sw_api_types::ActorId> {
+        let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        Ok(me.id)
+    }
+
+    /// The session an analysis of `track` runs in: the caller's, or in a comparison the compared project's.
+    fn analysed(&self, cx: &CallContext, track: TrackRef) -> Reply<Arc<Session>> {
+        Ok(compare::route(self.process, cx, &self.session(cx), &[TargetOwned::Track(track)])?.0)
+    }
+
+    /// Runs `edit` of the project's comments and markers as the caller.
+    fn edit<T: Made>(&self, cx: &CallContext, edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>) -> Reply<T> {
+        self.edit_at(cx, Args::FIRST, edit)
+    }
+
+    /// [Self::edit] of a command that takes its targets, text and tags as `args` says.
+    fn edit_at<T: Made>(
+        &self,
+        cx: &CallContext,
+        args: Args,
+        edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>,
+    ) -> Reply<T> {
+        edit_in(&self.session(cx), cx, args, edit)
+    }
+}
+
+/// Refuses a blank text of a comment or marker, the argument `arg` of its command.
+fn worded(arg: u8, text: &str) -> Reply<()> {
+    if text.trim().is_empty() {
+        Err(invalid(arg, "the text is not blank"))
+    } else {
+        Ok(())
+    }
+}
+
+/// `tape` as `session.tapes.list` lists it.
+fn tape_info(tape: &Tape) -> TapeInfoOwned {
+    let runs = tape.runs().iter().map(|run| RunInfo {
+        run: run.id(),
+        kind: match run.kind() {
+            sw_session::RunKind::Recording => RunKind::Recording,
+            sw_session::RunKind::Bench => RunKind::Bench,
+            sw_session::RunKind::File => RunKind::File,
+        },
+        start: run.start(),
+        end: run.end(),
+    });
+    TapeInfoOwned {
+        tape: tape.id(),
+        name: tape_name(tape),
+        start: tape.start(),
+        end: tape.end(),
+        estimated: tape.runs().iter().any(|run| run.place().is_estimated()),
+        gathers: tape.gathers(),
+        runs: MaxLen::new(runs.collect()).expect("a tape holds at most RUNS_MAX runs"),
+    }
+}
+
+/// The name of `tape` on the wire.
+pub(crate) fn tape_name(tape: &Tape) -> MaxLen<String, TAPE_NAME_MAX> {
+    tape.name().clone()
+}
+
+impl sw_session_api::Session for SessionArea<'_> {
+    type Analyses<'a>
+        = analyses::AnalysesLevel<'a>
+    where
+        Self: 'a;
+
+    fn analyses(&self) -> analyses::AnalysesLevel<'_> {
+        analyses::AnalysesLevel::new(self.process)
+    }
+
+    type Tapes<'a>
+        = tapes::TapesLevel<'a>
+    where
+        Self: 'a;
+
+    fn tapes(&self) -> tapes::TapesLevel<'_> {
+        tapes::TapesLevel::new(self.process)
+    }
+
+    type Sources<'a>
+        = sources::SourcesLevel<'a>
+    where
+        Self: 'a;
+
+    fn sources(&self) -> sources::SourcesLevel<'_> {
+        sources::SourcesLevel::new(self.process)
+    }
+
+    type Threads<'a>
+        = threads::ThreadsLevel<'a>
+    where
+        Self: 'a;
+
+    fn threads(&self) -> threads::ThreadsLevel<'_> {
+        threads::ThreadsLevel::new(self.process)
+    }
+
+    type Jobs<'a>
+        = jobs::JobsLevel<'a>
+    where
+        Self: 'a;
+
+    fn jobs(&self) -> jobs::JobsLevel<'_> {
+        jobs::JobsLevel::new(self.process)
+    }
+
+    type History<'a>
+        = history::HistoryLevel<'a>
+    where
+        Self: 'a;
+
+    fn history(&self) -> history::HistoryLevel<'_> {
+        history::HistoryLevel::new(self.process)
+    }
+
+    type Project<'a>
+        = project::ProjectLevel<'a>
+    where
+        Self: 'a;
+
+    fn project(&self) -> project::ProjectLevel<'_> {
+        project::ProjectLevel::new(self.process)
+    }
+
+    async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {
+        let infos = self.process.sessions().iter().map(|session| session.info()).take(SESSIONS_MAX).collect();
+        Ok(MaxLen::new(infos).expect("at most SESSIONS_MAX"))
+    }
+
+    async fn current(&self, cx: &CallContext) -> Reply<SessionInfoOwned> {
+        Ok(self.session(cx).info())
+    }
+
+    async fn similar(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SessionId>, SESSIONS_MAX>> {
+        let similar = similar::to(self.process, &self.session(cx))?;
+        Ok(MaxLen::new(similar).expect("at most SESSIONS_MAX sessions are open"))
+    }
+
+    async fn attach(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
+        opening::attach(self.process, cx, session)
+    }
+
+    async fn tab(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
+        tabs::tab(self.process, cx, session)
+    }
+
+    async fn set_colour(&self, _cx: &CallContext, session: SessionId, index: Index<Entry, u8>) -> Reply<()> {
+        colour::set_colour(self.process, session, index)
+    }
+
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    async fn compare(
+        &self,
+        cx: &CallContext,
+        sessions: MaxLen<Vec<SessionId>, COMPARED_MAX>,
+        alignment: AlignmentOwned,
+    ) -> Reply<SessionId> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return compare::compare(self.process, cx, &sessions, &alignment).await;
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(crate::project::NO_FILES).into());
+    }
+
+    async fn compared(&self, cx: &CallContext) -> Reply<ComparisonOwned> {
+        compare::compared(self.process, &self.session(cx))
+    }
+
+    async fn align(&self, cx: &CallContext, alignment: AlignmentOwned) -> Reply<()> {
+        compare::align(&self.session(cx), cx, &alignment)
+    }
+
+    async fn set_layout(&self, cx: &CallContext, layout: ViewLayoutOwned) -> Reply<()> {
+        compare::set_layout(&self.session(cx), &layout)
+    }
+
+    async fn new(&self, cx: &CallContext, name: MaxLen<String, SESSION_NAME_MAX>) -> Reply<SessionId> {
+        opening::new(self.process, cx, name)
+    }
+
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    async fn open(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<SessionId> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return opening::open(self.process, cx, &path.0);
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(crate::project::NO_FILES).into());
+    }
+
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    async fn untitled(&self, _cx: &CallContext) -> Result<MaxLen<Vec<UntitledInfoOwned>, UNTITLED_MAX>, Error> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let list = self
+            .process
+            .recoverable()
+            .into_iter()
+            .filter_map(|found| {
+                let path = ProjectPathOwned(MaxLen::new(found.path.to_str()?.to_owned()).ok()?);
+                let age = u32::try_from(found.age.get()).unwrap_or(u32::MAX);
+                Some(UntitledInfoOwned { path, bytes: found.bytes, age: Secs::new(age) })
+            })
+            .collect();
+        #[cfg(target_arch = "wasm32")]
+        let list: Vec<UntitledInfoOwned> = Vec::new();
+        Ok(MaxLen::new(list).expect("the process keeps at most UNTITLED_MAX"))
+    }
+
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    async fn discard_untitled(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<()> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let folders = locked(&self.process.folders).clone().ok_or_else(|| Error::unavailable(crate::project::NO_FILES))?;
+            let file = crate::project::file_for(&folders, &self.process.actors, (cx, sw_actors::Access::Write), &path.0)?;
+            let found = self.process.take_recoverable(&file).ok_or(CallError::Api(SessionError::NotFound))?;
+            std::fs::remove_dir_all(&found.path).map_err(|error| crate::project::io("removed", &error))
+        }
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(crate::project::NO_FILES).into());
+    }
+}
+
+/// [SessionArea::edit_at] in `session`, which a comparison routes an edit to.
+pub(super) fn edit_in<T: Made>(
+    session: &Session,
+    cx: &CallContext,
+    args: Args,
+    edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>,
+) -> Reply<T> {
+    session.edit(cx, args, edit, |error| match error {
+        ItemError::TakeBack(TakeBackError::Nothing) => Some(SessionError::NothingToUndo),
+        ItemError::Thread(ThreadError::Conflict) => Some(SessionError::Conflict),
+        ItemError::Thread(ThreadError::TooManyTargets) => {
+            let max = u32::try_from(TARGETS_MAX).expect("the limit fits u32");
+            Some(SessionError::Limit { limit: LimitError::TooMany { max } })
+        }
+        other => edits::lookup(other).map(|lookup| SessionError::Lookup { lookup }),
+    })
+}

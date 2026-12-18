@@ -3,11 +3,11 @@
 //! [`Keeper`] reads the caller's session when the change feed tells of a change in its data. The bottom bar shows its
 //! size and whether it is in RAM, in the untitled folder or saved. While in RAM an item says what happens at the RAM
 //! limit, when it is due and what was dropped, and offers Save as and Spill to disk (PLAT-39); once it moved to the
-//! untitled folder a quiet item says so and offers Save as there. Save, Save as and Close are actions of the File menu. Closing the session or the
-//! window with unsaved changes asks Save, Discard or Cancel: the app's one modal. A tab's close focuses its session
-//! first, so the ask names the session it closes. A save runs as a job of the session: the bar shows how far it got,
-//! the window works on, and closing the window waits for its end. Every step is a command of the session area, sent
-//! through the gate as the person at the window.
+//! untitled folder a quiet item says so and offers Save as there. Save, Save as and Close are actions of the File menu.
+//! Closing the session or the window with unsaved changes asks Save, Discard or Cancel: the app's one modal. A tab's
+//! close focuses its session first, so the ask names the session it closes. A save runs as a job of the session: the
+//! bar shows how far it got, the window works on, and closing the window waits for its end. Every step is a command of
+//! the session area, sent through the gate as the person at the window.
 
 mod ask;
 mod bar;
@@ -30,11 +30,11 @@ pub(crate) use model::shows;
 pub use ram::MEMORY;
 
 /// The File menu's Save.
-pub const SAVE: &str = "session.save";
+pub const SAVE: &str = "session.project.save";
 /// The File menu's Save as.
-pub const SAVE_AS: &str = "session.save_as";
+pub const SAVE_AS: &str = "session.project.save_as";
 /// The File menu's Close session.
-pub const CLOSE: &str = "session.close";
+pub const CLOSE: &str = "session.project.close";
 
 /// How long after a failed read the keeping reads again.
 const RETRY: Millis<u32> = Millis::new(1_000);
@@ -209,7 +209,7 @@ impl Keeper {
         let Some(before) = self.shown.as_ref().filter(|before| before.info.id == shown.info.id) else {
             return;
         };
-        for text in ram::limit_notices(&before.info.storage, &shown.info.storage) {
+        for text in ram::limit_notices(&before.storage, &shown.storage) {
             self.notice(Tone::Warn, text);
         }
     }
@@ -217,9 +217,9 @@ impl Keeper {
     fn finish(&mut self, ctx: &egui::Context, done: Done) {
         match done {
             Done::Read(Ok(shown)) => {
-                let was_full = self.shown.as_ref().is_some_and(|old| old.info.storage.full);
-                if shown.info.storage.full && !was_full {
-                    let text = bar::full_text(&shown.info.storage);
+                let was_full = self.shown.as_ref().is_some_and(|old| old.storage.full);
+                if shown.storage.full && !was_full {
+                    let text = bar::full_text(&shown.storage);
                     self.notice(Tone::Warn, text);
                 }
                 self.notice_spill(&shown);

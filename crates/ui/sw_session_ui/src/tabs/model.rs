@@ -154,7 +154,7 @@ async fn open_own(api: &Api, path: &str) -> Result<SessionId, String> {
         Ok(id) => Ok(id),
         Err(error) => {
             // An empty session closes without an ask; one that fails to close stays as a tab.
-            let closed = area.close(&cx).await.map_err(|e| format!(", and its empty session stays open: {e}"));
+            let closed = area.project().close(&cx).await.map_err(|e| format!(", and its empty session stays open: {e}"));
             Err(format!("{error}{}", closed.err().unwrap_or_default()))
         }
     }

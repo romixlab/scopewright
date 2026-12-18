@@ -1,0 +1,155 @@
+//! `session.analyses`: the analyses of the caller's session's tracks, run as jobs: spectrograms (TL-10), bursts
+//! (TL-15) and rates (TL-17), one set of commands for every kind.
+
+use super::{Reply, SessionArea};
+use crate::lock::locked;
+use crate::process::Process;
+use crate::state::Session;
+use std::sync::Arc;
+use sw_api_types::{TrackId, TrackRef};
+use sw_jobs::Offer;
+#[cfg(target_arch = "wasm32")]
+use sw_session_api::SessionError;
+use sw_session_api::{
+    ANALYSES_MAX, AnalysisInfoOwned, AnalysisKind, AnalysisOfferOwned, AnalysisPresetOwned, AnalysisSettingsOwned, JobId, JobStateOwned,
+    OFFERS_MAX, PRESETS_MAX, SpectrogramInfo,
+};
+use wire_weaver::CallContext;
+#[cfg(target_arch = "wasm32")]
+use wire_weaver::call::CallError;
+use wire_weaver::call::Error;
+use ww_api::prelude::MaxLen;
+
+/// Why an analysis of a kind this build does not know is refused.
+const NO_KIND: &str = "a kind of analysis this build does not run";
+
+/// Why the browser computes no spectrogram.
+#[cfg(target_arch = "wasm32")]
+const NO_SPECTROGRAMS: &str = "the web build reads no sound tracks yet";
+
+/// The `analyses` level of `session`, as [Commands](crate::Commands) serves it.
+pub struct AnalysesLevel<'a> {
+    /// The area it is a level of, whose helpers it shares.
+    area: SessionArea<'a>,
+}
+
+impl<'a> AnalysesLevel<'a> {
+    pub(super) fn new(process: &'a Arc<Process>) -> Self {
+        Self { area: SessionArea::new(process) }
+    }
+}
+
+impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
+    async fn start(&self, cx: &CallContext, track: TrackRef, settings: AnalysisSettingsOwned) -> Reply<JobId> {
+        let session = self.area.analysed(cx, track)?;
+        let me = (&session, self.area.me(cx)?);
+        match settings {
+            AnalysisSettingsOwned::Spectrogram(settings) => spectrogram(me, track, settings),
+            AnalysisSettingsOwned::Bursts(settings) => sw_jobs::bursts::start(me, track, settings),
+            AnalysisSettingsOwned::Rate(settings) => sw_jobs::rate::start(me, (track, settings)),
+            AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
+        }
+    }
+
+    async fn list(&self, cx: &CallContext) -> Reply<MaxLen<Vec<AnalysisInfoOwned>, ANALYSES_MAX>> {
+        let session = self.area.session(cx);
+        let list = spectrograms(&session)
+            .into_iter()
+            .map(AnalysisInfoOwned::Spectrogram)
+            .chain(sw_jobs::bursts::list(&*session).into_iter().map(AnalysisInfoOwned::Bursts))
+            .chain(sw_jobs::rate::list(&*session).into_iter().map(AnalysisInfoOwned::Rate));
+        Ok(MaxLen::new(list.collect()).expect("the session keeps at most ANALYSES_MAX"))
+    }
+
+    async fn drop(&self, cx: &CallContext, track: TrackRef, kind: AnalysisKind) -> Reply<()> {
+        let session = self.area.session(cx);
+        match kind {
+            AnalysisKind::Spectrogram => drop_spectrogram(&session, track),
+            AnalysisKind::Bursts => sw_jobs::bursts::drop_one(&*session, track),
+            AnalysisKind::Rate => sw_jobs::rate::drop_one(&*session, track),
+            AnalysisKind::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
+        }
+    }
+
+    async fn keep(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
+        sw_jobs::recipes::keep_derived(&*self.area.session(cx), track)
+    }
+
+    async fn offers(&self, cx: &CallContext, track: TrackId) -> Reply<MaxLen<Vec<AnalysisOfferOwned>, OFFERS_MAX>> {
+        let session = self.area.session(cx);
+        let store = session.tapes().captures().store().clone();
+        let known = sw_jobs::Known {
+            spectrograms: spectrograms(&session),
+            bursts: sw_jobs::bursts::list(&*session),
+            presets: locked(&self.area.process.analysis_presets).clone(),
+            rates: sw_jobs::rate::list(&*session),
+            running: session
+                .work
+                .jobs()
+                .list()
+                .filter(|job| job.state == JobStateOwned::Running)
+                .map(|job| job.id)
+                .collect(),
+        };
+        let offers = sw_jobs::offers::of(&store, track, &known);
+        Ok(MaxLen::new(offers.into_iter().map(offer_wire).collect()).expect("OFFERS_MAX bounds a track's lane"))
+    }
+
+    async fn presets(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<AnalysisPresetOwned>, PRESETS_MAX>> {
+        let presets = locked(&self.area.process.analysis_presets).clone();
+        Ok(MaxLen::new(presets).expect("the process keeps at most PRESETS_MAX"))
+    }
+}
+
+/// Starts the spectrogram of `track`; the browser computes none.
+#[cfg(not(target_arch = "wasm32"))]
+fn spectrogram(me: (&Arc<Session>, sw_api_types::ActorId), track: TrackRef, settings: sw_session_api::SpectrogramSettings) -> Reply<JobId> {
+    sw_jobs::spectrogram::start(me, track, settings)
+}
+
+/// Starts the spectrogram of `track`; the browser computes none.
+#[cfg(target_arch = "wasm32")]
+fn spectrogram(_: (&Arc<Session>, sw_api_types::ActorId), _: TrackRef, _: sw_session_api::SpectrogramSettings) -> Reply<JobId> {
+    Err(Error::unavailable(NO_SPECTROGRAMS).into())
+}
+
+/// The session's spectrograms, of its store now; none in the browser, which computes none.
+#[cfg(not(target_arch = "wasm32"))]
+fn spectrograms(session: &Session) -> Vec<SpectrogramInfo> {
+    sw_jobs::spectrogram::list(session)
+}
+
+/// The session's spectrograms, of its store now; none in the browser, which computes none.
+#[cfg(target_arch = "wasm32")]
+fn spectrograms(_session: &Session) -> Vec<SpectrogramInfo> {
+    Vec::new()
+}
+
+/// Drops the spectrogram of `track`; the browser holds none.
+#[cfg(not(target_arch = "wasm32"))]
+fn drop_spectrogram(session: &Session, track: TrackRef) -> Reply<()> {
+    sw_jobs::spectrogram::drop_one(session, track)
+}
+
+/// Drops the spectrogram of `track`; the browser holds none.
+#[cfg(target_arch = "wasm32")]
+fn drop_spectrogram(_session: &Session, _track: TrackRef) -> Reply<()> {
+    Err(CallError::Api(SessionError::NotFound))
+}
+
+/// `offer` as the wire says it.
+fn offer_wire(offer: Offer) -> AnalysisOfferOwned {
+    AnalysisOfferOwned {
+        id: clipped(offer.id),
+        label: clipped(offer.label),
+        hover: clipped(offer.hover),
+        off: offer.off.map(clipped),
+        menu: MaxLen::new(offer.menu.into_iter().map(clipped).collect()).expect("a lane's entry sits in at most OFFER_MENU_MAX submenus"),
+        checked: offer.checked,
+    }
+}
+
+/// `text`, cut to the bound its field holds.
+fn clipped<const N: usize>(text: String) -> MaxLen<String, N> {
+    MaxLen::new(sw_actors::clipped(&text, N)).expect("clipped to the bound")
+}

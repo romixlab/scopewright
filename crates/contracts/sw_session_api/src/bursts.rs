@@ -1,4 +1,4 @@
-//! The bursts of a series track (TL-15): their settings, the named presets of them, and what `session.bursts` lists.
+//! The bursts of a series track (TL-15): their settings, and what `session.analyses.list` lists of them.
 //!
 //! A burst starts where every criterion set holds its `on`: the envelope's level over full scale, and the envelope
 //! over the background (the short-term to long-term average ratio). It ends where one falls under its `off` and
@@ -14,10 +14,6 @@ use ww_si::{Count, Fixed, Micros};
 
 /// Most bursts results a session keeps: a part per run of each analysed lane (TL-244).
 pub const BURSTS_MAX: usize = 64;
-/// Most presets of the settings listed.
-pub const PRESETS_MAX: usize = 32;
-/// Longest name of a preset, in bytes.
-pub const PRESET_NAME_MAX: usize = 64;
 /// Fewest points of the frames a burst's centroid is found over.
 pub const CENTROID_FFT_MIN: Count<Sample, u32> = Count::new(16);
 /// Most points of the frames a burst's centroid is found over.
@@ -118,15 +114,6 @@ impl BurstsSettings {
     }
 }
 
-/// A named set of the settings, from the app's settings: "Ice crackle".
-#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
-pub struct BurstsPreset<'i> {
-    /// What the person calls it.
-    pub name: MaxLen<&'i str, PRESET_NAME_MAX>,
-    /// Its settings.
-    pub settings: BurstsSettings,
-}
-
 /// The bursts of a series track the session found: its input, its settings and the job that finds them.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
 pub struct BurstsInfo {
@@ -134,11 +121,12 @@ pub struct BurstsInfo {
     pub input: TrackRef,
     /// How they are found.
     pub settings: BurstsSettings,
-    /// The job that finds them: `session.job` tells how far it got. `None` for a result found again in an opened
+    /// The job that finds them: `session.jobs.one` tells how far it got. `None` for a result found again in an opened
     /// project.
     pub job: Option<JobId>,
     /// Bursts found so far.
     pub found: Count<Event, u64>,
-    /// Its events track, a span per burst. Its `tape` is the result's own run, which `session.tapes` does not list.
+    /// Its events track, a span per burst. Its `tape` is the result's own run, which `session.tapes.list` does not
+    /// list.
     pub output: TrackRef,
 }

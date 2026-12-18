@@ -10,7 +10,7 @@ use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TimeRange};
 use sw_commands::Tick;
-use sw_session_api::{RunInfo, Session as _, TapeInfoOwned};
+use sw_session_api::{Project as _, RunInfo, Session as _, TapeInfoOwned, Tapes as _};
 use ww_si::Nanos;
 
 /// Nanoseconds in a day.
@@ -20,7 +20,7 @@ const SLACK: i64 = 1_000_000;
 
 /// The tapes of the bench's session.
 async fn tapes(bench: &Bench) -> Vec<TapeInfoOwned> {
-    bench.served.session().tapes(&Bench::person()).await.expect("readable").into_inner()
+    bench.served.session().tapes().list(&Bench::person()).await.expect("readable").into_inner()
 }
 
 /// Where `at` of a session whose tick 0 is `wall_zero` lies in UTC.
@@ -35,7 +35,7 @@ async fn a_project_of_a_day_before_lies_a_day_before_the_tapes_of_now() {
     let before = Tick(WALL_ZERO.0 - DAY);
     let bench = Bench::on_files_at([1; 16], before);
     cycle(&bench).await;
-    bench.served.session().save_as(&Bench::person(), at(&file)).await.expect("saved");
+    bench.served.session().project().save_as(&Bench::person(), at(&file)).await.expect("saved");
     let old = *tapes(&bench).await.pop().expect("the tape of the day before").runs.last().expect("its run");
     drop(bench);
 

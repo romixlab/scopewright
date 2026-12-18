@@ -1,9 +1,9 @@
-//! `session.open_file`: a file opened by its extension, a project or a sound (FILE-3).
+//! `session.tapes.open_file`: a file opened by its extension, a project or a sound (FILE-3).
 //!
 //! A project (`.wwt`) opens in a new session the caller is bound to, as `session.open` does. A sound (`.wav`, `.flac`)
-//! joins the gathering tape, as `session.open_sound` does, from the time asked, else the time its own header says it
-//! was made, else now. A sound whose samples take at least `session.import_spill_bytes`, opened into a session in RAM
-//! with a disk, is read only once the caller says whether the session spills first (FILE-2). Any other extension is
+//! joins the gathering tape, as `session.tapes.open_sound` does, from the time asked, else the time its own header says
+//! it was made, else now. A sound whose samples take at least `session.import_spill_bytes`, opened into a session in
+//! RAM with a disk, is read only once the caller says whether the session spills first (FILE-2). Any other extension is
 //! refused, and the refusal says what opens.
 
 use crate::lock::locked;
@@ -61,7 +61,7 @@ fn open_sound(
         return Ok(FileOpened::SpillAsked { bytes: found.bytes });
     }
     let start = at.unwrap_or_else(|| sound::made_or_now(process, cx, &found.file));
-    sound::read(process, cx, found, (start, sound::Placing::Gathering, spill), "session.open_file").map(FileOpened::Sound)
+    sound::read(process, cx, found, (start, sound::Placing::Gathering, spill), "session.tapes.open_file").map(FileOpened::Sound)
 }
 
 #[cfg(test)]

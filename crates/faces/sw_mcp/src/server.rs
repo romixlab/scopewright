@@ -384,7 +384,7 @@ fn tools(limits: &McpSettings) -> Vec<McpTool> {
     vec![
         tool(
             "list",
-            "Lists the commands by dotted path with their effects and a summary; pages with `after`.",
+            "Lists the commands by dotted path with their effects and a summary, each area first; pages with `after`.",
             json!({
                 "type": "object",
                 "properties": {

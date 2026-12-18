@@ -9,7 +9,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_commands::{HeldTasks, SPILL_TASK};
-use sw_session_api::{JobStateOwned, KeptOwned, Session as _, SpillWhy};
+use sw_session_api::{JobStateOwned, Jobs as _, KeptOwned, Project as _, Session as _, SpillWhy};
 use tokio::task::JoinHandle;
 
 /// Steps the test runtime takes at most for a call to reach a state.
@@ -29,10 +29,10 @@ async fn spilling() -> (Bench, Arc<HeldTasks>, JoinHandle<bool>) {
     (bench, tasks, call)
 }
 
-/// A call of `session.spill` on the bench, whether it answered fine.
+/// A call of `session.project.spill` on the bench, whether it answered fine.
 fn spill(bench: &Bench) -> JoinHandle<bool> {
     let served = bench.served.clone();
-    tokio::spawn(async move { served.session().spill(&Bench::person()).await.is_ok() })
+    tokio::spawn(async move { served.session().project().spill(&Bench::person()).await.is_ok() })
 }
 
 /// Lets the runtime go on until `tasks` holds a spill's copy, and takes it.
@@ -59,8 +59,8 @@ async fn a_spill_copies_on_a_task_of_its_own_while_the_session_answers() {
     let mut work = until_held(&tasks).await;
     let session = bench.served.session();
     let cx = Bench::person();
-    let current = session.current(&cx).await.expect("the session answers while it spills");
-    assert_eq!(current.storage.kept, KeptOwned::Memory, "not moved yet");
+    let current = session.project().storage(&cx).await.expect("the session answers while it spills");
+    assert_eq!(current.kept, KeptOwned::Memory, "not moved yet");
     assert!(scratch(&bench).is_empty(), "nothing written before the copy runs");
     let again = spill(&bench);
     steps().await;
@@ -72,12 +72,12 @@ async fn a_spill_copies_on_a_task_of_its_own_while_the_session_answers() {
     assert!(again.await.expect("the call ends"), "the second finds the store moved");
     assert!(tasks.take().is_none(), "one spill");
     let [folder] = scratch(&bench).try_into().expect("one scratch folder");
-    let current = session.current(&cx).await.expect("the one session");
-    let KeptOwned::Spilled { path, spill: Some(note) } = current.storage.kept else {
+    let current = session.project().storage(&cx).await.expect("the one session");
+    let KeptOwned::Spilled { path, spill: Some(note) } = current.kept else {
         panic!("spilled with a note")
     };
     assert_eq!(path, at(&folder), "the session says where it lies");
-    assert_eq!(note.why, SpillWhy::Asked, "spilled by session.spill");
+    assert_eq!(note.why, SpillWhy::Asked, "spilled by session.project.spill");
 }
 
 #[tokio::test(start_paused = true)]
@@ -87,10 +87,10 @@ async fn a_save_waits_for_the_spill_that_runs() {
     let file = bench.root.path().join("bench.wwt");
     let served = bench.served.clone();
     let to = at(&file);
-    let save = tokio::spawn(async move { served.session().save_as(&Bench::person(), to).await });
+    let save = tokio::spawn(async move { served.session().project().save_as(&Bench::person(), to).await });
     steps().await;
-    let jobs = bench.served.session().jobs(&Bench::person()).await.expect("listed").into_inner();
-    let job = jobs.iter().find(|job| job.path.as_str() == "session.save_as").expect("the save is a job");
+    let jobs = bench.served.session().jobs().list(&Bench::person()).await.expect("listed").into_inner();
+    let job = jobs.iter().find(|job| job.path.as_str() == "session.project.save_as").expect("the save is a job");
     assert_eq!(job.state, JobStateOwned::Running, "{job:?}");
     assert!(!save.is_finished() && !file.exists(), "the save waits for the spill");
 
@@ -106,11 +106,11 @@ async fn a_project_closed_during_a_spill_drops_its_folder() {
     let mut work = until_held(&tasks).await;
     let session = bench.served.session();
     let cx = Bench::person();
-    session.discard_and_close(&cx).await.expect("closed while it spills");
+    session.project().discard_and_close(&cx).await.expect("closed while it spills");
 
     while !step(&mut work) {}
     assert!(call.await.expect("the call ends"), "the call answers fine");
     assert!(scratch(&bench).is_empty(), "the folder spilled to went with the project");
-    let current = session.current(&cx).await.expect("a new session");
-    assert_eq!(current.storage.kept, KeptOwned::Memory, "the new untitled project lies in RAM");
+    let current = session.project().storage(&cx).await.expect("a new session");
+    assert_eq!(current.kept, KeptOwned::Memory, "the new untitled project lies in RAM");
 }

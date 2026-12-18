@@ -1,0 +1,45 @@
+//! `session.project`: the caller's session kept: saved, moved to disk, closed, and where its data lies.
+
+use crate::{ProjectPath, SessionError, Storage};
+use ww_api::prelude::*;
+
+/// The caller's session's project and where its data lies.
+#[ww_trait(local = "Project")]
+pub trait ProjectApi {
+    /// Saves the session's project where it was opened or last saved. A recording goes on into it.
+    #[effect(persist)]
+    fn save() -> Result<(), SessionError>;
+
+    /// Saves the session's project to a new file and goes on there; refuses a file that exists. A recording of a
+    /// session kept in RAM or in the untitled folder goes on into it; one of a project opened from a file is refused
+    /// for now (PLAT-25).
+    #[effect(persist)]
+    fn save_as(path: ProjectPath<'i>) -> Result<(), SessionError>;
+
+    /// A free path in the projects folder to save the session under: the first opened file's name, else the first
+    /// device role, with the date (UTC). Unavailable without a disk.
+    #[effect(read)]
+    fn suggest_path() -> Result<ProjectPath<'i>, SessionError>;
+
+    /// Moves the session's data from RAM to the untitled folder on disk now, as it does by itself past the settings
+    /// `session.spill_bytes` or `session.spill_idle` once they are set; a recording goes on through it. A session that
+    /// dropped data keeps its holes and drops no more. A session on disk already is left as it is. Unavailable without
+    /// a disk.
+    #[effect(persist)]
+    fn spill() -> Result<(), SessionError>;
+
+    /// Closes the session; refuses unsaved changes.
+    #[effect(edit)]
+    fn close() -> Result<(), SessionError>;
+
+    /// Closes the session and drops its unsaved changes.
+    #[effect(destructive)]
+    fn discard_and_close() -> Result<(), SessionError>;
+
+    /// Where the session's data lies and how much there is (PLAT-8).
+    #[effect(read)]
+    fn storage() -> Result<Storage<'i>, SessionError>;
+}
+
+#[cfg(feature = "local")]
+pub use crate::local::{Project, ProjectDyn};

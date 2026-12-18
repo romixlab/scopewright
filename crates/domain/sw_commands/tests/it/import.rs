@@ -9,7 +9,7 @@ use crate::sound::path;
 use sw_api::Scopewright as _;
 use sw_api_types::RunId;
 use sw_capture::eventfull_store::describe;
-use sw_session_api::{FileOpened, JobStateOwned, KeptOwned, Session as _, SessionError, Spill};
+use sw_session_api::{FileOpened, JobStateOwned, Jobs as _, KeptOwned, Session as _, SessionError, Spill, Tapes as _};
 use sw_settings::{Bytes, SessionSettings};
 use sw_sound::{SoundRead as _, SoundStream as _, TrackSound};
 use sw_sound_testkit::Clip;
@@ -61,12 +61,12 @@ async fn a_flac_past_the_setting_asks_then_spills_first_and_reads_back_whole() {
     let cx = Bench::person();
     let file = flac(&bench);
 
-    let asked = session.open_file(&cx, path(&file), None, Spill::Ask).await.expect("answered");
+    let asked = session.tapes().open_file(&cx, path(&file), None, Spill::Ask).await.expect("answered");
     assert_eq!(asked, FileOpened::SpillAsked { bytes: Bytes::new(CLIP_BYTES) }, "past 1 MiB, it asks");
-    assert!(session.jobs(&cx).await.expect("the jobs").is_empty(), "nothing read before the answer");
-    assert!(session.tapes(&cx).await.expect("the tapes").is_empty());
+    assert!(session.jobs().list(&cx).await.expect("the jobs").is_empty(), "nothing read before the answer");
+    assert!(session.tapes().list(&cx).await.expect("the tapes").is_empty());
 
-    let FileOpened::Sound(opened) = session.open_file(&cx, path(&file), None, Spill::First).await.expect("opened") else {
+    let FileOpened::Sound(opened) = session.tapes().open_file(&cx, path(&file), None, Spill::First).await.expect("opened") else {
         panic!("a sound read")
     };
     assert_eq!(opened.bytes, Bytes::new(CLIP_BYTES));
@@ -93,7 +93,7 @@ async fn a_file_read_later_stays_in_ram_unless_it_would_not_fit() {
     let session = bench.served.session();
     let cx = Bench::person();
     let file = flac(&bench);
-    let FileOpened::Sound(opened) = session.open_file(&cx, path(&file), None, Spill::Later).await.expect("opened") else {
+    let FileOpened::Sound(opened) = session.tapes().open_file(&cx, path(&file), None, Spill::Later).await.expect("opened") else {
         panic!("a sound read")
     };
     bench.read(opened).await;
@@ -101,7 +101,7 @@ async fn a_file_read_later_stays_in_ram_unless_it_would_not_fit() {
 
     let small = Bench::on_files_within(limits(MIB));
     let file = flac(&small);
-    let reply = small.served.session().open_file(&cx, path(&file), None, Spill::Later).await;
+    let reply = small.served.session().tapes().open_file(&cx, path(&file), None, Spill::Later).await;
     let FileOpened::Sound(opened) = reply.expect("opened") else {
         panic!("a sound read")
     };
@@ -120,11 +120,11 @@ async fn a_file_past_the_ram_limit_is_refused_before_reading_without_a_disk() {
     let cx = Bench::person();
     let file = flac(&bench);
     let no_room = SessionError::NoRoom { bytes: Bytes::new(CLIP_BYTES), memory_max: Bytes::new(MIB) };
-    let reply = session.open_file(&cx, path(&file), None, Spill::Ask).await;
+    let reply = session.tapes().open_file(&cx, path(&file), None, Spill::Ask).await;
     assert_eq!(refused(reply), Some(no_room), "no disk to ask about");
-    assert_eq!(refused(session.open_sound(&cx, path(&file), None, false).await), Some(no_room));
-    assert!(session.jobs(&cx).await.expect("the jobs").is_empty(), "nothing was read");
-    assert!(session.tapes(&cx).await.expect("the tapes").is_empty());
+    assert_eq!(refused(session.tapes().open_sound(&cx, path(&file), None, false).await), Some(no_room));
+    assert!(session.jobs().list(&cx).await.expect("the jobs").is_empty(), "nothing was read");
+    assert!(session.tapes().list(&cx).await.expect("the tapes").is_empty());
     let text = no_room.to_string();
     assert!(text.contains("1200000") && text.contains("1048576"), "both sizes: {text}");
     assert!(text.contains("session.memory_max"), "and the setting: {text}");
@@ -136,10 +136,10 @@ async fn a_cancelled_read_drops_its_run() {
     let session = bench.served.session();
     let cx = Bench::person();
     let file = flac(&bench);
-    let opened = session.open_sound(&cx, path(&file), None, false).await.expect("opened");
-    session.cancel_job(&cx, opened.job).await.expect("cancelled");
+    let opened = session.tapes().open_sound(&cx, path(&file), None, false).await.expect("opened");
+    session.jobs().cancel(&cx, opened.job).await.expect("cancelled");
     assert_eq!(bench.ended(opened.job).await, JobStateOwned::Cancelled);
-    assert!(session.tapes(&cx).await.expect("the tapes").is_empty(), "no tape for the file");
+    assert!(session.tapes().list(&cx).await.expect("the tapes").is_empty(), "no tape for the file");
     let state = bench.commands.captures().store().project().state();
     assert!(state.runs.get(&opened.run).is_some_and(|run| run.hidden), "its run is dropped");
 }

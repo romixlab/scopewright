@@ -7,7 +7,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use sw_actors::actor_id;
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{Session as _, ThreadInfoOwned, ThreadQueryOwned};
+use sw_api::sw_session_api::{Session as _, ThreadInfoOwned, ThreadQueryOwned, Threads as _};
 use sw_api_types::{EntryRef, SessionTime, TargetOwned, TimeRange};
 use sw_commands::Commands;
 use wire_weaver::CallContext;
@@ -17,7 +17,7 @@ use ww_si::Nanos;
 /// The session's threads, read through its commands.
 fn threads(commands: &Commands, query: ThreadQueryOwned) -> Vec<ThreadInfoOwned> {
     let served = commands.clone().served();
-    let page = futures_lite::future::block_on(served.session().threads(&CallContext::local(), query, None, 50));
+    let page = futures_lite::future::block_on(served.session().threads().list(&CallContext::local(), query, None, 50));
     page.expect("the threads read").threads.into_inner()
 }
 
@@ -31,7 +31,7 @@ fn commented(commands: &Commands, text: &str) -> EntryRef {
     let targets = MaxLen::new(vec![TargetOwned::Range(range)]).expect("one target");
     let text = MaxLen::new(text.to_owned()).expect("short");
     let tags = MaxLen::new(Vec::new()).expect("none");
-    futures_lite::future::block_on(served.session().comment(&CallContext::local(), targets, text, tags)).expect("put")
+    futures_lite::future::block_on(served.session().threads().comment(&CallContext::local(), targets, text, tags)).expect("put")
 }
 
 /// Presses the primary button at `from`, moves to `to`, releases there; a frame each.
@@ -84,8 +84,8 @@ fn the_lane_shows_the_projects_threads_under_the_ruler() {
     h.snapshot_options("commentary_lane", &sw_ui_testkit::snapshot_options());
 }
 
-/// C on a selection opens the composer; Ctrl+Enter posts the thread as the person through `session.comment`, and the
-/// lane shows it once the project holds it. The card's Resolve resolves it through `session.resolve`.
+/// C on a selection opens the composer; Ctrl+Enter posts the thread as the person through `session.threads.comment`,
+/// and the lane shows it once the project holds it. The card's Resolve resolves it through `session.threads.resolve`.
 #[test]
 fn a_thread_posted_on_the_lane_is_the_persons_through_the_commands() {
     let commands = cycled();

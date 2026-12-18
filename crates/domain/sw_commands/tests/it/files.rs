@@ -7,13 +7,13 @@ use crate::session::{cycle, refused};
 use crate::sound::{clip, path};
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TapeRun};
-use sw_session_api::{FileOpened, RunKind, Session as _, SessionError, Spill};
+use sw_session_api::{FileOpened, Project as _, RunKind, Session as _, SessionError, Spill, Tapes as _};
 use sw_sound_testkit::Clip;
 use ww_si::Nanos;
 
 /// Opens the sound `file` into the bench's session at `at`, asking before a spill, and lets it be read.
 pub(crate) async fn sound(bench: &Bench, file: &str, at: Option<SessionTime>) -> TapeRun {
-    let reply = bench.served.session().open_file(&Bench::person(), path(file), at, Spill::Ask).await;
+    let reply = bench.served.session().tapes().open_file(&Bench::person(), path(file), at, Spill::Ask).await;
     let FileOpened::Sound(opened) = reply.expect("opened") else {
         panic!("a sound, read at once")
     };
@@ -31,11 +31,11 @@ async fn a_sound_file_opens_where_it_was_asked() {
     let file = file.to_str().expect("text");
     let at = SessionTime::new(Nanos::new(5_000_000_000));
     let opened = sound(&bench, file, Some(at)).await;
-    let tapes = session.tapes(&cx).await.expect("the tapes");
+    let tapes = session.tapes().list(&cx).await.expect("the tapes");
     let run = tapes.first().and_then(|tape| tape.runs.first()).expect("the file's run");
     assert_eq!((run.run, run.kind, run.start), (opened.run, RunKind::File, at));
     sound(&bench, file, None).await;
-    let tapes = session.tapes(&cx).await.expect("the tapes");
+    let tapes = session.tapes().list(&cx).await.expect("the tapes");
     let starts: Vec<_> = tapes.first().expect("tape 1").runs.iter().map(|run| run.start.raw()).collect();
     assert!(
         starts.contains(&0),
@@ -54,13 +54,13 @@ async fn a_broadcast_wav_starts_at_the_time_it_says() {
     Clip { rate: 192_000, bytes: 2 }.bwf(&file, &samples, ("2026-12-17", "13:25:00")).expect("written");
     let file = file.to_str().expect("text");
     sound(&bench, file, None).await;
-    let tapes = session.tapes(&cx).await.expect("the tapes");
+    let tapes = session.tapes().list(&cx).await.expect("the tapes");
     let start = tapes.first().and_then(|tape| tape.runs.first()).expect("the run").start;
     // The bench's session starts 2026-12-17 00:00 UTC.
     assert_eq!(start.raw(), (13 * 3600 + 25 * 60) * 1_000_000_000, "13:25 on the day the session started");
     let at = SessionTime::new(Nanos::new(1_000_000_000));
     sound(&bench, file, Some(at)).await;
-    let tapes = session.tapes(&cx).await.expect("the tapes");
+    let tapes = session.tapes().list(&cx).await.expect("the tapes");
     let starts: Vec<_> = tapes.first().expect("tape 1").runs.iter().map(|run| run.start).collect();
     assert!(starts.contains(&at), "the time asked wins: {starts:?}");
 }
@@ -76,18 +76,18 @@ async fn a_project_opens_and_another_extension_is_refused() {
         let session = bench.served.session();
         let cx = Bench::person();
         cycle(&bench).await;
-        session.save_as(&cx, crate::project::at(&file)).await.expect("saved");
+        session.project().save_as(&cx, crate::project::at(&file)).await.expect("saved");
     }
     let bench = Bench::on_files();
     let session = bench.served.session();
     let cx = Bench::person();
-    let FileOpened::Project(id) = session.open_file(&cx, path(file_text), None, Spill::Ask).await.expect("opened") else {
+    let FileOpened::Project(id) = session.tapes().open_file(&cx, path(file_text), None, Spill::Ask).await.expect("opened") else {
         panic!("a project")
     };
     assert_eq!(session.current(&cx).await.expect("bound").id, id, "the caller is bound to it");
     let notes = kept.path().join("notes.txt");
     std::fs::write(&notes, "x").expect("written");
-    let reply = session.open_file(&cx, path(notes.to_str().expect("text")), None, Spill::Ask).await;
+    let reply = session.tapes().open_file(&cx, path(notes.to_str().expect("text")), None, Spill::Ask).await;
     assert_eq!(refused(reply), Some(SessionError::NotOpenable));
     assert!(SessionError::NotOpenable.to_string().contains(".wwt"), "the refusal names what opens");
 }
@@ -101,6 +101,7 @@ async fn an_agent_opens_a_file_anywhere_by_default() {
     let outside = bench.root.path().join("ice.wav");
     clip(&outside);
     let opened = session
+        .tapes()
         .open_file(&agent, path(outside.to_str().expect("text")), None, Spill::Ask)
         .await
         .expect("a sound outside");
@@ -116,8 +117,8 @@ async fn an_agents_file_stays_in_the_apps_folders_without_read_anywhere() {
     let agent = Bench::agent();
     let outside = bench.root.path().join("ice.wav");
     clip(&outside);
-    let reply = session.open_file(&agent, path(outside.to_str().expect("text")), None, Spill::Ask).await;
+    let reply = session.tapes().open_file(&agent, path(outside.to_str().expect("text")), None, Spill::Ask).await;
     assert_eq!(refused(reply), Some(SessionError::PathRefused), "a sound outside");
-    let reply = session.open_file(&agent, path("../bench.wwt"), None, Spill::Ask).await;
+    let reply = session.tapes().open_file(&agent, path("../bench.wwt"), None, Spill::Ask).await;
     assert_eq!(refused(reply), Some(SessionError::PathRefused), "a project outside");
 }

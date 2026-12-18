@@ -1,4 +1,4 @@
-//! `session.suggest_path`: a free path in the projects folder to save a session under (PLAT-8).
+//! `session.project.suggest_path`: a free path in the projects folder to save a session under (PLAT-8).
 //!
 //! The name is the first opened file's, else the first device role's, with the date in UTC: `pw0-2026-12-17.wwt`.
 //! A name taken already gets a number: `pw0-2026-12-17-2.wwt`.

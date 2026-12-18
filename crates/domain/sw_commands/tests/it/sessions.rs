@@ -12,7 +12,10 @@ use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, LimitError, MarkerKind, SessionId};
 use sw_capture_api::{Capture as _, CaptureError};
 use sw_commands::{SESSION, UNTITLED};
-use sw_session_api::{Change, ChangeKind, PROJECT_COLOURS_MAX, SESSIONS_MAX, Session as _, SessionError, UserItemKindOwned};
+use sw_session_api::{
+    Change, ChangeKind, History as _, PROJECT_COLOURS_MAX, SESSIONS_MAX, Session as _, SessionError, Tapes as _, Threads as _,
+    UserItemKindOwned,
+};
 use sw_settings::SessionSettings;
 use sw_view_api::View as _;
 use wire_weaver::call::{CallError, ItemStream};
@@ -32,7 +35,7 @@ async fn on(bench: &Bench, cx: &CallContext) -> SessionId {
 
 /// The names of the markers of the session `cx` acts on, and who put them.
 async fn markers(bench: &Bench, cx: &CallContext) -> Vec<(String, ActorId)> {
-    let page = bench.served.session().user_items(cx, None, 50).await.expect("readable");
+    let page = bench.served.session().threads().user_items(cx, None, 50).await.expect("readable");
     let marker = |item: &sw_session_api::UserItemInfoOwned| match &item.what {
         UserItemKindOwned::Marker { name, .. } => Some((name.as_str().to_owned(), item.actor)),
         _ => None,
@@ -83,11 +86,11 @@ async fn an_agent_attached_to_b_marks_b_only() {
     let tape = cycle(&bench).await;
 
     assert_eq!(markers(&bench, &agent).await, [("boot".to_owned(), Bench::agent_id())]);
-    let tapes = bench.served.session().tapes(&agent).await.expect("readable");
+    let tapes = bench.served.session().tapes().list(&agent).await.expect("readable");
     assert_eq!(tapes.iter().map(|info| info.tape).collect::<Vec<_>>(), [tape.tape], "the person's act went to B");
     bench.served.session().attach(&Bench::person(), SESSION).await.expect("an open session");
     assert_eq!(markers(&bench, &Bench::person()).await, [("in A".to_owned(), Bench::person_id())]);
-    assert!(bench.served.session().tapes(&Bench::person()).await.expect("readable").is_empty());
+    assert!(bench.served.session().tapes().list(&Bench::person()).await.expect("readable").is_empty());
 }
 
 #[tokio::test(start_paused = true)]
@@ -143,7 +146,14 @@ fn changed(stream: &mut ItemStream<Positioned<Change>>) -> Vec<ChangeKind> {
 async fn the_feed_of_a_connection_follows_it_to_another_session() {
     let bench = Bench::new();
     let person = Bench::person();
-    let ((), mut feed) = bench.served.session().changes(&person, None).await.expect("the stream opens").expect("from now on");
+    let ((), mut feed) = bench
+        .served
+        .session()
+        .history()
+        .changes(&person, None)
+        .await
+        .expect("the stream opens")
+        .expect("from now on");
     assert!(matches!(ready(&mut feed), Some(Positioned::Session(_))), "a feed starts with its session");
     changed(&mut feed);
 

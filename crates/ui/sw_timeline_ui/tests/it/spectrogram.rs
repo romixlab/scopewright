@@ -12,7 +12,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{JobStateOwned, PROJECT_PATH_MAX, ProjectPathOwned, Session as _, SpectrogramInfo};
+use sw_api::sw_session_api::{
+    Analyses as _, AnalysesByKind, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, ProjectPathOwned, Session as _,
+    SpectrogramInfo,
+};
 use sw_api_types::TrackId;
 use sw_commands::{Commands, Limits, Threads, Tick};
 use sw_sound::TrackSound;
@@ -76,7 +79,10 @@ fn computed(h: &mut Harness<'_, State>, commands: &Commands) -> SpectrogramInfo 
         h.step();
         let (listed, jobs) = futures_lite::future::block_on(async {
             let session = served.session();
-            (session.spectrograms(&cx).await.expect("listed"), session.jobs(&cx).await.expect("listed"))
+            (
+                AnalysesByKind::of(session.analyses().list(&cx).await.expect("listed").into_inner()).spectrograms,
+                session.jobs().list(&cx).await.expect("listed"),
+            )
         });
         let done = jobs.iter().all(|job| job.state != JobStateOwned::Running);
         let one = listed.first().copied();
@@ -139,7 +145,12 @@ fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_i
     open_menu(&mut h, output);
     choose(&mut h, "Remove spectrogram");
     let served = commands.served();
-    let left = futures_lite::future::block_on(served.session().spectrograms(&CallContext::local())).expect("listed");
+    let left = AnalysesByKind::of(
+        futures_lite::future::block_on(served.session().analyses().list(&CallContext::local()))
+            .expect("listed")
+            .into_inner(),
+    )
+    .spectrograms;
     assert!(left.is_empty(), "removed");
 }
 
@@ -166,7 +177,12 @@ fn an_unsaved_spectrogram_shows_the_hatched_band_and_discard_drops_it() {
     let started = Instant::now();
     let left = loop {
         h.step();
-        let left = futures_lite::future::block_on(served.session().spectrograms(&CallContext::local())).expect("listed");
+        let left = AnalysesByKind::of(
+            futures_lite::future::block_on(served.session().analyses().list(&CallContext::local()))
+                .expect("listed")
+                .into_inner(),
+        )
+        .spectrograms;
         if left.is_empty() || started.elapsed() > WAIT {
             break left;
         }
@@ -192,14 +208,14 @@ fn on_disk(dir: &Path) -> (Commands, TrackId) {
     let cx = CallContext::local();
     let first = on_files("first");
     opened_in(&first, dir, RATE, &crackling());
-    futures_lite::future::block_on(first.served().session().save_as(&cx, path())).expect("saved");
+    futures_lite::future::block_on(first.served().session().project().save_as(&cx, path())).expect("saved");
     let commands = on_files("second");
     futures_lite::future::block_on(commands.clone().served().session().open(&cx, path())).expect("opened");
     let sound = TrackSound::at(commands.captures().store(), Tick(1)).expect("a read").expect("the clip is there");
     (commands, sound.track())
 }
 
-/// In a project on disk the band's Save keeps an unsaved spectrogram with the project through `session.keep_derived`
+/// In a project on disk the band's Save keeps an unsaved spectrogram with the project through `session.analyses.keep`
 /// (TL-242): the band goes and the spectrogram stays listed.
 #[test]
 fn the_bands_save_keeps_an_unsaved_spectrogram_with_the_project() {
@@ -219,7 +235,12 @@ fn the_bands_save_keeps_an_unsaved_spectrogram_with_the_project() {
     settle(&mut h);
     assert!(!store.is_unsaved(made.output.run), "saved into the project");
     let served = commands.clone().served();
-    let listed = futures_lite::future::block_on(served.session().spectrograms(&CallContext::local())).expect("listed");
+    let listed = AnalysesByKind::of(
+        futures_lite::future::block_on(served.session().analyses().list(&CallContext::local()))
+            .expect("listed")
+            .into_inner(),
+    )
+    .spectrograms;
     assert_eq!(listed.iter().map(|s| s.output).collect::<Vec<_>>(), [made.output], "still listed");
     assert!(h.query_by_label(UNSAVED_TIP).is_none(), "no band is left");
     assert_eq!(h.state().panel.error(), None);

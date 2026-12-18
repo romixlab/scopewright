@@ -11,10 +11,10 @@ use sw_api_types::SessionId;
 
 /// No room for one more session: as many as the caller's `max` are open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Full;
+pub struct Full;
 
 /// The open sessions of type `S`, and the session each connection is bound to.
-pub(crate) struct Sessions<S> {
+pub struct Sessions<S> {
     /// Oldest first; never empty.
     open: Vec<(SessionId, Arc<S>)>,
     bound: BTreeMap<Connection, SessionId>,
@@ -25,7 +25,7 @@ pub(crate) struct Sessions<S> {
 
 impl<S> Sessions<S> {
     /// The sessions of a process that starts with `first`, focused, as session 1.
-    pub(crate) fn new(first: Arc<S>) -> Self {
+    pub fn new(first: Arc<S>) -> Self {
         let id = SessionId(1);
         Self {
             open: vec![(id, first)],
@@ -37,7 +37,7 @@ impl<S> Sessions<S> {
 
     /// An id for a session about to open, refused past `max` open already; the id is spent even when the session
     /// never opens.
-    pub(crate) fn reserve(&mut self, max: usize) -> Result<SessionId, Full> {
+    pub fn reserve(&mut self, max: usize) -> Result<SessionId, Full> {
         if self.open.len() >= max {
             return Err(Full);
         }
@@ -46,7 +46,7 @@ impl<S> Sessions<S> {
     }
 
     /// Adds `session` under the id [Self::reserve] gave, refused past `max` open already.
-    pub(crate) fn add(&mut self, id: SessionId, session: Arc<S>, max: usize) -> Result<(), Full> {
+    pub fn add(&mut self, id: SessionId, session: Arc<S>, max: usize) -> Result<(), Full> {
         assert!(id.0 <= self.last, "a session opens under an id reserve gave");
         if self.open.len() >= max {
             return Err(Full);
@@ -56,35 +56,35 @@ impl<S> Sessions<S> {
     }
 
     /// The session `connection` acts on: the one it is bound to, else the focused one.
-    pub(crate) fn of(&self, connection: Connection) -> &Arc<S> {
+    pub fn of(&self, connection: Connection) -> &Arc<S> {
         let id = self.bound.get(&connection).copied().unwrap_or(self.focused);
         self.get(id).expect("a bound or focused session is open")
     }
 
     /// The id of the session `connection` acts on.
-    pub(crate) fn id_of(&self, connection: Connection) -> SessionId {
+    pub fn id_of(&self, connection: Connection) -> SessionId {
         self.bound.get(&connection).copied().unwrap_or(self.focused)
     }
 
-    pub(crate) fn get(&self, id: SessionId) -> Option<&Arc<S>> {
+    pub fn get(&self, id: SessionId) -> Option<&Arc<S>> {
         self.open.iter().find(|(open, _)| *open == id).map(|(_, session)| session)
     }
 
-    pub(crate) fn focused(&self) -> &Arc<S> {
+    pub fn focused(&self) -> &Arc<S> {
         self.get(self.focused).expect("the focused session is open")
     }
 
-    pub(crate) fn focused_id(&self) -> SessionId {
+    pub fn focused_id(&self) -> SessionId {
         self.focused
     }
 
     /// The open sessions, oldest first.
-    pub(crate) fn all(&self) -> Vec<(SessionId, Arc<S>)> {
+    pub fn all(&self) -> Vec<(SessionId, Arc<S>)> {
         self.open.clone()
     }
 
     /// Binds `connection` to session `id`, which the person's connection also focuses; `None` for a session not open.
-    pub(crate) fn bind(&mut self, connection: Connection, id: SessionId, person: bool) -> Option<()> {
+    pub fn bind(&mut self, connection: Connection, id: SessionId, person: bool) -> Option<()> {
         self.get(id)?;
         self.bound.insert(connection, id);
         if person {
@@ -95,7 +95,7 @@ impl<S> Sessions<S> {
 
     /// Follows the connections the actors are on: one that arrived binds to the focused session, one that left
     /// is unbound.
-    pub(crate) fn follow(&mut self, connected: &[Connection]) {
+    pub fn follow(&mut self, connected: &[Connection]) {
         self.bound.retain(|connection, _| connected.contains(connection));
         for connection in connected {
             self.bound.entry(*connection).or_insert(self.focused);
@@ -103,18 +103,18 @@ impl<S> Sessions<S> {
     }
 
     /// Whether session `id` is open, not focused, and no connection that `keeps` holds is bound to it.
-    pub(crate) fn unused(&self, id: SessionId, keeps: impl Fn(Connection) -> bool) -> bool {
+    pub fn unused(&self, id: SessionId, keeps: impl Fn(Connection) -> bool) -> bool {
         self.get(id).is_some() && id != self.focused && !self.bound.iter().any(|(connection, bound)| *bound == id && keeps(*connection))
     }
 
     /// Whether session `id` is the only one open.
-    pub(crate) fn alone(&self, id: SessionId) -> bool {
+    pub fn alone(&self, id: SessionId) -> bool {
         matches!(self.open.as_slice(), [(only, _)] if *only == id)
     }
 
     /// Takes session `id` out, unless it is the last. The focus moves to the newest of the others when it was on it,
     /// and the connections bound to it move to the focused session.
-    pub(crate) fn remove(&mut self, id: SessionId) -> Option<Arc<S>> {
+    pub fn remove(&mut self, id: SessionId) -> Option<Arc<S>> {
         if self.open.len() < 2 {
             return None;
         }

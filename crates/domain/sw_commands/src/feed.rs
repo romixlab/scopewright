@@ -1,4 +1,4 @@
-//! The change feed: the streams of `session.changes` over the session's log of changes (AI-10).
+//! The change feed: the streams of `session.history.changes` over the session's log of changes (AI-10).
 
 use crate::Clock;
 use crate::calls::invalid_argument;

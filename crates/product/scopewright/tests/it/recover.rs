@@ -5,7 +5,7 @@ use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{SessionTime, TargetOwned};
-use sw_api::sw_session_api::Session as _;
+use sw_api::sw_session_api::{Project as _, Session as _, Threads as _};
 use wire_weaver::CallContext;
 use wire_weaver::ww_api::prelude::MaxLen;
 use ww_si::Nanos;
@@ -24,13 +24,16 @@ fn commented(session: &Session) {
     let targets = MaxLen::new(vec![at]).expect("one");
     let text = MaxLen::new("do not lose me".to_owned()).expect("short");
     let tags = MaxLen::new(Vec::new()).expect("none");
-    block_on(session.served().session().comment(&cx, targets, text, tags)).expect("put");
+    block_on(session.served().session().threads().comment(&cx, targets, text, tags)).expect("put");
 }
 
 /// How many user items `session`'s project holds.
 fn item_count(session: &Session) -> usize {
     let cx = CallContext::local();
-    block_on(session.served().session().user_items(&cx, None, 50)).expect("readable").items.len()
+    block_on(session.served().session().threads().user_items(&cx, None, 50))
+        .expect("readable")
+        .items
+        .len()
 }
 
 #[test]
@@ -40,7 +43,7 @@ fn a_spilled_session_is_opened_back_from_the_bottom_bar() {
         let crashed =
             Session::on_files("roman", [3; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
         commented(&crashed);
-        block_on(crashed.served().session().spill(&CallContext::local())).expect("spilled");
+        block_on(crashed.served().session().project().spill(&CallContext::local())).expect("spilled");
     }
 
     let session = Session::on_files("roman", [4; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");

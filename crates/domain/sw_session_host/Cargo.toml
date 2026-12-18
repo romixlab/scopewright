@@ -1,0 +1,25 @@
+[package]
+name = "sw_session_host"
+description = "The process side of the open sessions: which are open and bound to whom, which records each stream, how fast each store fills"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_actors = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+# what a session's store holds, for the forecast of when it reaches its limit (PLAT-39)
+sw_capture = { workspace = true }
+sw_session_api = { workspace = true }
+sw_settings = { workspace = true }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+ww_api = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

@@ -1,11 +1,12 @@
-//! `capture.analyses` (AI-1, TL-10): what it offers for a track is `sw_jobs::offers::of` of the session's own
+//! `session.analyses.offers` (AI-1, TL-10): what it offers for a track is `sw_jobs::offers::of` of the session's own
 //! spectrograms, bursts, presets, rates and running jobs — the same a lane's menu would show.
 
 use crate::Bench;
 use sw_api::Scopewright as _;
 use sw_api_types::{TrackId, TrackRef};
-use sw_capture_api::Capture as _;
-use sw_session_api::{FilePathOwned, JobStateOwned, PROJECT_PATH_MAX, Session as _, SpectrogramSettings};
+use sw_session_api::{
+    Analyses as _, AnalysesByKind, FilePathOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _, SpectrogramSettings, Tapes as _,
+};
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -20,7 +21,7 @@ async fn sound(bench: &Bench) -> TrackRef {
     let samples: Vec<i64> = sw_sound_testkit::saw(16).take(usize::try_from(SAMPLES).expect("a few")).collect();
     Clip { rate: 192_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
     let file = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
-    let opened = session.open_sound(&Bench::person(), file, None, false).await.expect("opened");
+    let opened = session.tapes().open_sound(&Bench::person(), file, None, false).await.expect("opened");
     let run = bench.read(opened).await.run;
     let described = bench.commands.captures().store().described(run).expect("described");
     let def = described.tracks.values().find(|def| def.label == sw_sound::LABEL).expect("a sound track");
@@ -30,15 +31,18 @@ async fn sound(bench: &Bench) -> TrackRef {
     }
 }
 
+/// The analyses of the caller's session, apart by kind, as `session.analyses.list` answers them.
+pub(crate) async fn analysed(session: &impl sw_session_api::Session, cx: &CallContext) -> AnalysesByKind {
+    AnalysesByKind::of(session.analyses().list(cx).await.expect("the analyses").into_inner())
+}
+
 /// What the session's spectrograms, bursts, their presets, the rates and the running jobs are, read the way a
 /// lane's menu reads them.
 async fn known(bench: &Bench, cx: &CallContext) -> sw_jobs::Known {
     let session = bench.served.session();
-    let spectrograms = session.spectrograms(cx).await.expect("read").into_inner();
-    let bursts = session.bursts(cx).await.expect("read").into_inner();
-    let presets = session.bursts_presets(cx).await.expect("read").into_inner();
-    let rates = session.rates(cx).await.expect("read").into_inner();
-    let jobs = session.jobs(cx).await.expect("read").into_inner();
+    let AnalysesByKind { spectrograms, bursts, rates } = analysed(&session, cx).await;
+    let presets = session.analyses().presets(cx).await.expect("read").into_inner();
+    let jobs = session.jobs().list(cx).await.expect("read").into_inner();
     let running = jobs.iter().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
     sw_jobs::Known { spectrograms, bursts, presets, rates, running }
 }
@@ -51,11 +55,11 @@ async fn menu(bench: &Bench, cx: &CallContext, track: TrackId) -> Vec<sw_jobs::O
     sw_jobs::offers::of(&store, track, &known)
 }
 
-/// Asserts that `capture.analyses(track)` carries exactly the entries `sw_jobs::offers::of` gives, which is what a
-/// lane's menu shows too.
+/// Asserts that `session.analyses.offers(track)` carries exactly the entries `sw_jobs::offers::of` gives, which is what
+/// a lane's menu shows too.
 async fn assert_matches_the_menu(bench: &Bench, cx: &CallContext, track: TrackId) {
     let want = menu(bench, cx, track).await;
-    let got = bench.served.capture().analyses(cx, track).await.expect("read");
+    let got = bench.served.session().analyses().offers(cx, track).await.expect("read");
     assert_eq!(got.len(), want.len(), "{got:?} vs {want:?}");
     for (got, want) in got.iter().zip(want.iter()) {
         assert_eq!(got.id.as_str(), want.id, "id");
@@ -75,36 +79,33 @@ async fn a_sound_tracks_analyses_are_the_lanes_menu() {
     let input = sound(&bench).await;
 
     assert_matches_the_menu(&bench, &cx, input.track).await;
-    let before = bench.served.capture().analyses(&cx, input.track).await.expect("read");
+    let before = bench.served.session().analyses().offers(&cx, input.track).await.expect("read");
     let spectrogram = before.iter().find(|o| o.id.as_str() == sw_jobs::spectrogram::SPECTROGRAM).expect("offered");
     assert_eq!(spectrogram.off, None, "no spectrogram yet: it can be chosen");
 
-    let job = bench.served.session().spectrogram(&cx, input, SpectrogramSettings::DEFAULT).await.expect("begun");
-    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
-    let output = bench
+    let job = bench
         .served
         .session()
-        .spectrograms(&cx)
+        .analyses()
+        .start(&cx, input, SpectrogramSettings::DEFAULT.into())
         .await
-        .expect("listed")
-        .first()
-        .copied()
-        .expect("one")
-        .output;
+        .expect("begun");
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    let output = analysed(&bench.served.session(), &cx).await.spectrograms.first().copied().expect("one").output;
 
     assert_matches_the_menu(&bench, &cx, input.track).await;
-    let after = bench.served.capture().analyses(&cx, input.track).await.expect("read");
+    let after = bench.served.session().analyses().offers(&cx, input.track).await.expect("read");
     let spectrogram = after.iter().find(|o| o.id.as_str() == sw_jobs::spectrogram::SPECTROGRAM).expect("offered");
     assert!(spectrogram.off.is_some(), "it has one now: {after:?}");
 
     assert_matches_the_menu(&bench, &cx, output.track).await;
-    let own = bench.served.capture().analyses(&cx, output.track).await.expect("read");
+    let own = bench.served.session().analyses().offers(&cx, output.track).await.expect("read");
     assert!(own.iter().any(|o| o.checked == Some(true)), "a setting that holds, ticked: {own:?}");
     assert!(own.iter().any(|o| o.id.as_str() == "spectrogram.remove"), "Remove: {own:?}");
 
     let elsewhere = sw_api_types::TrackId(0xdead);
     assert!(
-        bench.served.capture().analyses(&cx, elsewhere).await.expect("read").is_empty(),
+        bench.served.session().analyses().offers(&cx, elsewhere).await.expect("read").is_empty(),
         "no lane, no entries"
     );
 }

@@ -6,33 +6,20 @@
 //! An entry that would give settings the session refuses stays in its menu, off, saying why. What the menu offers is
 //! `sw_jobs::bursts`; this module only sends the chosen command.
 
-use crate::analyse::{Analysis, Call, Done, removed};
-use sw_api::sw_session_api::{BurstsInfo, BurstsPresetOwned, BurstsSettings};
-use sw_api_types::TrackRef;
+use crate::analyse::{Analysis, Call, removed, started};
+use sw_api::sw_session_api::{AnalysisPresetOwned, BurstsInfo};
 use sw_panels::Api;
 
 /// The command of entry `id` of the lane of `bursts`, said in words, as a call to send.
-pub(crate) fn command(api: Api, bursts: &BurstsInfo, presets: &[BurstsPresetOwned], id: &str) -> Option<(String, Call)> {
+pub(crate) fn command(api: Api, bursts: &BurstsInfo, presets: &[AnalysisPresetOwned], id: &str) -> Option<(String, Call)> {
     if id == sw_jobs::bursts::REMOVE {
         return Some(removed(api, Analysis::Bursts, bursts.input));
     }
     if id == sw_jobs::bursts::COMPUTE {
         let what = "Compute waiting bursts".to_owned();
-        return Some((what.clone(), Box::pin(find(api, bursts.input, bursts.settings, what))));
+        return Some((what.clone(), Box::pin(started(api, bursts.input, bursts.settings.into(), what))));
     }
     let settings = sw_jobs::bursts::changed(bursts.settings, id, presets)?;
     let what = "New bursts settings".to_owned();
-    Some((what.clone(), Box::pin(find(api, bursts.input, settings, what))))
-}
-
-/// Finds the bursts of series track `input` with the default settings, said in words, as a call to send.
-pub(crate) fn begin(api: Api, input: TrackRef) -> (String, Call) {
-    let what = "Bursts".to_owned();
-    (what.clone(), Box::pin(find(api, input, BurstsSettings::DEFAULT, what)))
-}
-
-/// Finds the bursts of `input` with `settings`.
-async fn find(api: Api, input: TrackRef, settings: BurstsSettings, what: String) -> Done {
-    let result = api.session().find_bursts(&api.cx(), input, settings).await;
-    Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
+    Some((what.clone(), Box::pin(started(api, bursts.input, settings.into(), what))))
 }

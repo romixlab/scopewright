@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{FileOpened, FilePathOwned, OntoStart, PROJECT_PATH_MAX, Session as _, Spill};
+use sw_api::sw_session_api::{FileOpened, FilePathOwned, OntoStart, PROJECT_PATH_MAX, Session as _, Spill, Tapes as _};
 use sw_api_types::{SessionTime, TrackId, TrackRef};
 use sw_commands::{Commands, Threads};
 use sw_sound::SoundShape;
@@ -65,7 +65,7 @@ fn two_files(dir: &Path) -> (Commands, TrackId) {
     let session = served.session();
     let cx = CallContext::local();
     let at = |ns| SessionTime::new(Nanos::new(ns));
-    let first = futures_lite::future::block_on(session.open_sound(&cx, clip(dir, "first.wav", FIRST), Some(at(FIRST_NS)), false));
+    let first = futures_lite::future::block_on(session.tapes().open_sound(&cx, clip(dir, "first.wav", FIRST), Some(at(FIRST_NS)), false));
     let first = first.expect("opened");
     read(&commands, first.job);
     let (track, _) = sw_sound::sound_track(commands.captures().store(), first.run)
@@ -73,8 +73,9 @@ fn two_files(dir: &Path) -> (Commands, TrackId) {
         .expect("a sound track");
     let onto = TrackRef { run: first.run, track };
     let second = clip(dir, "second.wav", SECOND);
-    let placed = session.open_file_onto(&cx, second, onto, OntoStart::At(at(SECOND_NS)), Spill::Ask);
-    let FileOpened::Sound(placed) = futures_lite::future::block_on(placed).expect("placed") else {
+    let placed =
+        futures_lite::future::block_on(session.tapes().open_file_onto(&cx, second, onto, OntoStart::At(at(SECOND_NS)), Spill::Ask));
+    let FileOpened::Sound(placed) = placed.expect("placed") else {
         panic!("a sound, read at once")
     };
     read(&commands, placed.job);

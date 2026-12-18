@@ -1,4 +1,4 @@
-//! The session's sources: every stream a device under a role serves, as `session.sources` lists them and
+//! The session's sources: every stream a device under a role serves, as `session.sources.list` lists them and
 //! `capture.record` opens them.
 
 use crate::devices::Presences;
@@ -102,7 +102,7 @@ fn served(presence: MountPresenceOwned) -> Option<Vec<u8>> {
     }
 }
 
-/// `stream` of the device under `role`, as `session.sources` lists it.
+/// `stream` of the device under `role`, as `session.sources.list` lists it.
 pub(crate) fn source_info(role: &str, stream: &DeviceStream) -> SourceInfoOwned {
     let name = clipped(&format!("{role} {}", stream.name), SOURCE_NAME_MAX);
     SourceInfoOwned {

@@ -14,7 +14,7 @@ use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{SessionTime, SourceRefOwned};
 use sw_api::sw_capture_api::{Capture as _, CaptureState, TrackFilterOwned};
-use sw_api::sw_session_api::{Session as _, SourceInfoOwned};
+use sw_api::sw_session_api::{Session as _, SourceInfoOwned, Sources as _};
 use sw_commands::{Clock, Commands, Served, Threads};
 use sw_fake_device::FakePortwright;
 use sw_session_ui::{Api, SourcesPanel};
@@ -79,7 +79,7 @@ impl Bench {
     }
 
     fn sources(&self) -> Vec<SourceInfoOwned> {
-        let sources = futures_lite::future::block_on(self.served.session().sources(&CallContext::local()));
+        let sources = futures_lite::future::block_on(self.served.session().sources().list(&CallContext::local()));
         sources.expect("the person reads the sources").into_inner()
     }
 

@@ -8,7 +8,7 @@ use scopewright::session::Session;
 use scopewright::{App, Layered, Sources};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{KeptOwned, Session as _};
+use sw_api::sw_session_api::{KeptOwned, Project as _, Session as _};
 use sw_commands::{Limits, Tasks, Threads};
 use vc_settings::Files;
 use wire_weaver::call::BoxFuture;
@@ -104,6 +104,6 @@ fn keep_in_ram_reads_a_large_file_and_dont_open_leaves_one() {
     held.run();
     until(&mut h, "the file opens", |h| h.query_by_label_contains("Opened kept.wav").is_some());
     assert_eq!(starts(&session).len(), 1, "one run");
-    let current = block_on(session.served().session().current(&wire_weaver::CallContext::local()));
-    assert_eq!(current.expect("the session").storage.kept, KeptOwned::Memory, "nothing spilled");
+    let storage = block_on(session.served().session().project().storage(&wire_weaver::CallContext::local()));
+    assert_eq!(storage.expect("the session").kept, KeptOwned::Memory, "nothing spilled");
 }

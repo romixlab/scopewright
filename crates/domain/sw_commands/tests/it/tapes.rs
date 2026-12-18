@@ -8,7 +8,7 @@ use crate::sound::{clip, path};
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, TapeId, TapeRun, TrackRef};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
-use sw_session_api::{RunKind, Session as _, SessionError, TapeInfoOwned};
+use sw_session_api::{History as _, Project as _, RunKind, Session as _, SessionError, TapeInfoOwned, Tapes as _};
 use sw_settings::{Bytes, SessionSettings};
 use ww_api::prelude::MaxLen;
 
@@ -19,7 +19,7 @@ pub(crate) async fn open(bench: &Bench, file: &str, own_tape: bool) -> (bool, Ta
     clip(&file);
     let file = file.to_str().expect("a scratch path is text");
     let session = bench.served.session();
-    let opened = session.open_sound(&Bench::person(), path(file), None, own_tape).await.expect("opened");
+    let opened = session.tapes().open_sound(&Bench::person(), path(file), None, own_tape).await.expect("opened");
     (opened.offer_own_tape, bench.read(opened).await)
 }
 
@@ -36,7 +36,7 @@ async fn record(bench: &Bench, onto: RecordOntoOwned) {
 }
 
 async fn tapes(bench: &Bench) -> Vec<TapeInfoOwned> {
-    bench.served.session().tapes(&Bench::person()).await.expect("readable").into_inner()
+    bench.served.session().tapes().list(&Bench::person()).await.expect("readable").into_inner()
 }
 
 /// Each tape's name with the kinds of its runs.
@@ -68,7 +68,7 @@ async fn two_sounds_and_a_recording_make_one_tape_of_three_runs_that_a_save_keep
 
     let file = kept.path().join("three.wwt");
     let cx = Bench::person();
-    bench.served.session().save_as(&cx, at(&file)).await.expect("saved");
+    bench.served.session().project().save_as(&cx, at(&file)).await.expect("saved");
     drop(bench);
     let bench = Bench::on_files();
     bench.served.session().open(&cx, at(&file)).await.expect("opened");
@@ -119,7 +119,7 @@ async fn an_extract_moves_two_tracks_to_a_new_tape_and_an_undo_takes_it_back() {
     let moved: Vec<TrackRef> = [first.run, second.run].iter().flat_map(|run| tracks_of(&bench, *run)).collect();
     assert_eq!(moved.len(), 2, "a sound track per file");
     let tracks = MaxLen::new(moved).expect("two tracks");
-    let tape: TapeId = session.extract_tape(&cx, tracks, Some(name("files"))).await.expect("extracted");
+    let tape: TapeId = session.tapes().extract(&cx, tracks, Some(name("files"))).await.expect("extracted");
     let split = vec![
         ("files".to_owned(), vec![RunKind::File, RunKind::File]),
         ("tape-1".to_owned(), vec![RunKind::Recording]),
@@ -130,10 +130,10 @@ async fn an_extract_moves_two_tracks_to_a_new_tape_and_an_undo_takes_it_back() {
         "the new tape gathers nothing"
     );
 
-    session.undo(&cx).await.expect("undone");
+    session.history().undo(&cx).await.expect("undone");
     let one = vec![("tape-1".to_owned(), vec![RunKind::File, RunKind::File, RunKind::Recording])];
     assert_eq!(layout(&bench).await, one, "the runs are back on tape 1");
     let part = MaxLen::new(vec![TrackRef { run: first.run, track: sw_api_types::TrackId(0xdead) }]).expect("one");
     let unknown = Some(SessionError::Lookup { lookup: sw_api_types::LookupError::UnknownTrack });
-    assert_eq!(refused(session.extract_tape(&cx, part, None).await), unknown);
+    assert_eq!(refused(session.tapes().extract(&cx, part, None).await), unknown);
 }

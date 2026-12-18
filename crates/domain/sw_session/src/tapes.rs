@@ -15,7 +15,7 @@ use sw_api_types::{ActViewOwned, ActorId, RunId, SessionTime, TAPE_NAME_MAX, Tap
 use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures};
 use ww_api::prelude::MaxLen;
 
-/// Most tapes a session holds at once: as many as `session.tapes` lists.
+/// Most tapes a session holds at once: as many as `session.tapes.list` lists.
 pub const TAPES_MAX: usize = sw_session_api::TAPES_MAX;
 
 /// Which tape a new run joins.

@@ -2,14 +2,14 @@
 //! not built yet (CSV, pcap, a device's log). The Timeline page's own two buttons, and a file dropped on the window,
 //! open or import at once by the file's kind (FILE-3).
 //!
-//! Every way that can run sends the command `session.open_file`, through the gate as the person at the window: it
+//! Every way that can run sends the command `session.tapes.open_file`, through the gate as the person at the window: it
 //! opens a project or reads a sound file by the path's extension, whatever dialog or drop it came from. A file
 //! dropped where the timeline's pointer is starts at the time under the pointer; one dropped elsewhere starts at the
 //! time its own header says, else now. A dialog is a [Picker]: the app's is the system's file dialog, a test's one
 //! that answers a path.
 //!
 //! A sound file dropped on a sound lane goes where the zone under the pointer says (FILE-4): onto that track with
-//! `session.open_file_onto`, from the drop's time, after the track's end or at the file's own time, or on a track
+//! `session.tapes.open_file_onto`, from the drop's time, after the track's end or at the file's own time, or on a track
 //! of its own. The bottom bar then offers to move the drop's files to another of those places (module `placed`).
 //!
 //! File, Import asks on the bottom bar where the picked file goes before it reads it (FILE-5, module `import`): onto a
@@ -60,7 +60,7 @@ pub use placed::{KEEP, PLACED, Place};
 pub use native::Dialog;
 
 /// The File menu's Open: a project, asked for in a dialog.
-pub const OPEN: &str = "session.open_file";
+pub const OPEN: &str = "session.tapes.open_file";
 /// The File, Import menu's Audio…: a sound file, asked for in a dialog.
 pub const IMPORT_AUDIO: &str = "session.import_audio";
 /// The File, Import menu's CSV…: not built yet.

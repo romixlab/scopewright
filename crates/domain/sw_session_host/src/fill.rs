@@ -1,7 +1,7 @@
 //! When a session's store in RAM is expected to reach its limit (PLAT-39).
 //!
 //! The keeper samples how much the store took in, what it holds and what it dropped, at each look. [Fill] keeps the
-//! samples of the last [WINDOW], one per [SAMPLE_GAP], and gives the rate over them once they span [SPAN_MIN];
+//! samples of the last 30 s, one per 0.5 s, and gives the rate over them once they span 5 s;
 //! [forecast] turns it into the time left until the store holds its limit, told only within the setting
 //! `session.memory_warn`.
 
@@ -23,9 +23,9 @@ const SAMPLE_GAP: Nanos<i64> = Nanos::new(500_000_000);
 /// Most samples kept: [WINDOW] over [SAMPLE_GAP], and one more.
 const SAMPLES_MAX: Count<Sample, u8> = Count::new(61);
 
-/// The bytes a store took in, sampled over the last [WINDOW].
+/// The bytes a store took in, sampled over the last 30 s.
 #[derive(Debug, Default)]
-pub(crate) struct Fill {
+pub struct Fill {
     /// When, and the bytes it held and dropped together then; oldest first.
     samples: VecDeque<(SessionTime, Bytes)>,
 }
@@ -33,7 +33,7 @@ pub(crate) struct Fill {
 impl Fill {
     /// Notes that the store took in `total` bytes by `at`. A total below the last one, as after a spill or a new
     /// store, starts the samples anew.
-    pub(crate) fn add(&mut self, at: SessionTime, total: Bytes) {
+    pub fn add(&mut self, at: SessionTime, total: Bytes) {
         if self.samples.back().is_some_and(|(_, last)| *last > total) {
             self.samples.clear();
         }
@@ -52,8 +52,8 @@ impl Fill {
     }
 
     /// The time until `room` more bytes are taken in at the rate of the samples; `None` while they span less than
-    /// [SPAN_MIN] or the store takes nothing in.
-    pub(crate) fn time_to(&self, room: Bytes) -> Option<Secs<u32>> {
+    /// 5 s or the store takes nothing in.
+    pub fn time_to(&self, room: Bytes) -> Option<Secs<u32>> {
         let (Some((first, from)), Some((last, to))) = (self.samples.front(), self.samples.back()) else {
             return None;
         };
@@ -72,7 +72,7 @@ impl Fill {
 
 /// When the store that `held` describes reaches `memory_max`, if within `warn`: `None` past it, for a `warn` of 0,
 /// and once the store is full or drops. Rounded up to [STEP] seconds, so a reader is told of a change only as often.
-pub(crate) fn forecast(fill: &Fill, held: &Held, memory_max: Bytes, warn: Secs<u32>) -> Option<Secs<u32>> {
+pub fn forecast(fill: &Fill, held: &Held, memory_max: Bytes, warn: Secs<u32>) -> Option<Secs<u32>> {
     if warn.get() == 0 || held.full || held.dropped.get() > 0 {
         return None;
     }
@@ -82,7 +82,7 @@ pub(crate) fn forecast(fill: &Fill, held: &Held, memory_max: Bytes, warn: Secs<u
 }
 
 /// Seconds a forecast is rounded up to.
-pub(crate) const STEP: u32 = 5;
+pub const STEP: u32 = 5;
 
 #[cfg(test)]
 mod tests {

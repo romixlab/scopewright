@@ -1,5 +1,6 @@
 //! A save as a job of the session (PLAT-8): it runs on a task of its own while the session answers, shows in
-//! `session.jobs`, runs one at a time and to its end, and a copy of a project on disk keeps what was written meanwhile.
+//! `session.jobs.list`, runs one at a time and to its end, and a copy of a project on disk keeps what was written
+//! meanwhile.
 
 use crate::project::{at, wrong_state};
 use crate::session::cycle;
@@ -9,7 +10,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_commands::{HeldTasks, SAVE_TASK};
-use sw_session_api::{JobInfoOwned, JobStateOwned, Session as _};
+use sw_session_api::{JobInfoOwned, JobStateOwned, Jobs as _, Project as _, Session as _};
 
 /// Steps the test runtime takes at most for a call to reach a state.
 const STEPS_MAX: usize = 64;
@@ -26,8 +27,8 @@ fn step(work: &mut Pin<Box<dyn Future<Output = ()> + Send>>) -> bool {
 
 /// The save jobs of the bench's session.
 async fn saves(bench: &Bench) -> Vec<JobInfoOwned> {
-    let jobs = bench.served.session().jobs(&Bench::person()).await.expect("listed").into_inner();
-    jobs.into_iter().filter(|job| job.path.as_str().starts_with("session.save")).collect()
+    let jobs = bench.served.session().jobs().list(&Bench::person()).await.expect("listed").into_inner();
+    jobs.into_iter().filter(|job| job.path.as_str().starts_with("session.project.save")).collect()
 }
 
 /// Lets the runtime go on until `bench` lists a save job.
@@ -49,18 +50,18 @@ async fn a_save_runs_as_a_job_while_the_session_answers() {
     let file = bench.root.path().join("bench.wwt");
     let served = bench.served.clone();
     let to = at(&file);
-    let call = tokio::spawn(async move { served.session().save_as(&Bench::person(), to).await });
+    let call = tokio::spawn(async move { served.session().project().save_as(&Bench::person(), to).await });
 
     let job = until_listed(&bench).await;
-    assert_eq!((job.path.as_str(), &job.state), ("session.save_as", &JobStateOwned::Running), "{job:?}");
+    assert_eq!((job.path.as_str(), &job.state), ("session.project.save_as", &JobStateOwned::Running), "{job:?}");
     let session = bench.served.session();
     let cx = Bench::person();
     let current = session.current(&cx).await.expect("the session answers while it saves");
     assert_eq!(current.path, None, "not saved yet");
     assert!(!file.exists(), "nothing written before the job runs");
-    assert!(wrong_state(&session.save(&cx).await), "one save at a time");
-    assert!(wrong_state(&session.discard_and_close(&cx).await), "no close while a save runs");
-    assert!(wrong_state(&session.cancel_job(&cx, job.id).await), "a save runs to its end");
+    assert!(wrong_state(&session.project().save(&cx).await), "one save at a time");
+    assert!(wrong_state(&session.project().discard_and_close(&cx).await), "no close while a save runs");
+    assert!(wrong_state(&session.jobs().cancel(&cx, job.id).await), "a save runs to its end");
 
     let mut work = tasks.take().expect("a save is held");
     while !step(&mut work) {}
@@ -82,14 +83,14 @@ async fn a_copy_saved_under_a_new_name_keeps_an_act_made_while_it_copied() {
     let first = bench.root.path().join("first.wwt");
     let save = |to| {
         let served = bench.served.clone();
-        tokio::spawn(async move { served.session().save_as(&Bench::person(), to).await })
+        tokio::spawn(async move { served.session().project().save_as(&Bench::person(), to).await })
     };
     let call = save(at(&first));
     until_listed_running(&bench).await;
     let mut work = tasks.take().expect("a save is held");
     while !step(&mut work) {}
     call.await.expect("the call ends").expect("saved");
-    session.close(&cx).await.expect("saved");
+    session.project().close(&cx).await.expect("saved");
     session.open(&cx, at(&first)).await.expect("opened");
 
     let second = bench.root.path().join("second.wwt");

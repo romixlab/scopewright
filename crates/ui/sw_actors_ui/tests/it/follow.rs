@@ -11,7 +11,7 @@ use sw_actors::{Connection, Joining};
 use sw_actors_ui::AgentsPanel;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{ActorKind, DeviceMatchOwned, Effects, Face, GrantEnd, GrantSpecOwned, SessionTime};
-use sw_api::sw_session_api::Session as _;
+use sw_api::sw_session_api::{History as _, Session as _};
 use sw_commands::CHANGE_READERS_MAX;
 use wire_weaver::CallContext;
 use ww_si::Nanos;
@@ -91,7 +91,7 @@ fn a_panel_that_lost_the_changes_follows_them_again() {
     let mut h = bench.harness();
     let local = CallContext::local();
     let others: Vec<_> = (0..CHANGE_READERS_MAX)
-        .map(|_| futures_lite::future::block_on(bench.served.session().changes(&local, None)).expect("served"))
+        .map(|_| futures_lite::future::block_on(bench.served.session().history().changes(&local, None)).expect("served"))
         .collect();
     next_frames(&mut h);
 

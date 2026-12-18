@@ -12,7 +12,8 @@ use sw_api_types::{EntryRef, MarkerKind, SessionId, SessionTime, TargetOwned, Tr
 use sw_capture_api::{Capture as _, TrackFilterOwned};
 use sw_commands::SESSION;
 use sw_session_api::{
-    AlignmentOwned, COMPARED_MAX, CompareError, ComparisonOwned, KeptOwned, Session as _, SessionError, UserItemKindOwned, ViewLayoutOwned,
+    AlignmentOwned, COMPARED_MAX, CompareError, ComparisonOwned, History as _, KeptOwned, Project as _, Session as _, SessionError,
+    Threads as _, UserItemKindOwned, ViewLayoutOwned,
 };
 use sw_view_api::View as _;
 use ww_api::prelude::MaxLen;
@@ -52,12 +53,12 @@ async fn two(bench: &Bench) -> (SessionId, [TrackRef; 2], [EntryRef; 2]) {
     let person = Bench::person();
     uart(bench).await;
     let in_a = (rx(bench).await, mark(bench, 500_000_000).await);
-    session.save_as(&person, at(&bench.root.path().join("a.wwt"))).await.expect("saved");
+    session.project().save_as(&person, at(&bench.root.path().join("a.wwt"))).await.expect("saved");
     tokio::time::advance(Duration::from_secs(5)).await;
     let b = session.new(&person, name("bench B")).await.expect("room for one more");
     uart(bench).await;
     let in_b = (rx(bench).await, mark(bench, 6_500_000_000).await);
-    session.save_as(&person, at(&bench.root.path().join("b.wwt"))).await.expect("saved");
+    session.project().save_as(&person, at(&bench.root.path().join("b.wwt"))).await.expect("saved");
     (b, [in_a.0, in_b.0], [in_a.1, in_b.1])
 }
 
@@ -81,7 +82,7 @@ async fn starts(bench: &Bench) -> Vec<SessionTime> {
 
 /// The comments and markers of the person's session, by text or name.
 async fn items(bench: &Bench) -> Vec<String> {
-    let page = bench.served.session().user_items(&Bench::person(), None, 50).await.expect("readable");
+    let page = bench.served.session().threads().user_items(&Bench::person(), None, 50).await.expect("readable");
     let said = |item: &sw_session_api::UserItemInfoOwned| match &item.what {
         UserItemKindOwned::Marker { name, .. } => Some(name.as_str().to_owned()),
         UserItemKindOwned::Comment { text, .. } => Some(text.as_str().to_owned()),
@@ -115,7 +116,7 @@ async fn two_projects_line_up_by_wall_time_then_by_a_marker_in_each() {
         panic!("two projects")
     };
     assert_eq!((a1, b1), (a0, a0), "B moved six seconds back, its marker onto A's");
-    session.undo(&person).await.expect("the alignment is an entry");
+    session.history().undo(&person).await.expect("the alignment is an entry");
     assert_eq!(starts(&bench).await, [a0, b0], "undone, B is back on its wall time");
 }
 
@@ -131,7 +132,7 @@ async fn a_marker_on_one_projects_lane_lands_in_its_session_and_a_comment_on_two
     marked.expect("put in B");
     let tags = MaxLen::new(Vec::new()).expect("none");
     let both = on(&[TargetOwned::Track(a_rx), TargetOwned::Track(b_rx)]);
-    session.comment(&person, both, text("both"), tags).await.expect("put in the comparison");
+    session.threads().comment(&person, both, text("both"), tags).await.expect("put in the comparison");
     assert_eq!(items(&bench).await, ["both"], "the comparison holds the comment on two projects alone");
 
     session.attach(&person, b).await.expect("open");
@@ -165,9 +166,9 @@ async fn a_comparison_reopens_with_its_layout_and_opens_the_projects_it_compares
     assert_eq!(refused_layout, Some(SessionError::Compare { why: CompareError::NotLayout }));
     session.set_layout(&person, before.layout.clone()).await.expect("a layout");
 
-    session.close(&person).await.expect("nothing to save");
+    session.project().close(&person).await.expect("nothing to save");
     session.attach(&person, b).await.expect("open");
-    session.close(&person).await.expect("saved");
+    session.project().close(&person).await.expect("saved");
     let file = comparison_file(&bench);
     let reopened = session.open(&person, at(&file)).await.expect("the comparison opens");
     assert_ne!(reopened, c);
@@ -198,7 +199,7 @@ async fn a_session_in_ram_spills_to_be_compared_and_a_comparison_needs_two_proje
 
     let c = session.compare(&person, sessions(&[SESSION, b]), AlignmentOwned::Wall).await.expect("compared");
     session.attach(&person, b).await.expect("open");
-    let storage = session.current(&person).await.expect("readable").storage;
+    let storage = session.project().storage(&person).await.expect("readable");
     assert!(storage.compared, "the bar says why B is on disk");
     assert!(matches!(storage.kept, KeptOwned::Spilled { .. }), "B spilled: {:?}", storage.kept);
     let nested = refused(session.compare(&person, sessions(&[b, c]), AlignmentOwned::Wall).await);
@@ -212,13 +213,13 @@ async fn a_session_closed_after_a_save_goes_on_untitled_on_a_clock_of_its_own() 
     let person = Bench::person();
     cycle(&bench).await;
     let a = bench.root.path().join("a.wwt");
-    session.save_as(&person, at(&a)).await.expect("saved");
-    session.close(&person).await.expect("nothing to save");
+    session.project().save_as(&person, at(&a)).await.expect("saved");
+    session.project().close(&person).await.expect("nothing to save");
 
     cycle(&bench).await;
     let b = bench.root.path().join("b.wwt");
-    session.save_as(&person, at(&b)).await.expect("the similar project saves");
-    session.close(&person).await.expect("nothing to save");
+    session.project().save_as(&person, at(&b)).await.expect("the similar project saves");
+    session.project().close(&person).await.expect("nothing to save");
 
     let a_id = session.open(&person, at(&a)).await.expect("the saved project opens");
     let b_id = session.open(&person, at(&b)).await.expect("the similar one opens");

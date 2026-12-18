@@ -6,7 +6,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RoleOwned, SourceRefOwned, TapeRun};
 use sw_capture_api::{Capture as _, CaptureError, CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
 use sw_fake_device::{FakeNumbers, ReceivedOwned, SAMPLE_STEP, TICKS};
-use sw_session_api::Session as _;
+use sw_session_api::{Session as _, Tapes as _};
 use wire_weaver::call::CallError;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen};
 use ww_si::Timed;
@@ -162,7 +162,7 @@ async fn without_sources_every_one_that_can_be_recorded_is() {
     assert_eq!(tracks.len(), 11, "two streams of the plug, three of each console, the rx of each UART, and ticks");
 
     let cx = Bench::person();
-    assert_eq!(bench.served.session().tapes(&cx).await.expect("readable")[0].name.as_str(), "power up");
+    assert_eq!(bench.served.session().tapes().list(&cx).await.expect("readable")[0].name.as_str(), "power up");
     let again = record(&bench, of_pw0(&["console[0].received"])).await;
     assert!(matches!(again, Err(CallError::Api(CaptureError::Recording))), "one recording at a time: {again:?}");
 }
@@ -184,14 +184,14 @@ async fn a_source_that_cannot_be_recorded_is_refused_and_opens_no_tape() {
     assert!(matches!(&gone, Err(CallError::Api(error)) if *error == expected), "{gone:?}");
     let none = record(&bench, of_pw0(&[])).await;
     assert!(matches!(none, Err(CallError::Api(CaptureError::NoSources))), "{none:?}");
-    assert!(bench.served.session().tapes(&Bench::person()).await.expect("readable").is_empty());
+    assert!(bench.served.session().tapes().list(&Bench::person()).await.expect("readable").is_empty());
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_removed_tape_stops_its_recording() {
     let bench = Bench::new();
     let tape = record(&bench, of_pw0(&["console[0].received"])).await.expect("a tape");
-    bench.served.session().remove_tape(&Bench::person(), tape.tape).await.expect("removed");
+    bench.served.session().tapes().remove(&Bench::person(), tape.tape).await.expect("removed");
     let state = bench.served.capture().state(&Bench::person()).await.expect("readable");
     assert_eq!(state, CaptureState::Idle);
     let next = record(&bench, of_pw0(&["console[0].received"])).await.expect("a new tape");

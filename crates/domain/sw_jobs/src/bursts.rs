@@ -1,7 +1,9 @@
-//! `session.find_bursts`: the bursts of a series track as a job (TL-15), and the named presets of their settings.
+//! `session.analyses.start` of bursts: the bursts of a series track as a job (TL-15), and the named presets of their
+//! settings.
 //!
 //! The job is one of the analyses (module `analysis`): a result per run of a series track, a part of its lane, its run
-//! shown over its events track at once, growing as bursts come. The presets come from the app's settings (`Commands::use_bursts_presets` of
+//! shown over its events track at once, growing as bursts come. The presets come from the app's settings
+//! (`Commands::use_bursts_presets` of
 //! `sw_commands`).
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
@@ -12,7 +14,9 @@ use eventfull_bursts::Error as BurstsError;
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
-use sw_session_api::{BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, Db, JobId, PRESETS_MAX, SessionError, Thresholds};
+use sw_session_api::{
+    AnalysisPresetOwned, AnalysisSettingsOwned, BURSTS_MAX, BurstsInfo, BurstsSettings, Db, JobId, PRESETS_MAX, SessionError, Thresholds,
+};
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_api::prelude::MaxLen;
@@ -38,12 +42,12 @@ const SHORTS: [u32; 6] = [100, 250, 500, 1_000, 2_000, 5_000];
 const LONGS: [u32; 6] = [100_000, 250_000, 500_000, 1_000_000, 2_000_000, 5_000_000];
 /// The gaps the menu offers.
 const GAPS: [u32; 7] = [1_000, 2_000, 3_000, 5_000, 10_000, 20_000, 50_000];
-/// Most channels the menu lists; `session.find_bursts` takes any.
+/// Most channels the menu lists; `session.analyses.start` takes any.
 const CHANNELS_MAX: u32 = 64;
 
 /// The bursts analysis.
 pub(crate) static KIND: Kind<BurstsSettings> = Kind {
-    path: "session.find_bursts",
+    path: "session.analyses.start",
     phase: "finding",
     task: "sw-bursts",
     producer: eventfull_bursts::PRODUCER,
@@ -114,7 +118,7 @@ pub fn list<H: Host>(session: &H) -> Vec<BurstsInfo> {
     analysis::list(&KIND, session, info)
 }
 
-/// What `session.bursts` says of `entry`.
+/// What `session.analyses.list` says of `entry`.
 fn info(entry: &Entry<BurstsSettings>) -> BurstsInfo {
     BurstsInfo {
         input: entry.input,
@@ -175,7 +179,7 @@ struct Choice {
 
 /// A bursts lane's entries: its thresholds, ticked where they hold, the presets, and Remove. `channels`: the
 /// input's channels, `None` where its run cannot be read.
-pub fn settings_entries(bursts: &BurstsInfo, presets: &[BurstsPresetOwned], running: bool, channels: Option<u32>) -> Vec<Offer> {
+pub fn settings_entries(bursts: &BurstsInfo, presets: &[AnalysisPresetOwned], running: bool, channels: Option<u32>) -> Vec<Offer> {
     let now = bursts.settings;
     let again = if running {
         "They are being found: a change starts again."
@@ -282,7 +286,7 @@ fn channel_choices(now: BurstsSettings, channels: Option<u32>) -> Vec<Choice> {
 
 /// The entries of the Presets submenu: one per preset of the app's settings, ticked where the lane's settings are
 /// its own.
-fn preset_entries(now: BurstsSettings, presets: &[BurstsPresetOwned], (running, channels): (bool, Option<u32>)) -> Vec<Offer> {
+fn preset_entries(now: BurstsSettings, presets: &[AnalysisPresetOwned], (running, channels): (bool, Option<u32>)) -> Vec<Offer> {
     if presets.is_empty() {
         return vec![Offer {
             id: format!("{PREFIX}presets.none"),
@@ -294,25 +298,32 @@ fn preset_entries(now: BurstsSettings, presets: &[BurstsPresetOwned], (running, 
         }];
     }
     let again = if running { " They are being found: it starts again." } else { "" };
-    presets
-        .iter()
-        .map(|preset| Offer {
-            id: format!("{PREFIX}preset.{}", preset.name.as_str()),
-            label: preset.name.to_string(),
-            hover: format!("{}.{again}", described(preset.settings)),
-            off: entry_refused(preset.settings, channels),
+    of_bursts(presets)
+        .map(|(name, settings)| Offer {
+            id: format!("{PREFIX}preset.{name}"),
+            label: name.to_owned(),
+            hover: format!("{}.{again}", described(settings)),
+            off: entry_refused(settings, channels),
             menu: vec!["Presets".to_owned()],
-            checked: Some(preset.settings == now),
+            checked: Some(settings == now),
         })
         .collect()
 }
 
+/// The presets of bursts among `presets`: each name with its settings.
+fn of_bursts(presets: &[AnalysisPresetOwned]) -> impl Iterator<Item = (&str, BurstsSettings)> {
+    presets.iter().filter_map(|preset| match preset.settings {
+        AnalysisSettingsOwned::Bursts(settings) => Some((preset.name.as_str(), settings)),
+        _ => None,
+    })
+}
+
 /// `settings` with the change of entry `id`; `None` for an id of no setting, and for an end of a ratio criterion
 /// that is not set.
-pub fn changed(settings: BurstsSettings, id: &str, presets: &[BurstsPresetOwned]) -> Option<BurstsSettings> {
+pub fn changed(settings: BurstsSettings, id: &str, presets: &[AnalysisPresetOwned]) -> Option<BurstsSettings> {
     let (kind, value) = id.strip_prefix(PREFIX)?.split_once('.')?;
     match kind {
-        "preset" => presets.iter().find(|p| p.name.as_str() == value).map(|p| p.settings),
+        "preset" => of_bursts(presets).find(|(name, _)| *name == value).map(|(_, settings)| settings),
         "ratio-on" => with_ratio_on(settings, value),
         "ratio-off" => with_ratio_off(settings, value),
         "channel" => Some(BurstsSettings { channel: value.parse().ok()?, ..settings }),
@@ -443,7 +454,7 @@ fn refused(error: &BurstsError) -> CallError<SessionError> {
     }
 }
 
-/// A preset of the app's settings that `session.bursts_presets` leaves out, and why.
+/// A preset of the app's settings that `session.analyses.presets` leaves out, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PresetLeftOut {
     /// Its name.
@@ -459,7 +470,7 @@ impl core::fmt::Display for PresetLeftOut {
 }
 
 /// The presets of `settings` the command API lists, the first [PRESETS_MAX] it takes, and those it leaves out.
-pub fn presets(settings: &sw_settings::BurstsSettings) -> (Vec<BurstsPresetOwned>, Vec<PresetLeftOut>) {
+pub fn presets(settings: &sw_settings::BurstsSettings) -> (Vec<AnalysisPresetOwned>, Vec<PresetLeftOut>) {
     let mut taken = Vec::new();
     let mut left_out = Vec::new();
     for preset in &settings.presets {
@@ -477,7 +488,7 @@ pub fn presets(settings: &sw_settings::BurstsSettings) -> (Vec<BurstsPresetOwned
 }
 
 /// The command API's preset for `preset` of the settings; why it is refused.
-fn preset_of(preset: &sw_settings::BurstsPreset) -> Result<BurstsPresetOwned, &'static str> {
+fn preset_of(preset: &sw_settings::BurstsPreset) -> Result<AnalysisPresetOwned, &'static str> {
     let Ok(name) = MaxLen::new(preset.name.clone()) else {
         return Err("its name is over 64 bytes");
     };
@@ -494,7 +505,7 @@ fn preset_of(preset: &sw_settings::BurstsPreset) -> Result<BurstsPresetOwned, &'
     };
     match settings.refused() {
         Some(why) => Err(why),
-        None => Ok(BurstsPresetOwned { name, settings }),
+        None => Ok(AnalysisPresetOwned { name, settings: AnalysisSettingsOwned::Bursts(settings) }),
     }
 }
 

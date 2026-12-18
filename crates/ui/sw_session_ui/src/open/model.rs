@@ -1,7 +1,7 @@
-//! The commands the opening sends: a dialog if asked, then `session.open_file`, or `session.open_file_onto` for a file
-//! dropped on a sound lane (FILE-4), on the window's connection as the person at it; the reads of the jobs that read
-//! sound files, and their cancels (FILE-2); `session.remove_file_run` of the files a drop moves; and for File, Import
-//! the dialog and `session.onto_tracks`, the tracks the picked file can go onto (FILE-5).
+//! The commands the opening sends: a dialog if asked, then `session.tapes.open_file`, or `session.tapes.open_file_onto`
+//! for a file dropped on a sound lane (FILE-4), on the window's connection as the person at it; the reads of the jobs
+//! that read sound files, and their cancels (FILE-2); `session.tapes.remove_file_run` of the files a drop moves; and
+//! for File, Import the dialog and `session.tapes.onto_tracks`, the tracks the picked file can go onto (FILE-5).
 
 use super::{Folders, PICKED_MAX, PickKind, Picker};
 use std::path::PathBuf;
@@ -99,6 +99,7 @@ pub(crate) async fn pick_import(api: Api, (picker, folders): (Arc<dyn Picker>, F
         let tracks = match file_path(&file) {
             Ok(path) => api
                 .session()
+                .tapes()
                 .onto_tracks(&api.cx(), path)
                 .await
                 .map(|tracks| tracks.into_inner())
@@ -114,7 +115,7 @@ pub(crate) async fn pick_import(api: Api, (picker, folders): (Arc<dyn Picker>, F
 pub(crate) async fn remove(api: Api, offer: u32, runs: Vec<RunId>) -> Done {
     let cx = api.cx();
     for run in runs {
-        if let Err(error) = api.session().remove_file_run(&cx, run).await {
+        if let Err(error) = api.session().tapes().remove_file_run(&cx, run).await {
             return Done::Removed { offer, result: Err(error.to_string()) };
         }
     }
@@ -126,23 +127,23 @@ pub(crate) async fn jobs(api: Api, jobs: Vec<JobId>) -> Done {
     let cx = api.cx();
     let mut read = Vec::with_capacity(jobs.len());
     for job in jobs {
-        read.push((job, api.session().job(&cx, job).await.map_err(|e| e.to_string())));
+        read.push((job, api.session().jobs().one(&cx, job).await.map_err(|e| e.to_string())));
     }
     Done::Jobs(read)
 }
 
 /// Asks job `job` to stop.
 pub(crate) async fn cancel(api: Api, job: JobId) -> Done {
-    let result = api.session().cancel_job(&api.cx(), job).await.map_err(|e| e.to_string());
+    let result = api.session().jobs().cancel(&api.cx(), job).await.map_err(|e| e.to_string());
     Done::Stopped { job, result }
 }
 
-/// `session.open_file` of `file`, or `session.open_file_onto` where `how` names a track.
+/// `session.tapes.open_file` of `file`, or `session.tapes.open_file_onto` where `how` names a track.
 async fn send(api: &Api, file: &std::path::Path, (how, spill): (How, Spill)) -> Result<FileOpened, String> {
     let (path, cx) = (file_path(file)?, api.cx());
     let opened = match how {
-        How::New(at) => api.session().open_file(&cx, path, at, spill).await,
-        How::Onto(track, start) => api.session().open_file_onto(&cx, path, track, start, spill).await,
+        How::New(at) => api.session().tapes().open_file(&cx, path, at, spill).await,
+        How::Onto(track, start) => api.session().tapes().open_file_onto(&cx, path, track, start, spill).await,
     };
     opened.map_err(|e| e.to_string())
 }

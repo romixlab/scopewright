@@ -8,7 +8,7 @@ use futures_lite::StreamExt;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{CursorId, MarkerKind, SessionTime};
-use sw_session_api::{ChangeKind, Session as _};
+use sw_session_api::{ChangeKind, History as _, Project as _, Session as _, Threads as _};
 use sw_view_api::View as _;
 use wire_weaver::call::CallError;
 use wire_weaver::stream::Positioned;
@@ -23,7 +23,7 @@ async fn a_project_another_process_writes_opens_to_read() {
     let cx = Bench::person();
     cycle(&writer).await;
     let file = writer.root.path().join("held.wwt");
-    writer.served.session().save_as(&cx, at(&file)).await.expect("saved");
+    writer.served.session().project().save_as(&cx, at(&file)).await.expect("saved");
 
     let reader = Bench::on_files_at([8; 16], WALL_ZERO);
     let session = reader.served.session();
@@ -39,7 +39,7 @@ async fn a_project_another_process_writes_opens_to_read() {
         .set_cursor(&cx, CursorId::A, Some(SessionTime::new(Nanos::new(10))))
         .await
         .expect("the view moves");
-    session.close(&cx).await.expect("a read-only session closes");
+    session.project().close(&cx).await.expect("a read-only session closes");
     assert!(!session.current(&cx).await.expect("the session left").read_only);
 }
 
@@ -49,10 +49,17 @@ async fn a_read_only_session_hears_what_the_writer_adds() {
     let cx = Bench::person();
     cycle(&writer).await;
     let file = writer.root.path().join("held.wwt");
-    writer.served.session().save_as(&cx, at(&file)).await.expect("saved");
+    writer.served.session().project().save_as(&cx, at(&file)).await.expect("saved");
     let reader = Bench::on_files_at([8; 16], WALL_ZERO);
     reader.served.session().open(&cx, at(&file)).await.expect("opened to read");
-    let ((), mut changes) = reader.served.session().changes(&cx, None).await.expect("the stream opens").expect("the feed opens");
+    let ((), mut changes) = reader
+        .served
+        .session()
+        .history()
+        .changes(&cx, None)
+        .await
+        .expect("the stream opens")
+        .expect("the feed opens");
 
     writer
         .served
@@ -60,7 +67,7 @@ async fn a_read_only_session_hears_what_the_writer_adds() {
         .mark(&cx, time(10), text("from the writer"), MarkerKind::Note)
         .await
         .expect("put");
-    writer.served.session().save(&cx).await.expect("saved");
+    writer.served.session().project().save(&cx).await.expect("saved");
     let gap = async {
         while let Some(item) = changes.next().await {
             if let Positioned::Item { value, .. } = item.expect("a change") {
@@ -72,6 +79,6 @@ async fn a_read_only_session_hears_what_the_writer_adds() {
         panic!("the feed ended");
     };
     tokio::time::timeout(FOLLOW_MAX, gap).await.expect("the reader hears of the marker");
-    let items = reader.served.session().user_items(&cx, None, 10).await.expect("readable");
+    let items = reader.served.session().threads().user_items(&cx, None, 10).await.expect("readable");
     assert_eq!(items.items.len(), 1, "the writer's marker reads");
 }

@@ -2,7 +2,7 @@
 //! outside the tapes' lock, and the run joins its tape once the file is read.
 //!
 //! A session asked to spill first moves its data to disk before the samples go in, so RAM holds only the store's
-//! pieces in flight. `session.cancel_job` stops the read between blocks; a read cancelled or failed drops its run.
+//! pieces in flight. `session.jobs.cancel` stops the read between blocks; a read cancelled or failed drops its run.
 
 use crate::calls::{connection, tape_error};
 use crate::marks;

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_commands::{SESSION, UNTITLED};
-use sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, Session as _, SessionError};
+use sw_session_api::{PROJECT_PATH_MAX, Project as _, ProjectPathOwned, Session as _, SessionError, Tapes as _};
 use sw_settings::AgentsSettings;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -42,10 +42,10 @@ async fn a_project_saved_under_a_name_opens_again_with_its_tapes() {
     let session = bench.served.session();
     let cx = Bench::person();
     let tape = cycle(&bench).await;
-    session.rename_tape(&cx, tape.tape, name("plug test")).await.expect("a tape of the session");
+    session.tapes().rename(&cx, tape.tape, name("plug test")).await.expect("a tape of the session");
     assert!(scratch(&bench).is_empty(), "the untitled project lies in RAM");
     let file = kept.path().join("bench.wwt");
-    session.save_as(&cx, at(&file)).await.expect("saved");
+    session.project().save_as(&cx, at(&file)).await.expect("saved");
     let current = session.current(&cx).await.expect("the one session");
     assert_eq!((current.name.as_str(), current.path, current.unsaved), ("bench", Some(at(&file)), false));
     assert!(scratch(&bench).is_empty(), "the untitled project's folder is gone");
@@ -54,13 +54,13 @@ async fn a_project_saved_under_a_name_opens_again_with_its_tapes() {
     assert_eq!(next.tape, tape.tape, "the next act joins tape 1");
     assert_ne!(next.run, tape.run, "on a run of its own: the save closed the first");
     assert!(session.current(&cx).await.expect("the one session").unsaved);
-    session.save(&cx).await.expect("saved again");
+    session.project().save(&cx).await.expect("saved again");
     drop(bench);
 
     let bench = Bench::on_files();
     let session = bench.served.session();
     session.open(&cx, at(&file)).await.expect("opened");
-    let tapes = session.tapes(&cx).await.expect("readable");
+    let tapes = session.tapes().list(&cx).await.expect("readable");
     let names: Vec<_> = tapes.iter().map(|tape| (tape.name.as_str(), tape.end.is_some(), tape.runs.len())).collect();
     assert_eq!(names, [("plug test", true, 2)], "one tape of both runs");
     assert_eq!(bench.acts().await.len(), 2, "the acts read from the project");
@@ -73,14 +73,14 @@ async fn unsaved_changes_hold_a_close_until_discarded() {
     let session = bench.served.session();
     let cx = Bench::person();
     let other = bench.root.path().join("other.wwt");
-    session.save_as(&cx, at(&other)).await.expect("an empty project saves");
-    session.close(&cx).await.expect("nothing to save");
+    session.project().save_as(&cx, at(&other)).await.expect("an empty project saves");
+    session.project().close(&cx).await.expect("nothing to save");
     cycle(&bench).await;
-    assert!(wrong_state(&session.close(&cx).await), "a close waits for a save");
-    session.discard_and_close(&cx).await.expect("discarded");
+    assert!(wrong_state(&session.project().close(&cx).await), "a close waits for a save");
+    session.project().discard_and_close(&cx).await.expect("discarded");
     let current = session.current(&cx).await.expect("the one session");
     assert_eq!((current.id, current.name.as_str(), current.path, current.unsaved), (SESSION, UNTITLED, None, false));
-    assert!(session.tapes(&cx).await.expect("readable").is_empty());
+    assert!(session.tapes().list(&cx).await.expect("readable").is_empty());
     assert!(scratch(&bench).is_empty(), "a new untitled project in RAM");
     session.open(&cx, at(&other)).await.expect("nothing to save");
     assert!(scratch(&bench).is_empty(), "the empty untitled session is gone");
@@ -93,8 +93,8 @@ async fn a_project_opens_beside_a_session_with_unsaved_changes() {
     let session = bench.served.session();
     let cx = Bench::person();
     let other = bench.root.path().join("other.wwt");
-    session.save_as(&cx, at(&other)).await.expect("an empty project saves");
-    session.close(&cx).await.expect("nothing to save");
+    session.project().save_as(&cx, at(&other)).await.expect("an empty project saves");
+    session.project().close(&cx).await.expect("nothing to save");
     cycle(&bench).await;
     let opened = session.open(&cx, at(&other)).await.expect("in a session of its own");
     assert_ne!(opened, SESSION);
@@ -108,8 +108,8 @@ async fn a_project_opens_beside_a_session_with_unsaved_changes() {
     );
 
     session.attach(&cx, SESSION).await.expect("an open session");
-    assert!(wrong_state(&session.close(&cx).await), "a close waits for a save");
-    session.discard_and_close(&cx).await.expect("discarded");
+    assert!(wrong_state(&session.project().close(&cx).await), "a close waits for a save");
+    session.project().discard_and_close(&cx).await.expect("discarded");
     let current = session.current(&cx).await.expect("the session left");
     assert_eq!((current.id, current.path, current.unsaved), (opened, Some(at(&other)), false));
     assert!(scratch(&bench).is_empty(), "the discarded untitled project's folder is gone");
@@ -121,20 +121,20 @@ async fn a_save_needs_a_name_and_a_new_file() {
     let bench = Bench::on_files();
     let session = bench.served.session();
     let cx = Bench::person();
-    assert!(wrong_state(&session.save(&cx).await), "an untitled project is saved with save_as");
+    assert!(wrong_state(&session.project().save(&cx).await), "an untitled project is saved with save_as");
     let taken = bench.root.path().join("taken.wwt");
     std::fs::write(&taken, b"not a project").expect("written");
-    assert_eq!(refused(session.save_as(&cx, at(&taken)).await), Some(SessionError::Exists));
+    assert_eq!(refused(session.project().save_as(&cx, at(&taken)).await), Some(SessionError::Exists));
     assert_eq!(refused(session.open(&cx, at(&taken)).await), Some(SessionError::NotAProject));
     let missing = bench.root.path().join("missing");
     assert_eq!(refused(session.open(&cx, at(&missing)).await), Some(SessionError::NotFound));
 }
 
-/// The agent's `session.save_as(to)`, which the person approves.
+/// The agent's `session.project.save_as(to)`, which the person approves.
 async fn agent_saves_as(bench: &Bench, to: &str) -> Result<(), CallError<SessionError>> {
     let served = Arc::clone(&bench.served);
     let to = path(to);
-    let call = tokio::spawn(async move { served.session().save_as(&Bench::agent(), to).await });
+    let call = tokio::spawn(async move { served.session().project().save_as(&Bench::agent(), to).await });
     bench.approve_next().await;
     call.await.expect("the task ends")
 }
@@ -183,7 +183,7 @@ async fn an_agent_opens_a_project_anywhere_by_default() {
     let bench = Bench::on_files();
     let session = bench.served.session();
     let (cx, agent) = (Bench::person(), Bench::agent());
-    session.spill(&cx).await.expect("spilled");
+    session.project().spill(&cx).await.expect("spilled");
     let spilled = scratch(&bench);
     let [live] = spilled.as_slice() else {
         panic!("one untitled project on disk: {spilled:?}")
@@ -195,7 +195,7 @@ async fn an_agent_opens_a_project_anywhere_by_default() {
     );
 
     let outside = bench.root.path().join("elsewhere.wwt");
-    session.save_as(&cx, at(&outside)).await.expect("a person's path");
+    session.project().save_as(&cx, at(&outside)).await.expect("a person's path");
     session.open(&agent, at(&outside)).await.expect("a read anywhere");
     let current = session.current(&agent).await.expect("the agent's session");
     assert_eq!(current.path, Some(at(&outside)), "the agent is on the project it opened");
@@ -208,8 +208,9 @@ async fn an_agent_opens_a_project_only_in_the_projects_folder_without_read_anywh
     let session = bench.served.session();
     let (cx, agent) = (Bench::person(), Bench::agent());
     let outside = bench.root.path().join("elsewhere.wwt");
-    session.save_as(&cx, at(&outside)).await.expect("a person's path");
+    session.project().save_as(&cx, at(&outside)).await.expect("a person's path");
     session
+        .project()
         .save_as(&cx, at(&bench.root.path().join("projects").join("inside.wwt")))
         .await
         .expect("a person's path");
@@ -260,18 +261,18 @@ async fn a_session_in_memory_has_no_project_file() {
     let session = bench.served.session();
     let cx = Bench::person();
     let file = bench.root.path().join("bench.wwt");
-    assert!(matches!(session.save_as(&cx, at(&file)).await, Err(CallError::Unavailable(_))), "no file");
+    assert!(matches!(session.project().save_as(&cx, at(&file)).await, Err(CallError::Unavailable(_))), "no file");
     assert!(matches!(session.open(&cx, at(&file)).await, Err(CallError::Unavailable(_))), "no file");
     cycle(&bench).await;
-    session.discard_and_close(&cx).await.expect("a new session in memory");
-    assert!(session.tapes(&cx).await.expect("readable").is_empty());
+    session.project().discard_and_close(&cx).await.expect("a new session in memory");
+    assert!(session.tapes().list(&cx).await.expect("readable").is_empty());
 }
 
 #[tokio::test(start_paused = true)]
 async fn an_untitled_project_without_tapes_goes_with_the_session() {
     let root = {
         let bench = Bench::on_files();
-        bench.served.session().spill(&Bench::person()).await.expect("spilled");
+        bench.served.session().project().spill(&Bench::person()).await.expect("spilled");
         assert_eq!(scratch(&bench).len(), 1, "the untitled project's folder");
         let Bench { root, .. } = bench;
         root
@@ -286,16 +287,16 @@ async fn a_project_opened_from_a_folder_saves_under_a_new_name() {
     let session = bench.served.session();
     let cx = Bench::person();
     cycle(&bench).await;
-    session.spill(&cx).await.expect("spilled");
+    session.project().spill(&cx).await.expect("spilled");
     let [spilled] = scratch(&bench).try_into().expect("one scratch folder");
     let first = bench.root.path().join("first.wwt");
-    session.save_as(&cx, at(&first)).await.expect("saved");
+    session.project().save_as(&cx, at(&first)).await.expect("saved");
     assert!(first.is_dir() && scratch(&bench).is_empty(), "moved there, the scratch folder gone: {spilled:?}");
-    session.close(&cx).await.expect("saved");
+    session.project().close(&cx).await.expect("saved");
 
     session.open(&cx, at(&first)).await.expect("opened");
     let second = bench.root.path().join("second.wwt");
-    session.save_as(&cx, at(&second)).await.expect("copied");
+    session.project().save_as(&cx, at(&second)).await.expect("copied");
     let current = session.current(&cx).await.expect("the one session");
     assert_eq!((current.path, current.unsaved), (Some(at(&second)), false));
     assert_eq!(bench.acts().await.len(), 1, "the act read from the copy");
@@ -308,13 +309,13 @@ async fn a_suggested_path_names_the_first_role_and_is_free() {
     let session = bench.served.session();
     let cx = Bench::person();
     cycle(&bench).await;
-    let first = session.suggest_path(&cx).await.expect("a suggestion");
+    let first = session.project().suggest_path(&cx).await.expect("a suggestion");
     let file = PathBuf::from(first.0.as_str());
     assert_eq!(file.parent(), Some(bench.root.path().join("projects").as_path()), "in the projects folder");
     let name = file.file_name().and_then(|name| name.to_str()).expect("a name");
     assert!(name.starts_with("pw0-") && name.ends_with(".wwt"), "the role and the date: {name}");
-    session.save_as(&cx, first.clone()).await.expect("saved there");
-    let second = session.suggest_path(&cx).await.expect("a suggestion");
+    session.project().save_as(&cx, first.clone()).await.expect("saved there");
+    let second = session.project().suggest_path(&cx).await.expect("a suggestion");
     assert!(second.0.as_str().ends_with("-2.wwt"), "the name taken gets a number: {second:?}");
 }
 
@@ -323,7 +324,7 @@ async fn a_suggested_path_names_the_first_opened_file_before_a_role() {
     let bench = Bench::on_files();
     cycle(&bench).await;
     crate::tapes::open(&bench, "ice crackle.wav", false).await;
-    let suggested = bench.served.session().suggest_path(&Bench::person()).await.expect("a suggestion");
+    let suggested = bench.served.session().project().suggest_path(&Bench::person()).await.expect("a suggestion");
     let name = Path::new(suggested.0.as_str()).file_name().and_then(|name| name.to_str()).expect("a name");
     assert!(name.starts_with("ice crackle-") && name.ends_with(".wwt"), "the file's name and the date: {name}");
 }

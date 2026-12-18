@@ -4,10 +4,22 @@
 //! [SessionApi] is the `session` area of the command API root (`sw_api`). `sw_session` does the work.
 #![cfg_attr(not(feature = "std"), no_std)]
 
+pub mod analyses;
 mod compare;
-mod threads;
+pub mod history;
+pub mod jobs;
+pub mod project;
+pub mod sources;
+pub mod tapes;
+pub mod threads;
 
+pub use analyses::*;
 pub use compare::*;
+pub use history::*;
+pub use jobs::*;
+pub use project::*;
+pub use sources::*;
+pub use tapes::*;
 pub use threads::*;
 
 use sw_api_types::{
@@ -23,11 +35,7 @@ use ww_si::{Count, Index, Millis, Permille, Secs, Seq};
 mod bursts;
 mod rate;
 mod spectrogram;
-#[cfg(feature = "std")]
-pub use bursts::BurstsPresetOwned;
-pub use bursts::{
-    BURSTS_MAX, BurstsInfo, BurstsPreset, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, PRESET_NAME_MAX, PRESETS_MAX, Thresholds,
-};
+pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
 pub use rate::{FIELD_NAMES_MAX, FIELD_PATH_MAX, RATES_MAX, RateFilter, RateInfo, RateSettings};
 #[cfg(feature = "std")]
 pub use rate::{RateFilterOwned, RateInfoOwned, RateSettingsOwned};
@@ -116,8 +124,6 @@ pub struct SessionInfo<'i> {
     pub path: Option<ProjectPath<'i>>,
     /// It has changes not saved.
     pub unsaved: bool,
-    /// Where its data lies and how much there is (PLAT-8).
-    pub storage: Storage<'i>,
     /// Its project is written by another process: opened read-only, it follows the file and refuses every change.
     pub read_only: bool,
     /// It is a comparison of other projects (PLAT-32): `compared` says which.
@@ -166,7 +172,7 @@ pub enum SpillWhy {
         /// The setting then.
         spill_idle: Secs<u32>,
     },
-    /// `session.spill` asked for it.
+    /// `session.project.spill` asked for it.
     Asked,
     /// A file opened into it spilled it first: asked to, or too large for its RAM limit (FILE-2).
     Opened,
@@ -471,9 +477,9 @@ pub struct Change {
 /// What changed; the reader follows with a bounded read.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = unib32)]
 pub enum ChangeKind {
-    /// The tapes: read `session.tapes` again.
+    /// The tapes: read `session.tapes.list` again.
     Tapes,
-    /// The sources: read `session.sources` again.
+    /// The sources: read `session.sources.list` again.
     Sources,
     /// The capture state: read `capture.state` again.
     Capture,
@@ -486,8 +492,9 @@ pub enum ChangeKind {
         /// How many were added.
         added: Count<Item, u32>,
     },
-    /// Comments or markers were put, changed or deleted: read `session.threads` or `session.user_items` again. `session.revert` takes this
-    /// entry back.
+    /// Comments or markers were put, changed or deleted: read `session.threads.list` or `session.threads.user_items`
+    /// again.
+    /// `session.history.revert` takes this entry back.
     Entry(EntryRef),
     /// The shared view.
     View,
@@ -506,10 +513,10 @@ pub enum ChangeKind {
     /// The resume point is gone: read everything again.
     Gap,
     /// A job started, moved on or ended, a spectrogram's track was written (TL-10), bursts were found (TL-15) or
-    /// windows counted (TL-17): read `session.jobs`, `session.spectrograms`, `session.bursts` and `session.rates`
-    /// again.
+    /// windows counted (TL-17): read `session.jobs.list` and
+    /// `session.analyses.list` again.
     Jobs,
-    /// The session's data moved to disk, or it holds its most in RAM (PLAT-8): read `session.current` again.
+    /// The session's data moved to disk, or it holds its most in RAM (PLAT-8): read `session.project.storage` again.
     Storage,
     /// A session of the process opened, closed, or was saved under another name (PLAT-8): read `session.list`
     /// again.
@@ -636,257 +643,26 @@ pub trait SessionApi {
     #[effect(destructive)]
     fn discard_untitled(path: ProjectPath<'i>) -> Result<(), SessionError>;
 
-    /// Saves the session's project where it was opened or last saved. A recording goes on into it.
-    #[effect(persist)]
-    fn save() -> Result<(), SessionError>;
+    /// The caller's entries taken back and done again, and the feed of what changed.
+    ww_impl!(history: HistoryApi);
 
-    /// Saves the session's project to a new file and goes on there; refuses a file that exists. A recording of a
-    /// session kept in RAM or in the untitled folder goes on into it; one of a project opened from a file is refused
-    /// for now (PLAT-25).
-    #[effect(persist)]
-    fn save_as(path: ProjectPath<'i>) -> Result<(), SessionError>;
+    /// The session's jobs: long commands in the background.
+    ww_impl!(jobs: JobsApi);
 
-    /// A free path in the projects folder to save the session under: the first opened file's name, else the first
-    /// device role, with the date (UTC). Unavailable without a disk.
-    #[effect(read)]
-    fn suggest_path() -> Result<ProjectPath<'i>, SessionError>;
+    /// The session's analyses: spectrograms, bursts and rates, each run as jobs into a lane of its own.
+    ww_impl!(analyses: AnalysesApi);
 
-    /// Moves the session's data from RAM to the untitled folder on disk now, as it does by itself past the settings
-    /// `session.spill_bytes` or `session.spill_idle` once they are set; a recording goes on through it. A session that
-    /// dropped data keeps its holes and drops no more. A session on disk already is left as it is. Unavailable without
-    /// a disk.
-    #[effect(persist)]
-    fn spill() -> Result<(), SessionError>;
+    /// The session's comment threads and markers.
+    ww_impl!(threads: ThreadsApi);
 
-    /// Closes the session; refuses unsaved changes.
-    #[effect(edit)]
-    fn close() -> Result<(), SessionError>;
+    /// The session's sources and the decoders attached to them.
+    ww_impl!(sources: SourcesApi);
 
-    /// Closes the session and drops its unsaved changes.
-    #[effect(destructive)]
-    fn discard_and_close() -> Result<(), SessionError>;
+    /// The session's tapes: listed, renamed, opened from files, split and removed.
+    ww_impl!(tapes: TapesApi);
 
-    /// The session's tapes, at most [TAPES_MAX].
-    #[effect(read)]
-    fn tapes() -> Result<MaxLen<RefVec<'i, TapeInfo<'i>>, TAPES_MAX>, SessionError>;
-
-    /// Renames a tape.
-    #[effect(edit)]
-    fn rename_tape(tape: TapeId, name: MaxLen<&'i str, TAPE_NAME_MAX>) -> Result<(), SessionError>;
-
-    /// Opens a sound file (WAV, FLAC) into the session as a run of the gathering tape, or of a tape of its own when
-    /// `own_tape`, a track holding its samples, from `start` or else from now. A job reads it; the run joins its tape
-    /// once read. A session without a disk refuses a file that does not fit its RAM limit with `NoRoom`, before
-    /// reading. An agent's path is relative to the app's sounds folder. A recording goes on meanwhile.
-    #[effect(edit)]
-    fn open_sound(path: FilePath<'i>, start: Option<SessionTime>, own_tape: bool) -> Result<OpenedFile, SessionError>;
-
-    /// Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as
-    /// `open` does; a sound file (`.wav`, `.flac`) into the session, as `open_sound` does on the gathering tape, a
-    /// large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header
-    /// says (a Broadcast WAV's `bext` origination), else now. Any other extension is refused with `NotOpenable`. An
-    /// agent's path is relative to the app's folders (AI-9).
-    #[effect(edit)]
-    fn open_file(path: FilePath<'i>, at: Option<SessionTime>, spill: Spill) -> Result<FileOpened, SessionError>;
-
-    /// Opens the sound file at `path` onto the sound track `track` of an earlier file, as `open_file` does a sound
-    /// (FILE-4): its run joins the tape of the track's run and shows on the same lane, over its own span, from `start`.
-    /// The run keeps its own file's name. A track of no sound file is refused with `NotSound`, a file of another
-    /// channel count with `OtherChannels`; any rate fits. A large file asks first as `open_file` does.
-    #[effect(edit)]
-    fn open_file_onto(path: FilePath<'i>, track: TrackRef, start: OntoStart, spill: Spill) -> Result<FileOpened, SessionError>;
-
-    /// When the sound file at `path` says it was made, and what says so (FILE-4): its `bext`, else its `ICRD`, else
-    /// its FLAC `DATE` tag, else the time it was last modified. An agent's path is as `open_file` takes it.
-    #[effect(read)]
-    fn file_time(path: FilePath<'i>) -> Result<FileTime, SessionError>;
-
-    /// The tracks of the session that hold files of the kind of the file at `path`, which `open_file_onto` places it
-    /// onto (FILE-5): for a sound, the sound tracks, oldest first, each with why it would refuse the file there. A path
-    /// of no kind a track holds is refused with `NotOpenable`. An agent's path is as `open_file` takes it.
-    #[effect(read)]
-    fn onto_tracks(path: FilePath<'i>) -> Result<MaxLen<RefVec<'i, OntoTrack<'i>>, ONTO_TRACKS_MAX>, SessionError>;
-
-    /// Removes run `run` of a file opened into the session, from its tape and its lane (FILE-4), so it can be opened
-    /// again elsewhere; a tape left without runs goes. Refused with `NotFileRun` for any other run, and for a file
-    /// still read.
-    #[effect(destructive)]
-    fn remove_file_run(run: RunId) -> Result<(), SessionError>;
-
-    /// Moves the runs of `tracks` to a new tape named `name`, else "tape-N", as one entry that `undo` takes back. A
-    /// run moves whole, so `tracks` names every track of each; a tape left without runs goes.
-    #[effect(edit)]
-    fn extract_tape(
-        tracks: MaxLen<RefVec<'i, TrackRef>, EXTRACT_TRACKS_MAX>,
-        name: Option<MaxLen<&'i str, TAPE_NAME_MAX>>,
-    ) -> Result<TapeId, SessionError>;
-
-    /// Removes a tape and its tracks from the session.
-    #[effect(destructive)]
-    fn remove_tape(tape: TapeId) -> Result<(), SessionError>;
-
-    /// The session's sources, at most [SOURCES_MAX].
-    #[effect(read)]
-    fn sources() -> Result<MaxLen<RefVec<'i, SourceInfo<'i>>, SOURCES_MAX>, SessionError>;
-
-    /// Attaches a decoder to sources; decoding stored data runs as a job.
-    #[effect(edit, job)]
-    fn attach_decoder(
-        decoder: MaxLen<&'i str, DECODER_ID_MAX>,
-        inputs: MaxLen<RefVec<'i, SourceRef<'i>>, DECODER_INPUTS_MAX>,
-        params: DecoderParams<'i>,
-    ) -> Result<Attached, SessionError>;
-
-    /// Detaches a decoder and drops the tracks it made.
-    #[effect(edit)]
-    fn detach_decoder(attachment: AttachmentId) -> Result<(), SessionError>;
-
-    /// The comment threads of the project that `query` names, of every actor, by the id of their first comment. The
-    /// page starts after the thread `after` and holds at most `limit`.
-    #[effect(read)]
-    fn threads(query: ThreadQuery<'i>, after: Option<EntryRef>, limit: u16) -> Result<ThreadPage<'i>, SessionError>;
-
-    /// The comments and markers of the project, of every actor, ordered by id. The page starts after the item `after`
-    /// and holds at most `limit`.
-    #[effect(read)]
-    fn user_items(after: Option<EntryRef>, limit: u16) -> Result<UserItemPage<'i>, SessionError>;
-
-    /// Starts a comment thread on `targets` and returns its id; no target: about the whole session. On a comment
-    /// alone it is a reply to that comment's thread, which has no tags. In a comparison, a comment on tracks of one
-    /// compared project alone goes into that project.
-    #[effect(edit)]
-    fn comment(
-        targets: MaxLen<RefVec<'i, Target<'i>>, TARGETS_MAX>,
-        text: MaxLen<&'i str, COMMENT_MAX>,
-        tags: MaxLen<RefVec<'i, MaxLen<&'i str, TAG_MAX>>, TAGS_MAX>,
-    ) -> Result<EntryRef, SessionError>;
-
-    /// Replies to the thread of the comment `thread` and returns the reply's id. With `state` it resolves or reopens
-    /// the thread too, and the text may be blank.
-    #[effect(edit)]
-    fn reply(thread: EntryRef, text: MaxLen<&'i str, COMMENT_MAX>, state: Option<ThreadState>) -> Result<EntryRef, SessionError>;
-
-    /// Resolves the thread of the comment `thread`, or with `resolved` false opens it again: a reply without text.
-    #[effect(edit)]
-    fn resolve(thread: EntryRef, resolved: bool) -> Result<EntryRef, SessionError>;
-
-    /// Changes a comment's text and tags; a reply has no tags. With `read_at`, the version read (its `changed`), a
-    /// change since refuses with `Conflict`.
-    #[effect(edit)]
-    fn edit_comment(
-        post: EntryRef,
-        read_at: Option<EntryRef>,
-        text: MaxLen<&'i str, COMMENT_MAX>,
-        tags: MaxLen<RefVec<'i, MaxLen<&'i str, TAG_MAX>>, TAGS_MAX>,
-    ) -> Result<(), SessionError>;
-
-    /// Adds `targets` to the thread of the comment `thread`, those it is not on yet. `read_at` as for `edit_comment`.
-    #[effect(edit)]
-    fn add_targets(
-        thread: EntryRef,
-        read_at: Option<EntryRef>,
-        targets: MaxLen<RefVec<'i, Target<'i>>, TARGETS_MAX>,
-    ) -> Result<(), SessionError>;
-
-    /// Takes the target at `index` of the thread's `targets` off the thread of the comment `thread`. `read_at` as for
-    /// `edit_comment`.
-    #[effect(edit)]
-    fn remove_target(thread: EntryRef, read_at: Option<EntryRef>, index: Index<Item, u8>) -> Result<(), SessionError>;
-
-    /// Changes the text of comments and the name of markers, of any actor: all of them, or none.
-    #[effect(edit)]
-    fn edit_items(entries: MaxLen<RefVec<'i, EntryRef>, ENTRIES_MAX>, text: MaxLen<&'i str, COMMENT_MAX>) -> Result<(), SessionError>;
-
-    /// Deletes comments, with their replies, and markers, of any actor: all of them, or none.
-    #[effect(edit)]
-    fn delete_items(entries: MaxLen<RefVec<'i, EntryRef>, ENTRIES_MAX>) -> Result<(), SessionError>;
-
-    /// Undoes the caller's own last entry: a comment, marker, edit, delete or revert.
-    #[effect(edit)]
-    fn undo() -> Result<(), SessionError>;
-
-    /// Redoes the caller's own last undone entry.
-    #[effect(edit)]
-    fn redo() -> Result<(), SessionError>;
-
-    /// Reverts an entry of any actor. The id of a comment or marker stands for the entry that last changed it, or that
-    /// deleted it.
-    #[effect(edit)]
-    fn revert(entry: EntryRef) -> Result<(), SessionError>;
-
-    /// Computes the spectrogram of the lane of a sound track as jobs, shown as a heat-map lane while it grows (TL-10):
-    /// a part per sound file placed on the track, over that file's span (TL-244). With the lane's settings only the
-    /// parts it lacks are computed; other settings compute every part anew. Answers the job of `track`'s part.
-    #[effect(edit, job)]
-    fn spectrogram(track: TrackRef, settings: SpectrogramSettings) -> Result<JobId, SessionError>;
-
-    /// The session's spectrograms, a part of a lane each, at most [SPECTROGRAMS_MAX].
-    #[effect(read)]
-    fn spectrograms() -> Result<MaxLen<RefVec<'i, SpectrogramInfo>, SPECTROGRAMS_MAX>, SessionError>;
-
-    /// Drops the spectrogram of the lane of sound track `track`, every part: their jobs are cancelled and their lane
-    /// goes. Removing the tape or a file placed on the track drops its parts too.
-    #[effect(edit)]
-    fn drop_spectrogram(track: TrackRef) -> Result<(), SessionError>;
-
-    /// Finds the bursts of the lane of a series track as jobs, shown as an events lane under it while they are found
-    /// (TL-15): a span per burst with its peak, rise, energy and centroid; a part per run placed on the track (TL-244).
-    /// With the lane's settings only the parts it lacks are found; other settings find every part anew. Answers the
-    /// job of `track`'s part.
-    #[effect(edit, job)]
-    fn find_bursts(track: TrackRef, settings: BurstsSettings) -> Result<JobId, SessionError>;
-
-    /// The session's bursts results, a part of a lane each, at most [BURSTS_MAX], those of an opened project among
-    /// them.
-    #[effect(read)]
-    fn bursts() -> Result<MaxLen<RefVec<'i, BurstsInfo>, BURSTS_MAX>, SessionError>;
-
-    /// Drops the bursts of the lane of series track `track`, every part: their jobs are cancelled and their lane goes.
-    /// Removing the tape or a file placed on the track drops its parts too.
-    #[effect(edit)]
-    fn drop_bursts(track: TrackRef) -> Result<(), SessionError>;
-
-    /// Counts the events of the lane of an events track per window as jobs, shown as a series lane under it while it
-    /// grows (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. A
-    /// part per run placed on the track (TL-244): with the lane's settings only the parts it lacks are counted; other
-    /// settings count every part anew. Answers the job of `track`'s part.
-    #[effect(edit, job)]
-    fn count_rate(track: TrackRef, settings: RateSettings<'i>) -> Result<JobId, SessionError>;
-
-    /// The session's rate results, a part of a lane each, at most [RATES_MAX], those of an opened project among them.
-    #[effect(read)]
-    fn rates() -> Result<MaxLen<RefVec<'i, RateInfo<'i>>, RATES_MAX>, SessionError>;
-
-    /// Drops the rate of the lane of events track `track`, every part: their jobs are cancelled and their lane goes.
-    /// Removing the tape or a file placed on the track drops its parts too.
-    #[effect(edit)]
-    fn drop_rate(track: TrackRef) -> Result<(), SessionError>;
-
-    /// Keeps derived track `track`, a spectrogram's, bursts' or rate's, with the project from now on: its data is
-    /// saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.
-    #[effect(edit)]
-    fn keep_derived(track: TrackRef) -> Result<(), SessionError>;
-
-    /// The named presets of the bursts' settings, from the app's settings, at most [PRESETS_MAX].
-    #[effect(read)]
-    fn bursts_presets() -> Result<MaxLen<RefVec<'i, BurstsPreset<'i>>, PRESETS_MAX>, SessionError>;
-
-    /// The session's jobs, running and recently ended, at most [JOBS_MAX].
-    #[effect(read)]
-    fn jobs() -> Result<MaxLen<RefVec<'i, JobInfo<'i>>, JOBS_MAX>, SessionError>;
-
-    /// One job.
-    #[effect(read)]
-    fn job(job: JobId) -> Result<JobInfo<'i>, SessionError>;
-
-    /// Cancels a job; a dropped connection never does.
-    #[effect(edit)]
-    fn cancel_job(job: JobId) -> Result<(), SessionError>;
-
-    /// The session's changes after `after`, or from now on: what changed, never the data.
-    #[effect(read)]
-    #[stream(Change, reliable)]
-    fn changes(after: Option<Revision>) -> Result<(), SessionError>;
+    /// The session's project: saved, moved to disk or closed, and where its data lies.
+    ww_impl!(project: ProjectApi);
 }
 
 /// Why a session command failed.
@@ -938,7 +714,8 @@ pub enum SessionError {
     NotOpenable,
     /// The track is no events track the analysis reads: a series, or a state track.
     NotEvents,
-    /// The file's samples take {bytes}, past the RAM limit session.memory_max of {memory_max}, with no disk to spill to.
+    /// The file's samples take {bytes}, past the RAM limit session.memory_max of {memory_max}, with no disk to spill
+    /// to.
     NoRoom {
         /// Bytes the file's samples take.
         bytes: Count<Byte, u64>,

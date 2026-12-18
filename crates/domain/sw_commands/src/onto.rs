@@ -1,6 +1,6 @@
-//! `session.open_file_onto`, `session.file_time` and `session.remove_file_run` (FILE-4): a sound file placed onto the
-//! track of an earlier one, so recordings of several experiments lie on one lane. `session.onto_tracks` lists the
-//! tracks a file can go onto, so an import asks where before it reads (FILE-5).
+//! `session.tapes.open_file_onto`, `session.tapes.file_time` and `session.tapes.remove_file_run` (FILE-4): a sound file
+//! placed onto the track of an earlier one, so recordings of several experiments lie on one lane.
+//! `session.tapes.onto_tracks` lists the tracks a file can go onto, so an import asks where before it reads (FILE-5).
 //!
 //! The new run joins the tape of the track's run and writes its samples under the earlier file's name, so they land
 //! on the same track; the store shows it there over its own span, the runs below showing around it. Any rate fits,
@@ -25,7 +25,7 @@ use ww_api::prelude::MaxLen;
 type Reply<T> = Result<T, CallError<SessionError>>;
 
 /// The command's path, the job's.
-const COMMAND: &str = "session.open_file_onto";
+const COMMAND: &str = "session.tapes.open_file_onto";
 
 /// Opens the sound file at `path` onto track `track`: see the module.
 pub(crate) fn open(

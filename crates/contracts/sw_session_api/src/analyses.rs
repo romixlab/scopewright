@@ -1,0 +1,187 @@
+//! `session.analyses`: the analyses of the tracks of the caller's session. Each runs as jobs and shows as a lane of its
+//! own, a part per run placed on the track (TL-244); a spectrogram (TL-10), bursts (TL-15) and a rate (TL-17) are its
+//! kinds.
+
+use crate::{
+    BURSTS_MAX, BurstsInfo, BurstsSettings, JobId, RATES_MAX, RateInfo, RateSettings, SPECTROGRAMS_MAX, SessionError, SpectrogramInfo,
+    SpectrogramSettings,
+};
+#[cfg(feature = "std")]
+use crate::{RateInfoOwned, RateSettingsOwned};
+use sw_api_types::{TrackId, TrackRef};
+use ww_api::prelude::*;
+
+/// Most results `list` answers: [SPECTROGRAMS_MAX], [BURSTS_MAX] and [RATES_MAX] together.
+pub const ANALYSES_MAX: usize = 192;
+const _: () = assert!(ANALYSES_MAX == SPECTROGRAMS_MAX + BURSTS_MAX + RATES_MAX, "every kind's results fit");
+/// Most presets of the settings listed.
+pub const PRESETS_MAX: usize = 32;
+/// Longest name of a preset, in bytes.
+pub const PRESET_NAME_MAX: usize = 64;
+
+/// Most entries `offers` answers for one track.
+pub const OFFERS_MAX: usize = 256;
+/// Longest id of an entry `offers` answers.
+pub const OFFER_ID_MAX: usize = 96;
+/// Longest label of an entry `offers` answers.
+pub const OFFER_LABEL_MAX: usize = 64;
+/// Longest hover text of an entry `offers` answers.
+pub const OFFER_HOVER_MAX: usize = 320;
+/// Longest name of a submenu an entry `offers` answers sits in.
+pub const MENU_NAME_MAX: usize = 32;
+/// Most submenus one entry `offers` answers sits in.
+pub const OFFER_MENU_MAX: usize = 2;
+
+/// The kind of an analysis.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash), ww_repr = u4)]
+pub enum AnalysisKind {
+    /// The spectrogram of a sound track (TL-10): a heat-map lane.
+    Spectrogram,
+    /// The bursts of a series track (TL-15): an events lane, a span per burst.
+    Bursts,
+    /// The events of an events track counted per window (TL-17): a series lane.
+    Rate,
+}
+
+/// An analysis to run: its kind with its settings.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, PartialEq), ww_repr = u4)]
+pub enum AnalysisSettings<'i> {
+    /// A spectrogram of a sound track.
+    Spectrogram(SpectrogramSettings),
+    /// The bursts of a series track.
+    Bursts(BurstsSettings),
+    /// The rate of an events track.
+    Rate(RateSettings<'i>),
+}
+
+/// One part of an analysis's lane, as `list` lists it: its input, its settings, its job and its output.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, PartialEq), ww_repr = u4)]
+pub enum AnalysisInfo<'i> {
+    /// A part of a spectrogram.
+    Spectrogram(SpectrogramInfo),
+    /// A part of a bursts lane.
+    Bursts(BurstsInfo),
+    /// A part of a rate lane.
+    Rate(RateInfo<'i>),
+}
+
+/// A named set of an analysis's settings, from the app's settings: "Ice crackle".
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, PartialEq))]
+pub struct AnalysisPreset<'i> {
+    /// What the person calls it.
+    pub name: MaxLen<&'i str, PRESET_NAME_MAX>,
+    /// Its kind and settings.
+    pub settings: AnalysisSettings<'i>,
+}
+
+/// One entry a track's lane offers to analyse: a command of the session, or a result's own setting, ticked where it
+/// holds.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct AnalysisOffer<'i> {
+    /// The host's name of the command, reported back when it is chosen.
+    pub id: MaxLen<&'i str, OFFER_ID_MAX>,
+    /// What the entry says, a verb first.
+    pub label: MaxLen<&'i str, OFFER_LABEL_MAX>,
+    /// What it does, shown on hover.
+    pub hover: MaxLen<&'i str, OFFER_HOVER_MAX>,
+    /// Why it does nothing now and what would let it; `None`: it can be chosen.
+    pub off: Option<MaxLen<&'i str, OFFER_HOVER_MAX>>,
+    /// The submenus it sits in, outermost first; empty: the menu itself.
+    pub menu: MaxLen<RefVec<'i, MaxLen<&'i str, MENU_NAME_MAX>>, OFFER_MENU_MAX>,
+    /// For a choice among others, whether it holds now: shown ticked; `None`: a command.
+    pub checked: Option<bool>,
+}
+
+/// A session's results as `list` answers them, apart by kind.
+#[cfg(feature = "std")]
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AnalysesByKind {
+    /// The parts of spectrograms.
+    pub spectrograms: Vec<SpectrogramInfo>,
+    /// The parts of bursts lanes.
+    pub bursts: Vec<BurstsInfo>,
+    /// The parts of rate lanes.
+    pub rates: Vec<RateInfoOwned>,
+}
+
+#[cfg(feature = "std")]
+impl AnalysesByKind {
+    /// `list` apart by kind, each in its order there; a kind this build does not know is left out.
+    pub fn of(list: impl IntoIterator<Item = AnalysisInfoOwned>) -> Self {
+        let mut apart = Self::default();
+        for info in list {
+            match info {
+                AnalysisInfoOwned::Spectrogram(info) => apart.spectrograms.push(info),
+                AnalysisInfoOwned::Bursts(info) => apart.bursts.push(info),
+                AnalysisInfoOwned::Rate(info) => apart.rates.push(info),
+                AnalysisInfoOwned::Unknown(_) => {}
+            }
+        }
+        apart
+    }
+}
+
+/// Bursts settings as the settings of an analysis to run.
+#[cfg(feature = "std")]
+impl From<BurstsSettings> for AnalysisSettingsOwned {
+    fn from(settings: BurstsSettings) -> Self {
+        Self::Bursts(settings)
+    }
+}
+
+/// Spectrogram settings as the settings of an analysis to run.
+#[cfg(feature = "std")]
+impl From<SpectrogramSettings> for AnalysisSettingsOwned {
+    fn from(settings: SpectrogramSettings) -> Self {
+        Self::Spectrogram(settings)
+    }
+}
+
+/// Rate settings as the settings of an analysis to run.
+#[cfg(feature = "std")]
+impl From<RateSettingsOwned> for AnalysisSettingsOwned {
+    fn from(settings: RateSettingsOwned) -> Self {
+        Self::Rate(settings)
+    }
+}
+
+/// The analyses of the caller's session.
+#[ww_trait(local = "Analyses")]
+pub trait AnalysesApi {
+    /// Starts the analysis `settings` names over the lane of `track` as jobs, shown as a lane under it while it grows:
+    /// a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other
+    /// settings run every part anew. Answers the job of `track`'s part.
+    /// - A spectrogram reads a sound track (TL-10): a heat-map lane, a part per sound file over that file's span.
+    /// - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid.
+    /// - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines;
+    ///   with a filter only those whose field is in its range.
+    #[effect(edit, job)]
+    fn start(track: TrackRef, settings: AnalysisSettings<'i>) -> Result<JobId, SessionError>;
+
+    /// The session's results, a part of a lane each, at most [ANALYSES_MAX], those of an opened project among them.
+    #[effect(read)]
+    fn list() -> Result<MaxLen<RefVec<'i, AnalysisInfo<'i>>, ANALYSES_MAX>, SessionError>;
+
+    /// Drops the analysis `kind` of the lane of `track`, every part: their jobs are cancelled and their lane goes.
+    /// Removing the tape or a file placed on the track drops its parts too.
+    #[effect(edit)]
+    fn drop(track: TrackRef, kind: AnalysisKind) -> Result<(), SessionError>;
+
+    /// Keeps derived track `track`, a spectrogram's, bursts' or rate's, with the project from now on: its data is
+    /// saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.
+    #[effect(edit)]
+    fn keep(track: TrackRef) -> Result<(), SessionError>;
+
+    /// What `track`'s lane offers to analyse: its own settings and Remove where it already holds a result, and the
+    /// Analyse submenu's entries where it is a sound, a series or an events track. The same entries a window's lane
+    /// menu offers (AI-1).
+    #[effect(read)]
+    fn offers(track: TrackId) -> Result<MaxLen<RefVec<'i, AnalysisOffer<'i>>, OFFERS_MAX>, SessionError>;
+
+    /// The named presets of the analyses' settings, from the app's settings (`bursts.presets`), at most [PRESETS_MAX].
+    #[effect(read)]
+    fn presets() -> Result<MaxLen<RefVec<'i, AnalysisPreset<'i>>, PRESETS_MAX>, SessionError>;
+}
+
+#[cfg(feature = "local")]
+pub use crate::local::{Analyses, AnalysesDyn};

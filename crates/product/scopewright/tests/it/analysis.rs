@@ -6,7 +6,8 @@ use scopewright::session::Session;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::TrackRef;
 use sw_api::sw_session_api::{
-    BurstsSettings, FIELD_PATH_MAX, FilePathOwned, JobId, JobStateOwned, PROJECT_PATH_MAX, RateFilterOwned, RateSettingsOwned, Session as _,
+    Analyses as _, AnalysesByKind, BurstsSettings, FIELD_PATH_MAX, FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX,
+    RateFilterOwned, RateSettingsOwned, Session as _, Tapes as _,
 };
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
@@ -19,7 +20,7 @@ const POLLS_MAX: u32 = 1_000_000;
 /// Waits until `job` of `session` ends; how it ended.
 pub(crate) fn ended(session: &Session, job: JobId) -> JobStateOwned {
     for _ in 0..POLLS_MAX {
-        let info = block_on(session.served().session().job(&CallContext::local(), job)).expect("the job is listed");
+        let info = block_on(session.served().session().jobs().one(&CallContext::local(), job)).expect("the job is listed");
         if info.state != JobStateOwned::Running {
             return info.state;
         }
@@ -36,7 +37,7 @@ fn bursts(session: &Session, dir: &std::path::Path) -> TrackRef {
     let samples = sw_sound_testkit::clicks(16, 57_600, &[28_800, 38_400, 48_000], 96);
     Clip { rate: 48_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
-    let opened = block_on(api.open_sound(&cx, path, None, false)).expect("opened");
+    let opened = block_on(api.tapes().open_sound(&cx, path, None, false)).expect("opened");
     assert_eq!(ended(session, opened.job), JobStateOwned::Done, "the clip is read");
     let run = opened.run;
     let described = session.commands().captures().store().described(run).expect("described");
@@ -45,9 +46,13 @@ fn bursts(session: &Session, dir: &std::path::Path) -> TrackRef {
         run,
         track: sw_capture::eventfull_store::describe::track_def_id(def),
     };
-    let job = block_on(api.find_bursts(&cx, input, BurstsSettings::DEFAULT)).expect("begun");
+    let job = block_on(api.analyses().start(&cx, input, BurstsSettings::DEFAULT.into())).expect("begun");
     assert_eq!(ended(session, job), JobStateOwned::Done);
-    block_on(api.bursts(&cx)).expect("the bursts").first().expect("one result").output
+    AnalysesByKind::of(block_on(api.analyses().list(&cx)).expect("the bursts").into_inner())
+        .bursts
+        .first()
+        .expect("one result")
+        .output
 }
 
 #[test]
@@ -62,8 +67,8 @@ fn a_rate_filters_on_a_bursts_peak_by_the_embedded_snapshots() {
         ..RateSettingsOwned::every(Nanos::new(350_000_000), Nanos::new(350_000_000))
     };
     let api = session.served().session();
-    let job = block_on(api.count_rate(&CallContext::local(), input, settings)).expect("the peak reads");
+    let job = block_on(api.analyses().start(&CallContext::local(), input, settings.into())).expect("the peak reads");
     assert_eq!(ended(&session, job), JobStateOwned::Done);
-    let rates = block_on(api.rates(&CallContext::local())).expect("the rates");
+    let rates = AnalysesByKind::of(block_on(api.analyses().list(&CallContext::local())).expect("the rates").into_inner()).rates;
     assert_eq!(rates.first().expect("one result").windows.get(), 2, "{rates:?}");
 }

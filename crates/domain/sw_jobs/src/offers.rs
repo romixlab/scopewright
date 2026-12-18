@@ -2,15 +2,15 @@
 //! yet, and a result's own entries — its settings, ticked where they hold, Compute for the runs that wait (TL-244) and
 //! Remove — for a track that already holds one.
 //!
-//! [of] answers the same for a lane's menu and for `capture.analyses` (AI-1): the window maps each [Offer] to its
-//! menu widget, an agent reads them as they are.
+//! [of] answers the same for a lane's menu and for `session.analyses.offers` (AI-1): the window maps each [Offer] to
+//! its menu widget, an agent reads them as they are.
 
 use crate::analysis::{Kind, lane};
 use crate::{bursts, rate};
 use std::collections::BTreeSet;
 use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
-use sw_session_api::{BurstsInfo, BurstsPresetOwned, JobId, RateInfoOwned, SpectrogramInfo};
+use sw_session_api::{AnalysisPresetOwned, BurstsInfo, JobId, RateInfoOwned, SpectrogramInfo};
 use ww_si::Nanos;
 use ww_si::exact_units::prefix::Micro;
 
@@ -38,15 +38,15 @@ pub struct Offer {
     pub checked: Option<bool>,
 }
 
-/// What the session's analyses are, for a lane's menu and `capture.analyses` alike.
+/// What the session's analyses are, for a lane's menu and `session.analyses.offers` alike.
 #[derive(Debug, Default, Clone)]
 pub struct Known {
     /// The session's spectrograms.
     pub spectrograms: Vec<SpectrogramInfo>,
     /// The session's bursts.
     pub bursts: Vec<BurstsInfo>,
-    /// The presets of the bursts' settings.
-    pub presets: Vec<BurstsPresetOwned>,
+    /// The presets of the analyses' settings.
+    pub presets: Vec<AnalysisPresetOwned>,
     /// The session's rates.
     pub rates: Vec<RateInfoOwned>,
     /// The jobs that run.

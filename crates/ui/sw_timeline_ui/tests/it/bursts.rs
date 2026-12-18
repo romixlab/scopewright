@@ -10,7 +10,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{BurstsInfo, JobId, JobStateOwned, Session as _};
+use sw_api::sw_session_api::{Analyses as _, AnalysesByKind, BurstsInfo, JobId, JobStateOwned, Jobs as _, Session as _};
 use sw_api_types::TrackId;
 use sw_commands::Commands;
 use sw_timeline_ui::TimelinePanel;
@@ -37,7 +37,10 @@ pub(crate) fn found(h: &mut Harness<'_, State>, commands: &Commands, before: Opt
         h.step();
         let (listed, jobs) = futures_lite::future::block_on(async {
             let session = served.session();
-            (session.bursts(&cx).await.expect("listed"), session.jobs(&cx).await.expect("listed"))
+            (
+                AnalysesByKind::of(session.analyses().list(&cx).await.expect("listed").into_inner()).bursts,
+                session.jobs().list(&cx).await.expect("listed"),
+            )
         });
         let done = jobs.iter().all(|job| job.state != JobStateOwned::Running);
         if let Some(one) = listed.first().copied().filter(|one| done && one.job.is_some() && one.job != before) {
@@ -133,6 +136,11 @@ fn analyse_bursts_shows_a_span_per_click_under_the_sound_and_its_thresholds_and_
     open_menu(&mut h, output);
     choose(&mut h, "Remove bursts");
     let served = commands.served();
-    let left = futures_lite::future::block_on(served.session().bursts(&CallContext::local())).expect("listed");
+    let left = AnalysesByKind::of(
+        futures_lite::future::block_on(served.session().analyses().list(&CallContext::local()))
+            .expect("listed")
+            .into_inner(),
+    )
+    .bursts;
     assert!(left.is_empty(), "removed");
 }

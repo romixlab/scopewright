@@ -9,7 +9,10 @@ use sw_api::Scopewright as _;
 use sw_api_types::SessionTime;
 use sw_capture::eventfull_store::describe;
 use sw_capture_api::{Capture as _, TrackFilterOwned, TrackKind};
-use sw_session_api::{BurstsSettings, FilePathOwned, JobStateOwned, PROJECT_PATH_MAX, RunKind, Session as _, SessionError};
+use sw_session_api::{
+    Analyses as _, BurstsSettings, FilePathOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, RunKind, Session as _, SessionError,
+    Tapes as _,
+};
 use sw_sound::{SoundRead as _, TrackSound};
 use sw_sound_testkit::Clip;
 use ww_api::prelude::MaxLen;
@@ -38,12 +41,12 @@ async fn a_sound_file_opens_as_a_run_of_tape_1_whose_track_reads_back() {
     clip(&file);
     let start = SessionTime::new(Nanos::new(2_000_000_000));
     let file = file.to_str().expect("a scratch path is text");
-    let opened = session.open_sound(&cx, path(file), Some(start), false).await.expect("opened");
+    let opened = session.tapes().open_sound(&cx, path(file), Some(start), false).await.expect("opened");
     assert!(!opened.offer_own_tape, "a small file is not offered a tape of its own");
     assert_eq!(opened.bytes.get(), u64::from(SAMPLES) * 2, "16-bit samples, two bytes each");
     let at = bench.read(opened).await;
 
-    let tapes = session.tapes(&cx).await.expect("the tapes");
+    let tapes = session.tapes().list(&cx).await.expect("the tapes");
     let [listed] = tapes.as_slice() else {
         panic!("one tape: {tapes:?}")
     };
@@ -70,7 +73,7 @@ async fn a_sound_files_track_shows_until_its_tape_is_removed() {
     let file = bench.root.path().join("ice.wav");
     clip(&file);
     let file = file.to_str().expect("a scratch path is text");
-    let opened = session.open_sound(&cx, path(file), None, false).await.expect("opened");
+    let opened = session.tapes().open_sound(&cx, path(file), None, false).await.expect("opened");
     let at = bench.read(opened).await;
     let store = bench.commands.captures().store().clone();
     let shows = |store: &sw_capture::eventfull_store::Store| {
@@ -79,7 +82,7 @@ async fn a_sound_files_track_shows_until_its_tape_is_removed() {
     };
     assert!(shows(&store), "the closed run shows over its track");
 
-    session.remove_tape(&cx, at.tape).await.expect("removed");
+    session.tapes().remove(&cx, at.tape).await.expect("removed");
     assert!(!shows(&store), "no longer shown");
     let state = store.project().state();
     assert!(state.runs.get(&at.run).is_some_and(|run| run.hidden), "the run is hidden");
@@ -94,7 +97,7 @@ async fn a_sound_files_track_is_found_through_capture_tracks_and_takes_bursts() 
     let file = bench.root.path().join("ice.wav");
     clip(&file);
     let file = file.to_str().expect("a scratch path is text");
-    let opened = session.open_sound(&cx, path(file), None, false).await.expect("opened");
+    let opened = session.tapes().open_sound(&cx, path(file), None, false).await.expect("opened");
     let run = bench.read(opened).await.run;
 
     let capture = bench.served.capture();
@@ -104,10 +107,10 @@ async fn a_sound_files_track_is_found_through_capture_tracks_and_takes_bursts() 
     assert_eq!(found.kind, TrackKind::Series, "a series of samples");
     assert_eq!(found.name.as_str(), "Sound ice.wav", "named after the file");
 
-    let job = session.find_bursts(&cx, found.track, BurstsSettings::DEFAULT).await.expect("begun");
+    let job = session.analyses().start(&cx, found.track, BurstsSettings::DEFAULT.into()).await.expect("begun");
     for _ in 0..100 {
         tokio::task::yield_now().await;
-        let info = session.job(&cx, job).await.expect("the job is listed");
+        let info = session.jobs().one(&cx, job).await.expect("the job is listed");
         if info.state != JobStateOwned::Running {
             assert_eq!(info.state, JobStateOwned::Done, "{info:?}");
             return;
@@ -124,11 +127,17 @@ async fn a_file_that_is_no_sound_leaves_no_tape() {
     let notes = bench.root.path().join("notes.wav");
     std::fs::write(&notes, b"no sound in here").expect("written");
     let notes = notes.to_str().expect("text");
-    assert_eq!(refused(session.open_sound(&cx, path(notes), None, false).await), Some(SessionError::NotSound));
+    assert_eq!(
+        refused(session.tapes().open_sound(&cx, path(notes), None, false).await),
+        Some(SessionError::NotSound)
+    );
     let missing = bench.root.path().join("missing.wav");
     let missing = missing.to_str().expect("text");
-    assert_eq!(refused(session.open_sound(&cx, path(missing), None, false).await), Some(SessionError::NotFound));
-    assert!(session.tapes(&cx).await.expect("the tapes").is_empty(), "no tape left behind");
+    assert_eq!(
+        refused(session.tapes().open_sound(&cx, path(missing), None, false).await),
+        Some(SessionError::NotFound)
+    );
+    assert!(session.tapes().list(&cx).await.expect("the tapes").is_empty(), "no tape left behind");
 }
 
 #[tokio::test(start_paused = true)]
@@ -140,7 +149,7 @@ async fn an_agent_opens_a_sound_file_anywhere_by_default() {
     clip(&outside);
     let outside = outside.to_str().expect("text").to_owned();
     for path_out in [outside.as_str(), "../ice.wav"] {
-        session.open_sound(&agent, path(path_out), None, false).await.expect(path_out);
+        session.tapes().open_sound(&agent, path(path_out), None, false).await.expect(path_out);
     }
     assert!(!bench.root.path().join("sounds").exists(), "no sounds folder made for a read anywhere");
 }
@@ -155,12 +164,16 @@ async fn an_agents_sound_file_lies_in_the_sounds_folder_without_read_anywhere() 
     clip(&outside);
     let outside = outside.to_str().expect("text").to_owned();
     for path_out in [outside.as_str(), "../ice.wav"] {
-        let reply = session.open_sound(&agent, path(path_out), None, false).await;
+        let reply = session.tapes().open_sound(&agent, path(path_out), None, false).await;
         assert_eq!(refused(reply), Some(SessionError::PathRefused), "{path_out}");
     }
     let sounds = bench.root.path().join("sounds");
     std::fs::create_dir_all(&sounds).expect("the sounds folder");
     clip(&sounds.join("ice.wav"));
-    let opened = session.open_sound(&agent, path("ice.wav"), None, false).await.expect("inside the sounds folder");
+    let opened = session
+        .tapes()
+        .open_sound(&agent, path("ice.wav"), None, false)
+        .await
+        .expect("inside the sounds folder");
     bench.read(opened).await;
 }

@@ -24,12 +24,12 @@ pub(crate) type Opened = Result<ItemStream<Positioned<Change>>, String>;
 /// Opens the feed from now on.
 pub(crate) type Open = Box<dyn Fn() -> BoxFuture<'static, Opened> + Send>;
 
-/// The `session.changes` of `api`, called as the person at the window.
+/// The `session.history.changes` of `api`, called as the person at the window.
 pub(crate) fn opener(api: Api) -> Open {
     Box::new(move || {
         let api = api.clone();
         Box::pin(async move {
-            let opened = api.session().changes(&api.cx(), None).await;
+            let opened = api.session().history().changes(&api.cx(), None).await;
             let ((), changes) = opened.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
             Ok(changes)
         })

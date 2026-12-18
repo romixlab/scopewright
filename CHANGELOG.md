@@ -8,8 +8,19 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - File, Import asks on the bottom bar which track and start a sound file takes before reading it (FILE-5).
-- `session.onto_tracks` lists the tracks a file can be placed onto, with why each would refuse it (FILE-5).
+- `session.tapes.onto_tracks` lists the tracks a file can be placed onto, with why each would refuse it (FILE-5).
 - File, Open and File, Import open their dialog in the folder last picked from, per kind (FILE-8).
+
+### Changed
+
+- Job commands moved to the `session.jobs` level: `list`, `one`, `cancel` (AI-22).
+- `undo`, `redo`, `revert` and the `changes` feed moved to the `session.history` level (AI-22).
+- Save, spill and close moved to `session.project`; the RAM state left `SessionInfo` for `session.project.storage` (AI-22).
+- Tape and file commands moved to `session.tapes`: `list`, `rename`, `extract`, `remove`, the opens (AI-22).
+- Sources and decoder attachments moved to `session.sources`: `list`, `attach_decoder`, `detach_decoder` (AI-22).
+- Comment and marker commands moved to `session.threads`; `edit_comment` is now `threads.edit` (AI-22).
+- Analyses moved to `session.analyses`: one `start` by kind, `list`, `drop`, `keep`, `offers`, `presets` (AI-22).
+- The MCP `list` names each area and level with its summary before its commands (AI-22).
 
 ### Fixed
 

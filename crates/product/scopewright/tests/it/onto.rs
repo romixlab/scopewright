@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{RunId, SessionTime, TrackId};
-use sw_api::sw_session_api::{FilePathOwned, FileTimeSource, Session as _};
+use sw_api::sw_session_api::{FilePathOwned, FileTimeSource, Session as _, Tapes as _};
 use sw_commands::Clock;
 use sw_sound_testkit::Clip;
 use sw_timeline_ui::Zone;
@@ -59,7 +59,7 @@ fn layers(session: &Session) -> Vec<(TrackId, Vec<RunId>)> {
 
 /// Where each run starts and ends, as the tapes list them.
 fn spans(session: &Session) -> Vec<(RunId, SessionTime, Option<SessionTime>)> {
-    let tapes = block_on(session.served().session().tapes(&CallContext::local())).expect("the tapes");
+    let tapes = block_on(session.served().session().tapes().list(&CallContext::local())).expect("the tapes");
     tapes.iter().flat_map(|tape| tape.runs.iter().map(|run| (run.run, run.start, run.end))).collect()
 }
 
@@ -214,7 +214,7 @@ fn a_dated_wav_dropped_on_file_time_starts_at_its_date() {
         .wav_created(&dated, &samples, "2026-12-17T09:30:00")
         .expect("written");
     let path = MaxLen::new(dated.to_str().expect("a text path").to_owned()).expect("short");
-    let said = block_on(session.served().session().file_time(&CallContext::local(), FilePathOwned(path))).expect("a time");
+    let said = block_on(session.served().session().tapes().file_time(&CallContext::local(), FilePathOwned(path))).expect("a time");
     assert_eq!(said.source, FileTimeSource::ListInfo);
     let lane = lane_point(&mut h, near, &dated);
     let read =
