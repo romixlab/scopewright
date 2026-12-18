@@ -43,6 +43,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`puck.rs`), so a Windows build has no warnings.
   - Done: the headless UI tests that open a WAV pass on Windows (`tests/it/open.rs`), and `scopewright mcp` opens
     one in the running app over a named pipe.
+- 🐛 **PLAT-44 A snapshot that follows the temp folder**: `tabs_comparison` (`tests/it/tabs.rs`) fails where the
+  temp folder's path is longer than `/tmp`, as on Windows. The comparison file holds the compared projects' absolute
+  paths, so the session's size in the status bar reads 5.7 KiB, not 5.5 KiB.
 - 📋 **PLAT-5 Packages**: Linux first (Arch, Debian), then Windows and macOS. `later`
 - 📋 **PLAT-6 Web build**: a subset of the native app for wasm32, as one bundle with both wgpu backends. Native-only
   functions show as disabled there. WebGPU where the page offers it, WebGL2 elsewhere; `?renderer=webgpu|webgl` and
