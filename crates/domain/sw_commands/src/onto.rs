@@ -1,0 +1,124 @@
+//! `session.open_file_onto`, `session.file_time` and `session.remove_file_run` (FILE-4): a sound file placed onto the
+//! track of an earlier one, so recordings of several experiments lie on one lane.
+//!
+//! The new run joins the tape of the track's run and writes its samples under the earlier file's name, so they land
+//! on the same track; the store shows it there over its own span, the runs below showing around it. Any rate fits,
+//! as each run keeps its own grid; another channel count is refused. It starts right after the track's end, at a
+//! time asked, or at the time the file says it was made, as `file_time` reads it.
+
+use crate::file::{Kind, kind};
+use crate::lock::locked;
+use crate::process::Process;
+use crate::sound::{self, Layer, Placing};
+use crate::state::Session;
+use crate::{calls, memory};
+use std::sync::Arc;
+use sw_api_types::{SessionTime, TAPE_NAME_MAX, TrackRef};
+use sw_session_api::{FileOpened, FileTime, FileTimeSource, OntoStart, SessionError, Spill};
+use sw_sound::{MadeSource, SoundRead as _, TrackSound};
+use wire_weaver::CallContext;
+use wire_weaver::call::CallError;
+use ww_api::prelude::MaxLen;
+
+/// What a session command answers.
+type Reply<T> = Result<T, CallError<SessionError>>;
+
+/// The command's path, the job's.
+const COMMAND: &str = "session.open_file_onto";
+
+/// Opens the sound file at `path` onto track `track`: see the module.
+pub(crate) fn open(
+    process: &Process,
+    cx: &CallContext,
+    path: &str,
+    (track, start, spill): (TrackRef, OntoStart, Spill),
+) -> Reply<FileOpened> {
+    if kind(path) != Some(Kind::Sound) {
+        return Err(CallError::Api(SessionError::NotOpenable));
+    }
+    let session = process.session(cx);
+    let found = sound::find(process, cx, path)?;
+    let target = target(&session, track)?;
+    let channels = found.sound.info().channels.get();
+    if channels != target.channels {
+        return Err(CallError::Api(SessionError::OtherChannels { track: target.channels, file: channels }));
+    }
+    let asks = found.bytes >= locked(&process.tape_settings).import_spill_bytes;
+    if spill == Spill::Ask && asks && memory::can_spill(&session) {
+        return Ok(FileOpened::SpillAsked { bytes: found.bytes });
+    }
+    let at = match start {
+        OntoStart::Append => target.end,
+        OntoStart::At(at) => at,
+        OntoStart::FileTime => made(&session, &found.file)?.at,
+        OntoStart::Unknown(_) => return Err(calls::invalid(2, "a start of a later version")),
+    };
+    let layer = Layer { tape: target.tape, track: track.track, file: target.file };
+    sound::read(process, cx, found, (at, Placing::Layer(layer), spill), COMMAND).map(FileOpened::Sound)
+}
+
+/// When the sound file at `path` says it was made, on the caller's session's clock.
+pub(crate) fn file_time(process: &Process, cx: &CallContext, path: &str) -> Reply<FileTime> {
+    let file = sound::sound_file(process, cx, path)?;
+    made(&process.session(cx), &file)
+}
+
+/// Removes run `run` of a file from the caller's session.
+pub(crate) fn remove(process: &Process, cx: &CallContext, run: sw_api_types::RunId) -> Reply<()> {
+    let session = process.session(cx);
+    session.change_tapes(|tapes| tapes.remove_file_run(run)).map_err(|error| match error {
+        sw_session::TapeError::Unknown => CallError::Api(SessionError::NotFileRun),
+        other => calls::tape_error(other),
+    })?;
+    sw_jobs::drop_of_runs(&*session, &[run]);
+    Ok(())
+}
+
+/// The track a file is placed onto, as the session holds it.
+struct Target {
+    /// The tape of its run.
+    tape: sw_api_types::TapeId,
+    /// The name of the file that wrote it.
+    file: MaxLen<String, TAPE_NAME_MAX>,
+    /// Its channels.
+    channels: u16,
+    /// The end of the last run on it.
+    end: SessionTime,
+}
+
+/// The sound track `track` of a file in `session`, its channels and where the last run on it ends.
+fn target(session: &Arc<Session>, track: TrackRef) -> Reply<Target> {
+    let tapes = session.tapes();
+    let store = tapes.captures().store();
+    let not_sound = || CallError::Api(SessionError::NotSound);
+    let unknown = || CallError::Api(SessionError::Lookup { lookup: sw_api_types::LookupError::UnknownTrack });
+    let (tape, _) = tapes.run(track.run).ok_or_else(unknown)?;
+    let (id, file) = sw_sound::sound_track(store, track.run).map_err(|e| sound::refused(&e))?.ok_or_else(not_sound)?;
+    if id != track.track {
+        return Err(not_sound());
+    }
+    let sound = TrackSound::open(Arc::clone(store), track.run, track.track).map_err(|e| sound::refused(&e))?;
+    let on_track = |run: &&sw_session::Run| sw_sound::sound_track(store, run.id()).ok().flatten().is_some_and(|(on, _)| on == id);
+    let runs = tapes.list().iter().flat_map(|tape| tape.runs());
+    let end = runs.filter(on_track).filter_map(sw_session::Run::end).max().ok_or_else(not_sound)?;
+    let file = MaxLen::new(calls::cut(&file, TAPE_NAME_MAX).to_owned()).expect("cut to TAPE_NAME_MAX");
+    Ok(Target {
+        tape: tape.id(),
+        file,
+        channels: sound.info().channels.get(),
+        end,
+    })
+}
+
+/// When the file at `file` says it was made, on `session`'s clock.
+fn made(session: &Session, file: &std::path::Path) -> Reply<FileTime> {
+    let (utc, source) = sw_sound::made(file).ok_or(CallError::Api(SessionError::Io))?;
+    let at = sound::on_session(utc, session.clock.wall_zero()).ok_or(CallError::Api(SessionError::Io))?;
+    let source = match source {
+        MadeSource::Bext => FileTimeSource::Bext,
+        MadeSource::ListInfo => FileTimeSource::ListInfo,
+        MadeSource::FlacTag => FileTimeSource::FlacTag,
+        MadeSource::Modified => FileTimeSource::Modified,
+    };
+    Ok(FileTime { at, source })
+}

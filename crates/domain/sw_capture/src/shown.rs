@@ -2,7 +2,9 @@
 //! as it does for a sound file opened into the session (FILE-2).
 
 use crate::{CaptureError, Captures};
-use eventfull_core::{FactRef, RunId, Shows, TrackId};
+use eventfull_core::{ClockSpan, FactRef, RunId, Shows, TrackId};
+use eventfull_store::Aborted;
+use eventfull_time::{Tick, TickSpan};
 
 impl Captures {
     /// Shows closed run `run` over every track it holds, in place of what showed there before.
@@ -12,6 +14,19 @@ impl Captures {
     /// [CaptureError::Store] when the store refuses the put: an aborted or hidden run.
     pub fn show(&self, run: RunId) -> Result<(), CaptureError> {
         self.store().set_current(run)?;
+        Ok(())
+    }
+
+    /// Shows closed run `run` over track `track` from `start` to `end` on the session's clock alone, over what showed
+    /// there before; around it, the layers below still show (FILE-4).
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store refuses the put: an aborted or hidden run, or a track it does not hold. A
+    /// span that ends before it starts shows the run over the whole track.
+    pub fn show_over(&self, run: RunId, track: TrackId, (start, end): (i64, i64)) -> Result<(), CaptureError> {
+        let range = TickSpan::new(Tick(start), Tick(end)).map(|span| ClockSpan { clock: self.clock().key(), span });
+        self.store().put(run, &[track], range, Aborted::Refuse)?;
         Ok(())
     }
 

@@ -7,6 +7,8 @@ use crate::who::WhoTrack;
 use sw_api_types::{ActViewOwned, ActorId, ItemRef, RunId, SessionTime, TimeRange};
 use sw_capture::eventfull_store::{EventItem, Refused, RunSnapshot, StoreError};
 use sw_capture::{Capture, CaptureError, Captures, ClockKey, Recorder, RunPlace, TickSpan};
+use sw_items::tape::FILE_NAME_MAX;
+use ww_api::prelude::MaxLen;
 
 /// How a run began.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +42,8 @@ pub struct Run {
     pub(crate) buses: BusTracks,
     /// Writes the device streams, until the recording stops.
     pub(crate) recorder: Option<Recorder>,
+    /// The name of the file a run of [RunKind::File] read (FILE-4).
+    pub(crate) file: Option<MaxLen<String, FILE_NAME_MAX>>,
 }
 
 impl core::fmt::Debug for Run {
@@ -70,6 +74,7 @@ impl Run {
             devices: Vec::new(),
             buses: BusTracks::default(),
             recorder: None,
+            file: None,
         }
     }
 
@@ -92,6 +97,7 @@ impl Run {
             devices: Vec::new(),
             buses: BusTracks::default(),
             recorder: None,
+            file: None,
         }
     }
 
@@ -113,6 +119,11 @@ impl Run {
     /// When its recording stopped or it closed; `None` while it is written.
     pub fn end(&self) -> Option<SessionTime> {
         self.end
+    }
+
+    /// The name of the file it read, for a run of [RunKind::File] (FILE-4).
+    pub fn file(&self) -> Option<&str> {
+        self.file.as_deref().map(String::as_str)
     }
 
     /// Where it sits on the session's clock.

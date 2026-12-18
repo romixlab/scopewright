@@ -15,6 +15,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A project's colour also bands its lane heads and source badge in a comparison (PLAT-8, TRK-22).
 - A spill to the untitled folder says when and why in a notice, the bottom bar and the log (PLAT-8).
 - `capture.analyses` answers the entries a track's lane menu offers to analyse; contract version 32 (AI-21).
+- Commands `session.open_file_onto`, `file_time` and `remove_file_run` place a sound onto an earlier file's track; contract 33 (FILE-4).
 
 ### Changed
 
