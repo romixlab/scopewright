@@ -8,3 +8,7 @@ command = ["sh", "-c", "echo LIBGL_ALWAYS_SOFTWARE=1 >> \"$NEXTEST_ENV\""]
 [[profile.default.scripts]]
 filter = "package(sw_timeline_ui)"
 setup = "software-gl"
+
+# A run shows every failing test, not the first: a full check that stops early hides the next failure.
+[profile.default]
+fail-fast = false
