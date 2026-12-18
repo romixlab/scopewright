@@ -179,15 +179,20 @@ impl Session {
     /// The session as `session.list` shows it.
     pub(crate) fn info(&self) -> SessionInfoOwned {
         let saved = locked(&self.project).as_ref().and_then(|project| project.saved().cloned());
+        // One lock of `tapes`: two live in the same struct literal would deadlock on each other.
+        let (unsaved, colour) = {
+            let tapes = self.tapes();
+            (tapes.unstored(), tapes.colour())
+        };
         SessionInfoOwned {
             id: self.id,
             name: saved.as_ref().map_or_else(|| self.name.clone(), |saved| saved.name.clone()),
             storage: memory::storage(self, saved.is_some()),
             path: saved.map(|saved| ProjectPathOwned(saved.path)),
-            unsaved: self.tapes().unstored(),
+            unsaved,
             read_only: self.read_only(),
             compares: self.compares(),
-            colour: self.colour(),
+            colour,
         }
     }
 
