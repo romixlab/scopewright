@@ -27,7 +27,7 @@ impl Claim {
 
 /// The streams the sessions record, a claim per session.
 #[derive(Default)]
-pub(crate) struct Recorders {
+pub struct Recorders {
     claims: Vec<Claim>,
 }
 
@@ -35,7 +35,7 @@ impl Recorders {
     /// Claims `wanted` for `session`, whose flag `recording` tells when it records. With `every`, the streams others
     /// record are left out and the rest claimed; without, one stream another records refuses them all. Answers the
     /// streams claimed, or the session that records a stream it could not have.
-    pub(crate) fn claim(
+    pub fn claim(
         &mut self,
         session: SessionId,
         recording: &Arc<AtomicBool>,
@@ -68,14 +68,14 @@ impl Recorders {
     }
 
     /// The recording of `session` started: its claim holds while it records.
-    pub(crate) fn started(&mut self, session: SessionId) {
+    pub fn started(&mut self, session: SessionId) {
         for claim in self.claims.iter_mut().filter(|claim| claim.session == session) {
             claim.starting = false;
         }
     }
 
     /// The recording of `session` did not start: its claim goes.
-    pub(crate) fn release(&mut self, session: SessionId) {
+    pub fn release(&mut self, session: SessionId) {
         self.claims.retain(|claim| claim.session != session);
     }
 }
