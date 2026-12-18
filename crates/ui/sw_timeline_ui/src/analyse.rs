@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::sw_api_types::WidgetSourceOwned;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_api::sw_session_api::SpectrogramSettings;
-use sw_api::sw_session_api::{Analyses as _, AnalysesByKind, AnalysisKind, ChangeKind, JobStateOwned};
+use sw_api::sw_session_api::{Analyses as _, AnalysesByKind, AnalysisKind, AnalysisSettingsOwned, ChangeKind, JobStateOwned};
 use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_jobs::offers::Offer;
@@ -179,7 +179,12 @@ fn begin_spectrogram(api: Api, store: &Store, track: TrackId, id: &str) -> Optio
         return None;
     }
     let what = "Spectrogram".to_owned();
-    let call = compute(api, sw_jobs::spectrogram::sound_of(store, track)?, SpectrogramSettings::DEFAULT, what.clone());
+    let call = started(
+        api,
+        sw_jobs::spectrogram::sound_of(store, track)?,
+        SpectrogramSettings::DEFAULT.into(),
+        what.clone(),
+    );
     Some((what, Box::pin(call)))
 }
 
@@ -210,11 +215,11 @@ fn spectrogram_result(api: Api, id: &str, known: &Known, track: TrackId) -> Opti
     }
     if id == sw_jobs::spectrogram::COMPUTE {
         let what = "Compute waiting spectrograms".to_owned();
-        return Some((what.clone(), Box::pin(compute(api, input, spectrogram.settings, what))));
+        return Some((what.clone(), Box::pin(started(api, input, spectrogram.settings.into(), what))));
     }
     let settings = sw_jobs::spectrogram::changed(spectrogram.settings, id)?;
     let what = "New spectrogram settings".to_owned();
-    Some((what.clone(), Box::pin(compute(api, input, settings, what))))
+    Some((what.clone(), Box::pin(started(api, input, settings.into(), what))))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -262,10 +267,9 @@ async fn read(api: Api) -> Done {
     Done::Read(read.await)
 }
 
-/// Computes the spectrogram of `input` with `settings`.
-#[cfg(not(target_arch = "wasm32"))]
-async fn compute(api: Api, input: TrackRef, settings: SpectrogramSettings, what: String) -> Done {
-    let result = api.session().analyses().start(&api.cx(), input, settings.into()).await;
+/// Starts the analysis of `input` with `settings`, whose kind is the analysis'.
+pub(crate) async fn started(api: Api, input: TrackRef, settings: AnalysisSettingsOwned, what: String) -> Done {
+    let result = api.session().analyses().start(&api.cx(), input, settings).await;
     Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
 }
 

@@ -4,8 +4,8 @@
 //! on the events track later (TL-244) and Remove; a change counts them again and keeps the filter an agent set. What
 //! the menu offers is `sw_jobs::rate`; this module only sends the chosen command.
 
-use crate::analyse::{Analysis, Call, Done, removed};
-use sw_api::sw_session_api::{Analyses as _, RateInfoOwned, RateSettingsOwned};
+use crate::analyse::{Analysis, Call, removed, started};
+use sw_api::sw_session_api::{RateInfoOwned, RateSettingsOwned};
 use sw_api_types::TrackRef;
 use sw_panels::Api;
 
@@ -16,21 +16,15 @@ pub(crate) fn command(api: Api, rate: &RateInfoOwned, id: &str) -> Option<(Strin
     }
     if id == sw_jobs::rate::COMPUTE {
         let what = "Compute waiting rates".to_owned();
-        return Some((what.clone(), Box::pin(count(api, rate.input, rate.settings.clone(), what))));
+        return Some((what.clone(), Box::pin(started(api, rate.input, rate.settings.clone().into(), what))));
     }
     let settings = sw_jobs::rate::changed(&rate.settings, id)?;
     let what = "New rate settings".to_owned();
-    Some((what.clone(), Box::pin(count(api, rate.input, settings, what))))
+    Some((what.clone(), Box::pin(started(api, rate.input, settings.into(), what))))
 }
 
 /// Counts the events of track `input` with the default settings, said in words, as a call to send.
 pub(crate) fn begin(api: Api, input: TrackRef) -> (String, Call) {
     let what = "Rate".to_owned();
-    (what.clone(), Box::pin(count(api, input, RateSettingsOwned::DEFAULT, what)))
-}
-
-/// Counts the events of `input` with `settings`.
-async fn count(api: Api, input: TrackRef, settings: RateSettingsOwned, what: String) -> Done {
-    let result = api.session().analyses().start(&api.cx(), input, settings.into()).await;
-    Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
+    (what.clone(), Box::pin(started(api, input, RateSettingsOwned::DEFAULT.into(), what)))
 }
