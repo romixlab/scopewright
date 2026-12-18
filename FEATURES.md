@@ -765,6 +765,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Tests: `sw_commands/tests/it/lanes.rs`, swept over process records so the runs' ids come in either order.
 - 📋 **TL-245 A waiting lane shows stale**: while a run on an analysed lane waits for its part (TL-244), the result
   lane's status light shows stale. Waits on eventfull's status light (its TL-243).
+- ✅ **TL-246 The timeline meets its tile's edges**: the gap between tiles was gone, but the timeline sat 8 points
+  inside its tile. Its frame is flush now: vhrd_egui's `FrameSpec::flush` (its FRM-24), set in
+  `sw_timeline_ui/src/lib.rs` (`frame_spec`). Tests: `sw_timeline_ui/tests/it/main.rs`
+  `the_timeline_fills_its_tile_to_the_edges`; the app's snapshots show it.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

@@ -21,6 +21,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Comment and marker commands moved to `session.threads`; `edit_comment` is now `threads.edit` (AI-22).
 - Analyses moved to `session.analyses`: one `start` by kind, `list`, `drop`, `keep`, `offers`, `presets` (AI-22).
 - The MCP `list` names each area and level with its summary before its commands (AI-22).
+- The timeline meets its tile's edges: no inset around it (TL-246).
 
 ### Fixed
 

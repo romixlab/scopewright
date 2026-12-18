@@ -588,6 +588,7 @@ impl Widget for TimelinePanel {
         FrameSpec {
             led,
             about: "The session's tracks on one time axis: a lane per recorded stream. The Who track shows each act on hardware, a lane per actor. A sound file opened into the session draws as a waveform; Space with the cursor on it plays it, and its lane's menu offers Analyse ▸ Spectrogram.".to_owned(),
+            flush: true,
             ..FrameSpec::default()
         }
     }

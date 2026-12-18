@@ -252,6 +252,12 @@ fn the_timeline_registers_itself_as_a_session_widget() {
     assert_eq!((info.spawn_fn)().base_title(), "Timeline");
 }
 
+/// The timeline meets its tile's edges: its frame pads it by nothing (TL-246).
+#[test]
+fn the_timeline_fills_its_tile_to_the_edges() {
+    assert!(TimelinePanel::default().frame_spec().flush, "the frame pads the timeline by nothing");
+}
+
 /// A close puts the tapes in a new store: the timeline draws that one, without the closed session's lanes.
 #[test]
 fn a_closed_session_leaves_the_timeline() {
