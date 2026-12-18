@@ -271,29 +271,8 @@ impl Drawn {
     fn show(&mut self, ui: &mut egui::Ui, now: Now, playback: &mut Playback, commands: &Commands) -> Result<(Chosen, egui::Rect), String> {
         self.timeline.set_project_colours(Some(project_colours(ui, commands)));
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let stage = play::Stage {
-                store: &self.store,
-                clock: self.view.clock().key(),
-                ctx: ui.ctx(),
-            };
-            playback.drive(&mut self.view, &stage)?;
-            if playback.plays() {
-                ui.ctx().request_repaint();
-            }
-        }
-        let moves = now.records || playback.plays();
-        if moves != self.moved {
-            self.moved = moves;
-            self.view.set_following(moves).map_err(|e| e.to_string())?;
-        }
-        // A file's player owns the view's time while it holds: the window follows its playhead, not the session's.
-        if !playback.holds() {
-            self.view.follow_to(now.at).map_err(|e| e.to_string())?;
-        }
-        if now.records || now.empty || self.view.transport().holds() {
-            self.run_end = now.at;
-        }
+        self.drive(ui.ctx(), playback)?;
+        self.follow(now, playback)?;
         let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
         let frame = Frame {
             title: &self.name,
@@ -313,6 +292,35 @@ impl Drawn {
         self.lanes_area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
         hints::publish_pointer(ui.ctx(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         Ok(((response.lane_action, response.unsaved), self.lanes_area))
+    }
+
+    /// Moves `playback`'s player on by a frame, asking `ctx` for the next one while it plays.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn drive(&mut self, ctx: &egui::Context, playback: &mut Playback) -> Result<(), String> {
+        let stage = play::Stage { store: &self.store, clock: self.view.clock().key(), ctx };
+        playback.drive(&mut self.view, &stage)?;
+        if playback.plays() {
+            ctx.request_repaint();
+        }
+        Ok(())
+    }
+
+    /// Moves the view with the session at `now`, or with `playback`'s playhead while a file's player holds it, and
+    /// where the run ends.
+    fn follow(&mut self, now: Now, playback: &Playback) -> Result<(), String> {
+        let moves = now.records || playback.plays();
+        if moves != self.moved {
+            self.moved = moves;
+            self.view.set_following(moves).map_err(|e| e.to_string())?;
+        }
+        // A file's player owns the view's time while it holds: the window follows its playhead, not the session's.
+        if !playback.holds() {
+            self.view.follow_to(now.at).map_err(|e| e.to_string())?;
+        }
+        if now.records || now.empty || self.view.transport().holds() {
+            self.run_end = now.at;
+        }
+        Ok(())
     }
 }
 
