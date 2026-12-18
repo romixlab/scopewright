@@ -9,15 +9,19 @@
 //! same (AI-1); the lanes show what the store holds. What a lane's menu offers is `sw_jobs::offers::of`, the same
 //! `capture.analyses` answers (AI-1). The panel reads the spectrograms, the bursts, their presets and the rates when
 //! the session's change feed tells of a job, never blocking a frame.
+//!
+//! A result its setting leaves out of a save is an unsaved run, and its lane's head shows eventfull's hatched band
+//! (TL-230). Its Discard lets the run go in the store; the panel then drops the result with its command, so the session
+//! lists it no more and a job that still writes it stops.
 
 use crate::{bursts, rate};
-use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions};
+use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, UnsavedChosen};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::sw_api_types::WidgetSourceOwned;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_api::sw_session_api::SpectrogramSettings;
 use sw_api::sw_session_api::{ChangeKind, JobStateOwned};
-use sw_api_types::{TrackId, TrackRef};
+use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_jobs::offers::Offer;
 use sw_panels::{Api, Changes};
@@ -96,6 +100,37 @@ impl Analyses {
         }
     }
 
+    /// Follows the choice on an unsaved lane's band: a result discarded, or asked to be, is dropped with its command;
+    /// a refusal shows.
+    pub(crate) fn unsaved(&mut self, chosen: &UnsavedChosen) {
+        let run = match chosen {
+            UnsavedChosen::Discarded(run) | UnsavedChosen::DiscardAsked(run) => *run,
+            UnsavedChosen::Refused(_, error) => {
+                self.failed = Some(format!("The unsaved track was not saved or discarded: {error}"));
+                return;
+            }
+            UnsavedChosen::Saved(_) => return,
+        };
+        let Some((what, call)) = self.dropped(run) else { return };
+        if self.feed.send(call).is_err() {
+            self.failed = Some(format!("{what} was not sent: too many commands wait"));
+        }
+    }
+
+    /// The command that drops the result written to run `run`; `None` for a run of no result.
+    fn dropped(&self, run: RunId) -> Option<(String, Call)> {
+        let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        let api = self.api.clone();
+        if let Some(found) = known.bursts.iter().find(|b| b.output.run == run) {
+            return Some(bursts::removed(api, found.input));
+        }
+        if let Some(found) = known.rates.iter().find(|r| r.output.run == run) {
+            return Some(rate::removed(api, found.input));
+        }
+        let input = known.spectrograms.iter().find(|s| s.output.run == run)?.input;
+        spectrogram_removed(api, input)
+    }
+
     /// The command of `chosen`, said in words, as a call to send.
     fn command(&self, chosen: &LaneActionChosen, store: &Store) -> Option<(String, Call)> {
         let api = self.api.clone();
@@ -144,6 +179,18 @@ fn begin_spectrogram(_api: Api, _store: &Store, _track: TrackId, _id: &str) -> O
     None
 }
 
+/// The call that drops the spectrogram of `input`.
+#[cfg(not(target_arch = "wasm32"))]
+fn spectrogram_removed(api: Api, input: TrackRef) -> Option<(String, Call)> {
+    let what = "Remove spectrogram".to_owned();
+    Some((what.clone(), Box::pin(remove(api, input, what))))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn spectrogram_removed(_api: Api, _input: TrackRef) -> Option<(String, Call)> {
+    None
+}
+
 /// The command of entry `id` of the spectrogram lane of `track`'s result, if it is one; `None` for another entry's
 /// id, or for a track that holds no spectrogram. The browser computes no spectrogram.
 #[cfg(not(target_arch = "wasm32"))]
@@ -151,8 +198,7 @@ fn spectrogram_result(api: Api, id: &str, known: &Known, track: TrackId) -> Opti
     let spectrogram = known.spectrograms.iter().find(|s| s.output.track == track)?;
     let input = spectrogram.input;
     if id == sw_jobs::spectrogram::REMOVE {
-        let what = "Remove spectrogram".to_owned();
-        return Some((what.clone(), Box::pin(remove(api, input, what))));
+        return spectrogram_removed(api, input);
     }
     let settings = sw_jobs::spectrogram::changed(spectrogram.settings, id)?;
     let what = "New spectrogram settings".to_owned();

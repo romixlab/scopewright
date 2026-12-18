@@ -6,6 +6,7 @@ use crate::{State, harness_of, settle};
 use egui::PointerButton;
 use egui::accesskit::Toggled;
 use egui_kittest::Harness;
+use eventfull_timeline::widget::{DISCARD_LABEL, UNSAVED_TIP};
 use egui_kittest::kittest::{NodeT, Queryable};
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
@@ -136,4 +137,40 @@ fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_i
     let served = commands.served();
     let left = futures_lite::future::block_on(served.session().spectrograms(&CallContext::local())).expect("listed");
     assert!(left.is_empty(), "removed");
+}
+
+/// A spectrogram is left out of a save by default (TL-230): its lane's head shows the hatched band of a run kept in
+/// RAM, and the band's Discard drops the spectrogram and lets its RAM go.
+#[test]
+fn an_unsaved_spectrogram_shows_the_hatched_band_and_discard_drops_it() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (commands, sound) = opened_with(dir.path(), &crackling());
+    let mut h = harness_of(commands.clone(), TimelinePanel::default());
+    settle(&mut h);
+    assert!(h.query_by_label(UNSAVED_TIP).is_none(), "nothing unsaved yet");
+
+    open_menu(&mut h, sound);
+    choose(&mut h, "Analyse ⏵");
+    choose(&mut h, "Spectrogram");
+    let made = computed(&mut h, &commands);
+    let store = commands.captures().store().clone();
+    assert!(store.is_unsaved(made.output.run), "kept in RAM only");
+    h.get_by_label(UNSAVED_TIP).click();
+    h.run_steps(2);
+    choose(&mut h, DISCARD_LABEL);
+    let served = commands.clone().served();
+    let started = Instant::now();
+    let left = loop {
+        h.step();
+        let left = futures_lite::future::block_on(served.session().spectrograms(&CallContext::local())).expect("listed");
+        if left.is_empty() || started.elapsed() > WAIT {
+            break left;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert!(left.is_empty(), "the session lists it no more");
+    assert!(store.unsaved_runs().is_empty(), "its RAM is let go");
+    settle(&mut h);
+    assert!(h.query_by_label(UNSAVED_TIP).is_none(), "no band is left");
+    assert_eq!(h.state().panel.error(), None);
 }

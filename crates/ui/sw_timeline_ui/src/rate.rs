@@ -12,8 +12,7 @@ use sw_panels::Api;
 /// The command of entry `id` of the lane of `rate`, said in words, as a call to send.
 pub(crate) fn command(api: Api, rate: &RateInfoOwned, id: &str) -> Option<(String, Call)> {
     if id == sw_jobs::rate::REMOVE {
-        let what = "Remove rate".to_owned();
-        return Some((what.clone(), Box::pin(remove(api, rate.input, what))));
+        return Some(removed(api, rate.input));
     }
     let settings = sw_jobs::rate::changed(&rate.settings, id)?;
     let what = "New rate settings".to_owned();
@@ -30,6 +29,12 @@ pub(crate) fn begin(api: Api, input: TrackRef) -> (String, Call) {
 async fn count(api: Api, input: TrackRef, settings: RateSettingsOwned, what: String) -> Done {
     let result = api.session().count_rate(&api.cx(), input, settings).await;
     Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
+}
+
+/// Drops the rate of track `input`, said in words, as a call to send.
+pub(crate) fn removed(api: Api, input: TrackRef) -> (String, Call) {
+    let what = "Remove rate".to_owned();
+    (what.clone(), Box::pin(remove(api, input, what)))
 }
 
 /// Drops the rate of `input`.
