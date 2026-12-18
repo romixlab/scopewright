@@ -135,10 +135,10 @@ impl Analyses {
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         let api = self.api.clone();
         if let Some(found) = known.bursts.iter().find(|b| b.output.run == run) {
-            return Some(bursts::removed(api, found.input));
+            return Some(removed(api, Analysis::Bursts, found.input));
         }
         if let Some(found) = known.rates.iter().find(|r| r.output.run == run) {
-            return Some(rate::removed(api, found.input));
+            return Some(removed(api, Analysis::Rate, found.input));
         }
         let input = known.spectrograms.iter().find(|s| s.output.run == run)?.input;
         spectrogram_removed(api, input)
@@ -195,8 +195,7 @@ fn begin_spectrogram(_api: Api, _store: &Store, _track: TrackId, _id: &str) -> O
 /// The call that drops the spectrogram of `input`.
 #[cfg(not(target_arch = "wasm32"))]
 fn spectrogram_removed(api: Api, input: TrackRef) -> Option<(String, Call)> {
-    let what = "Remove spectrogram".to_owned();
-    Some((what.clone(), Box::pin(remove(api, input, what))))
+    Some(removed(api, Analysis::Spectrogram, input))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -289,9 +288,34 @@ async fn keep(api: Api, output: TrackRef, what: String) -> Done {
     Done::Sent { what, result: result.map_err(|e| e.to_string()) }
 }
 
-/// Drops the spectrogram of `input`.
-#[cfg(not(target_arch = "wasm32"))]
-async fn remove(api: Api, input: TrackRef, what: String) -> Done {
-    let result = api.session().drop_spectrogram(&api.cx(), input).await;
+/// An analysis whose result a lane's Remove drops.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Analysis {
+    /// The bursts of a series (TL-15).
+    Bursts,
+    /// The rate of an events lane (TL-17).
+    Rate,
+    /// The spectrogram of a sound (TL-10).
+    Spectrogram,
+}
+
+/// The call that drops the result of `analysis` of track `input`, said in words, as a call to send.
+pub(crate) fn removed(api: Api, analysis: Analysis, input: TrackRef) -> (String, Call) {
+    let what = match analysis {
+        Analysis::Bursts => "Remove bursts",
+        Analysis::Rate => "Remove rate",
+        Analysis::Spectrogram => "Remove spectrogram",
+    };
+    (what.to_owned(), Box::pin(remove(api, analysis, input, what.to_owned())))
+}
+
+/// Drops the result of `analysis` of `input`.
+async fn remove(api: Api, analysis: Analysis, input: TrackRef, what: String) -> Done {
+    let (session, cx) = (api.session(), api.cx());
+    let result = match analysis {
+        Analysis::Bursts => session.drop_bursts(&cx, input).await,
+        Analysis::Rate => session.drop_rate(&cx, input).await,
+        Analysis::Spectrogram => session.drop_spectrogram(&cx, input).await,
+    };
     Done::Sent { what, result: result.map_err(|e| e.to_string()) }
 }
