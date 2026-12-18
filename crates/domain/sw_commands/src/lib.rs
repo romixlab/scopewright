@@ -204,6 +204,7 @@ impl Commands {
     pub fn set_limits(&self, limits: Limits) {
         *locked(&self.process.limits) = limits;
         for session in self.process.sessions() {
+            sw_jobs::bound_unsaved(session.tapes().captures(), limits.memory_max);
             session.nudge.nudge();
         }
     }
@@ -322,6 +323,13 @@ impl Commands {
     /// Groups the sessions' runs into tapes and bounds how many may be open at once, as `settings` says (PLAT-8).
     pub fn use_session_settings(&self, settings: sw_settings::SessionSettings) {
         *locked(&self.process.tape_settings) = settings;
+    }
+
+    /// Keeps the analyses' results in a save as `settings` say (TL-230): a result begun from now on is written into
+    /// the project or held in RAM by its kind's setting, and the next save of a project on disk keeps an unsaved one
+    /// the setting now saves.
+    pub fn use_analysis_settings(&self, settings: sw_settings::AnalysisSettings) {
+        *locked(&self.process.analysis) = settings;
     }
 
     /// Lets agents and tools read and write files as far as `settings` reach (AI-9).

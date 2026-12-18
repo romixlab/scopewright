@@ -6,12 +6,14 @@
 //! the earlier, and names the origin of every value. A key this version does not know is skipped with a warning. The Settings window writes a change into the user file.
 
 mod agents;
+mod analysis;
 mod bursts;
 mod mcp;
 mod projects;
 mod session;
 
 pub use agents::AgentsSettings;
+pub use analysis::{AnalysisKind, AnalysisSettings, SaveData};
 pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
@@ -41,6 +43,8 @@ pub struct Settings {
     pub session: SessionSettings,
     /// How the window opens projects (PLAT-8).
     pub projects: ProjectsSettings,
+    /// What a save keeps of the derived tracks the analyses compute (TL-230).
+    pub analysis: AnalysisSettings,
 }
 
 impl Settings {
@@ -84,6 +88,9 @@ mod tests {
             "session.open_max",
             "session.untitled_keep_days",
             "projects.similar_opens",
+            "analysis.spectrogram.save",
+            "analysis.bursts.save",
+            "analysis.rate.save",
         ];
         assert_eq!(names, expected);
         for key in &keys {
@@ -105,6 +112,18 @@ mod tests {
         let file = "[session]\nmemory_max = { share = 50 }\n";
         let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
         assert_eq!(loaded.settings.session.memory_max.bytes(Some(Bytes::new(1000))), Bytes::new(500));
+    }
+
+    #[test]
+    fn a_file_sets_what_a_save_keeps_of_each_analysis() {
+        use super::{Bytes, SaveData};
+        let tool = tool("0.0.0");
+        let file = "[analysis.spectrogram]\nsave = { under = 1048576 }\n[analysis.rate]\nsave = \"never\"\n";
+        let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
+        assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+        assert_eq!(loaded.settings.analysis.spectrogram.save, SaveData::Under(Bytes::new(1 << 20)));
+        assert_eq!(loaded.settings.analysis.rate.save, SaveData::Never);
+        assert_eq!(loaded.settings.analysis.bursts.save, SaveData::Always, "the default stays");
     }
 
     #[test]

@@ -10,6 +10,11 @@
 //! session has not read yet is made from the runs of that producer it shows ([Kind::found]). A save also writes each
 //! result's recipe as an item of the project ([recipes]), which an opened project computes again from where it lacks
 //! the data (module `recipes`).
+//!
+//! The setting of its kind says whether a result's data goes into the project (TL-230): one its setting always saves,
+//! over a saved input, is written there from its start; any other is an unsaved run of eventfull, held in RAM and
+//! counted in the session's memory, which a save of a project on disk keeps once the setting allows ([keep]) and
+//! which an opened project computes again.
 
 use crate::jobs::{Ended, Stop};
 use crate::work::{Host, Reply, Work, locked};
@@ -17,9 +22,10 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, LimitError, LookupError, RunId, TrackId, TrackRef};
 use sw_capture::Captures;
-use sw_capture::eventfull_store::{RunOptions, Store};
+use sw_capture::eventfull_store::{MEMORY_BYTES_MIN, RunOptions, Storage, Store};
 use sw_items::derived::{DerivedData, DerivedOwned};
 use sw_session_api::{ChangeKind, JobId, SessionError};
+use sw_settings::{AnalysisSettings, Bytes, SaveData};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
@@ -112,6 +118,8 @@ pub(crate) struct Kind<S: 'static> {
     pub(crate) results: fn(&Work) -> &Mutex<Results<S>>,
     /// The result that run `run` of a store holds; `None` for a run of another producer.
     pub(crate) found: fn(&Store, RunId) -> Option<Found<S>>,
+    /// Whether a save keeps a result's data, as the settings say (TL-230).
+    pub(crate) save: fn(&AnalysisSettings) -> SaveData,
 }
 
 /// A result of the session.
@@ -190,7 +198,8 @@ pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
     let (store, captures) = store_now(&**session);
     room(kind, &mut locked((kind.results)(session.work())), (store, &captures), input)?;
     let nonce = nonce_of(&**session, &captures, input)?;
-    let options = RunOptions { nonce, ..RunOptions::deterministic() };
+    let storage = storage(kind, &**session, &captures, input);
+    let options = RunOptions { nonce, storage, ..RunOptions::deterministic() };
     let (producer, track) = begin(&captures, options)?;
     let output = TrackRef { run: producer.run(), track };
     let Ok((job, stop)) = session.work().jobs().start(kind.path, actor, kind.phase) else {
@@ -221,6 +230,65 @@ pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
     }
     spawn(kind, session, captures, producer, (job, stop));
     Ok(job)
+}
+
+/// Where the result of `kind` over `input` is written: into the project when its setting always saves it and its input
+/// is saved, else into RAM as an unsaved run, bounded by the session's memory. A saved run may not read an unsaved one.
+fn storage<H: Host, S>(kind: &Kind<S>, session: &H, captures: &Captures, input: TrackRef) -> Storage {
+    let store = captures.store();
+    if (kind.save)(&session.analysis()) == SaveData::Always && !store.is_unsaved(input.run) {
+        return Storage::Saved;
+    }
+    bound_unsaved(captures, session.memory_max());
+    Storage::Unsaved { bytes_max: unsaved_max(session.memory_max()) }
+}
+
+/// The bytes an unsaved result may hold in a session of `memory_max`, and all of them together.
+fn unsaved_max(memory_max: Bytes) -> u64 {
+    memory_max.get().max(MEMORY_BYTES_MIN)
+}
+
+/// Bounds the unsaved results of `captures` by `memory_max`, each and all together: past it their oldest data goes.
+pub fn bound_unsaved(captures: &Captures, memory_max: Bytes) {
+    let store = captures.store();
+    let max = unsaved_max(memory_max);
+    let runs = store.unsaved_runs();
+    let total = store.set_unsaved_total_bytes_max(max);
+    let each = runs.into_iter().map(|run| store.set_unsaved_bytes_max(run, max));
+    if let Some(Err(error)) = core::iter::once(total).chain(each).find(Result::is_err) {
+        logweaver_marks::warn!(
+            name: "analysis.not_bounded",
+            "the unsaved results were not bounded: {error}",
+            error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
+        );
+    }
+}
+
+/// Saves into the project each unsaved result of `kind` whose job ended and whose setting in `settings` keeps it at its
+/// size now. Only a project on disk keeps them; one whose bound dropped data is left to be computed again whole.
+pub(crate) fn keep<H: Host, S>(kind: &Kind<S>, session: &H, settings: &AnalysisSettings) {
+    let save = (kind.save)(settings);
+    let (store, captures) = store_now(session);
+    let runs: Vec<RunId> = {
+        let mut list = locked((kind.results)(session.work()));
+        let entries = list.of(kind, (store, &captures));
+        entries.iter().filter(|entry| entry.running.is_none()).map(|entry| entry.output.run).collect()
+    };
+    let store = captures.store();
+    if store.path().is_none() {
+        return;
+    }
+    for run in runs.into_iter().filter(|run| store.is_unsaved(*run)) {
+        let kept = store.unsaved_held(run).map(|held| held.dropped_pieces == 0 && save.keeps(Bytes::new(held.bytes)));
+        if let Err(error) = kept.and_then(|kept| if kept { store.save_run(run).map(drop) } else { Ok(()) }) {
+            logweaver_marks::warn!(
+                name: "analysis.not_kept",
+                "a result of {job} was not saved: {error}",
+                job: str = kind.path,
+                error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
+            );
+        }
+    }
 }
 
 /// Refused when a new result finds the list of store `store` full.
@@ -302,7 +370,9 @@ fn recipe<S>(kind: &Kind<S>, captures: &Captures, entry: &Entry<S>) -> Option<De
             input_run: entry.input.run,
             input_track: entry.input.track,
             run: entry.output.run,
-            data: if entry.running.is_some() {
+            data: if captures.store().is_unsaved(entry.output.run) {
+                DerivedData::NotSaved
+            } else if entry.running.is_some() {
                 DerivedData::Part
             } else {
                 DerivedData::Whole

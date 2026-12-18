@@ -34,6 +34,8 @@ pub(crate) struct Process {
     pub(crate) counts: Arc<Counts>,
     /// How much each session keeps in RAM, and when it moves to disk ([crate::memory]).
     pub(crate) limits: Arc<Mutex<Limits>>,
+    /// What a save keeps of the analyses' results, in each session (TL-230).
+    pub(crate) analysis: Arc<Mutex<sw_settings::AnalysisSettings>>,
     sessions: Mutex<Sessions<Session>>,
     /// The folders the untitled project of a new session goes in; none for sessions in memory.
     #[cfg(not(target_arch = "wasm32"))]
@@ -59,7 +61,7 @@ pub(crate) struct Process {
     /// The named presets of the bursts' settings, from the app's settings (TL-15).
     pub(crate) bursts_presets: Mutex<Vec<BurstsPresetOwned>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
-    pub(crate) snapshots: Mutex<Option<&'static ww_snapshots::Resolver>>,
+    pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
     /// How the sessions group their runs into tapes, and how many may be open at once.
     pub(crate) tape_settings: Mutex<sw_settings::SessionSettings>,
     /// The window's tabs, one per session (PLAT-8).
@@ -76,6 +78,7 @@ impl Process {
             record,
             counts: common.counts.clone(),
             limits: common.limits.clone(),
+            analysis: common.analysis.clone(),
             sessions: Mutex::new(Sessions::new(Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),
@@ -91,7 +94,7 @@ impl Process {
             bindings: Mutex::new(Bindings::default()),
             lines: Arc::default(),
             bursts_presets: Mutex::default(),
-            snapshots: Mutex::default(),
+            snapshots: common.snapshots.clone(),
             tape_settings: Mutex::default(),
             tabs: Mutex::default(),
         });
@@ -107,6 +110,8 @@ impl Process {
             tasks: self.tasks.clone(),
             counts: self.counts.clone(),
             limits: self.limits.clone(),
+            analysis: self.analysis.clone(),
+            snapshots: self.snapshots.clone(),
         }
     }
 

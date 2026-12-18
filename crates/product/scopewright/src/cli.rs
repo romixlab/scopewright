@@ -209,8 +209,12 @@ mod tests {
             "session.open_max",
             "session.untitled_keep_days",
             "projects.similar_opens",
+            "analysis.spectrogram.save",
+            "analysis.bursts.save",
+            "analysis.rate.save",
         ];
-        assert_eq!(shown, [&["mcp", "agents", "bursts", "session", "projects"][..], &keys].concat());
+        let sections = ["mcp", "agents", "bursts", "session", "projects", "analysis.spectrogram", "analysis.bursts", "analysis.rate"];
+        assert_eq!(shown, [&sections[..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();
         assert_eq!(set[0], "mcp.socket=");
     }

@@ -87,6 +87,9 @@ fn config_show_names_the_origin_of_each_value() {
         "session.open_max = 16  # default".to_owned(),
         "session.untitled_keep_days = 14  # default".to_owned(),
         r#"projects.similar_opens = "tab"  # default"#.to_owned(),
+        r#"analysis.spectrogram.save = "never"  # default"#.to_owned(),
+        r#"analysis.bursts.save = "always"  # default"#.to_owned(),
+        r#"analysis.rate.save = "always"  # default"#.to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }

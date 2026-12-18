@@ -6,6 +6,7 @@ mod bursts;
 mod changes;
 mod clocks;
 mod compare;
+mod derived;
 mod edits;
 mod files;
 mod held;
