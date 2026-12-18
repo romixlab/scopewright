@@ -9,7 +9,7 @@ use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
-/// The `session.jobs` level, as [Commands](crate::Commands) serves it.
+/// The `jobs` level of `session`, as [Commands](crate::Commands) serves it.
 pub struct JobsLevel<'a> {
     process: &'a Arc<Process>,
 }

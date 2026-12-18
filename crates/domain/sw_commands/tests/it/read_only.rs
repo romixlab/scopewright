@@ -8,7 +8,7 @@ use futures_lite::StreamExt;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{CursorId, MarkerKind, SessionTime};
-use sw_session_api::{ChangeKind, Session as _};
+use sw_session_api::{ChangeKind, History as _, Session as _};
 use sw_view_api::View as _;
 use wire_weaver::call::CallError;
 use wire_weaver::stream::Positioned;
@@ -52,7 +52,14 @@ async fn a_read_only_session_hears_what_the_writer_adds() {
     writer.served.session().save_as(&cx, at(&file)).await.expect("saved");
     let reader = Bench::on_files_at([8; 16], WALL_ZERO);
     reader.served.session().open(&cx, at(&file)).await.expect("opened to read");
-    let ((), mut changes) = reader.served.session().changes(&cx, None).await.expect("the stream opens").expect("the feed opens");
+    let ((), mut changes) = reader
+        .served
+        .session()
+        .history()
+        .changes(&cx, None)
+        .await
+        .expect("the stream opens")
+        .expect("the feed opens");
 
     writer
         .served

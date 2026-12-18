@@ -14,6 +14,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Changed
 
 - Job commands moved to the `session.jobs` level: `list`, `one`, `cancel` (AI-22).
+- `undo`, `redo`, `revert` and the `changes` feed moved to the `session.history` level (AI-22).
 
 ### Fixed
 

@@ -12,7 +12,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, LimitError, MarkerKind, SessionId};
 use sw_capture_api::{Capture as _, CaptureError};
 use sw_commands::{SESSION, UNTITLED};
-use sw_session_api::{Change, ChangeKind, PROJECT_COLOURS_MAX, SESSIONS_MAX, Session as _, SessionError, UserItemKindOwned};
+use sw_session_api::{Change, ChangeKind, History as _, PROJECT_COLOURS_MAX, SESSIONS_MAX, Session as _, SessionError, UserItemKindOwned};
 use sw_settings::SessionSettings;
 use sw_view_api::View as _;
 use wire_weaver::call::{CallError, ItemStream};
@@ -143,7 +143,14 @@ fn changed(stream: &mut ItemStream<Positioned<Change>>) -> Vec<ChangeKind> {
 async fn the_feed_of_a_connection_follows_it_to_another_session() {
     let bench = Bench::new();
     let person = Bench::person();
-    let ((), mut feed) = bench.served.session().changes(&person, None).await.expect("the stream opens").expect("from now on");
+    let ((), mut feed) = bench
+        .served
+        .session()
+        .history()
+        .changes(&person, None)
+        .await
+        .expect("the stream opens")
+        .expect("from now on");
     assert!(matches!(ready(&mut feed), Some(Positioned::Session(_))), "a feed starts with its session");
     changed(&mut feed);
 

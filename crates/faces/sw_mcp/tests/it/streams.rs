@@ -61,7 +61,7 @@ async fn a_cursor_the_stream_does_not_know_is_refused() {
 #[tokio::test(start_paused = true)]
 async fn the_change_feed_goes_on_from_its_cursor() {
     let bench = Bench::new().await;
-    let first = bench.ok("follow", json!({ "path": "session.changes", "wait_ms": 0 })).await;
+    let first = bench.ok("follow", json!({ "path": "session.history.changes", "wait_ms": 0 })).await;
     let next = first["next"].clone();
     assert!(next["pos"].is_u64(), "a reliable stream answers its cursor: {first}");
 
@@ -70,7 +70,7 @@ async fn the_change_feed_goes_on_from_its_cursor() {
     let args = vbus_cycle_args(Millis::new(200)).expect("the arguments serialize");
     slot.call(&cx, &vbus_cycle_path(), args).await.expect("the person's cycle runs");
 
-    let rest = bench.ok("follow", json!({ "path": "session.changes", "from": next, "wait_ms": 0 })).await;
+    let rest = bench.ok("follow", json!({ "path": "session.history.changes", "from": next, "wait_ms": 0 })).await;
     let items = rest["items"].as_array().expect("a list of items");
     assert!(!items.is_empty(), "the act is a change: {rest}");
     assert_eq!(items[0]["pos"], next["pos"], "nothing lost, nothing again: {rest}");

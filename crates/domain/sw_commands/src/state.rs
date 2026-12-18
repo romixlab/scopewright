@@ -112,7 +112,7 @@ pub(crate) struct Session {
     pub(crate) view: Mutex<View>,
     /// The callers that follow the presence of actors in the view.
     pub(crate) presence: Mutex<Watchers<PresenceOwned, PRESENCE_WATCHERS_MAX>>,
-    /// What changed, for `session.changes`.
+    /// What changed, for `session.history.changes`.
     pub(crate) feed: Feed,
     /// The long commands running in the background, those that ended last, and the results of its analyses.
     pub(crate) work: Work,

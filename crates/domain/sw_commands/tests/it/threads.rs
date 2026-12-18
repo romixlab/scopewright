@@ -7,7 +7,7 @@ use crate::edits::{on, text, time};
 use crate::session::refused;
 use sw_api::Scopewright as _;
 use sw_api_types::{LimitError, SessionTime, ThreadState, TimeRange};
-use sw_session_api::{ChangeKind, Session as _, SessionError, ThreadInfoOwned, ThreadQueryOwned};
+use sw_session_api::{ChangeKind, History as _, Session as _, SessionError, ThreadInfoOwned, ThreadQueryOwned};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::{Index, Nanos};
@@ -84,6 +84,6 @@ async fn an_edit_of_a_version_read_meets_a_change_since_and_targets_come_and_go(
     let many: Vec<_> = (10..74).map(time).collect();
     let too_many = session.add_targets(&agent, root, None, on(&many)).await;
     assert_eq!(refused(too_many), Some(SessionError::Limit { limit: LimitError::TooMany { max: 64 } }));
-    session.undo(&person).await.expect("the person's take-off undone");
+    session.history().undo(&person).await.expect("the person's take-off undone");
     assert_eq!(threads(&bench, ThreadQueryOwned::default()).await[0].targets.len(), 2);
 }

@@ -8,7 +8,7 @@ use crate::sound::{clip, path};
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, TapeId, TapeRun, TrackRef};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
-use sw_session_api::{RunKind, Session as _, SessionError, TapeInfoOwned};
+use sw_session_api::{History as _, RunKind, Session as _, SessionError, TapeInfoOwned};
 use sw_settings::{Bytes, SessionSettings};
 use ww_api::prelude::MaxLen;
 
@@ -130,7 +130,7 @@ async fn an_extract_moves_two_tracks_to_a_new_tape_and_an_undo_takes_it_back() {
         "the new tape gathers nothing"
     );
 
-    session.undo(&cx).await.expect("undone");
+    session.history().undo(&cx).await.expect("undone");
     let one = vec![("tape-1".to_owned(), vec![RunKind::File, RunKind::File, RunKind::Recording])];
     assert_eq!(layout(&bench).await, one, "the runs are back on tape 1");
     let part = MaxLen::new(vec![TrackRef { run: first.run, track: sw_api_types::TrackId(0xdead) }]).expect("one");

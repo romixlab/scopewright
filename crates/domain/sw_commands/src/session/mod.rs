@@ -6,6 +6,7 @@
 //! long commands in the background, such as a spectrogram (TL-10). Decoders answer `unimplemented` until their
 //! feature lands.
 
+mod history;
 mod jobs;
 
 use crate::calls::{connection, invalid, tape_error};
@@ -15,21 +16,20 @@ use crate::process::Process;
 use crate::project;
 use crate::sources::{source_info, streaming};
 use crate::state::Session;
-use crate::{colour, compare, following, opening, similar, tabs};
+use crate::{colour, compare, opening, similar, tabs};
 use std::sync::Arc;
 use sw_api_types::{EntryRef, LimitError, RunId, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned, ThreadState, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
-    AlignmentOwned, Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, COMPARED_MAX, Change,
+    AlignmentOwned, Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, COMPARED_MAX,
     ChangeKind, ComparisonOwned, DecoderParamsOwned, ENTRIES_MAX, EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, FileTime, JobId,
     ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned, RATES_MAX, RUNS_MAX, RateInfoOwned,
-    RateSettingsOwned, Revision, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError,
-    SessionInfoOwned, SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, Spill, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX,
-    TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned, UNTITLED_MAX, UntitledInfoOwned, UserItemPageOwned, ViewLayoutOwned,
+    RateSettingsOwned, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned,
+    SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, Spill, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned,
+    ThreadPageOwned, ThreadQueryOwned, UNTITLED_MAX, UntitledInfoOwned, UserItemPageOwned, ViewLayoutOwned,
 };
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, Error, ItemStream};
-use wire_weaver::stream::{Cursor, Positioned};
+use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Index;
 use ww_si::Secs;
@@ -135,6 +135,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     fn jobs(&self) -> jobs::JobsLevel<'_> {
         jobs::JobsLevel::new(self.process)
+    }
+
+    type History<'a>
+        = history::HistoryLevel<'a>
+    where
+        Self: 'a;
+
+    fn history(&self) -> history::HistoryLevel<'_> {
+        history::HistoryLevel::new(self.process)
     }
 
     async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {
@@ -481,18 +490,6 @@ impl sw_session_api::Session for SessionArea<'_> {
         self.edit(cx, |tapes, by| tapes.delete_items(by, &entries)).map(drop)
     }
 
-    async fn undo(&self, cx: &CallContext) -> Reply<()> {
-        self.edit(cx, Tapes::undo).map(drop)
-    }
-
-    async fn redo(&self, cx: &CallContext) -> Reply<()> {
-        self.edit(cx, Tapes::redo).map(drop)
-    }
-
-    async fn revert(&self, cx: &CallContext, entry: EntryRef) -> Reply<()> {
-        self.edit(cx, |tapes, by| tapes.revert(by, entry)).map(drop)
-    }
-
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser reads no sound tracks"))]
     async fn spectrogram(&self, cx: &CallContext, track: TrackRef, settings: SpectrogramSettings) -> Reply<JobId> {
         let session = self.analysed(cx, track)?;
@@ -554,26 +551,10 @@ impl sw_session_api::Session for SessionArea<'_> {
         let presets = locked(&self.process.bursts_presets).clone();
         Ok(MaxLen::new(presets).expect("the process keeps at most PRESETS_MAX"))
     }
-
-    async fn changes(
-        &self,
-        cx: &CallContext,
-        after: Option<Revision>,
-    ) -> Result<Result<((), ItemStream<Positioned<Change>>), SessionError>, Error> {
-        let session = self.session(cx);
-        let changes = session.feed.changes(after)?;
-        Ok(Ok(((), following::follow(self.process, connection(cx), session.id, changes))))
-    }
-
-    async fn changes_resume(&self, cx: &CallContext, cursor: Cursor) -> Result<ItemStream<Positioned<Change>>, Error> {
-        let session = self.session(cx);
-        let changes = session.feed.resume(cursor)?;
-        Ok(following::follow(self.process, connection(cx), session.id, changes))
-    }
 }
 
 /// [SessionArea::edit_at] in `session`, which a comparison routes an edit to.
-fn edit_in<T: Made>(
+pub(super) fn edit_in<T: Made>(
     session: &Session,
     cx: &CallContext,
     args: Args,

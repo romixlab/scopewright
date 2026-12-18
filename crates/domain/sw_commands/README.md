@@ -15,8 +15,9 @@ Layer `domain`. `Commands` implements the root of `sw_api`; `Commands::served` w
   reached as `devices.<role>`. Each call on it that acts on hardware or beyond lands on the Who track as an act.
   The act names who called, who approved, what let it run and how it ended. A refused or expired call lands there
   too.
-- Each area notes what its commands changed, and `session.changes` streams it: the kind of change, never the data. A
-  caller resumes from its cursor; one that missed more than the session keeps gets a gap and reads everything again.
+- Each area notes what its commands changed, and `session.history.changes` streams it: the kind of change, never the
+  data. A caller resumes from its cursor; one that missed more than the session keeps gets a gap and reads everything
+  again.
 - `actors`, `view`, `layouts` and `hub` are served here, and `session` and `capture` in part. What is not served
   answers `unimplemented` (AI-7).
 

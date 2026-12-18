@@ -12,7 +12,8 @@ use sw_api_types::{EntryRef, MarkerKind, SessionId, SessionTime, TargetOwned, Tr
 use sw_capture_api::{Capture as _, TrackFilterOwned};
 use sw_commands::SESSION;
 use sw_session_api::{
-    AlignmentOwned, COMPARED_MAX, CompareError, ComparisonOwned, KeptOwned, Session as _, SessionError, UserItemKindOwned, ViewLayoutOwned,
+    AlignmentOwned, COMPARED_MAX, CompareError, ComparisonOwned, History as _, KeptOwned, Session as _, SessionError, UserItemKindOwned,
+    ViewLayoutOwned,
 };
 use sw_view_api::View as _;
 use ww_api::prelude::MaxLen;
@@ -115,7 +116,7 @@ async fn two_projects_line_up_by_wall_time_then_by_a_marker_in_each() {
         panic!("two projects")
     };
     assert_eq!((a1, b1), (a0, a0), "B moved six seconds back, its marker onto A's");
-    session.undo(&person).await.expect("the alignment is an entry");
+    session.history().undo(&person).await.expect("the alignment is an entry");
     assert_eq!(starts(&bench).await, [a0, b0], "undone, B is back on its wall time");
 }
 

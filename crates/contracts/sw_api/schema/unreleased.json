@@ -2130,135 +2130,6 @@
         ]
       }
     },
-    "session.undo": {
-      "description": "Undoes the caller's own last entry: a comment, marker, edit, delete or revert.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.redo": {
-      "description": "Redoes the caller's own last undone entry.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.revert": {
-      "description": "Reverts an entry of any actor. The id of a comment or marker stands for the entry that last changed it, or that deleted it.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "entry": {
-            "$ref": "#/$defs/EntryRef"
-          }
-        },
-        "required": [
-          "entry"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
     "session.spectrogram": {
       "description": "Computes the spectrogram of the lane of a sound track as jobs, shown as a heat-map lane while it grows (TL-10): a part per sound file placed on the track, over that file's span (TL-244). With the lane's settings only the parts it lacks are computed; other settings compute every part anew. Answers the job of `track`'s part.",
       "effects": [
@@ -2776,8 +2647,137 @@
         ]
       }
     },
-    "session.changes": {
-      "description": "The session's changes after `after`, or from now on: what changed, never the data.",
+    "session.history.undo": {
+      "description": "Undoes the caller's own last entry: a comment, marker, edit, delete or revert.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.history.redo": {
+      "description": "Redoes the caller's own last undone entry.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.history.revert": {
+      "description": "Reverts an entry of any actor. The id of a comment or marker stands for the entry that last changed it, or that deleted it.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "entry": {
+            "$ref": "#/$defs/EntryRef"
+          }
+        },
+        "required": [
+          "entry"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.history.changes": {
+      "description": "The session's changes after `after`, or from now on, each a [Change]: what changed, never the data.",
       "effects": [
         "read"
       ],
@@ -7060,7 +7060,7 @@
             "Entry"
           ],
           "additionalProperties": false,
-          "description": "Comments or markers were put, changed or deleted: read `session.threads` or `session.user_items` again. `session.revert` takes this entry back."
+          "description": "Comments or markers were put, changed or deleted: read `session.threads` or `session.user_items` again. `session.history.revert` takes this entry back."
         },
         {
           "const": "View",

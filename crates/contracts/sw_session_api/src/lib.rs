@@ -5,10 +5,12 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 mod compare;
+pub mod history;
 pub mod jobs;
 mod threads;
 
 pub use compare::*;
+pub use history::*;
 pub use jobs::*;
 pub use threads::*;
 
@@ -488,8 +490,8 @@ pub enum ChangeKind {
         /// How many were added.
         added: Count<Item, u32>,
     },
-    /// Comments or markers were put, changed or deleted: read `session.threads` or `session.user_items` again. `session.revert` takes this
-    /// entry back.
+    /// Comments or markers were put, changed or deleted: read `session.threads` or `session.user_items` again.
+    /// `session.history.revert` takes this entry back.
     Entry(EntryRef),
     /// The shared view.
     View,
@@ -803,19 +805,6 @@ pub trait SessionApi {
     #[effect(edit)]
     fn delete_items(entries: MaxLen<RefVec<'i, EntryRef>, ENTRIES_MAX>) -> Result<(), SessionError>;
 
-    /// Undoes the caller's own last entry: a comment, marker, edit, delete or revert.
-    #[effect(edit)]
-    fn undo() -> Result<(), SessionError>;
-
-    /// Redoes the caller's own last undone entry.
-    #[effect(edit)]
-    fn redo() -> Result<(), SessionError>;
-
-    /// Reverts an entry of any actor. The id of a comment or marker stands for the entry that last changed it, or that
-    /// deleted it.
-    #[effect(edit)]
-    fn revert(entry: EntryRef) -> Result<(), SessionError>;
-
     /// Computes the spectrogram of the lane of a sound track as jobs, shown as a heat-map lane while it grows (TL-10):
     /// a part per sound file placed on the track, over that file's span (TL-244). With the lane's settings only the
     /// parts it lacks are computed; other settings compute every part anew. Answers the job of `track`'s part.
@@ -873,10 +862,8 @@ pub trait SessionApi {
     #[effect(read)]
     fn bursts_presets() -> Result<MaxLen<RefVec<'i, BurstsPreset<'i>>, PRESETS_MAX>, SessionError>;
 
-    /// The session's changes after `after`, or from now on: what changed, never the data.
-    #[effect(read)]
-    #[stream(Change, reliable)]
-    fn changes(after: Option<Revision>) -> Result<(), SessionError>;
+    /// The caller's entries taken back and done again, and the feed of what changed.
+    ww_impl!(history: HistoryApi);
 
     /// The session's jobs: long commands in the background.
     ww_impl!(jobs: JobsApi);
@@ -931,7 +918,8 @@ pub enum SessionError {
     NotOpenable,
     /// The track is no events track the analysis reads: a series, or a state track.
     NotEvents,
-    /// The file's samples take {bytes}, past the RAM limit session.memory_max of {memory_max}, with no disk to spill to.
+    /// The file's samples take {bytes}, past the RAM limit session.memory_max of {memory_max}, with no disk to spill
+    /// to.
     NoRoom {
         /// Bytes the file's samples take.
         bytes: Count<Byte, u64>,

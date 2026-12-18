@@ -79,9 +79,9 @@ pub(crate) enum Call {
     },
     /// `session.delete_items` of one post.
     Delete(EntryRef),
-    /// `session.undo`.
+    /// `session.history.undo`.
     Undo,
-    /// `session.redo`.
+    /// `session.history.redo`.
     Redo,
 }
 
@@ -270,8 +270,8 @@ fn send(api: Api, call: Call) -> impl Future<Output = Result<(), String>> + Send
             Call::AddTargets { root, read_at, targets } => session.add_targets(&cx, root, Some(read_at), targets).await,
             Call::RemoveTarget { root, read_at, index } => session.remove_target(&cx, root, Some(read_at), index).await,
             Call::Delete(post) => session.delete_items(&cx, MaxLen::new(vec![post]).expect("one post")).await,
-            Call::Undo => session.undo(&cx).await,
-            Call::Redo => session.redo(&cx).await,
+            Call::Undo => session.history().undo(&cx).await,
+            Call::Redo => session.history().redo(&cx).await,
         };
         done.map_err(|error| format!("The comment change failed: {error}"))
     }

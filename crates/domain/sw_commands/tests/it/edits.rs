@@ -7,7 +7,7 @@ use crate::project::{at, scratch, wrong_state};
 use crate::session::refused;
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, EntryRef, LookupError, MarkerKind, SessionTime, TargetOwned};
-use sw_session_api::{ChangeKind, Session as _, SessionError, UserItemInfoOwned, UserItemKindOwned};
+use sw_session_api::{ChangeKind, History as _, Session as _, SessionError, UserItemInfoOwned, UserItemKindOwned};
 use sw_view_api::{View as _, ViewError};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
@@ -75,12 +75,16 @@ async fn a_person_and_an_agent_comment_edit_and_take_back() {
     let [ChangeKind::Entry(edit)] = follower.seen()[..] else {
         panic!("one entry for both")
     };
-    session.revert(&person, edit).await.expect("the agent's edit");
+    session.history().revert(&person, edit).await.expect("the agent's edit");
     session.delete_items(&person, entries(&[marked])).await.expect("deleted");
     assert_eq!(said(&bench).await, [("a spike".to_owned(), Bench::person_id())]);
-    session.undo(&person).await.expect("the delete");
-    session.redo(&person).await.expect("the delete again");
-    session.undo(&agent).await.expect_err("its edit is reverted, its marker deleted by another");
+    session.history().undo(&person).await.expect("the delete");
+    session.history().redo(&person).await.expect("the delete again");
+    session
+        .history()
+        .undo(&agent)
+        .await
+        .expect_err("its edit is reverted, its marker deleted by another");
     assert_eq!(said(&bench).await.len(), 1);
     assert_eq!(follower.seen().len(), 4, "every entry made is told, no refused one");
 }
@@ -91,8 +95,8 @@ async fn an_edit_that_fits_nothing_is_refused_with_the_reason() {
     let session = bench.served.session();
     let cx = Bench::person();
     let mut follower = Follower::new(&bench).await;
-    assert_eq!(refused(session.undo(&cx).await), Some(SessionError::NothingToUndo));
-    assert_eq!(refused(session.redo(&cx).await), Some(SessionError::NothingToUndo));
+    assert_eq!(refused(session.history().undo(&cx).await), Some(SessionError::NothingToUndo));
+    assert_eq!(refused(session.history().redo(&cx).await), Some(SessionError::NothingToUndo));
     let tags = || MaxLen::new(Vec::new()).expect("none");
     let blank = session.comment(&cx, on(&[time(1)]), text(" "), tags()).await;
     assert!(matches!(blank, Err(CallError::Common(_))), "{blank:?}");
@@ -104,13 +108,13 @@ async fn an_edit_that_fits_nothing_is_refused_with_the_reason() {
 
     let gone = comment(&bench, &cx, "gone").await;
     let put = items(&bench).await[0].changed;
-    session.undo(&cx).await.expect("taken back");
+    session.history().undo(&cx).await.expect("taken back");
     let unknown = LookupError::UnknownEntry;
     let reply = session.comment(&cx, on(&[TargetOwned::Entry(gone)]), text("why?"), tags()).await;
     assert_eq!(refused(reply), Some(SessionError::Lookup { lookup: unknown }));
     let marker = bench.served.view().mark(&cx, TargetOwned::Entry(gone), text("here"), MarkerKind::Note).await;
     assert_eq!(refused(marker), Some(ViewError::Lookup { lookup: unknown }));
-    assert!(wrong_state(&session.revert(&cx, put).await), "taken back already");
+    assert!(wrong_state(&session.history().revert(&cx, put).await), "taken back already");
 }
 
 #[tokio::test(start_paused = true)]
