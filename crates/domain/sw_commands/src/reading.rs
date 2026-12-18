@@ -86,7 +86,7 @@ async fn spilled(session: &Arc<Session>, (job, stop): (JobId, &Stop)) -> bool {
     if stop.asked() {
         return true;
     }
-    if let Err(error) = crate::memory::spill(session).await {
+    if let Err(error) = crate::memory::spill(session, sw_session_api::SpillWhy::Opened).await {
         marks::sound_failed(NOT_OPENED, &error);
         end(session, job, Ended::Failed(&error.to_string()));
         return false;

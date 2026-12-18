@@ -133,9 +133,43 @@ pub enum Kept<'i> {
     Spilled {
         /// The folder.
         path: ProjectPath<'i>,
+        /// When and why it spilled; `None` while the spill settles.
+        spill: Option<SpillNote>,
     },
     /// In its project, where it was opened or last saved.
     Saved,
+}
+
+/// When and why a session's data moved from RAM to the untitled folder (PLAT-8).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct SpillNote {
+    /// Why it spilled.
+    pub why: SpillWhy,
+    /// When it began, on the session's clock.
+    pub at: SessionTime,
+    /// Bytes it held in RAM then.
+    pub in_memory: Count<Byte, u64>,
+}
+
+/// Why a session's data moved from RAM to the untitled folder (PLAT-8).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum SpillWhy {
+    /// Its data in RAM passed the setting `session.spill_bytes`, this many bytes.
+    Size {
+        /// The setting then.
+        spill_bytes: Count<Byte, u64>,
+    },
+    /// Its data sat unsaved for the setting `session.spill_idle`, this many seconds.
+    Idle {
+        /// The setting then.
+        spill_idle: Secs<u32>,
+    },
+    /// `session.spill` asked for it.
+    Asked,
+    /// A file opened into it spilled it first: asked to, or too large for its RAM limit (FILE-2).
+    Opened,
+    /// A comparison attached its project (PLAT-32).
+    Compared,
 }
 
 /// How much data a session holds, and where (PLAT-8).

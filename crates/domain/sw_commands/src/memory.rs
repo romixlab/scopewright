@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::SessionTime;
 use sw_capture::eventfull_store::Subscription;
 use sw_capture::{CaptureError, Captures, Held, SessionClock};
-use sw_session_api::{ChangeKind, KeptOwned, StorageOwned};
+use sw_session_api::{ChangeKind, KeptOwned, SpillNote, SpillWhy, StorageOwned};
 use sw_settings::{Bytes, SessionSettings};
 use wire_weaver::call::BoxFuture;
 use ww_si::exact_units::prefix::One;
@@ -65,6 +65,12 @@ impl Limits {
             memory_max: settings.memory_max.bytes(machine),
             untitled_keep: keep,
         }
+    }
+
+    /// `spill_idle` in whole seconds, as the setting gives it; past `u32::MAX` seconds, that.
+    fn idle_secs(&self) -> Secs<u32> {
+        let secs = self.spill_idle.get() / 1_000_000_000;
+        Secs::new(u32::try_from(secs.max(0)).unwrap_or(u32::MAX))
     }
 }
 
@@ -165,8 +171,8 @@ async fn keeper(session: Weak<Session>, nudge: Arc<Nudge>) {
         subscription.take();
         let (at, timed) = match look(&held, stores, &mut watch) {
             Then::Wait { at, timed } => (at, timed),
-            Then::Spill => {
-                if spill(&held).await.is_err() {
+            Then::Spill(why) => {
+                if spill(&held, why).await.is_err() {
                     watch.failed = Some(stores);
                 }
                 (None, true)
@@ -214,8 +220,8 @@ enum Then {
     /// Waits for a change of the store or a nudge, and for `at` when the unsaved data comes due then. Only a session
     /// that can spill reads its clock: one without a disk is `timed` not, and looked at by its changes alone.
     Wait { at: Option<SessionTime>, timed: bool },
-    /// Spills the session now.
-    Spill,
+    /// Spills the session now, because of this.
+    Spill(SpillWhy),
 }
 
 /// Whether `session` spills now, as its data came due, and stops its recording once its store is full; see [Then].
@@ -237,10 +243,13 @@ fn look(session: &Session, stores: u64, watch: &mut Watch) -> Then {
     let due = watch
         .since
         .map(|since| SessionTime::new(Nanos::new(since.raw().saturating_add(limits.spill_idle.get()))));
-    if held.bytes < limits.spill_bytes && due.is_none_or(|due| now < due) {
-        return Then::Wait { at: due, timed: true };
+    if held.bytes >= limits.spill_bytes {
+        return Then::Spill(SpillWhy::Size { spill_bytes: limits.spill_bytes });
     }
-    Then::Spill
+    if due.is_some_and(|due| now >= due) {
+        return Then::Spill(SpillWhy::Idle { spill_idle: limits.idle_secs() });
+    }
+    Then::Wait { at: due, timed: true }
 }
 
 /// What `session`'s store `captures`, its store `stores` by their count, holds in RAM; `None` for a store of a file or
@@ -338,7 +347,7 @@ pub(crate) fn kept_at_end(project: &mut Project, captures: &Captures) {
         Err(error) => return marks::project_failed(AT_END, &error),
     };
     match captures.spill(&folder) {
-        Ok(()) => project.spilled(folder),
+        Ok(()) => project.spilled(folder, None),
         Err(error) => marks::project_failed(AT_END, &error),
     }
 }
@@ -349,7 +358,10 @@ pub(crate) fn kept_at_end(_project: &mut Project, _captures: &Captures) {}
 
 /// No disk in the browser: nothing spills.
 #[cfg(target_arch = "wasm32")]
-pub(crate) async fn spill(_session: &Arc<Session>) -> Result<bool, wire_weaver::call::CallError<sw_session_api::SessionError>> {
+pub(crate) async fn spill(
+    _session: &Arc<Session>,
+    _why: SpillWhy,
+) -> Result<bool, wire_weaver::call::CallError<sw_session_api::SessionError>> {
     Err(wire_weaver::call::Error::unavailable(crate::project::NO_FILES).into())
 }
 
@@ -358,7 +370,8 @@ pub(crate) fn storage(session: &Session, saved: bool) -> StorageOwned {
     let captures = session.tapes().captures().clone();
     let held = captures.held().and_then(Result::ok);
     let in_memory = held.map_or(0, |held| held.bytes.get());
-    let (kept, on_disk) = kept(&captures, saved);
+    let note = locked(&session.project).as_ref().and_then(Project::spill_note);
+    let (kept, on_disk) = kept(&captures, saved, note);
     StorageOwned {
         kept: if held.is_none() && !saved { KeptOwned::Saved } else { kept },
         bytes: Bytes::new(in_memory.saturating_add(on_disk)),
@@ -369,16 +382,17 @@ pub(crate) fn storage(session: &Session, saved: bool) -> StorageOwned {
     }
 }
 
-/// Where the data of `captures` lies, and its bytes on disk; `saved` when its project has a name.
+/// Where the data of `captures` lies, with `note` when spilled, and its bytes on disk; `saved` when its project has a
+/// name.
 #[cfg(not(target_arch = "wasm32"))]
-fn kept(captures: &Captures, saved: bool) -> (KeptOwned, u64) {
+fn kept(captures: &Captures, saved: bool, note: Option<SpillNote>) -> (KeptOwned, u64) {
     let spilled = captures.spilled_to();
     let disk = spilled.clone().or_else(|| captures.store().path().map(std::path::Path::to_path_buf));
     let on_disk = disk.as_deref().map_or(0, disk_bytes);
     let path = spilled.and_then(|folder| folder.to_str().and_then(|path| MaxLen::new(path.to_owned()).ok()));
     let kept = match path {
         _ if saved => KeptOwned::Saved,
-        Some(path) => KeptOwned::Spilled { path: ProjectPathOwned(path) },
+        Some(path) => KeptOwned::Spilled { path: ProjectPathOwned(path), spill: note },
         None => KeptOwned::Memory,
     };
     (kept, on_disk)
@@ -386,7 +400,7 @@ fn kept(captures: &Captures, saved: bool) -> (KeptOwned, u64) {
 
 /// The browser keeps a session in RAM alone.
 #[cfg(target_arch = "wasm32")]
-fn kept(_captures: &Captures, _saved: bool) -> (KeptOwned, u64) {
+fn kept(_captures: &Captures, _saved: bool, _note: Option<SpillNote>) -> (KeptOwned, u64) {
     (KeptOwned::Memory, 0)
 }
 

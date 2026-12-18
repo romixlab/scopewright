@@ -3,7 +3,9 @@
 
 use std::future::Future;
 use sw_api::sw_api_types::SessionId;
-use sw_api::sw_session_api::{ChangeKind, JobInfoOwned, JobStateOwned, KeptOwned, PROJECT_PATH_MAX, ProjectPathOwned, SessionInfoOwned};
+use sw_api::sw_session_api::{
+    ChangeKind, JobInfoOwned, JobStateOwned, KeptOwned, PROJECT_PATH_MAX, ProjectPathOwned, SessionInfoOwned, SpillNote,
+};
 use sw_panels::Api;
 use ww_api::prelude::MaxLen;
 
@@ -24,10 +26,10 @@ impl Shown {
         self.info.path.is_some()
     }
 
-    /// Its data lies in the untitled folder.
-    pub(crate) fn spilled(&self) -> Option<&str> {
+    /// The untitled folder its data lies in, and when and why it moved there.
+    pub(crate) fn spilled(&self) -> Option<(&str, Option<&SpillNote>)> {
         match &self.info.storage.kept {
-            KeptOwned::Spilled { path } => Some(path.0.as_str()),
+            KeptOwned::Spilled { path, spill } => Some((path.0.as_str(), spill.as_ref())),
             KeptOwned::Memory | KeptOwned::Saved | KeptOwned::Unknown(_) => None,
         }
     }

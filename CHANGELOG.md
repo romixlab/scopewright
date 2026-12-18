@@ -12,10 +12,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Each project has its own colour from the host's palette, defaulted and changed by `session.set_colour`; contract version 30 (PLAT-8).
 - A project's colour bands its tab; the tab's menu picks it (PLAT-8).
 - A project's colour also bands its lane heads and source badge in a comparison (PLAT-8, TRK-22).
+- A spill to the untitled folder says when and why in a notice, the bottom bar and the log (PLAT-8).
 
 ### Changed
 
 - `session.spectrograms` lists each spectrogram's time steps and track from the start; contract version 29 (TL-13).
+- `session.current` tells when and why a session spilled (`SpillNote`); contract version 31 (PLAT-8).
 - A save shows in the bottom bar's Jobs with its progress and no Cancel; the separate readout is gone (PLAT-8).
 - File, Open and the Timeline page's Open button now ask for a project only; import moved to File, Import (FILE-3).
 

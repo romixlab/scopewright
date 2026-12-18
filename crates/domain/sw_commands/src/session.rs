@@ -246,7 +246,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn spill(&self, cx: &CallContext) -> Reply<()> {
-        crate::memory::spill(&self.session(cx)).await.map(|_| ())
+        crate::memory::spill(&self.session(cx), sw_session_api::SpillWhy::Asked).await.map(|_| ())
     }
 
     async fn close(&self, cx: &CallContext) -> Reply<()> {

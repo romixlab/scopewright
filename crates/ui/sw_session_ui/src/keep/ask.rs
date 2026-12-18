@@ -134,7 +134,7 @@ impl Keeper {
         };
         let size = bytes_text(shown.info.storage.bytes.get());
         match shown.spilled() {
-            Some(folder) => format!("{} holds {size} not saved under a name, in {folder}.", shown.info.name.as_str()),
+            Some((folder, _)) => format!("{} holds {size} not saved under a name, in {folder}.", shown.info.name.as_str()),
             None if shown.named() => format!("{} has changes that are not saved.", shown.info.name.as_str()),
             None => format!("{} holds {size} in RAM, not saved.", shown.info.name.as_str()),
         }
