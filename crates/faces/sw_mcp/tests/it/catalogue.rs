@@ -49,6 +49,25 @@ async fn list_names_the_app_commands_and_the_devices() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn list_names_each_area_and_level_before_its_commands() {
+    let bench = Bench::new().await;
+    let page = bench.ok("list", json!({ "prefix": "session" })).await;
+    let entries = page["commands"].as_array().expect("a list");
+    let at = |path: &str| entries.iter().position(|entry| entry["path"] == path).unwrap_or_else(|| panic!("{path} listed"));
+    for (area, command) in [
+        ("session", "session.list"),
+        ("session.tapes", "session.tapes.list"),
+        ("session.analyses", "session.analyses.start"),
+    ] {
+        let entry = &entries[at(area)];
+        assert_eq!(entry["kind"], "area", "{entry}");
+        assert!(entry["summary"].as_str().is_some_and(|summary| !summary.is_empty()), "{entry}");
+        assert!(entry.get("effects").is_none(), "an area runs nothing: {entry}");
+        assert!(at(area) < at(command), "{area} comes before {command}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn list_pages_with_after() {
     let bench = Bench::new().await;
     let whole = bench.ok("list", json!({})).await;

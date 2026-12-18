@@ -295,7 +295,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   the device mounts. A JSON round trip checks every command, and `sw_api/schema/` holds their schema
   (`sw_api/tests/it`). `sw_commands` serves the root behind the gate (`Served`) and mounts devices by role
   (`devices.<role>`); the areas it does not serve yet are AI-7.
-- 🚧 **AI-22 Session API levels**: the `session` area holds the process's sessions and one level per concern of
+- ✅ **AI-22 Session API levels**: the `session` area holds the process's sessions and one level per concern of
   the caller's session, each name without its area's prefix (`sw_session_api`, `sw_commands/src/session/`).
   - Done: `session.jobs` (`list`, `one`, `cancel`), `session.history` (`undo`, `redo`, `revert`, `changes`).
   - Done: `session.project` (`save`, `save_as`, `suggest_path`, `spill`, `close`, `discard_and_close`, `storage`):
@@ -308,7 +308,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.analyses` (`start`, `list`, `drop`, `keep`, `offers`, `presets`): a spectrogram, bursts and a
     rate are kinds of one `start`, and `capture.analyses` moved to `offers`. A job of every kind is
     `session.analyses.start`, and a preset names its kind.
-  - Missing: the MCP list grouped by level.
+  - Done: the MCP `list` names each area and level with its summary before its commands
+    (`sw_mcp/src/catalogue.rs`). Tests: `sw_mcp/tests/it/catalogue.rs`, each level's in `sw_commands/tests/it`.
 - ✅ **AI-2 MCP**: list, describe, query, execute and batch over the command API by dotted path, devices included
   (`sw_mcp`). The schema and the JSON come from the API's model through `ww_json`, nothing per command. Each
   session is an agent actor, and every call goes through the gate as it. A held call reports its approval as

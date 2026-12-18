@@ -277,8 +277,17 @@ impl Entry {
             ApiItemKindOwned::Trait { .. } => "array",
             ApiItemKindOwned::Mount { .. } | ApiItemKindOwned::Keys { .. } => "device",
         };
-        let summary = item.docs.first().map(|line| line.trim().to_owned()).unwrap_or_default();
-        Self { path, kind, effects: item_effects(item), summary }
+        Self { path, kind, effects: item_effects(item), summary: summary(item) }
+    }
+
+    /// The entry of an area or a level of one, which comes before its commands.
+    fn area(path: String, item: &ApiItemOwned) -> Self {
+        Self {
+            path,
+            kind: "area",
+            effects: Effects::NONE,
+            summary: summary(item),
+        }
     }
 
     fn json(&self) -> Value {
@@ -296,7 +305,12 @@ impl Entry {
     }
 }
 
-/// Every item under `level`, an array's elements as `name[i]`.
+/// The first line of `item`'s docs.
+fn summary(item: &ApiItemOwned) -> String {
+    item.docs.first().map(|line| line.trim().to_owned()).unwrap_or_default()
+}
+
+/// Every item under `level`, an array's elements as `name[i]`, each area or level of one before its items.
 fn walk(model: &ApiBundleOwned, level: &ApiLevelOwned, prefix: &str, out: &mut Vec<Entry>) {
     for item in &level.items {
         let path = format!("{prefix}{}", item.ident);
@@ -308,6 +322,7 @@ fn walk(model: &ApiBundleOwned, level: &ApiLevelOwned, prefix: &str, out: &mut V
                     out.push(Entry::of(path.clone(), item));
                     walk(model, inner, &format!("{path}[i]."), out);
                 } else {
+                    out.push(Entry::area(path.clone(), item));
                     walk(model, inner, &format!("{path}."), out);
                 }
             }
