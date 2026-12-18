@@ -12,8 +12,6 @@ mod producer;
 pub mod rate;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrogram;
-#[cfg(not(target_arch = "wasm32"))]
-mod spectrograms;
 mod work;
 
 pub use jobs::{Busy, Ended, Jobs, Stop};

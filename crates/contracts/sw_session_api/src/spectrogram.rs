@@ -89,9 +89,12 @@ pub struct SpectrogramInfo {
     pub input: TrackRef,
     /// How it is computed.
     pub settings: SpectrogramSettings,
-    /// The job that computes it: `session.job` tells how far it got.
-    pub job: JobId,
-    /// Its heat-map track, `None` until the first time step is written. Its `tape` is the spectrogram's own run, which
+    /// The job that computes it: `session.job` tells how far it got. `None` for a spectrogram found again in an
+    /// opened project.
+    pub job: Option<JobId>,
+    /// Time steps written so far: samples of its grid track.
+    pub steps: Count<Sample, u64>,
+    /// Its heat-map track, added with the first time step. Its `tape` is the spectrogram's own run, which
     /// `session.tapes` does not list.
-    pub output: Option<TrackRef>,
+    pub output: TrackRef,
 }

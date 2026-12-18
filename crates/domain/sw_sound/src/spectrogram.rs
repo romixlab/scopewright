@@ -22,6 +22,8 @@ pub struct Read {
     pub read: Count<Sample, u64>,
     /// Samples the sound holds.
     pub total: Count<Sample, u64>,
+    /// Time steps written so far.
+    pub steps: u64,
 }
 
 impl Read {
@@ -84,6 +86,11 @@ impl Spectrogram {
         self.producer.track()
     }
 
+    /// The result's grid track, as it will be named once the first time step is written.
+    pub fn output(&self) -> TrackId {
+        eventfull_store::describe::track_def_id(self.producer.def())
+    }
+
     /// Reads at most `samples_max` more of the sound and writes the time steps they make, sealed, so the store's
     /// readers find them. The result shows over its track once it has one.
     ///
@@ -101,6 +108,7 @@ impl Spectrogram {
         Ok(Read {
             read: Count::new(progress.read),
             total: Count::new(progress.sealed),
+            steps: progress.steps,
         })
     }
 

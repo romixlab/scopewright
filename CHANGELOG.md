@@ -5,8 +5,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Fixed
+
+- A saved project lists its spectrograms again on open, their lanes keeping settings and Remove (TL-13).
+
 ### Changed
 
+- `session.spectrograms` lists each spectrogram's time steps and track from the start; contract version 29 (TL-13).
 - A save shows in the bottom bar's Jobs with its progress and no Cancel; the separate readout is gone (PLAT-8).
 
 ### Fixed

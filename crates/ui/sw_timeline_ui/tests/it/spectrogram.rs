@@ -67,8 +67,8 @@ fn computed(h: &mut Harness<'_, State>, commands: &Commands) -> SpectrogramInfo 
         });
         let done = jobs.iter().all(|job| job.state != JobStateOwned::Running);
         let one = listed.first().copied();
-        if let Some(one) = one.filter(|one| done && one.output.is_some()) {
-            let job = jobs.iter().find(|job| job.id == one.job).expect("its job");
+        if let Some(one) = one.filter(|_| done) {
+            let job = jobs.iter().find(|job| Some(job.id) == one.job).expect("its job");
             assert_eq!(job.state, JobStateOwned::Done, "{job:?}");
             settle(h);
             return one;
@@ -90,7 +90,7 @@ fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_i
     choose(&mut h, "Spectrogram");
     let first = computed(&mut h, &commands);
     assert_eq!(h.state().panel.error(), None);
-    let output = first.output.expect("its grid track").track;
+    let output = first.output.track;
     let (above, under) = (
         h.state().panel.lane_rect(sound).expect("the sound's lane"),
         h.state().panel.lane_rect(output).expect("the spectrogram's lane"),
@@ -120,7 +120,7 @@ fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_i
         "a new run, the overlap's share kept"
     );
     assert_ne!(second.job, first.job, "computed again");
-    let output = second.output.expect("its grid track").track;
+    let output = second.output.track;
     assert!(h.state().panel.lane_rect(output).is_some(), "drawn again");
 
     open_menu(&mut h, output);

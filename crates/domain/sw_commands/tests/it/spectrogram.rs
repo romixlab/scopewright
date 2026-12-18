@@ -1,7 +1,8 @@
 //! The spectrogram of a sound track through the gate (TL-10): a job whose run shows as it grows, new settings a new
-//! run in place of the old, and a dropped spectrogram's run hidden.
+//! run in place of the old, a dropped spectrogram's run hidden, and a saved one listed again on open (TL-13).
 
 use crate::Bench;
+use crate::project::at;
 use crate::session::refused;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
@@ -62,8 +63,8 @@ async fn a_spectrogram_shows_and_new_settings_replace_it() {
     assert_eq!(session.job(&cx, job).await.expect("listed").done.get(), 1000, "all of it");
     let listed = session.spectrograms(&cx).await.expect("the spectrograms");
     let first = listed.first().copied().expect("one spectrogram");
-    assert_eq!((first.input, first.settings, first.job), (input, SMALL, job), "{first:?}");
-    let output = first.output.expect("its grid track");
+    assert_eq!((first.input, first.settings, first.job), (input, SMALL, Some(job)), "{first:?}");
+    let output = first.output;
     assert!(shows(&store, output.run), "the result shows over its track");
 
     let wider = SpectrogramSettings { fft: Count::new(2048), overlap: Count::new(1024), ..SMALL };
@@ -72,15 +73,43 @@ async fn a_spectrogram_shows_and_new_settings_replace_it() {
     let listed = session.spectrograms(&cx).await.expect("the spectrograms");
     assert_eq!(listed.len(), 1, "one per track");
     let second = listed.first().copied().expect("one spectrogram");
-    assert_eq!((second.settings, second.job), (wider, rerun), "the new settings");
+    assert_eq!((second.settings, second.job), (wider, Some(rerun)), "the new settings");
     assert!(hidden(&store, output.run) && !shows(&store, output.run), "the old run is gone");
-    let second = second.output.expect("its grid track");
+    let second = second.output;
     assert!(shows(&store, second.run), "the new one shows");
 
     session.drop_spectrogram(&cx, input).await.expect("dropped");
     assert!(session.spectrograms(&cx).await.expect("the spectrograms").is_empty(), "none left");
     assert!(hidden(&store, second.run), "its run is hidden");
     assert_eq!(refused(session.drop_spectrogram(&cx, input).await), Some(SessionError::NotFound));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_saved_project_opens_with_its_spectrogram() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("ice.wwt");
+    let cx = Bench::person();
+    let saved = {
+        let bench = Bench::on_files();
+        let session = bench.served.session();
+        let input = sound(&bench).await;
+        let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
+        assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+        let saved = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one spectrogram");
+        session.save_as(&cx, at(&file)).await.expect("saved");
+        saved
+    };
+    assert!(saved.steps.get() > 0, "time steps written: {saved:?}");
+
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    session.open(&cx, at(&file)).await.expect("opened");
+    let listed = session.spectrograms(&cx).await.expect("the spectrograms");
+    let found = listed.first().copied().expect("the saved spectrogram");
+    assert_eq!(found, sw_session_api::SpectrogramInfo { job: None, ..saved }, "the same, without its job");
+    assert!(shows(bench.commands.captures().store(), found.output.run), "its lane shows");
+    session.drop_spectrogram(&cx, saved.input).await.expect("dropped");
+    assert!(session.spectrograms(&cx).await.expect("the spectrograms").is_empty(), "none left");
 }
 
 /// A job stops at its next batch: cancelled, or replaced before it ran, which drops its run.
@@ -103,7 +132,7 @@ async fn a_job_cancelled_or_replaced_before_it_runs_stops() {
     assert_eq!(bench.ended(replacing).await, JobStateOwned::Done);
     let shown: Vec<_> = store.snapshot().expect("a snapshot").layers.values().flatten().map(|layer| layer.run).collect();
     let listed = session.spectrograms(&cx).await.expect("listed");
-    let output = listed.first().and_then(|s| s.output).expect("the last one's track");
+    let output = listed.first().map(|s| s.output).expect("the last one's track");
     assert!(shown.contains(&output.run), "the last one shows");
     assert_eq!(shown.iter().filter(|run| **run != input.run).count(), 1, "nothing else of the spectrograms shows");
     assert_eq!(refused(session.cancel_job(&cx, JobId(77)).await), Some(SessionError::UnknownJob));

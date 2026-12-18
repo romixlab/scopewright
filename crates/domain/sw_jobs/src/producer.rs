@@ -2,4 +2,4 @@
 
 pub mod bursts;
 pub mod rate;
-mod recorded;
+pub(crate) mod recorded;

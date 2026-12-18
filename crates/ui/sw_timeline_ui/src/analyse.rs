@@ -173,7 +173,7 @@ impl Analyses {
             let found = known.rates.iter().find(|r| r.output.track == track)?;
             return rate::command(api, found, &chosen.id);
         }
-        let spectrogram = known.spectrograms.iter().find(|s| s.output.is_some_and(|o| o.track == track))?;
+        let spectrogram = known.spectrograms.iter().find(|s| s.output.track == track)?;
         let input = spectrogram.input;
         if chosen.id == REMOVE {
             let what = "Remove spectrogram".to_owned();
@@ -263,8 +263,8 @@ fn sound_of(store: &Store, track: TrackId) -> Option<TrackRef> {
 /// The entries of the lane of `track` that is an analysis' result: its settings and Remove. None for another lane.
 fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<LaneAction> {
     let running = |job: Option<JobId>| job.is_some_and(|job| known.running.contains(&job));
-    if let Some(spectrogram) = known.spectrograms.iter().find(|s| s.output.is_some_and(|o| o.track == track)) {
-        return settings_entries(spectrogram, running(Some(spectrogram.job)));
+    if let Some(spectrogram) = known.spectrograms.iter().find(|s| s.output.track == track) {
+        return settings_entries(spectrogram, running(spectrogram.job));
     }
     if let Some(found) = known.bursts.iter().find(|b| b.output.track == track) {
         let channels = Bursts::channels_of(store, (found.input.run, found.input.track));
@@ -499,8 +499,12 @@ mod tests {
                 track: TrackId(1),
             },
             settings: SpectrogramSettings::DEFAULT,
-            job: JobId(0),
-            output: None,
+            job: Some(JobId(0)),
+            steps: Count::new(0),
+            output: TrackRef {
+                run: sw_api_types::RunId { record: [2; 16], nonce: 2 },
+                track: TrackId(1),
+            },
         };
         let entries = settings_entries(&info, false);
         for menu in ["FFT size", "Overlap", "Window", "Engine"] {

@@ -39,7 +39,7 @@ pub struct Work {
     jobs: Mutex<Jobs>,
     /// The spectrograms of sound tracks (TL-10).
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) spectrograms: Mutex<crate::spectrograms::Spectrograms>,
+    pub(crate) spectrograms: Mutex<crate::analysis::Results<sw_session_api::SpectrogramSettings>>,
     /// The bursts of series tracks (TL-15).
     pub(crate) bursts: Mutex<crate::analysis::Results<BurstsSettings>>,
     /// The rates of events tracks (TL-17).

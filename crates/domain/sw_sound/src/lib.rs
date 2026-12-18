@@ -26,7 +26,9 @@ mod write;
 pub use bext::origination;
 pub use error::SoundError;
 pub use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream};
-pub use eventfull_spectrogram::{EngineKind, Error as SpectrogramError, Settings as SpectrogramSettings, WindowKind};
+pub use eventfull_spectrogram::{
+    EngineKind, Error as SpectrogramError, PRODUCER as SPECTROGRAM_PRODUCER, Settings as SpectrogramSettings, WindowKind,
+};
 pub use eventfull_symphonia::{Encoding, Reshape, SoundFile};
 pub use spectrogram::{Read, Spectrogram};
 pub use track::{TrackSound, TrackStream, sound_track};

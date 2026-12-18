@@ -551,8 +551,12 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_timeline_ui/src/comments.rs`). Tests: `sw_timeline_ui/tests/it/comments.rs`.
 - 📋 **TL-12 Comments on drawn shapes**: a comment on a shape drawn on the timeline keeps its outline (eventfull's
   drawings). The lane refuses one today, with the reason: the commands carry no outline yet.
-- 📋 **TL-13 Spectrograms across a reopen**: a saved project keeps a spectrogram's track, but `session.spectrograms`
-  forgets it, so its lane has no settings and the sound offers Analyse ▸ Spectrogram again.
+- ✅ **TL-13 Spectrograms across a reopen**: a saved project lists its spectrograms again, so their lanes keep their
+  settings and Remove.
+  - Done: the spectrogram is one of the analyses, as bursts and rate are; its run's record names the sound and the
+    settings, and an opened project's runs are read for them. `session.spectrograms` lists each with its time steps,
+    its track known from the start and no job when found again; contract version 29 (`sw_jobs/src/spectrogram.rs`,
+    `analysis.rs`). Test: `sw_commands/tests/it/spectrogram.rs`.
 - 🐛 **TL-14 A spectrogram past the session's memory loses its first steps**: the session's store in memory
   (`sw_capture::STORE_MAX`, 256 MiB) drops its oldest pieces past its bound, as eventfull documents. The spectrogram
   of cube_18_water22.wav (45 s at 192 kHz) reaches it at close and then reads from step 253: the lane is blank for
