@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-18
+
 ### Added
 
 - File, Import asks on the bottom bar which track and start a sound file takes before reading it (FILE-5).
