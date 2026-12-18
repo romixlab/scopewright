@@ -49,6 +49,8 @@ eventfull_player = { workspace = true, features = ["fakes"] }
 futures-lite = { workspace = true }
 sw_capture_api = { workspace = true, features = ["std"] }
 sw_fake_device = { workspace = true }
+# the folders of a session on disk, for the band's Save of a project opened from its file (TL-242)
+sw_paths = { workspace = true }
 # the presets of the bursts' thresholds the app gives the session (TL-15)
 sw_settings = { workspace = true }
 sw_i2c = { workspace = true }

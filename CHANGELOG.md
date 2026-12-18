@@ -18,6 +18,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Setting `analysis.<kind>.save` (always, never, under a size) decides whether a save keeps an analysis' data (TL-230).
 - An analysis a save leaves out shows a hatched band on its lane head and counts toward `session.memory_max` (TL-230).
 - Discard on an unsaved analysis' hatched band removes the analysis and stops its job (TL-242).
+- `session.keep_derived` keeps an analysis with the project whatever its setting; the band's Save calls it; contract version 35 (TL-242).
 
 ### Changed
 

@@ -686,10 +686,12 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🚧 **TL-242 Save or discard an unsaved result from its band**: the hatched band on the head of a result not saved
   with the project (TL-230) opens Save and Discard. Each goes through a session command, as every act does (AI-1).
   - Done: Discard drops the result with its command (`drop_spectrogram`, `drop_bursts`, `drop_rate`), so the session
-    lists it no more and its job stops (`sw_timeline_ui/src/analyse.rs`, `Analyses::unsaved`). Test:
-    `sw_timeline_ui/tests/it/spectrogram.rs`.
+    lists it no more and its job stops. Save keeps it with `session.keep_derived`, which saves its data into the
+    project whatever its setting says (`sw_timeline_ui/src/analyse.rs`, `Analyses::unsaved`;
+    `sw_jobs/src/analysis.rs`, `keep_one`). Tests: `sw_timeline_ui/tests/it/spectrogram.rs`,
+    `sw_commands/tests/it/derived.rs`.
   - Missing: eventfull's band saves or discards in the store itself before it reports the choice; it should only
-    report it (P2555).
+    report it (P2555). An untitled session cannot keep a result yet (TL-230).
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

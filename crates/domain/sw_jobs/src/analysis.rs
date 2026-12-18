@@ -13,11 +13,11 @@
 //!
 //! The setting of its kind says whether a result's data goes into the project (TL-230): one its setting always saves,
 //! over a saved input, is written there from its start; any other is an unsaved run of eventfull, held in RAM and
-//! counted in the session's memory, which a save of a project on disk keeps once the setting allows ([keep]) and
-//! which an opened project computes again.
+//! counted in the session's memory, which a save keeps once the setting allows ([keep]), the person keeps from its
+//! lane ([keep_one], TL-242), and an opened project otherwise computes again.
 
 use crate::jobs::{Ended, Stop};
-use crate::work::{Host, Reply, Work, locked};
+use crate::work::{Host, Reply, Work, bounded, locked};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, LimitError, LookupError, RunId, TrackId, TrackRef};
@@ -28,6 +28,7 @@ use sw_session_api::{ChangeKind, JobId, SessionError};
 use sw_settings::{AnalysisSettings, Bytes, SaveData};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
+use ww_api::ww_error::{CommonErrorOwned, DetailOwned};
 use ww_si::Count;
 use ww_si::exact_units::{Fixed, Range, prefix::Milli, units::Ratio};
 
@@ -289,6 +290,34 @@ pub(crate) fn keep<H: Host, S>(kind: &Kind<S>, session: &H, settings: &AnalysisS
             );
         }
     }
+}
+
+/// Saves result `output` of `kind` into the project of `session` from now on, whatever its setting says (TL-242):
+/// `None` when no result of `kind` is written to `output`. Refused for a result some of whose data its RAM bound let
+/// go, and when the store refuses the save.
+pub(crate) fn keep_one<H: Host, S>(kind: &Kind<S>, session: &H, output: TrackRef) -> Option<Reply<()>> {
+    let (store, captures) = store_now(session);
+    let found = locked((kind.results)(session.work())).of(kind, (store, &captures)).iter().any(|e| e.output == output);
+    if !found {
+        return None;
+    }
+    let store = captures.store();
+    if !store.is_unsaved(output.run) {
+        return Some(Ok(()));
+    }
+    let saved = store.unsaved_held(output.run).and_then(|held| {
+        if held.dropped_pieces > 0 {
+            return Ok(Err(not_kept("part of it was let go past its RAM bound; it is computed again on open")));
+        }
+        store.save_run(output.run).map(|_| Ok(()))
+    });
+    Some(saved.unwrap_or_else(|error| Err(not_kept(&format!("{error}")))))
+}
+
+/// The answer to a keep the session cannot do, for `reason`.
+fn not_kept(reason: &str) -> CallError<SessionError> {
+    let reason = DetailOwned::Text(bounded(reason));
+    CallError::Common(CommonErrorOwned::WrongState { reason }.into())
 }
 
 /// Refused when a new result finds the list of store `store` full.

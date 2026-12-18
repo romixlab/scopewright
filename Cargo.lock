@@ -5892,6 +5892,7 @@ dependencies = [
  "sw_items",
  "sw_jobs",
  "sw_panels",
+ "sw_paths",
  "sw_settings",
  "sw_sound",
  "sw_sound_testkit",

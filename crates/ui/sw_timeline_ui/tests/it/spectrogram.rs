@@ -1,18 +1,22 @@
 //! A sound lane's menu offers Analyse ▸ Spectrogram: the spectrogram is computed in the background and shows as a
 //! heat-map lane right under its sound, its settings ticked in its own lane's menu; a change computes it again (TL-10).
 
-use crate::sound::{RATE, SECONDS, opened_with, press_with};
+use crate::sound::{RATE, SECONDS, opened_in, opened_with, person_at_held, press_with};
 use crate::{State, harness_of, settle};
 use egui::PointerButton;
 use egui::accesskit::Toggled;
 use egui_kittest::Harness;
-use eventfull_timeline::widget::{DISCARD_LABEL, UNSAVED_TIP};
+use eventfull_timeline::widget::{DISCARD_LABEL, SAVE_LABEL, UNSAVED_TIP};
 use egui_kittest::kittest::{NodeT, Queryable};
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{JobStateOwned, Session as _, SpectrogramInfo};
+use std::path::Path;
+use std::sync::Arc;
+use sw_api::sw_session_api::{JobStateOwned, PROJECT_PATH_MAX, ProjectPathOwned, Session as _, SpectrogramInfo};
 use sw_api_types::TrackId;
-use sw_commands::Commands;
+use sw_commands::{Commands, Limits, Threads, Tick};
+use sw_sound::TrackSound;
+use ww_api::prelude::MaxLen;
 use sw_timeline_ui::TimelinePanel;
 use wire_weaver::CallContext;
 
@@ -171,6 +175,52 @@ fn an_unsaved_spectrogram_shows_the_hatched_band_and_discard_drops_it() {
     assert!(left.is_empty(), "the session lists it no more");
     assert!(store.unsaved_runs().is_empty(), "its RAM is let go");
     settle(&mut h);
+    assert!(h.query_by_label(UNSAVED_TIP).is_none(), "no band is left");
+    assert_eq!(h.state().panel.error(), None);
+}
+
+/// A session on files under `dir` in project `dir/ice.wwt`, saved with the clip and opened again, and the clip's
+/// track: its store lies on disk, where an unsaved run can be saved into the project.
+fn on_disk(dir: &Path) -> (Commands, TrackId) {
+    let file = dir.join("ice.wwt").to_str().expect("a scratch path is text").to_owned();
+    let path = || ProjectPathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.clone()).expect("a short path"));
+    let on_files = |home: &str| {
+        let (actors, clock) = person_at_held();
+        let folders = sw_paths::Folders::under(dir.join(home));
+        Commands::on_files(actors, clock, Arc::new(Threads), folders, [7; 16], Limits::default()).expect("a session")
+    };
+    let cx = CallContext::local();
+    let first = on_files("first");
+    opened_in(&first, dir, RATE, &crackling());
+    futures_lite::future::block_on(first.served().session().save_as(&cx, path())).expect("saved");
+    let commands = on_files("second");
+    futures_lite::future::block_on(commands.clone().served().session().open(&cx, path())).expect("opened");
+    let sound = TrackSound::at(commands.captures().store(), Tick(1)).expect("a read").expect("the clip is there");
+    (commands, sound.track())
+}
+
+/// In a project on disk the band's Save keeps an unsaved spectrogram with the project through `session.keep_derived`
+/// (TL-242): the band goes and the spectrogram stays listed.
+#[test]
+fn the_bands_save_keeps_an_unsaved_spectrogram_with_the_project() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (commands, sound) = on_disk(dir.path());
+    let mut h = harness_of(commands.clone(), TimelinePanel::default());
+    settle(&mut h);
+    open_menu(&mut h, sound);
+    choose(&mut h, "Analyse ⏵");
+    choose(&mut h, "Spectrogram");
+    let made = computed(&mut h, &commands);
+    let store = commands.captures().store().clone();
+    assert!(store.is_unsaved(made.output.run), "kept in RAM only");
+    h.get_by_label(UNSAVED_TIP).click();
+    h.run_steps(2);
+    choose(&mut h, SAVE_LABEL);
+    settle(&mut h);
+    assert!(!store.is_unsaved(made.output.run), "saved into the project");
+    let served = commands.clone().served();
+    let listed = futures_lite::future::block_on(served.session().spectrograms(&CallContext::local())).expect("listed");
+    assert_eq!(listed.iter().map(|s| s.output).collect::<Vec<_>>(), [made.output], "still listed");
     assert!(h.query_by_label(UNSAVED_TIP).is_none(), "no band is left");
     assert_eq!(h.state().panel.error(), None);
 }

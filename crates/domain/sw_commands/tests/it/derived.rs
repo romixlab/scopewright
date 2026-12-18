@@ -6,10 +6,11 @@ use crate::Bench;
 use crate::bursts::{clicks, ended};
 use crate::memory::storage;
 use crate::project::at;
+use crate::session::refused;
 use crate::spectrogram::{SMALL, shows, sound};
 use std::path::Path;
 use sw_api::Scopewright as _;
-use sw_session_api::{BurstsSettings, JobStateOwned, RateSettingsOwned, Session as _, SpectrogramInfo};
+use sw_session_api::{BurstsSettings, JobStateOwned, RateSettingsOwned, Session as _, SessionError, SpectrogramInfo};
 use sw_settings::{AnalysisKind, AnalysisSettings, Bytes, SaveData};
 use ww_si::Nanos;
 
@@ -62,6 +63,24 @@ async fn saved_with(settings: AnalysisSettings, file: &Path) -> (SpectrogramInfo
     (made, held)
 }
 
+/// A bench with project `file` saved with a sound file and opened again, and the spectrogram computed of its sound.
+async fn on_disk_with_spectrogram(file: &Path) -> (Bench, SpectrogramInfo) {
+    let cx = Bench::person();
+    {
+        let bench = Bench::on_files();
+        sound(&bench).await;
+        bench.served.session().save_as(&cx, at(file)).await.expect("saved");
+    }
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    session.open(&cx, at(file)).await.expect("opened");
+    let input = crate::spectrogram::sound_of(&bench);
+    let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    let made = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one spectrogram");
+    (bench, made)
+}
+
 /// Saved both ways: left out, the project is smaller by about the spectrogram, and opened again computes it as a job
 /// to the same steps; saved, it opens with its data and no job.
 #[tokio::test(start_paused = true)]
@@ -105,19 +124,9 @@ async fn a_later_save_keeps_an_unsaved_spectrogram_its_setting_now_saves() {
     let kept = tempfile::tempdir().expect("a folder that outlives the benches");
     let file = kept.path().join("ice.wwt");
     let cx = Bench::person();
-    {
-        let bench = Bench::on_files();
-        sound(&bench).await;
-        bench.served.session().save_as(&cx, at(&file)).await.expect("saved");
-    }
     let made = {
-        let bench = Bench::on_files();
+        let (bench, made) = on_disk_with_spectrogram(&file).await;
         let session = bench.served.session();
-        session.open(&cx, at(&file)).await.expect("opened");
-        let input = crate::spectrogram::sound_of(&bench);
-        let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
-        assert_eq!(bench.ended(job).await, JobStateOwned::Done);
-        let made = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one spectrogram");
         let store = bench.commands.captures().store().clone();
         let held = store.unsaved_held(made.output.run).expect("unsaved by default").bytes;
         assert!(storage(&bench).await.in_memory.get() >= held, "a project on disk counts the unsaved run in RAM");
@@ -215,22 +224,38 @@ async fn a_result_a_save_kept_drops_at_once() {
     let kept = tempfile::tempdir().expect("a folder that outlives the benches");
     let file = kept.path().join("ice.wwt");
     let cx = Bench::person();
-    {
-        let bench = Bench::on_files();
-        sound(&bench).await;
-        bench.served.session().save_as(&cx, at(&file)).await.expect("saved");
-    }
-    let bench = Bench::on_files();
+    let (bench, made) = on_disk_with_spectrogram(&file).await;
     let session = bench.served.session();
-    session.open(&cx, at(&file)).await.expect("opened");
-    let input = crate::spectrogram::sound_of(&bench);
-    let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
-    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
-    let made = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one spectrogram");
     let store = bench.commands.captures().store().clone();
     bench.commands.use_analysis_settings(spectrogram_saved(SaveData::Always));
     session.save(&cx).await.expect("saved");
     assert!(!store.is_unsaved(made.output.run), "kept by the save");
     bench.commands.captures().drop_run(made.output.run).expect("a kept result drops");
     assert!(!shows(&store, made.output.run), "nothing shows it");
+}
+
+/// `session.keep_derived` keeps a spectrogram its setting leaves out: the save writes its data and the project opens
+/// with it (TL-242). A track no analysis writes is not found.
+#[tokio::test(start_paused = true)]
+async fn a_kept_spectrogram_is_saved_whatever_its_setting() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the benches");
+    let file = kept.path().join("ice.wwt");
+    let cx = Bench::person();
+    let made = {
+        let (bench, made) = on_disk_with_spectrogram(&file).await;
+        let session = bench.served.session();
+        let store = bench.commands.captures().store().clone();
+        assert!(store.is_unsaved(made.output.run), "left out by default");
+        assert_eq!(refused(session.keep_derived(&cx, made.input).await), Some(SessionError::NotFound), "the sound");
+        session.keep_derived(&cx, made.output).await.expect("kept");
+        assert!(!store.is_unsaved(made.output.run), "saved into the project's folder");
+        session.keep_derived(&cx, made.output).await.expect("kept already");
+        session.save(&cx).await.expect("saved");
+        made
+    };
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    session.open(&cx, at(&file)).await.expect("opened");
+    let found = session.spectrograms(&cx).await.expect("listed").first().copied().expect("the kept spectrogram");
+    assert_eq!(found, SpectrogramInfo { job: None, ..made }, "opens with its data, not computed again");
 }

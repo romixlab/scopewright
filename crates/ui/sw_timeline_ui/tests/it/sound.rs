@@ -16,7 +16,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{FilePathOwned, JobStateOwned, PROJECT_PATH_MAX, Session as _};
 use sw_api_types::{SessionTime, TrackId};
 use sw_capture::Tick;
-use sw_commands::{Clock as _, Commands, Threads};
+use sw_commands::{Clock, Commands, Threads};
 use sw_sound::{SoundShape, TrackSound};
 use sw_sound_testkit::Clip;
 use sw_timeline_ui::TimelinePanel;
@@ -52,9 +52,22 @@ pub(crate) fn opened_with(dir: &std::path::Path, samples: &[i64]) -> (Commands, 
 
 /// A session holding a 16-bit clip of `samples` at `rate` opened at session time 0, and the clip's track.
 pub(crate) fn opened_at(dir: &std::path::Path, rate: u32, samples: &[i64]) -> (Commands, TrackId) {
+    let (actors, clock) = person_at_held();
+    let commands = Commands::new(actors, clock, Arc::new(Threads), [7; 16]);
+    let track = opened_in(&commands, dir, rate, samples);
+    (commands, track)
+}
+
+/// The person and a clock held at [HELD_AT_NS], as a session of the tests takes them.
+pub(crate) fn person_at_held() -> (Arc<Actors>, Arc<dyn Clock>) {
     let clock = Arc::new(SteppingClock { now_ns: AtomicI64::new(HELD_AT_NS), step_ns: AtomicI64::new(0) });
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
-    let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
+    (Arc::new(actors), clock)
+}
+
+/// Opens a 16-bit clip of `samples` at `rate`, written to `dir`, into the session of `commands` at session time 0: its
+/// track.
+pub(crate) fn opened_in(commands: &Commands, dir: &std::path::Path, rate: u32, samples: &[i64]) -> TrackId {
     let file = dir.join("ice.wav");
     Clip { rate, bytes: 2 }.wav(&file, samples).expect("the clip written");
     let path = file.to_str().expect("a scratch path is text").to_owned();
@@ -74,7 +87,7 @@ pub(crate) fn opened_at(dir: &std::path::Path, rate: u32, samples: &[i64]) -> (C
         std::thread::yield_now();
     }
     let sound = TrackSound::at(commands.captures().store(), Tick(1)).expect("a read").expect("the clip is there");
-    (commands, sound.track())
+    sound.track()
 }
 
 fn press(h: &mut Harness<'_, State>, at: Pos2, pressed: bool) {
