@@ -579,6 +579,11 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: a sound lane's menu offers Analyse ▸ Spectrogram; the heat-map lane shows right under the sound, its menu
     holds the settings, ticked, and Remove; a change computes it again. Each entry is a session command through the
     gate (`sw_timeline_ui/src/analyse.rs`). Test: `sw_timeline_ui/tests/it/spectrogram.rs`.
+- ✅ **TL-243 A second source's spectrogram landed on the first's lane**: computing a spectrogram of a second sound
+  track put its result on the first's heat-map lane, a layer that hid the earlier one: eventfull's result track took
+  one identity for every source. Fixed by eventfull's AX-27 (a result track's identity takes its input's), already in
+  the eventfull 0.109 that 1b25c5b pinned. Test: `sw_commands/tests/it/spectrogram.rs`
+  (`two_sound_tracks_spectrograms_land_on_lanes_of_their_own_and_a_rerun_touches_only_its_own`).
 - ✅ **TL-11 Comment threads**: comments are eventfull's threads (its MRK-5): a first comment on any number of
   targets, replies, a resolve or a reopen, shown in the commentary lane under the ruler, as in Zyablik.
   - Done: the command API reads and writes them, so an agent over MCP posts, answers and resolves as a person does.
