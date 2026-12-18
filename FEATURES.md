@@ -705,6 +705,13 @@ This file is the single source of truth for what Scopewright does, what is broke
   a spectrogram of 20 s at 8 kHz spans eventfull's default -120 to 0 dB instead of its levels (-77 to -29 dB before),
   so its colours wash out (`sw_timeline_ui` snapshot `spectrogram_track`). Likely its grid has too few steps for a
   summary level, from which eventfull takes the floor. To fix in eventfull.
+- 🚧 **TL-242 Save or discard an unsaved result from its band**: the hatched band on the head of a result not saved
+  with the project (TL-230) opens Save and Discard. Each goes through a session command, as every act does (AI-1).
+  - Done: Discard drops the result with its command (`drop_spectrogram`, `drop_bursts`, `drop_rate`), so the session
+    lists it no more and its job stops (`sw_timeline_ui/src/analyse.rs`, `Analyses::unsaved`). Test:
+    `sw_timeline_ui/tests/it/spectrogram.rs`.
+  - Missing: eventfull's band saves or discards in the store itself before it reports the choice; it should only
+    report it (P2555).
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

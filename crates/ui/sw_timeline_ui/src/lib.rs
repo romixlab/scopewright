@@ -47,7 +47,7 @@ mod table;
 use comments::Sending;
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::theme::{self, Theme};
-use eventfull_timeline::widget::{ColourHook, Frame, LaneActionChosen, LaneActions, LaneNote, Timeline};
+use eventfull_timeline::widget::{ColourHook, Frame, LaneActionChosen, LaneActions, LaneNote, Timeline, UnsavedChosen};
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::comments::{CommentView, CommentWriter};
 use eventfull_view::{LayoutOwned, ViewState, Window};
@@ -265,8 +265,8 @@ impl Drawn {
         })
     }
 
-    /// Draws a frame of the session at `now`; the entry chosen in a lane's menu, if one was, and where the lanes are
-    /// on screen. `commands` resolves a comparison's lane heads and source badges to their project's colour
+    /// Draws a frame of the session at `now`; the entry chosen in a lane's menu and the choice on an unsaved lane's
+    /// band, if one was, and where the lanes are on screen. `commands` resolves a comparison's lane heads and source badges to their project's colour
     /// (TRK-22).
     fn show(
         &mut self,
@@ -274,7 +274,7 @@ impl Drawn {
         now: Now,
         playback: &mut Playback,
         commands: &Commands,
-    ) -> Result<(Option<LaneActionChosen>, egui::Rect), String> {
+    ) -> Result<(Chosen, egui::Rect), String> {
         self.timeline.set_project_colours(Some(project_colours(ui, commands)));
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -318,9 +318,12 @@ impl Drawn {
         ui.advance_cursor_after_rect(rect);
         self.lanes_area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
         hints::publish_pointer(ui.ctx(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
-        Ok((response.lane_action, self.lanes_area))
+        Ok(((response.lane_action, response.unsaved), self.lanes_area))
     }
 }
+
+/// What a frame's person chose: an entry of a lane's menu, Save or Discard on an unsaved lane's band.
+type Chosen = (Option<LaneActionChosen>, Option<UnsavedChosen>);
 
 /// The session as a frame draws it.
 #[derive(Clone, Copy)]
@@ -464,12 +467,16 @@ impl TimelinePanel {
     }
 }
 
-/// Takes the answers of `analyses` and runs the entry `chosen` in a lane's menu over `store`.
+/// Takes the answers of `analyses` and runs what was `chosen`: an entry in a lane's menu over `store`, a discard of
+/// an unsaved result.
 #[cfg(not(target_arch = "wasm32"))]
-fn analysed(analyses: &mut analyse::Analyses, ctx: &egui::Context, chosen: Option<&LaneActionChosen>, store: &Store) {
+fn analysed(analyses: &mut analyse::Analyses, ctx: &egui::Context, chosen: &Chosen, store: &Store) {
     analyses.poll(ctx);
-    if let Some(chosen) = chosen {
-        analyses.choose(chosen, store);
+    if let Some(entry) = &chosen.0 {
+        analyses.choose(entry, store);
+    }
+    if let Some(unsaved) = &chosen.1 {
+        analyses.unsaved(unsaved);
     }
     // The store says nothing to the panel while a spectrogram grows.
     if analyses.computing() {
@@ -532,18 +539,18 @@ impl Widget for TimelinePanel {
             Err(error) => {
                 ui.label(format!("{NOT_DRAWN}: {error}"));
                 self.error = Some(error);
-                None
+                (None, None)
             }
         };
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {
-            analysed(analyses, ui.ctx(), chosen.as_ref(), &drawn.store);
+            analysed(analyses, ui.ctx(), &chosen, &drawn.store);
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.onto
             .frame(ui, self.api.as_ref(), (&drawn.timeline, &drawn.store, drawn.layout.arrangement.orientation));
         #[cfg(target_arch = "wasm32")]
-        debug_assert!(chosen.is_none(), "the web build puts no entries in a lane's menu");
+        debug_assert!(chosen.0.is_none(), "the web build puts no entries in a lane's menu");
         if let Some(kept) = &mut drawn.kept {
             kept.frame(ui.ctx(), self.api.as_ref(), &drawn.layout);
         }

@@ -23,6 +23,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A notice and the bottom bar tell when the RAM limit is due, within `session.memory_warn`, with Save and Spill (PLAT-39).
 - Setting `analysis.<kind>.save` (always, never, under a size) decides whether a save keeps an analysis' data (TL-230).
 - An analysis a save leaves out shows a hatched band on its lane head and counts toward `session.memory_max` (TL-230).
+- Discard on an unsaved analysis' hatched band removes the analysis and stops its job (TL-242).
 
 ### Changed
 
