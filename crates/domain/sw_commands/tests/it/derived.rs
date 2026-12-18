@@ -267,8 +267,6 @@ async fn a_kept_spectrogram_is_saved_whatever_its_setting() {
 
 /// An untitled session's first Save As keeps an unsaved spectrogram its setting saves, and one the person kept: the
 /// copy opens with their data (TL-230, TL-242).
-// TODO(TL-230): un-ignore once eventfull's `Store::save_run` keeps a run in a memory store (P2555).
-#[ignore = "waits on eventfull: save_run refuses a memory store (P2555)"]
 #[tokio::test(start_paused = true)]
 async fn an_untitled_save_as_keeps_what_the_setting_or_the_person_keeps() {
     let kept = tempfile::tempdir().expect("a folder that outlives the benches");

@@ -54,13 +54,16 @@ impl Recipes {
 }
 
 /// Saves into the project of `session` each unsaved result its kind's setting now keeps, inputs before what reads them
-/// (TL-230). Call it before [Recipes::of], which names the results still unsaved.
-pub fn keep<H: Host>(session: &H) {
+/// (TL-230). Call it before [Recipes::of], which names the results still unsaved. Whether it saved any.
+pub fn keep<H: Host>(session: &H) -> bool {
     let settings = session.analysis();
+    let mut saved = false;
     #[cfg(not(target_arch = "wasm32"))]
-    analysis::keep(&crate::spectrogram::KIND, session, &settings);
-    analysis::keep(&crate::bursts::KIND, session, &settings);
-    analysis::keep(&crate::rate::KIND, session, &settings);
+    {
+        saved |= analysis::keep(&crate::spectrogram::KIND, session, &settings);
+    }
+    saved |= analysis::keep(&crate::bursts::KIND, session, &settings);
+    saved | analysis::keep(&crate::rate::KIND, session, &settings)
 }
 
 /// Saves derived track `output` into the project of `session` from now on, whatever its kind's setting says (TL-242).

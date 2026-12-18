@@ -43,39 +43,54 @@ pub fn bound_unsaved(captures: &Captures, memory_max: Bytes) {
 }
 
 /// Saves into the project each unsaved result of `kind` whose job ended and whose setting in `settings` keeps it at its
-/// size now. One whose bound dropped data is left to be computed again whole, as is one the store refuses to save: in
-/// a memory or spilled store eventfull refuses it (TL-230).
-pub(crate) fn keep<H: Host, S>(kind: &Kind<S>, session: &H, settings: &AnalysisSettings) {
+/// size now, or that the person kept (TL-242). One whose bound dropped data is left to be computed again whole, as is
+/// one the store refuses to save: a memory store not spilled has no folder for it (TL-230). Whether it saved any.
+pub(crate) fn keep<H: Host, S>(kind: &Kind<S>, session: &H, settings: &AnalysisSettings) -> bool {
     let save = (kind.save)(settings);
     let (store, captures) = store_now(session);
-    let runs: Vec<RunId> = {
+    let runs: Vec<(RunId, bool)> = {
         let mut list = locked((kind.results)(session.work()));
         let entries = list.of(kind, (store, &captures));
-        entries.iter().filter(|entry| entry.running.is_none()).map(|entry| entry.output.run).collect()
+        entries
+            .iter()
+            .filter(|entry| entry.running.is_none())
+            .map(|entry| (entry.output.run, entry.kept))
+            .collect()
     };
     let store = captures.store();
-    for run in runs.into_iter().filter(|run| store.is_unsaved(*run)) {
-        let kept = store.unsaved_held(run).map(|held| held.dropped_pieces == 0 && save.keeps(Bytes::new(held.bytes)));
-        if let Err(error) = kept.and_then(|kept| if kept { store.save_run(run).map(drop) } else { Ok(()) }) {
-            logweaver_marks::warn!(
+    let mut saved = false;
+    for (run, by_person) in runs.into_iter().filter(|(run, _)| store.is_unsaved(*run)) {
+        let held = store.unsaved_held(run);
+        let kept = held.map(|held| held.dropped_pieces == 0 && (by_person || save.keeps(Bytes::new(held.bytes))));
+        match kept.and_then(|kept| if kept { store.save_run(run).map(|_| true) } else { Ok(false) }) {
+            Ok(kept) => saved |= kept,
+            Err(error) => logweaver_marks::warn!(
                 name: "analysis.not_kept",
                 "a result of {job} was not saved: {error}",
                 job: str = kind.path,
                 error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
-            );
+            ),
         }
     }
+    saved
 }
 
 /// Saves the result lane of `output`'s track, each part of it (TL-244), into the project of `session` from now on,
-/// whatever the setting of `kind` says (TL-242): `None` when no result of `kind` is written to that track. Refused for a
-/// part some of whose data its RAM bound let go, and when the store refuses the save.
+/// whatever the setting of `kind` says (TL-242): `None` when no result of `kind` is written to that track. In a store
+/// in RAM alone each part is marked, and the Save As that gives the store its folder saves it. Refused for a part some
+/// of whose data its RAM bound let go, and when the store refuses the save.
 pub(crate) fn keep_one<H: Host, S>(kind: &Kind<S>, session: &H, output: TrackRef) -> Option<Reply<()>> {
     let (store, captures) = store_now(session);
+    let in_ram = captures.held().is_some() && !spilled(&captures);
     let runs: Vec<RunId> = {
         let mut list = locked((kind.results)(session.work()));
-        let parts = list.of(kind, (store, &captures)).iter().filter(|e| e.output.track == output.track);
-        parts.map(|e| e.output.run).collect()
+        let parts = list.of(kind, (store, &captures)).iter_mut().filter(|e| e.output.track == output.track);
+        parts
+            .map(|e| {
+                e.kept |= in_ram;
+                e.output.run
+            })
+            .collect()
     };
     if runs.is_empty() {
         return None;
@@ -89,12 +104,27 @@ pub(crate) fn keep_one<H: Host, S>(kind: &Kind<S>, session: &H, output: TrackRef
                 if held.dropped_pieces > 0 {
                     return Ok(Err(not_kept("part of it was let go past its RAM bound; it is computed again on open")));
                 }
+                if in_ram {
+                    return Ok(Ok(()));
+                }
                 store.save_run(run).map(|_| Ok(()))
             });
             saved.unwrap_or_else(|error| Err(not_kept(&format!("{error}"))))
         })
         .collect();
     Some(kept.into_iter().find(Result::is_err).unwrap_or(Ok(())))
+}
+
+/// Whether `captures` was spilled to a folder, where its store can save a result.
+#[cfg(not(target_arch = "wasm32"))]
+fn spilled(captures: &Captures) -> bool {
+    captures.spilled_to().is_some()
+}
+
+/// On the web a store never spills.
+#[cfg(target_arch = "wasm32")]
+fn spilled(_captures: &Captures) -> bool {
+    false
 }
 
 /// The answer to a keep the session cannot do, for `reason`.

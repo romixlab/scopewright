@@ -147,6 +147,8 @@ pub(crate) struct Entry<S> {
     captures: Captures,
     /// The job's flag to stop while it runs; `None` once its run is closed, when the run is the list's to drop.
     running: Option<Stop>,
+    /// Kept by the person while the store had no folder to save it into: the next save keeps it (TL-242).
+    kept: bool,
 }
 
 /// The session's results of one kind, one per input track, of the store the session counted last.
@@ -188,6 +190,7 @@ fn shown<S>(kind: &Kind<S>, captures: &Captures) -> Vec<Entry<S>> {
         written: found.written,
         captures: captures.clone(),
         running: None,
+        kept: false,
     });
     entries.take(kind.max).collect()
 }
@@ -228,6 +231,7 @@ pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
         written: 0,
         captures: captures.clone(),
         running: Some(stop.clone()),
+        kept: false,
     };
     let old = match put(kind, &mut locked((kind.results)(session.work())), (store, &captures), entry) {
         Ok(old) => old,

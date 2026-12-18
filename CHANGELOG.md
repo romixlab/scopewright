@@ -28,6 +28,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A file placed onto an analysed track gets its own spectrogram, bursts or rate part; removing it drops it (TL-244).
 - Setting `analysis.<kind>.added` (compute, wait) decides whether a run placed later is analysed at once (TL-244).
 - A result lane offers Compute for the runs waiting for their part (TL-244).
+- An untitled session's first Save As keeps the analyses its setting saves or the person kept (TL-230).
 
 ### Changed
 

@@ -661,7 +661,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   written. A recording or bench run closes without a put (`sw_capture::Capture::close`), so a project saved with one
   and opened again draws no lane for it, while an opened sound file's run keeps its put (`sw_capture/src/shown.rs`).
   The timeline is not empty: `holds_none` counts the closed run. Fixed by putting a closed run on show.
-- 🚧 **TL-230 Derived tracks saved by setting**: a derived track (spectrogram, bursts, rate) keeps its recipe in the
+- ✅ **TL-230 Derived tracks saved by setting**: a derived track (spectrogram, bursts, rate) keeps its recipe in the
   project, and its data is saved or not by a setting per analysis kind, `analysis.<kind>.save`: always, never or under
   a size. The spectrogram's default is never; an opened project computes such a track again as a job.
   - Done: a save writes each result's recipe as an item of the project: producer, settings, input, run and whether
@@ -675,10 +675,10 @@ This file is the single source of truth for what Scopewright does, what is broke
     save keeps an unsaved result whose setting now says so: `always`, or `under` and smaller. Its bytes count toward
     `session.memory_max` and its own bound, not toward `session.spill_bytes`; dropping it lets its RAM go
     (`sw_commands/src/memory.rs`, `sw_capture/src/shown.rs`). Test: `sw_commands/tests/it/derived.rs`.
-  - Missing: an untitled session's first Save As keeps an unsaved result its setting saves, or one the person kept
-    (TL-242), through eventfull's `Store::save_run` (`sw_commands/src/saving.rs`, `moved_to`). eventfull refuses that
-    call in a memory or spilled store, so the result is computed again on open instead. It waits on eventfull
-    (P2555); the test `an_untitled_save_as_keeps_what_the_setting_or_the_person_keeps` is ignored until then.
+  - Done: an untitled session's first Save As keeps an unsaved result its setting saves, or one the person kept
+    (TL-242): once its store lies in the new folder, eventfull's `Store::save_run` saves it there and its recipe is
+    stored again (`sw_commands/src/saving.rs`, `moved_to`). Test:
+    `an_untitled_save_as_keeps_what_the_setting_or_the_person_keeps` in `sw_commands/tests/it/derived.rs`.
 - ✅ **TL-231 An idle session followed its clock**: a fresh session's timeline opened in Follow, so the ruler
   scrolled with the session's clock and the overview strip's window box grew, though nothing recorded.
   - Done: follow is off at rest and turns on as a recording starts or a sound file plays, off as it stops. The

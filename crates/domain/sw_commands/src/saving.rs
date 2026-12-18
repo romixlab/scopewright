@@ -193,16 +193,21 @@ async fn new(session: &Arc<Session>, (job, actor): (JobId, ActorId), file: PathB
 }
 
 /// Stores the tapes of `session`, which lie in RAM or spilled, seals them, and moves them to a new folder `to`, where
-/// they go on.
+/// they go on. The results to keep are saved there, the folder their store now has; then their recipes are stored and
+/// sealed again.
 async fn moved_to(session: &Session, job: JobId, to: &Path) -> Reply<()> {
     let now = session.clock.now();
-    sw_jobs::recipes::keep(session);
     let recipes = Recipes::of(session);
     let captures = session.change_tapes(|tapes| stored(tapes, now, &recipes))?;
     step(session, job, SEALING).await;
     captures.seal().map_err(|e| project::io("sealed", &e))?;
     step(session, job, MOVING).await;
-    captures.spill(to).map_err(|e| project::copy_error(&e))
+    captures.spill(to).map_err(|e| project::copy_error(&e))?;
+    if !sw_jobs::recipes::keep(session) {
+        return Ok(());
+    }
+    Recipes::of(session).store(&captures).map_err(project::tape_error)?;
+    captures.seal().map_err(|e| project::io("sealed", &e))
 }
 
 /// Closes the runs of `session`'s tapes on disk, stores and seals them, and goes on in a copy of their project at
