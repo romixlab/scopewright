@@ -35,6 +35,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **PLAT-3 Translations**: every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then
   denies literals.
 - 📋 **PLAT-4 `--version` on Windows**: a release build has no console, so the line is lost there.
+- 🚧 **PLAT-43 Windows build**: Scopewright builds and runs on Windows 11 x86_64 with the MSVC toolchain.
+  - Done: a build in a new Cargo home, as on a new PC, finds wire_weaver's checkout: `Cargo.lock` names its release
+    commit, not the tag object (wire_weaver API-82).
 - 📋 **PLAT-5 Packages**: Linux first (Arch, Debian), then Windows and macOS. `later`
 - 📋 **PLAT-6 Web build**: a subset of the native app for wasm32, as one bundle with both wgpu backends. Native-only
   functions show as disabled there. WebGPU where the page offers it, WebGL2 elsewhere; `?renderer=webgpu|webgl` and

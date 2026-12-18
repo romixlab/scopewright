@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Fixed
+
+- A build in a new Cargo home found no wire_weaver checkout: the lock names its commit (PLAT-43).
+
 ## [0.26.0] - 2026-12-18
 
 ### Added
