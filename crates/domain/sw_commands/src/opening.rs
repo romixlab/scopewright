@@ -108,15 +108,8 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
     let file = project::file_for(&folders, &process.actors, (cx, sw_actors::Access::Read), path)?;
     let references_in = project::references_in(&folders, &process.actors, cx)?;
-    let holder = process
-        .sessions()
-        .into_iter()
-        .find(|session| locked(&session.project).as_ref().is_some_and(|project| project.holds(&file)));
     let left = process.session(cx);
-    let (id, fresh) = match holder {
-        Some(session) => (session.id, false),
-        None => (open_new(process, &folders, (&file, references_in.as_deref()))?, true),
-    };
+    let (id, fresh) = session_for(process, &folders, (&file, references_in.as_deref()))?;
     attach(process, cx, id)?;
     if let Some(session) = process.with_sessions(|sessions| sessions.get(id).cloned()) {
         if fresh {
@@ -126,6 +119,23 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     }
     replace_empty(process, &left, id);
     Ok(id)
+}
+
+/// The session that has the project `file` open, or a new one that opens it, and whether it is new.
+#[cfg(not(target_arch = "wasm32"))]
+fn session_for(
+    process: &Process,
+    folders: &sw_paths::Folders,
+    (file, references_in): (&std::path::Path, Option<&std::path::Path>),
+) -> Reply<(SessionId, bool)> {
+    let holder = process
+        .sessions()
+        .into_iter()
+        .find(|session| locked(&session.project).as_ref().is_some_and(|project| project.holds(file)));
+    match holder {
+        Some(session) => Ok((session.id, false)),
+        None => Ok((open_new(process, folders, (file, references_in))?, true)),
+    }
 }
 
 /// Computes again, as jobs of the caller, the derived tracks the project just opened in `session` lacks the data of.

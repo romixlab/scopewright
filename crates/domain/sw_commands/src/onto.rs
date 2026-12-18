@@ -47,12 +47,7 @@ pub(crate) fn open(
     if spill == Spill::Ask && asks && memory::can_spill(&session) {
         return Ok(FileOpened::SpillAsked { bytes: found.bytes });
     }
-    let at = match start {
-        OntoStart::Append => target.end,
-        OntoStart::At(at) => at,
-        OntoStart::FileTime => made(&session, &found.file)?.at,
-        OntoStart::Unknown(_) => return Err(calls::invalid(2, "a start of a later version")),
-    };
+    let at = target.start(start, &session, &found.file)?;
     let layer = Layer { tape: target.tape, track: track.track, file: target.file };
     sound::read(process, cx, found, (at, Placing::Layer(layer), spill), COMMAND).map(FileOpened::Sound)
 }
@@ -84,6 +79,18 @@ struct Target {
     channels: u16,
     /// The end of the last run on it.
     end: SessionTime,
+}
+
+impl Target {
+    /// Where a file `file` placed onto it from `start` begins, on `session`'s clock.
+    fn start(&self, start: OntoStart, session: &Session, file: &std::path::Path) -> Reply<SessionTime> {
+        match start {
+            OntoStart::Append => Ok(self.end),
+            OntoStart::At(at) => Ok(at),
+            OntoStart::FileTime => Ok(made(session, file)?.at),
+            OntoStart::Unknown(_) => Err(calls::invalid(2, "a start of a later version")),
+        }
+    }
 }
 
 /// The sound track `track` of a file in `session`, its channels and where the last run on it ends.
