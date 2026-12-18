@@ -1,7 +1,7 @@
 //! The state of the process, which every area of the API works on (PLAT-8): the actors and the gate's bindings, the
 //! devices, the hub and the roles, the UART lines, the layouts, and the sessions, one per open project.
 //!
-//! A call acts on the session its connection is bound to ([crate::sessions]). A change of the process (devices,
+//! A call acts on the session its connection is bound to ([sw_session_host::sessions]). A change of the process (devices,
 //! roles, sources, layouts, actors, grants, approvals) reaches every session's feed.
 
 use crate::devices::Devices;
@@ -11,8 +11,6 @@ use crate::layouts::{Arranger, Files};
 use crate::lines::Lines;
 use crate::lock::locked;
 use crate::memory::Limits;
-use crate::recorders::Recorders;
-use crate::sessions::Sessions;
 use crate::state::{Common, Counts, Session};
 use crate::{Clock, Tasks};
 use std::sync::atomic::Ordering;
@@ -23,6 +21,8 @@ use sw_capture::Describers;
 use sw_devices::HubPort;
 use sw_layouts::Current;
 use sw_session_api::{AnalysisPresetOwned, ChangeKind};
+use sw_session_host::recorders::Recorders;
+use sw_session_host::sessions::Sessions;
 use wire_weaver::CallContext;
 
 /// What [Commands](crate::Commands), the [Gate](crate::Gate) and the mounted devices share.

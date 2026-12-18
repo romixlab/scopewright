@@ -5281,6 +5281,7 @@ dependencies = [
  "sw_reader",
  "sw_session",
  "sw_session_api",
+ "sw_session_host",
  "sw_settings",
  "sw_sound",
  "sw_sound_testkit",
@@ -5808,6 +5809,19 @@ version = "0.25.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_session_host"
+version = "0.25.0"
+dependencies = [
+ "sw_actors",
+ "sw_api_types",
+ "sw_capture",
+ "sw_session_api",
+ "sw_settings",
  "ww_api",
  "ww_si",
 ]

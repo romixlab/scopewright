@@ -121,7 +121,7 @@ pub(crate) struct Session {
     /// A comparison attaches the session's project (PLAT-32).
     pub(crate) compared: AtomicBool,
     /// When its store is expected to hold its RAM limit, as its keeper last forecast it: within the setting
-    /// `session.memory_warn` alone ([crate::fill]).
+    /// `session.memory_warn` alone ([sw_session_host::fill]).
     pub(crate) full_in: Mutex<Option<Secs<u32>>>,
 }
 

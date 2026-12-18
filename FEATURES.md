@@ -115,7 +115,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     badges too, read by `Commands::project_colour` across the open sessions (`sw_commands/src/colour.rs`,
     `sw_timeline_ui/src/lib.rs`). Tests: `scopewright/tests/it/tabs.rs`.
   - Done: a recording and an act on hardware go to the caller's session. A device stream is recorded by one session
-    at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_commands/src/recorders.rs`).
+    at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_session_host/src/recorders.rs`).
     Changes of the process (devices, roles, sources, layouts, actors, grants, approvals) reach every session's
     feed.
   - Done: each tape is a user item of the project (`sw_items::tape`, wire line w1.4), put at a save and deleted with
@@ -269,8 +269,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   minute of a recording tells when the limit is due, once within `session.memory_warn` (default 300 s, 0 for
   never).
   - Done: the store drops through eventfull's dropping `MemoryBound` (`sw_capture`, `Captures::kept`); the keeper
-    samples the fill and forecasts (`sw_commands/src/fill.rs`, `memory.rs`). `session.current` tells `at_limit`,
-    `dropped` and `full_in`; contract version 34. The log has `session.memory_dropping`.
+    samples the fill and forecasts (`sw_session_host/src/fill.rs`, `sw_commands/src/memory.rs`). `session.current` tells
+    `at_limit`, `dropped` and `full_in`; contract version 34. The log has `session.memory_dropping`.
   - Done: the bottom bar's readout shows how full the limit is ("RAM 45%"). An item on the bar's left says what
     happens at the limit, when it is due, or how much was dropped; its popover offers Save as and Spill to disk. A
     notice tells the forecast and the first drop (`sw_session_ui/src/keep/ram.rs`).
