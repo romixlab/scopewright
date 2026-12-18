@@ -3,9 +3,8 @@
 
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
-use std::sync::Arc;
 use sw_api::sw_api_types::SessionId;
-use sw_session_ui::{Notice, Picker, ProjectTabs};
+use sw_session_ui::{Dialogs, Notice, ProjectTabs};
 use ve_app::{Shell, ShellOptions};
 
 use crate::DISPLAY_NAME;
@@ -52,13 +51,13 @@ pub(crate) enum First {
 
 impl ProjectWindow {
     /// A window over `connection` showing `first`, its shell from `options`, at `at`, else beside the main window. Its widgets
-    /// draw through `render_state`; its files are asked for through `picker`.
+    /// draw through `render_state`; its files are asked for through `dialogs`.
     pub(crate) fn open(
         ctx: &egui::Context,
         connection: sw_commands::Window,
         first: First,
         (options, render_state): (ShellOptions, Option<RenderState>),
-        picker: Option<Arc<dyn Picker>>,
+        dialogs: Dialogs,
         (layered, at): (&Layered, Option<Placed>),
     ) -> Self {
         let at = at.unwrap_or_else(|| beside(ctx));
@@ -72,7 +71,7 @@ impl ProjectWindow {
             First::Project(path) => ProjectTabs::opening(commands.caller(), path),
         };
         Self {
-            window: Window::new(shell, &commands, tabs, picker, layered),
+            window: Window::new(shell, &commands, tabs, dialogs, layered),
             _connection: connection,
             viewport: egui::ViewportId::from_hash_of(&key),
             at: Some(at),

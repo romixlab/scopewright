@@ -1179,6 +1179,56 @@
         ]
       }
     },
+    "session.onto_tracks": {
+      "description": "The tracks of the session that hold files of the kind of the file at `path`, which `open_file_onto` places it onto (FILE-5): for a sound, the sound tracks, oldest first, each with why it would refuse the file there. A path of no kind a track holds is refused with `NotOpenable`. An agent's path is as `open_file` takes it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/FilePath"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/OntoTrack"
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.remove_file_run": {
       "description": "Removes run `run` of a file opened into the session, from its tape and its lane (FILE-4), so it can be opened again elsewhere; a tape left without runs goes. Refused with `NotFileRun` for any other run, and for a file still read.",
       "effects": [
@@ -9538,6 +9588,46 @@
       ],
       "description": "Where a sound file placed onto a track starts (FILE-4).",
       "title": "OntoStart"
+    },
+    "OntoTrack": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The track, of the first run on it."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The name of the file that started it, as its lane shows it. At most 64 bytes of UTF-8."
+        },
+        "end": {
+          "type": "string",
+          "description": "Where the last run on it ends: where `OntoStart::Append` starts. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/SessionError"
+            }
+          ],
+          "description": "Why `open_file_onto` refuses the file there, such as `OtherChannels`; `None` when it fits."
+        }
+      },
+      "required": [
+        "track",
+        "name",
+        "end"
+      ],
+      "additionalProperties": false,
+      "description": "A track of the session a file can be placed onto, as `open_file_onto` takes it (FILE-5).",
+      "title": "OntoTrack"
     },
     "OpenedFile": {
       "type": "object",

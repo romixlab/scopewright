@@ -1,0 +1,94 @@
+//! Session time as the ruler reads it, for the words a panel shows and a time a person types.
+
+use sw_api::sw_api_types::SessionTime;
+use ww_si::exact_units::Rounding;
+use ww_si::exact_units::prefix::{Milli, One};
+use ww_si::{Nanos, Secs};
+
+/// `at` as the ruler reads session time: hours, minutes, seconds and thousandths, before the start with a minus.
+pub fn text(at: SessionTime) -> String {
+    const MINUTE: Secs<u64> = Secs::new(60);
+    const HOUR: Secs<u64> = Secs::new(3600);
+    let sign = if at.raw() < 0 { "-" } else { "" };
+    let since = Nanos::<u64>::new(at.raw().unsigned_abs());
+    let whole = since.to_saturating::<One, u64>(Rounding::Truncate);
+    let frac = since.saturating_sub(whole.to_saturating(Rounding::Truncate));
+    let frac = frac.to_saturating::<Milli, u64>(Rounding::Truncate).get();
+    let (h, min, s) = (whole.get() / HOUR.get(), whole.get() % HOUR.get() / MINUTE.get(), whole.get() % MINUTE.get());
+    format!("{sign}{h:02}:{min:02}:{s:02}.{frac:03}")
+}
+
+/// Most fields a typed time has: hours, minutes and seconds.
+const FIELDS_MAX: usize = 3;
+/// Most digits a typed fraction of a second has: down to nanoseconds.
+const FRACTION_DIGITS_MAX: usize = 9;
+/// One minute, and the seconds one field of a typed time holds more than the next.
+const MINUTE: Secs<i64> = Secs::new(60);
+
+/// The session time `typed` names as [text] writes it: `[-]h:mm:ss[.fff]`, `m:ss[.fff]` or seconds `s[.fff]`; `None`
+/// for anything else.
+pub fn parse(typed: &str) -> Option<SessionTime> {
+    let typed = typed.trim();
+    let (before, typed) = typed.strip_prefix('-').map_or((false, typed), |rest| (true, rest));
+    let (whole, fraction) = typed.split_once('.').unwrap_or((typed, ""));
+    let whole: Nanos<i64> = whole_part(whole)?.convert()?;
+    let since = whole.checked_add(fraction_of(fraction)?)?;
+    let at = if before { Nanos::new(0).checked_sub(since)? } else { since };
+    Some(SessionTime::new(at))
+}
+
+/// The whole seconds `h:m:s`, `m:s` or `s` names.
+fn whole_part(whole: &str) -> Option<Secs<i64>> {
+    let fields: Vec<&str> = whole.split(':').collect();
+    if fields.len() > FIELDS_MAX {
+        return None;
+    }
+    fields
+        .into_iter()
+        .try_fold(Secs::new(0), |sum, field| sum.checked_mul(MINUTE.get())?.checked_add(Secs::new(digits(field)?)))
+}
+
+/// The fraction of a second `fraction` names, its digits after the point.
+fn fraction_of(fraction: &str) -> Option<Nanos<i64>> {
+    if fraction.is_empty() {
+        return Some(Nanos::new(0));
+    }
+    if fraction.len() > FRACTION_DIGITS_MAX {
+        return None;
+    }
+    Some(Nanos::new(digits(&format!("{fraction:0<FRACTION_DIGITS_MAX$}"))?))
+}
+
+/// The number `field` names in decimal digits alone.
+fn digits(field: &str) -> Option<i64> {
+    if field.is_empty() || !field.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    field.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse, text};
+    use sw_api::sw_api_types::SessionTime;
+    use ww_si::Nanos;
+
+    fn at(since: i64) -> SessionTime {
+        SessionTime::new(Nanos::new(since))
+    }
+
+    #[test]
+    fn a_time_reads_as_the_ruler_writes_it() {
+        assert_eq!(parse("00:00:05.250"), Some(at(5_250_000_000)));
+        assert_eq!(parse("1:02:03"), Some(at(3_723_000_000_000)));
+        assert_eq!(parse("2:30"), Some(at(150_000_000_000)));
+        assert_eq!(parse(" 7.5 "), Some(at(7_500_000_000)));
+        assert_eq!(parse("-00:00:01.000"), Some(at(-1_000_000_000)));
+        for written in [at(0), at(-77_410_943_000_000), at(3_723_456_000_000)] {
+            assert_eq!(parse(&text(written)), Some(written), "{}", text(written));
+        }
+        for bad in ["", "a", "1:2:3:4", "1.2.3", "::", "1.1234567890", "-"] {
+            assert_eq!(parse(bad), None, "{bad:?}");
+        }
+    }
+}

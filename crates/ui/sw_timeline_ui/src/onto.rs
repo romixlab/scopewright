@@ -144,12 +144,10 @@ mod hover {
     use eventfull_view::Orientation;
     use std::path::PathBuf;
     use sw_api::sw_session_api::{FilePathOwned, FileTime, FileTimeSource, PROJECT_PATH_MAX};
-    use sw_api_types::ww_si::exact_units::Rounding;
-    use sw_api_types::ww_si::exact_units::prefix::{Milli, One};
-    use sw_api_types::ww_si::{Nanos, Secs};
     use sw_api_types::{SessionTime, TrackRef};
     use sw_capture::eventfull_store::Store;
     use sw_panels::Api;
+    use sw_panels::clock;
     use ve_basics::calls::Calls;
     use ve_theme::Tokens;
     use ww_api::prelude::MaxLen;
@@ -262,7 +260,7 @@ mod hover {
             (tokens.stroke.thin, c.accent),
             egui::StrokeKind::Inside,
         );
-        let at_text = at.map_or_else(|| "the time under the pointer".to_owned(), secs);
+        let at_text = at.map_or_else(|| "the time under the pointer".to_owned(), clock::text);
         let body = ui.interact(shown.body, ui.id().with("onto.body"), egui::Sense::hover());
         body.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, Zone::At.label()));
         if under == Some(Zone::At) {
@@ -321,25 +319,12 @@ mod hover {
             .map_or_else(|| file.display().to_string(), |name| name.to_string_lossy().into_owned())
     }
 
-    /// `at` as the ruler reads session time: hours, minutes, seconds and thousandths, before the start with a minus.
-    fn secs(at: SessionTime) -> String {
-        const MINUTE: Secs<u64> = Secs::new(60);
-        const HOUR: Secs<u64> = Secs::new(3600);
-        let sign = if at.raw() < 0 { "-" } else { "" };
-        let since = Nanos::<u64>::new(at.raw().unsigned_abs());
-        let whole = since.to_saturating::<One, u64>(Rounding::Truncate);
-        let frac = since.saturating_sub(whole.to_saturating(Rounding::Truncate));
-        let frac = frac.to_saturating::<Milli, u64>(Rounding::Truncate).get();
-        let (h, min, s) = (whole.get() / HOUR.get(), whole.get() % HOUR.get() / MINUTE.get(), whole.get() % MINUTE.get());
-        format!("{sign}{h:02}:{min:02}:{s:02}.{frac:03}")
-    }
-
     /// The second line of the file time's zone: the time and its source, or why there is none yet.
     fn time_detail(time: Option<&Read>) -> String {
         match time {
             None => "reading…".to_owned(),
-            Some(Ok(time)) if time.source == FileTimeSource::Modified => format!("{}, may be wrong", secs(time.at)),
-            Some(Ok(time)) => secs(time.at),
+            Some(Ok(time)) if time.source == FileTimeSource::Modified => format!("{}, may be wrong", clock::text(time.at)),
+            Some(Ok(time)) => clock::text(time.at),
             Some(Err(_)) => "unknown".to_owned(),
         }
     }
@@ -353,7 +338,7 @@ mod hover {
                 None => format!("Place {named} on this track at the time it says it was made: its time is being read"),
                 Some(Ok(time)) => {
                     let (source, doubt) = source(time.source);
-                    format!("Place {named} on this track at {}, the time {source} says.{doubt}", secs(time.at))
+                    format!("Place {named} on this track at {}, the time {source} says.{doubt}", clock::text(time.at))
                 }
                 Some(Err(error)) => format!("{named} says no time it was made: {error}. A drop here is refused."),
             },
