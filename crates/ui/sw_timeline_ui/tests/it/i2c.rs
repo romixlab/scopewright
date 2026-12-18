@@ -22,8 +22,7 @@ const SENT_AT_NS: i64 = 1_000_000_000;
 /// How far the session clock moves at each reading: each transaction's span is one step, from the request to its
 /// answer, and the second starts 6 steps after the first.
 const STEP_NS: i64 = 600_000_000;
-/// Where the session clock is held once both transactions are done: the view shows the 5 s before it, and nothing
-/// after it.
+/// Where the session clock is held once both transactions are done. Nothing records, so the view stays where it opened.
 const HELD_AT_NS: i64 = 6_000_000_000;
 
 /// The session with pw0 mounted and a chip on its first bus, after the person read the chip's WHO_AM_I and a chip

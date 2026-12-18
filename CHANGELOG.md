@@ -9,6 +9,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - A save shows in the bottom bar's Jobs with its progress and no Cancel; the separate readout is gone (PLAT-8).
 
+### Fixed
+
+- An idle session's timeline holds still: follow turns on while a recording runs or a sound file plays (TL-231).
+- An empty session's overview strip draws no window box; the timeline's head names the session (TL-231).
+
 ## [0.24.0] - 2026-12-18
 
 ### Added

@@ -486,7 +486,7 @@ This file is the single source of truth for what Scopewright does, what is broke
 ## Timeline and decoding (`TL`, `DEC`)
 
 - ✅ **TL-1 Timeline**: tracks of every source on one time axis, on eventfull's store and widgets.
-  - Done: the Timeline widget draws the tracks of the session's store, following session time (`sw_timeline_ui`): a
+  - Done: the Timeline widget draws the tracks of the session's store, following session time while it records (`sw_timeline_ui`): a
     lane per recorded stream and the lanes of the acts. The Timeline page always holds it (PLAT-2); while there is no
     track it says how tracks get there and offers the ways to start.
   - Done: a device's streams are found by walking its introspected API, each with its path and why it cannot be
@@ -611,6 +611,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   written. A recording or bench run closes without a put (`sw_capture::Capture::close`), so a project saved with one
   and opened again draws no lane for it, while an opened sound file's run keeps its put (`sw_capture/src/shown.rs`).
   The timeline is not empty: `holds_none` counts the closed run. Fixed by putting a closed run on show.
+- ✅ **TL-231 An idle session followed its clock**: a fresh session's timeline opened in Follow, so the ruler
+  scrolled with the session's clock and the overview strip's window box grew, though nothing recorded.
+  - Done: follow is off at rest and turns on as a recording starts or a sound file plays, off as it stops. The
+    overview strip has no run on an empty session, so it draws no box; otherwise the run's end moves only while the
+    session records or the view follows (`sw_timeline_ui/src/lib.rs`, `Commands::records`). The window's head takes
+    the session's name (`Commands::session_name`). Tests: `sw_timeline_ui/tests/it/idle.rs`, `sound.rs`.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

@@ -114,6 +114,8 @@ fn a_sound_file_draws_as_a_waveform_and_plays_on_space() {
     h.key_press(Key::Space);
     h.step();
     assert!(h.state().panel.plays(), "Space on the clip plays it");
+    h.step();
+    assert!(h.state().panel.follows(), "a clip that plays turns follow on (TL-231)");
     assert_eq!(device.play(CALLBACK_SAMPLES), CALLBACK_SAMPLES, "the device takes the clip's sound");
     let peak = device.played().iter().fold(0.0f32, |peak, v| peak.max(v.abs()));
     // The resampler rings a little at each ramp's jump, past full scale.
@@ -122,4 +124,6 @@ fn a_sound_file_draws_as_a_waveform_and_plays_on_space() {
     h.key_press(Key::Space);
     h.step();
     assert!(!h.state().panel.plays(), "a second Space pauses it");
+    h.step();
+    assert!(!h.state().panel.follows(), "a paused clip lets the view rest");
 }

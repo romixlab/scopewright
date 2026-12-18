@@ -7,6 +7,7 @@
 mod bursts;
 mod comments;
 mod i2c;
+mod idle;
 mod rate;
 mod record;
 mod sound;
@@ -39,7 +40,7 @@ const CYCLE_AT_NS: i64 = 2_000_000_000;
 /// How far the session clock moves at each reading: the cycle's span is two steps, from the gate's check to the
 /// request sent to the device, and from there to its answer.
 const STEP_NS: i64 = 750_000_000;
-/// Where the session clock is held once the cycle is done: the view follows it.
+/// Where the session clock is held once the cycle is done.
 const HELD_AT_NS: i64 = 5_000_000_000;
 
 /// A session clock that moves [STEP_NS] at each reading after the test starts it, so the act has a width and no real

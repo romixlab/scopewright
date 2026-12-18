@@ -282,6 +282,16 @@ impl Commands {
         self.shown().tapes().targets_of(anchors)
     }
 
+    /// The shown session's name: its project's, or the name it was made with, such as `untitled`.
+    pub fn session_name(&self) -> String {
+        self.shown().info().name.into_inner()
+    }
+
+    /// Whether the shown session records: the timeline follows its time while it does. Takes no lock of the session.
+    pub fn records(&self) -> bool {
+        self.shown().recording().load(Ordering::Acquire)
+    }
+
     /// The store the shown session's tapes are written to, for the timeline to read.
     pub fn captures(&self) -> Captures {
         self.shown().tapes().captures().clone()

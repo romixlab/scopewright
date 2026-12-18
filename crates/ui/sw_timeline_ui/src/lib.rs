@@ -101,7 +101,7 @@ const NOT_DRAWN: &str = "The timeline could not draw";
 /// The reference clock's name in the ruler's head.
 const CLOCK_NAME: &str = "session time · 1 ns";
 
-/// The timeline panel: every track of the session's store, following the session's time until a pan or zoom lets go.
+/// The timeline panel: every track of the session's store, following the session's time while it records.
 #[derive(Default, Serialize, Deserialize)]
 pub struct TimelinePanel {
     /// Transient: the session, taken from the context in [Widget::init].
@@ -147,6 +147,11 @@ impl Playback {
         false
     }
 
+    /// No file ever plays.
+    const fn plays(&self) -> bool {
+        false
+    }
+
     const fn stop(&mut self) {}
 
     /// No sound device is opened, so none fails.
@@ -165,10 +170,20 @@ struct Drawn {
     store: Arc<Store>,
     view: ViewState,
     layout: LayoutOwned,
+    /// The session's name, which heads the window.
+    name: String,
     /// The keeper of a comparison's layout; `None` for a session that is no comparison.
     kept: Option<compared::Kept>,
     /// The span bars' painter; none without a wgpu render state, when only the labels draw.
     lanes: Option<GpuLanes>,
+    /// Where the lanes were on screen in the last frame.
+    lanes_area: egui::Rect,
+    /// Whether the session recorded or a file played at the last frame: follow turns on as either starts, off as it
+    /// stops.
+    moved: bool,
+    /// Where the run ends for the overview strip: the session's time while it records, follows or holds nothing yet,
+    /// held still otherwise.
+    run_end: Tick,
 }
 
 /// What the lane of a track on `clock` says of its place: estimated for a project saved before sessions had clocks of
@@ -202,7 +217,8 @@ impl Drawn {
         )
         .map_err(|e| e.to_string())?;
         let mut view = ViewState::new(clock, window).map_err(|e| e.to_string())?;
-        view.set_following(true).map_err(|e| e.to_string())?;
+        // Nothing moves until the session records or a file plays: an idle session holds the view still.
+        view.set_following(false).map_err(|e| e.to_string())?;
         view.link(&linked::view_context(ctx, key)).map_err(|e| e.to_string())?;
         // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched.
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
@@ -221,13 +237,18 @@ impl Drawn {
             store: Arc::clone(captures.store()),
             view,
             layout,
+            name: commands.session_name(),
             kept,
             lanes,
+            lanes_area: egui::Rect::NOTHING,
+            moved: false,
+            run_end: Tick(commands.now().raw()),
         })
     }
 
-    /// Draws a frame; the entry chosen in a lane's menu, if one was, and where the lanes are on screen.
-    fn show(&mut self, ui: &mut egui::Ui, now: Tick, playback: &mut Playback) -> Result<(Option<LaneActionChosen>, egui::Rect), String> {
+    /// Draws a frame of the session at `now`; the entry chosen in a lane's menu, if one was, and where the lanes are
+    /// on screen.
+    fn show(&mut self, ui: &mut egui::Ui, now: Now, playback: &mut Playback) -> Result<(Option<LaneActionChosen>, egui::Rect), String> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let stage = play::Stage {
@@ -240,16 +261,25 @@ impl Drawn {
                 ui.ctx().request_repaint();
             }
         }
+        let moves = now.records || playback.plays();
+        if moves != self.moved {
+            self.moved = moves;
+            self.view.set_following(moves).map_err(|e| e.to_string())?;
+        }
         // A file's player owns the view's time while it holds: the window follows its playhead, not the session's.
         if !playback.holds() {
-            self.view.follow_to(now).map_err(|e| e.to_string())?;
+            self.view.follow_to(now.at).map_err(|e| e.to_string())?;
+        }
+        if now.records || now.empty || self.view.transport().holds() {
+            self.run_end = now.at;
         }
         let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
         let frame = Frame {
-            title: "Session",
+            title: &self.name,
             clock_name: CLOCK_NAME,
             markers: &[],
-            run: TickSpan::new(Tick(0), now),
+            // An empty session has no run: the overview strip draws no window box over it.
+            run: if now.empty { None } else { TickSpan::new(Tick(0), self.run_end) },
             narrow_ruler: NarrowRuler::AsSet,
         };
         let rect = ui.available_rect_before_wrap();
@@ -259,10 +289,21 @@ impl Drawn {
             .show(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes)
             .map_err(|e| e.to_string())?;
         ui.advance_cursor_after_rect(rect);
-        let lanes_area = hints::lanes_rect(&theme, rect, &self.layout, &frame);
-        hints::publish_pointer(ui.ctx(), &self.view, lanes_area, self.layout.arrangement.orientation);
-        Ok((response.lane_action, lanes_area))
+        self.lanes_area = hints::lanes_rect(&theme, rect, &self.layout, &frame);
+        hints::publish_pointer(ui.ctx(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
+        Ok((response.lane_action, self.lanes_area))
     }
+}
+
+/// The session as a frame draws it.
+#[derive(Clone, Copy)]
+struct Now {
+    /// The session's time.
+    at: Tick,
+    /// Whether the session records.
+    records: bool,
+    /// Whether its store holds no track yet.
+    empty: bool,
 }
 
 /// Whether `store` holds no track yet, of a run being written or of a finished one the project shows, such as a file
@@ -309,6 +350,21 @@ impl TimelinePanel {
     /// Whether the last frame drew what the store holds, its reads done.
     pub fn settled(&self) -> bool {
         self.drawn.as_ref().map_or(self.empty, |d| d.timeline.settled())
+    }
+
+    /// The session time the view shows, once the panel draws.
+    pub fn window(&self) -> Option<Window> {
+        Some(self.drawn.as_ref()?.view.window())
+    }
+
+    /// Whether the view follows the session's time: it does while the session records.
+    pub fn follows(&self) -> bool {
+        self.drawn.as_ref().is_some_and(|d| d.view.transport().holds())
+    }
+
+    /// Where the lanes were on screen in the last frame, once the panel draws.
+    pub fn lanes_rect(&self) -> Option<egui::Rect> {
+        Some(self.drawn.as_ref()?.lanes_area)
     }
 
     /// Whether the session's store held no track at the last frame: the panel says what will show.
@@ -425,7 +481,11 @@ impl Widget for TimelinePanel {
             self.empty = matches!(holds_none(commands.captures().store()), Ok(true));
         }
         self.sending.frame(ui, self.api.as_ref());
-        let now = Tick(commands.now().raw());
+        let now = Now {
+            at: Tick(commands.now().raw()),
+            records: commands.records(),
+            empty: self.empty,
+        };
         let chosen = match drawn.show(ui, now, &mut self.playback) {
             Ok((chosen, lanes)) => {
                 self.error = None;
