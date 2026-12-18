@@ -19,6 +19,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Tape and file commands moved to `session.tapes`: `list`, `rename`, `extract`, `remove`, the opens (AI-22).
 - Sources and decoder attachments moved to `session.sources`: `list`, `attach_decoder`, `detach_decoder` (AI-22).
 - Comment and marker commands moved to `session.threads`; `edit_comment` is now `threads.edit` (AI-22).
+- Analyses moved to `session.analyses`: one `start` by kind, `list`, `drop`, `keep`, `offers`, `presets` (AI-22).
 
 ### Fixed
 

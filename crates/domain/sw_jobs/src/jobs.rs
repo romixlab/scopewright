@@ -2,8 +2,8 @@
 //! how far each got.
 //!
 //! A job is started with the command that asked for it, reports its progress as it runs, and ends done, failed or
-//! cancelled. `session.jobs.list` lists the running ones and those that ended last, at most [JOBS_MAX]; a job that ended
-//! makes room for a new one.
+//! cancelled. `session.jobs.list` lists the running ones and those that ended last, at most [JOBS_MAX]; a job that
+//! ended makes room for a new one.
 
 use crate::work::bounded;
 use std::sync::Arc;
@@ -142,7 +142,7 @@ mod tests {
     #[test]
     fn a_job_runs_then_ends_done_at_a_thousand_permille() {
         let mut jobs = Jobs::default();
-        let (id, _) = jobs.start("session.spectrogram", ACTOR, "computing").expect("room");
+        let (id, _) = jobs.start("session.analyses.start", ACTOR, "computing").expect("room");
         jobs.progress(id, Permille::new(250), "computing");
         assert_eq!(jobs.get(id).map(|job| job.done), Some(Permille::new(250)), "a quarter");
         jobs.end(id, Ended::Done);
@@ -157,11 +157,11 @@ mod tests {
         let mut jobs = Jobs::default();
         let mut ids = Vec::new();
         for _ in 0..JOBS_MAX {
-            ids.push(jobs.start("session.spectrogram", ACTOR, "computing").expect("room").0);
+            ids.push(jobs.start("session.analyses.start", ACTOR, "computing").expect("room").0);
         }
-        assert!(jobs.start("session.spectrogram", ACTOR, "computing").is_err(), "all run");
+        assert!(jobs.start("session.analyses.start", ACTOR, "computing").is_err(), "all run");
         jobs.end(ids[3], Ended::Cancelled);
-        let (next, _) = jobs.start("session.spectrogram", ACTOR, "computing").expect("room after an end");
+        let (next, _) = jobs.start("session.analyses.start", ACTOR, "computing").expect("room after an end");
         assert!(jobs.get(ids[3]).is_none() && jobs.get(next).is_some(), "the ended job made room");
         assert_eq!(jobs.list().count(), JOBS_MAX, "still at most JOBS_MAX");
     }
@@ -169,7 +169,7 @@ mod tests {
     #[test]
     fn cancel_asks_the_job_to_stop() {
         let mut jobs = Jobs::default();
-        let (id, stop) = jobs.start("session.spectrogram", ACTOR, "computing").expect("room");
+        let (id, stop) = jobs.start("session.analyses.start", ACTOR, "computing").expect("room");
         assert!(!stop.asked(), "runs");
         assert!(jobs.cancel(id), "known");
         assert!(stop.asked(), "asked to stop");

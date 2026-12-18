@@ -7,12 +7,12 @@
 //! `sw_jobs::bursts`; this module only sends the chosen command.
 
 use crate::analyse::{Analysis, Call, Done, removed};
-use sw_api::sw_session_api::{BurstsInfo, BurstsPresetOwned, BurstsSettings};
+use sw_api::sw_session_api::{Analyses as _, AnalysisPresetOwned, BurstsInfo, BurstsSettings};
 use sw_api_types::TrackRef;
 use sw_panels::Api;
 
 /// The command of entry `id` of the lane of `bursts`, said in words, as a call to send.
-pub(crate) fn command(api: Api, bursts: &BurstsInfo, presets: &[BurstsPresetOwned], id: &str) -> Option<(String, Call)> {
+pub(crate) fn command(api: Api, bursts: &BurstsInfo, presets: &[AnalysisPresetOwned], id: &str) -> Option<(String, Call)> {
     if id == sw_jobs::bursts::REMOVE {
         return Some(removed(api, Analysis::Bursts, bursts.input));
     }
@@ -33,6 +33,6 @@ pub(crate) fn begin(api: Api, input: TrackRef) -> (String, Call) {
 
 /// Finds the bursts of `input` with `settings`.
 async fn find(api: Api, input: TrackRef, settings: BurstsSettings, what: String) -> Done {
-    let result = api.session().find_bursts(&api.cx(), input, settings).await;
+    let result = api.session().analyses().start(&api.cx(), input, settings.into()).await;
     Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
 }

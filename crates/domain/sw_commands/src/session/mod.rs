@@ -6,6 +6,7 @@
 //! long commands in the background, such as a spectrogram (TL-10). Decoders answer `unimplemented` until their
 //! feature lands.
 
+mod analyses;
 mod history;
 mod jobs;
 mod project;
@@ -15,6 +16,7 @@ mod threads;
 
 use crate::calls::{connection, invalid};
 use crate::edits::{self, Args, Made};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
@@ -23,10 +25,8 @@ use std::sync::Arc;
 use sw_api_types::{LimitError, SessionId, TAPE_NAME_MAX, TargetOwned, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
-    AlignmentOwned, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMPARED_MAX, ComparisonOwned, JobId, PRESETS_MAX,
-    ProjectPathOwned, RATES_MAX, RUNS_MAX, RateInfoOwned, RateSettingsOwned, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX,
-    SPECTROGRAMS_MAX, SessionError, SessionInfoOwned, SpectrogramInfo, SpectrogramSettings, TAPES_MAX, TARGETS_MAX, TapeInfoOwned,
-    UNTITLED_MAX, UntitledInfoOwned, ViewLayoutOwned,
+    AlignmentOwned, COMPARED_MAX, ComparisonOwned, ProjectPathOwned, RUNS_MAX, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX,
+    SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, UNTITLED_MAX, UntitledInfoOwned, ViewLayoutOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -40,10 +40,6 @@ pub const UNTITLED: &str = "untitled";
 
 const _: () = assert!(sw_session::TAPES_MAX <= TAPES_MAX, "every tape of the session fits in `session.tapes.list`");
 const _: () = assert!(sw_session::RUNS_MAX <= RUNS_MAX, "every run of a tape fits in its `TapeInfo`");
-
-/// Why the browser computes no spectrogram.
-#[cfg(target_arch = "wasm32")]
-const NO_SPECTROGRAMS: &str = "the web build reads no sound tracks yet";
 
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
@@ -128,6 +124,15 @@ pub(crate) fn tape_name(tape: &Tape) -> MaxLen<String, TAPE_NAME_MAX> {
 }
 
 impl sw_session_api::Session for SessionArea<'_> {
+    type Analyses<'a>
+        = analyses::AnalysesLevel<'a>
+    where
+        Self: 'a;
+
+    fn analyses(&self) -> analyses::AnalysesLevel<'_> {
+        analyses::AnalysesLevel::new(self.process)
+    }
+
     type Tapes<'a>
         = tapes::TapesLevel<'a>
     where
@@ -274,68 +279,6 @@ impl sw_session_api::Session for SessionArea<'_> {
         }
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
-    }
-
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser reads no sound tracks"))]
-    async fn spectrogram(&self, cx: &CallContext, track: TrackRef, settings: SpectrogramSettings) -> Reply<JobId> {
-        let session = self.analysed(cx, track)?;
-        #[cfg(not(target_arch = "wasm32"))]
-        return sw_jobs::spectrogram::start((&session, self.me(cx)?), track, settings);
-        #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(NO_SPECTROGRAMS).into());
-    }
-
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser starts no spectrogram"))]
-    async fn spectrograms(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SpectrogramInfo>, SPECTROGRAMS_MAX>> {
-        #[cfg(not(target_arch = "wasm32"))]
-        let list = sw_jobs::spectrogram::list(&*self.session(cx));
-        #[cfg(target_arch = "wasm32")]
-        let list = Vec::new();
-        Ok(MaxLen::new(list).expect("the session keeps at most SPECTROGRAMS_MAX"))
-    }
-
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser reads no sound tracks"))]
-    async fn drop_spectrogram(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
-        let session = self.session(cx);
-        #[cfg(not(target_arch = "wasm32"))]
-        return sw_jobs::spectrogram::drop_one(&*session, track);
-        #[cfg(target_arch = "wasm32")]
-        return Err(CallError::Api(SessionError::NotFound));
-    }
-
-    async fn find_bursts(&self, cx: &CallContext, track: TrackRef, settings: BurstsSettings) -> Reply<JobId> {
-        sw_jobs::bursts::start((&self.analysed(cx, track)?, self.me(cx)?), track, settings)
-    }
-
-    async fn bursts(&self, cx: &CallContext) -> Reply<MaxLen<Vec<BurstsInfo>, BURSTS_MAX>> {
-        let list = sw_jobs::bursts::list(&*self.session(cx));
-        Ok(MaxLen::new(list).expect("the session keeps at most BURSTS_MAX"))
-    }
-
-    async fn drop_bursts(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
-        sw_jobs::bursts::drop_one(&*self.session(cx), track)
-    }
-
-    async fn count_rate(&self, cx: &CallContext, track: TrackRef, settings: RateSettingsOwned) -> Reply<JobId> {
-        sw_jobs::rate::start((&self.analysed(cx, track)?, self.me(cx)?), (track, settings))
-    }
-
-    async fn rates(&self, cx: &CallContext) -> Reply<MaxLen<Vec<RateInfoOwned>, RATES_MAX>> {
-        let list = sw_jobs::rate::list(&*self.session(cx));
-        Ok(MaxLen::new(list).expect("the session keeps at most RATES_MAX"))
-    }
-
-    async fn drop_rate(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
-        sw_jobs::rate::drop_one(&*self.session(cx), track)
-    }
-
-    async fn keep_derived(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
-        sw_jobs::recipes::keep_derived(&*self.session(cx), track)
-    }
-
-    async fn bursts_presets(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<BurstsPresetOwned>, PRESETS_MAX>> {
-        let presets = locked(&self.process.bursts_presets).clone();
-        Ok(MaxLen::new(presets).expect("the process keeps at most PRESETS_MAX"))
     }
 }
 

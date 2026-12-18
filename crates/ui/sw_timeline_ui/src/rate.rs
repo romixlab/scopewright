@@ -1,11 +1,11 @@
 //! The rate of an events lane from its menu (TL-17). Any events lane's menu (bursts, decoded frames, edges, log lines)
 //! offers Analyse ▸ Rate: the events are counted per window in the background and show as a series lane, a count per
 //! window. That lane's own menu holds the window and the step, each ticked where it holds, Compute for the runs placed
-//! on the events track later (TL-244) and Remove; a change counts them again and keeps the filter an agent set. What the menu offers is `sw_jobs::rate`; this module only sends the
-//! chosen command.
+//! on the events track later (TL-244) and Remove; a change counts them again and keeps the filter an agent set. What
+//! the menu offers is `sw_jobs::rate`; this module only sends the chosen command.
 
 use crate::analyse::{Analysis, Call, Done, removed};
-use sw_api::sw_session_api::{RateInfoOwned, RateSettingsOwned};
+use sw_api::sw_session_api::{Analyses as _, RateInfoOwned, RateSettingsOwned};
 use sw_api_types::TrackRef;
 use sw_panels::Api;
 
@@ -31,6 +31,6 @@ pub(crate) fn begin(api: Api, input: TrackRef) -> (String, Call) {
 
 /// Counts the events of `input` with `settings`.
 async fn count(api: Api, input: TrackRef, settings: RateSettingsOwned, what: String) -> Done {
-    let result = api.session().count_rate(&api.cx(), input, settings).await;
+    let result = api.session().analyses().start(&api.cx(), input, settings.into()).await;
     Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
 }

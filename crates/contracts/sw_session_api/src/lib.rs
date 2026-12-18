@@ -4,6 +4,7 @@
 //! [SessionApi] is the `session` area of the command API root (`sw_api`). `sw_session` does the work.
 #![cfg_attr(not(feature = "std"), no_std)]
 
+pub mod analyses;
 mod compare;
 pub mod history;
 pub mod jobs;
@@ -12,6 +13,7 @@ pub mod sources;
 pub mod tapes;
 pub mod threads;
 
+pub use analyses::*;
 pub use compare::*;
 pub use history::*;
 pub use jobs::*;
@@ -33,11 +35,7 @@ use ww_si::{Count, Index, Millis, Permille, Secs, Seq};
 mod bursts;
 mod rate;
 mod spectrogram;
-#[cfg(feature = "std")]
-pub use bursts::BurstsPresetOwned;
-pub use bursts::{
-    BURSTS_MAX, BurstsInfo, BurstsPreset, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, PRESET_NAME_MAX, PRESETS_MAX, Thresholds,
-};
+pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
 pub use rate::{FIELD_NAMES_MAX, FIELD_PATH_MAX, RATES_MAX, RateFilter, RateInfo, RateSettings};
 #[cfg(feature = "std")]
 pub use rate::{RateFilterOwned, RateInfoOwned, RateSettingsOwned};
@@ -515,8 +513,8 @@ pub enum ChangeKind {
     /// The resume point is gone: read everything again.
     Gap,
     /// A job started, moved on or ended, a spectrogram's track was written (TL-10), bursts were found (TL-15) or
-    /// windows counted (TL-17): read `session.jobs.list`, `session.spectrograms`, `session.bursts` and `session.rates`
-    /// again.
+    /// windows counted (TL-17): read `session.jobs.list` and
+    /// `session.analyses.list` again.
     Jobs,
     /// The session's data moved to disk, or it holds its most in RAM (PLAT-8): read `session.project.storage` again.
     Storage,
@@ -645,68 +643,14 @@ pub trait SessionApi {
     #[effect(destructive)]
     fn discard_untitled(path: ProjectPath<'i>) -> Result<(), SessionError>;
 
-    /// Computes the spectrogram of the lane of a sound track as jobs, shown as a heat-map lane while it grows (TL-10):
-    /// a part per sound file placed on the track, over that file's span (TL-244). With the lane's settings only the
-    /// parts it lacks are computed; other settings compute every part anew. Answers the job of `track`'s part.
-    #[effect(edit, job)]
-    fn spectrogram(track: TrackRef, settings: SpectrogramSettings) -> Result<JobId, SessionError>;
-
-    /// The session's spectrograms, a part of a lane each, at most [SPECTROGRAMS_MAX].
-    #[effect(read)]
-    fn spectrograms() -> Result<MaxLen<RefVec<'i, SpectrogramInfo>, SPECTROGRAMS_MAX>, SessionError>;
-
-    /// Drops the spectrogram of the lane of sound track `track`, every part: their jobs are cancelled and their lane
-    /// goes. Removing the tape or a file placed on the track drops its parts too.
-    #[effect(edit)]
-    fn drop_spectrogram(track: TrackRef) -> Result<(), SessionError>;
-
-    /// Finds the bursts of the lane of a series track as jobs, shown as an events lane under it while they are found
-    /// (TL-15): a span per burst with its peak, rise, energy and centroid; a part per run placed on the track (TL-244).
-    /// With the lane's settings only the parts it lacks are found; other settings find every part anew. Answers the
-    /// job of `track`'s part.
-    #[effect(edit, job)]
-    fn find_bursts(track: TrackRef, settings: BurstsSettings) -> Result<JobId, SessionError>;
-
-    /// The session's bursts results, a part of a lane each, at most [BURSTS_MAX], those of an opened project among
-    /// them.
-    #[effect(read)]
-    fn bursts() -> Result<MaxLen<RefVec<'i, BurstsInfo>, BURSTS_MAX>, SessionError>;
-
-    /// Drops the bursts of the lane of series track `track`, every part: their jobs are cancelled and their lane goes.
-    /// Removing the tape or a file placed on the track drops its parts too.
-    #[effect(edit)]
-    fn drop_bursts(track: TrackRef) -> Result<(), SessionError>;
-
-    /// Counts the events of the lane of an events track per window as jobs, shown as a series lane under it while it
-    /// grows (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. A
-    /// part per run placed on the track (TL-244): with the lane's settings only the parts it lacks are counted; other
-    /// settings count every part anew. Answers the job of `track`'s part.
-    #[effect(edit, job)]
-    fn count_rate(track: TrackRef, settings: RateSettings<'i>) -> Result<JobId, SessionError>;
-
-    /// The session's rate results, a part of a lane each, at most [RATES_MAX], those of an opened project among them.
-    #[effect(read)]
-    fn rates() -> Result<MaxLen<RefVec<'i, RateInfo<'i>>, RATES_MAX>, SessionError>;
-
-    /// Drops the rate of the lane of events track `track`, every part: their jobs are cancelled and their lane goes.
-    /// Removing the tape or a file placed on the track drops its parts too.
-    #[effect(edit)]
-    fn drop_rate(track: TrackRef) -> Result<(), SessionError>;
-
-    /// Keeps derived track `track`, a spectrogram's, bursts' or rate's, with the project from now on: its data is
-    /// saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.
-    #[effect(edit)]
-    fn keep_derived(track: TrackRef) -> Result<(), SessionError>;
-
-    /// The named presets of the bursts' settings, from the app's settings, at most [PRESETS_MAX].
-    #[effect(read)]
-    fn bursts_presets() -> Result<MaxLen<RefVec<'i, BurstsPreset<'i>>, PRESETS_MAX>, SessionError>;
-
     /// The caller's entries taken back and done again, and the feed of what changed.
     ww_impl!(history: HistoryApi);
 
     /// The session's jobs: long commands in the background.
     ww_impl!(jobs: JobsApi);
+
+    /// The session's analyses: spectrograms, bursts and rates, each run as jobs into a lane of its own.
+    ww_impl!(analyses: AnalysesApi);
 
     /// The session's comment threads and markers.
     ww_impl!(threads: ThreadsApi);

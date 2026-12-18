@@ -10,7 +10,8 @@ use sw_api_types::SessionTime;
 use sw_capture::eventfull_store::describe;
 use sw_capture_api::{Capture as _, TrackFilterOwned, TrackKind};
 use sw_session_api::{
-    BurstsSettings, FilePathOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, RunKind, Session as _, SessionError, Tapes as _,
+    Analyses as _, BurstsSettings, FilePathOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, RunKind, Session as _, SessionError,
+    Tapes as _,
 };
 use sw_sound::{SoundRead as _, TrackSound};
 use sw_sound_testkit::Clip;
@@ -106,7 +107,7 @@ async fn a_sound_files_track_is_found_through_capture_tracks_and_takes_bursts() 
     assert_eq!(found.kind, TrackKind::Series, "a series of samples");
     assert_eq!(found.name.as_str(), "Sound ice.wav", "named after the file");
 
-    let job = session.find_bursts(&cx, found.track, BurstsSettings::DEFAULT).await.expect("begun");
+    let job = session.analyses().start(&cx, found.track, BurstsSettings::DEFAULT.into()).await.expect("begun");
     for _ in 0..100 {
         tokio::task::yield_now().await;
         let info = session.jobs().one(&cx, job).await.expect("the job is listed");

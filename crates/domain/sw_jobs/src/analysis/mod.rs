@@ -111,7 +111,7 @@ impl<S> Found<S> {
 
 /// One kind of analysis: its command, its list in the session and how a store's results are found.
 pub(crate) struct Kind<S: 'static> {
-    /// The command a job names: "session.find_bursts".
+    /// The command a job names: "session.analyses.start".
     pub(crate) path: &'static str,
     /// The phase a job is in while it runs: "finding".
     pub(crate) phase: &'static str,
@@ -201,9 +201,9 @@ fn store_now<H: Host>(session: &H) -> (u64, Captures) {
     (session.store(), captures)
 }
 
-/// Runs `kind` over `input` with `settings` as a job of `actor`, in place of a result before: `begin` begins its producer
-/// in the session's captures, its run written with the options given and shown over the span given, and names the
-/// result's track.
+/// Runs `kind` over `input` with `settings` as a job of `actor`, in place of a result before: `begin` begins its
+/// producer in the session's captures, its run written with the options given and shown over the span given, and names
+/// the result's track.
 pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
     kind: &'static Kind<S>,
     (session, actor): (&Arc<H>, ActorId),

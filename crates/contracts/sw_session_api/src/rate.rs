@@ -1,4 +1,4 @@
-//! The rate of an events track (TL-17): its settings and what `session.rates` lists.
+//! The rate of an events track (TL-17): its settings and what `session.analyses.list` lists of it.
 //!
 //! Window `k` spans `[k * step, k * step + window)` of the input's clock from its tick 0; its sample, at its start, is
 //! the number of the input's events that start in it and pass the filter. Any events track is an input: bursts,

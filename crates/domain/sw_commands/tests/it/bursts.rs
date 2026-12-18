@@ -2,14 +2,15 @@
 //! settings a new run in place of the old, the result found again in a saved project, and the presets listed.
 
 use crate::Bench;
+use crate::analyses::analysed;
 use crate::project::at;
 use crate::session::refused;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
 use sw_session_api::{
-    BurstsSettings, FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, Session as _, SessionError, Tapes as _,
-    Thresholds,
+    Analyses as _, AnalysisKind, AnalysisPresetOwned, AnalysisSettingsOwned, BurstsSettings, FilePathOwned, JobId, JobStateOwned,
+    Jobs as _, PROJECT_PATH_MAX, Project as _, Session as _, SessionError, Tapes as _, Thresholds,
 };
 use sw_sound_testkit::Clip;
 use wire_weaver::call::CallError;
@@ -71,9 +72,9 @@ async fn the_clicks_are_found_and_new_settings_find_them_again() {
     let input = clicks(&bench).await;
     let store = bench.commands.captures().store().clone();
 
-    let job = session.find_bursts(&cx, input, BurstsSettings::DEFAULT).await.expect("begun");
+    let job = session.analyses().start(&cx, input, BurstsSettings::DEFAULT.into()).await.expect("begun");
     assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
-    let listed = session.bursts(&cx).await.expect("the bursts");
+    let listed = analysed(&session, &cx).await.bursts;
     let first = listed.first().copied().expect("one result");
     assert_eq!((first.input, first.settings, first.job), (input, BurstsSettings::DEFAULT, Some(job)), "{first:?}");
     assert_eq!(first.found.get(), 3, "a burst per click");
@@ -81,19 +82,22 @@ async fn the_clicks_are_found_and_new_settings_find_them_again() {
     assert!(shows(&store, first.output.run), "the result shows over its track");
 
     let deaf = BurstsSettings { level: Some(Thresholds::db(-3, -6)), ..BurstsSettings::DEFAULT };
-    let rerun = session.find_bursts(&cx, input, deaf).await.expect("begun again");
+    let rerun = session.analyses().start(&cx, input, deaf.into()).await.expect("begun again");
     assert_eq!(ended(&bench, rerun).await, JobStateOwned::Done);
-    let listed = session.bursts(&cx).await.expect("the bursts");
+    let listed = analysed(&session, &cx).await.bursts;
     assert_eq!(listed.len(), 1, "one per track");
     let second = listed.first().copied().expect("one result");
     assert_eq!((second.settings, second.job, second.found.get()), (deaf, Some(rerun), 0), "clicks under the level");
     assert!(!shows(&store, first.output.run), "the old run is gone");
     assert!(shows(&store, second.output.run), "the new one shows");
 
-    session.drop_bursts(&cx, input).await.expect("dropped");
-    assert!(session.bursts(&cx).await.expect("the bursts").is_empty(), "none left");
+    session.analyses().drop(&cx, input, AnalysisKind::Bursts).await.expect("dropped");
+    assert!(analysed(&session, &cx).await.bursts.is_empty(), "none left");
     assert!(!shows(&store, second.output.run), "its run is gone");
-    assert_eq!(refused(session.drop_bursts(&cx, input).await), Some(SessionError::NotFound));
+    assert_eq!(
+        refused(session.analyses().drop(&cx, input, AnalysisKind::Bursts).await),
+        Some(SessionError::NotFound)
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -106,7 +110,7 @@ async fn a_saved_project_opens_with_its_bursts() {
         let bench = Bench::on_files();
         let session = bench.served.session();
         let input = clicks(&bench).await;
-        let job = session.find_bursts(&cx, input, settings).await.expect("begun");
+        let job = session.analyses().start(&cx, input, settings.into()).await.expect("begun");
         assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
         session.project().save_as(&cx, at(&file)).await.expect("saved");
         input
@@ -115,11 +119,11 @@ async fn a_saved_project_opens_with_its_bursts() {
     let bench = Bench::on_files();
     let session = bench.served.session();
     session.open(&cx, at(&file)).await.expect("opened");
-    let listed = session.bursts(&cx).await.expect("the bursts");
+    let listed = analysed(&session, &cx).await.bursts;
     let found = listed.first().copied().expect("the saved result");
     assert_eq!((found.input, found.settings, found.job, found.found.get()), (input, settings, None, 3), "{found:?}");
-    session.drop_bursts(&cx, input).await.expect("dropped");
-    assert!(session.bursts(&cx).await.expect("the bursts").is_empty(), "none left");
+    session.analyses().drop(&cx, input, AnalysisKind::Bursts).await.expect("dropped");
+    assert!(analysed(&session, &cx).await.bursts.is_empty(), "none left");
 }
 
 #[tokio::test(start_paused = true)]
@@ -136,16 +140,22 @@ async fn bad_settings_tapes_and_channels_are_refused() {
         BurstsSettings { gap: Micros::new(0), ..default },
         BurstsSettings { fft: ww_si::Count::new(1000), ..default },
     ] {
-        let reply = session.find_bursts(&cx, input, bad).await;
+        let reply = session.analyses().start(&cx, input, bad.into()).await;
         assert!(matches!(reply, Err(CallError::Common(_))), "{bad:?}: {reply:?}");
     }
     let elsewhere = TrackRef { run: RunId { record: [9; 16], nonce: 9 }, ..input };
-    let reply = session.find_bursts(&cx, elsewhere, default).await;
+    let reply = session.analyses().start(&cx, elsewhere, default.into()).await;
     assert_eq!(refused(reply), Some(SessionError::Lookup { lookup: LookupError::UnknownTape }));
     let no_track = TrackRef { track: sw_api_types::TrackId(0xdead), ..input };
-    assert_eq!(refused(session.find_bursts(&cx, no_track, default).await), Some(SessionError::NotSeries));
+    assert_eq!(
+        refused(session.analyses().start(&cx, no_track, default.into()).await),
+        Some(SessionError::NotSeries)
+    );
     let second_channel = BurstsSettings { channel: 1, ..default };
-    assert_eq!(refused(session.find_bursts(&cx, input, second_channel).await), Some(SessionError::NotSeries));
+    assert_eq!(
+        refused(session.analyses().start(&cx, input, second_channel.into()).await),
+        Some(SessionError::NotSeries)
+    );
     let jobs = session.jobs().list(&cx).await.expect("the jobs");
     assert!(
         jobs.iter().all(|job| job.path.as_str() == "session.tapes.open_sound"),
@@ -164,12 +174,19 @@ async fn the_presets_of_the_settings_are_listed() {
     let bench = Bench::new();
     let session = bench.served.session();
     let cx = Bench::person();
-    assert!(session.bursts_presets(&cx).await.expect("the presets").is_empty(), "none before the app gives them");
+    assert!(
+        session.analyses().presets(&cx).await.expect("the presets").is_empty(),
+        "none before the app gives them"
+    );
     let presets = vec![preset("Ice", 2_000), preset("No gap", 0), preset(&"x".repeat(65), 2_000)];
     let left_out = bench.commands.use_bursts_presets(&sw_settings::BurstsSettings { presets });
     let names: Vec<_> = left_out.iter().map(|out| out.name.len()).collect();
     assert_eq!(names, [6, 65], "{left_out:?}");
-    let listed = session.bursts_presets(&cx).await.expect("the presets");
-    let listed: Vec<_> = listed.iter().map(|p| (p.name.as_str(), p.settings.gap.get())).collect();
+    let listed = session.analyses().presets(&cx).await.expect("the presets");
+    let gap = |p: &AnalysisPresetOwned| match p.settings {
+        AnalysisSettingsOwned::Bursts(settings) => settings.gap.get(),
+        _ => panic!("a bursts preset: {p:?}"),
+    };
+    let listed: Vec<_> = listed.iter().map(|p| (p.name.as_str(), gap(p))).collect();
     assert_eq!(listed, [("Ice", 2_000)], "settings refused and long names are left out");
 }

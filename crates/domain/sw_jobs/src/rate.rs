@@ -1,4 +1,4 @@
-//! `session.count_rate`: the events of an events track counted per window as a job (TL-17).
+//! `session.analyses.start` of a rate: the events of an events track counted per window as a job (TL-17).
 //!
 //! The job is one of the analyses (module `analysis`): a result per run of an events track, a part of its lane, its run
 //! shown over its series track at once, growing as windows close. A filter on a field of a quantity type needs the API
@@ -43,7 +43,7 @@ const SPANS: [u64; 8] = [
 
 /// The rate analysis.
 pub(crate) static KIND: Kind<RateSettingsOwned> = Kind {
-    path: "session.count_rate",
+    path: "session.analyses.start",
     phase: "counting",
     task: "sw-rate",
     producer: eventfull_rate::PRODUCER,
@@ -116,7 +116,7 @@ pub fn list<H: Host>(session: &H) -> Vec<RateInfoOwned> {
     analysis::list(&KIND, session, info)
 }
 
-/// What `session.rates` says of `entry`.
+/// What `session.analyses.list` says of `entry`.
 fn info(entry: &Entry<RateSettingsOwned>) -> RateInfoOwned {
     RateInfoOwned {
         input: entry.input,
@@ -187,7 +187,7 @@ pub fn settings_entries(rate: &RateInfoOwned, running: bool) -> Vec<Offer> {
         id: FILTER.to_owned(),
         label: now.filter.as_ref().map_or_else(|| "Every event".to_owned(), filtered),
         hover: "The events it counts. A change of the window or the step keeps the filter.".to_owned(),
-        off: Some("Only the command session.count_rate sets a filter".to_owned()),
+        off: Some("Only the command session.analyses.start sets a filter".to_owned()),
         menu: vec!["Filter".to_owned()],
         checked: None,
     });

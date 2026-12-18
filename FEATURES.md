@@ -305,7 +305,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.sources` (`list`, `attach_decoder`, `detach_decoder`).
   - Done: `session.threads` (`list`, `user_items`, `comment`, `reply`, `resolve`, `edit`, `add_targets`,
     `remove_target`, `edit_items`, `delete_items`).
-  - Missing: `analyses`; the MCP list grouped by level.
+  - Done: `session.analyses` (`start`, `list`, `drop`, `keep`, `offers`, `presets`): a spectrogram, bursts and a
+    rate are kinds of one `start`, and `capture.analyses` moved to `offers`. A job of every kind is
+    `session.analyses.start`, and a preset names its kind.
+  - Missing: the MCP list grouped by level.
 - ✅ **AI-2 MCP**: list, describe, query, execute and batch over the command API by dotted path, devices included
   (`sw_mcp`). The schema and the JSON come from the API's model through `ww_json`, nothing per command. Each
   session is an agent actor, and every call goes through the gate as it. A held call reports its approval as
@@ -404,13 +407,13 @@ This file is the single source of truth for what Scopewright does, what is broke
     no way around the gate.
   - Bounds: 32 sessions at once, 30 s to open one, 1 MiB a message.
   - Tests: `sw_serve/tests/it`, `scopewright/tests/it/agents_socket.rs`.
-- ✅ **AI-21 Analyses offers**: `capture.analyses(track)` answers the exact entries a track's lane menu offers: its
-  own settings and Remove where it holds a result, and Analyse ▸ Spectrogram, Bursts, Table and Histogram where the
+- ✅ **AI-21 Analyses offers**: `session.analyses.offers(track)` answers the exact entries a track's lane menu offers:
+  its own settings and Remove where it holds a result, and Analyse ▸ Spectrogram, Bursts, Table and Histogram where the
   track takes them.
   - Done: the menu's logic moved out of `sw_timeline_ui` into `sw_jobs::offers`, pure and UI-independent
     (`sw_jobs/src/offers.rs`, `bursts.rs`, `rate.rs`, `spectrogram.rs`); the panel and the command both call it.
-  - Done: the wire type `AnalysisOffer` and the command sit in `sw_capture_api` and `sw_commands/src/capture.rs`
-    (contract version 32).
+  - Done: the wire type `AnalysisOffer` and the command sit in `sw_session_api/src/analyses.rs` and
+    `sw_commands/src/session/analyses.rs`; `capture.analyses` moved there (AI-22).
   - Test: `sw_commands/tests/it/analyses.rs` proves a sound track's answer equals what `sw_jobs::offers::of` gives
     the lane menu.
 - ✅ **AI-20 Items told once**: the crate that owns an item type tells its items through one `Describe`
@@ -591,9 +594,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `follow` over MCP and the Device API view's watch show each entry with its time
     (`sw_mcp/src/streams.rs`, `sw_tree_ui/src/stream.rs`).
 - ✅ **TL-10 Spectrogram lane** of a sound track, from eventfull's spectrogram producer, as a heat-map lane under it.
-  - Done: `session.spectrogram` computes it as a job in batches, its run shown as it grows; FFT size, window, overlap
+  - Done: `session.analyses.start` computes it as a job in batches, its run shown as it grows; FFT size, window, overlap
     and engine (rustfft by default, exact selectable) are its settings, and new ones are a new run in place of the
-    old. `session.spectrograms`, `drop_spectrogram`, and `jobs`, `job` and `cancel_job` for real
+    old. `session.analyses.list`, `session.analyses.drop` and the `session.jobs` level for real
     (`sw_sound/src/spectrogram.rs`, `sw_jobs/src/spectrogram.rs`, `jobs.rs`). Tests:
     `sw_sound/tests/it/spectrogram.rs`, `sw_commands/tests/it/spectrogram.rs`.
   - Done: a sound lane's menu offers Analyse ▸ Spectrogram; the heat-map lane shows right under the sound, its menu
@@ -620,7 +623,7 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **TL-13 Spectrograms across a reopen**: a saved project lists its spectrograms again, so their lanes keep their
   settings and Remove.
   - Done: the spectrogram is one of the analyses, as bursts and rate are; its run's record names the sound and the
-    settings, and an opened project's runs are read for them. `session.spectrograms` lists each with its time steps,
+    settings, and an opened project's runs are read for them. `session.analyses.list` lists each with its time steps,
     its track known from the start and no job when found again; contract version 29 (`sw_jobs/src/spectrogram.rs`,
     `analysis.rs`). Test: `sw_commands/tests/it/spectrogram.rs`.
 - 🐛 **TL-14 A spectrogram past the session's memory loses its first steps**: the session's store in memory
@@ -630,12 +633,12 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **TL-15 Bursts lane** of any series track (a sound, an ADC channel, a current, a vibration, an RF magnitude), from
   eventfull's burst detector (its AX-21), as an events lane under it: one span per burst with its peak, rise, energy
   and centroid.
-  - Done: `session.find_bursts` finds them as a job, its run shown as it grows; the on and off levels and ratios in
+  - Done: `session.analyses.start` finds them as a job, its run shown as it grows; the on and off levels and ratios in
     dB, the short and long windows, the gap, the longest burst, the centroid's FFT and the channel are its settings,
-    and new ones are a new run in place of the old. `session.bursts` lists them, also those of a saved project
+    and new ones are a new run in place of the old. `session.analyses.list` lists them, also those of a saved project
     opened again, and `drop_bursts` drops them (`sw_jobs/src/producer/bursts.rs`, `sw_jobs/src/bursts.rs`).
   - Done: the setting `bursts.presets` names presets of the settings, "Ice crackle" and "Clicks" by default, times
-    and levels written with their unit ("250 us", "12 dB"); `session.bursts_presets` lists them, and a preset refused
+    and levels written with their unit ("250 us", "12 dB"); `session.analyses.presets` lists them, and a preset refused
     is a warning (`sw_settings/src/bursts.rs`, `Commands::use_bursts_presets`). Tests: `sw_commands/tests/it/bursts.rs`.
   - Done: a series lane's menu offers Analyse ▸ Bursts; the bursts lane's menu ticks the ratio's on and off, the
     short and long windows, the gap and the channel, applies a preset and removes it. An entry the session would
@@ -646,9 +649,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **TL-17 Rate lane** of any events track (bursts, decoded frames, edges, log lines), from eventfull's rate
   producer (its AX-23), as a series lane: the events that start in each window, of those whose field passes a
   filter. A recording that runs is counted as far as it is sealed when the rate begins, as bursts are (TL-16).
-  - Done: `session.count_rate` counts them as a job, its run shown over its series track from the first window; the
+  - Done: `session.analyses.start` counts them as a job, its run shown over its series track from the first window; the
     window, the step and a filter on a numeric field (a burst's peak over 0.25) are its settings, and new ones are a
-    new run in place of the old. `session.rates` lists them, also those of a saved project opened again, and
+    new run in place of the old. `session.analyses.list` lists them, also those of a saved project opened again, and
     `drop_rate` drops them (`sw_jobs/src/producer/rate.rs`, `sw_jobs/src/rate.rs`). A field of a quantity type, such
     as a burst's peak, reads by the API snapshots the app embeds (`Commands::set_snapshots`, eventfull's TL-228).
     Tests: `sw_commands/tests/it/rate.rs`, `scopewright/tests/it/analysis.rs`.
@@ -742,7 +745,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   with the project (TL-230) opens Save and Discard. Each goes through a session command, as every act does (AI-1).
   - Done: eventfull's band only reports the choice (`SaveAsked`, `DiscardAsked`). Discard drops the result with its
     command (`drop_spectrogram`, `drop_bursts`, `drop_rate`), so the session lists it no more, its job stops and its
-    run goes. Save keeps it with `session.keep_derived`, which saves its data into the project whatever its setting
+    run goes. Save keeps it with `session.analyses.keep`, which saves its data into the project whatever its setting
     says; in an untitled session in RAM it is marked and its first Save As saves it (`sw_timeline_ui/src/analyse.rs`,
     `Analyses::unsaved`; `sw_jobs/src/analysis/keep.rs`, `keep_one`). Tests: `sw_timeline_ui/tests/it/spectrogram.rs`,
     `sw_commands/tests/it/derived.rs`.

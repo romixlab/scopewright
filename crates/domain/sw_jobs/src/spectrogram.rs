@@ -1,8 +1,8 @@
-//! `session.spectrogram`: the spectrogram of a sound track as a job (TL-10).
+//! `session.analyses.start` of a spectrogram: the spectrogram of a sound track as a job (TL-10).
 //!
-//! The job is one of the analyses (module `analysis`): a spectrogram per run of a sound track, a part of its lane read in
-//! batches, its time steps shown over its grid track as they come, which the timeline draws as a heat-map lane. A project saved with one lists
-//! it again when opened (TL-13): its run's record names the sound and the settings.
+//! The job is one of the analyses (module `analysis`): a spectrogram per run of a sound track, a part of its lane read
+//! in batches, its time steps shown over its grid track as they come, which the timeline draws as a heat-map lane. A
+//! project saved with one lists it again when opened (TL-13): its run's record names the sound and the settings.
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
 use crate::offers::{Offer, choice};
@@ -57,7 +57,7 @@ const ENGINES: [(SpectrumEngine, &str, &str); 2] = [
 
 /// The spectrogram analysis.
 pub(crate) static KIND: Kind<SpectrogramSettings> = Kind {
-    path: "session.spectrogram",
+    path: "session.analyses.start",
     phase: "computing",
     task: TASK,
     producer: sw_sound::SPECTROGRAM_PRODUCER,
@@ -139,7 +139,7 @@ pub fn list<H: Host>(session: &H) -> Vec<SpectrogramInfo> {
     analysis::list(&KIND, session, info)
 }
 
-/// What `session.spectrograms` says of `entry`.
+/// What `session.analyses.list` says of `entry`.
 // spirit-level: allow(near-duplicate-fns) a struct literal of SpectrogramInfo, whose count of steps bursts::info lacks
 fn info(entry: &Entry<SpectrogramSettings>) -> SpectrogramInfo {
     SpectrogramInfo {

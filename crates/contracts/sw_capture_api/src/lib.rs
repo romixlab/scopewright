@@ -11,7 +11,7 @@
 use sw_api_types::SourceRefOwned;
 use sw_api_types::{
     ItemRef, LimitError, LookupError, RunId, SessionId, SessionSpan, SessionTime, SourceRef, TAPE_NAME_MAX, TapeId, TapeRun, TimeRange,
-    TrackId, TrackRef,
+    TrackRef,
 };
 use ww_api::prelude::*;
 #[cfg(feature = "std")]
@@ -50,18 +50,6 @@ pub const ITEM_DETAIL_MAX: usize = 16_384;
 pub const NAME_MAX: usize = 64;
 /// Longest field value text, in bytes.
 pub const VALUE_TEXT_MAX: usize = 256;
-/// Most entries `analyses` offers for one track.
-pub const ANALYSES_MAX: usize = 256;
-/// Longest id of an entry `analyses` offers.
-pub const OFFER_ID_MAX: usize = 96;
-/// Longest label of an entry `analyses` offers.
-pub const OFFER_LABEL_MAX: usize = 64;
-/// Longest hover text of an entry `analyses` offers.
-pub const OFFER_HOVER_MAX: usize = 320;
-/// Longest name of a submenu an entry `analyses` offers sits in.
-pub const MENU_NAME_MAX: usize = 32;
-/// Most submenus one entry `analyses` offers sits in.
-pub const OFFER_MENU_MAX: usize = 2;
 
 /// Commands that record and read tracks of the caller's session.
 #[ww_trait(local = "Capture")]
@@ -109,30 +97,6 @@ pub trait CaptureApi {
     #[effect(read)]
     #[stream(TrackTick)]
     fn live(tracks: MaxLen<RefVec<'i, TrackRef>, LIVE_TRACKS_MAX>, every: Millis<u32>) -> Result<(), CaptureError>;
-
-    /// What `track`'s lane offers to analyse: its own settings and Remove where it already holds a result, and the
-    /// Analyse submenu's entries where it is a sound, a series or an events track. The same entries a window's lane
-    /// menu offers (AI-1).
-    #[effect(read)]
-    fn analyses(track: TrackId) -> Result<MaxLen<RefVec<'i, AnalysisOffer<'i>>, ANALYSES_MAX>, CaptureError>;
-}
-
-/// One entry a track's lane offers to analyse: a command of the session, or a result's own setting, ticked where it
-/// holds.
-#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
-pub struct AnalysisOffer<'i> {
-    /// The host's name of the command, reported back when it is chosen.
-    pub id: MaxLen<&'i str, OFFER_ID_MAX>,
-    /// What the entry says, a verb first.
-    pub label: MaxLen<&'i str, OFFER_LABEL_MAX>,
-    /// What it does, shown on hover.
-    pub hover: MaxLen<&'i str, OFFER_HOVER_MAX>,
-    /// Why it does nothing now and what would let it; `None`: it can be chosen.
-    pub off: Option<MaxLen<&'i str, OFFER_HOVER_MAX>>,
-    /// The submenus it sits in, outermost first; empty: the menu itself.
-    pub menu: MaxLen<RefVec<'i, MaxLen<&'i str, MENU_NAME_MAX>>, OFFER_MENU_MAX>,
-    /// For a choice among others, whether it holds now: shown ticked; `None`: a command.
-    pub checked: Option<bool>,
 }
 
 /// What to record.

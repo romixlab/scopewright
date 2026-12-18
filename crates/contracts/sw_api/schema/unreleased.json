@@ -600,523 +600,6 @@
         ]
       }
     },
-    "session.spectrogram": {
-      "description": "Computes the spectrogram of the lane of a sound track as jobs, shown as a heat-map lane while it grows (TL-10): a part per sound file placed on the track, over that file's span (TL-244). With the lane's settings only the parts it lacks are computed; other settings compute every part anew. Answers the job of `track`'s part.",
-      "effects": [
-        "edit",
-        "job"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "track": {
-            "$ref": "#/$defs/TrackRef"
-          },
-          "settings": {
-            "$ref": "#/$defs/SpectrogramSettings"
-          }
-        },
-        "required": [
-          "track",
-          "settings"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/JobId"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.spectrograms": {
-      "description": "The session's spectrograms, a part of a lane each, at most [SPECTROGRAMS_MAX].",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/SpectrogramInfo"
-                },
-                "maxItems": 64
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.drop_spectrogram": {
-      "description": "Drops the spectrogram of the lane of sound track `track`, every part: their jobs are cancelled and their lane goes. Removing the tape or a file placed on the track drops its parts too.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "track": {
-            "$ref": "#/$defs/TrackRef"
-          }
-        },
-        "required": [
-          "track"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.find_bursts": {
-      "description": "Finds the bursts of the lane of a series track as jobs, shown as an events lane under it while they are found (TL-15): a span per burst with its peak, rise, energy and centroid; a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks are found; other settings find every part anew. Answers the job of `track`'s part.",
-      "effects": [
-        "edit",
-        "job"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "track": {
-            "$ref": "#/$defs/TrackRef"
-          },
-          "settings": {
-            "$ref": "#/$defs/BurstsSettings"
-          }
-        },
-        "required": [
-          "track",
-          "settings"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/JobId"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.bursts": {
-      "description": "The session's bursts results, a part of a lane each, at most [BURSTS_MAX], those of an opened project among them.",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/BurstsInfo"
-                },
-                "maxItems": 64
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.drop_bursts": {
-      "description": "Drops the bursts of the lane of series track `track`, every part: their jobs are cancelled and their lane goes. Removing the tape or a file placed on the track drops its parts too.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "track": {
-            "$ref": "#/$defs/TrackRef"
-          }
-        },
-        "required": [
-          "track"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.count_rate": {
-      "description": "Counts the events of the lane of an events track per window as jobs, shown as a series lane under it while it grows (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. A part per run placed on the track (TL-244): with the lane's settings only the parts it lacks are counted; other settings count every part anew. Answers the job of `track`'s part.",
-      "effects": [
-        "edit",
-        "job"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "track": {
-            "$ref": "#/$defs/TrackRef"
-          },
-          "settings": {
-            "$ref": "#/$defs/RateSettings"
-          }
-        },
-        "required": [
-          "track",
-          "settings"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/JobId"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.rates": {
-      "description": "The session's rate results, a part of a lane each, at most [RATES_MAX], those of an opened project among them.",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/RateInfo"
-                },
-                "maxItems": 64
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.drop_rate": {
-      "description": "Drops the rate of the lane of events track `track`, every part: their jobs are cancelled and their lane goes. Removing the tape or a file placed on the track drops its parts too.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "track": {
-            "$ref": "#/$defs/TrackRef"
-          }
-        },
-        "required": [
-          "track"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.keep_derived": {
-      "description": "Keeps derived track `track`, a spectrogram's, bursts' or rate's, with the project from now on: its data is saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "track": {
-            "$ref": "#/$defs/TrackRef"
-          }
-        },
-        "required": [
-          "track"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.bursts_presets": {
-      "description": "The named presets of the bursts' settings, from the app's settings, at most [PRESETS_MAX].",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/BurstsPreset"
-                },
-                "maxItems": 32
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
     "session.history.undo": {
       "description": "Undoes the caller's own last entry: a comment, marker, edit, delete or revert.",
       "effects": [
@@ -1416,6 +899,293 @@
               "Ok": {
                 "type": "array",
                 "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.start": {
+      "description": "Starts the analysis `settings` names over the lane of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. Answers the job of `track`'s part. - A spectrogram reads a sound track (TL-10): a heat-map lane, a part per sound file over that file's span. - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "settings": {
+            "$ref": "#/$defs/AnalysisSettings"
+          }
+        },
+        "required": [
+          "track",
+          "settings"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JobId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.list": {
+      "description": "The session's results, a part of a lane each, at most [ANALYSES_MAX], those of an opened project among them.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AnalysisInfo"
+                },
+                "maxItems": 192
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.drop": {
+      "description": "Drops the analysis `kind` of the lane of `track`, every part: their jobs are cancelled and their lane goes. Removing the tape or a file placed on the track drops its parts too.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "kind": {
+            "$ref": "#/$defs/AnalysisKind"
+          }
+        },
+        "required": [
+          "track",
+          "kind"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.keep": {
+      "description": "Keeps derived track `track`, a spectrogram's, bursts' or rate's, with the project from now on: its data is saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.offers": {
+      "description": "What `track`'s lane offers to analyse: its own settings and Remove where it already holds a result, and the Analyse submenu's entries where it is a sound, a series or an events track. The same entries a window's lane menu offers (AI-1).",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AnalysisOffer"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.presets": {
+      "description": "The named presets of the analyses' settings, from the app's settings (`bursts.presets`), at most [PRESETS_MAX].",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AnalysisPreset"
+                },
+                "maxItems": 32
               }
             },
             "required": [
@@ -3519,56 +3289,6 @@
       },
       "value": {
         "$ref": "#/$defs/TrackTick"
-      }
-    },
-    "capture.analyses": {
-      "description": "What `track`'s lane offers to analyse: its own settings and Remove where it already holds a result, and the Analyse submenu's entries where it is a sound, a series or an events track. The same entries a window's lane menu offers (AI-1).",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "track": {
-            "$ref": "#/$defs/TrackId"
-          }
-        },
-        "required": [
-          "track"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/AnalysisOffer"
-                },
-                "maxItems": 256
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/CaptureError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
       }
     },
     "hub.devices": {
@@ -6323,6 +6043,79 @@
       "description": "How a comparison lines up the projects it compares: each project but the first moves onto the first.",
       "title": "Alignment"
     },
+    "AnalysisInfo": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Spectrogram": {
+              "$ref": "#/$defs/SpectrogramInfo"
+            }
+          },
+          "required": [
+            "Spectrogram"
+          ],
+          "additionalProperties": false,
+          "description": "A part of a spectrogram."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Bursts": {
+              "$ref": "#/$defs/BurstsInfo"
+            }
+          },
+          "required": [
+            "Bursts"
+          ],
+          "additionalProperties": false,
+          "description": "A part of a bursts lane."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Rate": {
+              "$ref": "#/$defs/RateInfo"
+            }
+          },
+          "required": [
+            "Rate"
+          ],
+          "additionalProperties": false,
+          "description": "A part of a rate lane."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "One part of an analysis's lane, as `list` lists it: its input, its settings, its job and its output.",
+      "title": "AnalysisInfo"
+    },
+    "AnalysisKind": {
+      "oneOf": [
+        {
+          "const": "Spectrogram",
+          "description": "The spectrogram of a sound track (TL-10): a heat-map lane."
+        },
+        {
+          "const": "Bursts",
+          "description": "The bursts of a series track (TL-15): an events lane, a span per burst."
+        },
+        {
+          "const": "Rate",
+          "description": "The events of an events track counted per window (TL-17): a series lane."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The kind of an analysis.",
+      "title": "AnalysisKind"
+    },
     "AnalysisOffer": {
       "type": "object",
       "properties": {
@@ -6385,6 +6178,77 @@
       "additionalProperties": false,
       "description": "One entry a track's lane offers to analyse: a command of the session, or a result's own setting, ticked where it holds.",
       "title": "AnalysisOffer"
+    },
+    "AnalysisPreset": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "What the person calls it. At most 64 bytes of UTF-8."
+        },
+        "settings": {
+          "$ref": "#/$defs/AnalysisSettings",
+          "description": "Its kind and settings."
+        }
+      },
+      "required": [
+        "name",
+        "settings"
+      ],
+      "additionalProperties": false,
+      "description": "A named set of an analysis's settings, from the app's settings: \"Ice crackle\".",
+      "title": "AnalysisPreset"
+    },
+    "AnalysisSettings": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Spectrogram": {
+              "$ref": "#/$defs/SpectrogramSettings"
+            }
+          },
+          "required": [
+            "Spectrogram"
+          ],
+          "additionalProperties": false,
+          "description": "A spectrogram of a sound track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Bursts": {
+              "$ref": "#/$defs/BurstsSettings"
+            }
+          },
+          "required": [
+            "Bursts"
+          ],
+          "additionalProperties": false,
+          "description": "The bursts of a series track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Rate": {
+              "$ref": "#/$defs/RateSettings"
+            }
+          },
+          "required": [
+            "Rate"
+          ],
+          "additionalProperties": false,
+          "description": "The rate of an events track."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "An analysis to run: its kind with its settings.",
+      "title": "AnalysisSettings"
     },
     "Answer": {
       "oneOf": [
@@ -6773,27 +6637,6 @@
       "description": "The bursts of a series track the session found: its input, its settings and the job that finds them.",
       "title": "BurstsInfo"
     },
-    "BurstsPreset": {
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string",
-          "maxLength": 64,
-          "description": "What the person calls it. At most 64 bytes of UTF-8."
-        },
-        "settings": {
-          "$ref": "#/$defs/BurstsSettings",
-          "description": "Its settings."
-        }
-      },
-      "required": [
-        "name",
-        "settings"
-      ],
-      "additionalProperties": false,
-      "description": "A named set of the settings, from the app's settings: \"Ice crackle\".",
-      "title": "BurstsPreset"
-    },
     "BurstsSettings": {
       "type": "object",
       "properties": {
@@ -7145,7 +6988,7 @@
         },
         {
           "const": "Jobs",
-          "description": "A job started, moved on or ended, a spectrogram's track was written (TL-10), bursts were found (TL-15) or windows counted (TL-17): read `session.jobs.list`, `session.spectrograms`, `session.bursts` and `session.rates` again."
+          "description": "A job started, moved on or ended, a spectrogram's track was written (TL-10), bursts were found (TL-15) or windows counted (TL-17): read `session.jobs.list` and `session.analyses.list` again."
         },
         {
           "const": "Storage",
