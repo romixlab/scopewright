@@ -18,6 +18,8 @@ use ve_dash::{Item, Message};
 use crate::pages::{self, AGENTS_TOOL, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
 use crate::settings::{self, Layered};
 
+/// The bottom bar's slot of the only timeline's transport (TL-233, TL-237).
+const TIMELINE_TRANSPORT: &str = "timeline.transport";
 /// The bottom bar's slot of the only timeline's readout (TL-233).
 const TIMELINE_READOUT: &str = "timeline.readout";
 /// The bottom bar's slot of the only timeline's selection tools and width (TL-233).
@@ -298,13 +300,20 @@ fn with_bottom_item<'a>(slots: Slots<'a>, item: Option<Item>, id: &'static str, 
     }
 }
 
-/// `slots` with the readout bar of the window's only timeline (TL-233): its cursor readout first on the bottom bar's
-/// left, its selection tools and width first on the right; `slots` as they are while the window shows none or several.
+/// `slots` with the readout bar of the window's only timeline (TL-233): its transport and cursor readout first on the
+/// bottom bar's left, its selection tools and width first on the right; `slots` as they are while the window shows
+/// none or several.
 fn with_timeline_bar<'a>(slots: Slots<'a>, bar: Option<sw_timeline_ui::AppBar>, ctx: &egui::Context) -> Slots<'a> {
     let Some(bar) = bar else { return slots };
-    let tools = bar.clone();
+    let (tools, transport) = (bar.clone(), bar.clone());
     let item = Item::slot(TIMELINE_TOOLS, "Timeline tools", bar.tools_width(ctx));
     let slots = slots.bottom_right(item).bottom_content(TIMELINE_TOOLS, move |ui| tools.tools_ui(ui));
+    let slots = match bar.transport_width(ctx) {
+        Some(width) => slots
+            .bottom_left(Item::slot(TIMELINE_TRANSPORT, "Timeline transport", width))
+            .bottom_content(TIMELINE_TRANSPORT, move |ui| transport.transport_ui(ui)),
+        None => slots,
+    };
     match bar.readout_width(ctx) {
         Some(width) => slots
             .bottom_left(Item::slot(TIMELINE_READOUT, "Timeline readout", width))

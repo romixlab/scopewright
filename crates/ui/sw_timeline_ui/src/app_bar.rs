@@ -1,8 +1,8 @@
 //! The window's only timeline puts its readout bar in the app's bottom bar (TL-233).
 //!
-//! The timeline's own bar holds the cursor readout at its left and the selection's tools and the window's width at its
-//! right. While a window shows one timeline, the app's bar holds those parts instead: the readout at its left, the
-//! tools and the width at its right, and the timeline hides its own bar. While it shows two or more, each keeps its
+//! The timeline's own bar holds the transport and the cursor readout at its left and the selection's tools and the
+//! window's width at its right. While a window shows one timeline, the app's bar holds those parts instead: the
+//! transport and the readout at its left, the tools and the width at its right, and the timeline hides its own bar. While it shows two or more, each keeps its
 //! own. The window's bar and its timelines meet in egui's data, per viewport: each frame the window takes the
 //! timelines the frame before showed ([app_bar]), each timeline shown says so and gives its parts ([Hosting]), and a
 //! click on the app bar's copy comes back to the timeline as an ask.
@@ -93,6 +93,20 @@ pub struct AppBar {
 }
 
 impl AppBar {
+    /// The width of the transport's slot: play, stop, loop, the speed and the playhead's place (TL-237); none where
+    /// the timeline shows no transport.
+    pub fn transport_width(&self, ctx: &egui::Context) -> Option<f32> {
+        self.parts.transport()?;
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        Some(self.parts.transport_width(&painter, &theme(ctx)))
+    }
+
+    /// Draws the transport into `ui`, the transport's slot; a click goes to the timeline.
+    pub fn transport_ui(&self, ui: &mut egui::Ui) {
+        let ask = self.parts.transport_ui(ui, &theme(ui.ctx()));
+        ask_timeline(ui.ctx(), ask);
+    }
+
     /// The width of the readout's slot: room for every field up to [READOUT_MAX_PX]; none without a field.
     pub fn readout_width(&self, ctx: &egui::Context) -> Option<f32> {
         self.parts.fields().next()?;
@@ -116,9 +130,14 @@ impl AppBar {
     /// Draws the chip, the tool buttons and the width button into `ui`, the tools' slot; a click goes to the timeline.
     pub fn tools_ui(&self, ui: &mut egui::Ui) {
         let ask = self.parts.tools_ui(ui, &theme(ui.ctx()));
-        if !ask.is_empty() {
-            shared(ui.ctx(), |s| s.ask.merge(ask));
-        }
+        ask_timeline(ui.ctx(), ask);
+    }
+}
+
+/// Keeps what a click on the app bar's copy asked, for the timeline's next frame.
+fn ask_timeline(ctx: &egui::Context, ask: BarAsk) {
+    if !ask.is_empty() {
+        shared(ctx, |s| s.ask.merge(ask));
     }
 }
 
