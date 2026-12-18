@@ -15,7 +15,8 @@ use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_session_api::{
-    AnalysisPresetOwned, AnalysisSettingsOwned, BURSTS_MAX, BurstsInfo, BurstsSettings, Db, JobId, PRESETS_MAX, SessionError, Thresholds,
+    AnalysisPresetOwned, AnalysisSettingsOwned, BURSTS_MAX, BurstsInfo, BurstsSettings, Db, JobId, PRESETS_MAX, ResultLane, SessionError,
+    Thresholds,
 };
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
@@ -87,19 +88,29 @@ fn found(store: &Store, run: RunId) -> Option<Found<BurstsSettings>> {
     Some(Found::of(found.input, wire(found.settings)?, found.track, found.found))
 }
 
-/// Finds the bursts of the lane of `input`'s track with `settings` as jobs of `actor`, a part per run on it (TL-244):
-/// the parts it lacks with its own settings, else every part anew. The job of `input`'s part.
-pub fn start<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: BurstsSettings) -> Reply<JobId> {
-    analysis::lane::start(&KIND, session, (input, settings), part)
+/// Finds the bursts of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per run on it
+/// (TL-244): the parts it lacks with its own settings, else every part anew. No lane: a new one beside those the track
+/// has (TL-249). The job of `input`'s part.
+pub fn start<H: Host>(
+    session: (&Arc<H>, ActorId),
+    (input, lane): (TrackRef, Option<ResultLane>),
+    settings: BurstsSettings,
+) -> Reply<JobId> {
+    analysis::lane::start(&KIND, session, (input, lane, settings), part)
 }
 
-/// Finds the bursts of `input`'s run alone, a part of its lane, in place of a result found before.
-pub(crate) fn part<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, settings: BurstsSettings) -> Reply<JobId> {
+/// Finds the bursts of `input`'s run alone, a part of lane `lane`, in place of a result found before.
+pub(crate) fn part<H: Host>(
+    (session, actor): (&Arc<H>, ActorId),
+    input: TrackRef,
+    (lane, settings): (ResultLane, BurstsSettings),
+) -> Reply<JobId> {
     if let Some(why) = settings.refused() {
         return Err(settings_refused(why));
     }
-    analysis::start(&KIND, (session, actor), (input, settings), |captures, options, range| {
-        let bursts = Bursts::begin(captures.store(), (input.run, input.track), (producer(settings), options), range);
+    analysis::start(&KIND, (session, actor), (input, lane, settings), |captures, options, range| {
+        let settings = (producer(settings, lane), options);
+        let bursts = Bursts::begin(captures.store(), (input.run, input.track), settings, range);
         let bursts = bursts.map_err(|e| refused(&e))?;
         let track = bursts.track();
         Ok((bursts, track))
@@ -107,7 +118,7 @@ pub(crate) fn part<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRe
 }
 
 /// Finds again the part of a lane a project's recipe names: its producer's `settings` in shrink_wrap bytes, over
-/// `input`.
+/// `input`, on the lane they name.
 pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: &[u8]) -> Reply<JobId> {
     let settings = crate::producer::bursts::BurstsSettings::from_ww_bytes_owned(settings).ok().and_then(wire);
     part(session, input, settings.ok_or_else(|| settings_refused(UNREAD))?)
@@ -122,6 +133,7 @@ pub fn list<H: Host>(session: &H) -> Vec<BurstsInfo> {
 fn info(entry: &Entry<BurstsSettings>) -> BurstsInfo {
     BurstsInfo {
         input: entry.input,
+        lane: entry.lane,
         settings: entry.settings,
         job: entry.job,
         found: Count::new(entry.written),
@@ -129,9 +141,9 @@ fn info(entry: &Entry<BurstsSettings>) -> BurstsInfo {
     }
 }
 
-/// Drops the bursts of the lane of `input`'s track, every part: their jobs are cancelled and their runs hidden.
-pub fn drop_one<H: Host>(session: &H, input: TrackRef) -> Reply<()> {
-    analysis::drop_one(&KIND, session, input)
+/// Drops lane `lane` of the bursts of `input`'s track, every part: their jobs are cancelled and their runs hidden.
+pub fn drop_one<H: Host>(session: &H, (input, lane): (TrackRef, ResultLane)) -> Reply<()> {
+    analysis::drop_one(&KIND, session, (input, lane))
 }
 
 /// Drops the bursts of the series tracks of `runs`, the runs of a tape removed.
@@ -147,16 +159,17 @@ pub fn series_of(store: &Store, track: TrackId) -> Option<TrackRef> {
         .map(|run| TrackRef { run, track })
 }
 
-/// The entry Analyse ▸ Bursts of a series lane; off when `has` bursts already.
-pub fn analyse_entry(has: bool) -> Offer {
+/// The entry Analyse ▸ Bursts of a series lane; bursts found again beside those it has are a lane of their own
+/// (TL-249).
+pub fn analyse_entry() -> Offer {
     Offer {
         id: BURSTS.to_owned(),
         label: "Bursts".to_owned(),
         hover: "Finds the bursts of this series in the background (cracks, clicks, hits), as an events lane right under \
                 it: a span per burst, with its peak, rise, energy and centroid. Its thresholds and presets are in that \
-                lane's menu."
+                lane's menu. Bursts found again beside those it has are a lane of their own, with their own settings."
             .to_owned(),
-        off: has.then(|| "It has them: the lane under it. Its menu holds the thresholds, the presets and Remove.".to_owned()),
+        off: None,
         menu: vec![crate::offers::ANALYSE.to_owned()],
         checked: None,
     }
@@ -378,7 +391,7 @@ pub(crate) fn offered<T: Copy + Ord>(values: &[T], now: Option<T>) -> Vec<T> {
 }
 
 /// `tenths` of a dB in words: "12 dB", "9.5 dB".
-fn db(tenths: i16) -> String {
+pub(crate) fn db(tenths: i16) -> String {
     let (whole, tenth) = (tenths / 10, (tenths % 10).abs());
     let sign = if tenths < 0 && whole == 0 { "-" } else { "" };
     if tenth == 0 {
@@ -389,7 +402,7 @@ fn db(tenths: i16) -> String {
 }
 
 /// `time` in words: "250 µs", "5 ms", "1.5 s".
-fn time(time: Micros<u32>) -> String {
+pub(crate) fn time(time: Micros<u32>) -> String {
     crate::offers::time_words(Nanos::new(u64::from(time.get()) * 1_000))
 }
 
@@ -413,8 +426,8 @@ fn described(settings: BurstsSettings) -> String {
     )
 }
 
-/// The detector's settings for those of the wire.
-fn producer(settings: BurstsSettings) -> crate::producer::bursts::BurstsSettings {
+/// The detector's settings for those of the wire, of the result on lane `lane`.
+fn producer(settings: BurstsSettings, lane: ResultLane) -> crate::producer::bursts::BurstsSettings {
     let hysteresis = |t: Thresholds| Hysteresis { on: t.on, off: t.off };
     crate::producer::bursts::BurstsSettings {
         channel: settings.channel,
@@ -425,17 +438,13 @@ fn producer(settings: BurstsSettings) -> crate::producer::bursts::BurstsSettings
         gap: settings.gap,
         longest: settings.longest,
         fft: settings.fft.get(),
-        // the app keeps one result per input (AX-28)
-        instance: 0,
+        instance: lane.0,
     }
 }
 
-/// The wire's settings for those of the detector; `None` for those the wire refuses or cannot say: a result other
-/// than the input's first (AX-28).
-fn wire(settings: crate::producer::bursts::BurstsSettings) -> Option<BurstsSettings> {
-    if settings.instance != 0 {
-        return None;
-    }
+/// The wire's settings for those of the detector and the result lane their instance names; `None` for those the wire
+/// refuses.
+fn wire(settings: crate::producer::bursts::BurstsSettings) -> Option<(ResultLane, BurstsSettings)> {
     let thresholds = |h: Hysteresis| Thresholds { on: h.on, off: h.off };
     let wire = BurstsSettings {
         channel: settings.channel,
@@ -447,7 +456,7 @@ fn wire(settings: crate::producer::bursts::BurstsSettings) -> Option<BurstsSetti
         longest: settings.longest,
         fft: Count::new(settings.fft),
     };
-    wire.refused().is_none().then_some(wire)
+    wire.refused().is_none().then_some((ResultLane(settings.instance), wire))
 }
 
 /// The answer to bursts that did not begin.
@@ -527,6 +536,7 @@ mod offers_tests {
         };
         BurstsInfo {
             input,
+            lane: ResultLane(0),
             settings,
             job: Some(JobId(0)),
             found: Count::new(0),

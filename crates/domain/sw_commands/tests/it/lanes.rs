@@ -11,7 +11,7 @@ use crate::spectrogram::SMALL;
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId, TrackRef};
 use sw_session_api::{
-    Analyses as _, BurstsSettings, FileOpened, JobId, JobStateOwned, OntoStart, Project as _, Session as _, Spill, Tapes as _,
+    Analyses as _, BurstsSettings, FileOpened, JobId, JobStateOwned, OntoStart, Project as _, ResultLane, Session as _, Spill, Tapes as _,
 };
 use sw_settings::{AddedRun, AnalysisKind, AnalysisSettings};
 use sw_sound_testkit::Clip;
@@ -108,7 +108,7 @@ async fn a_file_gets_its_own_spectrogram(record: [u8; 16]) {
     let cx = Bench::person();
     let first = sound(&bench, &saw(&bench, "first.wav"), Some(second(0))).await;
     let track = track_of(&bench, first.run);
-    let job = session.analyses().start(&cx, track, SMALL.into()).await.expect("begun");
+    let job = session.analyses().start(&cx, track, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
     done(&bench, [Some(job)]).await;
     let before = analysed(&session, &cx).await.spectrograms.first().copied().expect("one part");
 
@@ -152,7 +152,7 @@ async fn a_file_placed_onto_a_track_gets_its_own_bursts() {
     let first = sound(&bench, &clicks(&bench, "first.wav"), Some(second(0))).await;
     let track = track_of(&bench, first.run);
     let settings = BurstsSettings { gap: Micros::new(8_000), ..BurstsSettings::DEFAULT };
-    let job = session.analyses().start(&cx, track, settings.into()).await.expect("begun");
+    let job = session.analyses().start(&cx, track, Some(ResultLane(0)), settings.into()).await.expect("begun");
     done(&bench, [Some(job)]).await;
     let before = analysed(&session, &cx).await.bursts.first().copied().expect("one part");
     assert_eq!(before.found.get(), 3, "three clicks: {before:?}");
@@ -179,14 +179,14 @@ async fn an_added_file_waits_when_the_setting_says_so() {
     let cx = Bench::person();
     let first = sound(&bench, &saw(&bench, "first.wav"), Some(second(0))).await;
     let track = track_of(&bench, first.run);
-    let job = session.analyses().start(&cx, track, SMALL.into()).await.expect("begun");
+    let job = session.analyses().start(&cx, track, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
     done(&bench, [Some(job)]).await;
     let before = analysed(&session, &cx).await.spectrograms.first().copied().expect("one part");
 
     let placed = onto(&bench, &saw(&bench, "second.wav"), track, second(1)).await;
     assert_eq!(analysed(&session, &cx).await.spectrograms.as_slice(), [before].as_slice(), "it waits");
 
-    let job = session.analyses().start(&cx, track, SMALL.into()).await.expect("begun");
+    let job = session.analyses().start(&cx, track, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
     done(&bench, [Some(job)]).await;
     let listed = analysed(&session, &cx).await.spectrograms;
     assert_eq!(listed.len(), 2, "{listed:?}");
@@ -208,7 +208,7 @@ async fn an_opened_project_computes_what_its_lane_lacks() {
         let session = bench.served.session();
         let first = sound(&bench, &saw(&bench, "first.wav"), Some(second(0))).await;
         let track = track_of(&bench, first.run);
-        let job = session.analyses().start(&cx, track, SMALL.into()).await.expect("begun");
+        let job = session.analyses().start(&cx, track, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
         done(&bench, [Some(job)]).await;
         let placed = onto(&bench, &saw(&bench, "second.wav"), track, second(1)).await;
         assert_eq!(analysed(&session, &cx).await.spectrograms.len(), 1, "it waits");

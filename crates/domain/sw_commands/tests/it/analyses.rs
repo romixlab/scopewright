@@ -87,7 +87,7 @@ async fn a_sound_tracks_analyses_are_the_lanes_menu() {
         .served
         .session()
         .analyses()
-        .start(&cx, input, SpectrogramSettings::DEFAULT.into())
+        .start(&cx, input, None, SpectrogramSettings::DEFAULT.into())
         .await
         .expect("begun");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
@@ -96,7 +96,7 @@ async fn a_sound_tracks_analyses_are_the_lanes_menu() {
     assert_matches_the_menu(&bench, &cx, input.track).await;
     let after = bench.served.session().analyses().offers(&cx, input.track).await.expect("read");
     let spectrogram = after.iter().find(|o| o.id.as_str() == sw_jobs::spectrogram::SPECTROGRAM).expect("offered");
-    assert!(spectrogram.off.is_some(), "it has one now: {after:?}");
+    assert_eq!(spectrogram.off, None, "it has one now and takes another beside it: {after:?}");
 
     assert_matches_the_menu(&bench, &cx, output.track).await;
     let own = bench.served.session().analyses().offers(&cx, output.track).await.expect("read");

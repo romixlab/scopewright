@@ -922,7 +922,7 @@
       }
     },
     "session.analyses.start": {
-      "description": "Starts the analysis `settings` names over the lane of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. Answers the job of `track`'s part. - A spectrogram reads a sound track (TL-10): a heat-map lane, a part per sound file over that file's span. - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range.",
+      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a sound track (TL-10): a heat-map lane, a part per sound file over that file's span. - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range.",
       "effects": [
         "edit",
         "job"
@@ -933,6 +933,16 @@
         "properties": {
           "track": {
             "$ref": "#/$defs/TrackRef"
+          },
+          "lane": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/ResultLane"
+              }
+            ]
           },
           "settings": {
             "$ref": "#/$defs/AnalysisSettings"
@@ -1017,7 +1027,7 @@
       }
     },
     "session.analyses.drop": {
-      "description": "Drops the analysis `kind` of the lane of `track`, every part: their jobs are cancelled and their lane goes. Removing the tape or a file placed on the track drops its parts too.",
+      "description": "Drops result lane `lane` of the analysis `kind` of `track`, every part: their jobs are cancelled and their lane goes; the track's other lanes of `kind` stay (TL-249). Removing the tape or a file placed on the track drops its parts too.",
       "effects": [
         "edit"
       ],
@@ -1030,11 +1040,15 @@
           },
           "kind": {
             "$ref": "#/$defs/AnalysisKind"
+          },
+          "lane": {
+            "$ref": "#/$defs/ResultLane"
           }
         },
         "required": [
           "track",
-          "kind"
+          "kind",
+          "lane"
         ]
       },
       "result": {
@@ -6600,6 +6614,10 @@
           "$ref": "#/$defs/TrackRef",
           "description": "The series track they are of."
         },
+        "lane": {
+          "$ref": "#/$defs/ResultLane",
+          "description": "Which of the bursts result lanes of `input`'s track it is a part of (TL-249)."
+        },
         "settings": {
           "$ref": "#/$defs/BurstsSettings",
           "description": "How they are found."
@@ -6629,6 +6647,7 @@
       },
       "required": [
         "input",
+        "lane",
         "settings",
         "found",
         "output"
@@ -9888,6 +9907,10 @@
           "$ref": "#/$defs/TrackRef",
           "description": "The events track it counts."
         },
+        "lane": {
+          "$ref": "#/$defs/ResultLane",
+          "description": "Which of the rate result lanes of `input`'s track it is a part of (TL-249)."
+        },
         "settings": {
           "$ref": "#/$defs/RateSettings",
           "description": "How it is counted."
@@ -9917,6 +9940,7 @@
       },
       "required": [
         "input",
+        "lane",
         "settings",
         "windows",
         "output"
@@ -10161,6 +10185,13 @@
       "additionalProperties": false,
       "description": "One page of a register map.",
       "title": "RegmapPage"
+    },
+    "ResultLane": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "One of the result lanes an analysis of a kind has over a track, numbered from 0 in the order they were added: a track takes a spectrogram, bursts or a rate several times, each with its own settings (TL-249).",
+      "title": "ResultLane"
     },
     "Revision": {
       "type": "object",
@@ -10788,6 +10819,10 @@
           "$ref": "#/$defs/TrackRef",
           "description": "The sound track it is of."
         },
+        "lane": {
+          "$ref": "#/$defs/ResultLane",
+          "description": "Which of the spectrogram result lanes of `input`'s track it is a part of (TL-249)."
+        },
         "settings": {
           "$ref": "#/$defs/SpectrogramSettings",
           "description": "How it is computed."
@@ -10817,6 +10852,7 @@
       },
       "required": [
         "input",
+        "lane",
         "settings",
         "steps",
         "output"

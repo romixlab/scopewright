@@ -72,12 +72,19 @@ pub(crate) fn choose(h: &mut Harness<'_, State>, label: &str) {
 
 /// Steps the window until the session's one spectrogram is computed and its lane drawn; that spectrogram.
 fn computed(h: &mut Harness<'_, State>, commands: &Commands) -> SpectrogramInfo {
+    let [one] = computed_n(h, commands);
+    one
+}
+
+/// Steps the window until the session's `N` spectrograms are computed and their lanes drawn; those spectrograms, in
+/// the order of their lanes.
+fn computed_n<const N: usize>(h: &mut Harness<'_, State>, commands: &Commands) -> [SpectrogramInfo; N] {
     let served = commands.clone().served();
     let cx = CallContext::local();
     let started = Instant::now();
     while started.elapsed() < WAIT {
         h.step();
-        let (listed, jobs) = futures_lite::future::block_on(async {
+        let (mut listed, jobs) = futures_lite::future::block_on(async {
             let session = served.session();
             (
                 AnalysesByKind::of(session.analyses().list(&cx).await.expect("listed").into_inner()).spectrograms,
@@ -85,16 +92,18 @@ fn computed(h: &mut Harness<'_, State>, commands: &Commands) -> SpectrogramInfo 
             )
         });
         let done = jobs.iter().all(|job| job.state != JobStateOwned::Running);
-        let one = listed.first().copied();
-        if let Some(one) = one.filter(|_| done) {
-            let job = jobs.iter().find(|job| Some(job.id) == one.job).expect("its job");
-            assert_eq!(job.state, JobStateOwned::Done, "{job:?}");
+        listed.sort_by_key(|s| s.lane);
+        if let Some(all) = <[SpectrogramInfo; N]>::try_from(listed).ok().filter(|_| done) {
+            for one in &all {
+                let job = jobs.iter().find(|job| Some(job.id) == one.job).expect("its job");
+                assert_eq!(job.state, JobStateOwned::Done, "{job:?}");
+            }
             settle(h);
-            return one;
+            return all;
         }
         std::thread::sleep(Duration::from_millis(5));
     }
-    panic!("the spectrogram was not computed");
+    panic!("the spectrograms were not computed");
 }
 
 #[test]
@@ -122,7 +131,7 @@ fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_i
 
     open_menu(&mut h, sound);
     choose(&mut h, "Analyse ⏵");
-    assert!(h.get_by_label("Spectrogram").accesskit_node().is_disabled(), "one per sound: off");
+    assert!(!h.get_by_label("Spectrogram").accesskit_node().is_disabled(), "a sound takes another");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
 
@@ -152,6 +161,53 @@ fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_i
     )
     .spectrograms;
     assert!(left.is_empty(), "removed");
+}
+
+/// Analyse ▸ Spectrogram on a sound that has one adds a second lane under it. A change of its FFT size computes it
+/// alone again, and each lane's head names the setting it differs in.
+#[test]
+fn a_second_spectrogram_of_a_sound_is_a_lane_of_its_own_whose_head_names_what_differs() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (commands, sound) = opened_with(dir.path(), &crackling());
+    let mut h = harness_of(commands.clone(), TimelinePanel::default());
+    settle(&mut h);
+    for _ in 0..2 {
+        open_menu(&mut h, sound);
+        choose(&mut h, "Analyse ⏵");
+        choose(&mut h, "Spectrogram");
+    }
+    let [one, two] = computed_n(&mut h, &commands);
+    assert_ne!(one.output.track, two.output.track, "a lane each");
+    assert!(h.state().panel.lane_rect(two.output.track).is_some(), "the second drawn");
+    assert!(h.query_by_label("FFT 4096").is_none(), "nothing differs yet: no head names a setting");
+
+    open_menu(&mut h, two.output.track);
+    choose(&mut h, "FFT size ⏵");
+    choose(&mut h, "1024 points");
+    let [still, again] = computed_n(&mut h, &commands);
+    assert_eq!(still, one, "the first lane untouched");
+    assert_eq!(
+        (again.settings.fft.get(), again.output.track),
+        (1024, two.output.track),
+        "the second computed again"
+    );
+    assert_ne!(again.job, two.job, "by a job of its own");
+    let named = |h: &Harness<'_, State>, label: &str, track: TrackId| {
+        let head = h.state().panel.head_rect(track).expect("the lane's head is on screen");
+        let found = h.query_all_by_label(label).filter_map(|n| n.accesskit_node().bounding_box());
+        found
+            .map(|b| egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32))
+            .any(|p| head.contains(p))
+    };
+    assert!(named(&h, "FFT 4096", one.output.track), "the first lane's head names its FFT size");
+    assert!(named(&h, "FFT 1024", two.output.track), "the second lane's head names its own");
+    assert_eq!(h.state().panel.error(), None);
+
+    open_menu(&mut h, two.output.track);
+    choose(&mut h, "Remove spectrogram");
+    let [left] = computed_n(&mut h, &commands);
+    assert_eq!(left, one, "the first lane is left");
+    assert!(h.query_by_label("FFT 4096").is_none(), "alone again: nothing to tell apart");
 }
 
 /// A spectrogram is left out of a save by default (TL-230): its lane's head shows the hatched band of a run kept in

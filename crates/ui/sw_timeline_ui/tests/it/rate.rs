@@ -72,7 +72,10 @@ fn analyse_rate_counts_the_bursts_per_second_and_a_new_window_counts_again() {
 
     open_menu(&mut h, lane);
     choose(&mut h, "Analyse ⏵");
-    assert!(h.get_by_label("Rate").accesskit_node().is_disabled(), "one per events track: off");
+    assert!(
+        !h.get_by_label("Rate").accesskit_node().is_disabled(),
+        "an events track takes a rate again (TL-249)"
+    );
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
 

@@ -119,30 +119,31 @@ fn again<H: Host>(session: (&Arc<H>, ActorId), recipe: &DerivedOwned, input: Tra
     let producer = recipe.producer.as_str();
     #[cfg(not(target_arch = "wasm32"))]
     if producer == crate::spectrogram::KIND.producer {
-        return output(&crate::spectrogram::KIND, session, input, |s| crate::spectrogram::again(s, input, settings));
+        return output(&crate::spectrogram::KIND, session, |s| crate::spectrogram::again(s, input, settings));
     }
     if producer == crate::bursts::KIND.producer {
-        return output(&crate::bursts::KIND, session, input, |s| crate::bursts::again(s, input, settings));
+        return output(&crate::bursts::KIND, session, |s| crate::bursts::again(s, input, settings));
     }
     if producer == crate::rate::KIND.producer {
-        return output(&crate::rate::KIND, session, input, |s| crate::rate::again(s, (input, settings)));
+        return output(&crate::rate::KIND, session, |s| crate::rate::again(s, (input, settings)));
     }
     not_resumed(producer, &"a producer this build does not run");
     None
 }
 
-/// Runs `begin` and gives the run of the result of `kind` it began over `input`.
+/// Runs `begin` and gives the run of the result of `kind` it began.
 fn output<H: Host, S>(
     kind: &Kind<S>,
     (session, actor): (&Arc<H>, ActorId),
-    input: TrackRef,
     begin: impl FnOnce((&Arc<H>, ActorId)) -> Reply<JobId>,
 ) -> Option<RunId> {
-    if let Err(error) = begin((session, actor)) {
-        not_resumed(kind.path, &error);
-        return None;
+    match begin((session, actor)) {
+        Ok(job) => analysis::output_of(kind, &**session, job),
+        Err(error) => {
+            not_resumed(kind.path, &error);
+            None
+        }
     }
-    analysis::output_of(kind, &**session, input)
 }
 
 /// A result of `what` was not computed again because of `why`.

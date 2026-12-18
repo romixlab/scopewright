@@ -97,7 +97,7 @@ fn analyse_bursts_shows_a_span_per_click_under_the_sound_and_its_thresholds_and_
 
     open_menu(&mut h, sound);
     choose(&mut h, "Analyse ⏵");
-    assert!(h.get_by_label("Bursts").accesskit_node().is_disabled(), "one per series: off");
+    assert!(!h.get_by_label("Bursts").accesskit_node().is_disabled(), "a series takes bursts again (TL-249)");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
 

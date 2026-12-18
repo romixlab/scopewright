@@ -13,7 +13,7 @@ use eventfull_rate::{Error as RateError, FieldError as RateFieldError};
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
-use sw_session_api::{JobId, RATES_MAX, RateFilterOwned, RateInfoOwned, RateSettingsOwned, SessionError};
+use sw_session_api::{JobId, RATES_MAX, RateFilterOwned, RateInfoOwned, RateSettingsOwned, ResultLane, SessionError};
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_api::prelude::MaxLen;
@@ -82,20 +82,29 @@ fn found(store: &Store, run: RunId) -> Option<Found<RateSettingsOwned>> {
     Some(Found::of(found.input, wire(found.settings)?, found.track, found.windows))
 }
 
-/// Counts the events of the lane of `input`'s track with `settings` as jobs of `actor`, a part per run on it (TL-244):
-/// the parts it lacks with its own settings, else every part anew. The job of `input`'s part.
-pub fn start<H: Host>(session: (&Arc<H>, ActorId), (input, settings): (TrackRef, RateSettingsOwned)) -> Reply<JobId> {
-    analysis::lane::start(&KIND, session, (input, settings), part)
+/// Counts the events of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per run on it
+/// (TL-244): the parts it lacks with its own settings, else every part anew. No lane: a new one beside those the track
+/// has (TL-249). The job of `input`'s part.
+pub fn start<H: Host>(
+    session: (&Arc<H>, ActorId),
+    (input, lane): (TrackRef, Option<ResultLane>),
+    settings: RateSettingsOwned,
+) -> Reply<JobId> {
+    analysis::lane::start(&KIND, session, (input, lane, settings), part)
 }
 
-/// Counts the events of `input`'s run alone, a part of its lane, in place of a result before.
-pub(crate) fn part<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, settings: RateSettingsOwned) -> Reply<JobId> {
+/// Counts the events of `input`'s run alone, a part of lane `lane`, in place of a result before.
+pub(crate) fn part<H: Host>(
+    (session, actor): (&Arc<H>, ActorId),
+    input: TrackRef,
+    (lane, settings): (ResultLane, RateSettingsOwned),
+) -> Reply<JobId> {
     if let Some(why) = settings.refused() {
         return Err(settings_refused(why));
     }
-    let counted = producer(&settings);
+    let counted = producer(&settings, lane);
     let snapshots = session.snapshots();
-    analysis::start(&KIND, (session, actor), (input, settings), |captures, options, range| {
+    analysis::start(&KIND, (session, actor), (input, lane, settings), |captures, options, range| {
         let resolve = |version: &_| snapshots.and_then(|resolver| resolver.snapshot(version));
         let rate = Rate::begin(captures.store(), (input.run, input.track), (&counted, options), (range, &resolve));
         let rate = rate.map_err(|e| refused(&e, snapshots.is_some()))?;
@@ -105,7 +114,7 @@ pub(crate) fn part<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRe
 }
 
 /// Counts again the part of a lane a project's recipe names: its producer's `settings` in shrink_wrap bytes, over
-/// `input`.
+/// `input`, on the lane they name.
 pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), (input, settings): (TrackRef, &[u8])) -> Reply<JobId> {
     let settings = RateSettings::from_ww_bytes_owned(settings).ok().and_then(wire);
     part(session, input, settings.ok_or_else(|| settings_refused(UNREAD))?)
@@ -120,6 +129,7 @@ pub fn list<H: Host>(session: &H) -> Vec<RateInfoOwned> {
 fn info(entry: &Entry<RateSettingsOwned>) -> RateInfoOwned {
     RateInfoOwned {
         input: entry.input,
+        lane: entry.lane,
         settings: entry.settings.clone(),
         job: entry.job,
         windows: Count::new(entry.written),
@@ -127,9 +137,9 @@ fn info(entry: &Entry<RateSettingsOwned>) -> RateInfoOwned {
     }
 }
 
-/// Drops the rate of the lane of `input`'s track, every part: their jobs are cancelled and their runs hidden.
-pub fn drop_one<H: Host>(session: &H, input: TrackRef) -> Reply<()> {
-    analysis::drop_one(&KIND, session, input)
+/// Drops lane `lane` of the rates of `input`'s track, every part: their jobs are cancelled and their runs hidden.
+pub fn drop_one<H: Host>(session: &H, (input, lane): (TrackRef, ResultLane)) -> Reply<()> {
+    analysis::drop_one(&KIND, session, (input, lane))
 }
 
 /// Drops the rates of the events tracks of `runs`, the runs of a tape removed.
@@ -145,17 +155,18 @@ pub fn events_of(store: &Store, track: TrackId) -> Option<TrackRef> {
         .map(|run| TrackRef { run, track })
 }
 
-/// The entry Analyse ▸ Rate of an events lane; off when it has a rate already.
-pub fn analyse_entry(has: bool) -> Offer {
+/// The entry Analyse ▸ Rate of an events lane; a rate counted again beside one it has is a lane of its own (TL-249).
+pub fn analyse_entry() -> Offer {
     let every = crate::offers::time_words(RateSettingsOwned::DEFAULT.window);
     Offer {
         id: RATE.to_owned(),
         label: "Rate".to_owned(),
         hover: format!(
             "Counts this lane's events per window of {every} in the background, as a series lane: how many start in \
-             each window. Its window and step are in that lane's menu."
+             each window. Its window and step are in that lane's menu. A rate counted again beside one it has is a \
+             lane of its own, with its own settings."
         ),
-        off: has.then(|| "It has one: the rate lane. Its menu holds the window, the step and Remove.".to_owned()),
+        off: None,
         menu: vec![crate::offers::ANALYSE.to_owned()],
         checked: None,
     }
@@ -224,27 +235,26 @@ pub fn changed(settings: &RateSettingsOwned, id: &str) -> Option<RateSettingsOwn
     }
 }
 
-/// The producer's settings for those of the wire: the whole input.
-fn producer(settings: &RateSettingsOwned) -> RateSettings {
+/// The producer's settings for those of the wire, of the result on lane `lane`: the whole input.
+fn producer(settings: &RateSettingsOwned, lane: ResultLane) -> RateSettings {
     let filter = settings.filter.as_ref().map(|f| RateFilter {
         field: f.field.as_str().to_owned(),
         above: f.above,
         below: f.below,
     });
-    // the app keeps one result per input (AX-28)
     RateSettings {
         window: settings.window,
         step: settings.step,
         filter,
         span: None,
-        instance: 0,
+        instance: lane.0,
     }
 }
 
-/// The wire's settings for those of the producer; `None` for those the wire refuses or cannot say: a span, or a
-/// result other than the input's first (AX-28).
-fn wire(settings: RateSettings) -> Option<RateSettingsOwned> {
-    if settings.span.is_some() || settings.instance != 0 {
+/// The wire's settings for those of the producer and the result lane their instance names; `None` for those the wire
+/// refuses or cannot say: a span.
+fn wire(settings: RateSettings) -> Option<(ResultLane, RateSettingsOwned)> {
+    if settings.span.is_some() {
         return None;
     }
     let filter = match settings.filter {
@@ -256,7 +266,7 @@ fn wire(settings: RateSettings) -> Option<RateSettingsOwned> {
         None => None,
     };
     let wire = RateSettingsOwned { window: settings.window, step: settings.step, filter };
-    wire.refused().is_none().then_some(wire)
+    wire.refused().is_none().then_some((ResultLane(settings.instance), wire))
 }
 
 /// The answer to a rate that did not begin; `resolving` tells whether the app gave a resolver of snapshots.
@@ -282,6 +292,7 @@ mod offers_tests {
         let input = TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(1) };
         RateInfoOwned {
             input,
+            lane: ResultLane(0),
             settings,
             job: None,
             windows: Count::new(0),

@@ -12,7 +12,9 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
-use sw_session_api::{JobId, SPECTROGRAMS_MAX, SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
+use sw_session_api::{
+    JobId, ResultLane, SPECTROGRAMS_MAX, SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow,
+};
 use sw_sound::{EngineKind, SoundError, Spectrogram, WindowKind};
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
@@ -34,9 +36,9 @@ const THREADS_MAX: usize = 8;
 /// The FFT sizes a spectrogram's menu offers, in points.
 const FFT_SIZES: [u32; 9] = [256, 512, 1024, 2048, 4096, 8192, 16_384, 32_768, 65_536];
 /// The overlaps a spectrogram's menu offers, in eighths of its FFT, with their names.
-const OVERLAPS: [(u32, &str); 4] = [(0, "None"), (4, "50 %"), (6, "75 %"), (7, "87.5 %")];
+pub(crate) const OVERLAPS: [(u32, &str); 4] = [(0, "None"), (4, "50 %"), (6, "75 %"), (7, "87.5 %")];
 /// The windows a spectrogram's menu offers, with their names and what they do.
-const WINDOWS: [(SpectrumWindow, &str, &str); 3] = [
+pub(crate) const WINDOWS: [(SpectrumWindow, &str, &str); 3] = [
     (SpectrumWindow::Rectangular, "Rectangular", "No weighing: the narrowest peaks, sidelobes at -13 dB"),
     (SpectrumWindow::Hann, "Hann", "Sidelobes at -31 dB: the usual choice"),
     (
@@ -46,7 +48,7 @@ const WINDOWS: [(SpectrumWindow, &str, &str); 3] = [
     ),
 ];
 /// The engines a spectrogram's menu offers, with their names and what they do.
-const ENGINES: [(SpectrumEngine, &str, &str); 2] = [
+pub(crate) const ENGINES: [(SpectrumEngine, &str, &str); 2] = [
     (
         SpectrumEngine::RustFft,
         "rustfft",
@@ -107,20 +109,30 @@ fn found(store: &Store, run: RunId) -> Option<Found<SpectrogramSettings>> {
     Some(Found::of(input, wire(settings)?, track, steps))
 }
 
-/// Computes the spectrogram of the lane of `input`'s track with `settings` as jobs of `actor`, a part per sound file on
-/// it (TL-244): the parts it lacks with its own settings, else every part anew. The job of `input`'s part.
-pub fn start<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: SpectrogramSettings) -> Reply<JobId> {
-    analysis::lane::start(&KIND, session, (input, settings), part)
+/// Computes the spectrogram of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per sound file
+/// on it (TL-244): the parts it lacks with its own settings, else every part anew. No lane: a new one beside those the
+/// track has (TL-249). The job of `input`'s part.
+pub fn start<H: Host>(
+    session: (&Arc<H>, ActorId),
+    (input, lane): (TrackRef, Option<ResultLane>),
+    settings: SpectrogramSettings,
+) -> Reply<JobId> {
+    analysis::lane::start(&KIND, session, (input, lane, settings), part)
 }
 
-/// Computes the spectrogram of `input`'s run alone, a part of its lane, in place of one computed before.
-pub(crate) fn part<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, settings: SpectrogramSettings) -> Reply<JobId> {
+/// Computes the spectrogram of `input`'s run alone, a part of lane `lane`, in place of one computed before.
+pub(crate) fn part<H: Host>(
+    (session, actor): (&Arc<H>, ActorId),
+    input: TrackRef,
+    (lane, settings): (ResultLane, SpectrogramSettings),
+) -> Reply<JobId> {
     if let Some(why) = settings.refused() {
         return Err(settings_refused(why));
     }
-    analysis::start(&KIND, (session, actor), (input, settings), |captures, options, range| {
+    analysis::start(&KIND, (session, actor), (input, lane, settings), |captures, options, range| {
         let input = (input.run, input.track);
-        let begun = Spectrogram::begin(Arc::clone(captures.store()), input, (producer(settings), options), (range, threads()));
+        let settings = (producer(settings, lane), options);
+        let begun = Spectrogram::begin(Arc::clone(captures.store()), input, settings, (range, threads()));
         let spectrogram = begun.map_err(|error| refused(&error))?;
         let track = spectrogram.output();
         Ok((Computing { spectrogram, steps: 0 }, track))
@@ -128,7 +140,7 @@ pub(crate) fn part<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRe
 }
 
 /// Computes again the part of a lane a project's recipe names: its producer's `settings` in shrink_wrap bytes, over
-/// `input`.
+/// `input`, on the lane they name.
 pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: &[u8]) -> Reply<JobId> {
     let settings = sw_sound::SpectrogramSettings::from_ww_bytes_owned(settings).ok().and_then(wire);
     part(session, input, settings.ok_or_else(|| settings_refused(UNREAD))?)
@@ -144,6 +156,7 @@ pub fn list<H: Host>(session: &H) -> Vec<SpectrogramInfo> {
 fn info(entry: &Entry<SpectrogramSettings>) -> SpectrogramInfo {
     SpectrogramInfo {
         input: entry.input,
+        lane: entry.lane,
         settings: entry.settings,
         job: entry.job,
         steps: Count::new(entry.written),
@@ -151,9 +164,10 @@ fn info(entry: &Entry<SpectrogramSettings>) -> SpectrogramInfo {
     }
 }
 
-/// Drops the spectrogram of the lane of `input`'s track, every part: their jobs are cancelled and their runs hidden.
-pub fn drop_one<H: Host>(session: &H, input: TrackRef) -> Reply<()> {
-    analysis::drop_one(&KIND, session, input)
+/// Drops lane `lane` of the spectrograms of `input`'s track, every part: their jobs are cancelled and their runs
+/// hidden.
+pub fn drop_one<H: Host>(session: &H, (input, lane): (TrackRef, ResultLane)) -> Reply<()> {
+    analysis::drop_one(&KIND, session, (input, lane))
 }
 
 /// Drops the spectrograms of the sound tracks of `runs`, the runs of a tape removed.
@@ -174,15 +188,16 @@ fn is_sound(store: &Store, input: TrackRef) -> bool {
     tracks.any(|def| def.label == sw_sound::LABEL && describe::track_def_id(def) == input.track)
 }
 
-/// A sound lane's Analyse ▸ Spectrogram, off once it has one.
-pub fn analyse_entry(has: bool) -> Offer {
+/// A sound lane's Analyse ▸ Spectrogram; one more beside those it has is a lane of its own (TL-249).
+pub fn analyse_entry() -> Offer {
     Offer {
         id: SPECTROGRAM.to_owned(),
         label: "Spectrogram".to_owned(),
         hover: "Computes this sound's spectrogram in the background, as a heat-map lane right under it: FFT of 4096 \
-                points, Hann window, 75 % overlap. Its settings are in that lane's menu."
+                points, Hann window, 75 % overlap. Its settings are in that lane's menu. Another beside one it has is \
+                a lane of its own, with its own settings to compare."
             .to_owned(),
-        off: has.then(|| "It has one: the lane under it. Its menu holds the settings and Remove.".to_owned()),
+        off: None,
         menu: vec![crate::offers::ANALYSE.to_owned()],
         checked: None,
     }
@@ -293,8 +308,8 @@ fn engine_key(engine: SpectrumEngine) -> &'static str {
     }
 }
 
-/// The producer's settings for those of the wire.
-fn producer(settings: SpectrogramSettings) -> sw_sound::SpectrogramSettings {
+/// The producer's settings for those of the wire, of the result on lane `lane`.
+fn producer(settings: SpectrogramSettings, lane: ResultLane) -> sw_sound::SpectrogramSettings {
     let window = match settings.window {
         SpectrumWindow::Rectangular => WindowKind::Rectangular,
         SpectrumWindow::BlackmanHarris => WindowKind::BlackmanHarris,
@@ -307,14 +322,16 @@ fn producer(settings: SpectrogramSettings) -> sw_sound::SpectrogramSettings {
     sw_sound::SpectrogramSettings {
         window,
         engine,
+        instance: lane.0,
         ..sw_sound::SpectrogramSettings::stft(settings.fft.get(), settings.overlap.get())
     }
 }
 
-/// The wire's settings for those of the producer; `None` for those [producer] does not make or the wire refuses. How
+/// The wire's settings for those of the producer and the result lane their instance names; `None` for those
+/// [producer] does not make or the wire refuses. How
 /// the grid stores its cells (tiles, precision, overviews) is left aside: a project saved before eventfull's compact
 /// form (its AX-26) keeps its recipe.
-fn wire(settings: sw_sound::SpectrogramSettings) -> Option<SpectrogramSettings> {
+fn wire(settings: sw_sound::SpectrogramSettings) -> Option<(ResultLane, SpectrogramSettings)> {
     let window = match settings.window {
         WindowKind::Rectangular => SpectrumWindow::Rectangular,
         WindowKind::Hann => SpectrumWindow::Hann,
@@ -334,7 +351,7 @@ fn wire(settings: sw_sound::SpectrogramSettings) -> Option<SpectrogramSettings> 
         overlap: Count::new(overlap),
         engine,
     };
-    wire.refused().is_none().then_some(wire)
+    wire.refused().is_none().then_some((ResultLane(settings.instance), wire))
 }
 
 /// Threads of one spectrogram: half the machine's, at least one, at most [THREADS_MAX].
@@ -365,14 +382,26 @@ mod tests {
             overlap: Count::new(768),
             engine: SpectrumEngine::Exact,
         };
-        assert_eq!(wire(producer(settings)), Some(settings), "the same settings");
-        assert_eq!(wire(producer(SpectrogramSettings::DEFAULT)), Some(SpectrogramSettings::DEFAULT), "the default");
+        assert_eq!(
+            wire(producer(settings, ResultLane(3))),
+            Some((ResultLane(3), settings)),
+            "the same settings and lane"
+        );
+        assert_eq!(
+            wire(producer(SpectrogramSettings::DEFAULT, ResultLane(0))),
+            Some((ResultLane(0), SpectrogramSettings::DEFAULT)),
+            "the default"
+        );
         let saved_before = sw_sound::SpectrogramSettings {
             tile_bins: 4,
             overviews: true,
-            ..producer(SpectrogramSettings::DEFAULT)
+            ..producer(SpectrogramSettings::DEFAULT, ResultLane(0))
         };
-        assert_eq!(wire(saved_before), Some(SpectrogramSettings::DEFAULT), "a grid of the form before, same recipe");
+        assert_eq!(
+            wire(saved_before),
+            Some((ResultLane(0), SpectrogramSettings::DEFAULT)),
+            "a grid of the form before, same recipe"
+        );
         let welch = sw_sound::SpectrogramSettings::averaged(1024, 4096, 512);
         assert_eq!(wire(welch), None, "an average the wire cannot say");
     }
@@ -396,6 +425,7 @@ mod tests {
     fn every_offered_setting_is_taken_and_ticked_once_per_menu() {
         let info = SpectrogramInfo {
             input: TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(1) },
+            lane: ResultLane(0),
             settings: SpectrogramSettings::DEFAULT,
             job: Some(JobId(0)),
             steps: Count::new(0),

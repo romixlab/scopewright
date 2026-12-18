@@ -47,7 +47,7 @@ mod table;
 use comments::Sending;
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::theme::{self, Theme};
-use eventfull_timeline::widget::{ColourHook, Frame, LaneActionChosen, LaneActions, LaneNote, Timeline, UnsavedChosen};
+use eventfull_timeline::widget::{ColourHook, Frame, HeadExtras, LaneActionChosen, LaneActions, LaneNote, Timeline, UnsavedChosen};
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::comments::{CommentView, CommentWriter};
 use eventfull_view::{LayoutOwned, ViewState, Window};
@@ -56,9 +56,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::TrackId;
 use sw_api_types::ww_si::{Millis, Secs};
-use sw_capture::eventfull_store::{Store, StoreError};
+use sw_capture::eventfull_store::{LaneTrack, Store, StoreError};
 use sw_capture::{ClockKey, Tick, TickSpan};
 use sw_commands::Commands;
+use sw_jobs::heads::Head;
 use sw_panels::Api;
 use ve_theme::Tokens;
 use ve_widget::context::Context;
@@ -267,8 +268,14 @@ impl Drawn {
 
     /// Draws a frame of the session at `now`; the entry chosen in a lane's menu and the choice on an unsaved lane's
     /// band, if one was, and where the lanes are on screen. `commands` resolves a comparison's lane heads and source
-    /// badges to their project's colour (TRK-22).
-    fn show(&mut self, ui: &mut egui::Ui, now: Now, playback: &mut Playback, commands: &Commands) -> Result<(Chosen, egui::Rect), String> {
+    /// badges to their project's colour (TRK-22); `heads` says what sets a result lane apart from its siblings
+    /// (TL-249).
+    fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        (now, playback): (Now, &mut Playback),
+        (commands, heads): (&Commands, &[Head]),
+    ) -> Result<(Chosen, egui::Rect), String> {
         self.timeline.set_project_colours(Some(project_colours(ui, commands)));
         #[cfg(not(target_arch = "wasm32"))]
         self.drive(ui.ctx(), playback)?;
@@ -289,9 +296,15 @@ impl Drawn {
         };
         let rect = ui.available_rect_before_wrap();
         let lanes = self.lanes.as_mut().map(|l| l as &mut dyn eventfull_timeline::surface::SurfaceProvider);
+        let mut named = |track: LaneTrack, ui: &mut egui::Ui| {
+            if let Some(head) = heads.iter().find(|head| head.track == track.track) {
+                ui.label(&head.text).on_hover_text(&head.hover);
+            }
+        };
+        let named = (!heads.is_empty()).then_some(&mut named as &mut dyn HeadExtras);
         let response = self
             .timeline
-            .show(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes)
+            .show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, named)
             .map_err(|e| e.to_string())?;
         ui.advance_cursor_after_rect(rect);
         self.lanes_area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
@@ -456,6 +469,18 @@ impl TimelinePanel {
         Some(self.analyses.as_ref()?.actions(Arc::clone(commands.captures().store())))
     }
 
+    /// What the head of each result lane with siblings says (TL-249).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn heads(&self) -> Vec<Head> {
+        self.analyses.as_ref().map(analyse::Analyses::heads).unwrap_or_default()
+    }
+
+    /// The web build analyses nothing: no head has siblings to tell apart.
+    #[cfg(target_arch = "wasm32")]
+    fn heads(&self) -> Vec<Head> {
+        Vec::new()
+    }
+
     /// The web build puts no entries in a lane's menu: it opens no sound file to analyse.
     #[cfg(target_arch = "wasm32")]
     fn lane_actions(&self, _commands: &Commands) -> Option<LaneActions> {
@@ -523,6 +548,7 @@ impl Widget for TimelinePanel {
             return;
         }
         self.rebuild(ui, cx, &commands);
+        let heads = self.heads();
         let Some(drawn) = &mut self.drawn else { return };
         // The first track comes without a word to the panel; one that goes leaves the hints again.
         if self.empty || !drawn.timeline.settled() {
@@ -540,7 +566,7 @@ impl Widget for TimelinePanel {
         if let Some(ask) = ask {
             drawn.timeline.ask_bar(ui.ctx(), ask);
         }
-        let shown = drawn.show(ui, now, &mut self.playback, &commands);
+        let shown = drawn.show(ui, (now, &mut self.playback), (&commands, &heads));
         hosting.end(ui.ctx(), drawn.timeline.bar_parts());
         let chosen = match shown {
             Ok((chosen, lanes)) => {

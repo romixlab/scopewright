@@ -43,6 +43,11 @@ pub enum AnalysisKind {
     Rate,
 }
 
+/// One of the result lanes an analysis of a kind has over a track, numbered from 0 in the order they were added: a
+/// track takes a spectrogram, bursts or a rate several times, each with its own settings (TL-249).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash))]
+pub struct ResultLane(pub u32);
+
 /// An analysis to run: its kind with its settings.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, PartialEq), ww_repr = u4)]
 pub enum AnalysisSettings<'i> {
@@ -148,24 +153,26 @@ impl From<RateSettingsOwned> for AnalysisSettingsOwned {
 /// The analyses of the caller's session.
 #[ww_trait(local = "Analyses")]
 pub trait AnalysesApi {
-    /// Starts the analysis `settings` names over the lane of `track` as jobs, shown as a lane under it while it grows:
-    /// a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other
-    /// settings run every part anew. Answers the job of `track`'s part.
+    /// Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while
+    /// it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run;
+    /// other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the
+    /// job of `track`'s part.
     /// - A spectrogram reads a sound track (TL-10): a heat-map lane, a part per sound file over that file's span.
     /// - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid.
     /// - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines;
     ///   with a filter only those whose field is in its range.
     #[effect(edit, job)]
-    fn start(track: TrackRef, settings: AnalysisSettings<'i>) -> Result<JobId, SessionError>;
+    fn start(track: TrackRef, lane: Option<ResultLane>, settings: AnalysisSettings<'i>) -> Result<JobId, SessionError>;
 
     /// The session's results, a part of a lane each, at most [ANALYSES_MAX], those of an opened project among them.
     #[effect(read)]
     fn list() -> Result<MaxLen<RefVec<'i, AnalysisInfo<'i>>, ANALYSES_MAX>, SessionError>;
 
-    /// Drops the analysis `kind` of the lane of `track`, every part: their jobs are cancelled and their lane goes.
-    /// Removing the tape or a file placed on the track drops its parts too.
+    /// Drops result lane `lane` of the analysis `kind` of `track`, every part: their jobs are cancelled and their lane
+    /// goes; the track's other lanes of `kind` stay (TL-249). Removing the tape or a file placed on the track drops
+    /// its parts too.
     #[effect(edit)]
-    fn drop(track: TrackRef, kind: AnalysisKind) -> Result<(), SessionError>;
+    fn drop(track: TrackRef, kind: AnalysisKind, lane: ResultLane) -> Result<(), SessionError>;
 
     /// Keeps derived track `track`, a spectrogram's, bursts' or rate's, with the project from now on: its data is
     /// saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.

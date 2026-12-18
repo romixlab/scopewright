@@ -7,7 +7,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_api_types::TrackRef;
 use sw_api::sw_session_api::{
     Analyses as _, AnalysesByKind, BurstsSettings, FIELD_PATH_MAX, FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX,
-    RateFilterOwned, RateSettingsOwned, Session as _, Tapes as _,
+    RateFilterOwned, RateSettingsOwned, ResultLane, Session as _, Tapes as _,
 };
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
@@ -46,7 +46,7 @@ fn bursts(session: &Session, dir: &std::path::Path) -> TrackRef {
         run,
         track: sw_capture::eventfull_store::describe::track_def_id(def),
     };
-    let job = block_on(api.analyses().start(&cx, input, BurstsSettings::DEFAULT.into())).expect("begun");
+    let job = block_on(api.analyses().start(&cx, input, Some(ResultLane(0)), BurstsSettings::DEFAULT.into())).expect("begun");
     assert_eq!(ended(session, job), JobStateOwned::Done);
     AnalysesByKind::of(block_on(api.analyses().list(&cx)).expect("the bursts").into_inner())
         .bursts
@@ -67,7 +67,7 @@ fn a_rate_filters_on_a_bursts_peak_by_the_embedded_snapshots() {
         ..RateSettingsOwned::every(Nanos::new(350_000_000), Nanos::new(350_000_000))
     };
     let api = session.served().session();
-    let job = block_on(api.analyses().start(&CallContext::local(), input, settings.into())).expect("the peak reads");
+    let job = block_on(api.analyses().start(&CallContext::local(), input, Some(ResultLane(0)), settings.into())).expect("the peak reads");
     assert_eq!(ended(&session, job), JobStateOwned::Done);
     let rates = AnalysesByKind::of(block_on(api.analyses().list(&CallContext::local())).expect("the rates").into_inner()).rates;
     assert_eq!(rates.first().expect("one result").windows.get(), 2, "{rates:?}");

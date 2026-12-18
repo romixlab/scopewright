@@ -2,8 +2,9 @@
 //! (TL-17). Each is a producer of eventfull whose result is a run of its own, shown over its track at once.
 //!
 //! A command checks its settings and begins the result's run; then a task of its own reads the input and writes the
-//! result, the lane growing as it comes. A run of a track keeps one result of each analysis, a part of the lane of the
-//! track (module `lane`, TL-244): new settings cancel and drop the one before. The job checks its stop flag between
+//! result, the lane growing as it comes. A track takes an analysis several times, each a result lane of its own with
+//! its own settings (TL-249), told apart by eventfull's result instance. A run of a track keeps one result of each
+//! lane, a part of it (module `lane`, TL-244): new settings cancel and drop the one before. The job checks its stop flag between
 //! steps; a job whose result was dropped or replaced drops its own run when it stops.
 //!
 //! A result's run records its input and its settings, so a project saved with it holds them: the list of a store the
@@ -31,7 +32,7 @@ use sw_api_types::{ActorId, LimitError, LookupError, RunId, SessionTime, TrackId
 use sw_capture::eventfull_store::{RunOptions, Store};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_items::derived::{DerivedData, DerivedOwned};
-use sw_session_api::{ChangeKind, JobId, SessionError};
+use sw_session_api::{ChangeKind, JobId, ResultLane, SessionError};
 use sw_settings::{AddedRun, AnalysisSettings, SaveData};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -94,6 +95,8 @@ pub(crate) trait Producer: Send + 'static {
 pub(crate) struct Found<S> {
     /// The track it is of.
     pub(crate) input: TrackRef,
+    /// Which of the kind's result lanes over the track it is a part of.
+    pub(crate) lane: ResultLane,
     pub(crate) settings: S,
     /// The result's track in its run.
     pub(crate) output: TrackId,
@@ -102,10 +105,10 @@ pub(crate) struct Found<S> {
 }
 
 impl<S> Found<S> {
-    /// The result of `settings` that reads the track `input` of a run, written to `output` of its own run, holding
-    /// `written`.
-    pub(crate) fn of((run, track): (RunId, TrackId), settings: S, output: TrackId, written: u64) -> Self {
-        Self { input: TrackRef { run, track }, settings, output, written }
+    /// The result of `settings` on lane `lane` that reads the track `input` of a run, written to `output` of its own
+    /// run, holding `written`.
+    pub(crate) fn of((run, track): (RunId, TrackId), (lane, settings): (ResultLane, S), output: TrackId, written: u64) -> Self {
+        Self { input: TrackRef { run, track }, lane, settings, output, written }
     }
 }
 
@@ -137,6 +140,8 @@ pub(crate) struct Kind<S: 'static> {
 pub(crate) struct Entry<S> {
     /// The track it is of.
     pub(crate) input: TrackRef,
+    /// Which of the kind's result lanes over the track it is a part of.
+    pub(crate) lane: ResultLane,
     pub(crate) settings: S,
     /// Its job; `None` for a result found in an opened project.
     pub(crate) job: Option<JobId>,
@@ -151,7 +156,7 @@ pub(crate) struct Entry<S> {
     kept: bool,
 }
 
-/// The session's results of one kind, one per input track, of the store the session counted last.
+/// The session's results of one kind, one per input track and lane, of the store the session counted last.
 pub(crate) struct Results<S> {
     /// Which of the session's stores the entries are of; `None` before the first read.
     store: Option<u64>,
@@ -184,6 +189,7 @@ fn shown<S>(kind: &Kind<S>, captures: &Captures) -> Vec<Entry<S>> {
     let found = runs.into_iter().filter_map(|run| Some((run, (kind.found)(store, run)?)));
     let entries = found.map(|(run, found)| Entry {
         input: found.input,
+        lane: found.lane,
         settings: found.settings,
         job: None,
         output: TrackRef { run, track: found.output },
@@ -201,17 +207,17 @@ fn store_now<H: Host>(session: &H) -> (u64, Captures) {
     (session.store(), captures)
 }
 
-/// Runs `kind` over `input` with `settings` as a job of `actor`, in place of a result before: `begin` begins its
-/// producer in the session's captures, its run written with the options given and shown over the span given, and names
-/// the result's track.
+/// Runs `kind` over `input` with `settings` on lane `lane` as a job of `actor`, in place of that lane's result before:
+/// `begin` begins its producer in the session's captures, its run written with the options given and shown over the
+/// span given, and names the result's track.
 pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
     kind: &'static Kind<S>,
     (session, actor): (&Arc<H>, ActorId),
-    (input, settings): (TrackRef, S),
+    (input, lane, settings): (TrackRef, ResultLane, S),
     begin: impl FnOnce(&Captures, RunOptions, Option<ClockSpan>) -> Reply<(P, TrackId)>,
 ) -> Reply<JobId> {
     let (store, captures) = store_now(&**session);
-    room(kind, &mut locked((kind.results)(session.work())), (store, &captures), input)?;
+    room(kind, &mut locked((kind.results)(session.work())), (store, &captures), (input, lane))?;
     let nonce = nonce_of(&**session, &captures, input)?;
     let storage = keep::storage(kind, &**session, &captures, input);
     let options = RunOptions { nonce, storage, ..RunOptions::deterministic() };
@@ -225,6 +231,7 @@ pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
     };
     let entry = Entry {
         input,
+        lane,
         settings,
         job: Some(job),
         output,
@@ -266,21 +273,24 @@ fn range_of<H: Host>(session: &H, captures: &Captures, input: TrackRef) -> Optio
     Some(ClockSpan { clock: place.clock, span })
 }
 
-/// Refused when a new result finds the list of store `store` full.
-fn room<S>(kind: &Kind<S>, list: &mut Results<S>, store: (u64, &Captures), input: TrackRef) -> Reply<()> {
+/// Refused when a new result, over `input` on a lane, finds the list of store `store` full.
+fn room<S>(kind: &Kind<S>, list: &mut Results<S>, store: (u64, &Captures), (input, lane): (TrackRef, ResultLane)) -> Reply<()> {
     let entries = list.of(kind, store);
-    if !entries.iter().any(|e| e.input == input) && entries.len() >= kind.max {
+    if !entries.iter().any(|e| (e.input, e.lane) == (input, lane)) && entries.len() >= kind.max {
         let max = u32::try_from(kind.max).unwrap_or(u32::MAX);
         return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } }));
     }
     Ok(())
 }
 
-/// Lists `entry` in place of the result of its input: the one it replaces.
+/// Lists `entry` in place of the result of its input on its lane: the one it replaces.
 fn put<S>(kind: &Kind<S>, list: &mut Results<S>, store: (u64, &Captures), entry: Entry<S>) -> Reply<Option<Entry<S>>> {
-    room(kind, list, store, entry.input)?;
+    room(kind, list, store, (entry.input, entry.lane))?;
     let entries = list.of(kind, store);
-    let old = entries.iter().position(|e| e.input == entry.input).map(|at| entries.remove(at));
+    let old = entries
+        .iter()
+        .position(|e| (e.input, e.lane) == (entry.input, entry.lane))
+        .map(|at| entries.remove(at));
     entries.push(entry);
     Ok(old)
 }
@@ -363,20 +373,20 @@ fn recipe<S>(kind: &Kind<S>, captures: &Captures, entry: &Entry<S>) -> Option<De
     recipe
 }
 
-/// The run of the result of `kind` over `input`, of the session's store now.
-pub(crate) fn output_of<H: Host, S>(kind: &Kind<S>, session: &H, input: TrackRef) -> Option<RunId> {
+/// The run of the result of `kind` that job `job` writes, of the session's store now.
+pub(crate) fn output_of<H: Host, S>(kind: &Kind<S>, session: &H, job: JobId) -> Option<RunId> {
     let (store, captures) = store_now(session);
     let mut list = locked((kind.results)(session.work()));
     list.of(kind, (store, &captures))
         .iter()
-        .find(|entry| entry.input == input)
+        .find(|entry| entry.job == Some(job))
         .map(|entry| entry.output.run)
 }
 
-/// Drops the lane of `kind` over the track of `input`, every part of it (TL-244): their jobs are cancelled and their
-/// runs hidden.
-pub(crate) fn drop_one<H: Host, S>(kind: &Kind<S>, session: &H, input: TrackRef) -> Reply<()> {
-    match drop_where(kind, session, |entry| entry.input.track == input.track) {
+/// Drops lane `lane` of `kind` over the track of `input`, every part of it (TL-244): their jobs are cancelled and
+/// their runs hidden.
+pub(crate) fn drop_one<H: Host, S>(kind: &Kind<S>, session: &H, (input, lane): (TrackRef, ResultLane)) -> Reply<()> {
+    match drop_where(kind, session, |entry| entry.input.track == input.track && entry.lane == lane) {
         0 => Err(CallError::Api(SessionError::NotFound)),
         _ => Ok(()),
     }

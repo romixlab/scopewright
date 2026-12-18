@@ -12,7 +12,7 @@ use crate::spectrogram::{SMALL, shows, sound};
 use std::path::Path;
 use sw_api::Scopewright as _;
 use sw_session_api::{
-    Analyses as _, BurstsSettings, JobStateOwned, Project as _, RateSettingsOwned, Session as _, SessionError, SpectrogramInfo,
+    Analyses as _, BurstsSettings, JobStateOwned, Project as _, RateSettingsOwned, ResultLane, Session as _, SessionError, SpectrogramInfo,
 };
 use sw_settings::{AnalysisKind, AnalysisSettings, Bytes, SaveData};
 use ww_si::Nanos;
@@ -50,7 +50,7 @@ async fn saved_with(settings: AnalysisSettings, file: &Path) -> (SpectrogramInfo
     let cx = Bench::person();
     let input = sound(&bench).await;
     let before = storage(&bench).await;
-    let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
+    let job = session.analyses().start(&cx, input, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
     let made = analysed(&session, &cx).await.spectrograms.first().copied().expect("one spectrogram");
     let store = bench.commands.captures().store().clone();
@@ -81,7 +81,7 @@ async fn on_disk_with_spectrogram(file: &Path) -> (Bench, SpectrogramInfo) {
     let session = bench.served.session();
     session.open(&cx, at(file)).await.expect("opened");
     let input = crate::spectrogram::sound_of(&bench);
-    let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
+    let job = session.analyses().start(&cx, input, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
     let made = analysed(&session, &cx).await.spectrograms.first().copied().expect("one spectrogram");
     (bench, made)
@@ -153,7 +153,7 @@ async fn a_later_save_keeps_an_unsaved_spectrogram_its_setting_now_saves() {
     assert_eq!(found, SpectrogramInfo { job: None, ..made }, "opens with its data");
     session
         .analyses()
-        .drop(&cx, found.input, sw_session_api::AnalysisKind::Spectrogram)
+        .drop(&cx, found.input, sw_session_api::AnalysisKind::Spectrogram, ResultLane(0))
         .await
         .expect("dropped");
     let store = bench.commands.captures().store().clone();
@@ -168,15 +168,15 @@ async fn a_dropped_unsaved_spectrogram_lets_its_ram_go() {
     let cx = Bench::person();
     let input = sound(&bench).await;
     let store = bench.commands.captures().store().clone();
-    let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
+    let job = session.analyses().start(&cx, input, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
     let first = analysed(&session, &cx).await.spectrograms.first().map(|s| s.output.run).expect("one");
-    let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun again");
+    let job = session.analyses().start(&cx, input, Some(ResultLane(0)), SMALL.into()).await.expect("begun again");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
     assert!(!store.unsaved_runs().contains(&first), "the replaced one is discarded");
     session
         .analyses()
-        .drop(&cx, input, sw_session_api::AnalysisKind::Spectrogram)
+        .drop(&cx, input, sw_session_api::AnalysisKind::Spectrogram, ResultLane(0))
         .await
         .expect("dropped");
     assert!(store.unsaved_runs().is_empty(), "nothing unsaved is left");
@@ -194,13 +194,17 @@ async fn a_rate_of_unsaved_bursts_is_unsaved() {
     let session = bench.served.session();
     let cx = Bench::person();
     let input = clicks(&bench).await;
-    let job = session.analyses().start(&cx, input, BurstsSettings::DEFAULT.into()).await.expect("begun");
+    let job = session
+        .analyses()
+        .start(&cx, input, Some(ResultLane(0)), BurstsSettings::DEFAULT.into())
+        .await
+        .expect("begun");
     assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
     let bursts = analysed(&session, &cx).await.bursts.first().expect("one").output;
     let store = bench.commands.captures().store().clone();
     assert!(store.is_unsaved(bursts.run), "bursts left out by their setting");
     let every = RateSettingsOwned::every(Nanos::new(350_000_000), Nanos::new(350_000_000));
-    let job = session.analyses().start(&cx, bursts, every.into()).await.expect("begun");
+    let job = session.analyses().start(&cx, bursts, Some(ResultLane(0)), every.into()).await.expect("begun");
     assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
     let rate = analysed(&session, &cx).await.rates.first().expect("one").output;
     assert!(store.is_unsaved(rate.run), "a rate of unsaved bursts is unsaved");
@@ -221,7 +225,7 @@ async fn a_copy_of_a_project_on_disk_computes_its_unsaved_spectrogram_again() {
     let session = bench.served.session();
     session.open(&cx, at(&file)).await.expect("opened");
     let input = crate::spectrogram::sound_of(&bench);
-    let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
+    let job = session.analyses().start(&cx, input, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
     let made = analysed(&session, &cx).await.spectrograms.first().copied().expect("one spectrogram");
     session.project().save_as(&cx, at(&copy)).await.expect("copied");
@@ -294,7 +298,7 @@ async fn an_untitled_save_as_keeps_what_the_setting_or_the_person_keeps() {
             bench.commands.use_analysis_settings(spectrogram_saved(save));
             let session = bench.served.session();
             let input = sound(&bench).await;
-            let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
+            let job = session.analyses().start(&cx, input, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
             assert_eq!(bench.ended(job).await, JobStateOwned::Done);
             let made = analysed(&session, &cx).await.spectrograms.first().copied().expect("one spectrogram");
             if keep {

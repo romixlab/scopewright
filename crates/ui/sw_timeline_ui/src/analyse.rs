@@ -10,6 +10,9 @@
 //! `session.analyses.offers` answers (AI-1). The panel reads the spectrograms, the bursts, their presets and the rates
 //! when the session's change feed tells of a job, never blocking a frame.
 //!
+//! A track takes an analysis again (TL-249): each is a result lane of its own beside the others, with its own settings,
+//! and its head names the settings that differ from those of its siblings, such as "FFT 1024 · Blackman-Harris".
+//!
 //! A result its setting leaves out of a save is an unsaved run, and its lane's head shows eventfull's hatched band
 //! (TL-230). The band's Save and Discard go through the session's commands (TL-242): Save keeps the result with
 //! `session.analyses.keep`, Discard drops it with `session.analyses.drop`, so the session lists it no more and a job
@@ -23,6 +26,7 @@ use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api::sw_session_api::SpectrogramSettings;
 use sw_api::sw_session_api::{
     Analyses as _, AnalysesByKind, AnalysisKind, AnalysisSettingsOwned, BurstsSettings, ChangeKind, JobStateOwned, RateSettingsOwned,
+    ResultLane,
 };
 use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
@@ -85,6 +89,11 @@ impl Analyses {
         }
     }
 
+    /// What the head of each result lane with siblings says: the settings that set it apart (TL-249).
+    pub(crate) fn heads(&self) -> Vec<sw_jobs::heads::Head> {
+        sw_jobs::heads::of(&self.known.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
     /// Whether a spectrogram is being computed or bursts are being found: its lane grows.
     pub(crate) fn computing(&self) -> bool {
         !self.known.lock().unwrap_or_else(PoisonError::into_inner).running.is_empty()
@@ -133,13 +142,13 @@ impl Analyses {
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         let api = self.api.clone();
         if let Some(found) = known.bursts.iter().find(|b| b.output.run == run) {
-            return Some(removed(api, Analysis::Bursts, found.input));
+            return Some(removed(api, Analysis::Bursts, (found.input, found.lane)));
         }
         if let Some(found) = known.rates.iter().find(|r| r.output.run == run) {
-            return Some(removed(api, Analysis::Rate, found.input));
+            return Some(removed(api, Analysis::Rate, (found.input, found.lane)));
         }
-        let input = known.spectrograms.iter().find(|s| s.output.run == run)?.input;
-        spectrogram_removed(api, input)
+        let found = known.spectrograms.iter().find(|s| s.output.run == run)?;
+        spectrogram_removed(api, (found.input, found.lane))
     }
 
     /// The command of `chosen`, said in words, as a call to send.
@@ -175,8 +184,8 @@ impl Analyses {
     }
 }
 
-/// The call that begins Analyse ▸ Spectrogram of `track`; `None` for another entry's id, or where `track` holds no
-/// sound a spectrogram can read. The browser computes no spectrogram.
+/// The call that begins Analyse ▸ Spectrogram of `track`, a lane beside those it has (TL-249); `None` for another
+/// entry's id, or where `track` holds no sound a spectrogram can read. The browser computes no spectrogram.
 #[cfg(not(target_arch = "wasm32"))]
 fn begin_spectrogram(api: Api, store: &Store, track: TrackId, id: &str) -> Option<(String, Call)> {
     if id != sw_jobs::spectrogram::SPECTROGRAM {
@@ -195,14 +204,14 @@ fn begin_spectrogram(_api: Api, _store: &Store, _track: TrackId, _id: &str) -> O
     None
 }
 
-/// The call that drops the spectrogram of `input`.
+/// The call that drops result lane `lane` of the spectrograms of `input`.
 #[cfg(not(target_arch = "wasm32"))]
-fn spectrogram_removed(api: Api, input: TrackRef) -> Option<(String, Call)> {
-    Some(removed(api, Analysis::Spectrogram, input))
+fn spectrogram_removed(api: Api, (input, lane): (TrackRef, ResultLane)) -> Option<(String, Call)> {
+    Some(removed(api, Analysis::Spectrogram, (input, lane)))
 }
 
 #[cfg(target_arch = "wasm32")]
-fn spectrogram_removed(_api: Api, _input: TrackRef) -> Option<(String, Call)> {
+fn spectrogram_removed(_api: Api, _on: (TrackRef, ResultLane)) -> Option<(String, Call)> {
     None
 }
 
@@ -211,17 +220,17 @@ fn spectrogram_removed(_api: Api, _input: TrackRef) -> Option<(String, Call)> {
 #[cfg(not(target_arch = "wasm32"))]
 fn spectrogram_result(api: Api, id: &str, known: &Known, track: TrackId) -> Option<(String, Call)> {
     let spectrogram = known.spectrograms.iter().find(|s| s.output.track == track)?;
-    let input = spectrogram.input;
     if id == sw_jobs::spectrogram::REMOVE {
-        return spectrogram_removed(api, input);
+        return spectrogram_removed(api, (spectrogram.input, spectrogram.lane));
     }
+    let on = (spectrogram.input, Some(spectrogram.lane));
     if id == sw_jobs::spectrogram::COMPUTE {
         let what = "Compute waiting spectrograms".to_owned();
-        return Some((what.clone(), Box::pin(started(api, input, spectrogram.settings.into(), what))));
+        return Some((what.clone(), Box::pin(started(api, on, spectrogram.settings.into(), what))));
     }
     let settings = sw_jobs::spectrogram::changed(spectrogram.settings, id)?;
     let what = "New spectrogram settings".to_owned();
-    Some((what.clone(), Box::pin(started(api, input, settings.into(), what))))
+    Some((what.clone(), Box::pin(started(api, on, settings.into(), what))))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -269,14 +278,21 @@ async fn read(api: Api) -> Done {
     Done::Read(read.await)
 }
 
-/// Starts the analysis of `input` with the default `settings` of its kind, said in words as `what`, as a call to send.
+/// Starts the analysis of `input` with the default `settings` of its kind on a result lane beside those it has
+/// (TL-249), said in words as `what`, as a call to send.
 fn begun(api: Api, input: TrackRef, settings: AnalysisSettingsOwned, what: &str) -> (String, Call) {
-    (what.to_owned(), Box::pin(started(api, input, settings, what.to_owned())))
+    (what.to_owned(), Box::pin(started(api, (input, None), settings, what.to_owned())))
 }
 
-/// Starts the analysis of `input` with `settings`, whose kind is the analysis'.
-pub(crate) async fn started(api: Api, input: TrackRef, settings: AnalysisSettingsOwned, what: String) -> Done {
-    let result = api.session().analyses().start(&api.cx(), input, settings).await;
+/// Starts the analysis of `input` with `settings`, whose kind is the analysis', on result lane `lane`, a new one with
+/// none.
+pub(crate) async fn started(
+    api: Api,
+    (input, lane): (TrackRef, Option<ResultLane>),
+    settings: AnalysisSettingsOwned,
+    what: String,
+) -> Done {
+    let result = api.session().analyses().start(&api.cx(), input, lane, settings).await;
     Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
 }
 
@@ -309,23 +325,23 @@ pub(crate) enum Analysis {
     Spectrogram,
 }
 
-/// The call that drops the result of `analysis` of track `input`, said in words, as a call to send.
-pub(crate) fn removed(api: Api, analysis: Analysis, input: TrackRef) -> (String, Call) {
+/// The call that drops result lane `lane` of `analysis` of track `input`, said in words, as a call to send.
+pub(crate) fn removed(api: Api, analysis: Analysis, on: (TrackRef, ResultLane)) -> (String, Call) {
     let what = match analysis {
         Analysis::Bursts => "Remove bursts",
         Analysis::Rate => "Remove rate",
         Analysis::Spectrogram => "Remove spectrogram",
     };
-    (what.to_owned(), Box::pin(remove(api, analysis, input, what.to_owned())))
+    (what.to_owned(), Box::pin(remove(api, analysis, on, what.to_owned())))
 }
 
-/// Drops the result of `analysis` of `input`.
-async fn remove(api: Api, analysis: Analysis, input: TrackRef, what: String) -> Done {
+/// Drops result lane `lane` of `analysis` of `input`.
+async fn remove(api: Api, analysis: Analysis, (input, lane): (TrackRef, ResultLane), what: String) -> Done {
     let (session, cx) = (api.session(), api.cx());
     let result = match analysis {
-        Analysis::Bursts => session.analyses().drop(&cx, input, AnalysisKind::Bursts).await,
-        Analysis::Rate => session.analyses().drop(&cx, input, AnalysisKind::Rate).await,
-        Analysis::Spectrogram => session.analyses().drop(&cx, input, AnalysisKind::Spectrogram).await,
+        Analysis::Bursts => session.analyses().drop(&cx, input, AnalysisKind::Bursts, lane).await,
+        Analysis::Rate => session.analyses().drop(&cx, input, AnalysisKind::Rate, lane).await,
+        Analysis::Spectrogram => session.analyses().drop(&cx, input, AnalysisKind::Spectrogram, lane).await,
     };
     Done::Sent { what, result: result.map_err(|e| e.to_string()) }
 }

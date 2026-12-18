@@ -1,6 +1,6 @@
-//! What a track's lane offers to analyse (TL-10, TL-15, TL-17): the Analyse submenu's entries for a track with none
-//! yet, and a result's own entries — its settings, ticked where they hold, Compute for the runs that wait (TL-244) and
-//! Remove — for a track that already holds one.
+//! What a track's lane offers to analyse (TL-10, TL-15, TL-17): the Analyse submenu's entries, also for a track that
+//! has a result of that kind already (TL-249), and a result's own entries — its settings, ticked where they hold,
+//! Compute for the runs that wait (TL-244) and Remove — for a track that is one.
 //!
 //! [of] answers the same for a lane's menu and for `session.analyses.offers` (AI-1): the window maps each [Offer] to
 //! its menu widget, an agent reads them as they are.
@@ -10,7 +10,7 @@ use crate::{bursts, rate};
 use std::collections::BTreeSet;
 use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
-use sw_session_api::{AnalysisPresetOwned, BurstsInfo, JobId, RateInfoOwned, SpectrogramInfo};
+use sw_session_api::{AnalysisPresetOwned, BurstsInfo, JobId, RateInfoOwned, ResultLane, SpectrogramInfo};
 use ww_si::Nanos;
 use ww_si::exact_units::prefix::Micro;
 
@@ -57,7 +57,7 @@ pub struct Known {
 /// the Analyse submenu's entries where `track` is a sound, a series or an events track.
 pub fn of(store: &Store, track: TrackId, known: &Known) -> Vec<Offer> {
     let mut entries = own_entries(known, store, track);
-    entries.extend(analyse_entries(known, store, track));
+    entries.extend(analyse_entries(store, track));
     entries
 }
 
@@ -77,7 +77,7 @@ fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
     let running = |job: Option<JobId>| job.is_some_and(|job| known.running.contains(&job));
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(spectrogram) = known.spectrograms.iter().find(|s| s.output.track == track) {
-        let parts = parts(known.spectrograms.iter().map(|s| s.input), spectrogram.input.track);
+        let parts = parts(known.spectrograms.iter().map(|s| (s.input, s.lane)), (spectrogram.input.track, spectrogram.lane));
         let mut entries = crate::spectrogram::settings_entries(spectrogram, running(spectrogram.job));
         let compute = (crate::spectrogram::COMPUTE, &crate::spectrogram::KIND);
         entries.push(compute_entry(compute, (store, spectrogram.input.track), &parts));
@@ -85,13 +85,13 @@ fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
     }
     if let Some(found) = known.bursts.iter().find(|b| b.output.track == track) {
         let channels = crate::Bursts::channels_of(store, (found.input.run, found.input.track));
-        let parts = parts(known.bursts.iter().map(|b| b.input), found.input.track);
+        let parts = parts(known.bursts.iter().map(|b| (b.input, b.lane)), (found.input.track, found.lane));
         let mut entries = bursts::settings_entries(found, &known.presets, running(found.job), channels);
         entries.push(compute_entry((bursts::COMPUTE, &bursts::KIND), (store, found.input.track), &parts));
         return entries;
     }
     if let Some(found) = known.rates.iter().find(|r| r.output.track == track) {
-        let parts = parts(known.rates.iter().map(|r| r.input), found.input.track);
+        let parts = parts(known.rates.iter().map(|r| (r.input, r.lane)), (found.input.track, found.lane));
         let mut entries = rate::settings_entries(found, running(found.job));
         entries.push(compute_entry((rate::COMPUTE, &rate::KIND), (store, found.input.track), &parts));
         return entries;
@@ -99,9 +99,12 @@ fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
     Vec::new()
 }
 
-/// The runs of the parts among `inputs` of the lane of `track`.
-fn parts(inputs: impl Iterator<Item = TrackRef>, track: TrackId) -> Vec<RunId> {
-    inputs.filter(|input| input.track == track).map(|input| input.run).collect()
+/// The runs of the parts among `inputs` of result lane `lane` over `track`.
+fn parts(inputs: impl Iterator<Item = (TrackRef, ResultLane)>, (track, lane): (TrackId, ResultLane)) -> Vec<RunId> {
+    inputs
+        .filter(|(input, on)| (input.track, *on) == (track, lane))
+        .map(|(input, _)| input.run)
+        .collect()
 }
 
 /// The entry `id` of a result lane of `kind` over `track` of `store` that computes the parts of the runs that wait,
@@ -128,19 +131,19 @@ fn compute_entry<S>((id, kind): (&str, &Kind<S>), (store, track): (&Store, Track
     }
 }
 
-/// The Analyse entries of the lane of `track`: Spectrogram of a sound, Bursts of a series, Rate of events; each off
-/// once the lane has one, over any of its runs (TL-244).
-fn analyse_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
+/// The Analyse entries of the lane of `track`: Spectrogram of a sound, Bursts of a series, Rate of events. One the lane
+/// has already is offered again: another result lane beside it (TL-249).
+fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
     let mut entries = Vec::new();
     #[cfg(not(target_arch = "wasm32"))]
     if crate::spectrogram::sound_of(store, track).is_some() {
-        entries.push(crate::spectrogram::analyse_entry(known.spectrograms.iter().any(|s| s.input.track == track)));
+        entries.push(crate::spectrogram::analyse_entry());
     }
     if bursts::series_of(store, track).is_some() {
-        entries.push(bursts::analyse_entry(known.bursts.iter().any(|b| b.input.track == track)));
+        entries.push(bursts::analyse_entry());
     }
     if rate::events_of(store, track).is_some() {
-        entries.push(rate::analyse_entry(known.rates.iter().any(|r| r.input.track == track)));
+        entries.push(rate::analyse_entry());
         entries.extend(view_entries());
     }
     entries

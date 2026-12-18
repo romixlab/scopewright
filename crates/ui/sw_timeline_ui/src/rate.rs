@@ -11,13 +11,14 @@ use sw_panels::Api;
 /// The command of entry `id` of the lane of `rate`, said in words, as a call to send.
 pub(crate) fn command(api: Api, rate: &RateInfoOwned, id: &str) -> Option<(String, Call)> {
     if id == sw_jobs::rate::REMOVE {
-        return Some(removed(api, Analysis::Rate, rate.input));
+        return Some(removed(api, Analysis::Rate, (rate.input, rate.lane)));
     }
+    let on = (rate.input, Some(rate.lane));
     if id == sw_jobs::rate::COMPUTE {
         let what = "Compute waiting rates".to_owned();
-        return Some((what.clone(), Box::pin(started(api, rate.input, rate.settings.clone().into(), what))));
+        return Some((what.clone(), Box::pin(started(api, on, rate.settings.clone().into(), what))));
     }
     let settings = sw_jobs::rate::changed(&rate.settings, id)?;
     let what = "New rate settings".to_owned();
-    Some((what.clone(), Box::pin(started(api, rate.input, settings.into(), what))))
+    Some((what.clone(), Box::pin(started(api, on, settings.into(), what))))
 }

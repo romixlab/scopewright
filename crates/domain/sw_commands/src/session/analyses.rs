@@ -12,7 +12,7 @@ use sw_jobs::Offer;
 use sw_session_api::SessionError;
 use sw_session_api::{
     ANALYSES_MAX, AnalysisInfoOwned, AnalysisKind, AnalysisOfferOwned, AnalysisPresetOwned, AnalysisSettingsOwned, JobId, JobStateOwned,
-    OFFERS_MAX, PRESETS_MAX, SpectrogramInfo,
+    OFFERS_MAX, PRESETS_MAX, ResultLane, SpectrogramInfo,
 };
 use wire_weaver::CallContext;
 #[cfg(target_arch = "wasm32")]
@@ -40,13 +40,13 @@ impl<'a> AnalysesLevel<'a> {
 }
 
 impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
-    async fn start(&self, cx: &CallContext, track: TrackRef, settings: AnalysisSettingsOwned) -> Reply<JobId> {
+    async fn start(&self, cx: &CallContext, track: TrackRef, lane: Option<ResultLane>, settings: AnalysisSettingsOwned) -> Reply<JobId> {
         let session = self.area.analysed(cx, track)?;
         let me = (&session, self.area.me(cx)?);
         match settings {
-            AnalysisSettingsOwned::Spectrogram(settings) => spectrogram(me, track, settings),
-            AnalysisSettingsOwned::Bursts(settings) => sw_jobs::bursts::start(me, track, settings),
-            AnalysisSettingsOwned::Rate(settings) => sw_jobs::rate::start(me, (track, settings)),
+            AnalysisSettingsOwned::Spectrogram(settings) => spectrogram(me, (track, lane), settings),
+            AnalysisSettingsOwned::Bursts(settings) => sw_jobs::bursts::start(me, (track, lane), settings),
+            AnalysisSettingsOwned::Rate(settings) => sw_jobs::rate::start(me, (track, lane), settings),
             AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
         }
     }
@@ -61,12 +61,12 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         Ok(MaxLen::new(list.collect()).expect("the session keeps at most ANALYSES_MAX"))
     }
 
-    async fn drop(&self, cx: &CallContext, track: TrackRef, kind: AnalysisKind) -> Reply<()> {
+    async fn drop(&self, cx: &CallContext, track: TrackRef, kind: AnalysisKind, lane: ResultLane) -> Reply<()> {
         let session = self.area.session(cx);
         match kind {
-            AnalysisKind::Spectrogram => drop_spectrogram(&session, track),
-            AnalysisKind::Bursts => sw_jobs::bursts::drop_one(&*session, track),
-            AnalysisKind::Rate => sw_jobs::rate::drop_one(&*session, track),
+            AnalysisKind::Spectrogram => drop_spectrogram(&session, (track, lane)),
+            AnalysisKind::Bursts => sw_jobs::bursts::drop_one(&*session, (track, lane)),
+            AnalysisKind::Rate => sw_jobs::rate::drop_one(&*session, (track, lane)),
             AnalysisKind::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
         }
     }
@@ -101,15 +101,23 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
     }
 }
 
-/// Starts the spectrogram of `track`; the browser computes none.
+/// Starts the spectrogram of `track` on result lane `lane`, a new one with none; the browser computes none.
 #[cfg(not(target_arch = "wasm32"))]
-fn spectrogram(me: (&Arc<Session>, sw_api_types::ActorId), track: TrackRef, settings: sw_session_api::SpectrogramSettings) -> Reply<JobId> {
-    sw_jobs::spectrogram::start(me, track, settings)
+fn spectrogram(
+    me: (&Arc<Session>, sw_api_types::ActorId),
+    on: (TrackRef, Option<ResultLane>),
+    settings: sw_session_api::SpectrogramSettings,
+) -> Reply<JobId> {
+    sw_jobs::spectrogram::start(me, on, settings)
 }
 
 /// Starts the spectrogram of `track`; the browser computes none.
 #[cfg(target_arch = "wasm32")]
-fn spectrogram(_: (&Arc<Session>, sw_api_types::ActorId), _: TrackRef, _: sw_session_api::SpectrogramSettings) -> Reply<JobId> {
+fn spectrogram(
+    _: (&Arc<Session>, sw_api_types::ActorId),
+    _: (TrackRef, Option<ResultLane>),
+    _: sw_session_api::SpectrogramSettings,
+) -> Reply<JobId> {
     Err(Error::unavailable(NO_SPECTROGRAMS).into())
 }
 
@@ -125,15 +133,15 @@ fn spectrograms(_session: &Session) -> Vec<SpectrogramInfo> {
     Vec::new()
 }
 
-/// Drops the spectrogram of `track`; the browser holds none.
+/// Drops result lane `lane` of the spectrograms of `track`; the browser holds none.
 #[cfg(not(target_arch = "wasm32"))]
-fn drop_spectrogram(session: &Session, track: TrackRef) -> Reply<()> {
-    sw_jobs::spectrogram::drop_one(session, track)
+fn drop_spectrogram(session: &Session, on: (TrackRef, ResultLane)) -> Reply<()> {
+    sw_jobs::spectrogram::drop_one(session, on)
 }
 
-/// Drops the spectrogram of `track`; the browser holds none.
+/// Drops result lane `lane` of the spectrograms of `track`; the browser holds none.
 #[cfg(target_arch = "wasm32")]
-fn drop_spectrogram(_session: &Session, _track: TrackRef) -> Reply<()> {
+fn drop_spectrogram(_session: &Session, _on: (TrackRef, ResultLane)) -> Reply<()> {
     Err(CallError::Api(SessionError::NotFound))
 }
 

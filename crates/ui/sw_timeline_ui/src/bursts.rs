@@ -13,13 +13,14 @@ use sw_panels::Api;
 /// The command of entry `id` of the lane of `bursts`, said in words, as a call to send.
 pub(crate) fn command(api: Api, bursts: &BurstsInfo, presets: &[AnalysisPresetOwned], id: &str) -> Option<(String, Call)> {
     if id == sw_jobs::bursts::REMOVE {
-        return Some(removed(api, Analysis::Bursts, bursts.input));
+        return Some(removed(api, Analysis::Bursts, (bursts.input, bursts.lane)));
     }
+    let on = (bursts.input, Some(bursts.lane));
     if id == sw_jobs::bursts::COMPUTE {
         let what = "Compute waiting bursts".to_owned();
-        return Some((what.clone(), Box::pin(started(api, bursts.input, bursts.settings.into(), what))));
+        return Some((what.clone(), Box::pin(started(api, on, bursts.settings.into(), what))));
     }
     let settings = sw_jobs::bursts::changed(bursts.settings, id, presets)?;
     let what = "New bursts settings".to_owned();
-    Some((what.clone(), Box::pin(started(api, bursts.input, settings.into(), what))))
+    Some((what.clone(), Box::pin(started(api, on, settings.into(), what))))
 }

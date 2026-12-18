@@ -5,11 +5,13 @@
 //! over the track they read. A job sees its session through [Host], whose [Work] holds the jobs and the results.
 //! [Bursts] and [Rate] are the eventfull producers the bursts and rate analyses run. A save writes each result's
 //! recipe, and an opened project computes again the results it lacks the data of ([recipes]). [BurstDescriber] tells a
-//! burst as text (AI-20).
+//! burst as text (AI-20). A track takes an analysis several times, a result lane each, whose [heads] name what
+//! differs (TL-249).
 
 mod analysis;
 pub mod bursts;
 mod describe;
+pub mod heads;
 mod jobs;
 pub mod offers;
 mod producer;

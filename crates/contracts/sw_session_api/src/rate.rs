@@ -107,6 +107,8 @@ impl RateSettingsOwned {
 pub struct RateInfo<'i> {
     /// The events track it counts.
     pub input: TrackRef,
+    /// Which of the rate result lanes of `input`'s track it is a part of (TL-249).
+    pub lane: crate::ResultLane,
     /// How it is counted.
     pub settings: RateSettings<'i>,
     /// The job that counts it: `session.jobs.one` tells how far it got. `None` for a result found again in an opened

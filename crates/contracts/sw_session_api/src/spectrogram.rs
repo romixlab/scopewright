@@ -87,6 +87,8 @@ impl SpectrogramSettings {
 pub struct SpectrogramInfo {
     /// The sound track it is of.
     pub input: TrackRef,
+    /// Which of the spectrogram result lanes of `input`'s track it is a part of (TL-249).
+    pub lane: crate::ResultLane,
     /// How it is computed.
     pub settings: SpectrogramSettings,
     /// The job that computes it: `session.jobs.one` tells how far it got. `None` for a spectrogram found again in an

@@ -12,8 +12,8 @@ use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
 use sw_commands::HeldTasks;
 use sw_session_api::{
-    Analyses as _, AnalysisKind, FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, Session as _,
-    SessionError, SpectrogramSettings, SpectrumEngine, Tapes as _,
+    Analyses as _, AnalysisKind, FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, ResultLane, Session as _,
+    SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow, Tapes as _,
 };
 use sw_sound_testkit::Clip;
 use wire_weaver::call::CallError;
@@ -80,7 +80,7 @@ async fn a_spectrogram_shows_and_new_settings_replace_it() {
     let input = sound(&bench).await;
     let store = bench.commands.captures().store().clone();
 
-    let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
+    let job = session.analyses().start(&cx, input, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
     assert_eq!(session.jobs().one(&cx, job).await.expect("listed").done.get(), 1000, "all of it");
     let listed = analysed(&session, &cx).await.spectrograms;
@@ -90,7 +90,7 @@ async fn a_spectrogram_shows_and_new_settings_replace_it() {
     assert!(shows(&store, output.run), "the result shows over its track");
 
     let wider = SpectrogramSettings { fft: Count::new(2048), overlap: Count::new(1024), ..SMALL };
-    let rerun = session.analyses().start(&cx, input, wider.into()).await.expect("begun again");
+    let rerun = session.analyses().start(&cx, input, Some(ResultLane(0)), wider.into()).await.expect("begun again");
     assert_eq!(bench.ended(rerun).await, JobStateOwned::Done);
     let listed = analysed(&session, &cx).await.spectrograms;
     assert_eq!(listed.len(), 1, "one per track");
@@ -100,11 +100,15 @@ async fn a_spectrogram_shows_and_new_settings_replace_it() {
     let second = second.output;
     assert!(shows(&store, second.run), "the new one shows");
 
-    session.analyses().drop(&cx, input, AnalysisKind::Spectrogram).await.expect("dropped");
+    session
+        .analyses()
+        .drop(&cx, input, AnalysisKind::Spectrogram, ResultLane(0))
+        .await
+        .expect("dropped");
     assert!(analysed(&session, &cx).await.spectrograms.is_empty(), "none left");
     assert!(discarded(&store, second.run), "its run is gone");
     assert_eq!(
-        refused(session.analyses().drop(&cx, input, AnalysisKind::Spectrogram).await),
+        refused(session.analyses().drop(&cx, input, AnalysisKind::Spectrogram, ResultLane(0)).await),
         Some(SessionError::NotFound)
     );
 }
@@ -121,9 +125,9 @@ async fn two_sound_tracks_spectrograms_land_on_lanes_of_their_own_and_a_rerun_to
     assert_ne!(one, two, "two distinct sound tracks");
     let store = bench.commands.captures().store().clone();
 
-    let first_job = session.analyses().start(&cx, one, SMALL.into()).await.expect("begun");
+    let first_job = session.analyses().start(&cx, one, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
     assert_eq!(bench.ended(first_job).await, JobStateOwned::Done);
-    let second_job = session.analyses().start(&cx, two, SMALL.into()).await.expect("begun");
+    let second_job = session.analyses().start(&cx, two, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
     assert_eq!(bench.ended(second_job).await, JobStateOwned::Done);
 
     let listed = analysed(&session, &cx).await.spectrograms;
@@ -135,7 +139,7 @@ async fn two_sound_tracks_spectrograms_land_on_lanes_of_their_own_and_a_rerun_to
     assert!(shows(&store, second.output.run), "the second lane shows too, not hidden by the first");
 
     let wider = SpectrogramSettings { fft: Count::new(2048), overlap: Count::new(1024), ..SMALL };
-    let rerun = session.analyses().start(&cx, one, wider.into()).await.expect("begun again");
+    let rerun = session.analyses().start(&cx, one, Some(ResultLane(0)), wider.into()).await.expect("begun again");
     assert_eq!(bench.ended(rerun).await, JobStateOwned::Done);
 
     let listed = analysed(&session, &cx).await.spectrograms;
@@ -165,7 +169,7 @@ async fn a_saved_project_opens_with_its_spectrogram() {
             .use_analysis_settings(sw_settings::AnalysisSettings { spectrogram: always, ..Default::default() });
         let session = bench.served.session();
         let input = sound(&bench).await;
-        let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
+        let job = session.analyses().start(&cx, input, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
         assert_eq!(bench.ended(job).await, JobStateOwned::Done);
         let saved = analysed(&session, &cx).await.spectrograms.first().copied().expect("one spectrogram");
         session.project().save_as(&cx, at(&file)).await.expect("saved");
@@ -180,7 +184,11 @@ async fn a_saved_project_opens_with_its_spectrogram() {
     let found = listed.first().copied().expect("the saved spectrogram");
     assert_eq!(found, sw_session_api::SpectrogramInfo { job: None, ..saved }, "the same, without its job");
     assert!(shows(bench.commands.captures().store(), found.output.run), "its lane shows");
-    session.analyses().drop(&cx, saved.input, AnalysisKind::Spectrogram).await.expect("dropped");
+    session
+        .analyses()
+        .drop(&cx, saved.input, AnalysisKind::Spectrogram, ResultLane(0))
+        .await
+        .expect("dropped");
     assert!(analysed(&session, &cx).await.spectrograms.is_empty(), "none left");
 }
 
@@ -194,7 +202,7 @@ async fn a_spectrogram_computed_at_a_save_is_computed_again_on_open() {
         let bench = Bench::on_files();
         let session = bench.served.session();
         let input = sound(&bench).await;
-        let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
+        let job = session.analyses().start(&cx, input, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
         assert_eq!(bench.ended(job).await, JobStateOwned::Done);
         analysed(&session, &cx).await.spectrograms.first().copied().expect("one spectrogram")
     };
@@ -203,7 +211,7 @@ async fn a_spectrogram_computed_at_a_save_is_computed_again_on_open() {
         let bench = Bench::on_files_on(tasks.clone());
         let session = bench.served.session();
         let input = sound(&bench).await;
-        let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
+        let job = session.analyses().start(&cx, input, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
         session.project().save_as(&cx, at(&file)).await.expect("saved");
         assert!(tasks.take().is_some(), "the job is held: it runs past the save");
         assert_eq!(session.jobs().one(&cx, job).await.expect("listed").state, JobStateOwned::Running);
@@ -231,13 +239,13 @@ async fn a_job_cancelled_or_replaced_before_it_runs_stops() {
     let input = sound(&bench).await;
     let store = bench.commands.captures().store().clone();
 
-    let job = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
+    let job = session.analyses().start(&cx, input, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
     session.jobs().cancel(&cx, job).await.expect("cancelled");
     assert_eq!(bench.ended(job).await, JobStateOwned::Cancelled);
     assert_eq!(analysed(&session, &cx).await.spectrograms.len(), 1, "a cancelled spectrogram stays");
 
-    let replaced = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun");
-    let replacing = session.analyses().start(&cx, input, SMALL.into()).await.expect("begun again");
+    let replaced = session.analyses().start(&cx, input, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
+    let replacing = session.analyses().start(&cx, input, Some(ResultLane(0)), SMALL.into()).await.expect("begun again");
     assert_eq!(bench.ended(replaced).await, JobStateOwned::Cancelled, "replaced while it waited");
     assert_eq!(bench.ended(replacing).await, JobStateOwned::Done);
     let shown: Vec<_> = store.snapshot().expect("a snapshot").layers.values().flatten().map(|layer| layer.run).collect();
@@ -260,17 +268,131 @@ async fn bad_settings_tapes_and_tracks_are_refused() {
         SpectrogramSettings { fft: Count::new(32), overlap: Count::new(0), ..SMALL },
         SpectrogramSettings { overlap: Count::new(1024), ..SMALL },
     ] {
-        let reply = session.analyses().start(&cx, input, bad.into()).await;
+        let reply = session.analyses().start(&cx, input, Some(ResultLane(0)), bad.into()).await;
         assert!(matches!(reply, Err(CallError::Common(_))), "{bad:?}: {reply:?}");
     }
     let elsewhere = TrackRef { run: RunId { record: [9; 16], nonce: 9 }, ..input };
-    let reply = session.analyses().start(&cx, elsewhere, SMALL.into()).await;
+    let reply = session.analyses().start(&cx, elsewhere, Some(ResultLane(0)), SMALL.into()).await;
     assert_eq!(refused(reply), Some(SessionError::Lookup { lookup: LookupError::UnknownTape }));
     let no_track = TrackRef { track: sw_api_types::TrackId(0xdead), ..input };
-    assert_eq!(refused(session.analyses().start(&cx, no_track, SMALL.into()).await), Some(SessionError::NotSound));
+    assert_eq!(
+        refused(session.analyses().start(&cx, no_track, Some(ResultLane(0)), SMALL.into()).await),
+        Some(SessionError::NotSound)
+    );
     let jobs = session.jobs().list(&cx).await.expect("the jobs");
     assert!(
         jobs.iter().all(|job| job.path.as_str() == "session.tapes.open_sound"),
         "nothing refused starts a job: {jobs:?}"
     );
+}
+
+/// Settings other than [SMALL]: twice the points, and Blackman-Harris.
+const OTHER: SpectrogramSettings = SpectrogramSettings {
+    fft: Count::new(2048),
+    overlap: Count::new(1024),
+    window: SpectrumWindow::BlackmanHarris,
+    ..SMALL
+};
+
+/// The spectrogram of lane `lane` among `listed`.
+fn lane_of(listed: &[SpectrogramInfo], lane: u32) -> SpectrogramInfo {
+    listed.iter().find(|s| s.lane == ResultLane(lane)).copied().expect("the lane's spectrogram")
+}
+
+/// A sound takes the spectrogram again: each one a lane of its own with its own settings, side by side. A change of
+/// one lane's settings and its Remove leave the other as it is.
+#[tokio::test(start_paused = true)]
+async fn a_sound_takes_a_spectrogram_again_as_a_lane_of_its_own() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let input = sound(&bench).await;
+    let store = bench.commands.captures().store().clone();
+
+    let first = session.analyses().start(&cx, input, None, SMALL.into()).await.expect("begun");
+    assert_eq!(bench.ended(first).await, JobStateOwned::Done);
+    let second = session.analyses().start(&cx, input, None, OTHER.into()).await.expect("begun beside it");
+    assert_eq!(bench.ended(second).await, JobStateOwned::Done);
+    let listed = analysed(&session, &cx).await.spectrograms;
+    assert_eq!(listed.len(), 2, "two lanes: {listed:?}");
+    let (one, two) = (lane_of(&listed, 0), lane_of(&listed, 1));
+    assert_eq!((one.input, one.settings, one.job), (input, SMALL, Some(first)), "the first lane");
+    assert_eq!((two.input, two.settings, two.job), (input, OTHER, Some(second)), "the second lane");
+    assert_ne!(one.output.track, two.output.track, "a track each");
+    assert!(shows(&store, one.output.run), "the first shows");
+    assert!(shows(&store, two.output.run), "the second shows beside it");
+
+    let hann = SpectrogramSettings { window: SpectrumWindow::Hann, ..OTHER };
+    let rerun = session.analyses().start(&cx, input, Some(two.lane), hann.into()).await.expect("begun again");
+    assert_eq!(bench.ended(rerun).await, JobStateOwned::Done);
+    let listed = analysed(&session, &cx).await.spectrograms;
+    assert_eq!(listed.len(), 2, "still two lanes");
+    assert_eq!(lane_of(&listed, 0), one, "the first untouched");
+    let again = lane_of(&listed, 1);
+    assert_eq!((again.settings, again.job), (hann, Some(rerun)), "the second's new settings");
+    assert_eq!(again.output.track, two.output.track, "on the same lane");
+    assert!(discarded(&store, two.output.run), "the second's old run is gone");
+
+    session.analyses().drop(&cx, input, AnalysisKind::Spectrogram, again.lane).await.expect("dropped");
+    let listed = analysed(&session, &cx).await.spectrograms;
+    assert_eq!(listed, vec![one], "the first alone is left");
+    assert!(shows(&store, one.output.run), "and still shows");
+    assert_eq!(
+        refused(session.analyses().drop(&cx, input, AnalysisKind::Spectrogram, again.lane).await),
+        Some(SessionError::NotFound)
+    );
+}
+
+/// Two spectrograms of one sound with other settings, both listed again in a project opened from a save: `save` says
+/// whether their data was saved or their recipes are computed again.
+async fn two_kept_on_save_and_open(save: sw_settings::SaveData) {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("ice.wwt");
+    let cx = Bench::person();
+    let settings = sw_settings::AnalysisKind { save, ..sw_settings::AnalysisSettings::default().spectrogram };
+    let analysis = sw_settings::AnalysisSettings { spectrogram: settings, ..Default::default() };
+    let saved = {
+        let bench = Bench::on_files();
+        bench.commands.use_analysis_settings(analysis.clone());
+        let session = bench.served.session();
+        let input = sound(&bench).await;
+        for settings in [SMALL, OTHER] {
+            let job = session.analyses().start(&cx, input, None, settings.into()).await.expect("begun");
+            assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+        }
+        let saved = analysed(&session, &cx).await.spectrograms;
+        session.project().save_as(&cx, at(&file)).await.expect("saved");
+        saved
+    };
+    assert_eq!(saved.len(), 2, "two lanes saved: {saved:?}");
+
+    let bench = Bench::on_files();
+    bench.commands.use_analysis_settings(analysis);
+    let session = bench.served.session();
+    session.open(&cx, at(&file)).await.expect("opened");
+    for job in analysed(&session, &cx).await.spectrograms.iter().filter_map(|s| s.job) {
+        assert_eq!(bench.ended(job).await, JobStateOwned::Done, "computed again");
+    }
+    let listed = analysed(&session, &cx).await.spectrograms;
+    assert_eq!(listed.len(), 2, "{save:?}: both lanes again: {listed:?}");
+    for lane in [0, 1] {
+        let (was, is) = (lane_of(&saved, lane), lane_of(&listed, lane));
+        assert_eq!(
+            (is.input, is.settings, is.output.track),
+            (was.input, was.settings, was.output.track),
+            "{save:?}: lane {lane}"
+        );
+        assert_eq!(is.steps, was.steps, "{save:?}: lane {lane}'s steps");
+        assert!(shows(bench.commands.captures().store(), is.output.run), "{save:?}: lane {lane} shows");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_spectrograms_of_one_sound_are_both_saved_and_opened() {
+    two_kept_on_save_and_open(sw_settings::SaveData::Always).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_spectrograms_of_one_sound_are_computed_again_from_their_recipes_on_open() {
+    two_kept_on_save_and_open(sw_settings::SaveData::Never).await;
 }

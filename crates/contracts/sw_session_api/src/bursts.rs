@@ -119,6 +119,8 @@ impl BurstsSettings {
 pub struct BurstsInfo {
     /// The series track they are of.
     pub input: TrackRef,
+    /// Which of the bursts result lanes of `input`'s track it is a part of (TL-249).
+    pub lane: crate::ResultLane,
     /// How they are found.
     pub settings: BurstsSettings,
     /// The job that finds them: `session.jobs.one` tells how far it got. `None` for a result found again in an opened
