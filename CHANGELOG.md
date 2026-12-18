@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-18
+
 ### Added
 
 - A saved project keeps each analysis' recipe; one still computing at the save is computed again on open (TL-230).
