@@ -189,8 +189,11 @@ async fn three_new_sessions_take_distinct_default_colours() {
     let bench = Bench::new();
     let person = Bench::person();
     let session = bench.served.session();
-    session.new(&person, name("bench B")).await.expect("room for one more");
-    session.new(&person, name("bench C")).await.expect("room for one more");
+    session.tab(&person, SESSION).await.expect("a tab on session 1");
+    let b = session.new(&person, name("bench B")).await.expect("room for one more");
+    session.tab(&person, b).await.expect("a tab on B");
+    let c = session.new(&person, name("bench C")).await.expect("room for one more");
+    session.tab(&person, c).await.expect("a tab on C");
     let list = session.list(&person).await.expect("readable");
     let colours: std::collections::BTreeSet<u8> = list.iter().filter_map(|info| info.colour).collect();
     assert_eq!(colours.len(), 3, "three sessions, three distinct colours: {list:?}");
