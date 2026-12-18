@@ -175,8 +175,11 @@ impl Window {
         if let Some(clicked) = &out.bottom.clicked {
             self.files.answer(clicked);
         }
-        if let Some((id, index)) = &out.bottom.chosen {
-            self.files.choose(id, *index);
+        // a choice of the bottom bar lists a few places: one past u8 is none of them
+        if let Some((id, index)) = &out.bottom.chosen
+            && let Ok(index) = u8::try_from(*index)
+        {
+            self.files.choose(id, sw_api::sw_api_types::ww_si::Index::new(index));
         }
         for fired in &out.fired {
             self.keeper.fire(fired.id);

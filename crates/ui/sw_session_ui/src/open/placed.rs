@@ -8,6 +8,8 @@ use sw_api::sw_api_types::{RunId, SessionTime, TrackRef};
 use sw_api::sw_session_api::{JobId, OntoStart};
 use ve_dash::Item;
 use ve_theme::Tone;
+use ww_si::Index;
+use ww_si::units::Entry;
 
 /// Where a drop on a sound lane places its files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,8 +120,8 @@ impl Offer {
 
     /// Takes the choice of place `index` in `id`: the runs to remove before its files are placed again; none when
     /// `id` is no choice of its, or the place is the same.
-    pub(super) fn choose(&mut self, id: &str, index: usize) -> Option<Vec<RunId>> {
-        let place = *Place::ALL.get(index)?;
+    pub(super) fn choose(&mut self, id: &str, index: Index<Entry, u8>) -> Option<Vec<RunId>> {
+        let place = *Place::ALL.get(usize::from(index.get()))?;
         if id != format!("{PREFIX}{}.choice", self.key) || place == self.place || self.moving {
             return None;
         }
@@ -152,7 +154,7 @@ pub(super) const fn how(place: Place, (track, at): (TrackRef, SessionTime)) -> H
 
 #[cfg(test)]
 mod tests {
-    use super::{Offer, Place};
+    use super::{Index, Offer, Place};
     use std::path::PathBuf;
     use sw_api::sw_api_types::ww_si::Nanos;
     use sw_api::sw_api_types::{RunId, SessionTime, TrackId, TrackRef};
@@ -169,11 +171,11 @@ mod tests {
     #[test]
     fn another_place_removes_the_runs_once_the_same_place_nothing() {
         let mut offer = offer();
-        assert_eq!(offer.choose("open.place.3.choice", 0), None, "the place it has");
-        assert_eq!(offer.choose("open.place.2.choice", 1), None, "an older drop's choice");
-        let runs = offer.choose("open.place.3.choice", 1).expect("Append moves it");
+        assert_eq!(offer.choose("open.place.3.choice", Index::new(0)), None, "the place it has");
+        assert_eq!(offer.choose("open.place.2.choice", Index::new(1)), None, "an older drop's choice");
+        let runs = offer.choose("open.place.3.choice", Index::new(1)).expect("Append moves it");
         assert_eq!(runs, [RunId { record: [2; 16], nonce: 1 }]);
-        assert_eq!(offer.choose("open.place.3.choice", 2), None, "nothing while it moves");
+        assert_eq!(offer.choose("open.place.3.choice", Index::new(2)), None, "nothing while it moves");
         assert_eq!(offer.moved(), [PathBuf::from("a.wav")]);
         assert!(offer.kept("open.place.3.keep"));
     }

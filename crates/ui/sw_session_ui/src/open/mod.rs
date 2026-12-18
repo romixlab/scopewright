@@ -39,6 +39,8 @@ use ve_basics::calls::{Calls, Feed};
 use ve_dash::{Item, Jobs};
 use ve_theme::Tone;
 use wire_weaver::call::BoxFuture;
+use ww_si::Index;
+use ww_si::units::Entry;
 
 pub use asks::{DONT_OPEN, KEEP_IN_RAM, SPILL_FIRST};
 pub use placed::{KEEP, PLACED, Place};
@@ -226,7 +228,7 @@ impl Files {
     }
 
     /// Takes the bottom bar's choice of option `index` in `id`; returns whether it moved the last drop's files.
-    pub fn choose(&mut self, id: &str, index: usize) -> bool {
+    pub fn choose(&mut self, id: &str, index: Index<Entry, u8>) -> bool {
         let Some(offer) = &mut self.offer else { return false };
         let key = offer.key();
         let Some(runs) = offer.choose(id, index) else { return false };
