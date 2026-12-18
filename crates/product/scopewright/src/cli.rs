@@ -215,7 +215,16 @@ mod tests {
             "analysis.bursts.save",
             "analysis.rate.save",
         ];
-        let sections = ["mcp", "agents", "bursts", "session", "projects", "analysis.spectrogram", "analysis.bursts", "analysis.rate"];
+        let sections = [
+            "mcp",
+            "agents",
+            "bursts",
+            "session",
+            "projects",
+            "analysis.spectrogram",
+            "analysis.bursts",
+            "analysis.rate",
+        ];
         assert_eq!(shown, [&sections[..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();
         assert_eq!(set[0], "mcp.socket=");
