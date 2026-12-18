@@ -9,6 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - Once File, Import has read a file, the timeline glides to it (FILE-5).
 - A spectrogram of a sound shorter than one frame shows its lane, saying why it is empty (TL-252).
+- BUILDING.md describes the Windows build; `just install` and the other recipes run on Windows (PLAT-43).
 
 ### Changed
 
@@ -18,6 +19,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Fixed
 
 - A spectrogram lane no longer draws another run's cells in a corner at some zoom levels (TL-253).
+- A build in a new Cargo home found no wire_weaver checkout: the lock names its commit (PLAT-43).
 
 ## [0.26.0] - 2026-12-18
 

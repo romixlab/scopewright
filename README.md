@@ -62,6 +62,8 @@ cargo run
 just install     # scopewright on PATH, with its launcher entry and icon
 ```
 
+[BUILDING.md](BUILDING.md) describes the build on Windows and the tools it needs.
+
 ## Architecture
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how data flows from a device to the screen, which layer may
