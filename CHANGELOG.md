@@ -9,6 +9,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - A saved project keeps each analysis' recipe; one still computing at the save is computed again on open (TL-230).
 - File, Import: Audio… imports a sound file; CSV…, pcap… and Device log… are off with the reason (FILE-3).
+- Each project has its own colour from the host's palette, defaulted and changed by `session.set_colour`; contract version 30 (PLAT-8).
+- A project's colour bands its tab; the tab's menu picks it (PLAT-8).
+- A project's colour also bands its lane heads and source badge in a comparison (PLAT-8, TRK-22).
 
 ### Changed
 
@@ -51,9 +54,6 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The bottom bar shows a running save's progress; closing the window waits for the save to end (PLAT-8).
 - A spilled untitled project is offered back on the bottom bar after a quit or crash: Open or Discard (PLAT-20).
 - Setting `session.untitled_keep_days`: days an unopened untitled project is kept before removal, 14 by default (PLAT-20).
-- Each project has its own colour from the host's palette, defaulted and changed by `session.set_colour`; contract version 30 (PLAT-8).
-- A project's colour bands its tab; the tab's menu picks it (PLAT-8).
-- A project's colour also bands its lane heads and source badge in a comparison (PLAT-8, TRK-22).
 
 ### Changed
 
