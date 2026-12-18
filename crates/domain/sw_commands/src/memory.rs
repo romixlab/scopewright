@@ -26,6 +26,7 @@ use sw_capture::{CaptureError, Captures, Held, SessionClock};
 use sw_session_api::{AtLimit, ChangeKind, KeptOwned, SpillNote, SpillWhy, StorageOwned};
 use sw_settings::{Bytes, MemoryFull, SessionSettings};
 use wire_weaver::call::BoxFuture;
+use ww_si::exact_units::Rounding;
 use ww_si::exact_units::prefix::One;
 use ww_si::exact_units::units::Second;
 use ww_si::{Millis, Nanos, Secs};
@@ -82,12 +83,6 @@ impl Limits {
             untitled_keep: keep,
         }
     }
-}
-
-/// `idle` in whole seconds, as the setting gives it; past `u32::MAX` seconds, that.
-fn idle_secs(idle: Nanos<i64>) -> Secs<u32> {
-    let secs = idle.get() / 1_000_000_000;
-    Secs::new(u32::try_from(secs.max(0)).unwrap_or(u32::MAX))
 }
 
 impl Default for Limits {
@@ -291,7 +286,10 @@ fn look(session: &Session, stores: u64, watch: &mut Watch) -> Then {
     if let Some((at, idle)) = due
         && now >= at
     {
-        return Then::Spill(SpillWhy::Idle { spill_idle: idle_secs(idle) });
+        return Then::Spill(SpillWhy::Idle {
+            // in whole seconds, as the setting gives it; past `u32::MAX` seconds, that
+            spill_idle: idle.to_saturating::<One, u32>(Rounding::Floor),
+        });
     }
     let at = [due.map(|(at, _)| at), again].into_iter().flatten().min();
     Then::Wait { at, timed: true }

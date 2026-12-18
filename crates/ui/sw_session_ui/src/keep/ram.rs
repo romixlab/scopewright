@@ -8,6 +8,7 @@ use sw_api::sw_session_api::{AtLimit, KeptOwned, StorageOwned};
 use ve_basics::trim::bytes_text;
 use ve_dash::Item;
 use ve_theme::ActionButton;
+use ww_si::Secs;
 
 /// The item of the session's RAM limit while its data lies in RAM.
 pub const MEMORY: &str = "session.memory";
@@ -31,7 +32,7 @@ fn then_text(at_limit: AtLimit) -> &'static str {
 /// `session.memory_warn`, and the oldest data dropped, each once it began.
 pub(super) fn limit_notices(was: &StorageOwned, now: &StorageOwned) -> Vec<String> {
     let forecast = match (was.full_in, now.full_in) {
-        (None, Some(secs)) => Some(forecast_text(now, secs.get())),
+        (None, Some(full_in)) => Some(forecast_text(now, full_in)),
         _ => None,
     };
     let dropping = (was.dropped.get() == 0 && now.dropped.get() > 0).then(|| dropping_text(now));
@@ -39,12 +40,12 @@ pub(super) fn limit_notices(was: &StorageOwned, now: &StorageOwned) -> Vec<Strin
 }
 
 /// What the notice says once the RAM limit is expected within `session.memory_warn`.
-fn forecast_text(storage: &StorageOwned, secs: u32) -> String {
+fn forecast_text(storage: &StorageOwned, full_in: Secs<u32>) -> String {
     format!(
         "The session reaches its RAM limit of {} in about {} at the rate of the last half minute; then {}. Save it, \
          or spill it to disk, from the bottom bar.",
         bytes_text(storage.memory_max.get()),
-        ve_basics::countdown(0, i64::from(secs)),
+        ve_basics::countdown(0, i64::from(full_in.get())),
         then_text(storage.at_limit)
     )
 }
@@ -141,7 +142,7 @@ fn memory_hover(storage: &StorageOwned) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ww_si::{Count, Secs};
+    use ww_si::Count;
 
     const MIB: u64 = 1 << 20;
 
