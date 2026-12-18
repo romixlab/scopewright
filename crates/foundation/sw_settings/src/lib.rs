@@ -13,7 +13,7 @@ mod projects;
 mod session;
 
 pub use agents::AgentsSettings;
-pub use analysis::{AnalysisKind, AnalysisSettings, SaveData};
+pub use analysis::{AddedRun, AnalysisKind, AnalysisSettings, SaveData};
 pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
@@ -91,8 +91,11 @@ mod tests {
             "session.untitled_keep_days",
             "projects.similar_opens",
             "analysis.spectrogram.save",
+            "analysis.spectrogram.added",
             "analysis.bursts.save",
+            "analysis.bursts.added",
             "analysis.rate.save",
+            "analysis.rate.added",
         ];
         assert_eq!(names, expected);
         for key in &keys {
@@ -123,12 +126,13 @@ mod tests {
     fn a_file_sets_what_a_save_keeps_of_each_analysis() {
         use super::{Bytes, SaveData};
         let tool = tool("0.0.0");
-        let file = "[analysis.spectrogram]\nsave = { under = 1048576 }\n[analysis.rate]\nsave = \"never\"\n";
+        let file = "[analysis.spectrogram]\nsave = { under = 1048576 }\n[analysis.rate]\nsave = \"never\"\nadded = \"wait\"\n";
         let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
         assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
         assert_eq!(loaded.settings.analysis.spectrogram.save, SaveData::Under(Bytes::new(1 << 20)));
         assert_eq!(loaded.settings.analysis.rate.save, SaveData::Never);
         assert_eq!(loaded.settings.analysis.bursts.save, SaveData::Always, "the default stays");
+        assert_eq!(loaded.settings.analysis.rate.added, super::AddedRun::Wait);
     }
 
     #[test]

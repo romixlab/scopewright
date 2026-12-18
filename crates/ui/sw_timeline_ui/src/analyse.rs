@@ -212,6 +212,10 @@ fn spectrogram_result(api: Api, id: &str, known: &Known, track: TrackId) -> Opti
     if id == sw_jobs::spectrogram::REMOVE {
         return spectrogram_removed(api, input);
     }
+    if id == sw_jobs::spectrogram::COMPUTE {
+        let what = "Compute waiting spectrograms".to_owned();
+        return Some((what.clone(), Box::pin(compute(api, input, spectrogram.settings, what))));
+    }
     let settings = sw_jobs::spectrogram::changed(spectrogram.settings, id)?;
     let what = "New spectrogram settings".to_owned();
     Some((what.clone(), Box::pin(compute(api, input, settings, what))))

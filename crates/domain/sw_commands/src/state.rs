@@ -380,6 +380,10 @@ impl Host for Session {
     fn memory_max(&self) -> Bytes {
         locked(&self.limits).memory_max
     }
+
+    fn snapshots(&self) -> Option<&'static ww_snapshots::Resolver> {
+        *locked(&self.snapshots)
+    }
 }
 
 #[cfg(test)]

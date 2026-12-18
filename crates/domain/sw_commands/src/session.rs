@@ -313,7 +313,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
     async fn remove_file_run(&self, cx: &CallContext, run: RunId) -> Reply<()> {
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::onto::remove(self.process, cx, run);
+        return crate::onto::remove(self.process, (cx, self.me(cx)?), run);
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }
@@ -515,8 +515,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn count_rate(&self, cx: &CallContext, track: TrackRef, settings: RateSettingsOwned) -> Reply<JobId> {
-        let snapshots = *locked(&self.process.snapshots);
-        sw_jobs::rate::start((&self.analysed(cx, track)?, self.me(cx)?), (track, settings), snapshots)
+        sw_jobs::rate::start((&self.analysed(cx, track)?, self.me(cx)?), (track, settings))
     }
 
     async fn rates(&self, cx: &CallContext) -> Reply<MaxLen<Vec<RateInfoOwned>, RATES_MAX>> {

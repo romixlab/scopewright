@@ -3,13 +3,14 @@
 //!
 //! [Spectrogram::begin] registers the result's run with the store; each [Spectrogram::step] reads a bounded batch of
 //! the sound and seals the time steps it makes, so the caller reports progress and stops between batches. Once the
-//! first time step is written the result shows over its track, and the lane grows as the steps come.
+//! first time step is written the result shows over its track, over the span of the timeline it was begun for, and the
+//! lane grows as the steps come.
 
 use crate::SoundError;
 use crate::track::chain;
-use eventfull_core::{RunId, TrackId};
+use eventfull_core::{ClockSpan, RunId, TrackId};
 use eventfull_spectrogram::{Producer, Settings};
-use eventfull_store::{HeldRun, RunOptions, Store};
+use eventfull_store::{Aborted, HeldRun, RunOptions, Store};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 use ww_si::Count;
@@ -40,6 +41,8 @@ pub struct Spectrogram {
     held: HeldRun,
     input: TrackId,
     producer: Producer,
+    /// The span of the timeline the result shows over; `None`: all of it, over what lies below.
+    range: Option<ClockSpan>,
     /// Whether the result shows over its track.
     shown: bool,
 }
@@ -56,7 +59,8 @@ impl core::fmt::Debug for Spectrogram {
 
 impl Spectrogram {
     /// Begins the spectrogram of sound track `input` of run `input_run` in `store`, computed with `settings` on up to
-    /// `threads` threads, as a run of `store` written with `options`.
+    /// `threads` threads, as a run of `store` written with `options` that shows over `range` of the timeline: the
+    /// span of its input's file on a lane of several (TL-244); `None` shows it over all of it.
     ///
     /// # Errors
     ///
@@ -65,15 +69,14 @@ impl Spectrogram {
     pub fn begin(
         store: Arc<Store>,
         (input_run, input): (RunId, TrackId),
-        settings: Settings,
-        options: RunOptions,
-        threads: NonZeroUsize,
+        (settings, options): (Settings, RunOptions),
+        (range, threads): (Option<ClockSpan>, NonZeroUsize),
     ) -> Result<Self, SoundError> {
         crate::TrackSound::open(Arc::clone(&store), input_run, input)?;
         let held = store.read_run(input_run)?;
         let reader = chain(&held, input);
         let producer = Producer::begin_on(&store, input_run, reader, input, settings, options, threads.get())?;
-        Ok(Self { store, held, input, producer, shown: false })
+        Ok(Self { store, held, input, producer, range, shown: false })
     }
 
     /// The result's run.
@@ -101,8 +104,8 @@ impl Spectrogram {
     pub fn step(&mut self, samples_max: Count<Sample, u64>) -> Result<Read, SoundError> {
         let progress = self.producer.catch_up_by(chain(&self.held, self.input), samples_max.get())?;
         self.producer.seal()?;
-        if !self.shown && self.producer.track().is_some() {
-            self.store.set_current(self.run())?;
+        if let Some(track) = self.producer.track().filter(|_| !self.shown) {
+            self.store.put(self.run(), &[track], self.range, Aborted::Refuse)?;
             self.shown = true;
         }
         Ok(Read {

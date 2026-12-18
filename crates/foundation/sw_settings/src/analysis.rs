@@ -1,4 +1,5 @@
-//! What a save keeps of the derived tracks the analyses compute: per kind, their data or their recipe alone (TL-230).
+//! What a save keeps of the derived tracks the analyses compute: per kind, their data or their recipe alone (TL-230),
+//! and whether a run placed on an analysed lane later is computed at once (TL-244).
 
 use crate::session::Bytes;
 use schemars::JsonSchema;
@@ -19,9 +20,9 @@ pub struct AnalysisSettings {
 impl Default for AnalysisSettings {
     fn default() -> Self {
         Self {
-            spectrogram: AnalysisKind { save: SaveData::Never },
-            bursts: AnalysisKind { save: SaveData::Always },
-            rate: AnalysisKind { save: SaveData::Always },
+            spectrogram: AnalysisKind { save: SaveData::Never, added: AddedRun::Compute },
+            bursts: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
+            rate: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
         }
     }
 }
@@ -32,6 +33,19 @@ pub struct AnalysisKind {
     /// Whether a save keeps a result's data: always, never, or under a size in bytes. A result not kept is held in
     /// RAM, marked unsaved, and computed again when the project opens.
     pub save: SaveData,
+    /// Whether a run placed on an analysed lane later, such as a file dropped onto its track, gets its part of the
+    /// result at once, or waits until the lane's analysis is asked for again.
+    pub added: AddedRun,
+}
+
+/// What an analysis does with a run placed on its lane later (TL-244).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AddedRun {
+    /// Its part is computed at once, as a job of its own.
+    Compute,
+    /// It waits without a part; the lane's Compute entry computes what waits.
+    Wait,
 }
 
 /// Whether a save keeps a derived track's data.
@@ -59,7 +73,7 @@ impl SaveData {
 
 #[cfg(test)]
 mod tests {
-    use super::{AnalysisSettings, SaveData};
+    use super::{AddedRun, AnalysisSettings, SaveData};
     use crate::Bytes;
 
     #[test]
@@ -67,6 +81,13 @@ mod tests {
         let settings = AnalysisSettings::default();
         assert_eq!(settings.spectrogram.save, SaveData::Never);
         assert_eq!((settings.bursts.save, settings.rate.save), (SaveData::Always, SaveData::Always));
+    }
+
+    #[test]
+    fn a_run_added_to_an_analysed_lane_is_computed_at_once_by_default() {
+        let settings = AnalysisSettings::default();
+        let kinds = [settings.spectrogram, settings.bursts, settings.rate];
+        assert!(kinds.iter().all(|kind| kind.added == AddedRun::Compute), "{kinds:?}");
     }
 
     #[test]

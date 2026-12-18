@@ -1,7 +1,7 @@
 //! `session.spectrogram`: the spectrogram of a sound track as a job (TL-10).
 //!
-//! The job is one of the analyses (module `analysis`): one spectrogram per sound track, read in batches, its time steps
-//! shown over its grid track as they come, which the timeline draws as a heat-map lane. A project saved with one lists
+//! The job is one of the analyses (module `analysis`): a spectrogram per run of a sound track, a part of its lane read in
+//! batches, its time steps shown over its grid track as they come, which the timeline draws as a heat-map lane. A project saved with one lists
 //! it again when opened (TL-13): its run's record names the sound and the settings.
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
@@ -23,6 +23,8 @@ use ww_si::units::Sample;
 pub const TASK: &str = "sw-spectrogram";
 /// The id of Analyse ▸ Spectrogram.
 pub const SPECTROGRAM: &str = "analyse.spectrogram";
+/// The id of Compute on a spectrogram's lane: the parts of the runs that wait (TL-244).
+pub const COMPUTE: &str = "spectrogram.compute";
 /// The id of Remove on a spectrogram's lane.
 pub const REMOVE: &str = "spectrogram.remove";
 /// Samples of the sound a job reads between two looks at its stop flag: about a second at 192 kHz.
@@ -63,6 +65,8 @@ pub(crate) static KIND: Kind<SpectrogramSettings> = Kind {
     results: |work| &work.spectrograms,
     found,
     save: |settings| settings.spectrogram.save,
+    added: |settings| settings.spectrogram.added,
+    reads: |store, input| is_sound(store, input),
 };
 
 /// A spectrogram being computed, and the time steps it wrote.
@@ -103,24 +107,31 @@ fn found(store: &Store, run: RunId) -> Option<Found<SpectrogramSettings>> {
     Some(Found::of(input, wire(settings)?, track, steps))
 }
 
-/// Computes the spectrogram of `input` with `settings` as a job of `actor`, in place of one computed before.
-pub fn start<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, settings: SpectrogramSettings) -> Reply<JobId> {
+/// Computes the spectrogram of the lane of `input`'s track with `settings` as jobs of `actor`, a part per sound file on
+/// it (TL-244): the parts it lacks with its own settings, else every part anew. The job of `input`'s part.
+pub fn start<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: SpectrogramSettings) -> Reply<JobId> {
+    analysis::lane::start(&KIND, session, (input, settings), part)
+}
+
+/// Computes the spectrogram of `input`'s run alone, a part of its lane, in place of one computed before.
+pub(crate) fn part<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, settings: SpectrogramSettings) -> Reply<JobId> {
     if let Some(why) = settings.refused() {
         return Err(settings_refused(why));
     }
-    analysis::start(&KIND, (session, actor), (input, settings), |captures, options| {
-        let begun = Spectrogram::begin(Arc::clone(captures.store()), (input.run, input.track), producer(settings), options, threads());
+    analysis::start(&KIND, (session, actor), (input, settings), |captures, options, range| {
+        let input = (input.run, input.track);
+        let begun = Spectrogram::begin(Arc::clone(captures.store()), input, (producer(settings), options), (range, threads()));
         let spectrogram = begun.map_err(|error| refused(&error))?;
         let track = spectrogram.output();
         Ok((Computing { spectrogram, steps: 0 }, track))
     })
 }
 
-/// Computes again the spectrogram a project's recipe names: its producer's `settings` in shrink_wrap bytes, over
+/// Computes again the part of a lane a project's recipe names: its producer's `settings` in shrink_wrap bytes, over
 /// `input`.
 pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: &[u8]) -> Reply<JobId> {
     let settings = sw_sound::SpectrogramSettings::from_ww_bytes_owned(settings).ok().and_then(wire);
-    start(session, input, settings.ok_or_else(|| settings_refused(UNREAD))?)
+    part(session, input, settings.ok_or_else(|| settings_refused(UNREAD))?)
 }
 
 /// The session's spectrograms, of its store now.
@@ -140,7 +151,7 @@ fn info(entry: &Entry<SpectrogramSettings>) -> SpectrogramInfo {
     }
 }
 
-/// Drops the spectrogram of `input`: its job is cancelled and its run hidden.
+/// Drops the spectrogram of the lane of `input`'s track, every part: their jobs are cancelled and their runs hidden.
 pub fn drop_one<H: Host>(session: &H, input: TrackRef) -> Reply<()> {
     analysis::drop_one(&KIND, session, input)
 }
@@ -152,14 +163,15 @@ pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
 
 /// The sound track `track` of a run the store shows; `None` for a track that holds no sound file's samples.
 pub fn sound_of(store: &Store, track: TrackId) -> Option<TrackRef> {
-    crate::offers::runs_over(store, track).into_iter().find_map(|run| {
-        let described = store.described(run).ok()?;
-        let sound = described
-            .tracks
-            .values()
-            .any(|def| def.label == sw_sound::LABEL && describe::track_def_id(def) == track);
-        sound.then_some(TrackRef { run, track })
-    })
+    let runs = crate::offers::runs_over(store, track).into_iter();
+    runs.map(|run| TrackRef { run, track }).find(|input| is_sound(store, *input))
+}
+
+/// Whether `input` holds a sound file's samples in `store`.
+fn is_sound(store: &Store, input: TrackRef) -> bool {
+    let Ok(described) = store.described(input.run) else { return false };
+    let mut tracks = described.tracks.values();
+    tracks.any(|def| def.label == sw_sound::LABEL && describe::track_def_id(def) == input.track)
 }
 
 /// A sound lane's Analyse ▸ Spectrogram, off once it has one.

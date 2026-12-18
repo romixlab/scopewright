@@ -10,8 +10,8 @@ use ww_api::prelude::*;
 use ww_si::units::Sample;
 use ww_si::{Count, Nanos};
 
-/// Most rate results a session keeps: one per input track.
-pub const RATES_MAX: usize = 16;
+/// Most rate results a session keeps: a part per run of each analysed lane (TL-244).
+pub const RATES_MAX: usize = 64;
 /// Longest path of a filter's field, in bytes.
 pub const FIELD_PATH_MAX: usize = 128;
 /// Most names of a filter's field path.

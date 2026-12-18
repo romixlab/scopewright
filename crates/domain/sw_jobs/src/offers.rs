@@ -1,13 +1,14 @@
 //! What a track's lane offers to analyse (TL-10, TL-15, TL-17): the Analyse submenu's entries for a track with none
-//! yet, and a result's own entries — its settings, ticked where they hold, and Remove — for a track that already
-//! holds one.
+//! yet, and a result's own entries — its settings, ticked where they hold, Compute for the runs that wait (TL-244) and
+//! Remove — for a track that already holds one.
 //!
 //! [of] answers the same for a lane's menu and for `capture.analyses` (AI-1): the window maps each [Offer] to its
 //! menu widget, an agent reads them as they are.
 
+use crate::analysis::{Kind, lane};
 use crate::{bursts, rate};
 use std::collections::BTreeSet;
-use sw_api_types::{RunId, TrackId};
+use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_session_api::{BurstsInfo, BurstsPresetOwned, JobId, RateInfoOwned, SpectrogramInfo};
 use ww_si::Nanos;
@@ -70,36 +71,76 @@ pub fn runs_over(store: &Store, track: TrackId) -> Vec<RunId> {
     put.into_iter().chain(written).collect()
 }
 
-/// The entries of the lane of `track` that is an analysis' result: its settings and Remove. None for another lane.
+/// The entries of the lane of `track` that is an analysis' result: its settings, Compute and Remove. None for another
+/// lane.
 fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
     let running = |job: Option<JobId>| job.is_some_and(|job| known.running.contains(&job));
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(spectrogram) = known.spectrograms.iter().find(|s| s.output.track == track) {
-        return crate::spectrogram::settings_entries(spectrogram, running(spectrogram.job));
+        let parts = parts(known.spectrograms.iter().map(|s| s.input), spectrogram.input.track);
+        let mut entries = crate::spectrogram::settings_entries(spectrogram, running(spectrogram.job));
+        let compute = (crate::spectrogram::COMPUTE, &crate::spectrogram::KIND);
+        entries.push(compute_entry(compute, (store, spectrogram.input.track), &parts));
+        return entries;
     }
     if let Some(found) = known.bursts.iter().find(|b| b.output.track == track) {
         let channels = crate::Bursts::channels_of(store, (found.input.run, found.input.track));
-        return bursts::settings_entries(found, &known.presets, running(found.job), channels);
+        let parts = parts(known.bursts.iter().map(|b| b.input), found.input.track);
+        let mut entries = bursts::settings_entries(found, &known.presets, running(found.job), channels);
+        entries.push(compute_entry((bursts::COMPUTE, &bursts::KIND), (store, found.input.track), &parts));
+        return entries;
     }
     if let Some(found) = known.rates.iter().find(|r| r.output.track == track) {
-        return rate::settings_entries(found, running(found.job));
+        let parts = parts(known.rates.iter().map(|r| r.input), found.input.track);
+        let mut entries = rate::settings_entries(found, running(found.job));
+        entries.push(compute_entry((rate::COMPUTE, &rate::KIND), (store, found.input.track), &parts));
+        return entries;
     }
     Vec::new()
 }
 
+/// The runs of the parts among `inputs` of the lane of `track`.
+fn parts(inputs: impl Iterator<Item = TrackRef>, track: TrackId) -> Vec<RunId> {
+    inputs.filter(|input| input.track == track).map(|input| input.run).collect()
+}
+
+/// The entry `id` of a result lane of `kind` over `track` of `store` that computes the parts of the runs that wait,
+/// those without one among `parts` (TL-244); off while none waits.
+fn compute_entry<S>((id, kind): (&str, &Kind<S>), (store, track): (&Store, TrackId), parts: &[RunId]) -> Offer {
+    // TODO(TL-245): show the lane's status light at stale while a run waits, once eventfull has one (its TL-243).
+    let waiting = lane::waiting(kind, store, track, parts).len();
+    Offer {
+        id: id.to_owned(),
+        label: match waiting {
+            1 => "Compute 1 waiting run".to_owned(),
+            n => format!("Compute {n} waiting runs"),
+        },
+        hover: "Computes this lane over the runs placed on its track that have no result yet, such as a file dropped \
+                onto it, with the lane's settings. The parts it holds stay as they are."
+            .to_owned(),
+        off: (waiting == 0).then(|| {
+            "No run waits: each run on the track has its part. A run placed later waits where the analysis setting \
+             `added` is `wait`."
+                .to_owned()
+        }),
+        menu: Vec::new(),
+        checked: None,
+    }
+}
+
 /// The Analyse entries of the lane of `track`: Spectrogram of a sound, Bursts of a series, Rate of events; each off
-/// once the track has one.
+/// once the lane has one, over any of its runs (TL-244).
 fn analyse_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
     let mut entries = Vec::new();
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(sound) = crate::spectrogram::sound_of(store, track) {
-        entries.push(crate::spectrogram::analyse_entry(known.spectrograms.iter().any(|s| s.input == sound)));
+    if crate::spectrogram::sound_of(store, track).is_some() {
+        entries.push(crate::spectrogram::analyse_entry(known.spectrograms.iter().any(|s| s.input.track == track)));
     }
-    if let Some(input) = bursts::series_of(store, track) {
-        entries.push(bursts::analyse_entry(known.bursts.iter().any(|b| b.input == input)));
+    if bursts::series_of(store, track).is_some() {
+        entries.push(bursts::analyse_entry(known.bursts.iter().any(|b| b.input.track == track)));
     }
-    if let Some(input) = rate::events_of(store, track) {
-        entries.push(rate::analyse_entry(known.rates.iter().any(|r| r.input == input)));
+    if rate::events_of(store, track).is_some() {
+        entries.push(rate::analyse_entry(known.rates.iter().any(|r| r.input.track == track)));
         entries.extend(view_entries());
     }
     entries

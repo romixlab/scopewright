@@ -67,29 +67,34 @@ pub(crate) fn keep<H: Host, S>(kind: &Kind<S>, session: &H, settings: &AnalysisS
     }
 }
 
-/// Saves result `output` of `kind` into the project of `session` from now on, whatever its setting says (TL-242):
-/// `None` when no result of `kind` is written to `output`. Refused for a result some of whose data its RAM bound let
-/// go, and when the store refuses the save.
+/// Saves the result lane of `output`'s track, each part of it (TL-244), into the project of `session` from now on,
+/// whatever the setting of `kind` says (TL-242): `None` when no result of `kind` is written to that track. Refused for a
+/// part some of whose data its RAM bound let go, and when the store refuses the save.
 pub(crate) fn keep_one<H: Host, S>(kind: &Kind<S>, session: &H, output: TrackRef) -> Option<Reply<()>> {
     let (store, captures) = store_now(session);
-    let found = locked((kind.results)(session.work()))
-        .of(kind, (store, &captures))
-        .iter()
-        .any(|e| e.output == output);
-    if !found {
+    let runs: Vec<RunId> = {
+        let mut list = locked((kind.results)(session.work()));
+        let parts = list.of(kind, (store, &captures)).iter().filter(|e| e.output.track == output.track);
+        parts.map(|e| e.output.run).collect()
+    };
+    if runs.is_empty() {
         return None;
     }
     let store = captures.store();
-    if !store.is_unsaved(output.run) {
-        return Some(Ok(()));
-    }
-    let saved = store.unsaved_held(output.run).and_then(|held| {
-        if held.dropped_pieces > 0 {
-            return Ok(Err(not_kept("part of it was let go past its RAM bound; it is computed again on open")));
-        }
-        store.save_run(output.run).map(|_| Ok(()))
-    });
-    Some(saved.unwrap_or_else(|error| Err(not_kept(&format!("{error}")))))
+    let kept: Vec<Reply<()>> = runs
+        .into_iter()
+        .filter(|run| store.is_unsaved(*run))
+        .map(|run| {
+            let saved = store.unsaved_held(run).and_then(|held| {
+                if held.dropped_pieces > 0 {
+                    return Ok(Err(not_kept("part of it was let go past its RAM bound; it is computed again on open")));
+                }
+                store.save_run(run).map(|_| Ok(()))
+            });
+            saved.unwrap_or_else(|error| Err(not_kept(&format!("{error}"))))
+        })
+        .collect();
+    Some(kept.into_iter().find(Result::is_err).unwrap_or(Ok(())))
 }
 
 /// The answer to a keep the session cannot do, for `reason`.

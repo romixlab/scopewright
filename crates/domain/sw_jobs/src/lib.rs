@@ -25,4 +25,4 @@ pub use jobs::{Busy, Ended, Jobs, Stop};
 pub use offers::{Known, Offer};
 pub use producer::bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts};
 pub use producer::rate::Rate;
-pub use work::{Host, Reply, Work, drop_of_runs};
+pub use work::{Host, Reply, Work, drop_of_runs, fill};

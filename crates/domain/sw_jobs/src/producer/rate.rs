@@ -3,12 +3,12 @@
 //! events per window.
 //!
 //! [Rate::begin] registers the result's run with the store; the run adds its series track with the first window, and
-//! shows over it from then on. Each [Rate::step] reads what the input holds sealed and writes the windows it closes,
+//! shows over it from then on, over the span of the timeline it was begun for. Each [Rate::step] reads what the input holds sealed and writes the windows it closes,
 //! so the caller reports progress and stops between steps. [Rate::of_run] finds a result again in a project opened later: its run's record names the input and
 //! the settings.
 
 use super::recorded;
-use eventfull_core::{RunId, TrackId, TrackKindOwned};
+use eventfull_core::{ClockSpan, RunId, TrackId, TrackKindOwned};
 use eventfull_rate::{Error, PRODUCER, Producer, Windows, series_def};
 use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
 use std::sync::Arc;
@@ -52,6 +52,8 @@ pub struct Rate {
     input: TrackId,
     producer: Producer,
     track: TrackId,
+    /// The span of the timeline the run shows over; `None`: all of it.
+    range: Option<ClockSpan>,
     /// Whether the run shows over its track: from the first window on.
     shown: bool,
 }
@@ -64,7 +66,8 @@ impl core::fmt::Debug for Rate {
 
 impl Rate {
     /// Begins the rate of events track `input` of run `input_run` in `store`, counted with `settings`, as a run of
-    /// `store` written with `options` that shows over its track once it adds it. `resolve` finds the API snapshots a
+    /// `store` written with `options` that shows over its track once it adds it, over `range` of the timeline or all of
+    /// it when `None`. `resolve` finds the API snapshots a
     /// filter's field needs that the items' bundle leaves out: a quantity's `Fixed`, such as a burst's peak.
     ///
     /// # Errors
@@ -74,9 +77,8 @@ impl Rate {
     pub fn begin(
         store: &Arc<Store>,
         (input_run, input): (RunId, TrackId),
-        settings: &RateSettings,
-        options: RunOptions,
-        resolve: Resolve<'_, '_>,
+        (settings, options): (&RateSettings, RunOptions),
+        (range, resolve): (Option<ClockSpan>, Resolve<'_, '_>),
     ) -> Result<Self, Error> {
         let held = store.read_run(input_run)?;
         let producer = Producer::begin(store, (input_run, held.chain_of(input), input), settings, options, resolve)?;
@@ -87,6 +89,7 @@ impl Rate {
             input,
             producer,
             track,
+            range,
             shown: false,
         })
     }
@@ -125,7 +128,7 @@ impl Rate {
         let progress = self.producer.catch_up_by(self.held.chain_of(self.input), STEP_EVENTS_MAX)?;
         self.producer.seal()?;
         if !self.shown && self.producer.track().is_some() {
-            self.store.set_current(self.run())?;
+            super::show(&self.store, (self.run(), self.track), self.range)?;
             self.shown = true;
         }
         Ok(RateRead {
@@ -146,7 +149,7 @@ impl Rate {
         let closed = self.producer.finish()?;
         let windows = Self::windows_of(&self.store, run, track)?;
         if !self.shown && windows > 0 {
-            self.store.set_current(run)?;
+            super::show(&self.store, (run, track), self.range)?;
         }
         Ok((closed, windows))
     }

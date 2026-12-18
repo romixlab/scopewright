@@ -17,7 +17,7 @@ use ww_si::Nanos;
 /// The default analysis settings with the spectrogram's data saved as `save` says.
 fn spectrogram_saved(save: SaveData) -> AnalysisSettings {
     AnalysisSettings {
-        spectrogram: AnalysisKind { save },
+        spectrogram: AnalysisKind { save, ..AnalysisSettings::default().spectrogram },
         ..AnalysisSettings::default()
     }
 }
@@ -176,7 +176,7 @@ async fn a_dropped_unsaved_spectrogram_lets_its_ram_go() {
 #[tokio::test(start_paused = true)]
 async fn a_rate_of_unsaved_bursts_is_unsaved() {
     let bench = Bench::on_files();
-    let never = AnalysisKind { save: SaveData::Never };
+    let never = AnalysisKind { save: SaveData::Never, ..AnalysisSettings::default().rate };
     bench
         .commands
         .use_analysis_settings(AnalysisSettings { bursts: never, ..AnalysisSettings::default() });

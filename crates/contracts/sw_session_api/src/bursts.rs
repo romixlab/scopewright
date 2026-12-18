@@ -12,8 +12,8 @@ use ww_si::exact_units::units::Decibel;
 use ww_si::units::{Event, Sample};
 use ww_si::{Count, Fixed, Micros};
 
-/// Most bursts results a session keeps: one per input track.
-pub const BURSTS_MAX: usize = 16;
+/// Most bursts results a session keeps: a part per run of each analysed lane (TL-244).
+pub const BURSTS_MAX: usize = 64;
 /// Most presets of the settings listed.
 pub const PRESETS_MAX: usize = 32;
 /// Longest name of a preset, in bytes.

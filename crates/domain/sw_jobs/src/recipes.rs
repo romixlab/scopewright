@@ -17,7 +17,6 @@ use sw_items::derived::{DerivedData, DerivedOwned};
 use sw_session::TapeError;
 use sw_session_api::{JobId, SessionError};
 use wire_weaver::call::CallError;
-use ww_snapshots::Resolver;
 
 /// The eventfull producers of the analyses this build runs.
 fn producers() -> Vec<&'static str> {
@@ -79,11 +78,11 @@ pub fn keep_derived<H: Host>(session: &H, output: TrackRef) -> Reply<()> {
         .unwrap_or(Err(CallError::Api(SessionError::NotFound)))
 }
 
-/// Computes again, as jobs of `actor`, the results the opened project of `session` lacks the data of.
+/// Computes again, as jobs of `actor`, the results the opened project of `session` lacks the data of, then the part of
+/// each run of a lane that has none (TL-244): a recipe names its lane by its input track.
 ///
-/// `snapshots` are those `rate::start` takes. A recipe that does not begin is logged and left: its result shows what
-/// the project holds.
-pub fn resume<H: Host>((session, actor): (&Arc<H>, ActorId), snapshots: Option<&'static Resolver>) {
+/// A recipe that does not begin is logged and left: its result shows what the project holds.
+pub fn resume<H: Host>((session, actor): (&Arc<H>, ActorId)) {
     let captures = session.tapes().captures().clone();
     let mut pending = sw_session::recipes::load(&captures);
     // The run each result computed anew was written to before, and the run it writes now.
@@ -99,8 +98,9 @@ pub fn resume<H: Host>((session, actor): (&Arc<H>, ActorId), snapshots: Option<&
             continue;
         };
         let input = TrackRef { run: input_run, track: recipe.input_track };
-        anew.insert(recipe.run, again((session, actor), &recipe, input, snapshots));
+        anew.insert(recipe.run, again((session, actor), &recipe, input));
     }
+    crate::work::fill(session, actor);
 }
 
 /// The recipe of `pending` to run first: one whose input no other pending recipe writes. `None` once none is left.
@@ -111,12 +111,7 @@ fn next(pending: &[DerivedOwned]) -> Option<usize> {
 }
 
 /// Begins the result of `recipe` over `input` again: the run it writes now, `None` when it did not begin.
-fn again<H: Host>(
-    session: (&Arc<H>, ActorId),
-    recipe: &DerivedOwned,
-    input: TrackRef,
-    snapshots: Option<&'static Resolver>,
-) -> Option<RunId> {
+fn again<H: Host>(session: (&Arc<H>, ActorId), recipe: &DerivedOwned, input: TrackRef) -> Option<RunId> {
     let settings = recipe.settings.as_slice();
     let producer = recipe.producer.as_str();
     #[cfg(not(target_arch = "wasm32"))]
@@ -127,7 +122,7 @@ fn again<H: Host>(
         return output(&crate::bursts::KIND, session, input, |s| crate::bursts::again(s, input, settings));
     }
     if producer == crate::rate::KIND.producer {
-        return output(&crate::rate::KIND, session, input, |s| crate::rate::again(s, (input, settings), snapshots));
+        return output(&crate::rate::KIND, session, input, |s| crate::rate::again(s, (input, settings)));
     }
     not_resumed(producer, &"a producer this build does not run");
     None

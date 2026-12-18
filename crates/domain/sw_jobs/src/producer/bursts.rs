@@ -2,14 +2,15 @@
 //! an ADC channel, a current), its result a run of the same store whose events track the timeline draws as a lane of
 //! spans, one per burst.
 //!
-//! [Bursts::begin] registers the result's run with the store and shows it over its track at once; each
+//! [Bursts::begin] registers the result's run with the store and shows it over its track at once, over the span of the
+//! timeline it was begun for; each
 //! [Bursts::step] reads what the input holds sealed and writes the bursts it closes, so the caller reports progress
 //! and stops between steps. [Bursts::of_run] finds a result again in a project opened later: its run's record names
 //! the input and the settings.
 
 use super::recorded;
 use eventfull_bursts::{Error, PRODUCER, Producer, Settings};
-use eventfull_core::{ItemsOwned, RunId, TrackId, TrackKindOwned};
+use eventfull_core::{ClockSpan, ItemsOwned, RunId, TrackId, TrackKindOwned};
 use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
 use std::sync::Arc;
 use ww_si::Count;
@@ -60,18 +61,24 @@ impl core::fmt::Debug for Bursts {
 
 impl Bursts {
     /// Begins the bursts of series track `input` of run `input_run` in `store`, found with `settings`, as a run of
-    /// `store` written with `options` that shows over its track from now on.
+    /// `store` written with `options` that shows over its track from now on: over `range` of the timeline, or all of it
+    /// when `None`.
     ///
     /// # Errors
     ///
     /// [Error::Input] for a track that is no series the detector reads, [Error::Settings] for settings it refuses,
     /// [Error::Store] when the store refuses the run.
-    pub fn begin(store: &Arc<Store>, (input_run, input): (RunId, TrackId), settings: Settings, options: RunOptions) -> Result<Self, Error> {
+    pub fn begin(
+        store: &Arc<Store>,
+        (input_run, input): (RunId, TrackId),
+        (settings, options): (Settings, RunOptions),
+        range: Option<ClockSpan>,
+    ) -> Result<Self, Error> {
         let held = store.read_run(input_run)?;
         let producer = Producer::begin(store, input_run, held.chain_of(input), input, settings, options)?;
         let track = describe::track_def_id(producer.def());
         let bursts = Self { held, input, producer, track };
-        store.set_current(bursts.run())?;
+        super::show(store, (bursts.run(), track), range)?;
         Ok(bursts)
     }
 

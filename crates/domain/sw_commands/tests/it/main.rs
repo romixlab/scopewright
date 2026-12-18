@@ -13,6 +13,7 @@ mod held;
 mod hub;
 mod i2c;
 mod import;
+mod lanes;
 mod layouts;
 mod library;
 mod marks;

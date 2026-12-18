@@ -183,7 +183,7 @@ async fn new(session: &Arc<Session>, (job, actor): (JobId, ActorId), file: PathB
         moved_to(session, job, saved.file()).await?;
     } else {
         copied_tapes(session, job, saved.file(), app_session).await?;
-        sw_jobs::recipes::resume((session, actor), *locked(&session.snapshots));
+        sw_jobs::recipes::resume((session, actor));
     }
     if let Some(project) = locked(&session.project).as_mut() {
         project.settle(Some(saved), None);

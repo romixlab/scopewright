@@ -1,7 +1,7 @@
 //! `session.find_bursts`: the bursts of a series track as a job (TL-15), and the named presets of their settings.
 //!
-//! The job is one of the analyses (module `analysis`): one result per series track, its run shown over its events track at
-//! once, growing as bursts come. The presets come from the app's settings (`Commands::use_bursts_presets` of
+//! The job is one of the analyses (module `analysis`): a result per run of a series track, a part of its lane, its run
+//! shown over its events track at once, growing as bursts come. The presets come from the app's settings (`Commands::use_bursts_presets` of
 //! `sw_commands`).
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
@@ -22,6 +22,8 @@ use ww_si::{Count, Micros, Nanos};
 pub const BURSTS: &str = "analyse.bursts";
 /// What the ids of a bursts lane's entries start with.
 pub const PREFIX: &str = "bursts.";
+/// The id of Compute on a bursts lane: the parts of the runs that wait (TL-244).
+pub const COMPUTE: &str = "bursts.compute";
 /// The id of Remove on a bursts lane.
 pub const REMOVE: &str = "bursts.remove";
 /// The id of the entry that drops the ratio criterion.
@@ -49,6 +51,8 @@ pub(crate) static KIND: Kind<BurstsSettings> = Kind {
     results: |work| &work.bursts,
     found,
     save: |settings| settings.bursts.save,
+    added: |settings| settings.bursts.added,
+    reads: |store, input| Bursts::channels_of(store, (input.run, input.track)).is_some(),
 };
 
 impl analysis::Producer for Bursts {
@@ -79,23 +83,30 @@ fn found(store: &Store, run: RunId) -> Option<Found<BurstsSettings>> {
     Some(Found::of(found.input, wire(found.settings)?, found.track, found.found))
 }
 
-/// Finds the bursts of `input` with `settings` as a job of `actor`, in place of a result found before.
-pub fn start<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, settings: BurstsSettings) -> Reply<JobId> {
+/// Finds the bursts of the lane of `input`'s track with `settings` as jobs of `actor`, a part per run on it (TL-244):
+/// the parts it lacks with its own settings, else every part anew. The job of `input`'s part.
+pub fn start<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: BurstsSettings) -> Reply<JobId> {
+    analysis::lane::start(&KIND, session, (input, settings), part)
+}
+
+/// Finds the bursts of `input`'s run alone, a part of its lane, in place of a result found before.
+pub(crate) fn part<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, settings: BurstsSettings) -> Reply<JobId> {
     if let Some(why) = settings.refused() {
         return Err(settings_refused(why));
     }
-    analysis::start(&KIND, (session, actor), (input, settings), |captures, options| {
-        let bursts = Bursts::begin(captures.store(), (input.run, input.track), producer(settings), options);
+    analysis::start(&KIND, (session, actor), (input, settings), |captures, options, range| {
+        let bursts = Bursts::begin(captures.store(), (input.run, input.track), (producer(settings), options), range);
         let bursts = bursts.map_err(|e| refused(&e))?;
         let track = bursts.track();
         Ok((bursts, track))
     })
 }
 
-/// Finds again the bursts a project's recipe names: its producer's `settings` in shrink_wrap bytes, over `input`.
+/// Finds again the part of a lane a project's recipe names: its producer's `settings` in shrink_wrap bytes, over
+/// `input`.
 pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: &[u8]) -> Reply<JobId> {
     let settings = crate::producer::bursts::BurstsSettings::from_ww_bytes_owned(settings).ok().and_then(wire);
-    start(session, input, settings.ok_or_else(|| settings_refused(UNREAD))?)
+    part(session, input, settings.ok_or_else(|| settings_refused(UNREAD))?)
 }
 
 /// The session's bursts results, of its store now.
@@ -114,7 +125,7 @@ fn info(entry: &Entry<BurstsSettings>) -> BurstsInfo {
     }
 }
 
-/// Drops the bursts of `input`: their job is cancelled and their run hidden.
+/// Drops the bursts of the lane of `input`'s track, every part: their jobs are cancelled and their runs hidden.
 pub fn drop_one<H: Host>(session: &H, input: TrackRef) -> Reply<()> {
     analysis::drop_one(&KIND, session, input)
 }

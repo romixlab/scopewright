@@ -72,7 +72,8 @@ fn a_sine_peaks_at_its_bin_over_batches() {
     };
     let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
     let threads = NonZeroUsize::new(2).expect("not 0");
-    let mut spectrogram = Spectrogram::begin(captures.store().clone(), (input, opened.track), settings, options, threads).expect("begun");
+    let begun = Spectrogram::begin(captures.store().clone(), (input, opened.track), (settings, options), (None, threads));
+    let mut spectrogram = begun.expect("begun");
     assert_eq!(spectrogram.track(), None, "no track before a step");
     let mut batches = 0;
     loop {
@@ -108,9 +109,8 @@ fn refused_settings_begin_no_run() {
     let begun = Spectrogram::begin(
         captures.store().clone(),
         (input, opened.track),
-        settings,
-        RunOptions::deterministic(),
-        NonZeroUsize::MIN,
+        (settings, RunOptions::deterministic()),
+        (None, NonZeroUsize::MIN),
     );
     assert!(matches!(begun, Err(SoundError::Spectrogram(_))), "{begun:?}");
 }

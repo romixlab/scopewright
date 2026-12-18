@@ -25,10 +25,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - An analysis a save leaves out shows a hatched band on its lane head and counts toward `session.memory_max` (TL-230).
 - Discard on an unsaved analysis' hatched band removes the analysis and stops its job (TL-242).
 - `session.keep_derived` keeps an analysis with the project whatever its setting; the band's Save calls it; contract version 35 (TL-242).
+- A file placed onto an analysed track gets its own spectrogram, bursts or rate part; removing it drops it (TL-244).
+- Setting `analysis.<kind>.added` (compute, wait) decides whether a run placed later is analysed at once (TL-244).
+- A result lane offers Compute for the runs waiting for their part (TL-244).
 
 ### Changed
 
 - A project's colour is a palette entry: JSON gives `session.set_colour` `3 entry`; contract version 36 (PLAT-8).
+- `session.spectrogram`, `find_bursts`, `count_rate` and their drops cover the track's whole lane; contract version 37 (TL-244).
 - A spectrogram stores its cells as 0.1 dB levels, about a tenth of the bytes before (TL-235).
 - `session.spectrograms` lists each spectrogram's time steps and track from the start; contract version 29 (TL-13).
 - `session.current` tells when and why a session spilled (`SpillNote`); contract version 31 (PLAT-8).

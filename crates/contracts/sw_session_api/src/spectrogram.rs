@@ -6,8 +6,8 @@ use ww_api::prelude::*;
 use ww_si::Count;
 use ww_si::units::Sample;
 
-/// Most spectrograms a session keeps: one per input track.
-pub const SPECTROGRAMS_MAX: usize = 16;
+/// Most spectrograms a session keeps: a part per run of each analysed lane (TL-244).
+pub const SPECTROGRAMS_MAX: usize = 64;
 /// Fewest points of a spectrogram's FFT.
 pub const FFT_MIN: Count<Sample, u32> = Count::new(64);
 /// Most points of a spectrogram's FFT.

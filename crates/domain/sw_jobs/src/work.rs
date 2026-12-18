@@ -1,13 +1,15 @@
 //! What a job needs of the session it runs in, and what the session keeps of its jobs and their results.
 
 use crate::jobs::Jobs;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
+use sw_api_types::ActorId;
 use sw_session::Tapes;
 use sw_session_api::{BurstsSettings, ChangeKind, RateSettingsOwned, SessionError};
 use sw_settings::{AnalysisSettings, Bytes};
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
 use ww_api::ww_error::{CommonErrorOwned, DetailOwned};
+use ww_snapshots::Resolver;
 
 /// What a session command answers.
 pub type Reply<T> = Result<T, CallError<SessionError>>;
@@ -38,6 +40,9 @@ pub trait Host: Send + Sync + 'static {
 
     /// Most bytes the session holds in RAM: an unsaved result counts toward it.
     fn memory_max(&self) -> Bytes;
+
+    /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave them.
+    fn snapshots(&self) -> Option<&'static Resolver>;
 }
 
 /// The session's jobs, running and ended, and the results of its analyses.
@@ -66,6 +71,17 @@ pub fn drop_of_runs<H: Host>(host: &H, runs: &[sw_api_types::RunId]) {
     crate::spectrogram::drop_of_runs(host, runs);
     crate::bursts::drop_of_runs(host, runs);
     crate::rate::drop_of_runs(host, runs);
+}
+
+/// Brings the lanes of every analysis up to the runs on them, as jobs of `actor` (TL-244): a run placed on a lane later
+/// gets its part as its kind's setting says, and the part of a run gone from it is dropped. Call it once a run is placed
+/// or closed; a part's job calls it when it ends, so a result that reads another follows it.
+pub fn fill<H: Host>(session: &Arc<H>, actor: ActorId) {
+    use crate::analysis::lane;
+    #[cfg(not(target_arch = "wasm32"))]
+    lane::fill(&crate::spectrogram::KIND, (session, actor), crate::spectrogram::part);
+    lane::fill(&crate::bursts::KIND, (session, actor), crate::bursts::part);
+    lane::fill(&crate::rate::KIND, (session, actor), crate::rate::part);
 }
 
 /// The state behind `mutex`; a panic while another holder had it poisoned it, and this one panics too.

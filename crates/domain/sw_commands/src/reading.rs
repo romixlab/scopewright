@@ -10,7 +10,7 @@ use crate::sound::{Found, NOT_OPENED};
 use crate::state::Session;
 use core::ops::ControlFlow;
 use std::sync::Arc;
-use sw_api_types::{LimitError, RunId, SessionTime, TAPE_NAME_MAX, TrackId};
+use sw_api_types::{ActorId, LimitError, RunId, SessionTime, TAPE_NAME_MAX, TrackId};
 use sw_capture::Tick;
 use sw_items::tape::FILE_NAME_MAX;
 use sw_jobs::{Ended, Stop};
@@ -78,7 +78,7 @@ pub(crate) fn start(session: &Arc<Session>, cx: &CallContext, plan: Plan) -> Rep
     let shared = stop.clone();
     let work = Box::pin(async move {
         if !plan.spill_first || spilled(&task, (job, &shared)).await {
-            read(&task, plan, run, (job, &shared));
+            read(&task, (plan, me.id), run, (job, &shared));
         }
     });
     if let Err(error) = session.tasks.spawn(TASK, work) {
@@ -104,8 +104,9 @@ async fn spilled(session: &Arc<Session>, (job, stop): (JobId, &Stop)) -> bool {
     true
 }
 
-/// Runs the job: writes the file's samples on `run`, and adds the run to its tape.
-fn read(session: &Session, plan: Plan, mut run: Unjoined, (job, stop): (JobId, &Stop)) {
+/// Runs the job of `actor`: writes the file's samples on `run`, adds the run to its tape, and computes the analyses of
+/// the lanes it lies on (TL-244).
+fn read(session: &Arc<Session>, (plan, actor): (Plan, ActorId), mut run: Unjoined, (job, stop): (JobId, &Stop)) {
     let Plan { found, name, joins, start, .. } = plan;
     let Found { mut sound, .. } = found;
     let total = sw_sound::samples(&sound);
@@ -134,7 +135,10 @@ fn read(session: &Session, plan: Plan, mut run: Unjoined, (job, stop): (JobId, &
     let span = (start, SessionTime::new(Nanos::new(opened.span.end().0)));
     let run = run.0.take().expect("held until it joins its tape");
     match session.change_tapes(|tapes| tapes.add_file(run, joins, span)) {
-        Ok(_) => end(session, job, Ended::Done),
+        Ok(_) => {
+            sw_jobs::fill(session, actor);
+            end(session, job, Ended::Done);
+        }
         Err(error) => {
             marks::sound_failed(NOT_OPENED, &error);
             end(session, job, Ended::Failed(&error.to_string()));

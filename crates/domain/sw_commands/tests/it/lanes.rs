@@ -1,0 +1,211 @@
+//! An analysis follows its lane (TL-244): it covers every run placed on its track, a file placed onto the track later
+//! gets its own part over its own span while the parts before stay, and a file taken back takes its part along.
+
+use crate::Bench;
+use crate::bursts::ended;
+use crate::files::sound;
+use crate::project::at;
+use crate::sound::path;
+use crate::spectrogram::SMALL;
+use sw_api::Scopewright as _;
+use sw_api_types::{RunId, SessionTime, TapeRun, TrackId, TrackRef};
+use sw_session_api::{BurstsSettings, FileOpened, JobId, JobStateOwned, OntoStart, Session as _, Spill};
+use sw_settings::{AddedRun, AnalysisKind, AnalysisSettings};
+use sw_sound_testkit::Clip;
+use ww_si::{Micros, Nanos};
+
+/// Samples a second of the clicks.
+const RATE: u32 = 48_000;
+/// Samples of the clicks: 1.2 s.
+const SAMPLES: usize = 57_600;
+
+/// A second, on the session's clock.
+fn second(seconds: i64) -> SessionTime {
+    SessionTime::new(Nanos::new(seconds * 1_000_000_000))
+}
+
+/// Writes a sawtooth of 50 ms at 192 kHz to `name` in the bench's folder; its path.
+fn saw(bench: &Bench, name: &str) -> String {
+    let file = bench.root.path().join(name);
+    let samples: Vec<i64> = sw_sound_testkit::saw(16).take(9600).collect();
+    Clip { rate: 192_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
+    file.to_str().expect("text").to_owned()
+}
+
+/// Writes three clicks in a quiet noise, 1.2 s at 48 kHz, to `name` in the bench's folder; its path.
+fn clicks(bench: &Bench, name: &str) -> String {
+    let file = bench.root.path().join(name);
+    let samples = sw_sound_testkit::clicks(16, SAMPLES, &[28_800, 38_400, 48_000], 96);
+    Clip { rate: RATE, bytes: 2 }.wav(&file, &samples).expect("the clip written");
+    file.to_str().expect("text").to_owned()
+}
+
+/// The sound track of `run`.
+fn track_of(bench: &Bench, run: RunId) -> TrackRef {
+    let captures = bench.commands.captures();
+    let (track, _) = sw_sound::sound_track(captures.store(), run).expect("readable").expect("a sound track");
+    TrackRef { run, track }
+}
+
+/// Places the sound `file` onto `track` at `start` and lets it be read.
+async fn onto(bench: &Bench, file: &str, track: TrackRef, start: SessionTime) -> TapeRun {
+    let session = bench.served.session();
+    let reply = session.open_file_onto(&Bench::person(), path(file), track, OntoStart::At(start), Spill::Ask).await;
+    let FileOpened::Sound(opened) = reply.expect("placed") else {
+        panic!("a sound, read at once")
+    };
+    bench.read(opened).await
+}
+
+/// Lets every job in `jobs` run until it ends; each must be done.
+async fn done(bench: &Bench, jobs: impl IntoIterator<Item = Option<JobId>>) {
+    for job in jobs.into_iter().flatten() {
+        assert_eq!(ended(bench, job).await, JobStateOwned::Done, "{job:?}");
+    }
+}
+
+/// The runs shown over `track`, oldest first, and the spans they show over.
+fn layers(bench: &Bench, track: TrackId) -> Vec<(RunId, Option<(i64, i64)>)> {
+    let snap = bench.commands.captures().store().snapshot().expect("a snapshot");
+    let layers = snap.layers(track).iter();
+    layers
+        .map(|layer| (layer.run, layer.range.map(|range| (range.span.start().0, range.span.end().0))))
+        .collect()
+}
+
+/// The analyses' settings with `kind` for each, a run added later computed or waiting as `added` says.
+fn added(added: AddedRun) -> AnalysisSettings {
+    let defaults = AnalysisSettings::default();
+    AnalysisSettings {
+        spectrogram: AnalysisKind { added, ..defaults.spectrogram },
+        bursts: AnalysisKind { added, ..defaults.bursts },
+        rate: AnalysisKind { added, ..defaults.rate },
+    }
+}
+
+/// A spectrogram covers every file on its lane: one placed later gets its own part over its own span, computed once,
+/// and the first part is not computed again.
+#[tokio::test(start_paused = true)]
+async fn a_file_placed_onto_a_track_gets_its_own_spectrogram() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let first = sound(&bench, &saw(&bench, "first.wav"), Some(second(0))).await;
+    let track = track_of(&bench, first.run);
+    let job = session.spectrogram(&cx, track, SMALL).await.expect("begun");
+    done(&bench, [Some(job)]).await;
+    let before = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one part");
+
+    let placed = onto(&bench, &saw(&bench, "second.wav"), track, second(1)).await;
+    let listed = session.spectrograms(&cx).await.expect("listed");
+    assert_eq!(listed.len(), 2, "a part per file: {listed:?}");
+    done(&bench, listed.iter().map(|part| part.job)).await;
+    let listed = session.spectrograms(&cx).await.expect("listed");
+    let kept = listed.iter().find(|part| part.input == track).expect("the first file's part");
+    assert_eq!(*kept, before, "the first part is not computed again");
+    let added = listed.iter().find(|part| part.input.run == placed.run).expect("the placed file's part");
+    assert_eq!((added.input.track, added.settings), (track.track, SMALL), "the lane's settings");
+    assert_eq!(added.output.track, before.output.track, "on the same result lane");
+    assert!(added.steps.get() > 0, "computed: {added:?}");
+    let shown = layers(&bench, before.output.track);
+    let end = (1_000_000_000 + 50_000_000) as i64;
+    assert_eq!(shown.len(), 2, "both parts show: {shown:?}");
+    assert_eq!(shown.first().map(|layer| layer.0), Some(before.output.run), "the first part below");
+    assert_eq!(
+        shown.last().copied(),
+        Some((added.output.run, Some((1_000_000_000, end)))),
+        "over the placed file alone"
+    );
+
+    session.remove_file_run(&cx, placed.run).await.expect("removed");
+    let listed = session.spectrograms(&cx).await.expect("listed");
+    assert_eq!(listed.as_slice(), [before].as_slice(), "the placed file's part goes with it");
+    assert_eq!(layers(&bench, before.output.track).len(), 1, "its run no longer shows");
+}
+
+/// Bursts cover every file on their lane the same: a file placed later is searched alone.
+#[tokio::test(start_paused = true)]
+async fn a_file_placed_onto_a_track_gets_its_own_bursts() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let first = sound(&bench, &clicks(&bench, "first.wav"), Some(second(0))).await;
+    let track = track_of(&bench, first.run);
+    let settings = BurstsSettings { gap: Micros::new(8_000), ..BurstsSettings::DEFAULT };
+    let job = session.find_bursts(&cx, track, settings).await.expect("begun");
+    done(&bench, [Some(job)]).await;
+    let before = session.bursts(&cx).await.expect("listed").first().copied().expect("one part");
+    assert_eq!(before.found.get(), 3, "three clicks: {before:?}");
+
+    let placed = onto(&bench, &clicks(&bench, "second.wav"), track, second(2)).await;
+    let listed = session.bursts(&cx).await.expect("listed");
+    done(&bench, listed.iter().map(|part| part.job)).await;
+    let listed = session.bursts(&cx).await.expect("listed");
+    assert_eq!(listed.len(), 2, "a part per file: {listed:?}");
+    let kept = listed.iter().find(|part| part.input == track).expect("the first file's part");
+    assert_eq!(*kept, before, "the first part is not searched again");
+    let added = listed.iter().find(|part| part.input.run == placed.run).expect("the placed file's part");
+    assert_eq!((added.found.get(), added.settings, added.output.track), (3, settings, before.output.track));
+    assert_eq!(layers(&bench, before.output.track).len(), 2, "both parts show on one lane");
+}
+
+/// A kind set to wait leaves a file placed later without a part until the lane's analysis is asked again with its
+/// settings, which computes only the missing part.
+#[tokio::test(start_paused = true)]
+async fn an_added_file_waits_when_the_setting_says_so() {
+    let bench = Bench::new();
+    bench.commands.use_analysis_settings(added(AddedRun::Wait));
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let first = sound(&bench, &saw(&bench, "first.wav"), Some(second(0))).await;
+    let track = track_of(&bench, first.run);
+    let job = session.spectrogram(&cx, track, SMALL).await.expect("begun");
+    done(&bench, [Some(job)]).await;
+    let before = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one part");
+
+    let placed = onto(&bench, &saw(&bench, "second.wav"), track, second(1)).await;
+    assert_eq!(session.spectrograms(&cx).await.expect("listed").as_slice(), [before].as_slice(), "it waits");
+
+    let job = session.spectrogram(&cx, track, SMALL).await.expect("begun");
+    done(&bench, [Some(job)]).await;
+    let listed = session.spectrograms(&cx).await.expect("listed");
+    assert_eq!(listed.len(), 2, "{listed:?}");
+    assert!(listed.contains(&before), "the first part stays as it was");
+    let added = listed.iter().find(|part| part.input.run == placed.run).expect("the placed file's part");
+    assert_eq!(added.job, Some(job), "the job computed the missing part");
+}
+
+/// A project saved with a file still waiting computes it on open once the setting computes added files: the recipe
+/// names the lane.
+#[tokio::test(start_paused = true)]
+async fn an_opened_project_computes_what_its_lane_lacks() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("lane.wwt");
+    let cx = Bench::person();
+    let (track, placed) = {
+        let bench = Bench::on_files();
+        bench.commands.use_analysis_settings(added(AddedRun::Wait));
+        let session = bench.served.session();
+        let first = sound(&bench, &saw(&bench, "first.wav"), Some(second(0))).await;
+        let track = track_of(&bench, first.run);
+        let job = session.spectrogram(&cx, track, SMALL).await.expect("begun");
+        done(&bench, [Some(job)]).await;
+        let placed = onto(&bench, &saw(&bench, "second.wav"), track, second(1)).await;
+        assert_eq!(session.spectrograms(&cx).await.expect("listed").len(), 1, "it waits");
+        session.save_as(&cx, at(&file)).await.expect("saved");
+        (track, placed)
+    };
+
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    session.open(&cx, at(&file)).await.expect("opened");
+    let listed = session.spectrograms(&cx).await.expect("listed");
+    done(&bench, listed.iter().map(|part| part.job)).await;
+    let listed = session.spectrograms(&cx).await.expect("listed");
+    let mut inputs: Vec<RunId> = listed.iter().map(|part| part.input.run).collect();
+    inputs.sort_unstable();
+    let mut wanted = vec![track.run, placed.run];
+    wanted.sort_unstable();
+    assert_eq!(inputs, wanted, "both files have their part: {listed:?}");
+    assert!(listed.iter().all(|part| part.settings == SMALL && part.input.track == track.track));
+}

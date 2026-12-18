@@ -1,9 +1,9 @@
 //! `session.count_rate`: the events of an events track counted per window as a job (TL-17).
 //!
-//! The job is one of the analyses (module `analysis`): one result per events track, its run shown over its series track at
-//! once, growing as windows close. A filter on a field of a quantity type needs the API snapshot its items' bundle
-//! leaves out (a burst's peak is an `exact_units` `Fixed`): the app passes in the resolver that finds them
-//! (`Commands::set_snapshots` of `sw_commands`).
+//! The job is one of the analyses (module `analysis`): a result per run of an events track, a part of its lane, its run
+//! shown over its series track at once, growing as windows close. A filter on a field of a quantity type needs the API
+//! snapshot its items' bundle leaves out (a burst's peak is an `exact_units` `Fixed`): the session's [Host::snapshots]
+//! finds them.
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
 use crate::offers::{Offer, choice};
@@ -18,12 +18,13 @@ use wire_weaver::call::{CallError, Error};
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_api::prelude::MaxLen;
 use ww_si::{Count, Nanos};
-use ww_snapshots::Resolver;
 
 /// The id of Analyse ▸ Rate.
 pub const RATE: &str = "analyse.rate";
 /// What the ids of a rate lane's entries start with.
 pub const PREFIX: &str = "rate.";
+/// The id of Compute on a rate lane: the parts of the runs that wait (TL-244).
+pub const COMPUTE: &str = "rate.compute";
 /// The id of Remove on a rate lane.
 pub const REMOVE: &str = "rate.remove";
 /// The id of the entry that says the filter.
@@ -50,6 +51,8 @@ pub(crate) static KIND: Kind<RateSettingsOwned> = Kind {
     results: |work| &work.rates,
     found,
     save: |settings| settings.rate.save,
+    added: |settings| settings.rate.added,
+    reads: |store, input| Rate::reads(store, (input.run, input.track)),
 };
 
 impl analysis::Producer for Rate {
@@ -79,35 +82,33 @@ fn found(store: &Store, run: RunId) -> Option<Found<RateSettingsOwned>> {
     Some(Found::of(found.input, wire(found.settings)?, found.track, found.windows))
 }
 
-/// Counts the events of `input` with `settings` as a job of `actor`, in place of a result before; `snapshots` finds the
-/// API snapshots a filter's field needs.
-pub fn start<H: Host>(
-    (session, actor): (&Arc<H>, ActorId),
-    (input, settings): (TrackRef, RateSettingsOwned),
-    snapshots: Option<&'static Resolver>,
-) -> Reply<JobId> {
+/// Counts the events of the lane of `input`'s track with `settings` as jobs of `actor`, a part per run on it (TL-244):
+/// the parts it lacks with its own settings, else every part anew. The job of `input`'s part.
+pub fn start<H: Host>(session: (&Arc<H>, ActorId), (input, settings): (TrackRef, RateSettingsOwned)) -> Reply<JobId> {
+    analysis::lane::start(&KIND, session, (input, settings), part)
+}
+
+/// Counts the events of `input`'s run alone, a part of its lane, in place of a result before.
+pub(crate) fn part<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, settings: RateSettingsOwned) -> Reply<JobId> {
     if let Some(why) = settings.refused() {
         return Err(settings_refused(why));
     }
     let counted = producer(&settings);
-    analysis::start(&KIND, (session, actor), (input, settings), |captures, options| {
+    let snapshots = session.snapshots();
+    analysis::start(&KIND, (session, actor), (input, settings), |captures, options, range| {
         let resolve = |version: &_| snapshots.and_then(|resolver| resolver.snapshot(version));
-        let rate = Rate::begin(captures.store(), (input.run, input.track), &counted, options, &resolve);
+        let rate = Rate::begin(captures.store(), (input.run, input.track), (&counted, options), (range, &resolve));
         let rate = rate.map_err(|e| refused(&e, snapshots.is_some()))?;
         let track = rate.track();
         Ok((rate, track))
     })
 }
 
-/// Counts again the rate a project's recipe names: its producer's `settings` in shrink_wrap bytes, over `input`;
-/// `snapshots` as [start] takes them.
-pub(crate) fn again<H: Host>(
-    session: (&Arc<H>, ActorId),
-    (input, settings): (TrackRef, &[u8]),
-    snapshots: Option<&'static Resolver>,
-) -> Reply<JobId> {
+/// Counts again the part of a lane a project's recipe names: its producer's `settings` in shrink_wrap bytes, over
+/// `input`.
+pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), (input, settings): (TrackRef, &[u8])) -> Reply<JobId> {
     let settings = RateSettings::from_ww_bytes_owned(settings).ok().and_then(wire);
-    start(session, (input, settings.ok_or_else(|| settings_refused(UNREAD))?), snapshots)
+    part(session, input, settings.ok_or_else(|| settings_refused(UNREAD))?)
 }
 
 /// The session's rate results, of its store now.
@@ -126,7 +127,7 @@ fn info(entry: &Entry<RateSettingsOwned>) -> RateInfoOwned {
     }
 }
 
-/// Drops the rate of `input`: its job is cancelled and its run hidden.
+/// Drops the rate of the lane of `input`'s track, every part: their jobs are cancelled and their runs hidden.
 pub fn drop_one<H: Host>(session: &H, input: TrackRef) -> Reply<()> {
     analysis::drop_one(&KIND, session, input)
 }

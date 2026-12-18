@@ -142,7 +142,7 @@ fn session_for(
 #[cfg(not(target_arch = "wasm32"))]
 fn resume(process: &Process, cx: &CallContext, session: &Arc<Session>) -> Reply<()> {
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-    sw_jobs::recipes::resume((session, me.id), *locked(&process.snapshots));
+    sw_jobs::recipes::resume((session, me.id));
     Ok(())
 }
 

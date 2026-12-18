@@ -13,7 +13,7 @@ use crate::sound::{self, Layer, Placing};
 use crate::state::Session;
 use crate::{calls, memory};
 use std::sync::Arc;
-use sw_api_types::{SessionTime, TAPE_NAME_MAX, TrackRef};
+use sw_api_types::{ActorId, SessionTime, TAPE_NAME_MAX, TrackRef};
 use sw_session_api::{FileOpened, FileTime, FileTimeSource, OntoStart, SessionError, Spill};
 use sw_sound::{MadeSource, SoundRead as _, TrackSound};
 use wire_weaver::CallContext;
@@ -58,14 +58,16 @@ pub(crate) fn file_time(process: &Process, cx: &CallContext, path: &str) -> Repl
     made(&process.session(cx), &file)
 }
 
-/// Removes run `run` of a file from the caller's session.
-pub(crate) fn remove(process: &Process, cx: &CallContext, run: sw_api_types::RunId) -> Reply<()> {
+/// Removes run `run` of a file from the caller's session, `actor`, and the parts of the analyses that read it; a result
+/// that read one of those goes with it (TL-244).
+pub(crate) fn remove(process: &Process, (cx, actor): (&CallContext, ActorId), run: sw_api_types::RunId) -> Reply<()> {
     let session = process.session(cx);
     session.change_tapes(|tapes| tapes.remove_file_run(run)).map_err(|error| match error {
         sw_session::TapeError::Unknown => CallError::Api(SessionError::NotFileRun),
         other => calls::tape_error(other),
     })?;
     sw_jobs::drop_of_runs(&*session, &[run]);
+    sw_jobs::fill(&session, actor);
     Ok(())
 }
 

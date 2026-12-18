@@ -151,7 +151,10 @@ async fn a_saved_project_opens_with_its_spectrogram() {
     let cx = Bench::person();
     let saved = {
         let bench = Bench::on_files();
-        let always = sw_settings::AnalysisKind { save: sw_settings::SaveData::Always };
+        let always = sw_settings::AnalysisKind {
+            save: sw_settings::SaveData::Always,
+            ..sw_settings::AnalysisSettings::default().spectrogram
+        };
         bench
             .commands
             .use_analysis_settings(sw_settings::AnalysisSettings { spectrogram: always, ..Default::default() });

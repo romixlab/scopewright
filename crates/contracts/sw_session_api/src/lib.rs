@@ -793,47 +793,51 @@ pub trait SessionApi {
     #[effect(edit)]
     fn revert(entry: EntryRef) -> Result<(), SessionError>;
 
-    /// Computes the spectrogram of a sound track as a job, shown as a heat-map lane while it grows (TL-10). One
-    /// computed before for the track is cancelled and dropped: other settings are a new run.
+    /// Computes the spectrogram of the lane of a sound track as jobs, shown as a heat-map lane while it grows (TL-10):
+    /// a part per sound file placed on the track, over that file's span (TL-244). With the lane's settings only the
+    /// parts it lacks are computed; other settings compute every part anew. Answers the job of `track`'s part.
     #[effect(edit, job)]
     fn spectrogram(track: TrackRef, settings: SpectrogramSettings) -> Result<JobId, SessionError>;
 
-    /// The session's spectrograms, at most [SPECTROGRAMS_MAX].
+    /// The session's spectrograms, a part of a lane each, at most [SPECTROGRAMS_MAX].
     #[effect(read)]
     fn spectrograms() -> Result<MaxLen<RefVec<'i, SpectrogramInfo>, SPECTROGRAMS_MAX>, SessionError>;
 
-    /// Drops the spectrogram of sound track `track`: its job is cancelled and its lane goes. Removing the tape drops
-    /// its spectrograms too.
+    /// Drops the spectrogram of the lane of sound track `track`, every part: their jobs are cancelled and their lane
+    /// goes. Removing the tape or a file placed on the track drops its parts too.
     #[effect(edit)]
     fn drop_spectrogram(track: TrackRef) -> Result<(), SessionError>;
 
-    /// Finds the bursts of a series track as a job, shown as an events lane under it while they are found (TL-15): a
-    /// span per burst with its peak, rise, energy and centroid. Bursts found before for the track are cancelled and
-    /// dropped: other settings are a new run.
+    /// Finds the bursts of the lane of a series track as jobs, shown as an events lane under it while they are found
+    /// (TL-15): a span per burst with its peak, rise, energy and centroid; a part per run placed on the track (TL-244).
+    /// With the lane's settings only the parts it lacks are found; other settings find every part anew. Answers the
+    /// job of `track`'s part.
     #[effect(edit, job)]
     fn find_bursts(track: TrackRef, settings: BurstsSettings) -> Result<JobId, SessionError>;
 
-    /// The session's bursts results, at most [BURSTS_MAX], those of an opened project among them.
+    /// The session's bursts results, a part of a lane each, at most [BURSTS_MAX], those of an opened project among
+    /// them.
     #[effect(read)]
     fn bursts() -> Result<MaxLen<RefVec<'i, BurstsInfo>, BURSTS_MAX>, SessionError>;
 
-    /// Drops the bursts of series track `track`: their job is cancelled and their lane goes. Removing the tape drops
-    /// its bursts too.
+    /// Drops the bursts of the lane of series track `track`, every part: their jobs are cancelled and their lane goes.
+    /// Removing the tape or a file placed on the track drops its parts too.
     #[effect(edit)]
     fn drop_bursts(track: TrackRef) -> Result<(), SessionError>;
 
-    /// Counts the events of an events track per window as a job, shown as a series lane under it while it grows
-    /// (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. A rate
-    /// counted before for the track is cancelled and dropped: other settings are a new run.
+    /// Counts the events of the lane of an events track per window as jobs, shown as a series lane under it while it
+    /// grows (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. A
+    /// part per run placed on the track (TL-244): with the lane's settings only the parts it lacks are counted; other
+    /// settings count every part anew. Answers the job of `track`'s part.
     #[effect(edit, job)]
     fn count_rate(track: TrackRef, settings: RateSettings<'i>) -> Result<JobId, SessionError>;
 
-    /// The session's rate results, at most [RATES_MAX], those of an opened project among them.
+    /// The session's rate results, a part of a lane each, at most [RATES_MAX], those of an opened project among them.
     #[effect(read)]
     fn rates() -> Result<MaxLen<RefVec<'i, RateInfo<'i>>, RATES_MAX>, SessionError>;
 
-    /// Drops the rate of events track `track`: its job is cancelled and its lane goes. Removing the tape drops its
-    /// rates too.
+    /// Drops the rate of the lane of events track `track`, every part: their jobs are cancelled and their lane goes.
+    /// Removing the tape or a file placed on the track drops its parts too.
     #[effect(edit)]
     fn drop_rate(track: TrackRef) -> Result<(), SessionError>;
 

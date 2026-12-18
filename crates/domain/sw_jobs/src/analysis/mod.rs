@@ -2,9 +2,9 @@
 //! (TL-17). Each is a producer of eventfull whose result is a run of its own, shown over its track at once.
 //!
 //! A command checks its settings and begins the result's run; then a task of its own reads the input and writes the
-//! result, the lane growing as it comes. A track keeps one result of each analysis: new settings cancel and drop the
-//! one before. The job checks its stop flag between steps; a job whose result was dropped or replaced drops its own run
-//! when it stops.
+//! result, the lane growing as it comes. A run of a track keeps one result of each analysis, a part of the lane of the
+//! track (module `lane`, TL-244): new settings cancel and drop the one before. The job checks its stop flag between
+//! steps; a job whose result was dropped or replaced drops its own run when it stops.
 //!
 //! A result's run records its input and its settings, so a project saved with it holds them: the list of a store the
 //! session has not read yet is made from the runs of that producer it shows ([Kind::found]). A save also writes each
@@ -17,20 +17,22 @@
 //! lane ([keep_one], TL-242), and an opened project otherwise computes again.
 
 mod keep;
+pub(crate) mod lane;
 
 pub use keep::bound_unsaved;
 pub(crate) use keep::{keep, keep_one};
 
 use crate::jobs::{Ended, Stop};
 use crate::work::{Host, Reply, Work, locked};
+use eventfull_core::ClockSpan;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
-use sw_api_types::{ActorId, LimitError, LookupError, RunId, TrackId, TrackRef};
-use sw_capture::Captures;
+use sw_api_types::{ActorId, LimitError, LookupError, RunId, SessionTime, TrackId, TrackRef};
 use sw_capture::eventfull_store::{RunOptions, Store};
+use sw_capture::{Captures, Tick, TickSpan};
 use sw_items::derived::{DerivedData, DerivedOwned};
 use sw_session_api::{ChangeKind, JobId, SessionError};
-use sw_settings::{AnalysisSettings, SaveData};
+use sw_settings::{AddedRun, AnalysisSettings, SaveData};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
@@ -125,6 +127,10 @@ pub(crate) struct Kind<S: 'static> {
     pub(crate) found: fn(&Store, RunId) -> Option<Found<S>>,
     /// Whether a save keeps a result's data, as the settings say (TL-230).
     pub(crate) save: fn(&AnalysisSettings) -> SaveData,
+    /// Whether a run placed on a lane later gets its part at once, as the settings say (TL-244).
+    pub(crate) added: fn(&AnalysisSettings) -> AddedRun,
+    /// Whether the analysis reads a track of a run of a store.
+    pub(crate) reads: fn(&Store, TrackRef) -> bool,
 }
 
 /// A result of the session.
@@ -193,19 +199,20 @@ fn store_now<H: Host>(session: &H) -> (u64, Captures) {
 }
 
 /// Runs `kind` over `input` with `settings` as a job of `actor`, in place of a result before: `begin` begins its producer
-/// in the session's captures, its run written with the options given, and names the result's track.
+/// in the session's captures, its run written with the options given and shown over the span given, and names the
+/// result's track.
 pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
     kind: &'static Kind<S>,
     (session, actor): (&Arc<H>, ActorId),
     (input, settings): (TrackRef, S),
-    begin: impl FnOnce(&Captures, RunOptions) -> Reply<(P, TrackId)>,
+    begin: impl FnOnce(&Captures, RunOptions, Option<ClockSpan>) -> Reply<(P, TrackId)>,
 ) -> Reply<JobId> {
     let (store, captures) = store_now(&**session);
     room(kind, &mut locked((kind.results)(session.work())), (store, &captures), input)?;
     let nonce = nonce_of(&**session, &captures, input)?;
     let storage = keep::storage(kind, &**session, &captures, input);
     let options = RunOptions { nonce, storage, ..RunOptions::deterministic() };
-    let (producer, track) = begin(&captures, options)?;
+    let (producer, track) = begin(&captures, options, range_of(&**session, &captures, input))?;
     let output = TrackRef { run: producer.run(), track };
     let Ok((job, stop)) = session.work().jobs().start(kind.path, actor, kind.phase) else {
         close(kind, &captures, producer, true);
@@ -233,8 +240,26 @@ pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
     if let Some(old) = old {
         retire(&old);
     }
-    spawn(kind, session, captures, producer, (job, stop));
+    spawn(kind, (session, actor), captures, producer, (job, stop));
     Ok(job)
+}
+
+/// The span of the timeline a result over `input` shows over: that over which `input`'s run shows on its track, else
+/// the span of the session's run from its start to its end, on the clock the run counts; `None`, all of it, for a run
+/// that shows over all of it and has not ended. A part of a lane of several files so shows over its own file alone
+/// (TL-244).
+fn range_of<H: Host>(session: &H, captures: &Captures, input: TrackRef) -> Option<ClockSpan> {
+    let snapshot = captures.store().snapshot().ok()?;
+    let layer = snapshot.layers(input.track).iter().rev().find(|layer| layer.run == input.run);
+    if let Some(range) = layer.and_then(|layer| layer.range) {
+        return Some(range);
+    }
+    let tapes = session.tapes();
+    let (_, run) = tapes.run(input.run)?;
+    let place = run.place();
+    let own = |time: SessionTime| Some(Tick(time.raw().checked_sub(place.shift.0)?));
+    let span = TickSpan::new(own(run.start())?, own(run.end()?)?)?;
+    Some(ClockSpan { clock: place.clock, span })
 }
 
 /// Refused when a new result finds the list of store `store` full.
@@ -272,16 +297,19 @@ fn shown_run(captures: &Captures, run: RunId) -> bool {
     snapshot.layers.values().flatten().any(|layer| layer.run == run)
 }
 
-/// Starts the task that runs job `job`; a task that cannot start fails the job.
+/// Starts the task that runs job `job` of `actor`; a task that cannot start fails the job.
 fn spawn<H: Host, S: Send + 'static, P: Producer>(
     kind: &'static Kind<S>,
-    session: &Arc<H>,
+    (session, actor): (&Arc<H>, ActorId),
     captures: Captures,
     producer: P,
     (job, stop): (JobId, Stop),
 ) {
     let task = Arc::clone(session);
-    let work = Box::pin(async move { run(kind, &*task, &captures, producer, (job, &stop)) });
+    let work = Box::pin(async move {
+        run(kind, &*task, &captures, producer, (job, &stop));
+        crate::work::fill(&task, actor);
+    });
     if let Err(error) = session.spawn(kind.task, work) {
         failed(kind, &error);
         settle(kind, &**session, job, None);
@@ -341,23 +369,26 @@ pub(crate) fn output_of<H: Host, S>(kind: &Kind<S>, session: &H, input: TrackRef
         .map(|entry| entry.output.run)
 }
 
-/// Drops the result of `kind` over `input`: its job is cancelled and its run hidden.
+/// Drops the lane of `kind` over the track of `input`, every part of it (TL-244): their jobs are cancelled and their
+/// runs hidden.
 pub(crate) fn drop_one<H: Host, S>(kind: &Kind<S>, session: &H, input: TrackRef) -> Reply<()> {
-    let (store, captures) = store_now(session);
-    let mut list = locked((kind.results)(session.work()));
-    let entries = list.of(kind, (store, &captures));
-    let at = entries.iter().position(|entry| entry.input == input);
-    let old = entries.remove(at.ok_or(CallError::Api(SessionError::NotFound))?);
-    drop(list);
-    retire(&old);
-    session.note(ChangeKind::Jobs);
-    Ok(())
+    match drop_where(kind, session, |entry| entry.input.track == input.track) {
+        0 => Err(CallError::Api(SessionError::NotFound)),
+        _ => Ok(()),
+    }
 }
 
 /// Drops the results of `kind` over the tracks of `runs`, the runs of a tape removed.
 pub(crate) fn drop_of_runs<H: Host, S>(kind: &Kind<S>, session: &H, runs: &[RunId]) {
+    drop_where(kind, session, |entry| runs.contains(&entry.input.run));
+}
+
+/// Drops the results of `kind` in the session's store now that `gone` names: how many.
+fn drop_where<H: Host, S>(kind: &Kind<S>, session: &H, gone: impl Fn(&Entry<S>) -> bool) -> usize {
+    let (store, captures) = store_now(session);
     let mut list = locked((kind.results)(session.work()));
-    let (gone, kept) = core::mem::take(&mut list.entries).into_iter().partition(|entry| runs.contains(&entry.input.run));
+    let entries = core::mem::take(list.of(kind, (store, &captures)));
+    let (gone, kept): (Vec<_>, Vec<_>) = entries.into_iter().partition(|entry| gone(entry));
     list.entries = kept;
     drop(list);
     for old in &gone {
@@ -366,6 +397,7 @@ pub(crate) fn drop_of_runs<H: Host, S>(kind: &Kind<S>, session: &H, runs: &[RunI
     if !gone.is_empty() {
         session.note(ChangeKind::Jobs);
     }
+    gone.len()
 }
 
 /// Takes `old` off the timeline: a job still running is asked to stop and drops its run then ([settle]), the run of
