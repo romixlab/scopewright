@@ -16,7 +16,7 @@ use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_devices::{FakeHub, HubPort, Listing, PortError, Route};
 use sw_devices_api::Hub as _;
 use sw_layouts_api::Layouts as _;
-use sw_session_api::{Change, ChangeKind, History as _, Revision, Session as _};
+use sw_session_api::{Change, ChangeKind, History as _, Revision, Session as _, Tapes as _};
 use sw_view_api::View as _;
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, ItemStream};
@@ -106,11 +106,11 @@ async fn an_act_changes_the_tapes_and_adds_an_item_to_its_lane() {
 
     let session = bench.served.session();
     let cx = Bench::person();
-    session.rename_tape(&cx, tape.tape, name("plug test")).await.expect("a tape of the session");
+    session.tapes().rename(&cx, tape.tape, name("plug test")).await.expect("a tape of the session");
     assert_eq!(follower.seen(), [ChangeKind::Tapes]);
-    session.rename_tape(&cx, tape.tape, name("plug test")).await.expect("a tape of the session");
+    session.tapes().rename(&cx, tape.tape, name("plug test")).await.expect("a tape of the session");
     assert_eq!(follower.seen(), [], "its name already");
-    session.remove_tape(&cx, tape.tape).await.expect("a tape of the session");
+    session.tapes().remove(&cx, tape.tape).await.expect("a tape of the session");
     assert_eq!(follower.seen(), [ChangeKind::Tapes]);
 }
 

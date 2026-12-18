@@ -95,6 +95,6 @@ pub struct SpectrogramInfo {
     /// Time steps written so far: samples of its grid track.
     pub steps: Count<Sample, u64>,
     /// Its heat-map track, added with the first time step. Its `tape` is the spectrogram's own run, which
-    /// `session.tapes` does not list.
+    /// `session.tapes.list` does not list.
     pub output: TrackRef,
 }

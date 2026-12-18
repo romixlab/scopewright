@@ -12,7 +12,7 @@ use sw_capture::eventfull_store::{Store, describe};
 use sw_commands::HeldTasks;
 use sw_session_api::{
     FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Project as _, Session as _, SessionError, SpectrogramSettings,
-    SpectrumEngine,
+    SpectrumEngine, Tapes as _,
 };
 use sw_sound_testkit::Clip;
 use wire_weaver::call::CallError;
@@ -42,7 +42,7 @@ async fn sound_named(bench: &Bench, name: &str) -> TrackRef {
     let samples: Vec<i64> = sw_sound_testkit::saw(16).take(usize::try_from(SAMPLES).expect("a few")).collect();
     Clip { rate: 192_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
     let file = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
-    let opened = session.open_sound(&Bench::person(), file, None, false).await.expect("opened");
+    let opened = session.tapes().open_sound(&Bench::person(), file, None, false).await.expect("opened");
     let run = bench.read(opened).await.run;
     let described = bench.commands.captures().store().described(run).expect("described");
     let def = described.tracks.values().find(|def| def.label == sw_sound::LABEL).expect("a sound track");
@@ -266,7 +266,7 @@ async fn bad_settings_tapes_and_tracks_are_refused() {
     assert_eq!(refused(session.spectrogram(&cx, no_track, SMALL).await), Some(SessionError::NotSound));
     let jobs = session.jobs().list(&cx).await.expect("the jobs");
     assert!(
-        jobs.iter().all(|job| job.path.as_str() == "session.open_sound"),
+        jobs.iter().all(|job| job.path.as_str() == "session.tapes.open_sound"),
         "nothing refused starts a job: {jobs:?}"
     );
 }

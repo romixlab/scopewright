@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_commands::{SESSION, UNTITLED};
-use sw_session_api::{PROJECT_PATH_MAX, Project as _, ProjectPathOwned, Session as _, SessionError};
+use sw_session_api::{PROJECT_PATH_MAX, Project as _, ProjectPathOwned, Session as _, SessionError, Tapes as _};
 use sw_settings::AgentsSettings;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -42,7 +42,7 @@ async fn a_project_saved_under_a_name_opens_again_with_its_tapes() {
     let session = bench.served.session();
     let cx = Bench::person();
     let tape = cycle(&bench).await;
-    session.rename_tape(&cx, tape.tape, name("plug test")).await.expect("a tape of the session");
+    session.tapes().rename(&cx, tape.tape, name("plug test")).await.expect("a tape of the session");
     assert!(scratch(&bench).is_empty(), "the untitled project lies in RAM");
     let file = kept.path().join("bench.wwt");
     session.project().save_as(&cx, at(&file)).await.expect("saved");
@@ -60,7 +60,7 @@ async fn a_project_saved_under_a_name_opens_again_with_its_tapes() {
     let bench = Bench::on_files();
     let session = bench.served.session();
     session.open(&cx, at(&file)).await.expect("opened");
-    let tapes = session.tapes(&cx).await.expect("readable");
+    let tapes = session.tapes().list(&cx).await.expect("readable");
     let names: Vec<_> = tapes.iter().map(|tape| (tape.name.as_str(), tape.end.is_some(), tape.runs.len())).collect();
     assert_eq!(names, [("plug test", true, 2)], "one tape of both runs");
     assert_eq!(bench.acts().await.len(), 2, "the acts read from the project");
@@ -80,7 +80,7 @@ async fn unsaved_changes_hold_a_close_until_discarded() {
     session.project().discard_and_close(&cx).await.expect("discarded");
     let current = session.current(&cx).await.expect("the one session");
     assert_eq!((current.id, current.name.as_str(), current.path, current.unsaved), (SESSION, UNTITLED, None, false));
-    assert!(session.tapes(&cx).await.expect("readable").is_empty());
+    assert!(session.tapes().list(&cx).await.expect("readable").is_empty());
     assert!(scratch(&bench).is_empty(), "a new untitled project in RAM");
     session.open(&cx, at(&other)).await.expect("nothing to save");
     assert!(scratch(&bench).is_empty(), "the empty untitled session is gone");
@@ -265,7 +265,7 @@ async fn a_session_in_memory_has_no_project_file() {
     assert!(matches!(session.open(&cx, at(&file)).await, Err(CallError::Unavailable(_))), "no file");
     cycle(&bench).await;
     session.project().discard_and_close(&cx).await.expect("a new session in memory");
-    assert!(session.tapes(&cx).await.expect("readable").is_empty());
+    assert!(session.tapes().list(&cx).await.expect("readable").is_empty());
 }
 
 #[tokio::test(start_paused = true)]

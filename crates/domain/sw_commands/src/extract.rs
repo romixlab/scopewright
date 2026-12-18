@@ -1,4 +1,4 @@
-//! `session.extract_tape`: runs moved to a tape of their own as one entry of the caller, which `session.history.undo`
+//! `session.tapes.extract`: runs moved to a tape of their own as one entry of the caller, which `session.history.undo`
 //! takes back (PLAT-8).
 
 use crate::calls::invalid;

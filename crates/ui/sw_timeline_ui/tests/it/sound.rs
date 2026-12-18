@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{FilePathOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _};
+use sw_api::sw_session_api::{FilePathOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _, Tapes as _};
 use sw_api_types::{SessionTime, TrackId};
 use sw_capture::Tick;
 use sw_commands::{Clock, Commands, Threads};
@@ -74,7 +74,7 @@ pub(crate) fn opened_in(commands: &Commands, dir: &std::path::Path, rate: u32, s
     let served = commands.clone().served();
     let start = Some(SessionTime::new(Nanos::new(0)));
     let session = served.session();
-    let opened = futures_lite::future::block_on(session.open_sound(&CallContext::local(), path, start, false)).expect("opened");
+    let opened = futures_lite::future::block_on(session.tapes().open_sound(&CallContext::local(), path, start, false)).expect("opened");
     let since = std::time::Instant::now();
     loop {
         let job = futures_lite::future::block_on(session.jobs().one(&CallContext::local(), opened.job)).expect("the job is listed");

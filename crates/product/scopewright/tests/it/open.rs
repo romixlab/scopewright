@@ -8,6 +8,7 @@ use futures_lite::future::block_on;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use sw_api::Scopewright as _;
+use sw_api::sw_session_api::{Session as _, Tapes as _};
 use sw_session_ui::{PickKind, Picker};
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
@@ -80,7 +81,7 @@ pub(crate) fn sound(dir: &Path, name: &str) -> PathBuf {
 
 /// The starts of the runs the session's tapes hold, in nanoseconds of session time.
 pub(crate) fn starts(session: &Session) -> Vec<i64> {
-    let tapes = block_on(sw_api::sw_session_api::Session::tapes(&session.served().session(), &CallContext::local())).expect("the tapes");
+    let tapes = block_on(session.served().session().tapes().list(&CallContext::local())).expect("the tapes");
     tapes.iter().flat_map(|tape| tape.runs.iter().map(|run| run.start.raw())).collect()
 }
 

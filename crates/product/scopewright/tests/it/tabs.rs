@@ -10,7 +10,7 @@ use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{RoleOwned, SessionId, SessionTime, SourceRefOwned};
 use sw_api::sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
-use sw_api::sw_session_api::{FilePathOwned, JobStateOwned, PROJECT_PATH_MAX, Project as _, ProjectPathOwned, Session as _};
+use sw_api::sw_session_api::{FilePathOwned, JobStateOwned, PROJECT_PATH_MAX, Project as _, ProjectPathOwned, Session as _, Tapes as _};
 use sw_fake_device::FakePortwright;
 use sw_session_ui::{ASK_CANCEL, ASK_DISCARD, ASK_TITLE, NEW_PROJECT};
 use sw_sound_testkit::Clip;
@@ -84,12 +84,12 @@ fn hum(session: &Session, dir: &Path) {
     let samples = sw_sound_testkit::clicks(16, 4_800, &[1_200, 2_400], 96);
     Clip { rate: 48_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
-    let opened = block_on(
-        session
-            .served()
-            .session()
-            .open_sound(&CallContext::local(), path, Some(SessionTime::new(Nanos::new(0))), false),
-    )
+    let opened = block_on(session.served().session().tapes().open_sound(
+        &CallContext::local(),
+        path,
+        Some(SessionTime::new(Nanos::new(0))),
+        false,
+    ))
     .expect("opened");
     assert_eq!(ended(session, opened.job), JobStateOwned::Done, "the hum is read");
 }

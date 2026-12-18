@@ -7,7 +7,9 @@ use crate::project::{at, scratch, wrong_state};
 use crate::session::refused;
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, EntryRef, LookupError, MarkerKind, SessionTime, TargetOwned};
-use sw_session_api::{ChangeKind, History as _, Project as _, Session as _, SessionError, UserItemInfoOwned, UserItemKindOwned};
+use sw_session_api::{
+    ChangeKind, History as _, Project as _, Session as _, SessionError, Tapes as _, UserItemInfoOwned, UserItemKindOwned,
+};
 use sw_view_api::{View as _, ViewError};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
@@ -68,7 +70,7 @@ async fn a_person_and_an_agent_comment_edit_and_take_back() {
     );
     let put: Vec<_> = items(&bench).await.iter().map(|item| ChangeKind::Entry(item.changed)).collect();
     assert_eq!(follower.seen(), put, "each tells the entry that made it");
-    assert!(session.tapes(&person).await.expect("readable").is_empty(), "no edit opens a tape");
+    assert!(session.tapes().list(&person).await.expect("readable").is_empty(), "no edit opens a tape");
     assert!(session.current(&person).await.expect("the one session").unsaved);
 
     session.edit_items(&agent, entries(&[mine, marked]), text("noise")).await.expect("both");

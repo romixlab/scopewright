@@ -152,7 +152,7 @@ mod hover {
     use ve_theme::Tokens;
     use ww_api::prelude::MaxLen;
 
-    /// What `session.file_time` answered for a file.
+    /// What `session.tapes.file_time` answered for a file.
     type Read = Result<FileTime, String>;
 
     /// The zones over the lane a file hovers, and the time the first file hovered says it was made.
@@ -222,12 +222,12 @@ mod hover {
         }
     }
 
-    /// `session.file_time` of `file`.
+    /// `session.tapes.file_time` of `file`.
     async fn file_time(api: &Api, file: &std::path::Path) -> Read {
         let text = file.to_str().ok_or_else(|| "its path is not text".to_owned())?;
         let path = MaxLen::<String, PROJECT_PATH_MAX>::new(text.to_owned())
             .map_err(|e| format!("a path is at most {PROJECT_PATH_MAX} bytes: {e}"))?;
-        api.session().file_time(&api.cx(), FilePathOwned(path)).await.map_err(|e| e.to_string())
+        api.session().tapes().file_time(&api.cx(), FilePathOwned(path)).await.map_err(|e| e.to_string())
     }
 
     /// The sound track whose lane body holds `pos`, and the body.

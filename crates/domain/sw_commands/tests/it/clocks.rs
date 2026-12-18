@@ -10,7 +10,7 @@ use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TimeRange};
 use sw_commands::Tick;
-use sw_session_api::{Project as _, RunInfo, Session as _, TapeInfoOwned};
+use sw_session_api::{Project as _, RunInfo, Session as _, TapeInfoOwned, Tapes as _};
 use ww_si::Nanos;
 
 /// Nanoseconds in a day.
@@ -20,7 +20,7 @@ const SLACK: i64 = 1_000_000;
 
 /// The tapes of the bench's session.
 async fn tapes(bench: &Bench) -> Vec<TapeInfoOwned> {
-    bench.served.session().tapes(&Bench::person()).await.expect("readable").into_inner()
+    bench.served.session().tapes().list(&Bench::person()).await.expect("readable").into_inner()
 }
 
 /// Where `at` of a session whose tick 0 is `wall_zero` lies in UTC.

@@ -125,11 +125,11 @@ This file is the single source of truth for what Scopewright does, what is broke
     file. Tape 1 gathers every new run; a recording continues the open bench run (`sw_session/src/tapes.rs`,
     `run.rs`, `tape.rs`). `capture.record` with `RecordOnto::Own` starts a tape of its own for a source heavy from
     its start, and closes the bench run. A growing capture is cut into chain pieces of its run, never into tapes.
-  - Done: `session.open_sound` puts a file on tape 1, or on a tape of its own with `own_tape`. A file at least
+  - Done: `session.tapes.open_sound` puts a file on tape 1, or on a tape of its own with `own_tape`. A file at least
     `session.new_tape_offer_bytes` large (default 4 GiB) comes back with `offer_own_tape`
     (`sw_settings/src/session.rs`, `sw_commands/src/sound.rs`).
-  - Done: `session.extract_tape` moves whole runs to a new tape as one entry of the caller; `session.history.undo` takes
-    it back. After an undo, a redo or a revert each run follows its tape's item (`sw_session/src/extract.rs`,
+  - Done: `session.tapes.extract` moves whole runs to a new tape as one entry of the caller; `session.history.undo`
+    takes it back. After an undo, a redo or a revert each run follows its tape's item (`sw_session/src/extract.rs`,
     `sw_commands/src/extract.rs`).
   - A save without a recording closes the tapes' runs, and the next act opens a new run on tape 1. A close is
     refused while changes are unsaved. The timeline draws the focused session's store (`Commands::stores`).
@@ -223,7 +223,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   (CORE-182; `sw_commands/src/saving.rs`).
 - 📋 **PLAT-26 Heavy rate measured**: a lane of tape 1 that writes more than the setting `session.heavy_rate` moves
   to a tape of its own while it records. Needs a byte-rate unit type. Today only `RecordOnto::Own` declares it.
-- 📋 **PLAT-27 Extract part of a run**: `session.extract_tape` moves whole runs today and refuses a run with a
+- 📋 **PLAT-27 Extract part of a run**: `session.tapes.extract` moves whole runs today and refuses a run with a
   track not named (`SessionError::PartOfRun`). Moving some tracks needs eventfull to split a run's tracks.
 - 📋 **PLAT-28 Rate declared by the device**: a device stream states its data rate, so a heavy stream starts on a
   tape of its own without the caller naming it.
@@ -300,7 +300,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.jobs` (`list`, `one`, `cancel`), `session.history` (`undo`, `redo`, `revert`, `changes`).
   - Done: `session.project` (`save`, `save_as`, `suggest_path`, `spill`, `close`, `discard_and_close`, `storage`):
     the RAM state left `SessionInfo` for `storage`.
-  - Missing: `tapes`, `sources`, `threads`, `analyses`; the MCP list grouped by level.
+  - Done: `session.tapes` (`list`, `rename`, `open_sound`, `open_file`, `open_file_onto`, `file_time`,
+    `remove_file_run`, `extract`, `remove`).
+  - Missing: `sources`, `threads`, `analyses`; the MCP list grouped by level.
 - ✅ **AI-2 MCP**: list, describe, query, execute and batch over the command API by dotted path, devices included
   (`sw_mcp`). The schema and the JSON come from the API's model through `ww_json`, nothing per command. Each
   session is an agent actor, and every call goes through the gate as it. A held call reports its approval as
@@ -768,9 +770,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **FILE-1 Import**: CSV for CAN and I2C captures. `later`
 - ✅ **FILE-2 Sound files**: a WAV or FLAC file opens as a run of tape 1, or of a tape of its own (PLAT-8), read in
   pure Rust: no FFmpeg, no C.
-  - Done: `session.open_sound` reads the file through eventfull's symphonia reader and writes its samples as the file
-    stores them, 16-bit, 32-bit or float, on a series track of a new run, from the time given or now. The store holds
-    them, so a saved project keeps the sound and producers run on the track (`sw_sound/src/write.rs`,
+  - Done: `session.tapes.open_sound` reads the file through eventfull's symphonia reader and writes its samples as the
+    file stores them, 16-bit, 32-bit or float, on a series track of a new run, from the time given or now. The store
+    holds them, so a saved project keeps the sound and producers run on the track (`sw_sound/src/write.rs`,
     `sw_commands/src/sound.rs`). The file is written outside the tapes' lock; a recording goes on meanwhile
     (`sw_session/src/file.rs`). An agent's path reaches as far as `agents.read_anywhere` lets it (AI-9).
   - Done: such a track reads back as sound at its own rate, for the player (`sw_sound/src/track.rs`).
@@ -783,18 +785,18 @@ This file is the single source of truth for what Scopewright does, what is broke
     Tests: `sw_sound/tests/it`, `sw_commands/tests/it/sound.rs`, `sw_timeline_ui/tests/it/sound.rs`.
   - Done: an opened file is read as a session job outside the tapes' lock, its progress in `session.jobs.list`;
     `session.jobs.cancel` stops it between blocks and drops its run (`sw_commands/src/reading.rs`).
-  - Done: `session.open_file` takes `Spill`. A file whose samples take at least `session.import_spill_bytes`, opened
-    into a session in RAM with a disk, answers `SpillAsked`; `First` spills the session before the samples go in, so
-    RAM holds only the pieces in flight. Without a disk a file past `session.memory_max` is refused before reading
-    with `NoRoom`, naming both sizes (`sw_commands/src/memory.rs`). Contract v26.
-    Tests: `sw_commands/tests/it/import.rs`.
+  - Done: `session.tapes.open_file` takes `Spill`. A file whose samples take at least `session.import_spill_bytes`,
+    opened into a session in RAM with a disk, answers `SpillAsked`; `First` spills the session before the samples go in,
+    so RAM holds only the pieces in flight. Without a disk a file past `session.memory_max` is refused before reading
+    with `NoRoom`, naming both sizes (`sw_commands/src/memory.rs`). Contract v26. Tests:
+    `sw_commands/tests/it/import.rs`.
   - Done: the app asks on the bottom bar: Spill first, Keep in RAM or Don't open. The read shows among the bar's jobs
     with its progress; Cancel there cancels the job (`sw_session_ui/src/open`). Tests: `scopewright/tests/it/import.rs`.
 - ✅ **FILE-3 Open any file**: one command opens a file by its extension; the app opens a file from the Timeline
   page's Open button, File, Open (Ctrl+O), the palette, and a drop on the window.
-  - Done: `session.open_file(path, at, spill)` opens a project (`.wwt`) as `session.open` does, a sound (`.wav`,
-    `.flac`) as `session.open_sound` does on the gathering tape, and refuses another extension with `NotOpenable`. A
-    sound starts at `at`, else at the origination time of its Broadcast WAV `bext` chunk, else now
+  - Done: `session.tapes.open_file(path, at, spill)` opens a project (`.wwt`) as `session.open` does, a sound (`.wav`,
+    `.flac`) as `session.tapes.open_sound` does on the gathering tape, and refuses another extension with `NotOpenable`.
+    A sound starts at `at`, else at the origination time of its Broadcast WAV `bext` chunk, else now
     (`sw_commands/src/file.rs`, `sw_sound/src/bext.rs`). An agent's path stays in the app's folders (AI-9). Contract
     v24. Tests: `sw_commands/tests/it/files.rs`, `sw_sound/tests/it`.
   - Done: with no track the Timeline page still draws the ruler, axis and lane area, with the start buttons inside the
@@ -809,16 +811,16 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **FILE-4 Files onto a track**: a sound file goes onto the track of an earlier one, so recordings of several
   experiments lie on one lane: after its end, at a time, or at the time the file says it was made. A new track stays
   a choice.
-  - Done: `session.open_file_onto(path, track, start, spill)` joins the track's tape and writes under the earlier
+  - Done: `session.tapes.open_file_onto(path, track, start, spill)` joins the track's tape and writes under the earlier
     file's name, so the run lands on that track; it is shown over its own span, the runs below showing around it.
     `Append` starts where the last run on the track ends, `At` at a time, `FileTime` where the file says. Another
     channel count is refused with `OtherChannels`. Every file run keeps its file's name, saved with its tape (sw_items
     w1.7), which names its track (`sw_commands/src/onto.rs`, `sw_session/src/file.rs`, `sw_capture/src/shown.rs`).
-  - Done: `session.file_time(path)` says when a file was made and from where: a Broadcast WAV `bext` chunk, a RIFF
+  - Done: `session.tapes.file_time(path)` says when a file was made and from where: a Broadcast WAV `bext` chunk, a RIFF
     LIST INFO `ICRD`, a FLAC Vorbis comment `DATE`, else the file's modified time, which may be wrong
     (`sw_sound/src/made.rs`, `sw_sound/src/bext.rs`).
-  - Done: `session.remove_file_run(run)` takes a file's run back, so a placed file can be placed again. Contract v33.
-    Tests: `sw_commands/tests/it/onto.rs`, `sw_sound/tests/it`.
+  - Done: `session.tapes.remove_file_run(run)` takes a file's run back, so a placed file can be placed again. Contract
+    v33. Tests: `sw_commands/tests/it/onto.rs`, `sw_sound/tests/it`.
   - Done: a file dragged over a sound lane shows its zones: the lane's body places it at the time under the pointer,
     which a line names; at the lane's end Append, At file time (the time read, with its source and "may be wrong"
     for a modified time) and New track, each with a tooltip (`sw_timeline_ui/src/onto.rs`).
@@ -828,8 +830,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     `Commands::file_of`). Tests: `scopewright/tests/it/onto.rs`, snapshot `onto_zones`.
 - ✅ **FILE-5 Import asks where**: File, Import asks where the picked file goes before it reads it, with the places
   a drop on a lane offers (FILE-4).
-  - Done: `session.onto_tracks(path)` lists the tracks that hold files of the file's kind (sound tracks today), each
-    with its end and why it would refuse the file (`sw_commands/src/onto.rs`).
+  - Done: `session.tapes.onto_tracks(path)` lists the tracks that hold files of the file's kind (sound tracks today),
+    each with its end and why it would refuse the file (`sw_commands/src/onto.rs`).
   - Done: the bottom bar asks Onto (each such track, or New track), Start (Append, At file time or At time, with a
     typed time) and Import or Don't import; a session without such a track imports at once
     (`sw_session_ui/src/open/import.rs`).

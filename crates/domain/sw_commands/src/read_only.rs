@@ -147,7 +147,7 @@ mod tests {
         assert!(!refuses("session.project.close", false, false), "a close ends it");
         assert!(!refuses("session.attach", false, false));
         assert!(!refuses("view.set_cursor", false, false), "the view moves, the data stays");
-        assert!(!refuses("session.tapes", true, false), "a read");
+        assert!(!refuses("session.tapes.list", true, false), "a read");
         assert!(!refuses("actors.grant", false, false), "the process, not the session");
     }
 }

@@ -49,7 +49,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{ActViewOwned, ActorId, ActorKind, ApprovalOwned, Face, OutcomeOwned, SessionTime, TapeRun, TimeRange};
 use sw_commands::{Clock, Commands, Limits, Served, Tasks, Tick};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
-use sw_session_api::{JobId, JobStateOwned, Jobs as _, OpenedFile, Session as _};
+use sw_session_api::{JobId, JobStateOwned, Jobs as _, OpenedFile, Session as _, Tapes as _};
 use tokio::time::Instant;
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::{CallContext, ConnectionId};
@@ -261,7 +261,7 @@ impl Bench {
     /// Lets the job that reads `opened` run until it is done; the tape and run the file went to.
     async fn read(&self, opened: OpenedFile) -> TapeRun {
         assert_eq!(self.ended(opened.job).await, JobStateOwned::Done, "the file is read");
-        let tapes = self.served.session().tapes(&Self::person()).await.expect("the tapes");
+        let tapes = self.served.session().tapes().list(&Self::person()).await.expect("the tapes");
         let tape = tapes.iter().find(|tape| tape.runs.iter().any(|run| run.run == opened.run));
         TapeRun { tape: tape.expect("the run joined a tape").tape, run: opened.run }
     }

@@ -7,7 +7,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_api_types::TrackRef;
 use sw_api::sw_session_api::{
     BurstsSettings, FIELD_PATH_MAX, FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, RateFilterOwned, RateSettingsOwned,
-    Session as _,
+    Session as _, Tapes as _,
 };
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
@@ -37,7 +37,7 @@ fn bursts(session: &Session, dir: &std::path::Path) -> TrackRef {
     let samples = sw_sound_testkit::clicks(16, 57_600, &[28_800, 38_400, 48_000], 96);
     Clip { rate: 48_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
-    let opened = block_on(api.open_sound(&cx, path, None, false)).expect("opened");
+    let opened = block_on(api.tapes().open_sound(&cx, path, None, false)).expect("opened");
     assert_eq!(ended(session, opened.job), JobStateOwned::Done, "the clip is read");
     let run = opened.run;
     let described = session.commands().captures().store().described(run).expect("described");

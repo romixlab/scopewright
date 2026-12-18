@@ -20,8 +20,8 @@ pub const FIELD_NAMES_MAX: usize = 16;
 /// A numeric field of the input's events and the range it passes in: a burst's peak over 0.01 of full scale.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, PartialEq))]
 pub struct RateFilter<'i> {
-    /// The field's path from the event's type, its names joined by dots: `peak`, `header.length`. A field of a
-    /// quantity type is read in its unit without a prefix: a burst's peak as a ratio of full scale, its rise in seconds.
+    /// The field's path from the event's type, its names joined by dots: `peak`, `header.length`. A field of a quantity
+    /// type is read in its unit without a prefix: a burst's peak as a ratio of full scale, its rise in seconds.
     pub field: MaxLen<&'i str, FIELD_PATH_MAX>,
     /// An event passes only when its field is over this; `None`: no lower bound.
     pub above: Option<f64>,
@@ -115,6 +115,6 @@ pub struct RateInfo<'i> {
     /// Windows written so far: samples of its series.
     pub windows: Count<Sample, u64>,
     /// Its series track, a count per window, added with the first window. Its `tape` is the result's own run, which
-    /// `session.tapes` does not list.
+    /// `session.tapes.list` does not list.
     pub output: TrackRef,
 }

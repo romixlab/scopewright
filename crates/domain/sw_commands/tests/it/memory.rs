@@ -12,7 +12,7 @@ use sw_api_types::TapeRun;
 use sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwned};
 use sw_commands::Limits;
 use sw_session_api::{
-    AtLimit, FilePathOwned, KeptOwned, PROJECT_PATH_MAX, Project as _, Session as _, SpillWhy, StorageOwned, TapeInfoOwned,
+    AtLimit, FilePathOwned, KeptOwned, PROJECT_PATH_MAX, Project as _, Session as _, SpillWhy, StorageOwned, TapeInfoOwned, Tapes as _,
 };
 use sw_settings::MemoryFull;
 use sw_sound_testkit::Clip;
@@ -130,7 +130,13 @@ async fn a_session_spills_once_it_holds_its_spill_bytes() {
     let samples: Vec<i64> = noise(600_000, 7).chunks(2).map(|pair| i64::from(i16::from_le_bytes([pair[0], pair[1]]))).collect();
     Clip { rate: 48_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
-    let opened = bench.served.session().open_sound(&Bench::person(), path, None, false).await.expect("opened");
+    let opened = bench
+        .served
+        .session()
+        .tapes()
+        .open_sound(&Bench::person(), path, None, false)
+        .await
+        .expect("opened");
     let tape = bench.read(opened).await;
 
     let spilled = until_kept(&bench, |kept| matches!(kept, KeptOwned::Spilled { .. })).await;
@@ -143,7 +149,7 @@ async fn a_session_spills_once_it_holds_its_spill_bytes() {
     assert_eq!(note.why, SpillWhy::Size { spill_bytes: Count::new(MIB / 4) }, "past spill_bytes");
     assert!(note.in_memory.get() >= MIB / 4, "the bytes it held then: {note:?}");
     assert!(spilled.bytes.get() >= MIB / 4, "{spilled:?}");
-    let tapes = bench.served.session().tapes(&Bench::person()).await.expect("readable");
+    let tapes = bench.served.session().tapes().list(&Bench::person()).await.expect("readable");
     assert!(tapes.iter().any(|listed| listed.tape == tape.tape), "the tape reads on from the folder");
 }
 
@@ -196,7 +202,7 @@ async fn a_save_goes_on_recording_into_the_saved_project() {
     let bench = Bench::on_files();
     let cx = Bench::person();
     bench.served.session().open(&cx, at(&file)).await.expect("opened");
-    let tapes = bench.served.session().tapes(&cx).await.expect("readable");
+    let tapes = bench.served.session().tapes().list(&cx).await.expect("readable");
     assert!(ended(&tapes, tape), "the run ends: {tapes:?}");
     let held = bench.commands.captures().store().read_run(tape.run).expect("the tape reads from the folder");
     let tracks: Vec<_> = held.events.tracks().map(|(track, _)| track).collect();
@@ -223,7 +229,7 @@ async fn without_a_disk_a_recording_stops_at_the_ram_limit() {
     assert!(fed > 1_000, "it held 1 MiB first: {fed} chunks a port");
     let reply = bench.served.session().project().spill(&cx).await;
     assert!(matches!(reply, Err(CallError::Unavailable(_))), "no disk to spill to: {reply:?}");
-    let tapes = bench.served.session().tapes(&cx).await.expect("readable");
+    let tapes = bench.served.session().tapes().list(&cx).await.expect("readable");
     assert!(ended(&tapes, tape), "the run ended: {tapes:?}");
 }
 

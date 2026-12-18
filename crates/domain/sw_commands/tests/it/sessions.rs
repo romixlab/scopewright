@@ -12,7 +12,9 @@ use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, LimitError, MarkerKind, SessionId};
 use sw_capture_api::{Capture as _, CaptureError};
 use sw_commands::{SESSION, UNTITLED};
-use sw_session_api::{Change, ChangeKind, History as _, PROJECT_COLOURS_MAX, SESSIONS_MAX, Session as _, SessionError, UserItemKindOwned};
+use sw_session_api::{
+    Change, ChangeKind, History as _, PROJECT_COLOURS_MAX, SESSIONS_MAX, Session as _, SessionError, Tapes as _, UserItemKindOwned,
+};
 use sw_settings::SessionSettings;
 use sw_view_api::View as _;
 use wire_weaver::call::{CallError, ItemStream};
@@ -83,11 +85,11 @@ async fn an_agent_attached_to_b_marks_b_only() {
     let tape = cycle(&bench).await;
 
     assert_eq!(markers(&bench, &agent).await, [("boot".to_owned(), Bench::agent_id())]);
-    let tapes = bench.served.session().tapes(&agent).await.expect("readable");
+    let tapes = bench.served.session().tapes().list(&agent).await.expect("readable");
     assert_eq!(tapes.iter().map(|info| info.tape).collect::<Vec<_>>(), [tape.tape], "the person's act went to B");
     bench.served.session().attach(&Bench::person(), SESSION).await.expect("an open session");
     assert_eq!(markers(&bench, &Bench::person()).await, [("in A".to_owned(), Bench::person_id())]);
-    assert!(bench.served.session().tapes(&Bench::person()).await.expect("readable").is_empty());
+    assert!(bench.served.session().tapes().list(&Bench::person()).await.expect("readable").is_empty());
 }
 
 #[tokio::test(start_paused = true)]

@@ -1,5 +1,5 @@
 //! The question File, Import asks before it reads a file (FILE-5), on the bottom bar: where the file goes. Its track
-//! is one of the session's tracks that hold files of its kind, as `session.onto_tracks` lists them, or a new track;
+//! is one of the session's tracks that hold files of its kind, as `session.tapes.onto_tracks` lists them, or a new track;
 //! on a track it starts right after the track's end, at the time the file says it was made, or at a time typed in.
 //! These are the places of a drop on a lane (FILE-4), asked before the import instead of offered after it. A session
 //! without such a track imports at once, on a track of its own. Several files picked at once take one answer, or
@@ -83,7 +83,7 @@ pub(super) enum Answer {
 pub(super) struct Picked {
     /// The file.
     pub(super) file: PathBuf,
-    /// The tracks `session.onto_tracks` listed for it.
+    /// The tracks `session.tapes.onto_tracks` listed for it.
     pub(super) tracks: Vec<OntoTrackOwned>,
 }
 

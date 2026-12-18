@@ -9,8 +9,9 @@
 mod history;
 mod jobs;
 mod project;
+mod tapes;
 
-use crate::calls::{connection, invalid, tape_error};
+use crate::calls::{connection, invalid};
 use crate::edits::{self, Args, Made};
 use crate::lock::locked;
 use crate::process::Process;
@@ -18,14 +19,13 @@ use crate::sources::{source_info, streaming};
 use crate::state::Session;
 use crate::{colour, compare, opening, similar, tabs};
 use std::sync::Arc;
-use sw_api_types::{EntryRef, LimitError, RunId, SessionId, SessionTime, TAPE_NAME_MAX, TapeId, TargetOwned, ThreadState, TrackRef};
+use sw_api_types::{EntryRef, LimitError, SessionId, TAPE_NAME_MAX, TargetOwned, ThreadState, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
     AlignmentOwned, Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, COMPARED_MAX,
-    ComparisonOwned, DecoderParamsOwned, ENTRIES_MAX, EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, FileTime, JobId, ONTO_TRACKS_MAX,
-    OntoStart, OntoTrackOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned, RATES_MAX, RUNS_MAX, RateInfoOwned, RateSettingsOwned, RunInfo,
-    RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned, SourceInfoOwned,
-    SpectrogramInfo, SpectrogramSettings, Spill, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned,
+    ComparisonOwned, DecoderParamsOwned, ENTRIES_MAX, JobId, PRESETS_MAX, ProjectPathOwned, RATES_MAX, RUNS_MAX, RateInfoOwned,
+    RateSettingsOwned, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned,
+    SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned,
     ThreadQueryOwned, UNTITLED_MAX, UntitledInfoOwned, UserItemPageOwned, ViewLayoutOwned,
 };
 use wire_weaver::CallContext;
@@ -38,7 +38,7 @@ use ww_si::units::{Entry, Item};
 /// The name of a session that has no project yet.
 pub const UNTITLED: &str = "untitled";
 
-const _: () = assert!(sw_session::TAPES_MAX <= TAPES_MAX, "every tape of the session fits in `session.tapes`");
+const _: () = assert!(sw_session::TAPES_MAX <= TAPES_MAX, "every tape of the session fits in `session.tapes.list`");
 const _: () = assert!(sw_session::RUNS_MAX <= RUNS_MAX, "every run of a tape fits in its `TapeInfo`");
 
 /// Why the browser computes no spectrogram.
@@ -99,7 +99,7 @@ fn worded(arg: u8, text: &str) -> Reply<()> {
     }
 }
 
-/// `tape` as `session.tapes` lists it.
+/// `tape` as `session.tapes.list` lists it.
 fn tape_info(tape: &Tape) -> TapeInfoOwned {
     let runs = tape.runs().iter().map(|run| RunInfo {
         run: run.id(),
@@ -128,6 +128,15 @@ pub(crate) fn tape_name(tape: &Tape) -> MaxLen<String, TAPE_NAME_MAX> {
 }
 
 impl sw_session_api::Session for SessionArea<'_> {
+    type Tapes<'a>
+        = tapes::TapesLevel<'a>
+    where
+        Self: 'a;
+
+    fn tapes(&self) -> tapes::TapesLevel<'_> {
+        tapes::TapesLevel::new(self.process)
+    }
+
     type Jobs<'a>
         = jobs::JobsLevel<'a>
     where
@@ -247,95 +256,6 @@ impl sw_session_api::Session for SessionArea<'_> {
         }
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
-    }
-
-    async fn tapes(&self, cx: &CallContext) -> Reply<MaxLen<Vec<TapeInfoOwned>, TAPES_MAX>> {
-        let session = self.session(cx);
-        let tapes = session.tapes().list().iter().map(tape_info).collect();
-        Ok(MaxLen::new(tapes).expect("a session holds at most TAPES_MAX tapes"))
-    }
-
-    async fn rename_tape(&self, cx: &CallContext, tape: TapeId, name: MaxLen<String, TAPE_NAME_MAX>) -> Reply<()> {
-        let session = self.session(cx);
-        if name.trim().is_empty() {
-            return Err(invalid(1, "a tape name is not blank"));
-        }
-        session.change_tapes(|tapes| tapes.rename(tape, name)).map_err(tape_error)
-    }
-
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
-    async fn open_sound(&self, cx: &CallContext, path: FilePathOwned, start: Option<SessionTime>, own_tape: bool) -> Reply<OpenedFile> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return crate::sound::open(self.process, cx, &path.0, (start, own_tape));
-        #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(crate::project::NO_FILES).into());
-    }
-
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
-    async fn open_file(&self, cx: &CallContext, path: FilePathOwned, at: Option<SessionTime>, spill: Spill) -> Reply<FileOpened> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return crate::file::open(self.process, cx, &path.0, (at, spill));
-        #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(crate::project::NO_FILES).into());
-    }
-
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
-    async fn open_file_onto(
-        &self,
-        cx: &CallContext,
-        path: FilePathOwned,
-        track: TrackRef,
-        start: OntoStart,
-        spill: Spill,
-    ) -> Reply<FileOpened> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return crate::onto::open(self.process, cx, &path.0, (track, start, spill));
-        #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(crate::project::NO_FILES).into());
-    }
-
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
-    async fn file_time(&self, cx: &CallContext, path: FilePathOwned) -> Reply<FileTime> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return crate::onto::file_time(self.process, cx, &path.0);
-        #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(crate::project::NO_FILES).into());
-    }
-
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
-    async fn onto_tracks(&self, cx: &CallContext, path: FilePathOwned) -> Reply<MaxLen<Vec<OntoTrackOwned>, ONTO_TRACKS_MAX>> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return crate::onto::tracks(self.process, cx, &path.0);
-        #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(project::NO_FILES).into());
-    }
-
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
-    async fn remove_file_run(&self, cx: &CallContext, run: RunId) -> Reply<()> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return crate::onto::remove(self.process, (cx, self.me(cx)?), run);
-        #[cfg(target_arch = "wasm32")]
-        return Err(Error::unavailable(crate::project::NO_FILES).into());
-    }
-
-    async fn extract_tape(
-        &self,
-        cx: &CallContext,
-        tracks: MaxLen<Vec<TrackRef>, EXTRACT_TRACKS_MAX>,
-        name: Option<MaxLen<String, TAPE_NAME_MAX>>,
-    ) -> Reply<TapeId> {
-        crate::extract::extract(&self.session(cx), cx, &tracks, name)
-    }
-
-    async fn remove_tape(&self, cx: &CallContext, tape: TapeId) -> Reply<()> {
-        let session = self.session(cx);
-        let runs = session.change_tapes(|tapes| {
-            let runs: Vec<_> = tapes.tape(tape).iter().flat_map(|tape| tape.runs()).map(sw_session::Run::id).collect();
-            tapes.remove(tape).map(|()| runs)
-        });
-        let runs = runs.map_err(tape_error)?;
-        sw_jobs::drop_of_runs(&*session, &runs);
-        Ok(())
     }
 
     // TODO(DEC-1): what decoders and tapes make, once a decoder takes them as inputs.

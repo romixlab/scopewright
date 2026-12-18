@@ -139,6 +139,7 @@ pub struct BurstsInfo {
     pub job: Option<JobId>,
     /// Bursts found so far.
     pub found: Count<Event, u64>,
-    /// Its events track, a span per burst. Its `tape` is the result's own run, which `session.tapes` does not list.
+    /// Its events track, a span per burst. Its `tape` is the result's own run, which `session.tapes.list` does not
+    /// list.
     pub output: TrackRef,
 }

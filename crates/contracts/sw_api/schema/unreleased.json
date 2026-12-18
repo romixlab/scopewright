@@ -600,538 +600,6 @@
         ]
       }
     },
-    "session.tapes": {
-      "description": "The session's tapes, at most [TAPES_MAX].",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/TapeInfo"
-                },
-                "maxItems": 64
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.rename_tape": {
-      "description": "Renames a tape.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "tape": {
-            "$ref": "#/$defs/TapeId"
-          },
-          "name": {
-            "type": "string",
-            "maxLength": 64,
-            "description": "At most 64 bytes of UTF-8."
-          }
-        },
-        "required": [
-          "tape"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.open_sound": {
-      "description": "Opens a sound file (WAV, FLAC) into the session as a run of the gathering tape, or of a tape of its own when `own_tape`, a track holding its samples, from `start` or else from now. A job reads it; the run joins its tape once read. A session without a disk refuses a file that does not fit its RAM limit with `NoRoom`, before reading. An agent's path is relative to the app's sounds folder. A recording goes on meanwhile.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "path": {
-            "$ref": "#/$defs/FilePath"
-          },
-          "start": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "type": "string",
-                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
-                "x-quantity": "point",
-                "x-origin": "SessionZero",
-                "x-unit": "s"
-              }
-            ]
-          },
-          "own_tape": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "path",
-          "own_tape"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/OpenedFile"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.open_file": {
-      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. Any other extension is refused with `NotOpenable`. An agent's path is relative to the app's folders (AI-9).",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "path": {
-            "$ref": "#/$defs/FilePath"
-          },
-          "at": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "type": "string",
-                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
-                "x-quantity": "point",
-                "x-origin": "SessionZero",
-                "x-unit": "s"
-              }
-            ]
-          },
-          "spill": {
-            "$ref": "#/$defs/Spill"
-          }
-        },
-        "required": [
-          "path",
-          "spill"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/FileOpened"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.open_file_onto": {
-      "description": "Opens the sound file at `path` onto the sound track `track` of an earlier file, as `open_file` does a sound (FILE-4): its run joins the tape of the track's run and shows on the same lane, over its own span, from `start`. The run keeps its own file's name. A track of no sound file is refused with `NotSound`, a file of another channel count with `OtherChannels`; any rate fits. A large file asks first as `open_file` does.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "path": {
-            "$ref": "#/$defs/FilePath"
-          },
-          "track": {
-            "$ref": "#/$defs/TrackRef"
-          },
-          "start": {
-            "$ref": "#/$defs/OntoStart"
-          },
-          "spill": {
-            "$ref": "#/$defs/Spill"
-          }
-        },
-        "required": [
-          "path",
-          "track",
-          "start",
-          "spill"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/FileOpened"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.file_time": {
-      "description": "When the sound file at `path` says it was made, and what says so (FILE-4): its `bext`, else its `ICRD`, else its FLAC `DATE` tag, else the time it was last modified. An agent's path is as `open_file` takes it.",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "path": {
-            "$ref": "#/$defs/FilePath"
-          }
-        },
-        "required": [
-          "path"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/FileTime"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.onto_tracks": {
-      "description": "The tracks of the session that hold files of the kind of the file at `path`, which `open_file_onto` places it onto (FILE-5): for a sound, the sound tracks, oldest first, each with why it would refuse the file there. A path of no kind a track holds is refused with `NotOpenable`. An agent's path is as `open_file` takes it.",
-      "effects": [
-        "read"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "path": {
-            "$ref": "#/$defs/FilePath"
-          }
-        },
-        "required": [
-          "path"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/OntoTrack"
-                },
-                "maxItems": 64
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.remove_file_run": {
-      "description": "Removes run `run` of a file opened into the session, from its tape and its lane (FILE-4), so it can be opened again elsewhere; a tape left without runs goes. Refused with `NotFileRun` for any other run, and for a file still read.",
-      "effects": [
-        "destructive"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "run": {
-            "$ref": "#/$defs/RunId"
-          }
-        },
-        "required": [
-          "run"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.extract_tape": {
-      "description": "Moves the runs of `tracks` to a new tape named `name`, else \"tape-N\", as one entry that `undo` takes back. A run moves whole, so `tracks` names every track of each; a tape left without runs goes.",
-      "effects": [
-        "edit"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "tracks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/TrackRef"
-            },
-            "maxItems": 256
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "type": "string",
-                "maxLength": 64,
-                "description": "At most 64 bytes of UTF-8."
-              }
-            ]
-          }
-        },
-        "required": []
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "$ref": "#/$defs/TapeId"
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
-    "session.remove_tape": {
-      "description": "Removes a tape and its tracks from the session.",
-      "effects": [
-        "destructive"
-      ],
-      "arguments": {
-        "additionalProperties": false,
-        "type": "object",
-        "properties": {
-          "tape": {
-            "$ref": "#/$defs/TapeId"
-          }
-        },
-        "required": [
-          "tape"
-        ]
-      },
-      "result": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "Ok": {
-                "type": "array",
-                "maxItems": 0
-              }
-            },
-            "required": [
-              "Ok"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "Err": {
-                "$ref": "#/$defs/SessionError"
-              }
-            },
-            "required": [
-              "Err"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
     "session.sources": {
       "description": "The session's sources, at most [SOURCES_MAX].",
       "effects": [
@@ -2685,6 +2153,538 @@
         },
         "required": [
           "job"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.tapes.list": {
+      "description": "The session's tapes, at most [TAPES_MAX].",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/TapeInfo"
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.tapes.rename": {
+      "description": "Renames a tape.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "tape": {
+            "$ref": "#/$defs/TapeId"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          }
+        },
+        "required": [
+          "tape"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.tapes.open_sound": {
+      "description": "Opens a sound file (WAV, FLAC) into the session as a run of the gathering tape, or of a tape of its own when `own_tape`, a track holding its samples, from `start` or else from now. A job reads it; the run joins its tape once read. A session without a disk refuses a file that does not fit its RAM limit with `NoRoom`, before reading. An agent's path is relative to the app's sounds folder. A recording goes on meanwhile.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/FilePath"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            ]
+          },
+          "own_tape": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "own_tape"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/OpenedFile"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.tapes.open_file": {
+      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. Any other extension is refused with `NotOpenable`. An agent's path is relative to the app's folders (AI-9).",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/FilePath"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            ]
+          },
+          "spill": {
+            "$ref": "#/$defs/Spill"
+          }
+        },
+        "required": [
+          "path",
+          "spill"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/FileOpened"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.tapes.open_file_onto": {
+      "description": "Opens the sound file at `path` onto the sound track `track` of an earlier file, as `open_file` does a sound (FILE-4): its run joins the tape of the track's run and shows on the same lane, over its own span, from `start`. The run keeps its own file's name. A track of no sound file is refused with `NotSound`, a file of another channel count with `OtherChannels`; any rate fits. A large file asks first as `open_file` does.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/FilePath"
+          },
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "start": {
+            "$ref": "#/$defs/OntoStart"
+          },
+          "spill": {
+            "$ref": "#/$defs/Spill"
+          }
+        },
+        "required": [
+          "path",
+          "track",
+          "start",
+          "spill"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/FileOpened"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.tapes.file_time": {
+      "description": "When the sound file at `path` says it was made, and what says so (FILE-4): its `bext`, else its `ICRD`, else its FLAC `DATE` tag, else the time it was last modified. An agent's path is as `open_file` takes it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/FilePath"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/FileTime"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.tapes.onto_tracks": {
+      "description": "The tracks of the session that hold files of the kind of the file at `path`, which `open_file_onto` places it onto (FILE-5): for a sound, the sound tracks, oldest first, each with why it would refuse the file there. A path of no kind a track holds is refused with `NotOpenable`. An agent's path is as `open_file` takes it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/FilePath"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/OntoTrack"
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.tapes.remove_file_run": {
+      "description": "Removes run `run` of a file opened into the session, from its tape and its lane (FILE-4), so it can be opened again elsewhere; a tape left without runs goes. Refused with `NotFileRun` for any other run, and for a file still read.",
+      "effects": [
+        "destructive"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/$defs/RunId"
+          }
+        },
+        "required": [
+          "run"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.tapes.extract": {
+      "description": "Moves the runs of `tracks` to a new tape named `name`, else \"tape-N\", as one entry that `undo` takes back. A run moves whole, so `tracks` names every track of each; a tape left without runs goes.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/TrackRef"
+            },
+            "maxItems": 256
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "maxLength": 64,
+                "description": "At most 64 bytes of UTF-8."
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TapeId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.tapes.remove": {
+      "description": "Removes a tape and its tracks from the session.",
+      "effects": [
+        "destructive"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "tape": {
+            "$ref": "#/$defs/TapeId"
+          }
+        },
+        "required": [
+          "tape"
         ]
       },
       "result": {
@@ -6760,7 +6760,7 @@
         },
         "output": {
           "$ref": "#/$defs/TrackRef",
-          "description": "Its events track, a span per burst. Its `tape` is the result's own run, which `session.tapes` does not list."
+          "description": "Its events track, a span per burst. Its `tape` is the result's own run, which `session.tapes.list` does not list."
         }
       },
       "required": [
@@ -7043,7 +7043,7 @@
       "oneOf": [
         {
           "const": "Tapes",
-          "description": "The tapes: read `session.tapes` again."
+          "description": "The tapes: read `session.tapes.list` again."
         },
         {
           "const": "Sources",
@@ -10069,7 +10069,7 @@
         },
         "output": {
           "$ref": "#/$defs/TrackRef",
-          "description": "Its series track, a count per window, added with the first window. Its `tape` is the result's own run, which `session.tapes` does not list."
+          "description": "Its series track, a count per window, added with the first window. Its `tape` is the result's own run, which `session.tapes.list` does not list."
         }
       },
       "required": [
@@ -10969,7 +10969,7 @@
         },
         "output": {
           "$ref": "#/$defs/TrackRef",
-          "description": "Its heat-map track, added with the first time step. Its `tape` is the spectrogram's own run, which `session.tapes` does not list."
+          "description": "Its heat-map track, added with the first time step. Its `tape` is the spectrogram's own run, which `session.tapes.list` does not list."
         }
       },
       "required": [

@@ -9,7 +9,7 @@ use crate::sound::path;
 use crate::spectrogram::SMALL;
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId, TrackRef};
-use sw_session_api::{BurstsSettings, FileOpened, JobId, JobStateOwned, OntoStart, Project as _, Session as _, Spill};
+use sw_session_api::{BurstsSettings, FileOpened, JobId, JobStateOwned, OntoStart, Project as _, Session as _, Spill, Tapes as _};
 use sw_settings::{AddedRun, AnalysisKind, AnalysisSettings};
 use sw_sound_testkit::Clip;
 use ww_si::{Micros, Nanos};
@@ -50,7 +50,10 @@ fn track_of(bench: &Bench, run: RunId) -> TrackRef {
 /// Places the sound `file` onto `track` at `start` and lets it be read.
 async fn onto(bench: &Bench, file: &str, track: TrackRef, start: SessionTime) -> TapeRun {
     let session = bench.served.session();
-    let reply = session.open_file_onto(&Bench::person(), path(file), track, OntoStart::At(start), Spill::Ask).await;
+    let reply = session
+        .tapes()
+        .open_file_onto(&Bench::person(), path(file), track, OntoStart::At(start), Spill::Ask)
+        .await;
     let FileOpened::Sound(opened) = reply.expect("placed") else {
         panic!("a sound, read at once")
     };
@@ -117,7 +120,7 @@ async fn a_file_placed_onto_a_track_gets_its_own_spectrogram() {
         "over the placed file alone"
     );
 
-    session.remove_file_run(&cx, placed.run).await.expect("removed");
+    session.tapes().remove_file_run(&cx, placed.run).await.expect("removed");
     let listed = session.spectrograms(&cx).await.expect("listed");
     assert_eq!(listed.as_slice(), [before].as_slice(), "the placed file's part goes with it");
     assert_eq!(layers(&bench, before.output.track).len(), 1, "its run no longer shows");
