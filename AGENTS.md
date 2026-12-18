@@ -47,7 +47,9 @@ it.
 - Every crate but `scopewright`, `sw_worker`, the `faces` and the `tests` layer must compile for wasm32, nothing
   more. A part that needs the OS sits behind `cfg(not(target_arch = "wasm32"))`; on the web that function is absent
   and the UI shows it disabled with the reason. rayon's `par_iter` is fine everywhere: on wasm32 it runs on the calling thread.
-- A `contract = true` crate exports `VERSION` and keeps `schema/v<VERSION>.json`; raise both together.
+- A `contract = true` crate exports `VERSION` and keeps `schema/v<VERSION>.json`. A session never raises them: it
+  writes `schema/unreleased.json` (`UPDATE_SNAPSHOTS=1` on sw_api's schema test; sw_items' by hand); a release
+  numbers it.
 - Every action is a command of `sw_api` with its effect (AI-1). A panel, the palette and a shortcut call the
   command; they never change the domain directly, so an agent over MCP can do the same. Reads of track data may go
   to the domain crates.
@@ -136,7 +138,9 @@ Work happens on a branch off `next`, the integration branch; `main` moves only b
 
 One version for the workspace. Work commits add CHANGELOG entries under `[Unreleased]` without a bump; a release
 turns them into the next version's section. `--version` prints the version, the git SHA and the commit time.
-A release also saves the API snapshot of each crate of stored types (`just api-snapshots`, `sw_items` today).
+`just release-files`, which `perch release` runs after its bump, writes the rest: each contract whose
+`schema/unreleased.json` changed gets `VERSION` + 1 and `schema/v<N>.json`, and each crate of stored types its API
+snapshot.
 
 ## Template upgrades
 

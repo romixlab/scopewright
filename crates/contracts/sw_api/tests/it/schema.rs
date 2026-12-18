@@ -1,7 +1,9 @@
-//! The JSON Schema snapshots: `sw_api/schema/v{VERSION}.json` describes every command, `sw_api_types/schema/
-//! v{VERSION}.json` the shared types. Both are what `ww_json` accepts. `UPDATE_SNAPSHOTS=1` writes them.
+//! The working JSON Schema snapshots: `sw_api/schema/unreleased.json` describes every command,
+//! `sw_api_types/schema/unreleased.json` the shared types. Both are what `ww_json` accepts. `UPDATE_SNAPSHOTS=1`
+//! writes them; a release numbers them (`crate::release`).
 
 use crate::model::{bundle, items, scopewright_types};
+use crate::release::UNRELEASED;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -58,7 +60,6 @@ fn api_document() -> Value {
         "$schema": SCHEMA_DIALECT,
         "title": "sw_api",
         "description": env!("CARGO_PKG_DESCRIPTION"),
-        "version": sw_api::VERSION,
         "items": entries,
         "$defs": defs,
     })
@@ -77,14 +78,18 @@ fn types_document() -> Value {
         "$schema": SCHEMA_DIALECT,
         "title": "sw_api_types",
         "description": TYPES_DESCRIPTION,
-        "version": sw_api::sw_api_types::VERSION,
         "$defs": defs,
     })
 }
 
+/// A snapshot's text, as every snapshot file holds it.
+pub fn snapshot_text(document: &Value) -> String {
+    serde_json::to_string_pretty(document).expect("JSON writes") + "\n"
+}
+
 /// Compares `document` with the snapshot at `path`, or writes it there when `UPDATE_SNAPSHOTS` is set.
 fn snapshot(path: &Path, document: &Value) {
-    let text = serde_json::to_string_pretty(document).expect("JSON writes") + "\n";
+    let text = snapshot_text(document);
     if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
         std::fs::write(path, &text).expect("the snapshot writes");
         return;
@@ -93,21 +98,20 @@ fn snapshot(path: &Path, document: &Value) {
         std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}; `UPDATE_SNAPSHOTS=1 just test` writes it", path.display()));
     assert!(
         kept == text,
-        "{} differs from the model: raise VERSION for a new snapshot, or run with UPDATE_SNAPSHOTS=1 before it reaches main",
+        "{} differs from the model: write it with `UPDATE_SNAPSHOTS=1 cargo nextest run -p sw_api -E 'test(schema)'`; \
+         VERSION and schema/v{{N}}.json move only at a release (`just release-files`)",
         path.display()
     );
 }
 
 #[test]
 fn the_command_schema_matches_its_snapshot() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("schema");
-    snapshot(&dir.join(format!("v{}.json", sw_api::VERSION)), &api_document());
+    snapshot(&Path::new(env!("CARGO_MANIFEST_DIR")).join(UNRELEASED), &api_document());
 }
 
 #[test]
 fn the_shared_types_schema_matches_its_snapshot() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../sw_api_types/schema");
-    snapshot(&dir.join(format!("v{}.json", sw_api::sw_api_types::VERSION)), &types_document());
+    snapshot(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../sw_api_types").join(UNRELEASED), &types_document());
 }
 
 #[test]

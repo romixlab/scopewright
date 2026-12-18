@@ -32,6 +32,13 @@ snapshots:
 api-snapshots:
     WW_API_SAVE=1 cargo nextest run -p sw_items -E 'test(evolution)'
 
+# `perch release` runs it after its version bump. A contract whose schema/unreleased.json changed gets VERSION + 1
+# and schema/vN.json; the crates of stored types save their API snapshots.
+# Write the files a release adds: numbered contract schemas, API snapshots
+release-files:
+    SW_RELEASE_FILES=1 cargo nextest run -p sw_api --no-capture -E 'test(=release::release_files)'
+    {{ just_executable() }} api-snapshots
+
 # Re-render the window icon from deploy/scopewright.svg
 icon:
     rsvg-convert -w 256 -h 256 deploy/scopewright.svg -o crates/product/scopewright/assets/icon_256.png

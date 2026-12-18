@@ -6,7 +6,8 @@
 //! commands; `sw_commands` implements the root behind one gate.
 //!
 //! [SCOPEWRIGHT_API_BUNDLE] is the API's model as bytes, with docs: what `ww_json` needs to turn commands into JSON
-//! and back, and to write their JSON Schema (`schema/v{VERSION}.json`).
+//! and back, and to write their JSON Schema (`schema/unreleased.json`, numbered `schema/v{VERSION}.json` at a
+//! release).
 #![cfg_attr(not(feature = "std"), no_std)]
 
 pub use sw_actors_api;

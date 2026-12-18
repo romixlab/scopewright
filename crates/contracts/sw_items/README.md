@@ -10,6 +10,7 @@ Layer `contracts`, `no_std`. Every type here is stored in tapes, so the crate is
   stays on the design line; the session converts between the two.
 - `tape`, a user item of the project per tape (PLAT-8): its run, name and span.
 
-`schema/v{VERSION}.json` describes each item type. `api_snapshots/` holds the API snapshot of each release; the
-evolution test (`tests/it`) checks the source against it. A change that breaks a stored type raises `wire`; a new
-field or variant carries `#[since]`. A release saves its snapshot with `WW_API_SAVE=1 cargo nextest run -p sw_items`.
+`schema/unreleased.json` describes each item type; a change of a type edits it by hand. A release numbers it
+(`just release-files`): `VERSION` + 1 and `schema/v{VERSION}.json`. `api_snapshots/` holds the API snapshot of each
+release; the evolution test (`tests/it`) checks the source against it. A change that breaks a stored type raises
+`wire`; a new field or variant carries `#[since]`. `just release-files` also saves the release's API snapshot.

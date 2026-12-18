@@ -8,5 +8,7 @@ Layer `contracts`. `ScopewrightApi` joins the seven areas (`session`, `capture`,
 `read`, `edit`, `persist`, `actuate`, `job`, `destructive`.
 
 `SCOPEWRIGHT_API_BUNDLE` is the API's model as bytes; `ww_json` turns commands into JSON and back with it. A contract
-crate: `VERSION` and the JSON Schema of every command in `schema/v{VERSION}.json`. Its tests check that every command
-survives a JSON round trip and that the snapshots match the model; `UPDATE_SNAPSHOTS=1` writes them.
+crate: the working JSON Schema of every command is `schema/unreleased.json`. Its tests check that every command
+survives a JSON round trip and that the snapshots match the model; `UPDATE_SNAPSHOTS=1` writes them. A release numbers
+every contract's changed working snapshot (`just release-files`, `tests/it/release.rs`): `VERSION` + 1 and
+`schema/v{VERSION}.json`.

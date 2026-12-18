@@ -8,5 +8,5 @@ Ids and references: `SessionId`, `TrackRef`, `Role`, `SourceRef`, `Target`. Sess
 Also the selection and the view state, actors, policies, grants and approvals. Every area's error wraps `LookupError`
 and `LimitError`.
 
-A contract crate: `VERSION` and its JSON Schema snapshot `schema/v{VERSION}.json`, which the tests of `sw_api` write
-from the API's model. `no_std` with `alloc`; the `std` feature adds the owned forms (`TargetOwned`).
+A contract crate: the tests of `sw_api` write its working JSON Schema `schema/unreleased.json` from the API's model;
+a release numbers it (`VERSION`, `schema/v{VERSION}.json`). `no_std` with `alloc`; the `std` feature adds the owned forms (`TargetOwned`).
