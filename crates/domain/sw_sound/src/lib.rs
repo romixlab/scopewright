@@ -12,14 +12,15 @@
 //! [origination] reads the time a Broadcast WAV file says it was made (FILE-3); [made] the time any sound file says,
 //! and what says it (FILE-4).
 //!
-//! [TrackSound] reads such a track back as a [SoundRead] at its own rate and channels;
-//! the player takes it through [Reshape], at the sound device's shape.
+//! [TrackSound] reads such a track back as a [SoundRead] at its own rate and channels. [LaneSound] reads every run of
+//! files on one track as one, silence between them, at any shape: the player takes it at the sound device's (FILE-7).
 //!
 //! [Spectrogram] computes the spectrogram of such a track in batches, its result a run of the same store shown as it
 //! grows (TL-10).
 
 mod bext;
 mod error;
+mod lane;
 mod made;
 mod spectrogram;
 mod track;
@@ -32,6 +33,7 @@ pub use eventfull_spectrogram::{
     EngineKind, Error as SpectrogramError, PRODUCER as SPECTROGRAM_PRODUCER, Settings as SpectrogramSettings, WindowKind,
 };
 pub use eventfull_symphonia::{Encoding, Reshape, SoundFile};
+pub use lane::{LaneSound, LaneStream};
 pub use made::{MadeSource, header_made, made};
 pub use spectrogram::{Read, Spectrogram};
 pub use track::{TrackSound, TrackStream, sound_track};

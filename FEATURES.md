@@ -833,10 +833,21 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the Audio dialog picks several files, all imported, up to `PICKED_MAX` (64): one answer places all of
     them, or Each file asks about one after the other (`sw_session_ui/src/open/native.rs`, `model.rs`).
     Tests: `sw_commands/tests/it/onto.rs`, `scopewright/tests/it/onto.rs`.
+- ✅ **FILE-7 Play across a lane of files**: Space plays the files' runs on a lane as one. Play starts at the cursor,
+  is silent over a gap and goes on into the next file.
+  - Done: `LaneSound` reads every shown run of a track as one sound at any shape (`sw_sound/src/lane.rs`). Where runs
+    overlap, the one drawn on top plays. The timeline plays it (`sw_timeline_ui/src/play.rs`).
+  - Done: the timeline's run reaches the end of the last run, also of a file placed past the session's time. Play from
+    a cursor there no longer jumps to 0 (`Commands::runs_end`, `sw_timeline_ui/src/lib.rs`).
+    Tests: `sw_timeline_ui/tests/it/runs.rs`, `sw_sound/tests/it/lane.rs`.
 - ✅ **FILE-8 Dialogs open where the last pick was**: File, Open and File, Import open their dialog in the folder
   the last pick of their kind came from, projects and sound files apart, kept over a restart.
   - Done: `Folders` is shared by the app's windows and saved in the app's settings (`app.ron`)
     (`sw_session_ui/src/open/folders.rs`, `scopewright/src/app.rs`). Tests: `scopewright/tests/it/open.rs`.
+- ✅ **FILE-9 Seek a playing lane from a linked view**: a cursor put in another timeline, a table or a histogram seeks
+  the lane playing. Off the lane it lets the player go; it never snaps back to the playhead.
+  - Done: `Playback::drive` takes in the linked view first (`sw_timeline_ui/src/play.rs`); the player syncs its view
+    before it reads the cursor (eventfull 6b976725, TL-104). Tests: `sw_timeline_ui/tests/it/linked.rs`.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

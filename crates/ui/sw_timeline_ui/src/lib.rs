@@ -278,8 +278,13 @@ impl Drawn {
             title: &self.name,
             clock_name: CLOCK_NAME,
             markers: &[],
-            // An empty session has no run: the overview strip draws no window box over it.
-            run: if now.empty { None } else { TickSpan::new(Tick(0), self.run_end) },
+            // An empty session has no run: the overview strip draws no window box over it. A file placed past the
+            // session's time ends the run, so play from a cursor on it does not wrap to the start (FILE-7).
+            run: if now.empty {
+                None
+            } else {
+                TickSpan::new(Tick(0), self.run_end.max(now.runs_end))
+            },
             narrow_ruler: NarrowRuler::AsSet,
         };
         let rect = ui.available_rect_before_wrap();
@@ -336,6 +341,8 @@ struct Now {
     records: bool,
     /// Whether its store holds no track yet.
     empty: bool,
+    /// Where its last closed run ends, such as a file placed past its time.
+    runs_end: Tick,
 }
 
 /// Whether `store` holds no track yet, of a run being written or of a finished one the project shows, such as a file
@@ -392,6 +399,11 @@ impl TimelinePanel {
     /// Whether the view follows the session's time: it does while the session records.
     pub fn follows(&self) -> bool {
         self.drawn.as_ref().is_some_and(|d| d.view.transport().holds())
+    }
+
+    /// Where the cursor stood at the last frame, once the panel draws and the cursor is set.
+    pub fn cursor(&self) -> Option<Tick> {
+        self.drawn.as_ref()?.view.cursor()
     }
 
     /// Where the lanes were on screen in the last frame, once the panel draws.
@@ -521,6 +533,7 @@ impl Widget for TimelinePanel {
             at: Tick(commands.now().raw()),
             records: commands.records(),
             empty: self.empty,
+            runs_end: commands.runs_end().map_or(Tick(0), |end| Tick(end.raw())),
         };
         let (hosting, ask) = app_bar::Hosting::start(ui.ctx(), id);
         drawn.timeline.set_own_bar(!hosting.hosted());

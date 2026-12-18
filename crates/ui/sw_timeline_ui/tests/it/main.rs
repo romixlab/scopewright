@@ -8,8 +8,10 @@ mod bursts;
 mod comments;
 mod i2c;
 mod idle;
+mod linked;
 mod rate;
 mod record;
+mod runs;
 mod sound;
 mod spectrogram;
 mod uart;
@@ -149,10 +151,11 @@ struct State {
     side: Option<Side>,
 }
 
-/// A widget of a track beside the timeline.
+/// A widget beside the timeline: of a track, or a second timeline.
 enum Side {
     Table(Box<EventTableWidget>),
     Histogram(Box<HistogramWidget>),
+    Timeline(Box<TimelinePanel>),
 }
 
 impl Side {
@@ -160,6 +163,7 @@ impl Side {
         match self {
             Self::Table(table) => table.as_mut(),
             Self::Histogram(histogram) => histogram.as_mut(),
+            Self::Timeline(timeline) => timeline.as_mut(),
         }
     }
 }
@@ -200,11 +204,14 @@ fn harness_of(commands: Commands, mut panel: TimelinePanel) -> Harness<'static, 
                 return;
             };
             let (left, right) = ui.available_rect_before_wrap().split_left_right_at_fraction(0.5);
-            ui.scope_builder(egui::UiBuilder::new().max_rect(left), |ui| {
+            // Each half its own id, so two timelines' widgets do not share theirs.
+            ui.scope_builder(egui::UiBuilder::new().id_salt("timeline").max_rect(left), |ui| {
                 ui.set_min_size(ui.available_size());
                 s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
             });
-            ui.scope_builder(egui::UiBuilder::new().max_rect(right), |ui| side.widget().ui(ui, &s.cx, egui::Id::new("side")));
+            ui.scope_builder(egui::UiBuilder::new().id_salt("side").max_rect(right), |ui| {
+                side.widget().ui(ui, &s.cx, egui::Id::new("side"))
+            });
         },
         State { panel, cx, side: None },
     )

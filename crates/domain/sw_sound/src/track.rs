@@ -227,7 +227,7 @@ pub(crate) fn chain(held: &HeldRun, track: TrackId) -> &ChainReader<ProjectPiece
 }
 
 /// `a / b` rounded up, for `b` above 0.
-const fn div_ceil(a: i128, b: i128) -> i128 {
+pub(crate) const fn div_ceil(a: i128, b: i128) -> i128 {
     -(-a).div_euclid(b)
 }
 

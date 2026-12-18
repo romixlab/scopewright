@@ -15,6 +15,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - File, Import imports every selected sound file, placed by one answer for all or one each (FILE-5).
 - An analysis lane's parts lie by where they are placed, no longer by run id (TL-244).
+- Play on a lane of several files starts at the cursor, plays silence over gaps and goes on (FILE-7).
+- A click in another timeline while a lane plays seeks it instead of snapping back to the playhead (FILE-9).
 
 ## [0.25.0] - 2026-12-18
 
