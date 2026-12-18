@@ -212,8 +212,11 @@ mod tests {
             "session.untitled_keep_days",
             "projects.similar_opens",
             "analysis.spectrogram.save",
+            "analysis.spectrogram.added",
             "analysis.bursts.save",
+            "analysis.bursts.added",
             "analysis.rate.save",
+            "analysis.rate.added",
         ];
         let sections = [
             "mcp",
