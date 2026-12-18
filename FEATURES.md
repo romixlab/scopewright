@@ -783,6 +783,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`a_clip_shorter_than_one_frame_shows_an_empty_track_with_a_note`).
   - Missing: the eventfull pin. The 2^23 batch bound (eventfull AX-29) and the lane's note (eventfull AX-30) come
     with it; until then the producer refuses an FFT over 65 536 points and the build lacks `Producer::end`.
+- 🚧 **TL-253 Spectrogram corner tile**: at some zoom levels a heat-map lane drew a block of the wrong run's cells in
+  one corner: eventfull kept a lane's cells per track, not per run, so a lane laid out from another run of its track
+  drew the earlier run's. Fixed by eventfull's TL-252 (`strip.rs`); missing: the eventfull pin.
 - 📋 **TL-245 A waiting lane shows stale**: while a run on an analysed lane waits for its part (TL-244), the result
   lane's status light shows stale. Waits on eventfull's status light (its TL-243).
 - ✅ **TL-246 The timeline meets its tile's edges**: the gap between tiles was gone, but the timeline sat 8 points

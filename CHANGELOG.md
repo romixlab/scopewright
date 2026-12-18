@@ -15,6 +15,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - File, Import asks where a file goes in a modal dialog, no longer on the bottom bar (FILE-5).
 - A spectrogram's FFT takes up to 8M points; each size's hover gives its frame's length in time (TL-252).
 
+### Fixed
+
+- A spectrogram lane no longer draws another run's cells in a corner at some zoom levels (TL-253).
+
 ## [0.26.0] - 2026-12-18
 
 ### Added
