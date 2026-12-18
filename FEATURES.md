@@ -782,6 +782,14 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **TL-248 A lane's info window has a compact header**: the i button on a lane opened a window with a large title.
   eventfull draws it with vhrd_egui's `ve_theme::window::Window` now (its TL-143, tested there by
   `an_info_window_has_the_compact_header`); it came with eventfull next 57cf2a6.
+- ✅ **TL-247 A 3D mouse steers the timeline**: with spacenavd and a SpaceMouse, the puck slid along time pans it,
+  across time scrolls the lanes, pushed or pulled zooms. The timeline under the pointer takes it, else the one that had
+  the pointer last; only while the app has the focus. Without the device nothing moves.
+  - Done: vhrd_egui's ve_spacemouse reads the socket (`scopewright/src/puck.rs`); the timeline moves by what the
+    app gives it (`sw_timeline_ui/src/puck.rs`), the lanes by eventfull's `Timeline::scroll_lanes` (its TL-251).
+  - Done: the axes, signs, dead zone and speeds are ve_spacemouse's shared `spacemouse.toml`, on the Settings
+    window's 3D mouse page with Calibrate…; Linux and macOS only.
+  - Tests: `sw_timeline_ui/tests/it/puck.rs`; `scopewright/src/puck.rs` drives the real client on a fake spacenavd.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

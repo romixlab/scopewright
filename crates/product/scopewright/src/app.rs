@@ -148,6 +148,9 @@ impl App {
             }
             app.take_agents(mcp, sw_serve::socket_dir());
         }
+        // a test's app, made from a session, has no 3D mouse: it would reach the system's spacenavd
+        #[cfg(unix)]
+        crate::puck::Puck::start_default(&cc.egui_ctx);
         app
     }
 
@@ -462,6 +465,7 @@ impl eframe::App for App {
         let _frame = logweaver_marks::span!("app.frame", page: str = self.main.page().key());
         let ctx = ui.ctx().clone();
         self.take_news(&ctx);
+        crate::puck::frame(&ctx);
         let badge = self.waiting.badge(&ctx);
         self.main.tabs.set_elsewhere(self.windowed());
         let (_, asked) = self.main.frame(ui, &mut self.layered, badge);

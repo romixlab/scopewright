@@ -40,6 +40,7 @@ mod linked;
 mod onto;
 #[cfg(not(target_arch = "wasm32"))]
 mod play;
+mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
 mod table;
@@ -70,6 +71,7 @@ pub use app_bar::{AppBar, app_bar};
 pub use described::decoders;
 pub use hints::{Start, take_start, time_at};
 pub use onto::{Onto, Zone, onto_at};
+pub use puck::{Puck, give_puck, given_puck};
 
 /// Whether `widget` is the timeline panel.
 pub fn is_timeline(widget: &dyn Widget) -> bool {
@@ -566,6 +568,7 @@ impl Widget for TimelinePanel {
         if let Some(ask) = ask {
             drawn.timeline.ask_bar(ui.ctx(), ask);
         }
+        let steered = drawn.steer(ui.ctx(), id);
         let shown = drawn.show(ui, (now, &mut self.playback), (&commands, &heads));
         hosting.end(ui.ctx(), drawn.timeline.bar_parts());
         let chosen = match shown {
@@ -583,6 +586,7 @@ impl Widget for TimelinePanel {
                 (None, None)
             }
         };
+        self.error = steered.err().or(self.error.take());
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {
             analysed(analyses, ui.ctx(), &chosen, &drawn.store);

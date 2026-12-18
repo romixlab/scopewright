@@ -12,6 +12,7 @@ mod arrange;
 pub mod logging;
 pub mod pages;
 mod project_window;
+mod puck;
 pub mod session;
 pub mod settings;
 mod window;

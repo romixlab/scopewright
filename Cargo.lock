@@ -4622,6 +4622,7 @@ dependencies = [
  "ve_native",
  "ve_os",
  "ve_settings",
+ "ve_spacemouse",
  "ve_theme",
  "wire_weaver",
  "ww_api",
@@ -6836,6 +6837,18 @@ dependencies = [
  "ve_dash",
  "ve_native",
  "ve_os",
+ "ve_theme",
+]
+
+[[package]]
+name = "ve_spacemouse"
+version = "0.67.1"
+source = "git+https://github.com/vhrdtech/vhrd_egui#e3a6b8bf8253b210ceef10c51000fc4050b93557"
+dependencies = [
+ "egui",
+ "log",
+ "serde",
+ "toml",
  "ve_theme",
 ]
 

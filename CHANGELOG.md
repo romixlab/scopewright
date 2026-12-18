@@ -11,6 +11,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `session.tapes.onto_tracks` lists the tracks a file can be placed onto, with why each would refuse it (FILE-5).
 - File, Open and File, Import open their dialog in the folder last picked from, per kind (FILE-8).
 - A track takes an analysis again as a lane of its own settings; heads name what differs (TL-249).
+- A 3D mouse (SpaceMouse) pans, zooms and scrolls the timeline; its axes and speeds on Settings' 3D mouse page (TL-247).
 
 ### Changed
 

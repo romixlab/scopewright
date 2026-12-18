@@ -57,6 +57,7 @@ ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = fa
 ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_os = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_settings = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+ve_spacemouse = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_widget = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # A widget registers itself in the open-widget menu and is saved by its type name

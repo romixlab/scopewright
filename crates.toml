@@ -170,6 +170,7 @@ ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_os = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_settings = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
+ve_spacemouse = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_widget = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 eventfull_core = { git = "https://github.com/vhrdtech/eventfull", role = "contracts" }

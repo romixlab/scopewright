@@ -29,4 +29,5 @@ pub fn declare(layered: &mut Layered, s: &mut SettingsUi<'_>) {
     for (section, title, about) in PAGES {
         layered.category(s, section, title, about);
     }
+    crate::puck::declare(s);
 }

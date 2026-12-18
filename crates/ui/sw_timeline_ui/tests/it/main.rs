@@ -9,6 +9,7 @@ mod comments;
 mod i2c;
 mod idle;
 mod linked;
+mod puck;
 mod rate;
 mod record;
 mod runs;

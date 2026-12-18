@@ -304,3 +304,12 @@ fn a_bad_value_at_the_start_is_a_warning_and_the_default_stays() {
     h.run_steps(4);
     h.get_by_label_contains(&format!("Settings: {}:2: `mcp.batch_max`", home.file().display()));
 }
+
+/// The Settings window has a 3D mouse page (TL-247); an app started for a test has no client, and the page says so.
+#[test]
+fn the_3d_mouse_page_says_when_the_app_has_no_client() {
+    let mut h = app_started(scopewright::Session::new("roman", [1; 16]), Home::with("").layered(&[], &[]));
+    h.state_mut().open_settings("spacemouse");
+    h.run_steps(4);
+    h.get_by_label_contains("No 3D mouse in this run");
+}
