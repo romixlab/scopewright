@@ -48,7 +48,7 @@ mod uart;
 use comments::Sending;
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::theme::{self, Theme};
-use eventfull_timeline::widget::{Frame, LaneActionChosen, LaneActions, LaneNote, Timeline};
+use eventfull_timeline::widget::{ColourHook, Frame, LaneActionChosen, LaneActions, LaneNote, Timeline};
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::comments::{CommentView, CommentWriter};
 use eventfull_view::{LayoutOwned, ViewState, Window};
@@ -61,6 +61,7 @@ use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{ClockKey, Tick, TickSpan};
 use sw_commands::Commands;
 use sw_panels::Api;
+use ve_theme::Tokens;
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
@@ -189,6 +190,14 @@ struct Drawn {
     run_end: Tick,
 }
 
+/// The host's colour for each project open, read through `commands`, resolved against `ui`'s current theme, for
+/// eventfull's lane heads and source badges (PLAT-8, TRK-22).
+fn project_colours(ui: &egui::Ui, commands: &Commands) -> ColourHook {
+    let tokens = Tokens::of_ui(ui);
+    let commands = commands.clone();
+    Box::new(move |project| tokens.colors.cat.get(usize::from(commands.project_colour(project)?)).copied())
+}
+
 /// What the lane of a track on `clock` says of its place: estimated for a project saved before sessions had clocks of
 /// their own (PLAT-19); nothing otherwise.
 fn estimated_note(clock: ClockKey) -> Option<LaneNote> {
@@ -250,8 +259,16 @@ impl Drawn {
     }
 
     /// Draws a frame of the session at `now`; the entry chosen in a lane's menu, if one was, and where the lanes are
-    /// on screen.
-    fn show(&mut self, ui: &mut egui::Ui, now: Now, playback: &mut Playback) -> Result<(Option<LaneActionChosen>, egui::Rect), String> {
+    /// on screen. `commands` resolves a comparison's lane heads and source badges to their project's colour
+    /// (TRK-22).
+    fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        now: Now,
+        playback: &mut Playback,
+        commands: &Commands,
+    ) -> Result<(Option<LaneActionChosen>, egui::Rect), String> {
+        self.timeline.set_project_colours(Some(project_colours(ui, commands)));
         #[cfg(not(target_arch = "wasm32"))]
         {
             let stage = play::Stage {
@@ -489,7 +506,7 @@ impl Widget for TimelinePanel {
             records: commands.records(),
             empty: self.empty,
         };
-        let chosen = match drawn.show(ui, now, &mut self.playback) {
+        let chosen = match drawn.show(ui, now, &mut self.playback, &commands) {
             Ok((chosen, lanes)) => {
                 self.error = None;
                 if self.empty {

@@ -110,7 +110,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_items::colour`, `sw_session/src/colour.rs`, `sw_commands/src/colour.rs`). `session.set_colour` and a tab's
     menu change it; the colour bands the tab, with a menu entry per colour (`sw_session_ui/src/tabs/`). Tests:
     `sw_session/src/colour.rs`, `sw_commands/src/colour.rs`, `sw_commands/tests/it/sessions.rs`.
-  - Next: through eventfull's project colours (TRK-22), the band at each lane head and on the source badge.
+  - Done: through eventfull's project colours (TRK-22), the colour bands a comparison's lane heads and source
+    badges too, read by `Commands::project_colour` across the open sessions (`sw_commands/src/colour.rs`,
+    `sw_timeline_ui/src/lib.rs`). Tests: `scopewright/tests/it/tabs.rs`.
   - Done: a recording and an act on hardware go to the caller's session. A device stream is recorded by one session
     at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_commands/src/recorders.rs`).
     Changes of the process (devices, roles, sources, layouts, actors, grants, approvals) reach every session's

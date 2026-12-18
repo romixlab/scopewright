@@ -215,7 +215,7 @@ fn member_session(
 }
 
 /// The open session whose project is `project`.
-fn holder(process: &Process, project: ProjectId) -> Option<Arc<Session>> {
+pub(crate) fn holder(process: &Process, project: ProjectId) -> Option<Arc<Session>> {
     process
         .sessions()
         .into_iter()

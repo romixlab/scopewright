@@ -53,6 +53,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Setting `session.untitled_keep_days`: days an unopened untitled project is kept before removal, 14 by default (PLAT-20).
 - Each project has its own colour from the host's palette, defaulted and changed by `session.set_colour`; contract version 30 (PLAT-8).
 - A project's colour bands its tab; the tab's menu picks it (PLAT-8).
+- A project's colour also bands its lane heads and source badge in a comparison (PLAT-8, TRK-22).
 
 ### Changed
 
