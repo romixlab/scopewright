@@ -57,7 +57,7 @@ impl Answers {
     }
 
     /// The folders the dialogs opened in, oldest first.
-    fn froms(&self) -> Vec<Option<PathBuf>> {
+    fn folders(&self) -> Vec<Option<PathBuf>> {
         self.1.lock().expect("not poisoned").iter().map(|(_, from)| from.clone()).collect()
     }
 }
@@ -211,7 +211,7 @@ fn a_dialog_opens_in_the_folder_of_its_kinds_last_pick() {
     until(&mut h, "the file opens", |h| h.query_by_label_contains("Opened a.wav").is_some());
     crate::onto::import_audio(&mut h);
     until(&mut h, "the second dialog asks", |_| picker.asked().len() == 2);
-    assert_eq!(picker.froms(), [None, Some(sounds.clone())], "the second opens where the first picked");
+    assert_eq!(picker.folders(), [None, Some(sounds.clone())], "the second opens where the first picked");
 
     let mut storage = crate::ui::MemStorage::default();
     eframe::App::save(h.state_mut(), &mut storage);
@@ -225,5 +225,5 @@ fn a_dialog_opens_in_the_folder_of_its_kinds_last_pick() {
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::O);
     until(&mut h, "Open asks", |_| picker.asked().len() == 2);
     assert_eq!(picker.asked(), [PickKind::Audio, PickKind::Project]);
-    assert_eq!(picker.froms(), [Some(sounds), None], "after a restart; a project's dialog keeps its own folder");
+    assert_eq!(picker.folders(), [Some(sounds), None], "after a restart; a project's dialog keeps its own folder");
 }

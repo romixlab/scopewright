@@ -3,9 +3,10 @@
 
 use super::PickKind;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
-/// The folder of the last pick of each kind, shared by the windows.
+/// The folder of the last pick of each kind, shared by the windows. A holder that panicked leaves two paths, each
+/// whole: the next lock takes them as they are.
 #[derive(Clone, Default)]
 pub struct Folders(Arc<Mutex<Last>>);
 
@@ -26,7 +27,7 @@ impl Folders {
 
     /// The folder a dialog of `kind` opens in; `None` before the first pick of that kind.
     pub fn of(&self, kind: PickKind) -> Option<PathBuf> {
-        let last = self.0.lock().expect("no holder of the folders panics");
+        let last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         match kind {
             PickKind::Project => last.project.clone(),
             PickKind::Audio => last.audio.clone(),
@@ -38,7 +39,7 @@ impl Folders {
         let Some(folder) = file.parent().filter(|folder| !folder.as_os_str().is_empty()) else {
             return;
         };
-        let mut last = self.0.lock().expect("no holder of the folders panics");
+        let mut last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let slot = match kind {
             PickKind::Project => &mut last.project,
             PickKind::Audio => &mut last.audio,

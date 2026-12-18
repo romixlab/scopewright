@@ -254,7 +254,8 @@ impl Question {
 
     /// Where the choices place the files, or why they cannot.
     fn how(&self) -> Result<How, String> {
-        let at = || parse(&self.typed).ok_or_else(|| format!("\"{}\" is no time: type it as hh:mm:ss.mmm", self.typed.trim()));
+        let at =
+            || sw_panels::clock::parse(&self.typed).ok_or_else(|| format!("\"{}\" is no time: type it as hh:mm:ss.mmm", self.typed.trim()));
         let Some(index) = self.target.checked_sub(1) else {
             return Ok(match self.start {
                 Start::At => How::New(Some(at()?)),
@@ -298,34 +299,9 @@ fn start_hover(new: bool) -> &'static str {
     }
 }
 
-/// The session time `text` names as the ruler reads it: `[-]h:mm:ss[.fff]`, `m:ss[.fff]` or seconds `s[.fff]`.
-fn parse(text: &str) -> Option<SessionTime> {
-    const NANOS: i64 = 1_000_000_000;
-    let text = text.trim();
-    let (sign, text) = text.strip_prefix('-').map_or((1, text), |rest| (-1, rest));
-    let (whole, frac) = text.split_once('.').unwrap_or((text, ""));
-    if frac.len() > 9 || !frac.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let frac: i64 = format!("{frac:0<9}").parse().ok()?;
-    let mut secs: i64 = 0;
-    let parts: Vec<&str> = whole.split(':').collect();
-    if parts.len() > 3 {
-        return None;
-    }
-    for part in parts {
-        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        secs = secs.checked_mul(60)?.checked_add(part.parse().ok()?)?;
-    }
-    let nanos = secs.checked_mul(NANOS)?.checked_add(frac)?.checked_mul(sign)?;
-    Some(SessionTime::new(Nanos::new(nanos)))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Answer, How, Index, Picked, Question, parse};
+    use super::{Answer, How, Index, Picked, Question};
     use std::path::PathBuf;
     use sw_api::sw_api_types::ww_si::Nanos;
     use sw_api::sw_api_types::{RunId, SessionTime, TrackId, TrackRef};
@@ -354,18 +330,6 @@ mod tests {
 
     fn files(names: &[&str]) -> Vec<PathBuf> {
         names.iter().map(PathBuf::from).collect()
-    }
-
-    #[test]
-    fn a_time_reads_as_the_ruler_writes_it() {
-        assert_eq!(parse("00:00:05.250"), Some(at(5_250_000_000)));
-        assert_eq!(parse("1:02:03"), Some(at(3_723_000_000_000)));
-        assert_eq!(parse("2:30"), Some(at(150_000_000_000)));
-        assert_eq!(parse(" 7.5 "), Some(at(7_500_000_000)));
-        assert_eq!(parse("-00:00:01.000"), Some(at(-1_000_000_000)));
-        for bad in ["", "a", "1:2:3:4", "1.2.3", "::", "1.1234567890"] {
-            assert_eq!(parse(bad), None, "{bad:?}");
-        }
     }
 
     #[test]
