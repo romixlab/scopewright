@@ -7,22 +7,24 @@
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
 use crate::producer::rate::{Rate, RateFilter, RateSettings};
-use crate::work::{Host, Reply, settings_refused};
+use crate::work::{Host, Reply, UNREAD, settings_refused};
 use eventfull_rate::{Error as RateError, FieldError as RateFieldError};
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_session_api::{JobId, RATES_MAX, RateFilterOwned, RateInfoOwned, RateSettingsOwned, SessionError};
 use wire_weaver::call::{CallError, Error};
+use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 use ww_snapshots::Resolver;
 
 /// The rate analysis.
-static KIND: Kind<RateSettingsOwned> = Kind {
+pub(crate) static KIND: Kind<RateSettingsOwned> = Kind {
     path: "session.count_rate",
     phase: "counting",
     task: "sw-rate",
+    producer: eventfull_rate::PRODUCER,
     max: RATES_MAX,
     results: |work| &work.rates,
     found,
@@ -73,6 +75,17 @@ pub fn start<H: Host>(
         let track = rate.track();
         Ok((rate, track))
     })
+}
+
+/// Counts again the rate a project's recipe names: its producer's `settings` in shrink_wrap bytes, over `input`;
+/// `snapshots` as [start] takes them.
+pub(crate) fn again<H: Host>(
+    session: (&Arc<H>, ActorId),
+    (input, settings): (TrackRef, &[u8]),
+    snapshots: Option<&'static Resolver>,
+) -> Reply<JobId> {
+    let settings = RateSettings::from_ww_bytes_owned(settings).ok().and_then(wire);
+    start(session, (input, settings.ok_or_else(|| settings_refused(UNREAD))?), snapshots)
 }
 
 /// The session's rate results, of its store now.

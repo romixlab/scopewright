@@ -109,16 +109,27 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         .into_iter()
         .find(|session| locked(&session.project).as_ref().is_some_and(|project| project.holds(&file)));
     let left = process.session(cx);
-    let id = match holder {
-        Some(session) => session.id,
-        None => open_new(process, &folders, (&file, references_in.as_deref()))?,
+    let (id, fresh) = match holder {
+        Some(session) => (session.id, false),
+        None => (open_new(process, &folders, (&file, references_in.as_deref()))?, true),
     };
     attach(process, cx, id)?;
     if let Some(session) = process.with_sessions(|sessions| sessions.get(id).cloned()) {
+        if fresh {
+            resume(process, cx, &session)?;
+        }
         crate::compare::opened(process, cx, &folders, &session)?;
     }
     replace_empty(process, &left, id);
     Ok(id)
+}
+
+/// Computes again, as jobs of the caller, the derived tracks the project just opened in `session` lacks the data of.
+#[cfg(not(target_arch = "wasm32"))]
+fn resume(process: &Process, cx: &CallContext, session: &Arc<Session>) -> Reply<()> {
+    let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+    sw_jobs::recipes::resume((session, me.id), *locked(&process.snapshots));
+    Ok(())
 }
 
 /// The project opened in session `id` takes the place of the empty session `left` it was opened from, also when a tab

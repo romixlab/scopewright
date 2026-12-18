@@ -66,6 +66,9 @@ pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().expect("a panic while the state was held poisoned it")
 }
 
+/// Why the settings of a project's recipe are refused: a producer's settings this version does not read.
+pub(crate) const UNREAD: &str = "settings of a newer Scopewright";
+
 /// The answer to a command whose settings, its argument 1, are refused for `reason`.
 pub(crate) fn settings_refused(reason: &str) -> CallError<SessionError> {
     let reason = DetailOwned::Text(bounded(reason));

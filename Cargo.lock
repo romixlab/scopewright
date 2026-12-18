@@ -5570,6 +5570,7 @@ dependencies = [
  "logweaver_marks",
  "sw_api_types",
  "sw_capture",
+ "sw_items",
  "sw_session",
  "sw_session_api",
  "sw_settings",

@@ -6,21 +6,23 @@
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
 use crate::producer::bursts::{Bursts, Hysteresis};
-use crate::work::{Host, Reply, settings_refused};
+use crate::work::{Host, Reply, UNREAD, settings_refused};
 use eventfull_bursts::Error as BurstsError;
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_session_api::{BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, JobId, PRESETS_MAX, SessionError, Thresholds};
 use wire_weaver::call::{CallError, Error};
+use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 
 /// The bursts analysis.
-static KIND: Kind<BurstsSettings> = Kind {
+pub(crate) static KIND: Kind<BurstsSettings> = Kind {
     path: "session.find_bursts",
     phase: "finding",
     task: "sw-bursts",
+    producer: eventfull_bursts::PRODUCER,
     max: BURSTS_MAX,
     results: |work| &work.bursts,
     found,
@@ -65,6 +67,12 @@ pub fn start<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, set
         let track = bursts.track();
         Ok((bursts, track))
     })
+}
+
+/// Finds again the bursts a project's recipe names: its producer's `settings` in shrink_wrap bytes, over `input`.
+pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: &[u8]) -> Reply<JobId> {
+    let settings = crate::producer::bursts::BurstsSettings::from_ww_bytes_owned(settings).ok().and_then(wire);
+    start(session, input, settings.ok_or_else(|| settings_refused(UNREAD))?)
 }
 
 /// The session's bursts results, of its store now.

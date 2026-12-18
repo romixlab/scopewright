@@ -21,6 +21,7 @@ use sw_actors::Access;
 use sw_api_types::{LimitError, SessionTime};
 use sw_capture::Captures;
 use sw_jobs::Ended;
+use sw_jobs::recipes::Recipes;
 use sw_session::Tapes;
 use sw_session_api::{ChangeKind, JOBS_MAX, JobId, JobStateOwned, SessionError};
 use wire_weaver::CallContext;
@@ -156,7 +157,8 @@ async fn same(session: &Session, job: JobId) -> Reply<()> {
         }
     }
     let now = session.clock.now();
-    let captures = session.change_tapes(|tapes| stored(tapes, now))?;
+    let recipes = Recipes::of(session);
+    let captures = session.change_tapes(|tapes| stored(tapes, now, &recipes))?;
     step(session, job, SEALING).await;
     captures.seal().map_err(|e| project::io("sealed", &e))?;
     project::moved(session);
@@ -190,7 +192,8 @@ async fn new(session: &Session, job: JobId, file: PathBuf) -> Reply<()> {
 /// they go on.
 async fn moved_to(session: &Session, job: JobId, to: &Path) -> Reply<()> {
     let now = session.clock.now();
-    let captures = session.change_tapes(|tapes| stored(tapes, now))?;
+    let recipes = Recipes::of(session);
+    let captures = session.change_tapes(|tapes| stored(tapes, now, &recipes))?;
     step(session, job, SEALING).await;
     captures.seal().map_err(|e| project::io("sealed", &e))?;
     step(session, job, MOVING).await;
@@ -201,19 +204,21 @@ async fn moved_to(session: &Session, job: JobId, to: &Path) -> Reply<()> {
 /// `to`.
 async fn copied_tapes(session: &Session, job: JobId, to: &Path, app_session: u64) -> Reply<()> {
     let now = session.clock.now();
-    let captures = session.change_tapes(|tapes| closed(tapes, now))?;
+    let recipes = Recipes::of(session);
+    let captures = session.change_tapes(|tapes| closed(tapes, now, &recipes))?;
     step(session, job, SEALING).await;
     captures.seal().map_err(|e| project::io("sealed", &e))?;
     step(session, job, COPYING).await;
     let mut copy = project::copied(&captures, to, app_session)?;
     step(session, job, OPENING).await;
+    let recipes = Recipes::of(session);
     let mut tapes = session.tapes();
     if tapes.unstored() || tapes.recording().is_some() {
         // Written to during the copy: the copy misses it.
         drop(copy);
         project::discard(to);
         let now = session.clock.now();
-        let captures = closed(&mut tapes, now)?;
+        let captures = closed(&mut tapes, now, &recipes)?;
         captures.seal().map_err(|e| project::io("sealed", &e))?;
         copy = project::copied(&captures, to, app_session)?;
     }
@@ -222,19 +227,20 @@ async fn copied_tapes(session: &Session, job: JobId, to: &Path, app_session: u64
     Ok(())
 }
 
-/// Closes the runs of `tapes` at `now`, then stores them as [stored] does.
-fn closed(tapes: &mut Tapes, now: SessionTime) -> Reply<Captures> {
+/// Closes the runs of `tapes` at `now`, then stores them and `recipes` as [stored] does.
+fn closed(tapes: &mut Tapes, now: SessionTime, recipes: &Recipes) -> Reply<Captures> {
     tapes.close_runs(now).map_err(project::tape_error)?;
-    stored(tapes, now)
+    stored(tapes, now, recipes)
 }
 
-/// Stores `tapes` and seals what their runs hold, and gives their store to seal. Without a recording their runs close
-/// at `now`, so the next act opens a new bench run; a recording goes on.
-fn stored(tapes: &mut Tapes, now: SessionTime) -> Reply<Captures> {
+/// Stores `tapes` and the `recipes` of the session's derived tracks, seals what the runs hold, and gives their store to
+/// seal. Without a recording their runs close at `now`, so the next act opens a new bench run; a recording goes on.
+fn stored(tapes: &mut Tapes, now: SessionTime, recipes: &Recipes) -> Reply<Captures> {
     if tapes.recording().is_none() {
         tapes.close_runs(now).map_err(project::tape_error)?;
     }
     tapes.store().map_err(project::tape_error)?;
+    recipes.store(tapes.captures()).map_err(project::tape_error)?;
     tapes.seal_runs().map_err(project::tape_error)?;
     Ok(tapes.captures().clone())
 }

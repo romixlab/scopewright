@@ -1,0 +1,132 @@
+//! The recipes of the session's derived tracks.
+//!
+//! A save writes one per result of an analysis as an item of the project (`sw_session::recipes`), and an opened
+//! project computes again each result whose data it lacks.
+//!
+//! A result whose job still ran at the save holds only part of its data: opened again, it is computed anew with the
+//! same producer and settings, in place of the part. A result that reads another result computed anew is computed
+//! anew too, over the new one; so the recipes run in the order of their inputs.
+
+use crate::analysis::{self, Kind};
+use crate::work::{Host, Reply};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use sw_api_types::{ActorId, RunId, TrackRef};
+use sw_capture::Captures;
+use sw_items::derived::{DerivedData, DerivedOwned};
+use sw_session::TapeError;
+use sw_session_api::JobId;
+use ww_snapshots::Resolver;
+
+/// The eventfull producers of the analyses this build runs.
+fn producers() -> Vec<&'static str> {
+    let mut producers = Vec::new();
+    #[cfg(not(target_arch = "wasm32"))]
+    producers.push(crate::spectrogram::KIND.producer);
+    producers.extend([crate::bursts::KIND.producer, crate::rate::KIND.producer]);
+    producers
+}
+
+/// The recipes of the session's results, as a save writes them.
+#[derive(Debug, Default)]
+pub struct Recipes(Vec<DerivedOwned>);
+
+impl Recipes {
+    /// The recipe of every result of `session` now. It takes the session's tapes for a moment: call it before them.
+    pub fn of<H: Host>(session: &H) -> Self {
+        let mut recipes = Vec::new();
+        #[cfg(not(target_arch = "wasm32"))]
+        recipes.extend(analysis::recipes(&crate::spectrogram::KIND, session));
+        recipes.extend(analysis::recipes(&crate::bursts::KIND, session));
+        recipes.extend(analysis::recipes(&crate::rate::KIND, session));
+        Self(recipes)
+    }
+
+    /// Writes the recipes as the items of the project of `captures`, in place of those it held. The recipes of a
+    /// producer this build does not run stay as they are.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError] when the store refuses an item.
+    pub fn store(&self, captures: &Captures) -> Result<(), TapeError> {
+        sw_session::recipes::store(captures, &self.0, &producers())
+    }
+}
+
+/// Computes again, as jobs of `actor`, the results the opened project of `session` lacks the data of.
+///
+/// `snapshots` are those `rate::start` takes. A recipe that does not begin is logged and left: its result shows what
+/// the project holds.
+pub fn resume<H: Host>((session, actor): (&Arc<H>, ActorId), snapshots: Option<&'static Resolver>) {
+    let captures = session.tapes().captures().clone();
+    let mut pending = sw_session::recipes::load(&captures);
+    // The run each result computed anew was written to before, and the run it writes now.
+    let mut anew: BTreeMap<RunId, Option<RunId>> = BTreeMap::new();
+    while let Some(at) = next(&pending) {
+        let recipe = pending.swap_remove(at);
+        let input = anew.get(&recipe.input_run).copied();
+        if recipe.data == DerivedData::Whole && input.is_none() {
+            continue;
+        }
+        let Some(input_run) = input.unwrap_or(Some(recipe.input_run)) else {
+            anew.insert(recipe.run, None);
+            continue;
+        };
+        let input = TrackRef { run: input_run, track: recipe.input_track };
+        anew.insert(recipe.run, again((session, actor), &recipe, input, snapshots));
+    }
+}
+
+/// The recipe of `pending` to run first: one whose input no other pending recipe writes. `None` once none is left.
+fn next(pending: &[DerivedOwned]) -> Option<usize> {
+    let first = pending.iter().position(|recipe| pending.iter().all(|other| other.run != recipe.input_run));
+    // Recipes that read each other in a ring cannot come from one session; they run as listed.
+    first.or_else(|| (!pending.is_empty()).then_some(0))
+}
+
+/// Begins the result of `recipe` over `input` again: the run it writes now, `None` when it did not begin.
+fn again<H: Host>(
+    session: (&Arc<H>, ActorId),
+    recipe: &DerivedOwned,
+    input: TrackRef,
+    snapshots: Option<&'static Resolver>,
+) -> Option<RunId> {
+    let settings = recipe.settings.as_slice();
+    let producer = recipe.producer.as_str();
+    #[cfg(not(target_arch = "wasm32"))]
+    if producer == crate::spectrogram::KIND.producer {
+        return output(&crate::spectrogram::KIND, session, input, |s| crate::spectrogram::again(s, input, settings));
+    }
+    if producer == crate::bursts::KIND.producer {
+        return output(&crate::bursts::KIND, session, input, |s| crate::bursts::again(s, input, settings));
+    }
+    if producer == crate::rate::KIND.producer {
+        return output(&crate::rate::KIND, session, input, |s| crate::rate::again(s, (input, settings), snapshots));
+    }
+    not_resumed(producer, &"a producer this build does not run");
+    None
+}
+
+/// Runs `begin` and gives the run of the result of `kind` it began over `input`.
+fn output<H: Host, S>(
+    kind: &Kind<S>,
+    (session, actor): (&Arc<H>, ActorId),
+    input: TrackRef,
+    begin: impl FnOnce((&Arc<H>, ActorId)) -> Reply<JobId>,
+) -> Option<RunId> {
+    if let Err(error) = begin((session, actor)) {
+        not_resumed(kind.path, &error);
+        return None;
+    }
+    analysis::output_of(kind, &**session, input)
+}
+
+/// A result of `what` was not computed again because of `why`.
+fn not_resumed(what: &str, why: &dyn core::fmt::Display) {
+    logweaver_marks::warn!(
+        name: "analysis.not_resumed",
+        "a result of {what} was not computed again: {why}",
+        what: str = logweaver_marks::Text::format(format_args!("{what}")).as_str(),
+        why: str = logweaver_marks::Text::format(format_args!("{why}")).as_str()
+    );
+}

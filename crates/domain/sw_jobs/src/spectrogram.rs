@@ -6,7 +6,7 @@
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
 use crate::producer::recorded;
-use crate::work::{Host, Reply, settings_refused};
+use crate::work::{Host, Reply, UNREAD, settings_refused};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TrackRef};
@@ -14,9 +14,12 @@ use sw_capture::eventfull_store::{Store, describe};
 use sw_session_api::{JobId, SPECTROGRAMS_MAX, SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
 use sw_sound::{EngineKind, SoundError, Spectrogram, WindowKind};
 use wire_weaver::call::{CallError, Error};
+use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_si::Count;
 use ww_si::units::Sample;
 
+/// The name of a spectrogram job's task.
+pub const TASK: &str = "sw-spectrogram";
 /// Samples of the sound a job reads between two looks at its stop flag: about a second at 192 kHz.
 const BATCH: Count<Sample, u64> = Count::new(1 << 18);
 /// Most threads one spectrogram computes on; it takes at most half the machine's.
@@ -25,10 +28,11 @@ const THREADS_MAX: usize = 8;
 const TILE_BINS: u32 = 4;
 
 /// The spectrogram analysis.
-static KIND: Kind<SpectrogramSettings> = Kind {
+pub(crate) static KIND: Kind<SpectrogramSettings> = Kind {
     path: "session.spectrogram",
     phase: "computing",
-    task: "sw-spectrogram",
+    task: TASK,
+    producer: sw_sound::SPECTROGRAM_PRODUCER,
     max: SPECTROGRAMS_MAX,
     results: |work| &work.spectrograms,
     found,
@@ -83,6 +87,13 @@ pub fn start<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, set
         let track = spectrogram.output();
         Ok((Computing { spectrogram, steps: 0 }, track))
     })
+}
+
+/// Computes again the spectrogram a project's recipe names: its producer's `settings` in shrink_wrap bytes, over
+/// `input`.
+pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: &[u8]) -> Reply<JobId> {
+    let settings = sw_sound::SpectrogramSettings::from_ww_bytes_owned(settings).ok().and_then(wire);
+    start(session, input, settings.ok_or_else(|| settings_refused(UNREAD))?)
 }
 
 /// The session's spectrograms, of its store now.

@@ -20,6 +20,8 @@ eventfull_store = { workspace = true }
 logweaver_marks = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
+# the recipes of the derived tracks a save writes and an opened project computes again
+sw_items = { workspace = true, features = ["std"] }
 sw_session = { workspace = true }
 sw_session_api = { workspace = true, features = ["std"] }
 # the presets of the bursts lanes (TL-15)

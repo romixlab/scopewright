@@ -5,9 +5,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
-### Fixed
+### Added
 
-- A saved project lists its spectrograms again on open, their lanes keeping settings and Remove (TL-13).
+- A saved project keeps each analysis' recipe; one still computing at the save is computed again on open (TL-230).
 
 ### Changed
 
@@ -16,6 +16,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Fixed
 
+- A saved project lists its spectrograms again on open, their lanes keeping settings and Remove (TL-13).
 - An idle session's timeline holds still: follow turns on while a recording runs or a sound file plays (TL-231).
 - An empty session's overview strip draws no window box; the timeline's head names the session (TL-231).
 

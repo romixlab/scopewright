@@ -1,12 +1,15 @@
 //! The spectrogram of a sound track through the gate (TL-10): a job whose run shows as it grows, new settings a new
-//! run in place of the old, a dropped spectrogram's run hidden, and a saved one listed again on open (TL-13).
+//! run in place of the old, a dropped spectrogram's run hidden, a saved one listed again on open (TL-13), and one still
+//! computed at a save computed again on open.
 
-use crate::Bench;
 use crate::project::at;
 use crate::session::refused;
+use crate::{Bench, TokioTasks};
+use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
+use sw_commands::HeldTasks;
 use sw_session_api::{
     FilePathOwned, JobId, JobStateOwned, PROJECT_PATH_MAX, Session as _, SessionError, SpectrogramSettings, SpectrumEngine,
 };
@@ -110,6 +113,44 @@ async fn a_saved_project_opens_with_its_spectrogram() {
     assert!(shows(bench.commands.captures().store(), found.output.run), "its lane shows");
     session.drop_spectrogram(&cx, saved.input).await.expect("dropped");
     assert!(session.spectrograms(&cx).await.expect("the spectrograms").is_empty(), "none left");
+}
+
+/// A spectrogram whose job still ran at the save is saved by its recipe and computed again on open, to the same steps.
+#[tokio::test(start_paused = true)]
+async fn a_spectrogram_computed_at_a_save_is_computed_again_on_open() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("ice.wwt");
+    let cx = Bench::person();
+    let whole = {
+        let bench = Bench::on_files();
+        let session = bench.served.session();
+        let input = sound(&bench).await;
+        let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
+        assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+        session.spectrograms(&cx).await.expect("listed").first().copied().expect("one spectrogram")
+    };
+    let input = {
+        let tasks = Arc::new(HeldTasks::new(sw_jobs::spectrogram::TASK, Arc::new(TokioTasks)));
+        let bench = Bench::on_files_on(tasks.clone());
+        let session = bench.served.session();
+        let input = sound(&bench).await;
+        let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
+        session.save_as(&cx, at(&file)).await.expect("saved");
+        assert!(tasks.take().is_some(), "the job is held: it runs past the save");
+        assert_eq!(session.job(&cx, job).await.expect("listed").state, JobStateOwned::Running);
+        input
+    };
+
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    session.open(&cx, at(&file)).await.expect("opened");
+    let listed = session.spectrograms(&cx).await.expect("the spectrograms");
+    let job = listed.first().and_then(|found| found.job).expect("computed again as a job");
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    let found = session.spectrograms(&cx).await.expect("the spectrograms").first().copied().expect("one");
+    assert_eq!((found.input, found.settings), (input, SMALL), "the same recipe");
+    assert_eq!(found.steps, whole.steps, "the same steps as computed whole");
+    assert!(shows(bench.commands.captures().store(), found.output.run), "its lane shows");
 }
 
 /// A job stops at its next batch: cancelled, or replaced before it ran, which drops its run.

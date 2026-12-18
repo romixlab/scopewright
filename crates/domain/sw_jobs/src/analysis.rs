@@ -7,7 +7,9 @@
 //! when it stops.
 //!
 //! A result's run records its input and its settings, so a project saved with it holds them: the list of a store the
-//! session has not read yet is made from the runs of that producer it shows ([Kind::found]).
+//! session has not read yet is made from the runs of that producer it shows ([Kind::found]). A save also writes each
+//! result's recipe as an item of the project ([recipes]), which an opened project computes again from where it lacks
+//! the data (module `recipes`).
 
 use crate::jobs::{Ended, Stop};
 use crate::work::{Host, Reply, Work, locked};
@@ -16,8 +18,10 @@ use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, LimitError, LookupError, RunId, TrackId, TrackRef};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::{RunOptions, Store};
+use sw_items::derived::{DerivedData, DerivedOwned};
 use sw_session_api::{ChangeKind, JobId, SessionError};
 use wire_weaver::call::CallError;
+use ww_api::prelude::MaxLen;
 use ww_si::Count;
 use ww_si::exact_units::{Fixed, Range, prefix::Milli, units::Ratio};
 
@@ -100,6 +104,8 @@ pub(crate) struct Kind<S: 'static> {
     pub(crate) phase: &'static str,
     /// The name of a job's task.
     pub(crate) task: &'static str,
+    /// The eventfull producer whose runs hold the results, as a run's record names it.
+    pub(crate) producer: &'static str,
     /// Most results a session keeps.
     pub(crate) max: usize,
     /// The session's results of this kind.
@@ -275,6 +281,48 @@ pub(crate) fn list<H: Host, S, T>(kind: &Kind<S>, session: &H, info: impl Fn(&En
     let (store, captures) = store_now(session);
     let mut list = locked((kind.results)(session.work()));
     list.of(kind, (store, &captures)).iter().map(info).collect()
+}
+
+/// The recipes of the session's results of `kind`, of its store now: a result whose job still runs is saved in part.
+pub(crate) fn recipes<H: Host, S>(kind: &Kind<S>, session: &H) -> Vec<DerivedOwned> {
+    let (store, captures) = store_now(session);
+    let mut list = locked((kind.results)(session.work()));
+    let entries = list.of(kind, (store, &captures));
+    entries.iter().filter_map(|entry| recipe(kind, &captures, entry)).collect()
+}
+
+/// The recipe of `entry`, as its run's record holds it; `None`, logged, for a record that does not read or does not
+/// fit an item.
+fn recipe<S>(kind: &Kind<S>, captures: &Captures, entry: &Entry<S>) -> Option<DerivedOwned> {
+    let record = captures.store().run_record(entry.output.run);
+    let recipe = record.ok().and_then(|record| {
+        Some(DerivedOwned {
+            producer: MaxLen::new(record.producer.id).ok()?,
+            settings: MaxLen::new(record.settings?.value).ok()?,
+            input_run: entry.input.run,
+            input_track: entry.input.track,
+            run: entry.output.run,
+            data: if entry.running.is_some() {
+                DerivedData::Part
+            } else {
+                DerivedData::Whole
+            },
+        })
+    });
+    if recipe.is_none() {
+        logweaver_marks::warn!(name: "analysis.no_recipe", "a result of {job} has no recipe to save", job: str = kind.path);
+    }
+    recipe
+}
+
+/// The run of the result of `kind` over `input`, of the session's store now.
+pub(crate) fn output_of<H: Host, S>(kind: &Kind<S>, session: &H, input: TrackRef) -> Option<RunId> {
+    let (store, captures) = store_now(session);
+    let mut list = locked((kind.results)(session.work()));
+    list.of(kind, (store, &captures))
+        .iter()
+        .find(|entry| entry.input == input)
+        .map(|entry| entry.output.run)
 }
 
 /// Drops the result of `kind` over `input`: its job is cancelled and its run hidden.

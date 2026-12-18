@@ -615,6 +615,16 @@ This file is the single source of truth for what Scopewright does, what is broke
   written. A recording or bench run closes without a put (`sw_capture::Capture::close`), so a project saved with one
   and opened again draws no lane for it, while an opened sound file's run keeps its put (`sw_capture/src/shown.rs`).
   The timeline is not empty: `holds_none` counts the closed run. Fixed by putting a closed run on show.
+- 🚧 **TL-230 Derived tracks saved by setting**: a derived track (spectrogram, bursts, rate) keeps its recipe in the
+  project, and its data is saved or not by a setting per analysis kind, `analysis.<kind>.save`: always, never or under
+  a size. The spectrogram's default is never; an opened project computes such a track again as a job.
+  - Done: a save writes each result's recipe as an item of the project: producer, settings, input, run and whether
+    its data is whole (`sw_items/src/derived.rs`, `sw_session/src/recipes.rs`, `sw_jobs/src/recipes.rs`). An opened
+    project computes again, as a job, each result whose job still ran at the save, and those reading one computed
+    again, in the order of their inputs. Test: `sw_commands/tests/it/spectrogram.rs`.
+  - Planned: the `analysis.<kind>.save` setting, a result left out of the save shown as a hole "not saved,
+    recomputing", and spill and memory limits counting it alike. It waits on eventfull's runs not saved with the
+    project.
 - ✅ **TL-231 An idle session followed its clock**: a fresh session's timeline opened in Follow, so the ruler
   scrolled with the session's clock and the overview strip's window box grew, though nothing recorded.
   - Done: follow is off at rest and turns on as a recording starts or a sound file plays, off as it stops. The
