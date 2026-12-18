@@ -670,8 +670,10 @@ This file is the single source of truth for what Scopewright does, what is broke
     save keeps an unsaved result whose setting now says so: `always`, or `under` and smaller. Its bytes count toward
     `session.memory_max` and its own bound, not toward `session.spill_bytes`; dropping it lets its RAM go
     (`sw_commands/src/memory.rs`, `sw_capture/src/shown.rs`). Test: `sw_commands/tests/it/derived.rs`.
-  - Missing: an untitled session's first Save As cannot keep an unsaved result, because eventfull's `save_run`
-    refuses a memory store. The result is computed again on open instead. It waits on eventfull (P2555).
+  - Missing: an untitled session's first Save As keeps an unsaved result its setting saves, or one the person kept
+    (TL-242), through eventfull's `Store::save_run` (`sw_commands/src/saving.rs`, `moved_to`). eventfull refuses that
+    call in a memory or spilled store, so the result is computed again on open instead. It waits on eventfull
+    (P2555); the test `an_untitled_save_as_keeps_what_the_setting_or_the_person_keeps` is ignored until then.
 - ✅ **TL-231 An idle session followed its clock**: a fresh session's timeline opened in Follow, so the ruler
   scrolled with the session's clock and the overview strip's window box grew, though nothing recorded.
   - Done: follow is off at rest and turns on as a recording starts or a sound file plays, off as it stops. The
