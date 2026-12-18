@@ -20,10 +20,10 @@ use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
     AlignmentOwned, Attached, AttachmentId, BURSTS_MAX, BurstsInfo, BurstsPresetOwned, BurstsSettings, COMMENT_MAX, COMPARED_MAX, Change,
     ChangeKind, ComparisonOwned, DecoderParamsOwned, ENTRIES_MAX, EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, FileTime, JOBS_MAX, JobId,
-    JobInfoOwned, OntoStart, OpenedFile, PRESETS_MAX, ProjectPathOwned, RATES_MAX, RUNS_MAX, RateInfoOwned, RateSettingsOwned, Revision,
-    RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX, SessionError, SessionInfoOwned, SourceInfoOwned,
-    SpectrogramInfo, SpectrogramSettings, Spill, TAG_MAX, TAGS_MAX, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, ThreadPageOwned,
-    ThreadQueryOwned, UNTITLED_MAX, UntitledInfoOwned, UserItemPageOwned, ViewLayoutOwned,
+    JobInfoOwned, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, OpenedFile, PRESETS_MAX, ProjectPathOwned, RATES_MAX, RUNS_MAX,
+    RateInfoOwned, RateSettingsOwned, Revision, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SOURCES_MAX, SPECTROGRAMS_MAX,
+    SessionError, SessionInfoOwned, SourceInfoOwned, SpectrogramInfo, SpectrogramSettings, Spill, TAG_MAX, TAGS_MAX, TAPES_MAX,
+    TARGETS_MAX, TapeInfoOwned, ThreadPageOwned, ThreadQueryOwned, UNTITLED_MAX, UntitledInfoOwned, UserItemPageOwned, ViewLayoutOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -306,6 +306,14 @@ impl sw_session_api::Session for SessionArea<'_> {
     async fn file_time(&self, cx: &CallContext, path: FilePathOwned) -> Reply<FileTime> {
         #[cfg(not(target_arch = "wasm32"))]
         return crate::onto::file_time(self.process, cx, &path.0);
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(project::NO_FILES).into());
+    }
+
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
+    async fn onto_tracks(&self, cx: &CallContext, path: FilePathOwned) -> Reply<MaxLen<Vec<OntoTrackOwned>, ONTO_TRACKS_MAX>> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return crate::onto::tracks(self.process, cx, &path.0);
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }

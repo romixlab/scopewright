@@ -821,6 +821,14 @@ This file is the single source of truth for what Scopewright does, what is broke
     off with the reason while a file is still read (`sw_session_ui/src/open/placed.rs`).
   - Done: a lane holding several files' runs names them in its source badge and opener (eventfull TL-241,
     `Commands::file_of`). Tests: `scopewright/tests/it/onto.rs`, snapshot `onto_zones`.
+- ✅ **FILE-5 Import asks where**: File, Import asks where the picked file goes before it reads it, with the places
+  a drop on a lane offers (FILE-4).
+  - Done: `session.onto_tracks(path)` lists the tracks that hold files of the file's kind (sound tracks today), each
+    with its end and why it would refuse the file (`sw_commands/src/onto.rs`).
+  - Done: the bottom bar asks Onto (each such track, or New track), Start (Append, At file time or At time, with a
+    typed time) and Import or Don't import; a session without such a track imports at once
+    (`sw_session_ui/src/open/import.rs`).
+    Tests: `sw_commands/tests/it/onto.rs`, `scopewright/tests/it/onto.rs`.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

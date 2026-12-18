@@ -38,10 +38,10 @@ impl egui::DroppedFile for Dropped {
 }
 
 /// A picker that answers `path` at once, and records the kind each question asked for.
-struct Answers(PathBuf, Mutex<Vec<PickKind>>);
+pub(crate) struct Answers(PathBuf, Mutex<Vec<PickKind>>);
 
 impl Answers {
-    fn new(path: PathBuf) -> Self {
+    pub(crate) fn new(path: PathBuf) -> Self {
         Self(path, Mutex::new(Vec::new()))
     }
 

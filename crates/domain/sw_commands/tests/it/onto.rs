@@ -142,3 +142,40 @@ async fn a_placed_run_is_taken_back() {
     let reply = session.remove_file_run(&cx, RunId { record: [5; 16], nonce: 9 }).await;
     assert_eq!(refused(reply), Some(SessionError::NotFileRun));
 }
+
+/// The tracks a file can be placed onto (FILE-5): each sound track once, however many runs lie on it, with its end;
+/// one of another channel count says why it refuses the file; a file of no track's kind is refused.
+#[tokio::test(start_paused = true)]
+async fn onto_tracks_lists_each_sound_track_once_with_why_it_refuses() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let (first, second, stereo) = (
+        bench.root.path().join("first.wav"),
+        bench.root.path().join("second.wav"),
+        bench.root.path().join("stereo.wav"),
+    );
+    clip(&first);
+    clip(&second);
+    let frames: Vec<i64> = (0..3840).collect();
+    Clip { rate: 192_000, bytes: 2 }.wav_channels(&stereo, 2, &frames).expect("written");
+    let (first, second, stereo) = (first.to_str().expect("text"), second.to_str().expect("text"), stereo.to_str().expect("text"));
+    let none = session.onto_tracks(&cx, path(first)).await.expect("the tracks");
+    assert!(none.is_empty(), "no sound track yet: {none:?}");
+    let at = sound(&bench, first, Some(SessionTime::new(Nanos::new(0)))).await;
+    let track = track_of(&bench, at.run);
+    let placed = onto(&bench, second, track, OntoStart::Append).await;
+    let listed = session.onto_tracks(&cx, path(second)).await.expect("the tracks");
+    let [one] = listed.as_slice() else {
+        panic!("one track, two runs on it: {listed:?}")
+    };
+    assert_eq!((one.track, one.name.as_str(), one.refused), (track, "first.wav", None));
+    assert_eq!(Some(one.end), span(&bench, placed.run).await.1, "where the last run on it ends");
+    let listed = session.onto_tracks(&cx, path(stereo)).await.expect("the tracks");
+    let refused_there = listed.first().and_then(|track| track.refused);
+    assert_eq!(refused_there, Some(SessionError::OtherChannels { track: 1, file: 2 }), "{listed:?}");
+    let notes = bench.root.path().join("notes.txt");
+    std::fs::write(&notes, "x").expect("written");
+    let reply = session.onto_tracks(&cx, path(notes.to_str().expect("text"))).await;
+    assert_eq!(refused(reply), Some(SessionError::NotOpenable), "no track holds a text file");
+}

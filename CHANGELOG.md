@@ -5,6 +5,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- File, Import asks on the bottom bar which track and start a sound file takes before reading it (FILE-5).
+- `session.onto_tracks` lists the tracks a file can be placed onto, with why each would refuse it (FILE-5).
+
 ## [0.25.0] - 2026-12-18
 
 ### Added

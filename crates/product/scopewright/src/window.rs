@@ -253,6 +253,12 @@ impl Window {
         let slots = with_timeline_bar(slots, timeline, ui.ctx());
         let slots = storage.into_iter().fold(slots, Slots::bottom_right);
         let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
+        let files = &mut self.files;
+        let slots = if files.asks_time() {
+            slots.bottom_content(sw_session_ui::IMPORT_TIME, |ui| files.time_ui(ui))
+        } else {
+            slots
+        };
         let slots = match place {
             Some((id, item)) => with_bottom_item(slots, Some(item), id, |ui| keeper.place_ui(ui)),
             None => slots,

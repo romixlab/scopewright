@@ -12,11 +12,16 @@
 //! `session.open_file_onto`, from the drop's time, after the track's end or at the file's own time, or on a track
 //! of its own. The bottom bar then offers to move the drop's files to another of those places (module `placed`).
 //!
+//! File, Import asks on the bottom bar where the picked file goes before it reads it (FILE-5, module `import`): onto a
+//! track that holds files of its kind, after its end, at the file's own time or at a time typed in, or on a track of
+//! its own. A session without such a track reads it at once, on a track of its own.
+//!
 //! A sound file is read as a session job, shown among the bottom bar's jobs until it ends (FILE-2). One whose samples
 //! take at least `session.import_spill_bytes`, opened into a session in RAM, first asks on the bar whether the
 //! session spills to disk before it is read.
 
 mod asks;
+mod import;
 mod model;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
@@ -25,6 +30,7 @@ mod reads;
 
 use crate::notice::Notice;
 use asks::{Answer, Asks};
+use import::Question;
 use model::{Done, How, Pick};
 use placed::Offer;
 use reads::Reads;
@@ -43,6 +49,7 @@ use ww_si::Index;
 use ww_si::units::Entry;
 
 pub use asks::{DONT_OPEN, KEEP_IN_RAM, SPILL_FIRST};
+pub use import::{DONT_IMPORT, IMPORT, IMPORT_TIME, NEW_TRACK, ONTO, START, TIME_FIELD};
 pub use placed::{KEEP, PLACED, Place};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -141,6 +148,10 @@ pub struct Files {
     offer: Option<Offer>,
     /// The key of the next drop on a sound lane.
     drops: u32,
+    /// The files File, Import picked, waiting for the person to say where they go.
+    import: Option<Question>,
+    /// The key of the next such question.
+    imports: u32,
     notices: Vec<Notice>,
 }
 
@@ -157,6 +168,8 @@ impl Files {
             reads: Reads::default(),
             offer: None,
             drops: 0,
+            import: None,
+            imports: 0,
             notices: Vec::new(),
         }
     }
@@ -186,9 +199,12 @@ impl Files {
         self.ask(PickKind::Project);
     }
 
-    /// Asks the person for a sound file and imports it.
+    /// Asks the person for a sound file, then where it goes, and imports it there.
     pub fn ask_audio(&mut self) {
-        self.ask(PickKind::Audio);
+        let Some(picker) = self.picker.clone() else {
+            return self.notice(Tone::Warn, NO_DIALOG.to_owned());
+        };
+        self.start(model::pick_import(self.api.clone(), picker));
     }
 
     /// Asks the person for a file of `kind` and opens it.
@@ -229,6 +245,9 @@ impl Files {
 
     /// Takes the bottom bar's choice of option `index` in `id`; returns whether it moved the last drop's files.
     pub fn choose(&mut self, id: &str, index: Index<Entry, u8>) -> bool {
+        if self.import.as_mut().is_some_and(|question| question.choose(id, index)) {
+            return true;
+        }
         let Some(offer) = &mut self.offer else { return false };
         let key = offer.key();
         let Some(runs) = offer.choose(id, index) else { return false };
@@ -253,18 +272,41 @@ impl Files {
         }
     }
 
-    /// The bottom bar's items: the question of each large file that waits for an answer, and where the last drop on
-    /// a sound lane placed its files.
+    /// The bottom bar's items: where the files File, Import picked go, the question of each large file that waits
+    /// for an answer, and where the last drop on a sound lane placed its files.
     pub fn bar_items(&self) -> Vec<Item> {
-        let mut items = self.asks.items();
+        let mut items = self.import.as_ref().map(Question::items).unwrap_or_default();
+        items.extend(self.asks.items());
         if let Some(offer) = &self.offer {
             items.extend(offer.items(&self.reads.jobs()));
         }
         items
     }
 
+    /// Whether the bottom bar shows the field of the time an import starts at, drawn by [Files::time_ui] in the
+    /// bar's cell [IMPORT_TIME].
+    pub fn asks_time(&self) -> bool {
+        self.import.as_ref().is_some_and(Question::asks_time)
+    }
+
+    /// The field of the time an import starts at.
+    pub fn time_ui(&mut self, ui: &mut egui::Ui) {
+        if let Some(question) = &mut self.import {
+            question.time_ui(ui);
+        }
+    }
+
     /// Takes the bottom bar's click on `clicked`; returns whether it answered a question.
     pub fn answer(&mut self, clicked: &str) -> bool {
+        if let Some(answer) = self.import.as_ref().and_then(|question| question.answer(clicked)) {
+            self.import = None;
+            if let import::Answer::Import(how, files) = answer {
+                for file in files {
+                    self.start(model::open(self.api.clone(), Pick::Path(file), (how, Spill::Ask), None));
+                }
+            }
+            return true;
+        }
         if self.offer.as_ref().is_some_and(|offer| offer.kept(clicked)) {
             self.offer = None;
             return true;
@@ -286,6 +328,7 @@ impl Files {
     fn done(&mut self, ctx: &egui::Context, jobs: &Jobs, done: Done) {
         match done {
             Done::Cancelled | Done::Stopped { result: Ok(()), .. } => {}
+            Done::Picked { files, tracks } => self.picked(files, tracks),
             Done::Opened { file, how, offer, result: Ok(opened) } => self.opened(ctx, jobs, file, ((how, offer), opened)),
             Done::Opened { file, result: Err(error), .. } => self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file))),
             Done::Removed { offer, result } => self.removed(offer, result),
@@ -322,6 +365,23 @@ impl Files {
             }
             FileOpened::Unknown(_) => self.notice(Tone::Good, format!("Opened {name}")),
         }
+    }
+
+    /// Files File, Import picked: asks where they go when the session has tracks of their kind, else reads them at
+    /// once on tracks of their own. A question still unanswered gives way to the new one.
+    fn picked(&mut self, files: Vec<PathBuf>, tracks: Result<Vec<sw_api::sw_session_api::OntoTrackOwned>, String>) {
+        let tracks = tracks.unwrap_or_else(|error| {
+            self.notice(Tone::Warn, format!("Imported on a track of its own: the session's tracks were not read: {error}"));
+            Vec::new()
+        });
+        if tracks.is_empty() {
+            for file in files {
+                self.start(model::open(self.api.clone(), Pick::Path(file), (How::New(None), Spill::Ask), None));
+            }
+            return;
+        }
+        self.import = Some(Question::new(self.imports, files, tracks));
+        self.imports = self.imports.wrapping_add(1);
     }
 
     /// The runs of the drop `key` were removed, or why not: its files open again at their new place.

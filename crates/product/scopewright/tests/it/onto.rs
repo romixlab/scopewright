@@ -238,3 +238,67 @@ fn a_dated_wav_dropped_on_file_time_starts_at_its_date() {
     let placed = runs.iter().copied().find(|run| span_of(&session, *run).0 == said.at);
     assert!(placed.is_some(), "a run starts at the file's date: {:?} vs {:?}", spans(&session), said.at);
 }
+
+/// Runs File, Import, Audio… from the command palette.
+fn import_audio(h: &mut Harness<'static, App>) {
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    h.run_steps(4);
+    h.event(egui::Event::Text("Audio".to_owned()));
+    h.run_steps(4);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+}
+
+/// File, Import of a sound file into a session with a sound track asks on the bar where it goes before it reads it
+/// (FILE-5): Import keeps the offer, after that track's end; nothing is read before the answer.
+#[test]
+fn an_import_asks_where_and_appends_to_the_sound_track() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let session = Session::new("roman", [1; 16]);
+    let mut h = app_on(session.clone());
+    let (track, first_run, _) = first(&mut h, &session, dir.path());
+    h.state_mut().use_picker(Arc::new(crate::open::Answers::new(sound(dir.path(), "second.wav"))));
+    import_audio(&mut h);
+    until(&mut h, "the bar asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
+    assert!(h.query_by_label("Onto first.wav").is_some(), "the offer is the sound track");
+    assert!(h.query_by_label("Start Append").is_some(), "after its end");
+    assert_eq!(spans(&session).len(), 1, "nothing is read before the answer");
+    h.get_by_label(sw_session_ui::IMPORT).click();
+    let joined = |_: &Harness<'static, App>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
+    until(&mut h, "the second file joins the first's track", joined);
+    assert!(h.query_by_label(sw_session_ui::IMPORT).is_none(), "the question is answered");
+    let placed = other(&session, first_run);
+    let end = span_of(&session, first_run).1.expect("the first file ended");
+    assert_eq!(span_of(&session, placed).0, end, "right after the first file");
+}
+
+/// The import's question offers a new track and a typed time: the file opens on a track of its own from that time.
+#[test]
+fn an_import_onto_a_new_track_at_a_typed_time() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let session = Session::new("roman", [1; 16]);
+    let mut h = app_on(session.clone());
+    let (track, ..) = first(&mut h, &session, dir.path());
+    h.state_mut().use_picker(Arc::new(crate::open::Answers::new(sound(dir.path(), "second.wav"))));
+    import_audio(&mut h);
+    until(&mut h, "the bar asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
+    h.get_by_label("Onto first.wav").click();
+    h.run_steps(2);
+    h.get_by_label(sw_session_ui::NEW_TRACK).click();
+    h.run_steps(2);
+    h.get_by_label("Start At header time").click();
+    h.run_steps(2);
+    h.get_by_label("At time").click();
+    h.run_steps(2);
+    h.get_by_label(sw_session_ui::TIME_FIELD).click();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.event(egui::Event::Text("0:00:07.5".to_owned()));
+    h.run_steps(2);
+    h.get_by_label(sw_session_ui::IMPORT).click();
+    until(&mut h, "the second file opens on a track of its own", |_| layers(&session).len() == 2);
+    let found = layers(&session);
+    let (_, runs) = found.iter().find(|(t, _)| *t != track).expect("a second track");
+    let [run] = runs.as_slice() else { panic!("one run: {runs:?}") };
+    assert_eq!(span_of(&session, *run).0, SessionTime::new(Nanos::new(7_500_000_000)), "from the time typed in");
+}

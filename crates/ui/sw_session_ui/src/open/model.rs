@@ -1,12 +1,13 @@
 //! The commands the opening sends: a dialog if asked, then `session.open_file`, or `session.open_file_onto` for a file
 //! dropped on a sound lane (FILE-4), on the window's connection as the person at it; the reads of the jobs that read
-//! sound files, and their cancels (FILE-2); and `session.remove_file_run` of the files a drop moves.
+//! sound files, and their cancels (FILE-2); `session.remove_file_run` of the files a drop moves; and for File, Import
+//! the dialog and `session.onto_tracks`, the tracks the picked file can go onto (FILE-5).
 
 use super::{PickKind, Picker};
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::sw_api_types::{RunId, SessionTime, TrackRef};
-use sw_api::sw_session_api::{FileOpened, FilePathOwned, JobId, JobInfoOwned, OntoStart, PROJECT_PATH_MAX, Spill};
+use sw_api::sw_session_api::{FileOpened, FilePathOwned, JobId, JobInfoOwned, OntoStart, OntoTrackOwned, PROJECT_PATH_MAX, Spill};
 use sw_panels::Api;
 use ww_api::prelude::MaxLen;
 
@@ -32,6 +33,13 @@ pub(crate) enum How {
 pub(crate) enum Done {
     /// The person closed the dialog without a pick.
     Cancelled,
+    /// The files File, Import picked, with the tracks they can go onto or why those were not read.
+    Picked {
+        /// The files.
+        files: Vec<PathBuf>,
+        /// The tracks of the session that hold files of their kind, oldest first.
+        tracks: Result<Vec<OntoTrackOwned>, String>,
+    },
     /// The file was opened, or why not.
     Opened {
         /// The file.
@@ -74,6 +82,23 @@ pub(crate) async fn open(api: Api, pick: Pick, (how, spill): (How, Spill), offer
     Done::Opened { file, how, offer, result }
 }
 
+/// Asks for a sound file to import, then reads the tracks it can go onto.
+pub(crate) async fn pick_import(api: Api, picker: Arc<dyn Picker>) -> Done {
+    let Some(file) = picker.pick(PickKind::Audio).await else {
+        return Done::Cancelled;
+    };
+    let tracks = match file_path(&file) {
+        Ok(path) => api
+            .session()
+            .onto_tracks(&api.cx(), path)
+            .await
+            .map(|tracks| tracks.into_inner())
+            .map_err(|e| e.to_string()),
+        Err(why) => Err(why),
+    };
+    Done::Picked { files: vec![file], tracks }
+}
+
 /// Removes `runs`, the files of the drop `offer`, in order; stops at the first that fails.
 pub(crate) async fn remove(api: Api, offer: u32, runs: Vec<RunId>) -> Done {
     let cx = api.cx();
@@ -103,13 +128,18 @@ pub(crate) async fn cancel(api: Api, job: JobId) -> Done {
 
 /// `session.open_file` of `file`, or `session.open_file_onto` where `how` names a track.
 async fn send(api: &Api, file: &std::path::Path, (how, spill): (How, Spill)) -> Result<FileOpened, String> {
-    let text = file.to_str().ok_or_else(|| "its path is not text".to_owned())?;
-    let path =
-        MaxLen::<String, PROJECT_PATH_MAX>::new(text.to_owned()).map_err(|e| format!("a path is at most {PROJECT_PATH_MAX} bytes: {e}"))?;
-    let (path, cx) = (FilePathOwned(path), api.cx());
+    let (path, cx) = (file_path(file)?, api.cx());
     let opened = match how {
         How::New(at) => api.session().open_file(&cx, path, at, spill).await,
         How::Onto(track, start) => api.session().open_file_onto(&cx, path, track, start, spill).await,
     };
     opened.map_err(|e| e.to_string())
+}
+
+/// The path of `file` as the commands take it, or why it cannot be.
+fn file_path(file: &std::path::Path) -> Result<FilePathOwned, String> {
+    let text = file.to_str().ok_or_else(|| "its path is not text".to_owned())?;
+    let path =
+        MaxLen::<String, PROJECT_PATH_MAX>::new(text.to_owned()).map_err(|e| format!("a path is at most {PROJECT_PATH_MAX} bytes: {e}"))?;
+    Ok(FilePathOwned(path))
 }

@@ -78,6 +78,8 @@ pub const JOB_PHASE_MAX: usize = 64;
 pub const JOB_ERROR_MAX: usize = 256;
 /// Most spilled untitled projects offered back at start (PLAT-20).
 pub const UNTITLED_MAX: usize = 32;
+/// Most tracks `onto_tracks` lists (FILE-5).
+pub const ONTO_TRACKS_MAX: usize = 64;
 
 /// Colours in the host's palette (PLAT-8): `session.set_colour` refuses an index past them.
 pub const PROJECT_COLOURS_MAX: Count<Entry, u8> = Count::new(5);
@@ -325,6 +327,19 @@ pub struct FileTime {
     pub at: SessionTime,
     /// What says so.
     pub source: FileTimeSource,
+}
+
+/// A track of the session a file can be placed onto, as `open_file_onto` takes it (FILE-5).
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct OntoTrack<'i> {
+    /// The track, of the first run on it.
+    pub track: TrackRef,
+    /// The name of the file that started it, as its lane shows it.
+    pub name: MaxLen<&'i str, TAPE_NAME_MAX>,
+    /// Where the last run on it ends: where `OntoStart::Append` starts.
+    pub end: SessionTime,
+    /// Why `open_file_onto` refuses the file there, such as `OtherChannels`; `None` when it fits.
+    pub refused: Option<SessionError>,
 }
 
 /// What a source is.
@@ -685,6 +700,12 @@ pub trait SessionApi {
     /// its FLAC `DATE` tag, else the time it was last modified. An agent's path is as `open_file` takes it.
     #[effect(read)]
     fn file_time(path: FilePath<'i>) -> Result<FileTime, SessionError>;
+
+    /// The tracks of the session that hold files of the kind of the file at `path`, which `open_file_onto` places it
+    /// onto (FILE-5): for a sound, the sound tracks, oldest first, each with why it would refuse the file there. A path
+    /// of no kind a track holds is refused with `NotOpenable`. An agent's path is as `open_file` takes it.
+    #[effect(read)]
+    fn onto_tracks(path: FilePath<'i>) -> Result<MaxLen<RefVec<'i, OntoTrack<'i>>, ONTO_TRACKS_MAX>, SessionError>;
 
     /// Removes run `run` of a file opened into the session, from its tape and its lane (FILE-4), so it can be opened
     /// again elsewhere; a tape left without runs goes. Refused with `NotFileRun` for any other run, and for a file

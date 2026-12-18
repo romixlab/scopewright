@@ -1,5 +1,6 @@
 //! `session.open_file_onto`, `session.file_time` and `session.remove_file_run` (FILE-4): a sound file placed onto the
-//! track of an earlier one, so recordings of several experiments lie on one lane.
+//! track of an earlier one, so recordings of several experiments lie on one lane. `session.onto_tracks` lists the
+//! tracks a file can go onto, so an import asks where before it reads (FILE-5).
 //!
 //! The new run joins the tape of the track's run and writes its samples under the earlier file's name, so they land
 //! on the same track; the store shows it there over its own span, the runs below showing around it. Any rate fits,
@@ -14,7 +15,7 @@ use crate::state::Session;
 use crate::{calls, memory};
 use std::sync::Arc;
 use sw_api_types::{ActorId, SessionTime, TAPE_NAME_MAX, TrackRef};
-use sw_session_api::{FileOpened, FileTime, FileTimeSource, OntoStart, SessionError, Spill};
+use sw_session_api::{FileOpened, FileTime, FileTimeSource, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, SessionError, Spill};
 use sw_sound::{MadeSource, SoundRead as _, TrackSound};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
@@ -56,6 +57,40 @@ pub(crate) fn open(
 pub(crate) fn file_time(process: &Process, cx: &CallContext, path: &str) -> Reply<FileTime> {
     let file = sound::sound_file(process, cx, path)?;
     made(&process.session(cx), &file)
+}
+
+/// The sound tracks of the caller's session, oldest first, that the sound file at `path` can be placed onto, each
+/// with why `open` would refuse it there; at most [ONTO_TRACKS_MAX].
+pub(crate) fn tracks(process: &Process, cx: &CallContext, path: &str) -> Reply<MaxLen<Vec<OntoTrackOwned>, ONTO_TRACKS_MAX>> {
+    if kind(path) != Some(Kind::Sound) {
+        return Err(CallError::Api(SessionError::NotOpenable));
+    }
+    let channels = sound::find(process, cx, path)?.sound.info().channels.get();
+    let session = process.session(cx);
+    let firsts: Vec<TrackRef> = {
+        let tapes = session.tapes();
+        let store = tapes.captures().store();
+        let runs = tapes.list().iter().flat_map(|tape| tape.runs());
+        let sounds = runs.filter_map(|run| {
+            Some(TrackRef {
+                run: run.id(),
+                track: sw_sound::sound_track(store, run.id()).ok()??.0,
+            })
+        });
+        let mut firsts: Vec<TrackRef> = Vec::new();
+        for track in sounds {
+            if !firsts.iter().any(|first| first.track == track.track) {
+                firsts.push(track);
+            }
+        }
+        firsts
+    };
+    let listed = firsts.into_iter().take(ONTO_TRACKS_MAX).filter_map(|track| {
+        let target = target(&session, track).ok()?;
+        let refused = (target.channels != channels).then_some(SessionError::OtherChannels { track: target.channels, file: channels });
+        Some(OntoTrackOwned { track, name: target.file, end: target.end, refused })
+    });
+    Ok(MaxLen::new(listed.collect()).expect("taken to ONTO_TRACKS_MAX"))
 }
 
 /// Removes run `run` of a file from the caller's session, `actor`, and the parts of the analyses that read it; a result

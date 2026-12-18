@@ -28,7 +28,21 @@ impl Clip {
     ///
     /// The clip is wider than 8 bytes, or its data is over 4 GiB.
     pub fn wav(self, path: &Path, values: &[i64]) -> io::Result<()> {
-        self.write(path, values, &[])
+        self.write(path, (1, values), &[])
+    }
+
+    /// Writes `values` as a WAV file of `channels` at `path`, the channels' samples interleaved as a WAV holds them.
+    ///
+    /// # Errors
+    ///
+    /// The file could not be written.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::wav`], or `channels` is 0.
+    pub fn wav_channels(self, path: &Path, channels: u16, values: &[i64]) -> io::Result<()> {
+        assert!(channels > 0, "a WAV holds at least one channel");
+        self.write(path, (channels, values), &[])
     }
 
     /// Writes the sample `values` as a Broadcast WAV file at `path` whose `bext` chunk says it was made on `date`
@@ -52,7 +66,7 @@ impl Clip {
         let mut chunk = b"bext".to_vec();
         chunk.extend_from_slice(&u32::try_from(bext.len()).expect("a bext chunk is small").to_le_bytes());
         chunk.extend_from_slice(&bext);
-        self.write(path, values, &chunk)
+        self.write(path, (1, values), &chunk)
     }
 
     /// Writes the sample `values` as a WAV file at `path` whose `LIST` `INFO` chunk says it was created at `made`, its
@@ -78,7 +92,7 @@ impl Clip {
         let mut chunk = b"LIST".to_vec();
         chunk.extend_from_slice(&len(&info));
         chunk.extend_from_slice(&info);
-        self.write(path, values, &chunk)
+        self.write(path, (1, values), &chunk)
     }
 
     /// Writes the sample `values` as a FLAC file at `path` as [`Self::flac`] does, with a `DATE` tag of `made`
@@ -109,7 +123,7 @@ impl Clip {
         std::fs::write(path, flac::encode_tagged(self, values, None))
     }
 
-    fn write(self, path: &Path, values: &[i64], extra: &[u8]) -> io::Result<()> {
+    fn write(self, path: &Path, (channels, values): (u16, &[i64]), extra: &[u8]) -> io::Result<()> {
         let width = usize::from(self.bytes);
         assert!((1..=8).contains(&width), "a sample is 1 to 8 bytes, not {width}");
         let data = u32::try_from(values.len() * width).expect("a test clip is far below 4 GiB");
@@ -119,12 +133,13 @@ impl Clip {
         out.extend_from_slice(&(36 + data + extra_len).to_le_bytes());
         out.extend_from_slice(b"WAVEfmt ");
         out.extend_from_slice(&16u32.to_le_bytes());
-        // PCM, one channel
+        // PCM
         out.extend_from_slice(&1u16.to_le_bytes());
-        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&channels.to_le_bytes());
         out.extend_from_slice(&self.rate.to_le_bytes());
-        out.extend_from_slice(&(self.rate * u32::from(self.bytes)).to_le_bytes());
-        out.extend_from_slice(&self.bytes.to_le_bytes());
+        let frame = self.bytes * channels;
+        out.extend_from_slice(&(self.rate * u32::from(frame)).to_le_bytes());
+        out.extend_from_slice(&frame.to_le_bytes());
         out.extend_from_slice(&(self.bytes * 8).to_le_bytes());
         out.extend_from_slice(extra);
         out.extend_from_slice(b"data");
