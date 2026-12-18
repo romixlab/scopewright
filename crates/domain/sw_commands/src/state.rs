@@ -155,7 +155,16 @@ impl Session {
         record: [u8; 16],
         project: Option<Project>,
     ) -> Self {
-        let Common { actors, clock, tasks, counts, limits, describers, analysis, snapshots } = common;
+        let Common {
+            actors,
+            clock,
+            tasks,
+            counts,
+            limits,
+            describers,
+            analysis,
+            snapshots,
+        } = common;
         let mut view = View::default();
         if let Ok(person) = actors.me(sw_actors::Connection::LOCAL) {
             view.set_person(person.id);
