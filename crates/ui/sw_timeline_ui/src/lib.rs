@@ -261,15 +261,9 @@ impl Drawn {
     }
 
     /// Draws a frame of the session at `now`; the entry chosen in a lane's menu and the choice on an unsaved lane's
-    /// band, if one was, and where the lanes are on screen. `commands` resolves a comparison's lane heads and source badges to their project's colour
-    /// (TRK-22).
-    fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        now: Now,
-        playback: &mut Playback,
-        commands: &Commands,
-    ) -> Result<(Chosen, egui::Rect), String> {
+    /// band, if one was, and where the lanes are on screen. `commands` resolves a comparison's lane heads and source
+    /// badges to their project's colour (TRK-22).
+    fn show(&mut self, ui: &mut egui::Ui, now: Now, playback: &mut Playback, commands: &Commands) -> Result<(Chosen, egui::Rect), String> {
         self.timeline.set_project_colours(Some(project_colours(ui, commands)));
         #[cfg(not(target_arch = "wasm32"))]
         {

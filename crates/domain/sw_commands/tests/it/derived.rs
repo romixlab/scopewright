@@ -16,7 +16,10 @@ use ww_si::Nanos;
 
 /// The default analysis settings with the spectrogram's data saved as `save` says.
 fn spectrogram_saved(save: SaveData) -> AnalysisSettings {
-    AnalysisSettings { spectrogram: AnalysisKind { save }, ..AnalysisSettings::default() }
+    AnalysisSettings {
+        spectrogram: AnalysisKind { save },
+        ..AnalysisSettings::default()
+    }
 }
 
 /// The bytes the files under `path` take, a file or a folder.
@@ -174,7 +177,9 @@ async fn a_dropped_unsaved_spectrogram_lets_its_ram_go() {
 async fn a_rate_of_unsaved_bursts_is_unsaved() {
     let bench = Bench::on_files();
     let never = AnalysisKind { save: SaveData::Never };
-    bench.commands.use_analysis_settings(AnalysisSettings { bursts: never, ..AnalysisSettings::default() });
+    bench
+        .commands
+        .use_analysis_settings(AnalysisSettings { bursts: never, ..AnalysisSettings::default() });
     let session = bench.served.session();
     let cx = Bench::person();
     let input = clicks(&bench).await;
@@ -272,7 +277,11 @@ async fn an_untitled_save_as_keeps_what_the_setting_or_the_person_keeps() {
         let cx = Bench::person();
         let made = {
             let bench = Bench::on_files();
-            let save = if keep { SaveData::Never } else { SaveData::Under(Bytes::new(u64::MAX)) };
+            let save = if keep {
+                SaveData::Never
+            } else {
+                SaveData::Under(Bytes::new(u64::MAX))
+            };
             bench.commands.use_analysis_settings(spectrogram_saved(save));
             let session = bench.served.session();
             let input = sound(&bench).await;

@@ -107,7 +107,9 @@ async fn a_saved_project_opens_with_its_spectrogram() {
     let saved = {
         let bench = Bench::on_files();
         let always = sw_settings::AnalysisKind { save: sw_settings::SaveData::Always };
-        bench.commands.use_analysis_settings(sw_settings::AnalysisSettings { spectrogram: always, ..Default::default() });
+        bench
+            .commands
+            .use_analysis_settings(sw_settings::AnalysisSettings { spectrogram: always, ..Default::default() });
         let session = bench.served.session();
         let input = sound(&bench).await;
         let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");

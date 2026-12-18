@@ -295,7 +295,10 @@ pub(crate) fn keep<H: Host, S>(kind: &Kind<S>, session: &H, settings: &AnalysisS
 /// go, and when the store refuses the save.
 pub(crate) fn keep_one<H: Host, S>(kind: &Kind<S>, session: &H, output: TrackRef) -> Option<Reply<()>> {
     let (store, captures) = store_now(session);
-    let found = locked((kind.results)(session.work())).of(kind, (store, &captures)).iter().any(|e| e.output == output);
+    let found = locked((kind.results)(session.work()))
+        .of(kind, (store, &captures))
+        .iter()
+        .any(|e| e.output == output);
     if !found {
         return None;
     }

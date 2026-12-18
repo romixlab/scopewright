@@ -6,19 +6,19 @@ use crate::{State, harness_of, settle};
 use egui::PointerButton;
 use egui::accesskit::Toggled;
 use egui_kittest::Harness;
-use eventfull_timeline::widget::{DISCARD_LABEL, SAVE_LABEL, UNSAVED_TIP};
 use egui_kittest::kittest::{NodeT, Queryable};
-use std::time::{Duration, Instant};
-use sw_api::Scopewright as _;
+use eventfull_timeline::widget::{DISCARD_LABEL, SAVE_LABEL, UNSAVED_TIP};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
+use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{JobStateOwned, PROJECT_PATH_MAX, ProjectPathOwned, Session as _, SpectrogramInfo};
 use sw_api_types::TrackId;
 use sw_commands::{Commands, Limits, Threads, Tick};
 use sw_sound::TrackSound;
-use ww_api::prelude::MaxLen;
 use sw_timeline_ui::TimelinePanel;
 use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
 
 /// Against a hang only: a spectrogram of the clip takes well under a second.
 const WAIT: Duration = Duration::from_secs(60);
