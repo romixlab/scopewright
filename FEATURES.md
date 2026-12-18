@@ -250,9 +250,11 @@ This file is the single source of truth for what Scopewright does, what is broke
   clock, so the two could not be compared (`CompareError::SharedClock`).
   - Done: the new untitled project gets a clock of its own, mixed from the session's record and how many stores it
     has held (`sw_commands/src/project.rs`, `fresh`). Tests: `sw_commands/tests/it/compare.rs`.
-- 🐛 **PLAT-36 Comparison lanes flip**: the timeline draws the compared projects' lanes in either order from run to
-  run, so the `tabs_comparison` snapshot of `scopewright/tests/it/tabs.rs` fails most runs (5 of 6 on next 6f636dd).
-  Code: `sw_timeline_ui/src/compared.rs`.
+- ✅ **PLAT-36 Comparison lanes flip**: the timeline drew the compared projects' lanes in either order from run to
+  run, so the `tabs_comparison` snapshot of `scopewright/tests/it/tabs.rs` failed most runs (5 of 6 on next 6f636dd).
+  - Done: eventfull's `Apart` tie-broke lanes on the projects' random ids; eventfull 0.108.0 keeps attach order
+    instead (eventfull TRK-21). Repinned Cargo.lock. Test:
+    `comparing_the_same_two_projects_draws_their_lanes_in_the_same_order_every_time` in `tabs.rs`.
 
 ## Agents (`AI`)
 

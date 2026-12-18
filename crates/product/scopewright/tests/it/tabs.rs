@@ -173,15 +173,16 @@ fn closing_an_unsaved_tab_asks_save_discard_or_cancel() {
     assert_ne!(open(&session)[0].0, unsaved.0, "the new one stays");
 }
 
-#[test]
-fn a_similar_project_opens_compared_with_the_open_one_in_a_tab_of_the_comparison() {
-    let root = tempfile::tempdir().expect("a scratch folder");
-    let session = Session::on_files_at("roman", [1; 16], (root.path().to_owned(), sw_commands::Limits::default()), Arc::new(StillClock))
+/// Opens "rig", then "bench" (similar to it, under `root`), until the comparison's tab is focused and its timeline
+/// draws both projects' lanes (PLAT-32). Every invariant of the compare holds on return, so a caller that runs this
+/// many times over checks only what it came for (PLAT-36).
+fn rig_vs_bench(root: &Path) -> (Session, Harness<'static, App>) {
+    let session = Session::on_files_at("roman", [1; 16], (root.to_owned(), sw_commands::Limits::default()), Arc::new(StillClock))
         .expect("an untitled project");
     let (area, cx) = (session.served().session(), CallContext::local());
     session.commands().mount("pw0", Arc::new(FakePortwright::new())).expect("pw0 is a role");
     records_rx(&session);
-    block_on(area.save_as(&cx, at(&root.path().join("bench.wwt")))).expect("saved");
+    block_on(area.save_as(&cx, at(&root.join("bench.wwt")))).expect("saved");
     block_on(area.close(&cx)).expect("saved, nothing to ask");
     // A session of its own records on a clock of its own: the untitled one left after the close keeps bench's.
     let name = MaxLen::new("rig".to_owned()).expect("short");
@@ -195,7 +196,7 @@ fn a_similar_project_opens_compared_with_the_open_one_in_a_tab_of_the_comparison
     let mut h = crate::ui::app_started(session.clone(), layered);
     until(&mut h, "the rig's tab", |h| focused(h, "rig"));
 
-    block_on(area.open(&cx, at(&root.path().join("bench.wwt")))).expect("opened");
+    block_on(area.open(&cx, at(&root.join("bench.wwt")))).expect("opened");
     let notice = "bench is like rig: comparing them on one timeline";
     until(&mut h, "the notice", |h| h.query_by_label_contains(notice).is_some());
     until(&mut h, "a tab of the comparison", |_| open(&session).len() == 3);
@@ -212,8 +213,32 @@ fn a_similar_project_opens_compared_with_the_open_one_in_a_tab_of_the_comparison
     assert_eq!(compared.projects.len(), 2, "both projects on one timeline");
     until(&mut h, "the timeline shows the compared projects' lanes", |h| !timeline_empty(h));
     h.run_steps(2);
+    (session, h)
+}
+
+#[test]
+fn a_similar_project_opens_compared_with_the_open_one_in_a_tab_of_the_comparison() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (_session, mut h) = rig_vs_bench(root.path());
     // The tag is drawn on the tab, not named to accessibility: the snapshot shows it and the lanes apart.
     h.snapshot_options("tabs_comparison", &sw_ui_testkit::snapshot_options());
+}
+
+/// PLAT-36: the timeline once drew the compared projects' lanes in either order, at random from run to run, because
+/// the tie-break fell through to the projects' random ids. Comparing the same pair many times over must draw them
+/// in the same order every time.
+#[test]
+fn comparing_the_same_two_projects_draws_their_lanes_in_the_same_order_every_time() {
+    const RUNS: usize = 10;
+    let mut renders = Vec::with_capacity(RUNS);
+    for _ in 0..RUNS {
+        let root = tempfile::tempdir().expect("a scratch folder");
+        let (_session, mut h) = rig_vs_bench(root.path());
+        renders.push(h.render().expect("a render"));
+    }
+    for (run, image) in renders.iter().enumerate().skip(1) {
+        assert_eq!(*image, renders[0], "run {run} drew the compared lanes in a different order than run 0");
+    }
 }
 
 #[test]

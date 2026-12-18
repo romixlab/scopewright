@@ -52,6 +52,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A link to nothing inside an app folder no longer leads an agent's write out of it (AI-9).
 - Opening a path that is itself the untitled scratch folder no longer gets a forced file extension (PLAT-20).
 - A session closed after a save no longer goes on untitled on the saved project's clock (PLAT-35).
+- A comparison's lanes keep the same order every time instead of flipping at random (PLAT-36).
 
 ## [0.23.0] - 2026-12-18
 
