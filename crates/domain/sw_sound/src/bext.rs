@@ -78,15 +78,21 @@ fn created(file: &mut File, len: u32) -> Option<Nanos<i64>> {
     if &form != b"INFO" {
         return None;
     }
-    let mut left = len.checked_sub(4)?;
+    let size = sub_chunk(file, *b"ICRD", len.checked_sub(4)?)?;
+    let mut text = vec![0u8; usize::try_from(size.min(CREATED_MAX)).ok()?];
+    file.read_exact(&mut text).ok()?;
+    written_time(std::str::from_utf8(&text).ok()?)
+}
+
+/// The size of the first sub-chunk `id` among the `left` bytes of a list from the file's position, the file read to
+/// its data; `None` when none of the first [CHUNKS_MAX] is.
+fn sub_chunk(file: &mut File, id: [u8; 4], mut left: u32) -> Option<u32> {
     for _ in 0..CHUNKS_MAX {
         let mut sub = [0u8; 8];
         file.read_exact(&mut sub).ok()?;
         let size = u32::from_le_bytes([sub[4], sub[5], sub[6], sub[7]]);
-        if sub.starts_with(b"ICRD") {
-            let mut text = vec![0u8; usize::try_from(size.min(CREATED_MAX)).ok()?];
-            file.read_exact(&mut text).ok()?;
-            return written_time(std::str::from_utf8(&text).ok()?);
+        if sub.starts_with(&id) {
+            return Some(size);
         }
         let padded = size.checked_add(size & 1)?;
         left = left.checked_sub(8)?.checked_sub(padded)?;

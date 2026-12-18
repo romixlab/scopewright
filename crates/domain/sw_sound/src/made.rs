@@ -62,17 +62,24 @@ fn flac_date(path: &Path) -> Option<Nanos<i64>> {
     if &magic != b"fLaC" {
         return None;
     }
+    let len = find_block(&mut file, VORBIS_COMMENT)?;
+    if len > TAGS_MAX {
+        return None;
+    }
+    let mut tags = vec![0u8; usize::try_from(len).ok()?];
+    file.read_exact(&mut tags).ok()?;
+    date_tag(&tags)
+}
+
+/// The length of the first FLAC metadata block of type `kind`, `file` read to its start; `None` past the last block
+/// or [BLOCKS_MAX] blocks.
+fn find_block(file: &mut File, kind: u8) -> Option<u32> {
     for _ in 0..BLOCKS_MAX {
         let mut head = [0u8; 4];
         file.read_exact(&mut head).ok()?;
         let len = u32::from_be_bytes([0, head[1], head[2], head[3]]);
-        if head[0] & 0x7f == VORBIS_COMMENT {
-            if len > TAGS_MAX {
-                return None;
-            }
-            let mut tags = vec![0u8; usize::try_from(len).ok()?];
-            file.read_exact(&mut tags).ok()?;
-            return date_tag(&tags);
+        if head[0] & 0x7f == kind {
+            return Some(len);
         }
         if head[0] & 0x80 != 0 {
             return None;
@@ -84,26 +91,50 @@ fn flac_date(path: &Path) -> Option<Nanos<i64>> {
 
 /// The time the `DATE` tag of a Vorbis comment `block` says.
 fn date_tag(block: &[u8]) -> Option<Nanos<i64>> {
-    let mut at = 0usize;
-    let mut take = |len: usize| {
-        let part = block.get(at..at.checked_add(len)?)?;
-        at += len;
-        Some(part)
-    };
-    let word = |bytes: &[u8]| Some(u32::from_le_bytes(bytes.try_into().ok()?));
-    let vendor = word(take(4)?)?;
-    take(usize::try_from(vendor).ok()?)?;
-    let count = word(take(4)?)?;
-    for _ in 0..count.min(COMMENTS_MAX) {
-        let len = word(take(4)?)?;
-        let comment = std::str::from_utf8(take(usize::try_from(len).ok()?)?).ok()?;
-        if let Some((key, value)) = comment.split_once('=')
-            && key.eq_ignore_ascii_case("DATE")
-        {
+    let mut read = Cursor { block, at: 0 };
+    read.counted()?;
+    let comments = read.word()?;
+    for _ in 0..comments.min(COMMENTS_MAX) {
+        let comment = std::str::from_utf8(read.counted()?).ok()?;
+        if let Some(value) = date_value(comment) {
             return written_time(value);
         }
     }
     None
+}
+
+/// The value of a Vorbis comment `comment` when it is a `DATE` tag, the key in any case.
+fn date_value(comment: &str) -> Option<&str> {
+    let (key, value) = comment.split_once('=')?;
+    key.eq_ignore_ascii_case("DATE").then_some(value)
+}
+
+/// A read through a Vorbis comment block: little-endian words and strings each after its length.
+struct Cursor<'a> {
+    block: &'a [u8],
+    /// Where the next read starts.
+    at: usize,
+}
+
+impl<'a> Cursor<'a> {
+    /// The next `len` bytes; `None` past the block's end.
+    fn bytes(&mut self, len: u32) -> Option<&'a [u8]> {
+        let end = self.at.checked_add(usize::try_from(len).ok()?)?;
+        let part = self.block.get(self.at..end)?;
+        self.at = end;
+        Some(part)
+    }
+
+    /// The next little-endian 32-bit word.
+    fn word(&mut self) -> Option<u32> {
+        Some(u32::from_le_bytes(self.bytes(4)?.try_into().ok()?))
+    }
+
+    /// The bytes after the next word, as many as it says.
+    fn counted(&mut self) -> Option<&'a [u8]> {
+        let len = self.word()?;
+        self.bytes(len)
+    }
 }
 
 #[cfg(test)]
