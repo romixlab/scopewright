@@ -285,18 +285,27 @@ impl Window {
             self.tabs.open_new();
         }
         if let Some(pick) = &did.menu {
-            match (pick.entry.as_str(), self.tabs.session_of(&pick.document)) {
-                (entry, Some(id)) if entry == sw_session_ui::OWN_WINDOW.0 => asked.push(Asked::MoveOut(id)),
-                (entry, Some(_)) if entry == sw_session_ui::BACK.0 => asked.push(Asked::Back),
-                (entry, Some(id)) => {
-                    if let Some(index) = sw_session_ui::colour_of(entry) {
-                        self.tabs.set_colour(id, index);
-                    }
-                }
-                (_, None) => self.warn(format!("The tab {} is gone: its session closed", pick.document)),
-            }
+            asked.extend(self.follow_tab_menu(pick));
         }
         asked
+    }
+
+    /// Follows entry `pick` of a project tab's menu: move the project out or back, or give it a colour.
+    fn follow_tab_menu(&mut self, pick: &ve_theme::topbar::DocMenuPick) -> Option<Asked> {
+        match (pick.entry.as_str(), self.tabs.session_of(&pick.document)) {
+            (entry, Some(id)) if entry == sw_session_ui::OWN_WINDOW.0 => Some(Asked::MoveOut(id)),
+            (entry, Some(_)) if entry == sw_session_ui::BACK.0 => Some(Asked::Back),
+            (entry, Some(id)) => {
+                if let Some(index) = sw_session_ui::colour_of(entry) {
+                    self.tabs.set_colour(id, index);
+                }
+                None
+            }
+            (_, None) => {
+                self.warn(format!("The tab {} is gone: its session closed", pick.document));
+                None
+            }
+        }
     }
 }
 
