@@ -106,7 +106,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
 use sw_actors::Actors;
 use sw_api_types::eventfull_core::AnchorOwned;
-use sw_api_types::{ActorId, SessionId, SessionTime, TargetOwned, TrackId};
+use sw_api_types::{ActorId, RunId, SessionId, SessionTime, TargetOwned, TrackId};
 use sw_capture::{Captures, SessionClock};
 use sw_devices::HubPort;
 use sw_session::Tapes;
@@ -284,6 +284,14 @@ impl Commands {
     /// for. The timeline's commentary lane names what it comments on so.
     pub fn targets_of(&self, anchors: &[AnchorOwned]) -> Vec<Option<TargetOwned>> {
         self.shown().tapes().targets_of(anchors)
+    }
+
+    /// The name of the file run `run` of the shown session read; `None` for a run no file made (FILE-4). The
+    /// timeline names a lane's runs so when files share its track.
+    pub fn file_of(&self, run: RunId) -> Option<String> {
+        let session = self.shown();
+        let tapes = session.tapes();
+        Some(tapes.run(run)?.1.file()?.to_owned())
     }
 
     /// The shown session's name: its project's, or the name it was made with, such as `untitled`.

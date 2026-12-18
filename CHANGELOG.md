@@ -14,6 +14,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A project's colour also bands its lane heads and source badge in a comparison (PLAT-8, TRK-22).
 - A spill to the untitled folder says when and why in a notice, the bottom bar and the log (PLAT-8).
 - Commands `session.open_file_onto`, `file_time` and `remove_file_run` place a sound onto an earlier file's track; contract 32 (FILE-4).
+- A sound file dragged over a sound lane shows drop zones: at the drop time, append, at file time, new track (FILE-4).
+- The bottom bar's Placed choice moves a drop's files to another place afterwards (FILE-4).
+- A lane holding several files names each file's run in its source badge and layer list (FILE-4).
 
 ### Changed
 

@@ -249,7 +249,7 @@ pub(crate) fn runs_over(store: &Store, track: TrackId) -> Vec<RunId> {
 }
 
 /// The sound track `track` of a run the store shows; `None` for a track that holds no sound file's samples.
-fn sound_of(store: &Store, track: TrackId) -> Option<TrackRef> {
+pub(crate) fn sound_of(store: &Store, track: TrackId) -> Option<TrackRef> {
     runs_over(store, track).into_iter().find_map(|run| {
         let described = store.described(run).ok()?;
         let sound = described
