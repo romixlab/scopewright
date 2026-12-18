@@ -17,8 +17,9 @@ mod views;
 
 use egui::vec2;
 use egui_kittest::Harness;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::ThreadId;
 use sw_actors::{Actors, Settings, actor_id};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::Session as _;
@@ -43,17 +44,52 @@ const STEP_NS: i64 = 750_000_000;
 /// Where the session clock is held once the cycle is done.
 const HELD_AT_NS: i64 = 5_000_000_000;
 
-/// A session clock that moves [STEP_NS] at each reading after the test starts it, so the act has a width and no real
-/// time decides what is drawn.
+/// A session clock that, while [Self::drive] holds, moves [STEP_NS] at each reading from the thread that called it,
+/// so the act it drives has a width; every other reader, such as a background job of the session's own `Threads`
+/// (TL-236), only ever sees it as it is, never moving it itself. No real time decides what is drawn.
 struct SteppingClock {
     now_ns: AtomicI64,
     step_ns: AtomicI64,
+    /// The thread [Self::drive] last named, while [Self::step_ns] is not 0.
+    driver: Mutex<Option<ThreadId>>,
+}
+
+impl SteppingClock {
+    /// Held at `at`, moving for no one yet.
+    fn new(at: i64) -> Self {
+        Self {
+            now_ns: AtomicI64::new(at),
+            step_ns: AtomicI64::new(0),
+            driver: Mutex::new(None),
+        }
+    }
+
+    /// From `at`, moves [step] at each reading from this thread until [Self::hold]: the act this thread drives has a
+    /// width of its own steps, whatever else reads the clock meanwhile.
+    fn drive(&self, at: i64, step: i64) {
+        self.now_ns.store(at, Ordering::SeqCst);
+        *self.driver.lock().expect("not poisoned") = Some(std::thread::current().id());
+        self.step_ns.store(step, Ordering::SeqCst);
+    }
+
+    /// Holds at `at`: nobody moves it until the next [Self::drive].
+    fn hold(&self, at: i64) {
+        self.step_ns.store(0, Ordering::SeqCst);
+        *self.driver.lock().expect("not poisoned") = None;
+        self.now_ns.store(at, Ordering::SeqCst);
+    }
 }
 
 impl Clock for SteppingClock {
     fn now(&self) -> SessionTime {
         let step = self.step_ns.load(Ordering::SeqCst);
-        SessionTime::new(Nanos::new(self.now_ns.fetch_add(step, Ordering::SeqCst)))
+        let driving = step != 0 && *self.driver.lock().expect("not poisoned") == Some(std::thread::current().id());
+        let nanos = if driving {
+            self.now_ns.fetch_add(step, Ordering::SeqCst)
+        } else {
+            self.now_ns.load(Ordering::SeqCst)
+        };
+        SessionTime::new(Nanos::new(nanos))
     }
 
     fn wall_zero(&self) -> sw_commands::Tick {
@@ -64,6 +100,46 @@ impl Clock for SteppingClock {
         self.now_ns.fetch_max(at.raw(), Ordering::SeqCst);
         Box::pin(core::future::ready(()))
     }
+}
+
+/// TL-236: hammering the clock from a thread other than the one driving it must never steal a step. Before the fix,
+/// every reader advanced the clock, so a background reader during the act (a job of the session's own `Threads`)
+/// made the driving thread's steps depend on scheduling, and the timeline drew the act one step late at random.
+#[test]
+fn the_driving_thread_steps_alone_however_hard_another_thread_reads() {
+    let clock = Arc::new(SteppingClock::new(0));
+    clock.drive(0, STEP_NS);
+    let readers = std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get).max(4);
+    let started = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let background: Vec<_> = (0..readers)
+        .map(|_| {
+            let clock = clock.clone();
+            let started = started.clone();
+            let stop = stop.clone();
+            std::thread::spawn(move || {
+                started.fetch_add(1, Ordering::SeqCst);
+                while !stop.load(Ordering::SeqCst) {
+                    clock.now();
+                }
+            })
+        })
+        .collect();
+    while started.load(Ordering::SeqCst) < readers {
+        std::thread::yield_now();
+    }
+    let steps: Vec<i64> = (0..1_000)
+        .map(|_| {
+            std::thread::yield_now();
+            clock.now().raw()
+        })
+        .collect();
+    stop.store(true, Ordering::SeqCst);
+    for reader in background {
+        reader.join().expect("a background reader did not panic");
+    }
+    let expected: Vec<i64> = (0..1_000).map(|n| n * STEP_NS).collect();
+    assert_eq!(steps, expected, "only the driving thread's reads moved the clock");
 }
 
 struct State {
@@ -90,21 +166,19 @@ impl Side {
 
 /// The session with pw0 mounted, the person's cycle of it done, and the clock held after it.
 fn cycled() -> Commands {
-    let clock = Arc::new(SteppingClock { now_ns: AtomicI64::new(0), step_ns: AtomicI64::new(0) });
+    let clock = Arc::new(SteppingClock::new(0));
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
     let commands = Commands::new(Arc::new(actors), clock.clone(), Arc::new(Threads), [7; 16]);
     let index = commands.mount("pw0", Arc::new(FakePortwright::new())).expect("pw0 is a role");
     let served = commands.clone().served();
     let cx = CallContext::local();
-    clock.now_ns.store(CYCLE_AT_NS, Ordering::SeqCst);
-    clock.step_ns.store(STEP_NS, Ordering::SeqCst);
+    clock.drive(CYCLE_AT_NS, STEP_NS);
     futures_lite::future::block_on(async {
         let slot = served.devices(&cx, index).await.expect("pw0 is there");
         let args = vbus_cycle_args(Millis::new(500)).expect("the arguments serialize");
         slot.call(&cx, &vbus_cycle_path(), args).await.expect("the cycle runs");
     });
-    clock.step_ns.store(0, Ordering::SeqCst);
-    clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
+    clock.hold(HELD_AT_NS);
     commands
 }
 

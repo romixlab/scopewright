@@ -4,7 +4,7 @@ use crate::{HELD_AT_NS, PERSON, SteppingClock, harness, settle};
 use egui_kittest::kittest::Queryable as _;
 use std::future::Future;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::Ordering;
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api_types::{RoleOwned, RunId, SourceRefOwned, TrackId};
@@ -47,7 +47,7 @@ pub(crate) struct Bench {
 impl Bench {
     pub(crate) fn new() -> Self {
         let runtime = Builder::new_current_thread().build().expect("a runtime");
-        let clock = Arc::new(SteppingClock { now_ns: AtomicI64::new(0), step_ns: AtomicI64::new(0) });
+        let clock = Arc::new(SteppingClock::new(0));
         let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
         let tasks = Arc::new(OnTest(runtime.handle().clone()));
         let commands = Commands::new(Arc::new(actors), clock.clone(), tasks, [7; 16]);

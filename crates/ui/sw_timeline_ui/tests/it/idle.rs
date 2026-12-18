@@ -5,7 +5,7 @@ use crate::record::Bench;
 use crate::{PERSON, SteppingClock, harness, settle};
 use egui::pos2;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::Ordering;
 use sw_actors::{Actors, Settings};
 use sw_commands::{Clock as _, Commands, Threads};
 
@@ -16,7 +16,7 @@ const LOOKS: i64 = 5;
 
 /// A fresh session: nothing mounted, nothing recorded, on a clock the test moves.
 fn fresh() -> (Arc<SteppingClock>, Commands) {
-    let clock = Arc::new(SteppingClock { now_ns: AtomicI64::new(0), step_ns: AtomicI64::new(0) });
+    let clock = Arc::new(SteppingClock::new(0));
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
     let commands = Commands::new(Arc::new(actors), clock.clone(), Arc::new(Threads), [7; 16]);
     (clock, commands)
