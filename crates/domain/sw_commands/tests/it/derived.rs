@@ -259,3 +259,36 @@ async fn a_kept_spectrogram_is_saved_whatever_its_setting() {
     let found = session.spectrograms(&cx).await.expect("listed").first().copied().expect("the kept spectrogram");
     assert_eq!(found, SpectrogramInfo { job: None, ..made }, "opens with its data, not computed again");
 }
+
+/// An untitled session's first Save As keeps an unsaved spectrogram its setting saves, and one the person kept: the
+/// copy opens with their data (TL-230, TL-242).
+// TODO(TL-230): un-ignore once eventfull's `Store::save_run` keeps a run in a memory store (P2555).
+#[ignore = "waits on eventfull: save_run refuses a memory store (P2555)"]
+#[tokio::test(start_paused = true)]
+async fn an_untitled_save_as_keeps_what_the_setting_or_the_person_keeps() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the benches");
+    for keep in [false, true] {
+        let file = kept.path().join(format!("ice-{keep}.wwt"));
+        let cx = Bench::person();
+        let made = {
+            let bench = Bench::on_files();
+            let save = if keep { SaveData::Never } else { SaveData::Under(Bytes::new(u64::MAX)) };
+            bench.commands.use_analysis_settings(spectrogram_saved(save));
+            let session = bench.served.session();
+            let input = sound(&bench).await;
+            let job = session.spectrogram(&cx, input, SMALL).await.expect("begun");
+            assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+            let made = session.spectrograms(&cx).await.expect("listed").first().copied().expect("one spectrogram");
+            if keep {
+                session.keep_derived(&cx, made.output).await.expect("kept");
+            }
+            session.save_as(&cx, at(&file)).await.expect("saved");
+            made
+        };
+        let bench = Bench::on_files();
+        let session = bench.served.session();
+        session.open(&cx, at(&file)).await.expect("opened");
+        let found = session.spectrograms(&cx).await.expect("listed").first().copied().expect("the kept spectrogram");
+        assert_eq!(found, SpectrogramInfo { job: None, ..made }, "kept by {keep}: opens with its data");
+    }
+}

@@ -196,6 +196,7 @@ async fn new(session: &Arc<Session>, (job, actor): (JobId, ActorId), file: PathB
 /// they go on.
 async fn moved_to(session: &Session, job: JobId, to: &Path) -> Reply<()> {
     let now = session.clock.now();
+    sw_jobs::recipes::keep(session);
     let recipes = Recipes::of(session);
     let captures = session.change_tapes(|tapes| stored(tapes, now, &recipes))?;
     step(session, job, SEALING).await;

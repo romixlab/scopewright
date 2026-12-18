@@ -266,7 +266,8 @@ pub fn bound_unsaved(captures: &Captures, memory_max: Bytes) {
 }
 
 /// Saves into the project each unsaved result of `kind` whose job ended and whose setting in `settings` keeps it at its
-/// size now. Only a project on disk keeps them; one whose bound dropped data is left to be computed again whole.
+/// size now. One whose bound dropped data is left to be computed again whole, as is one the store refuses to save: in
+/// a memory or spilled store eventfull refuses it (TL-230).
 pub(crate) fn keep<H: Host, S>(kind: &Kind<S>, session: &H, settings: &AnalysisSettings) {
     let save = (kind.save)(settings);
     let (store, captures) = store_now(session);
@@ -276,9 +277,6 @@ pub(crate) fn keep<H: Host, S>(kind: &Kind<S>, session: &H, settings: &AnalysisS
         entries.iter().filter(|entry| entry.running.is_none()).map(|entry| entry.output.run).collect()
     };
     let store = captures.store();
-    if store.path().is_none() {
-        return;
-    }
     for run in runs.into_iter().filter(|run| store.is_unsaved(*run)) {
         let kept = store.unsaved_held(run).map(|held| held.dropped_pieces == 0 && save.keeps(Bytes::new(held.bytes)));
         if let Err(error) = kept.and_then(|kept| if kept { store.save_run(run).map(drop) } else { Ok(()) }) {
