@@ -4,8 +4,10 @@
 //!
 //! The new run joins the tape of the track's run and writes its samples under the earlier file's name, so they land
 //! on the same track; the store shows it there over its own span, the runs below showing around it. Any rate fits,
-//! as each run keeps its own grid; another channel count is refused. It starts right after the track's end, at a
-//! time asked, or at the time the file says it was made, as `file_time` reads it.
+//! as each run keeps its own grid; another channel count is refused. Its samples are stored as the track stores
+//! its own, converted where the file holds another type: the store shows a run of another element as missing. It
+//! starts right after the track's end, at a time asked, or at the time the file says it was made, as `file_time`
+//! reads it.
 
 use crate::file::{Kind, kind};
 use crate::lock::locked;
@@ -16,7 +18,7 @@ use crate::{calls, memory};
 use std::sync::Arc;
 use sw_api_types::{ActorId, SessionTime, TAPE_NAME_MAX, TrackRef};
 use sw_session_api::{FileOpened, FileTime, FileTimeSource, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, SessionError, Spill};
-use sw_sound::{MadeSource, SoundRead as _, TrackSound};
+use sw_sound::{MadeSource, SoundRead as _, Stored, TrackSound};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -38,18 +40,26 @@ pub(crate) fn open(
         return Err(CallError::Api(SessionError::NotOpenable));
     }
     let session = process.session(cx);
-    let found = sound::find(process, cx, path)?;
+    let mut found = sound::find(process, cx, path)?;
     let target = target(&session, track)?;
     let channels = found.sound.info().channels.get();
     if channels != target.channels {
         return Err(CallError::Api(SessionError::OtherChannels { track: target.channels, file: channels }));
+    }
+    if let Some(bytes) = sw_sound::stored_bytes(&found.sound, target.stored) {
+        found.bytes = bytes;
     }
     let asks = found.bytes >= locked(&process.tape_settings).import_spill_bytes;
     if spill == Spill::Ask && asks && memory::can_spill(&session) {
         return Ok(FileOpened::SpillAsked { bytes: found.bytes });
     }
     let at = target.start(start, &session, &found.file)?;
-    let layer = Layer { tape: target.tape, track: track.track, file: target.file };
+    let layer = Layer {
+        tape: target.tape,
+        track: track.track,
+        file: target.file,
+        stored: target.stored,
+    };
     sound::read(process, cx, found, (at, Placing::Layer(layer), spill), COMMAND).map(FileOpened::Sound)
 }
 
@@ -114,6 +124,8 @@ struct Target {
     file: MaxLen<String, TAPE_NAME_MAX>,
     /// Its channels.
     channels: u16,
+    /// How it stores a sample.
+    stored: Stored,
     /// The end of the last run on it.
     end: SessionTime,
 }
@@ -150,6 +162,7 @@ fn target(session: &Arc<Session>, track: TrackRef) -> Reply<Target> {
         tape: tape.id(),
         file,
         channels: sound.info().channels.get(),
+        stored: sound.stored(),
         end,
     })
 }

@@ -1,6 +1,6 @@
 //! A sound file's track read back from the store as sound, at its own rate and channels.
 
-use crate::{LABEL, SoundError};
+use crate::{LABEL, SoundError, Stored};
 use eventfull_core::{ItemsOwned, RunId, TrackId, TrackKindOwned};
 use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream, TICKS_PER_SECOND};
 use eventfull_store::read::ChainReader;
@@ -10,19 +10,10 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Arc;
 use ww_si::Count;
 use ww_si::units::Sample;
-use ww_tape::samples::Scalar;
 use ww_tape::{Element, ElementDesc, Ratio64, TrackDefOwned};
 
 /// Most samples one read of a stream takes from the store, each with every channel.
 const READ_SAMPLES_MAX: Count<Sample, i64> = Count::new(1 << 14);
-
-/// How the track stores a value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Stored {
-    I16,
-    I32,
-    F32,
-}
 
 /// A series track of sound read back as sound: [SoundRead] at the track's own rate and channels.
 ///
@@ -126,6 +117,11 @@ impl TrackSound {
     pub const fn track(&self) -> TrackId {
         self.track
     }
+
+    /// How its track stores a sample: a file placed onto the track is written so (FILE-4).
+    pub const fn stored(&self) -> Stored {
+        self.stored
+    }
 }
 
 /// The track a sound file wrote on `run`, and the name of its file; `None` when `run` holds no sound track (FILE-2).
@@ -198,16 +194,6 @@ impl Extent {
         let samples = tail.end_item.get().saturating_sub(base);
         let samples = i64::try_from(samples).ok().ok_or(SoundError::NotSound("it has too many samples"))?;
         Ok(Self { first, base, samples: Count::new(samples) })
-    }
-}
-
-impl Stored {
-    fn scalar(self) -> Scalar {
-        match self {
-            Self::I16 => Scalar::I16,
-            Self::I32 => Scalar::I32,
-            Self::F32 => Scalar::F32,
-        }
     }
 }
 

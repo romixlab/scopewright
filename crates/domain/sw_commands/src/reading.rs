@@ -16,7 +16,7 @@ use sw_items::tape::FILE_NAME_MAX;
 use sw_jobs::{Ended, Stop};
 use sw_session::{FileRun, Joins};
 use sw_session_api::{ChangeKind, JOBS_MAX, JobId, SessionError};
-use sw_sound::SoundError;
+use sw_sound::{SoundError, Stored};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -49,6 +49,8 @@ pub(crate) struct Plan {
     pub(crate) joins: Joins,
     /// Where its first sample goes.
     pub(crate) start: SessionTime,
+    /// How its track stores a sample: as the file does, or as the track it is a layer of (FILE-4).
+    pub(crate) stored: Stored,
     /// Whether the session spills to disk before the samples go in.
     pub(crate) spill_first: bool,
     /// The command that asked for it, the job's path.
@@ -108,7 +110,7 @@ async fn spilled(session: &Arc<Session>, (job, stop): (JobId, &Stop)) -> bool {
 /// Runs the job of `actor`: writes the file's samples on `run`, adds the run to its tape, and computes the analyses of
 /// the lanes it lies on (TL-244).
 fn read(session: &Arc<Session>, (plan, actor): (Plan, ActorId), mut run: Unjoined, (job, stop): (JobId, &Stop)) {
-    let Plan { found, name, joins, start, .. } = plan;
+    let Plan { found, name, joins, start, stored, .. } = plan;
     let Found { mut sound, .. } = found;
     let total = sw_sound::samples(&sound);
     let mut told = None;
@@ -124,7 +126,7 @@ fn read(session: &Arc<Session>, (plan, actor): (Plan, ActorId), mut run: Unjoine
         ControlFlow::Continue(())
     };
     let capture = run.0.as_mut().expect("held until it joins its tape").capture();
-    let written = sw_sound::write_paced(capture, &mut sound, (&name, Tick(start.raw())), &mut pace);
+    let written = sw_sound::write_paced(capture, &mut sound, (&name, Tick(start.raw()), stored), &mut pace);
     let opened = match written {
         Ok(opened) => opened,
         Err(SoundError::Stopped) => return end(session, job, Ended::Cancelled),

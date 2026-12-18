@@ -10,6 +10,7 @@ use crate::sound::path;
 use crate::spectrogram::SMALL;
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId, TrackRef};
+use sw_capture::{Tick, TickSpan};
 use sw_session_api::{
     Analyses as _, BurstsSettings, FileOpened, JobId, JobStateOwned, OntoStart, Project as _, ResultLane, Session as _, Spill, Tapes as _,
 };
@@ -228,4 +229,50 @@ async fn an_opened_project_computes_what_its_lane_lacks() {
     wanted.sort_unstable();
     assert_eq!(inputs, wanted, "both files have their part: {listed:?}");
     assert!(listed.iter().all(|part| part.settings == SMALL && part.input.track == track.track));
+}
+
+/// A 16-bit file, its spectrogram, then a 24-bit file placed at the time it says, a second later: the gap between them
+/// is a gap of the track, no silence, neither run shows as missing, and the spectrogram gets a part over each file.
+#[tokio::test(start_paused = true)]
+async fn files_of_two_sample_types_apart_each_get_a_spectrogram_and_a_gap_between() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let first = sound(&bench, &saw(&bench, "first.wav"), Some(second(0))).await;
+    let track = track_of(&bench, first.run);
+    let job = session.analyses().start(&cx, track, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
+    done(&bench, [Some(job)]).await;
+
+    // The bench's session starts 2026-12-17 00:00 UTC: the file says it was made a second later.
+    let dated = bench.root.path().join("dated.wav");
+    let samples: Vec<i64> = sw_sound_testkit::saw(24).take(9_600).collect();
+    Clip { rate: 192_000, bytes: 3 }
+        .wav_created(&dated, &samples, "2026-12-17T00:00:01")
+        .expect("written");
+    let reply = session
+        .tapes()
+        .open_file_onto(&cx, path(dated.to_str().expect("text")), track, OntoStart::FileTime, Spill::Ask)
+        .await;
+    let FileOpened::Sound(opened) = reply.expect("placed") else {
+        panic!("a sound, read at once")
+    };
+    let placed = bench.read(opened).await;
+    let listed = analysed(&session, &cx).await.spectrograms;
+    done(&bench, listed.iter().map(|part| part.job)).await;
+
+    let timeline = bench.commands.captures().store().timeline().expect("a timeline");
+    let lane = timeline.track(track.track).expect("the track");
+    assert!(lane.holes(None).is_empty(), "no run shows as missing: {:?}", lane.holes(None));
+    let covered = lane.coverage(TickSpan::new(Tick(0), Tick(1_050_000_000)).expect("ordered"));
+    let owners: Vec<_> = covered.iter().map(|covered| covered.owner.map(|owner| owner.run)).collect();
+    assert_eq!(owners, vec![Some(first.run), None, Some(placed.run)], "the first file, a gap, the second");
+    let gap = covered.get(1).expect("the gap").span;
+    // The first file's run reaches just past its last sample, a sample before 50 ms.
+    assert!(gap.start() <= Tick(50_000_000) && gap.end() == Tick(1_000_000_000), "{gap:?}");
+    let listed = analysed(&session, &cx).await.spectrograms;
+    assert_eq!(listed.len(), 2, "a part per file: {listed:?}");
+    assert!(listed.iter().all(|part| part.steps.get() > 0), "each computed: {listed:?}");
+    let output = listed.first().expect("a part").output.track;
+    let shown: Vec<_> = layers(&bench, output).iter().map(|layer| layer.1).collect();
+    assert_eq!(shown, vec![Some((0, 50_000_000)), Some((1_000_000_000, 1_050_000_000))], "each over its file");
 }

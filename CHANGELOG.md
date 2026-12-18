@@ -21,6 +21,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A spectrogram lane no longer draws another run's cells in a corner at some zoom levels (TL-253).
 - A build in a new Cargo home found no wire_weaver checkout: the lock names its commit (PLAT-43).
 
+### Fixed
+
+- A file of another sample type placed onto a track no longer hides the track's other runs (FILE-10).
+
 ## [0.26.0] - 2026-12-18
 
 ### Added

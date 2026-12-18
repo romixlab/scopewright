@@ -9,6 +9,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId, TrackRef};
 use sw_capture_api::{Capture as _, TrackFilterOwned};
 use sw_session_api::{FileOpened, FileTimeSource, OntoStart, Session as _, SessionError, Spill, Tapes as _};
+use sw_sound::{SoundRead as _, SoundStream as _, Stored, TrackSound};
 use sw_sound_testkit::Clip;
 use ww_si::Nanos;
 
@@ -184,4 +185,45 @@ async fn onto_tracks_lists_each_sound_track_once_with_why_it_refuses() {
     std::fs::write(&notes, "x").expect("written");
     let reply = session.tapes().onto_tracks(&cx, path(notes.to_str().expect("text"))).await;
     assert_eq!(refused(reply), Some(SessionError::NotOpenable), "no track holds a text file");
+}
+
+/// Every sample of the sound track `track` over its own span, at its own shape.
+fn samples_of(bench: &Bench, track: TrackRef) -> (Stored, Vec<f32>) {
+    let store = std::sync::Arc::clone(bench.commands.captures().store());
+    let mut sound = TrackSound::open(store, track.run, track.track).expect("a sound");
+    let stored = sound.stored();
+    let mut stream = sound.sound(sound.span(), sound.info().shape()).expect("a stream");
+    let mut out = Vec::new();
+    let mut buf = vec![0.0; 4096];
+    loop {
+        let n = stream.read(&mut buf).expect("a read");
+        if n == 0 {
+            return (stored, out);
+        }
+        out.extend_from_slice(buf.get(..n).expect("n fits"));
+    }
+}
+
+/// A 24-bit file appended onto the track of a 16-bit one is stored as 16-bit, its values kept to 16 bits: the store
+/// shows both runs, none as missing for samples of another shape.
+#[tokio::test(start_paused = true)]
+async fn a_file_of_another_sample_type_is_stored_as_its_track_stores() {
+    let bench = Bench::new();
+    let (first, second) = (bench.root.path().join("first.wav"), bench.root.path().join("second.wav"));
+    let quarter: Vec<i64> = vec![8_192; 9_600];
+    let half: Vec<i64> = vec![4_194_304; 9_600];
+    Clip { rate: 192_000, bytes: 2 }.wav(&first, &quarter).expect("written");
+    Clip { rate: 192_000, bytes: 3 }.wav(&second, &half).expect("written");
+    let at = sound(&bench, first.to_str().expect("text"), Some(SessionTime::new(Nanos::new(0)))).await;
+    let track = track_of(&bench, at.run);
+    let placed = onto(&bench, second.to_str().expect("text"), track, OntoStart::Append).await;
+
+    let (stored, values) = samples_of(&bench, track_of(&bench, placed.run));
+    assert_eq!(stored, Stored::I16, "as the track stores");
+    assert_eq!(values.len(), 9_600, "every sample");
+    assert!(values.iter().all(|v| (v - 0.5).abs() < 1e-4), "half of full scale: {:?}", values.first());
+    let timeline = bench.commands.captures().store().timeline().expect("a timeline");
+    let holes = timeline.track(track.track).expect("the track").holes(None);
+    assert!(holes.is_empty(), "no run shows as missing: {holes:?}");
+    assert_eq!(layers(&bench, track.track), vec![at.run, placed.run], "both shown");
 }

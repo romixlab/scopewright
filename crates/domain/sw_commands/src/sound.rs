@@ -20,7 +20,7 @@ use sw_capture::Tick;
 use sw_session::Joins;
 use sw_session_api::{OpenedFile, SessionError, Spill};
 use sw_settings::Bytes;
-use sw_sound::{SoundError, SoundFile};
+use sw_sound::{SoundError, SoundFile, Stored};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -60,6 +60,8 @@ pub(crate) struct Layer {
     pub(crate) track: TrackId,
     /// The name of the earlier file, which names the track: the new run writes under it to land on that track.
     pub(crate) file: MaxLen<String, TAPE_NAME_MAX>,
+    /// How the track stores a sample: the new run stores the same, so the store shows every run on it.
+    pub(crate) stored: Stored,
 }
 
 /// Opens the sound file at `path` as a run of the caller's session, from `start` or else from now, on the gathering
@@ -75,7 +77,8 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_
 pub(crate) fn find(process: &Process, cx: &CallContext, path: &str) -> Reply<Found> {
     let file = sound_file(process, cx, path)?;
     let sound = SoundFile::open_path(&file).map_err(|e| refused(&SoundError::File(e)))?;
-    let bytes = sw_sound::stored_bytes(&sound).unwrap_or_else(|| Bytes::new(std::fs::metadata(&file).map_or(0, |meta| meta.len())));
+    let bytes = sw_sound::stored_bytes(&sound, Stored::of(sound.encoding()))
+        .unwrap_or_else(|| Bytes::new(std::fs::metadata(&file).map_or(0, |meta| meta.len())));
     Ok(Found { file, sound, bytes })
 }
 
@@ -99,13 +102,24 @@ pub(crate) fn read(
     let file = name_of(&found.file);
     let large = std::fs::metadata(&found.file).is_ok_and(|meta| meta.len() >= locked(&process.tape_settings).new_tape_offer_bytes.get());
     let gathers = matches!(placing, Placing::Gathering);
-    let (name, joins, layer) = match placing {
-        Placing::Gathering => (name_of(&found.file), Joins::Gathering, None),
-        Placing::OwnTape => (name_of(&found.file), Joins::Own(Some(name_of(&found.file))), None),
-        Placing::Layer(Layer { tape, track, file }) => (file, Joins::Tape(tape), Some(track)),
+    let own = Stored::of(found.sound.encoding());
+    let (name, joins, layer, stored) = match placing {
+        Placing::Gathering => (name_of(&found.file), Joins::Gathering, None, own),
+        Placing::OwnTape => (name_of(&found.file), Joins::Own(Some(name_of(&found.file))), None, own),
+        Placing::Layer(Layer { tape, track, file, stored }) => (file, Joins::Tape(tape), Some(track), stored),
     };
     let bytes = found.bytes;
-    let plan = Plan { found, name, file, layer, joins, start, spill_first, command };
+    let plan = Plan {
+        found,
+        name,
+        file,
+        layer,
+        joins,
+        start,
+        stored,
+        spill_first,
+        command,
+    };
     let (job, run) = reading::start(&session, cx, plan)?;
     Ok(OpenedFile { job, run, bytes, offer_own_tape: large && gathers })
 }

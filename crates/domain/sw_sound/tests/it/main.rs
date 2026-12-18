@@ -6,7 +6,7 @@ use eventfull_time::{Tick, TickSpan};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::path::{Path, PathBuf};
 use sw_capture::Captures;
-use sw_sound::{Encoding, Opened, SoundError, SoundFile, TrackSound, write, write_paced};
+use sw_sound::{Encoding, Opened, SoundError, SoundFile, Stored, TrackSound, write, write_paced};
 use sw_sound_testkit::Clip;
 
 mod lane;
@@ -208,7 +208,7 @@ fn a_clips_header_says_the_bytes_its_track_takes() {
         let file = SoundFile::open_path(path).expect("the clip opens");
         assert_eq!(sw_sound::samples(&file).map(|n| n.get()), Some(u64::from(SAMPLES)), "{}", path.display());
         assert_eq!(
-            sw_sound::stored_bytes(&file).map(|n| n.get()),
+            sw_sound::stored_bytes(&file, Stored::of(file.encoding())).map(|n| n.get()),
             Some(u64::from(SAMPLES) * width),
             "{}",
             path.display()
@@ -226,7 +226,7 @@ fn a_paced_write_tells_its_progress_and_stops_when_told() {
     let mut told = Vec::new();
     let mut capture = captures.begin(1).expect("a run");
     let mut file = SoundFile::open_path(&path).expect("the clip opens");
-    write_paced(&mut capture, &mut file, ("clip.flac", START), &mut |written| {
+    write_paced(&mut capture, &mut file, ("clip.flac", START, Stored::I16), &mut |written| {
         told.push(written.get());
         ControlFlow::Continue(())
     })
@@ -238,7 +238,7 @@ fn a_paced_write_tells_its_progress_and_stops_when_told() {
     let mut capture = captures.begin(2).expect("a second run");
     let mut file = SoundFile::open_path(&path).expect("the clip opens");
     let mut blocks = 0;
-    let stopped = write_paced(&mut capture, &mut file, ("clip.flac", START), &mut |_| {
+    let stopped = write_paced(&mut capture, &mut file, ("clip.flac", START, Stored::I16), &mut |_| {
         blocks += 1;
         if blocks == 2 {
             ControlFlow::Break(())
