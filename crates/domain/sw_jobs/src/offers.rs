@@ -78,7 +78,8 @@ fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(spectrogram) = known.spectrograms.iter().find(|s| s.output.track == track) {
         let parts = parts(known.spectrograms.iter().map(|s| (s.input, s.lane)), (spectrogram.input.track, spectrogram.lane));
-        let mut entries = crate::spectrogram::settings_entries(spectrogram, running(spectrogram.job));
+        let rate = crate::spectrogram::rate_of(store, spectrogram.input);
+        let mut entries = crate::spectrogram::settings_entries(spectrogram, running(spectrogram.job), rate);
         let compute = (crate::spectrogram::COMPUTE, &crate::spectrogram::KIND);
         entries.push(compute_entry(compute, (store, spectrogram.input.track), &parts));
         return entries;

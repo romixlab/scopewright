@@ -773,6 +773,16 @@ This file is the single source of truth for what Scopewright does, what is broke
     open (`sw_jobs/src/analysis/lane.rs`, `start`). Analyse ▸ stays on for a track that has one; the head text is
     `sw_jobs/src/heads.rs`, drawn through eventfull's head extras (`sw_timeline_ui/src/lib.rs`).
   - Tests: `sw_commands/tests/it/spectrogram.rs`, `sw_timeline_ui/tests/it/spectrogram.rs`, `sw_jobs/src/heads.rs`.
+- 🚧 **TL-252 Spectrogram FFT up to 8M points**: a spectrogram's FFT takes up to 8 388 608 points (2^23), the
+  menu's sizes from 256 up, each enabled; each size's hover gives its frame's length in time at the sound's rate
+  ("Frames of 4096 samples, 85.3 ms at 48 kHz"). A sound shorter than one frame keeps its heat-map lane, which says
+  why it is empty ("shorter than one frame: 1000 of 4096 samples").
+  - Done: `FFT_MAX` (`sw_session_api/src/spectrogram.rs`); `FFT_SIZES`, `frame_words` and `rate_of`
+    (`sw_jobs/src/spectrogram.rs`); `Spectrogram::finish` shows the empty track of a sound read whole
+    (`sw_sound/src/spectrogram.rs`). Tests: `sw_jobs/src/spectrogram.rs`, `sw_sound/tests/it/spectrogram.rs`
+    (`a_clip_shorter_than_one_frame_shows_an_empty_track_with_a_note`).
+  - Missing: the eventfull pin. The 2^23 batch bound (eventfull AX-29) and the lane's note (eventfull AX-30) come
+    with it; until then the producer refuses an FFT over 65 536 points and the build lacks `Producer::end`.
 - 📋 **TL-245 A waiting lane shows stale**: while a run on an analysed lane waits for its part (TL-244), the result
   lane's status light shows stale. Waits on eventfull's status light (its TL-243).
 - ✅ **TL-246 The timeline meets its tile's edges**: the gap between tiles was gone, but the timeline sat 8 points

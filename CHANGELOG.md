@@ -8,10 +8,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - Once File, Import has read a file, the timeline glides to it (FILE-5).
+- A spectrogram of a sound shorter than one frame shows its lane, saying why it is empty (TL-252).
 
 ### Changed
 
 - File, Import asks where a file goes in a modal dialog, no longer on the bottom bar (FILE-5).
+- A spectrogram's FFT takes up to 8M points; each size's hover gives its frame's length in time (TL-252).
 
 ## [0.26.0] - 2026-12-18
 

@@ -18,8 +18,11 @@ use sw_session_api::{
 use sw_sound::{EngineKind, SoundError, Spectrogram, WindowKind};
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
-use ww_si::Count;
+use ww_si::exact_units::format::{Digits, Format};
+use ww_si::exact_units::units::{Hertz, Second};
+use ww_si::exact_units::{Fraction, Unit as _};
 use ww_si::units::Sample;
+use ww_si::{Count, Hz};
 
 /// The name of a spectrogram job's task.
 pub const TASK: &str = "sw-spectrogram";
@@ -34,7 +37,11 @@ const BATCH: Count<Sample, u64> = Count::new(1 << 18);
 /// Most threads one spectrogram computes on; it takes at most half the machine's.
 const THREADS_MAX: usize = 8;
 /// The FFT sizes a spectrogram's menu offers, in points.
-const FFT_SIZES: [u32; 9] = [256, 512, 1024, 2048, 4096, 8192, 16_384, 32_768, 65_536];
+const FFT_SIZES: [u32; 16] = [
+    256, 512, 1024, 2048, 4096, 8192, 16_384, 32_768, 65_536, 131_072, 262_144, 524_288, 1_048_576, 2_097_152, 4_194_304, 8_388_608,
+];
+/// Significant digits of a frame's length in an FFT size's hover.
+const FRAME_DIGITS: u8 = 3;
 /// The overlaps a spectrogram's menu offers, in eighths of its FFT, with their names.
 pub(crate) const OVERLAPS: [(u32, &str); 4] = [(0, "None"), (4, "50 %"), (6, "75 %"), (7, "87.5 %")];
 /// The windows a spectrogram's menu offers, with their names and what they do.
@@ -203,8 +210,9 @@ pub fn analyse_entry() -> Offer {
     }
 }
 
-/// A spectrogram lane's entries: its settings, ticked where they hold, and Remove.
-pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool) -> Vec<Offer> {
+/// A spectrogram lane's entries: its settings, ticked where they hold, and Remove. An FFT size's hover gives its
+/// frame's length at `rate`, the sound's, where it is known.
+pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, rate: Option<Hz<u32>>) -> Vec<Offer> {
     let now = spectrogram.settings;
     let again = if running {
         "It is being computed: a change starts it again."
@@ -213,11 +221,15 @@ pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool) -> Vec<Off
     };
     let mut entries = Vec::new();
     for points in FFT_SIZES {
+        let frame = rate
+            .and_then(|rate| frame_words(Count::new(points), rate))
+            .map_or_else(String::new, |at| format!(", {at}"));
         entries.push(choice(
             format!("spectrogram.fft.{points}"),
             format!("{points} points"),
             format!(
-                "Frames of {points} samples: {} frequency bins, finer in frequency and coarser in time as it grows. {again}",
+                "Frames of {points} samples{frame}: {} frequency bins, finer in frequency and coarser in time as it grows. \
+                 {again}",
                 points / 2 + 1
             ),
             ("FFT size", now.fft.get() == points),
@@ -245,6 +257,20 @@ pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool) -> Vec<Off
         checked: None,
     });
     entries
+}
+
+/// How long a frame of `points` lasts at `rate`, and that rate: `85.3 ms at 48 kHz`; none at a rate of 0.
+fn frame_words(points: Count<Sample, u32>, rate: Hz<u32>) -> Option<String> {
+    let seconds = Fraction::checked_new(i128::from(points.get()), u128::from(rate.get()))?;
+    let length = Format::new().digits(Digits::significant(FRAME_DIGITS)).value(seconds, &Second::EXPR);
+    let rate = Format::new().digits(Digits::All).value(rate.get(), &Hertz::EXPR);
+    Some(format!("{length} at {rate}"))
+}
+
+/// The rate of the sound file read onto `input`'s run in `store`; none for a run of no sound file.
+pub(crate) fn rate_of(store: &Store, input: TrackRef) -> Option<Hz<u32>> {
+    let described = store.described(input.run).ok()?;
+    Some(sw_sound::source_of(described.run.as_ref()?)?.rate)
 }
 
 /// `settings` with the change of entry `id`; `None` for an id of no setting.
@@ -431,7 +457,7 @@ mod tests {
             steps: Count::new(0),
             output: TrackRef { run: RunId { record: [2; 16], nonce: 2 }, track: TrackId(1) },
         };
-        let entries = settings_entries(&info, false);
+        let entries = settings_entries(&info, false, Some(Hz::new(48_000)));
         for menu in ["FFT size", "Overlap", "Window", "Engine"] {
             let ticked = entries.iter().filter(|e| e.menu == [menu] && e.checked == Some(true)).count();
             assert_eq!(ticked, 1, "{menu}");
@@ -440,5 +466,36 @@ mod tests {
             let next = changed(info.settings, &entry.id).expect("a setting");
             assert_eq!(next.refused(), None, "{}", entry.id);
         }
+    }
+
+    #[test]
+    fn the_fft_sizes_reach_8m_points_each_hover_giving_its_frame_at_the_sound_rate() {
+        let info = SpectrogramInfo {
+            input: TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(1) },
+            lane: ResultLane(0),
+            settings: SpectrogramSettings::DEFAULT,
+            job: None,
+            steps: Count::new(0),
+            output: TrackRef { run: RunId { record: [2; 16], nonce: 2 }, track: TrackId(1) },
+        };
+        let entries = settings_entries(&info, false, Some(Hz::new(48_000)));
+        let hover = |points: u32| {
+            let id = format!("spectrogram.fft.{points}");
+            entries.iter().find(|e| e.id == id).map(|e| e.hover.clone()).expect("an FFT size")
+        };
+        assert!(
+            hover(4096).starts_with("Frames of 4096 samples, 85.3 ms at 48 kHz: 2049 frequency bins"),
+            "{}",
+            hover(4096)
+        );
+        assert!(
+            hover(8_388_608).starts_with("Frames of 8388608 samples, 175 s at 48 kHz: 4194305"),
+            "{}",
+            hover(8_388_608)
+        );
+        assert_eq!(FFT_SIZES.last().copied(), Some(sw_session_api::FFT_MAX.get()), "the menu reaches the most points");
+        let unknown = settings_entries(&info, false, None);
+        let plain = unknown.iter().find(|e| e.id == "spectrogram.fft.4096").expect("an FFT size");
+        assert!(plain.hover.starts_with("Frames of 4096 samples: 2049"), "{}", plain.hover);
     }
 }

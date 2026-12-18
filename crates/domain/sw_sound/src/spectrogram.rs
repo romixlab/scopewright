@@ -45,6 +45,8 @@ pub struct Spectrogram {
     range: Option<ClockSpan>,
     /// Whether the result shows over its track.
     shown: bool,
+    /// Whether every sample of the sound was read.
+    whole: bool,
 }
 
 impl core::fmt::Debug for Spectrogram {
@@ -53,6 +55,7 @@ impl core::fmt::Debug for Spectrogram {
             .field("input", &self.input)
             .field("run", &self.run())
             .field("shown", &self.shown)
+            .field("whole", &self.whole)
             .finish_non_exhaustive()
     }
 }
@@ -76,7 +79,7 @@ impl Spectrogram {
         let held = store.read_run(input_run)?;
         let reader = chain(&held, input);
         let producer = Producer::begin_on(&store, input_run, reader, input, settings, options, threads.get())?;
-        Ok(Self { store, held, input, producer, range, shown: false })
+        Ok(Self { store, held, input, producer, range, shown: false, whole: false })
     }
 
     /// The result's run.
@@ -104,24 +107,38 @@ impl Spectrogram {
     pub fn step(&mut self, samples_max: Count<Sample, u64>) -> Result<Read, SoundError> {
         let progress = self.producer.catch_up_by(chain(&self.held, self.input), samples_max.get())?;
         self.producer.seal()?;
+        self.show()?;
+        let read = Read {
+            read: Count::new(progress.read),
+            total: Count::new(progress.sealed),
+            steps: progress.steps,
+        };
+        self.whole = read.is_done();
+        Ok(read)
+    }
+
+    /// Shows the result over its track once it has one.
+    fn show(&mut self) -> Result<(), SoundError> {
         if let Some(track) = self.producer.track().filter(|_| !self.shown) {
             self.store.put(self.run(), &[track], self.range, Aborted::Refuse)?;
             self.shown = true;
         }
-        Ok(Read {
-            read: Count::new(progress.read),
-            total: Count::new(progress.sealed),
-            steps: progress.steps,
-        })
+        Ok(())
     }
 
-    /// Closes the result's run: what is written is the whole result. A spectrogram stopped early closes so too; the
-    /// caller drops its run where it is not wanted.
+    /// Closes the result's run: what is written is the whole result. A sound read whole that is shorter than one
+    /// frame gets a track without a time step, shown with the producer's note on why. A spectrogram stopped early
+    /// closes so too; the caller drops its run where it is not wanted.
     ///
     /// # Errors
     ///
-    /// [SoundError::Spectrogram] when the run does not close.
-    pub fn finish(self) -> Result<(), SoundError> {
+    /// [SoundError::Spectrogram] when the run does not close, [SoundError::Store] when the store cannot show the
+    /// result.
+    pub fn finish(mut self) -> Result<(), SoundError> {
+        if self.whole {
+            self.producer.end()?;
+            self.show()?;
+        }
         self.producer.finish()?;
         Ok(())
     }

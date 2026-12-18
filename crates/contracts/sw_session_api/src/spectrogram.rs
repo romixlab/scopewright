@@ -11,7 +11,7 @@ pub const SPECTROGRAMS_MAX: usize = 64;
 /// Fewest points of a spectrogram's FFT.
 pub const FFT_MIN: Count<Sample, u32> = Count::new(64);
 /// Most points of a spectrogram's FFT.
-pub const FFT_MAX: Count<Sample, u32> = Count::new(65_536);
+pub const FFT_MAX: Count<Sample, u32> = Count::new(8_388_608);
 
 /// The window each frame of a spectrogram is weighed by.
 #[derive_shrink_wrap(
@@ -70,7 +70,7 @@ impl SpectrogramSettings {
     pub fn refused(&self) -> Option<&'static str> {
         let fft = self.fft.get();
         if !fft.is_power_of_two() || fft < FFT_MIN.get() || fft > FFT_MAX.get() {
-            return Some("the FFT is a power of two from 64 to 65536 points");
+            return Some("the FFT is a power of two from 64 to 8388608 points");
         }
         if self.overlap.get() >= fft {
             return Some("frames overlap by less than the FFT's points");

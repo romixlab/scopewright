@@ -94,6 +94,40 @@ fn a_sine_peaks_at_its_bin_over_batches() {
     assert_eq!(steps, u64::from((samples - FFT) / (FFT / 2) + 1), "a step every half FFT");
 }
 
+/// A clip shorter than one frame read whole shows a grid track without a time step, its note saying why.
+#[test]
+fn a_clip_shorter_than_one_frame_shows_an_empty_track_with_a_note() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let path = wav(dir.path(), "click.wav", 2, &sine(FFT / 4));
+    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
+    let mut capture = captures.begin(1).expect("a run");
+    let input = capture.id();
+    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let opened = write(&mut capture, &mut file, "click.wav", START).expect("the clip written");
+    capture.close().expect("the run closed");
+
+    let settings = SpectrogramSettings {
+        engine: EngineKind::RustFft,
+        ..SpectrogramSettings::stft(FFT, FFT / 2)
+    };
+    let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
+    let threads = NonZeroUsize::new(2).expect("not 0");
+    let begun = Spectrogram::begin(captures.store().clone(), (input, opened.track), (settings, options), (None, threads));
+    let mut spectrogram = begun.expect("begun");
+    while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
+    assert_eq!(spectrogram.track(), None, "no time step, no track while it reads");
+    let run = spectrogram.run();
+    spectrogram.finish().expect("closed");
+    let described = captures.store().described(run).expect("the result described");
+    let (track, note) = described.track_notes.iter().next().expect("a note on the result's track");
+    assert_eq!(note.text, "shorter than one frame: 256 of 1024 samples");
+    let shown = captures.store().snapshot().expect("a snapshot");
+    assert!(shown.layers.get(track).is_some_and(|l| l.iter().any(|l| l.run == run)), "the empty track shown");
+    let held = captures.store().read_run(run).expect("the result reads");
+    let index = held.chain_of(*track).grid_index(*track).expect("a grid");
+    assert_eq!(index.items().end, 0, "no time step");
+}
+
 /// Settings the producer refuses are refused before a run begins.
 #[test]
 fn refused_settings_begin_no_run() {
