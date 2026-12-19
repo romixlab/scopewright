@@ -174,7 +174,7 @@ fn a_sound_files_info_shows_it_as_sound_with_what_the_file_said() {
     h.run_steps(2);
     h.get_by_label(line);
 
-    h.query_by_label_contains("info on").expect("the lane's i button").click();
+    h.get_by_label("info on Sound").click();
     for _ in 0..40 {
         h.step();
         if h.query_by_label("pcm_s16le").is_some() {
