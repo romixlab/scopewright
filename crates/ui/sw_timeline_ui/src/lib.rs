@@ -33,6 +33,7 @@ mod app_bar;
 mod bursts;
 mod comments;
 mod compared;
+mod cursor;
 mod described;
 mod folds;
 mod glide;
@@ -143,6 +144,9 @@ pub struct TimelinePanel {
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     analyses: Option<analyse::Analyses>,
+    /// Transient: the cursor last sent to the session's view (AI-5).
+    #[serde(skip)]
+    cursor: cursor::Shared,
     /// Transient: the zones over a sound lane while a file is dragged over it (FILE-4).
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
@@ -384,6 +388,24 @@ struct Now {
     folds: folds::Folds,
 }
 
+/// What the person chose in a frame `shown` drew, and why it was not drawn; over the lanes of a session that holds no
+/// track yet (`empty`), the hints.
+fn chosen(ui: &mut egui::Ui, shown: Result<(Chosen, egui::Rect), String>, empty: bool) -> (Chosen, Option<String>) {
+    match shown {
+        Ok((chosen, lanes)) => {
+            if empty {
+                hints::empty(ui, lanes);
+                ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
+            }
+            (chosen, None)
+        }
+        Err(error) => {
+            ui.label(format!("{NOT_DRAWN}: {error}"));
+            ((None, None, None), Some(error))
+        }
+    }
+}
+
 /// Whether `store` holds no track yet, of a run being written or of a finished one the project shows, such as a file
 /// opened into the session.
 fn holds_none(store: &Store) -> Result<bool, StoreError> {
@@ -617,22 +639,10 @@ impl Widget for TimelinePanel {
         let steered = drawn.steer(ui.ctx(), id);
         let shown = drawn.show(ui, (now, &mut self.playback), (&commands, &heads));
         hosting.end(ui.ctx(), drawn.timeline.bar_parts());
-        let chosen = match shown {
-            Ok((chosen, lanes)) => {
-                self.error = None;
-                if self.empty {
-                    hints::empty(ui, lanes);
-                    ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
-                }
-                chosen
-            }
-            Err(error) => {
-                ui.label(format!("{NOT_DRAWN}: {error}"));
-                self.error = Some(error);
-                (None, None, None)
-            }
-        };
-        self.error = steered.err().or(self.error.take());
+        let (chosen, not_drawn) = chosen(ui, shown, self.empty);
+        let rests = (drawn.view.cursor(), drawn.view.transport().holds() || self.playback.plays());
+        let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), rests);
+        self.error = unshared.or(steered.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {
             analysed(analyses, ui.ctx(), &chosen, drawn.captures.store());

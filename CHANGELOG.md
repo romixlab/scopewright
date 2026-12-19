@@ -26,6 +26,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The update bar in the bottom bar: versions, check, download, Restart, and "Updated to" after a restart (PLAT-48).
 - The Settings window has an Updates page for the `[updates]` settings (PLAT-48).
 - A file run keeps what dated it; its lane's info says so, and a modified time may be wrong (FILE-13).
+- The timeline's cursor is the session view's playhead, which panels and agents read (AI-5).
 - Setting `session.fold_from`, 10 min by default: a dated session's timeline folds gaps at least that long (FILE-13).
 
 ### Changed

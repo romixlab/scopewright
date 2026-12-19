@@ -422,7 +422,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     view only while the person follows it.
   - Done: `view.follow` switches that, for a person alone, and the presence tells who is followed. `view.mark` puts a
     marker in the project (PLAT-8). Tests: `sw_commands/tests/it/view.rs` and `edits.rs`.
-  - Missing: the view in the timeline and a switch to follow there.
+  - Done: where the timeline's cursor rests is the view's playhead (`sw_timeline_ui/src/cursor.rs`), so File, Import
+    places a file at it. Test: `sw_timeline_ui/tests/it/cursor.rs`.
+  - Missing: the rest of the view in the timeline, and a switch to follow there.
 - 📋 **AI-6 Headless host**: `scopewright serve` holds a session without a window for benches and CI, with the same
   MCP face. Portwright's MCP server at launch (`sw_serve`).
 - 🚧 **AI-7 Areas served**: `sw_commands` serves `session`, `capture`, `hub`, `view`, `layouts` and `library` through

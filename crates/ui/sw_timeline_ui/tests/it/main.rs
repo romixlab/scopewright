@@ -6,6 +6,7 @@
 
 mod bursts;
 mod comments;
+mod cursor;
 mod folds;
 mod i2c;
 mod idle;
