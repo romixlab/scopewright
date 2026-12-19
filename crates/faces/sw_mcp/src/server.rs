@@ -346,17 +346,15 @@ impl ServerHandler for Session {
         };
         let args = request.arguments.unwrap_or_default();
         let token = context.meta.get_progress_token();
-        let began = logweaver_marks::now();
+        let call = marks::tool_call(&request.name, &args);
         let work = self.with_progress(self.run(connection, &request.name, &args), token, &context);
-        // A cancelled request drops the call: an approval it waits for is withdrawn and nothing runs.
+        // A cancelled request drops the call and its span: an approval it waits for is withdrawn and nothing runs.
         let outcome = tokio::select! {
-            outcome = work => outcome,
-            () = context.ct.cancelled() => {
-                marks::tool_call(&request.name, &args, "cancelled", began);
-                return Err(ErrorData::invalid_request("the call was cancelled", None));
-            }
+            outcome = call.in_future_with(work, |call, outcome| {
+                marks::tool_call_ended(call, if outcome.is_ok() { "ok" } else { "error" });
+            }) => outcome,
+            () = context.ct.cancelled() => return Err(ErrorData::invalid_request("the call was cancelled", None)),
         };
-        marks::tool_call(&request.name, &args, if outcome.is_ok() { "ok" } else { "error" }, began);
         let result = match outcome {
             Ok(json) => CallToolResult::success(vec![ContentBlock::text(json.to_string())]),
             Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),

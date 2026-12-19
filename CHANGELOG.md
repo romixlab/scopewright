@@ -16,6 +16,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Changed
 
 - Projects and untitled spills live in `~/Scopewright`, moved there once from the data folder, with a notice (PLAT-46).
+- Calls held for a person, device calls and MCP tool calls are async spans, not plain events (PLAT-16).
 
 ## [0.27.0] - 2026-12-19
 
