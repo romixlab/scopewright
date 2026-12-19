@@ -84,11 +84,14 @@ fn computed_n<const N: usize>(h: &mut Harness<'_, State>, commands: &Commands) -
     let started = Instant::now();
     while started.elapsed() < WAIT {
         h.step();
-        let (mut listed, jobs) = futures_lite::future::block_on(async {
+        // The jobs before the results: a job that ends between the two reads must not pass for done with a result
+        // read while it ran.
+        let (jobs, mut listed) = futures_lite::future::block_on(async {
             let session = served.session();
+            let jobs = session.jobs().list(&cx).await.expect("listed");
             (
+                jobs,
                 AnalysesByKind::of(session.analyses().list(&cx).await.expect("listed").into_inner()).spectrograms,
-                session.jobs().list(&cx).await.expect("listed"),
             )
         });
         let done = jobs.iter().all(|job| job.state != JobStateOwned::Running);
