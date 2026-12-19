@@ -165,6 +165,19 @@ mod tests {
     }
 
     #[test]
+    fn the_launcher_starts_every_subcommand_on_the_console() {
+        let cli = sw_launch::LAUNCHER.cli;
+        let command = Cli::command();
+        let subcommands = command.get_subcommands().map(|s| s.get_name().to_owned()).chain(["help".to_owned()]);
+        for name in subcommands {
+            assert!(cli.contains(&name.as_str()), "the launcher would start `scopewright {name}` as the window");
+        }
+        for flag in ["--version", "-V", "--help", "-h"] {
+            assert!(cli.contains(&flag), "the launcher would start `scopewright {flag}` as the window");
+        }
+    }
+
+    #[test]
     fn without_a_subcommand_the_window_opens() {
         assert_eq!(Cli::try_parse_from(["scopewright"]).expect("it parses").command, None);
     }
