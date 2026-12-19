@@ -8,6 +8,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - A release tag builds Linux and Windows packages with launcher, checksums, attestations and a draft release (PLAT-45).
+- `session.analyses.start_span` analyses a span of a track alone, as a new lane whose head names the span (TL-255).
+- A selection's menu offers Analyse span: a spectrogram, bursts or rate of the selected span alone (TL-255).
+- A right click on a track's lane body opens its menu, as on its head (TL-256).
+- A spectrogram lane's menu picks a colour map, such as viridis or grey, instead of a lane colour (TL-257).
+
+### Changed
+
+- Projects and untitled spills live in `~/Scopewright`, moved there once from the data folder, with a notice (PLAT-46).
 
 ## [0.27.0] - 2026-12-19
 
@@ -17,10 +25,6 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A spectrogram of a sound shorter than one frame shows its lane, saying why it is empty (TL-252).
 - BUILDING.md describes the Windows build; `just install` and the other recipes run on Windows (PLAT-43).
 - Discover on the Devices panel, and `hub.discover`, start the search of the local network (DEV-18).
-- `session.analyses.start_span` analyses a span of a track alone, as a new lane whose head names the span (TL-255).
-- A selection's menu offers Analyse span: a spectrogram, bursts or rate of the selected span alone (TL-255).
-- A right click on a track's lane body opens its menu, as on its head (TL-256).
-- A spectrogram lane's menu picks a colour map, such as viridis or grey, instead of a lane colour (TL-257).
 
 ### Changed
 

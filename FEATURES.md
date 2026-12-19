@@ -46,6 +46,12 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🐛 **PLAT-44 A snapshot that follows the temp folder**: `tabs_comparison` (`tests/it/tabs.rs`) fails where the
   temp folder's path is longer than `/tmp`, as on Windows. The comparison file holds the compared projects' absolute
   paths, so the session's size in the status bar reads 5.7 KiB, not 5.5 KiB.
+- ✅ **PLAT-46 Projects in `~/Scopewright`**: saved projects and untitled spills lie in `~/Scopewright/projects` and
+  `~/Scopewright/untitled` (Windows: `%USERPROFILE%\Scopewright`); settings, logs, sounds and layouts stay in the data
+  folder. At the first start on this layout, what lay under the data folder moves there with a notice; a name already
+  there is never overwritten, the old one stays and is listed in the notice; a second start moves nothing.
+  - Code: `sw_paths` (`Folders::split`, `this_user_folder`, `migrate_projects`), `scopewright/src/session.rs`
+    (`project_folders`). Tests: `sw_paths` unit tests.
 - 📋 **PLAT-5 Packages**: Linux first (Arch, Debian), then Windows and macOS. `later`
 - ✅ **PLAT-45 Release builds**: a tag `vX.Y.Z` (stable) or `vX.Y.Z-beta.N` (beta) on a passed `next` builds the
   packages in `.github/workflows/release.yml`. x86_64 and aarch64 Linux build on Ubuntu 22.04, x86_64 Windows on
@@ -75,7 +81,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: every widget takes its commands from the shared context (`sw_panels`).
   - Done: tapes are named, renamed and removed (`sw_session/src/tapes.rs`, `sw_commands/src/session.rs`).
   - Done: a new session keeps its data in RAM, up to `session.memory_max`, a share of the machine's RAM; what happens
-    there is PLAT-39 ram-limit-mode. It spills to `untitled/<record>-<n>/` under the data folder on
+    there is PLAT-39 ram-limit-mode. It spills to `untitled/<record>-<n>/` under `~/Scopewright` (PLAT-46) on
     `session.project.spill`, when the session ends with tapes or comments, and, once set, past `session.spill_bytes` or
     after data sat unsaved for `session.spill_idle`; both are off by default. A recording goes on through the spill.
     `session.current` tells the size and where the data lies (`sw_commands/src/memory.rs`). A spill copies on a task of

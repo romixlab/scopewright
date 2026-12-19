@@ -1,20 +1,54 @@
 //! Config, data and cache folders per release channel.
 //!
 //! [Folders] names the folders of the app under one root. The binary chooses the root, one per release channel;
-//! a test chooses a scratch folder. Nothing here touches the disk.
+//! a test chooses a scratch folder. [Folders] touches no disk; [migrate_projects] moves the projects out of the data
+//! folder once.
+
+#[cfg(not(target_arch = "wasm32"))]
+mod migrate;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use migrate::{Moved, migrate_projects};
 
 use std::path::{Path, PathBuf};
+
+/// The name of the folder the person sees, under their home folder.
+pub const HOME_FOLDER_NAME: &str = "Scopewright";
+
+/// `~/Scopewright`: `%USERPROFILE%\Scopewright` on Windows, `$HOME/Scopewright` elsewhere. `var` reads an
+/// environment variable; `None` when the person's home folder is unknown.
+pub fn user_folder(var: impl Fn(&str) -> Option<PathBuf>, windows: bool) -> Option<PathBuf> {
+    let home = var(if windows { "USERPROFILE" } else { "HOME" }).filter(|home| !home.as_os_str().is_empty())?;
+    Some(home.join(HOME_FOLDER_NAME))
+}
+
+/// [user_folder] of this process: its environment and operating system.
+pub fn this_user_folder() -> Option<PathBuf> {
+    user_folder(|name| std::env::var_os(name).map(PathBuf::from), cfg!(windows))
+}
 
 /// The folders of the app, under one root.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folders {
     root: PathBuf,
+    home: PathBuf,
 }
 
 impl Folders {
     /// The folders under `root`.
     pub fn under(root: PathBuf) -> Self {
-        Self { root }
+        Self { home: root.clone(), root }
+    }
+
+    /// The folders under `root`, except the projects and the untitled ones, which lie under `home`
+    /// ([this_user_folder]).
+    pub fn split(root: PathBuf, home: PathBuf) -> Self {
+        Self { root, home }
+    }
+
+    /// The folder the person finds their projects in; [Self::projects] and [Self::untitled] lie in it.
+    pub fn home(&self) -> &Path {
+        &self.home
     }
 
     /// The root every folder lies in.
@@ -34,13 +68,13 @@ impl Folders {
 
     /// The projects the app saves; an agent's project files stay in here.
     pub fn projects(&self) -> PathBuf {
-        self.root.join("projects")
+        self.home.join("projects")
     }
 
     /// The project of each session not yet saved under a name, a file per session; outside [Self::projects], so no
     /// agent reaches it by a path.
     pub fn untitled(&self) -> PathBuf {
-        self.root.join("untitled")
+        self.home.join("untitled")
     }
 
     /// Sound files to open into a session (FILE-2); an agent's sound files stay in here.
@@ -72,8 +106,35 @@ mod tests {
         assert!(folders.projects().starts_with(folders.root()), "projects under the root");
         assert_ne!(folders.layouts(), folders.projects(), "two folders");
         assert!(!folders.untitled().starts_with(folders.projects()), "untitled projects apart from the saved ones");
+        assert_eq!(folders.home(), folders.root(), "one root for a test");
         assert_eq!(folders.logs(), PathBuf::from("/data/scopewright/logs"), "the logs beside them");
         assert_eq!(folders.i2c_lists(), PathBuf::from("/data/scopewright/library/i2c"), "I2C lists in the library");
         assert_eq!(folders.sounds(), PathBuf::from("/data/scopewright/sounds"), "sound files of agents");
+    }
+
+    #[test]
+    fn projects_lie_in_the_user_folder_apart_from_the_data() {
+        let folders = Folders::split(PathBuf::from("/h/.local/share/scopewright"), PathBuf::from("/h/Scopewright"));
+        assert_eq!(folders.projects(), PathBuf::from("/h/Scopewright/projects"));
+        assert_eq!(folders.untitled(), PathBuf::from("/h/Scopewright/untitled"));
+        assert_eq!(
+            folders.logs(),
+            PathBuf::from("/h/.local/share/scopewright/logs"),
+            "the rest stays in the data folder"
+        );
+        assert_eq!(folders.sounds(), PathBuf::from("/h/.local/share/scopewright/sounds"));
+    }
+
+    #[test]
+    fn the_user_folder_follows_the_system() {
+        let env = |name: &str| match name {
+            "HOME" => Some(PathBuf::from("/home/ann")),
+            "USERPROFILE" => Some(PathBuf::from("C:\\Users\\Ann")),
+            _ => None,
+        };
+        assert_eq!(super::user_folder(env, false), Some(PathBuf::from("/home/ann/Scopewright")), "Linux");
+        assert_eq!(super::user_folder(env, true), Some(PathBuf::from("C:\\Users\\Ann").join("Scopewright")), "Windows");
+        assert_eq!(super::user_folder(|_| None, false), None, "no home");
+        assert_eq!(super::user_folder(|_| Some(PathBuf::new()), true), None, "an empty one is none");
     }
 }
