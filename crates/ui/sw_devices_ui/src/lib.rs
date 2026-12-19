@@ -39,6 +39,9 @@ const READING_ROWS: usize = 3;
 /// How long after a read that failed the panel reads again.
 const RETRY: Millis<u32> = Millis::new(1_000);
 
+/// The busy-set key of the start of the LAN search.
+pub(crate) const DISCOVER_KEY: &str = "discover";
+
 /// The busy-set key of a command sent for `role` while it has no device of its own.
 pub(crate) fn role_key(role: &str) -> String {
     format!("role:{role}")
@@ -71,6 +74,15 @@ impl Asks {
     /// Sends `command` for `role`, said in words as `what`, while no device is bound to it.
     pub(crate) fn send_role(&mut self, role: &str, command: Command, what: String) {
         self.commands.push(Ask { command, what, key: role_key(role) });
+    }
+
+    /// Starts the search of the local network.
+    pub(crate) fn discover(&mut self) {
+        self.commands.push(Ask {
+            command: Command::Discover,
+            what: "Discover".to_owned(),
+            key: DISCOVER_KEY.to_owned(),
+        });
     }
 
     /// Says why nothing is sent.

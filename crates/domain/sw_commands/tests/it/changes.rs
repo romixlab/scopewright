@@ -290,6 +290,9 @@ impl HubPort for Gated {
     fn move_to<'a>(&'a self, key: &'a str, to: Route) -> BoxFuture<'a, Result<(), PortError>> {
         self.hub.move_to(key, to)
     }
+    fn discover(&self) -> BoxFuture<'_, Result<(), PortError>> {
+        self.hub.discover()
+    }
 }
 
 #[tokio::test(start_paused = true)]

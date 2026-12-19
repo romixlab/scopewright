@@ -518,6 +518,15 @@ This file is the single source of truth for what Scopewright does, what is broke
     for a device that drops after the view opened.
   - Test: `scopewright/tests/it/devices.rs`.
 
+- ✅ **DEV-18 Discover the LAN on demand**: on Windows the app opens no network socket at start, so the firewall does
+  not ask then. Discover on the Devices panel's sources line starts the search of the local network (mDNS, UDP port
+  5353), and the firewall asks with it. Elsewhere the search starts with the app; Discover retries one that failed.
+  - `hub.discover` and `DeviceSources.discover` (`sw_devices_api`, `sw_commands/src/hub.rs`). `LanStart` picks when
+    the search starts; the port then watches a device list with the LAN (`sw_devices/src/ww_hub/mod.rs`). Windows
+    takes `LanStart::OnDiscover` in `Session::find_devices` (`scopewright/src/session.rs`).
+  - The button: `sw_devices_ui/src/sources.rs`. Tests: `sw_devices/tests/it/ww_hub.rs`, `sw_commands/tests/it/hub.rs`,
+    `sw_commands/tests/it/ww_hub.rs`, `sw_devices_ui/tests/it/hub.rs`.
+
 ## Power (`PWR`)
 
 - 📋 **PWR-1 Power switches**: plug VBUS, header VBUS and the relay; power cycle with an off time.

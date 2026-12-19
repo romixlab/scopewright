@@ -50,7 +50,14 @@ impl FakeHub {
     /// A running hub that finds nothing; every source but debug probes is on.
     #[must_use]
     pub fn new() -> Self {
-        let sources = Sources { hub: true, usb: true, lan: true, in_process: true, rtt: false };
+        let sources = Sources {
+            hub: true,
+            usb: true,
+            lan: true,
+            in_process: true,
+            rtt: false,
+            discover: false,
+        };
         let state = State {
             sources,
             failing: false,
@@ -125,6 +132,16 @@ impl FakeHub {
     /// Stops or starts the hub; its followers hear the sources change, the devices stay listed.
     pub fn set_running(&self, running: bool) {
         self.state().sources.hub = running;
+        self.tell();
+    }
+
+    /// Leaves the LAN unsearched until [HubPort::discover] is called, as on Windows; its followers hear the sources
+    /// change.
+    pub fn wait_for_discover(&self) {
+        let mut state = self.state();
+        state.sources.lan = false;
+        state.sources.discover = true;
+        drop(state);
         self.tell();
     }
 
@@ -233,5 +250,23 @@ impl HubPort for FakeHub {
         let moved = moved.and_then(|moved| moved);
         self.tell();
         Box::pin(async move { moved })
+    }
+
+    fn discover(&self) -> BoxFuture<'_, Result<(), PortError>> {
+        let mut state = self.state();
+        let started = if state.sources.discover {
+            state.sources.lan = true;
+            state.sources.discover = false;
+            Ok(true)
+        } else if state.sources.lan {
+            Ok(false)
+        } else {
+            Err(PortError::NoLan)
+        };
+        drop(state);
+        if matches!(started, Ok(true)) {
+            self.tell();
+        }
+        Box::pin(async move { started.map(drop) })
     }
 }

@@ -143,7 +143,7 @@ fn config(at: &HubAt, key: &str, listed: Option<&ListedDevice>) -> ClientConfig 
         (Transport::UsbSim, Reach::Direct, _) => config.usb_sim_path(path),
         (Transport::Lan, Reach::Direct, _) => config.websocket_urls(listed.map(|listed| listed.urls.clone()).unwrap_or_default()),
         _ => match at {
-            HubAt::User => config.hub_device(key),
+            HubAt::User(_) => config.hub_device(key),
             HubAt::Socket(socket) => config.hub_device_at(socket.display().to_string(), key),
         },
     }

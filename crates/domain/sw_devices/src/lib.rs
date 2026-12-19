@@ -26,7 +26,7 @@ pub use streams::{
     device_streams,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use ww_hub::{HubAt, WwHub};
+pub use ww_hub::{HubAt, LanStart, WwHub};
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_settings as _;

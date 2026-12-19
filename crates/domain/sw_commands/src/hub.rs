@@ -195,8 +195,15 @@ impl sw_devices_api::Hub for HubArea<'_> {
 
     async fn sources(&self, _cx: &CallContext) -> Reply<DeviceSources> {
         let port = self.port()?;
-        let Sources { hub, usb, lan, in_process, rtt } = self.found(port.as_ref()).await?.sources;
-        Ok(DeviceSources { hub, usb, lan, in_process, rtt })
+        let Sources { hub, usb, lan, in_process, rtt, discover } = self.found(port.as_ref()).await?.sources;
+        Ok(DeviceSources { hub, usb, lan, in_process, rtt, discover })
+    }
+
+    async fn discover(&self, _cx: &CallContext) -> Reply<()> {
+        let port = self.port()?;
+        port.discover().await.map_err(port_error)?;
+        // The sources changed before the port's followers may hear of it.
+        self.found(port.as_ref()).await.map(drop)
     }
 
     async fn roles(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<RoleBindingOwned>, ROLES_MAX>> {
@@ -328,6 +335,8 @@ fn port_error(error: PortError) -> CallError<HubError> {
     match error {
         PortError::UnknownDevice => CallError::Api(HubError::UnknownDevice),
         PortError::Hub(e) => e.into(),
+        PortError::NoLan => CallError::Api(HubError::NoLan),
+        PortError::LanStart(e) => Error::unavailable(e).into(),
         // Only a move answers these.
         e @ (PortError::NotOpen | PortError::Move { .. }) => Error::internal(e.to_string()).into(),
     }
@@ -340,6 +349,7 @@ fn move_error(error: PortError) -> CallError<MoveErrorOwned> {
         PortError::NotOpen => return CallError::Api(MoveErrorOwned::NotOpen),
         PortError::UnknownDevice => return CallError::Api(MoveErrorOwned::Hub { error: HubError::UnknownDevice }),
         PortError::Hub(e) => return e.into(),
+        e @ (PortError::NoLan | PortError::LanStart(_)) => return Error::internal(e.to_string()).into(),
     };
     let why = MaxLen::new(cut(&reason, REASON_MAX)).expect("a text cut to the limit fits it");
     CallError::Api(match refusal {

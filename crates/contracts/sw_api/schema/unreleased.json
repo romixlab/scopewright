@@ -3389,6 +3389,47 @@
         ]
       }
     },
+    "hub.discover": {
+      "description": "Starts the search of the local network for devices, for the rest of the session. A session whose sources say `discover` opens no network socket before it. Does nothing while the search runs.",
+      "effects": [
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/HubError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "hub.roles": {
       "description": "The session's roles and the devices bound to them, at most [ROLES_MAX].",
       "effects": [
@@ -7594,6 +7635,10 @@
         "rtt": {
           "type": "boolean",
           "description": "The debug probes of this PC are listed directly."
+        },
+        "discover": {
+          "type": "boolean",
+          "description": "The servers on the LAN are listed once `discover` is called; it has not been, or the search failed to start."
         }
       },
       "required": [
@@ -7601,7 +7646,8 @@
         "usb",
         "lan",
         "in_process",
-        "rtt"
+        "rtt",
+        "discover"
       ],
       "additionalProperties": false,
       "description": "Where the devices are looked for; a source that is off is still listed through a running hub.",
@@ -8130,6 +8176,10 @@
         {
           "const": "NoHub",
           "description": "The session reaches no devices."
+        },
+        {
+          "const": "NoLan",
+          "description": "This session does not search the local network."
         },
         {
           "type": "string",

@@ -58,6 +58,9 @@ pub struct Sources {
     pub in_process: bool,
     /// The debug probes of this PC are listed directly.
     pub rtt: bool,
+    /// The servers on the LAN are listed once [HubPort::discover] is called; it has not been, or the search failed to
+    /// start.
+    pub discover: bool,
 }
 
 /// The devices the port lists, and where it looked.
@@ -88,6 +91,10 @@ pub enum PortError {
     },
     /// The hub answered with an error.
     Hub(wire_weaver::call::Error),
+    /// The port does not search the local network.
+    NoLan,
+    /// The search of the local network did not start.
+    LanStart(wire_weaver::call::Source),
 }
 
 /// Why a device did not move between this app and the hub.
@@ -127,6 +134,8 @@ impl fmt::Display for PortError {
                 write!(f, "{what}: {reason}")
             }
             Self::Hub(e) => write!(f, "the hub: {e}"),
+            Self::NoLan => f.write_str("this session does not search the local network"),
+            Self::LanStart(e) => write!(f, "the search of the local network did not start: {e}"),
         }
     }
 }
@@ -135,7 +144,8 @@ impl core::error::Error for PortError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Hub(e) => Some(e),
-            Self::UnknownDevice | Self::NotOpen | Self::Move { .. } => None,
+            Self::LanStart(e) => Some(e.as_ref()),
+            Self::UnknownDevice | Self::NotOpen | Self::Move { .. } | Self::NoLan => None,
         }
     }
 }
@@ -161,4 +171,8 @@ pub trait HubPort: Send + Sync {
     /// Moves the open device of `key` to `to`, keeping its connection and streams. A move into the hub starts the
     /// hub when none runs; nothing else does. A route this app does not know leaves the device where it is.
     fn move_to<'a>(&'a self, key: &'a str, to: Route) -> BoxFuture<'a, Result<(), PortError>>;
+
+    /// Starts the search of the local network where [Sources::discover] says it waits; does nothing while it runs.
+    /// The listing then holds the servers found there, and the followers hear of it.
+    fn discover(&self) -> BoxFuture<'_, Result<(), PortError>>;
 }

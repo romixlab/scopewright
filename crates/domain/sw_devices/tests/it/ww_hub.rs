@@ -142,3 +142,13 @@ async fn a_device_moves_only_when_open_and_says_why_it_stays() {
     assert_eq!(open.route, Some(Route::Hub));
     hub.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_port_with_a_hub_of_its_own_searches_no_lan() {
+    let hub = TestHub::start("port-no-lan");
+    let port = port(&hub);
+    let sources = port.devices().await.expect("the hub runs").sources;
+    assert!(!sources.lan && !sources.discover, "no LAN, now or on Discover: {sources:?}");
+    assert!(matches!(port.discover().await, Err(PortError::NoLan)));
+    hub.stop().await;
+}

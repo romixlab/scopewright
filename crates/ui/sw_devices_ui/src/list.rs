@@ -28,7 +28,7 @@ const LABEL_WIDTH_POINTS: f32 = 130.0;
 
 /// "Devices": where they are looked for, and a card per device found.
 pub(crate) fn devices(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks: &mut Asks) {
-    sources::line(ui, &shown.sources);
+    sources::line(ui, &shown.sources, busy.contains(crate::DISCOVER_KEY), asks);
     if shown.devices.is_empty() {
         let out = EmptyState::new("No device found")
             .text("None is found where this app looks. Plug one in and it shows here.")

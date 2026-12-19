@@ -110,6 +110,9 @@ impl HubPort for SlowHub {
     fn move_to<'a>(&'a self, key: &'a str, to: Route) -> BoxFuture<'a, Result<(), PortError>> {
         self.0.move_to(key, to)
     }
+    fn discover(&self) -> BoxFuture<'_, Result<(), PortError>> {
+        self.0.discover()
+    }
 }
 
 #[test]
@@ -121,4 +124,29 @@ fn a_device_that_takes_its_time_to_open_shows_it_works() {
     h.get_by_label("working…");
     assert!(disabled(&h, "Connect"), "one command at a time");
     assert!(disabled(&h, "Identify"));
+}
+
+/// On Windows the LAN waits for Discover (DEV-18): the badge says so, Discover starts the search and is then off.
+#[test]
+fn discover_starts_the_search_of_the_lan() {
+    let hub = Arc::new(FakeHub::new());
+    hub.wait_for_discover();
+    let mut h = panel(&session_on(hub.clone()));
+    h.get_by_label("LAN").hover();
+    h.run_steps(60);
+    assert!(
+        h.query_by_label_contains("Discover starts the search").is_some(),
+        "the LAN badge says why it is off"
+    );
+    assert!(!disabled(&h, "Discover"));
+
+    click(&mut h, "Discover");
+    read_again(&mut h);
+    assert!(disabled(&h, "Discover"), "the LAN is searched already");
+}
+
+#[test]
+fn discover_is_off_where_the_lan_is_searched_from_the_start() {
+    let h = panel(&session_on(Arc::new(FakeHub::new())));
+    assert!(disabled(&h, "Discover"));
 }

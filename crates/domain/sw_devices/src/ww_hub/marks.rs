@@ -28,6 +28,11 @@ pub(super) fn no_lan(error: &dyn core::fmt::Display) {
     warn_error!("hub.no_lan", "the LAN is not searched for devices: {error}", error);
 }
 
+/// The search of the LAN started.
+pub(super) fn lan_started() {
+    logweaver_marks::info!(name: "hub.lan", "the LAN is searched for devices");
+}
+
 /// The devices could not be read because of `error`.
 pub(super) fn list_failed(error: &dyn core::fmt::Display) {
     warn_error!("hub.error", "the devices could not be read: {error}", error);

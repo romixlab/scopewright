@@ -148,14 +148,17 @@ impl Session {
     }
 
     /// Finds devices through the WireWeaver hub of this user, which need not run yet. A session finds none without.
+    /// On Windows the search of the LAN waits for the first `hub.discover`: it is the app's only socket on the network,
+    /// and the firewall asks the person about it then, not at start.
     ///
     /// # Errors
     ///
     /// When the threads the port to the hub runs on could not start.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn find_devices(&self) -> std::io::Result<()> {
-        use sw_devices::{HubAt, WwHub};
-        self.commands.use_hub(Arc::new(WwHub::new(HubAt::User)?));
+        use sw_devices::{HubAt, LanStart, WwHub};
+        let lan = if cfg!(windows) { LanStart::OnDiscover } else { LanStart::AtStart };
+        self.commands.use_hub(Arc::new(WwHub::new(HubAt::User(lan))?));
         Ok(())
     }
 

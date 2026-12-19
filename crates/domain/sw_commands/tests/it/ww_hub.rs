@@ -100,3 +100,19 @@ async fn a_stamped_item_stands_at_its_devices_time_and_one_without_a_stamp_at_it
     assert_eq!(starts, [vec![NOW - 2_000_000, NOW - 500_000], vec![NOW]]);
     hub.stop().await;
 }
+
+/// A session on a hub of its own searches no LAN, so `hub.discover` is refused (DEV-18).
+#[tokio::test(flavor = "multi_thread")]
+async fn discover_on_a_hub_of_its_own_is_refused() {
+    let hub = TestHub::start("discover-no-lan");
+    let (served, _captures) = connected(&hub).await;
+    let cx = Bench::person();
+    let sources = served.hub().sources(&cx).await.expect("the sources");
+    assert!(!sources.lan && !sources.discover, "{sources:?}");
+    let refused = served.hub().discover(&cx).await;
+    assert!(
+        matches!(refused, Err(wire_weaver::call::CallError::Api(sw_devices_api::HubError::NoLan))),
+        "{refused:?}"
+    );
+    hub.stop().await;
+}

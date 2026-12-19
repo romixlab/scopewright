@@ -83,6 +83,8 @@ pub(crate) enum Command {
     Remove(RoleOwned),
     /// Open the generic view of a role's device (DEV-5).
     OpenApi(RoleOwned),
+    /// Start the search of the local network (DEV-18).
+    Discover,
 }
 
 /// What a finished call gives the panel.
@@ -129,6 +131,7 @@ pub(crate) fn send(api: Api, command: Command, what: String, key: String) -> imp
             Command::Disconnect(role) => area.disconnect(&cx, role).await,
             Command::Identify(role) => area.identify(&cx, role).await,
             Command::Remove(role) => area.remove(&cx, role).await,
+            Command::Discover => area.discover(&cx).await,
             Command::Move(role, to) => {
                 let moved = area.move_to(&cx, role, to).await;
                 return Done::Sent { what, key, result: moved.map_err(|e| e.to_string()) };

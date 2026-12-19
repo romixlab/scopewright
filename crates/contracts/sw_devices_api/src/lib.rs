@@ -40,6 +40,11 @@ pub trait HubApi {
     #[effect(read)]
     fn sources() -> Result<DeviceSources, HubError>;
 
+    /// Starts the search of the local network for devices, for the rest of the session. A session whose sources say
+    /// `discover` opens no network socket before it. Does nothing while the search runs.
+    #[effect(outbound)]
+    fn discover() -> Result<(), HubError>;
+
     /// The session's roles and the devices bound to them, at most [ROLES_MAX].
     #[effect(read)]
     fn roles() -> Result<MaxLen<RefVec<'i, RoleBinding<'i>>, ROLES_MAX>, HubError>;
@@ -113,6 +118,8 @@ pub struct DeviceSources {
     pub in_process: bool,
     /// The debug probes of this PC are listed directly.
     pub rtt: bool,
+    /// The servers on the LAN are listed once `discover` is called; it has not been, or the search failed to start.
+    pub discover: bool,
 }
 
 /// A device found.
@@ -171,6 +178,8 @@ pub enum HubError {
     WrongProduct,
     /// The session reaches no devices.
     NoHub,
+    /// This session does not search the local network.
+    NoLan,
 }
 ww_api::api_error!(HubError);
 

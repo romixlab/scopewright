@@ -130,7 +130,17 @@ async fn without_a_running_hub_the_devices_are_listed() {
     let devices = hub.devices(&cx).await.expect("found directly");
     assert_eq!(devices.iter().map(|device| device.key.0.as_str()).collect::<Vec<_>>(), [b1.as_str()]);
     let sources = hub.sources(&cx).await.expect("the sources");
-    assert_eq!(sources, DeviceSources { hub: false, usb: true, lan: true, in_process: true, rtt: false });
+    assert_eq!(
+        sources,
+        DeviceSources {
+            hub: false,
+            usb: true,
+            lan: true,
+            in_process: true,
+            rtt: false,
+            discover: false
+        }
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -265,4 +275,20 @@ async fn a_refused_move_names_the_programs_that_use_the_device() {
     let unbound = hub.move_to(&cx, role("pw9"), DeviceRoute::Hub).await.err().and_then(|e| e.into_api().ok());
     let lookup = HubError::Lookup { lookup: LookupError::UnknownRole };
     assert_eq!(unbound, Some(MoveErrorOwned::Hub { error: lookup }));
+}
+
+/// On Windows the LAN waits for Discover (DEV-18): the sources say so, and `hub.discover` starts it once.
+#[tokio::test(start_paused = true)]
+async fn discover_starts_the_lan_search_that_waits_for_it() {
+    let bench = Bench::new();
+    bench.hub.wait_for_discover();
+    let hub = bench.served.hub();
+    let cx = Bench::person();
+    let sources = hub.sources(&cx).await.expect("the sources");
+    assert!(!sources.lan && sources.discover, "the LAN waits: {sources:?}");
+
+    hub.discover(&cx).await.expect("the search starts");
+    let sources = hub.sources(&cx).await.expect("the sources");
+    assert!(sources.lan && !sources.discover, "the LAN is searched: {sources:?}");
+    hub.discover(&cx).await.expect("a second call does nothing");
 }

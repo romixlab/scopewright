@@ -1,8 +1,10 @@
-//! Where the devices are looked for (DEV-8): the hub, while it runs, and the sources this app reads itself.
+//! Where the devices are looked for (DEV-8): the hub, while it runs, and the sources this app reads itself; Discover
+//! starts the search of the local network where it waits for it (DEV-18).
 
+use crate::Asks;
 use egui::Ui;
 use sw_api::sw_devices_api::DeviceSources;
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{ActionButton, Tone, UiExt as _};
 
 /// Why debug probes are not searched by this app (DEV-16).
 pub(crate) const NO_RTT: &str = "RTT devices show only through a running hub: this app does not search debug probes itself";
@@ -16,8 +18,13 @@ struct Source {
     why_off: &'static str,
 }
 
-/// "Looked for on", then a badge per source; one that is off is drawn off and its tooltip says why.
-pub(crate) fn line(ui: &mut Ui, sources: &DeviceSources) {
+/// What Discover does.
+const DISCOVER_HELP: &str = "Searches the local network for WireWeaver devices from now on. On Windows the firewall may \
+                             ask whether this app may use the network";
+
+/// "Looked for on", then a badge per source and Discover; a source that is off is drawn off and its tooltip says why.
+/// `starting` is true while a Discover is on its way.
+pub(crate) fn line(ui: &mut Ui, sources: &DeviceSources, starting: bool, asks: &mut Asks) {
     ui.horizontal_wrapped(|ui| {
         ui.muted_label("Looked for on")
             .on_hover_text("Where this app looks for devices; the list follows each of them live");
@@ -29,8 +36,30 @@ pub(crate) fn line(ui: &mut Ui, sources: &DeviceSources) {
             };
             ui.badge(source.name, tone, help);
         }
+        if ui
+            .add(ActionButton::new("Discover", DISCOVER_HELP).disabled_because(why_not_discover(sources, starting)))
+            .clicked()
+        {
+            asks.discover();
+        }
     });
 }
+
+/// Why Discover is off, `None` while it starts the search of the local network.
+fn why_not_discover(sources: &DeviceSources, starting: bool) -> Option<&'static str> {
+    if starting {
+        Some("The search of the local network is starting")
+    } else if sources.discover {
+        None
+    } else if sources.lan {
+        Some("The local network is searched already, and the list follows it live")
+    } else {
+        Some(NO_LAN)
+    }
+}
+
+/// Why the local network is not searched in a session that does not wait for Discover.
+const NO_LAN: &str = "This session does not search the local network: it lists a hub of its own";
 
 fn all(sources: &DeviceSources) -> [Source; 5] {
     [
@@ -53,7 +82,11 @@ fn all(sources: &DeviceSources) -> [Source; 5] {
             on: sources.lan,
             tone: Tone::Neutral,
             help: "WireWeaver devices on the local network, found by DNS-SD",
-            why_off: "The local network is not searched: its discovery could not start",
+            why_off: if sources.discover {
+                "The local network is not searched yet: Discover starts the search"
+            } else {
+                NO_LAN
+            },
         },
         Source {
             name: "this app",
