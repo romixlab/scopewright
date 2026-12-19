@@ -83,6 +83,16 @@ pub enum FileDate {
     Modified,
 }
 
+/// The first time taken as a date, 1981-01-01 00:00 UTC, in nanoseconds since the Unix epoch (FILE-13). A device
+/// without a set clock counts from its zero: the Unix epoch, the FAT file system's 1980-01-01, GPS's 1980-01-06. Its
+/// files and runs carry such a time, a few days past that zero at most.
+pub const DATED_FROM: Nanos<i64> = Nanos::new(347_155_200_000_000_000);
+
+/// Whether `at`, UTC since the Unix epoch, is a date: not before [DATED_FROM].
+pub fn is_date(at: &Nanos<i64>) -> bool {
+    at.get() >= DATED_FROM.get()
+}
+
 /// One run of a tape: a recording, the acts of a bench, a file opened.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
 pub struct TapeRun {

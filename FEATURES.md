@@ -1065,10 +1065,11 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🚧 **FILE-13 Dated and undated runs**: a run is dated, by its file or its device, or undated. Zero is not a time,
   so an undated run never lands decades away from dated ones.
   - Done: a time before 1981 is a clock nobody set (Unix or FAT zero, GPS epoch) and counts as no date, in a header
-    and in a modified time alike (`sw_sound::DATED_FROM`, `sw_sound/src/made.rs`, `bext.rs`).
+    and in a modified time alike (`sw_items::tape::DATED_FROM`, `sw_sound/src/made.rs`, `bext.rs`).
     `session.tapes.file_time` answers none for such a file, `FileTime` refuses it with `Undated`, and a drop on a
     lane shows "no date" (`sw_commands/src/onto.rs`, `sw_timeline_ui/src/onto.rs`). Tests: `sw_sound/tests/it`,
-    `sw_commands/tests/it/onto.rs`.
+    `sw_commands/tests/it/onto.rs`. A device's run is dated by the host's clock, but not when that clock reads
+    before 1981 (`sw_commands/src/session/mod.rs`; test: `sw_commands/tests/it/record.rs`).
   - Done: each file run counts on a clock of its own, set on UTC by an offset where the file starts; a move puts a
     new offset, so its analyses move with it, and a copy written anew (FILE-10) keeps its clock
     (`sw_capture/src/files.rs`, `sw_session/src/file.rs`). A run stands where the clock of its tracks does

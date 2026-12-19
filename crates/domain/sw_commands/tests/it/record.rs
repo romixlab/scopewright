@@ -1,12 +1,14 @@
 //! `capture.record` against a fake Portwright: what a UART gets lands on the tape, until the recording stops.
 
 use crate::Bench;
+use crate::onto::listed;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RoleOwned, SourceRefOwned, TapeRun};
+use sw_capture::Tick;
 use sw_capture_api::{Capture as _, CaptureError, CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
 use sw_fake_device::{FakeNumbers, ReceivedOwned, SAMPLE_STEP, TICKS};
-use sw_session_api::{Session as _, Tapes as _};
+use sw_session_api::{RunDate, Session as _, Tapes as _};
 use wire_weaver::call::CallError;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen};
 use ww_si::Timed;
@@ -217,5 +219,16 @@ async fn a_batched_stream_records_each_entry_at_its_own_time() {
         assert_eq!(counts, (1..=TICKS).collect::<Vec<_>>(), "each entry is its value alone, of the stream's item type");
         let apart: Vec<i64> = track.windows(2).map(|pair| pair[1].0 - pair[0].0).collect();
         assert_eq!(apart, vec![step; ticks - 1], "each entry stands at its own device time, not at its arrival");
+    }
+}
+
+/// A device's run is dated by the host's clock (FILE-13), but not by one that was never set: zero is not a time.
+#[tokio::test(start_paused = true)]
+async fn a_recording_is_dated_by_the_host_clock_unless_it_was_never_set() {
+    for (wall_zero, dated) in [(crate::WALL_ZERO, Some(RunDate::Device)), (Tick(0), None)] {
+        let bench = Bench::on_files_at([7; 16], wall_zero);
+        let tape = record(&bench, of_pw0(&["plug.current"])).await.expect("a tape");
+        assert_eq!(listed(&bench, tape.run).await.dated, dated, "a session starting at {wall_zero:?}");
+        assert_eq!(bench.commands.dated(), dated.is_some(), "the session is dated by it, or not");
     }
 }

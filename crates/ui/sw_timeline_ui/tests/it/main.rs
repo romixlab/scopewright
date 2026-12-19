@@ -58,15 +58,23 @@ struct SteppingClock {
     step_ns: AtomicI64,
     /// The thread [Self::drive] last named, while [Self::step_ns] is not 0.
     driver: Mutex<Option<ThreadId>>,
+    /// Where session time 0 stands in UTC, ns after the Unix epoch.
+    wall_zero_ns: i64,
 }
 
 impl SteppingClock {
-    /// Held at `at`, moving for no one yet.
+    /// Held at `at`, moving for no one yet, its time 0 at the Unix epoch.
     fn new(at: i64) -> Self {
+        Self::on_wall(at, 0)
+    }
+
+    /// Held at `at`, moving for no one yet, its time 0 at `wall_zero_ns` after the Unix epoch.
+    fn on_wall(at: i64, wall_zero_ns: i64) -> Self {
         Self {
             now_ns: AtomicI64::new(at),
             step_ns: AtomicI64::new(0),
             driver: Mutex::new(None),
+            wall_zero_ns,
         }
     }
 
@@ -99,7 +107,7 @@ impl Clock for SteppingClock {
     }
 
     fn wall_zero(&self) -> sw_commands::Tick {
-        sw_commands::Tick(0)
+        sw_commands::Tick(self.wall_zero_ns)
     }
 
     fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {

@@ -308,7 +308,7 @@ impl Commands {
     pub fn run_date(&self, run: RunId) -> Option<sw_session_api::RunDate> {
         let session = self.shown();
         let tapes = session.tapes();
-        session::run_date(tapes.run(run)?.1)
+        session::run_date(tapes.run(run)?.1, tapes.captures().session().wall_zero())
     }
 
     /// Where run `run` of the shown session starts and ends; `None` for a run it does not list, or one still written.
@@ -332,7 +332,12 @@ impl Commands {
     pub fn dated(&self) -> bool {
         let session = self.shown();
         let tapes = session.tapes();
-        tapes.list().iter().flat_map(sw_session::Tape::runs).any(|run| session::run_date(run).is_some())
+        let wall_zero = tapes.captures().session().wall_zero();
+        tapes
+            .list()
+            .iter()
+            .flat_map(sw_session::Tape::runs)
+            .any(|run| session::run_date(run, wall_zero).is_some())
     }
 
     /// Seconds of a gap without data from which the timeline of a dated session folds it: `session.fold_from`.

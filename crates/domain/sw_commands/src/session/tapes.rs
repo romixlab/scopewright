@@ -31,7 +31,9 @@ impl<'a> TapesLevel<'a> {
 impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
     async fn list(&self, cx: &CallContext) -> Reply<MaxLen<Vec<TapeInfoOwned>, TAPES_MAX>> {
         let session = self.area.session(cx);
-        let tapes = session.tapes().list().iter().map(tape_info).collect();
+        let tapes = session.tapes();
+        let wall_zero = tapes.captures().session().wall_zero();
+        let tapes = tapes.list().iter().map(|tape| tape_info(tape, wall_zero)).collect();
         Ok(MaxLen::new(tapes).expect("a session holds at most TAPES_MAX tapes"))
     }
 

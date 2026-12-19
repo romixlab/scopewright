@@ -4,7 +4,7 @@
 //! Each may be wrong: a tag is written by hand or by a tool without a zone, and a copy changes a file's modification
 //! time. A caller shows where the time came from.
 //!
-//! Zero is not a time: a time before [DATED_FROM] is the zero of a clock nobody set, and says nothing of when the file
+//! Zero is not a time: a time before [DATED_FROM](sw_items::tape::DATED_FROM) is the zero of a clock nobody set, and says nothing of when the file
 //! was made, so it counts as no date.
 
 use crate::bext::{riff_times, written_time};
@@ -12,6 +12,7 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
+use sw_items::tape::is_date;
 use ww_si::Nanos;
 
 /// Most metadata blocks of a FLAC file looked through for its tags.
@@ -22,16 +23,6 @@ const TAGS_MAX: u32 = 64 * 1024;
 const COMMENTS_MAX: u32 = 256;
 /// The FLAC metadata block of tags, a Vorbis comment.
 const VORBIS_COMMENT: u8 = 4;
-
-/// The first time taken as a date, 1981-01-01 00:00 UTC, in nanoseconds since the Unix epoch. A device without a set
-/// clock counts from its zero: the Unix epoch, the FAT file system's 1980-01-01, GPS's 1980-01-06. Its files carry
-/// such a time, a few days past that zero at most.
-pub const DATED_FROM: Nanos<i64> = Nanos::new(347_155_200_000_000_000);
-
-/// Whether `at`, UTC since the Unix epoch, is a date: not before [DATED_FROM].
-pub(crate) fn is_date(at: &Nanos<i64>) -> bool {
-    at.get() >= DATED_FROM.get()
-}
 
 /// What says when a sound file was made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,14 +38,14 @@ pub enum MadeSource {
 }
 
 /// When the sound file at `path` says it was made, UTC since the Unix epoch, and what says so: its own header first,
-/// then its modification time. A time before [DATED_FROM] counts as none. `None` for a file that cannot be read or
+/// then its modification time. A time before [DATED_FROM](sw_items::tape::DATED_FROM) counts as none. `None` for a file that cannot be read or
 /// holds no date.
 pub fn made(path: &Path) -> Option<(Nanos<i64>, MadeSource)> {
     header_made(path).or_else(|| modified(path).map(|at| (at, MadeSource::Modified)))
 }
 
 /// When the sound file at `path` says it was made by its own header: `bext`, else `ICRD`, else a FLAC `DATE`; each
-/// before [DATED_FROM] counts as none.
+/// before [DATED_FROM](sw_items::tape::DATED_FROM) counts as none.
 pub fn header_made(path: &Path) -> Option<(Nanos<i64>, MadeSource)> {
     let riff = riff_times(path);
     riff.bext

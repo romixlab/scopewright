@@ -23,6 +23,7 @@ use crate::state::Session;
 use crate::{colour, compare, opening, similar, tabs};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SessionId, TAPE_NAME_MAX, TargetOwned, TrackRef};
+use sw_capture::Tick;
 use sw_items::tape::FileDate;
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
@@ -34,6 +35,7 @@ use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Index;
+use ww_si::Nanos;
 use ww_si::Secs;
 use ww_si::units::Entry;
 
@@ -97,10 +99,13 @@ fn worded(arg: u8, text: &str) -> Reply<()> {
     }
 }
 
-/// What dates `run` (FILE-13).
-pub(crate) fn run_date(run: &sw_session::Run) -> Option<RunDate> {
+/// What dates `run` of a session whose time 0 stands at `wall_zero` in UTC (FILE-13). A device's run is dated by the
+/// host's clock, so not when that clock was never set: zero is not a time.
+pub(crate) fn run_date(run: &sw_session::Run, wall_zero: Tick) -> Option<RunDate> {
     let source = match run.kind() {
-        sw_session::RunKind::Recording | sw_session::RunKind::Bench => return Some(RunDate::Device),
+        sw_session::RunKind::Recording | sw_session::RunKind::Bench => {
+            return sw_items::tape::is_date(&Nanos::new(wall_zero.0)).then_some(RunDate::Device);
+        }
         sw_session::RunKind::File => run.dated()?,
     };
     Some(RunDate::File(match source {
@@ -112,8 +117,8 @@ pub(crate) fn run_date(run: &sw_session::Run) -> Option<RunDate> {
     }))
 }
 
-/// `tape` as `session.tapes.list` lists it.
-fn tape_info(tape: &Tape) -> TapeInfoOwned {
+/// `tape` of a session whose time 0 stands at `wall_zero` in UTC, as `session.tapes.list` lists it.
+fn tape_info(tape: &Tape, wall_zero: Tick) -> TapeInfoOwned {
     let runs = tape.runs().iter().map(|run| RunInfo {
         run: run.id(),
         kind: match run.kind() {
@@ -123,7 +128,7 @@ fn tape_info(tape: &Tape) -> TapeInfoOwned {
         },
         start: run.start(),
         end: run.end(),
-        dated: run_date(run),
+        dated: run_date(run, wall_zero),
     });
     TapeInfoOwned {
         tape: tape.id(),

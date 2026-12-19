@@ -200,7 +200,7 @@ fn a_time_at_a_clocks_zero_is_no_date() {
     assert_eq!(sw_sound::made(&flac), None, "a FLAC DATE days past the epoch and a modified time at it");
     let dated = dir.path().join("dated.wav");
     clip.wav_created(&dated, &[0; 64], "1981-01-01").expect("written");
-    assert_eq!(sw_sound::made(&dated).map(|(at, _)| at), Some(sw_sound::DATED_FROM), "the first date");
+    assert_eq!(sw_sound::made(&dated).map(|(at, _)| at), Some(sw_items::tape::DATED_FROM), "the first date");
 }
 
 /// A 16-bit and a 24-bit FLAC clip, long enough for frame numbers of two bytes, read back sample for sample.

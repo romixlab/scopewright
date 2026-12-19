@@ -41,7 +41,7 @@ pub use eventfull_spectrogram::{
 };
 pub use eventfull_symphonia::{Encoding, Reshape, SoundFile};
 pub use lane::{LaneSound, LaneStream};
-pub use made::{DATED_FROM, MadeSource, header_made, made};
+pub use made::{MadeSource, header_made, made};
 pub use source::{SourceText, source, source_item, source_of, source_text};
 pub use spectrogram::{Read, Spectrogram};
 pub use track::{TrackSound, TrackStream, sound_track};

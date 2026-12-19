@@ -46,8 +46,17 @@ pub(crate) struct Bench {
 
 impl Bench {
     pub(crate) fn new() -> Self {
+        Self::on(SteppingClock::new(0))
+    }
+
+    /// [Self::new] on a session whose time 0 stands at `wall_zero_ns` after the Unix epoch.
+    pub(crate) fn dated(wall_zero_ns: i64) -> Self {
+        Self::on(SteppingClock::on_wall(0, wall_zero_ns))
+    }
+
+    fn on(clock: SteppingClock) -> Self {
         let runtime = Builder::new_current_thread().build().expect("a runtime");
-        let clock = Arc::new(SteppingClock::new(0));
+        let clock = Arc::new(clock);
         let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
         let tasks = Arc::new(OnTest(runtime.handle().clone()));
         let commands = Commands::new(Arc::new(actors), clock.clone(), tasks, [7; 16]);
