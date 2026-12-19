@@ -101,7 +101,9 @@ pub(crate) struct Session {
     /// The record of the session: see [record_of].
     pub(crate) record: [u8; 16],
     /// The name `session.new` gave it, shown while its project is untitled.
-    name: MaxLen<String, SESSION_NAME_MAX>,
+    name: Mutex<MaxLen<String, SESSION_NAME_MAX>>,
+    /// The person gave it a name ([Self::rename_to]), which then also names its file once saved.
+    named: AtomicBool,
     pub(crate) tapes: Mutex<Tapes>,
     /// Whether a recording runs on the tapes, read without their lock.
     recording: Arc<AtomicBool>,
@@ -184,7 +186,8 @@ impl Session {
             #[cfg(not(target_arch = "wasm32"))]
             spilling: crate::spilling::Spilling::default(),
             record,
-            name,
+            name: Mutex::new(name),
+            named: AtomicBool::new(false),
             tapes: Mutex::new(tapes),
             recording: Arc::default(),
             project: Mutex::new(project),
@@ -211,6 +214,17 @@ impl Session {
         &self.recording
     }
 
+    /// Gives the untitled session `name`, which its tab shows and its first save takes for the file.
+    pub(crate) fn rename_to(&self, name: MaxLen<String, SESSION_NAME_MAX>) {
+        *locked(&self.name) = name;
+        self.named.store(true, Ordering::Release);
+    }
+
+    /// The name the person gave the session, if they did.
+    pub(crate) fn given_name(&self) -> Option<String> {
+        self.named.load(Ordering::Acquire).then(|| locked(&self.name).as_str().to_owned())
+    }
+
     /// The session as `session.list` shows it.
     pub(crate) fn info(&self) -> SessionInfoOwned {
         let saved = locked(&self.project).as_ref().and_then(|project| project.saved().cloned());
@@ -221,7 +235,7 @@ impl Session {
         };
         SessionInfoOwned {
             id: self.id,
-            name: saved.as_ref().map_or_else(|| self.name.clone(), |saved| saved.name.clone()),
+            name: saved.as_ref().map_or_else(|| locked(&self.name).clone(), |saved| saved.name.clone()),
             path: saved.map(|saved| ProjectPathOwned(saved.path)),
             unsaved,
             read_only: self.read_only(),

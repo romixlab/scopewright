@@ -142,6 +142,10 @@ pub trait Picker: Send + Sync {
     /// Asks for files of `kind` in a dialog that opens in `from`, else where the system says: one project, or any
     /// number of sound files; none when the person closed the dialog without a pick.
     fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>>;
+
+    /// Asks for the file to save a project to in a save dialog that opens in `suggested`'s folder with its name
+    /// filled in; the person may change both. `None` when the person closed the dialog without a pick.
+    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Option<PathBuf>>;
 }
 
 /// How a window asks for files: the dialog, none on the web, and the folder each kind was last picked from.

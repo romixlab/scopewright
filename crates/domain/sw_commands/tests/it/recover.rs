@@ -8,7 +8,7 @@ use crate::session::{cycle, refused};
 use crate::{Bench, WALL_ZERO};
 use sw_api::Scopewright as _;
 use sw_commands::Limits;
-use sw_session_api::{Project as _, Session as _, SessionError, Threads as _};
+use sw_session_api::{Project as _, RecentKind, Session as _, SessionError, Threads as _};
 use ww_api::prelude::MaxLen;
 
 /// The record of the bench's first session, so a restart on the same root opens the same one.
@@ -115,4 +115,43 @@ async fn an_old_or_empty_spilled_session_is_not_offered_back() {
         "left past session.untitled_keep_days, removed"
     );
     assert!(scratch(&bench).is_empty(), "removed from disk too");
+}
+
+#[tokio::test(start_paused = true)]
+async fn recent_lists_saved_and_untitled_projects_each_marked() {
+    let root = {
+        let bench = Bench::on_files();
+        let cx = Bench::person();
+        cycle(&bench).await;
+        commented(&bench).await;
+        bench.served.session().project().spill(&cx).await.expect("spilled");
+        let projects = bench.root.path().join("projects");
+        std::fs::create_dir_all(&projects).expect("the folder");
+        std::fs::write(projects.join("saved.wwt"), b"a project").expect("a project file");
+        std::fs::write(projects.join("notes.txt"), b"not a project").expect("another file");
+        let Bench { root, .. } = bench;
+        root
+    };
+
+    let bench = Bench::on_files_again(root, RECORD, WALL_ZERO, Limits::default());
+    let cx = Bench::person();
+    let listed = bench.served.session().recent(&cx).await.expect("readable");
+    let kinds: Vec<_> = listed.iter().map(|found| found.kind).collect();
+    assert_eq!(kinds.len(), 2, "one saved, one untitled: {listed:?}");
+    assert!(
+        kinds.contains(&RecentKind::Saved) && kinds.contains(&RecentKind::Untitled),
+        "each marked: {kinds:?}"
+    );
+    assert!(listed[0].age <= listed[1].age, "newest first: {listed:?}");
+    let untitled = listed.iter().find(|found| found.kind == RecentKind::Untitled).expect("the spill");
+    bench.served.session().open(&cx, untitled.path.clone()).await.expect("a recent project opens");
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_a_disk_nothing_is_recent_and_no_folder_is_shown() {
+    let bench = Bench::new();
+    let cx = Bench::person();
+    let session = bench.served.session();
+    assert!(session.recent(&cx).await.expect("readable").is_empty(), "no projects folder, no projects");
+    assert!(session.open_projects_folder(&cx).await.is_err(), "no folder to show");
 }

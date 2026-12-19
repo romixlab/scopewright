@@ -10,7 +10,7 @@ use std::sync::Arc;
 use sw_actors_ui::AgentsPanel;
 use sw_api::sw_api_types::SessionId;
 use sw_commands::Commands;
-use sw_session_ui::{Dialogs, Files, Keeper, Notice, ProjectTabs, Recoverer, SourcesPanel};
+use sw_session_ui::{Dialogs, Files, Keeper, Notice, ProjectTabs, Projects, Recoverer, SourcesPanel};
 use ve_app::prelude::Widget;
 use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Slots};
 use ve_dash::{Item, Message};
@@ -76,6 +76,8 @@ pub(crate) struct Window {
     pub(crate) keeper: Keeper,
     /// The dialogs and drops that open a file (FILE-3).
     pub(crate) files: Files,
+    /// Save as…, Open projects folder and the recent projects.
+    pub(crate) projects: Projects,
     /// The window's project tabs.
     pub(crate) tabs: ProjectTabs,
     /// The Sources tool, its picks rebuilt each start.
@@ -100,6 +102,7 @@ impl Window {
         Self {
             shell,
             keeper: Keeper::new(caller.clone()),
+            projects: Projects::new(caller.clone(), dialogs.picker.clone()),
             files: Files::new(caller.clone(), dialogs),
             tabs,
             sources: SourcesPanel::new(caller.clone(), now(commands)),
@@ -124,12 +127,18 @@ impl Window {
     pub(crate) fn poll(&mut self, ctx: &egui::Context) -> Vec<Notice> {
         self.keeper.poll(ctx, self.shell.jobs());
         self.files.poll(ctx, self.shell.jobs());
+        self.projects.poll(ctx);
         let tabbed = self.tabs.poll(ctx);
         let recovered = self.recoverer.as_mut().map_or_else(Vec::new, |recoverer| {
             recoverer.poll(ctx);
             recoverer.take_notices()
         });
-        let notices = self.keeper.take_notices().into_iter().chain(self.files.take_notices());
+        let notices = self
+            .keeper
+            .take_notices()
+            .into_iter()
+            .chain(self.files.take_notices())
+            .chain(self.projects.take_notices());
         notices.chain(tabbed).chain(recovered).collect()
     }
 
@@ -182,8 +191,13 @@ impl Window {
             self.files.choose(id, sw_api::sw_api_types::ww_si::Index::new(index));
         }
         for fired in &out.fired {
+            if let Some(key) = &fired.key {
+                self.projects.pick(fired.id, key);
+                continue;
+            }
             self.keeper.fire(fired.id);
             self.files.fire(fired.id);
+            self.projects.fire(fired.id);
         }
         self.files.take_drops(ui.ctx(), |pos| drop_at(ui.ctx(), pos));
         let asked = self.follow_tabs(&out.documents);
@@ -210,8 +224,12 @@ impl Window {
         let blocked = self.keeper.save_blocked().map(std::borrow::Cow::Owned).map_or(Ok(()), Err);
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, blocked.clone());
+        let no_save_dialog = blocked
+            .clone()
+            .and(self.projects.save_as_blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err));
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
-        self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, blocked);
+        self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, no_save_dialog);
+        self.shell.actions_mut().set_dynamic(self.projects.menu());
         let no_dialog = self.files.blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err);
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::OPEN, no_dialog.clone());
@@ -282,6 +300,9 @@ impl Window {
                 Some(id) => self.keeper.close_tab(id),
                 None => self.warn(format!("The tab {key} is gone: its session closed")),
             }
+        }
+        if let Some(rename) = &did.rename {
+            self.tabs.rename(&rename.document, &rename.name);
         }
         if did.new {
             self.tabs.open_new();

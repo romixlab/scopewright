@@ -108,7 +108,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     spilled, a quiet item says where and offers Save as to a path filled with the suggested one. A spill says when on
     the session's clock and why (past `session.spill_bytes`, unsaved for `session.spill_idle`, asked, a file opened or a
     comparison), with the bytes it held, in a notice, that item and `session.current` (`SpillNote`); the log has
-    `session.spilled`. The File menu has Save (Ctrl+S), Save as new (Ctrl+Shift+S) and Close session (Ctrl+W). Closing
+    `session.spilled`. The File menu has Save (Ctrl+S), Save as… (Ctrl+Shift+S, FILE-12), Open projects folder, Recent and Close session (Ctrl+W). Closing
     the session or the window with unsaved changes asks Save, Discard or Cancel, the app's one modal. A recording
     stopped at the RAM limit is a notice. The limits come from the settings and the machine's RAM, and follow a change
     of them. While a save runs, the bar's Jobs list shows how far it got, with no Cancel, the window works on, and
@@ -996,6 +996,21 @@ This file is the single source of truth for what Scopewright does, what is broke
     snapshot `import_dialog_widens`).
 - 🐛 **FILE-11 A 64-bit float file loses bits**: a 64-bit float file is read and stored as 32-bit floats
   (`sw_sound::Stored::of`), because the file reader decodes no wider float. The store holds 64-bit floats (FILE-10).
+- ✅ **FILE-12 File menu: Save as…, projects folder, Recent**: File, Save as… shows the system's save dialog (name and
+  folder, filled with the suggested free name in the projects folder); File, Open projects folder shows that folder in
+  the system's file manager; File, Recent lists the saved projects and the autosaved untitled ones (PLAT-20 spills),
+  each marked which it is, newest first, a click opens one.
+  - Done: `session.recent` and `session.open_projects_folder` (`sw_session_api`, `sw_commands/src/recent.rs`);
+    `Picker::save` and the Save as… action (`sw_session_ui/src/projects/`, `open/native.rs`); the Recent submenu on
+    vhrd_egui's dynamic menu entries (CHR-54, `Projects::menu`). Tests: `sw_commands/tests/it/recover.rs`,
+    `scopewright/tests/it/projects.rs`.
+- ✅ **FILE-14 Rename a project from its tab**: double-click on a project tab (or F2) edits its name in place, Enter
+  keeps, Esc drops; the timeline's title shows the project's name. An untitled project just takes the name; a saved
+  one is renamed on disk, refused with why when the name is taken, holds a path separator, the project is read-only,
+  a comparison, or open in another session.
+  - Done: `session.project.rename` (`sw_session_api`, `sw_commands/src/renaming.rs`); the tab's `renamable` edit
+    (vhrd_egui CHR-59, `sw_session_ui/src/tabs/`); `Timeline` title follows `session_name`. Tests:
+    `sw_commands/tests/it/rename.rs`, `scopewright/tests/it/projects.rs`.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

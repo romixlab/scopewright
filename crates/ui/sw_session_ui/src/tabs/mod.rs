@@ -15,7 +15,7 @@ mod model;
 
 use model::{Command, Done, Listed};
 use sw_api::sw_api_types::SessionId;
-use sw_api::sw_session_api::COMPARED_MAX;
+use sw_api::sw_session_api::{COMPARED_MAX, SESSION_NAME_MAX, SessionInfoOwned};
 use sw_panels::{Api, Changes};
 use sw_settings::SimilarOpens;
 use ve_basics::calls::Feed;
@@ -272,6 +272,7 @@ impl ProjectTabs {
                 doc
             }
         });
+        let doc = renaming(doc, info);
         let doc = if info.read_only { doc.tag(READ_ONLY.0, READ_ONLY.1) } else { doc };
         let doc = if info.compares { doc.tag(COMPARISON.0, COMPARISON.1) } else { doc };
         if self.own {
@@ -307,6 +308,15 @@ impl ProjectTabs {
         match self.session_of(key) {
             Some(id) if self.listed.as_ref().is_some_and(|listed| listed.current != id) => self.send(Command::Attach(id)),
             Some(_) => {}
+            None => self.notice(Tone::Warn, format!("The tab {key} is gone: its session closed")),
+        }
+    }
+
+    /// Names the project of the tab the strip names `key` `name`: an untitled one takes it, a saved one is renamed on
+    /// disk (`session.project.rename`).
+    pub fn rename(&mut self, key: &str, name: &str) {
+        match self.session_of(key) {
+            Some(session) => self.send(Command::Rename { session, name: name.to_owned() }),
             None => self.notice(Tone::Warn, format!("The tab {key} is gone: its session closed")),
         }
     }
@@ -412,5 +422,17 @@ impl ProjectTabs {
             tab.map_or_else(|| format!("session {id}"), |tab| tab.info.name.as_str().to_owned())
         };
         ids.iter().map(name).collect::<Vec<_>>().join(", ")
+    }
+}
+
+/// `doc` that the person can rename in place, or says why not: a comparison takes its name from its projects, a
+/// project another process writes is read-only.
+fn renaming<'a>(doc: DocTab<'a>, info: &SessionInfoOwned) -> DocTab<'a> {
+    if info.compares {
+        doc.rename_off("A comparison is named for the projects it compares")
+    } else if info.read_only {
+        doc.rename_off("Another Scopewright writes this project: it is read-only")
+    } else {
+        doc.renamable(SESSION_NAME_MAX)
     }
 }
