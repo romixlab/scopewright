@@ -4,6 +4,7 @@ use crate::gate::Asked;
 use crate::marks;
 use crate::process::Process;
 use futures_channel::oneshot::Canceled;
+use logweaver_marks::AsyncSpan;
 use std::sync::Arc;
 use sw_actors::{Settled, Waiter};
 use sw_api_types::{ActorId, ApprovalId, Authority, OutcomeOwned, SessionTime};
@@ -37,25 +38,26 @@ impl Woke {
     }
 }
 
-/// While armed, a wait given up by its caller: the approval is withdrawn and the act ends cancelled.
+/// While armed, a wait given up by its caller: the approval is withdrawn, the act ends cancelled, and the span of
+/// the hold is dropped without an end (PLAT-16).
 struct GivenUp {
     process: Arc<Process>,
     actor: ActorId,
     approval: ApprovalId,
     asked: Option<Asked>,
+    span: Option<AsyncSpan>,
 }
 
 impl GivenUp {
-    /// The call, no longer given up when this goes.
-    fn disarm(mut self) -> Asked {
-        self.asked.take().expect("disarmed once")
+    /// The call and its span, no longer given up when this goes.
+    fn disarm(mut self) -> (Asked, AsyncSpan) {
+        (self.asked.take().expect("disarmed once"), self.span.take().expect("disarmed once"))
     }
 }
 
 impl Drop for GivenUp {
     fn drop(&mut self) {
         if let Some(asked) = self.asked.take() {
-            marks::held("given up", self.process.clock.now() - asked.start, asked.path());
             self.process.actors.withdraw(self.approval);
             asked.ended(&self.process, self.actor, OutcomeOwned::Cancelled);
         }
@@ -65,7 +67,14 @@ impl Drop for GivenUp {
 /// Waits for the answer to `held`, then lets the call run on the approver's authority or refuses it.
 pub(crate) async fn wait(process: Arc<Process>, asked: Asked, held: Held) -> Verdict {
     let Held { actor, approval, expires, waiter } = held;
-    let given_up = GivenUp { process: process.clone(), actor, approval, asked: Some(asked) };
+    let span = marks::held(asked.path());
+    let given_up = GivenUp {
+        process: process.clone(),
+        actor,
+        approval,
+        asked: Some(asked),
+        span: Some(span),
+    };
     let sleep = process.clock.sleep_until(expires);
     let settled = async { Woke::Settled(waiter.await) };
     let expired = async {
@@ -73,8 +82,8 @@ pub(crate) async fn wait(process: Arc<Process>, asked: Asked, held: Held) -> Ver
         Woke::Expired
     };
     let woke = futures_lite::future::or(settled, expired).await;
-    let asked = given_up.disarm();
-    marks::held(woke.name(), process.clock.now() - asked.start, asked.path());
+    let (asked, span) = given_up.disarm();
+    marks::held_ended(span, woke.name());
     let (outcome, why) = match woke {
         Woke::Settled(Ok(Settled::Approved { by, .. })) => {
             asked.bind(&process, actor, Some(by), Authority::Approval(approval));

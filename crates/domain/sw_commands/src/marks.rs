@@ -3,11 +3,10 @@
 //! A call's arguments are never logged: they can hold data of the person's. The path, the outcome and the time are.
 
 use crate::devices::MountError;
-use logweaver_marks::{ArgKind, Callsite, Field, Span, Text};
+use logweaver_marks::{ArgKind, AsyncSpan, Callsite, Field, Span, Text, kind};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::PathRefused;
 use sw_actors::{Ruling, head};
-use sw_api_types::SessionSpan;
 use sw_devices::StreamsError;
 use sw_session::TapeError;
 use wire_weaver::call::Error;
@@ -40,28 +39,44 @@ pub(crate) fn ruled(check: &mut Span, ruling: &Ruling) {
     check.str(RULING, name);
 }
 
-/// The call at `path` waited `waited` for a person, until it was `outcome`.
-// TODO(PLAT-16): make this an async span (logweaver CAP-25)
-pub(crate) fn held(outcome: &'static str, waited: SessionSpan, path: &str) {
-    logweaver_marks::info!(
-        name: "call.held",
-        "{path} {outcome} after {waited_ns} ns",
-        outcome: str = outcome,
-        waited_ns: i64 = waited.get(),
-        path: str = head(path, PATH_HEAD_MAX)
-    );
+/// A call held for a person, from the gate's ruling to the hold's end. A guard dropped before an end (the caller
+/// gave the call up) is recorded as dropped (PLAT-16).
+static CALL_HELD: Callsite = Callsite::span("call.held")
+    .with_fields(&[Field::new("path", ArgKind::Str), Field::new("outcome", ArgKind::Str)])
+    .at(module_path!(), file!(), line!());
+
+/// Opens the span of a call at `path` held for a person's answer.
+pub(crate) fn held(path: &str) -> AsyncSpan {
+    let path = head(path, PATH_HEAD_MAX);
+    logweaver_marks::async_span_with(&CALL_HELD, |held| {
+        held.str(0, path);
+    })
 }
 
-/// A device answered the call at `path` after `took`, with `error` when it failed.
-// TODO(PLAT-16): make this an async span (logweaver CAP-25)
-pub(crate) fn device_call(error: Option<&Error>, took: SessionSpan, path: &str) {
-    logweaver_marks::info!(
-        name: "device.call",
-        "{path} answered after {took_ns} ns, ok: {ok}",
-        ok: bool = error.is_none(),
-        took_ns: i64 = took.get(),
-        path: str = head(path, PATH_HEAD_MAX)
-    );
+/// Ends `held` with `outcome`.
+pub(crate) fn held_ended(mut held: AsyncSpan, outcome: &'static str) {
+    held.field::<kind::Str, _>("outcome", outcome);
+    held.end();
+}
+
+/// A call on its way to a device, from the request to its answer. A guard dropped before an end (the call was
+/// cancelled) is recorded as dropped (PLAT-16).
+static DEVICE_CALL: Callsite = Callsite::span("device.call")
+    .with_fields(&[Field::new("path", ArgKind::Str), Field::new("ok", ArgKind::Bool)])
+    .at(module_path!(), file!(), line!());
+
+/// Opens the span of a call at `path` sent to a device.
+pub(crate) fn device_call(path: &str) -> AsyncSpan {
+    let path = head(path, PATH_HEAD_MAX);
+    logweaver_marks::async_span_with(&DEVICE_CALL, |call| {
+        call.str(0, path);
+    })
+}
+
+/// Ends `call` with `error` when the device's answer failed.
+pub(crate) fn device_call_ended(mut call: AsyncSpan, error: Option<&Error>) {
+    call.field::<kind::Bool, _>("ok", &error.is_none());
+    call.end();
     if let Some(error) = error {
         logweaver_marks::warn!(
             name: "device.error",

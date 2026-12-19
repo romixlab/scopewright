@@ -210,12 +210,14 @@ This file is the single source of truth for what Scopewright does, what is broke
     same run. `LOGWEAVER_LOG` selects what is recorded, `RUST_LOG` what the console prints; both start at info.
   - A second window logs to `logs/scopewright_1`. A log that cannot start is a warning in the app, never fatal.
   - Spans: each frame with its page, each check of the gate with path and ruling, each act written to a tape.
-  - Events with their time: calls held for a person, device calls, MCP tool calls. A call's arguments are never logged.
-    Code: `marks.rs` in `sw_commands` and `sw_mcp`. Tests: `tests/it/marks.rs` in both.
+  - Calls held for a person, device calls and MCP tool calls are async spans (PLAT-16). A call's arguments are
+    never logged.
   - Missing: `sw_worker` and `sw_serve` have no process of their own yet; each sets up its log with its `main`
     (DEC-1, AI-6).
-- 📋 **PLAT-16 Async spans**: waits for a person, device calls and MCP calls as spans, on logweaver's async spans
-  (CAP-25, in the pinned commit). Today they are events with their duration.
+- ✅ **PLAT-16 Async spans**: a call held for a person, a device call and an MCP tool call each run as a logweaver
+  async span, held across its `.await`; a call that is given up or cancelled drops its span and records as dropped.
+  Code: `marks.rs`, `held.rs`, `acting.rs` in `sw_commands`; `marks.rs`, `server.rs` in `sw_mcp`. Tests:
+  `tests/it/marks.rs` in both.
 - 📋 **PLAT-17 Own log on the timeline**: Scopewright opens its own log as a tape through `logweaver_decoder`. `later`
 - ✅ **PLAT-18 Layered settings**: settings come from the defaults, `/etc/scopewright/scopewright.toml`,
   `~/.config/scopewright/scopewright.toml`, the nearest project `scopewright.toml` (or `--config FILE`), the

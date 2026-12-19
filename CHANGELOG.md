@@ -23,6 +23,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The launcher runs the app as its child, restarts it on request and notes a crash (PLAT-45).
 - Projects and untitled spills live in `~/Scopewright`, moved there once from the data folder, with a notice (PLAT-46).
 - File, Save as new becomes Save as…: it shows the save dialog for a name and folder (FILE-12).
+- Calls held for a person, device calls and MCP tool calls are async spans, not plain events (PLAT-16).
 
 ## [0.27.0] - 2026-12-19
 

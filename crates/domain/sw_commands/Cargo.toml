@@ -71,7 +71,7 @@ sw_fake_device = { workspace = true }
 sw_hub_testkit = { workspace = true }
 sw_sound_testkit = { workspace = true }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "test-util", "time"] }
+tokio = { workspace = true, features = ["macros", "sync", "test-util", "time"] }
 
 [lints]
 workspace = true

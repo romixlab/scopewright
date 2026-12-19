@@ -57,9 +57,13 @@ impl ByPath for Acting {
         });
         Box::pin(async move {
             let sent = process.clock.now();
-            let answer = self.inner.request(cx, path, op).await;
+            let span = marks::device_call(&text);
+            let answer = span
+                .in_future_with(self.inner.request(cx, path, op), |span, answer| {
+                    marks::device_call_ended(span, answer.as_ref().err());
+                })
+                .await;
             let answered = process.clock.now();
-            marks::device_call(answer.as_ref().err(), answered - sent, &text);
             if let Some(port) = line {
                 configured(&process.lines, &self.role, port, &answer);
             }
