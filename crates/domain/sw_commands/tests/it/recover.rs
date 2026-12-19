@@ -138,7 +138,10 @@ async fn recent_lists_saved_and_untitled_projects_each_marked() {
     let listed = bench.served.session().recent(&cx).await.expect("readable");
     let kinds: Vec<_> = listed.iter().map(|found| found.kind).collect();
     assert_eq!(kinds.len(), 2, "one saved, one untitled: {listed:?}");
-    assert!(kinds.contains(&RecentKind::Saved) && kinds.contains(&RecentKind::Untitled), "each marked: {kinds:?}");
+    assert!(
+        kinds.contains(&RecentKind::Saved) && kinds.contains(&RecentKind::Untitled),
+        "each marked: {kinds:?}"
+    );
     assert!(listed[0].age <= listed[1].age, "newest first: {listed:?}");
     let untitled = listed.iter().find(|found| found.kind == RecentKind::Untitled).expect("the spill");
     bench.served.session().open(&cx, untitled.path.clone()).await.expect("a recent project opens");

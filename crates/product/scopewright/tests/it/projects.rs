@@ -34,7 +34,10 @@ fn save_as_asks_the_dialog_for_a_path_and_saves_there() {
     until(&mut h, "the save reports", |h| h.query_by_label_contains("Saved as").is_some());
     assert!(chosen.exists(), "the project is where the dialog said");
     let [suggested] = picker.suggested().try_into().expect("one dialog");
-    assert!(suggested.starts_with(root.path().join("projects")), "the dialog starts in the projects folder: {suggested:?}");
+    assert!(
+        suggested.starts_with(root.path().join("projects")),
+        "the dialog starts in the projects folder: {suggested:?}"
+    );
     assert_eq!(suggested.extension().and_then(|e| e.to_str()), Some("wwt"));
 }
 
@@ -52,7 +55,10 @@ fn closing_the_save_dialog_saves_nothing() {
     until(&mut h, "the dialog is asked", |_| !picker.suggested().is_empty());
     h.run_steps(10);
     assert!(h.query_by_label_contains("Saved as").is_none(), "no save");
-    assert!(!root.path().join("projects").read_dir().is_ok_and(|mut dir| dir.next().is_some()), "no project file");
+    assert!(
+        !root.path().join("projects").read_dir().is_ok_and(|mut dir| dir.next().is_some()),
+        "no project file"
+    );
 }
 
 /// A saved project at `root`/projects/`name`.wwt, and an untitled one a crash left: both with a comment.
@@ -60,7 +66,9 @@ fn saved_and_untitled(root: &std::path::Path, name: &str) {
     let saved = Session::on_files("roman", [3; 16], root.to_owned(), Limits::default()).expect("an untitled project");
     crate::recover::commented(&saved);
     let file = root.join("projects").join(format!("{name}.wwt"));
-    let path = MaxLen::new(file.to_str().expect("text").to_owned()).map(sw_api::sw_session_api::ProjectPathOwned).expect("short");
+    let path = MaxLen::new(file.to_str().expect("text").to_owned())
+        .map(sw_api::sw_session_api::ProjectPathOwned)
+        .expect("short");
     block_on(saved.served().session().project().save_as(&CallContext::local(), path)).expect("saved");
     for _ in 0..500 {
         if file.exists() && !crate::keep::unsaved(&saved) {
@@ -88,9 +96,13 @@ fn file_recent_lists_saved_and_untitled_projects_and_opens_one() {
     h.get_by_label("Recent").click();
     h.run_steps(30);
     h.snapshot_options("file_recent", &sw_ui_testkit::snapshot_options());
-    until(&mut h, "both kinds are listed", |h| h.query_by_label_contains("untitled, ").is_some() && h.query_by_label("bench").is_some());
+    until(&mut h, "both kinds are listed", |h| {
+        h.query_by_label_contains("untitled, ").is_some() && h.query_by_label("bench").is_some()
+    });
     h.run_steps(2);
     h.snapshot_options("file_recent", &sw_ui_testkit::snapshot_options());
     h.get_by_label_contains("bench").click();
-    until(&mut h, "the project opens in a tab of its own", |h| h.query_all_by_label("bench").count() > 0 && h.query_by_label("Recent").is_none());
+    until(&mut h, "the project opens in a tab of its own", |h| {
+        h.query_all_by_label("bench").count() > 0 && h.query_by_label("Recent").is_none()
+    });
 }

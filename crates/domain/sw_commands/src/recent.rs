@@ -16,7 +16,9 @@ use ww_si::{Count, Secs};
 /// The recent projects of `folders` and the untitled ones in `untitled`, newest first, at most [RECENT_MAX].
 pub(crate) fn list(folders: &Folders, untitled: &[Recoverable]) -> Vec<RecentProjectOwned> {
     let now = SystemTime::now();
-    let saved = saved(&folders.projects()).into_iter().map(|(path, bytes, written)| (path, RecentKind::Saved, bytes, written));
+    let saved = saved(&folders.projects())
+        .into_iter()
+        .map(|(path, bytes, written)| (path, RecentKind::Saved, bytes, written));
     let left = untitled.iter().map(|found| {
         let written = now.checked_sub(std::time::Duration::from_secs(found.age.get())).unwrap_or(SystemTime::UNIX_EPOCH);
         (found.path.clone(), RecentKind::Untitled, found.bytes.get(), written)
@@ -26,8 +28,15 @@ pub(crate) fn list(folders: &Folders, untitled: &[Recoverable]) -> Vec<RecentPro
     all.into_iter()
         .filter_map(|(path, kind, bytes, written)| {
             let text = MaxLen::<String, PROJECT_PATH_MAX>::new(path.to_str()?.to_owned()).ok()?;
-            let age = now.duration_since(written).map_or(0, |elapsed| u32::try_from(elapsed.as_secs()).unwrap_or(u32::MAX));
-            Some(RecentProjectOwned { path: ProjectPathOwned(text), kind, bytes: Count::new(bytes), age: Secs::new(age) })
+            let age = now
+                .duration_since(written)
+                .map_or(0, |elapsed| u32::try_from(elapsed.as_secs()).unwrap_or(u32::MAX));
+            Some(RecentProjectOwned {
+                path: ProjectPathOwned(text),
+                kind,
+                bytes: Count::new(bytes),
+                age: Secs::new(age),
+            })
         })
         .take(RECENT_MAX)
         .collect()
@@ -36,7 +45,9 @@ pub(crate) fn list(folders: &Folders, untitled: &[Recoverable]) -> Vec<RecentPro
 /// The projects in `folder`, each a `.wwt` folder (or a single file): path, bytes and when last written; none for a
 /// folder that cannot be read.
 fn saved(folder: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
-    let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
     entries
         .flatten()
         .filter(|entry| entry.path().extension().is_some_and(|extension| extension == EXTENSION))
@@ -98,9 +109,16 @@ mod tests {
                 .expect("mtime");
         }
         File::create(folders.projects().join("notes.txt")).expect("not a project");
-        let spill = Recoverable { path: PathBuf::from("/untitled/a-0"), bytes: Bytes::new(5), age: Secs::new(5 * 86_400) };
+        let spill = Recoverable {
+            path: PathBuf::from("/untitled/a-0"),
+            bytes: Bytes::new(5),
+            age: Secs::new(5 * 86_400),
+        };
         let listed = list(&folders, &[spill]);
-        let seen: Vec<_> = listed.iter().map(|found| (found.path.0.as_str().rsplit('/').next().unwrap_or("").to_owned(), found.kind)).collect();
+        let seen: Vec<_> = listed
+            .iter()
+            .map(|found| (found.path.0.as_str().rsplit('/').next().unwrap_or("").to_owned(), found.kind))
+            .collect();
         assert_eq!(
             seen,
             [

@@ -8,14 +8,14 @@
 
 mod model;
 
-use crate::keep::SAVE_AS;
+use crate::keep::{SAVE_AS, file_action};
 use crate::notice::{Notice, poll_feed, send_or_notice};
 use crate::open::{NO_DIALOG, Picker};
 use model::Done;
 use std::sync::Arc;
+use sw_api::sw_session_api::RecentKind;
 use sw_api::sw_session_api::RecentProjectOwned;
 use sw_panels::Api;
-use sw_api::sw_session_api::RecentKind;
 use ve_basics::actions::{Action, DynamicEntry, DynamicMenu};
 use ve_basics::calls::Feed;
 use ve_theme::Tone;
@@ -33,15 +33,10 @@ const PERIOD: Secs<u32> = Secs::new(10);
 /// The File menu's Save as… and Open projects folder.
 pub fn actions() -> [Action; 2] {
     [
-        Action::new(SAVE_AS, "Save as…")
-            .group("File")
-            .order(21)
+        file_action(SAVE_AS, "Save as…", 21)
             .keys(&["Ctrl+Shift+S"])
             .help("Save the session under a name and in a folder you pick in the save dialog, and go on there; a recording goes on"),
-        Action::new(OPEN_FOLDER, "Open projects folder")
-            .group("File")
-            .order(22)
-            .help("Show the folder the projects are saved to in the system's file manager"),
+        file_action(OPEN_FOLDER, "Open projects folder", 22).help("Show the folder the projects are saved to in the system's file manager"),
     ]
 }
 
@@ -58,7 +53,14 @@ pub struct Projects {
 impl Projects {
     /// The commands over `api`, the command API behind its gate, asking through `picker`; with none, the dialog is off.
     pub fn new(api: Api, picker: Option<Arc<dyn Picker>>) -> Self {
-        Self { feed: Feed::new(PERIOD.into()), api, picker, recent: Vec::new(), read_error: None, notices: Vec::new() }
+        Self {
+            feed: Feed::new(PERIOD.into()),
+            api,
+            picker,
+            recent: Vec::new(),
+            read_error: None,
+            notices: Vec::new(),
+        }
     }
 
     /// Asks through `picker` from now on, such as a test's answer.

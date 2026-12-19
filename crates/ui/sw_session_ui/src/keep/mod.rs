@@ -31,7 +31,7 @@ pub use ram::MEMORY;
 
 /// The File menu's Save.
 pub const SAVE: &str = "session.project.save";
-/// The File menu's Save as…, and the path of a save's job: its action is in [crate::projects].
+/// The File menu's Save as…, and the path of a save's job: its action is in the projects module.
 pub const SAVE_AS: &str = "session.project.save_as";
 /// The File menu's Close session.
 pub const CLOSE: &str = "session.project.close";
@@ -39,17 +39,18 @@ pub const CLOSE: &str = "session.project.close";
 /// How long after a failed read the keeping reads again.
 const RETRY: Millis<u32> = Millis::new(1_000);
 
-/// The File menu's actions on the session: Save and Close; Save as… is [crate::projects].
+/// A File menu action `label` at `order`, to give its keys and help.
+pub(crate) fn file_action(id: &'static str, label: &'static str, order: i32) -> Action {
+    Action::new(id, label).group("File").order(order)
+}
+
+/// The File menu's actions on the session: Save and Close; Save as… is in the projects module.
 pub fn actions() -> [Action; 2] {
     [
-        Action::new(SAVE, "Save")
-            .group("File")
-            .order(20)
+        file_action(SAVE, "Save", 20)
             .keys(&["Ctrl+S"])
             .help("Save the session where it was opened or saved; a new one under a free name in the projects folder"),
-        Action::new(CLOSE, "Close session")
-            .group("File")
-            .order(30)
+        file_action(CLOSE, "Close session", 30)
             .keys(&["Ctrl+W"])
             .help("Close the session; with unsaved changes it asks to save, discard or cancel first"),
     ]

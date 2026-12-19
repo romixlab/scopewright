@@ -48,9 +48,9 @@ mod read;
 mod read_only;
 #[cfg(not(target_arch = "wasm32"))]
 mod reading;
-mod record;
 #[cfg(not(target_arch = "wasm32"))]
 mod recent;
+mod record;
 mod recovery;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]

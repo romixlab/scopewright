@@ -25,8 +25,9 @@ use std::sync::Arc;
 use sw_api_types::{LimitError, SessionId, TAPE_NAME_MAX, TargetOwned, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
-    AlignmentOwned, COMPARED_MAX, ComparisonOwned, ProjectPathOwned, RECENT_MAX, RUNS_MAX, RecentProjectOwned, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX,
-    SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, UNTITLED_MAX, UntitledInfoOwned, ViewLayoutOwned,
+    AlignmentOwned, COMPARED_MAX, ComparisonOwned, ProjectPathOwned, RECENT_MAX, RUNS_MAX, RecentProjectOwned, RunInfo, RunKind,
+    SESSION_NAME_MAX, SESSIONS_MAX, SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, UNTITLED_MAX, UntitledInfoOwned,
+    ViewLayoutOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};

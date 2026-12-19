@@ -133,7 +133,12 @@ impl Window {
             recoverer.poll(ctx);
             recoverer.take_notices()
         });
-        let notices = self.keeper.take_notices().into_iter().chain(self.files.take_notices()).chain(self.projects.take_notices());
+        let notices = self
+            .keeper
+            .take_notices()
+            .into_iter()
+            .chain(self.files.take_notices())
+            .chain(self.projects.take_notices());
         notices.chain(tabbed).chain(recovered).collect()
     }
 
@@ -219,8 +224,9 @@ impl Window {
         let blocked = self.keeper.save_blocked().map(std::borrow::Cow::Owned).map_or(Ok(()), Err);
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, blocked.clone());
-        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
-        let no_save_dialog = blocked.clone().and(self.projects.save_as_blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err));
+        let no_save_dialog = blocked
+            .clone()
+            .and(self.projects.save_as_blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err));
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, no_save_dialog);
         self.shell.actions_mut().set_dynamic(self.projects.menu());
