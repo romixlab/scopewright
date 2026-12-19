@@ -1,44 +1,33 @@
-//! The update bar in the bottom bar and the app's updater (PLAT-48).
+//! The updates in the top bar's build badge and the app's updater (PLAT-48).
 //!
-//! vhrd_egui's `ve_update::UpdateBar` draws what an [UpdateSource] shows: the running version, whose menu switches
-//! between the kept releases, the update check's state and Restart once a newer release is installed. In the app the
+//! vhrd_egui's `ve_update::UpdateBadge` adds what an [UpdateSource] shows to the badge of the running version: the
+//! channel, a mark and Restart once a newer release is installed, the update check's state beside it, and the
+//! check and the kept releases first in its menu. In the app the
 //! source is `ve_self_update`'s updater ([start]), which does every file and network step on its own thread, so no
-//! network or a hanging server never delays a frame; a build that does not update itself shows its version only.
-//! The same source answers the `updates` commands, so an agent and the palette do what the bar does.
+//! network or a hanging server never delays a frame; a build that does not update itself says so in the menu. The
+//! same source answers the `updates` commands, so an agent and the palette do what the badge does.
 
 mod source;
 mod updater;
 
 use std::sync::Arc;
 
-use egui::{Rect, UiBuilder, vec2};
 use sw_commands::Commands;
-use ve_dash::Item;
-use ve_update::{Relaunch, Running, UpdateBar};
+use ve_theme::topbar::BadgeExtra;
+use ve_update::{Relaunch, Running, UpdateBadge};
 
 #[cfg(target_os = "linux")]
 pub use source::{LINUX_INSTALL, place};
 pub use source::{MANIFESTS_URL, UpdateSource, config, keys, launched, relaunch, settings_of, start};
 
-/// The bottom bar's slot of the update bar.
-pub(crate) const SLOT: &str = "updates";
-/// The slot's name, as accessibility and the bottom bar's fold give it.
-pub const SLOT_NAME: &str = "Updates";
 /// Why Restart asks first while a capture of any open session records.
 pub const RECORDING: &str = "A capture records: a restart now stops it.";
-/// The widest the slot grows, in points.
-const WIDTH_MAX_PX: f32 = 720.0;
-/// The slot's width before the bar was drawn once, in points.
-const WIDTH_FIRST_PX: f32 = 120.0;
-
-/// The main window's update bar over its source, and the restart it plans.
+/// The main window's updates over their source, and the restart they plan.
 pub struct Updates {
     source: Arc<dyn UpdateSource>,
     relaunch: Relaunch,
     /// Whether a capture records, for Restart to ask first.
     commands: Commands,
-    /// Transient: the width the bar took in the last frame.
-    width: f32,
     /// The `[updates]` settings the source last took.
     given: sw_settings::UpdatesSettings,
     /// The clock ages count to, in seconds since 1970; the system's when `None`.
@@ -50,7 +39,7 @@ pub struct Updates {
 }
 
 impl Updates {
-    /// The bar over `source`, which runs with `given`; Restart plans into `relaunch` and asks first while a capture
+    /// The updates over `source`, which runs with `given`; Restart plans into `relaunch` and asks first while a capture
     /// of `commands` records.
     pub fn new(source: Arc<dyn UpdateSource>, given: sw_settings::UpdatesSettings, relaunch: Relaunch, commands: Commands) -> Self {
         Self {
@@ -59,7 +48,6 @@ impl Updates {
             commands,
             given,
             now_unix: None,
-            width: WIDTH_FIRST_PX,
             marked: false,
             told: false,
         }
@@ -81,28 +69,15 @@ impl Updates {
         })
     }
 
-    /// The bottom bar's entry, as wide as the bar was in the last frame.
-    pub(crate) fn item(&self) -> Item {
-        Item::slot(SLOT, SLOT_NAME, self.width)
-    }
-
-    /// Draws the bar into its slot; a change of its width shows in the next frame.
-    pub fn ui(&mut self, ui: &mut egui::Ui) {
+    /// What the top bar's build badge gets this frame; Restart asks first while a capture records.
+    pub fn badge(&self, ctx: &egui::Context) -> BadgeExtra<'_> {
         let busy = self.commands.any_records().then_some(RECORDING);
-        let room = Rect::from_min_size(ui.max_rect().min, vec2(WIDTH_MAX_PX, ui.max_rect().height()));
-        let drawn = ui.scope_builder(UiBuilder::new().max_rect(room).layout(*ui.layout()), |ui| {
-            let bar = UpdateBar::new(&*self.source, &self.relaunch).busy(busy);
-            let bar = match self.now_unix {
-                Some(now) => bar.now_unix(now),
-                None => bar,
-            };
-            bar.show(ui).rect.width()
-        });
-        let width = drawn.inner.ceil().min(WIDTH_MAX_PX);
-        if (width - self.width).abs() >= 1.0 {
-            self.width = width;
-            ui.ctx().request_repaint();
-        }
+        let badge = UpdateBadge::new(&*self.source, &self.relaunch).busy(busy);
+        let badge = match self.now_unix {
+            Some(now) => badge.now_unix(now),
+            None => badge,
+        };
+        badge.extra(ctx)
     }
 
     /// Gives the source the `[updates]` settings when they changed.

@@ -96,16 +96,17 @@ This file is the single source of truth for what Scopewright does, what is broke
     release, a switch back, an uninstall that leaves no file).
   - Missing: a person checks the installer once on a Windows PC by hand. An uninstall while the app runs leaves its
     locked release folder behind. An update by the app does not change the uninstall entry's version yet (W9).
-- ✅ **PLAT-48 Updates in the app**: the update bar on the right of the bottom bar (`crates/product/scopewright/src/updates/`),
-  vhrd_egui's `ve_update` over `ve_self_update`, which checks, downloads and switches on its own thread: no network
+- ✅ **PLAT-48 Updates in the app**: the updates live in the top bar's build badge (`crates/product/scopewright/src/updates/`),
+  vhrd_egui's `ve_update::UpdateBadge` (its CHR-60) over `ve_self_update`, which checks, downloads and switches on its own thread: no network
   or a hanging server never delays a frame.
-  - The bar shows the running version, whose menu switches between the kept releases and checks now; then a newer
-    release's download, its check and Restart. A dev build and a distribution's package (`SW_UPDATE_EXPLANATION` at
-    build time) show the version only.
-  - The build embeds `deploy/release-keys/{release,backup}.pub` where both exist. Without them the bar's Check says
+  - The badge shows the running version and the channel; a mark once a newer release is installed. Beside it: a
+    newer release's download, its check and Restart. Its menu checks now and switches between the kept releases. A
+    dev build and a distribution's package (`SW_UPDATE_EXPLANATION` at build time) say so in the menu. The bottom
+    bar has no update entry.
+  - The build embeds `deploy/release-keys/{release,backup}.pub` where both exist. Without them the menu's Check says
     why; the kept releases and switching still work.
   - Restart asks first while a capture of any open session records. After a restart into another release the bottom
-    bar says "Updated to VERSION"; the release's trial ends once its window has drawn. Under a launcher that watches it
+    bar's messages say "Updated to VERSION"; the release's trial ends once its window has drawn. Under a launcher that watches it
     Restart exits with the launcher's restart code, and the window's placement waits for the new process.
   - The `[updates]` settings (`crates/foundation/sw_settings/src/updates.rs`) and their Settings page; the commands
     `updates.status`, `check`, `download`, `switch` and `restart` act on the same updater.

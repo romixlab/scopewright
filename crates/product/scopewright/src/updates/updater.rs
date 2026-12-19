@@ -1,4 +1,4 @@
-//! The `updates` commands over the update bar's source (PLAT-48): what `sw_commands` calls for a person, the
+//! The `updates` commands over the badge's update source (PLAT-48): what `sw_commands` calls for a person, the
 //! palette or an agent.
 
 use std::sync::Arc;

@@ -1,5 +1,5 @@
-//! The update bar in the bottom bar (PLAT-48): each state through a fake source, also a snapshot; Restart asks first
-//! while a capture records; a restart under a watching launcher; "Updated to" after a restart into another release;
+//! The updates in the top bar's build badge (PLAT-48): each state through a fake source, also a snapshot; the bottom
+//! bar has no update entry; Restart asks first while a capture records; a restart under a watching launcher; "Updated to" after a restart into another release;
 //! the `updates` commands over the same source; and the updater with and without the build's release keys.
 
 use std::path::PathBuf;
@@ -8,7 +8,7 @@ use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
-use egui::vec2;
+use egui::{Theme, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
@@ -19,9 +19,11 @@ use sw_api::sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_api::sw_updates_api::{CheckStateOwned, Updates as _, UpdatesError};
 use sw_fake_device::FakePortwright;
 use sw_settings::UpdatesSettings;
+use ve_basics::{BADGE_HOVER, BuildInfo};
 use ve_release::layout::{Layout, ReleaseInfo, Source};
 use ve_self_update::SelfManaged;
-use ve_update::{CHECK, DOWNLOAD, RESTART, Relaunch, Release, Releases, Running, SWITCH, Tone, UpdateState, View};
+use ve_theme::topbar::{Brand, Desktop, TopBar, TopBarSettings};
+use ve_update::{CHECK, Channel, DOWNLOAD, RESTART, Relaunch, Release, Releases, Running, SWITCH, Tone, UPDATES, UpdateState, View};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use wire_weaver::prelude::MaxLen;
@@ -38,10 +40,19 @@ const NOW: i64 = 1_800_000_000;
 const HOUR: i64 = 3600;
 /// What a restart starts.
 const PROGRAM: &str = "/home/user/.local/share/scopewright/current/scopewright";
-/// The bar's strip: wide enough for its widest state, one line high.
-const STRIP: egui::Vec2 = vec2(760.0, 40.0);
-/// Room below the strip for the menu of kept releases.
-const WITH_MENU: egui::Vec2 = vec2(760.0, 300.0);
+/// The build the badge names: the kept release `c`.
+const INFO: BuildInfo = BuildInfo {
+    name: "scopewright",
+    version: "0.4.2",
+    git_sha: "a1b2c3d",
+    build_time: "19 Dec 2026 10:00",
+    debug: false,
+    commit_unix: None,
+};
+/// The top bar's strip: wide enough for the badge's widest part, one line high.
+const STRIP: egui::Vec2 = vec2(1000.0, 40.0);
+/// Room below the strip for the badge's menu.
+const WITH_MENU: egui::Vec2 = vec2(1000.0, 560.0);
 /// How long a test waits for the updater's thread before it fails: far beyond any step, never part of an outcome.
 const PATIENCE: Duration = Duration::from_secs(60);
 /// Why a build without release keys checks nothing, in the updater's words.
@@ -128,6 +139,7 @@ fn checked(state: UpdateState) -> ve_update::Updates {
         last_checked_unix: Some(NOW - 60),
         newest_seen: Some("0.4.2".to_owned()),
         check: Ok(()),
+        channel: Channel::Stable,
         about: "Checks the stable channel at start and every 24 h; downloads a newer release.".to_owned(),
     }
 }
@@ -170,19 +182,37 @@ fn recording(session: &Session) {
     block_on(session.served().capture().record(&CallContext::local(), spec)).expect("the receiver records");
 }
 
-/// The bar alone in a window of `size` over `fake`, Restart asking first while `session` records.
+/// The top bar alone in a window of `size`, its badge with the updates over `fake`, Restart asking first while
+/// `session` records.
 fn bar(fake: &Arc<Fake>, session: &Session, relaunch: &Relaunch, size: egui::Vec2) -> Harness<'static, Updates> {
     let updates = Updates::new(fake.clone(), UpdatesSettings::default(), relaunch.clone(), session.commands().clone());
-    let mut h = Harness::builder()
-        .with_size(size)
-        .wgpu()
-        .build_ui_state(|ui, u: &mut Updates| u.ui(ui), updates.now_unix(NOW));
+    let mut h = Harness::builder().with_size(size).with_theme(Theme::Dark).wgpu().build_ui_state(
+        |ui, u: &mut Updates| {
+            let bg = ve_theme::Tokens::of(ui.ctx(), Theme::Dark).colors.bg;
+            ui.painter().rect_filled(ui.ctx().viewport_rect(), 0.0, bg);
+            let brand = Brand::new("Scopewright", &INFO);
+            TopBar::new(&brand, &TopBarSettings::default())
+                .desktop(Desktop::Tiling)
+                .badge_extra(u.badge(ui.ctx()))
+                .show(ui);
+        },
+        updates.now_unix(NOW),
+    );
     ve_theme::setup(&h.ctx);
+    // the part beside the badge takes its width in the frame after it was drawn
     h.run_steps(4);
     h
 }
 
-/// Snapshots the bar over `view` as `name`.
+/// Opens the badge's menu, with room for it.
+fn open_menu(h: &mut Harness<'static, Updates>) {
+    h.set_size(WITH_MENU);
+    h.run_steps(2);
+    h.get_by_label(BADGE_HOVER).click();
+    h.run_steps(2);
+}
+
+/// Snapshots the top bar over `view` as `name`.
 fn snapshot(view: View, name: &str) -> Harness<'static, Updates> {
     let session = Session::new("roman", [1; 16]);
     let mut h = bar(&Fake::new(view), &session, &Relaunch::new(), STRIP);
@@ -192,28 +222,31 @@ fn snapshot(view: View, name: &str) -> Harness<'static, Updates> {
 
 #[test]
 fn a_development_build_shows_its_version_only() {
-    let h = snapshot(unmanaged("0.4.2 (a1b2c3d), a development build"), "update_bar_development");
-    h.get_by_label("0.4.2 (a1b2c3d), a development build");
+    let mut h = snapshot(unmanaged("0.4.2 (a1b2c3d), a development build"), "update_badge_development");
     assert!(h.query_by_label(RESTART).is_none());
+    open_menu(&mut h);
+    h.get_by_label("0.4.2 (a1b2c3d), a development build");
 }
 
 #[test]
 fn a_package_shows_its_version_only() {
-    let h = snapshot(unmanaged("0.4.2, updated by the distribution's packages"), "update_bar_packaged");
-    h.get_by_label("0.4.2, updated by the distribution's packages");
+    let mut h = snapshot(unmanaged("0.4.2, updated by the distribution's packages"), "update_badge_packaged");
     assert!(h.query_by_label(RESTART).is_none());
+    open_menu(&mut h);
+    h.get_by_label("0.4.2, updated by the distribution's packages");
 }
 
 #[test]
 fn the_running_release_is_current() {
-    let h = snapshot(managed("c", "c", UpdateState::Idle), "update_bar_current");
-    h.get_by_label("0.4.2 (a1b2c3d)");
+    let h = snapshot(managed("c", "c", UpdateState::Idle), "update_badge_current");
+    h.get_by_label(BADGE_HOVER);
     assert!(h.query_by_label(RESTART).is_none());
+    assert!(h.query_by_label(UPDATES).is_none(), "nothing beside the badge, no fold");
 }
 
 #[test]
 fn a_check_a_person_asked_for_shows_while_it_runs() {
-    let h = snapshot(managed("c", "c", UpdateState::Checking { manual: true }), "update_bar_checking");
+    let h = snapshot(managed("c", "c", UpdateState::Checking { manual: true }), "update_badge_checking");
     h.get_by_label("Checking for updates");
 }
 
@@ -223,7 +256,7 @@ fn a_check_a_person_asked_for_says_up_to_date_for_a_moment() {
     if let Some(updates) = view.updates.as_mut() {
         updates.last_checked_unix = Some(NOW - 3);
     }
-    let h = snapshot(view, "update_bar_up_to_date");
+    let h = snapshot(view, "update_badge_up_to_date");
     h.get_by_label("Up to date");
 }
 
@@ -233,7 +266,7 @@ fn a_newer_release_downloads_on_a_click() {
     let fake = Fake::new(managed("c", "c", available));
     let session = Session::new("roman", [1; 16]);
     let mut h = bar(&fake, &session, &Relaunch::new(), STRIP);
-    h.snapshot_options("update_bar_available", &sw_ui_testkit::snapshot_options());
+    h.snapshot_options("update_badge_available", &sw_ui_testkit::snapshot_options());
     h.get_by_label(DOWNLOAD).click();
     h.run_steps(2);
     assert_eq!(fake.downloads.load(Ordering::Relaxed), 1);
@@ -242,22 +275,24 @@ fn a_newer_release_downloads_on_a_click() {
 #[test]
 fn a_download_shows_how_far() {
     let downloading = UpdateState::Downloading { version: "0.4.3".to_owned(), done: 9 << 20, total: 24 << 20 };
-    let h = snapshot(managed("c", "c", downloading), "update_bar_downloading");
+    let h = snapshot(managed("c", "c", downloading), "update_badge_downloading");
     h.get_by_label("Downloading 0.4.3");
     h.get_by_label("37%");
 }
 
 #[test]
 fn a_download_is_verified_before_it_installs() {
-    let h = snapshot(managed("c", "c", UpdateState::Verifying { version: "0.4.3".to_owned() }), "update_bar_verifying");
+    let h = snapshot(managed("c", "c", UpdateState::Verifying { version: "0.4.3".to_owned() }), "update_badge_verifying");
     h.get_by_label("Verifying 0.4.3");
 }
 
 #[test]
 fn a_failed_update_says_why() {
     let failed = UpdateState::Failed { reason: "the server did not answer in 30 s".to_owned() };
-    let h = snapshot(managed("c", "c", failed), "update_bar_failed");
-    h.get_by_label("Update failed: the server did not answer in 30 s");
+    let mut h = snapshot(managed("c", "c", failed), "update_badge_failed");
+    h.get_by_label("Update failed").hover();
+    h.run();
+    h.get_by_label_contains("Update failed: the server did not answer in 30 s");
 }
 
 #[test]
@@ -265,8 +300,10 @@ fn a_newer_installed_release_restarts_on_a_click() {
     let fake = Fake::new(managed("b", "c", UpdateState::Idle));
     let (session, relaunch) = (Session::new("roman", [1; 16]), Relaunch::new());
     let mut h = bar(&fake, &session, &relaunch, STRIP);
-    h.snapshot_options("update_bar_restart", &sw_ui_testkit::snapshot_options());
-    h.get_by_label_contains("New version installed: 0.4.2 (a1b2c3d)");
+    h.snapshot_options("update_badge_restart", &sw_ui_testkit::snapshot_options());
+    h.get_by_label(BADGE_HOVER).hover();
+    h.run();
+    h.get_by_label_contains("New version 0.4.2 (a1b2c3d) installed: Restart starts it.");
     h.get_by_label(RESTART).click();
     h.run_steps(2);
     let planned = relaunch.planned().expect("a restart planned");
@@ -304,19 +341,19 @@ fn restart_asks_first_while_a_capture_records() {
     let fake = Fake::new(managed("b", "c", UpdateState::Idle));
     let (session, relaunch) = (Session::new("roman", [1; 16]), Relaunch::new());
     recording(&session);
-    let mut h = bar(&fake, &session, &relaunch, vec2(760.0, 72.0));
+    let mut h = bar(&fake, &session, &relaunch, STRIP);
     h.get_by_label(RESTART).click();
-    h.run_steps(2);
-    h.snapshot_options("update_bar_confirm_recording", &sw_ui_testkit::snapshot_options());
+    h.run();
+    h.snapshot_options("update_badge_confirm_recording", &sw_ui_testkit::snapshot_options());
     h.get_by_label(&format!("{RECORDING} Restart anyway?"));
     assert!(relaunch.planned().is_none(), "nothing restarts before the answer");
     h.get_by_label("Keep running").click();
-    h.run_steps(2);
+    h.run();
     assert!(relaunch.planned().is_none(), "kept running");
     h.get_by_label(RESTART).click();
-    h.run_steps(2);
+    h.run();
     h.get_by_label("Restart anyway").click();
-    h.run_steps(2);
+    h.run();
     assert!(relaunch.planned().is_some(), "restarted on the second answer");
 }
 
@@ -324,17 +361,16 @@ fn restart_asks_first_while_a_capture_records() {
 fn the_menu_checks_and_switches_to_a_kept_release() {
     let fake = Fake::new(managed("c", "c", UpdateState::Idle));
     let session = Session::new("roman", [1; 16]);
-    let mut h = bar(&fake, &session, &Relaunch::new(), WITH_MENU);
-    h.get_by_label("0.4.2 (a1b2c3d)").click();
-    h.run_steps(2);
+    let mut h = bar(&fake, &session, &Relaunch::new(), STRIP);
+    open_menu(&mut h);
+    h.snapshot_options("update_badge_menu", &sw_ui_testkit::snapshot_options());
     h.get_by_label(CHECK).click();
-    h.run_steps(2);
+    h.run();
     assert_eq!(fake.checks.load(Ordering::Relaxed), 1);
-    h.get_by_label("0.4.2 (a1b2c3d)").click();
-    h.run_steps(2);
+    assert!(h.query_by_label(CHECK).is_some(), "the menu stays open after Check");
     // Newest first: the running release's Switch is disabled, the older one's switches.
     h.get_all_by_label(SWITCH).last().expect("a Switch per kept release").click();
-    h.run_steps(2);
+    h.run();
     assert_eq!(*fake.switched.lock().unwrap_or_else(PoisonError::into_inner), ["b"]);
 }
 
@@ -348,10 +384,9 @@ fn a_build_without_keys_says_why_in_the_menu() {
         updates.newest_seen = None;
     }
     let session = Session::new("roman", [1; 16]);
-    let mut h = bar(&Fake::new(view), &session, &Relaunch::new(), WITH_MENU);
-    h.get_by_label("0.4.2 (a1b2c3d)").click();
-    h.run_steps(2);
-    h.snapshot_options("update_bar_no_keys", &sw_ui_testkit::snapshot_options());
+    let mut h = bar(&Fake::new(view), &session, &Relaunch::new(), STRIP);
+    open_menu(&mut h);
+    h.snapshot_options("update_badge_no_keys", &sw_ui_testkit::snapshot_options());
     h.get_by_label(NO_KEYS);
     assert_eq!(h.get_all_by_label(SWITCH).count(), 2, "the kept releases still switch");
 }
@@ -381,12 +416,17 @@ fn ran_before(last: Option<&str>) -> &'static MemStorage {
 }
 
 #[test]
-fn the_bar_sits_in_the_bottom_bar_and_tells_of_a_new_release() {
+fn the_badge_holds_the_updates_and_tells_of_a_new_release() {
     let fake = Fake::new(managed("c", "c", UpdateState::Idle));
     let mut h = app(&fake, Session::new("roman", [1; 16]), ran_before(Some("b")), &Relaunch::new());
-    h.get_by_label("0.4.2 (a1b2c3d)");
+    assert!(h.query_by_label(UPDATES).is_none(), "the bottom bar has no update entry");
+    h.get_by_label(BADGE_HOVER).click();
+    h.run_steps(2);
+    h.get_by_label(CHECK);
+    h.get_by_label(BADGE_HOVER).click();
+    h.run_steps(2);
     h.get_by_label_contains("Updated to 0.4.2 (a1b2c3d)");
-    h.snapshot_options("update_bar_in_app", &sw_ui_testkit::snapshot_options());
+    h.snapshot_options("update_badge_in_app", &sw_ui_testkit::snapshot_options());
     assert_eq!(fake.marks.load(Ordering::Relaxed), 1, "the trial ends once, after the first frame");
 
     let mut saved = MemStorage::default();
@@ -396,7 +436,7 @@ fn the_bar_sits_in_the_bottom_bar_and_tells_of_a_new_release() {
 }
 
 #[test]
-fn restart_in_the_bottom_bar_asks_first_while_a_capture_records() {
+fn restart_in_the_top_bar_asks_first_while_a_capture_records() {
     let fake = Fake::new(managed("b", "c", UpdateState::Idle));
     // on the host's clock the recording's ruler moves between runs
     let session = Session::on_clock("roman", [1; 16], Arc::new(crate::agents::StillClock));
@@ -405,7 +445,7 @@ fn restart_in_the_bottom_bar_asks_first_while_a_capture_records() {
     let mut h = app(&fake, session, ran_before(Some("b")), &relaunch);
     h.get_by_label(RESTART).click();
     h.run_steps(4);
-    h.snapshot_options("update_bar_in_app_confirm", &sw_ui_testkit::snapshot_options());
+    h.snapshot_options("update_badge_in_app_confirm", &sw_ui_testkit::snapshot_options());
     h.get_by_label("Restart anyway").click();
     h.run_steps(2);
     assert!(relaunch.planned().is_some(), "restarted on the answer");
