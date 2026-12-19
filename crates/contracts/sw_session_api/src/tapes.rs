@@ -41,9 +41,10 @@ pub trait TapesApi {
     fn open_file_onto(path: FilePath<'i>, track: TrackRef, start: OntoStart, spill: Spill) -> Result<FileOpened, SessionError>;
 
     /// When the sound file at `path` says it was made, and what says so (FILE-4): its `bext`, else its `ICRD`, else
-    /// its FLAC `DATE` tag, else the time it was last modified. An agent's path is as `open_file` takes it.
+    /// its FLAC `DATE` tag, else the time it was last modified. A time before 1981 is the zero of a clock nobody set
+    /// and counts as none: `None` for a file that holds no date. An agent's path is as `open_file` takes it.
     #[effect(read)]
-    fn file_time(path: FilePath<'i>) -> Result<FileTime, SessionError>;
+    fn file_time(path: FilePath<'i>) -> Result<Option<FileTime>, SessionError>;
 
     /// The tracks of the session that hold files of the kind of the file at `path`, which `open_file_onto` places it
     /// onto (FILE-5): for a sound, the sound tracks, oldest first, each with why it would refuse the file there. A path

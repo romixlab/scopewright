@@ -73,7 +73,7 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
-    async fn file_time(&self, cx: &CallContext, path: FilePathOwned) -> Reply<FileTime> {
+    async fn file_time(&self, cx: &CallContext, path: FilePathOwned) -> Reply<Option<FileTime>> {
         #[cfg(not(target_arch = "wasm32"))]
         return crate::onto::file_time(self.area.process, cx, &path.0);
         #[cfg(target_arch = "wasm32")]

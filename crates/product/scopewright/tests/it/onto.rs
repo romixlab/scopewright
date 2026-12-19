@@ -216,7 +216,9 @@ fn a_dated_wav_dropped_on_file_time_starts_at_its_date() {
         .wav_created(&dated, &samples, "2026-12-17T09:30:00")
         .expect("written");
     let path = MaxLen::new(dated.to_str().expect("a text path").to_owned()).expect("short");
-    let said = block_on(session.served().session().tapes().file_time(&CallContext::local(), FilePathOwned(path))).expect("a time");
+    let said = block_on(session.served().session().tapes().file_time(&CallContext::local(), FilePathOwned(path)))
+        .expect("a time")
+        .expect("a date");
     assert_eq!(said.source, FileTimeSource::ListInfo);
     let lane = lane_point(&mut h, near, &dated);
     let read =

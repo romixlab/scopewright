@@ -101,10 +101,41 @@ async fn a_wav_with_a_date_is_placed_at_it() {
     let at = sound(&bench, first.to_str().expect("text"), None).await;
     // The bench's session starts 2026-12-17 00:00 UTC.
     let made = SessionTime::new(Nanos::new((9 * 3600 + 30 * 60) * 1_000_000_000));
-    let said = bench.served.session().tapes().file_time(&Bench::person(), path(dated)).await.expect("a time");
+    let said = bench
+        .served
+        .session()
+        .tapes()
+        .file_time(&Bench::person(), path(dated))
+        .await
+        .expect("a time")
+        .expect("a date");
     assert_eq!((said.at, said.source), (made, FileTimeSource::ListInfo), "09:30 from LIST INFO");
     let placed = onto(&bench, dated, track_of(&bench, at.run), OntoStart::FileTime).await;
     assert_eq!(span(&bench, placed.run).await.0, made, "placed at the time the file says");
+}
+
+/// A file whose only time is the zero of an unset clock holds no date: `file_time` says none, and a start at its file
+/// time is refused with `Undated`, never placed at 1970.
+#[tokio::test(start_paused = true)]
+async fn a_file_at_a_clocks_zero_has_no_date_to_start_at() {
+    let bench = Bench::new();
+    let first = bench.root.path().join("first.wav");
+    clip(&first);
+    let undated = bench.root.path().join("undated.wav");
+    clip(&undated);
+    let file = std::fs::File::options().write(true).open(&undated).expect("opened");
+    file.set_modified(std::time::UNIX_EPOCH).expect("its time is set");
+    let undated = undated.to_str().expect("text");
+    let at = sound(&bench, first.to_str().expect("text"), None).await;
+    let said = bench.served.session().tapes().file_time(&Bench::person(), path(undated)).await.expect("an answer");
+    assert_eq!(said, None, "no date");
+    let reply = bench
+        .served
+        .session()
+        .tapes()
+        .open_file_onto(&Bench::person(), path(undated), track_of(&bench, at.run), OntoStart::FileTime, Spill::Ask)
+        .await;
+    assert_eq!(refused(reply), Some(SessionError::Undated));
 }
 
 /// A track that is not a file's sound, and a file that is not a sound, are refused.

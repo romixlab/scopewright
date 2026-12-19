@@ -25,7 +25,7 @@ type MinuteOfHour = Fixed<Minute, One, i64, Range<0, 59>>;
 type SecondOfMinute = Fixed<Second, One, i64, Range<0, 59>>;
 
 /// The time the WAV file at `path` was made, in UTC since the Unix epoch, as its `bext` chunk says; `None` for a file
-/// that is no WAV, has no `bext` chunk, or holds no date and time in it.
+/// that is no WAV, has no `bext` chunk, or holds no date and time in it, or one before [DATED_FROM].
 pub fn origination(path: &Path) -> Option<Nanos<i64>> {
     riff_times(path).bext
 }
@@ -39,7 +39,8 @@ pub(crate) struct RiffTimes {
     pub(crate) created: Option<Nanos<i64>>,
 }
 
-/// The times the WAV file at `path` says it was made, UTC since the Unix epoch; none for a file that is no WAV.
+/// The times the WAV file at `path` says it was made, UTC since the Unix epoch; none for a file that is no WAV, and
+/// none where a time is before [DATED_FROM](crate::made::DATED_FROM).
 pub(crate) fn riff_times(path: &Path) -> RiffTimes {
     let mut times = RiffTimes::default();
     let Ok(mut file) = File::open(path) else {
@@ -67,7 +68,10 @@ pub(crate) fn riff_times(path: &Path) -> RiffTimes {
             break;
         }
     }
-    times
+    RiffTimes {
+        bext: times.bext.filter(crate::made::is_date),
+        created: times.created.filter(crate::made::is_date),
+    }
 }
 
 /// The creation date of the `LIST` chunk of `len` bytes at the file's position, when it is an `INFO` list holding an

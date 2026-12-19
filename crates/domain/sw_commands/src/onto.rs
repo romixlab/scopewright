@@ -72,8 +72,8 @@ pub(crate) fn open(
     sound::read(process, cx, found, (at, Placing::Layer(layer), spill), COMMAND).map(FileOpened::Sound)
 }
 
-/// When the sound file at `path` says it was made, on the caller's session's clock.
-pub(crate) fn file_time(process: &Process, cx: &CallContext, path: &str) -> Reply<FileTime> {
+/// When the sound file at `path` says it was made, on the caller's session's clock; `None` when it holds no date.
+pub(crate) fn file_time(process: &Process, cx: &CallContext, path: &str) -> Reply<Option<FileTime>> {
     let file = sound::sound_file(process, cx, path)?;
     made(&process.session(cx), &file)
 }
@@ -210,7 +210,7 @@ impl Target {
         match start {
             OntoStart::Append => Ok(self.end),
             OntoStart::At(at) => Ok(at),
-            OntoStart::FileTime => Ok(made(session, file)?.at),
+            OntoStart::FileTime => Ok(made(session, file)?.ok_or(CallError::Api(SessionError::Undated))?.at),
             OntoStart::Unknown(_) => Err(calls::invalid(2, "a start of a later version")),
         }
     }
@@ -241,9 +241,11 @@ fn target(session: &Arc<Session>, track: TrackRef) -> Reply<Target> {
     })
 }
 
-/// When the file at `file` says it was made, on `session`'s clock.
-fn made(session: &Session, file: &std::path::Path) -> Reply<FileTime> {
-    let (utc, source) = sw_sound::made(file).ok_or(CallError::Api(SessionError::Io))?;
+/// When the file at `file`, which exists, says it was made, on `session`'s clock; `None` when it holds no date.
+fn made(session: &Session, file: &std::path::Path) -> Reply<Option<FileTime>> {
+    let Some((utc, source)) = sw_sound::made(file) else {
+        return Ok(None);
+    };
     let at = sound::on_session(utc, session.clock.wall_zero()).ok_or(CallError::Api(SessionError::Io))?;
     let source = match source {
         MadeSource::Bext => FileTimeSource::Bext,
@@ -251,5 +253,5 @@ fn made(session: &Session, file: &std::path::Path) -> Reply<FileTime> {
         MadeSource::FlacTag => FileTimeSource::FlacTag,
         MadeSource::Modified => FileTimeSource::Modified,
     };
-    Ok(FileTime { at, source })
+    Ok(Some(FileTime { at, source }))
 }

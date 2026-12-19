@@ -332,7 +332,8 @@ pub enum OntoStart {
     Append,
     /// At a time of the session, such as where it was dropped.
     At(SessionTime),
-    /// At the time the file says it was made, as `file_time` reads it.
+    /// At the time the file says it was made, as `file_time` reads it; a file that holds no date is refused with
+    /// `Undated`.
     FileTime,
 }
 
@@ -795,6 +796,8 @@ pub enum SessionError {
     },
     /// No such run of a file in the session, or the file is still read.
     NotFileRun,
+    /// The file holds no date, so it starts nowhere of its own: say where, at a time or after a track's end.
+    Undated,
 }
 ww_api::api_error!(SessionError);
 

@@ -1060,6 +1060,18 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.project.rename` (`sw_session_api`, `sw_commands/src/renaming.rs`); the tab's `renamable` edit
     (vhrd_egui CHR-59, `sw_session_ui/src/tabs/`); `Timeline` title follows `session_name`. Tests:
     `sw_commands/tests/it/rename.rs`, `scopewright/tests/it/projects.rs`.
+- 🚧 **FILE-13 Dated and undated runs**: a run is dated, by its file or its device, or undated. Zero is not a time,
+  so an undated run never lands decades away from dated ones.
+  - Done: a time before 1981 is a clock nobody set (Unix or FAT zero, GPS epoch) and counts as no date, in a header
+    and in a modified time alike (`sw_sound::DATED_FROM`, `sw_sound/src/made.rs`, `bext.rs`).
+    `session.tapes.file_time` answers none for such a file, `FileTime` refuses it with `Undated`, and a drop on a
+    lane shows "no date" (`sw_commands/src/onto.rs`, `sw_timeline_ui/src/onto.rs`). Tests: `sw_sound/tests/it`,
+    `sw_commands/tests/it/onto.rs`.
+  - Planned: each file run on its own clock, set on the session's by an offset; a move puts a new offset.
+  - Planned: an undated file into a session of dated runs asks each time: after the last run, at the cursor or at a
+    typed time. The first dated file into a session of undated runs offers to anchor them to a date as one group.
+  - Planned: a run's info names where its date came from; one from a modified time is marked so.
+  - Planned: a dated session folds gaps over 10 min (a setting), and its ruler shows the date at day changes.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

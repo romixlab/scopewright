@@ -152,8 +152,8 @@ mod hover {
     use ve_theme::Tokens;
     use ww_api::prelude::MaxLen;
 
-    /// What `session.tapes.file_time` answered for a file.
-    type Read = Result<FileTime, String>;
+    /// What `session.tapes.file_time` answered for a file: `None` when it holds no date.
+    type Read = Result<Option<FileTime>, String>;
 
     /// The zones over the lane a file hovers, and the time the first file hovered says it was made.
     #[derive(Default)]
@@ -323,8 +323,9 @@ mod hover {
     fn time_detail(time: Option<&Read>) -> String {
         match time {
             None => "reading…".to_owned(),
-            Some(Ok(time)) if time.source == FileTimeSource::Modified => format!("{}, may be wrong", clock::text(time.at)),
-            Some(Ok(time)) => clock::text(time.at),
+            Some(Ok(Some(time))) if time.source == FileTimeSource::Modified => format!("{}, may be wrong", clock::text(time.at)),
+            Some(Ok(Some(time))) => clock::text(time.at),
+            Some(Ok(None)) => "no date".to_owned(),
             Some(Err(_)) => "unknown".to_owned(),
         }
     }
@@ -336,7 +337,11 @@ mod hover {
             Zone::Append => format!("Place {named} on this track right after its end: after the last file on it"),
             Zone::FileTime => match time {
                 None => format!("Place {named} on this track at the time it says it was made: its time is being read"),
-                Some(Ok(time)) => {
+                Some(Ok(None)) => format!(
+                    "{named} holds no date: its header has none, and its modified time is the zero of an unset clock. \
+                     A drop here is refused."
+                ),
+                Some(Ok(Some(time))) => {
                     let (source, doubt) = source(time.source);
                     format!("Place {named} on this track at {}, the time {source} says.{doubt}", clock::text(time.at))
                 }
@@ -370,13 +375,14 @@ mod hover {
             let at = SessionTime::new(Nanos::new(1_500_000_000));
             let modified = FileTime { at, source: FileTimeSource::Modified };
             let bext = FileTime { at, source: FileTimeSource::Bext };
-            assert_eq!(time_detail(Some(&Ok(modified))), "00:00:01.500, may be wrong");
-            assert_eq!(time_detail(Some(&Ok(bext))), "00:00:01.500");
+            assert_eq!(time_detail(Some(&Ok(Some(modified)))), "00:00:01.500, may be wrong");
+            assert_eq!(time_detail(Some(&Ok(Some(bext)))), "00:00:01.500");
+            assert_eq!(time_detail(Some(&Ok(None))), "no date", "a file that holds no date");
             let before = FileTime {
                 at: SessionTime::new(Nanos::new(-77_410_943_000_000)),
                 source: FileTimeSource::Bext,
             };
-            assert_eq!(time_detail(Some(&Ok(before))), "-21:30:10.943", "a day before the session's start");
+            assert_eq!(time_detail(Some(&Ok(Some(before)))), "-21:30:10.943", "a day before the session's start");
             assert!(source(FileTimeSource::Modified).1.contains("may be wrong"));
             assert_eq!(source(FileTimeSource::Bext).1, "");
         }

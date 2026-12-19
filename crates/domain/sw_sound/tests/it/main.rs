@@ -171,6 +171,39 @@ fn a_sound_file_says_when_it_was_made_and_what_says_so() {
     assert_eq!(sw_sound::made(&dir.path().join("absent.wav")), None);
 }
 
+/// Zero is not a time: a header or a modified time at the zero of an unset clock (1970, 1980) counts as no date, and
+/// the next source is asked.
+#[test]
+fn a_time_at_a_clocks_zero_is_no_date() {
+    use std::time::{Duration, UNIX_EPOCH};
+    use sw_sound::MadeSource;
+    let dir = tempfile::tempdir().expect("a folder");
+    let clip = Clip { rate: RATE, bytes: 2 };
+    let at_zero = |path: &Path, since: u64| {
+        let file = std::fs::File::options().write(true).open(path).expect("opened");
+        file.set_modified(UNIX_EPOCH + Duration::from_secs(since)).expect("its time is set");
+    };
+    let bwf = dir.path().join("bwf.wav");
+    clip.bwf(&bwf, &saw(16), ("1970-01-01", "00:00:07")).expect("written");
+    assert_eq!(sw_sound::origination(&bwf), None, "a bext at the Unix epoch");
+    assert_eq!(
+        sw_sound::made(&bwf).map(|(_, source)| source),
+        Some(MadeSource::Modified),
+        "the modified time is asked next"
+    );
+    let fat = dir.path().join("fat.wav");
+    clip.wav_created(&fat, &[0; 64], "1980-01-01").expect("written");
+    at_zero(&fat, 315_532_800);
+    assert_eq!(sw_sound::made(&fat), None, "an ICRD and a modified time at FAT's zero");
+    let flac = dir.path().join("zero.flac");
+    clip.flac_dated(&flac, &[0; 64], "1970-01-03T05:00:00").expect("written");
+    at_zero(&flac, 0);
+    assert_eq!(sw_sound::made(&flac), None, "a FLAC DATE days past the epoch and a modified time at it");
+    let dated = dir.path().join("dated.wav");
+    clip.wav_created(&dated, &[0; 64], "1981-01-01").expect("written");
+    assert_eq!(sw_sound::made(&dated).map(|(at, _)| at), Some(sw_sound::DATED_FROM), "the first date");
+}
+
 /// A 16-bit and a 24-bit FLAC clip, long enough for frame numbers of two bytes, read back sample for sample.
 #[test]
 fn a_flac_clip_reads_back_sample_for_sample() {

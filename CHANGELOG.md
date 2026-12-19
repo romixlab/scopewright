@@ -34,6 +34,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Calls held for a person, device calls and MCP tool calls are async spans, not plain events (PLAT-16).
 - `just install` on Linux installs a kept release in `~/.local/lib/scopewright`, no longer through binkeep (PLAT-48).
 
+### Fixed
+
+- A file time before 1981, an unset clock, counts as no date; At file time refuses it (FILE-13).
+
 ## [0.27.0] - 2026-12-19
 
 ### Added

@@ -2367,7 +2367,7 @@
       }
     },
     "session.tapes.file_time": {
-      "description": "When the sound file at `path` says it was made, and what says so (FILE-4): its `bext`, else its `ICRD`, else its FLAC `DATE` tag, else the time it was last modified. An agent's path is as `open_file` takes it.",
+      "description": "When the sound file at `path` says it was made, and what says so (FILE-4): its `bext`, else its `ICRD`, else its FLAC `DATE` tag, else the time it was last modified. A time before 1981 is the zero of a clock nobody set and counts as none: `None` for a file that holds no date. An agent's path is as `open_file` takes it.",
       "effects": [
         "read"
       ],
@@ -2389,7 +2389,14 @@
             "type": "object",
             "properties": {
               "Ok": {
-                "$ref": "#/$defs/FileTime"
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/FileTime"
+                  }
+                ]
               }
             },
             "required": [
@@ -10121,7 +10128,7 @@
         },
         {
           "const": "FileTime",
-          "description": "At the time the file says it was made, as `file_time` reads it."
+          "description": "At the time the file says it was made, as `file_time` reads it; a file that holds no date is refused with `Undated`."
         },
         {
           "type": "string",
@@ -11389,6 +11396,10 @@
         {
           "const": "NotFileRun",
           "description": "No such run of a file in the session, or the file is still read."
+        },
+        {
+          "const": "Undated",
+          "description": "The file holds no date, so it starts nowhere of its own: say where, at a time or after a track's end."
         },
         {
           "type": "string",
