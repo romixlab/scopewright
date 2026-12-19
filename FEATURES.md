@@ -803,9 +803,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`a_clip_shorter_than_one_frame_shows_an_empty_track_with_a_note`).
   - Missing: the eventfull pin. The 2^23 batch bound (eventfull AX-29) and the lane's note (eventfull AX-30) come
     with it; until then the producer refuses an FFT over 65 536 points and the build lacks `Producer::end`.
-- 🚧 **TL-253 Spectrogram corner tile**: at some zoom levels a heat-map lane drew a block of the wrong run's cells in
+- ✅ **TL-253 Spectrogram corner tile**: at some zoom levels a heat-map lane drew a block of the wrong run's cells in
   one corner: eventfull kept a lane's cells per track, not per run, so a lane laid out from another run of its track
-  drew the earlier run's. Fixed by eventfull's TL-252 (`strip.rs`); missing: the eventfull pin.
+  drew the earlier run's. Fixed by eventfull's TL-252 (`strip.rs`), in the eventfull pin e2b4f027.
 - ✅ **TL-254 A hidden run is dropped**: a run that a later run hid over its track could not be dropped: the store
   refused it as still shown. `Captures::unshow` now also takes back the puts a later put hides
   (`sw_capture/src/shown.rs`). Test: `sw_capture/tests/it/main.rs`.
