@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 /// The name of the folder the person sees, under their home folder.
 pub const HOME_FOLDER_NAME: &str = "Scopewright";
 
+/// The name of the app's own trash folder under the root, while the folders do not use the system's ([Trash]).
+pub const TRASH_FOLDER_NAME: &str = "trash";
+
 /// `~/Scopewright`: `%USERPROFILE%\Scopewright` on Windows, `$HOME/Scopewright` elsewhere. `var` reads an
 /// environment variable; `None` when the person's home folder is unknown.
 pub fn user_folder(var: impl Fn(&str) -> Option<PathBuf>, windows: bool) -> Option<PathBuf> {
@@ -27,23 +30,47 @@ pub fn this_user_folder() -> Option<PathBuf> {
     user_folder(|name| std::env::var_os(name).map(PathBuf::from), cfg!(windows))
 }
 
+/// Where the app puts what it removes that a person may want back: a project's folder of pieces once joined into
+/// one file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Trash {
+    /// The trash of the operating system, where the person finds it.
+    System,
+    /// A folder of the app's own, which a test chooses.
+    Folder(PathBuf),
+}
+
 /// The folders of the app, under one root.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folders {
     root: PathBuf,
     home: PathBuf,
+    trash: Trash,
 }
 
 impl Folders {
-    /// The folders under `root`.
+    /// The folders under `root`; the trash is the folder [TRASH_FOLDER_NAME] in it until [Self::with_trash] says
+    /// otherwise.
     pub fn under(root: PathBuf) -> Self {
-        Self { home: root.clone(), root }
+        Self::split(root.clone(), root)
     }
 
     /// The folders under `root`, except the projects and the untitled ones, which lie under `home`
-    /// ([this_user_folder]).
+    /// ([this_user_folder]). The trash is as [Self::under] has it.
     pub fn split(root: PathBuf, home: PathBuf) -> Self {
-        Self { root, home }
+        let trash = Trash::Folder(root.join(TRASH_FOLDER_NAME));
+        Self { root, home, trash }
+    }
+
+    /// These folders, what the app removes for the person going to `trash`.
+    #[must_use]
+    pub fn with_trash(self, trash: Trash) -> Self {
+        Self { trash, ..self }
+    }
+
+    /// Where the app puts what it removes that a person may want back.
+    pub fn trash(&self) -> &Trash {
+        &self.trash
     }
 
     /// The folder the person finds their projects in; [Self::projects] and [Self::untitled] lie in it.
@@ -95,7 +122,7 @@ impl Folders {
 
 #[cfg(test)]
 mod tests {
-    use super::Folders;
+    use super::{Folders, Trash};
     use std::path::PathBuf;
 
     #[test]
@@ -110,6 +137,9 @@ mod tests {
         assert_eq!(folders.logs(), PathBuf::from("/data/scopewright/logs"), "the logs beside them");
         assert_eq!(folders.i2c_lists(), PathBuf::from("/data/scopewright/library/i2c"), "I2C lists in the library");
         assert_eq!(folders.sounds(), PathBuf::from("/data/scopewright/sounds"), "sound files of agents");
+        assert_eq!(folders.trash(), &Trash::Folder(PathBuf::from("/data/scopewright/trash")), "a trash of its own");
+        let folders = folders.with_trash(Trash::System);
+        assert_eq!(folders.trash(), &Trash::System, "until told the system's");
     }
 
     #[test]

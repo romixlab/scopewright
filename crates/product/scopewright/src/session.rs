@@ -242,14 +242,15 @@ mod tests {
 }
 
 /// The folders of the app under the data folder `root`, its projects in `~/Scopewright` when the person's home is
-/// known; what lay in the data folder moves there once (PLAT-46). The second is the notice of that move.
+/// known; what lay in the data folder moves there once (PLAT-46). The second is the notice of that move. What the
+/// app removes for the person goes to the system's trash.
 #[cfg(not(target_arch = "wasm32"))]
 fn project_folders(root: std::path::PathBuf) -> (sw_paths::Folders, Option<String>) {
-    let old = sw_paths::Folders::under(root.clone());
+    let old = sw_paths::Folders::under(root.clone()).with_trash(sw_paths::Trash::System);
     let Some(home) = sw_paths::this_user_folder() else {
         return (old, None);
     };
-    let folders = sw_paths::Folders::split(root, home);
+    let folders = sw_paths::Folders::split(root, home).with_trash(sw_paths::Trash::System);
     let notice = sw_paths::migrate_projects(&old, &folders).notice(folders.home());
     (folders, notice)
 }
