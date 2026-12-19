@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- A release tag builds Linux and Windows packages with launcher, checksums, attestations and a draft release (PLAT-45).
+
 ## [0.27.0] - 2026-12-19
 
 ### Added
