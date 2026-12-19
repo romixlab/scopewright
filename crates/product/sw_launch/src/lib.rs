@@ -4,10 +4,14 @@
 //! install places it as `scopewright` on `PATH` (Linux) or as `Scopewright.exe` in the install folder (Windows).
 
 /// Scopewright's launcher: the app's program in each release folder, and the first arguments of a command-line
-/// start, which run on the launcher's console and do not count as a start of a release on trial.
+/// start, which run on the launcher's console and do not count as a start of a release on trial. A graphical start
+/// runs the app as the launcher's child and watches it: an end other than 0 or a stop asked for leaves a crash note.
 pub const LAUNCHER: ve_launch::Launcher<'static> = ve_launch::Launcher {
     name: "scopewright",
     program: if cfg!(windows) { "scopewright.exe" } else { "scopewright" },
     cli: &["--version", "-V", "--help", "-h", "help", "mcp", "config", "check"],
     trial_starts_max: ve_launch::trial::TRIAL_STARTS_MAX_DEFAULT,
+    // a graphical run ends with 0 or, on an error, 1: no other code is on purpose
+    exit_codes: &[],
+    watch: ve_launch::Watch::DEFAULT,
 };
