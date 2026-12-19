@@ -3,8 +3,9 @@
 //! An install is a root folder with a folder per release and `state.toml`, which names the current, good and trial
 //! release; the launcher reads it at every start (ve_launch). `self install` adds the release folder the running
 //! program sits in, `self switch` changes the current release, `self releases` lists them. On Linux the root is
-//! `~/.local/lib/scopewright` and an install also places the launcher, the desktop entry and the icon; on Windows
-//! the installer places the launcher and the Start menu entry, and passes its folder as `--root`.
+//! `~/.local/lib/scopewright` and an install also places the launcher, the desktop entry and the icon, which
+//! `self uninstall` removes with the root (PLAT-51); on Windows the installer places the launcher and the Start menu
+//! entry, passes its folder as `--root`, and its uninstaller removes them.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -56,7 +57,7 @@ pub enum SelfError {
         /// The file missing.
         missing: PathBuf,
     },
-    /// The launcher, desktop entry or icon could not be placed.
+    /// The launcher, desktop entry or icon could not be placed or removed, or no install is there to remove.
     #[cfg(target_os = "linux")]
     Place(ve_release::install::InstallError),
     /// The variable that names the person's folders is not set.
@@ -129,7 +130,24 @@ pub fn run(command: &SelfCommand, build: &BuildInfo, out: &mut dyn Write) -> Res
         SelfCommand::Install { local, root } => install(&Place::of(root)?, build, *local, out),
         SelfCommand::Releases { root } => write_releases(&Place::of(root)?.layout(), out),
         SelfCommand::Switch { id, root } => switch(&Place::of(root)?, id, out),
+        #[cfg(target_os = "linux")]
+        SelfCommand::Uninstall => uninstall(&Place::of(&Root::default())?, out),
     }
+}
+
+/// `self uninstall`: removes the launcher, the desktop entry, the icon and the root with every kept release.
+/// Settings, logs and projects live elsewhere and stay.
+#[cfg(target_os = "linux")]
+fn uninstall(place: &Place, out: &mut dyn Write) -> Result<(), SelfError> {
+    let removed = ve_release::install::uninstall(&place.home, &LINUX)?.removed;
+    if removed.is_empty() {
+        say(out, format_args!("nothing to remove: no install in this home folder"))?;
+    }
+    for path in &removed {
+        say(out, format_args!("removed {}", path.display()))?;
+    }
+    place.refreshed(out)?;
+    say(out, format_args!("settings, logs and projects stay"))
 }
 
 /// `self install`: adds the folder this program runs from and places what lies outside the root.
@@ -347,13 +365,20 @@ impl Place {
             for warning in &placed.warnings {
                 say(out, format_args!("warning: {warning}"))?;
             }
-            for refresh in ve_release::install::refresh_caches(&self.home) {
-                if let ve_release::install::Refresh::Failed(tool, why) = refresh {
-                    say(out, format_args!("warning: {tool} failed: {why}"))?;
-                }
-            }
+            self.refreshed(out)?;
         }
         let _ = (self, id, out);
+        Ok(())
+    }
+
+    /// Tells the desktop about a changed entry and icon, with a warning per cache tool that failed.
+    #[cfg(target_os = "linux")]
+    fn refreshed(&self, out: &mut dyn Write) -> Result<(), SelfError> {
+        for refresh in ve_release::install::refresh_caches(&self.home) {
+            if let ve_release::install::Refresh::Failed(tool, why) = refresh {
+                say(out, format_args!("warning: {tool} failed: {why}"))?;
+            }
+        }
         Ok(())
     }
 }

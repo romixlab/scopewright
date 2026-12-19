@@ -91,7 +91,7 @@ pub enum Command {
                             scopewright --config bench.toml check            with bench.toml as the project file"
     )]
     Check,
-    /// Install this release, list the kept releases, switch between them
+    /// Install this release, list the kept releases, switch between them, uninstall
     #[command(name = "self", after_help = SELF_HELP)]
     SelfManage {
         #[command(subcommand)]
@@ -130,6 +130,13 @@ pub enum SelfCommand {
         #[command(flatten)]
         root: Root,
     },
+    /// Remove the install: the launcher on PATH, the menu entry, the icon and every kept release
+    #[cfg(target_os = "linux")]
+    #[command(
+        after_help = "Settings, logs and projects stay where they are. On Windows, Settings > Apps uninstalls.\n\n\
+                      Examples:\n  scopewright self uninstall"
+    )]
+    Uninstall,
 }
 
 /// Where the install is: on Windows `--root` or `%LOCALAPPDATA%\Programs\Scopewright`, on Linux always
