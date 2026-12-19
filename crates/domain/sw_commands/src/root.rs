@@ -7,6 +7,7 @@ use crate::hub::HubArea;
 use crate::layouts::LayoutsArea;
 use crate::library::LibraryArea;
 use crate::session::SessionArea;
+use crate::updates::UpdatesArea;
 use crate::view::ViewArea;
 use std::sync::Arc;
 use wire_weaver::call::{Error, ItemStream};
@@ -23,6 +24,7 @@ impl sw_api::Scopewright for Commands {
     type Layouts<'a> = LayoutsArea<'a>;
     type Library<'a> = LibraryArea<'a>;
     type Actors<'a> = ActorsArea<'a>;
+    type Updates<'a> = UpdatesArea<'a>;
 
     fn session(&self) -> SessionArea<'_> {
         SessionArea::new(&self.process)
@@ -50,6 +52,10 @@ impl sw_api::Scopewright for Commands {
 
     fn actors(&self) -> ActorsArea<'_> {
         ActorsArea::new(&self.process)
+    }
+
+    fn updates(&self) -> UpdatesArea<'_> {
+        UpdatesArea::new(&self.process)
     }
 
     async fn devices(&self, _cx: &CallContext, index: u32) -> Result<SlotView<'_>, Error> {

@@ -39,6 +39,7 @@ mod tabs;
 mod tapes;
 mod threads;
 mod uart;
+mod updates;
 mod view;
 mod windows;
 mod ww_hub;

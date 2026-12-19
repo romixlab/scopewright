@@ -70,6 +70,7 @@ mod suggest;
 mod tabs;
 #[cfg(not(target_arch = "wasm32"))]
 mod tasks;
+mod updates;
 mod view;
 mod window;
 
@@ -98,6 +99,7 @@ pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tasks::Threads;
+pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
 pub use window::{WINDOWS_MAX, Window, WindowError};
 
@@ -379,6 +381,11 @@ impl Commands {
     /// layout's to it.
     pub fn use_arranger(&self, arranger: Arc<dyn Arranger>) {
         *locked(&self.process.arranger) = Some(arranger);
+    }
+
+    /// Lets the `updates` commands act on the app's releases through `updater` (PLAT-48).
+    pub fn use_updater(&self, updater: Arc<dyn Updater>) {
+        *locked(&self.process.updater) = Some(updater);
     }
 
     /// Sets the kinds of widget the app has, which `layouts.open_widget` opens.

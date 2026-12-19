@@ -20,6 +20,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `just release-sign VERSION` verifies a draft's attestations and hashes, signs its manifest and publishes it (PLAT-50).
 - File, Open projects folder shows the projects folder in the file manager (FILE-12).
 - File, Recent lists saved and autosaved projects, newest first, each marked; `session.recent` reads it (FILE-12).
+- The `[updates]` settings, and the commands `updates.status`, `check`, `download`, `switch` and `restart` (PLAT-48).
 
 ### Changed
 

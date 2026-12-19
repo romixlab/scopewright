@@ -46,6 +46,7 @@ sw_session_host = { workspace = true }
 sw_settings = { workspace = true }
 # the line each port was set to, and its received chunks as spans (UART-2)
 sw_uart = { workspace = true }
+sw_updates_api = { workspace = true, features = ["local"] }
 sw_view_api = { workspace = true, features = ["local"] }
 # The gate renders a call's arguments as JSON text for the approval (feature json)
 wire_weaver = { workspace = true, features = ["std", "json"] }

@@ -5838,6 +5838,223 @@
         ]
       }
     },
+    "updates.status": {
+      "description": "What runs, which release is installed, the kept releases and the update check's state.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/UpdatesStatus"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/UpdatesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "updates.check": {
+      "description": "Asks for the newest release of the channel now, in the background; `status` shows what it found. Refused while updates are off, in a build that does not update itself, and while a check or download runs.",
+      "effects": [
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/UpdatesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "updates.download": {
+      "description": "Downloads the release a check found and checks its signature, in the background; once it is installed, `restart` runs it.",
+      "effects": [
+        "persist",
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/UpdatesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "updates.switch": {
+      "description": "Installs the kept release `release` again in place of the installed one; `restart` then runs it.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "release": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "At most 128 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/UpdatesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "updates.restart": {
+      "description": "Closes the app and starts the installed release with the same arguments. While a capture records it is refused with `Recording`, unless `anyway`: the restart then stops the capture.",
+      "effects": [
+        "destructive"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "anyway": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "anyway"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/UpdatesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "devices": {
       "description": "Each connected device's own API, keyed by its role: `devices.pw0`."
     },
@@ -7239,6 +7456,149 @@
       ],
       "description": "What changed; the reader follows with a bounded read.",
       "title": "ChangeKind"
+    },
+    "CheckState": {
+      "oneOf": [
+        {
+          "const": "Idle",
+          "description": "Nothing runs."
+        },
+        {
+          "const": "Checking",
+          "description": "A check runs."
+        },
+        {
+          "const": "UpToDate",
+          "description": "The last check found nothing newer."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Available": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "Its version. At most 64 bytes of UTF-8."
+                },
+                "size": {
+                  "type": "string",
+                  "description": "The size of its download. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "version",
+                "size"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Available"
+          ],
+          "additionalProperties": false,
+          "description": "A newer release waits for its download."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Downloading": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "Its version. At most 64 bytes of UTF-8."
+                },
+                "done": {
+                  "type": "string",
+                  "description": "How much arrived. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                },
+                "total": {
+                  "type": "string",
+                  "description": "The size of the download. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "version",
+                "done",
+                "total"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Downloading"
+          ],
+          "additionalProperties": false,
+          "description": "A newer release downloads."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Verifying": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "Its version. At most 64 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Verifying"
+          ],
+          "additionalProperties": false,
+          "description": "A downloaded release's signature and contents are checked."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "Why. At most 512 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "The last check or download failed; what runs and what is installed stayed as they were."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What the update check does.",
+      "title": "CheckState"
     },
     "CompareError": {
       "oneOf": [
@@ -9025,6 +9385,64 @@
       ],
       "description": "Where a session's data lies (PLAT-8).",
       "title": "Kept"
+    },
+    "KeptRelease": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its id, the name of its folder, as `switch` takes it. At most 128 bytes of UTF-8."
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its version. At most 64 bytes of UTF-8."
+        },
+        "runs": {
+          "type": "boolean",
+          "description": "Whether it runs now."
+        },
+        "installed": {
+          "type": "boolean",
+          "description": "Whether it is installed: the next start runs it."
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 512,
+              "description": "At most 512 bytes of UTF-8."
+            }
+          ],
+          "description": "What happened to it here: \"on trial\", \"proved itself here\", \"failed its trial here\"."
+        },
+        "switch_refused": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 512,
+              "description": "At most 512 bytes of UTF-8."
+            }
+          ],
+          "description": "Why `switch` refuses it; `None` when it may be switched to."
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "runs",
+        "installed"
+      ],
+      "additionalProperties": false,
+      "description": "A release kept on disk.",
+      "title": "KeptRelease"
     },
     "KindStats": {
       "oneOf": [
@@ -12331,6 +12749,107 @@
       "additionalProperties": false,
       "description": "A spilled untitled project left in the untitled folder by an earlier quit or crash, offered back at start; `session.open` opens it, `session.discard_untitled` removes it unopened (PLAT-20).",
       "title": "UntitledInfo"
+    },
+    "UpdatesError": {
+      "oneOf": [
+        {
+          "const": "Recording",
+          "description": "A capture records: restart with `anyway` to stop it."
+        },
+        {
+          "const": "UnknownRelease",
+          "description": "No kept release has that id."
+        },
+        {
+          "const": "NothingNewer",
+          "description": "The installed release runs already: a restart would start the same one."
+        },
+        {
+          "const": "NothingToDownload",
+          "description": "No release waits for its download."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why an update command was refused.",
+      "title": "UpdatesError"
+    },
+    "UpdatesStatus": {
+      "type": "object",
+      "properties": {
+        "running": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "What runs: a kept release's version and commit, or the build's version where it was not installed. At most 160 bytes of UTF-8."
+        },
+        "installed": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "At most 128 bytes of UTF-8."
+            }
+          ],
+          "description": "The id of the installed release, which the next start runs; `None` where the build was not installed."
+        },
+        "restart_offered": {
+          "type": "boolean",
+          "description": "Whether the installed release is another than the one that runs: `restart` then runs it."
+        },
+        "releases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeptRelease"
+          },
+          "maxItems": 32,
+          "description": "The kept releases, newest first, at most [RELEASES_MAX]."
+        },
+        "state": {
+          "$ref": "#/$defs/CheckState",
+          "description": "What the update check does now."
+        },
+        "check_refused": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 512,
+              "description": "At most 512 bytes of UTF-8."
+            }
+          ],
+          "description": "Why a check cannot run, such as updates being off; `None` when `check` may be called."
+        },
+        "newest_seen": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The newest version a check saw."
+        }
+      },
+      "required": [
+        "running",
+        "restart_offered",
+        "releases",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "What runs, what is installed and what the update check saw.",
+      "title": "UpdatesStatus"
     },
     "UserItemInfo": {
       "type": "object",

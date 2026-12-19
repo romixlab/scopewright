@@ -1,0 +1,31 @@
+[package]
+name = "sw_updates_api"
+description = "Update commands: the running and kept releases, check, download, switch and restart"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the types (wire_weaver docs/evolution/versions.md): w0, the design line, until the command API
+# crosses a process boundary in a release (AI-6)
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[features]
+default = ["std"]
+# std in the dependencies and the owned forms of the types; off, the types need only core and alloc
+std = ["ww_api/std", "ww_si/std"]
+# The area as a local trait, `Updates`, that sw_commands implements (AI-1)
+local = ["std", "dep:wire_weaver"]
+
+[dependencies]
+wire_weaver = { workspace = true, features = ["std"], optional = true }
+ww_api = { workspace = true }
+# the size of a release's download
+ww_si = { workspace = true, features = ["information"] }
+
+[lints]
+workspace = true

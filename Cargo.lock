@@ -5199,6 +5199,7 @@ dependencies = [
  "sw_layouts_api",
  "sw_library_api",
  "sw_session_api",
+ "sw_updates_api",
  "sw_view_api",
  "tempfile",
  "wire_weaver",
@@ -5311,6 +5312,7 @@ dependencies = [
  "sw_sound",
  "sw_sound_testkit",
  "sw_uart",
+ "sw_updates_api",
  "sw_view_api",
  "tempfile",
  "tokio",
@@ -6066,6 +6068,15 @@ version = "0.27.0"
 dependencies = [
  "egui_kittest",
  "sw_fake_device",
+]
+
+[[package]]
+name = "sw_updates_api"
+version = "0.27.0"
+dependencies = [
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
