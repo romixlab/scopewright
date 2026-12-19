@@ -14,6 +14,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - A project of a folder of pieces joins into one file at its first save, the folder trashed (PLAT-54).
 
+### Fixed
+
+- A new memory store no longer reserves an eighth of its bound at once (eventfull 0.113.0).
+
 ## [0.28.2] - 2026-12-20
 
 ### Changed
