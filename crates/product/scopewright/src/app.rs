@@ -260,7 +260,7 @@ impl App {
         }
     }
 
-    /// Shows the update bar over `source`, Restart planning into `relaunch`, and answers the `updates` commands
+    /// Shows the updates over `source` in the top bar's badge, Restart planning into `relaunch`, and answers the `updates` commands
     /// from it (PLAT-48); a restart closes `ctx`'s window.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn use_updates(&mut self, ctx: &egui::Context, source: Arc<dyn crate::updates::UpdateSource>, relaunch: ve_update::Relaunch) {
@@ -268,7 +268,7 @@ impl App {
         self.show_updates(ctx, crate::updates::Updates::new(source, self.layered.settings().updates, relaunch, commands));
     }
 
-    /// Shows `updates` in the bottom bar and answers the `updates` commands from its source (PLAT-48); a restart
+    /// Shows `updates` in the top bar's badge and answers the `updates` commands from its source (PLAT-48); a restart
     /// closes `ctx`'s window.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn show_updates(&mut self, ctx: &egui::Context, updates: crate::updates::Updates) {

@@ -53,7 +53,7 @@ fn exit(ran: Result<(), Box<dyn Error>>) -> ExitCode {
 }
 
 /// Runs the app with the settings `layered` until its window closes; the exit code asks a watching launcher for a
-/// restart when the update bar's Restart closed it.
+/// restart when the badge's Restart closed it.
 fn window(info: BuildInfo, layered: Layered) -> eframe::Result<ExitCode> {
     // The log starts before the rest, so a start that fails is in it; without it the app still runs, and says so.
     let log = logging::install_bridges().and_then(|()| Log::start(eframe::storage_dir(APP_ID)));

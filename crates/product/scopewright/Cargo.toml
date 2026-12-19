@@ -97,7 +97,7 @@ tracing = { workspace = true }
 # the machine's RAM, which the setting session.memory_max takes its share of (PLAT-8)
 ve_os = { workspace = true }
 tracing-subscriber = { workspace = true }
-# The update bar and its updater (PLAT-48): the background check, the bar and the restart
+# The updates in the top bar's badge and their updater (PLAT-48): the background check, the badge and the restart
 ve_self_update = { workspace = true }
 ve_update = { workspace = true }
 # the commands' answers: errors, bounded texts and sizes

@@ -86,7 +86,7 @@ pub(crate) struct Window {
     agents_tool: AgentsPanel,
     /// The spilled untitled projects left to recover (PLAT-20); the main window's alone.
     recoverer: Option<Recoverer>,
-    /// The update bar (PLAT-48); the main window's alone, once the app gave it a source.
+    /// The updates in the top bar's badge (PLAT-48); the main window's alone, once the app gave it a source.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) updates: Option<crate::updates::Updates>,
 }
@@ -288,8 +288,8 @@ impl Window {
             }
         });
         #[cfg(not(target_arch = "wasm32"))]
-        let slots = match self.updates.as_mut() {
-            Some(updates) => slots.bottom_right(updates.item()).bottom_content(crate::updates::SLOT, move |ui| updates.ui(ui)),
+        let slots = match self.updates.as_ref() {
+            Some(updates) => slots.badge(updates.badge(ui.ctx())),
             None => slots,
         };
         self.shell.show(ui, slots)

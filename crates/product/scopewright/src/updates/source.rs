@@ -1,4 +1,4 @@
-//! Where the update bar's view comes from: vhrd_egui's `ve_self_update` on its own thread, made from this build and
+//! Where the badge's update view comes from: vhrd_egui's `ve_self_update` on its own thread, made from this build and
 //! the `[updates]` settings.
 
 use std::num::NonZeroU32;
@@ -18,7 +18,7 @@ pub const MANIFESTS_URL: &str = "https://github.com/romixlab/scopewright/release
 /// The words of a distribution's package in place of updates, given to its build: such a build never checks.
 const PACKAGED: Option<&str> = option_env!("SW_UPDATE_EXPLANATION");
 
-/// The update bar's source: the view it draws and the commands it sends, and what the app tells the updater.
+/// The badge's update source: the view it draws and the commands it sends, and what the app tells the updater.
 pub trait UpdateSource: Releases + Send + Sync {
     /// Ends the running release's trial: its window has drawn.
     fn mark_good(&self) {}

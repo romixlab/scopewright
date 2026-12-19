@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Changed
+
+- Updates live in the top bar's version badge; the bottom bar's update bar is gone (PLAT-48).
+
 ## [0.28.1] - 2026-12-19
 
 ### Fixed
