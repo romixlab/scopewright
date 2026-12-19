@@ -51,6 +51,7 @@ pub fn options(build: BuildInfo) -> ShellOptions {
         .actions(pages::actions())
         .actions(sw_session_ui::actions())
         .actions(sw_session_ui::open_actions())
+        .actions(sw_session_ui::project_actions())
         .slot_panels(true, true)
         .first_tool(SOURCES_TOOL);
     anchored(options)
@@ -281,6 +282,7 @@ impl App {
     /// Asks for a file through `picker` in place of the system's dialog, such as a test's answer, in every window.
     pub fn use_picker(&mut self, picker: Arc<dyn Picker>) {
         self.main.files.use_picker(picker.clone());
+        self.main.projects.use_picker(picker.clone());
         self.dialogs.picker = Some(picker);
     }
 

@@ -23,6 +23,20 @@ impl Picker for Dialog {
             picked.iter().map(|handle| handle.path().to_path_buf()).collect()
         })
     }
+
+    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Option<PathBuf>> {
+        Box::pin(async move {
+            let (_, label, extensions) = spec(PickKind::Project);
+            let mut dialog = rfd::AsyncFileDialog::new().set_title("Save the project as").add_filter(label, extensions);
+            if let Some(folder) = suggested.parent().filter(|folder| !folder.as_os_str().is_empty()) {
+                dialog = dialog.set_directory(folder);
+            }
+            if let Some(name) = suggested.file_name().and_then(|name| name.to_str()) {
+                dialog = dialog.set_file_name(name);
+            }
+            dialog.save_file().await.map(|handle| handle.path().to_path_buf())
+        })
+    }
 }
 
 /// The dialog's title and its one filter's label and extensions, for `kind`.

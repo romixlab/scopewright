@@ -40,7 +40,7 @@ impl egui::DroppedFile for Dropped {
 
 /// A picker that answers its paths at once, and records the kind each question asked for and the folder its dialog
 /// opened in.
-pub(crate) struct Answers(Vec<PathBuf>, Mutex<Vec<(PickKind, Option<PathBuf>)>>);
+pub(crate) struct Answers(Vec<PathBuf>, Mutex<Vec<(PickKind, Option<PathBuf>)>>, Mutex<Vec<PathBuf>>);
 
 impl Answers {
     pub(crate) fn new(path: PathBuf) -> Self {
@@ -49,12 +49,17 @@ impl Answers {
 
     /// A picker that answers all of `paths`, as a dialog where several files were selected.
     pub(crate) fn several(paths: Vec<PathBuf>) -> Self {
-        Self(paths, Mutex::new(Vec::new()))
+        Self(paths, Mutex::new(Vec::new()), Mutex::new(Vec::new()))
     }
 
     /// The kinds asked for, oldest first.
     fn asked(&self) -> Vec<PickKind> {
         self.1.lock().expect("not poisoned").iter().map(|(kind, _)| *kind).collect()
+    }
+
+    /// The names the save dialogs suggested, oldest first.
+    pub(crate) fn suggested(&self) -> Vec<PathBuf> {
+        self.2.lock().expect("not poisoned").clone()
     }
 
     /// The folders the dialogs opened in, oldest first.
@@ -68,6 +73,12 @@ impl Picker for Answers {
         self.1.lock().expect("not poisoned").push((kind, from));
         let paths = self.0.clone();
         Box::pin(async move { paths })
+    }
+
+    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Option<PathBuf>> {
+        self.2.lock().expect("not poisoned").push(suggested);
+        let first = self.0.first().cloned();
+        Box::pin(async move { first })
     }
 }
 

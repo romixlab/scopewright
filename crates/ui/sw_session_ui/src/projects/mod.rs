@@ -1,0 +1,138 @@
+//! The File menu's project commands (PLAT-8): Save as… asks for a name and a folder in the system's save dialog, Open
+//! projects folder shows the folder in the system's file manager, and Recent lists the projects saved and the untitled
+//! ones autosaved (PLAT-20), newest first, each marked which it is.
+//!
+//! Every step is a command of the session area, sent through the gate as the person at the window:
+//! `session.project.save_as`, `session.open_projects_folder`, `session.recent` and `session.open`; so an agent can do
+//! the same.
+
+mod model;
+
+use crate::keep::SAVE_AS;
+use crate::notice::{Notice, poll_feed, send_or_notice};
+use crate::open::{NO_DIALOG, Picker};
+use model::Done;
+use std::sync::Arc;
+use sw_api::sw_session_api::RecentProjectOwned;
+use sw_panels::Api;
+use ve_basics::actions::Action;
+use ve_basics::calls::Feed;
+use ve_theme::Tone;
+use ww_si::Secs;
+
+/// The File menu's Open projects folder.
+pub const OPEN_FOLDER: &str = "session.open_projects_folder";
+
+/// How often the recent projects are read again, besides after a save or an open.
+const PERIOD: Secs<u32> = Secs::new(10);
+
+/// The File menu's Save as… and Open projects folder.
+pub fn actions() -> [Action; 2] {
+    [
+        Action::new(SAVE_AS, "Save as…")
+            .group("File")
+            .order(21)
+            .keys(&["Ctrl+Shift+S"])
+            .help("Save the session under a name and in a folder you pick in the save dialog, and go on there; a recording goes on"),
+        Action::new(OPEN_FOLDER, "Open projects folder")
+            .group("File")
+            .order(22)
+            .help("Show the folder the projects are saved to in the system's file manager"),
+    ]
+}
+
+/// The File menu's project commands and the list of recent projects.
+pub struct Projects {
+    api: Api,
+    picker: Option<Arc<dyn Picker>>,
+    feed: Feed<Done>,
+    recent: Vec<RecentProjectOwned>,
+    read_error: Option<String>,
+    notices: Vec<Notice>,
+}
+
+impl Projects {
+    /// The commands over `api`, the command API behind its gate, asking through `picker`; with none, the dialog is off.
+    pub fn new(api: Api, picker: Option<Arc<dyn Picker>>) -> Self {
+        Self { feed: Feed::new(PERIOD.into()), api, picker, recent: Vec::new(), read_error: None, notices: Vec::new() }
+    }
+
+    /// Asks through `picker` from now on, such as a test's answer.
+    pub fn use_picker(&mut self, picker: Arc<dyn Picker>) {
+        self.picker = Some(picker);
+    }
+
+    /// Why Save as… cannot run now, or `None` when it can.
+    pub fn save_as_blocked(&self) -> Option<&'static str> {
+        self.picker.is_none().then_some(NO_DIALOG)
+    }
+
+    /// The recent projects as last read, newest first.
+    pub fn recent(&self) -> &[RecentProjectOwned] {
+        &self.recent
+    }
+
+    /// Why the recent projects could not be read, until the next read succeeds.
+    pub fn read_error(&self) -> Option<&str> {
+        self.read_error.as_deref()
+    }
+
+    /// Takes the answers of finished reads and commands; never blocks. Call it once per frame.
+    pub fn poll(&mut self, ctx: &egui::Context) {
+        for done in poll_feed(&mut self.feed, ctx, self.api.clone(), model::read) {
+            self.finish(done);
+        }
+    }
+
+    /// The notices since the last call: a save, an open, or a failed command.
+    pub fn take_notices(&mut self) -> Vec<Notice> {
+        std::mem::take(&mut self.notices)
+    }
+
+    /// Runs the action `id` of [actions]; returns whether it was one of them.
+    pub fn fire(&mut self, id: &str) -> bool {
+        match id {
+            SAVE_AS => self.ask_save_as(),
+            OPEN_FOLDER => self.send(model::show_folder(self.api.clone()), "Open projects folder"),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Opens the recent project at `path` in a session of its own.
+    pub fn open(&mut self, path: &str) {
+        self.send(model::open(self.api.clone(), path.to_owned()), "Open the recent project");
+    }
+
+    fn ask_save_as(&mut self) {
+        let Some(picker) = self.picker.clone() else {
+            return self.notice(Tone::Warn, NO_DIALOG.to_owned());
+        };
+        self.send(model::save_as(self.api.clone(), picker), "Save as");
+    }
+
+    fn send(&mut self, command: impl std::future::Future<Output = Done> + Send + 'static, what: &str) {
+        send_or_notice(&mut self.feed, command, what.to_owned(), &mut self.notices);
+    }
+
+    fn notice(&mut self, tone: Tone, text: String) {
+        self.notices.push(Notice { tone, text });
+    }
+
+    fn finish(&mut self, done: Done) {
+        match done {
+            Done::Read(Ok(list)) => {
+                self.read_error = None;
+                self.recent = list;
+            }
+            Done::Read(Err(error)) => self.read_error = Some(error),
+            Done::Saved(Ok(Some(file))) => self.notice(Tone::Good, format!("Saved as {}", file.display())),
+            Done::Saved(Ok(None)) => {}
+            Done::Saved(Err(error)) => self.notice(Tone::Crit, format!("Save as failed: {error}")),
+            Done::Opened { result: Ok(()), .. } => {}
+            Done::Opened { path, result: Err(error) } => self.notice(Tone::Crit, format!("{path} was not opened: {error}")),
+            Done::Shown(Ok(())) => {}
+            Done::Shown(Err(error)) => self.notice(Tone::Crit, format!("The projects folder was not shown: {error}")),
+        }
+    }
+}

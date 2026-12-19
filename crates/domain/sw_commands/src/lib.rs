@@ -50,6 +50,7 @@ mod read_only;
 mod reading;
 mod record;
 #[cfg(not(target_arch = "wasm32"))]
+mod recent;
 mod recovery;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]

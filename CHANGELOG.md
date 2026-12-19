@@ -12,10 +12,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A selection's menu offers Analyse span: a spectrogram, bursts or rate of the selected span alone (TL-255).
 - A right click on a track's lane body opens its menu, as on its head (TL-256).
 - A spectrogram lane's menu picks a colour map, such as viridis or grey, instead of a lane colour (TL-257).
+- File, Open projects folder shows the projects folder in the file manager; `session.recent` lists projects (FILE-12).
 
 ### Changed
 
 - Projects and untitled spills live in `~/Scopewright`, moved there once from the data folder, with a notice (PLAT-46).
+- File, Save as new becomes Save as…: it shows the save dialog for a name and folder (FILE-12).
 
 ## [0.27.0] - 2026-12-19
 

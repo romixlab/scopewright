@@ -12,6 +12,7 @@ mod log;
 mod onto;
 mod open;
 mod pages;
+mod projects;
 mod recover;
 mod settings;
 mod tabs;
