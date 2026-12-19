@@ -16,6 +16,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Changed
 
+- The launcher runs the app as its child, restarts it on request and notes a crash (PLAT-45).
 - Projects and untitled spills live in `~/Scopewright`, moved there once from the data folder, with a notice (PLAT-46).
 
 ## [0.27.0] - 2026-12-19
