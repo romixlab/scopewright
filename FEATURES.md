@@ -95,6 +95,14 @@ This file is the single source of truth for what Scopewright does, what is broke
     release, a switch back, an uninstall that leaves no file).
   - Missing: a person checks the installer once on a Windows PC by hand. An uninstall while the app runs leaves its
     locked release folder behind. An update by the app does not change the uninstall entry's version yet (W9).
+- 🚧 **PLAT-51 Linux install**: `curl -sSfL https://github.com/romixlab/scopewright/releases/latest/download/install.sh | sh`
+  installs into the home folder, no root (`deploy/install.sh`). The script picks the package by `uname -m`, checks
+  it against its `.sha256` (refused without `sha256sum`), unpacks it into a temporary folder, stops on a missing
+  shared library, and runs `scopewright self install` (PLAT-52) from there.
+  - The release workflow attaches `install.sh` to every release, after it installed the x86_64 package in clean
+    Ubuntu 24.04 and Arch containers, ran `--self-check` and `--version` through the launcher, found the menu entry
+    and icon, and uninstalled.
+  - Missing: `scopewright self uninstall`.
 - 📋 **PLAT-6 Web build**: a subset of the native app for wasm32, as one bundle with both wgpu backends. Native-only
   functions show as disabled there. WebGPU where the page offers it, WebGL2 elsewhere; `?renderer=webgpu|webgl` and
   a setting force one, as rerun's web viewer does.
