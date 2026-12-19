@@ -3,12 +3,13 @@ name: Release
 # The release packages of Scopewright (PLAT-45): the app and its launcher for x86_64 and aarch64 Linux and x86_64
 # Windows, each with a .sha256 and a build attestation, and the channel's manifest, not signed yet. Windows also gets
 # its installer, Scopewright-VERSION-setup.exe (PLAT-52), which a smoke job installs, updates, switches back and
-# uninstalls on windows-latest before any release is drafted.
+# uninstalls on windows-latest before any release is drafted. install.sh (PLAT-51) goes beside them, after it
+# installed the x86_64 Linux package in clean Ubuntu and Arch containers.
 #
 # - A tag vX.Y.Z makes a draft stable release, vX.Y.Z-beta.N a draft beta prerelease. The tag must name the version
 #   in Cargo.toml and a commit of next whose CI run passed.
 # - A push to any branch that changes this file, the installer or the code it runs is a dry run: every package,
-#   checksum, attestation, the manifest and the smoke test, kept as the run's artifacts. It creates no release and
+#   checksum, attestation, the manifest, the smoke test and the install checks, kept as the run's artifacts. It creates no release and
 #   pushes no tag.
 # - Signing the manifest and publishing the draft is the release signing step on the owner's PC.
 
@@ -195,6 +196,54 @@ jobs:
           cargo test --locked -p sw_launch --test it --
           --ignored --exact installer::the_installer_installs_updates_switches_and_uninstalls
 
+  # install.sh in a clean system, from the package just built: the self-check through the launcher, the menu entry
+  # and icon in place, and an uninstall that leaves none of them (PLAT-51)
+  install:
+    name: install on ${{ matrix.image }}
+    needs: build
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # curl and the libraries the app links: ALSA, and the C runtime's own
+          - { image: "ubuntu:24.04", deps: "apt-get update && apt-get install -y curl ca-certificates libasound2t64 desktop-file-utils" }
+          - { image: "archlinux:latest", deps: "pacman -Syu --noconfirm curl alsa-lib desktop-file-utils" }
+    env:
+      ENTRY: .local/share/applications/scopewright.desktop
+      ICON: .local/share/icons/hicolor/scalable/apps/scopewright.svg
+    steps:
+      - name: Install what a desktop system has
+        run: ${{ matrix.deps }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-x86_64-unknown-linux-gnu
+          path: dist
+      - name: Run install.sh as a person would, fetching from the downloaded packages
+        run: SCOPEWRIGHT_DOWNLOAD="file://$PWD/dist" sh deploy/install.sh
+      - name: Start the self-check and the version through the launcher on PATH
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          scopewright --self-check
+          scopewright --version
+      - name: Find the menu entry and the icon
+        run: |
+          desktop-file-validate "$HOME/$ENTRY"
+          grep -qx "Exec=\"$HOME/.local/bin/scopewright\"" "$HOME/$ENTRY"
+          test -s "$HOME/$ICON"
+      - name: Uninstall, and find none of it left
+        run: |
+          "$HOME/.local/bin/scopewright" self uninstall
+          for left in .local/bin/scopewright .local/lib/scopewright "$ENTRY" "$ICON"; do
+            test ! -e "$HOME/$left" || { echo "::error::$left is left after the uninstall"; exit 1; }
+          done
+
   manifest:
     name: manifest
     needs: [meta, build]
@@ -232,10 +281,15 @@ jobs:
           x86_64-pc-windows-msvc=dist/scopewright-x86_64-pc-windows-msvc.zip
       - name: Check every package against its checksum
         run: cd dist && sha256sum -c ./*.sha256 && cat "$CHANNEL.json"
+      # releases/latest/download/install.sh then fetches the script of the newest stable release
+      - name: Add install.sh beside the packages
+        run: cp deploy/install.sh dist/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: manifest
-          path: dist/${{ env.CHANNEL }}.json
+          path: |
+            dist/${{ env.CHANNEL }}.json
+            dist/install.sh
           if-no-files-found: error
 
   attest:
@@ -258,10 +312,11 @@ jobs:
             dist/*.zip
             dist/*.exe
             dist/*.json
+            dist/install.sh
 
   draft:
     name: draft release
-    needs: [meta, attest, smoke]
+    needs: [meta, attest, smoke, install]
     if: needs.meta.outputs.dry_run == 'false'
     runs-on: ubuntu-latest
     permissions:

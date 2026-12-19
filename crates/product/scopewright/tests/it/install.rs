@@ -114,3 +114,29 @@ fn the_self_check_names_the_release_the_launcher_started() {
     assert!(checked.status.success(), "{checked:?}");
     assert!(said.contains(&format!("release {id} of {}: current, good", root.display())), "{said}");
 }
+
+#[test]
+fn self_uninstall_removes_what_the_install_placed_and_keeps_the_settings() {
+    let scratch = tempfile::tempdir().expect("a scratch folder");
+    let home = scratch.path().join("home");
+    let program = package(&scratch.path().join("pkg"));
+    run(&program, &home, &["self", "install"]);
+    let settings = home.join(".config/scopewright/scopewright.toml");
+    fs::create_dir_all(settings.parent().expect("a folder")).expect("the settings folder");
+    fs::write(&settings, "").expect("the settings");
+
+    let said = text(&run(&program, &home, &["self", "uninstall"]));
+    assert!(said.contains("settings, logs and projects stay"), "{said}");
+    for placed in [
+        ".local/bin/scopewright",
+        ".local/lib/scopewright",
+        ".local/share/applications/scopewright.desktop",
+        ".local/share/icons/hicolor/scalable/apps/scopewright.svg",
+    ] {
+        assert!(!home.join(placed).exists(), "{placed} is left: {said}");
+    }
+    assert!(settings.is_file(), "the settings stay");
+
+    let again = text(&run(&program, &home, &["self", "uninstall"]));
+    assert!(again.contains("nothing to remove"), "{again}");
+}
