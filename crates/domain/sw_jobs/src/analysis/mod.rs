@@ -26,6 +26,7 @@ pub(crate) use keep::{keep, keep_one};
 pub(crate) use span::Window;
 
 use crate::jobs::{Ended, Stop};
+use crate::producer::Recorded;
 use crate::work::{Host, Reply, Work, locked};
 use eventfull_core::ClockSpan;
 use std::collections::BTreeSet;
@@ -128,6 +129,31 @@ impl<S> Found<S> {
             span,
         })
     }
+}
+
+/// A producer whose results a store holds as [Recorded]: how a run is read back, and its settings on the wire.
+pub(crate) trait Recording {
+    /// The settings its runs record.
+    type Settings;
+    /// Its settings on the wire.
+    type Wire;
+
+    /// The result run `run` of `store` holds; `None` for a run of another producer.
+    fn recorded(store: &Store, run: RunId) -> Option<Recorded<Self::Settings>>;
+
+    /// The ticks of its input `settings` read; `None`, all of them.
+    fn read(settings: &Self::Settings) -> Option<TickSpan>;
+
+    /// The lane and settings `settings` say on the wire; `None` for settings the wire cannot say.
+    fn wire(settings: Self::Settings) -> Option<(ResultLane, Self::Wire)>;
+}
+
+/// The result of `R` run `run` of `captures`' store holds: a [Kind]'s `found`. `None` for another run, settings the
+/// wire cannot say or a span `captures` cannot place.
+pub(crate) fn found<R: Recording>(captures: &Captures, run: RunId) -> Option<Found<R::Wire>> {
+    let recorded = R::recorded(captures.store(), run)?;
+    let read = R::read(&recorded.settings);
+    Found::of((recorded.input, read), R::wire(recorded.settings)?, (recorded.track, recorded.written), captures)
 }
 
 /// One kind of analysis: its command, its list in the session and how a store's results are found.

@@ -5,15 +5,16 @@
 //! snapshot its items' bundle leaves out (a burst's peak is an `exact_units` `Fixed`): the session's [Host::snapshots]
 //! finds them.
 
-use crate::analysis::{self, Entry, Found, Kind, Stepped};
+use crate::analysis::{self, Entry, Kind, Stepped};
 use crate::offers::{Offer, choice};
+use crate::producer::Recorded;
 use crate::producer::rate::{Rate, RateFilter, RateSettings};
 use crate::work::{Host, Reply, UNREAD, settings_refused};
 use eventfull_rate::{Error as RateError, FieldError as RateFieldError};
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
+use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
-use sw_capture::{Captures, TickSpan};
 use sw_session_api::{JobId, RATES_MAX, RateFilterOwned, RateInfoOwned, RateSettingsOwned, ResultLane, SessionError};
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
@@ -50,7 +51,7 @@ pub(crate) static KIND: Kind<RateSettingsOwned> = Kind {
     producer: eventfull_rate::PRODUCER,
     max: RATES_MAX,
     results: |work| &work.rates,
-    found,
+    found: analysis::found::<Rate>,
     save: |settings| settings.rate.save,
     added: |settings| settings.rate.added,
     reads: |store, input| Rate::reads(store, (input.run, input.track)),
@@ -77,10 +78,21 @@ impl analysis::Producer for Rate {
     }
 }
 
-/// The rate result run `run` of the captures' store holds; `None` for another run or settings the wire cannot say.
-fn found(captures: &Captures, run: RunId) -> Option<Found<RateSettingsOwned>> {
-    let found = Rate::of_run(captures.store(), run)?;
-    Found::of((found.input, found.settings.span), wire(found.settings)?, (found.track, found.windows), captures)
+impl analysis::Recording for Rate {
+    type Settings = RateSettings;
+    type Wire = RateSettingsOwned;
+
+    fn recorded(store: &Store, run: RunId) -> Option<Recorded<RateSettings>> {
+        Self::of_run(store, run)
+    }
+
+    fn read(settings: &RateSettings) -> Option<TickSpan> {
+        settings.span
+    }
+
+    fn wire(settings: RateSettings) -> Option<(ResultLane, RateSettingsOwned)> {
+        wire(settings)
+    }
 }
 
 /// Counts the events of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per run on it

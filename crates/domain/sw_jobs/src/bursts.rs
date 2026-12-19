@@ -6,15 +6,16 @@
 //! (`Commands::use_bursts_presets` of
 //! `sw_commands`).
 
-use crate::analysis::{self, Entry, Found, Kind, Stepped};
+use crate::analysis::{self, Entry, Kind, Stepped};
 use crate::offers::Offer;
+use crate::producer::Recorded;
 use crate::producer::bursts::{Bursts, Hysteresis};
 use crate::work::{Host, Reply, UNREAD, settings_refused};
 use eventfull_bursts::Error as BurstsError;
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
+use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
-use sw_capture::{Captures, TickSpan};
 use sw_session_api::{
     AnalysisPresetOwned, AnalysisSettingsOwned, BURSTS_MAX, BurstsInfo, BurstsSettings, Db, JobId, PRESETS_MAX, ResultLane, SessionError,
     Thresholds,
@@ -55,7 +56,7 @@ pub(crate) static KIND: Kind<BurstsSettings> = Kind {
     producer: eventfull_bursts::PRODUCER,
     max: BURSTS_MAX,
     results: |work| &work.bursts,
-    found,
+    found: analysis::found::<Bursts>,
     save: |settings| settings.bursts.save,
     added: |settings| settings.bursts.added,
     reads: |store, input| Bursts::channels_of(store, (input.run, input.track)).is_some(),
@@ -83,10 +84,21 @@ impl analysis::Producer for Bursts {
     }
 }
 
-/// The bursts result run `run` of the captures' store holds; `None` for another run or settings the wire cannot say.
-fn found(captures: &Captures, run: RunId) -> Option<Found<BurstsSettings>> {
-    let found = Bursts::of_run(captures.store(), run)?;
-    Found::of((found.input, found.settings.span), wire(found.settings)?, (found.track, found.found), captures)
+impl analysis::Recording for Bursts {
+    type Settings = crate::producer::bursts::BurstsSettings;
+    type Wire = BurstsSettings;
+
+    fn recorded(store: &Store, run: RunId) -> Option<Recorded<crate::producer::bursts::BurstsSettings>> {
+        Self::of_run(store, run)
+    }
+
+    fn read(settings: &crate::producer::bursts::BurstsSettings) -> Option<TickSpan> {
+        settings.span
+    }
+
+    fn wire(settings: crate::producer::bursts::BurstsSettings) -> Option<(ResultLane, BurstsSettings)> {
+        wire(settings)
+    }
 }
 
 /// Finds the bursts of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per run on it

@@ -8,7 +8,7 @@
 //! and stops between steps. [Bursts::of_run] finds a result again in a project opened later: its run's record names
 //! the input and the settings.
 
-use super::recorded;
+use super::{Recorded, recorded};
 use eventfull_bursts::{Error, PRODUCER, Producer, Settings};
 use eventfull_core::{ClockSpan, ItemsOwned, RunId, TrackId, TrackKindOwned};
 use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
@@ -29,19 +29,6 @@ pub struct BurstsRead {
     pub read: Count<Sample, u64>,
     /// Samples the input holds sealed.
     pub sealed: Count<Sample, u64>,
-}
-
-/// A result found in a project: the input it was found in, its settings and its events track.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BurstsFound {
-    /// The input's run and series track.
-    pub input: (RunId, TrackId),
-    /// The settings it was found with.
-    pub settings: Settings,
-    /// Its events track, one span per burst.
-    pub track: TrackId,
-    /// Bursts it holds.
-    pub found: u64,
 }
 
 /// The bursts of a series track being found.
@@ -134,13 +121,13 @@ impl Bursts {
 
     /// The result that run `run` of `store` holds; `None` for a run of another producer, or one whose record names no
     /// series input or settings this version reads.
-    pub fn of_run(store: &Store, run: RunId) -> Option<BurstsFound> {
+    pub fn of_run(store: &Store, run: RunId) -> Option<Recorded<Settings>> {
         let (input, settings) = recorded::input_of::<Settings>(store, run, PRODUCER)?;
         let described = store.described(run).ok()?;
         let track = described.tracks.values().next().map(describe::track_def_id)?;
         let held = store.read_run(run).ok()?;
         let found = held.chain_of(track).event_reads(track).ok()?.len();
-        Some(BurstsFound { input, settings, track, found })
+        Some(Recorded { input, settings, track, written: found })
     }
 }
 
