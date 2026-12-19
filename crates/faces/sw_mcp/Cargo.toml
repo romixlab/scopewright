@@ -35,7 +35,7 @@ logweaver_marks = { workspace = true, features = ["fakes"] }
 # The tests drive the face as an agent's MCP client does, over an in-memory pipe
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 sw_fake_device = { workspace = true }
-tokio = { workspace = true, features = ["io-util", "test-util"] }
+tokio = { workspace = true, features = ["io-util", "sync", "test-util"] }
 
 [lints]
 workspace = true

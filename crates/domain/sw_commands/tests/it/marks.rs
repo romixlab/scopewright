@@ -2,8 +2,34 @@
 
 use crate::Bench;
 use logweaver_marks::fakes::{Collect, Owned};
-use logweaver_marks::{AsyncEnd, Drain, Filter, Level};
+use logweaver_marks::{AsyncEnd, Callsite, Drain, Filter, Level, ThreadId};
+use std::sync::OnceLock;
 use std::time::Duration;
+use tokio::sync::{Mutex, MutexGuard};
+
+/// An instant of this thread, to tell its marks from another test's: `Drain` takes every thread's marks at once.
+static THIS_THREAD: Callsite = Callsite::instant("test.thread").at(module_path!(), file!(), line!());
+
+/// The thread calling it, by the id logweaver gave it.
+fn this_thread() -> ThreadId {
+    logweaver_marks::instant(&THIS_THREAD).id().expect("an instant on an enabled callsite has an id").thread
+}
+
+/// Only one of this file's tests marks at a time: `Drain` clears every thread's marks when it runs, so a second
+/// test's drain, mid the first's, would take its marks before it reads them.
+async fn exclusive() -> MutexGuard<'static, ()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(())).lock().await
+}
+
+/// This thread's own marks since the last drain, told apart from another test's.
+fn drain() -> Collect {
+    let thread = this_thread();
+    let mut log = Collect::default();
+    Drain::new().drain(&mut log);
+    log.marks.retain(|mark| mark.id.thread == thread);
+    log
+}
 
 /// The marks named `name`, each as its arguments in the order they were set.
 fn marks<'a>(log: &'a Collect, name: &str) -> Vec<Vec<&'a Owned>> {
@@ -33,6 +59,7 @@ const CYCLE: &str = "devices.pw0.plug.vbus_cycle";
 
 #[tokio::test(start_paused = true)]
 async fn an_approved_call_is_logged_from_the_gate_to_the_tape() {
+    let _exclusive = exclusive().await;
     logweaver_marks::set_filter(Filter::up_to(Level::Info));
     let bench = Bench::new();
     let call = bench.agent_cycles();
@@ -40,8 +67,7 @@ async fn an_approved_call_is_logged_from_the_gate_to_the_tape() {
     tokio::time::sleep(Duration::from_secs(2)).await;
     bench.approve_next().await;
     call.await.expect("the task ends").expect("the cycle runs");
-    let mut log = Collect::default();
-    Drain::new().drain(&mut log);
+    let log = drain();
 
     let checks = marks(&log, "gate.check");
     assert!(checks.contains(&vec![&text(CYCLE), &text("hold")]), "{checks:?}");
@@ -61,14 +87,14 @@ async fn an_approved_call_is_logged_from_the_gate_to_the_tape() {
 
 #[tokio::test(start_paused = true)]
 async fn a_call_given_up_while_it_waits_is_logged_as_dropped() {
+    let _exclusive = exclusive().await;
     logweaver_marks::set_filter(Filter::up_to(Level::Info));
     let bench = Bench::new();
     let call = bench.agent_cycles();
     bench.pending().await;
     call.abort();
     call.await.expect_err("the call was given up");
-    let mut log = Collect::default();
-    Drain::new().drain(&mut log);
+    let log = drain();
     assert_eq!(spans(&log, "call.held"), [([&text(CYCLE)].to_vec(), AsyncEnd::Dropped)]);
     assert!(spans(&log, "device.call").is_empty(), "nothing reached the device");
 }
