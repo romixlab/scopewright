@@ -21,6 +21,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - File, Open projects folder shows the projects folder in the file manager (FILE-12).
 - File, Recent lists saved and autosaved projects, newest first, each marked; `session.recent` reads it (FILE-12).
 - The `[updates]` settings, and the commands `updates.status`, `check`, `download`, `switch` and `restart` (PLAT-48).
+- The update bar in the bottom bar: versions, check, download, Restart, and "Updated to" after a restart (PLAT-48).
+- The Settings window has an Updates page for the `[updates]` settings (PLAT-48).
 
 ### Changed
 

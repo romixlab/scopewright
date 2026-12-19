@@ -325,6 +325,11 @@ impl Commands {
         self.shown().info().name.into_inner()
     }
 
+    /// Whether a capture of any open session records, such as for the app to ask before a restart (PLAT-48).
+    pub fn any_records(&self) -> bool {
+        self.process.records()
+    }
+
     /// Whether the shown session records: the timeline follows its time while it does. Takes no lock of the session.
     pub fn records(&self) -> bool {
         self.shown().recording().load(Ordering::Acquire)

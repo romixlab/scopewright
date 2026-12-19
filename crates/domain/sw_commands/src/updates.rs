@@ -7,7 +7,6 @@
 use crate::lock::locked;
 use crate::process::Process;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use sw_updates_api::{CheckStateOwned, RELEASE_ID_MAX, UpdatesError, UpdatesStatusOwned};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -69,11 +68,6 @@ impl<'a> UpdatesArea<'a> {
     fn updater(&self) -> UpdatesReply<Arc<dyn Updater>> {
         locked(&self.process.updater).clone().ok_or_else(|| Error::unavailable(NO_UPDATER).into())
     }
-
-    /// Whether a capture of any open session records.
-    fn records(&self) -> bool {
-        self.process.sessions().iter().any(|session| session.recording().load(Ordering::Acquire))
-    }
 }
 
 /// What `status` answers without an updater: nothing installed, nothing to check.
@@ -108,7 +102,7 @@ impl sw_updates_api::Updates for UpdatesArea<'_> {
 
     async fn restart(&self, _cx: &CallContext, anyway: bool) -> UpdatesReply<()> {
         let updater = self.updater()?;
-        if self.records() && !anyway {
+        if self.process.records() && !anyway {
             return Err(CallError::Api(UpdatesError::Recording));
         }
         updater.restart()

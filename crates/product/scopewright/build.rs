@@ -5,6 +5,9 @@
 //! Worktree-safe: the paths watched come from `git rev-parse` (`--git-dir` for this worktree's `HEAD` and index,
 //! `--git-common-dir` for the branch ref and `packed-refs`), never the fixed `.git/HEAD`, which is missing in a
 //! worktree and would make build.rs stale on every build. Missing paths are not watched for the same reason.
+//!
+//! Also sets `SW_RELEASE_KEY` and `SW_BACKUP_KEY`, the key lines of `deploy/release-keys/{release,backup}.pub`, when
+//! both files are there (PLAT-48): a build without them never checks for updates.
 
 use std::process::Command;
 
@@ -27,6 +30,22 @@ fn main() {
     }
     let time = commit.map_or_else(|| "unknown".to_owned(), utc);
     println!("cargo:rustc-env=BUILD_TIME={time}");
+    release_keys();
+}
+
+/// The release keys' lines, when both files are there; their folder is watched, so adding them rebuilds.
+fn release_keys() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../deploy/release-keys");
+    watch_if_there(&dir.to_string_lossy());
+    let key = |name: &str| {
+        let text = std::fs::read_to_string(dir.join(name)).ok()?;
+        // a minisign.pub file: an untrusted comment line, then the key in base64
+        text.lines().map(str::trim).filter(|line| !line.is_empty()).last().map(str::to_owned)
+    };
+    if let (Some(release), Some(backup)) = (key("release.pub"), key("backup.pub")) {
+        println!("cargo:rustc-env=SW_RELEASE_KEY={release}");
+        println!("cargo:rustc-env=SW_BACKUP_KEY={backup}");
+    }
 }
 
 /// `rerun-if-changed` on a missing path makes cargo call build.rs stale on every build.

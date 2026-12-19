@@ -38,6 +38,8 @@ pub struct Settings {
     pub projects_folder: Option<std::path::PathBuf>,
     /// The folder File, Import last picked a sound file from, where its dialog opens (FILE-8).
     pub audio_folder: Option<std::path::PathBuf>,
+    /// The kept release that ran last, for "Updated to VERSION" after a restart into another (PLAT-48).
+    pub last_release: Option<String>,
 }
 
 /// The shell's options for Scopewright: the pages' actions, both side panels from the app; the open-widget menu
@@ -258,6 +260,22 @@ impl App {
         }
     }
 
+    /// Shows the update bar over `source`, Restart planning into `relaunch`, and answers the `updates` commands
+    /// from it (PLAT-48); a restart closes `ctx`'s window.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn use_updates(&mut self, ctx: &egui::Context, source: Arc<dyn crate::updates::UpdateSource>, relaunch: ve_update::Relaunch) {
+        let commands = self.session.commands().clone();
+        self.show_updates(ctx, crate::updates::Updates::new(source, self.layered.settings().updates, relaunch, commands));
+    }
+
+    /// Shows `updates` in the bottom bar and answers the `updates` commands from its source (PLAT-48); a restart
+    /// closes `ctx`'s window.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn show_updates(&mut self, ctx: &egui::Context, updates: crate::updates::Updates) {
+        self.session.commands().use_updater(updates.updater(ctx));
+        self.main.updates = Some(updates);
+    }
+
     /// Shows `text` as a warning in the bottom bar's messages.
     pub fn warn(&self, text: String) {
         self.main.warn(text);
@@ -311,6 +329,10 @@ impl App {
         self.session.commands().use_session_settings(self.layered.settings().session);
         self.session.commands().use_analysis_settings(self.layered.settings().analysis);
         self.session.commands().use_agents_settings(self.layered.settings().agents());
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(updates) = self.main.updates.as_mut() {
+            updates.follow(self.layered.settings().updates);
+        }
         let similar_opens = self.layered.settings().projects.similar_opens;
         self.main.tabs.set_similar_opens(similar_opens);
         for window in &mut self.windows {
@@ -471,6 +493,10 @@ impl eframe::App for App {
         let badge = self.waiting.badge(&ctx);
         self.main.tabs.set_elsewhere(self.windowed());
         let (_, asked) = self.main.frame(ui, &mut self.layered, badge);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(news) = self.main.updates.as_mut().and_then(|u| u.take_start(&mut self.settings.last_release)) {
+            self.main.shell.messages().push(Message::new(Tone::Good, news));
+        }
         self.follow_settings();
         self.follow_asked(&ctx, asked);
         if let Some(kept) = self.arrangements.take() {

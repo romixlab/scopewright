@@ -16,11 +16,12 @@ pub struct UpdatesSettings {
     /// Which releases the app offers: `"stable"` (the default), or `"beta"`, the newer of the latest beta and the
     /// latest stable release.
     pub channel: UpdatesChannel,
-    /// Hours between checks, after the first one at the start; 0 checks only at the start.
+    /// Hours between checks, after the first one at the start; 0 counts as 1.
     #[schemars(with = "u16")]
     #[serde(rename = "check_interval_hours")]
     pub check_interval: Hours<u16>,
-    /// Releases kept on disk, the running one included; the bar's menu switches back to any of them.
+    /// Releases kept besides the installed, the running and the last good one; the bar's menu switches back to any
+    /// kept release.
     pub keep_releases: NonZeroUsize,
     /// Largest download of a release, in bytes; a bigger one is refused. Less than 1 MiB counts as 1 MiB.
     #[schemars(with = "u64")]

@@ -22,16 +22,9 @@ const PROGRAM: &str = sw_launch::LAUNCHER.program;
 /// The files of a release folder `self install --local` copies, at most.
 const LOCAL_FILES_MAX: usize = 64;
 
-/// The install's names on Linux: the launcher on `PATH`, the desktop entry and the icon.
+/// The install's names on Linux: the launcher on `PATH`, the desktop entry and the icon, as an update places them.
 #[cfg(target_os = "linux")]
-const LINUX: ve_release::install::App<'static> = ve_release::install::App {
-    name: sw_launch::LAUNCHER.name,
-    program: PROGRAM,
-    launcher: sw_launch::LAUNCHER_FILE,
-    desktop: "scopewright.desktop",
-    icon: Some("scopewright.svg"),
-    desktop_id: scopewright::APP_ID,
-};
+const LINUX: ve_release::install::App<'static> = scopewright::updates::LINUX_INSTALL;
 
 /// Why a `self` command or the self-check failed.
 #[derive(Debug)]

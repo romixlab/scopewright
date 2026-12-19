@@ -20,4 +20,5 @@ mod settings;
 mod tabs;
 mod timeline_bar;
 mod ui;
+mod updates;
 mod windows;

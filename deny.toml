@@ -9,6 +9,7 @@ allow = [
     "BSD-2-Clause",
     "BSD-3-Clause",
     "BSL-1.0",
+    "CDLA-Permissive-2.0",            # webpki-roots: Mozilla's CA list, for the update check's TLS (PLAT-48)
     "ISC",
     "MIT",
     "MPL-2.0",                        # colored, through egui_kittest's snapshot diff (tests only)
@@ -69,6 +70,7 @@ skip = [
     { crate = "kurbo@0.11.3", reason = "resvg 0.45 (ve_theme's icons) requires it; goes with vhrd_egui's move to a newer resvg" },
     { crate = "png@0.17.16", reason = "tiny-skia 0.11 (resvg 0.45, ve_theme's icons) requires it; goes with tiny-skia's next release" },
     { crate = "miniz_oxide@0.8.9", reason = "png 0.17 and 0.18 require it beside flat2's 0.9; goes with png's next release" },
+    { crate = "base64@0.22.1", reason = "alacritty_terminal (UART-1, by git) requires it beside ureq 3's 0.23 (the update check); goes with alacritty's move to 0.23" },
     # macOS only: nusb's IOKit bindings and cpal's CoreAudio take different mach2 releases
     { crate = "mach2@0.5.0", reason = "io-kit-sys 0.5 (nusb, the newest) requires it beside cpal 0.18's 0.6; goes with io-kit-sys's next release" },
 ]

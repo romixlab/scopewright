@@ -314,6 +314,15 @@ mod tests {
             "analysis.bursts.added",
             "analysis.rate.save",
             "analysis.rate.added",
+            "updates.mode",
+            "updates.channel",
+            "updates.check_interval_hours",
+            "updates.keep_releases",
+            "updates.download_max",
+            "updates.start_delay",
+            "updates.connect_timeout",
+            "updates.manifest_timeout",
+            "updates.stall_timeout",
         ];
         let sections = [
             "mcp",
@@ -324,6 +333,7 @@ mod tests {
             "analysis.spectrogram",
             "analysis.bursts",
             "analysis.rate",
+            "updates",
         ];
         assert_eq!(shown, [&sections[..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();

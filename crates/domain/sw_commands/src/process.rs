@@ -166,6 +166,11 @@ impl Process {
         locked(&self.sessions).all().into_iter().map(|(_, session)| session).collect()
     }
 
+    /// Whether a capture of any open session records.
+    pub(crate) fn records(&self) -> bool {
+        self.sessions().iter().any(|session| session.recording().load(Ordering::Acquire))
+    }
+
     /// Notes that `what` of the process changed, in the feed of every session.
     pub(crate) fn note(&self, what: ChangeKind) {
         for session in self.sessions() {

@@ -22,7 +22,7 @@ pub const BUILD: ve_basics::BuildInfo = ve_basics::BuildInfo {
 
 /// The app's options made the same on every machine and run: a fixed build, the brand colours whatever the
 /// desktop theme, no window controls, nothing saved, the frame readout on a clock that does not move.
-fn fixed() -> ve_app::ShellOptions {
+pub fn fixed() -> ve_app::ShellOptions {
     let mut options = scopewright::options(BUILD);
     options.shell.desktop_theme = None;
     // Neither the desktop's Hyprland nor the machine's memory pressure decides a test.
