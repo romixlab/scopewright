@@ -11563,6 +11563,13 @@
             }
           ],
           "description": "Its own colour, an index into the host's palette (PLAT-8): `None` for a read-only session never given one."
+        },
+        "zero": {
+          "type": "string",
+          "description": "Where its time 0 is in UTC, from the Unix epoch: a session time plus this is a date (FILE-13). A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "i64"
         }
       },
       "required": [
@@ -11570,7 +11577,8 @@
         "name",
         "unsaved",
         "read_only",
-        "compares"
+        "compares",
+        "zero"
       ],
       "additionalProperties": false,
       "description": "A session as the session list shows it.",

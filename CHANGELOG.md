@@ -27,6 +27,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The Settings window has an Updates page for the `[updates]` settings (PLAT-48).
 - A file run keeps what dated it; its lane's info says so, and a modified time may be wrong (FILE-13).
 - The timeline's cursor is the session view's playhead, which panels and agents read (AI-5).
+- A session's info says where its time 0 stands in UTC (FILE-13).
+- Import puts undated files in a dated session after the last run, at the cursor or a typed date (FILE-13).
+- File, Import asks whether a session's undated runs anchor to a date when the first file is dated (FILE-13).
 - Setting `session.fold_from`, 10 min by default: a dated session's timeline folds gaps at least that long (FILE-13).
 
 ### Changed

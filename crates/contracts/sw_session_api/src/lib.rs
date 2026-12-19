@@ -30,7 +30,7 @@ use sw_api_types::{
 use sw_api_types::{SourceRefOwned, TargetOwned};
 use ww_api::prelude::*;
 use ww_si::units::{Byte, Entry, Event, Item};
-use ww_si::{Count, Index, Millis, Permille, Secs, Seq};
+use ww_si::{Count, Index, Millis, Nanos, Permille, Secs, Seq};
 
 mod bursts;
 mod rate;
@@ -156,6 +156,8 @@ pub struct SessionInfo<'i> {
     pub compares: bool,
     /// Its own colour, an index into the host's palette (PLAT-8): `None` for a read-only session never given one.
     pub colour: Option<Index<Entry, u8>>,
+    /// Where its time 0 is in UTC, from the Unix epoch: a session time plus this is a date (FILE-13).
+    pub zero: Nanos<i64>,
 }
 
 /// Where a session's data lies (PLAT-8).

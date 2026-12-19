@@ -4,6 +4,7 @@ mod agents;
 #[cfg(unix)]
 mod agents_socket;
 mod analysis;
+mod dated;
 mod devices;
 mod import;
 #[cfg(target_os = "linux")]

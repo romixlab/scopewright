@@ -229,9 +229,9 @@ impl Session {
     pub(crate) fn info(&self) -> SessionInfoOwned {
         let saved = locked(&self.project).as_ref().and_then(|project| project.saved().cloned());
         // One lock of `tapes`: two live in the same struct literal would deadlock on each other.
-        let (unsaved, colour) = {
+        let (unsaved, colour, zero) = {
             let tapes = self.tapes();
-            (tapes.unstored(), tapes.colour())
+            (tapes.unstored(), tapes.colour(), tapes.captures().session().wall_zero())
         };
         SessionInfoOwned {
             id: self.id,
@@ -241,6 +241,7 @@ impl Session {
             read_only: self.read_only(),
             compares: self.compares(),
             colour,
+            zero: ww_si::Nanos::new(zero.0),
         }
     }
 

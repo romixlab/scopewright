@@ -33,7 +33,7 @@ const FRAMES_MAX: usize = 60;
 const ROW_STEP: f32 = 8.0;
 
 /// A session clock that stands at 2026-12-17 09:00 UTC: a file's time reads the same in every run.
-struct MorningClock;
+pub(crate) struct MorningClock;
 
 impl Clock for MorningClock {
     fn now(&self) -> SessionTime {
@@ -51,7 +51,7 @@ impl Clock for MorningClock {
 }
 
 /// The runs each track shows, oldest first, by track.
-fn layers(session: &Session) -> Vec<(TrackId, Vec<RunId>)> {
+pub(crate) fn layers(session: &Session) -> Vec<(TrackId, Vec<RunId>)> {
     let snap = session.commands().captures().store().snapshot().expect("a snapshot");
     snap.layers
         .iter()
@@ -60,13 +60,13 @@ fn layers(session: &Session) -> Vec<(TrackId, Vec<RunId>)> {
 }
 
 /// Where each run starts and ends, as the tapes list them.
-fn spans(session: &Session) -> Vec<(RunId, SessionTime, Option<SessionTime>)> {
+pub(crate) fn spans(session: &Session) -> Vec<(RunId, SessionTime, Option<SessionTime>)> {
     let tapes = block_on(session.served().session().tapes().list(&CallContext::local())).expect("the tapes");
     tapes.iter().flat_map(|tape| tape.runs.iter().map(|run| (run.run, run.start, run.end))).collect()
 }
 
 /// The span of run `run`.
-fn span_of(session: &Session, run: RunId) -> (SessionTime, Option<SessionTime>) {
+pub(crate) fn span_of(session: &Session, run: RunId) -> (SessionTime, Option<SessionTime>) {
     let found = spans(session).into_iter().find(|(listed, ..)| *listed == run).expect("listed");
     (found.1, found.2)
 }
@@ -95,7 +95,7 @@ fn drop_after_hover(h: &mut Harness<'static, App>, pos: Pos2, path: PathBuf) {
 }
 
 /// Opens "first.wav" by a drop on the empty timeline; its track, its run, and a point inside the lane area.
-fn first(h: &mut Harness<'static, App>, session: &Session, dir: &Path) -> (TrackId, RunId, Pos2) {
+pub(crate) fn first(h: &mut Harness<'static, App>, session: &Session, dir: &Path) -> (TrackId, RunId, Pos2) {
     let pos = over_lanes(h);
     crate::open::drop_at(h, pos, sound(dir, "first.wav"));
     until(h, "the first file is read", |h| h.query_by_label_contains("Opened first.wav").is_some());
@@ -254,7 +254,7 @@ pub(crate) fn import_audio(h: &mut Harness<'static, App>) {
 }
 
 /// Whether radio button `label` is the one chosen.
-fn chosen(h: &Harness<'static, App>, label: &str) -> bool {
+pub(crate) fn chosen(h: &Harness<'static, App>, label: &str) -> bool {
     let radio = h.get_by_role_and_label(Role::RadioButton, label);
     radio.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
 }

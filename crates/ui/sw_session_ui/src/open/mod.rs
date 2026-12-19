@@ -30,6 +30,7 @@ mod model;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 mod placed;
+mod placing;
 mod reads;
 
 use crate::notice::Notice;
@@ -37,6 +38,7 @@ use asks::{Answer, Asks};
 use import::{Picked, Question};
 use model::{Done, How, Origin, Pick};
 use placed::Offer;
+use placing::Placing;
 use reads::Reads;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -56,6 +58,7 @@ pub use asks::{DONT_OPEN, KEEP_IN_RAM, SPILL_FIRST};
 pub use folders::Folders;
 pub use import::{DONT_IMPORT, EACH_FILE, IMPORT, NEW_TRACK, ONTO, START, TIME_FIELD};
 pub use placed::{KEEP, PLACED, Place};
+pub use placing::{ANCHOR_FIELD, ANCHOR_THEM, KEEP_APART, UNDATED};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::Dialog;
@@ -316,10 +319,17 @@ impl Files {
         if self.import.as_ref().is_some_and(Question::is_answered) {
             self.import = None;
         }
-        if let import::Answer::Import(how, files) = answer {
-            for file in files {
-                self.start(model::open(self.api.clone(), Pick::Path(file), (how, Spill::Ask), Origin::Import));
-            }
+        match answer {
+            import::Answer::Import { how, files, anchor: Some(moved) } => self.start(model::anchor(self.api.clone(), moved, (how, files))),
+            import::Answer::Import { how, files, anchor: None } => self.import_files(how, files),
+            import::Answer::Skip => {}
+        }
+    }
+
+    /// Reads `files` into the session as `how` says.
+    fn import_files(&mut self, how: How, files: Vec<PathBuf>) {
+        for file in files {
+            self.start(model::open(self.api.clone(), Pick::Path(file), (how, Spill::Ask), Origin::Import));
         }
     }
 
@@ -351,7 +361,8 @@ impl Files {
     fn done(&mut self, ctx: &egui::Context, jobs: &Jobs, done: Done) {
         match done {
             Done::Cancelled | Done::Stopped { result: Ok(()), .. } => {}
-            Done::Picked { picked, left } => self.picked(picked, left),
+            Done::Picked { picked, left, placing } => self.picked(picked, left, placing),
+            Done::Anchored { result, how, files } => self.anchored(result, how, files),
             Done::Opened { file, how, origin, result: Ok(opened) } => self.opened(ctx, jobs, file, ((how, origin), opened)),
             Done::Opened { file, result: Err(error), .. } => self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file))),
             Done::Removed { offer, result } => self.removed(offer, result),
@@ -369,6 +380,14 @@ impl Files {
             }
             Done::Stopped { job, result: Err(error) } => self.notice(Tone::Crit, format!("Job {} was not cancelled: {error}", job.0)),
         }
+    }
+
+    /// The session's undated runs anchored as the import asked, or why not: `files` are read as `how` says either way.
+    fn anchored(&mut self, result: Result<(), String>, how: How, files: Vec<PathBuf>) {
+        if let Err(error) = result {
+            self.notice(Tone::Crit, format!("The session's undated runs were not anchored: {error}"));
+        }
+        self.import_files(how, files);
     }
 
     fn opened(&mut self, ctx: &egui::Context, jobs: &Jobs, file: PathBuf, ((how, origin), opened): ((How, Origin), FileOpened)) {
@@ -396,10 +415,11 @@ impl Files {
         }
     }
 
-    /// Files File, Import picked, each with the tracks it can go onto or why those were not read, and the picks past
-    /// [PICKED_MAX]: asks where they go when the session has tracks of their kind, else reads them at once on tracks
-    /// of their own. A question still unanswered gives way to the new one.
-    fn picked(&mut self, read: Vec<(PathBuf, Result<Vec<sw_api::sw_session_api::OntoTrackOwned>, String>)>, left: Vec<PathBuf>) {
+    /// Files File, Import picked, each with the tracks it can go onto and its date or why those were not read, the
+    /// picks past [PICKED_MAX], and the session they go into: asks where they go when the session has tracks of their
+    /// kind, when one of them goes undated into a dated session, or when the session's undated runs may be anchored;
+    /// else reads them at once on tracks of their own. A question still unanswered gives way to the new one.
+    fn picked(&mut self, read: Vec<model::Listed>, left: Vec<PathBuf>, placing: Result<Placing, String>) {
         if !left.is_empty() {
             let names: Vec<String> = left.iter().map(|file| name(file)).collect();
             self.notice(
@@ -407,8 +427,12 @@ impl Files {
                 format!("Not imported, one import reads at most {PICKED_MAX} files: {}", names.join(", ")),
             );
         }
+        let placing = placing.unwrap_or_else(|error| {
+            self.notice(Tone::Warn, format!("The import takes the session as undated: {error}"));
+            Placing::default()
+        });
         let mut picked = Vec::with_capacity(read.len());
-        for (file, tracks) in read {
+        for model::Listed { file, tracks, time } in read {
             let tracks = tracks.unwrap_or_else(|error| {
                 self.notice(
                     Tone::Warn,
@@ -416,15 +440,21 @@ impl Files {
                 );
                 Vec::new()
             });
-            picked.push(Picked { file, tracks });
+            let time = time.unwrap_or_else(|error| {
+                self.notice(Tone::Warn, format!("{} is taken as undated: its date was not read: {error}", name(&file)));
+                None
+            });
+            picked.push(Picked { file, tracks, time });
         }
-        if picked.iter().all(|one| one.tracks.is_empty()) {
+        let undated_into_dated = placing.dated && !picked.iter().all(Picked::has_header_time);
+        let anchors = !placing.dated && !placing.undated.is_empty() && picked.iter().any(Picked::has_header_time);
+        if picked.iter().all(|one| one.tracks.is_empty()) && !undated_into_dated && !anchors {
             for one in picked {
                 self.start(model::open(self.api.clone(), Pick::Path(one.file), (How::New(None), Spill::Ask), Origin::Import));
             }
             return;
         }
-        self.import = Some(Question::new(self.imports, picked));
+        self.import = Some(Question::new(self.imports, picked, placing));
         self.imports = self.imports.wrapping_add(1);
     }
 

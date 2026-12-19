@@ -1,4 +1,5 @@
-//! Session time as the ruler reads it, for the words a panel shows and a time a person types.
+//! Session time as the ruler reads it, for the words a panel shows and a time a person types; a date in UTC for a
+//! session whose time 0 is known (FILE-13).
 
 use sw_api::sw_api_types::SessionTime;
 use ww_si::exact_units::Rounding;
@@ -16,6 +17,28 @@ pub fn text(at: SessionTime) -> String {
     let frac = frac.to_saturating::<Milli, u64>(Rounding::Truncate).get();
     let (h, min, s) = (whole.get() / HOUR.get(), whole.get() % HOUR.get() / MINUTE.get(), whole.get() % MINUTE.get());
     format!("{sign}{h:02}:{min:02}:{s:02}.{frac:03}")
+}
+
+/// `at` as a date and time in UTC, to the thousandth, in a session whose time 0 is `zero` after the Unix epoch:
+/// `2026-12-17 13:25:00.000`; as [text] writes it for a date past the years a date reaches.
+pub fn date_text(at: SessionTime, zero: Nanos<i64>) -> String {
+    let since = i128::from(at.raw()) + i128::from(zero.get());
+    jiff::Timestamp::from_nanosecond(since).map_or_else(
+        |_| text(at),
+        |stamp| jiff::tz::TimeZone::UTC.to_datetime(stamp).strftime("%Y-%m-%d %H:%M:%S%.3f").to_string(),
+    )
+}
+
+/// The session time `typed` names in a session whose time 0 is `zero` after the Unix epoch: a date and time in UTC as
+/// [date_text] writes it, its seconds or time optional, else a session time as [parse] reads it; `None` for anything
+/// else.
+pub fn parse_at(typed: &str, zero: Nanos<i64>) -> Option<SessionTime> {
+    let Ok(date) = typed.trim().parse::<jiff::civil::DateTime>() else {
+        return parse(typed);
+    };
+    let stamp = jiff::tz::TimeZone::UTC.to_timestamp(date).ok()?;
+    let since = stamp.as_nanosecond().checked_sub(i128::from(zero.get()))?;
+    Some(SessionTime::new(Nanos::new(i64::try_from(since).ok()?)))
 }
 
 /// Most fields a typed time has: hours, minutes and seconds.
@@ -69,7 +92,7 @@ fn digits(field: &str) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse, text};
+    use super::{date_text, parse, parse_at, text};
     use sw_api::sw_api_types::SessionTime;
     use ww_si::Nanos;
 
@@ -90,5 +113,18 @@ mod tests {
         for bad in ["", "a", "1:2:3:4", "1.2.3", "::", "1.1234567890", "-"] {
             assert_eq!(parse(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_date_reads_as_it_is_written_from_the_sessions_zero() {
+        // 2026-12-17 00:00:00 UTC.
+        let zero = Nanos::new(1_797_465_600_000_000_000);
+        let written = at((13 * 3600 + 25 * 60) * 1_000_000_000 + 250_000_000);
+        assert_eq!(date_text(written, zero), "2026-12-17 13:25:00.250");
+        assert_eq!(parse_at("2026-12-17 13:25:00.250", zero), Some(written));
+        assert_eq!(parse_at("2026-12-16 23:00", zero), Some(at(-3_600_000_000_000)), "a date before the start");
+        assert_eq!(parse_at("2026-12-19", zero), Some(at(2 * 86_400_000_000_000)), "midnight of a date alone");
+        assert_eq!(parse_at("00:00:05", zero), Some(at(5_000_000_000)), "a session time still reads");
+        assert_eq!(parse_at("2026-13-01 00:00", zero), None, "no month 13");
     }
 }

@@ -6,13 +6,17 @@
 //! answer, or one each when the person asks about each file. Escape or a click outside leaves every file unread.
 //! A track a file would widen says so under its choice before the import starts: how the track stores a sample then,
 //! and the earlier runs written anew (FILE-10).
+//!
+//! In a session holding a dated run, a file without the date its place needs gets no default: the person picks after
+//! the last run, at the cursor or at a typed time. When the choices date a file in a session of undated runs, the
+//! dialog asks whether those runs are anchored to a date as one group (FILE-13).
 
 use super::model::How;
+use super::placing::{Anchor, DATE_WIDTH, Moved, Placing, Start};
 use egui::{RadioButton, TextEdit, Ui};
 use std::path::PathBuf;
 use sw_api::sw_api_types::SessionTime;
-use sw_api::sw_api_types::ww_si::Nanos;
-use sw_api::sw_session_api::{OntoStart, OntoTrackOwned, SampleType, SessionError, Widening};
+use sw_api::sw_session_api::{FileTime, FileTimeSource, OntoStart, OntoTrackOwned, SampleType, SessionError, Widening};
 use ve_theme::{ActionButton, Dialog, DialogOutcome, Tokens};
 
 /// The heading of the choice of the track.
@@ -30,52 +34,18 @@ pub const NEW_TRACK: &str = "New track";
 /// The field of the time typed in: its name for a screen reader and a test.
 pub const TIME_FIELD: &str = "Import time";
 
-/// How wide the field of the time is, in points.
-const TIME_WIDTH: f32 = 110.0;
-
-/// Where on its track the file starts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Start {
-    /// Right after the track's end.
-    Append,
-    /// At the time the file says it was made; on a new track, the time its header says, else now.
-    FileTime,
-    /// At the time typed in.
-    At,
-}
-
-impl Start {
-    /// Its words in the choice and what it does, on a track of the session or on a new one.
-    const fn words(self, new: bool) -> (&'static str, &'static str) {
-        match (self, new) {
-            (Self::Append, _) => ("Append", "The file starts right after the last file on the track"),
-            (Self::FileTime, false) => (
-                "At file time",
-                "The file starts at the time it says it was made: its header, else its modified time",
-            ),
-            (Self::FileTime, true) => (
-                "At header time",
-                "The new track starts at the time the file's header says (a Broadcast WAV's bext), else now",
-            ),
-            (Self::At, _) => ("At time", "The file starts at the session time typed in the field beside"),
-        }
-    }
-
-    /// The starts the choice offers on a track of the session, or on a new one, which has no end to append to.
-    const fn offered(new: bool) -> &'static [Self] {
-        if new {
-            &[Self::FileTime, Self::At]
-        } else {
-            &[Self::Append, Self::FileTime, Self::At]
-        }
-    }
-}
-
 /// What the person answered.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Answer {
-    /// Import these files as this says.
-    Import(How, Vec<PathBuf>),
+    /// Import these files as `how` says, after the undated runs are moved as `anchor` says.
+    Import {
+        /// Where the files go.
+        how: How,
+        /// The files.
+        files: Vec<PathBuf>,
+        /// The undated runs to anchor first, asked with the first answer alone.
+        anchor: Option<Moved>,
+    },
     /// Leave the files asked about unread: nothing to send.
     Skip,
 }
@@ -93,6 +63,30 @@ pub(super) struct Picked {
     pub(super) file: PathBuf,
     /// The tracks `session.tapes.onto_tracks` listed for it.
     pub(super) tracks: Vec<OntoTrackOwned>,
+    /// When it says it was made, as `session.tapes.file_time` read it; `None` for a file without a date.
+    pub(super) time: Option<FileTime>,
+}
+
+impl Picked {
+    /// Whether it goes on a track of its own dated: its header says when it was made (FILE-3).
+    pub(super) fn has_header_time(&self) -> bool {
+        header_time(self.time)
+    }
+}
+
+/// Whether `time` is the one a file's header says, which dates a file on a track of its own.
+fn header_time(time: Option<FileTime>) -> bool {
+    time.is_some_and(|time| time.source == FileTimeSource::Bext)
+}
+
+/// A file the question asks about.
+struct Asked {
+    /// The file.
+    file: PathBuf,
+    /// How each track takes it, in the order of the question's tracks.
+    fits: Vec<Fit>,
+    /// When it says it was made.
+    time: Option<FileTime>,
 }
 
 /// How a track of the question takes a file: why it refuses it, how it widens for it.
@@ -108,24 +102,29 @@ struct Fit {
 pub(super) struct Question {
     /// Tells its dialog from an older question's.
     key: u32,
-    /// The files not answered yet, with how each track takes each, in the order of `tracks`.
-    files: Vec<(PathBuf, Vec<Fit>)>,
+    /// The files not answered yet.
+    files: Vec<Asked>,
     /// The tracks that hold files of their kind, oldest first.
     tracks: Vec<OntoTrackOwned>,
     /// The track chosen: 0 a new one, else the one before it in `tracks`.
     target: usize,
-    /// Where on it.
-    start: Start,
-    /// The time typed in, as the ruler reads session time.
+    /// Where on it; none while the person has not said, which a file without a date in a dated session needs.
+    start: Option<Start>,
+    /// The time typed in: a date in UTC, or a session time as the ruler reads it.
     typed: String,
+    /// The session the files go into.
+    placing: Placing,
+    /// The question of the session's undated runs, asked while the choices date a file, until it is answered.
+    anchor: Option<Anchor>,
     /// Whether each file is asked about on its own, the first first; else one answer places them all.
     each: bool,
 }
 
 impl Question {
-    /// The question `key` about `picked`, whose tracks are the first file's: onto the first track that takes all of
-    /// them, appended, else onto a new one.
-    pub(super) fn new(key: u32, picked: Vec<Picked>) -> Self {
+    /// The question `key` about `picked` going into the session `placing` describes, whose tracks are the first
+    /// file's: onto the first track that takes all of them, else onto a new one. On that track they start appended,
+    /// or in a dated session where they say they were made; a file there without that date gets no start.
+    pub(super) fn new(key: u32, picked: Vec<Picked>, placing: Placing) -> Self {
         let tracks = picked.iter().map(|one| one.tracks.clone()).find(|tracks| !tracks.is_empty()).unwrap_or_default();
         let refusals = |listed: &[OntoTrackOwned]| -> Vec<Fit> {
             let fit = |track: &OntoTrackOwned| {
@@ -134,24 +133,35 @@ impl Question {
             };
             tracks.iter().map(fit).collect()
         };
-        let files: Vec<_> = picked.iter().map(|one| (one.file.clone(), refusals(&one.tracks))).collect();
+        let dated = picked.iter().find_map(|one| one.time).map(|time| time.at);
+        let asked = |one: &Picked| Asked {
+            file: one.file.clone(),
+            fits: refusals(&one.tracks),
+            time: one.time,
+        };
+        let files: Vec<_> = picked.iter().map(asked).collect();
         let mut question = Self {
             key,
             files,
             tracks,
             target: 0,
-            start: Start::FileTime,
+            start: None,
             typed: String::new(),
+            anchor: Anchor::offered(&placing, dated),
+            placing,
             each: false,
         };
         let fits = (0..question.tracks.len()).find(|at| question.refused(*at).is_none());
-        if let Some(at) = fits {
-            (question.target, question.start) = (at + 1, Start::Append);
-        }
-        let end = fits
-            .and_then(|at| question.tracks.get(at))
-            .map_or(SessionTime::new(Nanos::new(0)), |track| track.end);
-        question.typed = sw_panels::clock::text(end);
+        let start = match fits {
+            Some(at) => {
+                question.target = at + 1;
+                if question.placing.dated { Start::FileTime } else { Start::Append }
+            }
+            None => Start::FileTime,
+        };
+        question.start = question.why_not(start).is_none().then_some(start);
+        let end = fits.and_then(|at| question.tracks.get(at)).map(|track| track.end).or(question.placing.end);
+        question.typed = end.map(|end| question.placing.text(end)).unwrap_or_default();
         question
     }
 
@@ -181,18 +191,29 @@ impl Question {
         ui.add_space(space.m);
         self.tracks_ui(ui, named);
         ui.add_space(space.m);
-        ui.strong(START).on_hover_text("Where on its track the file starts, in session time");
+        ui.strong(START).on_hover_text("Where on its track the file starts");
         let new = self.target == 0;
-        for start in Start::offered(new) {
+        let dates = self.dates();
+        for start in Start::ALL {
             let (label, hover) = start.words(new);
+            let why = self.why_not(start);
             ui.horizontal(|ui| {
-                if ui.radio(self.start == *start, label).on_hover_text(hover).clicked() {
-                    self.start = *start;
+                let radio = ui.add_enabled(why.is_none(), RadioButton::new(self.start == Some(start), label));
+                let radio = match why {
+                    Some(why) => radio.on_disabled_hover_text(why),
+                    None => radio.on_hover_text(hover),
+                };
+                if radio.clicked() {
+                    self.start = Some(start);
                 }
-                if *start == Start::At {
+                if start == Start::At {
                     self.time_ui(ui);
                 }
             });
+        }
+        if let Some(anchor) = self.anchor.as_mut().filter(|_| dates) {
+            ui.add_space(space.m);
+            anchor.ui(ui, named);
         }
         if self.files.len() > 1 || self.each {
             ui.add_space(space.m);
@@ -248,33 +269,93 @@ impl Question {
 
     /// The field of the time typed in; typing there picks At time.
     fn time_ui(&mut self, ui: &mut Ui) {
-        let field = TextEdit::singleline(&mut self.typed).hint_text("hh:mm:ss.mmm").desired_width(TIME_WIDTH);
+        let hint = if self.placing.dated {
+            "YYYY-MM-DD hh:mm:ss"
+        } else {
+            "hh:mm:ss.mmm"
+        };
+        let field = TextEdit::singleline(&mut self.typed).hint_text(hint).desired_width(DATE_WIDTH);
         let response = ui.add(field).on_hover_text(
-            "The session time the file starts at, as the ruler reads it: hours, minutes, seconds and thousandths; a \
-             minus before the session's start. Typing here picks At time",
+            "The time the file starts at: a date and time in UTC, as 2026-12-17 13:25:00, or a session time as the \
+             ruler reads it, hours, minutes, seconds and thousandths, a minus before the session's start. Typing here \
+             picks At time",
         );
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, TIME_FIELD));
         if response.changed() {
-            self.start = Start::At;
+            self.start = Some(Start::At);
         }
     }
 
-    /// Chooses the track: 0 a new one, else the one before it in `tracks`. A start the track does not offer gives way
-    /// to the file's time.
+    /// Chooses the track: 0 a new one, else the one before it in `tracks`. A start the track cannot follow, or Append,
+    /// whose place a new track changes, gives way to the file's time in an undated session, else to none.
     fn choose_target(&mut self, target: usize) {
         if target > self.tracks.len() {
             return;
         }
+        let moved = (self.target == 0) != (target == 0);
         self.target = target;
-        if !Start::offered(target == 0).contains(&self.start) {
-            self.start = Start::FileTime;
+        let appends = moved && self.start == Some(Start::Append);
+        if appends || self.start.is_some_and(|start| self.why_not(start).is_some()) {
+            self.start = (!self.placing.dated).then_some(Start::FileTime);
         }
     }
 
-    /// Imports the files asked about now where the choices say; none when they cannot be followed.
+    /// Why `start` cannot place the files asked about now on the track chosen.
+    fn why_not(&self, start: Start) -> Option<String> {
+        let new = self.target == 0;
+        match start {
+            Start::Append if new => self.end().err(),
+            Start::Cursor => self.cursor().err(),
+            Start::FileTime if self.placing.dated => {
+                let lacks = |asked: &&Asked| if new { !header_time(asked.time) } else { asked.time.is_none() };
+                let name = super::name(&self.asked().iter().find(lacks)?.file);
+                Some(if new {
+                    format!("{name} holds no header time: on a track of its own it would start now, undated")
+                } else {
+                    format!("{name} holds no date")
+                })
+            }
+            Start::Append | Start::FileTime | Start::At => None,
+        }
+    }
+
+    /// Whether the choices date a file asked about now: it starts where it says it was made.
+    fn dates(&self) -> bool {
+        let new = self.target == 0;
+        let dated = |asked: &Asked| if new { header_time(asked.time) } else { asked.time.is_some() };
+        self.start == Some(Start::FileTime) && self.asked().iter().any(dated)
+    }
+
+    /// The question of the session's undated runs, while the choices date a file.
+    fn anchor_asked(&self) -> Option<&Anchor> {
+        self.anchor.as_ref().filter(|_| self.dates())
+    }
+
+    /// Where the session's last run ends.
+    fn end(&self) -> Result<SessionTime, String> {
+        self.placing.end.ok_or_else(|| "The session holds no run to start after".to_owned())
+    }
+
+    /// Where the timeline's cursor rests.
+    fn cursor(&self) -> Result<SessionTime, String> {
+        self.placing
+            .cursor
+            .ok_or_else(|| "The timeline shows no cursor: click a lane to put one".to_owned())
+    }
+
+    /// Imports the files asked about now where the choices say, after the undated runs are anchored as answered; none
+    /// when the choices cannot be followed. The undated runs are asked about once.
     fn import(&mut self) -> Option<Answer> {
         let how = self.how().ok()?;
-        Some(Answer::Import(how, self.take_asked()))
+        let anchor = match self.anchor_asked() {
+            Some(anchor) => {
+                let moved = anchor.answer(&self.placing).ok()?;
+                self.anchor = None;
+                moved
+            }
+            None => None,
+        };
+        Some(Answer::Import { how, files: self.take_asked(), anchor })
     }
 
     /// Leaves the files asked about now unread.
@@ -289,7 +370,7 @@ impl Question {
     }
 
     /// The files the question asks about now: the first alone when each is asked about, else all.
-    fn asked(&self) -> &[(PathBuf, Vec<Fit>)] {
+    fn asked(&self) -> &[Asked] {
         let count = if self.each { 1 } else { self.files.len() };
         self.files.get(..count).unwrap_or(&self.files)
     }
@@ -297,50 +378,67 @@ impl Question {
     /// Takes the files asked about now out of the question.
     fn take_asked(&mut self) -> Vec<PathBuf> {
         let count = self.asked().len();
-        self.files.drain(..count).map(|(file, _)| file).collect()
+        self.files.drain(..count).map(|asked| asked.file).collect()
     }
 
     /// Why the track at `at` of `tracks` refuses a file asked about now.
     fn refused(&self, at: usize) -> Option<SessionError> {
-        self.asked().iter().find_map(|(_, fits)| fits.get(at).and_then(|fit| fit.refused))
+        self.asked().iter().find_map(|asked| asked.fits.get(at).and_then(|fit| fit.refused))
     }
 
     /// How the track at `at` of `tracks` widens for each file asked about now that widens it.
     fn widenings(&self, at: usize) -> impl Iterator<Item = (&PathBuf, Widening)> {
-        self.asked().iter().filter_map(move |(file, fits)| Some((file, fits.get(at)?.widens?)))
+        self.asked().iter().filter_map(move |asked| Some((&asked.file, asked.fits.get(at)?.widens?)))
     }
 
     /// Where the choices place the files, or why they cannot.
     fn how(&self) -> Result<How, String> {
-        let at =
-            || sw_panels::clock::parse(&self.typed).ok_or_else(|| format!("\"{}\" is no time: type it as hh:mm:ss.mmm", self.typed.trim()));
-        let Some(index) = self.target.checked_sub(1) else {
-            return Ok(match self.start {
-                Start::At => How::New(Some(at()?)),
-                Start::Append | Start::FileTime => How::New(None),
-            });
-        };
-        let track = self.tracks.get(index).ok_or_else(|| "the track chosen is gone".to_owned())?;
-        if let Some(why) = self.refused(index) {
+        let start = self.start.ok_or_else(|| format!("Choose where {} starts", self.named()))?;
+        if let Some(why) = self.why_not(start) {
+            return Err(why);
+        }
+        match self.target.checked_sub(1) {
+            None => self.new_track(start),
+            Some(at) => self.onto(at, start),
+        }
+    }
+
+    /// The files on a new track of their own, from `start`: after the session's last run, its time on the timeline.
+    fn new_track(&self, start: Start) -> Result<How, String> {
+        Ok(How::New(match start {
+            Start::FileTime => None,
+            Start::Append => Some(self.end()?),
+            Start::Cursor => Some(self.cursor()?),
+            Start::At => Some(self.placing.parse(&self.typed)?),
+        }))
+    }
+
+    /// The files onto the track at `at` of `tracks`, from `start`: after that track's last run; or why it refuses
+    /// them.
+    fn onto(&self, at: usize, start: Start) -> Result<How, String> {
+        let track = self.tracks.get(at).ok_or_else(|| "the track chosen is gone".to_owned())?;
+        if let Some(why) = self.refused(at) {
             return Err(format!("{} refuses {}: {why}", track.name.as_str(), self.named()));
         }
-        let start = match self.start {
+        let start = match start {
             Start::Append => OntoStart::Append,
             Start::FileTime => OntoStart::FileTime,
-            Start::At => OntoStart::At(at()?),
+            Start::Cursor => OntoStart::At(self.cursor()?),
+            Start::At => OntoStart::At(self.placing.parse(&self.typed)?),
         };
         Ok(How::Onto(track.track, start))
     }
 
     /// Why Import cannot run now.
     fn blocked(&self) -> Option<String> {
-        self.how().err()
+        let anchor = self.anchor_asked().and_then(|anchor| anchor.answer(&self.placing).err());
+        self.how().err().or(anchor)
     }
 
     /// The name of the files asked about now, for the dialog's words.
     fn named(&self) -> String {
         match self.asked() {
-            [(one, _)] => super::name(one),
+            [one] => super::name(&one.file),
             files => format!("{} files", files.len()),
         }
     }
@@ -363,107 +461,4 @@ fn widening_text(widens: Widening) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Answer, How, Picked, Question, Start, widening_text};
-    use std::path::PathBuf;
-    use sw_api::sw_api_types::ww_si::Count;
-    use sw_api::sw_api_types::ww_si::Nanos;
-    use sw_api::sw_api_types::{RunId, SessionTime, TrackId, TrackRef};
-    use sw_api::sw_session_api::{OntoStart, OntoTrackOwned, SampleType, SessionError, Widening};
-    use ww_api::prelude::MaxLen;
-
-    const STEREO: SessionError = SessionError::OtherChannels { track: 2, file: 1 };
-
-    fn at(nanos: i64) -> SessionTime {
-        SessionTime::new(Nanos::new(nanos))
-    }
-
-    fn track(nonce: u64, name: &str, refused: Option<SessionError>) -> OntoTrackOwned {
-        let track = TrackRef { run: RunId { record: [1; 16], nonce }, track: TrackId(nonce) };
-        OntoTrackOwned {
-            track,
-            name: MaxLen::new(name.to_owned()).expect("short"),
-            end: at(2_000_000_000),
-            refused,
-            widens: None,
-        }
-    }
-
-    fn picked(file: &str, tracks: Vec<OntoTrackOwned>) -> Picked {
-        Picked { file: PathBuf::from(file), tracks }
-    }
-
-    fn files(names: &[&str]) -> Vec<PathBuf> {
-        names.iter().map(PathBuf::from).collect()
-    }
-
-    #[test]
-    fn it_starts_appended_on_the_first_track_that_takes_the_file() {
-        let tracks = vec![track(1, "stereo.wav", Some(STEREO)), track(2, "a.wav", None)];
-        let mut question = Question::new(0, vec![picked("b.wav", tracks)]);
-        assert_eq!(question.typed, "00:00:02.000", "the time offered is the track's end");
-        let Some(Answer::Import(how, files)) = question.import() else {
-            panic!("Import answers")
-        };
-        assert_eq!(how, How::Onto(track(2, "a.wav", None).track, OntoStart::Append));
-        assert_eq!(files, [PathBuf::from("b.wav")]);
-        assert!(question.is_answered());
-    }
-
-    #[test]
-    fn a_refusing_track_or_a_bad_time_blocks_import_a_new_track_offers_no_append() {
-        let mut question = Question::new(3, vec![picked("b.wav", vec![track(1, "stereo.wav", Some(STEREO))])]);
-        question.choose_target(1);
-        assert!(question.blocked().is_some_and(|why| why.contains("refuses")), "{:?}", question.blocked());
-        assert_eq!(question.import(), None);
-        question.choose_target(0);
-        assert_eq!(question.start, Start::FileTime, "no end to append to");
-        question.start = Start::At;
-        question.typed = "soon".to_owned();
-        assert!(question.blocked().is_some_and(|why| why.contains("no time")));
-        question.typed = "0:05".to_owned();
-        assert_eq!(question.import(), Some(Answer::Import(How::New(Some(at(5_000_000_000))), files(&["b.wav"]))));
-    }
-
-    #[test]
-    fn several_files_take_one_answer_or_one_each() {
-        let fits = || vec![track(1, "a.wav", None)];
-        let refuses = vec![track(1, "a.wav", Some(STEREO))];
-        let all = || vec![picked("b.wav", fits()), picked("c.wav", refuses.clone()), picked("d.wav", fits())];
-        let mut question = Question::new(0, all());
-        assert_eq!(question.target, 0, "one file refuses the track: all go onto new tracks");
-        assert_eq!(question.import(), Some(Answer::Import(How::New(None), files(&["b.wav", "c.wav", "d.wav"]))));
-        assert!(question.is_answered());
-
-        let mut question = Question::new(1, all());
-        question.each = true;
-        question.choose_target(1);
-        question.start = Start::Append;
-        let onto = How::Onto(fits()[0].track, OntoStart::Append);
-        assert_eq!(question.import(), Some(Answer::Import(onto, files(&["b.wav"]))));
-        assert!(question.blocked().is_some_and(|why| why.contains("c.wav")), "c.wav alone refuses the track");
-        assert_eq!(question.skip(), Answer::Skip);
-        assert_eq!(question.import(), Some(Answer::Import(onto, files(&["d.wav"]))));
-        assert!(question.is_answered());
-    }
-
-    #[test]
-    fn a_track_a_file_widens_says_so_for_that_file_alone() {
-        let widens = Widening {
-            to: SampleType::Int32,
-            runs: Count::new(2),
-            bytes: Count::new(4 << 20),
-        };
-        let mut wider = track(1, "a.wav", None);
-        wider.widens = Some(widens);
-        let mut question = Question::new(0, vec![picked("b.wav", vec![wider]), picked("c.wav", vec![track(1, "a.wav", None)])]);
-        let widening: Vec<_> = question.widenings(0).collect();
-        assert_eq!(widening, [(&PathBuf::from("b.wav"), widens)], "b.wav alone widens the track");
-        assert_eq!(widening_text(widens), "the track becomes 32-bit; its 2 earlier runs are rewritten (+4.0 MiB)");
-        let one = Widening { runs: Count::new(1), ..widens };
-        assert!(widening_text(one).contains("its earlier run is rewritten"), "{}", widening_text(one));
-        question.each = true;
-        assert_eq!(question.skip(), Answer::Skip);
-        assert_eq!(question.widenings(0).count(), 0, "c.wav keeps the track's type");
-    }
-}
+mod tests;

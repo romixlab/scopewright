@@ -1075,8 +1075,11 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`Captures::place_of`); a table or histogram reads a file's events onto the session's clock
     (`sw_timeline_ui/src/linked.rs`). Tests: `sw_commands/tests/it/moves.rs`, `lanes.rs`,
     `sw_timeline_ui/tests/it/runs.rs`, `views.rs`.
-  - Planned: an undated file into a session of dated runs asks each time: after the last run, at the cursor or at a
-    typed time. The first dated file into a session of undated runs offers to anchor them to a date as one group.
+  - Done: File, Import gives a file without the date its place needs no default start in a session holding a dated
+    run: after the last run, at the cursor or at a typed time, a date in UTC or a session time. When the choices date a
+    file in a session of undated runs, it asks whether they are anchored to a date as one group or kept apart
+    (`sw_session_ui/src/open/placing.rs`, `import/mod.rs`). `SessionInfo.zero` says where time 0 stands in UTC.
+    Tests: `sw_session_ui/src/open/import/tests.rs`, `placing.rs`, `scopewright/tests/it/dated.rs`.
   - Done: a file run keeps what dated it: a `bext` chunk, a `LIST INFO` date, a FLAC tag or the modified time
     (`sw_items` `RunFile.dated`, w1.10; `sw_session/src/file.rs`). A time asked, now, or a move leaves it undated.
     `RunInfo.dated` says so, and a sound lane's info window has a Date row; a modified time may be wrong

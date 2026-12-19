@@ -20,6 +20,8 @@ egui = { workspace = true }
 egui-wgpu = { workspace = true }
 # the kinds of widget a layout opens, each submitted by its `_ui` crate
 inventory = { workspace = true }
+# a session time shown and typed as a date in UTC
+jiff = { workspace = true }
 # the session's change feed, followed through the gate
 sw_api = { workspace = true, features = ["local"] }
 sw_commands = { workspace = true }

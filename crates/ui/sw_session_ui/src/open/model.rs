@@ -1,13 +1,18 @@
 //! The commands the opening sends: a dialog if asked, then `session.tapes.open_file`, or `session.tapes.open_file_onto`
 //! for a file dropped on a sound lane (FILE-4), on the window's connection as the person at it; the reads of the jobs
 //! that read sound files, and their cancels (FILE-2); `session.tapes.remove_file_run` of the files a drop moves; and
-//! for File, Import the dialog and `session.tapes.onto_tracks`, the tracks the picked file can go onto (FILE-5).
+//! for File, Import the dialog and `session.tapes.onto_tracks`, the tracks the picked file can go onto (FILE-5), with
+//! `session.tapes.file_time` of each file, the session as [Placing] reads it, and `session.tapes.move_runs` of the
+//! undated runs the person anchors (FILE-13).
 
+use super::placing::{Moved, Placing};
 use super::{Folders, PICKED_MAX, PickKind, Picker};
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::sw_api_types::{RunId, SessionTime, TrackRef};
-use sw_api::sw_session_api::{FileOpened, FilePathOwned, JobId, JobInfoOwned, OntoStart, OntoTrackOwned, PROJECT_PATH_MAX, Spill};
+use sw_api::sw_session_api::{
+    FileOpened, FilePathOwned, FileTime, JobId, JobInfoOwned, MOVE_RUNS_MAX, OntoStart, OntoTrackOwned, PROJECT_PATH_MAX, Spill,
+};
 use sw_panels::Api;
 use ww_api::prelude::MaxLen;
 
@@ -49,18 +54,40 @@ impl Origin {
     }
 }
 
+/// A file File, Import picked, as read before the question: the tracks of the session that hold files of its kind,
+/// oldest first, and when it says it was made; each or why it was not read.
+#[derive(Debug)]
+pub(crate) struct Listed {
+    /// The file.
+    pub(crate) file: PathBuf,
+    /// The tracks it can go onto.
+    pub(crate) tracks: Result<Vec<OntoTrackOwned>, String>,
+    /// When it says it was made; `None` for a file without a date.
+    pub(crate) time: Result<Option<FileTime>, String>,
+}
+
 /// How a call of the opening ended.
 #[derive(Debug)]
 pub(crate) enum Done {
     /// The person closed the dialog without a pick.
     Cancelled,
-    /// The files File, Import picked, each with the tracks of the session that hold files of its kind, oldest first,
-    /// or why those were not read.
+    /// The files File, Import picked, and the session they go into, or why it was not read.
     Picked {
         /// The files read, up to `PICKED_MAX`.
-        picked: Vec<(PathBuf, Result<Vec<OntoTrackOwned>, String>)>,
+        picked: Vec<Listed>,
         /// The picks past `PICKED_MAX`, not read.
         left: Vec<PathBuf>,
+        /// The session.
+        placing: Result<Placing, String>,
+    },
+    /// The undated runs were anchored, or why not; the files to import next as `how` says.
+    Anchored {
+        /// Why the move failed.
+        result: Result<(), String>,
+        /// Where the files go.
+        how: How,
+        /// The files.
+        files: Vec<PathBuf>,
     },
     /// The file was opened, or why not.
     Opened {
@@ -117,19 +144,28 @@ pub(crate) async fn pick_import(api: Api, (picker, folders): (Arc<dyn Picker>, F
     let left = files.split_off(files.len().min(PICKED_MAX));
     let mut picked = Vec::with_capacity(files.len());
     for file in files {
-        let tracks = match file_path(&file) {
-            Ok(path) => api
-                .session()
-                .tapes()
-                .onto_tracks(&api.cx(), path)
-                .await
-                .map(|tracks| tracks.into_inner())
-                .map_err(|e| e.to_string()),
-            Err(why) => Err(why),
+        let (tracks, time) = match file_path(&file) {
+            Ok(path) => {
+                let tracks = api.session().tapes().onto_tracks(&api.cx(), path.clone()).await;
+                let time = api.session().tapes().file_time(&api.cx(), path).await;
+                (tracks.map(|tracks| tracks.into_inner()).map_err(|e| e.to_string()), time.map_err(|e| e.to_string()))
+            }
+            Err(why) => (Err(why.clone()), Err(why)),
         };
-        picked.push((file, tracks));
+        picked.push(Listed { file, tracks, time });
     }
-    Done::Picked { picked, left }
+    let placing = Placing::read(&api).await;
+    Done::Picked { picked, left, placing }
+}
+
+/// Moves the undated runs as `moved` says, then answers the files to import as `how` says.
+pub(crate) async fn anchor(api: Api, moved: Moved, (how, files): (How, Vec<PathBuf>)) -> Done {
+    let count = moved.runs.len();
+    let result = match MaxLen::<Vec<RunId>, MOVE_RUNS_MAX>::new(moved.runs) {
+        Ok(runs) => api.session().tapes().move_runs(&api.cx(), runs, moved.to).await.map_err(|e| e.to_string()),
+        Err(e) => Err(format!("{count} runs are more than one move takes, {MOVE_RUNS_MAX}: {e}")),
+    };
+    Done::Anchored { result, how, files }
 }
 
 /// Removes `runs`, the files of the drop `offer`, in order; stops at the first that fails.
