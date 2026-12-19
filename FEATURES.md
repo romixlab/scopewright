@@ -1089,7 +1089,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the timeline of a session holding a dated run folds the gaps of at least `session.fold_from`, 10 min by
     default; one of undated runs shows true time. The gear's choice holds until that changes
     (`sw_timeline_ui/src/folds.rs`). Test: `sw_timeline_ui/tests/it/folds.rs`.
-  - Planned: a dated session's ruler shows the date at day changes.
+  - Done: a dated session's ruler reads UTC from the session's time 0 and shows the date at day changes; an undated
+    one reads session time (`sw_timeline_ui/src/folds.rs`). Test: `sw_timeline_ui/tests/it/folds.rs`.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

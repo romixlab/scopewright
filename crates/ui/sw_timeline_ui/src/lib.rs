@@ -473,6 +473,11 @@ impl TimelinePanel {
         Some((view.idle(), view.settings().idle_min()))
     }
 
+    /// The UTC of session time 0 the ruler reads dates from, once the panel draws: none in an undated session (FILE-13).
+    pub fn wall_zero(&self) -> Option<eventfull_time::Tick> {
+        self.drawn.as_ref()?.view.wall_zero()
+    }
+
     /// Whether the view follows the session's time: it does while the session records.
     pub fn follows(&self) -> bool {
         self.drawn.as_ref().is_some_and(|d| d.view.transport().holds())

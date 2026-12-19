@@ -31,6 +31,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Import puts undated files in a dated session after the last run, at the cursor or a typed date (FILE-13).
 - File, Import asks whether a session's undated runs anchor to a date when the first file is dated (FILE-13).
 - Setting `session.fold_from`, 10 min by default: a dated session's timeline folds gaps at least that long (FILE-13).
+- A dated session's ruler shows the date and time in UTC, the date at day changes (FILE-13).
 
 ### Changed
 

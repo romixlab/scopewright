@@ -4,6 +4,7 @@
 use crate::idle::fresh;
 use crate::record::Bench;
 use crate::{harness, settle};
+use eventfull_time::Tick;
 use eventfull_view::IdleMode;
 
 /// A fresh session holds no dated run: its timeline shows true time. Its first recording dates it, on a host clock
@@ -22,6 +23,7 @@ fn a_recording_dates_the_session_and_its_gaps_fold_from_ten_minutes() {
     settle(&mut h);
     let idle = h.state().panel.idle().expect("the view is drawn").0;
     assert_eq!(idle, IdleMode::TrueTime, "a host clock at the Unix epoch was never set: it dates nothing");
+    assert_eq!(h.state().panel.wall_zero(), None, "the ruler reads session time");
     let bench = Bench::dated(MORNING_NS);
     let mut h = harness(bench.commands.clone());
     settle(&mut h);
@@ -29,6 +31,7 @@ fn a_recording_dates_the_session_and_its_gaps_fold_from_ten_minutes() {
     settle(&mut h);
     let (idle, from) = h.state().panel.idle().expect("the view is drawn");
     assert_eq!(idle, IdleMode::Folded, "a recording is dated by the host's clock");
+    assert_eq!(h.state().panel.wall_zero(), Some(Tick(MORNING_NS)), "the ruler reads dates");
     assert!((from.get() - 600.0).abs() < f64::EPSILON, "gaps fold from session.fold_from, 600 s: {from:?}");
 }
 
