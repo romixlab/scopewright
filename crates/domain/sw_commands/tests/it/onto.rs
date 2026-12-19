@@ -9,6 +9,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId, TrackRef};
 use sw_capture_api::{Capture as _, TrackFilterOwned};
 use sw_session_api::{FileOpened, FileTimeSource, OntoStart, Session as _, SessionError, Spill, Tapes as _};
+use sw_sound::{SoundRead as _, SoundStream as _, Stored, TrackSound};
 use sw_sound_testkit::Clip;
 use ww_si::Nanos;
 
@@ -184,4 +185,171 @@ async fn onto_tracks_lists_each_sound_track_once_with_why_it_refuses() {
     std::fs::write(&notes, "x").expect("written");
     let reply = session.tapes().onto_tracks(&cx, path(notes.to_str().expect("text"))).await;
     assert_eq!(refused(reply), Some(SessionError::NotOpenable), "no track holds a text file");
+}
+
+/// Every sample of the sound track `track` over its own span, at its own shape.
+fn samples_of(bench: &Bench, track: TrackRef) -> (Stored, Vec<f32>) {
+    let store = std::sync::Arc::clone(bench.commands.captures().store());
+    let mut sound = TrackSound::open(store, track.run, track.track).expect("a sound");
+    let stored = sound.stored();
+    let mut stream = sound.sound(sound.span(), sound.info().shape()).expect("a stream");
+    let mut out = Vec::new();
+    let mut buf = vec![0.0; 4096];
+    loop {
+        let n = stream.read(&mut buf).expect("a read");
+        if n == 0 {
+            return (stored, out);
+        }
+        out.extend_from_slice(buf.get(..n).expect("n fits"));
+    }
+}
+
+/// Every value the sound track `track` stores, as `T`, exactly as the store holds it.
+fn stored_values<T: ww_tape::Sample>(bench: &Bench, track: TrackRef) -> Vec<T> {
+    let held = bench.commands.captures().store().read_run(track.run).expect("held");
+    let chain = held.streams.get(&track.track).unwrap_or(&held.events);
+    let read = chain.samples::<T>(track.track, None).expect("read");
+    read.runs.into_iter().flat_map(|run| run.values).collect()
+}
+
+/// Opens `first` from time 0, then appends `second` onto its track: the track, the run of `first` and the run placed.
+async fn placed_after(bench: &Bench, (first, second): (&std::path::Path, &std::path::Path)) -> (TrackRef, RunId, RunId) {
+    let at = sound(bench, first.to_str().expect("text"), Some(SessionTime::new(Nanos::new(0)))).await;
+    let track = track_of(bench, at.run);
+    let placed = onto(bench, second.to_str().expect("text"), track, OntoStart::Append).await;
+    (track, at.run, placed.run)
+}
+
+/// The track `track` shows no run as missing.
+fn no_holes(bench: &Bench, track: TrackId) {
+    let timeline = bench.commands.captures().store().timeline().expect("a timeline");
+    let holes = timeline.track(track).expect("the track").holes(None);
+    assert!(holes.is_empty(), "no run shows as missing: {holes:?}");
+}
+
+/// A 32-bit file appended onto the track of a 16-bit one widens the track to 32 bits (FILE-10): the file keeps every
+/// bit, and the earlier run, written anew in its place, reads the same values.
+#[tokio::test(start_paused = true)]
+async fn a_wider_file_widens_its_track_and_every_sample_stays_exact() {
+    let bench = Bench::new();
+    let (first, second) = (bench.root.path().join("first.wav"), bench.root.path().join("second.wav"));
+    let narrow: Vec<i64> = (0..9_600).map(|i| if i % 2 == 0 { 8_191 } else { -12_345 }).collect();
+    let wide: Vec<i64> = (0..9_600).map(|i| if i % 2 == 0 { 0x0123_4567 } else { -0x7654_3211 }).collect();
+    Clip { rate: 192_000, bytes: 2 }.wav(&first, &narrow).expect("written");
+    Clip { rate: 192_000, bytes: 4 }.wav(&second, &wide).expect("written");
+    let at = sound(&bench, first.to_str().expect("text"), Some(SessionTime::new(Nanos::new(0)))).await;
+    let track = track_of(&bench, at.run);
+    let (_, before) = samples_of(&bench, track);
+    let placed = onto(&bench, second.to_str().expect("text"), track, OntoStart::Append).await.run;
+
+    let shown = layers(&bench, track.track);
+    let [copy, last] = shown.as_slice() else {
+        panic!("two runs shown: {shown:?}")
+    };
+    assert_eq!(*last, placed, "the placed run on top");
+    assert_ne!(*copy, at.run, "the earlier run written anew");
+    let copy = TrackRef { run: *copy, track: track.track };
+    let (stored, after) = samples_of(&bench, copy);
+    assert_eq!(stored, Stored::I32, "the track widened to 32 bits");
+    assert_eq!(after, before, "the earlier run reads the same values");
+    let shifted: Vec<i32> = narrow.iter().map(|v| i32::try_from(v << 16).expect("fits")).collect();
+    assert_eq!(stored_values::<i32>(&bench, copy), shifted, "each earlier sample widened exactly");
+    let file: Vec<i32> = wide.iter().map(|v| i32::try_from(*v).expect("fits")).collect();
+    assert_eq!(stored_values::<i32>(&bench, track_of(&bench, placed)), file, "every bit of the file");
+    let tapes = bench.served.session().tapes().list(&Bench::person()).await.expect("readable").into_inner();
+    let runs: Vec<RunId> = tapes.iter().flat_map(|tape| tape.runs.iter().map(|run| run.run)).collect();
+    assert_eq!(runs, [copy.run, placed], "the copy in the earlier run's place");
+    no_holes(&bench, track.track);
+}
+
+/// A 32-bit file appended onto a 16-bit track of two runs, the second placed over a span of it, writes both anew
+/// (FILE-10): each copy shows as its run did, over the same span, and reads the same values.
+#[tokio::test(start_paused = true)]
+async fn each_earlier_run_is_written_anew_over_its_own_span() {
+    let bench = Bench::new();
+    let files = ["first.wav", "second.wav", "third.wav"].map(|name| bench.root.path().join(name));
+    let [first, second, third] = &files;
+    Clip { rate: 192_000, bytes: 2 }.wav(first, &[8_191; 9_600]).expect("written");
+    Clip { rate: 192_000, bytes: 2 }.wav(second, &[-12_345; 9_600]).expect("written");
+    Clip { rate: 192_000, bytes: 4 }.wav(third, &[0x0123_4567; 9_600]).expect("written");
+    let (track, _, _) = placed_after(&bench, (first, second)).await;
+    let ranges = |bench: &Bench| {
+        let snap = bench.commands.captures().store().snapshot().expect("a snapshot");
+        snap.layers(track.track)
+            .iter()
+            .map(|layer| (layer.run, layer.range.map(|range| range.span)))
+            .collect::<Vec<_>>()
+    };
+    let before = ranges(&bench);
+    let values: Vec<_> = before
+        .iter()
+        .map(|(run, _)| samples_of(&bench, TrackRef { run: *run, track: track.track }).1)
+        .collect();
+    let mut spans = Vec::new();
+    for (run, _) in &before {
+        spans.push(span(&bench, *run).await);
+    }
+    onto(&bench, third.to_str().expect("text"), track, OntoStart::Append).await;
+
+    let after = ranges(&bench);
+    assert_eq!(after.len(), 3, "two copies and the new run: {after:?}");
+    for (((old, range), (copy, copied)), (values, spanned)) in before.iter().zip(&after).zip(values.iter().zip(&spans)) {
+        assert_ne!(copy, old, "written anew");
+        assert_eq!(copied, range, "over the same span of the track");
+        let (stored, read) = samples_of(&bench, TrackRef { run: *copy, track: track.track });
+        assert_eq!((stored, &read), (Stored::I32, values), "the same values, 32 bits wide");
+        assert_eq!(span(&bench, *copy).await, *spanned, "the same span on its tape");
+    }
+    assert!(before.get(1).is_some_and(|(_, range)| range.is_some()), "the second run shows over a span");
+    no_holes(&bench, track.track);
+}
+
+/// A 32-bit float file appended onto the track of a 32-bit integer one widens the track to 64-bit floats (FILE-10),
+/// which hold every sample of both exactly.
+#[tokio::test(start_paused = true)]
+async fn a_float_file_onto_a_32_bit_track_widens_it_to_64_bit_floats() {
+    let bench = Bench::new();
+    let (first, second) = (bench.root.path().join("first.wav"), bench.root.path().join("second.wav"));
+    let ints: Vec<i64> = (0..4_800).map(|i| if i % 2 == 0 { 0x0123_4567 } else { -0x7654_3211 }).collect();
+    let floats: Vec<f32> = (0..4_800).map(|i| if i % 2 == 0 { 0.333_333_34 } else { -0.123_456_79 }).collect();
+    Clip { rate: 48_000, bytes: 4 }.wav(&first, &ints).expect("written");
+    sw_sound_testkit::float_wav(&second, 48_000, &floats).expect("written");
+    let (track, earlier, placed) = placed_after(&bench, (&first, &second)).await;
+
+    let shown = layers(&bench, track.track);
+    let [copy, _] = shown.as_slice() else {
+        panic!("two runs shown: {shown:?}")
+    };
+    assert_ne!(*copy, earlier, "the earlier run written anew");
+    let copy = TrackRef { run: *copy, track: track.track };
+    let exact: Vec<u64> = ints
+        .iter()
+        .map(|v| (f64::from(i32::try_from(*v).expect("fits")) / 2_147_483_648.0).to_bits())
+        .collect();
+    let copied: Vec<u64> = stored_values::<f64>(&bench, copy).iter().map(|v| v.to_bits()).collect();
+    assert_eq!(copied, exact, "each earlier sample exact as a 64-bit float");
+    let file: Vec<u64> = floats.iter().map(|v| f64::from(*v).to_bits()).collect();
+    let read: Vec<u64> = stored_values::<f64>(&bench, track_of(&bench, placed)).iter().map(|v| v.to_bits()).collect();
+    assert_eq!(read, file, "every bit of the file");
+    assert_eq!(samples_of(&bench, copy).0, Stored::F64, "the track widened to 64-bit floats");
+    no_holes(&bench, track.track);
+}
+
+/// A 16-bit file appended onto the track of a 32-bit one is stored as 32-bit, each sample widened exactly; the track
+/// keeps its runs as they are.
+#[tokio::test(start_paused = true)]
+async fn a_narrower_file_is_widened_to_its_track() {
+    let bench = Bench::new();
+    let (first, second) = (bench.root.path().join("first.wav"), bench.root.path().join("second.wav"));
+    let wide: Vec<i64> = vec![0x0123_4567; 4_800];
+    let narrow: Vec<i64> = vec![-12_345; 4_800];
+    Clip { rate: 48_000, bytes: 4 }.wav(&first, &wide).expect("written");
+    Clip { rate: 48_000, bytes: 2 }.wav(&second, &narrow).expect("written");
+    let (track, earlier, placed) = placed_after(&bench, (&first, &second)).await;
+
+    assert_eq!(layers(&bench, track.track), vec![earlier, placed], "the earlier run kept");
+    let placed = track_of(&bench, placed);
+    assert_eq!(samples_of(&bench, placed).0, Stored::I32, "as the track stores");
+    assert_eq!(stored_values::<i32>(&bench, placed), vec![-12_345 << 16; 4_800], "each sample widened exactly");
+    no_holes(&bench, track.track);
 }

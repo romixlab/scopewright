@@ -126,29 +126,64 @@ impl Clip {
     fn write(self, path: &Path, (channels, values): (u16, &[i64]), extra: &[u8]) -> io::Result<()> {
         let width = usize::from(self.bytes);
         assert!((1..=8).contains(&width), "a sample is 1 to 8 bytes, not {width}");
-        let data = u32::try_from(values.len() * width).expect("a test clip is far below 4 GiB");
-        let mut out = Vec::with_capacity(44 + values.len() * width);
-        out.extend_from_slice(b"RIFF");
-        let extra_len = u32::try_from(extra.len()).expect("extra chunks are small");
-        out.extend_from_slice(&(36 + data + extra_len).to_le_bytes());
-        out.extend_from_slice(b"WAVEfmt ");
-        out.extend_from_slice(&16u32.to_le_bytes());
-        // PCM
-        out.extend_from_slice(&1u16.to_le_bytes());
-        out.extend_from_slice(&channels.to_le_bytes());
-        out.extend_from_slice(&self.rate.to_le_bytes());
-        let frame = self.bytes * channels;
-        out.extend_from_slice(&(self.rate * u32::from(frame)).to_le_bytes());
-        out.extend_from_slice(&frame.to_le_bytes());
-        out.extend_from_slice(&(self.bytes * 8).to_le_bytes());
-        out.extend_from_slice(extra);
-        out.extend_from_slice(b"data");
-        out.extend_from_slice(&data.to_le_bytes());
+        let mut data = Vec::with_capacity(values.len() * width);
         for s in values {
-            out.extend_from_slice(s.to_le_bytes().get(..width).expect("the width is at most 8 bytes"));
+            data.extend_from_slice(s.to_le_bytes().get(..width).expect("the width is at most 8 bytes"));
         }
-        std::fs::write(path, out)
+        std::fs::write(path, riff(Format { tag: PCM, channels, rate: self.rate, bytes: self.bytes }, &data, extra))
     }
+}
+
+/// Writes `values` as a mono WAV file of 32-bit floats at `path`, `rate` samples a second.
+///
+/// # Errors
+///
+/// The file could not be written.
+///
+/// # Panics
+///
+/// Its data is over 4 GiB.
+pub fn float_wav(path: &Path, rate: u32, values: &[f32]) -> io::Result<()> {
+    let data: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+    std::fs::write(path, riff(Format { tag: IEEE_FLOAT, channels: 1, rate, bytes: 4 }, &data, &[]))
+}
+
+/// The format tag of integer PCM.
+const PCM: u16 = 1;
+/// The format tag of IEEE floats.
+const IEEE_FLOAT: u16 = 3;
+
+/// The format of a WAV file's samples, as its `fmt ` chunk says.
+struct Format {
+    tag: u16,
+    channels: u16,
+    rate: u32,
+    /// Bytes a sample of one channel.
+    bytes: u16,
+}
+
+/// A WAV file of `format` holding `data`, the chunks `extra` before it.
+fn riff(format: Format, data: &[u8], extra: &[u8]) -> Vec<u8> {
+    let Format { tag, channels, rate, bytes } = format;
+    let len = u32::try_from(data.len()).expect("a test clip is far below 4 GiB");
+    let mut out = Vec::with_capacity(44 + extra.len() + data.len());
+    out.extend_from_slice(b"RIFF");
+    let extra_len = u32::try_from(extra.len()).expect("extra chunks are small");
+    out.extend_from_slice(&(36 + len + extra_len).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&tag.to_le_bytes());
+    out.extend_from_slice(&channels.to_le_bytes());
+    out.extend_from_slice(&rate.to_le_bytes());
+    let frame = bytes * channels;
+    out.extend_from_slice(&(rate * u32::from(frame)).to_le_bytes());
+    out.extend_from_slice(&frame.to_le_bytes());
+    out.extend_from_slice(&(bytes * 8).to_le_bytes());
+    out.extend_from_slice(extra);
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(data);
+    out
 }
 
 /// The values of a sawtooth over the full scale of `bits`, without end: a step of a large prime so neighbours differ.

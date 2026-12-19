@@ -884,8 +884,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.tapes.open_file_onto(path, track, start, spill)` joins the track's tape and writes under the earlier
     file's name, so the run lands on that track; it is shown over its own span, the runs below showing around it.
     `Append` starts where the last run on the track ends, `At` at a time, `FileTime` where the file says. Another
-    channel count is refused with `OtherChannels`. Every file run keeps its file's name, saved with its tape (sw_items
-    w1.7), which names its track (`sw_commands/src/onto.rs`, `sw_session/src/file.rs`, `sw_capture/src/shown.rs`).
+    channel count is refused with `OtherChannels`. Another sample type widens the track to hold both (FILE-10). Every
+    file run keeps its file's name, saved with its tape (sw_items w1.7), which names its track
+    (`sw_commands/src/onto.rs`, `sw_session/src/file.rs`, `sw_capture/src/shown.rs`).
   - Done: `session.tapes.file_time(path)` says when a file was made and from where: a Broadcast WAV `bext` chunk, a RIFF
     LIST INFO `ICRD`, a FLAC Vorbis comment `DATE`, else the file's modified time, which may be wrong
     (`sw_sound/src/made.rs`, `sw_sound/src/bext.rs`).
@@ -934,6 +935,23 @@ This file is the single source of truth for what Scopewright does, what is broke
   the lane playing. Off the lane it lets the player go; it never snaps back to the playhead.
   - Done: `Playback::drive` takes in the linked view first (`sw_timeline_ui/src/play.rs`); the player syncs its view
     before it reads the cursor (eventfull 6b976725, TL-104). Tests: `sw_timeline_ui/tests/it/linked.rs`.
+- ✅ **FILE-10 A file of another sample type joins a track whole**: a 32-bit file placed onto a 16-bit track hid the
+  older run behind "holds samples of another shape". Its spectrogram showed in pieces. Now the file and the track go
+  to the narrowest type that holds both without loss: 16 and 32-bit integers to 32-bit integers, 16-bit integers and
+  32-bit floats to 32-bit floats, 32-bit integers and floats to 64-bit floats. No sample loses a bit.
+  - Done: `sw_sound::Stored::holding` picks the type; `write_paced` widens a narrower file exactly, and `rewrite`
+    writes a track's earlier runs anew as the wider type (`sw_sound/src/write.rs`, `widen.rs`). The read job writes
+    the copies, then puts them in the places of the runs, each over its own span, together with the new run under
+    one lock (`sw_commands/src/reading.rs`, `sw_session/src/file.rs` `replace_file_runs`). Each analysis lane
+    computes its part over a copy anew. The bytes of a replaced run stay in the project file.
+  - Done: `onto_tracks` says per track how the file widens it (`Widening`), and the import dialog shows it under the
+    track before the import starts: "the track becomes 32-bit; its 2 earlier runs are rewritten (+4.0 MiB)"
+    (`sw_session_ui/src/open/import.rs`). The spill ask counts the copies.
+  - Tests: `sw_commands/tests/it/onto.rs` (32-bit onto 16-bit, float onto 32-bit, a ranged earlier run, a narrower
+    file), `sw_commands/tests/it/lanes.rs` (a spectrogram part per file), `scopewright/tests/it/onto.rs` (the dialog,
+    snapshot `import_dialog_widens`).
+- 🐛 **FILE-11 A 64-bit float file loses bits**: a 64-bit float file is read and stored as 32-bit floats
+  (`sw_sound::Stored::of`), because the file reader decodes no wider float. The store holds 64-bit floats (FILE-10).
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

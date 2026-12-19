@@ -1,6 +1,7 @@
 //! A sound file's track read back from the store as sound, at its own rate and channels.
 
-use crate::{LABEL, SoundError};
+use crate::widen::{Blocks, Value};
+use crate::{LABEL, SoundError, Stored};
 use eventfull_core::{ItemsOwned, RunId, TrackId, TrackKindOwned};
 use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream, TICKS_PER_SECOND};
 use eventfull_store::read::ChainReader;
@@ -9,20 +10,11 @@ use eventfull_time::{Tick, TickSpan};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Arc;
 use ww_si::Count;
-use ww_si::units::Sample;
-use ww_tape::samples::Scalar;
+use ww_si::units::{Byte, Sample};
 use ww_tape::{Element, ElementDesc, Ratio64, TrackDefOwned};
 
 /// Most samples one read of a stream takes from the store, each with every channel.
 const READ_SAMPLES_MAX: Count<Sample, i64> = Count::new(1 << 14);
-
-/// How the track stores a value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Stored {
-    I16,
-    I32,
-    F32,
-}
 
 /// A series track of sound read back as sound: [SoundRead] at the track's own rate and channels.
 ///
@@ -126,6 +118,72 @@ impl TrackSound {
     pub const fn track(&self) -> TrackId {
         self.track
     }
+
+    /// How its track stores a sample: a file placed onto the track is written so (FILE-4).
+    pub const fn stored(&self) -> Stored {
+        self.stored
+    }
+
+    /// Its samples, each with every channel.
+    pub fn samples(&self) -> Count<Sample, u64> {
+        Count::new(u64::try_from(self.samples.get()).unwrap_or(0))
+    }
+
+    /// Bytes its samples take stored as `stored` (FILE-10).
+    pub fn bytes_as(&self, stored: Stored) -> Count<Byte, u64> {
+        let values = self.samples().get().saturating_mul(u64::from(self.info.channels.get()));
+        Count::new(values.saturating_mul(stored.width()))
+    }
+
+    /// Its samples as its track stores them, block by block from its first (FILE-10).
+    pub(crate) fn blocks(&self) -> Result<StoredBlocks, SoundError> {
+        Ok(StoredBlocks {
+            held: self.store.read_run(self.run)?,
+            track: self.track,
+            base: self.base,
+            channels: usize::from(self.info.channels.get()),
+            next: 0,
+            end: self.samples().get(),
+        })
+    }
+}
+
+/// The samples of a [TrackSound] as its track stores them, block by block from its first; a sample the store lacks
+/// reads as 0.
+pub(crate) struct StoredBlocks {
+    held: HeldRun,
+    track: TrackId,
+    /// The item number of the track's first sample.
+    base: u64,
+    channels: usize,
+    /// The next sample to give, from the track's first.
+    next: u64,
+    /// Just after the track's last sample.
+    end: u64,
+}
+
+impl<T: Value> Blocks<T> for StoredBlocks {
+    fn next_block(&mut self, out: &mut Vec<T>) -> Result<Option<u64>, SoundError> {
+        out.clear();
+        if self.next >= self.end {
+            return Ok(None);
+        }
+        let first = self.next;
+        let block = u64::try_from(READ_SAMPLES_MAX.get()).unwrap_or(1);
+        let last = first.saturating_add(block).min(self.end);
+        let samples = usize::try_from(last - first).unwrap_or(0);
+        out.resize(samples.saturating_mul(self.channels), T::default());
+        let from = first.saturating_add(self.base);
+        let read = chain(&self.held, self.track).samples::<T>(self.track, Some(from..last.saturating_add(self.base)))?;
+        for run in read.runs {
+            let at = usize::try_from(run.first_index.saturating_sub(from)).unwrap_or(usize::MAX);
+            for (slot, value) in out.iter_mut().skip(at.saturating_mul(self.channels)).zip(run.values) {
+                *slot = value;
+            }
+        }
+        self.next = last;
+        Ok(Some(first))
+    }
 }
 
 /// The track a sound file wrote on `run`, and the name of its file; `None` when `run` holds no sound track (FILE-2).
@@ -158,10 +216,10 @@ impl Layout {
         let ItemsOwned::Numbers { element, .. } = &def.items else {
             return Err(SoundError::NotSound("its samples are no numbers"));
         };
-        let stored = [Stored::I16, Stored::I32, Stored::F32]
+        let stored = [Stored::I16, Stored::I32, Stored::F32, Stored::F64]
             .into_iter()
             .find(|stored| ElementDesc::of(Element::of_scalar(stored.scalar())) == *element)
-            .ok_or(SoundError::NotSound("its samples are neither 16 nor 32-bit integers nor floats"))?;
+            .ok_or(SoundError::NotSound("its samples are neither 16 nor 32-bit integers nor 32 or 64-bit floats"))?;
         let channels = u16::try_from(grid.channels.0).ok().and_then(NonZeroU16::new);
         let channels = channels.ok_or(SoundError::NotSound("its channels are more than a sound has"))?;
         let rate = rate_of(grid.period).ok_or(SoundError::NotSound("its rate is no whole number of hertz"))?;
@@ -198,16 +256,6 @@ impl Extent {
         let samples = tail.end_item.get().saturating_sub(base);
         let samples = i64::try_from(samples).ok().ok_or(SoundError::NotSound("it has too many samples"))?;
         Ok(Self { first, base, samples: Count::new(samples) })
-    }
-}
-
-impl Stored {
-    fn scalar(self) -> Scalar {
-        match self {
-            Self::I16 => Scalar::I16,
-            Self::I32 => Scalar::I32,
-            Self::F32 => Scalar::F32,
-        }
     }
 }
 
@@ -305,6 +353,7 @@ impl TrackStream {
             Stored::I16 => self.fill_as::<i16>(from, to, out, f64::from),
             Stored::I32 => self.fill_as::<i32>(from, to, out, f64::from),
             Stored::F32 => self.fill_as::<f32>(from, to, out, f64::from),
+            Stored::F64 => self.fill_as::<f64>(from, to, out, core::convert::identity),
         }
     }
 

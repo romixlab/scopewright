@@ -120,6 +120,59 @@ impl Tapes {
         Ok(self.add_run(at, joins, closed))
     }
 
+    /// Puts each copy of `copies`, a file run written anew, in the place of the run it names on its tape, and drops
+    /// that run (FILE-10). A copy keeps the span and the file's name of the run it replaces, and shows as
+    /// [Self::add_file] shows a run: over its own span on the track [FileRun::layer_of] names, else over every track
+    /// it holds. Returns the copies' places, in the order given.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError::Unknown] for a run named that the session does not hold or that no file wrote, [TapeError::Moved]
+    /// when another project opened since [Self::begin_file]: no run is replaced then, and every copy is dropped.
+    /// [TapeError::Capture] when a copy does not close or cannot be shown, or the store does not drop a run.
+    pub fn replace_file_runs(&mut self, copies: Vec<(RunId, FileRun)>) -> Result<Vec<TapeRun>, TapeError> {
+        let refused = copies.iter().find_map(|(old, new)| match self.run(*old) {
+            _ if !Arc::ptr_eq(&new.store, self.captures().store()) => Some(TapeError::Moved),
+            Some((_, held)) if held.kind() == RunKind::File => None,
+            _ => Some(TapeError::Unknown),
+        });
+        if let Some(refused) = refused {
+            for (_, new) in copies {
+                if let Err(error) = new.abort() {
+                    left(&error);
+                }
+            }
+            return Err(refused);
+        }
+        copies.into_iter().map(|(old, new)| self.replace_checked(old, new)).collect()
+    }
+
+    /// Puts `new` in the place of file run `old`, which the session holds, as [Self::replace_file_runs] does.
+    fn replace_checked(&mut self, old: RunId, new: FileRun) -> Result<TapeRun, TapeError> {
+        let (at, nth) = self.locate(old).expect("checked by the caller");
+        let (_, held) = self.run(old).expect("checked by the caller");
+        let (start, end, file) = (held.start(), held.end, held.file.clone());
+        let FileRun { capture, layer_of, .. } = new;
+        let id = capture.id();
+        capture.close().map_err(TapeError::Capture)?;
+        match (layer_of, end) {
+            (Some(track), Some(end)) => self.captures().show_over(id, track, (start.raw(), end.raw())),
+            _ => self.captures().show(id),
+        }
+        .map_err(TapeError::Capture)?;
+        let place = RunPlace::own(self.captures().clock().key());
+        let mut copy = Run::closed((id, place), RunKind::File, (start, end), None);
+        copy.file = file;
+        let tape = self.tapes.get_mut(at).expect("located");
+        let slot = tape.runs.get_mut(nth).expect("located");
+        let dropped = core::mem::replace(slot, copy);
+        tape.stored = false;
+        let placed = TapeRun { tape: tape.id(), run: id };
+        self.moved.tapes = true;
+        dropped.drop_from(self.captures(), "the run was written anew").map_err(TapeError::Capture)?;
+        Ok(placed)
+    }
+
     /// Removes run `run` of a file from its tape and its lane (FILE-4); a tape left without runs goes with its item.
     ///
     /// # Errors
@@ -147,6 +200,7 @@ fn left(error: &CaptureError) {
 mod tests {
     use crate::fixtures::{at, name, start};
     use crate::{Joins, RunKind, TapeError, Tapes};
+    use sw_api_types::RunId;
     use sw_capture::Captures;
 
     fn tapes() -> Tapes {
@@ -190,6 +244,49 @@ mod tests {
         assert!(tapes.list().is_empty(), "no tape");
         let state = tapes.captures().store().project().state();
         assert!(state.runs.get(&id).is_some_and(|run| run.hidden), "the run is hidden");
+    }
+
+    #[test]
+    fn a_file_run_written_anew_takes_the_place_of_the_old_one() {
+        let mut tapes = tapes();
+        let mut run = tapes.begin_file(&Joins::Gathering, None).expect("begun");
+        run.name(ww_api::prelude::MaxLen::new("a.wav".to_owned()).expect("short"));
+        let old = tapes.add_file(run, Joins::Gathering, (at(10), at(30))).expect("added").run;
+        let run = tapes.begin_file(&Joins::Gathering, None).expect("begun");
+        let next = tapes.add_file(run, Joins::Gathering, (at(40), at(50))).expect("added").run;
+        let copy = tapes.begin_file(&Joins::Gathering, None).expect("begun");
+        let placed = tapes.replace_file_runs(vec![(old, copy)]).expect("replaced");
+        let [placed] = placed.as_slice() else {
+            panic!("one copy placed: {placed:?}")
+        };
+        let placed = placed.run;
+        let tape = tapes.list().first().expect("one tape");
+        let runs: Vec<_> = tape.runs().iter().map(|run| (run.id(), run.start(), run.end(), run.file())).collect();
+        assert_eq!(
+            runs,
+            [(placed, at(10), Some(at(30)), Some("a.wav")), (next, at(40), Some(at(50)), None)],
+            "in its place"
+        );
+        let state = tapes.captures().store().project().state();
+        assert!(state.runs.get(&old).is_some_and(|run| run.hidden), "the old run is hidden");
+    }
+
+    #[test]
+    fn copies_of_file_runs_replace_all_or_none() {
+        let mut tapes = tapes();
+        let run = tapes.begin_file(&Joins::Gathering, None).expect("begun");
+        let kept = tapes.add_file(run, Joins::Gathering, (at(10), at(30))).expect("added").run;
+        let copies =
+            [kept, RunId { record: [9; 16], nonce: 9 }].map(|old| (old, tapes.begin_file(&Joins::Gathering, None).expect("begun")));
+        let refused = tapes.replace_file_runs(copies.into());
+        assert!(
+            matches!(refused, Err(TapeError::Unknown)),
+            "a run the session does not hold is refused: {refused:?}"
+        );
+        let runs: Vec<_> = tapes.list().iter().flat_map(|tape| tape.runs().iter().map(crate::Run::id)).collect();
+        assert_eq!(runs, [kept], "the run held is kept");
+        let state = tapes.captures().store().project().state();
+        assert!(state.runs.get(&kept).is_some_and(|run| !run.hidden), "and shown");
     }
 
     #[test]

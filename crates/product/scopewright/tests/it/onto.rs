@@ -293,6 +293,35 @@ fn an_import_asks_where_and_appends_to_the_sound_track() {
     until(&mut h, "the view glides to the second file", |h| fits(h, &session, placed));
 }
 
+/// File, Import of a 24-bit file onto a 16-bit track says before it reads that the track becomes 32-bit and its
+/// earlier run is written anew (FILE-10); Import does so, and the track shows both runs. The dialog's look: snapshot
+/// `import_dialog_widens`.
+#[test]
+fn an_import_that_widens_the_track_says_so_first() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let session = Session::new("roman", [1; 16]);
+    let mut h = app_on(session.clone());
+    let (track, first_run, _) = first(&mut h, &session, dir.path());
+    let wide = dir.path().join("wide.wav");
+    let samples: Vec<i64> = (0..1920).map(|k| k << 8).collect();
+    Clip { rate: 192_000, bytes: 3 }.wav(&wide, &samples).expect("written");
+    h.state_mut().use_picker(Arc::new(crate::open::Answers::new(wide)));
+    import_audio(&mut h);
+    until(&mut h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
+    assert!(chosen(&h, "first.wav"), "the offer is the sound track");
+    // 1920 samples of 2 bytes, written anew as 4.
+    let said = "the track becomes 32-bit; its earlier run is rewritten (+7.5 KiB)";
+    assert!(h.query_by_label(said).is_some(), "the widening is said before the import");
+    assert_eq!(spans(&session).len(), 1, "nothing is read before the answer");
+    h.snapshot_options("import_dialog_widens", &sw_ui_testkit::snapshot_options());
+    h.get_by_label(sw_session_ui::IMPORT).click();
+    let joined = |_: &Harness<'static, App>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
+    until(&mut h, "the wide file joins the first's track", joined);
+    let found = layers(&session);
+    let runs = found.iter().find(|(t, _)| *t == track).map(|(_, runs)| runs.clone()).unwrap_or_default();
+    assert!(!runs.contains(&first_run), "the first file written anew: {runs:?}");
+}
+
 /// Escape closes the import's dialog without reading the file, and the view stays where it was.
 #[test]
 fn escape_closes_the_import_dialog_and_reads_nothing() {

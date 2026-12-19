@@ -346,6 +346,32 @@ pub struct OntoTrack<'i> {
     pub end: SessionTime,
     /// Why `open_file_onto` refuses the file there, such as `OtherChannels`; `None` when it fits.
     pub refused: Option<SessionError>,
+    /// How placing the file there widens the track; `None` when the track keeps how it stores a sample (FILE-10).
+    pub widens: Option<Widening>,
+}
+
+/// How a file placed onto a track widens it, so that no sample loses a bit (FILE-10).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct Widening {
+    /// How every run on the track stores a sample then.
+    pub to: SampleType,
+    /// The runs on the track written anew that way.
+    pub runs: Count<Entry, u32>,
+    /// What the runs written anew add to the project.
+    pub bytes: Count<Byte, u64>,
+}
+
+/// How a sound track stores a sample.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum SampleType {
+    /// A 16-bit integer.
+    Int16,
+    /// A 32-bit integer.
+    Int32,
+    /// A 32-bit float.
+    Float32,
+    /// A 64-bit float.
+    Float64,
 }
 
 /// What a source is.

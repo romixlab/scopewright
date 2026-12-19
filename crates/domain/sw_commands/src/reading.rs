@@ -1,6 +1,10 @@
 //! A sound file read into the session as a job (FILE-2): its run is begun at once, its samples written by a task
 //! outside the tapes' lock, and the run joins its tape once the file is read.
 //!
+//! A file placed onto a track it widens (FILE-10) has the job write each run the track shows anew, as the wider type,
+//! and put the copies in the places of those runs together with the new run, under one lock of the tapes: the lane
+//! never shows a run of another type. Each analysis lane computes its part over a copy anew.
+//!
 //! A session asked to spill first moves its data to disk before the samples go in, so RAM holds only the store's
 //! pieces in flight. `session.jobs.cancel` stops the read between blocks; a read cancelled or failed drops its run.
 
@@ -10,13 +14,14 @@ use crate::sound::{Found, NOT_OPENED};
 use crate::state::Session;
 use core::ops::ControlFlow;
 use std::sync::Arc;
+use sw_api_types::eventfull_core::TypedItemOwned;
 use sw_api_types::{ActorId, LimitError, RunId, SessionTime, TAPE_NAME_MAX, TrackId};
 use sw_capture::Tick;
 use sw_items::tape::FILE_NAME_MAX;
 use sw_jobs::{Ended, Stop};
-use sw_session::{FileRun, Joins};
+use sw_session::{FileRun, Joins, TapeError};
 use sw_session_api::{ChangeKind, JOBS_MAX, JobId, SessionError};
-use sw_sound::SoundError;
+use sw_sound::{SoundError, Stored, TrackSound};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -49,10 +54,28 @@ pub(crate) struct Plan {
     pub(crate) joins: Joins,
     /// Where its first sample goes.
     pub(crate) start: SessionTime,
+    /// How its track stores a sample: as the file does, or as the track it is a layer of holds both (FILE-4, FILE-10).
+    pub(crate) stored: Stored,
+    /// The runs of the track it is a layer of, oldest first, to write anew as `stored` (FILE-10).
+    pub(crate) rewrites: Vec<Rewrite>,
     /// Whether the session spills to disk before the samples go in.
     pub(crate) spill_first: bool,
     /// The command that asked for it, the job's path.
     pub(crate) command: &'static str,
+}
+
+/// A run of the track a file is placed onto, to write anew as the track's wider type (FILE-10).
+pub(crate) struct Rewrite {
+    /// The run.
+    pub(crate) run: RunId,
+    /// Its sound, as the store holds it.
+    pub(crate) sound: TrackSound,
+    /// Where its first sample stands.
+    pub(crate) start: SessionTime,
+    /// What its file said of itself, which the copy's record keeps.
+    pub(crate) source: Option<TypedItemOwned>,
+    /// Whether it shows over its own span alone, a layer over the runs before it, rather than over its whole track.
+    pub(crate) layer: bool,
 }
 
 /// Begins the run of `plan`'s file in `session` and starts the job that reads it.
@@ -105,45 +128,117 @@ async fn spilled(session: &Arc<Session>, (job, stop): (JobId, &Stop)) -> bool {
     true
 }
 
-/// Runs the job of `actor`: writes the file's samples on `run`, adds the run to its tape, and computes the analyses of
-/// the lanes it lies on (TL-244).
+/// Runs the job of `actor`: writes the file's samples on `run` and the copies of the runs it widens, puts the copies in
+/// their places and adds the run to its tape, and computes the analyses of the lanes it lies on (TL-244).
 fn read(session: &Arc<Session>, (plan, actor): (Plan, ActorId), mut run: Unjoined, (job, stop): (JobId, &Stop)) {
-    let Plan { found, name, joins, start, .. } = plan;
+    let Plan { found, name, joins, start, stored, rewrites, .. } = plan;
     let Found { mut sound, .. } = found;
-    let total = sw_sound::samples(&sound);
-    let mut told = None;
-    let mut pace = |written: Count<Sample, u64>| {
-        if stop.asked() {
-            return ControlFlow::Break(());
-        }
-        let done = permille(written, total);
-        if told != Some(done) {
-            told = Some(done);
-            progress(session, job, done.unbounded(), READING);
-        }
-        ControlFlow::Continue(())
-    };
+    let file_samples = sw_sound::samples(&sound);
+    let total = file_samples.map(|file| rewrites.iter().fold(file, |sum, rewrite| sum + rewrite.sound.samples()));
+    let mut progress = Progress { session, job, stop, total, before: Count::new(0), told: None };
     let capture = run.0.as_mut().expect("held until it joins its tape").capture();
-    let written = sw_sound::write_paced(capture, &mut sound, (&name, Tick(start.raw())), &mut pace);
+    let written = sw_sound::write_paced(capture, &mut sound, (&name, Tick(start.raw()), stored), &mut |n| progress.pace(n));
     let opened = match written {
         Ok(opened) => opened,
-        Err(SoundError::Stopped) => return end(session, job, Ended::Cancelled),
-        Err(error) => {
-            marks::sound_failed(NOT_OPENED, &error);
-            return end(session, job, Ended::Failed(&error.to_string()));
-        }
+        Err(error) => return Halt::Sound(error).end(session, job),
+    };
+    progress.passed(file_samples.unwrap_or(Count::new(0)));
+    let copies = match copies(session, (&rewrites, &joins), (&name, stored), &mut progress) {
+        Ok(copies) => copies,
+        Err(halt) => return halt.end(session, job),
     };
     let span = (start, SessionTime::new(Nanos::new(opened.span.end().0)));
-    let run = run.0.take().expect("held until it joins its tape");
-    match session.change_tapes(|tapes| tapes.add_file(run, joins, span)) {
+    let placed = session.change_tapes(|tapes| {
+        let copies = copies
+            .into_iter()
+            .map(|(old, mut copy)| (old, copy.0.take().expect("held until it joins its tape")));
+        tapes.replace_file_runs(copies.collect())?;
+        tapes.add_file(run.0.take().expect("held until it joins its tape"), joins, span)
+    });
+    match placed {
         Ok(_) => {
             sw_jobs::fill(session, actor);
             end(session, job, Ended::Done);
         }
-        Err(error) => {
-            marks::sound_failed(NOT_OPENED, &error);
-            end(session, job, Ended::Failed(&error.to_string()));
+        Err(error) => Halt::Tape(error).end(session, job),
+    }
+}
+
+/// Writes each run of `rewrites` anew as `stored`, on a run that joins `joins` under the track's name `name`: the
+/// copies, oldest first, each with the run it replaces (FILE-10).
+fn copies(
+    session: &Session,
+    (rewrites, joins): (&[Rewrite], &Joins),
+    (name, stored): (&str, Stored),
+    progress: &mut Progress<'_>,
+) -> Result<Vec<(RunId, Unjoined)>, Halt> {
+    let mut copies = Vec::with_capacity(rewrites.len());
+    for rewrite in rewrites {
+        let mut run = session.tapes().begin_file(joins, rewrite.source.clone()).map_err(Halt::Tape)?;
+        if rewrite.layer {
+            run.layer_of(rewrite.sound.track());
         }
+        let mut copy = Unjoined(Some(run));
+        let capture = copy.0.as_mut().expect("held until it joins its tape").capture();
+        let at = (name, Tick(rewrite.start.raw()), stored);
+        sw_sound::rewrite(capture, &rewrite.sound, at, &mut |n| progress.pace(n)).map_err(Halt::Sound)?;
+        progress.passed(rewrite.sound.samples());
+        copies.push((rewrite.run, copy));
+    }
+    Ok(copies)
+}
+
+/// How far a job's writes got, which it tells as its progress.
+struct Progress<'a> {
+    session: &'a Session,
+    job: JobId,
+    stop: &'a Stop,
+    /// The samples of every write, each with every channel; none where the file does not say its length.
+    total: Option<Count<Sample, u64>>,
+    /// The samples of the writes done.
+    before: Count<Sample, u64>,
+    /// The progress told last.
+    told: Option<Done>,
+}
+
+impl Progress<'_> {
+    /// Tells that the write under way got `written` samples, unless the job was cancelled: then it breaks.
+    fn pace(&mut self, written: Count<Sample, u64>) -> ControlFlow<()> {
+        if self.stop.asked() {
+            return ControlFlow::Break(());
+        }
+        let done = permille(self.before + written, self.total);
+        if self.told != Some(done) {
+            self.told = Some(done);
+            progress(self.session, self.job, done.unbounded(), READING);
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// Notes that a write of `samples` is done.
+    fn passed(&mut self, samples: Count<Sample, u64>) {
+        self.before = self.before + samples;
+    }
+}
+
+/// Why a job stopped before its end.
+enum Halt {
+    /// A write failed or was stopped.
+    Sound(SoundError),
+    /// A run was not begun.
+    Tape(TapeError),
+}
+
+impl Halt {
+    /// Ends job `job` of `session`: cancelled where it was stopped, else failed.
+    fn end(self, session: &Session, job: JobId) {
+        let error: &dyn core::error::Error = match &self {
+            Self::Sound(SoundError::Stopped) => return end(session, job, Ended::Cancelled),
+            Self::Sound(error) => error,
+            Self::Tape(error) => error,
+        };
+        marks::sound_failed(NOT_OPENED, error);
+        end(session, job, Ended::Failed(&error.to_string()));
     }
 }
 

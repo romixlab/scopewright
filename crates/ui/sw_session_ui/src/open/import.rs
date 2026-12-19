@@ -4,13 +4,15 @@
 //! typed in. These are the places of a drop on a lane (FILE-4), asked before the import instead of offered after it.
 //! A session without such a track imports at once, on a track of its own. Several files picked at once take one
 //! answer, or one each when the person asks about each file. Escape or a click outside leaves every file unread.
+//! A track a file would widen says so under its choice before the import starts: how the track stores a sample then,
+//! and the earlier runs written anew (FILE-10).
 
 use super::model::How;
 use egui::{RadioButton, TextEdit, Ui};
 use std::path::PathBuf;
 use sw_api::sw_api_types::SessionTime;
 use sw_api::sw_api_types::ww_si::Nanos;
-use sw_api::sw_session_api::{OntoStart, OntoTrackOwned, SessionError};
+use sw_api::sw_session_api::{OntoStart, OntoTrackOwned, SampleType, SessionError, Widening};
 use ve_theme::{ActionButton, Dialog, DialogOutcome, Tokens};
 
 /// The heading of the choice of the track.
@@ -93,12 +95,21 @@ pub(super) struct Picked {
     pub(super) tracks: Vec<OntoTrackOwned>,
 }
 
+/// How a track of the question takes a file: why it refuses it, how it widens for it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Fit {
+    /// Why the track refuses the file; `None` when it takes it.
+    refused: Option<SessionError>,
+    /// How the track widens for the file; `None` when it keeps how it stores a sample.
+    widens: Option<Widening>,
+}
+
 /// Files picked to import, waiting for the person to say where they go: all of them at once, or one after the other.
 pub(super) struct Question {
     /// Tells its dialog from an older question's.
     key: u32,
-    /// The files not answered yet, with why each track refuses each, in the order of `tracks`.
-    files: Vec<(PathBuf, Vec<Option<SessionError>>)>,
+    /// The files not answered yet, with how each track takes each, in the order of `tracks`.
+    files: Vec<(PathBuf, Vec<Fit>)>,
     /// The tracks that hold files of their kind, oldest first.
     tracks: Vec<OntoTrackOwned>,
     /// The track chosen: 0 a new one, else the one before it in `tracks`.
@@ -116,9 +127,12 @@ impl Question {
     /// them, appended, else onto a new one.
     pub(super) fn new(key: u32, picked: Vec<Picked>) -> Self {
         let tracks = picked.iter().map(|one| one.tracks.clone()).find(|tracks| !tracks.is_empty()).unwrap_or_default();
-        let refusals = |listed: &[OntoTrackOwned]| -> Vec<Option<SessionError>> {
-            let refused = |track: &OntoTrackOwned| listed.iter().find(|one| one.track == track.track).and_then(|one| one.refused);
-            tracks.iter().map(refused).collect()
+        let refusals = |listed: &[OntoTrackOwned]| -> Vec<Fit> {
+            let fit = |track: &OntoTrackOwned| {
+                let one = listed.iter().find(|one| one.track == track.track);
+                one.map_or_else(Fit::default, |one| Fit { refused: one.refused, widens: one.widens })
+            };
+            tracks.iter().map(fit).collect()
         };
         let files: Vec<_> = picked.iter().map(|one| (one.file.clone(), refusals(&one.tracks))).collect();
         let mut question = Self {
@@ -165,25 +179,7 @@ impl Question {
         let space = Tokens::of_ui(ui).space;
         ui.label(format!("Where {named} goes: onto a track that holds such files, or a track of its own."));
         ui.add_space(space.m);
-        ui.strong(ONTO)
-            .on_hover_text(format!("The track {named} goes onto: a sound track of the session, or a new track of its own"));
-        let new = ui.radio(self.target == 0, NEW_TRACK).on_hover_text(format!("{named} goes on a track of its own"));
-        if new.clicked() {
-            self.choose_target(0);
-        }
-        for at in 0..self.tracks.len() {
-            let (Some(track), why) = (self.tracks.get(at), self.refused(at)) else {
-                continue;
-            };
-            let radio = ui.add_enabled(why.is_none(), RadioButton::new(self.target == at + 1, track.name.as_str()));
-            let radio = match why {
-                Some(why) => radio.on_disabled_hover_text(format!("{} refuses {named}: {why}", track.name.as_str())),
-                None => radio.on_hover_text(format!("{named} goes onto {}", track.name.as_str())),
-            };
-            if radio.clicked() {
-                self.choose_target(at + 1);
-            }
-        }
+        self.tracks_ui(ui, named);
         ui.add_space(space.m);
         ui.strong(START).on_hover_text("Where on its track the file starts, in session time");
         let new = self.target == 0;
@@ -202,6 +198,51 @@ impl Question {
             ui.add_space(space.m);
             let hover = "On: each file is asked about on its own, the first first. Off: one answer places all of them";
             ui.checkbox(&mut self.each, EACH_FILE).on_hover_text(hover);
+        }
+    }
+
+    /// The choice of the track: a new one, or a track of the session, with how the chosen one widens.
+    fn tracks_ui(&mut self, ui: &mut Ui, named: &str) {
+        ui.strong(ONTO)
+            .on_hover_text(format!("The track {named} goes onto: a sound track of the session, or a new track of its own"));
+        let new = ui.radio(self.target == 0, NEW_TRACK).on_hover_text(format!("{named} goes on a track of its own"));
+        if new.clicked() {
+            self.choose_target(0);
+        }
+        for at in 0..self.tracks.len() {
+            let (Some(track), why) = (self.tracks.get(at), self.refused(at)) else {
+                continue;
+            };
+            let radio = ui.add_enabled(why.is_none(), RadioButton::new(self.target == at + 1, track.name.as_str()));
+            let radio = match why {
+                Some(why) => radio.on_disabled_hover_text(format!("{} refuses {named}: {why}", track.name.as_str())),
+                None => radio.on_hover_text(format!("{named} goes onto {}", track.name.as_str())),
+            };
+            if radio.clicked() {
+                self.choose_target(at + 1);
+            }
+            if self.target == at + 1 {
+                self.widening_ui(ui, at);
+            }
+        }
+    }
+
+    /// What placing the files asked about now onto the track at `at` of `tracks` widens: a line per file that widens
+    /// it, under its choice.
+    fn widening_ui(&self, ui: &mut Ui, at: usize) {
+        let space = Tokens::of_ui(ui).space;
+        let several = self.asked().len() > 1;
+        for (file, widens) in self.widenings(at) {
+            let line = widening_text(widens);
+            let line = if several { format!("{}: {line}", super::name(file)) } else { line };
+            ui.horizontal(|ui| {
+                ui.add_space(space.l);
+                ui.label(line).on_hover_text(
+                    "Every run on a track stores a sample the same way, and no sample may lose a bit: the track goes to \
+                     the narrowest type that holds the file and its runs, and its earlier runs are written anew that \
+                     way before the file is read. The size is what the copies add to the project",
+                );
+            });
         }
     }
 
@@ -248,7 +289,7 @@ impl Question {
     }
 
     /// The files the question asks about now: the first alone when each is asked about, else all.
-    fn asked(&self) -> &[(PathBuf, Vec<Option<SessionError>>)] {
+    fn asked(&self) -> &[(PathBuf, Vec<Fit>)] {
         let count = if self.each { 1 } else { self.files.len() };
         self.files.get(..count).unwrap_or(&self.files)
     }
@@ -261,7 +302,12 @@ impl Question {
 
     /// Why the track at `at` of `tracks` refuses a file asked about now.
     fn refused(&self, at: usize) -> Option<SessionError> {
-        self.asked().iter().find_map(|(_, refused)| refused.get(at).copied().flatten())
+        self.asked().iter().find_map(|(_, fits)| fits.get(at).and_then(|fit| fit.refused))
+    }
+
+    /// How the track at `at` of `tracks` widens for each file asked about now that widens it.
+    fn widenings(&self, at: usize) -> impl Iterator<Item = (&PathBuf, Widening)> {
+        self.asked().iter().filter_map(move |(file, fits)| Some((file, fits.get(at)?.widens?)))
     }
 
     /// Where the choices place the files, or why they cannot.
@@ -300,13 +346,30 @@ impl Question {
     }
 }
 
+/// What `widens` does, in words: "the track becomes 32-bit; its 2 earlier runs are rewritten (+4.0 MiB)".
+fn widening_text(widens: Widening) -> String {
+    let to = match widens.to {
+        SampleType::Int16 => "16-bit",
+        SampleType::Int32 => "32-bit",
+        SampleType::Float32 => "32-bit float",
+        SampleType::Float64 => "64-bit float",
+        SampleType::Unknown(_) => "a type a newer Scopewright knows",
+    };
+    let size = ve_basics::trim::bytes_text(widens.bytes.get());
+    match widens.runs.get() {
+        1 => format!("the track becomes {to}; its earlier run is rewritten (+{size})"),
+        runs => format!("the track becomes {to}; its {runs} earlier runs are rewritten (+{size})"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Answer, How, Picked, Question, Start};
+    use super::{Answer, How, Picked, Question, Start, widening_text};
     use std::path::PathBuf;
+    use sw_api::sw_api_types::ww_si::Count;
     use sw_api::sw_api_types::ww_si::Nanos;
     use sw_api::sw_api_types::{RunId, SessionTime, TrackId, TrackRef};
-    use sw_api::sw_session_api::{OntoStart, OntoTrackOwned, SessionError};
+    use sw_api::sw_session_api::{OntoStart, OntoTrackOwned, SampleType, SessionError, Widening};
     use ww_api::prelude::MaxLen;
 
     const STEREO: SessionError = SessionError::OtherChannels { track: 2, file: 1 };
@@ -322,6 +385,7 @@ mod tests {
             name: MaxLen::new(name.to_owned()).expect("short"),
             end: at(2_000_000_000),
             refused,
+            widens: None,
         }
     }
 
@@ -381,5 +445,25 @@ mod tests {
         assert_eq!(question.skip(), Answer::Skip);
         assert_eq!(question.import(), Some(Answer::Import(onto, files(&["d.wav"]))));
         assert!(question.is_answered());
+    }
+
+    #[test]
+    fn a_track_a_file_widens_says_so_for_that_file_alone() {
+        let widens = Widening {
+            to: SampleType::Int32,
+            runs: Count::new(2),
+            bytes: Count::new(4 << 20),
+        };
+        let mut wider = track(1, "a.wav", None);
+        wider.widens = Some(widens);
+        let mut question = Question::new(0, vec![picked("b.wav", vec![wider]), picked("c.wav", vec![track(1, "a.wav", None)])]);
+        let widening: Vec<_> = question.widenings(0).collect();
+        assert_eq!(widening, [(&PathBuf::from("b.wav"), widens)], "b.wav alone widens the track");
+        assert_eq!(widening_text(widens), "the track becomes 32-bit; its 2 earlier runs are rewritten (+4.0 MiB)");
+        let one = Widening { runs: Count::new(1), ..widens };
+        assert!(widening_text(one).contains("its earlier run is rewritten"), "{}", widening_text(one));
+        question.each = true;
+        assert_eq!(question.skip(), Answer::Skip);
+        assert_eq!(question.widenings(0).count(), 0, "c.wav keeps the track's type");
     }
 }

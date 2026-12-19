@@ -4,22 +4,30 @@
 //!
 //! The new run joins the tape of the track's run and writes its samples under the earlier file's name, so they land
 //! on the same track; the store shows it there over its own span, the runs below showing around it. Any rate fits,
-//! as each run keeps its own grid; another channel count is refused. It starts right after the track's end, at a
-//! time asked, or at the time the file says it was made, as `file_time` reads it.
+//! as each run keeps its own grid; another channel count is refused. Every run on a track stores the same type, as
+//! the store shows a run of another element as missing; no sample loses a bit (FILE-10). The file and the track go to
+//! the narrowest type that holds both: a file of a wider type has the job write every run the track shows anew as it.
+//! It starts right after the track's end, at a time asked, or at the time the file says it was made, as `file_time`
+//! reads it.
 
 use crate::file::{Kind, kind};
 use crate::lock::locked;
 use crate::process::Process;
+use crate::reading::Rewrite;
 use crate::sound::{self, Layer, Placing};
 use crate::state::Session;
 use crate::{calls, memory};
 use std::sync::Arc;
-use sw_api_types::{ActorId, SessionTime, TAPE_NAME_MAX, TrackRef};
-use sw_session_api::{FileOpened, FileTime, FileTimeSource, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, SessionError, Spill};
-use sw_sound::{MadeSource, SoundRead as _, TrackSound};
+use sw_api_types::{ActorId, LookupError, SessionTime, TAPE_NAME_MAX, TrackId, TrackRef};
+use sw_session_api::{
+    FileOpened, FileTime, FileTimeSource, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, SampleType, SessionError, Spill, Widening,
+};
+use sw_settings::Bytes;
+use sw_sound::{MadeSource, SoundError, SoundRead as _, Stored, TrackSound};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
 
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
@@ -38,18 +46,29 @@ pub(crate) fn open(
         return Err(CallError::Api(SessionError::NotOpenable));
     }
     let session = process.session(cx);
-    let found = sound::find(process, cx, path)?;
+    let mut found = sound::find(process, cx, path)?;
     let target = target(&session, track)?;
     let channels = found.sound.info().channels.get();
     if channels != target.channels {
         return Err(CallError::Api(SessionError::OtherChannels { track: target.channels, file: channels }));
     }
-    let asks = found.bytes >= locked(&process.tape_settings).import_spill_bytes;
+    let (stored, rewrites) = widened(&session, (track.track, target.stored), Stored::of(found.sound.encoding()))?;
+    let rewritten = bytes_as(&rewrites, stored);
+    found.bytes = sw_sound::stored_bytes(&found.sound, stored).unwrap_or(found.bytes);
+    let needed = Bytes::new(found.bytes.get().saturating_add(rewritten.get()));
+    let asks = needed >= locked(&process.tape_settings).import_spill_bytes;
     if spill == Spill::Ask && asks && memory::can_spill(&session) {
-        return Ok(FileOpened::SpillAsked { bytes: found.bytes });
+        return Ok(FileOpened::SpillAsked { bytes: needed });
     }
     let at = target.start(start, &session, &found.file)?;
-    let layer = Layer { tape: target.tape, track: track.track, file: target.file };
+    let layer = Layer {
+        tape: target.tape,
+        track: track.track,
+        file: target.file,
+        stored,
+        rewrites,
+        rewritten,
+    };
     sound::read(process, cx, found, (at, Placing::Layer(layer), spill), COMMAND).map(FileOpened::Sound)
 }
 
@@ -65,7 +84,8 @@ pub(crate) fn tracks(process: &Process, cx: &CallContext, path: &str) -> Reply<M
     if kind(path) != Some(Kind::Sound) {
         return Err(CallError::Api(SessionError::NotOpenable));
     }
-    let channels = sound::find(process, cx, path)?.sound.info().channels.get();
+    let found = sound::find(process, cx, path)?;
+    let (channels, file) = (found.sound.info().channels.get(), Stored::of(found.sound.encoding()));
     let session = process.session(cx);
     let firsts: Vec<TrackRef> = {
         let tapes = session.tapes();
@@ -88,7 +108,8 @@ pub(crate) fn tracks(process: &Process, cx: &CallContext, path: &str) -> Reply<M
     let listed = firsts.into_iter().take(ONTO_TRACKS_MAX).filter_map(|track| {
         let target = target(&session, track).ok()?;
         let refused = (target.channels != channels).then_some(SessionError::OtherChannels { track: target.channels, file: channels });
-        Some(OntoTrackOwned { track, name: target.file, end: target.end, refused })
+        let widens = widening(&session, (track.track, target.stored), file).ok()?;
+        Some(OntoTrackOwned { track, name: target.file, end: target.end, refused, widens })
     });
     Ok(MaxLen::new(listed.collect()).expect("taken to ONTO_TRACKS_MAX"))
 }
@@ -106,6 +127,69 @@ pub(crate) fn remove(process: &Process, (cx, actor): (&CallContext, ActorId), ru
     Ok(())
 }
 
+/// The runs track `track` of `session` shows, oldest first, to write anew where a file placed onto it widens it
+/// (FILE-10).
+fn rewrites(session: &Session, track: TrackId) -> Reply<Vec<Rewrite>> {
+    let tapes = session.tapes();
+    let store = tapes.captures().store();
+    let shown = store.snapshot().map_err(|e| sound::refused(&SoundError::Store(e)))?;
+    let unknown = || CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownTrack });
+    let rewrite = |layer: &sw_api_types::eventfull_core::Layer| {
+        let (_, run) = tapes.run(layer.run).ok_or_else(unknown)?;
+        let sound = TrackSound::open(Arc::clone(store), layer.run, track).map_err(|e| sound::refused(&e))?;
+        let described = store.described(layer.run).map_err(|e| sound::refused(&SoundError::Store(e)))?;
+        let source = described.run.as_ref().and_then(sw_sound::source_of);
+        let source = source.map(|source| sw_sound::source_item(&source)).transpose();
+        let source = source.map_err(|e| wire_weaver::call::Error::internal(e.to_string()))?;
+        Ok(Rewrite {
+            run: layer.run,
+            sound,
+            start: run.start(),
+            source,
+            layer: layer.range.is_some(),
+        })
+    };
+    shown.layers(track).iter().map(rewrite).collect()
+}
+
+/// How a file stored as `file` placed onto track `track`, stored as `stored`, widens it: `None` when it does not.
+fn widening(session: &Session, (track, stored): (TrackId, Stored), file: Stored) -> Reply<Option<Widening>> {
+    let (to, rewrites) = widened(session, (track, stored), file)?;
+    if to == stored {
+        return Ok(None);
+    }
+    let runs = u32::try_from(rewrites.len()).expect("2^32 layers of a track would not fit in memory");
+    let to_type = match to {
+        Stored::I16 => SampleType::Int16,
+        Stored::I32 => SampleType::Int32,
+        Stored::F32 => SampleType::Float32,
+        Stored::F64 => SampleType::Float64,
+    };
+    Ok(Some(Widening {
+        to: to_type,
+        runs: Count::new(runs),
+        bytes: Count::new(bytes_as(&rewrites, to).get()),
+    }))
+}
+
+/// How a file stored as `file` placed onto track `track`, stored as `stored`, stores its samples, and the runs the
+/// track shows to write anew that way: none where the file fits the track. The type holds every run's too, so a track
+/// whose runs differ still loses no bit (FILE-10).
+fn widened(session: &Session, (track, stored): (TrackId, Stored), file: Stored) -> Reply<(Stored, Vec<Rewrite>)> {
+    let to = file.holding(stored);
+    if to == stored {
+        return Ok((to, Vec::new()));
+    }
+    let rewrites = rewrites(session, track)?;
+    let to = rewrites.iter().fold(to, |to, rewrite| to.holding(rewrite.sound.stored()));
+    Ok((to, rewrites))
+}
+
+/// Bytes the runs of `rewrites` take written anew as `stored`.
+fn bytes_as(rewrites: &[Rewrite], stored: Stored) -> Bytes {
+    Bytes::new(rewrites.iter().fold(0, |sum, rewrite| sum.saturating_add(rewrite.sound.bytes_as(stored).get())))
+}
+
 /// The track a file is placed onto, as the session holds it.
 struct Target {
     /// The tape of its run.
@@ -114,6 +198,8 @@ struct Target {
     file: MaxLen<String, TAPE_NAME_MAX>,
     /// Its channels.
     channels: u16,
+    /// How it stores a sample.
+    stored: Stored,
     /// The end of the last run on it.
     end: SessionTime,
 }
@@ -150,6 +236,7 @@ fn target(session: &Arc<Session>, track: TrackRef) -> Reply<Target> {
         tape: tape.id(),
         file,
         channels: sound.info().channels.get(),
+        stored: sound.stored(),
         end,
     })
 }

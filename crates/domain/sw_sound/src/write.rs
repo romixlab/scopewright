@@ -1,12 +1,15 @@
-//! A sound file written on a series track of a capture, its samples as the file stores them.
+//! A sound file written on a series track of a capture, its samples as the file stores them or as the track it joins
+//! stores its own; a stored track written anew as a wider type (FILE-10).
 
-use crate::SoundError;
+use crate::widen::{Blocks, Value, Widen};
+use crate::{SoundError, TrackSound};
 use core::ops::ControlFlow;
 use eventfull_core::TrackHints;
 use eventfull_core::TrackId;
 use eventfull_sound::AudioInfo;
+use eventfull_sound::SoundRead as _;
 use eventfull_store::SeriesWriter;
-use eventfull_symphonia::{Encoding, FileSample, SoundFile};
+use eventfull_symphonia::{Encoding, SoundFile};
 use eventfull_time::{Tick, TickSpan};
 use sw_capture::{Capture, SeriesTrack};
 use ww_si::units::{Byte, Sample};
@@ -33,39 +36,161 @@ pub struct Opened {
     pub span: TickSpan,
     /// Its rate, channels and length.
     pub info: AudioInfo,
-    /// How the file stores its samples, and so the track.
+    /// How the file stores its samples.
     pub encoding: Encoding,
+    /// How the track stores them.
+    pub stored: Stored,
+}
+
+/// How a sound track stores a sample: a 16 or 32-bit integer or a 32 or 64-bit float, the track's scale making each
+/// full scale 1. Every run on one track stores the same: the store shows a run of another element as missing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stored {
+    /// 16-bit integers.
+    I16,
+    /// 32-bit integers.
+    I32,
+    /// 32-bit floats.
+    F32,
+    /// 64-bit floats: what holds both 32-bit integers and 32-bit floats (FILE-10).
+    F64,
+}
+
+impl Stored {
+    /// How a track stores the samples of a file that holds them as `encoding`: 8 and 16-bit integers as `i16`, 24
+    /// and 32-bit as `i32`, floats as `f32`.
+    pub const fn of(encoding: Encoding) -> Self {
+        match encoding {
+            Encoding::Int8 | Encoding::Int16 => Self::I16,
+            Encoding::Int24 | Encoding::Int32 => Self::I32,
+            Encoding::Float32 | Encoding::Float64 => Self::F32,
+        }
+    }
+
+    /// The narrowest way to store that holds every sample stored as `self` or as `other` exactly (FILE-10): 16 and
+    /// 32-bit integers as 32-bit integers, 16-bit integers and 32-bit floats as 32-bit floats, 32-bit integers and
+    /// floats as 64-bit floats.
+    pub const fn holding(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::F64, _) | (_, Self::F64) | (Self::I32, Self::F32) | (Self::F32, Self::I32) => Self::F64,
+            (Self::F32, _) | (_, Self::F32) => Self::F32,
+            (Self::I32, _) | (_, Self::I32) => Self::I32,
+            (Self::I16, Self::I16) => Self::I16,
+        }
+    }
+
+    /// The scalar of a stored sample.
+    pub(crate) const fn scalar(self) -> Scalar {
+        match self {
+            Self::I16 => Scalar::I16,
+            Self::I32 => Scalar::I32,
+            Self::F32 => Scalar::F32,
+            Self::F64 => Scalar::F64,
+        }
+    }
+
+    /// Bytes a stored sample of one channel takes.
+    pub(crate) const fn width(self) -> u64 {
+        match self {
+            Self::I16 => 2,
+            Self::I32 | Self::F32 => 4,
+            Self::F64 => 8,
+        }
+    }
+
+    /// The element and scale of a track that stores so: the scale makes full scale 1.
+    fn layout(self) -> (Element, Magnitude) {
+        let scale = match self {
+            Self::I16 => Magnitude::new(1, 1, 0, -15, 0),
+            Self::I32 => Magnitude::new(1, 1, 0, -31, 0),
+            Self::F32 | Self::F64 => Magnitude::ONE,
+        };
+        (Element::of_scalar(self.scalar()), scale)
+    }
 }
 
 /// Writes the samples of `file`, from its start, on a new series track of `capture` named after `name`, the first
-/// sample at `start`. A gap between two of the file's blocks is written as silence.
+/// sample at `start`, as the file stores them ([Stored::of]). A gap between two of the file's blocks is written as
+/// silence.
 ///
 /// # Errors
 ///
 /// [SoundError::File] when the file does not decode; [SoundError::TooLong] past [SAMPLES_MAX] samples;
 /// [SoundError::Capture] when the capture refuses the track or its samples. The track keeps what was written before.
 pub fn write(capture: &mut Capture, file: &mut SoundFile, name: &str, start: Tick) -> Result<Opened, SoundError> {
-    write_paced(capture, file, (name, start), &mut |_| ControlFlow::Continue(()))
+    let stored = Stored::of(file.encoding());
+    write_paced(capture, file, (name, start, stored), &mut |_| ControlFlow::Continue(()))
 }
 
 /// What a paced write is told after each block of a file: the samples written so far, each with every channel. It
 /// breaks to stop the write.
 pub type Pace<'a> = dyn FnMut(Count<Sample, u64>) -> ControlFlow<()> + 'a;
 
-/// [`write()`], telling `pace` after each block how far it got; a `pace` that breaks stops it with [SoundError::Stopped].
+/// [`write()`], its samples stored as `stored` where that is wider than the file's own (FILE-4: a file placed onto the
+/// track of another stores as that track does), telling `pace` after each block how far it got; a `pace` that breaks
+/// stops it with [SoundError::Stopped].
 ///
 /// # Errors
 ///
 /// As [`write()`]; [SoundError::Stopped] when `pace` broke. The track keeps what was written before.
+///
+/// # Panics
+///
+/// `stored` cannot hold every sample of the file exactly ([Stored::holding], FILE-10).
 pub fn write_paced(
     capture: &mut Capture,
     file: &mut SoundFile,
-    (name, start): (&str, Tick),
+    (name, start, stored): (&str, Tick, Stored),
     pace: &mut Pace<'_>,
 ) -> Result<Opened, SoundError> {
     let info = *file.info();
     let encoding = file.encoding();
-    let (element, scale) = stored(encoding);
+    let own = Stored::of(encoding);
+    assert!(own.holding(stored) == stored, "{own:?} samples would lose bits stored as {stored:?}");
+    let (track, mut series) = add_track(capture, info, (name, start, stored))?;
+    file.rewind()?;
+    let channels = usize::from(info.channels.get());
+    let samples = pour(file, Sink { series: &mut series, channels, pace }, (own, stored))?;
+    let span = span_of(info, start, samples)?;
+    Ok(Opened { track, span, info, encoding, stored })
+}
+
+/// Writes the samples of `sound`, the track of another run, on a new series track of `capture` named after `name`, its
+/// first sample at `start`, stored as `stored` (FILE-10): a track widened for a file placed onto it keeps every
+/// sample of its older runs. A sample the store lacks is written as 0. It tells `pace` after each block how far it
+/// got; a `pace` that breaks stops it with [SoundError::Stopped]. Answers where the samples stand.
+///
+/// # Errors
+///
+/// [SoundError::Store] when the store refuses a read; [SoundError::Capture] when the capture refuses the track or its
+/// samples; [SoundError::Stopped] when `pace` broke.
+///
+/// # Panics
+///
+/// `stored` cannot hold every sample of `sound` exactly ([Stored::holding]).
+pub fn rewrite(
+    capture: &mut Capture,
+    sound: &TrackSound,
+    (name, start, stored): (&str, Tick, Stored),
+    pace: &mut Pace<'_>,
+) -> Result<TickSpan, SoundError> {
+    let own = sound.stored();
+    assert!(own.holding(stored) == stored, "{own:?} samples would lose bits stored as {stored:?}");
+    let info = *sound.info();
+    let (_, mut series) = add_track(capture, info, (name, start, stored))?;
+    let channels = usize::from(info.channels.get());
+    let samples = pour(&mut sound.blocks()?, Sink { series: &mut series, channels, pace }, (own, stored))?;
+    span_of(info, start, samples)
+}
+
+/// A new series track of `capture` for sound of `info`, named after `name`, its first sample at `start`, stored as
+/// `stored`.
+fn add_track(
+    capture: &mut Capture,
+    info: AudioInfo,
+    (name, start, stored): (&str, Tick, Stored),
+) -> Result<(TrackId, SeriesWriter), SoundError> {
+    let (element, scale) = stored.layout();
     let dimensions = [(FILE, name)];
     let shape = SeriesTrack {
         label: LABEL,
@@ -75,18 +200,13 @@ pub fn write_paced(
         rate: info.rate,
         scale,
     };
-    let (track, mut series) = capture.add_series(&shape, start, TrackHints::default())?;
-    file.rewind()?;
-    let channels = usize::from(info.channels.get());
-    let samples = match encoding {
-        Encoding::Int8 | Encoding::Int16 => pump::<i16>(file, &mut series, channels, pace)?,
-        Encoding::Int24 | Encoding::Int32 => pump::<i32>(file, &mut series, channels, pace)?,
-        Encoding::Float32 | Encoding::Float64 => pump::<f32>(file, &mut series, channels, pace)?,
-    };
-    let shape = info.shape();
-    let end = i64::try_from(samples.get()).ok().and_then(|n| shape.tick_of(start, n));
-    let span = end.and_then(|end| TickSpan::new(start, end)).ok_or(SoundError::TooLong { max: SAMPLES_MAX })?;
-    Ok(Opened { track, span, info, encoding })
+    Ok(capture.add_series(&shape, start, TrackHints::default())?)
+}
+
+/// Where `samples` of sound of `info` stand from `start`: from the first to just after the last.
+fn span_of(info: AudioInfo, start: Tick, samples: Count<Sample, u64>) -> Result<TickSpan, SoundError> {
+    let end = i64::try_from(samples.get()).ok().and_then(|n| info.shape().tick_of(start, n));
+    end.and_then(|end| TickSpan::new(start, end)).ok_or(SoundError::TooLong { max: SAMPLES_MAX })
 }
 
 /// The samples `file` holds, each with every channel, as its header counts them; `None` where it does not say.
@@ -98,47 +218,62 @@ pub fn samples(file: &SoundFile) -> Option<Count<Sample, u64>> {
     u64::try_from(whole).ok().map(Count::new)
 }
 
-/// Bytes the samples of `file` take on its track, as its header counts them; `None` where it does not say.
-pub fn stored_bytes(file: &SoundFile) -> Option<Count<Byte, u64>> {
-    let width: u64 = match file.encoding() {
-        Encoding::Int8 | Encoding::Int16 => 2,
-        Encoding::Int24 | Encoding::Int32 | Encoding::Float32 | Encoding::Float64 => 4,
-    };
+/// Bytes the samples of `file` take on a track that stores them as `stored`, as its header counts them; `None` where
+/// it does not say.
+pub fn stored_bytes(file: &SoundFile, stored: Stored) -> Option<Count<Byte, u64>> {
     let values = samples(file)?.get().checked_mul(u64::from(file.info().channels.get()))?;
-    values.checked_mul(width).map(Count::new)
+    values.checked_mul(stored.width()).map(Count::new)
 }
 
-/// The element and scale a track stores samples of `encoding` with: the scale makes full scale 1.
-fn stored(encoding: Encoding) -> (Element, Magnitude) {
-    match encoding {
-        Encoding::Int8 | Encoding::Int16 => (Element::of_scalar(Scalar::I16), Magnitude::new(1, 1, 0, -15, 0)),
-        Encoding::Int24 | Encoding::Int32 => (Element::of_scalar(Scalar::I32), Magnitude::new(1, 1, 0, -31, 0)),
-        Encoding::Float32 | Encoding::Float64 => (Element::of_scalar(Scalar::F32), Magnitude::ONE),
+/// Where a write puts the samples it takes: a series, its samples each of `channels` values, and whom it tells after
+/// each block.
+struct Sink<'s, 'p> {
+    series: &'s mut SeriesWriter,
+    channels: usize,
+    pace: &'s mut Pace<'p>,
+}
+
+/// Pushes every block of `source`, which holds samples stored as `from`, on the sink's series as `to`; returns the
+/// samples written, each with every channel.
+fn pour<B>(source: &mut B, sink: Sink<'_, '_>, (from, to): (Stored, Stored)) -> Result<Count<Sample, u64>, SoundError>
+where
+    B: Blocks<i16> + Blocks<i32> + Blocks<f32>,
+{
+    match (from, to) {
+        (Stored::I16, Stored::I16) => pump::<i16, i16, B>(source, sink),
+        (Stored::I16, Stored::I32) => pump::<i16, i32, B>(source, sink),
+        (Stored::I16, Stored::F32) => pump::<i16, f32, B>(source, sink),
+        (Stored::I16, Stored::F64) => pump::<i16, f64, B>(source, sink),
+        (Stored::I32, Stored::I32) => pump::<i32, i32, B>(source, sink),
+        (Stored::I32, Stored::F64) => pump::<i32, f64, B>(source, sink),
+        (Stored::F32, Stored::F32) => pump::<f32, f32, B>(source, sink),
+        (Stored::F32, Stored::F64) => pump::<f32, f64, B>(source, sink),
+        (from, to) => unreachable!("its callers assert that {to:?} holds {from:?}"),
     }
 }
 
-/// Pushes every block of `file` on `series`, as `T`; returns the samples written, each with its `channels` values.
-fn pump<T: FileSample + ww_tape::Sample>(
-    file: &mut SoundFile,
-    series: &mut SeriesWriter,
-    channels: usize,
-    pace: &mut Pace<'_>,
-) -> Result<Count<Sample, u64>, SoundError> {
+/// Pushes every block of `source`, as `T`, on the sink's series as `U`; returns the samples written, each with every
+/// channel.
+fn pump<T: Widen<U>, U: Value, B: Blocks<T>>(source: &mut B, sink: Sink<'_, '_>) -> Result<Count<Sample, u64>, SoundError> {
+    let Sink { series, channels, pace } = sink;
     let mut block = Vec::new();
+    let mut wide_block: Vec<U> = Vec::new();
     let mut written = 0u64;
     let wide = u64::try_from(channels).unwrap_or(u64::MAX);
-    while let Some(first) = file.next_block::<T>(&mut block)? {
+    while let Some(first) = source.next_block(&mut block)? {
         if first > SAMPLES_MAX.get() {
             return Err(SoundError::TooLong { max: SAMPLES_MAX });
         }
         if first > written {
-            silence::<T>(series, (first - written).saturating_mul(wide))?;
+            silence::<U>(series, (first - written).saturating_mul(wide))?;
             written = first;
         }
         // A block that starts before the samples written repeats them: only what is new goes on.
         let repeated = usize::try_from(written - first).unwrap_or(usize::MAX).saturating_mul(channels);
         let fresh = block.get(repeated..).unwrap_or_default();
-        series.push_samples(fresh)?;
+        wide_block.clear();
+        wide_block.extend(fresh.iter().map(|value| value.to_wide()));
+        series.push_samples(&wide_block)?;
         written = written.saturating_add(u64::try_from(fresh.len() / channels).unwrap_or(u64::MAX));
         if written > SAMPLES_MAX.get() {
             return Err(SoundError::TooLong { max: SAMPLES_MAX });
@@ -151,7 +286,7 @@ fn pump<T: FileSample + ww_tape::Sample>(
 }
 
 /// Pushes `values` zeros on `series`, at most [SILENCE_MAX] at a time.
-fn silence<T: FileSample + ww_tape::Sample>(series: &mut SeriesWriter, values: u64) -> Result<(), SoundError> {
+fn silence<T: Value>(series: &mut SeriesWriter, values: u64) -> Result<(), SoundError> {
     let zeros = [T::default(); SILENCE_MAX];
     let mut left = values;
     while left > 0 {

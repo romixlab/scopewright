@@ -9570,6 +9570,17 @@
             }
           ],
           "description": "Why `open_file_onto` refuses the file there, such as `OtherChannels`; `None` when it fits."
+        },
+        "widens": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Widening"
+            }
+          ],
+          "description": "How placing the file there widens the track; `None` when the track keeps how it stores a sample (FILE-10)."
         }
       },
       "required": [
@@ -10454,6 +10465,33 @@
       ],
       "description": "How a run began.",
       "title": "RunKind"
+    },
+    "SampleType": {
+      "oneOf": [
+        {
+          "const": "Int16",
+          "description": "A 16-bit integer."
+        },
+        {
+          "const": "Int32",
+          "description": "A 32-bit integer."
+        },
+        {
+          "const": "Float32",
+          "description": "A 32-bit float."
+        },
+        {
+          "const": "Float64",
+          "description": "A 64-bit float."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How a sound track stores a sample.",
+      "title": "SampleType"
     },
     "Selection": {
       "type": "object",
@@ -12393,6 +12431,37 @@
       "additionalProperties": false,
       "description": "The time range and tracks the view shows.",
       "title": "VisibleRange"
+    },
+    "Widening": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "$ref": "#/$defs/SampleType",
+          "description": "How every run on the track stores a sample then."
+        },
+        "runs": {
+          "type": "string",
+          "description": "The runs on the track written anew that way. A quantity of Entry, written as text with its unit: `5 entry`, in whole entry (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as entry.",
+          "x-quantity": "fixed",
+          "x-unit": "entry",
+          "x-storage": "u32"
+        },
+        "bytes": {
+          "type": "string",
+          "description": "What the runs written anew add to the project. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        }
+      },
+      "required": [
+        "to",
+        "runs",
+        "bytes"
+      ],
+      "additionalProperties": false,
+      "description": "How a file placed onto a track widens it, so that no sample loses a bit (FILE-10).",
+      "title": "Widening"
     },
     "WidgetRef": {
       "type": "object",
