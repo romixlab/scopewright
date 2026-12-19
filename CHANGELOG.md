@@ -30,6 +30,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Projects and untitled spills live in `~/Scopewright`, moved there once from the data folder, with a notice (PLAT-46).
 - File, Save as new becomes Save as…: it shows the save dialog for a name and folder (FILE-12).
 - Calls held for a person, device calls and MCP tool calls are async spans, not plain events (PLAT-16).
+- `just install` on Linux installs a kept release in `~/.local/lib/scopewright`, no longer through binkeep (PLAT-48).
 
 ## [0.27.0] - 2026-12-19
 

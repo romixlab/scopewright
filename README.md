@@ -59,7 +59,7 @@ change.
 
 ```sh
 cargo run
-just install     # scopewright on PATH, with its launcher entry and icon
+just install     # Linux: a new kept release in ~/.local/lib/scopewright, on PATH with its menu entry and icon
 ```
 
 [BUILDING.md](BUILDING.md) describes the build on Windows and the tools it needs.

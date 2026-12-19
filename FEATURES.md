@@ -107,7 +107,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     bar says "Updated to VERSION"; the release's trial ends once its window has drawn.
   - The `[updates]` settings (`crates/foundation/sw_settings/src/updates.rs`) and their Settings page; the commands
     `updates.status`, `check`, `download`, `switch` and `restart` act on the same updater.
-  - Missing: `just install` adding the local build as a new kept release.
+  - `just install` on Linux adds the local build as a new kept release, on trial (`scopewright self install --local`).
+  - Missing: in the bottom bar, Restart's question while a capture records cuts off its answers (vhrd_egui CHR-9).
 - 📋 **PLAT-49 Folders per update channel**: the `[updates]` channel picks the app's folders through `sw_paths`,
   which names them per release channel. Beta's settings and data then stay apart from stable's, so a beta that
   changes a file format cannot break the stable release on the same PC.
