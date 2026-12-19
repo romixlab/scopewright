@@ -114,6 +114,8 @@ sw_fake_device = { workspace = true }
 sw_capture = { workspace = true }
 sw_sound_testkit = { workspace = true }
 sw_ui_testkit = { workspace = true }
+# the launcher's command-line arguments, checked against the subcommands
+sw_launch = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 # a clock that does not move, for the frame readout of the snapshots

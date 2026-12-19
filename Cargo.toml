@@ -54,6 +54,8 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["e
 ve_app = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# the launcher of an installed release (CHR-50): plain std, so it starts fast every time the app does
+ve_launch = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_os = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_settings = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
@@ -174,6 +176,7 @@ sw_import_ui = { path = "crates/ui/sw_import_ui" }
 sw_inspector_ui = { path = "crates/ui/sw_inspector_ui" }
 sw_items = { path = "crates/contracts/sw_items", default-features = false }
 sw_jobs = { path = "crates/domain/sw_jobs" }
+sw_launch = { path = "crates/product/sw_launch" }
 sw_layouts = { path = "crates/foundation/sw_layouts" }
 sw_layouts_api = { path = "crates/contracts/sw_layouts_api", default-features = false }
 sw_library_api = { path = "crates/contracts/sw_library_api", default-features = false }

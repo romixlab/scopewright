@@ -1,0 +1,21 @@
+[package]
+name = "sw_launch"
+description = "The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Its own name, so it sits beside the app's program in a release folder; the install places it as `scopewright`
+[[bin]]
+name = "scopewright-launch"
+path = "src/main.rs"
+
+[dependencies]
+ve_launch = { workspace = true }
+
+[lints]
+workspace = true
