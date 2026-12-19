@@ -244,4 +244,15 @@ mod tests {
         let texts: Vec<String> = of(&known).into_iter().map(|h| h.text).collect();
         assert_eq!(texts, ["#1", "#2"]);
     }
+
+    /// `at_words` rounds to the nearest microsecond, ties away from zero (TL-255): locks the typed rounding `at_words`
+    /// moved to, in place of a plain scale constant.
+    #[test]
+    fn at_words_rounds_to_the_nearest_microsecond_ties_away_from_zero() {
+        let at = |ns: i64| SessionTime::new(Nanos::new(ns));
+        assert_eq!(at_words(at(1_499)), "1 µs", "below the tie, down");
+        assert_eq!(at_words(at(1_500)), "2 µs", "a tie, away from zero");
+        assert_eq!(at_words(at(2_500)), "3 µs", "a tie, away from zero");
+        assert_eq!(at_words(at(-2_500)), "-3 µs", "a tie before zero, away from zero");
+    }
 }

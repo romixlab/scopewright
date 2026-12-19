@@ -148,8 +148,11 @@ reason = "tests: raised from the tier level for a workspace without a backlog"
 
 [lints.fix-without-test]
 level = "deny"
-# pushed history is never rewritten: 30cc5bdb7c40 on next fixes without a test, and takes no trailer now
-after = "30cc5bdb7c406537725e813c87e7b64019058ade"
+# pushed history is never rewritten: 30cc5bdb7c40 and b0782c6d07f5 on next fix without a test, and take no trailer
+# now; b0782c6d07f5's test is heads::tests::at_words_rounds_to_the_nearest_microsecond_ties_away_from_zero
+# (crates/domain/sw_jobs/src/heads.rs), added after the fact since the typed-units change it made is behaviour-
+# preserving and has no case that fails against the plain-constant code it replaced
+after = "b0782c6d07f56dd3af56100d3db6d2825defb220"
 reason = "tests: raised from the tier level for a workspace without a backlog"
 
 [lints.test-lines]
