@@ -14,7 +14,10 @@ static THIS_THREAD: Callsite = Callsite::instant("test.thread").at(module_path!(
 
 /// The thread calling it, by the id logweaver gave it.
 fn this_thread() -> ThreadId {
-    logweaver_marks::instant(&THIS_THREAD).id().expect("an instant on an enabled callsite has an id").thread
+    logweaver_marks::instant(&THIS_THREAD)
+        .id()
+        .expect("an instant on an enabled callsite has an id")
+        .thread
 }
 
 /// Only one of this file's tests marks at a time: `Drain` clears every thread's marks when it runs, so a second
