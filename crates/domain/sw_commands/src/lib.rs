@@ -328,6 +328,18 @@ impl Commands {
         tapes.list().iter().flat_map(sw_session::Tape::runs).filter_map(sw_session::Run::end).max()
     }
 
+    /// Whether the shown session holds a dated run, by its file or its device (FILE-13): its timeline folds long gaps.
+    pub fn dated(&self) -> bool {
+        let session = self.shown();
+        let tapes = session.tapes();
+        tapes.list().iter().flat_map(sw_session::Tape::runs).any(|run| session::run_date(run).is_some())
+    }
+
+    /// Seconds of a gap without data from which the timeline of a dated session folds it: `session.fold_from`.
+    pub fn fold_from(&self) -> ww_si::Secs<u32> {
+        locked(&self.process.tape_settings).fold_from
+    }
+
     /// The shown session's name: its project's, or the name it was made with, such as `untitled`.
     pub fn session_name(&self) -> String {
         self.shown().info().name.into_inner()

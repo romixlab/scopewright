@@ -15,7 +15,7 @@ const LOOK_NS: i64 = 4_000_000_000;
 const LOOKS: i64 = 5;
 
 /// A fresh session: nothing mounted, nothing recorded, on a clock the test moves.
-fn fresh() -> (Arc<SteppingClock>, Commands) {
+pub(crate) fn fresh() -> (Arc<SteppingClock>, Commands) {
     let clock = Arc::new(SteppingClock::new(0));
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
     let commands = Commands::new(Arc::new(actors), clock.clone(), Arc::new(Threads), [7; 16]);

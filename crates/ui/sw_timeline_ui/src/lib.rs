@@ -34,6 +34,7 @@ mod bursts;
 mod comments;
 mod compared;
 mod described;
+mod folds;
 mod glide;
 mod hints;
 mod histogram;
@@ -201,6 +202,8 @@ struct Drawn {
     /// Where the run ends for the overview strip: the session's time while it records, follows or holds nothing yet,
     /// held still otherwise.
     run_end: Tick,
+    /// How the session's gaps fold by default, as last set: a change, such as its first dated run, sets it again.
+    folds: Option<folds::Folds>,
 }
 
 /// The host's colour for each project open, read through `commands`, resolved against `ui`'s current theme, for
@@ -266,6 +269,7 @@ impl Drawn {
             lanes_area: egui::Rect::NOTHING,
             moved: false,
             run_end: Tick(commands.now().raw()),
+            folds: None,
         })
     }
 
@@ -345,6 +349,15 @@ impl Drawn {
         if now.records || now.empty || self.view.transport().holds() {
             self.run_end = now.at;
         }
+        self.fold(now.folds)
+    }
+
+    /// Folds the view's gaps as `folds` says, when that changed since the last frame, such as by a first dated run.
+    fn fold(&mut self, folds: folds::Folds) -> Result<(), String> {
+        if self.folds != Some(folds) {
+            self.folds = Some(folds);
+            folds.apply(&mut self.view)?;
+        }
         Ok(())
     }
 }
@@ -367,6 +380,8 @@ struct Now {
     empty: bool,
     /// Where its last closed run ends, such as a file placed past its time.
     runs_end: Tick,
+    /// How its gaps fold by default, by whether it holds a dated run (FILE-13).
+    folds: folds::Folds,
 }
 
 /// Whether `store` holds no track yet, of a run being written or of a finished one the project shows, such as a file
@@ -428,6 +443,12 @@ impl TimelinePanel {
     /// The session time the view shows, once the panel draws.
     pub fn window(&self) -> Option<Window> {
         Some(self.drawn.as_ref()?.view.window())
+    }
+
+    /// How the view shows gaps where no track has data, and the shortest it folds, once the panel draws (TL-50).
+    pub fn idle(&self) -> Option<(eventfull_view::IdleMode, eventfull_time::FloatSecs)> {
+        let view = &self.drawn.as_ref()?.view;
+        Some((view.idle(), view.settings().idle_min()))
     }
 
     /// Whether the view follows the session's time: it does while the session records.
@@ -586,6 +607,7 @@ impl Widget for TimelinePanel {
             records: commands.records(),
             empty: self.empty,
             runs_end: commands.runs_end().map_or(Tick(0), |end| Tick(end.raw())),
+            folds: folds::Folds::of(&commands),
         };
         let (hosting, ask) = app_bar::Hosting::start(ui.ctx(), id);
         drawn.timeline.set_own_bar(!hosting.hosted());

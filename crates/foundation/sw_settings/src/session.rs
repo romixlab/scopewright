@@ -54,6 +54,10 @@ pub struct SessionSettings {
     #[schemars(with = "u16")]
     #[serde(rename = "untitled_keep_days")]
     pub untitled_keep: Days<u16>,
+    /// Seconds of a gap where no track has data from which the timeline of a dated session folds it into a band
+    /// (FILE-13, TL-50); a session of undated runs shows true time. The default is 600, 10 min.
+    #[schemars(with = "u32")]
+    pub fold_from: Secs<u32>,
 }
 
 impl Default for SessionSettings {
@@ -68,6 +72,7 @@ impl Default for SessionSettings {
             memory_warn: Secs::new(300),
             open_max: NonZeroUsize::new(16).expect("not zero"),
             untitled_keep: Days::new(14),
+            fold_from: Secs::new(600),
         }
     }
 }

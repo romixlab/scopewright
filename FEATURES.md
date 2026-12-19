@@ -1080,7 +1080,10 @@ This file is the single source of truth for what Scopewright does, what is broke
     `RunInfo.dated` says so, and a sound lane's info window has a Date row; a modified time may be wrong
     (`sw_commands/src/session/mod.rs`, `sw_timeline_ui/src/notes.rs`). Tests: `sw_session/src/file.rs`,
     `sw_commands/tests/it/files.rs`, `onto.rs`.
-  - Planned: a dated session folds gaps over 10 min (a setting), and its ruler shows the date at day changes.
+  - Done: the timeline of a session holding a dated run folds the gaps of at least `session.fold_from`, 10 min by
+    default; one of undated runs shows true time. The gear's choice holds until that changes
+    (`sw_timeline_ui/src/folds.rs`). Test: `sw_timeline_ui/tests/it/folds.rs`.
+  - Planned: a dated session's ruler shows the date at day changes.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

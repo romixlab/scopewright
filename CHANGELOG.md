@@ -26,6 +26,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The update bar in the bottom bar: versions, check, download, Restart, and "Updated to" after a restart (PLAT-48).
 - The Settings window has an Updates page for the `[updates]` settings (PLAT-48).
 - A file run keeps what dated it; its lane's info says so, and a modified time may be wrong (FILE-13).
+- Setting `session.fold_from`, 10 min by default: a dated session's timeline folds gaps at least that long (FILE-13).
 
 ### Changed
 
@@ -35,6 +36,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Calls held for a person, device calls and MCP tool calls are async spans, not plain events (PLAT-16).
 - `just install` on Linux installs a kept release in `~/.local/lib/scopewright`, no longer through binkeep (PLAT-48).
 - Each file run counts on a clock of its own, set on the session's; its analyses move with it (FILE-13).
+- A session without a dated run shows its timeline in true time, its gaps not folded (FILE-13).
 
 ### Fixed
 

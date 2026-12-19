@@ -93,6 +93,7 @@ mod tests {
             "session.memory_warn",
             "session.open_max",
             "session.untitled_keep_days",
+            "session.fold_from",
             "projects.similar_opens",
             "analysis.spectrogram.save",
             "analysis.spectrogram.added",
