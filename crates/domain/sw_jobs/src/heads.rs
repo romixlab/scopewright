@@ -7,7 +7,8 @@ use crate::offers::{Known, time_words};
 use std::collections::BTreeMap;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
 use sw_session_api::{BurstsSettings, RateSettingsOwned, ResultLane, Thresholds};
-use ww_si::Nanos;
+use ww_si::exact_units::prefix::{Micro, Nano};
+use ww_si::{Nanos, Rounding};
 
 /// What a result lane over every run whole says beside a span analysis's.
 const WHOLE: &str = "whole track";
@@ -114,11 +115,11 @@ pub(crate) fn span_words(span: TimeRange) -> String {
 
 /// `at` in words from the session's zero, to the nearest microsecond: "1.5 s", "-20 ms" before it.
 fn at_words(at: SessionTime) -> String {
-    const NS_PER_US: u64 = 1_000;
     let raw = at.raw();
     let sign = if raw < 0 { "-" } else { "" };
-    let micros = raw.unsigned_abs().saturating_add(NS_PER_US / 2) / NS_PER_US;
-    format!("{sign}{}", time_words(Nanos::new(micros.saturating_mul(NS_PER_US))))
+    let exact = Nanos::new(raw.unsigned_abs());
+    let near = exact.to_rounded::<Micro, u64>(Rounding::NearestAway).and_then(|micros| micros.to::<Nano, u64>());
+    format!("{sign}{}", time_words(near.unwrap_or(exact)))
 }
 
 /// A spectrogram's settings in words: its FFT size, window, overlap and engine.
