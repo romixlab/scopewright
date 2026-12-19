@@ -18,6 +18,8 @@ mod capture;
 mod clock;
 mod colour;
 mod compare;
+#[cfg(feature = "test-support")]
+mod counting_updater;
 mod describe;
 mod devices;
 mod edits;
@@ -78,6 +80,8 @@ pub use actors::ActorsArea;
 pub use capture::CaptureArea;
 #[cfg(not(target_arch = "wasm32"))]
 pub use clock::SystemClock;
+#[cfg(feature = "test-support")]
+pub use counting_updater::CountingUpdater;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};

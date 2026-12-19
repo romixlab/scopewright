@@ -7,6 +7,7 @@ mod held;
 mod limits;
 mod marks;
 mod streams;
+mod updates;
 
 use rmcp::model::{
     CallToolRequestParams, CallToolResult, ClientCapabilities, ClientConfig, Implementation, NumberOrString, ProgressNotificationParam,
@@ -75,6 +76,7 @@ impl ClientHandler for Agent {
 
 /// The app with a fake Portwright under `pw0`, a device that counts under `nb0`, and an agent connected over MCP.
 struct Bench {
+    commands: Commands,
     served: Arc<Served>,
     device: Arc<FakePortwright>,
     numbers: Arc<FakeNumbers>,
@@ -105,7 +107,7 @@ impl Bench {
         let face = tokio::spawn(async move { face.serve(server_io).await });
         let (notes_tx, notes) = mpsc::channel(NOTES_MAX);
         let client = Agent { notes: notes_tx }.serve(client_io).await.expect("the session opens");
-        Self { served, device, numbers, mcp, client, notes, face }
+        Self { commands, served, device, numbers, mcp, client, notes, face }
     }
 
     /// The tool `name` with `args`; its result, a tool error included.
