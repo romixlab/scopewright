@@ -43,6 +43,16 @@ release-files:
     SW_RELEASE_FILES=1 cargo nextest run -p sw_api --no-capture -E 'test(=release::release_files)'
     {{ just_executable() }} api-snapshots
 
+# After a release tag is pushed (PLAT-50): waits for the release workflow, verifies each package's attestation and
+# checksum, signs the manifest with the minisign secret key at SCOPEWRIGHT_RELEASE_KEY (default: minisign's own
+# ~/.minisign/minisign.key), publishes the draft and moves the channel's manifest. ve-release comes from the
+# vhrd_egui commit Cargo.lock pins, as in the release workflow. FLAGS go to `ve-release sign`: `--dry-run`, or
+# `--passphrase-stdin` with the passphrase piped in (`keepassxc-cli show -s -a Password DB ENTRY | just ...`).
+# Sign and publish the release VERSION
+release-sign version *flags:
+    cargo install --quiet --locked --root target/release-tools --git https://github.com/vhrdtech/vhrd_egui --rev "$(grep -A2 '^name = "ve_launch"$' Cargo.lock | sed -n 's/^source = ".*#\([0-9a-f]*\)"$/\1/p')" ve_release_cli
+    target/release-tools/bin/ve-release sign --app scopewright --repo romixlab/scopewright --version {{ version }} --keys deploy/release-keys --secret-key "${SCOPEWRIGHT_RELEASE_KEY:-$HOME/.minisign/minisign.key}" --wait {{ flags }}
+
 # LIB: eventfull, vhrd_egui, wire_weaver, or any crate of a git dependency; every crate of its repo moves. ALSO:
 # crates of the git dependencies LIB shares, moved to their newest commit, as cargo moves the part LIB uses: one
 # commit per repo (`just test-against eventfull REV wire_weaver`). A library runs it before its release tag, in a

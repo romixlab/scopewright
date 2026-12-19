@@ -150,7 +150,7 @@ impl Recoverer {
 }
 
 /// How long ago, in words: "2 days", "1 hour", "less than an hour".
-fn age_text(age: Secs<u32>) -> String {
+pub(crate) fn age_text(age: Secs<u32>) -> String {
     let one_day = Days::<u32>::new(1);
     if let Some(days) = age.convert_rounded::<Day, One, u32>(Rounding::Truncate) {
         if days >= one_day {

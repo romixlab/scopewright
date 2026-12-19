@@ -7,6 +7,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Added
 
+- Double-click on a project tab renames it; a saved project's file is renamed too (FILE-14).
+- The timeline's title shows the project's name (FILE-14).
 - A release tag builds Linux and Windows packages with launcher, checksums, attestations and a draft release (PLAT-45).
 - A Windows installer, per user, with Start menu entry, PATH and uninstall, tested on each release (PLAT-52).
 - `scopewright self install`, `self releases` and `self switch` keep and switch the installed releases (PLAT-52).
@@ -15,10 +17,15 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A selection's menu offers Analyse span: a spectrogram, bursts or rate of the selected span alone (TL-255).
 - A right click on a track's lane body opens its menu, as on its head (TL-256).
 - A spectrogram lane's menu picks a colour map, such as viridis or grey, instead of a lane colour (TL-257).
+- `just release-sign VERSION` verifies a draft's attestations and hashes, signs its manifest and publishes it (PLAT-50).
+- File, Open projects folder shows the projects folder in the file manager (FILE-12).
+- File, Recent lists saved and autosaved projects, newest first, each marked; `session.recent` reads it (FILE-12).
 
 ### Changed
 
+- The launcher runs the app as its child, restarts it on request and notes a crash (PLAT-45).
 - Projects and untitled spills live in `~/Scopewright`, moved there once from the data folder, with a notice (PLAT-46).
+- File, Save as new becomes Save as…: it shows the save dialog for a name and folder (FILE-12).
 
 ## [0.27.0] - 2026-12-19
 

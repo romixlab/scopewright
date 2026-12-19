@@ -33,7 +33,7 @@ pub(crate) fn with_data(session: &Session) {
 }
 
 /// Whether the session of `session` has unsaved changes.
-fn unsaved(session: &Session) -> bool {
+pub(crate) fn unsaved(session: &Session) -> bool {
     block_on(session.served().session().current(&CallContext::local()))
         .expect("the one session")
         .unsaved

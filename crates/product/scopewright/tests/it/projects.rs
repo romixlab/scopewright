@@ -1,0 +1,151 @@
+//! The File menu's project commands (PLAT-8): Save as… asks the save dialog for a name and a folder, and saves
+//! there.
+
+use egui::{Key, Modifiers};
+use egui_kittest::kittest::{NodeT as _, Queryable};
+use futures_lite::future::block_on;
+use std::sync::Arc;
+use sw_api::Scopewright as _;
+use sw_api::sw_session_api::{Project as _, Session as _};
+use sw_commands::Limits;
+use wire_weaver::CallContext;
+use wire_weaver::ww_api::prelude::MaxLen;
+
+use scopewright::session::Session;
+
+use crate::keep::{until, with_data};
+use crate::open::Answers;
+use crate::ui::app_on;
+
+/// Ctrl+Shift+S is File, Save as…: the dialog is offered the suggested free name in the projects folder, and the
+/// session is saved to the path it answers, outside that folder as well.
+#[test]
+fn save_as_asks_the_dialog_for_a_path_and_saves_there() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let elsewhere = tempfile::tempdir().expect("another folder");
+    let session = Session::on_files("roman", [1; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
+    with_data(&session);
+    let mut h = app_on(session);
+    let chosen = elsewhere.path().join("bench.wwt");
+    let picker = Arc::new(Answers::new(chosen.clone()));
+    h.state_mut().use_picker(picker.clone());
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::S);
+    until(&mut h, "the save reports", |h| h.query_by_label_contains("Saved as").is_some());
+    assert!(chosen.exists(), "the project is where the dialog said");
+    let [suggested] = picker.suggested().try_into().expect("one dialog");
+    assert!(
+        suggested.starts_with(root.path().join("projects")),
+        "the dialog starts in the projects folder: {suggested:?}"
+    );
+    assert_eq!(suggested.extension().and_then(|e| e.to_str()), Some("wwt"));
+}
+
+/// A dialog closed without a pick saves nothing.
+#[test]
+fn closing_the_save_dialog_saves_nothing() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let session = Session::on_files("roman", [1; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
+    with_data(&session);
+    let mut h = app_on(session);
+    let picker = Arc::new(Answers::several(Vec::new()));
+    h.state_mut().use_picker(picker.clone());
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::S);
+    until(&mut h, "the dialog is asked", |_| !picker.suggested().is_empty());
+    h.run_steps(10);
+    assert!(h.query_by_label_contains("Saved as").is_none(), "no save");
+    assert!(
+        !root.path().join("projects").read_dir().is_ok_and(|mut dir| dir.next().is_some()),
+        "no project file"
+    );
+}
+
+/// A saved project at `root`/projects/`name`.wwt, and an untitled one a crash left: both with a comment.
+fn saved_and_untitled(root: &std::path::Path, name: &str) {
+    let saved = Session::on_files("roman", [3; 16], root.to_owned(), Limits::default()).expect("an untitled project");
+    crate::recover::commented(&saved);
+    let file = root.join("projects").join(format!("{name}.wwt"));
+    let path = MaxLen::new(file.to_str().expect("text").to_owned())
+        .map(sw_api::sw_session_api::ProjectPathOwned)
+        .expect("short");
+    block_on(saved.served().session().project().save_as(&CallContext::local(), path)).expect("saved");
+    for _ in 0..500 {
+        if file.exists() && !crate::keep::unsaved(&saved) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let crashed = Session::on_files("roman", [5; 16], root.to_owned(), Limits::default()).expect("an untitled project");
+    crate::recover::commented(&crashed);
+    block_on(crashed.served().session().project().spill(&CallContext::local())).expect("spilled");
+}
+
+/// File, Recent lists the saved project and the autosaved untitled one, each marked which it is; a click opens it.
+#[test]
+fn file_recent_lists_saved_and_untitled_projects_and_opens_one() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    saved_and_untitled(root.path(), "bench");
+    assert!(root.path().join("projects/bench.wwt").exists(), "the saved project is on disk");
+    let session = Session::on_files("roman", [6; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
+    let mut h = app_on(session);
+    h.run_steps(4);
+    h.get_by_label("File").click();
+    h.run_steps(2);
+    h.snapshot_options("file_menu", &sw_ui_testkit::snapshot_options());
+    h.get_by_label("Recent").click();
+    h.run_steps(30);
+    h.snapshot_options("file_recent", &sw_ui_testkit::snapshot_options());
+    until(&mut h, "both kinds are listed", |h| {
+        h.query_by_label_contains("untitled, ").is_some() && h.query_by_label("bench").is_some()
+    });
+    h.run_steps(2);
+    h.snapshot_options("file_recent", &sw_ui_testkit::snapshot_options());
+    h.get_by_label_contains("bench").click();
+    until(&mut h, "the project opens in a tab of its own", |h| {
+        h.query_all_by_label("bench").count() > 0 && h.query_by_label("Recent").is_none()
+    });
+}
+
+/// A double-click on the project's tab edits its name in place; Enter names the project, which is saved under that
+/// name in the projects folder afterwards (FILE-14).
+#[test]
+fn double_clicking_the_tab_names_the_project_and_its_save_takes_the_name() {
+    use egui::{Event, PointerButton};
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let session = Session::on_files("roman", [1; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
+    let mut h = app_on(session.clone());
+    h.run_steps(3);
+    let at = h
+        .query_all_by_label("untitled")
+        .find(|n| n.accesskit_node().toggled().is_some())
+        .expect("the project's tab")
+        .rect()
+        .center();
+    // A step lasts a quarter of a second: a double-click may be slower than the default.
+    h.ctx.options_mut(|o| o.input_options.max_double_click_delay = 1.0);
+    h.hover_at(at);
+    h.step();
+    for _ in 0..2 {
+        for pressed in [true, false] {
+            h.event(Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+            h.step();
+        }
+    }
+    h.run_steps(3);
+    h.event(Event::Text("bench".to_owned()));
+    h.step();
+    h.key_press(Key::Enter);
+    h.run_steps(10);
+    until(&mut h, "the tab shows the new name", |h| {
+        h.query_all_by_label("bench").any(|n| n.accesskit_node().toggled().is_some())
+    });
+    let cx = CallContext::local();
+    let suggested = block_on(session.served().session().project().suggest_path(&cx)).expect("a path");
+    assert!(suggested.0.as_str().ends_with("/projects/bench.wwt"), "{}", suggested.0.as_str());
+}

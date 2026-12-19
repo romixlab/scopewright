@@ -19,6 +19,7 @@ mod keep;
 mod model;
 mod notice;
 mod open;
+mod projects;
 mod record;
 mod recover;
 mod tabs;
@@ -46,6 +47,7 @@ pub use open::{
     KEEP_IN_RAM, NEW_TRACK, NO_CSV, NO_DIALOG, NO_LOG, NO_PCAP, ONTO, OPEN, PLACED, PickKind, Picker, Place, SPILL_FIRST, START,
     TIME_FIELD, actions as open_actions,
 };
+pub use projects::{OPEN_FOLDER, Projects, RECENT, actions as project_actions};
 pub use record::{RECORD, STOP};
 pub use recover::{Recoverer, UNTITLED};
 pub use sw_panels::Api;

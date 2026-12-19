@@ -85,7 +85,7 @@ fn age_of(folder: &Path) -> Secs<u64> {
 
 /// The latest modified time of a file under `path`, recursively; `None` for a folder with none, or that cannot be
 /// read.
-fn newest_mtime(path: &Path) -> Option<SystemTime> {
+pub(crate) fn newest_mtime(path: &Path) -> Option<SystemTime> {
     let meta = std::fs::metadata(path).ok()?;
     if !meta.is_dir() {
         return meta.modified().ok();

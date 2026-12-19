@@ -1,6 +1,6 @@
 //! `session.project`: the caller's session kept: saved, moved to disk, closed, and where its data lies.
 
-use crate::{ProjectPath, SessionError, Storage};
+use crate::{ProjectPath, SESSION_NAME_MAX, SessionError, Storage};
 use ww_api::prelude::*;
 
 /// The caller's session's project and where its data lies.
@@ -15,6 +15,13 @@ pub trait ProjectApi {
     /// for now (PLAT-25).
     #[effect(persist)]
     fn save_as(path: ProjectPath<'i>) -> Result<(), SessionError>;
+
+    /// Names the session's project. An untitled one takes the name for its tab and title, and for its file once saved;
+    /// a saved one is renamed on disk: its file takes the name in the same folder. Refused for a name that is empty,
+    /// holds a path separator or starts with a dot, for one a file of that folder has, for a project another session or
+    /// process has open, and for a read-only one or a comparison.
+    #[effect(persist)]
+    fn rename(name: MaxLen<&'i str, SESSION_NAME_MAX>) -> Result<(), SessionError>;
 
     /// A free path in the projects folder to save the session under: the first opened file's name, else the first
     /// device role, with the date (UTC). Unavailable without a disk.

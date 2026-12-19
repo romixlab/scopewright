@@ -86,6 +86,8 @@ pub const JOB_PHASE_MAX: usize = 64;
 pub const JOB_ERROR_MAX: usize = 256;
 /// Most spilled untitled projects offered back at start (PLAT-20).
 pub const UNTITLED_MAX: usize = 32;
+/// Most projects `session.recent` lists (PLAT-8).
+pub const RECENT_MAX: usize = 64;
 /// Most tracks `onto_tracks` lists (FILE-5).
 pub const ONTO_TRACKS_MAX: usize = 64;
 
@@ -107,6 +109,28 @@ pub struct FilePath<'i>(pub MaxLen<&'i str, PROJECT_PATH_MAX>);
 pub struct UntitledInfo<'i> {
     /// Its path, under the untitled folder.
     pub path: ProjectPath<'i>,
+    /// Its bytes on disk.
+    pub bytes: Count<Byte, u64>,
+    /// How long ago it was last written.
+    pub age: Secs<u32>,
+}
+
+/// What a project in the recent list is (PLAT-8).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum RecentKind {
+    /// Saved under a name, in the projects folder.
+    Saved,
+    /// Autosaved untitled: spilled to the untitled folder and left by an earlier quit or crash (PLAT-20).
+    Untitled,
+}
+
+/// A project `session.recent` lists: `session.open` opens it.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct RecentProject<'i> {
+    /// Its path: a project file in the projects folder, or a folder under the untitled folder.
+    pub path: ProjectPath<'i>,
+    /// Saved under a name, or autosaved untitled.
+    pub kind: RecentKind,
     /// Its bytes on disk.
     pub bytes: Count<Byte, u64>,
     /// How long ago it was last written.
@@ -664,6 +688,15 @@ pub trait SessionApi {
     /// at start (PLAT-20).
     #[effect(read)]
     fn untitled() -> MaxLen<RefVec<'i, UntitledInfo<'i>>, UNTITLED_MAX>;
+
+    /// The projects to open again, newest first and at most [RECENT_MAX]: those saved in the projects folder and the
+    /// spilled untitled ones of `session.untitled`, each marked which it is (PLAT-8, PLAT-20). Empty without a disk.
+    #[effect(read)]
+    fn recent() -> MaxLen<RefVec<'i, RecentProject<'i>>, RECENT_MAX>;
+
+    /// Shows the projects folder in the system's file manager. Unavailable without a desktop to show it on.
+    #[effect(actuate)]
+    fn open_projects_folder() -> Result<(), SessionError>;
 
     /// Removes a spilled untitled project from the untitled folder without opening it.
     #[effect(destructive)]

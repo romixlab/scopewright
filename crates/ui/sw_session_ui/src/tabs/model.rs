@@ -63,6 +63,13 @@ pub(crate) enum Command {
     },
     /// Compare the projects of the sessions on one timeline, in a new session focused.
     Compare(Vec<SessionId>),
+    /// Names the session's project: focuses the session, then renames it.
+    Rename {
+        /// The session.
+        session: SessionId,
+        /// The new name.
+        name: String,
+    },
     /// Gives the session's project a colour from the host's palette, by index.
     SetColour {
         /// The session.
@@ -82,6 +89,7 @@ impl Command {
             Self::OpenOwn(path) => format!("Opening {path} in a window of its own"),
             Self::Similar { opened } => format!("Comparing session {opened} with the open ones"),
             Self::Compare(ids) => format!("Comparing {} sessions on one timeline", ids.len()),
+            Self::Rename { session, name } => format!("Naming session {session} {name}"),
             Self::SetColour { session, index } => format!("Giving session {session} colour {}", index.get()),
         }
     }
@@ -133,12 +141,22 @@ pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + S
                 let ids = MaxLen::<Vec<SessionId>, COMPARED_MAX>::new(ids.clone()).expect("at most COMPARED_MAX");
                 area.compare(&cx, ids, AlignmentOwned::Wall).await.map(|_| Vec::new()).map_err(|e| e.to_string())
             }
+            Command::Rename { session, name } => rename(&api, *session, name).await.map(|()| Vec::new()),
             Command::SetColour { session, index } => {
                 area.set_colour(&cx, *session, *index).await.map(|()| Vec::new()).map_err(|e| e.to_string())
             }
         };
         Done::Sent { command, result }
     }
+}
+
+/// Binds the caller to `session`, then names its project `name`.
+async fn rename(api: &Api, session: SessionId, name: &str) -> Result<(), String> {
+    let cx = api.cx();
+    let name = MaxLen::<String, SESSION_NAME_MAX>::new(name.to_owned())
+        .map_err(|error| format!("a name is at most {SESSION_NAME_MAX} bytes: {error}"))?;
+    api.session().attach(&cx, session).await.map_err(|e| e.to_string())?;
+    api.session().project().rename(&cx, name).await.map_err(|e| e.to_string())
 }
 
 /// Opens the project at `path` from a new, empty session of the caller's, so it takes that one's place and leaves the

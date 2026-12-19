@@ -25,8 +25,9 @@ use std::sync::Arc;
 use sw_api_types::{LimitError, SessionId, TAPE_NAME_MAX, TargetOwned, TrackRef};
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
-    AlignmentOwned, COMPARED_MAX, ComparisonOwned, ProjectPathOwned, RUNS_MAX, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX,
-    SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, UNTITLED_MAX, UntitledInfoOwned, ViewLayoutOwned,
+    AlignmentOwned, COMPARED_MAX, ComparisonOwned, ProjectPathOwned, RECENT_MAX, RUNS_MAX, RecentProjectOwned, RunInfo, RunKind,
+    SESSION_NAME_MAX, SESSIONS_MAX, SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, UNTITLED_MAX, UntitledInfoOwned,
+    ViewLayoutOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -266,6 +267,26 @@ impl sw_session_api::Session for SessionArea<'_> {
         #[cfg(target_arch = "wasm32")]
         let list: Vec<UntitledInfoOwned> = Vec::new();
         Ok(MaxLen::new(list).expect("the process keeps at most UNTITLED_MAX"))
+    }
+
+    async fn recent(&self, _cx: &CallContext) -> Result<MaxLen<Vec<RecentProjectOwned>, RECENT_MAX>, Error> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let list = locked(&self.process.folders)
+            .clone()
+            .map_or_else(Vec::new, |folders| crate::recent::list(&folders, &self.process.recoverable()));
+        #[cfg(target_arch = "wasm32")]
+        let list: Vec<RecentProjectOwned> = Vec::new();
+        Ok(MaxLen::new(list).expect("the list holds at most RECENT_MAX"))
+    }
+
+    async fn open_projects_folder(&self, _cx: &CallContext) -> Reply<()> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let folders = locked(&self.process.folders).clone().ok_or_else(|| Error::unavailable(crate::project::NO_FILES))?;
+            crate::recent::show(&folders.projects()).map_err(|error| crate::project::io("shown", &error))
+        }
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]

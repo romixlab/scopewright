@@ -285,6 +285,8 @@ impl Drawn {
         self.follow(now, playback)?;
         let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
         self.glide_to_given(ui.ctx(), commands, &theme)?;
+        // The project's name follows a rename and a first save (FILE-14).
+        self.name = commands.session_name();
         let frame = Frame {
             title: &self.name,
             clock_name: CLOCK_NAME,
