@@ -1093,7 +1093,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     default; one of undated runs shows true time. The gear's choice holds until that changes
     (`sw_timeline_ui/src/folds.rs`). Test: `sw_timeline_ui/tests/it/folds.rs`.
   - Done: a dated session's ruler reads UTC from the session's time 0 and shows the date at day changes; an undated
-    one reads session time (`sw_timeline_ui/src/folds.rs`). Test: `sw_timeline_ui/tests/it/folds.rs`.
+    one reads session time (`sw_timeline_ui/src/folds.rs`). Test: `sw_timeline_ui/tests/it/folds.rs`, with the
+    snapshot `three_days_folded.png` of a recording a day over three days.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`
