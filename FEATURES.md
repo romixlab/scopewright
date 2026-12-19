@@ -63,6 +63,17 @@ This file is the single source of truth for what Scopewright does, what is broke
     draft release of it all. A push that changes the workflow is a dry run: artifacts only, no release.
   - Actions are pinned by commit; only the attest and draft jobs may write.
   - Done: a dry run builds all three packages and the manifest; `gh attestation verify` passes on each.
+- 🚧 **PLAT-52 Windows installer and `scopewright self`**: an install keeps a folder per release and `state.toml`
+  (vhrd_egui's `ve_release`), which the launcher reads at every start.
+  - `scopewright self install [--local]` keeps the release folder it runs from under `releases/<ID>/` and makes it
+    current: a published release counts as good at once, a `--local` one is `VERSION-COMMIT-localN` on trial.
+    `self releases` lists the kept releases, `self switch ID` changes the current one. On Linux the install is
+    `~/.local/lib/scopewright` and also places the launcher, desktop entry and icon; on Windows `--root` names it.
+  - `scopewright --self-check` says which build runs and, started by the launcher, which release of which install,
+    and checks that the release holds its program and launcher. It changes nothing.
+  - Code: `crates/product/scopewright/src/install.rs`, `src/cli.rs`. Tests: `install.rs` unit tests,
+    `tests/it/install.rs` (Linux, the real binary).
+  - Missing: the Windows installer.
 - 📋 **PLAT-6 Web build**: a subset of the native app for wasm32, as one bundle with both wgpu backends. Native-only
   functions show as disabled there. WebGPU where the page offers it, WebGL2 elsewhere; `?renderer=webgpu|webgl` and
   a setting force one, as rerun's web viewer does.

@@ -56,6 +56,8 @@ ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = 
 ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the launcher of an installed release (CHR-50): plain std, so it starts fast every time the app does
 ve_launch = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# the kept release folders and state.toml of an install, written by `scopewright self` (PLAT-52)
+ve_release = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_os = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_settings = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }

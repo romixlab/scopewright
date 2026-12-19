@@ -8,6 +8,24 @@
 pub const LAUNCHER: ve_launch::Launcher<'static> = ve_launch::Launcher {
     name: "scopewright",
     program: if cfg!(windows) { "scopewright.exe" } else { "scopewright" },
-    cli: &["--version", "-V", "--help", "-h", "help", "mcp", "config", "check"],
+    cli: &[
+        "--version",
+        "-V",
+        "--help",
+        "-h",
+        "help",
+        "mcp",
+        "config",
+        "check",
+        "self",
+        "--self-check",
+    ],
     trial_starts_max: ve_launch::trial::TRIAL_STARTS_MAX_DEFAULT,
+};
+
+/// The launcher's file in each release folder.
+pub const LAUNCHER_FILE: &str = if cfg!(windows) {
+    "scopewright-launch.exe"
+} else {
+    "scopewright-launch"
 };

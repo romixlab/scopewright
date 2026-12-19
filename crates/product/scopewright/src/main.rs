@@ -6,6 +6,7 @@
 
 mod cli;
 mod config;
+mod install;
 
 use cli::Command;
 use core::error::Error;
@@ -26,11 +27,14 @@ fn main() -> vc_ui::Exit {
     let sources = config::sources(&tool, &cli);
     let (out, err) = (&mut std::io::stdout(), &mut std::io::stderr());
     let ran: Result<(), Box<dyn Error>> = match &cli.command {
+        None if cli.self_check => install::self_check(&build, out).map_err(Into::into),
+        Some(_) if cli.self_check => Err("--self-check stands alone: give it without a command".into()),
         // an app has to start: a bad value falls back and is a warning in the window
         None => window(build, Layered::load(tool, sources)).map_err(Into::into),
         Some(Command::Mcp { window }) => sw_serve::stdio(*window).map_err(Into::into),
         Some(Command::Config { command }) => config::config(&tool, &sources, command, out, err).map_err(Into::into),
         Some(Command::Check) => config::check(sources.layers(&tool), out, err).map_err(Into::into),
+        Some(Command::SelfManage { command }) => install::run(command, &build, out).map_err(Into::into),
     };
     vc_ui::finish("scopewright", ran, |_| None)
 }
