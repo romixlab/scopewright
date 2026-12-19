@@ -46,16 +46,13 @@ release-files:
 # After a release tag is pushed (PLAT-50): waits for the release workflow, verifies each package's attestation and
 # checksum, signs the manifest with the minisign secret key, publishes the draft and moves the channel's manifest.
 # The key is the attachment scopewright.key of the entry "Scopewright signing key" in the KeePassXC database at
-# SCOPEWRIGHT_RELEASE_KDBX, read by keepassxc-cli into a pipe, never a file. ve-release comes from the vhrd_egui
-# commit Cargo.lock pins, as in the release workflow. FLAGS go to `ve-release sign`, such as `--dry-run`.
+# SCOPEWRIGHT_RELEASE_KDBX, piped by keepassxc-cli into `ve-release sign --secret-key -`, never a file. ve-release
+# comes from the vhrd_egui commit Cargo.lock pins, as in the release workflow. FLAGS go to `ve-release sign`, such
+# as `--dry-run`.
 # Sign and publish the release VERSION
 release-sign version *flags:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    : "${SCOPEWRIGHT_RELEASE_KDBX:?set it to the KeePassXC database that holds the entry Scopewright signing key}"
     cargo install --quiet --locked --root target/release-tools --git https://github.com/vhrdtech/vhrd_egui --rev "$(grep -A2 '^name = "ve_launch"$' Cargo.lock | sed -n 's/^source = ".*#\([0-9a-f]*\)"$/\1/p')" ve_release_cli
-    key=$(keepassxc-cli attachment-export --stdout "$SCOPEWRIGHT_RELEASE_KDBX" "Scopewright signing key" scopewright.key)
-    target/release-tools/bin/ve-release sign --app scopewright --repo romixlab/scopewright --version {{ version }} --keys deploy/release-keys --secret-key <(printf '%s\n' "$key") --wait {{ flags }}
+    keepassxc-cli attachment-export --stdout "${SCOPEWRIGHT_RELEASE_KDBX:?set it to the KeePassXC database that holds the entry Scopewright signing key}" "Scopewright signing key" scopewright.key | target/release-tools/bin/ve-release sign --app scopewright --repo romixlab/scopewright --version {{ version }} --keys deploy/release-keys --secret-key - --wait {{ flags }}
 
 # LIB: eventfull, vhrd_egui, wire_weaver, or any crate of a git dependency; every crate of its repo moves. ALSO:
 # crates of the git dependencies LIB shares, moved to their newest commit, as cargo moves the part LIB uses: one
