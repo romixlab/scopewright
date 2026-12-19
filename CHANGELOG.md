@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-19
+
 ### Fixed
 
 - The empty comment lane shows its hint again, from eventfull 0.112.1.
