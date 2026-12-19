@@ -4550,7 +4550,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "scopewright"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "clap",
  "clap_complete",
@@ -5102,7 +5102,7 @@ dependencies = [
 
 [[package]]
 name = "sw_actors"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "atomic-waker",
  "futures-channel",
@@ -5115,7 +5115,7 @@ dependencies = [
 
 [[package]]
 name = "sw_actors_api"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
@@ -5124,7 +5124,7 @@ dependencies = [
 
 [[package]]
 name = "sw_actors_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -5148,7 +5148,7 @@ dependencies = [
 
 [[package]]
 name = "sw_adc"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_capture",
  "sw_devices",
@@ -5157,7 +5157,7 @@ dependencies = [
 
 [[package]]
 name = "sw_api"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "serde_json",
  "sw_actors_api",
@@ -5178,7 +5178,7 @@ dependencies = [
 
 [[package]]
 name = "sw_api_types"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "eventfull_core",
  "ww_api",
@@ -5188,7 +5188,7 @@ dependencies = [
 
 [[package]]
 name = "sw_can"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_capture",
  "sw_devices",
@@ -5197,7 +5197,7 @@ dependencies = [
 
 [[package]]
 name = "sw_can_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_api",
  "sw_can",
@@ -5205,7 +5205,7 @@ dependencies = [
 
 [[package]]
 name = "sw_capture"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "eventfull_core",
  "eventfull_store",
@@ -5228,7 +5228,7 @@ dependencies = [
 
 [[package]]
 name = "sw_capture_api"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
@@ -5238,7 +5238,7 @@ dependencies = [
 
 [[package]]
 name = "sw_clock"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "eventfull_time",
  "exact_units",
@@ -5246,7 +5246,7 @@ dependencies = [
 
 [[package]]
 name = "sw_commands"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "futures-channel",
  "futures-lite",
@@ -5294,7 +5294,7 @@ dependencies = [
 
 [[package]]
 name = "sw_decode"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_capture",
  "sw_decode_api",
@@ -5304,14 +5304,14 @@ dependencies = [
 
 [[package]]
 name = "sw_decode_api"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_items",
 ]
 
 [[package]]
 name = "sw_decode_bq769x2"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_decode_api",
  "sw_items",
@@ -5320,7 +5320,7 @@ dependencies = [
 
 [[package]]
 name = "sw_decode_dbc"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_decode_api",
  "sw_items",
@@ -5328,7 +5328,7 @@ dependencies = [
 
 [[package]]
 name = "sw_decode_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_api",
  "sw_capture",
@@ -5337,7 +5337,7 @@ dependencies = [
 
 [[package]]
 name = "sw_decode_usb_pd"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_decode_api",
  "sw_items",
@@ -5345,7 +5345,7 @@ dependencies = [
 
 [[package]]
 name = "sw_devices"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "futures-lite",
  "logweaver_marks",
@@ -5365,7 +5365,7 @@ dependencies = [
 
 [[package]]
 name = "sw_devices_api"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
@@ -5374,7 +5374,7 @@ dependencies = [
 
 [[package]]
 name = "sw_devices_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -5400,14 +5400,14 @@ dependencies = [
 
 [[package]]
 name = "sw_dfu"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_devices",
 ]
 
 [[package]]
 name = "sw_fake_device"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "futures-lite",
  "sw_items",
@@ -5423,7 +5423,7 @@ dependencies = [
 
 [[package]]
 name = "sw_gpio"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_capture",
  "sw_devices",
@@ -5432,7 +5432,7 @@ dependencies = [
 
 [[package]]
 name = "sw_gpio_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_api",
  "sw_gpio",
@@ -5440,7 +5440,7 @@ dependencies = [
 
 [[package]]
 name = "sw_hub_testkit"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "exact_units",
  "sw_hub_testkit_api",
@@ -5460,7 +5460,7 @@ dependencies = [
 
 [[package]]
 name = "sw_hub_testkit_api"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "ww_api",
  "ww_firmware_info",
@@ -5471,7 +5471,7 @@ dependencies = [
 
 [[package]]
 name = "sw_i2c"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5490,7 +5490,7 @@ dependencies = [
 
 [[package]]
 name = "sw_i2c_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -5519,7 +5519,7 @@ dependencies = [
 
 [[package]]
 name = "sw_import_csv"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_capture",
  "sw_items",
@@ -5527,7 +5527,7 @@ dependencies = [
 
 [[package]]
 name = "sw_import_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_api",
  "sw_import_csv",
@@ -5536,7 +5536,7 @@ dependencies = [
 
 [[package]]
 name = "sw_inspector_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "egui",
  "sw_api",
@@ -5546,7 +5546,7 @@ dependencies = [
 
 [[package]]
 name = "sw_items"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "eventfull_core",
  "wire_weaver_evolution",
@@ -5558,7 +5558,7 @@ dependencies = [
 
 [[package]]
 name = "sw_jobs"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "eventfull_bursts",
  "eventfull_core",
@@ -5582,7 +5582,7 @@ dependencies = [
 
 [[package]]
 name = "sw_layouts"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5595,7 +5595,7 @@ dependencies = [
 
 [[package]]
 name = "sw_layouts_api"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
@@ -5604,7 +5604,7 @@ dependencies = [
 
 [[package]]
 name = "sw_library_api"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
@@ -5615,14 +5615,14 @@ dependencies = [
 
 [[package]]
 name = "sw_link"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_decode_api",
 ]
 
 [[package]]
 name = "sw_log"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_capture",
  "sw_devices",
@@ -5631,7 +5631,7 @@ dependencies = [
 
 [[package]]
 name = "sw_log_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_api",
  "sw_log",
@@ -5639,7 +5639,7 @@ dependencies = [
 
 [[package]]
 name = "sw_mcp"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "futures-lite",
  "logweaver_marks",
@@ -5660,7 +5660,7 @@ dependencies = [
 
 [[package]]
 name = "sw_net"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_capture",
  "sw_decode",
@@ -5669,7 +5669,7 @@ dependencies = [
 
 [[package]]
 name = "sw_net_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_api",
  "sw_net",
@@ -5677,7 +5677,7 @@ dependencies = [
 
 [[package]]
 name = "sw_panels"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "egui",
  "egui-wgpu",
@@ -5699,11 +5699,11 @@ dependencies = [
 
 [[package]]
 name = "sw_paths"
-version = "0.26.0"
+version = "0.27.0"
 
 [[package]]
 name = "sw_pcap"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_capture",
  "sw_items",
@@ -5711,7 +5711,7 @@ dependencies = [
 
 [[package]]
 name = "sw_portwright"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_capture",
  "sw_devices",
@@ -5720,7 +5720,7 @@ dependencies = [
 
 [[package]]
 name = "sw_portwright_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_api",
  "sw_portwright",
@@ -5728,7 +5728,7 @@ dependencies = [
 
 [[package]]
 name = "sw_reader"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "eventfull_core",
  "eventfull_store",
@@ -5745,21 +5745,21 @@ dependencies = [
 
 [[package]]
 name = "sw_regmap"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_items",
 ]
 
 [[package]]
 name = "sw_regmap_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_regmap",
 ]
 
 [[package]]
 name = "sw_serve"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "logweaver_marks",
  "rmcp",
@@ -5779,7 +5779,7 @@ dependencies = [
 
 [[package]]
 name = "sw_session"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "eventfull_view",
  "logweaver_marks",
@@ -5798,7 +5798,7 @@ dependencies = [
 
 [[package]]
 name = "sw_session_api"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
@@ -5808,7 +5808,7 @@ dependencies = [
 
 [[package]]
 name = "sw_session_host"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_actors",
  "sw_api_types",
@@ -5821,7 +5821,7 @@ dependencies = [
 
 [[package]]
 name = "sw_session_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -5845,7 +5845,7 @@ dependencies = [
 
 [[package]]
 name = "sw_settings"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "exact_units",
  "schemars",
@@ -5856,7 +5856,7 @@ dependencies = [
 
 [[package]]
 name = "sw_sound"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "eventfull_core",
  "eventfull_sound",
@@ -5875,11 +5875,11 @@ dependencies = [
 
 [[package]]
 name = "sw_sound_testkit"
-version = "0.26.0"
+version = "0.27.0"
 
 [[package]]
 name = "sw_timeline_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -5928,7 +5928,7 @@ dependencies = [
 
 [[package]]
 name = "sw_tree"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "futures-lite",
  "serde_json",
@@ -5945,7 +5945,7 @@ dependencies = [
 
 [[package]]
 name = "sw_tree_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -5971,7 +5971,7 @@ dependencies = [
 
 [[package]]
 name = "sw_uart"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "alacritty_terminal",
  "futures-lite",
@@ -5990,7 +5990,7 @@ dependencies = [
 
 [[package]]
 name = "sw_uart_ui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -6020,7 +6020,7 @@ dependencies = [
 
 [[package]]
 name = "sw_ui_testkit"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "egui_kittest",
  "sw_fake_device",
@@ -6028,7 +6028,7 @@ dependencies = [
 
 [[package]]
 name = "sw_view_api"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_api_types",
  "wire_weaver",
@@ -6037,7 +6037,7 @@ dependencies = [
 
 [[package]]
 name = "sw_worker"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "sw_decode_api",
  "sw_decode_bq769x2",
