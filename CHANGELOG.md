@@ -5,6 +5,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Fixed
+
+- The empty comment lane shows its hint again, from eventfull 0.112.1.
+- CI installs ALSA, so its tests, docs and MSRV build pass; a release needs that green run.
+
 ## [0.28.0] - 2026-12-19
 
 ### Added
