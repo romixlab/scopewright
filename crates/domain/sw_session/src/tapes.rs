@@ -13,7 +13,7 @@ use crate::who::{Doer, WhoTrack};
 use logweaver_marks::Text;
 use sw_api_types::eventfull_core::TypedItemOwned;
 use sw_api_types::{ActViewOwned, ActorId, RunId, SessionTime, TAPE_NAME_MAX, TapeId, TapeRun, TimeRange, TrackId};
-use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures};
+use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures, Tick, TickSpan};
 use ww_api::prelude::MaxLen;
 
 /// Most tapes a session holds at once: as many as `session.tapes.list` lists.
@@ -197,7 +197,8 @@ impl Tapes {
     }
 
     /// Stops the recording at `now` and gives its tape and run; the next act opens a bench run. `None` when nothing
-    /// records. An item that arrives later is not written.
+    /// records. An item that arrives later is not written. The run shows over its tracks from its start to the stop,
+    /// over what an earlier recording of them showed there (TL-261).
     ///
     /// # Panics
     ///
@@ -213,7 +214,14 @@ impl Tapes {
         run.end = Some(now);
         run.recorder = None;
         if let Some(Err(error)) = run.capture.as_ref().map(Capture::seal) {
-            not_sealed(&error);
+            not_shown(&error);
+        }
+        let tracks: Vec<TrackId> = run.devices.iter().map(|device| device.id).collect();
+        // what it holds shows from its start up to the stop, the last item included
+        let during = TickSpan::new(Tick(run.start().raw()), Tick(now.raw().saturating_add(1)));
+        let shown = during.map(|span| self.captures.show_over(id, &tracks, (self.captures.session().key(), span)));
+        if let Some(Err(error)) = shown {
+            not_shown(&error);
         }
         let tape = self.tapes.get(at).expect("located");
         Some((tape, tape.run(id).expect("located")))
@@ -479,11 +487,12 @@ pub(crate) fn default_name(id: TapeId) -> MaxLen<String, TAPE_NAME_MAX> {
     MaxLen::new(format!("tape-{}", id.0)).expect("tape-N is shorter than TAPE_NAME_MAX")
 }
 
-/// The items of a stopped run stay readable from memory, yet have no lasting place, because of `error`.
-fn not_sealed(error: &CaptureError) {
+/// A stopped run is not sealed or not shown over its tracks, because of `error`: its items stay readable from memory,
+/// yet may have no lasting place or no lanes.
+fn not_shown(error: &CaptureError) {
     logweaver_marks::warn!(
-        name: "tape.not_sealed",
-        "a stopped run is not sealed: {error}",
+        name: "tape.not_shown",
+        "a stopped run is not sealed and shown: {error}",
         error: str = Text::format(format_args!("{error}")).as_str()
     );
 }

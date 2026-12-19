@@ -4,7 +4,7 @@ use crate::Bench;
 use crate::onto::listed;
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_api_types::{LookupError, RoleOwned, SourceRefOwned, TapeRun};
+use sw_api_types::{LookupError, RoleOwned, RunId, SourceRefOwned, TapeRun};
 use sw_capture::Tick;
 use sw_capture_api::{Capture as _, CaptureError, CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
 use sw_fake_device::{FakeNumbers, ReceivedOwned, SAMPLE_STEP, TICKS};
@@ -231,4 +231,27 @@ async fn a_recording_is_dated_by_the_host_clock_unless_it_was_never_set() {
         assert_eq!(listed(&bench, tape.run).await.dated, dated, "a session starting at {wall_zero:?}");
         assert_eq!(bench.commands.dated(), dated.is_some(), "the session is dated by it, or not");
     }
+}
+
+/// Each recording of a stream shows over its track, the later over the earlier, so the timeline draws both (TL-261).
+#[tokio::test(start_paused = true)]
+async fn each_recording_of_a_stream_shows_over_its_track() {
+    let bench = Bench::new();
+    let capture = bench.served.capture();
+    let (mut runs, mut track) = (Vec::new(), None);
+    for said in ["first", "second"] {
+        let tape = record(&bench, of_pw0(&["console[0].received"])).await.expect("a tape");
+        tokio::time::advance(Duration::from_millis(5)).await;
+        bench.device.consoles()[0].receive(said);
+        recorded(&bench, tape, 1).await;
+        let snapshot = bench.commands.captures().store().snapshot().expect("the store is readable");
+        track = snapshot.runs.get(&tape.run).and_then(|run| run.tracks.keys().next().copied());
+        capture.stop(&Bench::person()).await.expect("it records");
+        runs.push(tape.run);
+        tokio::time::advance(Duration::from_secs(1)).await;
+    }
+    let track = track.expect("the stream has a track");
+    let snapshot = bench.commands.captures().store().snapshot().expect("the store is readable");
+    let shown: Vec<RunId> = snapshot.layers(track).iter().map(|layer| layer.run).collect();
+    assert_eq!(shown, runs, "both recordings show, the later on top");
 }

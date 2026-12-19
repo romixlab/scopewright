@@ -17,14 +17,14 @@ impl Captures {
         Ok(())
     }
 
-    /// Shows closed run `run` over track `track` over `span` of clock `clock` alone, over what showed there before;
-    /// around it, the layers below still show (FILE-4). On the run's own clock, the span moves with the run.
+    /// Shows run `run` over `tracks` over `span` of clock `clock` alone, over what showed there before; around it, the
+    /// layers below still show (FILE-4). On the run's own clock, the span moves with the run.
     ///
     /// # Errors
     ///
     /// [CaptureError::Store] when the store refuses the put: an aborted or hidden run, or a track it does not hold.
-    pub fn show_over(&self, run: RunId, track: TrackId, (clock, span): (ClockKey, TickSpan)) -> Result<(), CaptureError> {
-        self.store().put(run, &[track], Some(ClockSpan { clock, span }), Aborted::Refuse)?;
+    pub fn show_over(&self, run: RunId, tracks: &[TrackId], (clock, span): (ClockKey, TickSpan)) -> Result<(), CaptureError> {
+        self.store().put(run, tracks, Some(ClockSpan { clock, span }), Aborted::Refuse)?;
         Ok(())
     }
 

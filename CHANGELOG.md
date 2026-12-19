@@ -45,6 +45,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Fixed
 
+- A stream recorded more than once in a session draws every recording, not only the first (TL-261).
 - A file time before 1981, an unset clock, counts as no date; At file time refuses it (FILE-13).
 
 ## [0.27.0] - 2026-12-19

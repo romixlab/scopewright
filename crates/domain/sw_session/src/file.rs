@@ -179,7 +179,7 @@ impl Tapes {
     fn shown_file(&self, (id, clock): (RunId, ClockKey), layer_of: Option<TrackId>, span: TickSpan) -> Result<Run, TapeError> {
         // Closed, the run shows only where a put names it.
         match layer_of {
-            Some(track) => self.captures().show_over(id, track, (clock, span)),
+            Some(track) => self.captures().show_over(id, &[track], (clock, span)),
             None => self.captures().show(id),
         }
         .map_err(TapeError::Capture)?;

@@ -921,6 +921,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the axes, signs, dead zone and speeds are ve_spacemouse's shared `spacemouse.toml`, on the Settings
     window's 3D mouse page with Calibrate…; Linux and macOS only.
   - Tests: `sw_timeline_ui/tests/it/puck.rs`; `scopewright/src/puck.rs` drives the real client on a fake spacenavd.
+- ✅ **TL-261 Every recording of a stream draws** (bug, fixed): a stream recorded twice in one session drew only its
+  first recording, since no recording showed over its track. A stopped recording now shows over its tracks from its
+  start to the stop (`sw_session/src/tapes.rs` `stop_recording`). Test: `sw_commands/tests/it/record.rs`.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
