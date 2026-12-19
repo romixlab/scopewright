@@ -363,3 +363,11 @@ skip = ["CHANGELOG.md", "FEATURES.md", "AGENTS.md", "CLAUDE.md"]
 
 # Shown strings come from the translation catalogue (PLAT-3). Off until the catalogue crate exists; then deny.
 # [lints.ui-locale-strings]
+
+# sw_commands' module cycle predates 0.27.0; the owner released 0.28.0 with it (Q176)
+[[exceptions]]
+lint = "module-graph-scc"
+crates = ["sw_commands"]
+level = "warn"
+reason = "the cycle is cut in P2482#19dec-1648b"
+expires = "2027-01-31"
