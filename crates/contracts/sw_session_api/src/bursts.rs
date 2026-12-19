@@ -5,7 +5,7 @@
 //! stays there for the gap, so one crack is one burst.
 
 use crate::JobId;
-use sw_api_types::TrackRef;
+use sw_api_types::{TimeRange, TrackRef};
 use ww_api::prelude::*;
 use ww_si::exact_units::prefix::Deci;
 use ww_si::exact_units::units::Decibel;
@@ -128,6 +128,9 @@ pub struct BurstsInfo {
     pub job: Option<JobId>,
     /// Bursts found so far.
     pub found: Count<Event, u64>,
+    /// The span of session time it reads alone, a span analysis's (TL-255): its lane covers that span and no more.
+    /// `None` for one over every run whole.
+    pub span: Option<TimeRange>,
     /// Its events track, a span per burst. Its `tape` is the result's own run, which `session.tapes.list` does not
     /// list.
     pub output: TrackRef,

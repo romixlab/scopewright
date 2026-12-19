@@ -6,7 +6,7 @@ use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{TrackId, TrackRef};
+use sw_api_types::{TimeRange, TrackId, TrackRef};
 use sw_jobs::Offer;
 #[cfg(target_arch = "wasm32")]
 use sw_session_api::SessionError;
@@ -41,14 +41,11 @@ impl<'a> AnalysesLevel<'a> {
 
 impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
     async fn start(&self, cx: &CallContext, track: TrackRef, lane: Option<ResultLane>, settings: AnalysisSettingsOwned) -> Reply<JobId> {
-        let session = self.area.analysed(cx, track)?;
-        let me = (&session, self.area.me(cx)?);
-        match settings {
-            AnalysisSettingsOwned::Spectrogram(settings) => spectrogram(me, (track, lane), settings),
-            AnalysisSettingsOwned::Bursts(settings) => sw_jobs::bursts::start(me, (track, lane), settings),
-            AnalysisSettingsOwned::Rate(settings) => sw_jobs::rate::start(me, (track, lane), settings),
-            AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
-        }
+        self.begin(cx, (track, lane, None), settings)
+    }
+
+    async fn start_span(&self, cx: &CallContext, track: TrackRef, span: TimeRange, settings: AnalysisSettingsOwned) -> Reply<JobId> {
+        self.begin(cx, (track, None, Some(span)), settings)
     }
 
     async fn list(&self, cx: &CallContext) -> Reply<MaxLen<Vec<AnalysisInfoOwned>, ANALYSES_MAX>> {
@@ -101,11 +98,30 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
     }
 }
 
-/// Starts the spectrogram of `track` on result lane `lane`, a new one with none; the browser computes none.
+impl AnalysesLevel<'_> {
+    /// Starts the analysis `settings` names over lane `lane` of `track`; a new lane covers `span` alone (TL-255).
+    fn begin(
+        &self,
+        cx: &CallContext,
+        on: (TrackRef, Option<ResultLane>, Option<TimeRange>),
+        settings: AnalysisSettingsOwned,
+    ) -> Reply<JobId> {
+        let session = self.area.analysed(cx, on.0)?;
+        let me = (&session, self.area.me(cx)?);
+        match settings {
+            AnalysisSettingsOwned::Spectrogram(settings) => spectrogram(me, on, settings),
+            AnalysisSettingsOwned::Bursts(settings) => sw_jobs::bursts::start(me, on, settings),
+            AnalysisSettingsOwned::Rate(settings) => sw_jobs::rate::start(me, on, settings),
+            AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
+        }
+    }
+}
+
+/// Starts the spectrogram of `track` on result lane `lane`, a new one over `span` with none; the browser computes none.
 #[cfg(not(target_arch = "wasm32"))]
 fn spectrogram(
     me: (&Arc<Session>, sw_api_types::ActorId),
-    on: (TrackRef, Option<ResultLane>),
+    on: (TrackRef, Option<ResultLane>, Option<TimeRange>),
     settings: sw_session_api::SpectrogramSettings,
 ) -> Reply<JobId> {
     sw_jobs::spectrogram::start(me, on, settings)
@@ -115,7 +131,7 @@ fn spectrogram(
 #[cfg(target_arch = "wasm32")]
 fn spectrogram(
     _: (&Arc<Session>, sw_api_types::ActorId),
-    _: (TrackRef, Option<ResultLane>),
+    _: (TrackRef, Option<ResultLane>, Option<TimeRange>),
     _: sw_session_api::SpectrogramSettings,
 ) -> Reply<JobId> {
     Err(Error::unavailable(NO_SPECTROGRAMS).into())

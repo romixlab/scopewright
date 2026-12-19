@@ -10,8 +10,9 @@ use crate::producer::recorded;
 use crate::work::{Host, Reply, UNREAD, settings_refused};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
-use sw_api_types::{ActorId, RunId, TrackId, TrackRef};
+use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
+use sw_capture::{Captures, TickSpan};
 use sw_session_api::{
     JobId, ResultLane, SPECTROGRAMS_MAX, SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow,
 };
@@ -106,40 +107,42 @@ impl analysis::Producer for Computing {
     }
 }
 
-/// The spectrogram run `run` of `store` holds; `None` for another run or settings the wire cannot say.
-fn found(store: &Store, run: RunId) -> Option<Found<SpectrogramSettings>> {
+/// The spectrogram run `run` of the captures' store holds; `None` for another run or settings the wire cannot say.
+fn found(captures: &Captures, run: RunId) -> Option<Found<SpectrogramSettings>> {
+    let store = captures.store();
     let (input, settings) = recorded::input_of::<sw_sound::SpectrogramSettings>(store, run, sw_sound::SPECTROGRAM_PRODUCER)?;
     let described = store.described(run).ok()?;
     let track = described.tracks.values().next().map(describe::track_def_id)?;
     let held = store.read_run(run).ok()?;
     let steps = held.chain_of(track).grid_index(track).map_or(0, |index| index.items().end);
-    Some(Found::of(input, wire(settings)?, track, steps))
+    Found::of((input, settings.span), wire(settings)?, (track, steps), captures)
 }
 
 /// Computes the spectrogram of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per sound file
 /// on it (TL-244): the parts it lacks with its own settings, else every part anew. No lane: a new one beside those the
-/// track has (TL-249). The job of `input`'s part.
+/// track has (TL-249), over `span` alone where one is given (TL-255). The job of `input`'s part.
 pub fn start<H: Host>(
     session: (&Arc<H>, ActorId),
-    (input, lane): (TrackRef, Option<ResultLane>),
+    (input, lane, span): (TrackRef, Option<ResultLane>, Option<TimeRange>),
     settings: SpectrogramSettings,
 ) -> Reply<JobId> {
-    analysis::lane::start(&KIND, session, (input, lane, settings), part)
+    analysis::lane::start(&KIND, session, (input, (lane, span), settings), part)
 }
 
-/// Computes the spectrogram of `input`'s run alone, a part of lane `lane`, in place of one computed before.
+/// Computes the spectrogram of `input`'s run alone, a part of lane `lane` over `span`, in place of one computed
+/// before.
 pub(crate) fn part<H: Host>(
     (session, actor): (&Arc<H>, ActorId),
     input: TrackRef,
-    (lane, settings): (ResultLane, SpectrogramSettings),
+    (lane, span, settings): (ResultLane, Option<TimeRange>, SpectrogramSettings),
 ) -> Reply<JobId> {
     if let Some(why) = settings.refused() {
         return Err(settings_refused(why));
     }
-    analysis::start(&KIND, (session, actor), (input, lane, settings), |captures, options, range| {
+    analysis::start(&KIND, (session, actor), (input, (lane, span), settings), |captures, options, window| {
         let input = (input.run, input.track);
-        let settings = (producer(settings, lane), options);
-        let begun = Spectrogram::begin(Arc::clone(captures.store()), input, settings, (range, threads()));
+        let settings = (producer(settings, (lane, window.read)), options);
+        let begun = Spectrogram::begin(Arc::clone(captures.store()), input, settings, (window.range, threads()));
         let spectrogram = begun.map_err(|error| refused(&error))?;
         let track = spectrogram.output();
         Ok((Computing { spectrogram, steps: 0 }, track))
@@ -149,8 +152,12 @@ pub(crate) fn part<H: Host>(
 /// Computes again the part of a lane a project's recipe names: its producer's `settings` in shrink_wrap bytes, over
 /// `input`, on the lane they name.
 pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: &[u8]) -> Reply<JobId> {
-    let settings = sw_sound::SpectrogramSettings::from_ww_bytes_owned(settings).ok().and_then(wire);
-    part(session, input, settings.ok_or_else(|| settings_refused(UNREAD))?)
+    let settings = sw_sound::SpectrogramSettings::from_ww_bytes_owned(settings)
+        .ok()
+        .ok_or_else(|| settings_refused(UNREAD))?;
+    let span = analysis::span::of_recipe(&**session.0, input.run, settings.span)?;
+    let (lane, settings) = wire(settings).ok_or_else(|| settings_refused(UNREAD))?;
+    part(session, input, (lane, span, settings))
 }
 
 /// The session's spectrograms, of its store now.
@@ -167,6 +174,7 @@ fn info(entry: &Entry<SpectrogramSettings>) -> SpectrogramInfo {
         settings: entry.settings,
         job: entry.job,
         steps: Count::new(entry.written),
+        span: entry.span,
         output: entry.output,
     }
 }
@@ -334,8 +342,8 @@ fn engine_key(engine: SpectrumEngine) -> &'static str {
     }
 }
 
-/// The producer's settings for those of the wire, of the result on lane `lane`.
-fn producer(settings: SpectrogramSettings, lane: ResultLane) -> sw_sound::SpectrogramSettings {
+/// The producer's settings for those of the wire, of the result on lane `lane` that reads `span` of its input alone.
+fn producer(settings: SpectrogramSettings, (lane, span): (ResultLane, Option<TickSpan>)) -> sw_sound::SpectrogramSettings {
     let window = match settings.window {
         SpectrumWindow::Rectangular => WindowKind::Rectangular,
         SpectrumWindow::BlackmanHarris => WindowKind::BlackmanHarris,
@@ -349,6 +357,7 @@ fn producer(settings: SpectrogramSettings, lane: ResultLane) -> sw_sound::Spectr
         window,
         engine,
         instance: lane.0,
+        span,
         ..sw_sound::SpectrogramSettings::stft(settings.fft.get(), settings.overlap.get())
     }
 }
@@ -409,19 +418,19 @@ mod tests {
             engine: SpectrumEngine::Exact,
         };
         assert_eq!(
-            wire(producer(settings, ResultLane(3))),
+            wire(producer(settings, (ResultLane(3), None))),
             Some((ResultLane(3), settings)),
             "the same settings and lane"
         );
         assert_eq!(
-            wire(producer(SpectrogramSettings::DEFAULT, ResultLane(0))),
+            wire(producer(SpectrogramSettings::DEFAULT, (ResultLane(0), None))),
             Some((ResultLane(0), SpectrogramSettings::DEFAULT)),
             "the default"
         );
         let saved_before = sw_sound::SpectrogramSettings {
             tile_bins: 4,
             overviews: true,
-            ..producer(SpectrogramSettings::DEFAULT, ResultLane(0))
+            ..producer(SpectrogramSettings::DEFAULT, (ResultLane(0), None))
         };
         assert_eq!(
             wire(saved_before),
@@ -450,6 +459,7 @@ mod tests {
     #[test]
     fn every_offered_setting_is_taken_and_ticked_once_per_menu() {
         let info = SpectrogramInfo {
+            span: None,
             input: TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(1) },
             lane: ResultLane(0),
             settings: SpectrogramSettings::DEFAULT,
@@ -471,6 +481,7 @@ mod tests {
     #[test]
     fn the_fft_sizes_reach_8m_points_each_hover_giving_its_frame_at_the_sound_rate() {
         let info = SpectrogramInfo {
+            span: None,
             input: TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(1) },
             lane: ResultLane(0),
             settings: SpectrogramSettings::DEFAULT,

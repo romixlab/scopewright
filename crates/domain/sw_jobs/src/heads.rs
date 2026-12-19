@@ -1,11 +1,16 @@
 //! What the head of a result lane says (TL-249): a track that takes an analysis several times has a result lane per
 //! run of it, and each head names the settings that set it apart from its siblings, "FFT 1024 · Blackman-Harris". A
-//! lane alone, or one whose siblings differ in nothing, says its number.
+//! lane alone says nothing, and one whose siblings differ in nothing says its number. A span analysis's head always
+//! names its span, "10 ms – 30 ms", and its siblings' say "whole track" (TL-255).
 
 use crate::offers::{Known, time_words};
 use std::collections::BTreeMap;
-use sw_api_types::{TrackId, TrackRef};
+use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
 use sw_session_api::{BurstsSettings, RateSettingsOwned, ResultLane, Thresholds};
+use ww_si::Nanos;
+
+/// What a result lane over every run whole says beside a span analysis's.
+const WHOLE: &str = "whole track";
 
 /// What the head of a result lane says.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,55 +23,75 @@ pub struct Head {
     pub hover: String,
 }
 
-/// A result lane of one kind: its input, its number, its output track and its settings in words, in the kind's order.
+/// A result lane of one kind: its input, its number, its output track, whether it covers a span alone, and its span
+/// and settings in words, in the kind's order.
 struct Lane {
     input: TrackRef,
     lane: ResultLane,
     output: TrackId,
+    spans: bool,
     facets: Vec<String>,
 }
 
-/// The heads of the result lanes in `known` that have a sibling: another lane of the same kind over the same track.
+/// One part of a result lane: its input, its lane, its output track, its span and its settings in words.
+type Part = (TrackRef, ResultLane, TrackId, Option<TimeRange>, Vec<String>);
+
+/// The heads of the result lanes in `known` that have a sibling, another lane of the same kind over the same track, or
+/// that cover a span alone.
 pub fn of(known: &Known) -> Vec<Head> {
     let mut heads = Vec::new();
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let lanes = known.spectrograms.iter().map(|s| (s.input, s.lane, s.output.track, spectrogram(s.settings)));
+        let lanes = known
+            .spectrograms
+            .iter()
+            .map(|s| (s.input, s.lane, s.output.track, s.span, spectrogram(s.settings)));
         heads.extend(siblings("spectrogram", lanes));
     }
-    let lanes = known.bursts.iter().map(|b| (b.input, b.lane, b.output.track, bursts(b.settings)));
+    let lanes = known.bursts.iter().map(|b| (b.input, b.lane, b.output.track, b.span, bursts(b.settings)));
     heads.extend(siblings("bursts", lanes));
-    let lanes = known.rates.iter().map(|r| (r.input, r.lane, r.output.track, rate(&r.settings)));
+    let lanes = known.rates.iter().map(|r| (r.input, r.lane, r.output.track, r.span, rate(&r.settings)));
     heads.extend(siblings("rate", lanes));
     heads
 }
 
-/// The heads of the lanes of `kind` among `parts`, a result per run each, where a track has more than one.
-fn siblings(kind: &str, parts: impl Iterator<Item = (TrackRef, ResultLane, TrackId, Vec<String>)>) -> Vec<Head> {
+/// The heads of the lanes of `kind` among `parts`, a result per run each, where a track has more than one or one
+/// covers a span. The span is the first facet, named wherever a lane of the track has one.
+fn siblings(kind: &str, parts: impl Iterator<Item = Part>) -> Vec<Head> {
     let mut by_track: BTreeMap<TrackId, Vec<Lane>> = BTreeMap::new();
-    for (input, lane, output, facets) in parts {
+    for (input, lane, output, span, facets) in parts {
         let lanes = by_track.entry(input.track).or_default();
         if !lanes.iter().any(|known| known.lane == lane) {
-            lanes.push(Lane { input, lane, output, facets });
+            let over = span.map_or_else(|| WHOLE.to_owned(), span_words);
+            let facets = core::iter::once(over).chain(facets).collect();
+            lanes.push(Lane { input, lane, output, spans: span.is_some(), facets });
         }
     }
     let mut heads = Vec::new();
-    for lanes in by_track.into_values().filter(|lanes| lanes.len() > 1) {
+    for lanes in by_track.into_values() {
+        let spans = lanes.iter().any(|lane| lane.spans);
+        if lanes.len() < 2 && !spans {
+            continue;
+        }
         let differ = |at: usize| lanes.iter().any(|lane| lane.facets.get(at) != lanes.first().and_then(|first| first.facets.get(at)));
         let differing: Vec<usize> = (0..lanes.iter().map(|lane| lane.facets.len()).max().unwrap_or(0))
-            .filter(|at| differ(*at))
+            .filter(|at| (*at == 0 && spans) || differ(*at))
             .collect();
-        heads.extend(lanes.iter().map(|lane| head(kind, lane, &differing)));
+        heads.extend(lanes.iter().map(|lane| head(kind, (lane, lanes.len() < 2), &differing)));
     }
     heads
 }
 
-/// The head of `lane` of `kind`, naming its settings at `differing`.
-fn head(kind: &str, lane: &Lane, differing: &[usize]) -> Head {
+/// The head of `lane` of `kind`, alone on its track or not, naming its settings at `differing`.
+fn head(kind: &str, (lane, alone): (&Lane, bool), differing: &[usize]) -> Head {
     let named: Vec<&str> = differing.iter().filter_map(|at| lane.facets.get(*at)).map(String::as_str).collect();
     let all = lane.facets.join(", ");
     let number = lane.lane.0.saturating_add(1);
-    let (text, hover) = if named.is_empty() {
+    let (text, hover) = if alone {
+        let over = lane.facets.first().map_or(WHOLE, String::as_str);
+        let hover = format!("This {kind} reads and shows {over} of the session alone (result lane {number}). Its settings: {all}");
+        (named.join(" · "), hover)
+    } else if named.is_empty() {
         let text = format!("#{number}");
         (
             text,
@@ -80,6 +105,18 @@ fn head(kind: &str, lane: &Lane, differing: &[usize]) -> Head {
         (named.join(" · "), hover)
     };
     Head { track: lane.output, text, hover }
+}
+
+/// `span` in words: "10 ms – 30 ms", from the session's zero.
+fn span_words(span: TimeRange) -> String {
+    format!("{} – {}", at_words(span.start), at_words(span.end))
+}
+
+/// `at` in words from the session's zero: "1.5 s", "-20 ms" before it.
+fn at_words(at: SessionTime) -> String {
+    let raw = at.raw();
+    let sign = if raw < 0 { "-" } else { "" };
+    format!("{sign}{}", time_words(Nanos::new(raw.unsigned_abs())))
 }
 
 /// A spectrogram's settings in words: its FFT size, window, overlap and engine.
@@ -144,6 +181,7 @@ mod tests {
     fn found(lane: u32, output: u64, settings: BurstsSettings) -> BurstsInfo {
         let input = TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(1) };
         BurstsInfo {
+            span: None,
             input,
             lane: ResultLane(lane),
             settings,
@@ -171,6 +209,27 @@ mod tests {
         };
         let heads: Vec<(TrackId, String)> = of(&known).into_iter().map(|h| (h.track, h.text)).collect();
         assert_eq!(heads, [(TrackId(2), "channel 0".to_owned()), (TrackId(3), "channel 1".to_owned())]);
+    }
+
+    #[test]
+    fn a_span_lane_names_its_span_and_its_sibling_the_whole_track() {
+        let at = |ms: i64| SessionTime::new(Nanos::new(ms * 1_000_000));
+        let span = TimeRange::new(at(10), at(1_500)).expect("a range");
+        let alone = Known {
+            bursts: vec![BurstsInfo { span: Some(span), ..found(0, 2, BurstsSettings::DEFAULT) }],
+            ..Known::default()
+        };
+        let heads: Vec<(TrackId, String)> = of(&alone).into_iter().map(|h| (h.track, h.text)).collect();
+        assert_eq!(heads, [(TrackId(2), "10 ms – 1.5 s".to_owned())], "alone, it names its span");
+        let beside = Known {
+            bursts: vec![
+                found(0, 2, BurstsSettings::DEFAULT),
+                BurstsInfo { span: Some(span), ..found(1, 3, BurstsSettings::DEFAULT) },
+            ],
+            ..Known::default()
+        };
+        let texts: Vec<String> = of(&beside).into_iter().map(|h| h.text).collect();
+        assert_eq!(texts, ["whole track", "10 ms – 1.5 s"]);
     }
 
     #[test]

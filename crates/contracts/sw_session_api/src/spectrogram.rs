@@ -1,7 +1,7 @@
 //! The spectrogram of a sound track (TL-10): its settings, and what `session.analyses.list` lists of it.
 
 use crate::JobId;
-use sw_api_types::TrackRef;
+use sw_api_types::{TimeRange, TrackRef};
 use ww_api::prelude::*;
 use ww_si::Count;
 use ww_si::units::Sample;
@@ -96,6 +96,9 @@ pub struct SpectrogramInfo {
     pub job: Option<JobId>,
     /// Time steps written so far: samples of its grid track.
     pub steps: Count<Sample, u64>,
+    /// The span of session time it reads alone, a span analysis's (TL-255): its lane covers that span and no more.
+    /// `None` for one over every run whole.
+    pub span: Option<TimeRange>,
     /// Its heat-map track, added with the first time step. Its `tape` is the spectrogram's own run, which
     /// `session.tapes.list` does not list.
     pub output: TrackRef,

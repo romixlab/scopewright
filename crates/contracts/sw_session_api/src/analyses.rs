@@ -8,7 +8,7 @@ use crate::{
 };
 #[cfg(feature = "std")]
 use crate::{RateInfoOwned, RateSettingsOwned};
-use sw_api_types::{TrackId, TrackRef};
+use sw_api_types::{TimeRange, TrackId, TrackRef};
 use ww_api::prelude::*;
 
 /// Most results `list` answers: [SPECTROGRAMS_MAX], [BURSTS_MAX] and [RATES_MAX] together.
@@ -163,6 +163,13 @@ pub trait AnalysesApi {
     ///   with a filter only those whose field is in its range.
     #[effect(edit, job)]
     fn start(track: TrackRef, lane: Option<ResultLane>, settings: AnalysisSettings<'i>) -> Result<JobId, SessionError>;
+
+    /// Starts the analysis `settings` names over span `span` of `track` alone, as jobs on a new result lane beside
+    /// those the track has (TL-255): a part per run placed on the track that the span covers, each read and shown over
+    /// the span only. [Self::start] on that lane keeps its span. Answers the job of `track`'s part, else the first
+    /// begun; refused with [SessionError::WrongParams] for a span that covers no run of the track.
+    #[effect(edit, job)]
+    fn start_span(track: TrackRef, span: TimeRange, settings: AnalysisSettings<'i>) -> Result<JobId, SessionError>;
 
     /// The session's results, a part of a lane each, at most [ANALYSES_MAX], those of an opened project among them.
     #[effect(read)]

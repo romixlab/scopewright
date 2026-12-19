@@ -31,6 +31,7 @@ mod sessions;
 mod similar;
 mod sound;
 mod sources;
+mod span;
 mod spectrogram;
 mod spilling;
 mod tabs;
