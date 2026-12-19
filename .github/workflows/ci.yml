@@ -28,6 +28,8 @@ jobs:
         with:
           # the commit lints read the history back to main
           fetch-depth: 0
+      - name: Install the system libraries the build links (cargo doc and the MSRV build compile everything)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev libwayland-dev pkg-config
       - name: Install the toolchain of rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -46,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install lavapipe, the CPU Vulkan rasteriser of the snapshot tests
-        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libxkbcommon-dev libwayland-dev
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libxkbcommon-dev libwayland-dev pkg-config
       - name: Install the toolchain of rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
