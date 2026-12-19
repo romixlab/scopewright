@@ -17,6 +17,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A spectrogram of a sound shorter than one frame shows its lane, saying why it is empty (TL-252).
 - BUILDING.md describes the Windows build; `just install` and the other recipes run on Windows (PLAT-43).
 - Discover on the Devices panel, and `hub.discover`, start the search of the local network (DEV-18).
+- A right click on a track's lane body opens its menu, as on its head (TL-256).
+- A spectrogram lane's menu picks a colour map, such as viridis or grey, instead of a lane colour (TL-257).
 
 ### Changed
 

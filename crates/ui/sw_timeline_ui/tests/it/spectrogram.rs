@@ -301,3 +301,47 @@ fn the_bands_save_keeps_an_unsaved_spectrogram_with_the_project() {
     assert!(h.query_by_label(UNSAVED_TIP).is_none(), "no band is left");
     assert_eq!(h.state().panel.error(), None);
 }
+
+/// The window's height that shows a spectrogram lane's whole menu.
+const MENU_ROOM_PX: f32 = 1_000.0;
+
+/// A right click on the spectrogram's lane body opens its lane's menu (TL-257). The menu offers colour maps, not a
+/// lane colour; a map picked there stays with the lane's settings and draws the lane anew.
+#[test]
+fn a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (commands, sound) = opened_with(dir.path(), &crackling());
+    let mut h = harness_of(commands.clone(), TimelinePanel::default());
+    // tall enough for the whole lane menu, the colour maps at its end
+    h.set_size(egui::vec2(900.0, MENU_ROOM_PX));
+    settle(&mut h);
+    open_menu(&mut h, sound);
+    choose(&mut h, "Analyse ⏵");
+    choose(&mut h, "Spectrogram");
+    let output = computed(&mut h, &commands).output.track;
+    let open_on_body = |h: &mut Harness<'_, State>| {
+        let at = h.state().panel.lane_rect(output).expect("the spectrogram's lane").center();
+        h.hover_at(at);
+        press_with(h, at, true, PointerButton::Secondary);
+        press_with(h, at, false, PointerButton::Secondary);
+        h.run_steps(2);
+    };
+
+    open_on_body(&mut h);
+    assert!(h.query_by_label("FFT size ⏵").is_some(), "the spectrogram's own settings: its lane's menu");
+    assert!(h.query_by_label("own colour").is_none(), "no lane colour: a heat map draws none");
+    assert!(h.query_by_label_contains("Colour map, the theme's: ").is_some(), "the theme's map, named");
+    for map in ["magma", "red-purple", "viridis", "inferno", "plasma", "cividis", "grey"] {
+        assert!(h.query_all_by_label_contains(map).next().is_some(), "{map} offered");
+    }
+    h.snapshot_options("spectrogram_lane_menu", &sw_ui_testkit::snapshot_options());
+
+    choose(&mut h, "viridis");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    open_on_body(&mut h);
+    assert!(h.query_by_label("Colour map, chosen here: viridis").is_some(), "kept with the lane");
+    h.key_press(egui::Key::Escape);
+    settle(&mut h);
+    h.snapshot_options("spectrogram_viridis", &sw_ui_testkit::snapshot_options());
+}

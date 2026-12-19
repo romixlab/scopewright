@@ -819,6 +819,13 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **TL-254 A hidden run is dropped**: a run that a later run hid over its track could not be dropped: the store
   refused it as still shown. `Captures::unshow` now also takes back the puts a later put hides
   (`sw_capture/src/shown.rs`). Test: `sw_capture/tests/it/main.rs`.
+- ✅ **TL-256 Lane body menu**: a right click anywhere on a track's lane body opens the lane's menu, as on its head;
+  over the selection the selection's menu opens instead. eventfull's TL-257 (`widget/heads.rs`). Test:
+  `sw_timeline_ui/tests/it/spectrogram.rs` `a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour`.
+- ✅ **TL-257 Spectrogram colour maps**: a spectrogram lane's menu shows no lane colour, which a heat map does not
+  draw; it offers colour maps instead (the theme's, magma, red-purple, viridis, inferno, plasma, cividis, grey), kept
+  with the lane's settings in the layout. eventfull's TL-258 (`widget/lane_menu.rs`, `LaneDef::heat_map`). Test: the
+  same, with the snapshots `spectrogram_lane_menu` and `spectrogram_viridis`.
 - 📋 **TL-245 A waiting lane shows stale**: while a run on an analysed lane waits for its part (TL-244), the result
   lane's status light shows stale. Waits on eventfull's status light (its TL-243).
 - ✅ **TL-246 The timeline meets its tile's edges**: the gap between tiles was gone, but the timeline sat 8 points
