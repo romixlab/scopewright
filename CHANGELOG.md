@@ -9,6 +9,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - Updates live in the top bar's version badge; the bottom bar's update bar is gone (PLAT-48).
 
+### Fixed
+
+- A spectrogram while computing: no pale block, no staircase of empty tiles, no top right notch (eventfull 0.112.2).
+
 ## [0.28.1] - 2026-12-19
 
 ### Fixed
