@@ -84,16 +84,16 @@ jobs:
       matrix:
         include:
           # 22.04 for its glibc 2.35: the binary also runs on older distributions
-          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, archive: tar.gz }
-          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, archive: tar.gz }
-          - { target: x86_64-pc-windows-msvc, os: windows-latest, archive: zip }
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, archive: tar.gz, exe: "" }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, archive: tar.gz, exe: "" }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, archive: zip, exe: .exe }
     defaults:
       run:
         shell: bash
     env:
       PACKAGE: scopewright-${{ matrix.target }}.${{ matrix.archive }}
       VERSION: ${{ needs.meta.outputs.version }}
-      EXE: ${{ runner.os == 'Windows' && '.exe' || '' }}
+      EXE: ${{ matrix.exe }}
     steps:
       # no cache: a release builds from the commit alone, never from what another branch left
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
