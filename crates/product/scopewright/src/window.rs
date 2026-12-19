@@ -186,6 +186,10 @@ impl Window {
             self.files.choose(id, sw_api::sw_api_types::ww_si::Index::new(index));
         }
         for fired in &out.fired {
+            if let Some(key) = &fired.key {
+                self.projects.pick(fired.id, key);
+                continue;
+            }
             self.keeper.fire(fired.id);
             self.files.fire(fired.id);
             self.projects.fire(fired.id);
@@ -219,6 +223,7 @@ impl Window {
         let no_save_dialog = blocked.clone().and(self.projects.save_as_blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err));
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, no_save_dialog);
+        self.shell.actions_mut().set_dynamic(self.projects.menu());
         let no_dialog = self.files.blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err);
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::OPEN, no_dialog.clone());

@@ -3,8 +3,13 @@
 
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
+use futures_lite::future::block_on;
 use std::sync::Arc;
+use sw_api::Scopewright as _;
+use sw_api::sw_session_api::{Project as _, Session as _};
 use sw_commands::Limits;
+use wire_weaver::CallContext;
+use wire_weaver::ww_api::prelude::MaxLen;
 
 use scopewright::session::Session;
 
@@ -48,4 +53,44 @@ fn closing_the_save_dialog_saves_nothing() {
     h.run_steps(10);
     assert!(h.query_by_label_contains("Saved as").is_none(), "no save");
     assert!(!root.path().join("projects").read_dir().is_ok_and(|mut dir| dir.next().is_some()), "no project file");
+}
+
+/// A saved project at `root`/projects/`name`.wwt, and an untitled one a crash left: both with a comment.
+fn saved_and_untitled(root: &std::path::Path, name: &str) {
+    let saved = Session::on_files("roman", [3; 16], root.to_owned(), Limits::default()).expect("an untitled project");
+    crate::recover::commented(&saved);
+    let file = root.join("projects").join(format!("{name}.wwt"));
+    let path = MaxLen::new(file.to_str().expect("text").to_owned()).map(sw_api::sw_session_api::ProjectPathOwned).expect("short");
+    block_on(saved.served().session().project().save_as(&CallContext::local(), path)).expect("saved");
+    for _ in 0..500 {
+        if file.exists() && !crate::keep::unsaved(&saved) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let crashed = Session::on_files("roman", [5; 16], root.to_owned(), Limits::default()).expect("an untitled project");
+    crate::recover::commented(&crashed);
+    block_on(crashed.served().session().project().spill(&CallContext::local())).expect("spilled");
+}
+
+/// File, Recent lists the saved project and the autosaved untitled one, each marked which it is; a click opens it.
+#[test]
+fn file_recent_lists_saved_and_untitled_projects_and_opens_one() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    saved_and_untitled(root.path(), "bench");
+    assert!(root.path().join("projects/bench.wwt").exists(), "the saved project is on disk");
+    let session = Session::on_files("roman", [6; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
+    let mut h = app_on(session);
+    h.run_steps(4);
+    h.get_by_label("File").click();
+    h.run_steps(2);
+    h.snapshot_options("file_menu", &sw_ui_testkit::snapshot_options());
+    h.get_by_label("Recent").click();
+    h.run_steps(30);
+    h.snapshot_options("file_recent", &sw_ui_testkit::snapshot_options());
+    until(&mut h, "both kinds are listed", |h| h.query_by_label_contains("untitled, ").is_some() && h.query_by_label("bench").is_some());
+    h.run_steps(2);
+    h.snapshot_options("file_recent", &sw_ui_testkit::snapshot_options());
+    h.get_by_label_contains("bench").click();
+    until(&mut h, "the project opens in a tab of its own", |h| h.query_all_by_label("bench").count() > 0 && h.query_by_label("Recent").is_none());
 }

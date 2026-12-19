@@ -33,15 +33,17 @@ pub(crate) fn list(folders: &Folders, untitled: &[Recoverable]) -> Vec<RecentPro
         .collect()
 }
 
-/// The project files in `folder`: path, bytes and when written; none for a folder that cannot be read.
+/// The projects in `folder`, each a `.wwt` folder (or a single file): path, bytes and when last written; none for a
+/// folder that cannot be read.
 fn saved(folder: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
     let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
     entries
         .flatten()
         .filter(|entry| entry.path().extension().is_some_and(|extension| extension == EXTENSION))
         .filter_map(|entry| {
-            let meta = entry.metadata().ok().filter(std::fs::Metadata::is_file)?;
-            Some((entry.path(), meta.len(), meta.modified().ok()?))
+            let path = entry.path();
+            let written = crate::recovery::newest_mtime(&path).or_else(|| entry.metadata().ok()?.modified().ok())?;
+            Some((path.clone(), crate::memory::disk_bytes(&path), written))
         })
         .collect()
 }

@@ -15,13 +15,17 @@ use model::Done;
 use std::sync::Arc;
 use sw_api::sw_session_api::RecentProjectOwned;
 use sw_panels::Api;
-use ve_basics::actions::Action;
+use sw_api::sw_session_api::RecentKind;
+use ve_basics::actions::{Action, DynamicEntry, DynamicMenu};
 use ve_basics::calls::Feed;
 use ve_theme::Tone;
 use ww_si::Secs;
 
 /// The File menu's Open projects folder.
 pub const OPEN_FOLDER: &str = "session.open_projects_folder";
+
+/// The id of the File, Recent menu; a pick fires it with the project's path as the key.
+pub const RECENT: &str = "session.recent";
 
 /// How often the recent projects are read again, besides after a save or an open.
 const PERIOD: Secs<u32> = Secs::new(10);
@@ -77,6 +81,18 @@ impl Projects {
         self.read_error.as_deref()
     }
 
+    /// The File, Recent submenu: the recent projects newest first, each marked saved or autosave.
+    pub fn menu(&self) -> DynamicMenu {
+        let gone = self.read_error.as_deref().map_or_else(
+            || "No project is saved yet, and no autosaved untitled one is left".to_owned(),
+            |error| format!("The recent projects could not be read: {error}"),
+        );
+        DynamicMenu::new(RECENT, "File/Recent")
+            .order(12)
+            .when_empty("No recent projects", gone)
+            .entries(self.recent.iter().map(entry))
+    }
+
     /// Takes the answers of finished reads and commands; never blocks. Call it once per frame.
     pub fn poll(&mut self, ctx: &egui::Context) {
         for done in poll_feed(&mut self.feed, ctx, self.api.clone(), model::read) {
@@ -97,6 +113,15 @@ impl Projects {
             _ => return false,
         }
         true
+    }
+
+    /// Runs the pick `key` of the menu `id`; returns whether it was one of [Self::menu].
+    pub fn pick(&mut self, id: &str, key: &str) -> bool {
+        let known = id == RECENT;
+        if known {
+            self.open(key);
+        }
+        known
     }
 
     /// Opens the recent project at `path` in a session of its own.
@@ -135,4 +160,19 @@ impl Projects {
             Done::Shown(Err(error)) => self.notice(Tone::Crit, format!("The projects folder was not shown: {error}")),
         }
     }
+}
+
+/// The menu entry of `project`: its name, marked which kind it is, its place, size and age on hover.
+fn entry(project: &RecentProjectOwned) -> DynamicEntry {
+    let path = project.path.0.as_str();
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let (size, age) = (ve_basics::trim::bytes_text(project.bytes.get()), crate::recover::age_text(project.age));
+    let (label, mark, what) = match project.kind {
+        RecentKind::Saved => (name.trim_end_matches(".wwt").to_owned(), "saved", "Saved project"),
+        RecentKind::Untitled | RecentKind::Unknown(_) => {
+            (format!("untitled, {age} ago"), "autosave", "Autosaved untitled project, not saved under a name")
+        }
+    };
+    let tooltip = format!("{what} {path}: {size}, written {age} ago. Click to open it in a session of its own");
+    DynamicEntry::new(path, label).mark(mark).tooltip(tooltip)
 }

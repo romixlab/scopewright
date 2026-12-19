@@ -13,7 +13,7 @@ mod onto;
 mod open;
 mod pages;
 mod projects;
-mod recover;
+pub(crate) mod recover;
 mod settings;
 mod tabs;
 mod timeline_bar;

@@ -985,14 +985,14 @@ This file is the single source of truth for what Scopewright does, what is broke
     snapshot `import_dialog_widens`).
 - 🐛 **FILE-11 A 64-bit float file loses bits**: a 64-bit float file is read and stored as 32-bit floats
   (`sw_sound::Stored::of`), because the file reader decodes no wider float. The store holds 64-bit floats (FILE-10).
-- 🚧 **FILE-12 File menu: Save as…, projects folder, Recent**: File, Save as… shows the system's save dialog (name and
+- ✅ **FILE-12 File menu: Save as…, projects folder, Recent**: File, Save as… shows the system's save dialog (name and
   folder, filled with the suggested free name in the projects folder); File, Open projects folder shows that folder in
   the system's file manager; File, Recent lists the saved projects and the autosaved untitled ones (PLAT-20 spills),
   each marked which it is, newest first, a click opens one.
   - Done: `session.recent` and `session.open_projects_folder` (`sw_session_api`, `sw_commands/src/recent.rs`);
-    `Picker::save` and the Save as… action (`sw_session_ui/src/projects/`, `open/native.rs`). Tests:
-    `sw_commands/tests/it/recover.rs`, `scopewright/tests/it/projects.rs`.
-  - Planned: the Recent submenu with live entries, on vhrd_egui's dynamic menu entries.
+    `Picker::save` and the Save as… action (`sw_session_ui/src/projects/`, `open/native.rs`); the Recent submenu on
+    vhrd_egui's dynamic menu entries (CHR-54, `Projects::menu`). Tests: `sw_commands/tests/it/recover.rs`,
+    `scopewright/tests/it/projects.rs`.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

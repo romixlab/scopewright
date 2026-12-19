@@ -18,7 +18,7 @@ use crate::ui::app_on;
 
 /// Puts a comment anchored at 10 ns on `session`, so its project holds a user item: not removed as empty once
 /// spilled.
-fn commented(session: &Session) {
+pub(crate) fn commented(session: &Session) {
     let cx = CallContext::local();
     let at = TargetOwned::Time(SessionTime::new(Nanos::new(10)));
     let targets = MaxLen::new(vec![at]).expect("one");

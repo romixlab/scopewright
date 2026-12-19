@@ -12,7 +12,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A selection's menu offers Analyse span: a spectrogram, bursts or rate of the selected span alone (TL-255).
 - A right click on a track's lane body opens its menu, as on its head (TL-256).
 - A spectrogram lane's menu picks a colour map, such as viridis or grey, instead of a lane colour (TL-257).
-- File, Open projects folder shows the projects folder in the file manager; `session.recent` lists projects (FILE-12).
+- File, Open projects folder shows the projects folder in the file manager (FILE-12).
+- File, Recent lists saved and autosaved projects, newest first, each marked; `session.recent` reads it (FILE-12).
 
 ### Changed
 

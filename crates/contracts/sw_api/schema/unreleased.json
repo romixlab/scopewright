@@ -553,6 +553,66 @@
         }
       }
     },
+    "session.recent": {
+      "description": "The projects to open again, newest first and at most [RECENT_MAX]: those saved in the projects folder and the spilled untitled ones of `session.untitled`, each marked which it is (PLAT-8, PLAT-20). Empty without a disk.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "maxItems": 64,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/RecentProject"
+        }
+      }
+    },
+    "session.open_projects_folder": {
+      "description": "Shows the projects folder in the system's file manager. Unavailable without a desktop to show it on.",
+      "effects": [
+        "actuate"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.discard_untitled": {
       "description": "Removes a spilled untitled project from the untitled folder without opening it.",
       "effects": [
@@ -10123,6 +10183,61 @@
       "additionalProperties": false,
       "description": "How the rate of an events track is counted.",
       "title": "RateSettings"
+    },
+    "RecentKind": {
+      "oneOf": [
+        {
+          "const": "Saved",
+          "description": "Saved under a name, in the projects folder."
+        },
+        {
+          "const": "Untitled",
+          "description": "Autosaved untitled: spilled to the untitled folder and left by an earlier quit or crash (PLAT-20)."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a project in the recent list is (PLAT-8).",
+      "title": "RecentKind"
+    },
+    "RecentProject": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Its path: a project file in the projects folder, or a folder under the untitled folder."
+        },
+        "kind": {
+          "$ref": "#/$defs/RecentKind",
+          "description": "Saved under a name, or autosaved untitled."
+        },
+        "bytes": {
+          "type": "string",
+          "description": "Its bytes on disk. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "age": {
+          "type": "string",
+          "description": "How long ago it was last written. A quantity of Second, written as text with its unit: `5 s`, in whole s (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as s. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "s",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "bytes",
+        "age"
+      ],
+      "additionalProperties": false,
+      "description": "A project `session.recent` lists: `session.open` opens it.",
+      "title": "RecentProject"
     },
     "RecordBlock": {
       "oneOf": [
