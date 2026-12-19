@@ -52,6 +52,8 @@ mod reading;
 mod recent;
 mod record;
 mod recovery;
+#[cfg(not(target_arch = "wasm32"))]
+mod renaming;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]
 mod saving;

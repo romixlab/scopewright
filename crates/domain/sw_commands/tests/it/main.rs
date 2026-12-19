@@ -25,6 +25,7 @@ mod read_only;
 mod reads;
 mod record;
 mod recover;
+mod rename;
 mod saving;
 mod session;
 mod sessions;

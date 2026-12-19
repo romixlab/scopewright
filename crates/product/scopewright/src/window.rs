@@ -301,6 +301,9 @@ impl Window {
                 None => self.warn(format!("The tab {key} is gone: its session closed")),
             }
         }
+        if let Some(rename) = &did.rename {
+            self.tabs.rename(&rename.document, &rename.name);
+        }
         if did.new {
             self.tabs.open_new();
         }

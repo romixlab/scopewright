@@ -1,7 +1,7 @@
 //! `session.project.suggest_path`: a free path in the projects folder to save a session under (PLAT-8).
 //!
 //! The name is the first opened file's, else the first device role's, with the date in UTC: `pw0-2026-12-17.wwt`.
-//! A name taken already gets a number: `pw0-2026-12-17-2.wwt`.
+//! A name the person gave the session ([Session::rename_to]) is used as it is. A name taken already gets a number: `pw0-2026-12-17-2.wwt`.
 
 use crate::lock::locked;
 use crate::process::Process;
@@ -27,7 +27,7 @@ const TRIES_MAX: u32 = 99;
 pub(crate) fn path(process: &Process, session: &Session) -> Result<ProjectPathOwned, CallError<SessionError>> {
     let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(NO_FILES))?;
     let folder = folders.projects();
-    let stem = format!("{}-{}", first_name(process, session), today());
+    let stem = session.given_name().unwrap_or_else(|| format!("{}-{}", first_name(process, session), today()));
     let free = free(&folder, &stem).ok_or_else(|| project::io("named", &std::io::Error::other("every numbered name is taken")))?;
     let text = free.to_str().ok_or_else(|| Error::internal("the projects folder's path is not text"))?;
     let text = MaxLen::<String, PROJECT_PATH_MAX>::new(text.to_owned())

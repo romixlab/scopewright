@@ -993,6 +993,13 @@ This file is the single source of truth for what Scopewright does, what is broke
     `Picker::save` and the Save as… action (`sw_session_ui/src/projects/`, `open/native.rs`); the Recent submenu on
     vhrd_egui's dynamic menu entries (CHR-54, `Projects::menu`). Tests: `sw_commands/tests/it/recover.rs`,
     `scopewright/tests/it/projects.rs`.
+- ✅ **FILE-14 Rename a project from its tab**: double-click on a project tab (or F2) edits its name in place, Enter
+  keeps, Esc drops; the timeline's title shows the project's name. An untitled project just takes the name; a saved
+  one is renamed on disk, refused with why when the name is taken, holds a path separator, the project is read-only,
+  a comparison, or open in another session.
+  - Done: `session.project.rename` (`sw_session_api`, `sw_commands/src/renaming.rs`); the tab's `renamable` edit
+    (vhrd_egui CHR-59, `sw_session_ui/src/tabs/`); `Timeline` title follows `session_name`. Tests:
+    `sw_commands/tests/it/rename.rs`, `scopewright/tests/it/projects.rs`.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`
 - 📋 **SCR-1 Scripting and a CLI** over the command API (AI-1). `later`

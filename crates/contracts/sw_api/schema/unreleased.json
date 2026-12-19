@@ -2704,6 +2704,53 @@
         ]
       }
     },
+    "session.project.rename": {
+      "description": "Names the session's project. An untitled one takes the name for its tab and title, and for its file once saved; a saved one is renamed on disk: its file takes the name in the same folder. Refused for a name that is empty, holds a path separator or starts with a dot, for one a file of that folder has, for a project another session or process has open, and for a read-only one or a comparison.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.project.suggest_path": {
       "description": "A free path in the projects folder to save the session under: the first opened file's name, else the first device role, with the date (UTC). Unavailable without a disk.",
       "effects": [

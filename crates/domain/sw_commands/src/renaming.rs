@@ -1,0 +1,74 @@
+//! `session.project.rename` (PLAT-8): an untitled project takes the name, a saved one is renamed on disk.
+//!
+//! A saved project is saved under the new name in its folder, where the session goes on, then its old project is
+//! removed. Nothing of the old one goes before the new one is whole.
+
+use crate::calls::{invalid, wrong_state};
+use crate::lock::locked;
+use crate::process::Process;
+use crate::project::{self, EXTENSION};
+use crate::state::Session;
+use std::sync::Arc;
+use sw_session_api::{SESSION_NAME_MAX, SessionError};
+use wire_weaver::CallContext;
+use wire_weaver::call::{CallError, Error};
+use ww_api::prelude::MaxLen;
+
+type Reply<T> = Result<T, CallError<SessionError>>;
+
+/// Names the project of the caller's session `name`: see the module.
+pub(crate) async fn rename(process: &Arc<Process>, cx: &CallContext, name: &str) -> Reply<()> {
+    let name = checked(name)?;
+    let session = process.session(cx);
+    refuse_unnameable(&session)?;
+    let saved = locked(&session.project).as_ref().and_then(|project| project.saved().cloned());
+    let Some(saved) = saved else {
+        session.rename_to(MaxLen::new(name).expect("checked to fit"));
+        return Ok(());
+    };
+    let old = saved.file().to_path_buf();
+    let new = old.with_file_name(format!("{name}.{EXTENSION}"));
+    if new == old {
+        return Ok(());
+    }
+    if new.try_exists().map_err(|e| project::io("read", &e))? {
+        return Err(CallError::Api(SessionError::Exists));
+    }
+    if process
+        .sessions()
+        .iter()
+        .any(|other| other.id != session.id && other.info().path.is_some_and(|path| path.0.as_str() == saved.path.as_str()))
+    {
+        return Err(wrong_state("another session has this project open: close it first"));
+    }
+    let text = new.to_str().ok_or_else(|| Error::internal("the new path is not text"))?;
+    crate::saving::save(&session, cx, Some(text)).await?;
+    project::discard(&old);
+    Ok(())
+}
+
+/// Refuses a comparison and a project another process writes: neither is named by the person.
+fn refuse_unnameable(session: &Session) -> Reply<()> {
+    if session.compares() {
+        return Err(wrong_state("a comparison is named for the projects it compares"));
+    }
+    if session.read_only() {
+        return Err(wrong_state("a project another process writes is read-only: it cannot be renamed"));
+    }
+    Ok(())
+}
+
+/// `name` without its ends' spaces, or an invalid argument when it cannot name a project file.
+fn checked(name: &str) -> Reply<String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(invalid(0, "a project's name is not empty"));
+    }
+    if name.starts_with('.') || name.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | ':')) {
+        return Err(invalid(0, "a project's name has no path separator and does not start with a dot"));
+    }
+    if name.len() > SESSION_NAME_MAX {
+        return Err(invalid(0, "a project's name is too long"));
+    }
+    Ok(name.to_owned())
+}

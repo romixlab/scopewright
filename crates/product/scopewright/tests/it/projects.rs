@@ -2,7 +2,7 @@
 //! there.
 
 use egui::{Key, Modifiers};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
@@ -105,4 +105,47 @@ fn file_recent_lists_saved_and_untitled_projects_and_opens_one() {
     until(&mut h, "the project opens in a tab of its own", |h| {
         h.query_all_by_label("bench").count() > 0 && h.query_by_label("Recent").is_none()
     });
+}
+
+/// A double-click on the project's tab edits its name in place; Enter names the project, which is saved under that
+/// name in the projects folder afterwards (FILE-14).
+#[test]
+fn double_clicking_the_tab_names_the_project_and_its_save_takes_the_name() {
+    use egui::{Event, PointerButton};
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let session = Session::on_files("roman", [1; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
+    let mut h = app_on(session.clone());
+    h.run_steps(3);
+    let at = h
+        .query_all_by_label("untitled")
+        .find(|n| n.accesskit_node().toggled().is_some())
+        .expect("the project's tab")
+        .rect()
+        .center();
+    // A step lasts a quarter of a second: a double-click may be slower than the default.
+    h.ctx.options_mut(|o| o.input_options.max_double_click_delay = 1.0);
+    h.hover_at(at);
+    h.step();
+    for _ in 0..2 {
+        for pressed in [true, false] {
+            h.event(Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+            h.step();
+        }
+    }
+    h.run_steps(3);
+    h.event(Event::Text("bench".to_owned()));
+    h.step();
+    h.key_press(Key::Enter);
+    h.run_steps(10);
+    until(&mut h, "the tab shows the new name", |h| {
+        h.query_all_by_label("bench").any(|n| n.accesskit_node().toggled().is_some())
+    });
+    let cx = CallContext::local();
+    let suggested = block_on(session.served().session().project().suggest_path(&cx)).expect("a path");
+    assert!(suggested.0.as_str().ends_with("/projects/bench.wwt"), "{}", suggested.0.as_str());
 }

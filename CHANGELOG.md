@@ -7,6 +7,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Added
 
+- Double-click on a project tab renames it; a saved project's file is renamed too (FILE-14).
+- The timeline's title shows the project's name (FILE-14).
 - A release tag builds Linux and Windows packages with launcher, checksums, attestations and a draft release (PLAT-45).
 - `session.analyses.start_span` analyses a span of a track alone, as a new lane whose head names the span (TL-255).
 - A selection's menu offers Analyse span: a spectrogram, bursts or rate of the selected span alone (TL-255).
