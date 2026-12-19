@@ -76,7 +76,18 @@ impl Session {
         place: (std::path::PathBuf, Limits),
         clock: Arc<dyn Clock>,
     ) -> Result<Self, sw_commands::ProjectError> {
-        Self::on_host(name, record, place, (clock, Arc::new(Threads)))
+        let (root, limits) = place;
+        Self::on_host(name, record, (sw_paths::Folders::under(root), limits), (clock, Arc::new(Threads)))
+    }
+
+    /// [Self::on_files] on `folders`, whose projects may lie apart from the data folder.
+    ///
+    /// # Errors
+    ///
+    /// When the folder or the file of the untitled project cannot be made.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn on_folders(name: &str, record: [u8; 16], folders: sw_paths::Folders, limits: Limits) -> Result<Self, sw_commands::ProjectError> {
+        Self::on_host(name, record, (folders, limits), (Arc::new(SystemClock::new()), Arc::new(Threads)))
     }
 
     /// [Self::on_files] with its background work run by `tasks`, such as a test's that holds a file's read.
@@ -91,7 +102,8 @@ impl Session {
         place: (std::path::PathBuf, Limits),
         tasks: Arc<dyn Tasks>,
     ) -> Result<Self, sw_commands::ProjectError> {
-        Self::on_host(name, record, place, (Arc::new(SystemClock::new()), tasks))
+        let (root, limits) = place;
+        Self::on_host(name, record, (sw_paths::Folders::under(root), limits), (Arc::new(SystemClock::new()), tasks))
     }
 
     /// [Self::on_files] on `clock`, its background work run by `tasks`.
@@ -99,11 +111,10 @@ impl Session {
     fn on_host(
         name: &str,
         record: [u8; 16],
-        (root, limits): (std::path::PathBuf, Limits),
+        (folders, limits): (sw_paths::Folders, Limits),
         (clock, tasks): (Arc<dyn Clock>, Arc<dyn Tasks>),
     ) -> Result<Self, sw_commands::ProjectError> {
         let actors = person(name, clock.as_ref());
-        let folders = sw_paths::Folders::under(root);
         Ok(Self::over(Commands::on_files(Arc::new(actors), clock, tasks, folders, record, limits)?))
     }
 
@@ -116,11 +127,12 @@ impl Session {
         let record = fresh_record();
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(root) = root {
-            return match Self::on_files(&name, record, root.clone(), limits) {
-                Ok(session) => (session, None),
+            let (folders, moved) = project_folders(root);
+            return match Self::on_folders(&name, record, folders.clone(), limits) {
+                Ok(session) => (session, moved),
                 Err(error) => {
                     let (session, also) = Self::in_memory(&name, record, limits);
-                    session.commands.use_folders(sw_paths::Folders::under(root));
+                    session.commands.use_folders(folders);
                     let text = format!("Projects cannot be saved: {error}: {}", source_of(&error));
                     (session, Some(also.map_or(text.clone(), |also| format!("{text}. {also}"))))
                 }
@@ -227,4 +239,17 @@ mod tests {
         let session = Session::new("", [1; 16]);
         assert_eq!(session.commands().actors().list()[0].id, actor_id(PERSON_FALLBACK));
     }
+}
+
+/// The folders of the app under the data folder `root`, its projects in `~/Scopewright` when the person's home is
+/// known; what lay in the data folder moves there once (PLAT-46). The second is the notice of that move.
+#[cfg(not(target_arch = "wasm32"))]
+fn project_folders(root: std::path::PathBuf) -> (sw_paths::Folders, Option<String>) {
+    let old = sw_paths::Folders::under(root.clone());
+    let Some(home) = sw_paths::this_user_folder() else {
+        return (old, None);
+    };
+    let folders = sw_paths::Folders::split(root, home);
+    let notice = sw_paths::migrate_projects(&old, &folders).notice(folders.home());
+    (folders, notice)
 }
