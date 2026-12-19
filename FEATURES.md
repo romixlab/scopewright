@@ -47,7 +47,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   temp folder's path is longer than `/tmp`, as on Windows. The comparison file holds the compared projects' absolute
   paths, so the session's size in the status bar reads 5.7 KiB, not 5.5 KiB.
 - 📋 **PLAT-5 Packages**: Linux first (Arch, Debian), then Windows and macOS. `later`
-- 🚧 **PLAT-45 Release builds**: a tag `vX.Y.Z` (stable) or `vX.Y.Z-beta.N` (beta) on a passed `next` builds the
+- ✅ **PLAT-45 Release builds**: a tag `vX.Y.Z` (stable) or `vX.Y.Z-beta.N` (beta) on a passed `next` builds the
   packages in `.github/workflows/release.yml`. x86_64 and aarch64 Linux build on Ubuntu 22.04, x86_64 Windows on
   windows-latest, all with `--profile deploy --locked`.
   - Each package is the release folder, files at its top: the app `scopewright`, the launcher `scopewright-launch`
@@ -56,7 +56,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   - The channel's manifest `CHANNEL.json` comes from vhrd_egui's `ve-release manifest`, unsigned; the tag makes a
     draft release of it all. A push that changes the workflow is a dry run: artifacts only, no release.
   - Actions are pinned by commit; only the attest and draft jobs may write.
-  - Open: the signing step that publishes a draft (P2482#19dec-1051e), the Windows installer and `install.sh`.
+  - Done: a dry run builds all three packages and the manifest; `gh attestation verify` passes on each.
 - 📋 **PLAT-6 Web build**: a subset of the native app for wasm32, as one bundle with both wgpu backends. Native-only
   functions show as disabled there. WebGPU where the page offers it, WebGL2 elsewhere; `?renderer=webgpu|webgl` and
   a setting force one, as rerun's web viewer does.
