@@ -5,6 +5,7 @@ use crate::process::Process;
 #[cfg(target_arch = "wasm32")]
 use crate::project;
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
 use sw_session_api::ChangeKind;
 use sw_session_api::{ProjectPathOwned, SESSION_NAME_MAX, StorageOwned};
 use wire_weaver::CallContext;
@@ -42,10 +43,14 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
         return Err(Error::unavailable(project::NO_FILES).into());
     }
 
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn rename(&self, cx: &CallContext, name: MaxLen<String, SESSION_NAME_MAX>) -> Reply<()> {
-        crate::renaming::rename(self.process, cx, name.as_str())
+        #[cfg(not(target_arch = "wasm32"))]
+        return crate::renaming::rename(self.process, cx, name.as_str())
             .await
-            .inspect(|()| self.process.note(ChangeKind::Sessions))
+            .inspect(|()| self.process.note(ChangeKind::Sessions));
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(project::NO_FILES).into());
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
