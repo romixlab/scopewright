@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-19
+
 ### Added
 
 - Double-click on a project tab renames it; a saved project's file is renamed too (FILE-14).

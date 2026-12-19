@@ -36,4 +36,4 @@ pub const ITEMS_VERSION: FullVersion<'static> = ww_api::full_version!();
 pub const WIRE: WireVersion = ww_api::wire_version!();
 
 /// The contract's version: raised with every change of its schema snapshot (`schema/v{VERSION}.json`).
-pub const VERSION: u32 = 10;
+pub const VERSION: u32 = 11;
