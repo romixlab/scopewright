@@ -14,7 +14,7 @@ use crate::file::{Kind, kind};
 use crate::lock::locked;
 use crate::process::Process;
 use crate::reading::Rewrite;
-use crate::sound::{self, Layer, Placing};
+use crate::sound::{self, Layer, Placing, Start};
 use crate::state::Session;
 use crate::{calls, memory};
 use std::sync::Arc;
@@ -205,12 +205,15 @@ struct Target {
 }
 
 impl Target {
-    /// Where a file `file` placed onto it from `start` begins, on `session`'s clock.
-    fn start(&self, start: OntoStart, session: &Session, file: &std::path::Path) -> Reply<SessionTime> {
+    /// Where a file `file` placed onto it from `start` begins, on `session`'s clock, and what dates its run there.
+    fn start(&self, start: OntoStart, session: &Session, file: &std::path::Path) -> Reply<Start> {
         match start {
-            OntoStart::Append => Ok(self.end),
-            OntoStart::At(at) => Ok(at),
-            OntoStart::FileTime => Ok(made(session, file)?.ok_or(CallError::Api(SessionError::Undated))?.at),
+            OntoStart::Append => Ok(Start::undated(self.end)),
+            OntoStart::At(at) => Ok(Start::undated(at)),
+            OntoStart::FileTime => {
+                let (at, source) = made_at(session, file)?.ok_or(CallError::Api(SessionError::Undated))?;
+                Ok(Start { at, dated: Some(sound::file_date(source)) })
+            }
             OntoStart::Unknown(_) => Err(calls::invalid(2, "a start of a later version")),
         }
     }
@@ -243,10 +246,9 @@ fn target(session: &Arc<Session>, track: TrackRef) -> Reply<Target> {
 
 /// When the file at `file`, which exists, says it was made, on `session`'s clock; `None` when it holds no date.
 fn made(session: &Session, file: &std::path::Path) -> Reply<Option<FileTime>> {
-    let Some((utc, source)) = sw_sound::made(file) else {
+    let Some((at, source)) = made_at(session, file)? else {
         return Ok(None);
     };
-    let at = sound::on_session(utc, session.clock.wall_zero()).ok_or(CallError::Api(SessionError::Io))?;
     let source = match source {
         MadeSource::Bext => FileTimeSource::Bext,
         MadeSource::ListInfo => FileTimeSource::ListInfo,
@@ -254,4 +256,13 @@ fn made(session: &Session, file: &std::path::Path) -> Reply<Option<FileTime>> {
         MadeSource::Modified => FileTimeSource::Modified,
     };
     Ok(Some(FileTime { at, source }))
+}
+
+/// When the file at `file` says it was made, on `session`'s clock, and what says so; `None` when it holds no date.
+fn made_at(session: &Session, file: &std::path::Path) -> Reply<Option<(SessionTime, MadeSource)>> {
+    let Some((utc, source)) = sw_sound::made(file) else {
+        return Ok(None);
+    };
+    let at = sound::on_session(utc, session.clock.wall_zero()).ok_or(CallError::Api(SessionError::Io))?;
+    Ok(Some((at, source)))
 }

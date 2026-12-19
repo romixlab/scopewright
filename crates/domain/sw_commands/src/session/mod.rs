@@ -23,11 +23,12 @@ use crate::state::Session;
 use crate::{colour, compare, opening, similar, tabs};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SessionId, TAPE_NAME_MAX, TargetOwned, TrackRef};
+use sw_items::tape::FileDate;
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
-    AlignmentOwned, COMPARED_MAX, ComparisonOwned, ProjectPathOwned, RECENT_MAX, RUNS_MAX, RecentProjectOwned, RunInfo, RunKind,
-    SESSION_NAME_MAX, SESSIONS_MAX, SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, UNTITLED_MAX, UntitledInfoOwned,
-    ViewLayoutOwned,
+    AlignmentOwned, COMPARED_MAX, ComparisonOwned, FileTimeSource, ProjectPathOwned, RECENT_MAX, RUNS_MAX, RecentProjectOwned, RunDate,
+    RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, UNTITLED_MAX,
+    UntitledInfoOwned, ViewLayoutOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -96,6 +97,21 @@ fn worded(arg: u8, text: &str) -> Reply<()> {
     }
 }
 
+/// What dates `run` (FILE-13).
+pub(crate) fn run_date(run: &sw_session::Run) -> Option<RunDate> {
+    let source = match run.kind() {
+        sw_session::RunKind::Recording | sw_session::RunKind::Bench => return Some(RunDate::Device),
+        sw_session::RunKind::File => run.dated()?,
+    };
+    Some(RunDate::File(match source {
+        FileDate::Bext => FileTimeSource::Bext,
+        FileDate::ListInfo => FileTimeSource::ListInfo,
+        FileDate::FlacTag => FileTimeSource::FlacTag,
+        FileDate::Modified => FileTimeSource::Modified,
+        FileDate::Unknown(n) => FileTimeSource::Unknown(n),
+    }))
+}
+
 /// `tape` as `session.tapes.list` lists it.
 fn tape_info(tape: &Tape) -> TapeInfoOwned {
     let runs = tape.runs().iter().map(|run| RunInfo {
@@ -107,6 +123,7 @@ fn tape_info(tape: &Tape) -> TapeInfoOwned {
         },
         start: run.start(),
         end: run.end(),
+        dated: run_date(run),
     });
     TapeInfoOwned {
         tape: tape.id(),

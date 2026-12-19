@@ -2516,6 +2516,65 @@
         ]
       }
     },
+    "session.tapes.move_runs": {
+      "description": "Moves runs `runs` of files on the session's clock as one group (FILE-13): the earliest to start at `start`, the others keeping their distance to it, each with its tracks, layers and results. The samples stay as read. Refused with `NotFileRun` for a run of no file, a file still read, or a file opened before a file's run could move.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/RunId"
+            },
+            "maxItems": 1024
+          },
+          "start": {
+            "type": "string",
+            "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+            "x-quantity": "point",
+            "x-origin": "SessionZero",
+            "x-unit": "s"
+          }
+        },
+        "required": [
+          "runs",
+          "start"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.tapes.extract": {
       "description": "Moves the runs of `tracks` to a new tape named `name`, else \"tape-N\", as one entry that `undo` takes back. A run moves whole, so `tracks` names every track of each; a tape left without runs goes.",
       "effects": [
@@ -11013,6 +11072,34 @@
       "description": "One rule of a policy.",
       "title": "Rule"
     },
+    "RunDate": {
+      "oneOf": [
+        {
+          "const": "Device",
+          "description": "The clock it was written on, set on UTC: a recording, or the acts of a bench."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "File": {
+              "$ref": "#/$defs/FileTimeSource"
+            }
+          },
+          "required": [
+            "File"
+          ],
+          "additionalProperties": false,
+          "description": "What the file it read says of when it was made."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What dates a run: where it stands is when it happened (FILE-13).",
+      "title": "RunDate"
+    },
     "RunId": {
       "type": "object",
       "properties": {
@@ -11096,6 +11183,17 @@
             }
           ],
           "description": "Where it ends; `None` while it is written."
+        },
+        "dated": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/RunDate"
+            }
+          ],
+          "description": "What says where it stands is when it happened; `None` for an undated run: a file without a date, or one placed or moved by hand (FILE-13)."
         }
       },
       "required": [
@@ -11395,7 +11493,7 @@
         },
         {
           "const": "NotFileRun",
-          "description": "No such run of a file in the session, or the file is still read."
+          "description": "No such run of a file in the session, the file is still read, or its run stands where it was made."
         },
         {
           "const": "Undated",

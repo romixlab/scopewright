@@ -273,6 +273,18 @@ pub struct RunInfo {
     pub start: SessionTime,
     /// Where it ends; `None` while it is written.
     pub end: Option<SessionTime>,
+    /// What says where it stands is when it happened; `None` for an undated run: a file without a date, or one placed
+    /// or moved by hand (FILE-13).
+    pub dated: Option<RunDate>,
+}
+
+/// What dates a run: where it stands is when it happened (FILE-13).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum RunDate {
+    /// The clock it was written on, set on UTC: a recording, or the acts of a bench.
+    Device,
+    /// What the file it read says of when it was made.
+    File(FileTimeSource),
 }
 
 /// How a run began.

@@ -67,7 +67,11 @@ async fn a_span_spectrogram_covers_only_its_span() {
     let shown = layers(&bench, over.output.track);
     let (start, end) = own_ticks(&bench, track, inside());
     let clock = clock_of(&bench, track.run);
-    assert_eq!(shown, vec![(over.output.run, Some((clock, start, end)))], "shown over the span alone, on the file's clock");
+    assert_eq!(
+        shown,
+        vec![(over.output.run, Some((clock, start, end)))],
+        "shown over the span alone, on the file's clock"
+    );
 }
 
 #[tokio::test(start_paused = true)]

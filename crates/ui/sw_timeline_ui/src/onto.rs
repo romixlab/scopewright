@@ -139,6 +139,7 @@ pub(crate) use hover::Hover;
 #[cfg(not(target_arch = "wasm32"))]
 mod hover {
     use super::{Shown, Zone, layout, shown_id};
+    use crate::notes::source;
     use egui::{Pos2, Rect, Ui};
     use eventfull_timeline::widget::Timeline;
     use eventfull_view::Orientation;
@@ -348,18 +349,6 @@ mod hover {
                 Some(Err(error)) => format!("{named} says no time it was made: {error}. A drop here is refused."),
             },
             Zone::NewTrack => format!("Open {named} as a track of its own, from the time its header says, else now"),
-        }
-    }
-
-    /// What says when a file was made, and the doubt a person should have about it.
-    fn source(source: FileTimeSource) -> (&'static str, &'static str) {
-        const NONE: &str = "";
-        match source {
-            FileTimeSource::Bext => ("its bext origination date", NONE),
-            FileTimeSource::ListInfo => ("its LIST INFO creation date", " A date without a time is midnight."),
-            FileTimeSource::FlacTag => ("its FLAC DATE tag", " A date without a time is midnight."),
-            FileTimeSource::Modified => ("the time it was last modified", " It may be wrong: a copy or an edit of the file changes it."),
-            FileTimeSource::Unknown(_) => ("a source this app does not know", NONE),
         }
     }
 

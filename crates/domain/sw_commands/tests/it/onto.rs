@@ -8,7 +8,7 @@ use crate::sound::{clip, path};
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId, TrackRef};
 use sw_capture_api::{Capture as _, TrackFilterOwned};
-use sw_session_api::{FileOpened, FileTimeSource, OntoStart, Session as _, SessionError, Spill, Tapes as _};
+use sw_session_api::{FileOpened, FileTimeSource, OntoStart, RunDate, RunInfo, Session as _, SessionError, Spill, Tapes as _};
 use sw_sound::{SoundRead as _, SoundStream as _, Stored, TrackSound};
 use sw_sound_testkit::Clip;
 use ww_si::Nanos;
@@ -42,9 +42,14 @@ fn layers(bench: &Bench, track: TrackId) -> Vec<RunId> {
 
 /// Where run `run` starts and ends, as the tapes list it.
 async fn span(bench: &Bench, run: RunId) -> (SessionTime, Option<SessionTime>) {
-    let tapes = bench.served.session().tapes().list(&Bench::person()).await.expect("the tapes");
-    let listed = tapes.iter().flat_map(|tape| tape.runs.iter()).find(|listed| listed.run == run).expect("listed");
+    let listed = listed(bench, run).await;
     (listed.start, listed.end)
+}
+
+/// Run `run` as the bench's session lists it.
+pub(crate) async fn listed(bench: &Bench, run: RunId) -> RunInfo {
+    let tapes = bench.served.session().tapes().list(&Bench::person()).await.expect("the tapes");
+    *tapes.iter().flat_map(|tape| tape.runs.iter()).find(|listed| listed.run == run).expect("listed")
 }
 
 /// A file placed at a time joins the earlier file's tape and track, both runs shown as its layers.
@@ -112,6 +117,9 @@ async fn a_wav_with_a_date_is_placed_at_it() {
     assert_eq!((said.at, said.source), (made, FileTimeSource::ListInfo), "09:30 from LIST INFO");
     let placed = onto(&bench, dated, track_of(&bench, at.run), OntoStart::FileTime).await;
     assert_eq!(span(&bench, placed.run).await.0, made, "placed at the time the file says");
+    let dated = listed(&bench, placed.run).await.dated;
+    assert_eq!(dated, Some(RunDate::File(FileTimeSource::ListInfo)), "dated by what the file says");
+    assert_eq!(listed(&bench, at.run).await.dated, None, "a file opened now is undated");
 }
 
 /// A file whose only time is the zero of an unset clock holds no date: `file_time` says none, and a start at its file

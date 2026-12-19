@@ -25,6 +25,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The `[updates]` settings, and the commands `updates.status`, `check`, `download`, `switch` and `restart` (PLAT-48).
 - The update bar in the bottom bar: versions, check, download, Restart, and "Updated to" after a restart (PLAT-48).
 - The Settings window has an Updates page for the `[updates]` settings (PLAT-48).
+- A file run keeps what dated it; its lane's info says so, and a modified time may be wrong (FILE-13).
 
 ### Changed
 

@@ -2,12 +2,13 @@
 //! agent's paths as far as the setting `agents.read_anywhere` reaches (AI-9).
 
 use crate::Bench;
+use crate::onto::listed;
 use crate::project::reach;
 use crate::session::{cycle, refused};
 use crate::sound::{clip, path};
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TapeRun};
-use sw_session_api::{FileOpened, Project as _, RunKind, Session as _, SessionError, Spill, Tapes as _};
+use sw_session_api::{FileOpened, FileTimeSource, Project as _, RunDate, RunKind, Session as _, SessionError, Spill, Tapes as _};
 use sw_sound_testkit::Clip;
 use ww_si::Nanos;
 
@@ -53,13 +54,16 @@ async fn a_broadcast_wav_starts_at_the_time_it_says() {
     let samples: Vec<i64> = (0..1920).map(|k| k * 8).collect();
     Clip { rate: 192_000, bytes: 2 }.bwf(&file, &samples, ("2026-12-17", "13:25:00")).expect("written");
     let file = file.to_str().expect("text");
-    sound(&bench, file, None).await;
+    let made = sound(&bench, file, None).await;
     let tapes = session.tapes().list(&cx).await.expect("the tapes");
     let start = tapes.first().and_then(|tape| tape.runs.first()).expect("the run").start;
     // The bench's session starts 2026-12-17 00:00 UTC.
     assert_eq!(start.raw(), (13 * 3600 + 25 * 60) * 1_000_000_000, "13:25 on the day the session started");
+    let dated = Some(RunDate::File(FileTimeSource::Bext));
+    assert_eq!(listed(&bench, made.run).await.dated, dated, "dated by its bext chunk");
     let at = SessionTime::new(Nanos::new(1_000_000_000));
-    sound(&bench, file, Some(at)).await;
+    let asked = sound(&bench, file, Some(at)).await;
+    assert_eq!(listed(&bench, asked.run).await.dated, None, "a time asked dates nothing");
     let tapes = session.tapes().list(&cx).await.expect("the tapes");
     let starts: Vec<_> = tapes.first().expect("tape 1").runs.iter().map(|run| run.start).collect();
     assert!(starts.contains(&at), "the time asked wins: {starts:?}");

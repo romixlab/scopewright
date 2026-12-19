@@ -500,6 +500,17 @@
           "type": "string",
           "maxLength": 255,
           "description": "The file's name, without its folder. At most 255 bytes of UTF-8."
+        },
+        "dated": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/FileDate"
+            }
+          ],
+          "description": "What dated the run where it stands: null for a run placed by hand, or written before w1.10. Since w1.10."
         }
       },
       "required": [
@@ -509,6 +520,28 @@
       "additionalProperties": false,
       "description": "The name of the file a run of a tape read. Since w1.7.",
       "title": "RunFile"
+    },
+    "FileDate": {
+      "oneOf": [
+        {
+          "const": "Bext",
+          "description": "A Broadcast WAV's bext origination date and time."
+        },
+        {
+          "const": "ListInfo",
+          "description": "A WAV's LIST INFO creation date (ICRD)."
+        },
+        {
+          "const": "FlacTag",
+          "description": "A FLAC file's DATE tag."
+        },
+        {
+          "const": "Modified",
+          "description": "The time the file was last modified, which a copy or an edit changes."
+        }
+      ],
+      "description": "What says when a file was made, which dates the run that stands there. Since w1.10.",
+      "title": "FileDate"
     },
     "Tape": {
       "type": "object",

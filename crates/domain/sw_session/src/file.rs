@@ -16,7 +16,7 @@ use std::sync::Arc;
 use sw_api_types::eventfull_core::TypedItemOwned;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId};
 use sw_capture::{Capture, CaptureError, Captures, ClockKey, RunPlace, TickSpan};
-use sw_items::tape::FILE_NAME_MAX;
+use sw_items::tape::{FILE_NAME_MAX, FileDate};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
@@ -31,6 +31,8 @@ pub struct FileRun {
     captures: Captures,
     /// The file's name, which the run keeps.
     file: Option<MaxLen<String, FILE_NAME_MAX>>,
+    /// What dates the run where it stands, which it keeps.
+    dated: Option<FileDate>,
     /// The track of an earlier file it is a layer of: shown there over its own span alone (FILE-4).
     layer_of: Option<TrackId>,
 }
@@ -50,6 +52,11 @@ impl FileRun {
     /// Names the run by its file, `file`.
     pub fn name(&mut self, file: MaxLen<String, FILE_NAME_MAX>) {
         self.file = Some(file);
+    }
+
+    /// Dates the run by `dated`: it stands where the file says it was made (FILE-13).
+    pub fn dated(&mut self, dated: FileDate) {
+        self.dated = Some(dated);
     }
 
     /// Makes the run a layer of track `track` of an earlier file, which the caller writes its samples on: once added,
@@ -103,6 +110,7 @@ impl Tapes {
             placed: true,
             captures: self.captures().clone(),
             file: None,
+            dated: None,
             layer_of: None,
         })
     }
@@ -129,6 +137,7 @@ impl Tapes {
             placed: false,
             captures: self.captures().clone(),
             file: None,
+            dated: None,
             layer_of: None,
         })
     }
@@ -156,11 +165,12 @@ impl Tapes {
                 return Err(refused);
             }
         };
-        let FileRun { capture, clock, file, layer_of, .. } = run;
+        let FileRun { capture, clock, file, dated, layer_of, .. } = run;
         let id = capture.id();
         capture.close().map_err(TapeError::Capture)?;
         let mut closed = self.shown_file((id, clock), layer_of, span)?;
         closed.file = file;
+        closed.dated = dated;
         Ok(self.add_run(at, joins, closed))
     }
 
@@ -208,12 +218,13 @@ impl Tapes {
     fn replace_checked(&mut self, old: RunId, new: FileRun, span: TickSpan) -> Result<TapeRun, TapeError> {
         let (at, nth) = self.locate(old).expect("checked by the caller");
         let (_, held) = self.run(old).expect("checked by the caller");
-        let file = held.file.clone();
+        let (file, dated) = (held.file.clone(), held.dated);
         let FileRun { capture, clock, layer_of, .. } = new;
         let id = capture.id();
         capture.close().map_err(TapeError::Capture)?;
         let mut copy = self.shown_file((id, clock), layer_of, span)?;
         copy.file = file;
+        copy.dated = dated;
         let tape = self.tapes.get_mut(at).expect("located");
         let slot = tape.runs.get_mut(nth).expect("located");
         let dropped = core::mem::replace(slot, copy);
@@ -270,7 +281,12 @@ impl Tapes {
         let placement = self.captures().placement();
         for &(id, clock, _) in &moving {
             let shift = placement.shift(clock).ok_or(TapeError::Capture(CaptureError::Unplaced(clock)))?;
-            self.run_mut(id).replace(RunPlace { clock, shift });
+            let (at, nth) = self.locate(id).expect("a run of the session");
+            let tape = self.tapes.get_mut(at).expect("located");
+            tape.stored = false;
+            let run = tape.runs.get_mut(nth).expect("located");
+            run.replace(RunPlace { clock, shift });
+            run.dated = None;
         }
         self.moved.tapes = true;
         Ok(())
@@ -317,6 +333,7 @@ mod tests {
     use crate::{Joins, RunKind, TapeError, Tapes};
     use sw_api_types::{RunId, SessionTime};
     use sw_capture::{Captures, Tick, TickSpan};
+    use sw_items::tape::FileDate;
 
     fn tapes() -> Tapes {
         Tapes::new(Captures::in_memory(crate::fixtures::clock([7; 16])).expect("a store in memory"), [7; 16])
@@ -427,6 +444,22 @@ mod tests {
             .iter()
             .flat_map(|tape| tape.runs().iter().map(|run| (run.id(), run.start(), run.end())))
             .collect()
+    }
+
+    #[test]
+    fn a_file_run_keeps_its_date_until_it_moves() {
+        let mut tapes = tapes();
+        let mut run = tapes.begin_file(&Joins::Gathering, None, at(10)).expect("begun");
+        run.name(ww_api::prelude::MaxLen::new("a.wav".to_owned()).expect("a short name"));
+        run.dated(FileDate::Modified);
+        let id = tapes.add_file(run, Joins::Gathering, own(20)).expect("added").run;
+        tapes.store().expect("stored");
+        let again = Tapes::stored(tapes.captures().clone(), [7; 16]).expect("read again");
+        let dated = |tapes: &Tapes| tapes.run(id).and_then(|(_, run)| run.dated());
+        assert_eq!(dated(&again), Some(FileDate::Modified), "a saved run keeps what dated it");
+        tapes.move_file_runs(&[id], at(500)).expect("moved");
+        assert_eq!(dated(&tapes), None, "a run moved by hand is dated no more");
+        assert!(tapes.unstored(), "a save stores the move");
     }
 
     #[test]

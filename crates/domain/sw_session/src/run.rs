@@ -7,7 +7,7 @@ use crate::who::WhoTrack;
 use sw_api_types::{ActViewOwned, ActorId, ItemRef, RunId, SessionTime, TimeRange};
 use sw_capture::eventfull_store::{EventItem, Refused, RunSnapshot, StoreError};
 use sw_capture::{Capture, CaptureError, Captures, ClockKey, Recorder, RunPlace, TickSpan};
-use sw_items::tape::FILE_NAME_MAX;
+use sw_items::tape::{FILE_NAME_MAX, FileDate};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
@@ -45,6 +45,8 @@ pub struct Run {
     pub(crate) recorder: Option<Recorder>,
     /// The name of the file a run of [RunKind::File] read (FILE-4).
     pub(crate) file: Option<MaxLen<String, FILE_NAME_MAX>>,
+    /// What the file says of when it was made, for a run of [RunKind::File] that stands there (FILE-13).
+    pub(crate) dated: Option<FileDate>,
 }
 
 impl core::fmt::Debug for Run {
@@ -76,6 +78,7 @@ impl Run {
             buses: BusTracks::default(),
             recorder: None,
             file: None,
+            dated: None,
         }
     }
 
@@ -99,6 +102,7 @@ impl Run {
             buses: BusTracks::default(),
             recorder: None,
             file: None,
+            dated: None,
         }
     }
 
@@ -134,6 +138,12 @@ impl Run {
     /// The name of the file it read, for a run of [RunKind::File] (FILE-4).
     pub fn file(&self) -> Option<&str> {
         self.file.as_deref().map(String::as_str)
+    }
+
+    /// What dates a run of [RunKind::File]: what the file says of when it was made, where the run stands there;
+    /// `None` for a file run placed by hand or moved (FILE-13).
+    pub fn dated(&self) -> Option<FileDate> {
+        self.dated
     }
 
     /// Where it sits on the session's clock.

@@ -17,10 +17,11 @@ use crate::reading::{self, Plan, Rewrite};
 use std::path::{Path, PathBuf};
 use sw_api_types::{SessionTime, TAPE_NAME_MAX, TapeId, TrackId};
 use sw_capture::Tick;
+use sw_items::tape::FileDate;
 use sw_session::Joins;
 use sw_session_api::{OpenedFile, SessionError, Spill};
 use sw_settings::Bytes;
-use sw_sound::{SoundError, SoundFile, Stored};
+use sw_sound::{MadeSource, SoundError, SoundFile, Stored};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -40,6 +41,22 @@ pub(crate) struct Found {
     pub(crate) sound: SoundFile,
     /// Bytes its samples take in the store; the file's size where its header does not count them.
     pub(crate) bytes: Bytes,
+}
+
+/// Where a sound file's first sample goes, and what dates the run there.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Start {
+    /// Where, on the session's clock.
+    pub(crate) at: SessionTime,
+    /// What says the file was made then; `None` for a time asked or now (FILE-13).
+    pub(crate) dated: Option<FileDate>,
+}
+
+impl Start {
+    /// At `at`, undated: a time asked, or now.
+    pub(crate) fn undated(at: SessionTime) -> Self {
+        Self { at, dated: None }
+    }
 }
 
 /// Where a sound file's run goes.
@@ -73,7 +90,7 @@ pub(crate) struct Layer {
 /// tape or on a tape of its own when `own_tape`: a job reads it.
 pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_tape): (Option<SessionTime>, bool)) -> Reply<OpenedFile> {
     let found = find(process, cx, path)?;
-    let start = start.unwrap_or_else(|| process.session(cx).clock.now());
+    let start = Start::undated(start.unwrap_or_else(|| process.session(cx).clock.now()));
     let placing = if own_tape { Placing::OwnTape } else { Placing::Gathering };
     read(process, cx, found, (start, placing, Spill::Later), "session.tapes.open_sound")
 }
@@ -95,7 +112,7 @@ pub(crate) fn read(
     process: &Process,
     cx: &CallContext,
     found: Found,
-    (start, placing, spill): (SessionTime, Placing, Spill),
+    (start, placing, spill): (Start, Placing, Spill),
     command: &'static str,
 ) -> Reply<OpenedFile> {
     let session = process.session(cx);
@@ -136,10 +153,23 @@ pub(crate) fn read(
 }
 
 /// Where a sound file starts without a time asked: the time its own header says it was made (a Broadcast WAV's
-/// `bext` origination), else now (FILE-3).
-pub(crate) fn made_or_now(process: &Process, cx: &CallContext, file: &Path) -> SessionTime {
+/// `bext` origination), dated so, else now, undated (FILE-3, FILE-13).
+pub(crate) fn made_or_now(process: &Process, cx: &CallContext, file: &Path) -> Start {
     let session = process.session(cx);
-    header_time(file, session.clock.wall_zero()).unwrap_or_else(|| session.clock.now())
+    match header_time(file, session.clock.wall_zero()) {
+        Some(at) => Start { at, dated: Some(FileDate::Bext) },
+        None => Start::undated(session.clock.now()),
+    }
+}
+
+/// What dates a run that stands where `source` says its file was made (FILE-13).
+pub(crate) fn file_date(source: MadeSource) -> FileDate {
+    match source {
+        MadeSource::Bext => FileDate::Bext,
+        MadeSource::ListInfo => FileDate::ListInfo,
+        MadeSource::FlacTag => FileDate::FlacTag,
+        MadeSource::Modified => FileDate::Modified,
+    }
 }
 
 /// Where on the session's clock, whose time 0 is `wall_zero` in UTC, the file says it was made.

@@ -1075,7 +1075,11 @@ This file is the single source of truth for what Scopewright does, what is broke
     `sw_timeline_ui/tests/it/runs.rs`, `views.rs`.
   - Planned: an undated file into a session of dated runs asks each time: after the last run, at the cursor or at a
     typed time. The first dated file into a session of undated runs offers to anchor them to a date as one group.
-  - Planned: a run's info names where its date came from; one from a modified time is marked so.
+  - Done: a file run keeps what dated it: a `bext` chunk, a `LIST INFO` date, a FLAC tag or the modified time
+    (`sw_items` `RunFile.dated`, w1.10; `sw_session/src/file.rs`). A time asked, now, or a move leaves it undated.
+    `RunInfo.dated` says so, and a sound lane's info window has a Date row; a modified time may be wrong
+    (`sw_commands/src/session/mod.rs`, `sw_timeline_ui/src/notes.rs`). Tests: `sw_session/src/file.rs`,
+    `sw_commands/tests/it/files.rs`, `onto.rs`.
   - Planned: a dated session folds gaps over 10 min (a setting), and its ruler shows the date at day changes.
 - 📋 **NET-1 Network packets**: pcap and pcapng import, dissectors written from the specifications, flows, a
   display filter. `later`

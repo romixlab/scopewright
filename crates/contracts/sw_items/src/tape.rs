@@ -64,6 +64,23 @@ pub struct RunFile<'i> {
     pub run: RunId,
     /// The file's name, without its folder.
     pub name: MaxLen<&'i str, FILE_NAME_MAX>,
+    /// What dated the run where it stands: none for a run placed by hand, or written before `w1.10` (FILE-13).
+    #[since = "w1.10"]
+    #[default = None]
+    pub dated: Option<FileDate>,
+}
+
+/// What says when a file was made, which dates the run that stands there (FILE-13).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum FileDate {
+    /// A Broadcast WAV's `bext` origination date and time.
+    Bext,
+    /// A WAV's `LIST` `INFO` creation date (`ICRD`).
+    ListInfo,
+    /// A FLAC file's `DATE` tag.
+    FlacTag,
+    /// The time the file was last modified, which a copy or an edit changes.
+    Modified,
 }
 
 /// One run of a tape: a recording, the acts of a bench, a file opened.

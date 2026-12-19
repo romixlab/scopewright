@@ -10,7 +10,7 @@
 
 use crate::calls::{connection, tape_error};
 use crate::marks;
-use crate::sound::{Found, NOT_OPENED};
+use crate::sound::{Found, NOT_OPENED, Start};
 use crate::state::Session;
 use core::ops::ControlFlow;
 use std::sync::Arc;
@@ -52,8 +52,8 @@ pub(crate) struct Plan {
     pub(crate) layer: Option<TrackId>,
     /// The tape its run joins.
     pub(crate) joins: Joins,
-    /// Where its first sample goes.
-    pub(crate) start: SessionTime,
+    /// Where its first sample goes, and what dates its run there.
+    pub(crate) start: Start,
     /// How its track stores a sample: as the file does, or as the track it is a layer of holds both (FILE-4, FILE-10).
     pub(crate) stored: Stored,
     /// The runs of the track it is a layer of, oldest first, to write anew as `stored` (FILE-10).
@@ -86,8 +86,11 @@ pub(crate) struct Rewrite {
 pub(crate) fn start(session: &Arc<Session>, cx: &CallContext, plan: Plan) -> Reply<(JobId, RunId)> {
     let me = session.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let source = sw_sound::source_item(&sw_sound::source(&plan.found.sound)).map_err(|e| Error::internal(e.to_string()))?;
-    let mut run = session.tapes().begin_file(&plan.joins, Some(source), plan.start).map_err(tape_error)?;
+    let mut run = session.tapes().begin_file(&plan.joins, Some(source), plan.start.at).map_err(tape_error)?;
     run.name(plan.file.clone());
+    if let Some(dated) = plan.start.dated {
+        run.dated(dated);
+    }
     if let Some(track) = plan.layer {
         run.layer_of(track);
     }

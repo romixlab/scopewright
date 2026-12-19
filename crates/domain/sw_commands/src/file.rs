@@ -60,7 +60,7 @@ fn open_sound(
     if spill == Spill::Ask && asks && memory::can_spill(&process.session(cx)) {
         return Ok(FileOpened::SpillAsked { bytes: found.bytes });
     }
-    let start = at.unwrap_or_else(|| sound::made_or_now(process, cx, &found.file));
+    let start = at.map_or_else(|| sound::made_or_now(process, cx, &found.file), sound::Start::undated);
     sound::read(process, cx, found, (start, sound::Placing::Gathering, spill), "session.tapes.open_file").map(FileOpened::Sound)
 }
 

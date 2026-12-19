@@ -245,7 +245,7 @@ impl Drawn {
         timeline.set_decoders(Arc::new(decoders(commands.describers())));
         timeline.set_lane_actions(actions);
         timeline.set_selection_actions(spans);
-        timeline.set_lane_notes(Some(notes::lane_notes(Arc::clone(captures.store()))));
+        timeline.set_lane_notes(Some(notes::lane_notes(Arc::clone(captures.store()), commands.clone())));
         let named = commands.clone();
         timeline.set_run_names(Some(Box::new(move |run| named.file_of(run))));
         timeline.set_comments(Some(CommentView::new(key)));
