@@ -71,8 +71,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   owner's minisign key, publishes the draft and puts `CHANNEL.json` and its `.minisig` on the fixed `manifest`
   release the app reads. A `vX.Y.Z-beta.N` tag publishes a pre-release and moves only `beta.json`.
   - The keys: `deploy/release-keys/release.pub` and `backup.pub`, made with stock `minisign -G`; the secret keys stay
-    on the owner's PC, encrypted. The secret key is read from `SCOPEWRIGHT_RELEASE_KEY` (default
-    `~/.minisign/minisign.key`); its passphrase is typed, or piped from KeePassXC with `--passphrase-stdin`.
+    in the owner's KeePassXC, encrypted. `keepassxc-cli` reads the attachment `scopewright.key` of the entry
+    "Scopewright signing key" from the database at `SCOPEWRIGHT_RELEASE_KDBX` into a pipe, never a file; the
+    database password and the key's passphrase are typed.
   - Code: `justfile` (`release-sign`), `deploy/release-keys/`. Tests: vhrd_egui `ve_release_cli_fixture`.
 - 🚧 **PLAT-52 Windows installer and `scopewright self`**: `Scopewright-VERSION-setup.exe`, built with Inno Setup 7
   in the release workflow's Windows job (`deploy/scopewright.iss`). Per user, no administrator: the launcher as
