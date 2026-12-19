@@ -30,7 +30,7 @@ impl Captures {
         Ok(())
     }
 
-    /// Takes back every put that shows `run`, so the store may hide it.
+    /// Takes back every put that shows `run`, those a later put hides included, so the store may hide it.
     ///
     /// # Errors
     ///
@@ -38,8 +38,8 @@ impl Captures {
     pub fn unshow(&self, run: RunId) -> Result<(), CaptureError> {
         let snap = self.store().snapshot()?;
         let mut puts: Vec<(FactRef, Vec<TrackId>)> = Vec::new();
-        for (track, layers) in &snap.layers {
-            for layer in layers.iter().filter(|layer| layer.run == run) {
+        for track in snap.layers.keys() {
+            for layer in self.store().stack(*track).iter().filter(|layer| layer.run == run) {
                 let Shows::Put(put) = layer.by else { continue };
                 match puts.iter_mut().find(|(known, _)| *known == put) {
                     Some((_, tracks)) => tracks.push(*track),

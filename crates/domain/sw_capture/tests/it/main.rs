@@ -132,3 +132,29 @@ fn a_file_another_writer_holds_is_locked_and_opens_to_read() {
     let missing = Captures::open(&dir.path().join("dir/none.wwt"), 1, session(1, NOW));
     assert!(missing.is_err_and(|error| !error.locked()), "another failure is no lock");
 }
+
+/// A run that a later run hides over its track is dropped all the same: its hidden put is taken back first.
+#[test]
+fn a_run_hidden_by_a_later_run_is_dropped() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let captures = Captures::open(&dir.path().join("hidden.wwt"), 1, session(1, NOW)).expect("a project file");
+    let mut ids = Vec::new();
+    for job in [7, 8] {
+        let mut run = captures.begin(job).expect("a run");
+        let (track, _) = run.add_events(&TEXT, TrackHints::default()).expect("a track");
+        ids.push((run.id(), track));
+        run.close().expect("closed");
+    }
+    captures.seal().expect("sealed");
+    let [(old, track), (new, same)] = ids.as_slice() else {
+        panic!("two runs")
+    };
+    assert_eq!(track, same, "both runs hold the track");
+    captures.show(*old).expect("shown");
+    captures.show(*new).expect("shown over it");
+    captures.drop_run(*old).expect("dropped");
+    let stack = captures.store().stack(*track);
+    assert!(stack.iter().all(|layer| layer.run != *old), "nothing shows the dropped run: {stack:?}");
+    let shown: Vec<_> = captures.store().layers(*track).iter().map(|layer| layer.run).collect();
+    assert_eq!(shown, [*new], "the later run still shows");
+}

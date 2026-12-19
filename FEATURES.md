@@ -806,6 +806,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🚧 **TL-253 Spectrogram corner tile**: at some zoom levels a heat-map lane drew a block of the wrong run's cells in
   one corner: eventfull kept a lane's cells per track, not per run, so a lane laid out from another run of its track
   drew the earlier run's. Fixed by eventfull's TL-252 (`strip.rs`); missing: the eventfull pin.
+- ✅ **TL-254 A hidden run is dropped**: a run that a later run hid over its track could not be dropped: the store
+  refused it as still shown. `Captures::unshow` now also takes back the puts a later put hides
+  (`sw_capture/src/shown.rs`). Test: `sw_capture/tests/it/main.rs`.
 - 📋 **TL-245 A waiting lane shows stale**: while a run on an analysed lane waits for its part (TL-244), the result
   lane's status light shows stale. Waits on eventfull's status light (its TL-243).
 - ✅ **TL-246 The timeline meets its tile's edges**: the gap between tiles was gone, but the timeline sat 8 points

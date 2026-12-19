@@ -22,6 +22,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - A spectrogram lane no longer draws another run's cells in a corner at some zoom levels (TL-253).
 - A build in a new Cargo home found no wire_weaver checkout: the lock names its commit (PLAT-43).
+- A run hidden by a later run over its track can be dropped; the store no longer refuses it (TL-254).
 
 ## [0.26.0] - 2026-12-18
 
