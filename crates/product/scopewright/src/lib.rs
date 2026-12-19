@@ -25,6 +25,11 @@ pub use settings::{Layered, Sources};
 /// shows the right icon, and names the folder eframe keeps `app.ron` in.
 pub const APP_ID: &str = "scopewright";
 
+/// The Windows AppUserModelID of the window and of the Start menu entry the installer makes
+/// (`deploy/scopewright.iss`), so the taskbar groups and pins the window under that entry and not under the
+/// release's own program, whose path changes with every release.
+pub const APP_USER_MODEL_ID: &str = "VHRD.Scopewright";
+
 /// Name shown in the title bar and the launcher.
 pub const DISPLAY_NAME: &str = "Scopewright";
 

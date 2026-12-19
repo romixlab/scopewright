@@ -169,6 +169,7 @@ ve_app = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_launch = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
+ve_release = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_os = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_settings = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }

@@ -1,5 +1,5 @@
 //! The command line: the window without a subcommand, `mcp` for an agent that starts its MCP server as a program,
-//! and `config` and `check` for the settings.
+//! `config` and `check` for the settings, and `self` and `--self-check` for the install (PLAT-52).
 
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueHint};
 use clap_complete::engine::{ArgValueCandidates, CompletionCandidate};
@@ -13,6 +13,7 @@ const EXAMPLES: &str = "Examples:
   claude mcp add scopewright -- scopewright mcp        let Claude Code use the running app
   scopewright config show --origin                     the settings and where each value comes from
   scopewright --set mcp.socket=false                   a window that takes no agents this run
+  scopewright self releases                            the kept releases of this install
   source <(COMPLETE=bash scopewright)                  complete commands and windows in bash (also zsh, fish)";
 
 /// What `scopewright mcp --help` says after its options.
@@ -34,9 +35,23 @@ Examples:
   scopewright config show mcp --json       the MCP settings as JSON
   scopewright check                        refuse what a file has wrong";
 
+/// What `scopewright self --help` says after its options.
+const SELF_HELP: &str = "An install keeps several releases side by side and starts the current one. The
+installer and the updater add releases; these commands do it by hand. Settings,
+data and projects stay where they are.
+
+Examples:
+  scopewright self releases                 the kept releases, the current one marked
+  scopewright self switch 0.27.0-ab12cd3    run that release from the next start
+  scopewright self install --local          add this build as a new release, on trial";
+
 /// What the arguments ask for.
 #[derive(Debug, Parser)]
-#[command(name = "scopewright", about = env!("CARGO_PKG_DESCRIPTION"), after_help = EXAMPLES)]
+#[command(
+    name = "scopewright",
+    about = env!("CARGO_PKG_DESCRIPTION"),
+    after_help = EXAMPLES
+)]
 pub struct Cli {
     /// When the output is coloured.
     #[command(flatten)]
@@ -47,6 +62,9 @@ pub struct Cli {
     /// Set the setting KEY to VALUE for this run, over the files and variables; read as its variable is
     #[arg(long, global = true, value_name = "KEY=VALUE", value_parser = key_value, add = ArgValueCandidates::new(set_keys))]
     pub set: Vec<(String, String)>,
+    /// Check that this release can run here, say which release of which install it is, and exit
+    #[arg(long, exclusive = true)]
+    pub self_check: bool,
     /// What to do instead of opening the window.
     #[command(subcommand)]
     pub command: Option<Command>,
@@ -73,6 +91,55 @@ pub enum Command {
                             scopewright --config bench.toml check            with bench.toml as the project file"
     )]
     Check,
+    /// Install this release, list the kept releases, switch between them
+    #[command(name = "self", after_help = SELF_HELP)]
+    SelfManage {
+        #[command(subcommand)]
+        command: SelfCommand,
+    },
+}
+
+/// What `self` does.
+#[derive(Debug, PartialEq, Eq, Subcommand)]
+pub enum SelfCommand {
+    /// Add the release folder this program runs from to the install and make it the current release
+    #[command(
+        after_help = "The installer and install.sh run it from the unpacked release. An installed release counts as good \
+                      at once; a --local one runs on trial until its window has come up.\n\n\
+                      Examples:\n  scopewright self install            the release as published\n  \
+                      scopewright self install --local    a build of this PC, as VERSION-COMMIT-localN"
+    )]
+    Install {
+        /// Add it as a new local build, VERSION-COMMIT-localN, on trial
+        #[arg(long)]
+        local: bool,
+        #[command(flatten)]
+        root: Root,
+    },
+    /// List the kept releases: id, version, where it came from, current, good, on trial, failed
+    #[command(after_help = "Examples:\n  scopewright self releases")]
+    Releases {
+        #[command(flatten)]
+        root: Root,
+    },
+    /// Make a kept release the current one; it runs from the next start, on trial unless it is the good one
+    #[command(after_help = "Examples:\n  scopewright self switch 0.27.0-ab12cd3    back to an earlier release")]
+    Switch {
+        /// The release's id, as `scopewright self releases` lists it
+        id: String,
+        #[command(flatten)]
+        root: Root,
+    },
+}
+
+/// Where the install is: on Windows `--root` or `%LOCALAPPDATA%\Programs\Scopewright`, on Linux always
+/// `~/.local/lib/scopewright` with the launcher in `~/.local/bin`.
+#[derive(Debug, Default, PartialEq, Eq, clap::Args)]
+pub struct Root {
+    /// The install folder [default: %LOCALAPPDATA%\Programs\Scopewright]
+    #[cfg(windows)]
+    #[arg(long, value_name = "DIR", value_hint = ValueHint::DirPath)]
+    pub root: Option<PathBuf>,
 }
 
 /// What `config` shows.
@@ -155,7 +222,7 @@ fn setting_keys() -> Vec<CompletionCandidate> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cli, Command};
+    use super::{Cli, Command, SelfCommand};
     use clap::{CommandFactory as _, Parser as _};
     use sw_serve::Window;
 
@@ -172,9 +239,26 @@ mod tests {
         for name in subcommands {
             assert!(cli.contains(&name.as_str()), "the launcher would start `scopewright {name}` as the window");
         }
-        for flag in ["--version", "-V", "--help", "-h"] {
+        for flag in ["--version", "-V", "--help", "-h", "--self-check"] {
             assert!(cli.contains(&flag), "the launcher would start `scopewright {flag}` as the window");
         }
+    }
+
+    #[test]
+    fn the_self_check_stands_alone() {
+        let cli = Cli::try_parse_from(["scopewright", "--self-check"]).expect("it parses");
+        assert!(cli.self_check && cli.command.is_none(), "{cli:?}");
+        let error = Cli::try_parse_from(["scopewright", "--self-check", "--set", "a=b"]).expect_err("refused");
+        assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict, "{error}");
+    }
+
+    #[test]
+    fn self_switch_takes_a_release() {
+        let cli = Cli::try_parse_from(["scopewright", "self", "switch", "0.27.0-ab12cd3"]).expect("it parses");
+        let Some(Command::SelfManage { command: SelfCommand::Switch { id, .. } }) = cli.command else {
+            panic!("not a switch: {cli:?}");
+        };
+        assert_eq!(id, "0.27.0-ab12cd3");
     }
 
     #[test]

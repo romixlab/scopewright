@@ -6,6 +6,8 @@ mod agents_socket;
 mod analysis;
 mod devices;
 mod import;
+#[cfg(target_os = "linux")]
+mod install;
 mod keep;
 mod layouts;
 mod log;

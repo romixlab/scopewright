@@ -63,9 +63,10 @@ test-against lib rev *also:
     {{ if also == "" { "true" } else { "cargo update " + prepend("-p ", also) } }}
     {{ just_executable() }} test-all
 
-# Re-render the window icon from deploy/scopewright.svg
+# Re-render the window icon and the Windows installer's icon from deploy/scopewright.svg
 icon:
     rsvg-convert -w 256 -h 256 deploy/scopewright.svg -o crates/product/scopewright/assets/icon_256.png
+    magick -background none deploy/scopewright.svg -define icon:auto-resize=256,64,48,32,24,16 deploy/scopewright.ico
 
 # binkeep's kept releases where it is installed (the set links the entry and icon, KEEP-36), else cargo install and
 # a copy of the two files.

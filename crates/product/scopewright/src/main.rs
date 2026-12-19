@@ -6,6 +6,7 @@
 
 mod cli;
 mod config;
+mod install;
 
 use cli::Command;
 use core::error::Error;
@@ -26,11 +27,14 @@ fn main() -> vc_ui::Exit {
     let sources = config::sources(&tool, &cli);
     let (out, err) = (&mut std::io::stdout(), &mut std::io::stderr());
     let ran: Result<(), Box<dyn Error>> = match &cli.command {
+        None if cli.self_check => install::self_check(&build, out).map_err(Into::into),
+        Some(_) if cli.self_check => Err("--self-check stands alone: give it without a command".into()),
         // an app has to start: a bad value falls back and is a warning in the window
         None => window(build, Layered::load(tool, sources)).map_err(Into::into),
         Some(Command::Mcp { window }) => sw_serve::stdio(*window).map_err(Into::into),
         Some(Command::Config { command }) => config::config(&tool, &sources, command, out, err).map_err(Into::into),
         Some(Command::Check) => config::check(sources.layers(&tool), out, err).map_err(Into::into),
+        Some(Command::SelfManage { command }) => install::run(command, &build, out).map_err(Into::into),
     };
     vc_ui::finish("scopewright", ran, |_| None)
 }
@@ -44,6 +48,12 @@ fn window(info: BuildInfo, layered: Layered) -> eframe::Result {
         tracing::warn!("{text}");
     }
     logweaver_marks::info!("started {version}, commit {commit}", version = info.version, commit = info.git_sha);
+
+    // The taskbar groups the window under the Start menu entry, which carries the same id (deploy/scopewright.iss).
+    if let Err(error) = ve_launch::launch::set_app_id(scopewright::APP_USER_MODEL_ID) {
+        let error = Text::format(format_args!("{error}"));
+        logweaver_marks::warn!("the AppUserModelID was refused: {error}", error = error.as_str());
+    }
 
     // A start that died before its first frame moves the saved state aside (ve_basics StartupGuard).
     let guard = ve_basics::StartupGuard::begin(eframe::storage_dir(APP_ID));
