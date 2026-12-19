@@ -49,6 +49,12 @@ fn window(info: BuildInfo, layered: Layered) -> eframe::Result {
     }
     logweaver_marks::info!("started {version}, commit {commit}", version = info.version, commit = info.git_sha);
 
+    // The taskbar groups the window under the Start menu entry, which carries the same id (deploy/scopewright.iss).
+    if let Err(error) = ve_launch::launch::set_app_id(scopewright::APP_USER_MODEL_ID) {
+        let error = Text::format(format_args!("{error}"));
+        logweaver_marks::warn!("the AppUserModelID was refused: {error}", error = error.as_str());
+    }
+
     // A start that died before its first frame moves the saved state aside (ve_basics StartupGuard).
     let guard = ve_basics::StartupGuard::begin(eframe::storage_dir(APP_ID));
     if let Some(moved) = &guard.recovered {

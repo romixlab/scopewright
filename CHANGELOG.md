@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - A release tag builds Linux and Windows packages with launcher, checksums, attestations and a draft release (PLAT-45).
+- A Windows installer, per user, with Start menu entry, PATH and uninstall, tested on each release (PLAT-52).
 - `scopewright self install`, `self releases` and `self switch` keep and switch the installed releases (PLAT-52).
 - `scopewright --self-check` says which release of which install runs and checks its files (PLAT-52).
 - `session.analyses.start_span` analyses a span of a track alone, as a new lane whose head names the span (TL-255).

@@ -428,6 +428,14 @@ mod tests {
     }
 
     #[test]
+    fn the_installers_entries_carry_the_windows_app_user_model_id() {
+        let iss = include_str!("../../../../deploy/scopewright.iss");
+        let define = format!("#define AppUserModelId \"{}\"", scopewright::APP_USER_MODEL_ID);
+        assert!(iss.contains(&define), "deploy/scopewright.iss lacks {define}");
+        assert_eq!(iss.matches("AppUserModelID: \"{#AppUserModelId}\"").count(), 2, "both entries carry it");
+    }
+
+    #[test]
     fn a_folder_without_the_program_is_refused() {
         let scratch = tempfile::tempdir().expect("a scratch folder");
         let pkg = scratch.path().join("pkg");
