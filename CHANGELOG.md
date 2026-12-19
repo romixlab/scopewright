@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Fixed
+
+- A spectrogram while computing: no pale block, no staircase of empty tiles, no top right notch (eventfull 0.112.2).
+
 ## [0.28.1] - 2026-12-19
 
 ### Fixed
