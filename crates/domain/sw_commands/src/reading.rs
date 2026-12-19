@@ -16,7 +16,7 @@ use core::ops::ControlFlow;
 use std::sync::Arc;
 use sw_api_types::eventfull_core::TypedItemOwned;
 use sw_api_types::{ActorId, LimitError, RunId, SessionTime, TAPE_NAME_MAX, TrackId};
-use sw_capture::Tick;
+use sw_capture::{Tick, TickSpan};
 use sw_items::tape::FILE_NAME_MAX;
 use sw_jobs::{Ended, Stop};
 use sw_session::{FileRun, Joins, TapeError};
@@ -28,7 +28,7 @@ use ww_api::prelude::MaxLen;
 use ww_si::prefix::Milli;
 use ww_si::units::Ratio;
 use ww_si::units::Sample;
-use ww_si::{Count, Fixed, Nanos, Permille, Range};
+use ww_si::{Count, Fixed, Permille, Range};
 
 /// The name of a read's task.
 const TASK: &str = "sw-sound-read";
@@ -86,7 +86,7 @@ pub(crate) struct Rewrite {
 pub(crate) fn start(session: &Arc<Session>, cx: &CallContext, plan: Plan) -> Reply<(JobId, RunId)> {
     let me = session.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let source = sw_sound::source_item(&sw_sound::source(&plan.found.sound)).map_err(|e| Error::internal(e.to_string()))?;
-    let mut run = session.tapes().begin_file(&plan.joins, Some(source)).map_err(tape_error)?;
+    let mut run = session.tapes().begin_file(&plan.joins, Some(source), plan.start).map_err(tape_error)?;
     run.name(plan.file.clone());
     if let Some(track) = plan.layer {
         run.layer_of(track);
@@ -131,13 +131,14 @@ async fn spilled(session: &Arc<Session>, (job, stop): (JobId, &Stop)) -> bool {
 /// Runs the job of `actor`: writes the file's samples on `run` and the copies of the runs it widens, puts the copies in
 /// their places and adds the run to its tape, and computes the analyses of the lanes it lies on (TL-244).
 fn read(session: &Arc<Session>, (plan, actor): (Plan, ActorId), mut run: Unjoined, (job, stop): (JobId, &Stop)) {
-    let Plan { found, name, joins, start, stored, rewrites, .. } = plan;
+    let Plan { found, name, joins, stored, rewrites, .. } = plan;
     let Found { mut sound, .. } = found;
     let file_samples = sw_sound::samples(&sound);
     let total = file_samples.map(|file| rewrites.iter().fold(file, |sum, rewrite| sum + rewrite.sound.samples()));
     let mut progress = Progress { session, job, stop, total, before: Count::new(0), told: None };
     let capture = run.0.as_mut().expect("held until it joins its tape").capture();
-    let written = sw_sound::write_paced(capture, &mut sound, (&name, Tick(start.raw()), stored), &mut |n| progress.pace(n));
+    // The file's first sample is tick 0 of the run's own clock, which stands at the plan's start.
+    let written = sw_sound::write_paced(capture, &mut sound, (&name, Tick(0), stored), &mut |n| progress.pace(n));
     let opened = match written {
         Ok(opened) => opened,
         Err(error) => return Halt::Sound(error).end(session, job),
@@ -147,13 +148,12 @@ fn read(session: &Arc<Session>, (plan, actor): (Plan, ActorId), mut run: Unjoine
         Ok(copies) => copies,
         Err(halt) => return halt.end(session, job),
     };
-    let span = (start, SessionTime::new(Nanos::new(opened.span.end().0)));
     let placed = session.change_tapes(|tapes| {
         let copies = copies
             .into_iter()
-            .map(|(old, mut copy)| (old, copy.0.take().expect("held until it joins its tape")));
+            .map(|(old, mut copy, span)| (old, copy.0.take().expect("held until it joins its tape"), span));
         tapes.replace_file_runs(copies.collect())?;
-        tapes.add_file(run.0.take().expect("held until it joins its tape"), joins, span)
+        tapes.add_file(run.0.take().expect("held until it joins its tape"), joins, opened.span)
     });
     match placed {
         Ok(_) => {
@@ -165,25 +165,25 @@ fn read(session: &Arc<Session>, (plan, actor): (Plan, ActorId), mut run: Unjoine
 }
 
 /// Writes each run of `rewrites` anew as `stored`, on a run that joins `joins` under the track's name `name`: the
-/// copies, oldest first, each with the run it replaces (FILE-10).
+/// copies, oldest first, each with the run it replaces and the span it was written over on its own clock (FILE-10).
 fn copies(
     session: &Session,
     (rewrites, joins): (&[Rewrite], &Joins),
     (name, stored): (&str, Stored),
     progress: &mut Progress<'_>,
-) -> Result<Vec<(RunId, Unjoined)>, Halt> {
+) -> Result<Vec<(RunId, Unjoined, TickSpan)>, Halt> {
     let mut copies = Vec::with_capacity(rewrites.len());
     for rewrite in rewrites {
-        let mut run = session.tapes().begin_file(joins, rewrite.source.clone()).map_err(Halt::Tape)?;
+        let begun = session.tapes().begin_copy(rewrite.run, joins, rewrite.source.clone(), rewrite.start);
+        let mut run = begun.map_err(Halt::Tape)?;
         if rewrite.layer {
             run.layer_of(rewrite.sound.track());
         }
         let mut copy = Unjoined(Some(run));
         let capture = copy.0.as_mut().expect("held until it joins its tape").capture();
-        let at = (name, Tick(rewrite.start.raw()), stored);
-        sw_sound::rewrite(capture, &rewrite.sound, at, &mut |n| progress.pace(n)).map_err(Halt::Sound)?;
+        let span = sw_sound::rewrite(capture, &rewrite.sound, (name, stored), &mut |n| progress.pace(n)).map_err(Halt::Sound)?;
         progress.passed(rewrite.sound.samples());
-        copies.push((rewrite.run, copy));
+        copies.push((rewrite.run, copy, span));
     }
     Ok(copies)
 }

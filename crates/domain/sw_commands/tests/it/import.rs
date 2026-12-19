@@ -36,7 +36,7 @@ fn samples_of(bench: &Bench, run: RunId) -> Vec<f32> {
     let store = bench.commands.captures().store().clone();
     let described = store.described(run).expect("the run is described");
     let def = described.tracks.values().find(|def| def.label == sw_sound::LABEL).expect("a sound track");
-    let mut sound = TrackSound::open(store, run, describe::track_def_id(def)).expect("the track reads as sound");
+    let mut sound = TrackSound::open(&bench.commands.captures(), run, describe::track_def_id(def)).expect("the track reads as sound");
     let shape = sound.info().shape();
     let mut stream = sound.sound(sound.span(), shape).expect("a stream");
     let mut out = Vec::new();

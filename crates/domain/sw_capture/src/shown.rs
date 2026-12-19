@@ -4,7 +4,7 @@
 use crate::{CaptureError, Captures};
 use eventfull_core::{ClockSpan, FactRef, Refusal, RunId, Shows, TrackId};
 use eventfull_store::{Aborted, StoreError};
-use eventfull_time::{Tick, TickSpan};
+use eventfull_time::{ClockKey, TickSpan};
 
 impl Captures {
     /// Shows closed run `run` over every track it holds, in place of what showed there before.
@@ -17,16 +17,14 @@ impl Captures {
         Ok(())
     }
 
-    /// Shows closed run `run` over track `track` from `start` to `end` on the session's clock alone, over what showed
-    /// there before; around it, the layers below still show (FILE-4).
+    /// Shows closed run `run` over track `track` over `span` of clock `clock` alone, over what showed there before;
+    /// around it, the layers below still show (FILE-4). On the run's own clock, the span moves with the run.
     ///
     /// # Errors
     ///
-    /// [CaptureError::Store] when the store refuses the put: an aborted or hidden run, or a track it does not hold. A
-    /// span that ends before it starts shows the run over the whole track.
-    pub fn show_over(&self, run: RunId, track: TrackId, (start, end): (i64, i64)) -> Result<(), CaptureError> {
-        let range = TickSpan::new(Tick(start), Tick(end)).map(|span| ClockSpan { clock: self.clock().key(), span });
-        self.store().put(run, &[track], range, Aborted::Refuse)?;
+    /// [CaptureError::Store] when the store refuses the put: an aborted or hidden run, or a track it does not hold.
+    pub fn show_over(&self, run: RunId, track: TrackId, (clock, span): (ClockKey, TickSpan)) -> Result<(), CaptureError> {
+        self.store().put(run, &[track], Some(ClockSpan { clock, span }), Aborted::Refuse)?;
         Ok(())
     }
 

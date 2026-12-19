@@ -33,6 +33,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - File, Save as new becomes Save as…: it shows the save dialog for a name and folder (FILE-12).
 - Calls held for a person, device calls and MCP tool calls are async spans, not plain events (PLAT-16).
 - `just install` on Linux installs a kept release in `~/.local/lib/scopewright`, no longer through binkeep (PLAT-48).
+- Each file run counts on a clock of its own, set on the session's; its analyses move with it (FILE-13).
 
 ### Fixed
 

@@ -10,8 +10,7 @@ use eventfull_time::ClockKey;
 use eventfull_view::{PlayClock, PlaySource, SystemPlayClock, ViewState};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
-use sw_capture::eventfull_store::Store;
-use sw_capture::{Tick, TickSpan};
+use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::{Tasks as _, Threads};
 use sw_sound::LaneSound;
 
@@ -160,7 +159,7 @@ impl Playing {
 
 /// What a frame of playback works with.
 pub(crate) struct Stage<'a> {
-    pub store: &'a Arc<Store>,
+    pub captures: &'a Captures,
     pub clock: ClockKey,
     pub ctx: &'a egui::Context,
 }
@@ -218,7 +217,7 @@ impl Playback {
             && starts
             && let Some(cursor) = view.cursor()
         {
-            self.waiting = LaneSound::at(stage.store, cursor).map_err(|e| e.to_string())?;
+            self.waiting = LaneSound::at(stage.captures, cursor).map_err(|e| e.to_string())?;
         }
         self.start(view, stage)?;
         if let Some(p) = &mut self.playing {

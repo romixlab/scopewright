@@ -142,7 +142,7 @@ pub(crate) fn part<H: Host>(
     analysis::start(&KIND, (session, actor), (input, (lane, span), settings), |captures, options, window| {
         let input = (input.run, input.track);
         let settings = (producer(settings, (lane, window.read)), options);
-        let begun = Spectrogram::begin(Arc::clone(captures.store()), input, settings, (window.range, threads()));
+        let begun = Spectrogram::begin(captures, input, settings, (window.range, threads()));
         let spectrogram = begun.map_err(|error| refused(&error))?;
         let track = spectrogram.output();
         Ok((Computing { spectrogram, steps: 0 }, track))

@@ -5,11 +5,13 @@ use crate::calls::{invalid, tape_error};
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::{RunId, SessionTime, TAPE_NAME_MAX, TapeId, TrackRef};
+use sw_session::TapeError;
 use sw_session_api::{
-    EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, FileTime, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, OpenedFile, Spill, TAPES_MAX,
-    TapeInfoOwned,
+    EXTRACT_TRACKS_MAX, FileOpened, FilePathOwned, FileTime, MOVE_RUNS_MAX, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, OpenedFile,
+    SessionError, Spill, TAPES_MAX, TapeInfoOwned,
 };
 use wire_weaver::CallContext;
+use wire_weaver::call::CallError;
 #[cfg(target_arch = "wasm32")]
 use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
@@ -103,6 +105,14 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
         name: Option<MaxLen<String, TAPE_NAME_MAX>>,
     ) -> Reply<TapeId> {
         crate::extract::extract(&self.area.session(cx), cx, &tracks, name)
+    }
+
+    async fn move_runs(&self, cx: &CallContext, runs: MaxLen<Vec<RunId>, MOVE_RUNS_MAX>, start: SessionTime) -> Reply<()> {
+        let moved = self.area.session(cx).change_tapes(|tapes| tapes.move_file_runs(&runs, start));
+        moved.map_err(|error| match error {
+            TapeError::Unknown | TapeError::Unmovable => CallError::Api(SessionError::NotFileRun),
+            other => tape_error(other),
+        })
     }
 
     async fn remove(&self, cx: &CallContext, tape: TapeId) -> Reply<()> {

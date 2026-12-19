@@ -7,7 +7,7 @@ use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream, TICKS_PER_S
 use eventfull_store::{Store, describe};
 use eventfull_symphonia::{Reshape, Reshaped};
 use eventfull_time::{Tick, TickSpan};
-use std::sync::Arc;
+use sw_capture::Captures;
 use ww_si::Count;
 use ww_si::units::Sample;
 
@@ -33,26 +33,30 @@ struct Part {
 }
 
 impl LaneSound {
-    /// The sound of `track` in `store`: every run the project shows that holds it as a file's sound. None where no
-    /// such run holds it.
+    /// The sound of `track` in `captures`: every run the project shows that holds it as a file's sound, each where it
+    /// stands on the session's clock. None where no such run holds it.
     ///
     /// # Errors
     ///
     /// [SoundError::Store] when the store refuses a read.
-    pub fn open(store: &Arc<Store>, track: TrackId) -> Result<Option<Self>, SoundError> {
-        let sounds = sounds(store)?;
-        Ok(Self::of(store, track, sounds.into_iter().filter(|sound| sound.track() == track).collect()))
+    pub fn open(captures: &Captures, track: TrackId) -> Result<Option<Self>, SoundError> {
+        let sounds = sounds(captures)?;
+        Ok(Self::of(
+            captures.store(),
+            track,
+            sounds.into_iter().filter(|sound| sound.track() == track).collect(),
+        ))
     }
 
-    /// The sound of the lane that stands at `at` in `store`: the first track, by its first run in the order of
-    /// their ids, whose runs of files span `at`, a gap between two of them included. None where no lane stands.
-    /// Where runs overlap, the one the lane draws on top plays.
+    /// The sound of the lane that stands at `at` on the session's clock of `captures`: the first track, by its first
+    /// run in the order of their ids, whose runs of files span `at`, a gap between two of them included. None where
+    /// no lane stands. Where runs overlap, the one the lane draws on top plays.
     ///
     /// # Errors
     ///
     /// [SoundError::Store] when the store refuses a read.
-    pub fn at(store: &Arc<Store>, at: Tick) -> Result<Option<Self>, SoundError> {
-        let sounds = sounds(store)?;
+    pub fn at(captures: &Captures, at: Tick) -> Result<Option<Self>, SoundError> {
+        let sounds = sounds(captures)?;
         let mut tracks: Vec<TrackId> = Vec::new();
         for sound in &sounds {
             if !tracks.contains(&sound.track()) {
@@ -61,7 +65,7 @@ impl LaneSound {
         }
         for track in tracks {
             let on = sounds.iter().filter(|sound| sound.track() == track).cloned().collect();
-            if let Some(lane) = Self::of(store, track, on).filter(|lane| lane.span.contains(at)) {
+            if let Some(lane) = Self::of(captures.store(), track, on).filter(|lane| lane.span.contains(at)) {
                 return Ok(Some(lane));
             }
         }
@@ -93,13 +97,14 @@ impl LaneSound {
 }
 
 /// The sound of every track of a file the project shows, of the runs in the order of their ids.
-fn sounds(store: &Arc<Store>) -> Result<Vec<TrackSound>, SoundError> {
+fn sounds(captures: &Captures) -> Result<Vec<TrackSound>, SoundError> {
+    let store = captures.store();
     let state = store.project().state();
     let mut sounds = Vec::new();
     for (run, _) in state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed) {
         let described = store.described(*run)?;
         for def in described.tracks.values().filter(|def| def.label == LABEL) {
-            match TrackSound::open(Arc::clone(store), *run, describe::track_def_id(def)) {
+            match TrackSound::open(captures, *run, describe::track_def_id(def)) {
                 Ok(sound) => sounds.push(sound),
                 Err(SoundError::NotSound(_)) => {}
                 Err(e) => return Err(e),

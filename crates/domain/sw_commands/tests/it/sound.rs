@@ -59,7 +59,7 @@ async fn a_sound_file_opens_as_a_run_of_tape_1_whose_track_reads_back() {
     let store = bench.commands.captures().store().clone();
     let described = store.described(at.run).expect("the run is described");
     let def = described.tracks.values().find(|def| def.label == sw_sound::LABEL).expect("a sound track");
-    let sound = TrackSound::open(store, at.run, describe::track_def_id(def)).expect("the track reads as sound");
+    let sound = TrackSound::open(&bench.commands.captures(), at.run, describe::track_def_id(def)).expect("the track reads as sound");
     assert_eq!(sound.info().rate.get(), 192_000, "at the file's rate");
     assert_eq!((sound.span().start().0, sound.span().end().0), (2_000_000_000, 2_010_000_000), "where the tape is");
 }

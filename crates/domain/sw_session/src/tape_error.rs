@@ -33,9 +33,12 @@ pub enum TapeError {
     ItemIds,
     /// Another project opened while a file was written into the session's store.
     Moved,
+    /// The run stands where it was made: a recording, or a file opened before a file's run had a clock of its own.
+    Unmovable,
 }
 
 impl core::fmt::Display for TapeError {
+    // spirit-level: allow(function-complexity) expires=2027-06-30 one message per variant, a split would scatter them
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             TapeError::Unknown => f.write_str("no such tape or run in the session"),
@@ -48,6 +51,7 @@ impl core::fmt::Display for TapeError {
             TapeError::Encode(_) => f.write_str("the tape does not encode as the project's item"),
             TapeError::ItemIds => f.write_str("the project has no id left for a new item"),
             TapeError::Moved => f.write_str("another project opened while the file was written"),
+            TapeError::Unmovable => f.write_str("the run stands where it was made and cannot move"),
         }
     }
 }
@@ -61,7 +65,8 @@ impl core::error::Error for TapeError {
             | TapeError::PartOfRun
             | TapeError::Recording
             | TapeError::ItemIds
-            | TapeError::Moved => None,
+            | TapeError::Moved
+            | TapeError::Unmovable => None,
             TapeError::Capture(e) => Some(e),
             TapeError::Track(e) => e.source(),
             TapeError::Encode(e) => Some(e),

@@ -1,8 +1,8 @@
 //! `session.tapes`: the tapes of the caller's session, and the files opened onto them.
 
 use crate::{
-    EXTRACT_TRACKS_MAX, FileOpened, FilePath, FileTime, ONTO_TRACKS_MAX, OntoStart, OntoTrack, OpenedFile, SessionError, Spill, TAPES_MAX,
-    TapeInfo,
+    EXTRACT_TRACKS_MAX, FileOpened, FilePath, FileTime, MOVE_RUNS_MAX, ONTO_TRACKS_MAX, OntoStart, OntoTrack, OpenedFile, SessionError,
+    Spill, TAPES_MAX, TapeInfo,
 };
 use sw_api_types::{RunId, SessionTime, TAPE_NAME_MAX, TapeId, TrackRef};
 use ww_api::prelude::*;
@@ -57,6 +57,12 @@ pub trait TapesApi {
     /// still read.
     #[effect(destructive)]
     fn remove_file_run(run: RunId) -> Result<(), SessionError>;
+
+    /// Moves runs `runs` of files on the session's clock as one group (FILE-13): the earliest to start at `start`, the
+    /// others keeping their distance to it, each with its tracks, layers and results. The samples stay as read. Refused
+    /// with `NotFileRun` for a run of no file, a file still read, or a file opened before a file's run could move.
+    #[effect(edit)]
+    fn move_runs(runs: MaxLen<RefVec<'i, RunId>, MOVE_RUNS_MAX>, start: SessionTime) -> Result<(), SessionError>;
 
     /// Moves the runs of `tracks` to a new tape named `name`, else "tape-N", as one entry that `undo` takes back. A
     /// run moves whole, so `tracks` names every track of each; a tape left without runs goes.

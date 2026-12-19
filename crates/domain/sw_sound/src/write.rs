@@ -156,9 +156,10 @@ pub fn write_paced(
 }
 
 /// Writes the samples of `sound`, the track of another run, on a new series track of `capture` named after `name`, its
-/// first sample at `start`, stored as `stored` (FILE-10): a track widened for a file placed onto it keeps every
-/// sample of its older runs. A sample the store lacks is written as 0. It tells `pace` after each block how far it
-/// got; a `pace` that breaks stops it with [SoundError::Stopped]. Answers where the samples stand.
+/// first sample at tick 0 of the run's clock, a file's own (FILE-13), stored as `stored` (FILE-10): a track widened
+/// for a file placed onto it keeps every sample of its older runs. A sample the store lacks is written as 0. It tells
+/// `pace` after each block how far it got; a `pace` that breaks stops it with [SoundError::Stopped]. Answers where the
+/// samples stand on that clock.
 ///
 /// # Errors
 ///
@@ -171,9 +172,10 @@ pub fn write_paced(
 pub fn rewrite(
     capture: &mut Capture,
     sound: &TrackSound,
-    (name, start, stored): (&str, Tick, Stored),
+    (name, stored): (&str, Stored),
     pace: &mut Pace<'_>,
 ) -> Result<TickSpan, SoundError> {
+    let start = Tick(0);
     let own = sound.stored();
     assert!(own.holding(stored) == stored, "{own:?} samples would lose bits stored as {stored:?}");
     let info = *sound.info();

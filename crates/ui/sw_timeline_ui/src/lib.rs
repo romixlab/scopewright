@@ -62,7 +62,7 @@ use std::time::Duration;
 use sw_api_types::TrackId;
 use sw_api_types::ww_si::{Millis, Secs};
 use sw_capture::eventfull_store::{LaneTrack, Store, StoreError};
-use sw_capture::{ClockKey, Tick, TickSpan};
+use sw_capture::{Captures, ClockKey, Tick, TickSpan};
 use sw_commands::Commands;
 use sw_jobs::heads::Head;
 use sw_panels::Api;
@@ -182,9 +182,9 @@ struct Drawn {
     /// The count of the session's stores it was built on ([Commands::stores]); another count rebuilds it.
     stores: u64,
     timeline: Timeline,
-    /// The store the timeline reads, where a played file's sound is read too.
+    /// The captures the timeline reads, where a played file's sound is read too.
     #[cfg(not(target_arch = "wasm32"))]
-    store: Arc<Store>,
+    captures: Captures,
     view: ViewState,
     layout: LayoutOwned,
     /// The session's name, which heads the window.
@@ -257,7 +257,7 @@ impl Drawn {
             stores,
             timeline,
             #[cfg(not(target_arch = "wasm32"))]
-            store: Arc::clone(captures.store()),
+            captures: captures.clone(),
             view,
             layout,
             name: commands.session_name(),
@@ -322,7 +322,7 @@ impl Drawn {
     /// Moves `playback`'s player on by a frame, asking `ctx` for the next one while it plays.
     #[cfg(not(target_arch = "wasm32"))]
     fn drive(&mut self, ctx: &egui::Context, playback: &mut Playback) -> Result<(), String> {
-        let stage = play::Stage { store: &self.store, clock: self.view.clock().key(), ctx };
+        let stage = play::Stage { captures: &self.captures, clock: self.view.clock().key(), ctx };
         playback.drive(&mut self.view, &stage)?;
         if playback.plays() {
             ctx.request_repaint();
@@ -613,11 +613,14 @@ impl Widget for TimelinePanel {
         self.error = steered.err().or(self.error.take());
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {
-            analysed(analyses, ui.ctx(), &chosen, &drawn.store);
+            analysed(analyses, ui.ctx(), &chosen, drawn.captures.store());
         }
         #[cfg(not(target_arch = "wasm32"))]
-        self.onto
-            .frame(ui, self.api.as_ref(), (&drawn.timeline, &drawn.store, drawn.layout.arrangement.orientation));
+        self.onto.frame(
+            ui,
+            self.api.as_ref(),
+            (&drawn.timeline, drawn.captures.store(), drawn.layout.arrangement.orientation),
+        );
         #[cfg(target_arch = "wasm32")]
         debug_assert!(chosen.0.is_none(), "the web build puts no entries in a lane's menu");
         #[cfg(target_arch = "wasm32")]

@@ -130,7 +130,8 @@ impl Shown {
         for item in reads.iter_items(building.next..until) {
             let item = item?;
             self.reading.decoder.cells(&item.payload, item.flags, &mut cells);
-            building.builder.push(item.ordinal, (Tick(item.start), Tick(item.end)), &cells);
+            let on = |tick: i64| Tick(tick.saturating_add(self.reading.shift.0));
+            building.builder.push(item.ordinal, (on(item.start), on(item.end)), &cells);
         }
         building.next = until;
         if until < building.last {

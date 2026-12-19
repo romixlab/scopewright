@@ -4,7 +4,7 @@
 
 use crate::analyses::analysed;
 use crate::files::sound;
-use crate::lanes::{done, layers, onto, saw, track_of};
+use crate::lanes::{clock_of, done, layers, onto, saw, track_of};
 use crate::project::at;
 use crate::session::refused;
 use crate::spectrogram::SMALL;
@@ -65,11 +65,9 @@ async fn a_span_spectrogram_covers_only_its_span() {
     assert_eq!((over.input, over.lane, over.job), (track, ResultLane(1), Some(span)), "{over:?}");
     assert!(0 < over.steps.get() && over.steps < whole.steps, "fewer steps than the file: {over:?} {whole:?}");
     let shown = layers(&bench, over.output.track);
-    assert_eq!(
-        shown,
-        vec![(over.output.run, Some(own_ticks(&bench, track, inside())))],
-        "shown over the span alone"
-    );
+    let (start, end) = own_ticks(&bench, track, inside());
+    let clock = clock_of(&bench, track.run);
+    assert_eq!(shown, vec![(over.output.run, Some((clock, start, end)))], "shown over the span alone, on the file's clock");
 }
 
 #[tokio::test(start_paused = true)]

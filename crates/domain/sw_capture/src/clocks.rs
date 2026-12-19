@@ -39,6 +39,11 @@ impl SessionClock {
         self.key
     }
 
+    /// Where its tick 0 is on [WALL_CLOCK].
+    pub fn wall_zero(&self) -> Tick {
+        self.wall_zero
+    }
+
     /// The clock as a run describes it: 1 GHz, from the session's start.
     pub(crate) fn clock(&self) -> Result<Clock, ClockError> {
         Clock::with_tick_resolution(self.key, ClockOrigin::Boot, nanoseconds(), "host".into())
@@ -55,7 +60,7 @@ pub(crate) fn wall() -> Result<Clock, ClockError> {
     Clock::with_tick_resolution(WALL_CLOCK, ClockOrigin::UnixEpoch, nanoseconds(), "utc".into())
 }
 
-fn nanoseconds() -> Rate {
+pub(crate) fn nanoseconds() -> Rate {
     Rate::new(Magnitude::pow10(9))
 }
 
@@ -145,7 +150,7 @@ pub(crate) fn place_read(store: &Store, session: SessionClock, file_time: Option
 }
 
 /// Puts the one segment of `map` as the project's own.
-fn put_anchor(store: &Store, map: &ClockMap) -> Result<(), StoreError> {
+pub(crate) fn put_anchor(store: &Store, map: &ClockMap) -> Result<(), StoreError> {
     let segment: MapSegment = *map.segments().first().expect("an offset map has one segment");
     store.call(CallOwned::PutMapSegment(PutMapSegment { from: map.from(), to: map.to(), segment, one_way: false }))?;
     Ok(())
@@ -166,7 +171,7 @@ fn host_end(store: &Store) -> Result<Option<Tick>, StoreError> {
 }
 
 /// Where each clock of `graph` sits on `session`'s clock.
-fn placement(graph: &ClockGraph, session: ClockKey) -> Placement {
+pub(crate) fn placement(graph: &ClockGraph, session: ClockKey) -> Placement {
     let mut shifts = BTreeMap::from([(session, Ticks(0))]);
     for clock in graph.clocks().filter(|clock| *clock != WALL_CLOCK) {
         if let Ok(on) = graph.convert(At::new(clock, Tick(0)), session, Rounding::NearestEven) {

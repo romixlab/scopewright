@@ -72,7 +72,7 @@ fn a_sine_peaks_at_its_bin_over_batches() {
     };
     let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
     let threads = NonZeroUsize::new(2).expect("not 0");
-    let begun = Spectrogram::begin(captures.store().clone(), (input, opened.track), (settings, options), (None, threads));
+    let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
     let mut spectrogram = begun.expect("begun");
     assert_eq!(spectrogram.track(), None, "no track before a step");
     let mut batches = 0;
@@ -112,7 +112,7 @@ fn a_clip_shorter_than_one_frame_shows_an_empty_track_with_a_note() {
     };
     let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
     let threads = NonZeroUsize::new(2).expect("not 0");
-    let begun = Spectrogram::begin(captures.store().clone(), (input, opened.track), (settings, options), (None, threads));
+    let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
     let mut spectrogram = begun.expect("begun");
     while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
     assert_eq!(spectrogram.track(), None, "no time step, no track while it reads");
@@ -140,11 +140,6 @@ fn refused_settings_begin_no_run() {
     let opened = write(&mut capture, &mut file, "sine.wav", START).expect("the clip written");
     capture.close().expect("the run closed");
     let settings = SpectrogramSettings::stft(1000, 1000);
-    let begun = Spectrogram::begin(
-        captures.store().clone(),
-        (input, opened.track),
-        (settings, RunOptions::deterministic()),
-        (None, NonZeroUsize::MIN),
-    );
+    let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, RunOptions::deterministic()), (None, NonZeroUsize::MIN));
     assert!(matches!(begun, Err(SoundError::Spectrogram(_))), "{begun:?}");
 }

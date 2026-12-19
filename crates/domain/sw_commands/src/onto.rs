@@ -136,7 +136,7 @@ fn rewrites(session: &Session, track: TrackId) -> Reply<Vec<Rewrite>> {
     let unknown = || CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownTrack });
     let rewrite = |layer: &sw_api_types::eventfull_core::Layer| {
         let (_, run) = tapes.run(layer.run).ok_or_else(unknown)?;
-        let sound = TrackSound::open(Arc::clone(store), layer.run, track).map_err(|e| sound::refused(&e))?;
+        let sound = TrackSound::open(tapes.captures(), layer.run, track).map_err(|e| sound::refused(&e))?;
         let described = store.described(layer.run).map_err(|e| sound::refused(&SoundError::Store(e)))?;
         let source = described.run.as_ref().and_then(sw_sound::source_of);
         let source = source.map(|source| sw_sound::source_item(&source)).transpose();
@@ -227,7 +227,7 @@ fn target(session: &Arc<Session>, track: TrackRef) -> Reply<Target> {
     if id != track.track {
         return Err(not_sound());
     }
-    let sound = TrackSound::open(Arc::clone(store), track.run, track.track).map_err(|e| sound::refused(&e))?;
+    let sound = TrackSound::open(tapes.captures(), track.run, track.track).map_err(|e| sound::refused(&e))?;
     let on_track = |run: &&sw_session::Run| sw_sound::sound_track(store, run.id()).ok().flatten().is_some_and(|(on, _)| on == id);
     let runs = tapes.list().iter().flat_map(|tape| tape.runs());
     let end = runs.filter(on_track).filter_map(sw_session::Run::end).max().ok_or_else(not_sound)?;

@@ -52,7 +52,7 @@ fn a_lane_reads_the_first_clip_silence_over_the_gap_then_the_second() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let captures = two_runs(dir.path(), (8_192, 16_384));
     let gap = Tick(START.0 + LEN_NS + LEN_NS / 2);
-    let mut lane = LaneSound::at(captures.store(), gap).expect("a read").expect("the gap lies on the lane");
+    let mut lane = LaneSound::at(&captures, gap).expect("a read").expect("the gap lies on the lane");
     assert_eq!(
         lane.span(),
         TickSpan::new(START, Tick(SECOND.0 + LEN_NS)).expect("ordered"),
@@ -72,8 +72,8 @@ fn a_lane_reads_the_first_clip_silence_over_the_gap_then_the_second() {
 fn a_lane_read_from_the_gap_starts_with_silence() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let captures = two_runs(dir.path(), (8_192, 16_384));
-    let track = LaneSound::at(captures.store(), START).expect("a read").expect("the lane").track();
-    let mut lane = LaneSound::open(captures.store(), track).expect("a read").expect("the lane");
+    let track = LaneSound::at(&captures, START).expect("a read").expect("the lane").track();
+    let mut lane = LaneSound::open(&captures, track).expect("a read").expect("the lane");
     let from = Tick(START.0 + LEN_NS + LEN_NS / 2);
     let span = TickSpan::new(from, lane.span().end()).expect("ordered");
     let samples = read(&mut lane, span);
@@ -81,17 +81,14 @@ fn a_lane_read_from_the_gap_starts_with_silence() {
     let (gap, second) = samples.split_at(SAMPLES / 2);
     assert!(gap.iter().all(|v| *v == 0.0), "silence up to the second clip");
     assert!(second.iter().all(|v| *v == 0.5), "the second clip");
-    assert!(
-        LaneSound::at(captures.store(), Tick(START.0 - 1)).expect("a read").is_none(),
-        "no lane before the first"
-    );
+    assert!(LaneSound::at(&captures, Tick(START.0 - 1)).expect("a read").is_none(), "no lane before the first");
 }
 
 #[test]
 fn where_two_clips_overlap_the_one_on_top_plays() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let captures = two_runs_at(dir.path(), (8_192, 16_384), Tick(START.0 + LEN_NS / 2));
-    let mut lane = LaneSound::at(captures.store(), START).expect("a read").expect("the lane");
+    let mut lane = LaneSound::at(&captures, START).expect("a read").expect("the lane");
     let span = lane.span();
     assert_eq!(span, TickSpan::new(START, Tick(START.0 + LEN_NS * 3 / 2)).expect("ordered"), "both clips");
     let samples = read(&mut lane, span);

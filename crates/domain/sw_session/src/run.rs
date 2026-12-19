@@ -9,6 +9,7 @@ use sw_capture::eventfull_store::{EventItem, Refused, RunSnapshot, StoreError};
 use sw_capture::{Capture, CaptureError, Captures, ClockKey, Recorder, RunPlace, TickSpan};
 use sw_items::tape::FILE_NAME_MAX;
 use ww_api::prelude::MaxLen;
+use ww_si::Nanos;
 
 /// How a run began.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,6 +100,15 @@ impl Run {
             recorder: None,
             file: None,
         }
+    }
+
+    /// Sets it at `place`, its clock set anew on the session's: its start and end move by the change of shift.
+    pub(crate) fn replace(&mut self, place: RunPlace) {
+        let by = place.shift.0.saturating_sub(self.place.shift.0);
+        let moved = |at: SessionTime| SessionTime::new(Nanos::new(at.raw().saturating_add(by)));
+        self.start = moved(self.start);
+        self.end = self.end.map(moved);
+        self.place = place;
     }
 
     /// Its id in the store.

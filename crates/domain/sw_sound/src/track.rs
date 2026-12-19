@@ -6,9 +6,10 @@ use eventfull_core::{ItemsOwned, RunId, TrackId, TrackKindOwned};
 use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream, TICKS_PER_SECOND};
 use eventfull_store::read::ChainReader;
 use eventfull_store::{HeldRun, ProjectPieces, Store, describe};
-use eventfull_time::{Tick, TickSpan};
+use eventfull_time::{Tick, TickSpan, Ticks};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Arc;
+use sw_capture::Captures;
 use ww_si::Count;
 use ww_si::units::{Byte, Sample};
 use ww_tape::{Element, ElementDesc, Ratio64, TrackDefOwned};
@@ -18,17 +19,18 @@ const READ_SAMPLES_MAX: Count<Sample, i64> = Count::new(1 << 14);
 
 /// A series track of sound read back as sound: [SoundRead] at the track's own rate and channels.
 ///
-/// Its first sample stands where the track's first sample does; it holds the samples up to its last, as the store
-/// keeps them, times the track's scale. Each [SoundRead::sound] opens the run anew, so it reads what the store holds
-/// then.
+/// Its first sample stands where the track's first sample does on the session's clock, its run placed there (FILE-13);
+/// it holds the samples up to its last, as the store keeps them, times the track's scale. Each [SoundRead::sound]
+/// opens the run anew, so it reads what the store holds then.
 #[derive(Clone)]
 pub struct TrackSound {
     store: Arc<Store>,
     run: RunId,
     track: TrackId,
     info: AudioInfo,
+    /// Its first sample on the session's clock.
     first: Tick,
-    /// From its first sample to just after its last.
+    /// From its first sample to just after its last, on the session's clock.
     span: TickSpan,
     /// The item number of its first sample.
     base: u64,
@@ -50,13 +52,15 @@ impl core::fmt::Debug for TrackSound {
 }
 
 impl TrackSound {
-    /// The sound of series track `track` of run `run` in `store`.
+    /// The sound of series track `track` of run `run` in `captures`, placed on the session's clock.
     ///
     /// # Errors
     ///
     /// [SoundError::NotSound] for a track that is not a series of 16 or 32-bit integers or floats on a grid of a
     /// whole number of samples a second, or one with no samples; [SoundError::Store] when the store refuses a read.
-    pub fn open(store: Arc<Store>, run: RunId, track: TrackId) -> Result<Self, SoundError> {
+    pub fn open(captures: &Captures, run: RunId, track: TrackId) -> Result<Self, SoundError> {
+        let shift = captures.place_of(run).map_err(SoundError::Capture)?.map_or(Ticks(0), |place| place.shift);
+        let store = Arc::clone(captures.store());
         let described = store.described(run)?;
         let def = described
             .tracks
@@ -66,6 +70,7 @@ impl TrackSound {
         let Layout { stored, shape, scale } = Layout::of(def)?;
         let held = store.read_run(run)?;
         let Extent { first, base, samples } = Extent::of(&held, track)?;
+        let first = Tick(first.0.checked_add(shift.0).ok_or(SoundError::NotSound("it starts past the clock's ticks"))?);
         let end = shape.tick_of(first, samples.get()).ok_or(SoundError::NotSound("it ends past the clock's ticks"))?;
         let span = TickSpan::new(first, end).ok_or(SoundError::NotSound("it ends before it starts"))?;
         let info = AudioInfo { rate: shape.rate, channels: shape.channels, length: span.len() };
@@ -83,18 +88,20 @@ impl TrackSound {
         })
     }
 
-    /// The sound of a file that stands at `at` in `store`: the first track labelled [LABEL], of the runs the project
-    /// shows in the order of their ids, whose span holds `at`. None where no file's sound stands.
+    /// The sound of a file that stands at `at` on the session's clock of `captures`: the first track labelled
+    /// [LABEL], of the runs the project shows in the order of their ids, whose span holds `at`. None where no file's
+    /// sound stands.
     ///
     /// # Errors
     ///
     /// [SoundError::Store] when the store refuses a read.
-    pub fn at(store: &Arc<Store>, at: Tick) -> Result<Option<Self>, SoundError> {
+    pub fn at(captures: &Captures, at: Tick) -> Result<Option<Self>, SoundError> {
+        let store = captures.store();
         let state = store.project().state();
         for (run, _) in state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed) {
             let described = store.described(*run)?;
             for def in described.tracks.values().filter(|def| def.label == LABEL) {
-                match Self::open(Arc::clone(store), *run, describe::track_def_id(def)) {
+                match Self::open(captures, *run, describe::track_def_id(def)) {
                     Ok(sound) if sound.span.contains(at) => return Ok(Some(sound)),
                     Ok(_) | Err(SoundError::NotSound(_)) => {}
                     Err(e) => return Err(e),
@@ -104,7 +111,7 @@ impl TrackSound {
         Ok(None)
     }
 
-    /// Where its sound stands: from its first sample to just after its last.
+    /// Where its sound stands on the session's clock: from its first sample to just after its last.
     pub const fn span(&self) -> TickSpan {
         self.span
     }

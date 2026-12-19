@@ -18,6 +18,7 @@ mod layouts;
 mod library;
 mod marks;
 mod memory;
+mod moves;
 mod onto;
 mod project;
 mod rate;

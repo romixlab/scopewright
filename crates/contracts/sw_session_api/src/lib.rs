@@ -49,6 +49,8 @@ pub const TAPES_MAX: usize = 64;
 pub const RUNS_MAX: usize = 256;
 /// Most tracks one `extract_tape` takes.
 pub const EXTRACT_TRACKS_MAX: usize = 256;
+/// Most runs one `session.tapes.move_runs` moves.
+pub const MOVE_RUNS_MAX: usize = 1024;
 /// Most sources of a session.
 pub const SOURCES_MAX: usize = 256;
 /// Most jobs listed.
@@ -794,7 +796,7 @@ pub enum SessionError {
         /// Channels of the file.
         file: u16,
     },
-    /// No such run of a file in the session, or the file is still read.
+    /// No such run of a file in the session, the file is still read, or its run stands where it was made.
     NotFileRun,
     /// The file holds no date, so it starts nowhere of its own: say where, at a time or after a track's end.
     Undated,

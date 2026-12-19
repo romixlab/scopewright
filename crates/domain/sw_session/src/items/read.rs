@@ -39,7 +39,7 @@ impl Tapes {
                 actor: put_by.unwrap_or(app),
                 author: put_by.and_then(|actor| actors.get(&actor)).map(|actor| cut(&actor.name)),
                 targets: self.targets(item),
-                range: span_of(self.captures().placement(), &root.map_or(item, |(root, _)| root).anchors),
+                range: span_of(&self.captures().placement(), &root.map_or(item, |(root, _)| root).anchors),
                 what: what(note),
             });
             if items.len() == limit {
@@ -70,7 +70,7 @@ impl Tapes {
 
     /// The target of the command API that `anchor` is; `None` when it has none for it.
     fn target_of(&self, anchor: &AnchorOwned) -> Option<TargetOwned> {
-        let range = range(self.captures().placement(), anchor)?;
+        let range = range(&self.captures().placement(), anchor)?;
         Some(match &anchor.on {
             OnOwned::Items { first, count: 1, .. } => TargetOwned::Item(*first),
             OnOwned::Items { first, count, .. } => TargetOwned::Items { first: *first, count: Count::new(u32::try_from(*count).ok()?) },

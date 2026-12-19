@@ -9,6 +9,7 @@ use crate::project::at;
 use crate::sound::path;
 use crate::spectrogram::SMALL;
 use sw_api::Scopewright as _;
+use sw_api_types::eventfull_core::ClockSpan;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId, TrackRef};
 use sw_capture::{Tick, TickSpan};
 use sw_session_api::{
@@ -72,12 +73,16 @@ pub(crate) async fn done(bench: &Bench, jobs: impl IntoIterator<Item = Option<Jo
 }
 
 /// The runs shown over `track`, oldest first, and the spans they show over.
-pub(crate) fn layers(bench: &Bench, track: TrackId) -> Vec<(RunId, Option<(i64, i64)>)> {
+pub(crate) fn layers(bench: &Bench, track: TrackId) -> Vec<(RunId, Option<(u64, i64, i64)>)> {
     let snap = bench.commands.captures().store().snapshot().expect("a snapshot");
     let layers = snap.layers(track).iter();
-    layers
-        .map(|layer| (layer.run, layer.range.map(|range| (range.span.start().0, range.span.end().0))))
-        .collect()
+    let range = |range: ClockSpan| (range.clock.0, range.span.start().0, range.span.end().0);
+    layers.map(|layer| (layer.run, layer.range.map(range))).collect()
+}
+
+/// The key of the clock file run `run` counts on, which a copy of it counts on too (FILE-13).
+pub(crate) fn clock_of(bench: &Bench, run: RunId) -> u64 {
+    bench.commands.captures().file_clock(run.nonce).0
 }
 
 /// The analyses' settings with `kind` for each, a run added later computed or waiting as `added` says.
@@ -114,6 +119,10 @@ async fn a_file_gets_its_own_spectrogram(record: [u8; 16]) {
     let before = analysed(&session, &cx).await.spectrograms.first().copied().expect("one part");
 
     let placed = onto(&bench, &saw(&bench, "second.wav"), track, second(1)).await;
+    let place = |run: RunId| bench.commands.captures().place_of(run).expect("described").expect("placed");
+    let places = [place(first.run), place(placed.run)].map(|place| (place.clock.0, place.shift.0));
+    let own = [(clock_of(&bench, first.run), 0), (clock_of(&bench, placed.run), 1_000_000_000)];
+    assert_eq!(places, own, "each file stands on its own clock, where it was placed");
     let listed = analysed(&session, &cx).await.spectrograms;
     assert_eq!(listed.len(), 2, "a part per file: {listed:?}");
     done(&bench, listed.iter().map(|part| part.job)).await;
@@ -125,7 +134,6 @@ async fn a_file_gets_its_own_spectrogram(record: [u8; 16]) {
     assert_eq!(added.output.track, before.output.track, "on the same result lane");
     assert!(added.steps.get() > 0, "computed: {added:?}");
     let shown = layers(&bench, before.output.track);
-    let end = (1_000_000_000 + 50_000_000) as i64;
     assert_eq!(shown.len(), 2, "both parts show: {shown:?}");
     assert_eq!(
         shown.first().map(|layer| layer.0),
@@ -134,8 +142,8 @@ async fn a_file_gets_its_own_spectrogram(record: [u8; 16]) {
     );
     assert_eq!(
         shown.last().copied(),
-        Some((added.output.run, Some((1_000_000_000, end)))),
-        "over the placed file alone"
+        Some((added.output.run, Some((clock_of(&bench, placed.run), 0, 50_000_000)))),
+        "over the placed file alone, on its clock, so it moves with the file"
     );
 
     session.tapes().remove_file_run(&cx, placed.run).await.expect("removed");
@@ -264,14 +272,16 @@ async fn files_of_two_sample_types_apart_each_get_a_spectrogram_and_a_gap_betwee
     let timeline = bench.commands.captures().store().timeline().expect("a timeline");
     let lane = timeline.track(track.track).expect("the track");
     assert!(lane.holes(None).is_empty(), "no run shows as missing: {:?}", lane.holes(None));
-    let covered = lane.coverage(TickSpan::new(Tick(0), Tick(1_050_000_000)).expect("ordered"));
+    // The track counts on the clock of its newest file, the placed one, whose tick 0 stands a second after the first's.
+    assert_eq!(lane.clock.map(|clock| clock.0), Some(clock_of(&bench, placed.run)));
+    let covered = lane.coverage(TickSpan::new(Tick(-1_000_000_000), Tick(50_000_000)).expect("ordered"));
     let owners: Vec<_> = covered.iter().map(|covered| covered.owner.map(|owner| owner.run)).collect();
     let rewritten = timeline.layers(track.track).first().expect("a layer").run;
     assert_ne!(rewritten, first.run, "the first file written anew");
     assert_eq!(owners, vec![Some(rewritten), None, Some(placed.run)], "the first file, a gap, the second");
     let gap = covered.get(1).expect("the gap").span;
     // The first file's run reaches just past its last sample, a sample before 50 ms.
-    assert!(gap.start() <= Tick(50_000_000) && gap.end() == Tick(1_000_000_000), "{gap:?}");
+    assert!(gap.start() <= Tick(-950_000_000) && gap.end() == Tick(0), "{gap:?}");
     let listed = analysed(&session, &cx).await.spectrograms;
     assert_eq!(listed.len(), 2, "a part per file: {listed:?}");
     assert!(listed.iter().all(|part| part.steps.get() > 0), "each computed: {listed:?}");
@@ -282,5 +292,10 @@ async fn files_of_two_sample_types_apart_each_get_a_spectrogram_and_a_gap_betwee
     assert_eq!(inputs, wanted, "a part over the copy, none over the run it replaced");
     let output = listed.first().expect("a part").output.track;
     let shown: Vec<_> = layers(&bench, output).iter().map(|layer| layer.1).collect();
-    assert_eq!(shown, vec![Some((0, 50_000_000)), Some((1_000_000_000, 1_050_000_000))], "each over its file");
+    let own = |run| Some((clock_of(&bench, run), 0, 50_000_000));
+    let mut shown = shown;
+    shown.sort_unstable();
+    let mut wanted = vec![own(first.run), own(placed.run)];
+    wanted.sort_unstable();
+    assert_eq!(shown, wanted, "each over its file, on its clock: the copy counts on the first file's");
 }

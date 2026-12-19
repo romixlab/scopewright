@@ -270,7 +270,7 @@ fn on_disk(dir: &Path) -> (Commands, TrackId) {
     futures_lite::future::block_on(first.served().session().project().save_as(&cx, path())).expect("saved");
     let commands = on_files("second");
     futures_lite::future::block_on(commands.clone().served().session().open(&cx, path())).expect("opened");
-    let sound = TrackSound::at(commands.captures().store(), Tick(1)).expect("a read").expect("the clip is there");
+    let sound = TrackSound::at(&commands.captures(), Tick(1)).expect("a read").expect("the clip is there");
     (commands, sound.track())
 }
 

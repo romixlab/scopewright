@@ -1,0 +1,92 @@
+//! The runs of files, each on a clock of its own (FILE-13).
+//!
+//! A file's samples count from its first sample, on a clock of the file's run. The project sets that clock on UTC
+//! ([WALL_CLOCK]) by one manual segment, an offset: where the file starts. A move puts the segment anew, so the
+//! run's bytes stay as written and every track, layer and result on its clock moves with it. A copy of the run
+//! written anew (FILE-10) counts on the same clock, so it stands where the run stood.
+
+use crate::clocks::{self, WALL_CLOCK};
+use crate::{Capture, CaptureError, Captures, PRODUCER, record};
+use eventfull_core::{CallOwned, DropMapSegment, TypedItemOwned};
+use eventfull_store::{RunOptions, StoreError};
+use eventfull_time::{Clock, ClockKey, ClockMap, ClockOrigin, Tick};
+use std::sync::{Arc, PoisonError};
+use ww_tape::Segment;
+
+/// Where the segment of a file clock starts: 2^62 ns, about 146 years, before the file's first sample. Every file
+/// clock's segment starts there, so a move puts the segment in place of the one before.
+const SEGMENT_FROM: Tick = Tick(i64::MIN / 2);
+
+impl Captures {
+    /// The clock of the file run of nonce `nonce` begun in this session: a key no other run's clock has.
+    pub fn file_clock(&self, nonce: u64) -> ClockKey {
+        let root = ww_tape::api_root_id(PRODUCER);
+        let session = self.session.key().0.to_le_bytes();
+        let nonce = nonce.to_le_bytes();
+        let segments = [Segment::Name("file"), Segment::Key(&session), Segment::Key(&nonce)];
+        ClockKey(ww_tape::clock_key(root, &segments, 0).get())
+    }
+
+    /// Begins the run of a file, told from the session's other runs by `nonce`, its samples counted on `clock`, a clock
+    /// of [Self::file_clock], from the file's first. Its record holds `application`, what the file said of itself
+    /// (FILE-6).
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store refuses the run, such as one of the same nonce.
+    pub fn begin_file(&self, nonce: u64, clock: ClockKey, application: Option<TypedItemOwned>) -> Result<Capture, CaptureError> {
+        let options = RunOptions { nonce, ..RunOptions::deterministic() };
+        let mut writer = self.store.begin_run(&record(application), options)?;
+        let clock = Clock::with_tick_resolution(clock, ClockOrigin::MediaStart, clocks::nanoseconds(), "file".into())
+            .map_err(CaptureError::Clock)?;
+        let number = writer.add_clock(&clock)?;
+        Ok(Capture {
+            writer,
+            clock: number,
+            ticks_per_second: clock.ticks_per_second(),
+        })
+    }
+
+    /// Sets file clock `clock` on the session's clock, its tick 0 at `at`, in place of where it stood before.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store refuses the segment or its clocks cannot be read again;
+    /// [CaptureError::Unplaced] for an `at` past the years a clock's ticks reach.
+    pub fn place_file(&self, clock: ClockKey, at: Tick) -> Result<(), CaptureError> {
+        let wall = at.0.checked_add(self.session.wall_zero().0);
+        let from = wall.and_then(|wall| wall.checked_add(SEGMENT_FROM.0));
+        let from = from.ok_or(CaptureError::Unplaced(clock))?;
+        clocks::put_anchor(&self.store, &ClockMap::offset(clock, WALL_CLOCK, SEGMENT_FROM, Tick(from)))?;
+        self.replace_placement()
+    }
+
+    /// Whether `clock` is a file's own, set on UTC by [Self::place_file], which may set it anew.
+    ///
+    /// # Errors
+    ///
+    /// [StoreError] when the project's clocks cannot be read.
+    pub fn is_file_clock(&self, clock: ClockKey) -> Result<bool, StoreError> {
+        let graph = self.store.clock_graph()?;
+        let placed = graph.current(clock, WALL_CLOCK).filter(|current| current.manual);
+        Ok(placed.is_some_and(|current| current.map.segments().iter().any(|segment| segment.a0() == SEGMENT_FROM)))
+    }
+
+    /// Takes back where file clock `clock` stands, for the run of a file that did not open.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store refuses the call or its clocks cannot be read again.
+    pub fn unplace_file(&self, clock: ClockKey) -> Result<(), CaptureError> {
+        let drop = DropMapSegment { from: clock, to: WALL_CLOCK, a0: SEGMENT_FROM };
+        self.store.call(CallOwned::DropMapSegment(drop))?;
+        self.replace_placement()
+    }
+
+    /// Reads again where the clocks of the project's runs sit on the session's.
+    fn replace_placement(&self) -> Result<(), CaptureError> {
+        let placement = clocks::placement(&self.store.clock_graph()?, self.session.key());
+        *self.placement.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(placement);
+        Ok(())
+    }
+}

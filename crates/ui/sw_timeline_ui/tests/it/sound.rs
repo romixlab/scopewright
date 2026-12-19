@@ -83,7 +83,7 @@ fn read_in(commands: &Commands, file: &std::path::Path) -> TrackId {
     let session = served.session();
     let opened = futures_lite::future::block_on(session.tapes().open_sound(&CallContext::local(), path, start, false)).expect("opened");
     read(commands, opened.job);
-    let sound = TrackSound::at(commands.captures().store(), Tick(1)).expect("a read").expect("the clip is there");
+    let sound = TrackSound::at(&commands.captures(), Tick(1)).expect("a read").expect("the clip is there");
     sound.track()
 }
 

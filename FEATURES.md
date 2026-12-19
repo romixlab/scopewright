@@ -1067,7 +1067,12 @@ This file is the single source of truth for what Scopewright does, what is broke
     `session.tapes.file_time` answers none for such a file, `FileTime` refuses it with `Undated`, and a drop on a
     lane shows "no date" (`sw_commands/src/onto.rs`, `sw_timeline_ui/src/onto.rs`). Tests: `sw_sound/tests/it`,
     `sw_commands/tests/it/onto.rs`.
-  - Planned: each file run on its own clock, set on the session's by an offset; a move puts a new offset.
+  - Done: each file run counts on a clock of its own, set on UTC by an offset where the file starts; a move puts a
+    new offset, so its analyses move with it, and a copy written anew (FILE-10) keeps its clock
+    (`sw_capture/src/files.rs`, `sw_session/src/file.rs`). A run stands where the clock of its tracks does
+    (`Captures::place_of`); a table or histogram reads a file's events onto the session's clock
+    (`sw_timeline_ui/src/linked.rs`). Tests: `sw_commands/tests/it/moves.rs`, `lanes.rs`,
+    `sw_timeline_ui/tests/it/runs.rs`, `views.rs`.
   - Planned: an undated file into a session of dated runs asks each time: after the last run, at the cursor or at a
     typed time. The first dated file into a session of undated runs offers to anchor them to a date as one group.
   - Planned: a run's info names where its date came from; one from a modified time is marked so.

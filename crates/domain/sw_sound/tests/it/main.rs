@@ -40,7 +40,7 @@ fn written(path: &Path) -> (Opened, TrackSound) {
     let mut file = SoundFile::open_path(path).expect("the clip opens");
     let opened = write(&mut capture, &mut file, "clip.wav", START).expect("the clip written");
     capture.close().expect("the run closed");
-    let sound = TrackSound::open(captures.store().clone(), run, opened.track).expect("the track reads as sound");
+    let sound = TrackSound::open(&captures, run, opened.track).expect("the track reads as sound");
     (opened, sound)
 }
 
@@ -124,12 +124,11 @@ fn the_sound_under_a_tick_is_the_files_track_that_holds_it() {
     let mut file = SoundFile::open_path(&path).expect("the clip opens");
     let opened = write(&mut capture, &mut file, "clip.wav", START).expect("the clip written");
     capture.close().expect("the run closed");
-    let store = captures.store();
-    let inside = TrackSound::at(store, Tick(START.0 + 5_000_000)).expect("a read").expect("the clip is there");
+    let inside = TrackSound::at(&captures, Tick(START.0 + 5_000_000)).expect("a read").expect("the clip is there");
     assert_eq!(inside.track(), opened.track, "the clip's track");
     assert_eq!(inside.span(), opened.span, "its span");
-    assert!(TrackSound::at(store, Tick(START.0 - 1)).expect("a read").is_none(), "nothing before it");
-    assert!(TrackSound::at(store, opened.span.end()).expect("a read").is_none(), "nothing at its end");
+    assert!(TrackSound::at(&captures, Tick(START.0 - 1)).expect("a read").is_none(), "nothing before it");
+    assert!(TrackSound::at(&captures, opened.span.end()).expect("a read").is_none(), "nothing at its end");
 }
 
 /// A Broadcast WAV file says the time it was made; a plain one and a FLAC-less path say none.

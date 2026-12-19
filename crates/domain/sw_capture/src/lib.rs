@@ -14,6 +14,7 @@ mod clocks;
 mod compare;
 mod describing;
 mod device;
+mod files;
 mod head;
 mod record;
 mod series;
@@ -29,7 +30,7 @@ use eventfull_store::{
     StoreWriter, describe,
 };
 use eventfull_time::{Clock, ClockError};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock};
 use ww_si::Count;
 use ww_si::exact_units::{Bytes, Ratio64};
 use ww_si::units::Byte;
@@ -74,6 +75,8 @@ pub enum CaptureError {
     Clock(ClockError),
     /// A device stream has no track.
     Device(DeviceTrackError),
+    /// The clock of a file stands nowhere on the session's: its start lies past the years a clock's ticks reach.
+    Unplaced(ClockKey),
 }
 
 impl core::fmt::Display for CaptureError {
@@ -82,6 +85,7 @@ impl core::fmt::Display for CaptureError {
             CaptureError::Store(_) => f.write_str("the capture store refused"),
             CaptureError::Clock(_) => f.write_str("the host clock could not be made"),
             CaptureError::Device(_) => f.write_str("a device stream has no track"),
+            CaptureError::Unplaced(_) => f.write_str("a file cannot start that far from the session"),
         }
     }
 }
@@ -92,6 +96,7 @@ impl core::error::Error for CaptureError {
             CaptureError::Store(e) => Some(e),
             CaptureError::Clock(e) => Some(e),
             CaptureError::Device(e) => Some(e),
+            CaptureError::Unplaced(_) => None,
         }
     }
 }
@@ -135,8 +140,9 @@ pub struct Captures {
     session: SessionClock,
     clock: Clock,
     wall: Clock,
-    /// Where the clocks of the project's runs sit on the session's, as of the open.
-    placement: Arc<Placement>,
+    /// Where the clocks of the project's runs sit on the session's: as of the open, then of each file run placed. A
+    /// write puts a whole new placement, so a lock a panic poisoned still holds a whole one and is read on.
+    placement: Arc<RwLock<Arc<Placement>>>,
     /// Who makes the store's own calls: the app, in this session.
     actor: Actor,
     /// The most a store of [Self::kept] holds in memory; `None` for any other.
@@ -305,7 +311,7 @@ impl Captures {
     fn placed(store: Store, actor: Actor, session: SessionClock, placement: Placement) -> Result<Self, CaptureError> {
         let clock = session.clock().map_err(CaptureError::Clock)?;
         let wall = clocks::wall().map_err(CaptureError::Clock)?;
-        let placement = Arc::new(placement);
+        let placement = Arc::new(RwLock::new(Arc::new(placement)));
         Ok(Self {
             store: Arc::new(store),
             session,
@@ -323,9 +329,10 @@ impl Captures {
         self.session
     }
 
-    /// Where the clocks of the project's runs sit on the session's, as of the open.
-    pub fn placement(&self) -> &Placement {
-        &self.placement
+    /// Where the clocks of the project's runs sit on the session's now: as of the open, then of each file run placed
+    /// ([Self::place_file]).
+    pub fn placement(&self) -> Arc<Placement> {
+        Arc::clone(&self.placement.read().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Where `run` sits on the session's clock: the session's own runs at no shift; `None` for a run with no track
@@ -336,8 +343,11 @@ impl Captures {
     /// [CaptureError::Store] when the run's definitions cannot be read.
     pub fn place_of(&self, run: RunId) -> Result<Option<RunPlace>, CaptureError> {
         let described = self.store.described(run)?;
-        let mut keys = described.clocks.values().map(Clock::key).filter(|key| *key != WALL_CLOCK);
-        Ok(keys.find_map(|clock| Some(RunPlace { clock, shift: self.placement.shift(clock)? })))
+        // what a run describes holds the clocks of the runs before it too: its tracks name its own
+        let counted = described.tracks.values().filter_map(|def| described.clocks.get(&def.clock.0.0));
+        let mut keys = counted.map(Clock::key).filter(|key| *key != WALL_CLOCK);
+        let placement = self.placement();
+        Ok(keys.find_map(|clock| Some(RunPlace { clock, shift: placement.shift(clock)? })))
     }
 
     /// The store, for readers and the timeline.

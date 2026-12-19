@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::{RunId, TrackId, TrackRef};
-use sw_capture::ClockKey;
 use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
+use sw_capture::{ClockKey, Ticks};
 use sw_commands::Commands;
 use sw_jobs::Rate;
 
@@ -71,13 +71,17 @@ impl From<TrackRef> for Bound {
     }
 }
 
-/// An events track of the session's store, as a view reads it: its decoder, its label and the session's clock.
+/// An events track of the session's store, as a view reads it: its decoder, its label, the session's clock and
+/// where the track's own clock stands on it.
 pub(crate) struct Reading {
     pub(crate) store: Arc<Store>,
     pub(crate) track: TrackRef,
     pub(crate) decoder: TrackDecoder,
     pub(crate) label: String,
     pub(crate) clock: Clock,
+    /// The ticks to add to a tick of the track to place it on the session's clock: none on the session's own, a
+    /// file's start on a file's (FILE-13).
+    pub(crate) shift: Ticks,
 }
 
 impl Reading {
@@ -86,7 +90,7 @@ impl Reading {
     /// # Errors
     ///
     /// The store fails a read, or `track` is no events track of single events or counts another clock than the
-    /// session's.
+    /// session's or a file's.
     pub(crate) fn open(commands: &Commands, track: TrackRef) -> Result<Self, TableError> {
         let captures = commands.captures();
         let store = Arc::clone(captures.store());
@@ -97,12 +101,14 @@ impl Reading {
             return Err(TableError::NotEvents(track.track));
         }
         let counts = described.clocks.get(&def.clock.get()).map(Clock::key);
-        if counts != Some(clock.key()) {
-            return Err(TableError::OtherClock { track: track.track, clock: counts });
-        }
+        let placed = match counts {
+            Some(key) if key == clock.key() || captures.is_file_clock(key)? => captures.placement().shift(key),
+            _ => None,
+        };
+        let shift = placed.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
         let held = store.read_run(track.run)?;
         let decoder = decoders(commands.describers()).for_run_track(&def.items, RunAt::new(track.run, &held));
-        Ok(Self { store, track, decoder, label: def.label.clone(), clock })
+        Ok(Self { store, track, decoder, label: def.label.clone(), clock, shift })
     }
 
     /// The run of the track, held for reading.

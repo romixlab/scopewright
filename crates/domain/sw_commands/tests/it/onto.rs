@@ -220,8 +220,7 @@ async fn onto_tracks_lists_each_sound_track_once_with_why_it_refuses() {
 
 /// Every sample of the sound track `track` over its own span, at its own shape.
 fn samples_of(bench: &Bench, track: TrackRef) -> (Stored, Vec<f32>) {
-    let store = std::sync::Arc::clone(bench.commands.captures().store());
-    let mut sound = TrackSound::open(store, track.run, track.track).expect("a sound");
+    let mut sound = TrackSound::open(&bench.commands.captures(), track.run, track.track).expect("a sound");
     let stored = sound.stored();
     let mut stream = sound.sound(sound.span(), sound.info().shape()).expect("a stream");
     let mut out = Vec::new();

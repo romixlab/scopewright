@@ -13,6 +13,7 @@ use eventfull_spectrogram::{Producer, Settings};
 use eventfull_store::{Aborted, HeldRun, RunOptions, Store};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
+use sw_capture::Captures;
 use ww_si::Count;
 use ww_si::units::Sample;
 
@@ -61,8 +62,8 @@ impl core::fmt::Debug for Spectrogram {
 }
 
 impl Spectrogram {
-    /// Begins the spectrogram of sound track `input` of run `input_run` in `store`, computed with `settings` on up to
-    /// `threads` threads, as a run of `store` written with `options` that shows over `range` of the timeline: the
+    /// Begins the spectrogram of sound track `input` of run `input_run` in `captures`, computed with `settings` on up
+    /// to `threads` threads, as a run of its store written with `options` that shows over `range` of the timeline: the
     /// span of its input's file on a lane of several (TL-244); `None` shows it over all of it.
     ///
     /// # Errors
@@ -70,12 +71,13 @@ impl Spectrogram {
     /// [SoundError::NotSound] for a track that is no sound, [SoundError::Spectrogram] for settings the producer
     /// refuses, [SoundError::Store] when the store refuses the run.
     pub fn begin(
-        store: Arc<Store>,
+        captures: &Captures,
         (input_run, input): (RunId, TrackId),
         (settings, options): (Settings, RunOptions),
         (range, threads): (Option<ClockSpan>, NonZeroUsize),
     ) -> Result<Self, SoundError> {
-        crate::TrackSound::open(Arc::clone(&store), input_run, input)?;
+        crate::TrackSound::open(captures, input_run, input)?;
+        let store = Arc::clone(captures.store());
         let held = store.read_run(input_run)?;
         let reader = chain(&held, input);
         let producer = Producer::begin_on(&store, input_run, reader, input, settings, options, threads.get())?;
