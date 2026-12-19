@@ -25,7 +25,7 @@ type MinuteOfHour = Fixed<Minute, One, i64, Range<0, 59>>;
 type SecondOfMinute = Fixed<Second, One, i64, Range<0, 59>>;
 
 /// The time the WAV file at `path` was made, in UTC since the Unix epoch, as its `bext` chunk says; `None` for a file
-/// that is no WAV, has no `bext` chunk, or holds no date and time in it, or one before [DATED_FROM].
+/// that is no WAV, has no `bext` chunk, or holds no date and time in it, or one before [DATED_FROM](crate::DATED_FROM).
 pub fn origination(path: &Path) -> Option<Nanos<i64>> {
     riff_times(path).bext
 }
