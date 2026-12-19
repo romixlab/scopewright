@@ -11,6 +11,7 @@ mod bursts;
 mod mcp;
 mod projects;
 mod session;
+mod updates;
 
 pub use agents::AgentsSettings;
 pub use analysis::{AddedRun, AnalysisKind, AnalysisSettings, SaveData};
@@ -18,6 +19,7 @@ pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
+pub use updates::{UpdatesChannel, UpdatesMode, UpdatesSettings};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -45,6 +47,8 @@ pub struct Settings {
     pub projects: ProjectsSettings,
     /// What a save keeps of the derived tracks the analyses compute (TL-230).
     pub analysis: AnalysisSettings,
+    /// How the app looks for a newer release and keeps the releases before it (PLAT-48).
+    pub updates: UpdatesSettings,
 }
 
 impl Settings {
@@ -96,6 +100,15 @@ mod tests {
             "analysis.bursts.added",
             "analysis.rate.save",
             "analysis.rate.added",
+            "updates.mode",
+            "updates.channel",
+            "updates.check_interval_hours",
+            "updates.keep_releases",
+            "updates.download_max",
+            "updates.start_delay",
+            "updates.connect_timeout",
+            "updates.manifest_timeout",
+            "updates.stall_timeout",
         ];
         assert_eq!(names, expected);
         for key in &keys {
@@ -133,6 +146,19 @@ mod tests {
         assert_eq!(loaded.settings.analysis.rate.save, SaveData::Never);
         assert_eq!(loaded.settings.analysis.bursts.save, SaveData::Always, "the default stays");
         assert_eq!(loaded.settings.analysis.rate.added, super::AddedRun::Wait);
+    }
+
+    #[test]
+    fn a_file_turns_updates_to_the_beta_channel_and_off() {
+        use super::{UpdatesChannel, UpdatesMode};
+        let tool = tool("0.0.0");
+        let file = "[updates]\nmode = \"off\"\nchannel = \"beta\"\ncheck_interval_hours = 0\n";
+        let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
+        assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+        assert_eq!(loaded.settings.updates.mode, UpdatesMode::Off);
+        assert_eq!(loaded.settings.updates.channel, UpdatesChannel::Beta);
+        assert_eq!(loaded.settings.updates.check_interval.get(), 0);
+        assert_eq!(loaded.settings.updates.keep_releases.get(), 3, "the default stays");
     }
 
     #[test]

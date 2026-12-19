@@ -95,6 +95,15 @@ fn config_show_names_the_origin_of_each_value() {
         r#"analysis.bursts.added = "compute"  # default"#.to_owned(),
         r#"analysis.rate.save = "always"  # default"#.to_owned(),
         r#"analysis.rate.added = "compute"  # default"#.to_owned(),
+        r#"updates.mode = "download"  # default"#.to_owned(),
+        r#"updates.channel = "stable"  # default"#.to_owned(),
+        "updates.check_interval_hours = 24  # default".to_owned(),
+        "updates.keep_releases = 3  # default".to_owned(),
+        "updates.download_max = 536870912  # default".to_owned(),
+        "updates.start_delay = 30  # default".to_owned(),
+        "updates.connect_timeout = 10  # default".to_owned(),
+        "updates.manifest_timeout = 30  # default".to_owned(),
+        "updates.stall_timeout = 30  # default".to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }
