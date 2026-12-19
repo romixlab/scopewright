@@ -12,6 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A selection's menu offers Analyse span: a spectrogram, bursts or rate of the selected span alone (TL-255).
 - A right click on a track's lane body opens its menu, as on its head (TL-256).
 - A spectrogram lane's menu picks a colour map, such as viridis or grey, instead of a lane colour (TL-257).
+- `just release-sign VERSION` verifies a draft's attestations and hashes, signs its manifest and publishes it (PLAT-50).
 
 ### Changed
 

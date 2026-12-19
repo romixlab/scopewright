@@ -63,6 +63,17 @@ This file is the single source of truth for what Scopewright does, what is broke
     draft release of it all. A push that changes the workflow is a dry run: artifacts only, no release.
   - Actions are pinned by commit; only the attest and draft jobs may write.
   - Done: a dry run builds all three packages and the manifest; `gh attestation verify` passes on each.
+- 🚧 **PLAT-50 Release signing**: `just release-sign VERSION`, on the owner's PC after the release tag is pushed,
+  runs vhrd_egui's `ve-release sign` (CHR-56) from the commit Cargo.lock pins. It waits for the release workflow,
+  verifies each package's attestation and `.sha256`, checks the manifest against the packages, signs it with the
+  owner's minisign key, publishes the draft and puts `CHANNEL.json` and its `.minisig` on the fixed `manifest`
+  release the app reads. A `vX.Y.Z-beta.N` tag publishes a pre-release and moves only `beta.json`.
+  - The keys: `deploy/release-keys/release.pub` and `backup.pub`, made with stock `minisign -G`; the secret keys stay
+    on the owner's PC, encrypted. The secret key is read from `SCOPEWRIGHT_RELEASE_KEY` (default
+    `~/.minisign/minisign.key`); its passphrase is typed, or piped from KeePassXC with `--passphrase-stdin`.
+  - Missing: Cargo.lock still pins a vhrd_egui commit without `ve-release sign`. The lock moves with CHR-50's
+    launcher change, which `crates/product/sw_launch` must take first.
+  - Code: `justfile` (`release-sign`), `deploy/release-keys/`. Tests: vhrd_egui `ve_release_cli_fixture`.
 - 📋 **PLAT-6 Web build**: a subset of the native app for wasm32, as one bundle with both wgpu backends. Native-only
   functions show as disabled there. WebGPU where the page offers it, WebGL2 elsewhere; `?renderer=webgpu|webgl` and
   a setting force one, as rerun's web viewer does.
