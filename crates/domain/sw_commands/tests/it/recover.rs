@@ -94,15 +94,10 @@ async fn an_old_or_empty_spilled_session_is_not_offered_back() {
         let cx = Bench::person();
         cycle(&bench).await;
         bench.served.session().project().spill(&cx).await.expect("spilled");
-        let [folder] = scratch(&bench).try_into().expect("one scratch folder");
+        let [spilled] = scratch(&bench).try_into().expect("one scratch file");
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2_419_200);
-        for entry in std::fs::read_dir(&folder).expect("the scratch folder reads") {
-            let entry = entry.expect("an entry");
-            if entry.file_type().expect("a kind").is_file() {
-                let file = std::fs::File::options().write(true).open(entry.path()).expect("opened");
-                file.set_modified(old).expect("the mtime moves");
-            }
-        }
+        let file = std::fs::File::options().write(true).open(&spilled).expect("opened");
+        file.set_modified(old).expect("the mtime moves");
         let Bench { root, .. } = bench;
         root
     };

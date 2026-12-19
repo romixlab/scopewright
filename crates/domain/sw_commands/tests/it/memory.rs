@@ -183,7 +183,7 @@ async fn a_save_goes_on_recording_into_the_saved_project() {
         bench.device.consoles()[0].receive("boot");
         recorded(&bench, tape, 1).await;
         bench.served.session().project().save_as(&cx, at(&file)).await.expect("saved while recording");
-        assert!(file.is_dir(), "a project saved from RAM is a folder of pieces");
+        assert!(file.is_file(), "a project saved from RAM is one project file");
         let state = bench.served.capture().state(&cx).await.expect("readable");
         assert!(matches!(state, CaptureState::Recording { at, .. } if at == tape), "{state:?}");
         assert_eq!(storage(&bench).await.kept, KeptOwned::Saved);

@@ -141,13 +141,13 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: every widget takes its commands from the shared context (`sw_panels`).
   - Done: tapes are named, renamed and removed (`sw_session/src/tapes.rs`, `sw_commands/src/session.rs`).
   - Done: a new session keeps its data in RAM, up to `session.memory_max`, a share of the machine's RAM; what happens
-    there is PLAT-39 ram-limit-mode. It spills to `untitled/<record>-<n>/` under `~/Scopewright` (PLAT-46) on
+    there is PLAT-39 ram-limit-mode. It spills to `untitled/<record>-<n>.wwt` under `~/Scopewright` (PLAT-46) on
     `session.project.spill`, when the session ends with tapes or comments, and, once set, past `session.spill_bytes` or
     after data sat unsaved for `session.spill_idle`; both are off by default. A recording goes on through the spill.
     `session.current` tells the size and where the data lies (`sw_commands/src/memory.rs`). A spill copies on a task of
     its own with no lock of the session held, so the window and the acts go on (`sw_commands/src/spilling.rs`).
   - Done: `session.project.save` stores the project in place while its runs go on, a recording too.
-    `session.project.save_as` of a session in RAM or spilled moves it to a folder of pieces there and goes on recording
+    `session.project.save_as` of a session in RAM or spilled moves it to one project file there and goes on recording
     into it; of a project opened from disk it copies the project and goes on in the copy. A save runs as a job of the
     session on a task of its own: `session.jobs.list` shows its step, the session answers meanwhile, one save runs at a
     time and to its end, and a close waits for it (`sw_commands/src/saving.rs`).
@@ -308,7 +308,7 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 🐛 **PLAT-24 Track-less tape placement**: a run with no track names no clock, so an opened project
   shows it where its own session put it, not by wall time (PLAT-19). Code: `sw_session/src/stored.rs` (`closed_run`).
 - 📋 **PLAT-25 Save as while recording, from disk**: `session.project.save_as` of a project opened from a file closes its
-  runs, so it is refused while a recording runs. It waits for eventfull to transfer a project of piece files
+  runs, so it is refused while a recording runs. It waits for eventfull to transfer a project with open runs
   (CORE-182; `sw_commands/src/saving.rs`).
 - 📋 **PLAT-26 Heavy rate measured**: a lane of tape 1 that writes more than the setting `session.heavy_rate` moves
   to a tape of its own while it records. Needs a byte-rate unit type. Today only `RecordOnto::Own` declares it.
@@ -365,6 +365,16 @@ This file is the single source of truth for what Scopewright does, what is broke
     notice tells the forecast and the first drop (`sw_session_ui/src/keep/ram.rs`).
   - Tests: `sw_commands/tests/it/memory.rs` (both modes at the limit, a spill and save after drops, the forecast,
     defaults off), `fill.rs`, `ram.rs`, `scopewright/tests/it/keep.rs`.
+- ✅ **PLAT-54 Project as one file**: a project on disk is its file `<name>.wwt` and the folder `<name>.files/` of its
+  stream files beside it. Save, save as, spill, recovery, rename, copy, Recent and the start's move of projects
+  (PLAT-46) treat the two as one project. A project kept as a folder of pieces, as 0.28 and earlier saved them, opens
+  as any other; its first save with no recording running joins the pieces into one file under its name, reads it back
+  and puts the folder in the system's trash. A save as joins it first. A join that fails leaves the folder as it was.
+  - Code: `sw_capture/src/project_file.rs`, `sw_commands/src/joining.rs`, `saving.rs`, `recovery.rs`,
+    `sw_paths` (`Trash`, `migrate.rs`).
+  - Tests: `sw_commands/tests/it/joining.rs` (a folder of two pieces saved and saved as; a real folder project named
+    by `SCOPEWRIGHT_FOLDER_PROJECT`, ignored without it), `tests/it/big.rs` (a 700 MB sound import saved as one file,
+    ignored as heavy), `sw_paths/src/migrate.rs`, `sw_capture/src/project_file.rs`.
 - ✅ **PLAT-41 Contracts numbered per release**: a contract crate keeps its working schema in
   `schema/unreleased.json`, without a version; sessions write it. `just release-files`, which `perch release` runs
   after its bump, numbers each changed one: `VERSION` + 1 and `schema/v{N}.json`. Unchanged, `VERSION` stays. It

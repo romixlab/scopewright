@@ -1,20 +1,21 @@
 //! A session's project (PLAT-8): the file its store writes, and opening, saving and closing it.
 //!
-//! An untitled project keeps its data in RAM ([crate::memory]) until it spills to a scratch folder of its own under
-//! the untitled folder, which no agent reaches by a path. A named one writes to its file. A project opens in a
-//! session of its own ([crate::opening]). A save stores the tapes as items of the project and seals it while the runs
-//! go on, a recording too; it runs as a job ([crate::saving]). A save under a new name of a project in RAM or spilled
-//! moves it to a folder there and goes on in it, its runs too, the scratch folder removed. One of a project opened
-//! from disk copies it there and goes on in the copy; it closes the tapes' runs, so it is refused while a recording
-//! runs.
+//! An untitled project keeps its data in RAM ([crate::memory]) until it spills to a scratch project file of its own
+//! under the untitled folder, which no agent reaches by a path. A named one writes to its file, `<name>.wwt`, with its
+//! folder of files `<name>.files/` beside it ([project_file]). A project opens in a session of its own
+//! ([crate::opening]). A save stores the tapes as items of the project and seals it while the runs go on, a recording
+//! too; it runs as a job ([crate::saving]). A save under a new name of a project in RAM or spilled moves its file there
+//! and goes on in it, its runs too. One of a project opened from disk copies it there and goes on in the copy; it
+//! closes the tapes' runs, so it is refused while a recording runs. A project kept as a folder of pieces, saved by 0.28
+//! and earlier, opens as any other and is joined into one file at its first save ([crate::joining]).
 //!
 //! A person's path is used as given. An agent's or a tool's is resolved by [sw_actors::confine] (AI-9): relative to
 //! the projects folder, an open anywhere the user can read while the setting `agents.read_anywhere` is on, a save as
 //! inside the folder unless `agents.write_anywhere` is on. Without `agents.read_anywhere`, a project that refers to a
 //! project outside the folder does not open for an agent either. The untitled folder, which holds the unsaved data
 //! of other sessions, stays out of an agent's reach whatever the settings. A save writes the file the project was
-//! opened from. A path without an extension gets [EXTENSION], unless it already names a folder there: an untitled
-//! project spilled under the untitled folder (PLAT-20) opens or is discarded by that exact path. A session in
+//! opened from. A path without an extension gets [EXTENSION], unless it already names something there: an untitled
+//! project spilled under the untitled folder by 0.28 and earlier (PLAT-20) opens or is discarded by that exact path. A session in
 //! memory, as on the web, has no file: open and save are unavailable there, and a close of the only session starts
 //! a new one in memory.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
@@ -29,7 +30,7 @@ use std::sync::atomic::Ordering;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::{Access, Actors};
 use sw_api_types::LimitError;
-use sw_capture::{CaptureError, Captures, SessionClock, Tick};
+use sw_capture::{CaptureError, Captures, SessionClock, Tick, project_file};
 use sw_paths::Folders;
 use sw_session::{TapeError, Tapes};
 use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, SESSION_NAME_MAX, SessionError, SpillNote};
@@ -76,17 +77,17 @@ pub(crate) struct Project {
     folders: Folders,
     /// The session of the app's calls in each project it writes: the record's first bytes.
     session: u64,
-    /// The record of the session, which names its scratch folders.
+    /// The record of the session, which names its scratch files.
     record: [u8; 16],
     /// The session's clock, on which its projects place their runs.
     clock: SessionClock,
     /// The file it was opened from or last saved to; none while it is untitled.
     saved: Option<Saved>,
-    /// The scratch folder the untitled project spilled to, until it is saved elsewhere or closed.
+    /// The scratch file the untitled project spilled to, until it is saved elsewhere or closed.
     scratch: Option<PathBuf>,
     /// When and why the untitled project spilled to `scratch`.
     spill: Option<SpillNote>,
-    /// Scratch folders the session named, each spill in a folder of its own.
+    /// Scratch files the session named, each spill in a file of its own.
     made: u32,
     /// The project was closed with its session: nothing of it is kept to be recovered.
     ended: bool,
@@ -169,35 +170,41 @@ impl Project {
         self.saved.as_ref().is_some_and(|saved| same_file(&saved.file, file))
     }
 
-    /// A new scratch folder for the untitled project to spill to, not made yet; the untitled folder it lies in is.
+    /// A new scratch project file for the untitled project to spill to, `<record>-<n>.wwt`, not made yet and free
+    /// with its folder of files; the untitled folder it lies in is made.
     ///
     /// # Errors
     ///
-    /// The I/O error that kept the untitled folder from being made.
+    /// The I/O error that kept the untitled folder from being made or a name from being looked up.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn spill_folder(&mut self) -> std::io::Result<PathBuf> {
+    pub(crate) fn spill_file(&mut self) -> std::io::Result<PathBuf> {
         let hex: String = self.record.iter().map(|byte| format!("{byte:02x}")).collect();
         let untitled = self.folders.untitled();
         std::fs::create_dir_all(&untitled)?;
-        let folder = untitled.join(format!("{hex}-{}", self.made));
-        self.made += 1;
-        Ok(folder)
+        loop {
+            let file = untitled.join(format!("{hex}-{}.{EXTENSION}", self.made));
+            self.made += 1;
+            if project_file::is_free(&file)? {
+                return Ok(file);
+            }
+        }
     }
 
-    /// The untitled project spilled to `folder`, as `note` says; `None` for a spill at the end of its session.
-    pub(crate) fn spilled(&mut self, folder: PathBuf, note: Option<SpillNote>) {
+    /// The untitled project spilled to `file`, as `note` says; `None` for a spill at the end of its session. The
+    /// scratch file before, which the spill moved, goes with what it left.
+    pub(crate) fn spilled(&mut self, file: PathBuf, note: Option<SpillNote>) {
         self.drop_scratch();
-        self.scratch = Some(folder);
+        self.scratch = Some(file);
         self.spill = note;
     }
 
-    /// When and why the untitled project spilled to the scratch folder it lies in.
+    /// When and why the untitled project spilled to the scratch file it lies in.
     pub(crate) fn spill_note(&self) -> Option<SpillNote> {
         self.spill
     }
 
-    /// The session goes on in `saved`, or untitled in `scratch`, written by this process: the scratch folder before
-    /// is removed.
+    /// The session goes on in `saved`, or untitled in `scratch`, written by this process: the scratch file before is
+    /// removed, with its folder of files.
     pub(crate) fn settle(&mut self, saved: Option<Saved>, scratch: Option<PathBuf>) {
         self.drop_scratch();
         self.saved = saved;
@@ -205,11 +212,12 @@ impl Project {
         self.read_only = false;
     }
 
-    /// Removes the scratch folder of the untitled project; a folder that stays is logged.
+    /// Removes the scratch file of the untitled project and its folder of files; one that stays is logged. A file a
+    /// spill or a save moved away is gone already.
     pub(crate) fn drop_scratch(&mut self) {
         self.spill = None;
-        if let Some(folder) = self.scratch.take() {
-            Self::remove(&folder);
+        if let Some(file) = self.scratch.take() {
+            Self::remove(&file);
         }
     }
 
@@ -223,9 +231,9 @@ impl Project {
         self.saved.is_none()
     }
 
-    /// Removes the scratch `folder`; a folder that stays is logged.
-    fn remove(folder: &Path) {
-        if let Err(error) = std::fs::remove_dir_all(folder) {
+    /// Removes the scratch project `file` and its folder of files; one that stays is logged.
+    fn remove(file: &Path) {
+        if let Err(error) = project_file::remove(file) {
             marks::scratch_kept(&error);
         }
     }
@@ -337,51 +345,19 @@ pub(crate) fn created(folders: &Folders, (record, wall_zero): ([u8; 16], Tick), 
     Ok((Tapes::new(captures, record), project))
 }
 
-/// A copy at `to` of the project on disk that `captures` write, its runs closed, opened to write.
+/// A copy at `to` of the project file on disk that `captures` write, its runs closed, opened to write.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn copied(captures: &Captures, to: &Path, app_session: u64) -> Reply<Captures> {
-    let from = captures.store().path().map(Path::to_path_buf);
-    let Some(folder) = from.filter(|from| from.is_dir()) else {
-        return captures.transfer(to, app_session).map_err(|e| copy_error(&e));
-    };
-    // TODO(PLAT-25): a transfer of a project of piece files, once eventfull makes one (CORE-182)
-    if let Err(error) = copy_folder(&folder, to) {
-        // A copy cut short is no project.
-        if to.exists() {
-            Project::remove(to);
-        }
-        return Err(io("copied", &error));
-    }
-    Captures::open(to, app_session, captures.session()).map_err(|e| open_error(&e))
+    captures.transfer(to, app_session).map_err(|e| copy_error(&e))
 }
 
-/// Removes `to`, a copy of a project not taken: a file, or a folder of pieces; one that stays is logged.
+/// Removes the project at `to`, a copy not taken or a project left: its file, or folder of pieces, and its folder of
+/// files; one that stays is logged.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn discard(to: &Path) {
-    let removed = if to.is_dir() {
-        std::fs::remove_dir_all(to)
-    } else {
-        std::fs::remove_file(to)
-    };
-    if let Err(error) = removed {
+    if let Err(error) = project_file::remove(to) {
         marks::scratch_kept(&error);
     }
-}
-
-/// Copies the folder `from` to a new folder `to`, with its folders.
-#[cfg(not(target_arch = "wasm32"))]
-fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
-    std::fs::create_dir(to)?;
-    for entry in std::fs::read_dir(from)? {
-        let entry = entry?;
-        let target = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            copy_folder(&entry.path(), &target)?;
-        } else {
-            std::fs::copy(entry.path(), target)?;
-        }
-    }
-    Ok(())
 }
 
 /// What follows the close of a session's project.

@@ -30,6 +30,7 @@ fn the_session_keeps_its_project_in_ram_until_saved_under_the_data_folder() {
     let file = root.path().join("bench.wwt");
     let path = ProjectPathOwned(MaxLen::new(file.to_str().expect("text").to_owned()).expect("short"));
     futures_lite::future::block_on(session.served().session().project().save_as(&CallContext::local(), path)).expect("saved");
-    assert!(file.is_dir(), "the project, a folder of pieces");
+    assert!(file.is_file(), "the project, one file");
+    assert!(!root.path().join("bench.files").exists(), "nothing beside it while no stream file is written");
     assert_eq!(untitled(), 0, "nothing in the untitled folder");
 }

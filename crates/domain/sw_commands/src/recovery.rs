@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::time::SystemTime;
 #[cfg(not(target_arch = "wasm32"))]
-use sw_capture::{Captures, SessionClock, Tick};
+use sw_capture::{Captures, SessionClock, Tick, project_file};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_paths::Folders;
 #[cfg(not(target_arch = "wasm32"))]
@@ -31,73 +31,106 @@ pub(crate) struct Recoverable {
     pub(crate) age: Secs<u64>,
 }
 
-/// Removes the scratch folders of `folders`' untitled folder without tapes or user items, and those left for `keep`
-/// or more, each logged; gives the rest, by their path.
+/// Removes the scratch projects of `folders`' untitled folder without tapes or user items, and those left for `keep`
+/// or more, each logged; gives the rest, by their path. A scratch project is a project file with its folder of files,
+/// or a folder of pieces spilled by 0.28 and earlier; a folder of files without its project file is removed.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn scan(folders: &Folders, keep: Secs<u64>) -> Vec<Recoverable> {
     let Ok(entries) = std::fs::read_dir(folders.untitled()) else {
         return Vec::new();
     };
-    let mut found: Vec<Recoverable> = entries
-        .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-        .filter_map(|entry| scanned(&entry.path(), keep))
+    let paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+    let mut found: Vec<Recoverable> = paths
+        .iter()
+        .filter(|path| !path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.')))
+        .filter_map(|path| {
+            if project_file::is_files_dir(path) {
+                orphan(path, &paths)
+            } else {
+                scanned(path, keep)
+            }
+        })
         .collect();
     found.sort_by(|a, b| a.path.cmp(&b.path));
     found
 }
 
-/// The scratch `folder` as a [Recoverable], or `None` once it is removed: past `keep`, or without tapes or user
-/// items, or not a project any more.
+/// Removes the folder of files `files` when no project of `paths` owns it; never offered back.
 #[cfg(not(target_arch = "wasm32"))]
-fn scanned(folder: &Path, keep: Secs<u64>) -> Option<Recoverable> {
-    let age = age_of(folder);
-    if age >= keep {
-        return removed("left past session.untitled_keep_days", folder);
+fn orphan(files: &Path, paths: &[PathBuf]) -> Option<Recoverable> {
+    let owned = paths.iter().any(|path| path.as_path() != files && project_file::files_dir(path) == files);
+    if owned {
+        return None;
     }
-    match opened(folder) {
-        Ok(tapes) if tapes.list().is_empty() && !tapes.has_items() => removed("without tapes or user items", folder),
+    match std::fs::remove_dir_all(files) {
+        Ok(()) => {
+            if let Some(path) = files.to_str() {
+                marks::untitled_removed("without its project", path);
+            }
+        }
+        Err(error) => marks::project_failed("removed", &error),
+    }
+    None
+}
+
+/// The scratch project at `path` as a [Recoverable], or `None` once it is removed: past `keep`, or without tapes or
+/// user items, or not a project any more.
+#[cfg(not(target_arch = "wasm32"))]
+fn scanned(path: &Path, keep: Secs<u64>) -> Option<Recoverable> {
+    let age = age_of(path);
+    if age >= keep {
+        return removed("left past session.untitled_keep_days", path);
+    }
+    match opened(path) {
+        Ok(tapes) if tapes.list().is_empty() && !tapes.has_items() => removed("without tapes or user items", path),
         Ok(_) => Some(Recoverable {
-            path: folder.to_path_buf(),
-            bytes: Bytes::new(memory::disk_bytes(folder)),
+            path: path.to_path_buf(),
+            bytes: Bytes::new(project_file::bytes(path)),
             age,
         }),
-        Err(()) => removed("not a project", folder),
+        Err(()) => removed("not a project", path),
     }
 }
 
-/// Removes `folder`, logs `why`, and gives `None`: the folder is not offered back.
+/// Removes the project at `path` with its folder of files, logs `why`, and gives `None`: it is not offered back.
 #[cfg(not(target_arch = "wasm32"))]
-fn removed(why: &'static str, folder: &Path) -> Option<Recoverable> {
-    if let Err(error) = std::fs::remove_dir_all(folder) {
+fn removed(why: &'static str, path: &Path) -> Option<Recoverable> {
+    if let Err(error) = project_file::remove(path) {
         marks::project_failed("removed", &error);
         return None;
     }
-    if let Some(path) = folder.to_str() {
+    if let Some(path) = path.to_str() {
         marks::untitled_removed(why, path);
     }
     None
 }
 
-/// The project at the scratch `folder`, its tapes as stored there.
+/// The scratch project at `path`, its tapes as stored there.
 #[cfg(not(target_arch = "wasm32"))]
-fn opened(folder: &Path) -> Result<Tapes, ()> {
+fn opened(path: &Path) -> Result<Tapes, ()> {
     let clock = SessionClock::new([0; 16], Tick(0));
-    let captures = Captures::open(folder, memory::app_session([0; 16]), clock).map_err(|_| ())?;
+    let captures = Captures::open(path, memory::app_session([0; 16]), clock).map_err(|_| ())?;
     Tapes::stored(captures, [0; 16]).map_err(|_| ())
 }
 
-/// How long ago `folder`'s newest file was written; the folder's own time once it holds none.
+/// How long ago the project at `path` was last written; now for one with no file.
 #[cfg(not(target_arch = "wasm32"))]
-fn age_of(folder: &Path) -> Secs<u64> {
-    let newest = newest_mtime(folder).unwrap_or_else(SystemTime::now);
+fn age_of(path: &Path) -> Secs<u64> {
+    let newest = written(path).unwrap_or_else(SystemTime::now);
     let elapsed = SystemTime::now().duration_since(newest).unwrap_or(Duration::ZERO);
     Secs::new(elapsed.as_secs())
 }
 
+/// When the project at `path` was last written: the latest modified time of its file, or of a file under its folder
+/// of pieces, and of a file under its folder of files; `None` with no file.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn written(path: &Path) -> Option<SystemTime> {
+    newest_mtime(path).max(newest_mtime(&project_file::files_dir(path)))
+}
+
 /// The latest modified time of a file under `path`, recursively; `None` for a folder with none, or that cannot be
 /// read.
-pub(crate) fn newest_mtime(path: &Path) -> Option<SystemTime> {
+fn newest_mtime(path: &Path) -> Option<SystemTime> {
     let meta = std::fs::metadata(path).ok()?;
     if !meta.is_dir() {
         return meta.modified().ok();

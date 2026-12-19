@@ -63,6 +63,8 @@ ww_uart = { workspace = true, features = ["std"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # sound files opened as tapes (FILE-2); the browser opens no files by path
 sw_sound = { workspace = true }
+# a project's folder of pieces goes to the system's trash once joined into one file (PLAT-54)
+trash = { workspace = true }
 
 [dev-dependencies]
 logweaver_marks = { workspace = true, features = ["fakes"] }

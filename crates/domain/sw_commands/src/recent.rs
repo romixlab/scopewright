@@ -8,6 +8,7 @@ use crate::project::EXTENSION;
 use crate::recovery::Recoverable;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+use sw_capture::project_file;
 use sw_paths::Folders;
 use sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, RECENT_MAX, RecentKind, RecentProjectOwned};
 use ww_api::prelude::MaxLen;
@@ -42,8 +43,8 @@ pub(crate) fn list(folders: &Folders, untitled: &[Recoverable]) -> Vec<RecentPro
         .collect()
 }
 
-/// The projects in `folder`, each a `.wwt` folder (or a single file): path, bytes and when last written; none for a
-/// folder that cannot be read.
+/// The projects in `folder`, each a `.wwt` file (or a folder of pieces saved by 0.28 and earlier): path, bytes with its folder
+/// of files, and when last written; none for a folder that cannot be read.
 fn saved(folder: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return Vec::new();
@@ -53,8 +54,8 @@ fn saved(folder: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
         .filter(|entry| entry.path().extension().is_some_and(|extension| extension == EXTENSION))
         .filter_map(|entry| {
             let path = entry.path();
-            let written = crate::recovery::newest_mtime(&path).or_else(|| entry.metadata().ok()?.modified().ok())?;
-            Some((path.clone(), crate::memory::disk_bytes(&path), written))
+            let written = crate::recovery::written(&path).or_else(|| entry.metadata().ok()?.modified().ok())?;
+            Some((path.clone(), project_file::bytes(&path), written))
         })
         .collect()
 }

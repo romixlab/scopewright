@@ -22,12 +22,13 @@ pub(crate) fn at(file: &Path) -> ProjectPathOwned {
     path(file.to_str().expect("a scratch path is text"))
 }
 
-/// The scratch folders of untitled projects under the bench's root.
+/// The scratch projects of untitled sessions under the bench's root: their files, and folders of pieces.
 pub(crate) fn scratch(bench: &Bench) -> Vec<PathBuf> {
-    let Ok(folders) = std::fs::read_dir(bench.root.path().join("untitled")) else {
+    let Ok(entries) = std::fs::read_dir(bench.root.path().join("untitled")) else {
         return Vec::new();
     };
-    folders.map(|entry| entry.expect("a folder entry").path()).collect()
+    let paths = entries.map(|entry| entry.expect("a folder entry").path());
+    paths.filter(|path| !path.extension().is_some_and(|ext| ext == "files")).collect()
 }
 
 /// Whether `reply` is refused for the session's state.
@@ -149,7 +150,7 @@ async fn an_agent_saves_a_project_only_in_the_projects_folder_by_default() {
     let bench = Bench::on_files();
     agent_saves_as(&bench, "run-1").await.expect("saved");
     let file = bench.root.path().join("projects").join("run-1.wwt");
-    assert!(file.is_dir(), "the agent's name, in the projects folder, with the extension");
+    assert!(file.is_file(), "the agent's name, in the projects folder, with the extension");
 
     let outside = bench.root.path().join("run-2.wwt");
     std::fs::create_dir_all(bench.root.path().join("elsewhere")).expect("a folder");
@@ -171,9 +172,9 @@ async fn an_agent_saves_a_project_anywhere_with_write_anywhere() {
     agent_saves_as(&bench, outside.to_str().expect("a scratch path is text"))
         .await
         .expect("a write anywhere");
-    assert!(outside.is_dir(), "the agent's absolute path, as given");
+    assert!(outside.is_file(), "the agent's absolute path, as given");
     agent_saves_as(&bench, "../run-3").await.expect("a write anywhere");
-    assert!(bench.root.path().join("run-3.wwt").is_dir(), "relative to the projects folder");
+    assert!(bench.root.path().join("run-3.wwt").is_file(), "relative to the projects folder");
     let untitled = refused(agent_saves_as(&bench, "../untitled/run-4").await);
     assert_eq!(untitled, Some(SessionError::PathRefused), "the untitled folder stays out of reach");
 }
@@ -273,7 +274,7 @@ async fn an_untitled_project_without_tapes_goes_with_the_session() {
     let root = {
         let bench = Bench::on_files();
         bench.served.session().project().spill(&Bench::person()).await.expect("spilled");
-        assert_eq!(scratch(&bench).len(), 1, "the untitled project's folder");
+        assert_eq!(scratch(&bench).len(), 1, "the untitled project's file");
         let Bench { root, .. } = bench;
         root
     };
@@ -282,16 +283,16 @@ async fn an_untitled_project_without_tapes_goes_with_the_session() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_project_opened_from_a_folder_saves_under_a_new_name() {
+async fn a_project_opened_from_a_file_saves_under_a_new_name() {
     let bench = Bench::on_files();
     let session = bench.served.session();
     let cx = Bench::person();
     cycle(&bench).await;
     session.project().spill(&cx).await.expect("spilled");
-    let [spilled] = scratch(&bench).try_into().expect("one scratch folder");
+    let [spilled] = scratch(&bench).try_into().expect("one scratch file");
     let first = bench.root.path().join("first.wwt");
     session.project().save_as(&cx, at(&first)).await.expect("saved");
-    assert!(first.is_dir() && scratch(&bench).is_empty(), "moved there, the scratch folder gone: {spilled:?}");
+    assert!(first.is_file() && scratch(&bench).is_empty(), "moved there, the scratch file gone: {spilled:?}");
     session.project().close(&cx).await.expect("saved");
 
     session.open(&cx, at(&first)).await.expect("opened");
@@ -300,7 +301,7 @@ async fn a_project_opened_from_a_folder_saves_under_a_new_name() {
     let current = session.current(&cx).await.expect("the one session");
     assert_eq!((current.path, current.unsaved), (Some(at(&second)), false));
     assert_eq!(bench.acts().await.len(), 1, "the act read from the copy");
-    assert!(first.is_dir(), "the first stays");
+    assert!(first.is_file(), "the first stays");
 }
 
 #[tokio::test(start_paused = true)]

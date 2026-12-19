@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use sw_api_types::RunId;
 use sw_capture::eventfull_store::Store;
+use sw_capture::project_file;
 use sw_session::{RunKind, Tape};
 use sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, SessionError};
 use wire_weaver::call::{CallError, Error};
@@ -57,12 +58,13 @@ fn file_of(store: &Store, run: RunId) -> Option<String> {
     Some(name.file_stem().map_or_else(|| file.value.clone(), |stem| stem.to_string_lossy().into_owned()))
 }
 
-/// `folder/stem.wwt`, or the first of `stem-2.wwt` to `stem-99.wwt` that does not exist.
+/// `folder/stem.wwt`, or the first of `stem-2.wwt` to `stem-99.wwt` free with its folder of files; one that cannot
+/// be looked up counts as taken.
 fn free(folder: &Path, stem: &str) -> Option<PathBuf> {
     let named = |name: String| folder.join(name).with_extension(EXTENSION);
     std::iter::once(named(stem.to_owned()))
         .chain((2..=TRIES_MAX).map(|n| named(format!("{stem}-{n}"))))
-        .find(|path| !path.exists())
+        .find(|path| project_file::is_free(path).is_ok_and(|free| free))
 }
 
 /// Today's date in UTC: `2026-12-17`.

@@ -31,7 +31,7 @@ use ww_si::exact_units::prefix::One;
 use ww_si::exact_units::units::Second;
 use ww_si::{Millis, Nanos, Secs};
 #[cfg(not(target_arch = "wasm32"))]
-use {sw_session_api::ProjectPathOwned, ww_api::prelude::MaxLen};
+use {sw_capture::project_file, sw_session_api::ProjectPathOwned, ww_api::prelude::MaxLen};
 
 /// What the log says of an untitled project that could not be kept at the end of its session.
 #[cfg(not(target_arch = "wasm32"))]
@@ -330,7 +330,7 @@ fn tell_forecast(session: &Session, ahead: Option<Secs<u32>>) {
     }
 }
 
-/// Whether the store `captures` moved to a folder.
+/// Whether the store `captures` moved to a project file.
 fn on_disk(captures: &Captures) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     return captures.spilled_to().is_some();
@@ -431,19 +431,19 @@ fn full(session: &Session, memory_max: Option<Bytes>) {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use crate::spilling::spill;
 
-/// Spills `captures`, the store in RAM of the untitled `project` of a session that ends, to a scratch folder, to be
-/// recovered; a spill that fails is logged.
+/// Spills `captures`, the store in RAM of the untitled `project` of a session that ends, to a scratch project file,
+/// to be recovered; a spill that fails is logged.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn kept_at_end(project: &mut Project, captures: &Captures) {
     if captures.held().is_none() || captures.spilled_to().is_some() {
         return;
     }
-    let folder = match project.spill_folder() {
-        Ok(folder) => folder,
+    let file = match project.spill_file() {
+        Ok(file) => file,
         Err(error) => return marks::project_failed(AT_END, &error),
     };
-    match captures.spill(&folder) {
-        Ok(()) => project.spilled(folder, None),
+    match captures.spill(&file) {
+        Ok(()) => project.spilled(file, None),
         Err(error) => marks::project_failed(AT_END, &error),
     }
 }
@@ -499,8 +499,8 @@ fn unsaved_bytes(captures: &Captures) -> u64 {
 fn kept(captures: &Captures, saved: bool, note: Option<SpillNote>) -> (KeptOwned, u64) {
     let spilled = captures.spilled_to();
     let disk = spilled.clone().or_else(|| captures.store().path().map(std::path::Path::to_path_buf));
-    let on_disk = disk.as_deref().map_or(0, disk_bytes);
-    let path = spilled.and_then(|folder| folder.to_str().and_then(|path| MaxLen::new(path.to_owned()).ok()));
+    let on_disk = disk.as_deref().map_or(0, project_file::bytes);
+    let path = spilled.and_then(|file| file.to_str().and_then(|path| MaxLen::new(path.to_owned()).ok()));
     let kept = match path {
         _ if saved => KeptOwned::Saved,
         Some(path) => KeptOwned::Spilled { path: ProjectPathOwned(path), spill: note },
@@ -513,16 +513,4 @@ fn kept(captures: &Captures, saved: bool, note: Option<SpillNote>) -> (KeptOwned
 #[cfg(target_arch = "wasm32")]
 fn kept(_captures: &Captures, _saved: bool, _note: Option<SpillNote>) -> (KeptOwned, u64) {
     (KeptOwned::Memory, 0)
-}
-
-/// Bytes of the file at `path`, or of the files of the folder at `path` and of its folders; what cannot be read
-/// counts nothing.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn disk_bytes(path: &std::path::Path) -> u64 {
-    let Ok(meta) = std::fs::metadata(path) else { return 0 };
-    if !meta.is_dir() {
-        return meta.len();
-    }
-    let Ok(entries) = std::fs::read_dir(path) else { return 0 };
-    entries.flatten().map(|entry| disk_bytes(&entry.path())).fold(0, u64::saturating_add)
 }

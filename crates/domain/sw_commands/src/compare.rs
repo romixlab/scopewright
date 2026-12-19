@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::sync::Weak;
 use std::sync::atomic::Ordering;
 use sw_api_types::{EntryRef, ProjectId, SessionId, SessionTime, TargetOwned};
-use sw_capture::{Captures, Member, Tick};
+use sw_capture::{Captures, Member, Tick, project_file};
 use sw_paths::Folders;
 use sw_session::{CompareFault, Doer, Editor};
 use sw_session_api::{
@@ -80,10 +80,10 @@ pub(crate) async fn compare(process: &Process, cx: &CallContext, ids: &[SessionI
     Ok(session.id)
 }
 
-/// Removes the comparison's file `file` after a comparison that was refused.
+/// Removes the comparison's file `file` and its folder of files after a comparison that was refused.
 #[cfg(not(target_arch = "wasm32"))]
 fn remove_scratch(file: &Path) {
-    if let Err(error) = std::fs::remove_file(file) {
+    if let Err(error) = project_file::remove(file) {
         crate::marks::scratch_kept(&error);
     }
 }
@@ -129,7 +129,7 @@ async fn file_of(session: &Arc<Session>) -> Reply<PathBuf> {
     path.ok_or_else(|| wrong_state("the session's project is not on disk"))
 }
 
-/// The first free file of a comparison of `members` in the projects folder.
+/// The first free file of a comparison of `members` in the projects folder, its folder of files free too.
 fn free_file(folders: &Folders, members: &[Arc<Session>]) -> Reply<PathBuf> {
     let names: Vec<String> = members.iter().take(2).map(|member| plain(&member.info().name)).collect();
     let base = names.join("-vs-");
@@ -138,7 +138,7 @@ fn free_file(folders: &Folders, members: &[Arc<Session>]) -> Reply<PathBuf> {
     for n in 1..=NAMES_MAX {
         let name = if n == 1 { base.clone() } else { format!("{base}-{n}") };
         let file = folder.join(format!("{name}.{COMPARE_EXTENSION}"));
-        if !file.try_exists().map_err(|e| project::io("read", &e))? {
+        if project_file::is_free(&file).map_err(|e| project::io("read", &e))? {
             return Ok(file);
         }
     }

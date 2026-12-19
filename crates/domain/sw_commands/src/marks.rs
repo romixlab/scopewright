@@ -144,6 +144,22 @@ pub(crate) fn scratch_kept(error: &std::io::Error) {
     );
 }
 
+/// A project's folder of pieces, joined into one file (PLAT-54), stays aside under a hidden name, because of `error`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn pieces_kept(error: &dyn core::error::Error) {
+    logweaver_marks::warn!(
+        name: "project.pieces_kept",
+        "the folder of pieces of a project joined into one file stays: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// A project's folder of pieces was joined into one file under its name (PLAT-54).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn pieces_joined() {
+    logweaver_marks::info!(name: "project.pieces_joined", "a project's folder of pieces was joined into one file");
+}
+
 /// A session's store holds `memory_max` bytes in RAM and has no disk to spill to: its recording stops (PLAT-8).
 pub(crate) fn memory_full(memory_max: u64) {
     logweaver_marks::warn!(

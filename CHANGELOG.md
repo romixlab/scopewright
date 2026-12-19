@@ -5,6 +5,15 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Changed
+
+- A project saves as one file `name.wwt`, with `name.files/` beside it, not a folder of pieces (PLAT-54).
+- An untitled session spills to one file `untitled/<record>-<n>.wwt` (PLAT-54).
+
+### Added
+
+- A project of a folder of pieces joins into one file at its first save, the folder trashed (PLAT-54).
+
 ## [0.28.2] - 2026-12-20
 
 ### Changed

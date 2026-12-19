@@ -2,10 +2,11 @@
 //! items.
 //!
 //! [Captures] is the session's eventfull [Store] on the session's own clock ([SessionClock]): in memory, kept whole
-//! and spilled to a folder on disk ([Captures::kept], [Captures::spill]), or, natively, in a project file
-//! ([Captures::open], [Captures::transfer]). [Capture] is one run being written, to which a track is added at any
-//! time: one of the session's own items ([Capture::add_events]), a device stream's ([Capture::add_device]), or
-//! samples on a fixed grid, such as a sound file's ([Capture::add_series]).
+//! and spilled to a project file on disk ([Captures::kept], [Captures::spill]), or, natively, in a project file
+//! ([Captures::open], [Captures::transfer]). [project_file] keeps a project's file and its folder of files together.
+//! [Capture] is one run being written, to which a track is added at any time: one of the session's own items
+//! ([Capture::add_events]), a device stream's ([Capture::add_device]), or samples on a fixed grid, such as a sound
+//! file's ([Capture::add_series]).
 //! [Recorder] writes the items of the streams of a recording on their tracks. [Describe] tells an item as text, for a
 //! person and an agent alike.
 
@@ -16,14 +17,14 @@ mod describing;
 mod device;
 mod files;
 mod head;
+pub mod project_file;
 mod record;
 mod series;
 mod shown;
 mod stamp;
 
 use eventfull_core::{
-    ActorId, Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, TypedItemOwned,
-    WireVersion,
+    Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, TypedItemOwned, WireVersion,
 };
 use eventfull_store::{
     CloseAs, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, RunOptions, SeriesChain, SeriesWriter, Store, StoreError, StoreOptions,
@@ -46,7 +47,7 @@ pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
 pub use compare::{FIT_PAIRS_MAX, Member};
 pub use describing::{Describe, Describers, Description, Field, FieldValue, ItemKind, Row};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
-pub use eventfull_core::{Actor, ActorDefOwned, ActorKind, CallOwned, TrackHints};
+pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, TrackHints};
 pub use eventfull_store;
 pub use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
@@ -202,23 +203,24 @@ impl Captures {
         self.memory_max
     }
 
-    /// Moves a store of [Self::kept] to a new folder `dir` of piece files while its runs go on being written; it
-    /// writes there from then on, and `dir` opens as a project ([Self::open]). A store spilled before copies its
-    /// files from the folder it spilled to last, which stays as it was. A store that drops keeps every piece once
-    /// spilled; what it dropped before stays evicted holes in `dir`.
+    /// Moves a store of [Self::kept] to a new project file `file` while its runs go on being written; it writes
+    /// there from then on, and `file` opens as the project ([Self::open]). A store spilled before renames the file
+    /// it spilled to last to `file`; where the rename is refused (another file system) it copies it, and the old
+    /// file stays for the caller to remove. A store that drops keeps every piece once spilled; what it dropped before
+    /// stays evicted holes in `file`.
     ///
     /// # Errors
     ///
-    /// [CaptureError::Store] for a store of a file, a `dir` that exists, or a copy that fails: one before the store
-    /// moved removes `dir` again and leaves the store as it was.
+    /// [CaptureError::Store] for a store of a file, a `file` that exists, or a copy that fails: one before the store
+    /// moved removes `file` again and leaves the store as it was.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn spill(&self, dir: &Path) -> Result<(), CaptureError> {
-        self.store.spill(dir)?;
+    pub fn spill(&self, file: &Path) -> Result<(), CaptureError> {
+        self.store.spill(file)?;
         Ok(())
     }
 
-    /// The folder a store of [Self::kept] spilled to last; `None` while it lies in memory alone, or for a store of a
-    /// file.
+    /// The project file a store of [Self::kept] spilled to last; `None` while it lies in memory alone, or for a store
+    /// of a file.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn spilled_to(&self) -> Option<PathBuf> {
         self.store.spilled_to()

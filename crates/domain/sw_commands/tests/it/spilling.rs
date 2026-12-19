@@ -97,7 +97,7 @@ async fn a_save_waits_for_the_spill_that_runs() {
     while !step(&mut work) {}
     assert!(call.await.expect("the call ends"), "spilled");
     save.await.expect("the call ends").expect("saved");
-    assert!(file.is_dir() && scratch(&bench).is_empty(), "moved on into the file, the scratch folder gone");
+    assert!(file.is_file() && scratch(&bench).is_empty(), "moved on into the file, the scratch file gone");
 }
 
 #[tokio::test(start_paused = true)]

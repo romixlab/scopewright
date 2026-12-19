@@ -1,10 +1,10 @@
-//! A spill of a session's data from RAM to a folder of its own under the untitled folder (PLAT-8), on a task of its
-//! own.
+//! A spill of a session's data from RAM to a project file of its own under the untitled folder (PLAT-8), on a task of
+//! its own.
 //!
-//! The project's lock is held only to pick the folder and to settle there: the store's pieces are copied with no lock
-//! of the session held, so the window reads the session all along, and a recording goes on (PLAT-30). One spill runs
-//! at a time; another waits for it to end. A save waits for the spill that runs, and a spill does not start while a
-//! save runs. A project closed during a spill drops the folder it spilled to.
+//! The project's lock is held only to pick the file and to settle there: the store's pieces are copied with no lock of
+//! the session held, so the window reads the session all along, and a recording goes on (PLAT-30). One spill runs at a
+//! time; another waits for it to end. A save waits for the spill that runs, and a spill does not start while a save
+//! runs. A project closed during a spill drops the file it spilled to.
 
 use crate::lock::locked;
 use crate::project::{self, NO_FILES};
@@ -99,22 +99,22 @@ impl Drop for Claim {
     }
 }
 
-/// What a spill moves: the store, which of the session's stores it is by their count, the folder it goes to, and
+/// What a spill moves: the store, which of the session's stores it is by their count, the file it goes to, and
 /// when and why.
 struct Move {
     captures: Captures,
     stores: u64,
-    folder: PathBuf,
+    file: PathBuf,
     note: SpillNote,
 }
 
-/// Moves `session`'s data from RAM to a new folder under the untitled folder, because of `why`, while its runs go
+/// Moves `session`'s data from RAM to a new project file under the untitled folder, because of `why`, while its runs go
 /// on: see the module. Answers once it ended, with whether it moved; a session on disk already stays where it is, and
 /// one that spills already waits for that spill to end.
 ///
 /// # Errors
 ///
-/// Unavailable without a disk; [SessionError::Io](sw_session_api::SessionError::Io) when the folder cannot be made
+/// Unavailable without a disk; [SessionError::Io](sw_session_api::SessionError::Io) when the file cannot be made
 /// or written, the data left in RAM.
 pub(crate) async fn spill(session: &Arc<Session>, why: SpillWhy) -> Reply<bool> {
     let Some(claim) = Claim::new(session) else {
@@ -152,20 +152,20 @@ fn begun(session: &Session, why: SpillWhy) -> Reply<Option<Move>> {
     if moved || captures.spilled_to().is_some() || crate::saving::runs(session) {
         return Ok(None);
     }
-    let folder = project.spill_folder().map_err(|e| project::io("made", &e))?;
-    Ok(Some(Move { captures, stores, folder, note }))
+    let file = project.spill_file().map_err(|e| project::io("made", &e))?;
+    Ok(Some(Move { captures, stores, file, note }))
 }
 
-/// Copies the store of `to` into its folder with no lock held, then settles the project there; whether it did.
+/// Copies the store of `to` into its file with no lock held, then settles the project there; whether it did.
 fn copied(session: &Session, to: Move) -> Reply<bool> {
-    let Move { captures, stores, folder, note } = to;
-    captures.spill(&folder).map_err(|e| project::io("spilled", &e))?;
+    let Move { captures, stores, file, note } = to;
+    captures.spill(&file).map_err(|e| project::io("spilled", &e))?;
     let settled = {
         let mut project = locked(&session.project);
         let same = session.stores.load(Ordering::Acquire) == stores;
         match project.as_mut() {
             Some(project) if same && !project.ended() => {
-                project.spilled(folder.clone(), Some(note));
+                project.spilled(file.clone(), Some(note));
                 true
             }
             _ => false,
@@ -173,7 +173,7 @@ fn copied(session: &Session, to: Move) -> Reply<bool> {
     };
     if !settled {
         // The project closed during the spill: what spilled was dropped with it.
-        project::discard(&folder);
+        project::discard(&file);
         return Ok(false);
     }
     crate::marks::spilled(&note);

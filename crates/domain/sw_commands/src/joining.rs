@@ -1,0 +1,146 @@
+//! A project kept as a folder of piece files, as Scopewright 0.28 and earlier saved one, made one project file under its
+//! own name at its first save (PLAT-54).
+//!
+//! The session's store closes, and eventfull joins the pieces into a hidden file beside the folder and reads it back
+//! ([Captures::join_into]). The folder steps aside under a hidden name, the file takes the project's name, the session
+//! goes on in it, and the folder goes to the trash ([Trash]). A step that fails undoes the ones before it and opens
+//! the folder again, so the project stays whole either way. The project's folder of files, `<name>.files/`, is the
+//! file's as it was the folder's.
+
+use crate::lock::locked;
+use crate::marks;
+use crate::project::{self, NO_FILES};
+use crate::state::Session;
+use std::io;
+use std::path::{Path, PathBuf};
+use sw_capture::{Captures, project_file};
+use sw_paths::Trash;
+use sw_session::Tapes;
+use sw_session_api::SessionError;
+use wire_weaver::call::{CallError, Error};
+
+/// The most names a folder put in the app's own trash tries before it gives up: `<name>`, then `<name>-1` and on.
+const TRASH_NAMES_MAX: u32 = 1000;
+
+/// What a join answers.
+type Reply<T> = Result<T, CallError<SessionError>>;
+
+/// Whether `captures` write a project kept as a folder of pieces: one a save joins into one file.
+pub(crate) fn is_folder(captures: &Captures) -> bool {
+    captures.store().path().is_some_and(project_file::is_folder)
+}
+
+/// Joins the folder project that `captures`, the session's tapes', write into one project file under its name, and
+/// goes on in it with tapes stored there; does nothing for a project of one file. The runs must be closed.
+///
+/// # Errors
+///
+/// Why the folder could not be joined or the file not take its name; the session goes on in the folder then.
+pub(crate) fn join(session: &Session, captures: &Captures) -> Reply<()> {
+    let Some(folder) = captures.store().path().filter(|path| project_file::is_folder(path)).map(Path::to_path_buf) else {
+        return Ok(());
+    };
+    let (app_session, trash) = {
+        let project = locked(&session.project);
+        let project = project.as_ref().ok_or_else(|| Error::unavailable(NO_FILES))?;
+        (project.app_session(), project.folders().trash().clone())
+    };
+    let (joining, aside) = (hidden(&folder, "joining"), hidden(&folder, "pieces"));
+    // a join cut short before left it
+    project_file::gone(std::fs::remove_file(&joining)).map_err(|e| project::io("cleared", &e))?;
+    if let Err(error) = captures.join_into(&joining) {
+        reopen(session, &folder, app_session, captures);
+        return Err(project::copy_error(&error));
+    }
+    let opened = take_name(&folder, &aside, &joining)
+        .map_err(|e| project::io("renamed", &e))
+        .and_then(|()| Captures::open(&folder, app_session, captures.session()).map_err(|e| project::copy_error(&e)));
+    let joined = match opened {
+        Ok(joined) => joined,
+        Err(error) => {
+            give_name_back(&folder, &aside, &joining);
+            reopen(session, &folder, app_session, captures);
+            return Err(error);
+        }
+    };
+    let mut tapes = session.tapes();
+    *tapes = Tapes::stored(joined, session.record).map_err(project::tape_error)?;
+    session.swapped(&tapes);
+    drop(tapes);
+    marks::pieces_joined();
+    if let Err(error) = to_trash(&trash, &aside) {
+        marks::pieces_kept(&*error);
+    }
+    Ok(())
+}
+
+/// The hidden name beside `folder` for its `what`: `.<name>.<what>`.
+fn hidden(folder: &Path, what: &str) -> PathBuf {
+    let name = folder.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    folder.with_file_name(format!(".{name}.{what}"))
+}
+
+/// Moves `folder` to `aside` and the joined file `joining` to the folder's name; a rename that fails undoes the one
+/// before it and removes the joined file.
+fn take_name(folder: &Path, aside: &Path, joining: &Path) -> io::Result<()> {
+    if let Err(error) = std::fs::rename(folder, aside) {
+        _ = std::fs::remove_file(joining);
+        return Err(error);
+    }
+    if let Err(error) = std::fs::rename(joining, folder) {
+        _ = std::fs::rename(aside, folder);
+        _ = std::fs::remove_file(joining);
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Undoes [take_name] when the joined file did not open: the folder gets its name back, the file goes.
+fn give_name_back(folder: &Path, aside: &Path, joining: &Path) {
+    if !aside.exists() {
+        // take_name undid itself
+        return;
+    }
+    let back = std::fs::rename(folder, joining).and_then(|()| std::fs::rename(aside, folder));
+    match back {
+        Ok(()) => _ = std::fs::remove_file(joining),
+        Err(error) => marks::pieces_kept(&error),
+    }
+}
+
+/// Opens the folder project at `folder` again for the session, whose store `captures` a failed join may have closed.
+/// A store the join left open holds the folder still, and the session goes on in it.
+fn reopen(session: &Session, folder: &Path, app_session: u64, captures: &Captures) {
+    match Captures::open(folder, app_session, captures.session()) {
+        Ok(reopened) => {
+            let mut tapes = session.tapes();
+            match Tapes::stored(reopened, session.record) {
+                Ok(stored) => {
+                    *tapes = stored;
+                    session.swapped(&tapes);
+                }
+                Err(error) => marks::project_failed("opened again", &error),
+            }
+        }
+        Err(error) if error.locked() => {}
+        Err(error) => marks::project_failed("opened again", &error),
+    }
+}
+
+/// Puts `path` in `trash`: the system's, or the app's own folder under a name not taken there.
+fn to_trash(trash: &Trash, path: &Path) -> Result<(), Box<dyn core::error::Error>> {
+    let dir = match trash {
+        Trash::System => return Ok(trash::delete(path)?),
+        Trash::Folder(dir) => dir,
+    };
+    std::fs::create_dir_all(dir)?;
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = name.trim_start_matches('.');
+    for n in 0..TRASH_NAMES_MAX {
+        let target = if n == 0 { dir.join(name) } else { dir.join(format!("{name}-{n}")) };
+        if std::fs::symlink_metadata(&target).is_err() {
+            return Ok(std::fs::rename(path, target)?);
+        }
+    }
+    Err(io::Error::from(io::ErrorKind::AlreadyExists).into())
+}

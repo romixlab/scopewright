@@ -34,6 +34,8 @@ mod held;
 mod held_tasks;
 mod host;
 mod hub;
+#[cfg(not(target_arch = "wasm32"))]
+mod joining;
 mod latest;
 mod layouts;
 mod library;
