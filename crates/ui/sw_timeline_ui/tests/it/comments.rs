@@ -35,7 +35,7 @@ fn commented(commands: &Commands, text: &str) -> EntryRef {
 }
 
 /// Presses the primary button at `from`, moves to `to`, releases there; a frame each.
-fn drag(h: &mut Harness<'_, State>, from: Pos2, to: Pos2) {
+pub(crate) fn drag(h: &mut Harness<'_, State>, from: Pos2, to: Pos2) {
     let press = |pos, pressed| Event::PointerButton {
         pos,
         button: PointerButton::Primary,

@@ -982,6 +982,61 @@
         ]
       }
     },
+    "session.analyses.start_span": {
+      "description": "Starts the analysis `settings` names over span `span` of `track` alone, as jobs on a new result lane beside those the track has (TL-255): a part per run placed on the track that the span covers, each read and shown over the span only. [Self::start] on that lane keeps its span. Answers the job of `track`'s part, else the first begun; refused with [SessionError::WrongParams] for a span that covers no run of the track.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "span": {
+            "$ref": "#/$defs/TimeRange"
+          },
+          "settings": {
+            "$ref": "#/$defs/AnalysisSettings"
+          }
+        },
+        "required": [
+          "track",
+          "span",
+          "settings"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JobId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.analyses.list": {
       "description": "The session's results, a part of a lane each, at most [ANALYSES_MAX], those of an opened project among them.",
       "effects": [
@@ -6681,6 +6736,17 @@
           "x-unit": "event",
           "x-storage": "u64"
         },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span of session time it reads alone, a span analysis's (TL-255): its lane covers that span and no more. `None` for one over every run whole."
+        },
         "output": {
           "$ref": "#/$defs/TrackRef",
           "description": "Its events track, a span per burst. Its `tape` is the result's own run, which `session.tapes.list` does not list."
@@ -9994,6 +10060,17 @@
           "x-unit": "sample",
           "x-storage": "u64"
         },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span of session time it reads alone, a span analysis's (TL-255): its lane covers that span and no more. `None` for one over every run whole."
+        },
         "output": {
           "$ref": "#/$defs/TrackRef",
           "description": "Its series track, a count per window, added with the first window. Its `tape` is the result's own run, which `session.tapes.list` does not list."
@@ -10932,6 +11009,17 @@
           "x-quantity": "fixed",
           "x-unit": "sample",
           "x-storage": "u64"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span of session time it reads alone, a span analysis's (TL-255): its lane covers that span and no more. `None` for one over every run whole."
         },
         "output": {
           "$ref": "#/$defs/TrackRef",

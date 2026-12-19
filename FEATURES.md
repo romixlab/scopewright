@@ -819,6 +819,16 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **TL-254 A hidden run is dropped**: a run that a later run hid over its track could not be dropped: the store
   refused it as still shown. `Captures::unshow` now also takes back the puts a later put hides
   (`sw_capture/src/shown.rs`). Test: `sw_capture/tests/it/main.rs`.
+- ✅ **TL-255 Analyse a span**: a right-click on a selection offers Analyse span with the analyses a track offers.
+  The result is a new lane over that span alone, its head naming the span. Hovering its i icon dims the source lane
+  outside the span, and the relation line has a colour of its own (eventfull's TL-260).
+  - Done: `session.analyses.start_span` starts a new lane over a span of session time; each part reads and shows its
+    run over the span alone, and a lane keeps its span through new settings (`sw_jobs/src/analysis/span.rs`,
+    `lane.rs`). The producer's settings hold the span, so the run's record and the recipe keep it; each info names its
+    span. A head names it, "10 ms – 30 ms" (`sw_jobs/src/heads.rs`). The selection's menu offers Analyse span per
+    track it covers, off where the span holds no run of it (`sw_jobs/src/offers.rs` `span_offers`,
+    `sw_timeline_ui/src/analyse.rs` `span_actions`). Tests: `sw_commands/tests/it/span.rs`, `sw_jobs/src/heads.rs`,
+    `sw_timeline_ui/tests/it/span.rs` with the snapshot `span_spectrogram_hover`.
 - ✅ **TL-256 Lane body menu**: a right click anywhere on a track's lane body opens the lane's menu, as on its head;
   over the selection the selection's menu opens instead. eventfull's TL-257 (`widget/heads.rs`). Test:
   `sw_timeline_ui/tests/it/spectrogram.rs` `a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour`.

@@ -5,7 +5,7 @@
 //! decoded frames, edges, log lines.
 
 use crate::JobId;
-use sw_api_types::TrackRef;
+use sw_api_types::{TimeRange, TrackRef};
 use ww_api::prelude::*;
 use ww_si::units::Sample;
 use ww_si::{Count, Nanos};
@@ -116,6 +116,9 @@ pub struct RateInfo<'i> {
     pub job: Option<JobId>,
     /// Windows written so far: samples of its series.
     pub windows: Count<Sample, u64>,
+    /// The span of session time it reads alone, a span analysis's (TL-255): its lane covers that span and no more.
+    /// `None` for one over every run whole.
+    pub span: Option<TimeRange>,
     /// Its series track, a count per window, added with the first window. Its `tape` is the result's own run, which
     /// `session.tapes.list` does not list.
     pub output: TrackRef,

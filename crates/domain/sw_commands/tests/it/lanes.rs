@@ -29,7 +29,7 @@ fn second(seconds: i64) -> SessionTime {
 }
 
 /// Writes a sawtooth of 50 ms at 192 kHz to `name` in the bench's folder; its path.
-fn saw(bench: &Bench, name: &str) -> String {
+pub(crate) fn saw(bench: &Bench, name: &str) -> String {
     let file = bench.root.path().join(name);
     let samples: Vec<i64> = sw_sound_testkit::saw(16).take(9600).collect();
     Clip { rate: 192_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
@@ -45,14 +45,14 @@ fn clicks(bench: &Bench, name: &str) -> String {
 }
 
 /// The sound track of `run`.
-fn track_of(bench: &Bench, run: RunId) -> TrackRef {
+pub(crate) fn track_of(bench: &Bench, run: RunId) -> TrackRef {
     let captures = bench.commands.captures();
     let (track, _) = sw_sound::sound_track(captures.store(), run).expect("readable").expect("a sound track");
     TrackRef { run, track }
 }
 
 /// Places the sound `file` onto `track` at `start` and lets it be read.
-async fn onto(bench: &Bench, file: &str, track: TrackRef, start: SessionTime) -> TapeRun {
+pub(crate) async fn onto(bench: &Bench, file: &str, track: TrackRef, start: SessionTime) -> TapeRun {
     let session = bench.served.session();
     let reply = session
         .tapes()
@@ -65,14 +65,14 @@ async fn onto(bench: &Bench, file: &str, track: TrackRef, start: SessionTime) ->
 }
 
 /// Lets every job in `jobs` run until it ends; each must be done.
-async fn done(bench: &Bench, jobs: impl IntoIterator<Item = Option<JobId>>) {
+pub(crate) async fn done(bench: &Bench, jobs: impl IntoIterator<Item = Option<JobId>>) {
     for job in jobs.into_iter().flatten() {
         assert_eq!(ended(bench, job).await, JobStateOwned::Done, "{job:?}");
     }
 }
 
 /// The runs shown over `track`, oldest first, and the spans they show over.
-fn layers(bench: &Bench, track: TrackId) -> Vec<(RunId, Option<(i64, i64)>)> {
+pub(crate) fn layers(bench: &Bench, track: TrackId) -> Vec<(RunId, Option<(i64, i64)>)> {
     let snap = bench.commands.captures().store().snapshot().expect("a snapshot");
     let layers = snap.layers(track).iter();
     layers

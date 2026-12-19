@@ -6,13 +6,15 @@
 //! (`Commands::use_bursts_presets` of
 //! `sw_commands`).
 
-use crate::analysis::{self, Entry, Found, Kind, Stepped};
+use crate::analysis::{self, Entry, Kind, Stepped};
 use crate::offers::Offer;
+use crate::producer::Recorded;
 use crate::producer::bursts::{Bursts, Hysteresis};
 use crate::work::{Host, Reply, UNREAD, settings_refused};
 use eventfull_bursts::Error as BurstsError;
 use std::sync::Arc;
-use sw_api_types::{ActorId, RunId, TrackId, TrackRef};
+use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
+use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
 use sw_session_api::{
     AnalysisPresetOwned, AnalysisSettingsOwned, BURSTS_MAX, BurstsInfo, BurstsSettings, Db, JobId, PRESETS_MAX, ResultLane, SessionError,
@@ -54,7 +56,7 @@ pub(crate) static KIND: Kind<BurstsSettings> = Kind {
     producer: eventfull_bursts::PRODUCER,
     max: BURSTS_MAX,
     results: |work| &work.bursts,
-    found,
+    found: analysis::found::<Bursts>,
     save: |settings| settings.bursts.save,
     added: |settings| settings.bursts.added,
     reads: |store, input| Bursts::channels_of(store, (input.run, input.track)).is_some(),
@@ -82,35 +84,46 @@ impl analysis::Producer for Bursts {
     }
 }
 
-/// The bursts result run `run` of `store` holds; `None` for another run or settings the wire cannot say.
-fn found(store: &Store, run: RunId) -> Option<Found<BurstsSettings>> {
-    let found = Bursts::of_run(store, run)?;
-    Some(Found::of(found.input, wire(found.settings)?, found.track, found.found))
+impl analysis::Recording for Bursts {
+    type Settings = crate::producer::bursts::BurstsSettings;
+    type Wire = BurstsSettings;
+
+    fn recorded(store: &Store, run: RunId) -> Option<Recorded<crate::producer::bursts::BurstsSettings>> {
+        Self::of_run(store, run)
+    }
+
+    fn read(settings: &crate::producer::bursts::BurstsSettings) -> Option<TickSpan> {
+        settings.span
+    }
+
+    fn wire(settings: crate::producer::bursts::BurstsSettings) -> Option<(ResultLane, BurstsSettings)> {
+        wire(settings)
+    }
 }
 
 /// Finds the bursts of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per run on it
 /// (TL-244): the parts it lacks with its own settings, else every part anew. No lane: a new one beside those the track
-/// has (TL-249). The job of `input`'s part.
+/// has (TL-249), over `span` alone where one is given (TL-255). The job of `input`'s part.
 pub fn start<H: Host>(
     session: (&Arc<H>, ActorId),
-    (input, lane): (TrackRef, Option<ResultLane>),
+    (input, lane, span): (TrackRef, Option<ResultLane>, Option<TimeRange>),
     settings: BurstsSettings,
 ) -> Reply<JobId> {
-    analysis::lane::start(&KIND, session, (input, lane, settings), part)
+    analysis::lane::start(&KIND, session, (input, (lane, span), settings), part)
 }
 
-/// Finds the bursts of `input`'s run alone, a part of lane `lane`, in place of a result found before.
+/// Finds the bursts of `input`'s run alone, a part of lane `lane` over `span`, in place of a result found before.
 pub(crate) fn part<H: Host>(
     (session, actor): (&Arc<H>, ActorId),
     input: TrackRef,
-    (lane, settings): (ResultLane, BurstsSettings),
+    (lane, span, settings): (ResultLane, Option<TimeRange>, BurstsSettings),
 ) -> Reply<JobId> {
     if let Some(why) = settings.refused() {
         return Err(settings_refused(why));
     }
-    analysis::start(&KIND, (session, actor), (input, lane, settings), |captures, options, range| {
-        let settings = (producer(settings, lane), options);
-        let bursts = Bursts::begin(captures.store(), (input.run, input.track), settings, range);
+    analysis::start(&KIND, (session, actor), (input, (lane, span), settings), |captures, options, window| {
+        let settings = (producer(settings, (lane, window.read)), options);
+        let bursts = Bursts::begin(captures.store(), (input.run, input.track), settings, window.range);
         let bursts = bursts.map_err(|e| refused(&e))?;
         let track = bursts.track();
         Ok((bursts, track))
@@ -120,8 +133,12 @@ pub(crate) fn part<H: Host>(
 /// Finds again the part of a lane a project's recipe names: its producer's `settings` in shrink_wrap bytes, over
 /// `input`, on the lane they name.
 pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: &[u8]) -> Reply<JobId> {
-    let settings = crate::producer::bursts::BurstsSettings::from_ww_bytes_owned(settings).ok().and_then(wire);
-    part(session, input, settings.ok_or_else(|| settings_refused(UNREAD))?)
+    let settings = crate::producer::bursts::BurstsSettings::from_ww_bytes_owned(settings)
+        .ok()
+        .ok_or_else(|| settings_refused(UNREAD))?;
+    let span = analysis::span::of_recipe(&**session.0, input.run, settings.span)?;
+    let (lane, settings) = wire(settings).ok_or_else(|| settings_refused(UNREAD))?;
+    part(session, input, (lane, span, settings))
 }
 
 /// The session's bursts results, of its store now.
@@ -137,6 +154,7 @@ fn info(entry: &Entry<BurstsSettings>) -> BurstsInfo {
         settings: entry.settings,
         job: entry.job,
         found: Count::new(entry.written),
+        span: entry.span,
         output: entry.output,
     }
 }
@@ -426,8 +444,8 @@ fn described(settings: BurstsSettings) -> String {
     )
 }
 
-/// The detector's settings for those of the wire, of the result on lane `lane`.
-fn producer(settings: BurstsSettings, lane: ResultLane) -> crate::producer::bursts::BurstsSettings {
+/// The detector's settings for those of the wire, of the result on lane `lane` that reads `span` of its input alone.
+fn producer(settings: BurstsSettings, (lane, span): (ResultLane, Option<TickSpan>)) -> crate::producer::bursts::BurstsSettings {
     let hysteresis = |t: Thresholds| Hysteresis { on: t.on, off: t.off };
     crate::producer::bursts::BurstsSettings {
         channel: settings.channel,
@@ -439,6 +457,7 @@ fn producer(settings: BurstsSettings, lane: ResultLane) -> crate::producer::burs
         longest: settings.longest,
         fft: settings.fft.get(),
         instance: lane.0,
+        span,
     }
 }
 
@@ -535,6 +554,7 @@ mod offers_tests {
             track: sw_api_types::TrackId(1),
         };
         BurstsInfo {
+            span: None,
             input,
             lane: ResultLane(0),
             settings,

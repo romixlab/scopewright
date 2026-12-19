@@ -19,16 +19,19 @@
 
 mod keep;
 pub(crate) mod lane;
+pub(crate) mod span;
 
 pub use keep::bound_unsaved;
 pub(crate) use keep::{keep, keep_one};
+pub(crate) use span::Window;
 
 use crate::jobs::{Ended, Stop};
+use crate::producer::Recorded;
 use crate::work::{Host, Reply, Work, locked};
 use eventfull_core::ClockSpan;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
-use sw_api_types::{ActorId, LimitError, LookupError, RunId, SessionTime, TrackId, TrackRef};
+use sw_api_types::{ActorId, LimitError, LookupError, RunId, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{RunOptions, Store};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_items::derived::{DerivedData, DerivedOwned};
@@ -102,14 +105,55 @@ pub(crate) struct Found<S> {
     pub(crate) output: TrackId,
     /// What it holds: bursts, windows.
     pub(crate) written: u64,
+    /// The span of session time its lane covers alone (TL-255); `None`, every run whole.
+    pub(crate) span: Option<TimeRange>,
 }
 
 impl<S> Found<S> {
     /// The result of `settings` on lane `lane` that reads the track `input` of a run, written to `output` of its own
-    /// run, holding `written`.
-    pub(crate) fn of((run, track): (RunId, TrackId), (lane, settings): (ResultLane, S), output: TrackId, written: u64) -> Self {
-        Self { input: TrackRef { run, track }, lane, settings, output, written }
+    /// run, holding `written`; with `read`, the ticks of its input it read, a part of a span analysis, placed by
+    /// `captures`. `None` for a span `captures` cannot place.
+    pub(crate) fn of(
+        ((run, track), read): ((RunId, TrackId), Option<TickSpan>),
+        (lane, settings): (ResultLane, S),
+        (output, written): (TrackId, u64),
+        captures: &Captures,
+    ) -> Option<Self> {
+        let span = span::of_read(captures, run, read)?;
+        Some(Self {
+            input: TrackRef { run, track },
+            lane,
+            settings,
+            output,
+            written,
+            span,
+        })
     }
+}
+
+/// A producer whose results a store holds as [Recorded]: how a run is read back, and its settings on the wire.
+pub(crate) trait Recording {
+    /// The settings its runs record.
+    type Settings;
+    /// Its settings on the wire.
+    type Wire;
+
+    /// The result run `run` of `store` holds; `None` for a run of another producer.
+    fn recorded(store: &Store, run: RunId) -> Option<Recorded<Self::Settings>>;
+
+    /// The ticks of its input `settings` read; `None`, all of them.
+    fn read(settings: &Self::Settings) -> Option<TickSpan>;
+
+    /// The lane and settings `settings` say on the wire; `None` for settings the wire cannot say.
+    fn wire(settings: Self::Settings) -> Option<(ResultLane, Self::Wire)>;
+}
+
+/// The result of `R` run `run` of `captures`' store holds: a [Kind]'s `found`. `None` for another run, settings the
+/// wire cannot say or a span `captures` cannot place.
+pub(crate) fn found<R: Recording>(captures: &Captures, run: RunId) -> Option<Found<R::Wire>> {
+    let recorded = R::recorded(captures.store(), run)?;
+    let read = R::read(&recorded.settings);
+    Found::of((recorded.input, read), R::wire(recorded.settings)?, (recorded.track, recorded.written), captures)
 }
 
 /// One kind of analysis: its command, its list in the session and how a store's results are found.
@@ -126,8 +170,8 @@ pub(crate) struct Kind<S: 'static> {
     pub(crate) max: usize,
     /// The session's results of this kind.
     pub(crate) results: fn(&Work) -> &Mutex<Results<S>>,
-    /// The result that run `run` of a store holds; `None` for a run of another producer.
-    pub(crate) found: fn(&Store, RunId) -> Option<Found<S>>,
+    /// The result that run `run` of the captures' store holds; `None` for a run of another producer.
+    pub(crate) found: fn(&Captures, RunId) -> Option<Found<S>>,
     /// Whether a save keeps a result's data, as the settings say (TL-230).
     pub(crate) save: fn(&AnalysisSettings) -> SaveData,
     /// Whether a run placed on a lane later gets its part at once, as the settings say (TL-244).
@@ -143,6 +187,8 @@ pub(crate) struct Entry<S> {
     /// Which of the kind's result lanes over the track it is a part of.
     pub(crate) lane: ResultLane,
     pub(crate) settings: S,
+    /// The span of session time its lane covers alone (TL-255); `None`, every run whole.
+    pub(crate) span: Option<TimeRange>,
     /// Its job; `None` for a result found in an opened project.
     pub(crate) job: Option<JobId>,
     /// The result's run and its track.
@@ -186,11 +232,12 @@ fn shown<S>(kind: &Kind<S>, captures: &Captures) -> Vec<Entry<S>> {
     let store = captures.store();
     let Ok(snapshot) = store.snapshot() else { return Vec::new() };
     let runs: BTreeSet<RunId> = snapshot.layers.values().flatten().map(|layer| layer.run).collect();
-    let found = runs.into_iter().filter_map(|run| Some((run, (kind.found)(store, run)?)));
+    let found = runs.into_iter().filter_map(|run| Some((run, (kind.found)(captures, run)?)));
     let entries = found.map(|(run, found)| Entry {
         input: found.input,
         lane: found.lane,
         settings: found.settings,
+        span: found.span,
         job: None,
         output: TrackRef { run, track: found.output },
         written: found.written,
@@ -208,20 +255,25 @@ fn store_now<H: Host>(session: &H) -> (u64, Captures) {
 }
 
 /// Runs `kind` over `input` with `settings` on lane `lane` as a job of `actor`, in place of that lane's result before:
-/// `begin` begins its producer in the session's captures, its run written with the options given and shown over the
-/// span given, and names the result's track.
+/// `begin` begins its producer in the session's captures, its run written with the options given, over the window
+/// given, and names the result's track. A lane over `span` reads and shows that span of `input` alone (TL-255).
+///
+/// # Errors
+///
+/// [span::uncovered] for a span that covers none of `input`'s run; what `begin` answers.
 pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
     kind: &'static Kind<S>,
     (session, actor): (&Arc<H>, ActorId),
-    (input, lane, settings): (TrackRef, ResultLane, S),
-    begin: impl FnOnce(&Captures, RunOptions, Option<ClockSpan>) -> Reply<(P, TrackId)>,
+    (input, (lane, span), settings): (TrackRef, (ResultLane, Option<TimeRange>), S),
+    begin: impl FnOnce(&Captures, RunOptions, Window) -> Reply<(P, TrackId)>,
 ) -> Reply<JobId> {
     let (store, captures) = store_now(&**session);
     room(kind, &mut locked((kind.results)(session.work())), (store, &captures), (input, lane))?;
+    let window = span::window(&**session, &captures, input, span).ok_or_else(span::uncovered)?;
     let nonce = nonce_of(&**session, &captures, input)?;
     let storage = keep::storage(kind, &**session, &captures, input);
     let options = RunOptions { nonce, storage, ..RunOptions::deterministic() };
-    let (producer, track) = begin(&captures, options, range_of(&**session, &captures, input))?;
+    let (producer, track) = begin(&captures, options, window)?;
     let output = TrackRef { run: producer.run(), track };
     let Ok((job, stop)) = session.work().jobs().start(kind.path, actor, kind.phase) else {
         close(kind, &captures, producer, true);
@@ -233,6 +285,7 @@ pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
         input,
         lane,
         settings,
+        span,
         job: Some(job),
         output,
         written: 0,
@@ -260,9 +313,7 @@ pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
 /// that shows over all of it and has not ended. A part of a lane of several files so shows over its own file alone
 /// (TL-244).
 fn range_of<H: Host>(session: &H, captures: &Captures, input: TrackRef) -> Option<ClockSpan> {
-    let snapshot = captures.store().snapshot().ok()?;
-    let layer = snapshot.layers(input.track).iter().rev().find(|layer| layer.run == input.run);
-    if let Some(range) = layer.and_then(|layer| layer.range) {
+    if let Some(range) = put_range(captures, input) {
         return Some(range);
     }
     let tapes = session.tapes();
@@ -271,6 +322,14 @@ fn range_of<H: Host>(session: &H, captures: &Captures, input: TrackRef) -> Optio
     let own = |time: SessionTime| Some(Tick(time.raw().checked_sub(place.shift.0)?));
     let span = TickSpan::new(own(run.start())?, own(run.end()?)?)?;
     Some(ClockSpan { clock: place.clock, span })
+}
+
+/// Where the newest put of `input`'s run on its track shows it in `captures`' store; `None` for a run no put shows over
+/// a range.
+fn put_range(captures: &Captures, input: TrackRef) -> Option<ClockSpan> {
+    let snapshot = captures.store().snapshot().ok()?;
+    let layer = snapshot.layers(input.track).iter().rev().find(|layer| layer.run == input.run);
+    layer.and_then(|layer| layer.range)
 }
 
 /// Refused when a new result, over `input` on a lane, finds the list of store `store` full.

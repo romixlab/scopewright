@@ -7,7 +7,7 @@
 //! so the caller reports progress and stops between steps. [Rate::of_run] finds a result again in a project opened later: its run's record names the input and
 //! the settings.
 
-use super::recorded;
+use super::{Recorded, recorded};
 use eventfull_core::{ClockSpan, RunId, TrackId, TrackKindOwned};
 use eventfull_rate::{Error, PRODUCER, Producer, Windows, series_def};
 use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
@@ -29,19 +29,6 @@ pub struct RateRead {
     pub read: Count<Event, u64>,
     /// Events the input holds sealed.
     pub sealed: Count<Event, u64>,
-}
-
-/// A result found in a project: the input it counts, its settings and its series track.
-#[derive(Clone, Debug, PartialEq)]
-pub struct RateFound {
-    /// The input's run and events track.
-    pub input: (RunId, TrackId),
-    /// The settings it was counted with.
-    pub settings: RateSettings,
-    /// Its series track, a count per window.
-    pub track: TrackId,
-    /// Windows it holds.
-    pub windows: u64,
 }
 
 /// The rate of an events track being counted.
@@ -164,15 +151,15 @@ impl Rate {
 
     /// The result that run `run` of `store` holds; `None` for a run of another producer, or one whose record names no
     /// events input or settings this version reads.
-    pub fn of_run(store: &Store, run: RunId) -> Option<RateFound> {
+    pub fn of_run(store: &Store, run: RunId) -> Option<Recorded<RateSettings>> {
         let (input, settings) = recorded::input_of::<RateSettings>(store, run, PRODUCER)?;
         let described = store.described(run).ok()?;
         let Some(track) = described.tracks.values().next().map(describe::track_def_id) else {
             let track = Self::track_to_come(store, (run, input), &settings)?;
-            return Some(RateFound { input, settings, track, windows: 0 });
+            return Some(Recorded { input, settings, track, written: 0 });
         };
         let windows = Self::windows_of(store, run, track).ok()?;
-        Some(RateFound { input, settings, track, windows })
+        Some(Recorded { input, settings, track, written: windows })
     }
 
     /// The series track run `run` of `store` adds with its first window, the rate of `input` counted with `settings`:
