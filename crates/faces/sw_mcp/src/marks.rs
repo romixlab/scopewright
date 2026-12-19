@@ -11,7 +11,7 @@ const TOOL_HEAD_MAX: usize = 16;
 const PATH_HEAD_MAX: usize = 80;
 
 /// The call of `tool` with `args`, begun at `began`, ended with `outcome`. Of `args` only the path is logged.
-// TODO(PLAT-16): make this a span once logweaver's spans can be held across an await
+// TODO(PLAT-16): make this an async span (logweaver CAP-25)
 pub(crate) fn tool_call(tool: &str, args: &Map<String, Value>, outcome: &'static str, began: Nanos<u64>) {
     let path = args.get("path").and_then(Value::as_str).unwrap_or_default();
     logweaver_marks::info!(

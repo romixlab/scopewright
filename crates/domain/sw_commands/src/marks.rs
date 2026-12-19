@@ -41,7 +41,7 @@ pub(crate) fn ruled(check: &mut Span, ruling: &Ruling) {
 }
 
 /// The call at `path` waited `waited` for a person, until it was `outcome`.
-// TODO(PLAT-16): make this a span once logweaver's spans can be held across an await
+// TODO(PLAT-16): make this an async span (logweaver CAP-25)
 pub(crate) fn held(outcome: &'static str, waited: SessionSpan, path: &str) {
     logweaver_marks::info!(
         name: "call.held",
@@ -53,7 +53,7 @@ pub(crate) fn held(outcome: &'static str, waited: SessionSpan, path: &str) {
 }
 
 /// A device answered the call at `path` after `took`, with `error` when it failed.
-// TODO(PLAT-16): make this a span once logweaver's spans can be held across an await
+// TODO(PLAT-16): make this an async span (logweaver CAP-25)
 pub(crate) fn device_call(error: Option<&Error>, took: SessionSpan, path: &str) {
     logweaver_marks::info!(
         name: "device.call",
