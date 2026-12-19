@@ -6,12 +6,19 @@
 //! project file, `session.discard_untitled` removes one unopened.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
+#[cfg(not(target_arch = "wasm32"))]
 use crate::marks;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::memory;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Duration;
+use std::time::SystemTime;
+#[cfg(not(target_arch = "wasm32"))]
 use sw_capture::{Captures, SessionClock, Tick};
+#[cfg(not(target_arch = "wasm32"))]
 use sw_paths::Folders;
+#[cfg(not(target_arch = "wasm32"))]
 use sw_session::Tapes;
 use sw_settings::Bytes;
 use ww_si::Secs;
@@ -26,6 +33,7 @@ pub(crate) struct Recoverable {
 
 /// Removes the scratch folders of `folders`' untitled folder without tapes or user items, and those left for `keep`
 /// or more, each logged; gives the rest, by their path.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn scan(folders: &Folders, keep: Secs<u64>) -> Vec<Recoverable> {
     let Ok(entries) = std::fs::read_dir(folders.untitled()) else {
         return Vec::new();
@@ -41,6 +49,7 @@ pub(crate) fn scan(folders: &Folders, keep: Secs<u64>) -> Vec<Recoverable> {
 
 /// The scratch `folder` as a [Recoverable], or `None` once it is removed: past `keep`, or without tapes or user
 /// items, or not a project any more.
+#[cfg(not(target_arch = "wasm32"))]
 fn scanned(folder: &Path, keep: Secs<u64>) -> Option<Recoverable> {
     let age = age_of(folder);
     if age >= keep {
@@ -58,6 +67,7 @@ fn scanned(folder: &Path, keep: Secs<u64>) -> Option<Recoverable> {
 }
 
 /// Removes `folder`, logs `why`, and gives `None`: the folder is not offered back.
+#[cfg(not(target_arch = "wasm32"))]
 fn removed(why: &'static str, folder: &Path) -> Option<Recoverable> {
     if let Err(error) = std::fs::remove_dir_all(folder) {
         marks::project_failed("removed", &error);
@@ -70,6 +80,7 @@ fn removed(why: &'static str, folder: &Path) -> Option<Recoverable> {
 }
 
 /// The project at the scratch `folder`, its tapes as stored there.
+#[cfg(not(target_arch = "wasm32"))]
 fn opened(folder: &Path) -> Result<Tapes, ()> {
     let clock = SessionClock::new([0; 16], Tick(0));
     let captures = Captures::open(folder, memory::app_session([0; 16]), clock).map_err(|_| ())?;
@@ -77,6 +88,7 @@ fn opened(folder: &Path) -> Result<Tapes, ()> {
 }
 
 /// How long ago `folder`'s newest file was written; the folder's own time once it holds none.
+#[cfg(not(target_arch = "wasm32"))]
 fn age_of(folder: &Path) -> Secs<u64> {
     let newest = newest_mtime(folder).unwrap_or_else(SystemTime::now);
     let elapsed = SystemTime::now().duration_since(newest).unwrap_or(Duration::ZERO);

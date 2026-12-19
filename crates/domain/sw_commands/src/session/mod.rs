@@ -251,7 +251,6 @@ impl sw_session_api::Session for SessionArea<'_> {
         return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
 
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn untitled(&self, _cx: &CallContext) -> Result<MaxLen<Vec<UntitledInfoOwned>, UNTITLED_MAX>, Error> {
         #[cfg(not(target_arch = "wasm32"))]
         let list = self
