@@ -15,6 +15,8 @@ mod project_window;
 mod puck;
 pub mod session;
 pub mod settings;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod updates;
 mod window;
 
 pub use app::{App, options};

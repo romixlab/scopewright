@@ -53,6 +53,8 @@ pub(crate) struct Process {
     pub(crate) files: Mutex<Option<Arc<Files>>>,
     /// The app shell a layout arranges, once the app gave one.
     pub(crate) arranger: Mutex<Option<Arc<dyn Arranger>>>,
+    /// The app's updater, once it gave one (PLAT-48).
+    pub(crate) updater: Mutex<Option<Arc<dyn crate::updates::Updater>>>,
     pub(crate) devices: Devices,
     /// The WireWeaver hub, once the app gave one.
     pub(crate) hub: Mutex<Option<Arc<dyn HubPort>>>,
@@ -92,6 +94,7 @@ impl Process {
             layout: Mutex::default(),
             files: Mutex::default(),
             arranger: Mutex::default(),
+            updater: Mutex::default(),
             devices: Devices::default(),
             hub: Mutex::default(),
             roles: Mutex::default(),
@@ -161,6 +164,11 @@ impl Process {
     /// The open sessions, oldest first.
     pub(crate) fn sessions(&self) -> Vec<Arc<Session>> {
         locked(&self.sessions).all().into_iter().map(|(_, session)| session).collect()
+    }
+
+    /// Whether a capture of any open session records.
+    pub(crate) fn records(&self) -> bool {
+        self.sessions().iter().any(|session| session.recording().load(Ordering::Acquire))
     }
 
     /// Notes that `what` of the process changed, in the feed of every session.

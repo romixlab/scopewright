@@ -18,6 +18,8 @@ mod capture;
 mod clock;
 mod colour;
 mod compare;
+#[cfg(feature = "test-support")]
+mod counting_updater;
 mod describe;
 mod devices;
 mod edits;
@@ -70,6 +72,7 @@ mod suggest;
 mod tabs;
 #[cfg(not(target_arch = "wasm32"))]
 mod tasks;
+mod updates;
 mod view;
 mod window;
 
@@ -77,6 +80,8 @@ pub use actors::ActorsArea;
 pub use capture::CaptureArea;
 #[cfg(not(target_arch = "wasm32"))]
 pub use clock::SystemClock;
+#[cfg(feature = "test-support")]
+pub use counting_updater::CountingUpdater;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
@@ -98,6 +103,7 @@ pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tasks::Threads;
+pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
 pub use window::{WINDOWS_MAX, Window, WindowError};
 
@@ -319,6 +325,11 @@ impl Commands {
         self.shown().info().name.into_inner()
     }
 
+    /// Whether a capture of any open session records, such as for the app to ask before a restart (PLAT-48).
+    pub fn any_records(&self) -> bool {
+        self.process.records()
+    }
+
     /// Whether the shown session records: the timeline follows its time while it does. Takes no lock of the session.
     pub fn records(&self) -> bool {
         self.shown().recording().load(Ordering::Acquire)
@@ -379,6 +390,11 @@ impl Commands {
     /// layout's to it.
     pub fn use_arranger(&self, arranger: Arc<dyn Arranger>) {
         *locked(&self.process.arranger) = Some(arranger);
+    }
+
+    /// Lets the `updates` commands act on the app's releases through `updater` (PLAT-48).
+    pub fn use_updater(&self, updater: Arc<dyn Updater>) {
+        *locked(&self.process.updater) = Some(updater);
     }
 
     /// Sets the kinds of widget the app has, which `layouts.open_widget` opens.

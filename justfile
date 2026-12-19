@@ -68,39 +68,24 @@ icon:
     rsvg-convert -w 256 -h 256 deploy/scopewright.svg -o crates/product/scopewright/assets/icon_256.png
     magick -background none deploy/scopewright.svg -define icon:auto-resize=256,64,48,32,24,16 deploy/scopewright.ico
 
-# binkeep's kept releases where it is installed (the set links the entry and icon, KEEP-36), else cargo install and
-# a copy of the two files.
-# Build scopewright and put it on PATH once, with its launcher entry and icon
-[unix]
+# Builds scopewright and its launcher into a release folder as release.yml packs one, then `self install --local`
+# adds it as a new kept release in ~/.local/lib/scopewright, on trial: `scopewright` on PATH, the menu entry and the
+# icon. The update bar's menu switches back to an earlier one.
+# Build scopewright and install it as a new release beside the kept ones
+[linux]
 install:
-    cargo build --profile deploy --locked
-    if command -v binkeep >/dev/null; then {{ just_executable() }} install-kept; else {{ just_executable() }} install-plain; fi
-    -gtk-update-icon-cache ~/.local/share/icons/hicolor
+    cargo build --profile deploy --locked -p scopewright -p sw_launch
+    rm -rf target/deploy/release && mkdir target/deploy/release
+    cp target/deploy/scopewright target/deploy/scopewright-launch deploy/scopewright.desktop deploy/scopewright.svg LICENSE-MIT LICENSE-APACHE target/deploy/release/
+    target/deploy/release/scopewright self install --local
 
-# cargo puts it in %USERPROFILE%\.cargo\bin, which rustup's installer adds to PATH. The Start menu entry is
-# PLAT-5's packages.
+# cargo puts it in ~/.cargo/bin (%USERPROFILE%\.cargo\bin on Windows), which rustup's installer adds to PATH. The
+# installers with kept releases on macOS and Windows are PLAT-5's packages.
 # Build scopewright and put it on PATH once
+[macos]
 [windows]
 install:
     cargo install --locked --path crates/product/scopewright
-
-# The set of deploy/binkeep.toml from target/deploy, with the entry and icon it links
-[private]
-install-kept:
-    mkdir -p target/deploy/deploy && cp deploy/scopewright.desktop deploy/scopewright.svg target/deploy/deploy/
-    binkeep list put scopewright {{ justfile_directory() }}/deploy/binkeep.toml
-    # the plain copies an older `just launcher` put where binkeep now links (after the list is accepted)
-    test -L ~/.local/share/applications/scopewright.desktop || rm -f ~/.local/share/applications/scopewright.desktop
-    test -L ~/.local/share/icons/hicolor/scalable/apps/scopewright.svg || rm -f ~/.local/share/icons/hicolor/scalable/apps/scopewright.svg
-    binkeep install scopewright {{ justfile_directory() }}/target/deploy
-
-# Without binkeep: cargo install, and the entry and icon copied where the app launcher looks
-[private]
-install-plain:
-    cargo install --locked --path crates/product/scopewright
-    install -Dm644 deploy/scopewright.svg ~/.local/share/icons/hicolor/scalable/apps/scopewright.svg
-    install -Dm644 deploy/scopewright.desktop ~/.local/share/applications/scopewright.desktop
-    -update-desktop-database ~/.local/share/applications
 
 # Bring this PC up to main: pull, install, check the version against HEAD
 deploy:

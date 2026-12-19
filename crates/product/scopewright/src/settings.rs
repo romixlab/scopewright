@@ -10,7 +10,7 @@ pub use ve_settings::Sources;
 pub type Layered = ve_settings::Layered<sw_settings::Settings>;
 
 /// The Settings window's pages: the section of the settings each shows, its title and what it is about.
-const PAGES: [(&str, &str, &str); 3] = [
+const PAGES: [(&str, &str, &str); 4] = [
     ("mcp", "Agents", "How agents reach this app over MCP, and how much one tool call may ask for"),
     (
         "session",
@@ -21,6 +21,11 @@ const PAGES: [(&str, &str, &str); 3] = [
         "projects",
         "Projects",
         "How the window opens projects: a project similar to an open one in a tab or compared",
+    ),
+    (
+        "updates",
+        "Updates",
+        "Whether and how often the app looks for a new release, on which channel, and how many releases it keeps",
     ),
 ];
 

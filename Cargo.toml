@@ -60,9 +60,13 @@ ve_launch = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = 
 ve_release = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_os = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# the background updater the update bar shows (CHR-51): its HTTPS goes through rustls on ring
+ve_self_update = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_settings = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_spacemouse = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# the update bar of the bottom bar and the restart into the installed release (CHR-9)
+ve_update = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_widget = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # A widget registers itself in the open-widget menu and is saved by its type name
 inventory = { version = "0.3", default-features = false }
@@ -134,6 +138,8 @@ rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 tokio = { version = "1", default-features = false, features = ["rt"] }
 # Scratch folders in tests
 tempfile = { version = "3", default-features = false }
+# a test pair of release keys, as minisign makes them
+minisign = { version = "0.11", default-features = false }
 # Values of any WireWeaver type to and from JSON, and the JSON Schema of the command API
 serde_json = { version = "1", default-features = false, features = ["std", "preserve_order"] }
 ww_json = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
@@ -182,6 +188,7 @@ sw_launch = { path = "crates/product/sw_launch" }
 sw_layouts = { path = "crates/foundation/sw_layouts" }
 sw_layouts_api = { path = "crates/contracts/sw_layouts_api", default-features = false }
 sw_library_api = { path = "crates/contracts/sw_library_api", default-features = false }
+sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
 sw_log = { path = "crates/domain/sw_log" }
 sw_log_ui = { path = "crates/ui/sw_log_ui" }

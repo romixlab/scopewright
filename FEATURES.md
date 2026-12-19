@@ -95,6 +95,23 @@ This file is the single source of truth for what Scopewright does, what is broke
     release, a switch back, an uninstall that leaves no file).
   - Missing: a person checks the installer once on a Windows PC by hand. An uninstall while the app runs leaves its
     locked release folder behind. An update by the app does not change the uninstall entry's version yet (W9).
+- ✅ **PLAT-48 Updates in the app**: the update bar on the right of the bottom bar (`crates/product/scopewright/src/updates/`),
+  vhrd_egui's `ve_update` over `ve_self_update`, which checks, downloads and switches on its own thread: no network
+  or a hanging server never delays a frame.
+  - The bar shows the running version, whose menu switches between the kept releases and checks now; then a newer
+    release's download, its check and Restart. A dev build and a distribution's package (`SW_UPDATE_EXPLANATION` at
+    build time) show the version only.
+  - The build embeds `deploy/release-keys/{release,backup}.pub` where both exist. Without them the bar's Check says
+    why; the kept releases and switching still work.
+  - Restart asks first while a capture of any open session records. After a restart into another release the bottom
+    bar says "Updated to VERSION"; the release's trial ends once its window has drawn. Under a launcher that watches it
+    Restart exits with the launcher's restart code, and the window's placement waits for the new process.
+  - The `[updates]` settings (`crates/foundation/sw_settings/src/updates.rs`) and their Settings page; the commands
+    `updates.status`, `check`, `download`, `switch` and `restart` act on the same updater.
+  - `just install` on Linux adds the local build as a new kept release, on trial (`scopewright self install --local`).
+- 📋 **PLAT-49 Folders per update channel**: the `[updates]` channel picks the app's folders through `sw_paths`,
+  which names them per release channel. Beta's settings and data then stay apart from stable's, so a beta that
+  changes a file format cannot break the stable release on the same PC.
 - 📋 **PLAT-6 Web build**: a subset of the native app for wasm32, as one bundle with both wgpu backends. Native-only
   functions show as disabled there. WebGPU where the page offers it, WebGL2 elsewhere; `?renderer=webgpu|webgl` and
   a setting force one, as rerun's web viewer does.

@@ -20,6 +20,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `just release-sign VERSION` verifies a draft's attestations and hashes, signs its manifest and publishes it (PLAT-50).
 - File, Open projects folder shows the projects folder in the file manager (FILE-12).
 - File, Recent lists saved and autosaved projects, newest first, each marked; `session.recent` reads it (FILE-12).
+- The `[updates]` settings, and the commands `updates.status`, `check`, `download`, `switch` and `restart` (PLAT-48).
+- The update bar in the bottom bar: versions, check, download, Restart, and "Updated to" after a restart (PLAT-48).
+- The Settings window has an Updates page for the `[updates]` settings (PLAT-48).
 
 ### Changed
 
@@ -27,6 +30,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Projects and untitled spills live in `~/Scopewright`, moved there once from the data folder, with a notice (PLAT-46).
 - File, Save as new becomes Save as…: it shows the save dialog for a name and folder (FILE-12).
 - Calls held for a person, device calls and MCP tool calls are async spans, not plain events (PLAT-16).
+- `just install` on Linux installs a kept release in `~/.local/lib/scopewright`, no longer through binkeep (PLAT-48).
 
 ## [0.27.0] - 2026-12-19
 
