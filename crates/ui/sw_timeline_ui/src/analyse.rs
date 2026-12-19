@@ -13,13 +13,17 @@
 //! A track takes an analysis again (TL-249): each is a result lane of its own beside the others, with its own settings,
 //! and its head names the settings that differ from those of its siblings, such as "FFT 1024 · Blackman-Harris".
 //!
+//! A selection's menu offers Analyse span (TL-255): per track it covers, the analyses that track's lane offers, each
+//! run over the selected span alone with `session.analyses.start_span`, as a new lane whose head names the span.
+//!
 //! A result its setting leaves out of a save is an unsaved run, and its lane's head shows eventfull's hatched band
 //! (TL-230). The band's Save and Discard go through the session's commands (TL-242): Save keeps the result with
 //! `session.analyses.keep`, Discard drops it with `session.analyses.drop`, so the session lists it no more and a job
 //! that still writes it stops.
 
 use crate::{bursts, rate};
-use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, UnsavedChosen};
+use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
+
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::sw_api_types::WidgetSourceOwned;
 #[cfg(not(target_arch = "wasm32"))]
@@ -28,8 +32,11 @@ use sw_api::sw_session_api::{
     Analyses as _, AnalysesByKind, AnalysisKind, AnalysisSettingsOwned, BurstsSettings, ChangeKind, JobStateOwned, RateSettingsOwned,
     ResultLane,
 };
-use sw_api_types::{RunId, TrackId, TrackRef};
-use sw_capture::eventfull_store::Store;
+use sw_api_types::ww_si::Nanos;
+use sw_api_types::{RunId, SessionTime, TimeRange, TrackId, TrackRef};
+use sw_capture::eventfull_store::{Store, describe};
+use sw_capture::{Tick, TickSpan};
+use sw_commands::Commands;
 use sw_jobs::offers::Offer;
 use sw_panels::{Api, Changes};
 use ve_basics::calls::Feed;
@@ -75,6 +82,31 @@ impl Analyses {
             let known = known.lock().unwrap_or_else(PoisonError::into_inner);
             sw_jobs::offers::of(&store, lane.track, &known).into_iter().map(lane_action).collect()
         })
+    }
+
+    /// The Analyse span entries of the selection's menu over the session `commands` shows, for
+    /// [eventfull_timeline::widget::Timeline::set_selection_actions] (TL-255): none without a selected range.
+    pub(crate) fn span_actions(commands: Commands) -> SelectionActions {
+        Box::new(move |selection| {
+            let Some(span) = selection.range().and_then(session_span) else {
+                return Vec::new();
+            };
+            let captures = commands.captures();
+            let store = captures.store();
+            let tracks = selection.tracks().map_or_else(|| store.all_layers().into_keys().collect(), <[TrackId]>::to_vec);
+            let named: Vec<(TrackId, String)> = tracks.into_iter().map(|track| (track, track_name(&commands, store, track))).collect();
+            sw_jobs::offers::span_offers(&captures, span, &named).into_iter().map(lane_action).collect()
+        })
+    }
+
+    /// Runs Analyse span entry `id` of the selection's menu over `range`, the selection's, of `store` (TL-255).
+    pub(crate) fn analyse_span(&mut self, id: &str, range: TickSpan, store: &Store) {
+        let Some((what, call)) = span_command(self.api.clone(), (id, range), store) else {
+            return;
+        };
+        if self.feed.send(call).is_err() {
+            self.failed = Some(format!("{what} was not sent: too many commands wait"));
+        }
     }
 
     /// Takes the answers of finished calls; reads again when a job moved. Never blocks.
@@ -236,6 +268,57 @@ fn spectrogram_result(api: Api, id: &str, known: &Known, track: TrackId) -> Opti
 #[cfg(target_arch = "wasm32")]
 fn spectrogram_result(_api: Api, _id: &str, _known: &Known, _track: TrackId) -> Option<(String, Call)> {
     None
+}
+
+/// The span of session time `range` of the view's clock stands for: one tick a nanosecond from the session's zero.
+/// `None` for an instant.
+fn session_span(range: TickSpan) -> Option<TimeRange> {
+    let at = |tick: Tick| SessionTime::new(Nanos::new(tick.0));
+    TimeRange::new(at(range.start()), at(range.end())).ok()
+}
+
+/// What `track`'s submenu under Analyse span says: its label, and the file of its first run where it has one.
+fn track_name(commands: &Commands, store: &Store, track: TrackId) -> String {
+    let run = sw_jobs::offers::runs_over(store, track).into_iter().next();
+    let def = |run| {
+        store
+            .described(run)
+            .ok()?
+            .tracks
+            .values()
+            .find(|def| describe::track_def_id(def) == track)
+            .map(|def| def.label.clone())
+    };
+    let label = run.and_then(def).unwrap_or_else(|| format!("track {:#x}", track.0));
+    match run.and_then(|run| commands.file_of(run)) {
+        Some(file) => format!("{label} · {file}"),
+        None => label,
+    }
+}
+
+/// The call of Analyse span entry `id` over `range` of the view's clock, said in words: the analysis of its track with
+/// the default settings of its kind, over that span alone. `None` for another entry's id, or a track that no longer
+/// holds what the analysis reads.
+fn span_command(api: Api, (id, range): (&str, TickSpan), store: &Store) -> Option<(String, Call)> {
+    let (track, analysis) = sw_jobs::offers::span_chosen(id)?;
+    let span = session_span(range)?;
+    let (input, settings, what): (TrackRef, AnalysisSettingsOwned, &str) = match analysis {
+        #[cfg(not(target_arch = "wasm32"))]
+        sw_jobs::spectrogram::SPECTROGRAM => {
+            (sw_jobs::spectrogram::sound_of(store, track)?, SpectrogramSettings::DEFAULT.into(), "Spectrogram")
+        }
+        sw_jobs::bursts::BURSTS => (sw_jobs::bursts::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts"),
+        sw_jobs::rate::RATE => (sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate"),
+        _ => return None,
+    };
+    let what = format!("{what} of the span");
+    Some((what.clone(), Box::pin(spanned(api, (input, span), settings, what))))
+}
+
+/// Starts the analysis of `input` over `span` alone with `settings`, whose kind is the analysis', on a new result lane.
+async fn spanned(api: Api, (input, span): (TrackRef, TimeRange), settings: AnalysisSettingsOwned, what: String) -> Done {
+    let result = api.session().analyses().start_span(&api.cx(), input, span, settings).await;
+    Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
 }
 
 /// `offer` as the timeline widget's menu wants it.

@@ -27,9 +27,20 @@ pub(crate) struct Window {
 /// covers none of the run, or a run with no place on the session's clock.
 pub(crate) fn window<H: Host>(session: &H, captures: &Captures, input: TrackRef, span: Option<TimeRange>) -> Option<Window> {
     let range = range_of(session, captures, input);
-    let Some(span) = span else {
-        return Some(Window { range, read: None });
-    };
+    match span {
+        None => Some(Window { range, read: None }),
+        Some(span) => cut(captures, input, (range, span)),
+    }
+}
+
+/// Whether a lane over `span` would have a part over `input`, from where the store's puts show its run: what a menu
+/// offers before the session decides. A run no put shows over a range counts as covered.
+pub(crate) fn shown_covers(captures: &Captures, input: TrackRef, span: TimeRange) -> bool {
+    cut(captures, input, (super::put_range(captures, input), span)).is_some()
+}
+
+/// The window of a part over `input`, its run shown over `range`, on a lane over `span`; `None` as [window] says.
+fn cut(captures: &Captures, input: TrackRef, (range, span): (Option<ClockSpan>, TimeRange)) -> Option<Window> {
     let place = captures.place_of(input.run).ok()??;
     let own = |at: SessionTime| Some(Tick(at.raw().checked_sub(place.shift.0)?));
     let mut read = TickSpan::new(own(span.start)?, own(span.end)?)?;

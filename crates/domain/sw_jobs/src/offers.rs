@@ -4,11 +4,15 @@
 //!
 //! [of] answers the same for a lane's menu and for `session.analyses.offers` (AI-1): the window maps each [Offer] to
 //! its menu widget, an agent reads them as they are.
+//!
+//! A selection's menu offers Analyse span (TL-255): [span_offers] lists, per track the selection covers, the analyses
+//! its lane offers, each to run over the selected span alone with `session.analyses.start_span`.
 
 use crate::analysis::{Kind, lane};
 use crate::{bursts, rate};
 use std::collections::BTreeSet;
-use sw_api_types::{RunId, TrackId, TrackRef};
+use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
+use sw_capture::Captures;
 use sw_capture::eventfull_store::Store;
 use sw_session_api::{AnalysisPresetOwned, BurstsInfo, JobId, RateInfoOwned, ResultLane, SpectrogramInfo};
 use ww_si::Nanos;
@@ -16,6 +20,10 @@ use ww_si::exact_units::prefix::Micro;
 
 /// The submenu of analyses on a track's lane.
 pub const ANALYSE: &str = "Analyse";
+/// The submenu of a selection's analyses (TL-255).
+pub const ANALYSE_SPAN: &str = "Analyse span";
+/// What begins the id of an Analyse span entry; the track's id and the analysis' own id follow: `span/<track>/<id>`.
+pub const SPAN_PREFIX: &str = "span/";
 /// The id of Analyse ▸ Table.
 pub const TABLE: &str = "analyse.table";
 /// The id of Analyse ▸ Histogram.
@@ -59,6 +67,60 @@ pub fn of(store: &Store, track: TrackId, known: &Known) -> Vec<Offer> {
     let mut entries = own_entries(known, store, track);
     entries.extend(analyse_entries(store, track));
     entries
+}
+
+/// The Analyse span entries of a selection's menu over `span` (TL-255): per track of `named`, with the name its
+/// submenu takes, the spectrogram, bursts or rate its lane offers, each over the selected span alone. The entries of
+/// one track sit in Analyse span itself. One whose span holds no run of its track is off.
+pub fn span_offers(captures: &Captures, span: TimeRange, named: &[(TrackId, String)]) -> Vec<Offer> {
+    let store = captures.store();
+    let mut entries = Vec::new();
+    for (track, name) in named {
+        let mut menu = vec![ANALYSE_SPAN.to_owned()];
+        if named.len() > 1 {
+            menu.push(name.clone());
+        }
+        let covered = runs_over(store, *track)
+            .into_iter()
+            .any(|run| crate::analysis::span::shown_covers(captures, TrackRef { run, track: *track }, span));
+        let analyses = analyse_entries(store, *track).into_iter().filter_map(|entry| span_entry(entry, span, *track));
+        entries.extend(analyses.map(|entry| {
+            Offer {
+                menu: menu.clone(),
+                off: (!covered)
+                    .then(|| "The selection holds no run of this track: select a span over one of its files or recordings.".to_owned()),
+                ..entry
+            }
+        }));
+    }
+    entries
+}
+
+/// The track and the analysis' own id an Analyse span entry's `id` names (TL-255); `None` for another entry's id.
+pub fn span_chosen(id: &str) -> Option<(TrackId, &str)> {
+    let (track, analysis) = id.strip_prefix(SPAN_PREFIX)?.split_once('/')?;
+    Some((TrackId(track.parse().ok()?), analysis))
+}
+
+/// The Analyse span entry over `span` of `track` that stands for its lane's Analyse `entry`; `None` for an entry that
+/// opens a view, such as a table.
+fn span_entry(entry: Offer, span: TimeRange, track: TrackId) -> Option<Offer> {
+    let what = match entry.id.as_str() {
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::spectrogram::SPECTROGRAM => "spectrogram",
+        bursts::BURSTS => "bursts",
+        rate::RATE => "rate",
+        _ => return None,
+    };
+    let over = crate::heads::span_words(span);
+    Some(Offer {
+        id: format!("{SPAN_PREFIX}{}/{}", track.0, entry.id),
+        hover: format!(
+            "Computes this track's {what} over the selected span alone, {over}, as a new lane whose head names the span. \
+             Its settings are in that lane's menu; hovering its i dims the track outside the span."
+        ),
+        ..entry
+    })
 }
 
 /// The runs that draw on the lane of `track` in `store`: those its puts show, then those this process writes that

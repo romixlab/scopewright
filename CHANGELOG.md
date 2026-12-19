@@ -12,6 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - BUILDING.md describes the Windows build; `just install` and the other recipes run on Windows (PLAT-43).
 - Discover on the Devices panel, and `hub.discover`, start the search of the local network (DEV-18).
 - `session.analyses.start_span` analyses a span of a track alone, as a new lane whose head names the span (TL-255).
+- A selection's menu offers Analyse span: a spectrogram, bursts or rate of the selected span alone (TL-255).
 
 ### Changed
 

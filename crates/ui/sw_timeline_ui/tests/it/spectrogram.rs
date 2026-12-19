@@ -28,7 +28,7 @@ const WAIT: Duration = Duration::from_secs(60);
 
 /// The clip: a steady tone of 1 kHz, a sweep from 200 Hz to 3.8 kHz every 4 s, and a crackle every half second: a
 /// burst of noise that dies away in a few milliseconds.
-fn crackling() -> Vec<i64> {
+pub(crate) fn crackling() -> Vec<i64> {
     let rate = f64::from(RATE);
     let mut noise: u32 = 0x1234_5678;
     (0..RATE * SECONDS)
@@ -71,7 +71,7 @@ pub(crate) fn choose(h: &mut Harness<'_, State>, label: &str) {
 }
 
 /// Steps the window until the session's one spectrogram is computed and its lane drawn; that spectrogram.
-fn computed(h: &mut Harness<'_, State>, commands: &Commands) -> SpectrogramInfo {
+pub(crate) fn computed(h: &mut Harness<'_, State>, commands: &Commands) -> SpectrogramInfo {
     let [one] = computed_n(h, commands);
     one
 }

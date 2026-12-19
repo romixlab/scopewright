@@ -50,7 +50,9 @@ mod table;
 use comments::Sending;
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::theme::{self, Theme};
-use eventfull_timeline::widget::{ColourHook, Frame, HeadExtras, LaneActionChosen, LaneActions, LaneNote, Timeline, UnsavedChosen};
+use eventfull_timeline::widget::{
+    ColourHook, Frame, HeadExtras, LaneActionChosen, LaneActions, LaneNote, SelectionActions, Timeline, UnsavedChosen,
+};
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::comments::{CommentView, CommentWriter};
 use eventfull_view::{LayoutOwned, ViewState, Window};
@@ -221,12 +223,7 @@ pub(crate) fn estimated_note(clock: ClockKey) -> Option<LaneNote> {
 }
 
 impl Drawn {
-    fn new(
-        commands: &Commands,
-        ctx: &egui::Context,
-        cx: &Context,
-        (actions, sending): (Option<LaneActions>, &Sending),
-    ) -> Result<Self, String> {
+    fn new(commands: &Commands, ctx: &egui::Context, cx: &Context, ((actions, spans), sending): (Menus, &Sending)) -> Result<Self, String> {
         // Counted first: a store taken after a move is drawn again at the next frame, never missed.
         let stores = commands.stores();
         let captures = commands.captures();
@@ -247,6 +244,7 @@ impl Drawn {
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         timeline.set_decoders(Arc::new(decoders(commands.describers())));
         timeline.set_lane_actions(actions);
+        timeline.set_selection_actions(spans);
         timeline.set_lane_notes(Some(notes::lane_notes(Arc::clone(captures.store()))));
         let named = commands.clone();
         timeline.set_run_names(Some(Box::new(move |run| named.file_of(run))));
@@ -315,7 +313,8 @@ impl Drawn {
         ui.advance_cursor_after_rect(rect);
         self.lanes_area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
         hints::publish_pointer(ui.ctx(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
-        Ok(((response.lane_action, response.unsaved), self.lanes_area))
+        let spanned = response.selection_action.and_then(|id| Some((id, self.view.selection().range()?)));
+        Ok(((response.lane_action, response.unsaved, spanned), self.lanes_area))
     }
 
     /// Moves `playback`'s player on by a frame, asking `ctx` for the next one while it plays.
@@ -348,8 +347,12 @@ impl Drawn {
     }
 }
 
-/// What a frame's person chose: an entry of a lane's menu, Save or Discard on an unsaved lane's band.
-type Chosen = (Option<LaneActionChosen>, Option<UnsavedChosen>);
+/// What a frame's person chose: an entry of a lane's menu, Save or Discard on an unsaved lane's band, an entry of the
+/// selection's menu with the selected range.
+type Chosen = (Option<LaneActionChosen>, Option<UnsavedChosen>, Option<(String, TickSpan)>);
+
+/// The host's entries of a lane's menu and of the selection's.
+type Menus = (Option<LaneActions>, Option<SelectionActions>);
 
 /// The session as a frame draws it.
 #[derive(Clone, Copy)]
@@ -405,6 +408,16 @@ impl TimelinePanel {
         self.drawn.as_ref()?.timeline.head_rect(track)
     }
 
+    /// Where the i button on `track`'s lane name was in the last frame; hovering it shows the lane's relations.
+    pub fn info_button(&self, track: TrackId) -> Option<egui::Rect> {
+        self.drawn.as_ref()?.timeline.info_button(track)
+    }
+
+    /// The lines a hovered head drew in the last frame to the lanes it derives from and those derived from it.
+    pub fn lineage_links(&self) -> &[eventfull_timeline::widget::LinkDrawn] {
+        self.drawn.as_ref().map_or(&[], |drawn| drawn.timeline.lineage_links())
+    }
+
     /// Whether the last frame drew what the store holds, its reads done.
     pub fn settled(&self) -> bool {
         self.drawn.as_ref().map_or(self.empty, |d| d.timeline.settled())
@@ -458,8 +471,8 @@ impl TimelinePanel {
         if self.drawn.is_none() {
             let none = holds_none(commands.captures().store()).map_err(|e| e.to_string());
             self.empty = none == Ok(true);
-            let actions = self.lane_actions(commands);
-            match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx, (actions, &self.sending))) {
+            let menus = self.menus(commands);
+            match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx, (menus, &self.sending))) {
                 Ok(drawn) => self.drawn = Some(drawn),
                 Err(error) => {
                     ui.label(format!("{NOT_DRAWN}: {error}"));
@@ -469,10 +482,12 @@ impl TimelinePanel {
         }
     }
 
-    /// The entries the panel puts in a lane's menu, over the session's store.
+    /// The entries the panel puts in a lane's menu and in the selection's (TL-255), over the session's store.
     #[cfg(not(target_arch = "wasm32"))]
-    fn lane_actions(&self, commands: &Commands) -> Option<LaneActions> {
-        Some(self.analyses.as_ref()?.actions(Arc::clone(commands.captures().store())))
+    fn menus(&self, commands: &Commands) -> Menus {
+        let Some(analyses) = &self.analyses else { return (None, None) };
+        let spans = analyse::Analyses::span_actions(commands.clone());
+        (Some(analyses.actions(Arc::clone(commands.captures().store()))), Some(spans))
     }
 
     /// What the head of each result lane with siblings says (TL-249).
@@ -487,10 +502,10 @@ impl TimelinePanel {
         Vec::new()
     }
 
-    /// The web build puts no entries in a lane's menu: it opens no sound file to analyse.
+    /// The web build puts no entries in a lane's menu or the selection's: it opens no sound file to analyse.
     #[cfg(target_arch = "wasm32")]
-    fn lane_actions(&self, _commands: &Commands) -> Option<LaneActions> {
-        None
+    fn menus(&self, _commands: &Commands) -> Menus {
+        (None, None)
     }
 
     /// What the last analysis command that failed came to.
@@ -522,6 +537,9 @@ fn analysed(analyses: &mut analyse::Analyses, ctx: &egui::Context, chosen: &Chos
     }
     if let Some(unsaved) = &chosen.1 {
         analyses.unsaved(unsaved);
+    }
+    if let Some((id, range)) = &chosen.2 {
+        analyses.analyse_span(id, *range, store);
     }
     // The store says nothing to the panel while a spectrogram grows.
     if analyses.computing() {
@@ -587,7 +605,7 @@ impl Widget for TimelinePanel {
             Err(error) => {
                 ui.label(format!("{NOT_DRAWN}: {error}"));
                 self.error = Some(error);
-                (None, None)
+                (None, None, None)
             }
         };
         self.error = steered.err().or(self.error.take());
@@ -600,6 +618,8 @@ impl Widget for TimelinePanel {
             .frame(ui, self.api.as_ref(), (&drawn.timeline, &drawn.store, drawn.layout.arrangement.orientation));
         #[cfg(target_arch = "wasm32")]
         debug_assert!(chosen.0.is_none(), "the web build puts no entries in a lane's menu");
+        #[cfg(target_arch = "wasm32")]
+        debug_assert!(chosen.2.is_none(), "the web build puts no entries in the selection's menu");
         if let Some(kept) = &mut drawn.kept {
             kept.frame(ui.ctx(), self.api.as_ref(), &drawn.layout);
         }

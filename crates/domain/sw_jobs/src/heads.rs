@@ -107,16 +107,18 @@ fn head(kind: &str, (lane, alone): (&Lane, bool), differing: &[usize]) -> Head {
     Head { track: lane.output, text, hover }
 }
 
-/// `span` in words: "10 ms – 30 ms", from the session's zero.
-fn span_words(span: TimeRange) -> String {
+/// `span` in words: "10 ms – 30 ms", from the session's zero, each end to the nearest microsecond.
+pub(crate) fn span_words(span: TimeRange) -> String {
     format!("{} – {}", at_words(span.start), at_words(span.end))
 }
 
-/// `at` in words from the session's zero: "1.5 s", "-20 ms" before it.
+/// `at` in words from the session's zero, to the nearest microsecond: "1.5 s", "-20 ms" before it.
 fn at_words(at: SessionTime) -> String {
+    const NS_PER_US: u64 = 1_000;
     let raw = at.raw();
     let sign = if raw < 0 { "-" } else { "" };
-    format!("{sign}{}", time_words(Nanos::new(raw.unsigned_abs())))
+    let micros = raw.unsigned_abs().saturating_add(NS_PER_US / 2) / NS_PER_US;
+    format!("{sign}{}", time_words(Nanos::new(micros.saturating_mul(NS_PER_US))))
 }
 
 /// A spectrogram's settings in words: its FFT size, window, overlap and engine.
@@ -214,7 +216,7 @@ mod tests {
     #[test]
     fn a_span_lane_names_its_span_and_its_sibling_the_whole_track() {
         let at = |ms: i64| SessionTime::new(Nanos::new(ms * 1_000_000));
-        let span = TimeRange::new(at(10), at(1_500)).expect("a range");
+        let span = TimeRange::new(at(10), SessionTime::new(Nanos::new(1_500_000_171))).expect("a range");
         let alone = Known {
             bursts: vec![BurstsInfo { span: Some(span), ..found(0, 2, BurstsSettings::DEFAULT) }],
             ..Known::default()

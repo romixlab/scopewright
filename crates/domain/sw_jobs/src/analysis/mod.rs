@@ -287,9 +287,7 @@ pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
 /// that shows over all of it and has not ended. A part of a lane of several files so shows over its own file alone
 /// (TL-244).
 fn range_of<H: Host>(session: &H, captures: &Captures, input: TrackRef) -> Option<ClockSpan> {
-    let snapshot = captures.store().snapshot().ok()?;
-    let layer = snapshot.layers(input.track).iter().rev().find(|layer| layer.run == input.run);
-    if let Some(range) = layer.and_then(|layer| layer.range) {
+    if let Some(range) = put_range(captures, input) {
         return Some(range);
     }
     let tapes = session.tapes();
@@ -298,6 +296,14 @@ fn range_of<H: Host>(session: &H, captures: &Captures, input: TrackRef) -> Optio
     let own = |time: SessionTime| Some(Tick(time.raw().checked_sub(place.shift.0)?));
     let span = TickSpan::new(own(run.start())?, own(run.end()?)?)?;
     Some(ClockSpan { clock: place.clock, span })
+}
+
+/// Where the newest put of `input`'s run on its track shows it in `captures`' store; `None` for a run no put shows over
+/// a range.
+fn put_range(captures: &Captures, input: TrackRef) -> Option<ClockSpan> {
+    let snapshot = captures.store().snapshot().ok()?;
+    let layer = snapshot.layers(input.track).iter().rev().find(|layer| layer.run == input.run);
+    layer.and_then(|layer| layer.range)
 }
 
 /// Refused when a new result, over `input` on a lane, finds the list of store `store` full.

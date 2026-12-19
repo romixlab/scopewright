@@ -14,6 +14,7 @@ mod rate;
 mod record;
 mod runs;
 mod sound;
+mod span;
 mod spectrogram;
 mod uart;
 mod views;
