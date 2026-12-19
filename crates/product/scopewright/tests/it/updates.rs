@@ -396,6 +396,22 @@ fn the_bar_sits_in_the_bottom_bar_and_tells_of_a_new_release() {
 }
 
 #[test]
+fn restart_in_the_bottom_bar_asks_first_while_a_capture_records() {
+    let fake = Fake::new(managed("b", "c", UpdateState::Idle));
+    // on the host's clock the recording's ruler moves between runs
+    let session = Session::on_clock("roman", [1; 16], Arc::new(crate::agents::StillClock));
+    let relaunch = Relaunch::new();
+    recording(&session);
+    let mut h = app(&fake, session, ran_before(Some("b")), &relaunch);
+    h.get_by_label(RESTART).click();
+    h.run_steps(4);
+    h.snapshot_options("update_bar_in_app_confirm", &sw_ui_testkit::snapshot_options());
+    h.get_by_label("Restart anyway").click();
+    h.run_steps(2);
+    assert!(relaunch.planned().is_some(), "restarted on the answer");
+}
+
+#[test]
 fn the_same_release_again_or_a_first_start_tells_nothing() {
     for before in [Some("c"), None] {
         let fake = Fake::new(managed("c", "c", UpdateState::Idle));
