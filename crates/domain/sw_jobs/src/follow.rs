@@ -104,3 +104,28 @@ fn refused<F: FollowKind>(error: &F::Error, resolving: bool) -> CallError<Sessio
         Cause::Fault => Error::internal(error.to_string()).into(),
     }
 }
+
+impl<F: EventsProducer + Send + 'static> crate::analysis::Producer for Follow<F>
+where
+    F::Settings: DeserializeShrinkWrapOwned,
+    F::Error: core::error::Error,
+{
+    type Error = F::Error;
+
+    fn run(&self) -> RunId {
+        Self::run(self)
+    }
+
+    fn written(&self) -> u64 {
+        Self::written(self)
+    }
+
+    fn step(&mut self) -> Result<crate::analysis::Stepped, F::Error> {
+        let followed = Self::step(self)?;
+        Ok(crate::analysis::Stepped::of(followed.read, followed.sealed))
+    }
+
+    fn finish(self) -> Result<u64, F::Error> {
+        Self::finish(self).map(|(_, written)| written)
+    }
+}
