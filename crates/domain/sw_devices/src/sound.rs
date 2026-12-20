@@ -10,11 +10,16 @@ use eventfull_audio_in::{
 };
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use sw_api::sw_api_types::PRODUCT_MAX;
+use sw_api::sw_devices_api::{FIRMWARE_MAX, LOCATION_MAX};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::MountBackend;
 
 /// What the key of a sound card's endpoint starts with; the backend's id of the endpoint follows.
 pub const SOUND_KEY_PREFIX: &str = "sound:";
+
+/// What ends a name clipped to its field of the device list.
+const CLIP_MARK: &str = "…";
 
 /// The most endpoints of a sound backend listed: a PC with more lists the first ones by id.
 pub const SOUND_ENDPOINTS_MAX: usize = 64;
@@ -258,7 +263,7 @@ fn key(endpoint: &EndpointOwned) -> String {
 }
 
 /// `endpoint` as a device: its device's name as the product, the endpoint's own name as where it is, its driver as
-/// what it runs.
+/// what it runs; each clipped to its field (DEV-19).
 fn found(endpoint: &EndpointOwned, open: bool) -> Found {
     let presence = match (endpoint.presence, open) {
         (EndpointPresence::Active, true) => Presence::Open,
@@ -275,16 +280,29 @@ fn found(endpoint: &EndpointOwned, open: bool) -> Found {
     });
     Found {
         key: key(endpoint),
-        product: endpoint.device.clone(),
+        product: clipped::<PRODUCT_MAX>(&endpoint.device),
         short_name: None,
         serial: endpoint.id.clone(),
         api: Some(format!("{}@{}", eventfull_audio_in::CRATE.crate_id, version())),
         presence,
-        location: Some(endpoint.name.clone()),
-        firmware: driver,
+        location: Some(clipped::<LOCATION_MAX>(&endpoint.name)),
+        firmware: driver.map(|driver| clipped::<FIRMWARE_MAX>(&driver)),
         route: open.then_some(Route::Direct),
         holder: None,
     }
+}
+
+/// `text` in a field of the device list of `N` bytes: the system names a card as it likes, so a longer name ends in
+/// "…" at a whole letter. The mount's probe keeps the whole name.
+fn clipped<const N: usize>(text: &str) -> String {
+    if text.len() <= N {
+        return text.to_owned();
+    }
+    let mut end = N - CLIP_MARK.len();
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}{CLIP_MARK}", &text[..end])
 }
 
 /// The version of `eventfull_audio_in`, `major.minor.patch`.

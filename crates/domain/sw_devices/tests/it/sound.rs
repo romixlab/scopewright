@@ -6,6 +6,8 @@ use eventfull_audio_in::{
 use exact_units::Fixed;
 use futures_lite::future::block_on;
 use std::sync::{Arc, Mutex};
+use sw_api::sw_api_types::PRODUCT_MAX;
+use sw_api::sw_devices_api::LOCATION_MAX;
 use sw_devices::{Follower, Found, HubPort, Listing, PortError, Presence, Route, SOUND_KEY_PREFIX, SoundError, SoundPort};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathOp};
@@ -83,6 +85,21 @@ fn an_endpoint_is_listed_as_a_device() {
     assert_eq!(found.firmware.as_deref(), Some("USB Audio Class 2 Device 10.0.26100.10248"));
     assert_eq!(found.presence, Presence::Present);
     assert!(found.api.as_deref().is_some_and(|api| api.starts_with("eventfull_audio_in@")), "{:?}", found.api);
+}
+
+#[test]
+fn names_longer_than_the_device_list_holds_are_clipped_with_a_mark() {
+    let mut endpoint = FakeEndpoint::umc202hd();
+    endpoint.endpoint.device = "Creative Live! Cam Sync 1080p V2 Audio".to_owned();
+    endpoint.endpoint.name = "Набор микрофонов (Creative Live! Cam Sync 1080p V2 Audio)".to_owned();
+
+    let found = listed(&port(endpoint));
+
+    assert_eq!(found.product, "Creative Live! Cam Sync 1080p…");
+    assert!(found.product.len() <= PRODUCT_MAX);
+    assert_eq!(found.location.as_deref(), Some("Набор микрофонов (Creative Live! Cam Sync 1080…"));
+    assert!(found.location.as_ref().is_some_and(|location| location.len() <= LOCATION_MAX));
+    assert_eq!(found.serial, UMC202HD_ID, "an id is never clipped");
 }
 
 #[test]
