@@ -114,7 +114,7 @@ pub fn resume<H: Host>((session, actor): (&Arc<H>, ActorId)) {
         let input = TrackRef { run: input_run, track: recipe.input_track };
         anew.insert(recipe.run, again((session, actor), &recipe, input));
     }
-    crate::work::fill(session, actor);
+    crate::kinds::fill(session, actor);
 }
 
 /// The recipe of `pending` to run first: one whose input no other pending recipe writes. `None` once none is left.

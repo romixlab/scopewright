@@ -39,7 +39,7 @@ use sw_api_types::{RunId, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
-use sw_jobs::offers::Offer;
+use sw_jobs::Offer;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Promise, Spec};
@@ -318,7 +318,7 @@ fn session_span(range: TickSpan) -> Option<TimeRange> {
 
 /// What `track`'s submenu under Analyse span says: its label, and the file of its first run where it has one.
 fn track_name(commands: &Commands, store: &Store, track: TrackId) -> String {
-    let run = sw_jobs::offers::runs_over(store, track).into_iter().next();
+    let run = sw_jobs::runs_over(store, track).into_iter().next();
     let def = |run| {
         store
             .described(run)

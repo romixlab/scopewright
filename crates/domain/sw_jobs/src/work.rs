@@ -1,8 +1,7 @@
 //! What a job needs of the session it runs in, and what the session keeps of its jobs and their results.
 
 use crate::jobs::Jobs;
-use std::sync::{Arc, Mutex, MutexGuard};
-use sw_api_types::ActorId;
+use std::sync::{Mutex, MutexGuard};
 use sw_session::Tapes;
 use sw_session_api::{BurstsSettings, ChangeKind, RateSettingsOwned, SessionError};
 use sw_settings::{AnalysisSettings, Bytes};
@@ -67,29 +66,6 @@ impl Work {
     pub fn jobs(&self) -> MutexGuard<'_, Jobs> {
         locked(&self.jobs)
     }
-}
-
-/// Drops the results of every analysis over the tracks of `runs`, the runs of a tape removed.
-pub fn drop_of_runs<H: Host>(host: &H, runs: &[sw_api_types::RunId]) {
-    #[cfg(not(target_arch = "wasm32"))]
-    crate::spectrogram::drop_of_runs(host, runs);
-    crate::bursts::drop_of_runs(host, runs);
-    crate::rate::drop_of_runs(host, runs);
-    crate::filter::drop_of_runs(host, runs);
-    crate::heat_map::drop_of_runs(host, runs);
-}
-
-/// Brings the lanes of every analysis up to the runs on them, as jobs of `actor` (TL-244): a run placed on a lane later
-/// gets its part as its kind's setting says, and the part of a run gone from it is dropped. Call it once a run is placed
-/// or closed; a part's job calls it when it ends, so a result that reads another follows it.
-pub fn fill<H: Host>(session: &Arc<H>, actor: ActorId) {
-    use crate::analysis::lane;
-    #[cfg(not(target_arch = "wasm32"))]
-    lane::fill(&crate::spectrogram::KIND, (session, actor), crate::spectrogram::part);
-    lane::fill(&crate::bursts::KIND, (session, actor), crate::bursts::part);
-    lane::fill(&crate::rate::KIND, (session, actor), crate::follow::part::<eventfull_rate::Producer, H>);
-    lane::fill(&crate::filter::KIND, (session, actor), crate::follow::part::<eventfull_filter::Producer, H>);
-    lane::fill(&crate::heat_map::KIND, (session, actor), crate::follow::part::<eventfull_histogram::Producer, H>);
 }
 
 /// The state behind `mutex`; a panic while another holder had it poisoned it, and this one panics too.

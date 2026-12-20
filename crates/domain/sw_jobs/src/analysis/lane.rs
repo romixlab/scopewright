@@ -19,7 +19,7 @@ use wire_weaver::call::CallError;
 
 /// The runs on the lane of `track` in `store` that `kind` reads: those shown over it, then those written now.
 pub(crate) fn runs<S>(kind: &Kind<S>, store: &Store, track: TrackId) -> Vec<RunId> {
-    let runs = crate::offers::runs_over(store, track).into_iter();
+    let runs = crate::analysis::runs_over(store, track).into_iter();
     runs.filter(|run| (kind.reads)(store, TrackRef { run: *run, track })).collect()
 }
 

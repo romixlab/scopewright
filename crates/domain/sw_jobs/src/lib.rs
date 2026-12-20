@@ -17,19 +17,24 @@ mod follow;
 pub mod heads;
 pub mod heat_map;
 mod jobs;
+mod kinds;
+mod offer;
 pub mod offers;
 mod producer;
 pub mod rate;
 pub mod recipes;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrogram;
+mod words;
 mod work;
 pub mod xy;
 
-pub use analysis::bound_unsaved;
+pub use analysis::{bound_unsaved, runs_over};
 pub use describe::{BURST_CUT, BURST_WHOLE, BurstDescriber};
 pub use jobs::{Busy, Ended, Jobs, Stop};
-pub use offers::{Known, Offer};
+pub use kinds::{drop_of_runs, fill};
+pub use offer::Offer;
+pub use offers::Known;
 pub use producer::bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts};
 pub use producer::follow::follows;
-pub use work::{Host, Reply, Work, drop_of_runs, fill};
+pub use work::{Host, Reply, Work};

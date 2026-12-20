@@ -7,7 +7,7 @@
 
 use crate::analysis::{self, Entry, Kind};
 use crate::follow::FollowKind;
-use crate::offers::Offer;
+use crate::offer::Offer;
 use crate::producer::heat_map::{HeatMap, HeatMapSettings};
 use crate::work::{Host, Reply};
 use eventfull_histogram::{Producer, TILE_BINS_DEFAULT};
@@ -96,7 +96,7 @@ pub fn analyse_entry() -> Offer {
                 heat-map lane under it. Each heat map is a lane of its own."
             .to_owned(),
         off: Some("Only the command session.analyses.start makes a heat map: it names the field and its bins".to_owned()),
-        menu: vec![crate::offers::ANALYSE.to_owned()],
+        menu: vec![crate::offer::ANALYSE.to_owned()],
         checked: None,
     }
 }

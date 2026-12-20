@@ -1,7 +1,7 @@
 //! What a series lane offers to draw against another (TL-262): Analyse ▸ XY with ▸ each other series of the same run,
 //! which opens the XY view bound to the pair.
 
-use crate::offers::{ANALYSE, Offer};
+use crate::offer::{ANALYSE, Offer};
 use eventfull_core::{Element, ItemsOwned, RunId, TrackId, TrackKindOwned};
 use eventfull_store::{Described, Store, describe};
 use sw_api_types::{SeriesChannel, TrackPair};
@@ -53,7 +53,7 @@ pub fn pair_of(store: &Store, track: TrackId, id: &str) -> Option<TrackPair> {
 
 /// The run that holds `track` as a series of real numbers: the first that is put on it or written to it.
 fn run_of(store: &Store, track: TrackId) -> Option<RunId> {
-    crate::offers::runs_over(store, track)
+    crate::analysis::runs_over(store, track)
         .into_iter()
         .find(|run| channels(store, *run).iter().any(|(found, _)| found.track == track))
 }

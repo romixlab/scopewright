@@ -7,7 +7,7 @@
 //! `sw_commands`).
 
 use crate::analysis::{self, Entry, Kind, Stepped};
-use crate::offers::Offer;
+use crate::offer::Offer;
 use crate::producer::Recorded;
 use crate::producer::bursts::{Bursts, Hysteresis};
 use crate::work::{Host, Reply, UNREAD, settings_refused};
@@ -171,7 +171,7 @@ pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
 
 /// The series track `track` of a run the store shows; `None` for a track that is no series the bursts read.
 pub fn series_of(store: &Store, track: TrackId) -> Option<TrackRef> {
-    crate::offers::runs_over(store, track)
+    crate::analysis::runs_over(store, track)
         .into_iter()
         .find(|run| Bursts::channels_of(store, (*run, track)).is_some())
         .map(|run| TrackRef { run, track })
@@ -188,7 +188,7 @@ pub fn analyse_entry() -> Offer {
                 lane's menu. Bursts found again beside those it has are a lane of their own, with their own settings."
             .to_owned(),
         off: None,
-        menu: vec![crate::offers::ANALYSE.to_owned()],
+        menu: vec![crate::offer::ANALYSE.to_owned()],
         checked: None,
     }
 }
@@ -421,7 +421,7 @@ pub(crate) fn db(tenths: i16) -> String {
 
 /// `time` in words: "250 µs", "5 ms", "1.5 s".
 pub(crate) fn time(time: Micros<u32>) -> String {
-    crate::offers::time_words(Nanos::new(u64::from(time.get()) * 1_000))
+    crate::words::time_words(Nanos::new(u64::from(time.get()) * 1_000))
 }
 
 /// What `settings` set, in words.

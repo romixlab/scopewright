@@ -8,7 +8,7 @@
 
 use crate::analysis::{self, Entry, Kind};
 use crate::follow::FollowKind;
-use crate::offers::Offer;
+use crate::offer::Offer;
 use crate::producer::filter::{Filter, FilterSettings};
 use crate::work::{Host, Reply};
 use eventfull_filter::{FilterOwned, Producer};
@@ -93,7 +93,7 @@ pub fn analyse_entry() -> Offer {
                 their own under it. Each filter is a lane of its own."
             .to_owned(),
         off: Some("Only the command session.analyses.start makes a filter: it names the field and its range".to_owned()),
-        menu: vec![crate::offers::ANALYSE.to_owned()],
+        menu: vec![crate::offer::ANALYSE.to_owned()],
         checked: None,
     }
 }

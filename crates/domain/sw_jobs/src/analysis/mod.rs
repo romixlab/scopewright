@@ -381,7 +381,7 @@ fn spawn<H: Host, S: Send + 'static, P: Producer>(
     let task = Arc::clone(session);
     let work = Box::pin(async move {
         run(kind, &*task, &captures, producer, (job, &stop));
-        crate::work::fill(&task, actor);
+        crate::kinds::fill(&task, actor);
     });
     if let Err(error) = session.spawn(kind.task, work) {
         failed(kind, &error);
@@ -574,4 +574,14 @@ pub(crate) fn failed<S>(kind: &Kind<S>, error: &dyn core::error::Error) {
         job: str = kind.path,
         error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
     );
+}
+
+/// The runs that draw on the lane of `track` in `store`: those its puts show, then those this process writes that
+/// hold it, such as a recording that runs.
+pub fn runs_over(store: &Store, track: TrackId) -> Vec<RunId> {
+    let Ok(shown) = store.snapshot() else { return Vec::new() };
+    let put: BTreeSet<_> = shown.layers(track).iter().map(|layer| layer.run).collect();
+    let written = shown.runs.iter().filter(|(run, written)| !put.contains(run) && written.tracks.contains_key(&track));
+    let written: Vec<RunId> = written.map(|(run, _)| *run).collect();
+    put.into_iter().chain(written).collect()
 }

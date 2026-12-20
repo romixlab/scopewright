@@ -7,7 +7,7 @@
 
 use crate::analysis::{self, Entry, Kind};
 use crate::follow::FollowKind;
-use crate::offers::{Offer, choice};
+use crate::offer::{Offer, choice};
 use crate::producer::rate::{Rate, RateSettings};
 use crate::work::{Host, Reply};
 use eventfull_rate::Producer;
@@ -97,7 +97,7 @@ pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
 
 /// The events track `track` of a run the store shows; `None` for a track the rate does not read.
 pub fn events_of(store: &Store, track: TrackId) -> Option<TrackRef> {
-    crate::offers::runs_over(store, track)
+    crate::analysis::runs_over(store, track)
         .into_iter()
         .find(|run| crate::producer::follow::follows(store, (*run, track)))
         .map(|run| TrackRef { run, track })
@@ -105,7 +105,7 @@ pub fn events_of(store: &Store, track: TrackId) -> Option<TrackRef> {
 
 /// The entry Analyse ▸ Rate of an events lane; a rate counted again beside one it has is a lane of its own (TL-249).
 pub fn analyse_entry() -> Offer {
-    let every = crate::offers::time_words(RateSettingsOwned::DEFAULT.window);
+    let every = crate::words::time_words(RateSettingsOwned::DEFAULT.window);
     Offer {
         id: RATE.to_owned(),
         label: "Rate".to_owned(),
@@ -115,7 +115,7 @@ pub fn analyse_entry() -> Offer {
              lane of its own, with its own settings."
         ),
         off: None,
-        menu: vec![crate::offers::ANALYSE.to_owned()],
+        menu: vec![crate::offer::ANALYSE.to_owned()],
         checked: None,
     }
 }
@@ -130,12 +130,12 @@ pub fn settings_entries(rate: &RateInfoOwned, running: bool) -> Vec<Offer> {
     };
     let mut entries = Vec::new();
     for window in crate::bursts::offered(&SPANS, Some(now.window.get())) {
-        let words = crate::offers::time_words(Nanos::new(window));
+        let words = crate::words::time_words(Nanos::new(window));
         let hover = format!("Counts the events that start in each {words}. {again}");
         entries.push(choice(format!("rate.window.{window}"), words, hover, ("Window", now.window.get() == window)));
     }
     for step in crate::bursts::offered(&SPANS, Some(now.step.get())) {
-        let words = crate::offers::time_words(Nanos::new(step));
+        let words = crate::words::time_words(Nanos::new(step));
         let hover = format!(
             "A window starts every {words}: under the window they overlap and smooth the rate, over it the events \
              between windows are not counted. {again}"
@@ -268,7 +268,7 @@ mod offers_tests {
             86_400_000_000_000,
             90_000_000_000,
         ]
-        .map(|n| crate::offers::time_words(Nanos::new(n)));
+        .map(|n| crate::words::time_words(Nanos::new(n)));
         assert_eq!(words, ["1 µs", "250 ms", "1.5 s", "10 min", "24 h", "90 s"]);
     }
 }
