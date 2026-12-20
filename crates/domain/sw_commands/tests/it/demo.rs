@@ -44,6 +44,10 @@ async fn the_demo_opens_every_scene_as_a_tape_with_its_analyses() {
     assert_eq!(analyses.spectrograms.len(), 1, "the sound's spectrogram");
     assert_eq!(analyses.filters.len(), sw_demo::can_filters().len(), "every filter lane");
     assert_eq!(analyses.heat_maps.len(), 1, "the frames per identifier");
+    assert!(
+        analyses.heat_maps[0].settings.low_end_on_top,
+        "the lowest identifiers on top, as the word's top row"
+    );
     assert!(analyses.filters.iter().all(|filter| filter.events.get() > 0), "each lane holds a part of the word");
 
     let widgets = bench.served.layouts().widgets(&person).await.expect("readable").into_inner();

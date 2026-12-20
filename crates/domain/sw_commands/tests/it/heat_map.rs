@@ -33,6 +33,7 @@ fn peaks(label: Option<&str>) -> HeatMapSettingsOwned {
         bins: Count::new(4),
         pow10: -1,
         label: label.map(|l| MaxLen::<String, HEAT_MAP_LABEL_MAX>::new(l.to_owned()).expect("short")),
+        low_end_on_top: false,
     }
 }
 

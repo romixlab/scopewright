@@ -147,6 +147,12 @@ impl Analyses {
         sw_jobs::heads::of(&self.known.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
+    /// The tracks of the heat maps whose settings put the lowest bin on top (TL-266).
+    pub(crate) fn falling(&self) -> Vec<TrackId> {
+        let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        known.heat_maps.iter().filter(|h| h.settings.low_end_on_top).map(|h| h.output.track).collect()
+    }
+
     /// Whether a spectrogram is being computed or bursts are being found: its lane grows.
     pub(crate) fn computing(&self) -> bool {
         !self.known.lock().unwrap_or_else(PoisonError::into_inner).running.is_empty()

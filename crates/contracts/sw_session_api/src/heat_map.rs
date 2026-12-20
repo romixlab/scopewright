@@ -41,6 +41,9 @@ pub struct HeatMapSettings<'i> {
     pub pow10: i8,
     /// The track's label, its lane's title: "Frames per ID". `None`: the input's label, the field and "heat map".
     pub label: Option<MaxLen<&'i str, HEAT_MAP_LABEL_MAX>>,
+    /// Whether its lane draws the lowest bin on top, as a list of identifiers reads, rather than at the bottom, as a
+    /// quantity rises (TL-266). The lane takes it as it first shows; its menu turns it after that.
+    pub low_end_on_top: bool,
 }
 
 #[cfg(feature = "std")]

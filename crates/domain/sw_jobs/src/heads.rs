@@ -165,6 +165,12 @@ fn heat_map(settings: &HeatMapSettingsOwned) -> Vec<String> {
         format!("window {}", time_words(settings.window)),
         format!("step {}", time_words(settings.step)),
         crate::heat_map::counted(settings),
+        if settings.low_end_on_top {
+            "lowest bin on top"
+        } else {
+            "lowest bin at the bottom"
+        }
+        .to_owned(),
     ]
 }
 

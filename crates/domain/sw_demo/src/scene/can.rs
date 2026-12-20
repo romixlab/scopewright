@@ -31,6 +31,10 @@ const BUS: &str = "500 kbit/s";
 /// The heat map's lane title.
 pub const HEAT_MAP_LABEL: &str = "Frames per ID";
 
+/// Whether the heat map draws its lowest identifiers on top: it does, as the word's top row and the top filter lane
+/// hold them.
+pub const HEAT_MAP_LOW_END_ON_TOP: bool = true;
+
 /// The field of a frame both the filters and the heat map read: a standard frame's identifier.
 const ID_FIELD: &str = "frame.id.Standard";
 
@@ -186,11 +190,10 @@ impl Bus {
     }
 }
 
-/// The lowest identifier of filter lane `lane`, the top lane 0: the top lane holds the highest, so the word stands
-/// upright across the lanes.
+/// The lowest identifier of filter lane `lane`, the top lane 0: the top lane holds the lowest, as the word's top row
+/// does, so the word stands upright across the lanes in their order.
 fn lowest_of(lane: usize) -> u16 {
-    let from_bottom = u16::try_from(FILTERS - 1 - lane).expect("below FILTERS");
-    ID_FIRST + from_bottom * IDS_A_FILTER
+    ID_FIRST + u16::try_from(lane).expect("below FILTERS") * IDS_A_FILTER
 }
 
 /// The settings of filter lane `lane`, the top lane 0: the frames of its 16 identifiers, titled by them.
@@ -246,8 +249,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_top_filter_lane_holds_the_highest_identifiers() {
-        assert_eq!((lowest_of(0), lowest_of(FILTERS - 1)), (0x170, 0x100));
+    fn the_top_filter_lane_holds_the_lowest_identifiers() {
+        assert_eq!((lowest_of(0), lowest_of(FILTERS - 1)), (0x100, 0x170));
         assert_eq!(IDS_A_FILTER, 16);
     }
 }

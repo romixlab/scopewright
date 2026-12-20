@@ -9101,6 +9101,10 @@
             }
           ],
           "description": "The track's label, its lane's title: \"Frames per ID\". `None`: the input's label, the field and \"heat map\"."
+        },
+        "low_end_on_top": {
+          "type": "boolean",
+          "description": "Whether its lane draws the lowest bin on top, as a list of identifiers reads, rather than at the bottom, as a quantity rises (TL-266). The lane takes it as it first shows; its menu turns it after that."
         }
       },
       "required": [
@@ -9110,7 +9114,8 @@
         "origin",
         "width",
         "bins",
-        "pow10"
+        "pow10",
+        "low_end_on_top"
       ],
       "additionalProperties": false,
       "description": "How the heat map of an events track is counted.",

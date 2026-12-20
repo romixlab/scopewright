@@ -10,7 +10,7 @@ use crate::DemoError;
 pub use bits::GPIO_LABEL;
 pub(crate) use bits::{Bits, RECORDING as BITS_RECORDING, Word};
 pub(crate) use can::{Bus, Can, filter_settings, heat_map_settings};
-pub use can::{CAN_LABEL, FILTERS, HEAT_MAP_LABEL};
+pub use can::{CAN_LABEL, FILTERS, HEAT_MAP_LABEL, HEAT_MAP_LOW_END_ON_TOP};
 pub use pwm::PWM_LABELS;
 pub(crate) use pwm::{Outputs, Pwm, RECORDING as PWM_RECORDING};
 pub(crate) use sound::{RECORDING, Sound, Voice};
