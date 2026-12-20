@@ -6,7 +6,7 @@
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
 use crate::offer::{Offer, choice};
-use crate::work::{Host, Reply, UNREAD, settings_refused};
+use crate::work::{Host, Reply, settings_refused};
 use std::num::NonZeroUsize;
 use std::sync::{Arc, LazyLock};
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
@@ -18,7 +18,6 @@ use sw_session_api::{
 };
 use sw_sound::{EngineKind, SoundError, Spectrogram, SpectrogramThreads, SpectrogramThreadsError, WindowKind};
 use wire_weaver::call::{CallError, Error};
-use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_si::exact_units::format::{Digits, Format};
 use ww_si::exact_units::units::{Hertz, Second};
 use ww_si::exact_units::{Fraction, Unit as _};
@@ -155,12 +154,10 @@ pub(crate) fn part<H: Host>(
 
 /// Computes again the part of a lane a project's recipe names: its producer's `settings` in shrink_wrap bytes, over
 /// `input`, on the lane they name.
+// spirit-level: allow(near-duplicate-fns) a kind's own entry point: one call into span::of_recipe_settings, as bursts'
 pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: &[u8]) -> Reply<JobId> {
-    let settings = sw_sound::SpectrogramSettings::from_ww_bytes_owned(settings)
-        .ok()
-        .ok_or_else(|| settings_refused(UNREAD))?;
-    let span = analysis::span::of_recipe(&**session.0, input.run, settings.span)?;
-    let (lane, settings) = wire(settings).ok_or_else(|| settings_refused(UNREAD))?;
+    let read = |settings: &sw_sound::SpectrogramSettings| settings.span;
+    let (lane, span, settings) = analysis::span::of_recipe_settings(&**session.0, (input.run, settings), (read, wire))?;
     part(session, input, (lane, span, settings))
 }
 

@@ -3,7 +3,7 @@
 //! differ on the wire and why its producer refuses.
 
 use crate::analysis::{self, Kind, Recording};
-use crate::work::{Host, Reply, UNREAD, settings_refused};
+use crate::work::{Host, Reply, settings_refused};
 use eventfull_follow::{Cause, EventsProducer};
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackRef};
@@ -87,9 +87,8 @@ pub(crate) fn part<F: FollowKind, H: Host>(
 /// Follows again with `F` the part of a lane a project's recipe names: its producer's `settings` in shrink_wrap bytes,
 /// over `input`, on the lane they name.
 pub(crate) fn again<F: FollowKind, H: Host>(session: (&Arc<H>, ActorId), (input, settings): (TrackRef, &[u8])) -> Reply<JobId> {
-    let settings = F::Settings::from_ww_bytes_owned(settings).ok().ok_or_else(|| settings_refused(UNREAD))?;
-    let span = analysis::span::of_recipe(&**session.0, input.run, F::span(&settings))?;
-    let (lane, settings) = F::wire_settings(settings).ok_or_else(|| settings_refused(UNREAD))?;
+    let read_and_wire = (F::span as fn(&_) -> _, F::wire_settings as fn(_) -> _);
+    let (lane, span, settings) = analysis::span::of_recipe_settings(&**session.0, (input.run, settings), read_and_wire)?;
     part::<F, H>(session, input, (lane, span, settings))
 }
 
