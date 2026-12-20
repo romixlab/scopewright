@@ -32,6 +32,20 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs`; `sw_session_ui::SourcesPanel`,
     `sw_inspector_ui::inspector`, `sw_timeline_ui::take_start`. Tests: `tests/it/pages.rs`, `tests/it/ui.rs`,
     snapshots `tests/snapshots/page_*.png` and `timeline_empty.png`.
+- 📋 **PLAT-56 Start-page demo loop**: while the session has no track, the Timeline page plays a loop of scenes whose
+  signals draw the word SCOPEWRIGHT, from an in-memory store of its own; the start card stays whole below the lanes.
+  Any click, key, scroll, drop, project open or session change stops it and drops its store; the timeline's play and
+  pause control pauses and resumes it; it pauses while the window is hidden. The setting `start.demo_loop` turns it
+  off. Scene 1: 8 bit lanes record the word live in a pixel font (`sw_demo`).
+- 📋 **PLAT-57 Demo deep zoom**: the loop zooms into one lit pixel of scene 1's word down to single samples, and the
+  word appears again at each level. Needs the view applied to the timeline (AI-5).
+- 📋 **PLAT-58 Demo sound**: a sound track records in the loop, and its spectrogram (TL-10) paints the word.
+- 📋 **PLAT-59 Demo PWM to XY**: two PWM lanes and their filtered outputs; an XY view (TL-262) of the two outputs
+  traces the word's outline.
+- 📋 **PLAT-60 Demo project**: the empty timeline's *Try the demo* stops the loop and opens every scene as an untitled
+  project to explore, each scene a tape. The live fake Portwright stays PLAT-10.
+- 📋 **PLAT-61 Demo CAN**: a CAN bus with 8 filter tracks (TL-263) draws the word in frame densities, bursts as
+  vertical strokes and dense runs as horizontal ones; the filters then fold into an ID heat map (TL-264).
 - 📋 **PLAT-3 Translations**: every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then
   denies literals.
 - 📋 **PLAT-4 `--version` on Windows**: a release build has no console, so the line is lost there.
@@ -962,6 +976,11 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **TL-261 Every recording of a stream draws** (bug, fixed): a stream recorded twice in one session drew only its
   first recording, since no recording showed over its track. A stopped recording now shows over its tracks from its
   start to the stop (`sw_session/src/tapes.rs` `stop_recording`). Test: `sw_commands/tests/it/record.rs`.
+- 📋 **TL-262 XY view**: a widget beside the timeline that draws two series as x and y, on eventfull's `XyView`, linked
+  to the timeline's cursor and selection; opened and closed by command.
+- 📋 **TL-263 Filter tracks**: a child events track of the events whose field passes a filter, such as CAN frames of an
+  ID range, as a lane under its source.
+- 📋 **TL-264 ID heat map**: events per key bin per time window, such as CAN frames per ID, as a heat-map lane.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
@@ -973,6 +992,8 @@ This file is the single source of truth for what Scopewright does, what is broke
 ## Later areas
 
 - 📋 **CAN-1 CAN**: frames on the timeline, send, DBC. `later`
+- 📋 **CAN-2 CAN frame track**: CAN frames as an events track with ID, flags and payload; the domain half of CAN-1.
+  `later`
 - 📋 **FILE-1 Import**: CSV for CAN and I2C captures. `later`
 - ✅ **FILE-2 Sound files**: a WAV or FLAC file opens as a run of tape 1, or of a tape of its own (PLAT-8), read in
   pure Rust: no FFmpeg, no C.
