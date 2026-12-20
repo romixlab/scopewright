@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-20
+
 ### Added
 
 - `session.threads`: workers of the session runtime that serves the window's calls; disk work runs on its blocking pool (PLAT-53).
