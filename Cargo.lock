@@ -5557,6 +5557,9 @@ dependencies = [
  "sw_capture",
  "sw_devices",
  "sw_items",
+ "ww_api",
+ "ww_can_bus",
+ "ww_si",
 ]
 
 [[package]]
@@ -5624,6 +5627,7 @@ dependencies = [
  "sw_actors_api",
  "sw_api",
  "sw_api_types",
+ "sw_can",
  "sw_capture",
  "sw_capture_api",
  "sw_commands",
@@ -8480,6 +8484,15 @@ dependencies = [
  "futures-util",
  "httparse",
  "ww_device",
+]
+
+[[package]]
+name = "ww_can_bus"
+version = "0.2.0"
+source = "git+https://github.com/vhrdtech/ww_stdlib#acc1d13787f663d65f0b4cb342dafa66a6220737"
+dependencies = [
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]

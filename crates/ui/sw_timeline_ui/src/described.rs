@@ -1,5 +1,6 @@
 //! How the timeline draws an item its type's [Describe] tells (AI-20): the act of the Who track (AI-8), the
-//! transaction of a bus's I2C track (I2C-2), a UART's received chunk (UART-2) and a burst of a bursts lane (TL-15).
+//! transaction of a bus's I2C track (I2C-2), a UART's received chunk (UART-2), a burst of a bursts lane (TL-15) and a
+//! CAN bus's received frame (CAN-2).
 //! Its label is the line, its colour the class, its tooltip's title the line again: what `capture.items` gives an
 //! agent. Its cells are its fields, for the event table (TL-18), and its numbers those fields that count, for the
 //! histogram (TL-19) and a rate's filter (TL-17).

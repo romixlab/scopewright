@@ -13,6 +13,11 @@ publish = false
 sw_capture = { workspace = true }
 sw_devices = { workspace = true }
 sw_items = { workspace = true }
+# the frames: their identifiers, kinds and data, decoded from a track's items
+ww_can_bus = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+# counts and times with their units
+ww_si = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

@@ -4,13 +4,23 @@
 use std::sync::Arc;
 use sw_capture::Describers;
 
-/// The describers of the acts of the Who track, the transactions of a bus's I2C track, the chunks a UART received and
-/// the bursts of a bursts track.
+/// The describers of the acts of the Who track, the transactions of a bus's I2C track, the chunks a UART received, the
+/// bursts of a bursts track and the frames a CAN bus received.
 pub(crate) fn describers() -> Describers {
     let mut all = Describers::default();
     all.register(Arc::new(sw_session::ActDescriber));
     all.register(Arc::new(sw_i2c::CallDescriber));
     all.register(Arc::new(sw_uart::ChunkDescriber));
     all.register(Arc::new(sw_jobs::BurstDescriber));
+    all.register(Arc::new(sw_can::FrameDescriber));
     all
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_received_can_frame_is_told() {
+        let all = super::describers();
+        assert!(all.of(sw_can::FRAME_CRATE, sw_can::FRAME_PATH).is_some(), "CAN-2: a bus's frames read as text");
+    }
 }

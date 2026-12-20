@@ -17,6 +17,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `layouts.open_widget` binds a widget to two series channels of one run, and a layout keeps both (TL-262).
 - Analyse ▸ XY with opens the XY view: two channels drawn against each other, linked to the cursor (TL-262).
 - The demo loop records two filtered PWM outputs whose XY view traces the wordmark (PLAT-59).
+- A CAN bus's received frames read as identifier and data, with fields to filter and count (CAN-2).
 
 ## [0.29.0] - 2026-12-20
 
