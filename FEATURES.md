@@ -38,8 +38,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   pause control pauses and resumes it; it pauses while the window is minimized. The setting `start.demo_loop` turns
   it off. Scene 1: 8 bit lanes record the word live in a pixel font, then the view fits it; 3 s of the plain start
   page follow (`crates/domain/sw_demo`, `crates/ui/sw_timeline_ui/src/demo.rs`).
-- 📋 **PLAT-57 Demo deep zoom**: the loop zooms into one lit pixel of scene 1's word down to single samples, and the
-  word appears again at each level. Needs the view applied to the timeline (AI-5).
+- ✅ **PLAT-57 Demo deep zoom**: the loop zooms into one lit pixel of scene 1's word down to single samples, and the
+  word appears again at each level. The column it dives into is marked as scene 1 ends. The director moves the demo's
+  own view on the loop's time, so the zoom pauses with the loop (`crates/domain/sw_demo/src/zoom.rs`).
 - 📋 **PLAT-58 Demo sound**: a sound track records in the loop, and its spectrogram (TL-10) paints the word.
 - 📋 **PLAT-59 Demo PWM to XY**: two PWM lanes and their filtered outputs; an XY view (TL-262) of the two outputs
   traces the word's outline.

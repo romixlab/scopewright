@@ -12,6 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A sound card view shows the card's notices and sets its format and the setup of its inputs (DEV-19).
 - The empty Timeline page plays a demo loop: bit lanes draw SCOPEWRIGHT; any input stops it (PLAT-56).
 - `start.demo_loop` setting turns the start page's demo loop off (PLAT-56).
+- The demo loop zooms into one pixel of the word: the word again, twice, down to samples (PLAT-57).
 
 ## [0.29.0] - 2026-12-20
 

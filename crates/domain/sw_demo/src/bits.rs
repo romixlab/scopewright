@@ -24,6 +24,35 @@ const TOP_COLUMN: Count<Sample, u64> = Count::new(DEEPEST_COLUMN.get() * (WORD_C
 /// Samples of the whole word: 3 072 832, about 6.1 s.
 pub const WORD_SAMPLES: Count<Sample, u64> = Count::new(TOP_COLUMN.get() * WORD_COLUMNS as u64);
 
+/// The zoom column of the word at `level`, 0 the outermost, up to the level above the deepest: its first sample and
+/// its samples. It holds the whole word of the level below.
+///
+/// # Panics
+///
+/// When `level` is the deepest or past it: the deepest word holds no smaller one.
+pub fn zoom_column(level: u32) -> (Count<Sample, u64>, Count<Sample, u64>) {
+    assert!(level + 1 < LEVELS, "the deepest word holds no smaller one");
+    let (mut start, mut column) = (0, TOP_COLUMN.get());
+    for _ in 0..level {
+        start += ZOOM_COLUMN as u64 * column;
+        column /= WORD_COLUMNS as u64;
+    }
+    (Count::new(start + ZOOM_COLUMN as u64 * column), Count::new(column))
+}
+
+/// The samples the deep zoom ends on: the deepest word's columns `from`, up to not including `to`, 7 samples each.
+///
+/// # Panics
+///
+/// When the columns are none or run past the word.
+pub fn deepest_columns(from: usize, to: usize) -> (Count<Sample, u64>, Count<Sample, u64>) {
+    assert!(from < to, "at least one column");
+    assert!(to <= WORD_COLUMNS, "columns of the word");
+    let (start, _) = zoom_column(LEVELS - 2);
+    let first = start.get() + from as u64 * DEEPEST_COLUMN.get();
+    (Count::new(first), Count::new((to - from) as u64 * DEEPEST_COLUMN.get()))
+}
+
 /// The 8 lanes at sample `at` of the word, bit `r` for the lane of row `r`; all dark past the word's end.
 pub fn lanes_at(at: Count<Sample, u64>) -> u8 {
     if at.get() >= WORD_SAMPLES.get() {

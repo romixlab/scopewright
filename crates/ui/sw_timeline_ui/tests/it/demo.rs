@@ -21,7 +21,7 @@ const SIZE: [f32; 2] = [900.0, 640.0];
 /// egui's time a step moves on: the loop's longest step, so a scene takes few frames.
 const STEP: f32 = 0.1;
 /// Most steps a wait takes: two loops' worth.
-const STEPS_MAX: usize = 300;
+const STEPS_MAX: usize = 400;
 
 /// A session with nothing in it, the timeline over it, the demo loop allowed and its first frame drawn.
 fn demo() -> Harness<'static, State> {
@@ -85,6 +85,21 @@ fn the_bits_scene_records_the_word_above_the_start_card_then_fits_it() {
 }
 
 #[test]
+fn the_deep_zoom_shows_the_word_inside_a_column_then_single_samples() {
+    let mut h = demo();
+    step_to(&mut h, Micros::new(11_500_000));
+    pause(&mut h);
+    h.snapshot_options("demo_zoom_column", &sw_ui_testkit::snapshot_options());
+    h.get_by_label("Play").click();
+    step_to(&mut h, Micros::new(15_800_000));
+    pause(&mut h);
+    h.snapshot_options("demo_zoom_samples", &sw_ui_testkit::snapshot_options());
+    h.get_by_label("Play").click();
+    step_to(&mut h, Micros::new(16_900_000));
+    assert!(lane_shows(&h), "the zoom comes back out before the rest");
+}
+
+#[test]
 fn the_transport_holds_the_loop_and_plays_it_on() {
     let mut h = demo();
     step_to(&mut h, Micros::new(1_000_000));
@@ -105,7 +120,7 @@ fn the_transport_holds_the_loop_and_plays_it_on() {
 fn the_loop_rests_on_the_plain_start_page_then_starts_again() {
     let mut h = demo();
     assert!(lane_shows(&h), "the scene shows from the first frame");
-    step_to(&mut h, Micros::new(9_500_000));
+    step_to(&mut h, Micros::new(17_500_000));
     assert!(!lane_shows(&h), "at rest the scene's lane is gone");
     h.get_by_label(EMPTY_TITLE);
     until(&mut h, "the next loop", |h| h.state().panel.demo_at().is_some_and(|at| at < Micros::new(1_000_000)));

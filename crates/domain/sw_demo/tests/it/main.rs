@@ -37,6 +37,12 @@ fn the_bits_scene_records_then_fits_the_word_then_rests() {
     };
     assert_eq!(span.end().0, 3_072_832 * 2_000, "the fit spans the word's samples, 2 µs each");
     step_to(&mut director, Micros::new(9_050_000));
+    let Camera::Show(diving) = director.camera() else {
+        panic!("scene 2 moves the view itself")
+    };
+    assert!(diving.end().0 - diving.start().0 < span.end().0, "it dives in from the whole word");
+    assert!(director.mark().is_some(), "the column it dives into is marked");
+    step_to(&mut director, Micros::new(17_050_000));
     assert!(director.captures().is_none(), "the rest shows the plain start page");
     assert_eq!(director.begun(), 1);
 }

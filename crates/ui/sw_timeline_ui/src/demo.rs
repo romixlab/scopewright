@@ -8,7 +8,7 @@ use eventfull_timeline::surface::SurfaceProvider;
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::{Frame, Timeline};
 use eventfull_view::arrange::NarrowRuler;
-use eventfull_view::{LayoutOwned, Orientation, PlaySource, Speed, ViewState};
+use eventfull_view::{LayoutOwned, Orientation, PlaySource, Selection, Speed, ViewState};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::ww_si::{Micros, Secs};
@@ -217,8 +217,10 @@ struct Shown {
     layout: LayoutOwned,
     /// The lane bodies' painter; none without a wgpu render state.
     lanes: Option<GpuLanes>,
-    /// Whether the view was set to fit the scene.
+    /// Whether the view stopped following the recording, to fit or show what the director says.
     fitted: bool,
+    /// The span the view marks as the director said last.
+    marked: Option<TickSpan>,
 }
 
 impl Shown {
@@ -232,7 +234,16 @@ impl Shown {
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
         let mut layout = LayoutOwned::new("demo");
         layout.lane_mut(track).set_size_px(Orientation::Horizontal, Some(LANE_PX));
-        Ok(Self { begun, track, timeline, view, layout, lanes, fitted: false })
+        Ok(Self {
+            begun,
+            track,
+            timeline,
+            view,
+            layout,
+            lanes,
+            fitted: false,
+            marked: None,
+        })
     }
 
     /// Draws the scene as `director` has it, and the start card under its lane; where the transport's slots are, which
@@ -275,16 +286,25 @@ impl Shown {
     }
 
     /// Moves the view as `director`'s camera says: with the recording, then once to the whole word over `theme`'s
-    /// glide.
+    /// glide, then to each span it shows; and marks what it marks.
     fn camera(&mut self, director: &Director, theme: &Theme) -> Result<(), String> {
-        match director.camera() {
-            Camera::Follow => self.view.follow_to(director.now()),
-            Camera::Fit(span) if !self.fitted => {
-                self.fitted = true;
-                self.view.set_following(false).map_err(|e| e.to_string())?;
-                self.view.fit_gliding(span, theme.motion.glide)
+        let mark = director.mark();
+        if mark != self.marked {
+            self.marked = mark;
+            self.view.select(mark.map_or_else(Selection::default, Selection::range_only));
+        }
+        let camera = director.camera();
+        if camera != Camera::Follow && !self.fitted {
+            self.fitted = true;
+            self.view.set_following(false).map_err(|e| e.to_string())?;
+            if let Camera::Fit(span) = camera {
+                return self.view.fit_gliding(span, theme.motion.glide).map_err(|e| e.to_string());
             }
+        }
+        match camera {
+            Camera::Follow => self.view.follow_to(director.now()),
             Camera::Fit(_) => Ok(()),
+            Camera::Show(span) => self.view.fit(span),
         }
         .map_err(|e| e.to_string())
     }

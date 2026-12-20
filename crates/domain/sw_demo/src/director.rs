@@ -1,6 +1,7 @@
 //! The loop's director: its clock, the scene it shows, and the store that scene records into.
 
 use crate::bits::{self, SAMPLE_CLOCK, WORD_SAMPLES};
+use crate::zoom::{self, ZOOM};
 use core::num::NonZeroU16;
 use sw_capture::eventfull_store::{SeriesWriter, StoreError};
 use sw_capture::{Capture, CaptureError, Captures, SeriesTrack, SessionClock, Tick, TickSpan, TrackHints, TrackId};
@@ -11,11 +12,20 @@ use ww_tape::Element;
 /// How long scene 1, bits, shows: the word records for 6.1 s, then the whole word holds.
 const BITS: Micros<u32> = Micros::new(9_000_000);
 
+/// How long before scene 1 ends the view marks the column scene 2 dives into.
+const MARK: Micros<u32> = Micros::new(1_500_000);
+
+/// When scene 2's first dive arrives, into scene 2: the mark has grown to fill the view and goes.
+const MARK_END: Micros<u32> = Micros::new(2_400_000);
+
+/// How long the scenes show, before the rest.
+const SCENES: Micros<u32> = Micros::new(BITS.get() + ZOOM.get());
+
 /// How long the plain start page shows before the loop starts again.
 const REST: Micros<u32> = Micros::new(3_000_000);
 
 /// How long the loop lasts, every scene and the rest.
-pub const LOOP: Micros<u32> = Micros::new(12_000_000);
+pub const LOOP: Micros<u32> = Micros::new(20_000_000);
 
 /// The most the loop moves on in one step: a frame late by more, such as after the window was hidden, does not skip
 /// a scene.
@@ -40,7 +50,7 @@ const GPIO: SeriesTrack<'static> = SeriesTrack {
     scale: Magnitude::ONE,
 };
 
-const _: () = assert!(BITS.get() + REST.get() == LOOP.get(), "the loop is its scenes and the rest");
+const _: () = assert!(SCENES.get() + REST.get() == LOOP.get(), "the loop is its scenes and the rest");
 
 /// The loop could not write its scene.
 #[derive(Debug)]
@@ -87,8 +97,10 @@ impl From<StoreError> for DemoError {
 pub enum Camera {
     /// It follows the scene's time, as while a device records.
     Follow,
-    /// It fits this span: what the scene recorded.
+    /// It glides to fit this span: what the scene recorded.
     Fit(TickSpan),
+    /// It shows this span now: the director moves it each step, so it holds while the loop does.
+    Show(TickSpan),
 }
 
 /// The scene shown: its store, and its run, open until the scene ends so the timeline shows it as it was written.
@@ -137,13 +149,6 @@ fn samples_in(into: Micros<u32>) -> Count<Sample, u64> {
     Count::new(u64::from(into.get()) * u64::from(SAMPLE_CLOCK.get()) / 1_000_000)
 }
 
-/// The span the whole word takes on the scene's clock, one tick a nanosecond.
-fn word_span() -> TickSpan {
-    let period = 1_000_000_000 / i64::from(SAMPLE_CLOCK.get());
-    let samples = i64::try_from(WORD_SAMPLES.get()).expect("the word's samples fit an i64");
-    TickSpan::new(Tick(0), Tick(samples * period)).expect("the word lasts longer than nothing")
-}
-
 /// Plays the loop: moved on by [Director::advance], it begins each scene in a store of its own, writes what it records
 /// up to the loop's time, and drops the store as the scene ends. The same steps write the same samples, whatever the
 /// host.
@@ -176,7 +181,7 @@ impl Director {
             self.at = Micros::new(self.at.get() - LOOP.get());
             self.scene = None;
         }
-        if self.at >= BITS {
+        if self.at >= SCENES {
             self.scene = None;
             return Ok(());
         }
@@ -215,11 +220,20 @@ impl Director {
         Tick(i64::from(self.at.get()) * 1_000)
     }
 
-    /// How the view shows the scene now: following while the word records, then fitting it whole.
+    /// How the view shows the scene now: following while the word records, then fitting it whole, then diving into
+    /// it in scene 2.
     pub fn camera(&self) -> Camera {
         match &self.scene {
-            Some(scene) if scene.written.get() == WORD_SAMPLES.get() => Camera::Fit(word_span()),
+            Some(_) if self.at >= BITS => Camera::Show(zoom::span_at(Micros::new(self.at.get() - BITS.get()))),
+            Some(scene) if scene.written.get() == WORD_SAMPLES.get() => Camera::Fit(zoom::word_span()),
             _ => Camera::Follow,
         }
+    }
+
+    /// The span the view marks now: the column scene 2 dives into, from shortly before scene 1 ends until the first
+    /// dive arrives.
+    pub fn mark(&self) -> Option<TickSpan> {
+        let marked = self.at.get() + MARK.get() >= BITS.get() && self.at.get() < BITS.get() + MARK_END.get();
+        (self.scene.is_some() && marked).then(zoom::target_span)
     }
 }

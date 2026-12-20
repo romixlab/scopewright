@@ -8,10 +8,14 @@
 //!
 //! Scene 1, bits: [font] draws the word 8 rows high, one bit lane per row, and [bits] gives the samples of 8 lanes at
 //! 500 kHz, the word's columns about 81 ms each. One column of the O holds the word again, twice over, down to 7 samples
-//! a column, for the deep zoom (PLAT-57).
+//! a column.
+//!
+//! Scene 2, deep zoom (PLAT-57): the view dives into that column of the O, where the word shows again, then into the
+//! same column of that word, down to single samples, and comes back out.
 
 pub mod bits;
 mod director;
 pub mod font;
+mod zoom;
 
 pub use director::{Camera, DemoError, Director, GPIO_LABEL, LOOP, STEP_MAX};
