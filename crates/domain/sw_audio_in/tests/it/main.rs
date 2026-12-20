@@ -98,6 +98,14 @@ fn the_card_reads_as_it_says_with_when_it_was_probed() {
     assert_eq!(Phase::of(&Reach::Up(Box::new(card)), None, false), Phase::Idle);
 }
 
+/// A card of the session's own sound port is served here: its settings pages open on this PC.
+#[test]
+fn a_card_of_the_sessions_sound_port_is_served_here() {
+    let bench = Bench::new(FakeEndpoint::umc202hd(), true);
+
+    assert_eq!(bench.card().here, Some(true));
+}
+
 #[test]
 fn settings_gain_mute_and_a_probe_reach_the_card() {
     let bench = Bench::new(FakeEndpoint::umc202hd(), true);

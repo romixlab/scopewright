@@ -10,6 +10,8 @@ use sw_api_types::{DeviceKey, LimitError, LookupError, PRODUCT_MAX, Role, RoleBi
 use sw_api_types::{DeviceKeyOwned, RoleOwned};
 use ww_api::prelude::*;
 
+/// What the key of a sound card's endpoint starts with: an endpoint of the session's own PC, served in its process.
+pub const SOUND_KEY_PREFIX: &str = "sound:";
 /// Most devices the hub lists.
 pub const DEVICES_MAX: usize = 64;
 /// Most roles of a session.

@@ -16,7 +16,7 @@ use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::MountBackend;
 
 /// What the key of a sound card's endpoint starts with; the backend's id of the endpoint follows.
-pub const SOUND_KEY_PREFIX: &str = "sound:";
+pub use sw_api::sw_devices_api::SOUND_KEY_PREFIX;
 
 /// What ends a name clipped to its field of the device list.
 const CLIP_MARK: &str = "…";
