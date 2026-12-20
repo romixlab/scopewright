@@ -56,7 +56,7 @@ fn card_tags(source: &SourceOwned) -> Vec<(String, String)> {
         ("endpoint id".to_owned(), endpoint.id.clone()),
     ];
     if let Some(usb) = &endpoint.usb {
-        tags.push(("USB id".to_owned(), format!("{:04x}:{:04x}", usb.vendor, usb.product)));
+        tags.push(("USB device".to_owned(), usb.to_string()));
     }
     if let Some(driver) = &endpoint.driver {
         tags.push(("driver".to_owned(), format!("{} {} ({})", driver.provider, driver.version, driver.service)));
