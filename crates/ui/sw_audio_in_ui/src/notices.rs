@@ -6,8 +6,8 @@ use crate::look;
 use crate::system::{self, Page};
 use crate::view::{Asked, View};
 use egui::{Frame, Margin, RichText, Ui};
-use eventfull_audio_in::{EventOwned, NoticeOwned, Rate, StopCauseOwned};
-use exact_units::Count;
+use eventfull_audio_in::{EventOwned, NoticeOwned, Rate, StopCauseOwned, TakeOwned};
+use exact_units::{Count, Nanos, units};
 use sw_audio_in::{Card, Phase, words};
 use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
 
@@ -38,8 +38,9 @@ impl Row {
 /// The rows of `view`: the card's notices while it is connected, what the panel knows while it is not; and how the
 /// last recording ended when the device ended it.
 pub(crate) fn rows(view: &View) -> Vec<Row> {
+    let take = view.readings.as_ref().and_then(|readings| readings.take.as_ref());
     let mut rows = match (view.card(), view.seen.as_ref()) {
-        (Some(card), _) => card.notices.iter().map(|notice| row(notice, card)).collect(),
+        (Some(card), _) => card.notices.iter().map(|notice| row(notice, card, take)).collect(),
         (None, Some(seen)) => vec![absent(seen, &view.role)],
         (None, None) => Vec::new(),
     };
@@ -55,7 +56,16 @@ pub(crate) fn rows(view: &View) -> Vec<Row> {
             tag: "stopped",
             tone: Tone::Crit,
             main: format!("The stream stopped at frame {}: {}.", words::grouped(at), stop_cause(cause)),
-            then: format!("At {length}. The take is closed and kept up to that frame; Record starts a new take once the device is back."),
+            then: take.map_or_else(
+                || format!("At {length}. The take is closed and kept up to that frame; Record starts a new take once the device is back."),
+                |take| {
+                    let (number, next) = (take.number.get(), take.number.get().saturating_add(1));
+                    format!(
+                        "At {length}. Take {number} is closed and kept up to that frame; Record starts take {next} once the device is \
+                         back."
+                    )
+                },
+            ),
             page: None,
             closed: None,
         });
@@ -89,9 +99,9 @@ fn absent(seen: &Card, role: &str) -> Row {
     }
 }
 
-/// The row of the card's `notice`.
+/// The row of the card's `notice`; what its stream told is placed in `take`.
 // spirit-level: allow(function-complexity) one row per notice of the card's contract, a split would scatter them
-fn row(notice: &NoticeOwned, card: &Card) -> Row {
+fn row(notice: &NoticeOwned, card: &Card, take: Option<&TakeOwned>) -> Row {
     let main = sentence(&notice.to_string());
     let closed = system::cannot_open(card.here);
     let row = |tag, tone, then: String, page| Row { tag, tone, main: main.clone(), then, page, closed };
@@ -146,32 +156,51 @@ fn row(notice: &NoticeOwned, card: &Card) -> Row {
             let then = format!("Pick one of the {} formats the device took, or probe again.", card.probe.formats.len());
             row("format", Tone::Crit, then, None)
         }
-        NoticeOwned::Stream { event } => stream(event, main, card.format.map(|format| format.rate)),
+        NoticeOwned::Stream { event } => stream(event, main, card.format.map(|format| format.rate), take),
         NoticeOwned::Changed { .. } => row("changed", Tone::Warn, "The card is probed again once the stream closes.".to_owned(), None),
         NoticeOwned::Unknown(_) => row("notice", Tone::Warn, "This app does not know this notice yet.".to_owned(), None),
     }
 }
 
-/// The row of a running stream's `event`, its place in the take told at `rate` when known.
-fn stream(event: &EventOwned, main: String, rate: Option<Rate>) -> Row {
-    let place = match event {
+/// The row of a running stream's `event`, its place told at `rate` when known: where `take` marks it, else where the
+/// device stood.
+fn stream(event: &EventOwned, main: String, rate: Option<Rate>, take: Option<&TakeOwned>) -> Row {
+    let marked = take.and_then(|take| take.marks.iter().rev().find(|mark| mark.event == *event)).map(|mark| mark.at);
+    let stood = match event {
         EventOwned::Discontinuity { at, .. } | EventOwned::Overrun { at, .. } | EventOwned::Padding { at, .. } => {
-            rate.map(|rate| format!("At {}, frame {}. ", words::length(Count::new(at.get()), rate), words::grouped(at.get())))
+            Some(Count::new(at.get()))
         }
         _ => None,
     };
-    let goes_on = format!("{}The take is marked there; the recording goes on.", place.unwrap_or_default());
+    let place = rate.zip(marked.or(stood)).map(|(rate, at)| (rate, words::length(at, rate)));
+    let at = place.as_ref().map(|(_, at)| format!("At {at}. ")).unwrap_or_default();
+    let goes_on = format!("{at}The take is marked there; the recording goes on.");
     let (tag, tone, then) = match event {
-        EventOwned::Discontinuity { .. } => ("gap", Tone::Warn, goes_on),
+        EventOwned::Discontinuity { lost, .. } => ("gap", Tone::Warn, gap(*lost, place.as_ref())),
         EventOwned::Overrun { .. } => ("overrun", Tone::Warn, goes_on),
         EventOwned::Stalled { .. } => ("stall", Tone::Warn, goes_on),
-        EventOwned::StateChanged { .. } => ("gain", Tone::Warn, "From there the device scales the samples otherwise.".to_owned()),
+        EventOwned::StateChanged { .. } => {
+            let from = place.map_or_else(|| "From there".to_owned(), |(_, at)| format!("From {at} on"));
+            ("gain", Tone::Warn, format!("{from} the device scales the samples differently."))
+        }
         EventOwned::EventsLost { .. } => ("lost", Tone::Warn, "Some of the stream's events were not kept.".to_owned()),
         EventOwned::Padding { .. } => ("padding", Tone::Warn, goes_on),
         EventOwned::Stopped { .. } => ("stopped", Tone::Crit, "The take is closed and kept up to there.".to_owned()),
         EventOwned::Started { .. } | EventOwned::StartOffset { .. } | EventOwned::Unknown(_) => ("stream", Tone::Warn, goes_on),
     };
     Row { tag, tone, main, then, page: None, closed: None }
+}
+
+/// What a gap of `lost` frames at `place` means: where, how long, and that the take keeps it.
+fn gap(lost: Option<Count<units::Frame, u64>>, place: Option<&(Rate, String)>) -> String {
+    let keeps = "The take keeps a gap there; time after it stays right.";
+    let Some((rate, at)) = place else {
+        return keeps.to_owned();
+    };
+    // spirit-level: allow(exact-units-in-bodies) the gap's frames as a span at the stream's rate, for the words
+    let span = lost.map(|lost| Nanos::new(lost.get().saturating_mul(1_000_000_000) / u64::from(rate.get()).max(1)));
+    let long = span.map(|span| format!(", {}", words::millis(span))).unwrap_or_default();
+    format!("At {at}{long}. {keeps}")
 }
 
 /// `text` as a sentence: its first letter in capitals, a full stop at its end.
@@ -189,7 +218,13 @@ pub(crate) fn fold(ui: &mut Ui, rows: &[Row], phase: Phase, asked: &mut Option<A
     let blocking = rows.iter().filter(|row| row.blocks()).count();
     let summary = match (rows.len(), blocking) {
         (0, _) => String::new(),
-        (_, 0) if phase == Phase::Recording => "the recording goes on".to_owned(),
+        (_, 0) if phase == Phase::Recording => {
+            if rows.iter().all(|row| row.tag == "gap" || row.tag == "gain") {
+                "the recording goes on; the take marks them".to_owned()
+            } else {
+                "the recording goes on".to_owned()
+            }
+        }
         (_, 0) => "none keeps a recording from starting".to_owned(),
         (2, 2) => "both keep a recording from starting".to_owned(),
         (_, 1) => "1 keeps a recording from starting".to_owned(),

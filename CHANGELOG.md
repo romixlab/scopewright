@@ -23,6 +23,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The audio input panel: a card's probe, settings, gain and mute, live readings, notices, Record and Stop (DEV-20).
 - A sound card serves its levels, counters and clock while it records, and probes again on system changes (DEV-19).
 - A role's takes are numbered, kept with the take, and the card serves its take's size and marks (DEV-20).
+- The audio input panel shows the take's size and number, and a strip of its gaps and gain changes (DEV-20).
 
 ### Changed
 

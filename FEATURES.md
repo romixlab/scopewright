@@ -673,8 +673,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Tests: `sw_audio_in/tests/it/`; `sw_audio_in_ui/tests/it/main.rs` clicks on the fake card, `states.rs`
     snapshots the design's seven states; on the card's PC, `scopewright/tests/it/audio_panel.rs` records the
     UMC202HD at 96 kHz through the panel's calls (ignored).
-  - Open: the take's size and number, the take strip of marks, the role's label field, toasts, "Bind to another
-    endpoint".
+  - Open: the role's label field, toasts, "Bind to another endpoint".
 
 ## Power (`PWR`)
 

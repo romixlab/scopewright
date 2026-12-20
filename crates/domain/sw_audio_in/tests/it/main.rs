@@ -1,6 +1,7 @@
 //! The panel's model over the real command API behind its gate and eventfull's fake UMC202HD listed beside a hub in
 //! memory: what it reads is what the card says, and what it asks reaches the card.
 
+mod take;
 mod words;
 
 use eventfull_audio_in::{
@@ -150,6 +151,7 @@ fn record_and_stop_take_the_cards_samples_and_its_readings_follow() {
     let running = bench.readings();
     assert!(running.running());
     assert!(running.clock.is_some());
+    assert_eq!(running.take.as_ref().map(|take| take.number.get()), Some(1), "the role's first take");
     assert_eq!(Phase::of(&bench.reach(), Some(&running), false), Phase::Recording);
 
     assert_eq!(bench.act(Act::Stop), Ok(Acted::Stopped));

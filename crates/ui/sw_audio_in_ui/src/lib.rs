@@ -16,6 +16,7 @@ mod probe;
 mod recording;
 mod settings;
 mod system;
+mod take;
 mod view;
 mod widget;
 
