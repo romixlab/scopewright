@@ -8,9 +8,9 @@
 use crate::analysis::{self, Entry, Kind};
 use crate::offers::{Offer, choice};
 use crate::producer::Recorded;
-use crate::producer::rate::{FilterOwned, Rate, RateSettings};
+use crate::producer::rate::{Rate, RateSettings};
 use crate::work::{Host, Reply, UNREAD, settings_refused};
-use eventfull_rate::{Error as RateError, FieldError as RateFieldError};
+use eventfull_rate::{Error as RateError, FieldError as RateFieldError, FilterOwned};
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::TickSpan;

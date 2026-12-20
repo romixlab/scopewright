@@ -13,6 +13,8 @@ publish = false
 # The bursts of a series track found as events (TL-15)
 eventfull_bursts = { workspace = true }
 eventfull_core = { workspace = true, features = ["std"] }
+# The trait the rate runs through (TL-17)
+eventfull_follow = { workspace = true }
 # The rate of an events track as a series (TL-17)
 eventfull_rate = { workspace = true }
 eventfull_store = { workspace = true }

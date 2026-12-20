@@ -8,7 +8,8 @@
 
 use super::{Recorded, recorded};
 use eventfull_core::{ClockSpan, RunId, TrackId, TrackKindOwned};
-use eventfull_store::{ChainReader, HeldRun, PieceSources, RunClosed, RunOptions, Store, StoreError, describe};
+use eventfull_follow::{EventsProducer, Progress};
+use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, StoreError, describe};
 use std::sync::Arc;
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_self::signature::Resolve;
@@ -17,65 +18,6 @@ use ww_si::units::Event;
 
 /// Input events one step reads at most, so a job reports progress and stops between steps.
 const STEP_EVENTS_MAX: u64 = 1 << 18;
-
-/// An eventfull producer that follows an events track: what [Follow] calls of it.
-pub trait Follower: Sized {
-    /// The settings a run's record keeps.
-    type Settings: DeserializeShrinkWrapOwned;
-    /// Why it is refused or stopped.
-    type Error: From<StoreError>;
-    /// The id of the producer in its runs' records.
-    const PRODUCER: &'static str;
-    /// Its name in a result's debug print.
-    const NAME: &'static str;
-
-    /// Begins it over `input`, an events track of a run read through a reader, as a run of `store` written with
-    /// `settings` and options.
-    ///
-    /// # Errors
-    ///
-    /// The producer's when it refuses the input or the settings, or the store the run.
-    fn begin<P: PieceSources>(
-        store: &Store,
-        input: (RunId, &ChainReader<P>, TrackId),
-        settings: (&Self::Settings, RunOptions),
-        resolve: Resolve<'_, '_>,
-    ) -> Result<Self, Self::Error>;
-
-    /// Its result's track.
-    fn track(&self) -> TrackId;
-
-    /// Its result's run.
-    fn run(&self) -> RunId;
-
-    /// Items written so far: windows, events.
-    fn written(&self) -> u64;
-
-    /// Reads at most `items_max` of the input's items sealed since the last call and writes what they make.
-    ///
-    /// # Errors
-    ///
-    /// The producer's when the input cannot be read or an item not written.
-    fn catch_up_by<P: PieceSources + Sync>(&mut self, reader: &ChainReader<P>, items_max: u64) -> Result<Followed, Self::Error>;
-
-    /// Seals what it wrote.
-    ///
-    /// # Errors
-    ///
-    /// The store's when the seal is refused.
-    fn seal(&mut self) -> Result<(), Self::Error>;
-
-    /// Writes what is left and closes its run.
-    ///
-    /// # Errors
-    ///
-    /// The producer's when an item is not written or the run does not close.
-    fn finish(self) -> Result<RunClosed, Self::Error>;
-
-    /// The track a result run with no item written adds with its first, of `at`: the run and its input's run and
-    /// track, read with `settings`; `None` where the store cannot tell.
-    fn track_to_come(store: &Store, at: (RunId, (RunId, TrackId)), settings: &Self::Settings) -> Option<TrackId>;
-}
 
 /// How far a result got: the input's events read, of those it holds sealed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,10 +28,12 @@ pub struct Followed {
     pub sealed: Count<Event, u64>,
 }
 
-impl Followed {
-    /// `read` of the `sealed` events of the input.
-    pub fn of(read: u64, sealed: u64) -> Self {
-        Self { read: Count::new(read), sealed: Count::new(sealed) }
+impl From<Progress> for Followed {
+    fn from(progress: Progress) -> Self {
+        Self {
+            read: Count::new(progress.read),
+            sealed: Count::new(progress.sealed),
+        }
     }
 }
 
@@ -107,9 +51,9 @@ pub struct Follow<F> {
     shown: bool,
 }
 
-impl<F: Follower> core::fmt::Debug for Follow<F> {
+impl<F: EventsProducer> core::fmt::Debug for Follow<F> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        recorded::debug(f, F::NAME, (self.input, self.run(), self.track))
+        recorded::debug(f, F::PRODUCER, (self.input, self.producer.run().id(), self.track))
     }
 }
 
@@ -122,7 +66,10 @@ pub fn follows(store: &Store, (input_run, input): (RunId, TrackId)) -> bool {
         .is_some_and(|def| matches!(def.kind, TrackKindOwned::Events(_)) && def.repeat.state().is_none())
 }
 
-impl<F: Follower> Follow<F> {
+impl<F: EventsProducer> Follow<F>
+where
+    F::Settings: DeserializeShrinkWrapOwned,
+{
     /// Begins `F` over events track `input` of run `input_run` in `store` with `settings`, as a run of `store` written
     /// with `options` that shows over its track once it holds an item, over `range` of the timeline or all of it when
     /// `None`. `resolve` finds the API snapshots a field needs that the items' bundle leaves out: a quantity's `Fixed`,
@@ -138,8 +85,8 @@ impl<F: Follower> Follow<F> {
         (range, resolve): (Option<ClockSpan>, Resolve<'_, '_>),
     ) -> Result<Self, F::Error> {
         let held = store.read_run(input_run)?;
-        let producer = F::begin(store, (input_run, held.chain_of(input), input), (settings, options), resolve)?;
-        let track = producer.track();
+        let producer = F::begin(store, (input_run, held.chain_of(input), input), settings, options, resolve)?;
+        let track = describe::track_def_id(producer.def());
         Ok(Self {
             store: Arc::clone(store),
             held,
@@ -153,7 +100,7 @@ impl<F: Follower> Follow<F> {
 
     /// The result's run.
     pub fn run(&self) -> RunId {
-        self.producer.run()
+        self.producer.run().id()
     }
 
     /// The result's track: the store holds it once the producer adds it.
@@ -173,7 +120,7 @@ impl<F: Follower> Follow<F> {
     ///
     /// The producer's when the input cannot be read or an item not written.
     pub fn step(&mut self) -> Result<Followed, F::Error> {
-        let followed = self.producer.catch_up_by(self.held.chain_of(self.input), STEP_EVENTS_MAX)?;
+        let followed = self.producer.catch_up_by(self.held.chain_of(self.input), STEP_EVENTS_MAX)?.into();
         self.producer.seal()?;
         if !self.shown && self.producer.written() > 0 {
             super::show(&self.store, (self.run(), self.track), self.range)?;
@@ -204,7 +151,7 @@ impl<F: Follower> Follow<F> {
         let (input, settings) = recorded::input_of::<F::Settings>(store, run, F::PRODUCER)?;
         let described = store.described(run).ok()?;
         let Some(track) = described.tracks.values().next().map(describe::track_def_id) else {
-            let track = F::track_to_come(store, (run, input), &settings)?;
+            let track = F::track_of(store, run, input, &settings)?;
             return Some(Recorded { input, settings, track, written: 0 });
         };
         let written = written_of(store, run, track).ok()?;
@@ -220,8 +167,9 @@ fn written_of(store: &Store, run: RunId, track: TrackId) -> Result<u64, StoreErr
     Ok(store.read_run(run)?.chain_of(track).sealed_end(track)?.items)
 }
 
-impl<F: Follower + Send + 'static> crate::analysis::Producer for Follow<F>
+impl<F: EventsProducer + Send + 'static> crate::analysis::Producer for Follow<F>
 where
+    F::Settings: DeserializeShrinkWrapOwned,
     F::Error: core::error::Error,
 {
     type Error = F::Error;
