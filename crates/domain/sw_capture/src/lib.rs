@@ -16,6 +16,7 @@ mod clocks;
 mod compare;
 mod describing;
 mod device;
+mod events;
 mod files;
 mod head;
 pub mod project_file;
@@ -25,9 +26,7 @@ mod shown;
 mod sound;
 mod stamp;
 
-use eventfull_core::{
-    Ends, EventsDef, ItemsOwned, ProducerOwned, RunRecordOwned, TrackKindOwned, TypeRefOwned, TypedItemOwned, WireVersion,
-};
+use eventfull_core::{ProducerOwned, RunRecordOwned, TypedItemOwned};
 use eventfull_store::{
     CloseAs, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, RunOptions, SeriesChain, SeriesWriter, Store, StoreError, StoreOptions,
     StoreWriter, describe,
@@ -37,8 +36,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use ww_si::Count;
 use ww_si::exact_units::{Bytes, Ratio64};
 use ww_si::units::Byte;
-use ww_tape::{ClockNum, DimensionOwned, Segment, TrackDefOwned, TrackNum, TrackRepeat};
-use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
+use ww_version::{FullVersionOwned, VersionOwned};
 #[cfg(not(target_arch = "wasm32"))]
 use {
     eventfull_store::ProjectOptions,
@@ -52,6 +50,7 @@ pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED
 pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, RunId, TrackHints, TrackId};
 pub use eventfull_store;
 pub use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
+pub use events::EventsTrack;
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use series::SeriesTrack;
 pub use sound::{SOUND_NOTICES_MAX, SoundTake, SoundTakeError, TakeDone, Taken, Tell};
@@ -433,55 +432,6 @@ fn record(application: Option<TypedItemOwned>) -> RunRecordOwned {
         covers_parts: Vec::new(),
         application,
         aliases: Vec::new(),
-    }
-}
-
-/// The shape of an events track: where it sits, what it holds.
-#[derive(Clone, Copy, Debug)]
-pub struct EventsTrack<'a> {
-    /// The track's label, also the first segment of its key.
-    pub label: &'a str,
-    /// What tells it from the other tracks of its label, in ascending order of name.
-    pub dimensions: &'a [(&'a str, &'a str)],
-    /// The crate of its item type, with that crate's version.
-    pub item_crate: FullVersion<'a>,
-    /// The item type's path in that crate.
-    pub item_path: &'a str,
-    /// The wire version of the item type's crate: a stable line, `w1.0` or later, as the store refuses `w0`.
-    pub item_wire: WireVersion,
-    /// Spans (start and end) or instants.
-    pub spans: bool,
-}
-
-impl EventsTrack<'_> {
-    fn def(&self, number: u32, clock: u32) -> TrackDefOwned {
-        let mut segments = vec![Segment::Name(self.label)];
-        segments.extend(self.dimensions.iter().map(|(_, value)| Segment::Name(value)));
-        TrackDefOwned {
-            number: TrackNum::new(number),
-            key: ww_tape::track_key(TRACK_KEY_ROOT, &segments),
-            clock: ClockNum::new(clock),
-            dimensions: self
-                .dimensions
-                .iter()
-                .map(|(name, value)| DimensionOwned { name: (*name).into(), value: (*value).into() })
-                .collect(),
-            items: ItemsOwned::ShrinkWrap(TypeRefOwned {
-                bundle: Vec::new(),
-                krate: self.item_crate.make_owned(),
-                path: self.item_path.into(),
-                wire: Some(self.item_wire),
-            }),
-            label: self.label.into(),
-            repeat: TrackRepeat::Stream,
-            kind: TrackKindOwned::Events(EventsDef {
-                ends: if self.spans { Ends::Spans } else { Ends::Instants },
-                flags: false,
-            }),
-            owner: [0; 32],
-            relations: Vec::new(),
-            defined_twice: false,
-        }
     }
 }
 
