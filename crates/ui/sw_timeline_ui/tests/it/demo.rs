@@ -34,8 +34,11 @@ const WIDE: [f32; 2] = [1_280.0, 640.0];
 /// identifiers with them, as the app reads them with its own.
 static SNAPSHOTS: LazyLock<Resolver> = LazyLock::new(|| Resolver::offline(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")));
 
-/// The top filter lane's title: the highest identifiers of the CAN scene's frames.
-const TOP_FILTER: &str = "IDs 0x170-0x17F";
+/// The top filter lane's title: the lowest identifiers of the CAN scene's frames, its word's top row.
+const TOP_FILTER: &str = "IDs 0x100-0x10F";
+
+/// The bottom filter lane's title: the highest identifiers.
+const BOTTOM_FILTER: &str = "IDs 0x170-0x17F";
 
 /// A session with nothing in it, the timeline over it, the demo loop allowed and its first frame drawn.
 fn demo() -> Harness<'static, State> {
@@ -173,7 +176,9 @@ fn the_can_scene_draws_the_word_across_its_filter_lanes_then_in_a_heat_map() {
     step_to(&mut h, Micros::new(45_000_000));
     pause(&mut h);
     assert!(can_shows(&h) && !pwm_shows(&h), "the frames record in a store of their own");
-    assert!(h.query_all_by_label_contains(TOP_FILTER).next().is_some(), "the filter lanes follow the frames");
+    let at = |title: &str| h.query_all_by_label_contains(title).next().expect("the filter lane").rect();
+    let (top, bottom) = (at(TOP_FILTER), at(BOTTOM_FILTER));
+    assert!(top.min.y < bottom.min.y, "the lowest identifiers on top, as the word's top row: {top:?} {bottom:?}");
     h.snapshot_options("demo_can", &sw_ui_testkit::snapshot_options());
     h.get_by_label("Play").click();
     step_to(&mut h, Micros::new(49_000_000));

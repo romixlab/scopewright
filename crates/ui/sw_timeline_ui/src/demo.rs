@@ -10,6 +10,7 @@ use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::{Frame, Timeline};
 use eventfull_timeline::xy::XyView;
 use eventfull_view::arrange::NarrowRuler;
+use eventfull_view::heatmap::AxisDirection;
 use eventfull_view::xy::{Bounds, XyTransform, YAxis};
 use eventfull_view::{LayoutOwned, Orientation, PlaySource, Selection, Speed, ViewContext, ViewState};
 use std::sync::Arc;
@@ -271,6 +272,20 @@ struct Shown {
     tile: Option<Tile>,
 }
 
+/// The height of a lane of kind `kind`.
+fn px_of(kind: LaneKind) -> u16 {
+    match kind {
+        LaneKind::Sound => SOUND_PX,
+        LaneKind::Spectrogram => SPECTROGRAM_PX,
+        LaneKind::Pwm => PWM_PX,
+        LaneKind::Filtered => FILTERED_PX,
+        LaneKind::Frames => CAN_LANE_PX,
+        LaneKind::FilteredFrames => FILTER_LANE_PX,
+        LaneKind::FramesPerId => HEAT_MAP_PX,
+        _ => BITS_PX,
+    }
+}
+
 impl Shown {
     /// The timeline over `captures`, playing on the host's time and following it, the director's scene `begun`.
     fn new((ctx, cx): (&egui::Context, &Context), captures: &Captures, begun: u64) -> Result<Self, String> {
@@ -299,17 +314,12 @@ impl Shown {
             return;
         }
         for lane in &lanes {
-            let px = match lane.kind {
-                LaneKind::Sound => SOUND_PX,
-                LaneKind::Spectrogram => SPECTROGRAM_PX,
-                LaneKind::Pwm => PWM_PX,
-                LaneKind::Filtered => FILTERED_PX,
-                LaneKind::Frames => CAN_LANE_PX,
-                LaneKind::FilteredFrames => FILTER_LANE_PX,
-                LaneKind::FramesPerId => HEAT_MAP_PX,
-                _ => BITS_PX,
-            };
-            self.layout.lane_mut(lane.track).set_size_px(Orientation::Horizontal, Some(px));
+            let def = self.layout.lane_mut(lane.track);
+            def.set_size_px(Orientation::Horizontal, Some(px_of(lane.kind)));
+            if lane.kind == LaneKind::FramesPerId {
+                // the identifiers read as a list, lowest on top, as the filter lanes hold them
+                def.fixed_axis = AxisDirection::Falling;
+            }
         }
         self.lanes_sized = lanes;
     }

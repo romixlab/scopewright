@@ -1,10 +1,10 @@
 //! Scene 5's frames: a CAN bus at 500 kbit/s whose frames per identifier draw the wordmark (PLAT-61).
 //!
 //! The word is cut into [ROWS] rows of [COLUMNS] columns, a column [COLUMN] of the bus's time. Each row owns
-//! [IDS_A_ROW] identifiers from [ID_FIRST], the top row the highest, so a heat map of frames per identifier draws the
-//! word upright, as the spectrogram draws its highest bin on top. A cell's frames come in its column, as many as the
-//! wordmark covers of the cell, spread over the column with those of the other rows; each frame's 8 data bytes are
-//! the letter it draws, in ASCII.
+//! [IDS_A_ROW] identifiers from [ID_FIRST], the top row the lowest, as a list of identifiers reads: the filter lanes,
+//! lowest on top, and a heat map of frames per identifier whose axis falls draw the word upright. A cell's frames come
+//! in its column, as many as the wordmark covers of the cell, spread over the column with those of the other rows;
+//! each frame's 8 data bytes are the letter it draws, in ASCII.
 
 use crate::outline::CONTOURS;
 use crate::wordmark::{self, points};
@@ -32,7 +32,7 @@ pub(crate) const COLUMN: Nanos<i64> = Nanos::new(50_000_000);
 /// How long the frames record: every column, 6 s.
 pub(crate) const RECORDING: Micros<u32> = Micros::new((COLUMNS as i64 * COLUMN.get() / 1_000) as u32);
 
-/// The lowest identifier a frame carries: the bottom row's first.
+/// The lowest identifier a frame carries: the top row's first.
 pub(crate) const ID_FIRST: u16 = 0x100;
 
 /// Identifiers of a row, taken in turn by its frames.
@@ -98,9 +98,10 @@ fn frame(start: Tick, id: u16, letter: u8) -> Frame {
     Frame { start, end: Tick(start.0 + time.get()), item }
 }
 
-/// The identifier of the frame of turn `turn` of row `row`, the top row 0: the row's identifiers in turn.
+/// The identifier of the frame of turn `turn` of row `row`, the top row 0 and the lowest identifiers: the row's
+/// identifiers in turn.
 fn id_of(row: u16, turn: u16) -> u16 {
-    ID_FIRST + (ROWS - 1 - row) * IDS_A_ROW + turn % IDS_A_ROW
+    ID_FIRST + row * IDS_A_ROW + turn % IDS_A_ROW
 }
 
 /// The frames of a cell the wordmark covers `coverage` of, 0 to 1.
@@ -145,7 +146,11 @@ mod tests {
 
     #[test]
     fn a_frame_carries_its_rows_identifier_and_the_letter_it_draws() {
-        assert_eq!((id_of(ROWS - 1, 0), id_of(0, 0), id_of(0, 5)), (0x100, 0x17C, 0x17D), "the top row the highest");
+        assert_eq!(
+            (id_of(0, 0), id_of(ROWS - 1, 0), id_of(ROWS - 1, 5)),
+            (0x100, 0x17C, 0x17D),
+            "the top row the lowest"
+        );
         let frames = frames();
         for frame in [&frames[0], &frames[frames.len() / 2], &frames[frames.len() - 1]] {
             let rx = RxFrameOwned::from_ww_bytes_owned(&frame.item).expect("the item decodes");
