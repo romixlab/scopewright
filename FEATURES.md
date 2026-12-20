@@ -630,10 +630,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   opened as a mount of eventfull's `AudioInputApi`, so the generic view and agents read its probe, state and notices
   and set its format, period and hardware setup. `capture.record` takes its `samples` stream: the take runs on a
   thread through `eventfull_audio_record` and joins the recording's tape as a run of its own, what it tells served
-  with the endpoint's notices. On Windows the app lists them through WASAPI exclusive. The `sound-card` view, the
-  dedicated view of `AudioInputApi` ("Open all dedicated views" on its device), shows each notice with its tone and
-  whether it blocks recording, reread every 2 s, and sets the format and the setup on the hardware (input kind,
-  gain, +48 V, pad, note) that each recording keeps.
+  with the endpoint's notices. On Windows the app lists them through WASAPI exclusive. Its dedicated view is the
+  audio input panel (DEV-20).
   - `SoundPort` wraps the hub's port: key `sound:<endpoint id>`, product the device's name, location the endpoint's;
     a recording reaches the open endpoint through `HubPort::sound` (`sw_devices/src/sound.rs`). A take opens through
     the server's metered open, so every client reads its levels, counters and clock fit; each endpoint's server
@@ -642,8 +640,19 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Tests: `sw_devices/tests/it/sound.rs`, `sw_capture/tests/it/sound.rs`, `sw_commands/tests/it/sound_card.rs` on
     eventfull's `FakeInput`; on the card's PC, `scopewright/tests/it/sound_card.rs` records the UMC202HD (ignored).
   - The backend: `eventfull_audio_wasapi` in `Session::find_devices` (`scopewright/src/session.rs`).
-  - The view: `sw_sound_card_ui` (`panel.rs`, `form.rs`), its kittests in `sw_sound_card_ui/tests/it/main.rs`; a
-    known root trait opens as the whole device (`sw_tree/src/walk.rs`).
+  - A known root trait opens as the whole device (`sw_tree/src/walk.rs`).
+- 🚧 **DEV-20 Audio input panel**: the `audio-input` view, the dedicated view of `AudioInputApi`, draws one role's
+  sound card as the design in `prj/P2482-scopewright/design/audio-input-ui/` does: header with phase and notices,
+  then folds for the input, the probe (formats taken, rate notes, offers), the recording settings (format, period,
+  device gain and mute, the hardware setup), the recording (Record and Stop, levels, clock fit, stream, continuity
+  counters) and the notices, each with the system settings page to open (native only). Everything comes from the
+  card's API: the card reread every 2 s and on device changes, its readings every 250 ms while it records.
+  - The model: `sw_audio_in` (`read.rs` card and readings, `act.rs` requests, `phase.rs`, `words.rs`).
+  - The panel: `sw_audio_in_ui` (`panel.rs` feeds, `view.rs` draw, a module per fold, `system.rs` settings pages).
+  - Tests: `sw_audio_in/tests/it/`; `sw_audio_in_ui/tests/it/main.rs` clicks on the fake card, `states.rs`
+    snapshots the design's seven states.
+  - Open: the take's size and number, the take strip of marks, the role's label field, toasts, "Bind to another
+    endpoint".
 
 ## Power (`PWR`)
 

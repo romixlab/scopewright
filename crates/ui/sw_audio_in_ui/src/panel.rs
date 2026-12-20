@@ -1,0 +1,209 @@
+//! The panel: reads the card of its role as the session's devices and roles change and every few seconds, and its
+//! readings every few seconds, four times a second while it records; sends what the person asks as calls; opens the
+//! system's settings pages. Never blocks.
+
+use crate::system;
+use crate::view::{self, Asked, Form, View};
+use egui::Ui;
+use eventfull_audio_in::Format;
+use std::time::Duration;
+use sw_api::sw_session_api::ChangeKind;
+use sw_audio_in::{Act, Acted, Phase, Reach, Readings};
+use sw_panels::{Api, Changes, Failed};
+use ve_basics::calls::Feed;
+use ve_basics::calls::im_promise::{Failure, Spec};
+
+/// How often the card is read again while the panel shows: what it says can change at any time.
+const REREAD: Duration = Duration::from_secs(2);
+
+/// How often the readings are read while the card records.
+const LIVE: Duration = Duration::from_millis(250);
+
+/// What a read or a call came to.
+enum Done {
+    /// The card as read.
+    Card(Result<Reach, String>),
+    /// Its readings as read; `None` while the role has no device.
+    Readings(Box<Result<Option<Readings>, String>>),
+    /// A call, by name, answered.
+    Acted(&'static str, Result<Acted, String>),
+}
+
+/// The audio input panel of the sound card of one role.
+pub struct AudioInPanel {
+    api: Api,
+    cards: Feed<Done, Failed, Changes>,
+    live: Feed<Done, Failed>,
+    view: View,
+    form: Form,
+    /// The egui time a probe was asked at, while it runs.
+    probing_since: Option<f64>,
+}
+
+impl AudioInPanel {
+    /// The panel of the card of `role` over `api`, the command API behind its gate.
+    pub fn new(api: Api, role: String) -> Self {
+        let cards = sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles));
+        let view = View { role, ..View::default() };
+        Self {
+            api,
+            cards,
+            live: Feed::new(REREAD),
+            view,
+            form: Form::default(),
+            probing_since: None,
+        }
+    }
+
+    /// The endpoint's name, as last seen.
+    pub fn endpoint_name(&self) -> Option<String> {
+        self.view.card().or(self.view.seen.as_ref()).map(|card| card.probe.endpoint.name.clone())
+    }
+
+    /// Where the card stands.
+    pub fn phase(&self) -> Phase {
+        self.view.phase()
+    }
+
+    /// The format the card asks for, as last read.
+    pub fn format_set(&self) -> Option<Format> {
+        self.view.card().and_then(|card| card.format)
+    }
+
+    /// How many notices the card gave at the last read.
+    pub fn notices(&self) -> usize {
+        self.view.card().map_or(0, |card| card.notices.len())
+    }
+
+    /// A frame: takes the answers that came, draws the panel, and sends what the person asked for.
+    pub fn ui(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        let role = self.view.role.clone();
+        let api = &self.api;
+        let card = {
+            let role = role.clone();
+            move |api| {
+                let role = role.clone();
+                sw_panels::answered(async move { Done::Card(sw_audio_in::read::card(api, role).await) })
+            }
+        };
+        let mut done = self.cards.poll(&ctx, || sw_panels::run(api, Spec::read("audio-input.card"), card));
+        let readings = move |api| {
+            let role = role.clone();
+            sw_panels::answered(async move { Done::Readings(Box::new(sw_audio_in::read::readings(api, role).await)) })
+        };
+        done.extend(self.live.poll(&ctx, || sw_panels::run(api, Spec::read("audio-input.readings"), readings)));
+        for done in done {
+            self.finish(&ctx, done);
+        }
+        if self.cards.commands_waiting() == 0 {
+            self.view.waiting = None;
+        }
+        let now = ui.input(|input| input.time);
+        self.view.probing = self.probing_since.map(|since| now - since);
+        if self.probing_since.is_some() {
+            ctx.request_repaint_after(Duration::from_secs(1));
+        }
+        match view::draw(ui, &self.view, &mut self.form) {
+            Some(Asked::Act(act)) => self.send(now, act),
+            Some(Asked::Open(page)) => {
+                self.view.last = Some(
+                    system::open(page)
+                        .map(|()| format!("Opened {}", page.uri()))
+                        .map_err(|why| format!("{} did not open: {why}", page.uri())),
+                );
+            }
+            None => {}
+        }
+    }
+
+    /// Sends `act` to the card, asked at egui time `now`.
+    fn send(&mut self, now: f64, act: Act) {
+        let (api, role, name) = (&self.api, self.view.role.clone(), act.name());
+        let probe = act == Act::Probe;
+        let sent = self.cards.send(|| {
+            sw_panels::spawn(api, name, move |caller| {
+                sw_panels::answered(async move { Done::Acted(name, sw_audio_in::act::act(caller, role, act).await) })
+            })
+        });
+        match sent {
+            Ok(()) => {
+                self.view.waiting = Some(name);
+                if probe {
+                    self.probing_since = Some(now);
+                }
+            }
+            Err(_full) => self.view.last = Some(Err("Not sent: too many requests wait".to_owned())),
+        }
+    }
+
+    fn finish(&mut self, ctx: &egui::Context, done: Result<Done, Failure<Failed>>) {
+        let done = match done {
+            Ok(done) => done,
+            Err(failure) => {
+                self.probing_since = None;
+                self.view.last = Some(Err(format!("A request failed: {failure}")));
+                return;
+            }
+        };
+        match done {
+            Done::Card(reached) => {
+                if let Ok(Reach::Up(card)) = &reached {
+                    if !self.form.editing && self.cards.commands_waiting() == 0 {
+                        self.form = Form::of(card);
+                    }
+                    self.view.seen = Some((**card).clone());
+                }
+                self.view.reached = Some(reached);
+                self.cards.read_within(ctx, REREAD);
+            }
+            Done::Readings(read) => self.read(ctx, *read),
+            Done::Acted(name, acted) => {
+                if name == Act::Probe.name() {
+                    self.probing_since = None;
+                }
+                self.view.waiting = None;
+                self.view.last = Some(acted.map(|acted| said(name, &acted)));
+                self.cards.read_within(ctx, Duration::ZERO);
+                self.live.read_within(ctx, Duration::ZERO);
+            }
+        }
+    }
+}
+
+impl AudioInPanel {
+    /// The readings as read: they replace the kept ones once they hold a stream's counters.
+    fn read(&mut self, ctx: &egui::Context, read: Result<Option<Readings>, String>) {
+        match read {
+            Ok(Some(readings)) => {
+                let running = readings.running();
+                if readings.counters.is_some() {
+                    self.view.readings = Some(readings);
+                }
+                self.live.read_within(ctx, if running { LIVE } else { REREAD });
+            }
+            Ok(None) => self.live.read_within(ctx, REREAD),
+            Err(why) => {
+                self.view.last = Some(Err(format!("The readings did not come: {why}")));
+                self.live.read_within(ctx, REREAD);
+            }
+        }
+    }
+}
+
+/// What the panel says of a call `name` that answered `acted`.
+fn said(name: &str, acted: &Acted) -> String {
+    match acted {
+        Acted::Set => match name {
+            "audio-in.format" => "Format set".to_owned(),
+            "audio-in.period" => "Period set".to_owned(),
+            "audio-in.setup" => "Setup saved: recordings keep it".to_owned(),
+            "audio-in.gain" => "Device gain set".to_owned(),
+            "audio-in.mute" => "Device mute set".to_owned(),
+            other => format!("Done: {other}"),
+        },
+        Acted::Probed(probe) => format!("Probed: {} formats taken of {} asked", probe.formats.len(), probe.asked.get()),
+        Acted::Recording => "Recording".to_owned(),
+        Acted::Stopped => "Stopped: the take is closed".to_owned(),
+    }
+}

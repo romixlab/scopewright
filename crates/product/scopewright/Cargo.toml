@@ -64,7 +64,7 @@ sw_session_ui = { workspace = true }
 sw_timeline_ui = { workspace = true }
 sw_tree_ui = { workspace = true }
 sw_uart_ui = { workspace = true }
-sw_sound_card_ui = { workspace = true }
+sw_audio_in_ui = { workspace = true }
 # The settings in layers, and their pages in the Settings window with the origin of each value (PLAT-18)
 sw_settings = { workspace = true }
 vc_settings = { workspace = true }

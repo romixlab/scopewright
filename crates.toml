@@ -143,7 +143,7 @@ sw_i2c_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The I2C
 sw_gpio_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The GPIO pin table: mode, level, pull and speed per pin, read and set", deps = ["sw_gpio", "sw_api"] }
 sw_log_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device log view: lines with level and source, filters, jump to the timeline", deps = ["sw_log", "sw_api"] }
 sw_portwright_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers", deps = ["sw_portwright", "sw_api"] }
-sw_sound_card_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The sound card view: an input's notices, the format it records and the setup of its inputs", deps = ["sw_api", "sw_tree", "sw_panels"] }
+sw_audio_in_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The audio input panel: a sound card's input, probe, recording settings, live readings and notices", deps = ["sw_api", "sw_panels", "sw_audio_in"] }
 
 # --- ui: later areas
 sw_can_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "CAN panels: the frame table, send and periodic messages", deps = ["sw_can", "sw_api"] }
@@ -155,7 +155,7 @@ sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and ba
 sw_serve = { layer = "faces", desc = "The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window", deps = ["sw_commands", "sw_mcp", "sw_link"] }
 
 # --- product
-scopewright = { layer = "product", tiers = ["ui", "egui"], deps = ["sw_actors", "sw_actors_ui", "sw_api", "sw_capture", "sw_commands", "sw_inspector_ui", "sw_panels", "sw_paths", "sw_serve", "sw_session_ui", "sw_adc", "sw_can_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_devices", "sw_devices_ui", "sw_gpio_ui", "sw_i2c_ui", "sw_import_ui", "sw_log_ui", "sw_mcp", "sw_net_ui", "sw_portwright_ui", "sw_regmap_ui", "sw_settings", "sw_sound_testkit", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui", "sw_sound_card_ui", "sw_launch"] }
+scopewright = { layer = "product", tiers = ["ui", "egui"], deps = ["sw_actors", "sw_actors_ui", "sw_api", "sw_capture", "sw_commands", "sw_inspector_ui", "sw_panels", "sw_paths", "sw_serve", "sw_session_ui", "sw_adc", "sw_can_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_devices", "sw_devices_ui", "sw_gpio_ui", "sw_i2c_ui", "sw_import_ui", "sw_log_ui", "sw_mcp", "sw_net_ui", "sw_portwright_ui", "sw_regmap_ui", "sw_settings", "sw_sound_testkit", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui", "sw_audio_in_ui", "sw_launch"] }
 sw_launch = { layer = "product", desc = "The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one", deps = [] }
 sw_worker = { layer = "product", desc = "The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session", deps = ["sw_decode_api", "sw_items", "sw_link", "sw_decode_usb_pd", "sw_decode_bq769x2", "sw_decode_dbc"] }
 

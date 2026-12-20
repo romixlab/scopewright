@@ -231,7 +231,7 @@ sw_sound_testkit = { path = "crates/tests/sw_sound_testkit" }
 sw_ui_testkit = { path = "crates/tests/sw_ui_testkit" }
 sw_uart = { path = "crates/domain/sw_uart" }
 sw_uart_ui = { path = "crates/ui/sw_uart_ui" }
-sw_sound_card_ui = { path = "crates/ui/sw_sound_card_ui" }
+sw_audio_in_ui = { path = "crates/ui/sw_audio_in_ui" }
 sw_view_api = { path = "crates/contracts/sw_view_api", default-features = false }
 
 [profile.dev]
