@@ -64,6 +64,7 @@ sw_session_ui = { workspace = true }
 sw_timeline_ui = { workspace = true }
 sw_tree_ui = { workspace = true }
 sw_uart_ui = { workspace = true }
+sw_sound_card_ui = { workspace = true }
 # The settings in layers, and their pages in the Settings window with the origin of each value (PLAT-18)
 sw_settings = { workspace = true }
 vc_settings = { workspace = true }
@@ -111,6 +112,10 @@ wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
+# A sound card's inputs as devices: WASAPI exclusive, the only backend the owner takes (DEV-19)
+[target.'cfg(windows)'.dependencies]
+eventfull_audio_wasapi = { workspace = true }
+
 # The 3D mouse through spacenavd's Unix socket (TL-247): no socket, no client, on Windows and the web
 [target.'cfg(unix)'.dependencies]
 ve_spacemouse = { workspace = true }
@@ -142,6 +147,11 @@ ww_si = { workspace = true, features = ["std"] }
 ve_basics = { workspace = true, features = ["test-support"] }
 # a fake resume probe and prefetcher, so neither the process's faults nor its memory decide a test
 ve_os = { workspace = true, features = ["fakes"] }
+
+# the UMC202HD recorded on its PC: the format asked, the take read back (DEV-19)
+[target.'cfg(windows)'.dev-dependencies]
+eventfull_audio_in = { workspace = true }
+eventfull_audio_record = { workspace = true }
 
 [lints]
 workspace = true

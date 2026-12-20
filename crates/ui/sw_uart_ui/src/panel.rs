@@ -119,25 +119,12 @@ impl TerminalPanel {
         let up = capabilities.is_some();
         let line = bars::Line { capabilities, set: self.set.as_ref(), waiting: self.waiting };
         bars::line(ui, &mut self.line, &line, &mut asks);
-        self.outcome(ui);
+        sw_panels::outcome(ui, self.last.as_ref());
         let send = bars::Send { up, waiting: self.waiting };
         bars::send(ui, (&mut self.draft, &mut self.send), &send, &mut asks);
         screen::show(ui, &self.terminal, &self.receiving);
         for ask in asks {
             self.ask(ask);
-        }
-    }
-
-    /// The line under the settings: what the last request came to.
-    fn outcome(&self, ui: &mut Ui) {
-        match &self.last {
-            Some(Ok(done)) => {
-                ui.muted_label(done.as_str()).on_hover_text("What the last request came to");
-            }
-            Some(Err(why)) => {
-                ve_theme::props::notice(ui, Tone::Crit, why.as_str());
-            }
-            None => {}
         }
     }
 

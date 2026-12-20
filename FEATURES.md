@@ -626,6 +626,22 @@ This file is the single source of truth for what Scopewright does, what is broke
     takes `LanStart::OnDiscover` in `Session::find_devices` (`scopewright/src/session.rs`).
   - The button: `sw_devices_ui/src/sources.rs`. Tests: `sw_devices/tests/it/ww_hub.rs`, `sw_commands/tests/it/hub.rs`,
     `sw_commands/tests/it/ww_hub.rs`, `sw_devices_ui/tests/it/hub.rs`.
+- 🚧 **DEV-19 Sound cards as devices**: each capture endpoint of a sound card is listed beside the hub's devices and
+  opened as a mount of eventfull's `AudioInputApi`, so the generic view and agents read its probe, state and notices
+  and set its format, period and hardware setup. `capture.record` takes its `samples` stream: the take runs on a
+  thread through `eventfull_audio_record` and joins the recording's tape as a run of its own, what it tells served
+  with the endpoint's notices. On Windows the app lists them through WASAPI exclusive. The `sound-card` view, the
+  dedicated view of `AudioInputApi` ("Open all dedicated views" on its device), shows each notice with its tone and
+  whether it blocks recording, reread every 2 s, and sets the format and the setup on the hardware (input kind,
+  gain, +48 V, pad, note) that each recording keeps.
+  - `SoundPort` wraps the hub's port: key `sound:<endpoint id>`, product the device's name, location the endpoint's;
+    a recording reaches the open endpoint through `HubPort::sound` (`sw_devices/src/sound.rs`).
+  - The take: `sw_commands/src/sound_take.rs`, `sw_capture/src/sound.rs`; its sound item `sw_sound/src/card.rs`.
+  - Tests: `sw_devices/tests/it/sound.rs`, `sw_capture/tests/it/sound.rs`, `sw_commands/tests/it/sound_card.rs` on
+    eventfull's `FakeInput`; on the card's PC, `scopewright/tests/it/sound_card.rs` records the UMC202HD (ignored).
+  - The backend: `eventfull_audio_wasapi` in `Session::find_devices` (`scopewright/src/session.rs`).
+  - The view: `sw_sound_card_ui` (`panel.rs`, `form.rs`), its kittests in `sw_sound_card_ui/tests/it/main.rs`; a
+    known root trait opens as the whole device (`sw_tree/src/walk.rs`).
 
 ## Power (`PWR`)
 

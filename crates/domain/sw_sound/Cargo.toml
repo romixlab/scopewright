@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# what a sound card's take says of itself, as the sound item a lane shows (DEV-19)
+eventfull_audio_in = { workspace = true }
 eventfull_core = { workspace = true, features = ["std"] }
 eventfull_sound = { workspace = true }
 eventfull_spectrogram = { workspace = true }

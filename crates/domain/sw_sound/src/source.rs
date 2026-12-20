@@ -169,7 +169,7 @@ fn length(samples: Count<Sample, u64>, rate: Hz<u32>) -> Option<String> {
 }
 
 /// `text` cut to at most `N` bytes, at a character's boundary.
-fn cut<const N: usize>(text: &str) -> MaxLen<String, N> {
+pub(crate) fn cut<const N: usize>(text: &str) -> MaxLen<String, N> {
     let end = (0..=N.min(text.len())).rev().find(|&at| text.is_char_boundary(at)).unwrap_or(0);
     MaxLen::new(text.get(..end).unwrap_or_default().to_owned()).expect("cut to N bytes")
 }

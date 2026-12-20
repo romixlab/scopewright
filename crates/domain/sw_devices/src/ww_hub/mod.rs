@@ -8,13 +8,14 @@ mod device;
 mod list;
 mod marks;
 
+use crate::locked;
 use crate::port::{Follower, HubPort, Listing, PortError, Route, Sources};
 use core::time::Duration;
 use device::OpenedDevices;
 use futures_lite::future::or;
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::Notify;
 use wire_weaver::call::{BoxFuture, Error};
@@ -400,9 +401,4 @@ fn route(route: wire_weaver_client::Route) -> Route {
         wire_weaver_client::Route::Direct => Route::Direct,
         wire_weaver_client::Route::Hub => Route::Hub,
     }
-}
-
-/// The state behind `mutex`; a panic while another holder had it poisoned it, and this one panics too.
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().expect("a panic while the port's state was held poisoned it")
 }

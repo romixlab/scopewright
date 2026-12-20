@@ -44,6 +44,9 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
                 range: TimeRange { start: run.start(), end: now },
             })
         });
+        // the sound cards' takes place their runs on the tape once stopped (DEV-19)
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::sound_take::stop(&session);
         stopped.ok_or(CallError::Api(CaptureError::NotRecording))
     }
 

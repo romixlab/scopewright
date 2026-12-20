@@ -98,6 +98,9 @@ pub(crate) struct Session {
     /// Whether a spill runs, one at a time ([crate::spilling]).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) spilling: crate::spilling::Spilling,
+    /// The sound cards' takes of the recording running (DEV-19).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) takes: crate::sound_take::Takes,
     /// The record of the session: see [record_of].
     pub(crate) record: [u8; 16],
     /// The name `session.new` gave it, shown while its project is untitled.
@@ -185,6 +188,8 @@ impl Session {
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spilling: crate::spilling::Spilling::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            takes: crate::sound_take::Takes::default(),
             record,
             name: Mutex::new(name),
             named: AtomicBool::new(false),

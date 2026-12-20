@@ -54,6 +54,7 @@ use sw_log_ui as _;
 use sw_net_ui as _;
 use sw_portwright_ui as _;
 use sw_regmap_ui as _;
+use sw_sound_card_ui as _;
 use sw_timeline_ui as _;
 use sw_tree_ui as _;
 use sw_uart_ui as _;

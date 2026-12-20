@@ -425,6 +425,8 @@ fn full(session: &Session, memory_max: Option<Bytes>) {
     marks::memory_full(memory_max.map_or(0, |max| max.get()));
     let now = session.clock.now();
     session.change_tapes(|tapes| tapes.stop_recording(now).is_some());
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::sound_take::stop(session);
     session.note(ChangeKind::Storage);
 }
 
