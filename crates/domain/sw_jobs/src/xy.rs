@@ -6,6 +6,8 @@ use eventfull_core::{Element, ItemsOwned, RunId, TrackId, TrackKindOwned};
 use eventfull_store::{Described, Store, describe};
 use sw_api_types::{SeriesChannel, TrackPair};
 
+/// The kind of the XY view in a layout.
+pub const XY_VIEW: &str = "xy-view";
 /// The submenu of Analyse that lists the series a lane's series draws against.
 pub const XY_WITH: &str = "XY with";
 /// What begins the id of an Analyse ▸ XY with entry; the y track's id in hex follows: `analyse.xy/<track>`.

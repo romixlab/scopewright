@@ -3,7 +3,7 @@
 //! context (module `linked`): a click on the path puts the cursor at that sample's time, and the timeline's cursor
 //! shows on the path as a dot. While the run records, it reads the path again every [GROWTH_CHECK].
 
-use crate::linked;
+use crate::{XY_VIEW, linked};
 use eventfull_time::Clock;
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::xy::{XyFrame, XyLayer, XyResponse, XyView};
@@ -24,8 +24,6 @@ use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Widget};
 
-/// The kind of the XY view in a layout.
-pub const XY_VIEW: &str = "xy-view";
 /// What the XY view is called before it reads its pair.
 const TITLE: &str = "XY view";
 /// How often the view of a run that records reads its path again.
