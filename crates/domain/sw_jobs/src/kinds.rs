@@ -16,7 +16,7 @@ pub fn drop_of_runs<H: Host>(host: &H, runs: &[sw_api_types::RunId]) {
 
 /// Brings the lanes of every analysis up to the runs on them, as jobs of `actor` (TL-244): a run placed on a lane later
 /// gets its part as its kind's setting says, and the part of a run gone from it is dropped. Call it once a run is placed
-/// or closed; a part's job calls it when it ends, so a result that reads another follows it.
+/// or closed, and from [Host::job_ended], so a result that reads another follows it.
 pub fn fill<H: Host>(session: &Arc<H>, actor: ActorId) {
     use crate::analysis::lane;
     #[cfg(not(target_arch = "wasm32"))]

@@ -381,7 +381,7 @@ fn spawn<H: Host, S: Send + 'static, P: Producer>(
     let task = Arc::clone(session);
     let work = Box::pin(async move {
         run(kind, &*task, &captures, producer, (job, &stop));
-        crate::kinds::fill(&task, actor);
+        H::job_ended(&task, actor);
     });
     if let Err(error) = session.spawn(kind.task, work) {
         failed(kind, &error);

@@ -409,6 +409,10 @@ impl Host for Session {
     fn snapshots(&self) -> Option<&'static ww_snapshots::Resolver> {
         *locked(&self.snapshots)
     }
+
+    fn job_ended(session: &Arc<Self>, actor: sw_api_types::ActorId) {
+        sw_jobs::fill(session, actor);
+    }
 }
 
 #[cfg(test)]

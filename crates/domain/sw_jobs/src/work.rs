@@ -1,7 +1,8 @@
 //! What a job needs of the session it runs in, and what the session keeps of its jobs and their results.
 
 use crate::jobs::Jobs;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
+use sw_api_types::ActorId;
 use sw_session::Tapes;
 use sw_session_api::{BurstsSettings, ChangeKind, RateSettingsOwned, SessionError};
 use sw_settings::{AnalysisSettings, Bytes};
@@ -42,6 +43,12 @@ pub trait Host: Send + Sync + 'static {
 
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave them.
     fn snapshots(&self) -> Option<&'static Resolver>;
+
+    /// A job of `actor` ended: its slot is free for a part that waits, and a result that reads its output may follow
+    /// it. A session brings the lanes of every analysis up to their runs here (TL-244).
+    fn job_ended(session: &Arc<Self>, actor: ActorId)
+    where
+        Self: Sized;
 }
 
 /// The session's jobs, running and ended, and the results of its analyses.
