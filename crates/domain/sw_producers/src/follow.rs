@@ -3,7 +3,8 @@
 //!
 //! [Follow::begin] registers the result's run with the store; the run shows over its track once the track holds an
 //! item, over the span of the timeline it was begun for. Each [Follow::step] reads what the input holds sealed and
-//! writes what it makes of it, so the caller reports progress and stops between steps. [Follow::of_run] finds a result
+//! writes what it makes of it, so the caller reports progress and stops between steps. An input still written grows
+//! between steps: each step first reads on its chain what its writer sealed since. [Follow::of_run] finds a result
 //! again in a project opened later: its run's record names the input and the settings.
 
 use super::{Recorded, recorded};
@@ -113,13 +114,19 @@ where
         self.producer.written()
     }
 
-    /// Reads at most `STEP_EVENTS_MAX` of the input's events sealed since the last step and writes what they make,
-    /// sealed, so the store's readers find it.
+    /// Reads at most `STEP_EVENTS_MAX` of the input's events sealed since the last step, those of a run still written
+    /// included, and writes what they make, sealed, so the store's readers find it.
     ///
     /// # Errors
     ///
     /// The producer's when the input cannot be read or an item not written.
     pub fn step(&mut self) -> Result<Followed, F::Error> {
+        let input = self.input;
+        let chain = match self.held.streams.get_mut(&input) {
+            Some(chain) => chain,
+            None => &mut self.held.events,
+        };
+        chain.refresh()?;
         let followed = self.producer.catch_up_by(self.held.chain_of(self.input), STEP_EVENTS_MAX)?.into();
         self.producer.seal()?;
         if !self.shown && self.producer.written() > 0 {

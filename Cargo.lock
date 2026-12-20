@@ -6187,6 +6187,8 @@ dependencies = [
  "eventfull_histogram",
  "eventfull_rate",
  "eventfull_store",
+ "sw_capture",
+ "sw_items",
  "wire_weaver",
  "ww_self",
  "ww_si",

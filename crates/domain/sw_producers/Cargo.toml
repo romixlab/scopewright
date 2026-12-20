@@ -26,5 +26,11 @@ wire_weaver = { workspace = true, features = ["std"] }
 ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
+[dev-dependencies]
+# the store and the run the tests' input is written in
+sw_capture = { workspace = true }
+# the item type the tests' input names
+sw_items = { workspace = true, features = ["std"] }
+
 [lints]
 workspace = true
