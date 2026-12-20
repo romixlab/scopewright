@@ -650,7 +650,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - The model: `sw_audio_in` (`read.rs` card and readings, `act.rs` requests, `phase.rs`, `words.rs`).
   - The panel: `sw_audio_in_ui` (`panel.rs` feeds, `view.rs` draw, a module per fold, `system.rs` settings pages).
   - Tests: `sw_audio_in/tests/it/`; `sw_audio_in_ui/tests/it/main.rs` clicks on the fake card, `states.rs`
-    snapshots the design's seven states.
+    snapshots the design's seven states; on the card's PC, `scopewright/tests/it/audio_panel.rs` records the
+    UMC202HD at 96 kHz through the panel's calls (ignored).
   - Open: the take's size and number, the take strip of marks, the role's label field, toasts, "Bind to another
     endpoint".
 
