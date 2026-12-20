@@ -5,7 +5,7 @@
 //! five folds, after the design of 20 Dec 2026: the input, the probe, the recording settings, the recording and the
 //! notices. Its settings, gain, mute, probe, Record and Stop go back as calls. [`draw`] draws a [View] alone, for a
 //! picture of each state. The [`AudioInWidget`] puts the panel in a tab, opened from the device view as the dedicated
-//! view of `AudioInputApi`.
+//! view of `AudioInputApi`. The [`TakeToasts`] are a window's: they tell of every input's take, its panel open or not.
 
 mod header;
 mod input;
@@ -18,10 +18,12 @@ mod recording;
 mod settings;
 mod system;
 mod take;
+mod toasts;
 mod view;
 mod widget;
 
 pub use panel::AudioInPanel;
 pub use system::Page;
+pub use toasts::TakeToasts;
 pub use view::{Asked, Form, View, draw};
-pub use widget::{AUDIO_INPUT, AUDIO_INPUT_CRATE, AUDIO_INPUT_TRAIT, AudioInWidget};
+pub use widget::{AUDIO_INPUT, AUDIO_INPUT_CRATE, AUDIO_INPUT_TRAIT, AudioInWidget, is_input_of, was_drawn};

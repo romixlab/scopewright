@@ -8,6 +8,7 @@
 
 pub mod app;
 mod arrange;
+mod inputs;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
 pub mod pages;

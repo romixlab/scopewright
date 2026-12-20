@@ -15,5 +15,6 @@ so through the gate, as an agent's calls do:
 - `words`: grouped digits, true minus signs, a take's length, a USB location path cut to its tail, what the card's
   output says of each rate.
 - `take`: a take's size, its marks, the spans the device scaled, what a toast says of a mark.
+- `watch`: the takes of every sound role, and what is new in each since the last read, told once.
 
 `sw_audio_in_ui` draws it.

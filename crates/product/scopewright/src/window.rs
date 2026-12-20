@@ -15,6 +15,7 @@ use ve_app::prelude::Widget;
 use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Slots};
 use ve_dash::{Item, Message};
 
+use crate::inputs::Inputs;
 use crate::pages::{self, AGENTS_TOOL, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
 use crate::settings::{self, Layered};
 
@@ -86,6 +87,8 @@ pub(crate) struct Window {
     agents_tool: AgentsPanel,
     /// The spilled untitled projects left to recover (PLAT-20); the main window's alone.
     recoverer: Option<Recoverer>,
+    /// The toasts of the sound inputs' takes (DEV-20); the main window's alone, so each shows once.
+    inputs: Option<Inputs>,
     /// The updates in the top bar's badge (PLAT-48); the main window's alone, once the app gave it a source.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) updates: Option<crate::updates::Updates>,
@@ -117,6 +120,7 @@ impl Window {
             sources: SourcesPanel::new(caller.clone(), now(commands)),
             agents_tool: AgentsPanel::new(caller, now(commands)),
             recoverer: None,
+            inputs: None,
             #[cfg(not(target_arch = "wasm32"))]
             updates: None,
         }
@@ -125,6 +129,12 @@ impl Window {
     /// The window, also offering the spilled untitled projects left to recover (PLAT-20), calling through `api`.
     pub(crate) fn recovering(mut self, api: sw_panels::Api) -> Self {
         self.recoverer = Some(Recoverer::new(api));
+        self
+    }
+
+    /// The window, also telling of what happens in the sound inputs' takes (DEV-20), calling through `api`.
+    pub(crate) fn telling_takes(mut self, api: sw_panels::Api) -> Self {
+        self.inputs = Some(Inputs::new(api));
         self
     }
 
@@ -138,6 +148,9 @@ impl Window {
         self.keeper.poll(ctx, self.shell.jobs());
         self.files.poll(ctx, self.shell.jobs());
         self.projects.poll(ctx);
+        if let Some(why) = self.inputs.as_mut().and_then(|inputs| inputs.poll(ctx)) {
+            self.warn(why);
+        }
         let tabbed = self.tabs.poll(ctx);
         let recovered = self.recoverer.as_mut().map_or_else(Vec::new, |recoverer| {
             recoverer.poll(ctx);
@@ -220,8 +233,10 @@ impl Window {
             Some(sw_timeline_ui::Start::ImportAudio) => self.files.ask_audio(),
             Some(sw_timeline_ui::Start::Connect) | None => {}
         }
+        let shell = &self.shell;
+        let input = self.inputs.as_mut().and_then(|inputs| inputs.show(ui.ctx(), shell));
         let connect = (start == Some(sw_timeline_ui::Start::Connect)).then_some(Page::Devices);
-        if let Some(page) = picked(&out).or(connect) {
+        if let Some(page) = picked(&out).or(connect).or(input) {
             self.show_page(page);
             // This frame's centre still shows the page left.
             ui.ctx().request_repaint();

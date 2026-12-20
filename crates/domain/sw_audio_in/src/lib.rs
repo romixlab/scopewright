@@ -12,6 +12,7 @@ pub mod phase;
 pub mod place;
 pub mod read;
 pub mod take;
+pub mod watch;
 pub mod words;
 
 pub use act::{Act, Acted};

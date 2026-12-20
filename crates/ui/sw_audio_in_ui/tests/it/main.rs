@@ -5,6 +5,7 @@
 //! After an intended visual change: `just snapshots`, then commit the PNG files under `tests/snapshots/`.
 
 mod states;
+mod toasts;
 
 use egui::accesskit::Role;
 use egui::vec2;

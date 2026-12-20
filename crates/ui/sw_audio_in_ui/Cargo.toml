@@ -28,7 +28,9 @@ sw_panels = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 # a panel's requests, run from its frames
 ve_basics = { workspace = true }
-ve_theme = { workspace = true }
+ve_theme = { workspace = true, features = ["phosphor"] }
+# bounded strings of the API's arguments
+ww_api = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
@@ -43,7 +45,6 @@ tempfile = { workspace = true }
 # the brand faces in the snapshots, which the app installs itself
 ve_theme = { workspace = true, features = ["fonts"] }
 wire_weaver = { workspace = true, features = ["std"] }
-ww_api = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

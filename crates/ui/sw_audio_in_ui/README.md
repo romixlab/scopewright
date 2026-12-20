@@ -14,4 +14,7 @@ The audio input panel of Scopewright: one sound card's input, bound to a role, a
 - **Notices**: what scales, mutes, holds or limits the input, with a button to the system's settings page where one
   helps (native builds on Windows).
 
+A window also holds its `TakeToasts`: a short notice for each gap, gain change or unasked stop in any input's take, shown
+with the panel's tab hidden or closed, with a link to the panel.
+
 Everything shown is read over the API (crate `sw_audio_in`), so an agent sees and does the same as the panel.

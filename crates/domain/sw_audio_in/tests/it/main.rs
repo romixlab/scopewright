@@ -2,6 +2,7 @@
 //! memory: what it reads is what the card says, and what it asks reaches the card.
 
 mod take;
+mod watch;
 mod words;
 
 use eventfull_audio_in::{
