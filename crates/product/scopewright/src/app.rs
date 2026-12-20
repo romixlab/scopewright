@@ -220,8 +220,9 @@ impl App {
             picker,
             folders: Folders::new(settings.projects_folder.clone(), settings.audio_folder.clone()),
         };
-        let main =
-            Window::new(shell, (&commands, &calls), tabs, dialogs.clone(), &layered).recovering(commands.caller().promises(calls.clone()));
+        let main = Window::new(shell, (&commands, &calls), tabs, dialogs.clone(), &layered)
+            .recovering(commands.caller().promises(calls.clone()))
+            .telling_takes(commands.caller().promises(calls.clone()));
         let now = Arc::new(move || commands.now());
         let waiting = Waiting::new(session.commands().actors().clone(), now, &cc.egui_ctx);
         let opener = Opener::new(session.commands().caller().promises(calls.clone()));

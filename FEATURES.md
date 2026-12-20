@@ -667,7 +667,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     eventfull's `FakeInput`; on the card's PC, `scopewright/tests/it/sound_card.rs` records the UMC202HD (ignored).
   - The backend: `eventfull_audio_wasapi` in `Session::find_devices` (`scopewright/src/session.rs`).
   - A known root trait opens as the whole device (`sw_tree/src/walk.rs`).
-- 🚧 **DEV-20 Audio input panel**: the `audio-input` view, the dedicated view of `AudioInputApi`, draws one role's
+- ✅ **DEV-20 Audio input panel**: the `audio-input` view, the dedicated view of `AudioInputApi`, draws one role's
   sound card as the design in `prj/P2482-scopewright/design/audio-input-ui/` does: header with phase and notices,
   then folds for the input, the probe (formats taken, rate notes, offers), the recording settings (format, period,
   device gain and mute, the hardware setup), the recording (Record and Stop, levels, clock fit, stream, continuity
@@ -679,8 +679,14 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Tests: `sw_audio_in/tests/it/`; `sw_audio_in_ui/tests/it/main.rs` clicks on the fake card, `states.rs`
     snapshots the design's seven states; on the card's PC, `scopewright/tests/it/audio_panel.rs` records the
     UMC202HD at 96 kHz through the panel's calls (ignored).
-  - Open: the take's size and number, the take strip of marks, the role's label field, toasts, "Bind to another
-    endpoint".
+  - The take: its size, number and strip of marks from the card's `take` (`sw_audio_in/src/take.rs`,
+    `sw_audio_in_ui/src/take.rs`). The device's label and "Bind to another endpoint" go to the hub (`place.rs` in both).
+  - Toasts: the main window follows every sound role's take (`sw_audio_in/src/watch.rs`,
+    `sw_audio_in_ui/src/toasts.rs`), tells of gaps, gain changes and a recording that ended unasked, and leads to the
+    panel (`scopewright/src/inputs.rs`, test `scopewright/tests/it/inputs.rs`).
+- 📋 **DEV-22 Show a hidden tab's panel from its toast**: "Show in audio0" opens a second panel when the role's panel is
+  behind another tab of its tile. It needs a `Shell` call in vhrd_egui that brings a widget's tab forward
+  (P2605#20dec-1756).
 
 ## Power (`PWR`)
 

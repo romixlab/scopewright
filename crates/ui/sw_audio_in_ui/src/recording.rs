@@ -4,9 +4,10 @@
 
 use crate::look::{self, mono, row, toned};
 use crate::notices;
+use crate::take;
 use crate::view::{Asked, View};
 use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
-use eventfull_audio_in::{ClockReadingOwned, CountersOwned, InputKind, LevelsOwned};
+use eventfull_audio_in::{ClockReadingOwned, CountersOwned, InputKind, LevelsOwned, TakeOwned};
 use sw_audio_in::{Act, Phase, words};
 use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
 
@@ -40,7 +41,9 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, phase: Phase, asked: &mut Option<As
                     ui.badge("recording", Tone::Crit, "The card records into the project");
                 }
                 ui.label(RichText::new(words::length(counters.frames, counters.info.format.rate)).strong().monospace());
-                ui.muted_label(format!("{} frames", words::grouped(counters.frames.get())));
+                let kept = readings.and_then(|readings| readings.take.as_ref());
+                ui.muted_label(take::summary(counters, kept, &view.role, running))
+                    .on_hover_text("Frames read since Record, the bytes the take's sealed data holds in the project, and its number among the role's takes");
             }
             None => {
                 ui.muted_label("nothing recorded yet");
@@ -68,7 +71,10 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, phase: Phase, asked: &mut Option<As
         }
         if let Some(counters) = &readings.counters {
             stream(ui, counters);
-            continuity(ui, counters);
+            continuity(ui, counters, readings.take.as_ref());
+            if let Some(take) = &readings.take {
+                take::strip(ui, take, counters.info.format.rate);
+            }
         }
     });
 }
@@ -375,12 +381,13 @@ fn stream(ui: &mut Ui, counters: &CountersOwned) {
     ui.add_space(t.space.s);
 }
 
-/// The continuity counters since Record, from the stream's events and block flags; a counter above 0 in warning.
-fn continuity(ui: &mut Ui, counters: &CountersOwned) {
+/// The continuity counters of `take`, from the stream's events and block flags; a counter above 0 in warning.
+fn continuity(ui: &mut Ui, counters: &CountersOwned, take: Option<&TakeOwned>) {
     let t = Tokens::of_ui(ui);
     ui.horizontal(|ui| {
         ui.small("Continuity");
-        ui.small("counted since Record, from the stream's events and block flags");
+        let of = take.map_or_else(|| "counted since Record".to_owned(), |take| format!("of take {}", take.number.get()));
+        ui.small(format!("{of}, from the stream's events and block flags"));
     });
     let cells: [(u64, &str); 8] = [
         (counters.gaps_flagged.get(), "gaps the device flagged"),

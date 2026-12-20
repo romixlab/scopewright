@@ -5,7 +5,7 @@ use crate::Bench;
 use crate::hub::{key, role};
 use crate::record::{record, sources};
 use eventfull_audio_in::{
-    Container, FakeEndpoint, FakeInput, FakeStep, Format, NOTICES_MAX, NoticeOwned, RefusalOwned, SourceOwned, UMC202HD_ID,
+    Container, FakeEndpoint, FakeInput, FakeStep, Format, NOTICES_MAX, NoticeOwned, RefusalOwned, SourceOwned, TakeOwned, UMC202HD_ID,
 };
 use eventfull_audio_record::Recording;
 use std::sync::Arc;
@@ -21,6 +21,7 @@ use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen, SerializeShrinkWr
 /// Item ids of `AudioInputApi`.
 const NOTICES: u32 = 3;
 const FORMAT: u32 = 4;
+const TAKE: u32 = 15;
 
 /// The role the card is bound to.
 const ROLE: &str = "mic0";
@@ -59,6 +60,14 @@ async fn notices(bench: &Bench, index: u32) -> Vec<NoticeOwned> {
     answer.expect("decodes").expect("the card answers").into_inner()
 }
 
+/// The take the card in slot `index` serves: the one that runs or the last one.
+async fn take(bench: &Bench, index: u32) -> Option<TakeOwned> {
+    let slot = bench.served.devices(&Bench::person(), index).await.expect("mounted");
+    let bytes = slot.call(&Bench::person(), &[TAKE], Vec::new()).await.expect("answers");
+    let answer = Result::<Option<TakeOwned>, RefusalOwned>::from_ww_bytes_owned(&bytes);
+    answer.expect("decodes").expect("the card answers")
+}
+
 /// A recording of the card's samples onto a tape of its own.
 fn of_card() -> RecordSpecOwned {
     RecordSpecOwned {
@@ -90,6 +99,25 @@ async fn a_cards_take_joins_the_recordings_tape_as_delivered() {
     let source: &SourceOwned = recording.source();
     assert_eq!(source.stream.format, AT_192K, "24 valid bits in 32, as delivered");
     assert_eq!(recording.segments().len(), 2, "the skip a gap between two segments, never filled");
+}
+
+#[tokio::test]
+async fn a_roles_takes_are_numbered_and_the_card_serves_the_last() {
+    let bench = Bench::new();
+    let index = card(&bench, FakeEndpoint::umc202hd().with_step(5, FakeStep::Skip(3))).await;
+    set_format(&bench, index, Some(AT_192K)).await;
+    assert_eq!(take(&bench, index).await, None, "nothing recorded yet");
+
+    for number in 1..=2 {
+        record(&bench, of_card()).await.expect("records");
+        while take(&bench, index).await.is_none_or(|take| take.number.get() != number || take.length.get() == 0) {
+            tokio::task::yield_now().await;
+        }
+        bench.served.capture().stop(&Bench::person()).await.expect("stops");
+        let take = take(&bench, index).await.expect("kept after the stop");
+        assert_eq!(take.number.get(), number, "counted from 1 over the project's takes of the role");
+        assert!(take.stored.get() > 0, "its size in the project: {take:?}");
+    }
 }
 
 #[tokio::test]

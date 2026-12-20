@@ -4,7 +4,7 @@
 
 use eventfull_audio_in::{
     ClockReadingOwned, CountersOwned, Format, LevelsOwned, NOTICES_MAX, NoticeOwned, Period, ProbeOwned, Probed, RefusalOwned, SetupOwned,
-    StateOwned,
+    StateOwned, TakeOwned,
 };
 use std::sync::Arc;
 use sw_api::Caller;
@@ -49,6 +49,8 @@ pub struct Readings {
     pub counters: Option<CountersOwned>,
     /// The device's clock against the host's; `None` before a stream opened.
     pub clock: Option<ClockReadingOwned>,
+    /// The take the recording writes; `None` before one, and from a card that does not say.
+    pub take: Option<TakeOwned>,
 }
 
 impl Readings {
@@ -112,7 +114,16 @@ pub async fn readings(api: Caller, role: String) -> Result<Option<Readings>, Str
     let levels = answered::<Option<LevelsOwned>>(&api, &role, &model, "levels").await?;
     let counters = answered::<Option<CountersOwned>>(&api, &role, &model, "counters").await?;
     let clock = answered::<Option<ClockReadingOwned>>(&api, &role, &model, "clock").await?;
-    Ok(Some(Readings { levels, counters, clock }))
+    let take = take_of(&api, &role, &model).await?;
+    Ok(Some(Readings { levels, counters, clock, take }))
+}
+
+/// The take the card of `role` serves; `None` from a card whose API has none.
+pub(crate) async fn take_of(api: &Caller, role: &str, model: &ApiBundleOwned) -> Result<Option<TakeOwned>, String> {
+    if at(model, "take").is_err() {
+        return Ok(None);
+    }
+    answered::<Option<TakeOwned>>(api, role, model, "take").await
 }
 
 /// Whether the session's own process serves the device of `role`: a sound endpoint of its PC, not a device another
@@ -139,7 +150,12 @@ pub(crate) fn at(model: &ApiBundleOwned, name: &str) -> Result<Vec<u32>, String>
 }
 
 /// Calls the method `name` of the card of `role` without arguments; what it gave.
-async fn answered<T: DeserializeShrinkWrapOwned>(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str) -> Result<T, String> {
+pub(crate) async fn answered<T: DeserializeShrinkWrapOwned>(
+    api: &Caller,
+    role: &str,
+    model: &ApiBundleOwned,
+    name: &str,
+) -> Result<T, String> {
     answer(&request(api, role, model, name, PathOp::Call(Vec::new())).await?)
 }
 

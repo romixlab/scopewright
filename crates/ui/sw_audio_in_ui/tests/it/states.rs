@@ -6,9 +6,10 @@ use super::{AT_96K, Bench, SIZE, blocked, db, turned_down};
 use egui_kittest::Harness;
 use eventfull_audio_in::{
     ChannelLevel, ChannelSetupOwned, ClockFitted, ClockPoint, ClockReadingOwned, CountersOwned, EventOwned, FakeEndpoint, InputKind,
-    LevelsOwned, NoticeOwned, ProbeCause, Probed, SessionOwned, SessionState, StopCauseOwned, StreamInfoOwned, VolumeOwned,
+    LevelsOwned, NoticeOwned, ProbeCause, Probed, SessionOwned, SessionState, StopCauseOwned, StreamInfoOwned, TakeOwned, VolumeOwned,
 };
 use exact_units::{Count, Fixed, Index, Nanos};
+use sw_audio_in::place::{Listed, Place};
 use sw_audio_in::{Act, Card, Reach, Readings};
 use sw_audio_in_ui::{Form, View, draw};
 
@@ -72,10 +73,37 @@ fn idle_card() -> Card {
     card_of(endpoint)
 }
 
+/// The role on the endpoint of `card`, labelled "bench mic", beside a webcam's microphone; `present` while it is there.
+fn place(card: &Card, present: bool) -> Place {
+    let endpoint = &card.probe.endpoint;
+    let bound = Listed {
+        key: format!("sound:{}", endpoint.id),
+        device: endpoint.device.clone(),
+        name: endpoint.name.clone(),
+        present,
+        label: Some("bench mic".to_owned()),
+        role: present.then(|| "audio0".to_owned()),
+    };
+    let webcam = Listed {
+        key: "sound:webcam".to_owned(),
+        device: "HD Webcam".to_owned(),
+        name: "Microphone".to_owned(),
+        present: true,
+        label: None,
+        role: None,
+    };
+    Place {
+        role: "audio0".to_owned(),
+        takes: Some(endpoint.device.clone()),
+        endpoints: vec![bound, webcam],
+    }
+}
+
 /// A view of `card` connected.
 fn up(card: Card) -> View {
     View {
         role: "audio0".to_owned(),
+        place: Some(Ok(place(&card, true))),
         seen: Some(card.clone()),
         reached: Some(Ok(Reach::Up(Box::new(card)))),
         ..View::default()
@@ -86,6 +114,7 @@ fn up(card: Card) -> View {
 fn gone(seen: Card) -> View {
     View {
         role: "audio0".to_owned(),
+        place: Some(Ok(place(&seen, false))),
         seen: Some(seen),
         reached: Some(Ok(Reach::Absent)),
         ..View::default()
@@ -176,7 +205,19 @@ fn readings(frames: u64, stopped: Option<StopCauseOwned>) -> Readings {
         levels: Some(levels),
         counters: Some(counters),
         clock: Some(clock),
+        take: Some(take(frames, &[])),
     }
+}
+
+/// Take 3 of `frames`, its sealed data at the size a piezo's take packs to, marked with `marks`, each at its frame.
+fn take(frames: u64, marks: &[(u64, EventOwned)]) -> TakeOwned {
+    let mut take = TakeOwned::new(Count::new(3));
+    take.length = Count::new(frames);
+    take.stored = Count::new(frames * 465 / 100);
+    for (at, event) in marks {
+        assert!(take.mark(Count::new(*at), event), "a person must know of it");
+    }
+    take
 }
 
 #[test]
@@ -222,27 +263,32 @@ fn recording_with_notices() {
         channels: vec![db(-6.0); 2],
     };
     card.state.volume = Some(volume.clone());
-    card.notices.push(NoticeOwned::Stream { event: EventOwned::StateChanged { volume, mute: false } });
+    let turned = EventOwned::StateChanged { volume, mute: false };
+    card.notices.push(NoticeOwned::Stream { event: turned.clone() });
     let gap = EventOwned::Discontinuity {
         at: Index::new(23_040_000),
         lost: Some(Count::new(960)),
         flagged: true,
     };
-    card.notices.push(NoticeOwned::Stream { event: gap });
-    let mut take = readings(28_800_000, None);
-    if let Some(counters) = &mut take.counters {
+    card.notices.push(NoticeOwned::Stream { event: gap.clone() });
+    let mut readings = readings(28_800_000, None);
+    readings.take = Some(take(28_800_000, &[(15_465_600, turned), (23_040_000, gap)]));
+    if let Some(counters) = &mut readings.counters {
         counters.gaps = Count::new(1);
         counters.gaps_flagged = Count::new(1);
         counters.frames_lost = Count::new(960);
         counters.state_changes = Count::new(1);
     }
-    snapshot("05_recording_notices", View { readings: Some(take), ..up(card) }, egui::Theme::Dark);
+    snapshot("05_recording_notices", View { readings: Some(readings), ..up(card) }, egui::Theme::Dark);
 }
 
 #[test]
 fn device_gone() {
+    let mut readings = readings(18_007_680, Some(StopCauseOwned::DeviceGone));
+    let stop = EventOwned::Stopped { cause: StopCauseOwned::DeviceGone };
+    readings.take = Some(take(18_007_680, &[(18_007_680, stop)]));
     let view = View {
-        readings: Some(readings(18_007_680, Some(StopCauseOwned::DeviceGone))),
+        readings: Some(readings),
         ..gone(card_of(FakeEndpoint::umc202hd()))
     };
     snapshot("06_device_gone", view, egui::Theme::Dark);

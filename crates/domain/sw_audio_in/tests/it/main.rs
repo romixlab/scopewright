@@ -1,6 +1,8 @@
 //! The panel's model over the real command API behind its gate and eventfull's fake UMC202HD listed beside a hub in
 //! memory: what it reads is what the card says, and what it asks reaches the card.
 
+mod take;
+mod watch;
 mod words;
 
 use eventfull_audio_in::{
@@ -12,6 +14,7 @@ use std::time::{Duration, Instant};
 use sw_actors::{Actors, Settings as Grants};
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned};
 use sw_api::sw_devices_api::Hub as _;
+use sw_audio_in::place::{Label, Place};
 use sw_audio_in::{Act, Acted, Phase, Reach, Readings};
 use sw_commands::{Clock as _, Commands, SystemClock, Threads};
 use sw_devices::{FakeHub, SOUND_KEY_PREFIX, SoundPort};
@@ -24,6 +27,9 @@ const ROLE: &str = "audio0";
 /// What the UMC202HD delivers at 96 kHz.
 const AT_96K: Format = Format::int(96_000, 2, Container::bounded(32), 24).with_mask(0x3);
 
+/// The system's id of the UMC202HD's other input.
+const SECOND_ID: &str = "umc-second";
+
 /// Longest a test waits for a recording's blocks: far past any load.
 const WAIT_MAX: Duration = Duration::from_secs(60);
 
@@ -35,6 +41,23 @@ struct Bench {
     _root: tempfile::TempDir,
 }
 
+/// The UMC202HD's other input, an endpoint of its own.
+fn second() -> FakeEndpoint {
+    let mut endpoint = FakeEndpoint::umc202hd();
+    endpoint.endpoint.id = SECOND_ID.to_owned();
+    endpoint.endpoint.name = "IN 2".to_owned();
+    endpoint
+}
+
+/// A webcam's microphone: another device than the role takes.
+fn webcam() -> FakeEndpoint {
+    let mut endpoint = FakeEndpoint::umc202hd();
+    endpoint.endpoint.id = "webcam".to_owned();
+    endpoint.endpoint.name = "Microphone".to_owned();
+    endpoint.endpoint.device = "HD Webcam".to_owned();
+    endpoint
+}
+
 impl Bench {
     fn new(endpoint: FakeEndpoint, connected: bool) -> Self {
         let clock = Arc::new(SystemClock::new());
@@ -42,7 +65,9 @@ impl Bench {
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
         let root = tempfile::tempdir().expect("a scratch folder");
         commands.use_folders(sw_paths::Folders::under(root.path().to_owned()));
-        let input = Arc::new(FakeInput::new(endpoint));
+        let mut input = FakeInput::new(endpoint);
+        input.endpoints.extend([second(), webcam()]);
+        let input = Arc::new(input);
         commands.use_hub(Arc::new(SoundPort::new(Arc::new(FakeHub::new()), Arc::clone(&input))));
         let api = commands.caller();
         if connected {
@@ -69,6 +94,10 @@ impl Bench {
         block_on(sw_audio_in::read::readings(self.api.clone(), ROLE.to_owned()))
             .expect("reads")
             .expect("connected")
+    }
+
+    fn place(&self) -> Place {
+        block_on(sw_audio_in::place::place(self.api.clone(), ROLE.to_owned())).expect("reads")
     }
 
     fn act(&self, act: Act) -> Result<Acted, String> {
@@ -150,6 +179,7 @@ fn record_and_stop_take_the_cards_samples_and_its_readings_follow() {
     let running = bench.readings();
     assert!(running.running());
     assert!(running.clock.is_some());
+    assert_eq!(running.take.as_ref().map(|take| take.number.get()), Some(1), "the role's first take");
     assert_eq!(Phase::of(&bench.reach(), Some(&running), false), Phase::Recording);
 
     assert_eq!(bench.act(Act::Stop), Ok(Acted::Stopped));
@@ -191,4 +221,38 @@ fn what_keeps_a_recording_from_starting_blocks() {
     assert_eq!(bench.act(Act::Format(Some(AT_96K))), Ok(Acted::Set));
     let refused = bench.act(Act::Record);
     assert!(refused.is_err(), "{refused:?}");
+}
+
+#[test]
+fn a_label_is_the_devices_and_the_hub_keeps_it() {
+    let bench = Bench::new(FakeEndpoint::umc202hd(), true);
+    let key = bench.place().bound(None).expect("bound").key.clone();
+    let text = Label::new("bench mic".to_owned()).ok();
+
+    assert_eq!(bench.act(Act::Label { key: key.clone(), text }), Ok(Acted::Set));
+    assert_eq!(bench.place().bound(None).and_then(|listed| listed.label.clone()), Some("bench mic".to_owned()));
+
+    bench.act(Act::Label { key, text: None }).expect("removed");
+    assert_eq!(bench.place().bound(None).and_then(|listed| listed.label.clone()), None);
+    let unknown = bench.act(Act::Label { key: "sound:none".to_owned(), text: None });
+    assert!(unknown.is_err(), "a device the hub does not list: {unknown:?}");
+}
+
+#[test]
+fn a_role_moves_to_another_endpoint_of_its_device_and_not_to_another_device() {
+    let bench = Bench::new(FakeEndpoint::umc202hd(), true);
+    let place = bench.place();
+    let others: Vec<_> = place.others().collect();
+    assert_eq!(others.len(), 2, "{others:?}");
+    let other = |name: &str| *others.iter().find(|listed| listed.name == name).expect("listed");
+    assert_eq!(place.refuses(other("IN 2")), None);
+    let why = place.refuses(other("Microphone")).expect("another device");
+    assert!(why.starts_with("audio0 takes inputs of "), "{why}");
+
+    assert!(bench.act(Act::Bind(other("Microphone").key.clone())).is_err(), "the hub refuses it too");
+    assert_ne!(bench.card().probe.endpoint.id, SECOND_ID);
+    assert_eq!(bench.act(Act::Bind(other("IN 2").key.clone())), Ok(Acted::Bound));
+
+    assert_eq!(bench.card().probe.endpoint.id, SECOND_ID, "the role's card is the endpoint picked");
+    assert_eq!(bench.place().bound(None).map(|listed| listed.name.as_str()), Some("IN 2"));
 }

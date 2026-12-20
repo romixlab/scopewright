@@ -5,7 +5,8 @@
 //! and joins the recording's tape as a file's run does once the take ends: by a stop, or by itself when the device goes.
 //! A take that ended with no frame leaves no run on a tape. What the card is and how it was set goes with the run
 //! twice: the recorder keeps the endpoint's source in the run's settings, and its sound item
-//! ([sw_sound::card_source]) gives the lane its line.
+//! ([sw_sound::card_source]) gives the lane its line and names the take: its role and its number, one more than the
+//! highest of the role's takes on the project's tapes. The endpoint's server keeps how the take stands for its clients.
 
 use crate::lock::locked;
 use crate::marks;
@@ -13,13 +14,16 @@ use crate::state::Session;
 use eventfull_audio_record::{RecorderOptions, Recording};
 use std::sync::{Arc, Weak};
 use sw_api_types::{SessionTime, TapeId};
-use sw_capture::eventfull_store::RunOptions;
-use sw_capture::{SoundTake, SoundTakeError, Taken};
+use sw_capture::eventfull_store::{RunOptions, Store};
+use sw_capture::{SoundTake, SoundTakeError, TakeCalls, Taken};
 use sw_devices::{SoundError, SoundInput, SoundOpened};
 use sw_items::tape::FILE_NAME_MAX;
-use sw_session::Joins;
+use sw_session::{Joins, RunKind};
+use sw_sound::TakeName;
 use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// A sound card's input picked for a recording, opened.
 pub(crate) struct Opened {
@@ -90,8 +94,13 @@ fn take(
     let at = session.clock.now();
     // the wall time of the start tells this stream's clock from the endpoint's others
     let epoch = wall_zero.0.saturating_add(at.raw()).cast_unsigned();
+    let take = TakeName {
+        role: role.to_owned(),
+        number: next_number(session, &store, role),
+    };
     let mut options = RecorderOptions::new(RunOptions { nonce, ..RunOptions::deterministic() }, epoch);
-    options.application = sw_sound::card_source(&source).and_then(|card| sw_sound::source_item(&card).ok());
+    options.number = take.number;
+    options.application = sw_sound::card_source(&source, &take).and_then(|card| sw_sound::source_item(&card).ok());
     let name = MaxLen::new(sw_actors::clipped(&source.endpoint.name, FILE_NAME_MAX)).ok();
     let place = Place {
         session: Arc::downgrade(session),
@@ -100,8 +109,27 @@ fn take(
         role: role.to_owned(),
         name,
     };
-    let tell = Box::new(move |notice| input.tell(notice));
-    SoundTake::begin(&store, (stream, &source), options, (Box::new(move |ended| place.ended(ended)), tell))
+    let keeper = Arc::clone(&input);
+    let calls = TakeCalls {
+        notice: Box::new(move |notice| input.tell(notice)),
+        so_far: Box::new(move |take| keeper.keep_take(take)),
+        done: Box::new(move |ended| place.ended(ended)),
+    };
+    SoundTake::begin(&store, (stream, &source), options, calls)
+}
+
+/// The number of the next take of `role`: one more than the highest on the project's tapes, 1 for the first.
+fn next_number(session: &Session, store: &Store, role: &str) -> Count<Item, u32> {
+    let runs: Vec<_> = {
+        let tapes = session.tapes();
+        let runs = tapes.list().iter().flat_map(|tape| tape.runs());
+        runs.filter(|run| run.kind() == RunKind::File).map(|run| run.id()).collect()
+    };
+    let numbers = runs.into_iter().filter_map(|run| {
+        let source = sw_sound::source_of(&store.run_record(run).ok()?)?;
+        TakeName::of(&source).filter(|take| take.role == role).map(|take| take.number.get())
+    });
+    Count::new(numbers.max().unwrap_or(0).saturating_add(1))
 }
 
 /// Where a take's run goes once it ends.

@@ -65,6 +65,8 @@ sw_timeline_ui = { workspace = true }
 sw_tree_ui = { workspace = true }
 sw_uart_ui = { workspace = true }
 sw_audio_in_ui = { workspace = true }
+# the frames a panel has to draw itself before its toast opens another (DEV-20)
+exact_units = { workspace = true }
 # The settings in layers, and their pages in the Settings window with the origin of each value (PLAT-18)
 sw_settings = { workspace = true }
 vc_settings = { workspace = true }
@@ -147,12 +149,13 @@ ww_si = { workspace = true, features = ["std"] }
 ve_basics = { workspace = true, features = ["test-support"] }
 # a fake resume probe and prefetcher, so neither the process's faults nor its memory decide a test
 ve_os = { workspace = true, features = ["fakes"] }
-
-# the UMC202HD recorded on its PC: the format asked, the take read back (DEV-19); the panel's calls (DEV-20)
-[target.'cfg(windows)'.dev-dependencies]
-eventfull_audio_in = { workspace = true }
-eventfull_audio_record = { workspace = true }
+# a fake sound card that loses frames, for the toasts of its takes (DEV-20); on Windows also the real card's panel calls
+eventfull_audio_in = { workspace = true, features = ["fakes"] }
 sw_audio_in = { workspace = true }
+
+# the UMC202HD recorded on its PC: the format asked, the take read back (DEV-19)
+[target.'cfg(windows)'.dev-dependencies]
+eventfull_audio_record = { workspace = true }
 
 [lints]
 workspace = true

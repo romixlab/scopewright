@@ -5,6 +5,7 @@
 //! After an intended visual change: `just snapshots`, then commit the PNG files under `tests/snapshots/`.
 
 mod states;
+mod toasts;
 
 use egui::accesskit::Role;
 use egui::vec2;
@@ -57,7 +58,9 @@ impl Bench {
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
         let root = tempfile::tempdir().expect("a scratch folder");
         commands.use_folders(sw_paths::Folders::under(root.path().to_owned()));
-        let port = SoundPort::new(Arc::new(FakeHub::new()), Arc::new(FakeInput::new(endpoint)));
+        let mut input = FakeInput::new(endpoint);
+        input.endpoints.push(second());
+        let port = SoundPort::new(Arc::new(FakeHub::new()), Arc::new(input));
         commands.use_hub(Arc::new(port));
         let api = commands.caller();
         let (cx, role) = (CallContext::local(), RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short")));
@@ -89,6 +92,14 @@ impl Bench {
         h.run_steps(6);
         h
     }
+}
+
+/// The UMC202HD's other input, an endpoint of its own.
+fn second() -> FakeEndpoint {
+    let mut endpoint = FakeEndpoint::umc202hd();
+    endpoint.endpoint.id = "umc-second".to_owned();
+    endpoint.endpoint.name = "IN 2".to_owned();
+    endpoint
 }
 
 /// The UMC202HD with its gain at −12 dB on both channels.
@@ -203,4 +214,40 @@ fn record_is_off_while_the_card_is_held_and_denied() {
         h.get_by_role_and_label(Role::Button, "Record").accesskit_node().is_disabled(),
         "held and denied keep it from starting"
     );
+}
+
+#[test]
+fn a_label_typed_in_the_header_is_kept_by_the_hub() {
+    let bench = Bench::new(FakeEndpoint::umc202hd());
+    let mut h = bench.panel();
+    until(&mut h, "the label's field is on", |h| {
+        h.query_by_label("Label of audio0").is_some_and(|field| !field.accesskit_node().is_disabled())
+    });
+
+    h.get_by_label("Label of audio0").click();
+    h.run_steps(2);
+    h.get_by_label("Label of audio0").type_text("bench mic");
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    until_shown(&mut h, "Label set");
+
+    let place = block_on(sw_audio_in::place::place(bench.api.clone(), ROLE.to_owned())).expect("reads");
+    assert_eq!(place.bound(None).and_then(|listed| listed.label.as_deref()), Some("bench mic"));
+}
+
+#[test]
+fn the_role_moves_to_the_endpoint_picked_in_the_panel() {
+    let bench = Bench::new(FakeEndpoint::umc202hd());
+    let mut h = bench.panel();
+    until(&mut h, "the bind button is on", |h| {
+        let button = h.query_by_role_and_label(Role::Button, "Bind to another endpoint…");
+        button.is_some_and(|button| !button.accesskit_node().is_disabled())
+    });
+
+    click(&mut h, "Bind to another endpoint…");
+    h.get_by_label_contains("IN 2 · ").click();
+    until_shown(&mut h, "Bound: the role records this endpoint now");
+
+    assert_eq!(bench.card().probe.endpoint.name, "IN 2");
+    until(&mut h, "the panel shows it", |h| h.state().endpoint_name().as_deref() == Some("IN 2"));
 }

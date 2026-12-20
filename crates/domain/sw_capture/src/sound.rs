@@ -3,14 +3,17 @@
 //! The stream blocks while it waits for a block, so a take runs on a thread of its own, never on the UI thread or in
 //! a task. The samples stay as the device delivered them, in its container and valid bits; a block missing, an
 //! overrun or a jump back is marked on the run, never filled or dropped unmarked. What the person must know while it
-//! runs, each [NoticeOwned] a stream event gives, is kept for [SoundTake::notices] and told to the caller's [Tell].
+//! runs, each [NoticeOwned] a stream event gives, is kept for [SoundTake::notices] and told to the caller, and so is
+//! the take as it stands: its length, its size in the store and its marks ([TakeCalls]).
 
 use crate::locked;
-use eventfull_audio_in::{Captured, NoticeOwned, RefusalOwned, SourceOwned};
+use eventfull_audio_in::{Captured, NoticeOwned, Rate, RefusalOwned, SourceOwned, TakeOwned};
 use eventfull_audio_record::{Finished, RecordError, Recorder, RecorderOptions};
 use eventfull_core::RunId;
 use eventfull_store::Store;
 use eventfull_time::ClockKey;
+use exact_units::Count;
+use exact_units::units::{Frame, Item};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -72,8 +75,15 @@ pub struct Taken {
 /// run, or tells why there is none.
 pub type TakeDone = Box<dyn FnOnce(Result<Taken, SoundTakeError>) + Send>;
 
-/// What a take's thread tells the caller of each notice as it comes: the endpoint's server keeps it for its clients.
-pub type Tell = Box<dyn Fn(NoticeOwned) + Send>;
+/// What a take's thread calls as the take goes on.
+pub struct TakeCalls {
+    /// Gets each notice as it comes: the endpoint's server keeps it for its clients.
+    pub notice: Box<dyn Fn(NoticeOwned) + Send>,
+    /// Gets the take as it stands: at its start, as it grows, at each mark, and closed, its whole size read.
+    pub so_far: Box<dyn Fn(TakeOwned) + Send>,
+    /// Gets the run closed, last.
+    pub done: TakeDone,
+}
 
 /// A sound card's stream being recorded on a thread of its own, its samples as the device delivered them.
 pub struct SoundTake {
@@ -91,17 +101,17 @@ impl core::fmt::Debug for SoundTake {
 
 impl SoundTake {
     /// Begins the run of `stream`, opened as `source` says, in `store`, starts the device and records it until
-    /// [Self::stop] or the stream's end, telling each notice to `tell`; then `done` gets the run closed.
+    /// [Self::stop] or the stream's end, telling `calls` what happens; at last its `done` gets the run closed.
     ///
     /// # Errors
     ///
     /// [SoundTakeError::Record] when the recorder refuses the run, [SoundTakeError::Refused] when the device does not
     /// start, [SoundTakeError::Thread] without a thread: the run is closed then, holding what it has.
     pub fn begin(
-        store: &Store,
+        store: &Arc<Store>,
         (mut stream, source): (SoundStream, &SourceOwned),
         options: RecorderOptions,
-        (done, tell): (TakeDone, Tell),
+        calls: TakeCalls,
     ) -> Result<Self, SoundTakeError> {
         let recorder = Recorder::begin(store, source, options)?;
         let run = recorder.run();
@@ -112,11 +122,11 @@ impl SoundTake {
         let stop = Arc::new(AtomicBool::new(false));
         let notices = Arc::new(Mutex::new(Vec::new()));
         let (asked, told) = (Arc::clone(&stop), Arc::clone(&notices));
-        let mut held = Some((stream, recorder));
-        let spawned = std::thread::Builder::new().name(THREAD.to_owned()).spawn({
-            let (stream, recorder) = held.take().expect("held until the thread takes it");
-            move || done(record((stream, recorder), &asked, (&told, &tell)))
-        });
+        let telling = Telling::new(Arc::clone(store), calls.so_far, source.stream.format.rate);
+        let (done, notice) = (calls.done, calls.notice);
+        let spawned = std::thread::Builder::new()
+            .name(THREAD.to_owned())
+            .spawn(move || done(record((stream, recorder), &asked, (&told, &*notice), telling)));
         match spawned {
             Ok(thread) => Ok(Self { run, stop, notices, thread: Some(thread) }),
             Err(error) => Err(SoundTakeError::Thread(error)),
@@ -151,12 +161,76 @@ impl Drop for SoundTake {
     }
 }
 
-/// Records `stream` until it is `asked` to stop and the device's last blocks came, keeping each notice in `told` and
-/// telling it to `tell`.
+/// Tells the caller how a take stands, its size read from the store it is written to.
+struct Telling {
+    store: Arc<Store>,
+    so_far: Box<dyn Fn(TakeOwned) + Send>,
+    /// What the take grows by between two reads of its size, half a second of frames; a new mark is told at once.
+    every: Count<Frame, u64>,
+    /// The length its size is read at next.
+    due: Count<Frame, u64>,
+    /// Its marks as last told, those that went counted.
+    marks: Count<Item, u64>,
+    /// Whether its size reads: after a failure it is not asked again, the recording goes on.
+    reads: bool,
+}
+
+impl Telling {
+    fn new(store: Arc<Store>, so_far: Box<dyn Fn(TakeOwned) + Send>, rate: Rate) -> Self {
+        Self {
+            store,
+            so_far,
+            every: Count::new(u64::from((rate / 2).get())),
+            due: Count::new(0),
+            marks: Count::new(0),
+            reads: true,
+        }
+    }
+
+    /// Tells the take of `recorder` when it has a new mark or grew by [Self::every].
+    fn tell(&mut self, recorder: &mut Recorder) {
+        let take = recorder.so_far();
+        let marks = Count::new((take.marks.len() as u64).saturating_add(take.marks_dropped.get()));
+        let grown = take.length >= self.due;
+        if !grown && marks == self.marks {
+            return;
+        }
+        self.marks = marks;
+        if grown {
+            self.due = Count::new(take.length.get().saturating_add(self.every.get()).max(1));
+            let read = self.reads.then(|| recorder.measure(&self.store));
+            self.read(read);
+        }
+        (self.so_far)(recorder.so_far().clone());
+    }
+
+    /// Tells the take as `finished` closed it.
+    fn closed(&mut self, finished: &mut Finished) {
+        let read = self.reads.then(|| finished.measure(&self.store));
+        self.read(read);
+        (self.so_far)(finished.take.clone());
+    }
+
+    /// Takes what a `read` of the size came to; a failure is logged once.
+    fn read(&mut self, read: Option<Result<(), RecordError>>) {
+        if let Some(Err(error)) = read {
+            self.reads = false;
+            logweaver_marks::warn!(
+                name: "capture.sound_size_unread",
+                "the size of a sound take cannot be read: {error}",
+                error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
+            );
+        }
+    }
+}
+
+/// Records `stream` until it is `asked` to stop and the device's last blocks came, keeping each notice in `told`,
+/// telling it to `tell` and the take as it stands to `telling`.
 fn record(
     (mut stream, mut recorder): (SoundStream, Recorder),
     asked: &AtomicBool,
-    (told, tell): (&Mutex<Vec<NoticeOwned>>, &Tell),
+    (told, tell): (&Mutex<Vec<NoticeOwned>>, &dyn Fn(NoticeOwned)),
+    mut telling: Telling,
 ) -> Result<Taken, SoundTakeError> {
     let mut stopping = false;
     let written = loop {
@@ -169,6 +243,7 @@ fn record(
         if let Err(error) = turn(&mut stream, &mut recorder, (told, tell)) {
             break Err(error);
         }
+        telling.tell(&mut recorder);
         if recorder.stopped() {
             break Ok(());
         }
@@ -176,12 +251,18 @@ fn record(
     let clock = recorder.clock().key();
     let finished = recorder.finish();
     written?;
-    Ok(Taken { finished: finished?, clock })
+    let mut finished = finished?;
+    telling.closed(&mut finished);
+    Ok(Taken { finished, clock })
 }
 
 /// Waits for the next of `stream`'s blocks or events and writes it with `recorder`; a turn with none lets the recorder
 /// look at the time. An event the person must know of is kept in `told` and told to `tell`.
-fn turn(stream: &mut SoundStream, recorder: &mut Recorder, (told, tell): (&Mutex<Vec<NoticeOwned>>, &Tell)) -> Result<(), SoundTakeError> {
+fn turn(
+    stream: &mut SoundStream,
+    recorder: &mut Recorder,
+    (told, tell): (&Mutex<Vec<NoticeOwned>>, &dyn Fn(NoticeOwned)),
+) -> Result<(), SoundTakeError> {
     let next = stream.next(Duration::from_millis(WAIT.get())).map_err(SoundTakeError::Refused)?;
     let Some(captured) = next else {
         return recorder.idle().map_err(SoundTakeError::Record);

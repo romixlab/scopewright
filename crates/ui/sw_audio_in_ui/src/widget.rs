@@ -33,6 +33,23 @@ inventory::submit!(WidgetKind {
     },
 });
 
+/// Whether `widget` is the panel of the card of `role`.
+pub fn is_input_of(widget: &dyn Widget, role: &str) -> bool {
+    // the tab's text starts with the role once the panel knows its endpoint, and ends with it before
+    widget.base_title() == TITLE && widget.widget_text().text().split(' ').any(|word| word == role)
+}
+
+/// Where the panel of `role` notes the frame it drew last.
+fn drawn_id(role: &str) -> Id {
+    Id::new(("audio-input-drawn", role))
+}
+
+/// Whether the panel of the card of `role` was drawn this frame or the one before: its tab is in front.
+pub fn was_drawn(ctx: &egui::Context, role: &str) -> bool {
+    let drawn = ctx.data(|data| data.get_temp::<u64>(drawn_id(role)));
+    drawn.is_some_and(|drawn| drawn.saturating_add(1) >= ctx.cumulative_frame_nr())
+}
+
 /// The panel of the sound card of one role.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -74,6 +91,8 @@ impl Widget for AudioInWidget {
             ve_theme::props::notice(ui, Tone::Crit, "This panel names no sound card: open it from a device's API.");
             return;
         }
+        let frame = ui.ctx().cumulative_frame_nr();
+        ui.ctx().data_mut(|data| data.insert_temp(drawn_id(&self.role), frame));
         sw_panels::show(self.panel.as_mut(), ui, AudioInPanel::ui);
     }
 

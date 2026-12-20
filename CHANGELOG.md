@@ -25,6 +25,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `session.analyses.start` copies the events whose field is in a range to a labelled lane of their own (TL-263).
 - `session.analyses.start` counts events per bin of a field and per window as a heat-map lane (TL-264).
 - The demo loop records CAN frames through 8 filter lanes, then folds them into an ID heat map (PLAT-61).
+- A role's takes are numbered, kept with the take, and the card serves its take's size and marks (DEV-20).
+- The audio input panel shows the take's size and number, and a strip of its gaps and gain changes (DEV-20).
+- The audio input panel labels the role's device and binds the role to another endpoint (DEV-20).
+- Toasts tell of gaps, gain changes and a lost device while a sound card records (DEV-20).
 
 ### Changed
 

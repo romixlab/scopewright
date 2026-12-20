@@ -3,10 +3,13 @@
 //!
 //! The recorder keeps the endpoint's whole source in the run's settings; this item is the part the lane reads: the
 //! format as the device delivered it, the backend in the container's place, and as tags what the person must see of the
-//! card: its endpoint, device, USB id and driver, its gain stage and mute at the open, and the setup the person gave.
+//! card: the role it was under and which of its takes it is, its endpoint, device, USB id and driver, its gain stage
+//! and mute at the open, and the setup the person gave.
 
 use crate::source::cut;
 use eventfull_audio_in::{Container, SampleKind, SourceOwned};
+use exact_units::Count;
+use exact_units::units::Item;
 use sw_items::sound::{FORMAT_NAME_MAX, SampleFormat, SoundSourceOwned, SoundTagOwned, TAG_NAME_MAX, TAG_VALUE_MAX, TAGS_MAX};
 use ww_api::prelude::MaxLen;
 use ww_si::Hz;
@@ -14,12 +17,37 @@ use ww_si::Hz;
 /// The codec of every sound card's take: samples as the device delivered them.
 const CODEC: &str = "PCM";
 
-/// What the take of a sound card's input with `source` says of itself; its length is not known while it runs. `None`
-/// for a sample kind newer than this build, which the recorder refuses before a take starts.
-pub fn card_source(source: &SourceOwned) -> Option<SoundSourceOwned> {
+/// The tag of the role a take was recorded under.
+const ROLE_TAG: &str = "role";
+
+/// The tag of a take's number among its role's.
+const TAKE_TAG: &str = "take";
+
+/// Which take of which role a recording is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TakeName {
+    /// The role its card was under.
+    pub role: String,
+    /// Which of the role's takes it is, counted from 1.
+    pub number: Count<Item, u32>,
+}
+
+impl TakeName {
+    /// Which take the run whose item is `source` is; `None` for a file's, and for a take recorded before its number was
+    /// kept.
+    pub fn of(source: &SoundSourceOwned) -> Option<Self> {
+        let tag = |name: &str| source.tags.iter().find(|tag| tag.name.as_str() == name).map(|tag| tag.value.as_str());
+        let number = tag(TAKE_TAG)?.parse().ok()?;
+        Some(Self { role: tag(ROLE_TAG)?.to_owned(), number: Count::new(number) })
+    }
+}
+
+/// What the take `name` of a sound card's input with `source` says of itself; its length is not known while it runs.
+/// `None` for a sample kind newer than this build, which the recorder refuses before a take starts.
+pub fn card_source(source: &SourceOwned, name: &TakeName) -> Option<SoundSourceOwned> {
     let format = &source.stream.format;
-    let tags = card_tags(source).into_iter().take(TAGS_MAX).map(|(name, value)| SoundTagOwned {
-        name: cut::<TAG_NAME_MAX>(&name),
+    let tags = card_tags(source, name).into_iter().take(TAGS_MAX).map(|(tag, value)| SoundTagOwned {
+        name: cut::<TAG_NAME_MAX>(&tag),
         value: cut::<TAG_VALUE_MAX>(&value),
     });
     Some(SoundSourceOwned {
@@ -47,10 +75,12 @@ fn sample_format(kind: SampleKind, container: Container) -> Option<SampleFormat>
     })
 }
 
-/// The tags of a take of `source`, name and value, in the order the lane shows them.
-fn card_tags(source: &SourceOwned) -> Vec<(String, String)> {
+/// The tags of the take `name` of `source`, name and value, in the order the lane shows them.
+fn card_tags(source: &SourceOwned, name: &TakeName) -> Vec<(String, String)> {
     let endpoint = &source.endpoint;
     let mut tags = vec![
+        (ROLE_TAG.to_owned(), name.role.clone()),
+        (TAKE_TAG.to_owned(), name.number.get().to_string()),
         ("endpoint".to_owned(), endpoint.name.clone()),
         ("device".to_owned(), endpoint.device.clone()),
         ("endpoint id".to_owned(), endpoint.id.clone()),

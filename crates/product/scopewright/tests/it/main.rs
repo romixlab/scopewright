@@ -9,6 +9,7 @@ mod audio_panel;
 mod dated;
 mod devices;
 mod import;
+mod inputs;
 #[cfg(target_os = "linux")]
 mod install;
 mod keep;
