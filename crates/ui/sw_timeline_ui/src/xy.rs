@@ -3,7 +3,7 @@
 //! context (module `linked`): a click on the path puts the cursor at that sample's time, and the timeline's cursor
 //! shows on the path as a dot. While the run records, it reads the path again every [GROWTH_CHECK].
 
-use crate::{XY_VIEW, linked};
+use crate::linked;
 use eventfull_time::Clock;
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::xy::{XyFrame, XyLayer, XyResponse, XyView};
@@ -18,6 +18,7 @@ use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair};
 use sw_capture::eventfull_store::{Described, StoreError};
 use sw_capture::{Captures, Tick, Ticks};
 use sw_commands::Commands;
+use sw_jobs::xy::XY_VIEW;
 use sw_panels::WidgetKind;
 use ve_theme::Tone;
 use ve_widget::context::Context;

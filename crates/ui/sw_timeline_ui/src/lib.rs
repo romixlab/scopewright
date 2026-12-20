@@ -92,8 +92,8 @@ pub fn is_timeline(widget: &dyn Widget) -> bool {
 }
 pub use histogram::{EVENT_HISTOGRAM, HistogramWidget};
 pub use linked::view_context;
-pub use table::{EVENT_TABLE, EventTableWidget};
 pub use sw_jobs::xy::XY_VIEW;
+pub use table::{EVENT_TABLE, EventTableWidget};
 pub use xy::{SAMPLES_MAX, XyFailure, XyWidget};
 
 /// The widget's entry in the open-widget menu.

@@ -222,7 +222,7 @@ impl Analyses {
             sw_jobs::offers::TABLE | sw_jobs::offers::HISTOGRAM => widget_call(api, &chosen.id, sw_jobs::rate::events_of(store, track)?),
             id if id.starts_with(sw_jobs::xy::PREFIX) => {
                 let pair = sw_jobs::xy::pair_of(store, track, id)?;
-                Some(opened(api, crate::XY_VIEW, WidgetSourceOwned::Pair(pair), "XY view"))
+                Some(opened(api, sw_jobs::xy::XY_VIEW, WidgetSourceOwned::Pair(pair), "XY view"))
             }
             _ => self.of_result(api, chosen),
         }
