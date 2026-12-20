@@ -11294,6 +11294,28 @@
       "description": "The selected items, time range and tracks.",
       "title": "Selection"
     },
+    "SeriesChannel": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackId",
+          "description": "The series track."
+        },
+        "channel": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The channel, from 0."
+        }
+      },
+      "required": [
+        "track",
+        "channel"
+      ],
+      "additionalProperties": false,
+      "description": "One channel of a series track: the left of a stereo sound, the only one of a mono track.",
+      "title": "SeriesChannel"
+    },
     "SessionError": {
       "oneOf": [
         {
@@ -12687,12 +12709,12 @@
           "description": "The run both tracks are in."
         },
         "x": {
-          "$ref": "#/$defs/TrackId",
-          "description": "The track drawn across."
+          "$ref": "#/$defs/SeriesChannel",
+          "description": "The channel drawn across."
         },
         "y": {
-          "$ref": "#/$defs/TrackId",
-          "description": "The track drawn up."
+          "$ref": "#/$defs/SeriesChannel",
+          "description": "The channel drawn up."
         }
       },
       "required": [
@@ -12701,7 +12723,7 @@
         "y"
       ],
       "additionalProperties": false,
-      "description": "Two series tracks of one run, drawn against each other: the XY view's x and y (TL-262).",
+      "description": "Two channels of series of one run, drawn against each other: the XY view's x and y (TL-262). The two may be channels of one track, such as the left and right of a stereo sound.",
       "title": "TrackPair"
     },
     "TrackRef": {

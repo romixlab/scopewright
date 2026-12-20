@@ -17,8 +17,8 @@ use crate::process::Process;
 use std::sync::Arc;
 use sw_actors::Access;
 use sw_api_types::{
-    LAYOUT_NAME_MAX, LimitError, RoleOwned, RunId, SessionSpan, SourceRefOwned, TrackId, TrackPair, TrackRef, WIDGET_KIND_MAX,
-    WidgetRefOwned, WidgetSourceOwned,
+    LAYOUT_NAME_MAX, LimitError, RoleOwned, RunId, SeriesChannel, SessionSpan, SourceRefOwned, TrackId, TrackPair, TrackRef,
+    WIDGET_KIND_MAX, WidgetRefOwned, WidgetSourceOwned,
 };
 use sw_devices::{RolesError, Wanted};
 use sw_layouts::{Arrangement, Current, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
@@ -280,7 +280,12 @@ fn source_of(source: WidgetSourceOwned, arg: u8) -> Reply<Source> {
     Ok(match source {
         WidgetSourceOwned::Device(source) => Source::Device { role: source.role.0.into_inner(), path: source.path.into_inner() },
         WidgetSourceOwned::Track(TrackRef { run, track }) => Source::Track { record: run.record, nonce: run.nonce, track: track.0 },
-        WidgetSourceOwned::Pair(TrackPair { run, x, y }) => Source::Pair { record: run.record, nonce: run.nonce, x: x.0, y: y.0 },
+        WidgetSourceOwned::Pair(TrackPair { run, x, y }) => Source::Pair {
+            record: run.record,
+            nonce: run.nonce,
+            x: (x.track.0, x.channel),
+            y: (y.track.0, y.channel),
+        },
         WidgetSourceOwned::Unknown(_) => return Err(invalid(arg, "a widget's source of a later version")),
     })
 }
@@ -298,8 +303,8 @@ fn widget_source(source: &Source) -> Option<WidgetSourceOwned> {
         }),
         Source::Pair { record, nonce, x, y } => WidgetSourceOwned::Pair(TrackPair {
             run: RunId { record: *record, nonce: *nonce },
-            x: TrackId(*x),
-            y: TrackId(*y),
+            x: SeriesChannel { track: TrackId(x.0), channel: x.1 },
+            y: SeriesChannel { track: TrackId(y.0), channel: y.1 },
         }),
     })
 }

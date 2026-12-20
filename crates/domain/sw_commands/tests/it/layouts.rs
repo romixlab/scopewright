@@ -6,7 +6,7 @@ use crate::hub::{key, plug, role};
 use crate::project::reach;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{RoleOwned, RunId, SourceRefOwned, TrackId, TrackPair, TrackRef, WidgetSourceOwned};
+use sw_api::sw_api_types::{RoleOwned, RunId, SeriesChannel, SourceRefOwned, TrackId, TrackPair, TrackRef, WidgetSourceOwned};
 use sw_devices_api::Hub as _;
 use sw_layouts_api::{LayoutError, Layouts as _};
 use sw_view_api::View as _;
@@ -79,12 +79,9 @@ async fn a_widget_on_a_track_keeps_its_track_through_a_save_and_a_load() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_widget_on_two_tracks_keeps_both_through_a_save_and_a_load() {
-    let pair = TrackPair {
-        run: RunId { record: [5; 16], nonce: 9 },
-        x: TrackId(42),
-        y: TrackId(43),
-    };
+async fn a_widget_on_two_channels_keeps_both_through_a_save_and_a_load() {
+    let (x, y) = (SeriesChannel { track: TrackId(42), channel: 0 }, SeriesChannel { track: TrackId(42), channel: 1 });
+    let pair = TrackPair { run: RunId { record: [5; 16], nonce: 9 }, x, y };
     keeps_its_source_through_a_save_and_a_load(WidgetSourceOwned::Pair(pair)).await;
 }
 

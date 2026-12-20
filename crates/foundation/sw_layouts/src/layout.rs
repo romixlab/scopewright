@@ -48,10 +48,10 @@ pub enum Source {
         record: [u8; 16],
         /// The nonce of the tracks' run.
         nonce: u64,
-        /// The id of the track drawn across.
-        x: u64,
-        /// The id of the track drawn up.
-        y: u64,
+        /// The id of the track drawn across and its channel.
+        x: (u64, u16),
+        /// The id of the track drawn up and its channel.
+        y: (u64, u16),
     },
 }
 
@@ -218,7 +218,7 @@ mod tests {
         };
         let xy = Widget {
             kind: "xy-view".to_owned(),
-            source: Some(Source::Pair { record: [7; 16], nonce: 3, x: 9, y: 10 }),
+            source: Some(Source::Pair { record: [7; 16], nonce: 3, x: (9, 0), y: (9, 1) }),
             instance: 0,
         };
         let pinned = NamedRole {
