@@ -1,0 +1,51 @@
+[package]
+name = "sw_sound_card_ui"
+description = "The sound card view: an input's notices, the format it records and the setup of its inputs"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# the card's API: its probe, notices, format and setup
+eventfull_audio_in = { workspace = true }
+# the view as a widget of the app's tiles: its kind for layouts, its saved form
+inventory = { workspace = true }
+serde = { workspace = true }
+typetag = { workspace = true }
+ve_widget = { workspace = true }
+# the session's commands, the runner of the view's requests, and the dedicated view of AudioInputApi
+sw_panels = { workspace = true }
+# the command API's local traits: the devices through the gate
+sw_api = { workspace = true, features = ["local"] }
+# the device of a role, its API's model and a request by path
+sw_tree = { workspace = true }
+# a panel's requests, run from its frames
+ve_basics = { workspace = true }
+ve_theme = { workspace = true }
+# a request and its answer by path, the answers' bytes decoded, the model's items by name
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true }
+# how often the card is read again
+ww_si = { workspace = true, features = ["std", "time"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+eventfull_audio_in = { workspace = true, features = ["fakes"] }
+futures-lite = { workspace = true }
+sw_actors = { workspace = true }
+sw_commands = { workspace = true }
+sw_devices = { workspace = true, features = ["test-support"] }
+sw_paths = { workspace = true }
+sw_ui_testkit = { workspace = true }
+tempfile = { workspace = true }
+# the brand faces in the snapshots, which the app installs itself
+ve_theme = { workspace = true, features = ["fonts"] }
+
+[lints]
+workspace = true
