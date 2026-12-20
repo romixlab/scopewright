@@ -36,6 +36,15 @@ const PWM_PX: u16 = 28;
 /// The PWM scene's filtered outputs across the time axis.
 const FILTERED_PX: u16 = 48;
 
+/// The CAN scene's frame lane across the time axis: one dense band.
+const CAN_LANE_PX: u16 = 32;
+
+/// The CAN scene's filter lanes across the time axis: 8 of them stack the word's rows.
+const FILTER_LANE_PX: u16 = 22;
+
+/// The CAN scene's heat map across the time axis: 32 identifier rows, 5 px each.
+const HEAT_MAP_PX: u16 = 160;
+
 /// The share of the width the XY tile takes, right of the timeline, while a scene draws two series against each other.
 const XY_SHARE: f32 = 0.45;
 
@@ -74,6 +83,8 @@ pub(crate) struct Session {
     pub(crate) stores: u64,
     /// Its name, which heads the timeline.
     pub(crate) name: String,
+    /// What finds the API snapshots a track's items leave out: the CAN scene's filters and heat map read frames with it.
+    pub(crate) snapshots: Option<&'static ww_snapshots::Resolver>,
 }
 
 /// The panel's demo loop: none until a frame finds the session empty and the loop allowed.
@@ -115,7 +126,7 @@ impl Demo {
         let idle = session.empty && !session.records;
         self.end_on(ctx, session, allowed);
         if self.playing.is_none() && allowed && idle && ctx.data(|d| d.get_temp::<bool>(stopped_id()).is_none()) {
-            self.playing = Some(Playing::new(session.stores));
+            self.playing = Some(Playing::new(session.stores, session.snapshots));
         }
         self.playing.as_mut()
     }
@@ -170,10 +181,10 @@ struct Playing {
 }
 
 impl Playing {
-    /// The loop at its start, on the session's store count `stores`.
-    fn new(stores: u64) -> Self {
+    /// The loop at its start, on the session's store count `stores`, its scenes reading items with `snapshots`.
+    fn new(stores: u64, snapshots: Option<&'static ww_snapshots::Resolver>) -> Self {
         Self {
-            director: Director::new(),
+            director: Director::new(snapshots),
             stores,
             last: None,
             stopped: false,
@@ -293,6 +304,9 @@ impl Shown {
                 LaneKind::Spectrogram => SPECTROGRAM_PX,
                 LaneKind::Pwm => PWM_PX,
                 LaneKind::Filtered => FILTERED_PX,
+                LaneKind::Frames => CAN_LANE_PX,
+                LaneKind::FilteredFrames => FILTER_LANE_PX,
+                LaneKind::FramesPerId => HEAT_MAP_PX,
                 _ => BITS_PX,
             };
             self.layout.lane_mut(lane.track).set_size_px(Orientation::Horizontal, Some(px));

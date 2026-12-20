@@ -106,7 +106,7 @@ sw_commands = { layer = "domain", wasm = true, desc = "Implements the command AP
 sw_reader = { layer = "domain", wasm = true, desc = "Reads a capture's tracks: items in time order, their values as fields and text, a series as a signal", deps = ["sw_capture", "sw_items"] }
 sw_jobs = { layer = "domain", wasm = true, desc = "A session's jobs: long commands run in the background, their progress and limits, and the analyses of tracks run as jobs", deps = ["sw_api_types", "sw_capture", "sw_items", "sw_session", "sw_session_api", "sw_settings", "sw_sound", "sw_producers"] }
 sw_producers = { layer = "domain", wasm = true, desc = "The eventfull producers run over a track of the store: the bursts of a series, and the rate, filter and heat map of an events track, each writing its result as a run of its own", deps = ["sw_capture", "sw_items"] }
-sw_demo = { layer = "domain", wasm = true, desc = "The start page's demo loop: scenes whose signals draw the word SCOPEWRIGHT, written into a store of its own", deps = ["sw_capture", "sw_sound"] }
+sw_demo = { layer = "domain", wasm = true, desc = "The start page's demo loop: scenes whose signals draw the word SCOPEWRIGHT, written into a store of its own", deps = ["sw_capture", "sw_sound", "sw_can", "sw_producers"] }
 sw_link = { layer = "domain", wasm = true, desc = "Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another machine, later a session served elsewhere", deps = ["sw_decode_api"] }
 
 # --- domain: one crate per standard interface (UART, I2C, GPIO, ADC) and per device

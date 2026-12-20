@@ -50,8 +50,14 @@ This file is the single source of truth for what Scopewright does, what is broke
   `pwm.rs`, `scene/pwm.rs`; the tile in `crates/ui/sw_timeline_ui/src/demo.rs`).
 - 📋 **PLAT-60 Demo project**: the empty timeline's *Try the demo* stops the loop and opens every scene as an untitled
   project to explore, each scene a tape. The live fake Portwright stays PLAT-10.
-- 📋 **PLAT-61 Demo CAN**: a CAN bus with 8 filter tracks (TL-263) draws the word in frame densities, bursts as
+- ✅ **PLAT-61 Demo CAN**: a CAN bus with 8 filter tracks (TL-263) draws the word in frame densities, bursts as
   vertical strokes and dense runs as horizontal ones; the filters then fold into an ID heat map (TL-264).
+  - Done: scene 5 records about 10,000 frames at 500 kbit/s over 6 s, a row of the word 4 identifiers, a column
+    50 ms; each frame carries the letter it draws. 8 filters of 16 identifiers follow the frames live, the top lane the
+    highest. Then the filter lanes fold into one heat map of frames per identifier (`crates/domain/sw_demo/src/can.rs`,
+    `scene/can.rs`). The filters and the heat map are the app's producers (`sw_producers`), which read the frames'
+    identifiers with the app's API snapshots.
+  - Tests: `sw_demo/tests/it/main.rs` (the frames pass the filters whole, the heat map's grid is 120 by 32).
 - 📋 **PLAT-3 Translations**: every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then
   denies literals.
 - 📋 **PLAT-4 `--version` on Windows**: a release build has no console, so the line is lost there.

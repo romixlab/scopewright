@@ -11,10 +11,22 @@ publish = false
 
 [dependencies]
 eventfull_dsp = { workspace = true }
+# scene 5's filter lanes and heat map: their settings and errors (PLAT-61)
+eventfull_filter = { workspace = true }
+eventfull_histogram = { workspace = true }
 libm = { workspace = true }
 sw_capture = { workspace = true }
+# scene 5's frame track and its frames' times on the bus
+sw_can = { workspace = true }
+# scene 5's filters and heat map, the app's own producers
+sw_producers = { workspace = true }
 sw_sound = { workspace = true }
 ww_si = { workspace = true }
+# the app's API snapshots, which scene 5's filters and heat map read the frames' identifiers with
+ww_snapshots = { workspace = true }
+# scene 5's frames, encoded as the frame track holds them
+ww_api = { workspace = true, features = ["std"] }
+ww_can_bus = { workspace = true, features = ["std"] }
 ww_tape = { workspace = true, features = ["std"] }
 
 [lints]

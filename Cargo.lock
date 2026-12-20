@@ -5769,10 +5769,17 @@ name = "sw_demo"
 version = "0.29.0"
 dependencies = [
  "eventfull_dsp",
+ "eventfull_filter",
+ "eventfull_histogram",
  "libm",
+ "sw_can",
  "sw_capture",
+ "sw_producers",
  "sw_sound",
+ "ww_api",
+ "ww_can_bus",
  "ww_si",
+ "ww_snapshots",
  "ww_tape",
 ]
 
@@ -6422,6 +6429,7 @@ dependencies = [
  "ww_api",
  "ww_i2c",
  "ww_si",
+ "ww_snapshots",
  "ww_uart",
 ]
 

@@ -2,12 +2,15 @@
 //! it as it was written.
 
 mod bits;
+mod can;
 mod pwm;
 mod sound;
 
 use crate::DemoError;
 pub(crate) use bits::Bits;
 pub use bits::GPIO_LABEL;
+pub(crate) use can::Can;
+pub use can::{CAN_LABEL, FILTERS, HEAT_MAP_LABEL};
 pub use pwm::PWM_LABELS;
 pub(crate) use pwm::Pwm;
 pub(crate) use sound::{RECORDING, Sound};
@@ -43,6 +46,12 @@ pub enum LaneKind {
     Pwm,
     /// A PWM output's level through its filter: scene 4.
     Filtered,
+    /// A CAN bus's frames: scene 5.
+    Frames,
+    /// The frames of a few identifiers, a filter's: scene 5.
+    FilteredFrames,
+    /// The frames per identifier as a heat map: scene 5.
+    FramesPerId,
 }
 
 /// Two series the scene draws against each other in an XY view: scene 4's filtered outputs.
@@ -70,6 +79,8 @@ pub(crate) enum Scene {
     Sound(Sound),
     /// PWM drawing the word in XY, scene 4.
     Pwm(Pwm),
+    /// CAN frames through filters, then a heat map, scene 5.
+    Can(Can),
 }
 
 impl Scene {
@@ -79,6 +90,7 @@ impl Scene {
             Self::Bits(bits) => &bits.captures,
             Self::Sound(sound) => &sound.captures,
             Self::Pwm(pwm) => &pwm.captures,
+            Self::Can(can) => &can.captures,
         }
     }
 
@@ -94,6 +106,14 @@ impl Scene {
                 let kinds = [LaneKind::Pwm, LaneKind::Filtered, LaneKind::Pwm, LaneKind::Filtered];
                 pwm.tracks.iter().zip(kinds).map(|(&track, kind)| Lane { track, kind }).collect()
             }
+            Self::Can(can) => {
+                let frames = Lane { track: can.track, kind: LaneKind::Frames };
+                let under = match can.heat_map {
+                    Some(track) => vec![Lane { track, kind: LaneKind::FramesPerId }],
+                    None => can.filtered.iter().map(|&(_, track)| Lane { track, kind: LaneKind::FilteredFrames }).collect(),
+                };
+                [frames].into_iter().chain(under).collect()
+            }
         }
     }
 
@@ -103,6 +123,7 @@ impl Scene {
             Self::Bits(bits) => Ok(bits.record(into)?),
             Self::Sound(sound) => sound.record(into),
             Self::Pwm(pwm) => Ok(pwm.record(into)?),
+            Self::Can(can) => can.record(into),
         }
     }
 }

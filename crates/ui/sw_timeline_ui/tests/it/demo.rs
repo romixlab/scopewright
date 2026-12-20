@@ -1,13 +1,15 @@
 //! The start page's demo loop (PLAT-56): the bits scene draws the word on 8 bit lanes above the start card, the
 //! transport holds it, it rests and starts again, and the first click or key stops it for the run. The PWM scene
-//! (PLAT-59) draws the word in an XY tile beside its lanes.
+//! (PLAT-59) draws the word in an XY tile beside its lanes. The CAN scene (PLAT-61) draws it across its filter lanes,
+//! then in a heat map of frames per identifier.
 
 use super::sound::press_with;
 use super::{PERSON, State, SteppingClock, harness_stepped};
 use egui::{Event, Key, Modifiers, PointerButton, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use std::sync::Arc;
+use std::path::Path;
+use std::sync::{Arc, LazyLock};
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{SESSION_NAME_MAX, Session as _};
@@ -16,16 +18,24 @@ use sw_commands::{Clock as _, Commands, Threads};
 use sw_timeline_ui::{EMPTY_TITLE, Start, TimelinePanel, take_start};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
+use ww_snapshots::Resolver;
 
 /// A window tall enough for the scene's lane and the whole start card under it.
 const SIZE: [f32; 2] = [900.0, 640.0];
 /// egui's time a step moves on: the loop's longest step, so a scene takes few frames.
 const STEP: f32 = 0.1;
 /// Most steps a wait takes: two loops' worth.
-const STEPS_MAX: usize = 900;
+const STEPS_MAX: usize = 1_200;
 
 /// A window wide enough for the PWM scene's lanes, its XY tile and the whole start card.
 const WIDE: [f32; 2] = [1_280.0, 640.0];
+
+/// The API snapshots a build of this workspace sees, from its `Cargo.lock` only: the CAN scene reads its frames'
+/// identifiers with them, as the app reads them with its own.
+static SNAPSHOTS: LazyLock<Resolver> = LazyLock::new(|| Resolver::offline(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")));
+
+/// The top filter lane's title: the highest identifiers of the CAN scene's frames.
+const TOP_FILTER: &str = "IDs 0x170-0x17F";
 
 /// A session with nothing in it, the timeline over it, the demo loop allowed and its first frame drawn.
 fn demo() -> Harness<'static, State> {
@@ -42,6 +52,7 @@ fn demo_sized(size: [f32; 2]) -> (Harness<'static, State>, Commands) {
     let clock = Arc::new(SteppingClock::new(0));
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
     let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
+    commands.set_snapshots(&SNAPSHOTS);
     let mut h = harness_stepped(commands.clone(), TimelinePanel::default(), (size, STEP));
     sw_timeline_ui::allow_demo(&h.ctx, true);
     h.step();
@@ -151,6 +162,31 @@ fn the_pwm_scene_draws_the_word_in_its_xy_tile_then_zooms_into_the_carrier() {
     h.snapshot_options("demo_pwm_xy", &sw_ui_testkit::snapshot_options());
 }
 
+/// Whether the CAN scene's frames lane shows.
+fn can_shows(h: &Harness<'_, State>) -> bool {
+    h.query_all_by_label_contains(sw_demo::CAN_LABEL).next().is_some()
+}
+
+#[test]
+fn the_can_scene_draws_the_word_across_its_filter_lanes_then_in_a_heat_map() {
+    let mut h = demo();
+    step_to(&mut h, Micros::new(45_000_000));
+    pause(&mut h);
+    assert!(can_shows(&h) && !pwm_shows(&h), "the frames record in a store of their own");
+    assert!(h.query_all_by_label_contains(TOP_FILTER).next().is_some(), "the filter lanes follow the frames");
+    h.snapshot_options("demo_can", &sw_ui_testkit::snapshot_options());
+    h.get_by_label("Play").click();
+    step_to(&mut h, Micros::new(49_000_000));
+    pause(&mut h);
+    h.snapshot_options("demo_can_filters", &sw_ui_testkit::snapshot_options());
+    h.get_by_label("Play").click();
+    step_to(&mut h, Micros::new(51_000_000));
+    pause(&mut h);
+    assert!(h.query_all_by_label_contains(TOP_FILTER).next().is_none(), "the filter lanes fold away");
+    assert!(h.query_all_by_label_contains(sw_demo::HEAT_MAP_LABEL).next().is_some(), "into the heat map");
+    h.snapshot_options("demo_can_heat_map", &sw_ui_testkit::snapshot_options());
+}
+
 #[test]
 fn the_transport_holds_the_loop_and_plays_it_on() {
     let mut h = demo();
@@ -172,8 +208,11 @@ fn the_transport_holds_the_loop_and_plays_it_on() {
 fn the_loop_rests_on_the_plain_start_page_then_starts_again() {
     let mut h = demo();
     assert!(lane_shows(&h), "the scene shows from the first frame");
-    step_to(&mut h, Micros::new(42_500_000));
-    assert!(!lane_shows(&h) && !sound_shows(&h) && !pwm_shows(&h), "at rest the scene's lanes are gone");
+    step_to(&mut h, Micros::new(57_500_000));
+    assert!(
+        !lane_shows(&h) && !sound_shows(&h) && !pwm_shows(&h) && !can_shows(&h),
+        "at rest the scene's lanes are gone"
+    );
     assert_eq!(h.state().panel.demo_xy_points(), None, "and so is the XY tile");
     h.get_by_label(EMPTY_TITLE);
     until(&mut h, "the next loop", |h| h.state().panel.demo_at().is_some_and(|at| at < Micros::new(1_000_000)));

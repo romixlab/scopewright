@@ -656,6 +656,7 @@ impl Widget for TimelinePanel {
             records: commands.records(),
             stores: commands.stores(),
             name: commands.session_name(),
+            snapshots: commands.snapshots(),
         };
         if self.demo.frame(ui, (cx, id), &session, &drawn.view) {
             return;

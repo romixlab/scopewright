@@ -459,6 +459,12 @@ impl Commands {
         *locked(&self.process.snapshots) = Some(resolver);
     }
 
+    /// What finds the API snapshots that the bundle of a track's items leaves out: the one [Self::set_snapshots] gave,
+    /// if any. The start page's demo reads its CAN frames' fields with it (PLAT-61).
+    pub fn snapshots(&self) -> Option<&'static ww_snapshots::Resolver> {
+        *locked(&self.process.snapshots)
+    }
+
     /// Acts that could not be written because the tapes were full, in every session.
     pub fn unrecorded(&self) -> u64 {
         self.process.counts.unrecorded.load(Ordering::Relaxed)
