@@ -980,8 +980,15 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **TL-261 Every recording of a stream draws** (bug, fixed): a stream recorded twice in one session drew only its
   first recording, since no recording showed over its track. A stopped recording now shows over its tracks from its
   start to the stop (`sw_session/src/tapes.rs` `stop_recording`). Test: `sw_commands/tests/it/record.rs`.
-- 📋 **TL-262 XY view**: a widget beside the timeline that draws two series as x and y, on eventfull's `XyView`, linked
-  to the timeline's cursor and selection; opened and closed by command.
+- ✅ **TL-262 XY view**: a widget beside the timeline that draws two series channels of one run as x and y, on
+  eventfull's `XyView`, linked to the timeline's cursor and selection; opened and closed by command.
+  - Done: a series lane's menu offers Analyse ▸ XY with ▸ each other channel of its run, such as a stereo sound's
+    right (`sw_jobs/src/xy.rs`). It opens the widget bound to `WidgetSource::Pair` with `layouts.open_widget`.
+  - Done: the view reads tracks on the session's clock or a file's, placed on the session's. It reads again every
+    second while the run records, and refuses a channel of more than `SAMPLES_MAX` samples
+    (`sw_timeline_ui/src/xy.rs`).
+  - Tests: `sw_timeline_ui/tests/it/xy.rs` (a stereo clip draws a circle, a click moves the cursor),
+    `sw_commands/tests/it/analyses.rs` and `layouts.rs`.
 - 📋 **TL-263 Filter tracks**: a child events track of the events whose field passes a filter, such as CAN frames of an
   ID range, as a lane under its source.
 - 📋 **TL-264 ID heat map**: events per key bin per time window, such as CAN frames per ID, as a heat-map lane.

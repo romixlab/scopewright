@@ -19,3 +19,7 @@ An events lane's menu offers Analyse ▸ Rate, Table and Histogram. The rate is 
 (`EventTableWidget`) and the histogram (`HistogramWidget`) are widgets of the layout bound to the track, opened with
 `layouts.open_widget`. They share one view context with the timeline (`view_context`), so a selection, a hover or a
 highlight in one shows in the others.
+
+A series lane's menu offers Analyse ▸ XY with ▸ each other channel of its run. It opens the XY view (`XyWidget`), bound
+to the pair: the lane's first channel across, the chosen one up. It shares the same view context, so a click on the
+path puts the timeline's cursor at that sample's time.

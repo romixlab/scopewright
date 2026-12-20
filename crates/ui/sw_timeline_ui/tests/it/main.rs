@@ -21,6 +21,7 @@ mod span;
 mod spectrogram;
 mod uart;
 mod views;
+mod xy;
 
 use egui::vec2;
 use egui_kittest::Harness;
@@ -33,7 +34,7 @@ use sw_api::sw_session_api::{Project as _, Session as _};
 use sw_api_types::SessionTime;
 use sw_commands::{Clock, Commands, Threads};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
-use sw_timeline_ui::{EventTableWidget, HistogramWidget, TimelinePanel};
+use sw_timeline_ui::{EventTableWidget, HistogramWidget, TimelinePanel, XyWidget};
 use ve_basics::calls::im_promise::{Manual, Runtime, Settings as PromiseSettings, Wake};
 use ve_widget::Widget;
 use ve_widget::context::Context;
@@ -167,11 +168,12 @@ struct State {
     side: Option<Side>,
 }
 
-/// A widget beside the timeline: of a track, or a second timeline.
+/// A widget beside the timeline: of a track or a pair, or a second timeline.
 enum Side {
     Table(Box<EventTableWidget>),
     Histogram(Box<HistogramWidget>),
     Timeline(Box<TimelinePanel>),
+    Xy(Box<XyWidget>),
 }
 
 impl Side {
@@ -180,6 +182,7 @@ impl Side {
             Self::Table(table) => table.as_mut(),
             Self::Histogram(histogram) => histogram.as_mut(),
             Self::Timeline(timeline) => timeline.as_mut(),
+            Self::Xy(xy) => xy.as_mut(),
         }
     }
 }

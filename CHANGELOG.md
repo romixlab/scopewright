@@ -14,7 +14,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - `start.demo_loop` setting turns the start page's demo loop off (PLAT-56).
 - The demo loop zooms into one pixel of the word: the word again, twice, down to samples (PLAT-57).
 - The demo loop records a sound whose spectrogram paints the wordmark (PLAT-58).
-- `layouts.open_widget` binds a widget to two series tracks of one run, and a layout keeps both (TL-262).
+- `layouts.open_widget` binds a widget to two series channels of one run, and a layout keeps both (TL-262).
+- Analyse ▸ XY with opens the XY view: two channels drawn against each other, linked to the cursor (TL-262).
 
 ## [0.29.0] - 2026-12-20
 

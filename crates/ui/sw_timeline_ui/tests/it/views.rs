@@ -29,16 +29,30 @@ const FRAMES_MAX: usize = 64;
 /// Opens `entry` of the Analyse menu of the lane of `track`, waits until the layout holds a widget of `kind` bound to
 /// it, and checks that kind spawns the widget titled `title`.
 fn opened(h: &mut Harness<'_, State>, commands: &Commands, (track, entry): (TrackRef, &str), (kind, title): (&str, &str)) {
+    let path = ["Analyse ⏵", entry];
+    opened_from(h, commands, (track.track, &path), (kind, title), &WidgetSourceOwned::Track(track));
+}
+
+/// Opens the entry at the end of `path` in the menu of the lane of `track`, waits until the layout holds a widget of
+/// `kind` bound to `source`, and checks that kind spawns the widget titled `title`.
+pub(crate) fn opened_from(
+    h: &mut Harness<'_, State>,
+    commands: &Commands,
+    (track, path): (TrackId, &[&str]),
+    (kind, title): (&str, &str),
+    source: &WidgetSourceOwned,
+) {
     commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
-    open_menu(h, track.track);
-    choose(h, "Analyse ⏵");
-    choose(h, entry);
+    open_menu(h, track);
+    for entry in path {
+        choose(h, entry);
+    }
     let served = commands.clone().served();
     for _ in 0..FRAMES_MAX {
         h.step();
         let widgets = futures_lite::future::block_on(served.layouts().widgets(&CallContext::local())).expect("listed");
         if let Some(widget) = widgets.iter().find(|widget| widget.kind.as_str() == kind) {
-            assert_eq!(widget.source, Some(WidgetSourceOwned::Track(track)), "bound to the lane's track");
+            assert_eq!(widget.source.as_ref(), Some(source), "bound to what the lane's menu named");
             let known = sw_panels::widget_kind(kind).expect("a kind the app has");
             assert_eq!((known.spawn)(widget.source.as_ref()).base_title(), title);
             return;
@@ -57,6 +71,7 @@ pub(crate) fn beside(h: &mut Harness<'_, State>, mut side: Side) {
             Some(Side::Table(table)) => table.whole(),
             Some(Side::Histogram(histogram)) => histogram.whole(),
             Some(Side::Timeline(timeline)) => timeline.settled(),
+            Some(Side::Xy(xy)) => xy.path().is_some(),
             None => false,
         };
         if whole && h.state().panel.settled() {
@@ -82,7 +97,7 @@ fn histogram<'h>(h: &'h Harness<'_, State>) -> &'h HistogramWidget {
 }
 
 /// What the views of the window share now.
-fn shared(h: &Harness<'_, State>, commands: &Commands) -> Shared {
+pub(crate) fn shared(h: &Harness<'_, State>, commands: &Commands) -> Shared {
     sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key()).get().1
 }
 
@@ -94,7 +109,7 @@ fn row_at(h: &Harness<'_, State>, r: usize) -> Pos2 {
 }
 
 /// A click of the primary button at `at`.
-fn click(h: &mut Harness<'_, State>, at: Pos2) {
+pub(crate) fn click(h: &mut Harness<'_, State>, at: Pos2) {
     h.event(egui::Event::PointerMoved(at));
     h.step();
     for pressed in [true, false] {

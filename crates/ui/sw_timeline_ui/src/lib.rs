@@ -18,7 +18,9 @@
 //!
 //! Any events lane's menu also offers Analyse ▸ Table and Histogram: each opens a widget of the layout bound to the
 //! track (TL-18 module `table`, TL-19 module `histogram`). The timeline and those widgets share one view context on
-//! the session's clock (module `linked`): a selection, a hover or a highlight in one shows in the others.
+//! the session's clock (module `linked`): a selection, a hover or a highlight in one shows in the others. Any series
+//! lane's menu offers Analyse ▸ XY with ▸ each other channel of its run: the XY view, a widget bound to the pair on the
+//! same context (TL-262, module `xy`).
 //!
 //! The panel draws the session's store of the moment: it is built again when a project opens, is saved under a new
 //! name or closes (PLAT-8).
@@ -49,6 +51,7 @@ mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
 mod table;
+mod xy;
 
 use comments::Sending;
 use eventfull_gpu::GpuLanes;
@@ -90,6 +93,7 @@ pub fn is_timeline(widget: &dyn Widget) -> bool {
 pub use histogram::{EVENT_HISTOGRAM, HistogramWidget};
 pub use linked::view_context;
 pub use table::{EVENT_TABLE, EventTableWidget};
+pub use xy::{SAMPLES_MAX, XY_VIEW, XyFailure, XyWidget};
 
 /// The widget's entry in the open-widget menu.
 const INFO: WidgetInfo = WidgetInfo {

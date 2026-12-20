@@ -3,7 +3,7 @@
 //! and engine, each ticked where it holds, and Remove. A change of settings computes it again. Any series lane's menu
 //! offers Analyse ▸ Bursts too (TL-15, module `bursts`), and any events lane's Analyse ▸ Rate (TL-17, module `rate`),
 //! Table (TL-18) and Histogram (TL-19): those two open a widget of the layout bound to the track, with
-//! `layouts.open_widget`.
+//! `layouts.open_widget`. XY with ▸ another series of the run opens the XY view bound to the pair (TL-262).
 //!
 //! Every entry runs a command of the session through the gate, as the person at the window, so an agent can do the
 //! same (AI-1); the lanes show what the store holds. What a lane's menu offers is `sw_jobs::offers::of`, the same
@@ -212,6 +212,10 @@ impl Analyses {
             }
             sw_jobs::rate::RATE => Some(begun(api, sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate")),
             sw_jobs::offers::TABLE | sw_jobs::offers::HISTOGRAM => widget_call(api, &chosen.id, sw_jobs::rate::events_of(store, track)?),
+            id if id.starts_with(sw_jobs::xy::PREFIX) => {
+                let pair = sw_jobs::xy::pair_of(store, track, id)?;
+                Some(opened(api, crate::XY_VIEW, WidgetSourceOwned::Pair(pair), "XY view"))
+            }
             _ => self.of_result(api, chosen),
         }
     }
@@ -356,7 +360,12 @@ fn widget_call(api: Caller, id: &str, input: TrackRef) -> Option<(String, Call)>
         sw_jobs::offers::HISTOGRAM => (crate::EVENT_HISTOGRAM, "Histogram"),
         _ => return None,
     };
-    Some((what.to_owned(), Box::pin(open(api, kind, input, what.to_owned()))))
+    Some(opened(api, kind, WidgetSourceOwned::Track(input), what))
+}
+
+/// Opens a widget of kind `kind` on `source` in the layout, said in words as `what`, as a call to send.
+fn opened(api: Caller, kind: &'static str, source: WidgetSourceOwned, what: &str) -> (String, Call) {
+    (what.to_owned(), Box::pin(open(api, kind, source, what.to_owned())))
 }
 
 /// A command sent from a lane's menu.
@@ -391,11 +400,11 @@ pub(crate) async fn started(
     Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
 }
 
-/// Opens a widget of kind `kind` on the events of `input` in the layout.
-async fn open(api: Caller, kind: &'static str, input: TrackRef, what: String) -> Done {
+/// Opens a widget of kind `kind` on `source` in the layout.
+async fn open(api: Caller, kind: &'static str, source: WidgetSourceOwned, what: String) -> Done {
     let result = match MaxLen::new(kind.to_owned()) {
         Ok(kind) => {
-            let opened = api.layouts().open_widget(&api.cx(), kind, Some(WidgetSourceOwned::Track(input))).await;
+            let opened = api.layouts().open_widget(&api.cx(), kind, Some(source)).await;
             opened.map(drop).map_err(|e| e.to_string())
         }
         Err(e) => Err(e.to_string()),

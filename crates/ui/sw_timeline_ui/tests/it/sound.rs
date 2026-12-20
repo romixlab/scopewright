@@ -73,17 +73,40 @@ pub(crate) fn opened_in(commands: &Commands, dir: &std::path::Path, rate: u32, s
     read_in(commands, &file)
 }
 
+/// Opens a 16-bit clip of `frames`, `channels` samples each interleaved, at `rate`, written to `dir`, into the session
+/// of `commands` at session time `start`: its track.
+pub(crate) fn opened_channels(
+    commands: &Commands,
+    dir: &std::path::Path,
+    (rate, channels): (u32, u16),
+    frames: &[i64],
+    start: Nanos<i64>,
+) -> TrackId {
+    let file = dir.join("stereo.wav");
+    Clip { rate, bytes: 2 }.wav_channels(&file, channels, frames).expect("the clip written");
+    read_at(commands, &file, start)
+}
+
 /// Opens the sound file at `file` into the session of `commands` at session time 0 and waits until it is read: its
 /// track.
 fn read_in(commands: &Commands, file: &std::path::Path) -> TrackId {
+    read_at(commands, file, Nanos::new(0))
+}
+
+/// Opens the sound file at `file` into the session of `commands` at session time `start` and waits until it is read:
+/// its track.
+fn read_at(commands: &Commands, file: &std::path::Path, start: Nanos<i64>) -> TrackId {
     let path = file.to_str().expect("a scratch path is text").to_owned();
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(path).expect("a short path"));
     let served = commands.clone().served();
-    let start = Some(SessionTime::new(Nanos::new(0)));
     let session = served.session();
-    let opened = futures_lite::future::block_on(session.tapes().open_sound(&CallContext::local(), path, start, false)).expect("opened");
+    let opened =
+        futures_lite::future::block_on(session.tapes().open_sound(&CallContext::local(), path, Some(SessionTime::new(start)), false))
+            .expect("opened");
     read(commands, opened.job);
-    let sound = TrackSound::at(&commands.captures(), Tick(1)).expect("a read").expect("the clip is there");
+    let sound = TrackSound::at(&commands.captures(), Tick(start.get() + 1))
+        .expect("a read")
+        .expect("the clip is there");
     sound.track()
 }
 

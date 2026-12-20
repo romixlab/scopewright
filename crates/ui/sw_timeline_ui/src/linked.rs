@@ -13,7 +13,7 @@ use std::sync::Arc;
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
-use sw_capture::{ClockKey, Ticks};
+use sw_capture::{Captures, ClockKey, Ticks};
 use sw_commands::Commands;
 use sw_jobs::Rate;
 
@@ -101,11 +101,7 @@ impl Reading {
             return Err(TableError::NotEvents(track.track));
         }
         let counts = described.clocks.get(&def.clock.get()).map(Clock::key);
-        let placed = match counts {
-            Some(key) if key == clock.key() || captures.is_file_clock(key)? => captures.placement().shift(key),
-            _ => None,
-        };
-        let shift = placed.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
+        let shift = shift_of(&captures, counts)?.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
         let held = store.read_run(track.run)?;
         let decoder = decoders(commands.describers()).for_run_track(&def.items, RunAt::new(track.run, &held));
         Ok(Self { store, track, decoder, label: def.label.clone(), clock, shift })
@@ -125,6 +121,19 @@ impl Reading {
     pub(crate) fn context(&self, ctx: &egui::Context) -> ViewContext {
         view_context(ctx, self.clock.key())
     }
+}
+
+/// The ticks to add to a tick of clock `counts` to place it on the session's clock of `captures`: none on the session's
+/// own, a file's start on a file's (FILE-13); `None` for another clock or none.
+///
+/// # Errors
+///
+/// [StoreError] when the project's clocks cannot be read.
+pub(crate) fn shift_of(captures: &Captures, counts: Option<ClockKey>) -> Result<Option<Ticks>, StoreError> {
+    Ok(match counts {
+        Some(key) if key == captures.clock().key() || captures.is_file_clock(key)? => captures.placement().shift(key),
+        _ => None,
+    })
 }
 
 /// Why a table or histogram could not be read: the error of its build, or the one `failed` finds in what it shows.

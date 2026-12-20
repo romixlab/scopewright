@@ -20,6 +20,7 @@ pub mod recipes;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrogram;
 mod work;
+pub mod xy;
 
 pub use analysis::bound_unsaved;
 pub use describe::{BURST_CUT, BURST_WHOLE, BurstDescriber};
