@@ -111,3 +111,12 @@ fn the_walk_opens_each_known_trait_once_its_array_is_read() {
     let none = walk(&model, &|_| false, &|_| Some(&valid[..])).expect("as before");
     assert!(none.open.is_empty() && none.unread.is_empty(), "known traits only");
 }
+
+#[test]
+fn a_known_root_opens_as_the_whole_device() {
+    let model = model();
+    let root = walk(&model, &|t: &TraitRef| t.name == "FakePortwrightApi", &|_| None).expect("in the model");
+    let opened: Vec<String> = root.open.iter().map(|(path, _)| path.named(&model).expect("in the model")).collect();
+    assert_eq!(opened, [""], "the root, and nothing walked into");
+    assert!(root.unread.is_empty());
+}
