@@ -126,13 +126,9 @@ impl Recorder {
 impl Drop for Recorder {
     fn drop(&mut self) {
         for slot in &self.slots {
-            drop(writer(slot).take());
+            drop(crate::locked(slot).take());
         }
     }
-}
-
-fn writer(slot: &Slot) -> std::sync::MutexGuard<'_, Option<EventsWriter>> {
-    slot.lock().expect("a panic while a track was written poisoned its writer")
 }
 
 /// One stream being written on its track.
@@ -190,7 +186,7 @@ impl Lane {
                 return Turn::Ends;
             };
             let slot = self.slot.clone();
-            let mut writer = writer(&slot);
+            let mut writer = crate::locked(&slot);
             let Some(track) = writer.as_mut() else { return Turn::Ends };
             let arrived = now();
             let written = match taken {

@@ -1875,6 +1875,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_audio_record"
+version = "0.113.0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
+dependencies = [
+ "eventfull_audio_in",
+ "eventfull_core",
+ "eventfull_store",
+ "eventfull_time",
+ "exact_units",
+ "shrink_wrap",
+ "ww_tape",
+]
+
+[[package]]
 name = "eventfull_bursts"
 version = "0.113.0"
 source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
@@ -5539,6 +5553,8 @@ dependencies = [
 name = "sw_capture"
 version = "0.29.0"
 dependencies = [
+ "eventfull_audio_in",
+ "eventfull_audio_record",
  "eventfull_core",
  "eventfull_store",
  "eventfull_time",

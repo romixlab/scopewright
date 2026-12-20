@@ -94,6 +94,8 @@ eventfull_player = { git = "https://github.com/vhrdtech/eventfull", default-feat
 eventfull_audio_out = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # Sound cards' capture endpoints as devices (DEV-19): the contract, its fake and its mountable API
 eventfull_audio_in = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# a sound card's stream recorded onto a run as delivered, gaps marked (DEV-19)
+eventfull_audio_record = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The spectrogram of a sound track as a grid track the heat-map lane draws (TL-10)
 eventfull_spectrogram = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The bursts of a series track as an events track: cracks, clicks, hits (TL-15)
