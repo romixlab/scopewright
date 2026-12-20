@@ -5,7 +5,7 @@ use crate::DemoError;
 use crate::bits::{self, SAMPLE_CLOCK, WORD_SAMPLES};
 use core::num::NonZeroU16;
 use sw_capture::eventfull_store::{SeriesWriter, StoreError};
-use sw_capture::{Capture, Captures, SeriesTrack, SessionClock, Tick, TrackHints, TrackId};
+use sw_capture::{Capture, CaptureError, Captures, SeriesTrack, SessionClock, Tick, TrackHints, TrackId};
 use ww_si::units::Sample;
 use ww_si::{Count, Magnitude, Micros};
 use ww_tape::Element;
@@ -25,15 +25,11 @@ const GPIO: SeriesTrack<'static> = SeriesTrack {
 
 /// Scenes 1 and 2 in a store of their own: the word's run and its track.
 pub(crate) struct Bits {
-    /// The run and the track's writer; dropped before the store.
-    writing: (Capture, SeriesWriter),
+    /// The run and the word's writer; dropped before the store.
+    writing: (Capture, Word),
     pub(crate) captures: Captures,
     /// The word's track.
     pub(crate) track: TrackId,
-    /// Samples written, on every lane.
-    pub(crate) written: Count<Sample, u64>,
-    /// Frames of the next write, kept to spare an allocation each step.
-    frames: Vec<bool>,
 }
 
 impl Bits {
@@ -41,14 +37,35 @@ impl Bits {
     pub(crate) fn begin() -> Result<Self, DemoError> {
         let captures = Captures::in_memory(SessionClock::new(RECORD, Tick(0)))?;
         let mut capture = captures.begin(NONCE)?;
+        let (track, word) = Word::add(&mut capture)?;
+        Ok(Self { captures, track, writing: (capture, word) })
+    }
+
+    /// Writes the samples up to `into` the scene, the word at most.
+    pub(crate) fn record(&mut self, into: Micros<u32>) -> Result<(), StoreError> {
+        self.writing.1.record(into)
+    }
+
+    /// Samples written, on every lane.
+    pub(crate) fn written(&self) -> Count<Sample, u64> {
+        self.writing.1.written
+    }
+}
+
+/// The word's track being written, from its tick 0.
+pub(crate) struct Word {
+    writer: SeriesWriter,
+    /// Samples written, on every lane.
+    written: Count<Sample, u64>,
+    /// Frames of the next write, kept to spare an allocation each step.
+    frames: Vec<bool>,
+}
+
+impl Word {
+    /// Adds the word's track to `capture`, nothing written yet.
+    pub(crate) fn add(capture: &mut Capture) -> Result<(TrackId, Self), CaptureError> {
         let (track, writer) = capture.add_series(&GPIO, Tick(0), TrackHints::default())?;
-        Ok(Self {
-            captures,
-            track,
-            writing: (capture, writer),
-            written: Count::new(0),
-            frames: Vec::new(),
-        })
+        Ok((track, Self { writer, written: Count::new(0), frames: Vec::new() }))
     }
 
     /// Writes the samples up to `into` the scene, the word at most.
@@ -57,7 +74,7 @@ impl Bits {
         if due.get() > self.written.get() {
             self.frames.clear();
             bits::push_frames(self.written, due, &mut self.frames);
-            self.writing.1.push_samples(&self.frames)?;
+            self.writer.push_samples(&self.frames)?;
             self.written = due;
         }
         Ok(())

@@ -8,8 +8,8 @@ use crate::can::{self, COLUMN, COLUMNS, Frame, ID_FIRST, IDS_A_ROW, RECORDING, R
 use eventfull_filter::FilterOwned;
 use eventfull_histogram::TILE_BINS_DEFAULT;
 use sw_can::{BUS_DIMENSION, carrying_frames, frame_track};
-use sw_capture::eventfull_store::{EventsWriter, RunOptions};
-use sw_capture::{Capture, Captures, RunId, SessionClock, Tick, TickSpan, TrackHints, TrackId};
+use sw_capture::eventfull_store::{EventsWriter, RunOptions, StoreError};
+use sw_capture::{Capture, CaptureError, Captures, RunId, SessionClock, Tick, TickSpan, TrackHints, TrackId};
 use sw_producers::filter::{Filter, FilterSettings};
 use sw_producers::heat_map::{HeatMap, HeatMapSettings};
 use ww_si::units::Event;
@@ -46,9 +46,9 @@ const _: () = assert!(ROWS % FILTERS as u16 == 0, "each filter lane holds whole 
 pub(crate) struct Can {
     /// The filters, top to bottom, while the frames record; dropped before the store.
     filters: Vec<Filter>,
-    /// The frames' run and its track's writer, open until the scene ends so the timeline shows it as it was written;
-    /// dropped before the store.
-    writing: (Capture, EventsWriter),
+    /// The frames' run and its bus, open until the scene ends so the timeline shows it as it was written; dropped
+    /// before the store.
+    writing: (Capture, Bus),
     pub(crate) captures: Captures,
     /// The frames' run.
     run: RunId,
@@ -58,10 +58,6 @@ pub(crate) struct Can {
     pub(crate) filtered: Vec<(RunId, TrackId)>,
     /// The heat map's track, once the filter lanes folded into it.
     pub(crate) heat_map: Option<TrackId>,
-    /// Every frame the scene records, by start.
-    frames: Vec<Frame>,
-    /// Frames written so far.
-    written: Count<Event, u64>,
     /// What finds the API snapshots the frames' bundle leaves out, which the heat map reads their identifiers with.
     snapshots: Option<&'static Resolver>,
 }
@@ -72,7 +68,7 @@ impl Can {
     pub(crate) fn begin(snapshots: Option<&'static Resolver>) -> Result<Self, DemoError> {
         let captures = carrying_frames(Captures::in_memory(SessionClock::new(RECORD, Tick(0)))?);
         let mut capture = captures.begin(NONCE)?;
-        let (track, writer) = capture.add_events(&frame_track(&[(BUS_DIMENSION, BUS)]), TrackHints::default())?;
+        let (track, bus) = Bus::add(&mut capture)?;
         let run = capture.id();
         let filters = (0..FILTERS)
             .map(|lane| begin_filter(&captures, (run, track), (lane, snapshots)))
@@ -80,13 +76,11 @@ impl Can {
         Ok(Self {
             filtered: filters.iter().map(|filter| (filter.run(), filter.track())).collect(),
             filters,
-            writing: (capture, writer),
+            writing: (capture, bus),
             captures,
             run,
             track,
             heat_map: None,
-            frames: can::frames(),
-            written: Count::new(0),
             snapshots,
         })
     }
@@ -94,35 +88,18 @@ impl Can {
     /// Writes the frames that end by `into` the scene, the filters following them; the heat map in their place once
     /// it is time to fold.
     pub(crate) fn record(&mut self, into: Micros<u32>) -> Result<(), DemoError> {
-        self.write(Tick(i64::from(into.get()) * 1_000))?;
-        if into >= FOLD && self.heat_map.is_none() {
-            self.fold()?;
+        if self.writing.1.write(Tick(i64::from(into.get()) * 1_000))? {
+            for filter in &mut self.filters {
+                filter.step()?;
+            }
         }
-        Ok(())
-    }
-
-    /// Writes and seals the frames that end by `now`, steps the filters over them, and closes the filters' runs once
-    /// the last is written.
-    fn write(&mut self, now: Tick) -> Result<(), DemoError> {
-        let writer = &mut self.writing.1;
-        let from = usize::try_from(self.written.get()).expect("frames held in memory");
-        let rest = &self.frames[from..];
-        let due = rest.partition_point(|frame| frame.end <= now);
-        if due == 0 {
-            return Ok(());
-        }
-        for frame in &rest[..due] {
-            writer.push(frame.start, frame.end, 0, &frame.item)?;
-        }
-        writer.seal()?;
-        self.written = Count::new(self.written.get() + u64::try_from(due).expect("frames held in memory"));
-        for filter in &mut self.filters {
-            filter.step()?;
-        }
-        if from + due == self.frames.len() {
+        if !self.writing.1.recording() {
             for filter in self.filters.drain(..) {
                 filter.finish()?;
             }
+        }
+        if into >= FOLD && self.heat_map.is_none() {
+            self.fold()?;
         }
         Ok(())
     }
@@ -158,12 +135,51 @@ impl Can {
 
     /// Whether the frames still record.
     pub(crate) fn recording(&self) -> bool {
-        self.written.get() < self.frames.len() as u64
+        self.writing.1.recording()
     }
 
     /// The span the view fits once the frames are recorded: every column of the word.
     pub(crate) fn span() -> TickSpan {
         TickSpan::new(Tick(0), Tick(i64::from(COLUMNS) * COLUMN.get())).expect("the frames last")
+    }
+}
+
+/// The frames' track being written, from its tick 0.
+pub(crate) struct Bus {
+    writer: EventsWriter,
+    /// Every frame the scene records, by start.
+    frames: Vec<Frame>,
+    /// Frames written so far.
+    written: Count<Event, u64>,
+}
+
+impl Bus {
+    /// Adds the frames' track to `capture`, whose store carries the frames' bundle ([carrying_frames]), nothing
+    /// written yet.
+    pub(crate) fn add(capture: &mut Capture) -> Result<(TrackId, Self), CaptureError> {
+        let (track, writer) = capture.add_events(&frame_track(&[(BUS_DIMENSION, BUS)]), TrackHints::default())?;
+        Ok((track, Self { writer, frames: can::frames(), written: Count::new(0) }))
+    }
+
+    /// Writes and seals the frames that end by `now`; whether there were any.
+    pub(crate) fn write(&mut self, now: Tick) -> Result<bool, StoreError> {
+        let from = usize::try_from(self.written.get()).expect("frames held in memory");
+        let rest = &self.frames[from..];
+        let due = rest.partition_point(|frame| frame.end <= now);
+        if due == 0 {
+            return Ok(false);
+        }
+        for frame in &rest[..due] {
+            self.writer.push(frame.start, frame.end, 0, &frame.item)?;
+        }
+        self.writer.seal()?;
+        self.written = Count::new(self.written.get() + u64::try_from(due).expect("frames held in memory"));
+        Ok(true)
+    }
+
+    /// Whether frames are left to write.
+    pub(crate) fn recording(&self) -> bool {
+        self.written.get() < self.frames.len() as u64
     }
 }
 
