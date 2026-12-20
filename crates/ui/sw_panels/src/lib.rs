@@ -29,7 +29,7 @@ pub use changes::Changes;
 pub use failed::Failed;
 pub use kinds::{DEVICE_API, TraitName, WidgetKind, device_source, views_of, widget_kind, widget_kinds};
 pub use opener::Opener;
-pub use panel::{failed_read, following, show};
+pub use panel::{failed_read, following, outcome, show};
 pub use started::{STARTED_MAX, Started};
 
 /// The command API a panel calls: `sw_commands`' root behind its gate, on the connection of the panel's window, its
