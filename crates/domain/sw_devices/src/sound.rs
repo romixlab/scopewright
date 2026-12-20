@@ -81,13 +81,16 @@ pub trait SoundInput: Send + Sync {
     /// The backend's refusal of the probe or the state.
     fn notices(&self) -> Result<Vec<NoticeOwned>, RefusalOwned>;
 
-    /// Opens the endpoint at the format, period and setup set, stopped.
+    /// Opens the endpoint at the format, period and setup set, stopped; what the last recording told is forgotten.
     ///
     /// # Errors
     ///
     /// [SoundError::NoFormat] before a format is set, [SoundError::Blocked] with the notices that keep a recording
     /// from starting, [SoundError::Refused] when the backend refuses.
     fn open(&self) -> Result<SoundOpened, SoundError>;
+
+    /// Keeps `notice`, told by the recording of the endpoint while it runs, in the [Self::notices] every client reads.
+    fn tell(&self, notice: NoticeOwned);
 }
 
 impl<I> SoundInput for AudioInputServer<I>
@@ -121,8 +124,13 @@ where
         let endpoint = endpoint(&**input, self.id()).map_err(SoundError::Refused)?;
         let state = input.state(self.id()).map_err(SoundError::Refused)?;
         let stream = input.open(self.id(), format, self.period()).map_err(SoundError::Refused)?;
+        self.forget_told();
         let source = SourceOwned::new(stream.info().clone(), endpoint, state, String::new()).with_setup(Self::setup(self));
         Ok(SoundOpened { stream: Box::new(stream), source })
+    }
+
+    fn tell(&self, notice: NoticeOwned) {
+        Self::tell(self, notice);
     }
 }
 

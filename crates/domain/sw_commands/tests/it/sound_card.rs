@@ -1,0 +1,106 @@
+//! A sound card's input under a role recorded with the session's streams (DEV-19): its format set through the gate,
+//! its samples onto a run of their own that joins the recording's tape, what it told served with its notices.
+
+use crate::Bench;
+use crate::hub::{key, role};
+use crate::record::{record, sources};
+use eventfull_audio_in::{
+    Container, FakeEndpoint, FakeInput, FakeStep, Format, NOTICES_MAX, NoticeOwned, RefusalOwned, SourceOwned, UMC202HD_ID,
+};
+use eventfull_audio_record::Recording;
+use std::sync::Arc;
+use std::time::Duration;
+use sw_api::Scopewright as _;
+use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
+use sw_devices::{SOUND_KEY_PREFIX, SoundPort};
+use sw_devices_api::Hub as _;
+use sw_session_api::{RunKind, Session as _, Tapes as _};
+use wire_weaver::ww_api::mount::MountNameOwned;
+use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen, SerializeShrinkWrapOwned as _};
+
+/// Item ids of `AudioInputApi`.
+const NOTICES: u32 = 3;
+const FORMAT: u32 = 4;
+
+/// The role the card is bound to.
+const ROLE: &str = "mic0";
+
+/// What the UMC202HD delivers at 192 kHz.
+const AT_192K: Format = Format::int(192_000, 2, Container::bounded(32), 24).with_mask(0x3);
+
+/// How long the card records: blocks of the fake come every 10 ms.
+const RECORDS_FOR: Duration = Duration::from_millis(200);
+
+/// `endpoint` as a sound card of the bench's hub, bound to [ROLE] and mounted; the index of its slot.
+async fn card(bench: &Bench, endpoint: FakeEndpoint) -> u32 {
+    let port = Arc::new(SoundPort::new(bench.hub.clone(), Arc::new(FakeInput::new(endpoint))));
+    bench.commands.use_hub(port);
+    let (hub, cx) = (bench.served.hub(), Bench::person());
+    hub.bind(&cx, role(ROLE), key(&format!("{SOUND_KEY_PREFIX}{UMC202HD_ID}")))
+        .await
+        .expect("the card is found");
+    hub.connect(&cx, role(ROLE)).await.expect("bound");
+    let name = MountNameOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
+    bench.served.devices_index_of(&cx, name).await.expect("readable").expect("mounted")
+}
+
+/// Sets the format a recording of the card in slot `index` takes, as a client does.
+async fn set_format(bench: &Bench, index: u32, format: Option<Format>) {
+    let bytes = format.to_ww_bytes_owned().expect("encodes");
+    let slot = bench.served.devices(&Bench::person(), index).await.expect("mounted");
+    slot.write(&Bench::person(), &[FORMAT], bytes).await.expect("written through the gate");
+}
+
+/// The notices the card in slot `index` serves.
+async fn notices(bench: &Bench, index: u32) -> Vec<NoticeOwned> {
+    let slot = bench.served.devices(&Bench::person(), index).await.expect("mounted");
+    let bytes = slot.call(&Bench::person(), &[NOTICES], Vec::new()).await.expect("answers");
+    let answer = Result::<MaxLen<Vec<NoticeOwned>, NOTICES_MAX>, RefusalOwned>::from_ww_bytes_owned(&bytes);
+    answer.expect("decodes").expect("the card answers").into_inner()
+}
+
+/// A recording of the card's samples onto a tape of its own.
+fn of_card() -> RecordSpecOwned {
+    RecordSpecOwned {
+        sources: Some(sources(ROLE, &["samples"])),
+        onto: RecordOntoOwned::Own { name: None },
+    }
+}
+
+#[tokio::test]
+async fn a_cards_take_joins_the_recordings_tape_as_delivered() {
+    let bench = Bench::new();
+    let index = card(&bench, FakeEndpoint::umc202hd().with_step(5, FakeStep::Skip(3))).await;
+    set_format(&bench, index, Some(AT_192K)).await;
+
+    let tape = record(&bench, of_card()).await.expect("records");
+    tokio::time::sleep(RECORDS_FOR).await;
+    let told = notices(&bench, index).await;
+    bench.served.capture().stop(&Bench::person()).await.expect("stops");
+
+    assert!(
+        told.iter().any(|notice| matches!(notice, NoticeOwned::Stream { .. })),
+        "the skipped blocks told while it ran: {told:?}"
+    );
+    let tapes = bench.served.session().tapes().list(&Bench::person()).await.expect("the tapes");
+    let listed = tapes.iter().find(|listed| listed.tape == tape.tape).expect("the recording's tape");
+    let take = listed.runs.iter().find(|run| run.kind == RunKind::File).expect("the take joined the tape");
+    let captures = bench.commands.captures();
+    let recording = Recording::open(captures.store(), take.run).expect("the take's run");
+    let source: &SourceOwned = recording.source();
+    assert_eq!(source.stream.format, AT_192K, "24 valid bits in 32, as delivered");
+    assert_eq!(recording.segments().len(), 2, "the skip a gap between two segments, never filled");
+}
+
+#[tokio::test]
+async fn a_card_without_a_format_is_not_recorded_and_says_why() {
+    let bench = Bench::new();
+    card(&bench, FakeEndpoint::umc202hd()).await;
+
+    let refused = record(&bench, of_card()).await;
+
+    let error = refused.expect_err("no format, no recording").to_string();
+    assert!(error.contains("no format is set"), "{error}");
+    let state = bench.served.capture().state(&Bench::person()).await.expect("readable");
+    assert_eq!(state, sw_capture_api::CaptureState::Idle, "nothing recording");
+}

@@ -398,7 +398,9 @@ mod tests {
         let capture = tapes.captures().begin_file(9_001, clock, None).expect("begun");
         let id = capture.id();
         capture.close().expect("closed by its writer");
-        let placed = tapes.add_recorded((id, clock), (at(10), own(20)), Joins::Own(None), MaxLen::new("UMC".to_owned()).ok()).expect("added");
+        let placed = tapes
+            .add_recorded((id, clock), (at(10), own(20)), Joins::Own(None), MaxLen::new("UMC".to_owned()).ok())
+            .expect("added");
         let file = tapes.list().first().and_then(|tape| tape.run(placed.run)).expect("its run");
         assert_eq!((file.kind(), file.start(), file.end()), (RunKind::File, at(10), Some(at(30))));
         assert_eq!(file.file.as_ref().map(|n| n.as_str()), Some("UMC"));

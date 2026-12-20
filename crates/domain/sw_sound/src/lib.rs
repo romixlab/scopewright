@@ -15,7 +15,7 @@
 //!
 //! [source] gives what a sound file says of itself, its format and tags, which [source_item] keeps as the application
 //! item of the record of the run the file is read onto and [source_of] reads back; [source_text] is what a sound
-//! track's lane shows of it (FILE-6).
+//! track's lane shows of it (FILE-6). [card_source] gives the same item for a sound card's take (DEV-19).
 //!
 //! [TrackSound] reads such a track back as a [SoundRead] at its own rate and channels. [LaneSound] reads every run of
 //! files on one track as one, silence between them, at any shape: the player takes it at the sound device's (FILE-7).
@@ -24,6 +24,7 @@
 //! grows (TL-10).
 
 mod bext;
+mod card;
 mod error;
 mod lane;
 mod made;
@@ -34,6 +35,7 @@ mod widen;
 mod write;
 
 pub use bext::origination;
+pub use card::card_source;
 pub use error::SoundError;
 pub use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream};
 pub use eventfull_spectrogram::{

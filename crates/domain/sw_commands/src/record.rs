@@ -1,5 +1,6 @@
 //! `capture.record`: opens the sources asked for and writes their items on the current tape of the caller's session
 //! until the recording stops. A stream another session records is refused, naming that session ([sw_session_host::recorders]).
+//! A sound card's input is opened here too, and recorded onto a run of its own by a take (DEV-19, [crate::sound_take]).
 
 use crate::calls::invalid;
 use crate::lines::{self, Lines};
@@ -70,14 +71,75 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
         None => every(&devices).map_err(CallError::Api)?,
     };
     let mut claimed = claim(process, &session, &mut picked, spec.sources.is_none()).map_err(CallError::Api)?;
+    let (sounds, picked): (Vec<_>, Vec<_>) = picked.into_iter().partition(|picked| picked.device.sound.is_some());
+    let sounds = open_sounds(sounds, spec.sources.is_some())?;
     let clocks = clocks(&session, cx, &picked).await;
     let streams = open_all(process, cx, picked, &clocks, spec.sources.is_some()).await?;
-    if streams.is_empty() {
-        return Err(CallError::Api(CaptureError::NoSources));
-    }
-    let tape = start(&session, joins, streams)?;
+    let tape = start_with_takes(&session, joins, streams, sounds)?;
     claimed.started = true;
     Ok(tape)
+}
+
+/// Starts the recording of `streams` in `session` and the takes of `sounds` beside it; a take that does not begin
+/// stops the recording again. Refused when there is nothing to record.
+fn start_with_takes(
+    session: &Arc<Session>,
+    joins: Joins,
+    streams: Vec<OpenStream>,
+    sounds: Sounds,
+) -> Result<TapeRun, CallError<CaptureError>> {
+    if streams.is_empty() && sounds.is_empty() {
+        return Err(CallError::Api(CaptureError::NoSources));
+    }
+    let tape = start(session, joins, streams)?;
+    if let Err(error) = begin_takes(session, tape, sounds) {
+        session.change_tapes(|tapes| tapes.stop_recording(session.clock.now()).is_some());
+        return Err(error.into());
+    }
+    Ok(tape)
+}
+
+/// Sound cards' inputs opened for a recording.
+#[cfg(not(target_arch = "wasm32"))]
+type Sounds = Vec<crate::sound_take::Opened>;
+
+/// The browser opens no sound card.
+#[cfg(target_arch = "wasm32")]
+type Sounds = Vec<core::convert::Infallible>;
+
+/// Opens the sound cards' inputs of `picked`. One that does not open ends the call when the sources were `named`;
+/// else it is logged and left out.
+#[cfg(not(target_arch = "wasm32"))]
+fn open_sounds(picked: Vec<Picked<'_>>, named: bool) -> Result<Sounds, CallError<CaptureError>> {
+    let mut opened = Vec::with_capacity(picked.len());
+    for picked in picked {
+        let Some(input) = &picked.device.sound else { continue };
+        match crate::sound_take::open(&picked.device.role, input) {
+            Ok(input) => opened.push(input),
+            Err(error) if named => return Err(error.into()),
+            Err(error) => marks::not_opened(&picked.device.role, &picked.stream.name, &error),
+        }
+    }
+    Ok(opened)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn open_sounds(_picked: Vec<Picked<'_>>, _named: bool) -> Result<Sounds, CallError<CaptureError>> {
+    Ok(Vec::new())
+}
+
+/// Begins the takes of `sounds` in `session`, their runs to join the recording's tape.
+#[cfg(not(target_arch = "wasm32"))]
+fn begin_takes(session: &Arc<Session>, tape: TapeRun, sounds: Sounds) -> Result<(), Error> {
+    if sounds.is_empty() {
+        return Ok(());
+    }
+    crate::sound_take::begin(session, tape.tape, sounds)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn begin_takes(_session: &Arc<Session>, _tape: TapeRun, _sounds: Sounds) -> Result<(), Error> {
+    Ok(())
 }
 
 /// The tape a recording asked to go `onto` joins.

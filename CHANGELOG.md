@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- A sound card's input records with the session: its take joins the recording's tape as its own run (DEV-19).
+
 ## [0.29.0] - 2026-12-20
 
 ### Added

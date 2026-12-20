@@ -1,7 +1,8 @@
 //! A sound card's stream recorded on a thread of its own onto a run, gaps marked and the device's end told (DEV-19).
 
 use eventfull_audio_in::{
-    AudioInput as _, CaptureStream as _, Container, EventOwned, FakeEndpoint, FakeInput, FakeStep, Format, NoticeOwned, Period, SourceOwned, UMC202HD_ID,
+    AudioInput as _, CaptureStream as _, Container, EventOwned, FakeEndpoint, FakeInput, FakeStep, Format, NoticeOwned, Period,
+    SourceOwned, UMC202HD_ID,
 };
 use eventfull_audio_record::{RecorderOptions, Recording};
 use eventfull_store::{MemoryBound, RunOptions, Store, StoreOptions};
@@ -19,27 +20,36 @@ fn memory() -> Store {
     Store::memory(StoreOptions::deterministic(), MemoryBound::default()).expect("a memory store")
 }
 
-/// Begins a take of `endpoint` at [FORMAT] in `store`; the receiver gets how it ended.
-fn take(store: &Store, endpoint: FakeEndpoint) -> (SoundTake, mpsc::Receiver<Result<Taken, SoundTakeError>>) {
+/// How a take ended, and each notice it told.
+struct Heard {
+    ended: mpsc::Receiver<Result<Taken, SoundTakeError>>,
+    told: mpsc::Receiver<NoticeOwned>,
+}
+
+/// Begins a take of `endpoint` at [FORMAT] in `store`.
+fn take(store: &Store, endpoint: FakeEndpoint) -> (SoundTake, Heard) {
     let input = FakeInput::new(endpoint);
     let stream = input.open(UMC202HD_ID, FORMAT, Period::Default).expect("opens");
     let listed = input.endpoints().expect("lists").remove(0);
     let source = SourceOwned::new(stream.info().clone(), listed, input.state(UMC202HD_ID).expect("a state"), "");
-    let (tell, ended) = mpsc::channel();
+    let (end, ended) = mpsc::channel();
+    let (hear, told) = mpsc::channel();
     let options = RecorderOptions::new(RunOptions::deterministic(), 1);
-    let done = Box::new(move |result| tell.send(result).expect("the test waits"));
-    let take = SoundTake::begin(store, (Box::new(stream), &source), options, done).expect("begins");
-    (take, ended)
+    let done = Box::new(move |result| end.send(result).expect("the test waits"));
+    let tell = Box::new(move |notice| hear.send(notice).expect("the test listens"));
+    let take = SoundTake::begin(store, (Box::new(stream), &source), options, (done, tell)).expect("begins");
+    (take, Heard { ended, told })
 }
 
 #[test]
 fn a_device_gone_ends_the_take_with_its_gap_marked_and_told() {
     let store = memory();
     let endpoint = FakeEndpoint::umc202hd().with_step(5, FakeStep::Skip(3)).with_step(20, FakeStep::Gone);
-    let (take, ended) = take(&store, endpoint);
-    let taken = ended.recv_timeout(ENDS_WITHIN).expect("ends by itself").expect("closed");
+    let (take, heard) = take(&store, endpoint);
+    let taken = heard.ended.recv_timeout(ENDS_WITHIN).expect("ends by itself").expect("closed");
     assert_eq!(taken.finished.run, take.run());
     let notices = take.notices();
+    assert_eq!(heard.told.try_iter().collect::<Vec<_>>(), notices, "each notice told as it came");
     let events: Vec<&EventOwned> = notices
         .iter()
         .map(|notice| match notice {
@@ -58,11 +68,11 @@ fn a_device_gone_ends_the_take_with_its_gap_marked_and_told() {
 #[test]
 fn a_stop_closes_the_run_with_what_came_before() {
     let store = memory();
-    let (take, ended) = take(&store, FakeEndpoint::umc202hd());
+    let (take, heard) = take(&store, FakeEndpoint::umc202hd());
     std::thread::sleep(Duration::from_millis(30));
     let run = take.run();
     take.stop().expect("joins");
-    let taken = ended.recv_timeout(ENDS_WITHIN).expect("told").expect("closed");
+    let taken = heard.ended.recv_timeout(ENDS_WITHIN).expect("told").expect("closed");
     assert_eq!(taken.finished.run, run);
     let recording = Recording::open(&store, run).expect("a recording");
     assert!(!recording.segments().is_empty(), "blocks came before the stop");

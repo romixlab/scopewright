@@ -235,6 +235,11 @@ impl Devices {
         self.lock().slots.iter().map(|slot| (slot.role.clone(), slot.cell.clone())).collect()
     }
 
+    /// The hub's key of the device under `role`; `None` for an empty role and for a device not from the hub.
+    pub(crate) fn key_of(&self, role: &str) -> Option<String> {
+        self.lock().slots.iter().find(|slot| slot.role == role).and_then(|slot| slot.key.clone())
+    }
+
     /// The indices of the roles: from 0 to the last role's.
     pub(crate) fn valid_indices(&self) -> ValidIndicesOwned {
         let end = UNib32(index(self.lock().slots.len()));

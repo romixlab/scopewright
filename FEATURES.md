@@ -628,11 +628,15 @@ This file is the single source of truth for what Scopewright does, what is broke
     `sw_commands/tests/it/ww_hub.rs`, `sw_devices_ui/tests/it/hub.rs`.
 - 🚧 **DEV-19 Sound cards as devices**: each capture endpoint of a sound card is listed beside the hub's devices and
   opened as a mount of eventfull's `AudioInputApi`, so the generic view and agents read its probe, state and notices
-  and set its format, period and hardware setup. Missing: the app's backend (WASAPI exclusive on Windows), recording
-  through `eventfull_audio_record`, the notices on screen and the setup form (P2482#19dec-1509).
+  and set its format, period and hardware setup. `capture.record` takes its `samples` stream: the take runs on a
+  thread through `eventfull_audio_record` and joins the recording's tape as a run of its own, what it tells served
+  with the endpoint's notices. Missing: the app's backend (WASAPI exclusive on Windows), the notices on screen and
+  the setup form (P2482#19dec-1509).
   - `SoundPort` wraps the hub's port: key `sound:<endpoint id>`, product the device's name, location the endpoint's;
     a recording reaches the open endpoint through `HubPort::sound` (`sw_devices/src/sound.rs`).
-  - Tests: `sw_devices/tests/it/sound.rs` on eventfull's `FakeInput`.
+  - The take: `sw_commands/src/sound_take.rs`, `sw_capture/src/sound.rs`; its sound item `sw_sound/src/card.rs`.
+  - Tests: `sw_devices/tests/it/sound.rs`, `sw_capture/tests/it/sound.rs`, `sw_commands/tests/it/sound_card.rs` on
+    eventfull's `FakeInput`.
 
 ## Power (`PWR`)
 

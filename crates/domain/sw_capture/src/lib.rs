@@ -54,7 +54,7 @@ pub use eventfull_store;
 pub use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use series::SeriesTrack;
-pub use sound::{SOUND_NOTICES_MAX, SoundTake, SoundTakeError, TakeDone, Taken};
+pub use sound::{SOUND_NOTICES_MAX, SoundTake, SoundTakeError, TakeDone, Taken, Tell};
 pub use stamp::is_timed;
 pub use sw_clock::DeviceClock;
 

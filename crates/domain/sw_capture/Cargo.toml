@@ -25,7 +25,7 @@ ww_self = { workspace = true, features = ["std"] }
 ww_tape = { workspace = true, features = ["std"] }
 ww_tape_bundle = { workspace = true }
 ww_version = { workspace = true, features = ["std"] }
-ww_si = { workspace = true, features = ["information", "counting"] }
+ww_si = { workspace = true, features = ["information", "counting", "time"] }
 sw_clock = { workspace = true }
 sw_devices = { workspace = true }
 

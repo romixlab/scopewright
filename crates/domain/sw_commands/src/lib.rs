@@ -65,6 +65,8 @@ mod session;
 mod similar;
 #[cfg(not(target_arch = "wasm32"))]
 mod sound;
+#[cfg(not(target_arch = "wasm32"))]
+mod sound_take;
 mod sources;
 #[cfg(not(target_arch = "wasm32"))]
 mod spilling;
