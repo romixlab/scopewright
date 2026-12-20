@@ -9,7 +9,7 @@ use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{JobStateOwned, Jobs as _, Project as _, Session as _};
-use sw_commands::{HeldTasks, SAVE_TASK, SPILL_TASK, Threads};
+use sw_commands::{HeldTasks, SAVE_TASK, SPILL_TASK};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use sw_session_ui::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE};
 use wire_weaver::CallContext;
@@ -17,6 +17,7 @@ use ww_si::Millis;
 
 use scopewright::session::Session;
 
+use crate::settled::TestSession;
 use crate::ui::Settled;
 use crate::ui::app_on;
 
@@ -51,7 +52,7 @@ pub(crate) fn until(h: &mut Harness<'static, Settled>, what: &str, shown: impl F
 }
 
 /// The app over a session with unsaved data, the ask not open.
-fn app_with_data(session: &Session) -> Harness<'static, Settled> {
+fn app_with_data(session: &TestSession) -> Harness<'static, Settled> {
     with_data(session);
     let mut h = app_on(session.clone());
     until(&mut h, "the bottom bar shows the session in RAM", |h| h.query_by_label_contains("RAM").is_some());
@@ -69,7 +70,7 @@ pub(crate) fn asks(h: &mut Harness<'static, Settled>) {
 
 #[test]
 fn closing_an_unsaved_session_asks_save_discard_or_cancel() {
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_with_data(&session);
     h.key_press_modifiers(Modifiers::COMMAND, Key::W);
     asks(&mut h);
@@ -87,7 +88,7 @@ fn closing_an_unsaved_session_asks_save_discard_or_cancel() {
 
 #[test]
 fn closing_the_window_with_unsaved_changes_asks_first() {
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_with_data(&session);
     h.input_mut().viewports.entry(ViewportId::ROOT).or_default().events.push(ViewportEvent::Close);
     h.step();
@@ -102,7 +103,8 @@ fn closing_the_window_with_unsaved_changes_asks_first() {
 #[test]
 fn save_in_the_ask_saves_to_the_suggested_path_then_closes() {
     let root = tempfile::tempdir().expect("a scratch folder");
-    let session = Session::on_files("roman", [1; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
+    let session =
+        TestSession::on_files("roman", [1; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
     let mut h = app_with_data(&session);
     h.key_press_modifiers(Modifiers::COMMAND, Key::W);
     asks(&mut h);
@@ -130,10 +132,9 @@ fn run_held_save(tasks: &HeldTasks) {
 #[test]
 fn frames_go_on_while_a_save_runs_and_the_bar_shows_it() {
     let root = tempfile::tempdir().expect("a scratch folder");
-    let tasks = Arc::new(HeldTasks::new(SAVE_TASK, Arc::new(Threads)));
     let limits = sw_commands::Limits::default();
-    let session =
-        Session::on_files_running("roman", [1; 16], (root.path().to_owned(), limits), tasks.clone()).expect("an untitled project");
+    let (session, tasks) =
+        TestSession::on_files_holding("roman", [1; 16], (root.path().to_owned(), limits), SAVE_TASK).expect("an untitled project");
     let mut h = app_with_data(&session);
     h.key_press_modifiers(Modifiers::COMMAND, Key::S);
     until(&mut h, "the jobs show the save", |h| shows(h, "Saving the session"));
@@ -159,10 +160,9 @@ fn frames_go_on_while_a_save_runs_and_the_bar_shows_it() {
 #[test]
 fn closing_the_window_while_a_save_runs_waits_for_its_end() {
     let root = tempfile::tempdir().expect("a scratch folder");
-    let tasks = Arc::new(HeldTasks::new(SAVE_TASK, Arc::new(Threads)));
     let limits = sw_commands::Limits::default();
-    let session =
-        Session::on_files_running("roman", [1; 16], (root.path().to_owned(), limits), tasks.clone()).expect("an untitled project");
+    let (session, tasks) =
+        TestSession::on_files_holding("roman", [1; 16], (root.path().to_owned(), limits), SAVE_TASK).expect("an untitled project");
     let mut h = app_with_data(&session);
     h.key_press_modifiers(Modifiers::COMMAND, Key::S);
     until(&mut h, "the jobs show the save", |h| shows(h, "Saving the session"));
@@ -192,10 +192,9 @@ fn closing_the_window_while_a_save_runs_waits_for_its_end() {
 #[test]
 fn frames_go_on_while_a_spill_copies_the_session() {
     let root = tempfile::tempdir().expect("a scratch folder");
-    let tasks = Arc::new(HeldTasks::new(SPILL_TASK, Arc::new(Threads)));
     let limits = sw_commands::Limits::default();
-    let session =
-        Session::on_files_running("roman", [1; 16], (root.path().to_owned(), limits), tasks.clone()).expect("an untitled project");
+    let (session, tasks) =
+        TestSession::on_files_holding("roman", [1; 16], (root.path().to_owned(), limits), SPILL_TASK).expect("an untitled project");
     let mut h = app_with_data(&session);
     let cx = CallContext::local();
     let served = session.served();
@@ -219,7 +218,8 @@ fn frames_go_on_while_a_spill_copies_the_session() {
 #[test]
 fn a_spill_says_when_and_why_in_a_notice() {
     let root = tempfile::tempdir().expect("a scratch folder");
-    let session = Session::on_files("roman", [1; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
+    let session =
+        TestSession::on_files("roman", [1; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
     let mut h = app_with_data(&session);
     block_on(session.served().session().project().spill(&CallContext::local())).expect("spilled");
     until(&mut h, "a notice says when and why", |h| {
@@ -236,7 +236,7 @@ fn the_bar_says_what_happens_at_the_ram_limit_and_spills_from_there() {
         memory_full: sw_settings::MemoryFull::DropOldest,
         ..sw_commands::Limits::default()
     };
-    let session = Session::on_files("roman", [1; 16], root.path().to_owned(), limits).expect("an untitled project");
+    let session = TestSession::on_files("roman", [1; 16], root.path().to_owned(), limits).expect("an untitled project");
     let mut h = app_with_data(&session);
     until(&mut h, "the bar says what happens at the limit", |h| shows(h, "Limit: drop oldest"));
     assert!(shows(&h, "RAM 0%"), "how full its RAM limit is");
@@ -253,7 +253,8 @@ fn the_bar_says_what_happens_at_the_ram_limit_and_spills_from_there() {
 #[test]
 fn by_default_a_full_session_stops() {
     let root = tempfile::tempdir().expect("a scratch folder");
-    let session = Session::on_files("roman", [1; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
+    let session =
+        TestSession::on_files("roman", [1; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
     let mut h = app_with_data(&session);
     until(&mut h, "the bar says what happens at the limit", |h| shows(h, "Limit: stop"));
 }

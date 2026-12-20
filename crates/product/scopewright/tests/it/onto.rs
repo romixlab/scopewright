@@ -24,6 +24,7 @@ use ww_si::Nanos;
 use scopewright::session::Session;
 
 use crate::open::{Dropped, over_lanes, sound, until};
+use crate::settled::TestSession;
 use crate::ui::Settled;
 use crate::ui::app_on;
 
@@ -133,7 +134,7 @@ fn zone_point(h: &Harness<'static, Settled>, zone: Zone) -> Pos2 {
 #[test]
 fn a_drop_on_a_lane_joins_its_track_at_the_drop_and_the_bar_moves_it_to_the_end() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let (track, first_run, near) = first(&mut h, &session, dir.path());
     let second = sound(dir.path(), "second.wav");
@@ -172,7 +173,7 @@ fn a_drop_on_a_lane_joins_its_track_at_the_drop_and_the_bar_moves_it_to_the_end(
 #[test]
 fn a_drop_on_append_places_the_file_after_the_tracks_end() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let (track, first_run, near) = first(&mut h, &session, dir.path());
     let second = sound(dir.path(), "second.wav");
@@ -190,7 +191,7 @@ fn a_drop_on_append_places_the_file_after_the_tracks_end() {
 #[test]
 fn a_drop_on_new_track_opens_a_track_of_its_own() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let (track, _, near) = first(&mut h, &session, dir.path());
     let second = sound(dir.path(), "second.wav");
@@ -207,7 +208,7 @@ fn a_drop_on_new_track_opens_a_track_of_its_own() {
 #[test]
 fn a_dated_wav_dropped_on_file_time_starts_at_its_date() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::on_clock("roman", [1; 16], Arc::new(MorningClock));
+    let session = TestSession::on_clock("roman", [1; 16], Arc::new(MorningClock));
     let mut h = app_on(session.clone());
     let (track, _, near) = first(&mut h, &session, dir.path());
     let dated = dir.path().join("dated.wav");
@@ -274,7 +275,7 @@ fn fits(h: &Harness<'static, Settled>, session: &Session, run: RunId) -> bool {
 #[test]
 fn an_import_asks_where_and_appends_to_the_sound_track() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let (track, first_run, _) = first(&mut h, &session, dir.path());
     h.state_mut().use_picker(Arc::new(crate::open::Answers::new(sound(dir.path(), "second.wav"))));
@@ -287,7 +288,7 @@ fn an_import_asks_where_and_appends_to_the_sound_track() {
     h.get_by_label(sw_session_ui::IMPORT).click();
     let joined = |_: &Harness<'static, Settled>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
     until(&mut h, "the second file joins the first's track", joined);
-    assert!(h.query_by_label(sw_session_ui::IMPORT).is_none(), "the question is answered");
+    until(&mut h, "the question is answered", |h| h.query_by_label(sw_session_ui::IMPORT).is_none());
     let placed = other(&session, first_run);
     let end = span_of(&session, first_run).1.expect("the first file ended");
     assert_eq!(span_of(&session, placed).0, end, "right after the first file");
@@ -301,7 +302,7 @@ fn an_import_asks_where_and_appends_to_the_sound_track() {
 #[test]
 fn an_import_that_widens_the_track_says_so_first() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let (track, first_run, _) = first(&mut h, &session, dir.path());
     let wide = dir.path().join("wide.wav");
@@ -328,7 +329,7 @@ fn an_import_that_widens_the_track_says_so_first() {
 #[test]
 fn escape_closes_the_import_dialog_and_reads_nothing() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     first(&mut h, &session, dir.path());
     let before = sw_timeline_ui::shown_span(&h.ctx);
@@ -346,7 +347,7 @@ fn escape_closes_the_import_dialog_and_reads_nothing() {
 #[test]
 fn an_import_onto_a_new_track_at_a_typed_time() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let (track, ..) = first(&mut h, &session, dir.path());
     h.state_mut().use_picker(Arc::new(crate::open::Answers::new(sound(dir.path(), "second.wav"))));
@@ -375,7 +376,7 @@ fn an_import_onto_a_new_track_at_a_typed_time() {
 #[test]
 fn an_import_of_several_files_imports_all_of_them() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let both = vec![sound(dir.path(), "first.wav"), sound(dir.path(), "second.wav")];
     h.state_mut().use_picker(Arc::new(crate::open::Answers::several(both)));
@@ -397,7 +398,7 @@ fn an_import_of_several_files_imports_all_of_them() {
 #[test]
 fn an_import_asks_about_each_file_when_told() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let (track, ..) = first(&mut h, &session, dir.path());
     let more = vec![sound(dir.path(), "second.wav"), sound(dir.path(), "third.wav")];

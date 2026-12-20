@@ -11,10 +11,9 @@ use sw_api::sw_api_types::SessionTime;
 use sw_sound_testkit::Clip;
 use ww_si::Nanos;
 
-use scopewright::session::Session;
-
 use crate::onto::{MorningClock, chosen, first, import_audio, layers, span_of, spans};
 use crate::open::{Answers, sound, until};
+use crate::settled::TestSession;
 use crate::ui::Settled;
 use crate::ui::app_on;
 
@@ -72,7 +71,7 @@ fn hours(hours: i64) -> SessionTime {
 #[test]
 fn an_undated_file_into_a_dated_session_goes_where_the_person_says() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::on_clock("roman", [1; 16], Arc::new(MorningClock));
+    let session = TestSession::on_clock("roman", [1; 16], Arc::new(MorningClock));
     let mut h = app_on(session.clone());
     h.state_mut().use_picker(Arc::new(Answers::new(bwf(dir.path(), "dated.wav", "10:00:00"))));
     import_audio(&mut h);
@@ -104,7 +103,7 @@ fn an_undated_file_into_a_dated_session_goes_where_the_person_says() {
 #[test]
 fn the_first_dated_file_anchors_the_undated_runs_as_one_group() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::on_clock("roman", [1; 16], Arc::new(MorningClock));
+    let session = TestSession::on_clock("roman", [1; 16], Arc::new(MorningClock));
     let mut h = app_on(session.clone());
     let (_, undated_run, _) = first(&mut h, &session, dir.path());
     import(&mut h, bwf(dir.path(), "dated.wav", "12:00:00"));

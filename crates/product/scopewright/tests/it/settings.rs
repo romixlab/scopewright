@@ -10,6 +10,7 @@ use std::process::{Command, Output};
 use sw_settings::{McpSettings, Settings};
 use vc_settings::Files;
 
+use crate::settled::TestSession;
 use crate::ui::app_started;
 
 /// A user's config folder and a project folder, each empty, for one run of the binary.
@@ -249,7 +250,7 @@ impl Home {
 /// The app on `layered`, its Settings window open at the Agents page over a page without a panel, so every control
 /// found is a setting's.
 fn agents_page(layered: Layered) -> egui_kittest::Harness<'static, crate::ui::Settled> {
-    let mut h = app_started(scopewright::Session::new("roman", [1; 16]), layered);
+    let mut h = app_started(TestSession::new("roman", [1; 16]), layered);
     h.state_mut().show_page(scopewright::pages::Page::Captures);
     h.state_mut().open_settings("mcp");
     h.run_steps(4);
@@ -320,7 +321,7 @@ fn a_bad_value_at_the_start_is_a_warning_and_the_default_stays() {
     let home = Home::with("[mcp]\nbatch_max = 0\n");
     let layered = home.layered(&[], &[]);
     assert_eq!(*layered.settings(), Settings::default(), "the bad value is left out");
-    let mut h = app_started(scopewright::Session::new("roman", [1; 16]), layered);
+    let mut h = app_started(TestSession::new("roman", [1; 16]), layered);
     h.run_steps(4);
     h.get_by_label_contains(&format!("Settings: {}:2: `mcp.batch_max`", home.file().display()));
 }
@@ -328,7 +329,7 @@ fn a_bad_value_at_the_start_is_a_warning_and_the_default_stays() {
 /// The Settings window has a 3D mouse page (TL-247); an app started for a test has no client, and the page says so.
 #[test]
 fn the_3d_mouse_page_says_when_the_app_has_no_client() {
-    let mut h = app_started(scopewright::Session::new("roman", [1; 16]), Home::with("").layered(&[], &[]));
+    let mut h = app_started(TestSession::new("roman", [1; 16]), Home::with("").layered(&[], &[]));
     h.state_mut().open_settings("spacemouse");
     h.run_steps(4);
     h.get_by_label_contains("No 3D mouse in this run");

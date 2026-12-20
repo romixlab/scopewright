@@ -11,6 +11,14 @@ use im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use scopewright::session::Session;
 use scopewright::{App, DISPLAY_NAME, Layered};
 use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
+use sw_commands::SettledTasks;
+
+use crate::settled::TestSession;
+
+/// How many times a frame waits for the session's work and settles the calls that work answered, at most: each round
+/// may start more work.
+const SETTLE_ROUNDS_MAX: usize = 100;
 
 /// A build that never changes, so the snapshot does not move with the commit or the clock.
 pub const BUILD: ve_basics::BuildInfo = ve_basics::BuildInfo {
@@ -57,18 +65,38 @@ impl eframe::Storage for MemStorage {
     fn flush(&mut self) {}
 }
 
-/// The app with its panels' calls on a runtime the test settles by hand: before each frame and after it, so a call
-/// a frame starts has answered by the next one, the same on every machine and run.
+/// The app with its panels' calls on a runtime the test settles by hand: before each frame and after it, and its
+/// session's background work waited for after it, so a call a frame starts has answered by the next one, the same on
+/// every machine and run.
 pub struct Settled {
     app: App,
     calls: sw_ui_testkit::Calls,
+    tasks: Arc<SettledTasks>,
 }
 
 impl Settled {
-    /// The app `make` builds on the calls runtime it is given.
-    pub fn new(make: impl FnOnce(Runtime) -> App) -> Self {
+    /// The app `make` builds over `session` on the calls runtime it is given.
+    pub fn new(session: &TestSession, make: impl FnOnce(Session, Runtime) -> App) -> Self {
         let (runtime, calls) = Runtime::manual(Wake::None, PromiseSettings::default());
-        Self { app: make(runtime), calls: sw_ui_testkit::Calls::new(calls) }
+        let app = make(Session::clone(session), runtime);
+        Self {
+            app,
+            calls: sw_ui_testkit::Calls::new(calls),
+            tasks: Arc::clone(session.tasks()),
+        }
+    }
+
+    /// Settles the calls, then waits for the work they started and settles the calls it answered, until none runs.
+    fn settle(&self) {
+        self.calls.settle();
+        for _ in 0..SETTLE_ROUNDS_MAX {
+            if !self.tasks.busy() {
+                return;
+            }
+            self.tasks.settle();
+            self.calls.settle();
+        }
+        panic!("the session's work goes on after {SETTLE_ROUNDS_MAX} rounds of a frame");
     }
 }
 
@@ -94,7 +122,7 @@ impl eframe::App for Settled {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.app.ui(ui, frame);
-        self.calls.settle();
+        self.settle();
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
@@ -121,8 +149,10 @@ pub fn app_saved(storage: Option<&'static MemStorage>) -> Harness<'static, Settl
             cc.storage = Some(s);
         }
         let layered = Layered::defaults(sw_settings::tool("0.0.0"));
-        let session = Session::new("roman", [1; 16]);
-        Settled::new(|calls| App::with_session(cc, None, || fixed().persist(true), (session, calls), layered))
+        let session = TestSession::new("roman", [1; 16]);
+        Settled::new(&session, |session, calls| {
+            App::with_session(cc, None, || fixed().persist(true), (session, calls), layered)
+        })
     });
     h.run_steps(4);
     h
@@ -130,17 +160,17 @@ pub fn app_saved(storage: Option<&'static MemStorage>) -> Harness<'static, Settl
 
 /// The app at a fixed window size, settled.
 pub fn app() -> Harness<'static, Settled> {
-    app_on(Session::new("roman", [1; 16]))
+    app_on(TestSession::new("roman", [1; 16]))
 }
 
 /// [app] on a session clock that never moves, for a snapshot that shows the ruler: on the host's clock its ticks shift
 /// with the time the test took.
 pub fn held_app() -> Harness<'static, Settled> {
-    app_on(Session::on_clock("roman", [1; 16], std::sync::Arc::new(crate::agents::StillClock)))
+    app_on(TestSession::on_clock("roman", [1; 16], Arc::new(crate::agents::StillClock)))
 }
 
 /// [app] over `session`, such as one an agent joined.
-pub fn app_on(session: Session) -> Harness<'static, Settled> {
+pub fn app_on(session: TestSession) -> Harness<'static, Settled> {
     app_started(session, Layered::defaults(sw_settings::tool("0.0.0")))
 }
 
@@ -149,18 +179,18 @@ pub fn app_laid(layout: fn() -> ve_app::Layout) -> Harness<'static, Settled> {
     let mut h = Harness::builder().with_size(vec2(1100.0, 700.0)).build_eframe(move |cc| {
         let layered = Layered::defaults(sw_settings::tool("0.0.0"));
         let options = move || fixed().page_layout(scopewright::pages::Page::Timeline.key(), layout);
-        let session = Session::new("roman", [1; 16]);
-        Settled::new(|calls| App::with_session(cc, None, options, (session, calls), layered))
+        let session = TestSession::new("roman", [1; 16]);
+        Settled::new(&session, |session, calls| App::with_session(cc, None, options, (session, calls), layered))
     });
     h.run_steps(4);
     h
 }
 
 /// [app_on] with the settings `layered`, such as ones from a scratch file.
-pub fn app_started(session: Session, layered: Layered) -> Harness<'static, Settled> {
+pub fn app_started(session: TestSession, layered: Layered) -> Harness<'static, Settled> {
     let mut h = Harness::builder()
         .with_size(vec2(1100.0, 700.0))
-        .build_eframe(|cc| Settled::new(|calls| App::with_session(cc, None, fixed, (session, calls), layered)));
+        .build_eframe(|cc| Settled::new(&session, |session, calls| App::with_session(cc, None, fixed, (session, calls), layered)));
     h.run_steps(4);
     h
 }

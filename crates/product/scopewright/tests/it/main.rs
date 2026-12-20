@@ -18,6 +18,7 @@ mod pages;
 mod projects;
 pub(crate) mod recover;
 mod settings;
+mod settled;
 mod tabs;
 mod timeline_bar;
 mod ui;

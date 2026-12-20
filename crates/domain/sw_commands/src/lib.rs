@@ -62,6 +62,8 @@ mod root;
 #[cfg(not(target_arch = "wasm32"))]
 mod saving;
 mod session;
+#[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
+mod settled_tasks;
 mod similar;
 #[cfg(not(target_arch = "wasm32"))]
 mod sound;
@@ -96,8 +98,12 @@ pub use library::LibraryArea;
 pub use memory::Limits;
 pub use project::{EXTENSION, ProjectError};
 #[cfg(not(target_arch = "wasm32"))]
+pub use reading::TASK as READ_TASK;
+#[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
 pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, UNTITLED};
+#[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
+pub use settled_tasks::SettledTasks;
 #[cfg(not(target_arch = "wasm32"))]
 pub use spilling::TASK as SPILL_TASK;
 pub use state::PRESENCE_WATCHERS_MAX;

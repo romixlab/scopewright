@@ -16,6 +16,7 @@ use wire_weaver::prelude::MaxLen;
 use scopewright::session::Session;
 
 use crate::keep::until;
+use crate::settled::TestSession;
 use crate::tabs::{SOUND_LANE, at, focused, two_projects};
 use crate::ui::Settled;
 use crate::ui::app_on;
@@ -80,7 +81,7 @@ fn load_layout(session: &Session, name: &str) {
 }
 
 /// The app over the two projects of [two_projects] under `root`, the bench open and moved to a window of its own.
-fn bench_in_its_window(root: &std::path::Path) -> (Session, Harness<'static, Settled>, sw_api::sw_api_types::SessionId) {
+fn bench_in_its_window(root: &std::path::Path) -> (TestSession, Harness<'static, Settled>, sw_api::sw_api_types::SessionId) {
     let session = two_projects(root);
     let bench = block_on(session.served().session().open(&CallContext::local(), at(&root.join("bench.wwt")))).expect("opened");
     let mut h = app_on(session.clone());
@@ -144,7 +145,7 @@ fn a_saved_layout_opens_a_closed_project_in_a_window_after_a_restart() {
     drop((h, session));
 
     let limits = sw_commands::Limits::default();
-    let again = Session::on_files("roman", [1; 16], root.path().to_owned(), limits).expect("an untitled project");
+    let again = TestSession::on_files("roman", [1; 16], root.path().to_owned(), limits).expect("an untitled project");
     let mut h = app_on(again.clone());
     assert!(h.state().windowed().is_empty(), "a start opens no window by itself");
     load_layout(&again, "split");

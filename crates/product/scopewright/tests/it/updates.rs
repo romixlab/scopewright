@@ -32,6 +32,7 @@ use scopewright::App;
 use scopewright::session::Session;
 use scopewright::updates::{RECORDING, UpdateSource, Updates};
 
+use crate::settled::TestSession;
 use crate::ui::MemStorage;
 use crate::ui::Settled;
 
@@ -215,7 +216,7 @@ fn open_menu(h: &mut Harness<'static, Updates>) {
 
 /// Snapshots the top bar over `view` as `name`.
 fn snapshot(view: View, name: &str) -> Harness<'static, Updates> {
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = bar(&Fake::new(view), &session, &Relaunch::new(), STRIP);
     h.snapshot_options(name, &sw_ui_testkit::snapshot_options());
     h
@@ -265,7 +266,7 @@ fn a_check_a_person_asked_for_says_up_to_date_for_a_moment() {
 fn a_newer_release_downloads_on_a_click() {
     let available = UpdateState::Available { version: "0.4.3".to_owned(), size: 24 << 20 };
     let fake = Fake::new(managed("c", "c", available));
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = bar(&fake, &session, &Relaunch::new(), STRIP);
     h.snapshot_options("update_badge_available", &sw_ui_testkit::snapshot_options());
     h.get_by_label(DOWNLOAD).click();
@@ -299,7 +300,7 @@ fn a_failed_update_says_why() {
 #[test]
 fn a_newer_installed_release_restarts_on_a_click() {
     let fake = Fake::new(managed("b", "c", UpdateState::Idle));
-    let (session, relaunch) = (Session::new("roman", [1; 16]), Relaunch::new());
+    let (session, relaunch) = (TestSession::new("roman", [1; 16]), Relaunch::new());
     let mut h = bar(&fake, &session, &relaunch, STRIP);
     h.snapshot_options("update_badge_restart", &sw_ui_testkit::snapshot_options());
     h.get_by_label(BADGE_HOVER).hover();
@@ -340,7 +341,7 @@ fn under_a_watching_launcher_restart_exits_for_it_and_leaves_the_placement() {
 #[test]
 fn restart_asks_first_while_a_capture_records() {
     let fake = Fake::new(managed("b", "c", UpdateState::Idle));
-    let (session, relaunch) = (Session::new("roman", [1; 16]), Relaunch::new());
+    let (session, relaunch) = (TestSession::new("roman", [1; 16]), Relaunch::new());
     recording(&session);
     let mut h = bar(&fake, &session, &relaunch, STRIP);
     h.get_by_label(RESTART).click();
@@ -361,7 +362,7 @@ fn restart_asks_first_while_a_capture_records() {
 #[test]
 fn the_menu_checks_and_switches_to_a_kept_release() {
     let fake = Fake::new(managed("c", "c", UpdateState::Idle));
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = bar(&fake, &session, &Relaunch::new(), STRIP);
     open_menu(&mut h);
     h.snapshot_options("update_badge_menu", &sw_ui_testkit::snapshot_options());
@@ -384,7 +385,7 @@ fn a_build_without_keys_says_why_in_the_menu() {
         updates.last_checked_unix = None;
         updates.newest_seen = None;
     }
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = bar(&Fake::new(view), &session, &Relaunch::new(), STRIP);
     open_menu(&mut h);
     h.snapshot_options("update_badge_no_keys", &sw_ui_testkit::snapshot_options());
@@ -393,13 +394,13 @@ fn a_build_without_keys_says_why_in_the_menu() {
 }
 
 /// The app over `session` with the bar over `fake`, restored from `storage`.
-fn app(fake: &Arc<Fake>, session: Session, storage: &'static MemStorage, relaunch: &Relaunch) -> Harness<'static, Settled> {
+fn app(fake: &Arc<Fake>, session: TestSession, storage: &'static MemStorage, relaunch: &Relaunch) -> Harness<'static, Settled> {
     let (fake, relaunch) = (fake.clone(), relaunch.clone());
     let mut h = Harness::builder().with_size(vec2(1100.0, 700.0)).build_eframe(move |cc| {
         cc.storage = Some(storage);
         let layered = scopewright::Layered::defaults(sw_settings::tool("0.0.0"));
         let commands = session.commands().clone();
-        let mut app = Settled::new(|calls| App::with_session(cc, None, crate::ui::fixed, (session, calls), layered));
+        let mut app = Settled::new(&session, |session, calls| App::with_session(cc, None, crate::ui::fixed, (session, calls), layered));
         let updates = Updates::new(fake, UpdatesSettings::default(), relaunch, commands).now_unix(NOW);
         app.show_updates(&cc.egui_ctx, updates);
         app
@@ -419,7 +420,7 @@ fn ran_before(last: Option<&str>) -> &'static MemStorage {
 #[test]
 fn the_badge_holds_the_updates_and_tells_of_a_new_release() {
     let fake = Fake::new(managed("c", "c", UpdateState::Idle));
-    let mut h = app(&fake, Session::new("roman", [1; 16]), ran_before(Some("b")), &Relaunch::new());
+    let mut h = app(&fake, TestSession::new("roman", [1; 16]), ran_before(Some("b")), &Relaunch::new());
     assert!(h.query_by_label(UPDATES).is_none(), "the bottom bar has no update entry");
     h.get_by_label(BADGE_HOVER).click();
     h.run_steps(2);
@@ -440,7 +441,7 @@ fn the_badge_holds_the_updates_and_tells_of_a_new_release() {
 fn restart_in_the_top_bar_asks_first_while_a_capture_records() {
     let fake = Fake::new(managed("b", "c", UpdateState::Idle));
     // on the host's clock the recording's ruler moves between runs
-    let session = Session::on_clock("roman", [1; 16], Arc::new(crate::agents::StillClock));
+    let session = TestSession::on_clock("roman", [1; 16], Arc::new(crate::agents::StillClock));
     let relaunch = Relaunch::new();
     recording(&session);
     let mut h = app(&fake, session, ran_before(Some("b")), &relaunch);
@@ -456,7 +457,7 @@ fn restart_in_the_top_bar_asks_first_while_a_capture_records() {
 fn the_same_release_again_or_a_first_start_tells_nothing() {
     for before in [Some("c"), None] {
         let fake = Fake::new(managed("c", "c", UpdateState::Idle));
-        let h = app(&fake, Session::new("roman", [1; 16]), ran_before(before), &Relaunch::new());
+        let h = app(&fake, TestSession::new("roman", [1; 16]), ran_before(before), &Relaunch::new());
         assert!(h.query_by_label_contains("Updated to").is_none(), "ran before: {before:?}");
     }
 }
@@ -464,7 +465,7 @@ fn the_same_release_again_or_a_first_start_tells_nothing() {
 #[test]
 fn a_build_that_does_not_update_itself_tells_nothing_and_keeps_the_last_release() {
     let fake = Fake::new(unmanaged("0.4.2 (a1b2c3d), a development build"));
-    let mut h = app(&fake, Session::new("roman", [1; 16]), ran_before(Some("b")), &Relaunch::new());
+    let mut h = app(&fake, TestSession::new("roman", [1; 16]), ran_before(Some("b")), &Relaunch::new());
     assert!(h.query_by_label_contains("Updated to").is_none());
     let mut saved = MemStorage::default();
     eframe::App::save(h.state_mut(), &mut saved);
@@ -475,7 +476,7 @@ fn a_build_that_does_not_update_itself_tells_nothing_and_keeps_the_last_release(
 #[test]
 fn the_updates_commands_act_on_the_bars_source() {
     let fake = Fake::new(managed("b", "c", UpdateState::Idle));
-    let (session, relaunch) = (Session::new("roman", [1; 16]), Relaunch::new());
+    let (session, relaunch) = (TestSession::new("roman", [1; 16]), Relaunch::new());
     let _h = app(&fake, session.clone(), ran_before(None), &relaunch);
     let (updates, cx) = (session.served().updates(), CallContext::local());
 

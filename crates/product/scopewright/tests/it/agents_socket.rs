@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use sw_serve::{Window, running};
 use sw_settings::McpSettings;
 
+use crate::settled::TestSession;
 use crate::ui::app;
 
 /// What an agent sends first, and the answer it waits for.
@@ -50,7 +51,7 @@ fn the_agents_switch_closes_the_socket_and_opens_it_again() {
     };
     let tool = sw_settings::tool("0.0.0");
     let sources = scopewright::Sources::new(&tool, files, |_| None, Vec::new());
-    let mut h = crate::ui::app_started(scopewright::Session::new("roman", [1; 16]), scopewright::Layered::load(tool, sources));
+    let mut h = crate::ui::app_started(TestSession::new("roman", [1; 16]), scopewright::Layered::load(tool, sources));
     h.state_mut().take_agents(McpSettings::default(), Ok(dir.clone()));
     assert_eq!(running(&dir).len(), 1, "the window listens");
     // A page without a panel: the only checkbox is the setting's.

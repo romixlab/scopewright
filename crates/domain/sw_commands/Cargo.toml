@@ -10,7 +10,8 @@ license.workspace = true
 publish = false
 
 [features]
-# HeldTasks, background work a test runs step by step, for the tests of the crates that save a session; and
+# HeldTasks, background work a test runs step by step, for the tests of the crates that save a session;
+# SettledTasks, background work a UI test waits for each frame; and
 # CountingUpdater, an app's updater that counts what it is asked to do
 test-support = []
 
