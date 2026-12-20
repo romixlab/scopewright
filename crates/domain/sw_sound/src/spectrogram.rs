@@ -9,7 +9,7 @@
 use crate::SoundError;
 use crate::track::chain;
 use eventfull_core::{ClockSpan, RunId, TrackId};
-use eventfull_spectrogram::{Producer, Settings};
+use eventfull_spectrogram::{Producer, Settings, Threads};
 use eventfull_store::{Aborted, HeldRun, RunOptions, Store};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
@@ -80,7 +80,7 @@ impl Spectrogram {
         let store = Arc::clone(captures.store());
         let held = store.read_run(input_run)?;
         let reader = chain(&held, input);
-        let producer = Producer::begin_on(&store, input_run, reader, input, settings, options, threads.get())?;
+        let producer = Producer::begin_on(&store, input_run, reader, input, settings, options, Threads::new(threads.get())?)?;
         Ok(Self { store, held, input, producer, range, shown: false, whole: false })
     }
 
