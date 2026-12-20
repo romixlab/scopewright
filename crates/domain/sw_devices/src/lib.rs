@@ -12,6 +12,7 @@ mod clock;
 mod fake;
 mod port;
 mod roles;
+mod sound;
 mod streams;
 #[cfg(not(target_arch = "wasm32"))]
 mod ww_hub;
@@ -21,12 +22,19 @@ pub use clock::{ClockError, device_time};
 pub use fake::FakeHub;
 pub use port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sources};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
+pub use sound::{SOUND_ENDPOINTS_MAX, SOUND_KEY_PREFIX, SoundError, SoundInput, SoundOpened, SoundPort, SoundStream};
 pub use streams::{
     Blocked, DEPTH_MAX, DeviceStream, DeviceStreams, ELEMENTS_MAX, ElementKey, LEVELS_MAX, PATH_MAX, STREAMS_MAX, StreamsError,
     device_streams,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use ww_hub::{HubAt, LanStart, WwHub};
+
+/// The state behind `mutex`, the crate's one lock helper; a panic while another holder had it poisoned it, and this one
+/// panics too.
+pub(crate) fn locked<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().expect("a panic while a port's state was held poisoned it")
+}
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_settings as _;

@@ -1,0 +1,392 @@
+//! Sound cards as devices (DEV-19): each capture endpoint of an [AudioInput] is listed beside the hub's devices and
+//! opened as an [AudioInputServer], which serves `eventfull_audio_in`'s `AudioInputApi`. A role binds to it as to any
+//! device, so the generic device view and agents reach its probe, state, notices and settings through the mount, and a
+//! recording reaches the endpoint itself through [HubPort::sound].
+
+use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route};
+use eventfull_audio_in::{
+    AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Format, NoticeOwned, Presence as EndpointPresence, ProbeOwned,
+    RefusalOwned, SetupOwned, SourceOwned,
+};
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use wire_weaver::call::{BoxFuture, Error};
+use wire_weaver::slot::MountBackend;
+
+/// What the key of a sound card's endpoint starts with; the backend's id of the endpoint follows.
+pub const SOUND_KEY_PREFIX: &str = "sound:";
+
+/// The most endpoints of a sound backend listed: a PC with more lists the first ones by id.
+pub const SOUND_ENDPOINTS_MAX: usize = 64;
+
+/// A capture stream of a sound card, as a recording takes it.
+pub type SoundStream = Box<dyn CaptureStream + Send>;
+
+/// A sound card's endpoint opened for a recording: the stream, stopped, and what the recording keeps of it.
+pub struct SoundOpened {
+    /// The stream at the format set, not yet started.
+    pub stream: SoundStream,
+    /// The source a recording keeps with its run: format, endpoint, levels at the open and the person's setup.
+    pub source: SourceOwned,
+}
+
+/// Why a sound card's endpoint did not open for a recording.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SoundError {
+    /// No format was set on the endpoint: a recording takes the format the person chose, never a default.
+    NoFormat,
+    /// What keeps a recording from starting: the endpoint is gone, held, denied or does not take the format.
+    Blocked(Vec<NoticeOwned>),
+    /// The backend refused.
+    Refused(RefusalOwned),
+}
+
+impl core::fmt::Display for SoundError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::NoFormat => f.write_str("no format is set on the sound card: choose a rate and a sample format first"),
+            Self::Blocked(notices) => {
+                f.write_str("the sound card cannot record now")?;
+                for notice in notices {
+                    write!(f, "; {notice}")?;
+                }
+                Ok(())
+            }
+            Self::Refused(refusal) => write!(f, "the sound card refused: {refusal}"),
+        }
+    }
+}
+
+impl core::error::Error for SoundError {}
+
+/// A sound card's capture endpoint as a mounted device serves it to a recording.
+pub trait SoundInput: Send + Sync {
+    /// The format a recording takes; `None` until a client sets one.
+    fn format(&self) -> Option<Format>;
+
+    /// How the person set up the inputs on the hardware.
+    fn setup(&self) -> SetupOwned;
+
+    /// The probe, asked once and kept.
+    ///
+    /// # Errors
+    ///
+    /// The backend's refusal.
+    fn probe(&self) -> Result<ProbeOwned, RefusalOwned>;
+
+    /// What the person must know before a recording at the format set.
+    ///
+    /// # Errors
+    ///
+    /// The backend's refusal of the probe or the state.
+    fn notices(&self) -> Result<Vec<NoticeOwned>, RefusalOwned>;
+
+    /// Opens the endpoint at the format, period and setup set, stopped.
+    ///
+    /// # Errors
+    ///
+    /// [SoundError::NoFormat] before a format is set, [SoundError::Blocked] with the notices that keep a recording
+    /// from starting, [SoundError::Refused] when the backend refuses.
+    fn open(&self) -> Result<SoundOpened, SoundError>;
+}
+
+impl<I> SoundInput for AudioInputServer<I>
+where
+    I: AudioInput + Send + Sync + 'static,
+    I::Stream: Send + 'static,
+{
+    fn format(&self) -> Option<Format> {
+        Self::format(self)
+    }
+
+    fn setup(&self) -> SetupOwned {
+        Self::setup(self)
+    }
+
+    fn probe(&self) -> Result<ProbeOwned, RefusalOwned> {
+        Self::probe(self)
+    }
+
+    fn notices(&self) -> Result<Vec<NoticeOwned>, RefusalOwned> {
+        Self::notices(self)
+    }
+
+    fn open(&self) -> Result<SoundOpened, SoundError> {
+        let format = Self::format(self).ok_or(SoundError::NoFormat)?;
+        let blocking: Vec<_> = Self::notices(self).map_err(SoundError::Refused)?.into_iter().filter(NoticeOwned::blocks).collect();
+        if !blocking.is_empty() {
+            return Err(SoundError::Blocked(blocking));
+        }
+        let input = self.input();
+        let endpoint = endpoint(&**input, self.id()).map_err(SoundError::Refused)?;
+        let state = input.state(self.id()).map_err(SoundError::Refused)?;
+        let stream = input.open(self.id(), format, self.period()).map_err(SoundError::Refused)?;
+        let source = SourceOwned::new(stream.info().clone(), endpoint, state, String::new()).with_setup(Self::setup(self));
+        Ok(SoundOpened { stream: Box::new(stream), source })
+    }
+}
+
+/// Endpoint `id` of `input`.
+fn endpoint(input: &impl AudioInput, id: &str) -> Result<EndpointOwned, RefusalOwned> {
+    let found = input.endpoints()?.into_iter().find(|endpoint| endpoint.id == id);
+    found.ok_or_else(|| RefusalOwned::NoSuchEndpoint { id: id.to_owned() })
+}
+
+/// The devices of another port, and the capture endpoints of a sound backend beside them.
+///
+/// An endpoint's key is [SOUND_KEY_PREFIX] and its id. Its server lives as long as the port, so the settings a client
+/// set survive a close and an open. A sound card has no light to blink and never moves into the hub.
+pub struct SoundPort<I: AudioInput + Send + Sync + 'static> {
+    shared: Arc<Shared<I>>,
+}
+
+/// What the port and the follower it gave the other port share.
+struct Shared<I: AudioInput + Send + Sync + 'static> {
+    inner: Arc<dyn HubPort>,
+    input: Arc<I>,
+    held: Mutex<Held<I>>,
+}
+
+/// The port's state.
+struct Held<I: AudioInput + Send + Sync + 'static> {
+    /// A server per endpoint opened once, by key.
+    servers: Vec<(String, Arc<AudioInputServer<I>>)>,
+    /// The keys of the endpoints open now.
+    open: BTreeSet<String>,
+    followers: Vec<Follower>,
+    /// The other port's last listing; `None` while it cannot be read or before it told one.
+    last: Option<Listing>,
+    /// Whether the other port was asked to follow.
+    following: bool,
+}
+
+impl<I> SoundPort<I>
+where
+    I: AudioInput + Send + Sync + 'static,
+    I::Stream: Send + 'static,
+{
+    /// The devices of `inner` with the capture endpoints of `input`.
+    pub fn new(inner: Arc<dyn HubPort>, input: Arc<I>) -> Self {
+        let held = Held {
+            servers: Vec::new(),
+            open: BTreeSet::new(),
+            followers: Vec::new(),
+            last: None,
+            following: false,
+        };
+        Self {
+            shared: Arc::new(Shared { inner, input, held: Mutex::new(held) }),
+        }
+    }
+
+    /// Lists the endpoints anew and tells the followers: the backend tells no plug or unplug by itself.
+    pub fn relist(&self) {
+        self.shared.tell();
+    }
+
+    /// The server of the endpoint of `key`, made on first use; `None` for a key of no endpoint.
+    fn server(&self, key: &str) -> Option<Arc<AudioInputServer<I>>> {
+        let id = key.strip_prefix(SOUND_KEY_PREFIX)?;
+        let mut held = self.shared.held();
+        if let Some((_, server)) = held.servers.iter().find(|(known, _)| known == key) {
+            return Some(Arc::clone(server));
+        }
+        let listed = self.shared.input.endpoints().ok()?.iter().any(|endpoint| endpoint.id == id);
+        listed.then(|| {
+            let server = Arc::new(AudioInputServer::new(Arc::clone(&self.shared.input), id));
+            held.servers.push((key.to_owned(), Arc::clone(&server)));
+            server
+        })
+    }
+}
+
+impl<I: AudioInput + Send + Sync + 'static> Shared<I> {
+    fn held(&self) -> MutexGuard<'_, Held<I>> {
+        crate::locked(&self.held)
+    }
+
+    /// `listing` with the endpoints added, sorted by key.
+    fn merged(&self, listing: &Listing) -> Listing {
+        let open = self.held().open.clone();
+        let mut merged = listing.clone();
+        merged
+            .found
+            .extend(self.endpoints().iter().map(|endpoint| found(endpoint, open.contains(&key(endpoint)))));
+        merged.found.sort_by(|a, b| a.key.cmp(&b.key));
+        merged
+    }
+
+    /// The backend's endpoints, sorted by id, at most [SOUND_ENDPOINTS_MAX]; none when it cannot list them.
+    fn endpoints(&self) -> Vec<EndpointOwned> {
+        match self.input.endpoints() {
+            Ok(mut endpoints) => {
+                endpoints.sort_by(|a, b| a.id.cmp(&b.id));
+                endpoints.truncate(SOUND_ENDPOINTS_MAX);
+                endpoints
+            }
+            Err(refusal) => {
+                not_listed(&refusal);
+                Vec::new()
+            }
+        }
+    }
+
+    /// Gives the merged listing to every follower, the port's state free for what a follower asks back.
+    fn tell(&self) {
+        let (last, followers) = {
+            let held = self.held();
+            (held.last.clone(), held.followers.clone())
+        };
+        let merged = last.map(|listing| self.merged(&listing));
+        for follower in followers {
+            follower(merged.as_ref());
+        }
+    }
+}
+
+/// The key of `endpoint`.
+fn key(endpoint: &EndpointOwned) -> String {
+    format!("{SOUND_KEY_PREFIX}{}", endpoint.id)
+}
+
+/// `endpoint` as a device: its device's name as the product, the endpoint's own name as where it is, its driver as
+/// what it runs.
+fn found(endpoint: &EndpointOwned, open: bool) -> Found {
+    let presence = match (endpoint.presence, open) {
+        (EndpointPresence::Active, true) => Presence::Open,
+        (EndpointPresence::Active, false) => Presence::Present,
+        _ => Presence::Gone,
+    };
+    let driver = endpoint.driver.as_ref().map(|driver| {
+        let name = if driver.description.is_empty() {
+            &driver.service
+        } else {
+            &driver.description
+        };
+        format!("{name} {}", driver.version)
+    });
+    Found {
+        key: key(endpoint),
+        product: endpoint.device.clone(),
+        short_name: None,
+        serial: endpoint.id.clone(),
+        api: Some(format!("{}@{}", eventfull_audio_in::CRATE.crate_id, version())),
+        presence,
+        location: Some(endpoint.name.clone()),
+        firmware: driver,
+        route: open.then_some(Route::Direct),
+        holder: None,
+    }
+}
+
+/// The version of `eventfull_audio_in`, `major.minor.patch`.
+fn version() -> String {
+    let version = &eventfull_audio_in::CRATE.version;
+    format!("{}.{}.{}", version.major, version.minor, version.patch)
+}
+
+/// The refusal of a move of a sound card.
+fn no_move() -> PortError {
+    PortError::Move {
+        refusal: MoveRefusal::Stayed,
+        reason: "a sound card is reached directly, never through the hub".to_owned(),
+    }
+}
+
+impl<I> HubPort for SoundPort<I>
+where
+    I: AudioInput + Send + Sync + 'static,
+    I::Stream: Send + 'static,
+{
+    fn devices(&self) -> BoxFuture<'_, Result<Listing, PortError>> {
+        Box::pin(async move {
+            let listing = self.shared.inner.devices().await?;
+            Ok(self.shared.merged(&listing))
+        })
+    }
+
+    fn follow(&self, follower: Follower) {
+        let first = {
+            let mut held = self.shared.held();
+            held.followers.push(follower);
+            !core::mem::replace(&mut held.following, true)
+        };
+        if first {
+            let shared: Weak<Shared<I>> = Arc::downgrade(&self.shared);
+            self.shared.inner.follow(Arc::new(move |listing| {
+                let Some(shared) = shared.upgrade() else { return };
+                shared.held().last = listing.cloned();
+                shared.tell();
+            }));
+        } else {
+            self.shared.tell();
+        }
+    }
+
+    fn open<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<Arc<dyn MountBackend>, PortError>> {
+        Box::pin(async move {
+            if !key.starts_with(SOUND_KEY_PREFIX) {
+                return self.shared.inner.open(key).await;
+            }
+            let server = self.server(key).ok_or(PortError::UnknownDevice)?;
+            self.shared.held().open.insert(key.to_owned());
+            self.shared.tell();
+            Ok(server as Arc<dyn MountBackend>)
+        })
+    }
+
+    fn close<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
+        Box::pin(async move {
+            if !key.starts_with(SOUND_KEY_PREFIX) {
+                return self.shared.inner.close(key).await;
+            }
+            if self.shared.held().open.remove(key) {
+                self.shared.tell();
+            }
+            Ok(())
+        })
+    }
+
+    fn identify<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
+        Box::pin(async move {
+            if key.starts_with(SOUND_KEY_PREFIX) {
+                return Err(PortError::Hub(Error::unimplemented("a sound card has no light to blink")));
+            }
+            self.shared.inner.identify(key).await
+        })
+    }
+
+    fn move_to<'a>(&'a self, key: &'a str, to: Route) -> BoxFuture<'a, Result<(), PortError>> {
+        Box::pin(async move {
+            if key.starts_with(SOUND_KEY_PREFIX) {
+                return Err(no_move());
+            }
+            self.shared.inner.move_to(key, to).await
+        })
+    }
+
+    fn discover(&self) -> BoxFuture<'_, Result<(), PortError>> {
+        self.shared.inner.discover()
+    }
+
+    fn sound(&self, key: &str) -> Option<Arc<dyn SoundInput>> {
+        if !self.shared.held().open.contains(key) {
+            return None;
+        }
+        self.server(key).map(|server| server as Arc<dyn SoundInput>)
+    }
+}
+
+/// The backend's endpoints are not listed because of `refusal`.
+#[cfg(not(target_arch = "wasm32"))]
+fn not_listed(refusal: &RefusalOwned) {
+    logweaver_marks::warn!(
+        name: "sound.not_listed",
+        "the sound cards could not be listed: {error}",
+        error: str = logweaver_marks::Text::format(format_args!("{refusal}")).as_str()
+    );
+}
+
+/// The backend's endpoints are not listed; the web keeps no log.
+#[cfg(target_arch = "wasm32")]
+fn not_listed(_refusal: &RefusalOwned) {}

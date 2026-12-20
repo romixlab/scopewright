@@ -1,0 +1,194 @@
+//! Sound cards beside the hub's devices: listed, opened as a mount, and reached by a recording (DEV-19).
+
+use eventfull_audio_in::{
+    ChannelSetupOwned, Container, FakeEndpoint, FakeInput, Format, Gain, InputKind, NoticeOwned, SetupOwned, UMC202HD_ID,
+};
+use exact_units::Fixed;
+use futures_lite::future::block_on;
+use std::sync::{Arc, Mutex};
+use sw_devices::{Follower, Found, HubPort, Listing, PortError, Presence, Route, SOUND_KEY_PREFIX, SoundError, SoundPort};
+use wire_weaver::CallContext;
+use wire_weaver::by_path::{ByPath, PathOp};
+use wire_weaver::call::BoxFuture;
+use wire_weaver::shrink_wrap::SerializeShrinkWrapOwned;
+use wire_weaver::slot::MountBackend;
+
+/// Item ids of `AudioInputApi`, in its order.
+const FORMAT: u32 = 4;
+const SETUP: u32 = 6;
+
+/// A hub with no devices.
+struct NoHub;
+
+impl HubPort for NoHub {
+    fn devices(&self) -> BoxFuture<'_, Result<Listing, PortError>> {
+        Box::pin(async { Ok(Listing::default()) })
+    }
+
+    fn follow(&self, follower: Follower) {
+        follower(Some(&Listing::default()));
+    }
+
+    fn open<'a>(&'a self, _key: &'a str) -> BoxFuture<'a, Result<Arc<dyn MountBackend>, PortError>> {
+        Box::pin(async { Err(PortError::UnknownDevice) })
+    }
+
+    fn close<'a>(&'a self, _key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
+        Box::pin(async { Err(PortError::NotOpen) })
+    }
+
+    fn identify<'a>(&'a self, _key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
+        Box::pin(async { Err(PortError::UnknownDevice) })
+    }
+
+    fn move_to<'a>(&'a self, _key: &'a str, _to: Route) -> BoxFuture<'a, Result<(), PortError>> {
+        Box::pin(async { Err(PortError::UnknownDevice) })
+    }
+
+    fn discover(&self) -> BoxFuture<'_, Result<(), PortError>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+fn port(endpoint: FakeEndpoint) -> SoundPort<FakeInput> {
+    SoundPort::new(Arc::new(NoHub), Arc::new(FakeInput::new(endpoint)))
+}
+
+fn umc_key() -> String {
+    format!("{SOUND_KEY_PREFIX}{UMC202HD_ID}")
+}
+
+fn listed(port: &SoundPort<FakeInput>) -> Found {
+    let listing = block_on(port.devices()).expect("lists");
+    listing.found.into_iter().find(|found| found.key == umc_key()).expect("the endpoint is listed")
+}
+
+fn at_192k() -> Option<Format> {
+    Some(Format::int(192_000, 2, Container::bounded(32), 24).with_mask(0x3))
+}
+
+/// Writes `value` to item `item` of the mount, as a client does.
+fn write(mount: &Arc<dyn MountBackend>, item: u32, value: &impl SerializeShrinkWrapOwned) {
+    let bytes = value.to_ww_bytes_owned().expect("encodes");
+    block_on(mount.request(&CallContext::local(), &[item], PathOp::Write(bytes))).expect("written");
+}
+
+#[test]
+fn an_endpoint_is_listed_as_a_device() {
+    let found = listed(&port(FakeEndpoint::umc202hd()));
+
+    assert_eq!(found.product, "UMC202HD 192k");
+    assert_eq!(found.serial, UMC202HD_ID);
+    assert_eq!(found.location.as_deref(), Some("Line (UMC202HD 192k)"));
+    assert_eq!(found.firmware.as_deref(), Some("USB Audio Class 2 Device 10.0.26100.10248"));
+    assert_eq!(found.presence, Presence::Present);
+    assert!(found.api.as_deref().is_some_and(|api| api.starts_with("eventfull_audio_in@")), "{:?}", found.api);
+}
+
+#[test]
+fn an_unplugged_endpoint_is_gone() {
+    let mut endpoint = FakeEndpoint::umc202hd();
+    endpoint.endpoint.presence = eventfull_audio_in::Presence::Unplugged;
+
+    assert_eq!(listed(&port(endpoint)).presence, Presence::Gone);
+}
+
+#[test]
+fn an_opened_endpoint_is_reached_by_a_recording_until_closed() {
+    let port = port(FakeEndpoint::umc202hd());
+    let key = umc_key();
+    assert!(port.sound(&key).is_none(), "closed");
+
+    let mount = block_on(port.open(&key)).expect("opens");
+    assert!(mount.api().is_some(), "the generic view reads its model");
+    let found = listed(&port);
+    assert_eq!((found.presence, found.route), (Presence::Open, Some(Route::Direct)));
+    assert!(port.sound(&key).is_some(), "open");
+
+    block_on(port.close(&key)).expect("closes");
+    assert!(port.sound(&key).is_none(), "closed again");
+    assert_eq!(listed(&port).presence, Presence::Present);
+}
+
+#[test]
+fn followers_hear_the_endpoints_with_the_hubs_devices() {
+    let port = port(FakeEndpoint::umc202hd());
+    let heard: Arc<Mutex<Vec<Option<Listing>>>> = Arc::default();
+    let into = Arc::clone(&heard);
+    port.follow(Arc::new(move |listing| into.lock().expect("unpoisoned").push(listing.cloned())));
+
+    block_on(port.open(&umc_key())).expect("opens");
+
+    let heard = heard.lock().expect("unpoisoned");
+    let presences: Vec<_> = heard.iter().flatten().flat_map(|listing| &listing.found).map(|found| found.presence).collect();
+    assert_eq!(presences, [Presence::Present, Presence::Open]);
+}
+
+#[test]
+fn other_keys_go_to_the_hub() {
+    let port = port(FakeEndpoint::umc202hd());
+
+    assert!(matches!(block_on(port.open("usb:1209:0001:7")), Err(PortError::UnknownDevice)));
+    assert!(matches!(block_on(port.open("sound:nothing")), Err(PortError::UnknownDevice)));
+}
+
+#[test]
+fn a_sound_card_neither_blinks_nor_moves() {
+    let port = port(FakeEndpoint::umc202hd());
+
+    let blink = block_on(port.identify(&umc_key()));
+    assert!(matches!(blink, Err(PortError::Hub(_))), "{blink:?}");
+    assert!(matches!(block_on(port.move_to(&umc_key(), Route::Hub)), Err(PortError::Move { .. })));
+}
+
+#[test]
+fn a_recording_takes_only_a_format_the_person_chose() {
+    let port = port(FakeEndpoint::umc202hd());
+    block_on(port.open(&umc_key())).expect("opens");
+    let sound = port.sound(&umc_key()).expect("open");
+
+    assert!(matches!(sound.open(), Err(SoundError::NoFormat)));
+}
+
+#[test]
+fn a_recording_opens_at_the_format_set_with_the_setup_kept() {
+    let port = port(FakeEndpoint::umc202hd());
+    let mount = block_on(port.open(&umc_key())).expect("opens");
+    let setup = SetupOwned {
+        channels: vec![ChannelSetupOwned {
+            input: InputKind::Instrument,
+            gain: Some(Gain::try_new(20.0).expect("finite")),
+            phantom: Some(false),
+            pad: None,
+            note: "pickup".to_owned(),
+        }],
+    };
+    write(&mount, FORMAT, &at_192k());
+    write(&mount, SETUP, &setup);
+
+    let opened = port.sound(&umc_key()).expect("open").open().expect("opens at 192 kHz");
+
+    assert_eq!(Some(opened.stream.info().format), at_192k());
+    assert_eq!(opened.source.setup, Some(setup));
+    assert_eq!(opened.source.endpoint.id, UMC202HD_ID);
+}
+
+#[test]
+fn a_rate_the_same_devices_output_holds_keeps_a_recording_from_starting() {
+    let port = port(FakeEndpoint::umc202hd().while_playing(Fixed::new(48_000), 4711));
+    let mount = block_on(port.open(&umc_key())).expect("opens");
+    write(&mount, FORMAT, &at_192k());
+
+    let sound = port.sound(&umc_key()).expect("open");
+    let refused = sound.open();
+
+    let Err(SoundError::Blocked(blocking)) = refused else {
+        panic!("blocked: {:?}", refused.err())
+    };
+    assert!(matches!(blocking.as_slice(), [NoticeOwned::NotTaken { .. }]), "{blocking:?}");
+    let told = sound.notices().expect("checks");
+    assert!(
+        told.iter().any(|notice| matches!(notice, NoticeOwned::SameDevice { .. })),
+        "why it is not taken: {told:?}"
+    );
+}

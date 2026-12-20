@@ -626,6 +626,13 @@ This file is the single source of truth for what Scopewright does, what is broke
     takes `LanStart::OnDiscover` in `Session::find_devices` (`scopewright/src/session.rs`).
   - The button: `sw_devices_ui/src/sources.rs`. Tests: `sw_devices/tests/it/ww_hub.rs`, `sw_commands/tests/it/hub.rs`,
     `sw_commands/tests/it/ww_hub.rs`, `sw_devices_ui/tests/it/hub.rs`.
+- 🚧 **DEV-19 Sound cards as devices**: each capture endpoint of a sound card is listed beside the hub's devices and
+  opened as a mount of eventfull's `AudioInputApi`, so the generic view and agents read its probe, state and notices
+  and set its format, period and hardware setup. Missing: the app's backend (WASAPI exclusive on Windows), recording
+  through `eventfull_audio_record`, the notices on screen and the setup form (P2482#19dec-1509).
+  - `SoundPort` wraps the hub's port: key `sound:<endpoint id>`, product the device's name, location the endpoint's;
+    a recording reaches the open endpoint through `HubPort::sound` (`sw_devices/src/sound.rs`).
+  - Tests: `sw_devices/tests/it/sound.rs` on eventfull's `FakeInput`.
 
 ## Power (`PWR`)
 

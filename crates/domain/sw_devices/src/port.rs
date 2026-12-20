@@ -1,6 +1,7 @@
 //! The port to the devices: those the WireWeaver hub finds and those this PC reaches directly, opening and closing
 //! one, blinking one.
 
+use crate::SoundInput;
 use core::fmt;
 use std::sync::Arc;
 pub use sw_api::sw_devices_api::DeviceRoute as Route;
@@ -175,4 +176,9 @@ pub trait HubPort: Send + Sync {
     /// Starts the search of the local network where [Sources::discover] says it waits; does nothing while it runs.
     /// The listing then holds the servers found there, and the followers hear of it.
     fn discover(&self) -> BoxFuture<'_, Result<(), PortError>>;
+
+    /// The sound card's capture endpoint of `key`, while it is open; `None` for every other device (DEV-19).
+    fn sound(&self, _key: &str) -> Option<Arc<dyn SoundInput>> {
+        None
+    }
 }
