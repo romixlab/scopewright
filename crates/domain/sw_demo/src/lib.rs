@@ -16,6 +16,8 @@
 pub mod bits;
 mod director;
 pub mod font;
+mod scene;
 mod zoom;
 
-pub use director::{Camera, DemoError, Director, GPIO_LABEL, LOOP, STEP_MAX};
+pub use director::{Camera, DemoError, Director, LOOP, STEP_MAX};
+pub use scene::GPIO_LABEL;

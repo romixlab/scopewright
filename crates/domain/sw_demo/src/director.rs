@@ -1,13 +1,11 @@
 //! The loop's director: its clock, the scene it shows, and the store that scene records into.
 
-use crate::bits::{self, SAMPLE_CLOCK, WORD_SAMPLES};
+use crate::bits::WORD_SAMPLES;
+use crate::scene::Scene;
 use crate::zoom::{self, ZOOM};
-use core::num::NonZeroU16;
-use sw_capture::eventfull_store::{SeriesWriter, StoreError};
-use sw_capture::{Capture, CaptureError, Captures, SeriesTrack, SessionClock, Tick, TickSpan, TrackHints, TrackId};
-use ww_si::units::Sample;
-use ww_si::{Count, Magnitude, Micros};
-use ww_tape::Element;
+use sw_capture::eventfull_store::StoreError;
+use sw_capture::{CaptureError, Captures, Tick, TickSpan, TrackId};
+use ww_si::Micros;
 
 /// How long scene 1, bits, shows: the word records for 6.1 s, then the whole word holds.
 const BITS: Micros<u32> = Micros::new(9_000_000);
@@ -30,25 +28,6 @@ pub const LOOP: Micros<u32> = Micros::new(20_000_000);
 /// The most the loop moves on in one step: a frame late by more, such as after the window was hidden, does not skip
 /// a scene.
 pub const STEP_MAX: Micros<u32> = Micros::new(100_000);
-
-/// What the demo's store is told apart by, in place of a session's record id.
-const RECORD: [u8; 16] = *b"scopewright-demo";
-
-/// What tells the scene's run from other runs of its store.
-const NONCE: u64 = 1;
-
-/// The label of scene 1's track, which its lane shows.
-pub const GPIO_LABEL: &str = "GPIO port";
-
-/// The shape of scene 1's track: one bool per row of the font, at the bit generator's clock.
-const GPIO: SeriesTrack<'static> = SeriesTrack {
-    label: GPIO_LABEL,
-    dimensions: &[],
-    channels: NonZeroU16::new(crate::font::ROWS as u16).expect("8 rows"),
-    element: Element::Bool,
-    rate: SAMPLE_CLOCK,
-    scale: Magnitude::ONE,
-};
 
 const _: () = assert!(SCENES.get() + REST.get() == LOOP.get(), "the loop is its scenes and the rest");
 
@@ -101,52 +80,6 @@ pub enum Camera {
     Fit(TickSpan),
     /// It shows this span now: the director moves it each step, so it holds while the loop does.
     Show(TickSpan),
-}
-
-/// The scene shown: its store, and its run, open until the scene ends so the timeline shows it as it was written.
-struct Scene {
-    /// The run and the track's writer; dropped before the store.
-    writing: (Capture, SeriesWriter),
-    captures: Captures,
-    /// The scene's track, whose lane the view shows.
-    track: TrackId,
-    /// Samples written, on every lane.
-    written: Count<Sample, u64>,
-    /// Frames of the next write, kept to spare an allocation each step.
-    frames: Vec<bool>,
-}
-
-impl Scene {
-    /// Scene 1 in a store of its own, its track added, nothing written yet.
-    fn bits() -> Result<Self, DemoError> {
-        let captures = Captures::in_memory(SessionClock::new(RECORD, Tick(0)))?;
-        let mut capture = captures.begin(NONCE)?;
-        let (track, writer) = capture.add_series(&GPIO, Tick(0), TrackHints::default())?;
-        Ok(Self {
-            captures,
-            track,
-            writing: (capture, writer),
-            written: Count::new(0),
-            frames: Vec::new(),
-        })
-    }
-
-    /// Writes the samples up to `into` the scene, the word at most.
-    fn record(&mut self, into: Micros<u32>) -> Result<(), StoreError> {
-        let due = Count::new(samples_in(into).get().min(WORD_SAMPLES.get()));
-        if due.get() > self.written.get() {
-            self.frames.clear();
-            bits::push_frames(self.written, due, &mut self.frames);
-            self.writing.1.push_samples(&self.frames)?;
-            self.written = due;
-        }
-        Ok(())
-    }
-}
-
-/// Samples of the bit clock in `into`, rounded down.
-fn samples_in(into: Micros<u32>) -> Count<Sample, u64> {
-    Count::new(u64::from(into.get()) * u64::from(SAMPLE_CLOCK.get()) / 1_000_000)
 }
 
 /// Plays the loop: moved on by [Director::advance], it begins each scene in a store of its own, writes what it records
