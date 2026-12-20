@@ -1852,7 +1852,7 @@ dependencies = [
 [[package]]
 name = "eventfull_audio_in"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "exact_units",
  "futures-lite",
@@ -1867,7 +1867,7 @@ dependencies = [
 [[package]]
 name = "eventfull_audio_out"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "cpal",
  "eventfull_player",
@@ -1878,7 +1878,7 @@ dependencies = [
 [[package]]
 name = "eventfull_audio_record"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "eventfull_audio_in",
  "eventfull_core",
@@ -1892,7 +1892,7 @@ dependencies = [
 [[package]]
 name = "eventfull_audio_wasapi"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "eventfull_audio_in",
  "exact_units",
@@ -1905,7 +1905,7 @@ dependencies = [
 [[package]]
 name = "eventfull_bursts"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "eventfull_core",
  "eventfull_dsp",
@@ -1921,7 +1921,7 @@ dependencies = [
 [[package]]
 name = "eventfull_core"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "eventfull_time",
  "exact_units",
@@ -1934,7 +1934,7 @@ dependencies = [
 [[package]]
 name = "eventfull_dsp"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "libm",
 ]
@@ -1942,7 +1942,7 @@ dependencies = [
 [[package]]
 name = "eventfull_follow"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "eventfull_core",
  "eventfull_dsp",
@@ -1957,7 +1957,7 @@ dependencies = [
 [[package]]
 name = "eventfull_gpu"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "egui",
  "egui-wgpu",
@@ -1970,7 +1970,7 @@ dependencies = [
 [[package]]
 name = "eventfull_headless"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "egui-wgpu",
  "egui_kittest",
@@ -1979,7 +1979,7 @@ dependencies = [
 [[package]]
 name = "eventfull_picture"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "eventfull_time",
  "exact_units",
@@ -1988,7 +1988,7 @@ dependencies = [
 [[package]]
 name = "eventfull_player"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "eventfull_picture",
  "eventfull_sound",
@@ -2001,7 +2001,7 @@ dependencies = [
 [[package]]
 name = "eventfull_rate"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "eventfull_core",
  "eventfull_follow",
@@ -2017,7 +2017,7 @@ dependencies = [
 [[package]]
 name = "eventfull_sound"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "eventfull_time",
 ]
@@ -2025,7 +2025,7 @@ dependencies = [
 [[package]]
 name = "eventfull_spectrogram"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "eventfull_core",
  "eventfull_dsp",
@@ -2034,6 +2034,7 @@ dependencies = [
  "eventfull_time",
  "exact_units",
  "libm",
+ "rayon",
  "realfft",
  "rustfft",
  "shrink_wrap",
@@ -2045,7 +2046,7 @@ dependencies = [
 [[package]]
 name = "eventfull_store"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "blake3",
  "eventfull_core",
@@ -2064,7 +2065,7 @@ dependencies = [
 [[package]]
 name = "eventfull_symphonia"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "eventfull_sound",
  "eventfull_time",
@@ -2075,7 +2076,7 @@ dependencies = [
 [[package]]
 name = "eventfull_table"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "egui",
  "egui_tabular",
@@ -2087,7 +2088,7 @@ dependencies = [
 [[package]]
 name = "eventfull_time"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "exact_units",
  "shrink_wrap",
@@ -2096,7 +2097,7 @@ dependencies = [
 [[package]]
 name = "eventfull_timeline"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "egui",
  "eventfull_core",
@@ -2111,7 +2112,7 @@ dependencies = [
 [[package]]
 name = "eventfull_view"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#3731a5bfd428859e89e5879b3fd4655d556030be"
+source = "git+https://github.com/vhrdtech/eventfull#6b1df58a35425c230d70b151da8468b2a6635fc5"
 dependencies = [
  "eventfull_core",
  "eventfull_picture",
@@ -4909,6 +4910,7 @@ dependencies = [
  "sw_actors_ui",
  "sw_adc",
  "sw_api",
+ "sw_audio_in_ui",
  "sw_can_ui",
  "sw_capture",
  "sw_commands",
@@ -4935,7 +4937,6 @@ dependencies = [
  "sw_serve",
  "sw_session_ui",
  "sw_settings",
- "sw_sound_card_ui",
  "sw_sound_testkit",
  "sw_timeline_ui",
  "sw_tree_ui",
@@ -5548,6 +5549,54 @@ dependencies = [
  "ww_api",
  "ww_self",
  "ww_si",
+]
+
+[[package]]
+name = "sw_audio_in"
+version = "0.29.0"
+dependencies = [
+ "eventfull_audio_in",
+ "exact_units",
+ "futures-lite",
+ "jiff",
+ "sw_actors",
+ "sw_api",
+ "sw_commands",
+ "sw_devices",
+ "sw_paths",
+ "sw_tree",
+ "tempfile",
+ "wire_weaver",
+ "ww_api",
+ "ww_self",
+]
+
+[[package]]
+name = "sw_audio_in_ui"
+version = "0.29.0"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "eventfull_audio_in",
+ "exact_units",
+ "futures-lite",
+ "inventory",
+ "serde",
+ "sw_actors",
+ "sw_api",
+ "sw_audio_in",
+ "sw_commands",
+ "sw_devices",
+ "sw_panels",
+ "sw_paths",
+ "sw_ui_testkit",
+ "tempfile",
+ "typetag",
+ "ve_basics",
+ "ve_theme",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
 ]
 
 [[package]]
@@ -6256,35 +6305,6 @@ dependencies = [
  "ww_api",
  "ww_si",
  "ww_tape",
-]
-
-[[package]]
-name = "sw_sound_card_ui"
-version = "0.29.0"
-dependencies = [
- "egui",
- "egui_kittest",
- "eventfull_audio_in",
- "futures-lite",
- "inventory",
- "serde",
- "sw_actors",
- "sw_api",
- "sw_commands",
- "sw_devices",
- "sw_panels",
- "sw_paths",
- "sw_tree",
- "sw_ui_testkit",
- "tempfile",
- "typetag",
- "ve_basics",
- "ve_theme",
- "ve_widget",
- "wire_weaver",
- "ww_api",
- "ww_self",
- "ww_si",
 ]
 
 [[package]]
