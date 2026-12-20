@@ -26,6 +26,8 @@
 //! high record for 6 s under 8 filter lanes of 16 identifiers each, in which the word appears in densities;
 //! the filter lanes then fold into one heat map of frames per identifier, the word at 4 times their height. The filters
 //! and the heat map are the app's own producers.
+//!
+//! [project] writes each scene whole on a run the caller begins, for the demo project to explore (PLAT-60).
 
 pub mod bits;
 mod can;
@@ -33,6 +35,7 @@ mod director;
 pub mod font;
 mod outline;
 mod pen;
+pub mod project;
 mod pwm;
 mod scene;
 mod synth;
@@ -40,4 +43,5 @@ mod wordmark;
 mod zoom;
 
 pub use director::{Camera, DemoError, Director, LOOP, STEP_MAX};
+pub use project::{Take, Written, can_filters, can_heat_map};
 pub use scene::{CAN_LABEL, FILTERS, GPIO_LABEL, HEAT_MAP_LABEL, Lane, LaneKind, PWM_LABELS, XyPair};

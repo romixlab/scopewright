@@ -73,6 +73,11 @@ fn info(entry: &Entry<FilterSettingsOwned>) -> FilterInfoOwned {
     }
 }
 
+/// `settings` of a filter as `session.analyses.start` takes them; `None` for settings the wire cannot say.
+pub fn wire(settings: FilterSettings) -> Option<FilterSettingsOwned> {
+    Producer::wire_settings(settings).map(|(_, wire)| wire)
+}
+
 /// Drops lane `lane` of the filters of `input`'s track, every part: their jobs are cancelled and their runs hidden.
 pub fn drop_one<H: Host>(session: &H, (input, lane): (TrackRef, ResultLane)) -> Reply<()> {
     analysis::drop_one(&KIND, session, (input, lane))

@@ -5728,6 +5728,7 @@ dependencies = [
  "sw_capture_api",
  "sw_commands",
  "sw_decode",
+ "sw_demo",
  "sw_devices",
  "sw_devices_api",
  "sw_fake_device",

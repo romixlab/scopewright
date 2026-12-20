@@ -1,6 +1,6 @@
 //! Scene 4's writer: two PWM lanes and their filtered outputs recorded live, the outputs drawing the word in XY.
 
-use super::{NONCE, RECORD};
+use super::{NONCE, RECORD, Writer};
 use crate::DemoError;
 use crate::pwm::{BIT_RATE, BITS, OUT_RATE, PERIOD, Pwm as Signals};
 use crate::zoom::{between, smoothstep};
@@ -122,9 +122,11 @@ pub(crate) struct Outputs {
     parts: ([Vec<bool>; 2], [Vec<f32>; 2]),
 }
 
-impl Outputs {
-    /// Adds the tracks to `capture`, in the order of [PWM_LABELS], nothing written yet.
-    pub(crate) fn add(capture: &mut Capture) -> Result<([TrackId; 4], Self), CaptureError> {
+impl Writer for Outputs {
+    /// The tracks, in the order of [PWM_LABELS].
+    type Tracks = [TrackId; 4];
+
+    fn add(capture: &mut Capture) -> Result<([TrackId; 4], Self), CaptureError> {
         let [pwm_x, out_x, pwm_y, out_y] = &TRACKS;
         let mut add = |shape| capture.add_series(shape, Tick(0), TrackHints::default());
         let [(t0, w0), (t1, w1), (t2, w2), (t3, w3)] = [add(pwm_x)?, add(out_x)?, add(pwm_y)?, add(out_y)?];
@@ -137,6 +139,12 @@ impl Outputs {
         Ok(([t0, t1, t2, t3], outputs))
     }
 
+    fn whole(mut self) -> Result<(), StoreError> {
+        self.record(RECORDING)
+    }
+}
+
+impl Outputs {
     /// Writes the samples up to `into` the scene, the pen's whole path at most; seals every track each
     /// [SEAL_EVERY] and at the end.
     pub(crate) fn record(&mut self, into: Micros<u32>) -> Result<(), StoreError> {

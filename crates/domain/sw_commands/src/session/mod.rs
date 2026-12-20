@@ -272,6 +272,10 @@ impl sw_session_api::Session for SessionArea<'_> {
         opening::new(self.process, cx, name)
     }
 
+    async fn demo(&self, cx: &CallContext) -> Reply<SessionId> {
+        crate::demo::open(self.process, cx).await
+    }
+
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn open(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<SessionId> {
         #[cfg(not(target_arch = "wasm32"))]

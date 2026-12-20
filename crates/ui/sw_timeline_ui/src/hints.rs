@@ -23,6 +23,8 @@ pub enum Start {
     OpenProject,
     /// Ask for a file to import: a sound file.
     ImportAudio,
+    /// Open the demo as an untitled project, each scene a tape (PLAT-60).
+    Demo,
 }
 
 /// Where a click on the empty timeline waits for the app, in egui's memory of the frame.
@@ -147,18 +149,19 @@ pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect) {
                     "Import a file",
                     "Pick a sound file (WAV, FLAC) to add as a track; File, Import has the other importers",
                 ))
-                .action(
-                    EmptyAction::new(DEMO, "Try the demo", "Record a fake Portwright live, with no hardware")
-                        .disabled_because("Comes with the demo session (PLAT-10): the app has no fake device yet."),
-                )
+                .action(EmptyAction::new(
+                    DEMO,
+                    "Try the demo",
+                    "Opens every scene of the demo as a new untitled project, each scene a tape, with no hardware",
+                ))
                 .show(ui)
         })
         .inner;
-    // TODO(AI-1): a click on the demo runs its command once the feature behind it exists.
     let start = match shown.clicked.as_deref() {
         Some(CONNECT) => Some(Start::Connect),
         Some(OPEN_PROJECT) => Some(Start::OpenProject),
         Some(IMPORT_FILE) => Some(Start::ImportAudio),
+        Some(DEMO) => Some(Start::Demo),
         _ => None,
     };
     if start.is_some() {

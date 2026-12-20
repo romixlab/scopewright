@@ -55,6 +55,8 @@ pub(crate) enum Command {
     Attach(SessionId),
     /// Open a new, empty session and focus it.
     New,
+    /// Open the demo in a new, untitled session and focus it (PLAT-60).
+    Demo,
     /// Open the project at the path in a project window: in a new, empty session of the caller's, which the project
     /// takes the place of. The answer holds the project's session.
     OpenOwn(String),
@@ -118,6 +120,7 @@ pub(crate) fn send(api: Caller, command: Command) -> impl Future<Output = Result
                 let name = MaxLen::<String, SESSION_NAME_MAX>::new(NEW_NAME.to_owned()).expect("the name is short");
                 area.new(&cx, name).await.map(|_| Vec::new()).map_err(|e| e.to_string())
             }
+            Command::Demo => area.demo(&cx).await.map(|_| Vec::new()).map_err(|e| e.to_string()),
             Command::OpenOwn(path) => open_own(&api, path).await.map(|id| vec![id]),
             Command::Similar { .. } => area.similar(&cx).await.map(MaxLen::into_inner).map_err(|e| e.to_string()),
             Command::Compare(ids) => {
@@ -167,6 +170,7 @@ impl What for Command {
             Self::Tab(id) => format!("Keeping a tab on session {id}"),
             Self::Attach(id) => format!("Focusing session {id}"),
             Self::New => "A new project".to_owned(),
+            Self::Demo => "The demo project".to_owned(),
             Self::OpenOwn(path) => format!("Opening {path} in a window of its own"),
             Self::Similar { opened } => format!("Comparing session {opened} with the open ones"),
             Self::Compare(ids) => format!("Comparing {} sessions on one timeline", ids.len()),

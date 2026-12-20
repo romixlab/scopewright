@@ -214,19 +214,24 @@ impl Window {
         self.keeper.ask_ui(ui.ctx());
         self.files.dialog_ui(ui.ctx());
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
-        let start = sw_timeline_ui::take_start(ui.ctx());
-        match start {
-            Some(sw_timeline_ui::Start::OpenProject) => self.files.ask_project(),
-            Some(sw_timeline_ui::Start::ImportAudio) => self.files.ask_audio(),
-            Some(sw_timeline_ui::Start::Connect) | None => {}
-        }
-        let connect = (start == Some(sw_timeline_ui::Start::Connect)).then_some(Page::Devices);
+        let connect = self.follow_start(ui.ctx());
         if let Some(page) = picked(&out).or(connect) {
             self.show_page(page);
             // This frame's centre still shows the page left.
             ui.ctx().request_repaint();
         }
         (out, asked)
+    }
+
+    /// Follows a click on the empty timeline's ways to start; the page it shows, if any.
+    fn follow_start(&mut self, ctx: &egui::Context) -> Option<Page> {
+        match sw_timeline_ui::take_start(ctx)? {
+            sw_timeline_ui::Start::OpenProject => self.files.ask_project(),
+            sw_timeline_ui::Start::ImportAudio => self.files.ask_audio(),
+            sw_timeline_ui::Start::Demo => self.tabs.open_demo(),
+            sw_timeline_ui::Start::Connect => return Some(Page::Devices),
+        }
+        None
     }
 
     /// Save, Save as and Open, each off with its reason when it cannot run.

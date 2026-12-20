@@ -48,8 +48,13 @@ This file is the single source of truth for what Scopewright does, what is broke
   through a 100 Hz low-pass under it. The duties follow the wordmark's outline at constant speed, so an XY tile (TL-262)
   beside the lanes traces the word. Then the view zooms into 8 carrier periods (`crates/domain/sw_demo/src/pen.rs`,
   `pwm.rs`, `scene/pwm.rs`; the tile in `crates/ui/sw_timeline_ui/src/demo.rs`).
-- 📋 **PLAT-60 Demo project**: the empty timeline's *Try the demo* stops the loop and opens every scene as an untitled
+- ✅ **PLAT-60 Demo project**: the empty timeline's *Try the demo* stops the loop and opens every scene as an untitled
   project to explore, each scene a tape. The live fake Portwright stays PLAT-10.
+  - Done: `session.demo` makes a session named Demo whose store carries the CAN frames' bundle, writes each scene
+    whole on a tape of its own, one after another, then starts the spectrogram, the 8 filter lanes and the heat map as
+    the caller's jobs and opens the XY view of the PWM outputs; the empty session left closes
+    (`crates/domain/sw_commands/src/demo.rs`, `crates/domain/sw_demo/src/project.rs`; the button in
+    `crates/ui/sw_timeline_ui/src/hints.rs`).
 - ✅ **PLAT-61 Demo CAN**: a CAN bus with 8 filter tracks (TL-263) draws the word in frame densities, bursts as
   vertical strokes and dense runs as horizontal ones; the filters then fold into an ID heat map (TL-264).
   - Done: scene 5 records about 10,000 frames at 500 kbit/s over 6 s, a row of the word 4 identifiers, a column

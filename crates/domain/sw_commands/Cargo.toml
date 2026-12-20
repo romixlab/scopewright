@@ -26,6 +26,8 @@ sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
 # the frames a CAN bus received, told as text and fields (CAN-2)
 sw_can = { workspace = true }
+# the start page's scenes, written whole as the demo project (PLAT-60)
+sw_demo = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
 sw_decode = { workspace = true }
 sw_devices = { workspace = true }

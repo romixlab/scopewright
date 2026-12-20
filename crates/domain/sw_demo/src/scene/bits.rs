@@ -1,17 +1,20 @@
 //! Scene 1's writer: the word on 8 bit lanes, recorded live, the whole word at most.
 
-use super::{NONCE, RECORD};
+use super::{NONCE, RECORD, Writer};
 use crate::DemoError;
 use crate::bits::{self, SAMPLE_CLOCK, WORD_SAMPLES};
 use core::num::NonZeroU16;
 use sw_capture::eventfull_store::{SeriesWriter, StoreError};
-use sw_capture::{Capture, CaptureError, Captures, SeriesTrack, SessionClock, Tick, TrackHints, TrackId};
+use sw_capture::{Capture, CaptureError, Captures, SeriesTrack, SessionClock, Tick, TrackId};
 use ww_si::units::Sample;
 use ww_si::{Count, Magnitude, Micros};
 use ww_tape::Element;
 
 /// The label of scene 1's track, which its lane shows.
 pub const GPIO_LABEL: &str = "GPIO port";
+
+/// How long the word records: every sample of it, about 6.1 s, rounded up.
+pub(crate) const RECORDING: Micros<u32> = Micros::new((WORD_SAMPLES.get() * 1_000_000).div_ceil(SAMPLE_CLOCK.get() as u64) as u32);
 
 /// The shape of scene 1's track: one bool per row of the font, at the bit generator's clock.
 const GPIO: SeriesTrack<'static> = SeriesTrack {
@@ -61,13 +64,20 @@ pub(crate) struct Word {
     frames: Vec<bool>,
 }
 
-impl Word {
-    /// Adds the word's track to `capture`, nothing written yet.
-    pub(crate) fn add(capture: &mut Capture) -> Result<(TrackId, Self), CaptureError> {
-        let (track, writer) = capture.add_series(&GPIO, Tick(0), TrackHints::default())?;
-        Ok((track, Self { writer, written: Count::new(0), frames: Vec::new() }))
+impl Writer for Word {
+    type Tracks = TrackId;
+
+    fn add(capture: &mut Capture) -> Result<(TrackId, Self), CaptureError> {
+        super::series(capture, &GPIO, |writer| Self { writer, written: Count::new(0), frames: Vec::new() })
     }
 
+    fn whole(mut self) -> Result<(), StoreError> {
+        self.record(RECORDING)?;
+        self.writer.seal()
+    }
+}
+
+impl Word {
     /// Writes the samples up to `into` the scene, the word at most.
     pub(crate) fn record(&mut self, into: Micros<u32>) -> Result<(), StoreError> {
         let due = Count::new(samples_in(into).get().min(WORD_SAMPLES.get()));

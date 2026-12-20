@@ -300,6 +300,46 @@
         ]
       }
     },
+    "session.demo": {
+      "description": "Opens the start page's demo as a new, untitled session and binds the caller to it (PLAT-60): each scene of the loop a tape of its own, written whole, and what the loop shows over it run as the caller's analyses. The empty session the caller leaves closes.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/SessionId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.open": {
       "description": "Opens a project file in a new session and binds the caller to it; also opens one of `session.untitled`'s.",
       "effects": [

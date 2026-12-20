@@ -1,11 +1,11 @@
 //! Scene 3's writer: a sound recorded live, then its spectrogram computed as the app computes one, painting the word.
 
-use super::{NONCE, RECORD};
+use super::{NONCE, RECORD, Writer};
 use crate::DemoError;
 use crate::synth::{FFT, HOP, RATE, SOUND_SAMPLES, Synth};
 use core::num::NonZeroU16;
 use sw_capture::eventfull_store::{RunOptions, SeriesWriter, StoreError};
-use sw_capture::{Capture, CaptureError, Captures, SeriesTrack, SessionClock, Tick, TickSpan, TrackHints, TrackId};
+use sw_capture::{Capture, CaptureError, Captures, SeriesTrack, SessionClock, Tick, TickSpan, TrackId};
 use sw_sound::{Spectrogram, SpectrogramSettings, SpectrogramThreads};
 use ww_si::units::Sample;
 use ww_si::{Count, Magnitude, Micros};
@@ -99,13 +99,19 @@ pub(crate) struct Voice {
     synth: Synth,
 }
 
-impl Voice {
-    /// Adds the sound's track to `capture`, nothing written yet.
-    pub(crate) fn add(capture: &mut Capture) -> Result<(TrackId, Self), CaptureError> {
-        let (track, writer) = capture.add_series(&SOUND, Tick(0), TrackHints::default())?;
-        Ok((track, Self { writer, written: Count::new(0), synth: Synth::new() }))
+impl Writer for Voice {
+    type Tracks = TrackId;
+
+    fn add(capture: &mut Capture) -> Result<(TrackId, Self), CaptureError> {
+        super::series(capture, &SOUND, |writer| Self { writer, written: Count::new(0), synth: Synth::new() })
     }
 
+    fn whole(mut self) -> Result<(), StoreError> {
+        self.record(RECORDING)
+    }
+}
+
+impl Voice {
     /// Writes the sound up to `into` the scene, and seals its track once it is whole.
     pub(crate) fn record(&mut self, into: Micros<u32>) -> Result<(), StoreError> {
         let due = Count::new((u64::from(into.get()) * u64::from(RATE.get()) / 1_000_000).min(SOUND_SAMPLES.get()));

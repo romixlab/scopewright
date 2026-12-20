@@ -291,7 +291,8 @@ fn references_inside(captures: &Captures, folder: &Path) -> Reply<()> {
     Ok(())
 }
 
-/// The untitled project of a new session with `record`, in RAM within `limits` until it spills under `folders`.
+/// The untitled project of a new session with `record`, in RAM within `limits` until it spills under `folders`, its
+/// store as `carrying` makes it carry bundles.
 ///
 /// # Errors
 ///
@@ -300,11 +301,11 @@ fn references_inside(captures: &Captures, folder: &Path) -> Reply<()> {
 pub(crate) fn untitled(
     folders: &Folders,
     (record, wall_zero): ([u8; 16], Tick),
-    limits: &memory::Limits,
+    (limits, carrying): (&memory::Limits, fn(Captures) -> Captures),
 ) -> Result<(Tapes, Project), ProjectError> {
     let project = Project::new(folders.clone(), record, wall_zero);
     let captures = memory::store(limits, record, project.clock).map_err(ProjectError::Store)?;
-    Ok((Tapes::new(captures, record), project))
+    Ok((Tapes::new(carrying(captures), record), project))
 }
 
 /// The project at `file` for a new session with `record` whose time 0 is `wall_zero` in UTC, its tapes as stored

@@ -20,6 +20,7 @@ mod colour;
 mod compare;
 #[cfg(feature = "test-support")]
 mod counting_updater;
+mod demo;
 mod describe;
 mod devices;
 mod edits;
@@ -86,6 +87,7 @@ pub use capture::CaptureArea;
 pub use clock::SystemClock;
 #[cfg(feature = "test-support")]
 pub use counting_updater::CountingUpdater;
+pub use demo::DEMO_TASK;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
@@ -204,7 +206,7 @@ impl Commands {
         record: [u8; 16],
         limits: Limits,
     ) -> Result<Self, ProjectError> {
-        let (tapes, project) = project::untitled(&folders, (record, clock.wall_zero()), &limits)?;
+        let (tapes, project) = project::untitled(&folders, (record, clock.wall_zero()), (&limits, core::convert::identity))?;
         let common = Common::new(actors, clock, tasks, limits);
         let commands = Self::starting(&common, tapes, record, Some(project));
         *locked(&commands.process.folders) = Some(folders.clone());
