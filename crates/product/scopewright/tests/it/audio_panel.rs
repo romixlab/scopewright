@@ -37,7 +37,7 @@ fn gain_and_mute(state: &StateOwned) -> String {
         || "no gain".to_owned(),
         |volume| {
             let channels: Vec<String> = volume.channels.iter().map(|gain| words::gain(*gain)).collect();
-            format!("master {} dB, channels {} dB", words::gain(volume.master), channels.join(" / "))
+            format!("master {}, channels {}", words::gain(volume.master), channels.join(" / "))
         },
     );
     format!("{gain}, mute {:?}", state.mute)
