@@ -4910,6 +4910,7 @@ dependencies = [
  "sw_actors_ui",
  "sw_adc",
  "sw_api",
+ "sw_audio_in",
  "sw_audio_in_ui",
  "sw_can_ui",
  "sw_capture",

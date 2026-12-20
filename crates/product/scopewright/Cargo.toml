@@ -148,10 +148,11 @@ ve_basics = { workspace = true, features = ["test-support"] }
 # a fake resume probe and prefetcher, so neither the process's faults nor its memory decide a test
 ve_os = { workspace = true, features = ["fakes"] }
 
-# the UMC202HD recorded on its PC: the format asked, the take read back (DEV-19)
+# the UMC202HD recorded on its PC: the format asked, the take read back (DEV-19); the panel's calls (DEV-20)
 [target.'cfg(windows)'.dev-dependencies]
 eventfull_audio_in = { workspace = true }
 eventfull_audio_record = { workspace = true }
+sw_audio_in = { workspace = true }
 
 [lints]
 workspace = true
