@@ -2,11 +2,12 @@
 //! readings every few seconds, four times a second while it records; sends what the person asks as calls; opens the
 //! system's settings pages. Never blocks.
 
-use crate::system;
+use crate::system::{self, Opening, Page};
 use crate::view::{self, Asked, Form, View};
 use egui::Ui;
 use eventfull_audio_in::Format;
 use exact_units::Millis;
+use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 use sw_api::sw_session_api::ChangeKind;
 use sw_audio_in::{Act, Acted, Phase, Reach, Readings};
@@ -19,6 +20,9 @@ const REREAD: Millis<u32> = Millis::new(2_000);
 
 /// How often the readings are read while the card records.
 const LIVE: Millis<u32> = Millis::new(250);
+
+/// How often the panel looks whether a settings page opened, while its starter runs.
+const OPENING_TICK: Millis<u32> = Millis::new(100);
 
 /// How often the probe's running time is drawn again while it runs.
 const PROBING_TICK: Millis<u32> = Millis::new(1_000);
@@ -42,6 +46,8 @@ pub struct AudioInPanel {
     form: Form,
     /// The egui time a probe was asked at, while it runs.
     probing_since: Option<f64>,
+    /// The settings page being opened, until its starter ends.
+    opening: Option<(Page, Opening)>,
 }
 
 impl AudioInPanel {
@@ -56,6 +62,7 @@ impl AudioInPanel {
             view,
             form: Form::default(),
             probing_since: None,
+            opening: None,
         }
     }
 
@@ -110,15 +117,31 @@ impl AudioInPanel {
         }
         match view::draw(ui, &self.view, &mut self.form) {
             Some(Asked::Act(act)) => self.send(now, act),
-            Some(Asked::Open(page)) => {
-                self.view.last = Some(
-                    system::open(page)
-                        .map(|()| format!("Opened {}", page.uri()))
-                        .map_err(|why| format!("{} did not open: {why}", page.uri())),
-                );
-            }
+            Some(Asked::Open(page)) => match system::open(page) {
+                Ok(opening) => self.opening = Some((page, opening)),
+                Err(why) => self.view.last = Some(Err(format!("{} did not open: {why}", page.uri()))),
+            },
             None => {}
         }
+        self.opened(&ctx);
+    }
+
+    /// Takes what opening a settings page came to, once its starter ended.
+    fn opened(&mut self, ctx: &egui::Context) {
+        let Some((page, opening)) = &self.opening else {
+            return;
+        };
+        let came = match opening.try_recv() {
+            Ok(came) => came,
+            Err(TryRecvError::Empty) => {
+                ctx.request_repaint_after(OPENING_TICK.into());
+                return;
+            }
+            Err(TryRecvError::Disconnected) => Err("its thread ended without a word".to_owned()),
+        };
+        let uri = page.uri();
+        self.view.last = Some(came.map(|()| format!("Opened {uri}")).map_err(|why| format!("{uri} did not open: {why}")));
+        self.opening = None;
     }
 
     /// Sends `act` to the card, asked at egui time `now`.

@@ -645,8 +645,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   sound card as the design in `prj/P2482-scopewright/design/audio-input-ui/` does: header with phase and notices,
   then folds for the input, the probe (formats taken, rate notes, offers), the recording settings (format, period,
   device gain and mute, the hardware setup), the recording (Record and Stop, levels, clock fit, stream, continuity
-  counters) and the notices, each with the system settings page to open (native only). Everything comes from the
-  card's API: the card reread every 2 s and on device changes, its readings every 250 ms while it records.
+  counters) and the notices, each with the system settings page to open (native only, for a card the session's own
+  process serves, from a named thread). Everything comes from the card's API: the card reread every 2 s and on device
+  changes, its readings every 250 ms while it records.
   - The model: `sw_audio_in` (`read.rs` card and readings, `act.rs` requests, `phase.rs`, `words.rs`).
   - The panel: `sw_audio_in_ui` (`panel.rs` feeds, `view.rs` draw, a module per fold, `system.rs` settings pages).
   - Tests: `sw_audio_in/tests/it/`; `sw_audio_in_ui/tests/it/main.rs` clicks on the fake card, `states.rs`

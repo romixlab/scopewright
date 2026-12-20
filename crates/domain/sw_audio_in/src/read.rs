@@ -8,6 +8,7 @@ use eventfull_audio_in::{
 };
 use std::sync::Arc;
 use sw_api::Caller;
+use sw_api::sw_devices_api::SOUND_KEY_PREFIX;
 use sw_tree::Path;
 use sw_tree::device::{self, Reached};
 use wire_weaver::by_path::PathOp;
@@ -34,6 +35,9 @@ pub struct Card {
     pub period: Period,
     /// How the person set up its inputs.
     pub setup: SetupOwned,
+    /// Whether the session's own process serves it, an endpoint of the session's PC; `None` when the hub's list does
+    /// not say.
+    pub here: Option<bool>,
 }
 
 /// The card's readings of its stream: of the one that records, or of the last one after it stopped.
@@ -91,6 +95,7 @@ pub async fn card(api: Caller, role: String) -> Result<Reach, String> {
         format,
         period,
         setup,
+        here: served_here(&api, &role).await,
     };
     Ok(Reach::Up(Box::new(card)))
 }
@@ -108,6 +113,15 @@ pub async fn readings(api: Caller, role: String) -> Result<Option<Readings>, Str
     let counters = answered::<Option<CountersOwned>>(&api, &role, &model, "counters").await?;
     let clock = answered::<Option<ClockReadingOwned>>(&api, &role, &model, "clock").await?;
     Ok(Some(Readings { levels, counters, clock }))
+}
+
+/// Whether the session's own process serves the device of `role`: a sound endpoint of its PC, not a device another
+/// program or PC serves. `None` when the hub's list cannot be read or names no device of the role.
+async fn served_here(api: &Caller, role: &str) -> Option<bool> {
+    let cx = api.cx();
+    let devices = api.hub().devices(&cx).await.ok()?.into_inner();
+    let device = devices.iter().find(|device| device.role.as_ref().is_some_and(|bound| bound.0.as_str() == role))?;
+    Some(device.key.0.starts_with(SOUND_KEY_PREFIX))
 }
 
 /// The model of the API of the card of `role`; `None` when no device is connected.

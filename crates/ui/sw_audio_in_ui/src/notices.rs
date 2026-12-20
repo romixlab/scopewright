@@ -24,6 +24,8 @@ pub(crate) struct Row {
     pub then: String,
     /// The settings page that helps, if one does.
     pub page: Option<Page>,
+    /// Why its page cannot be opened from here; `None` where it can.
+    pub closed: Option<&'static str>,
 }
 
 impl Row {
@@ -55,6 +57,7 @@ pub(crate) fn rows(view: &View) -> Vec<Row> {
             main: format!("The stream stopped at frame {}: {}.", words::grouped(at), stop_cause(cause)),
             then: format!("At {length}. The take is closed and kept up to that frame; Record starts a new take once the device is back."),
             page: None,
+            closed: None,
         });
     }
     rows
@@ -82,6 +85,7 @@ fn absent(seen: &Card, role: &str) -> Row {
         main: format!("The endpoint is not connected: {} of {of} is gone.", endpoint.name),
         then: format!("Plug it back in and {role} takes it again as it was; another port is a new identity."),
         page: None,
+        closed: None,
     }
 }
 
@@ -89,7 +93,8 @@ fn absent(seen: &Card, role: &str) -> Row {
 // spirit-level: allow(function-complexity) one row per notice of the card's contract, a split would scatter them
 fn row(notice: &NoticeOwned, card: &Card) -> Row {
     let main = sentence(&notice.to_string());
-    let row = |tag, tone, then: String, page| Row { tag, tone, main: main.clone(), then, page };
+    let closed = system::cannot_open(card.here);
+    let row = |tag, tone, then: String, page| Row { tag, tone, main: main.clone(), then, page, closed };
     match notice {
         NoticeOwned::Absent { .. } => row(
             "absent",
@@ -166,7 +171,7 @@ fn stream(event: &EventOwned, main: String, rate: Option<Rate>) -> Row {
         EventOwned::Stopped { .. } => ("stopped", Tone::Crit, "The take is closed and kept up to there.".to_owned()),
         EventOwned::Started { .. } | EventOwned::StartOffset { .. } | EventOwned::Unknown(_) => ("stream", Tone::Warn, goes_on),
     };
-    Row { tag, tone, main, then, page: None }
+    Row { tag, tone, main, then, page: None, closed: None }
 }
 
 /// `text` as a sentence: its first letter in capitals, a full stop at its end.
@@ -249,7 +254,7 @@ fn notice(ui: &mut Ui, row: &Row) -> Option<Page> {
             if let Some(page) = row.page {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let open = ActionButton::new(page.button(), format!("Opens {} in the system's settings", page.uri()))
-                        .disabled_because(system::cannot_open());
+                        .disabled_because(row.closed);
                     if ui.add(open).clicked() {
                         opened = Some(page);
                     }
