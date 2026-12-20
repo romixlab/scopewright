@@ -8,7 +8,7 @@ use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 
 /// The input and the settings run `run` of `store` records; `None` for a run of a producer other than `producer`,
 /// or a record this version does not read.
-pub(crate) fn input_of<S: DeserializeShrinkWrapOwned>(store: &Store, run: RunId, producer: &str) -> Option<((RunId, TrackId), S)> {
+pub fn input_of<S: DeserializeShrinkWrapOwned>(store: &Store, run: RunId, producer: &str) -> Option<((RunId, TrackId), S)> {
     let record = store.run_record(run).ok()?;
     if record.producer.id != producer {
         return None;
