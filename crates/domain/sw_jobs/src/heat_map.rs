@@ -76,6 +76,11 @@ fn info(entry: &Entry<HeatMapSettingsOwned>) -> HeatMapInfoOwned {
     }
 }
 
+/// `settings` of a heat map as `session.analyses.start` takes them; `None` for settings the wire cannot say.
+pub fn wire(settings: HeatMapSettings) -> Option<HeatMapSettingsOwned> {
+    Producer::wire_settings(settings).map(|(_, wire)| wire)
+}
+
 /// Drops lane `lane` of the heat maps of `input`'s track, every part: their jobs are cancelled and their runs hidden.
 pub fn drop_one<H: Host>(session: &H, (input, lane): (TrackRef, ResultLane)) -> Reply<()> {
     analysis::drop_one(&KIND, session, (input, lane))

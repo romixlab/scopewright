@@ -225,7 +225,7 @@ impl Director {
     pub fn camera(&self) -> Camera {
         match &self.scene {
             Some(Scene::Bits(_)) if self.at >= BITS => Camera::Show(zoom::span_at(Micros::new(self.at.get() - BITS.get()))),
-            Some(Scene::Bits(bits)) if bits.written.get() == WORD_SAMPLES.get() => Camera::Fit(zoom::word_span()),
+            Some(Scene::Bits(bits)) if bits.written().get() == WORD_SAMPLES.get() => Camera::Fit(zoom::word_span()),
             Some(Scene::Sound(_)) if self.scene_time() >= RECORDING => Camera::Fit(Sound::span()),
             Some(Scene::Pwm(_)) => Pwm::span_at(self.scene_time()).map_or(Camera::Follow, Camera::Show),
             Some(Scene::Can(can)) if !can.recording() => Camera::Fit(Can::span()),

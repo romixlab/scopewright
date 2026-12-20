@@ -1,11 +1,11 @@
 //! Scene 3's writer: a sound recorded live, then its spectrogram computed as the app computes one, painting the word.
 
-use super::{NONCE, RECORD};
+use super::{NONCE, RECORD, Writer};
 use crate::DemoError;
 use crate::synth::{FFT, HOP, RATE, SOUND_SAMPLES, Synth};
 use core::num::NonZeroU16;
-use sw_capture::eventfull_store::{RunOptions, SeriesWriter};
-use sw_capture::{Capture, Captures, SeriesTrack, SessionClock, Tick, TickSpan, TrackHints, TrackId};
+use sw_capture::eventfull_store::{RunOptions, SeriesWriter, StoreError};
+use sw_capture::{Capture, CaptureError, Captures, SeriesTrack, SessionClock, Tick, TickSpan, TrackId};
 use sw_sound::{Spectrogram, SpectrogramSettings, SpectrogramThreads};
 use ww_si::units::Sample;
 use ww_si::{Count, Magnitude, Micros};
@@ -34,16 +34,13 @@ const SOUND: SeriesTrack<'static> = SeriesTrack {
 pub(crate) struct Sound {
     /// The spectrogram being computed, once the sound is recorded; dropped before the store.
     spectrogram: Option<Spectrogram>,
-    /// The sound's run and its track's writer; dropped before the store.
-    writing: (Capture, SeriesWriter),
+    /// The sound's run and its writer; dropped before the store.
+    writing: (Capture, Voice),
     pub(crate) captures: Captures,
     /// The sound's track.
     pub(crate) track: TrackId,
-    /// Samples of the sound written.
-    written: Count<Sample, u64>,
     /// Samples of the sound the spectrogram read.
     read: Count<Sample, u64>,
-    synth: Synth,
 }
 
 impl Sound {
@@ -51,15 +48,13 @@ impl Sound {
     pub(crate) fn begin() -> Result<Self, DemoError> {
         let captures = Captures::in_memory(SessionClock::new(RECORD, Tick(0)))?;
         let mut capture = captures.begin(NONCE)?;
-        let (track, writer) = capture.add_series(&SOUND, Tick(0), TrackHints::default())?;
+        let (track, voice) = Voice::add(&mut capture)?;
         Ok(Self {
             spectrogram: None,
-            writing: (capture, writer),
+            writing: (capture, voice),
             captures,
             track,
-            written: Count::new(0),
             read: Count::new(0),
-            synth: Synth::new(),
         })
     }
 
@@ -70,14 +65,7 @@ impl Sound {
 
     /// Writes the sound up to `into` the scene; once it is whole, the spectrogram's time steps of the part due.
     pub(crate) fn record(&mut self, into: Micros<u32>) -> Result<(), DemoError> {
-        let due = Count::new((u64::from(into.get()) * u64::from(RATE.get()) / 1_000_000).min(SOUND_SAMPLES.get()));
-        if due.get() > self.written.get() {
-            self.writing.1.push_samples(self.synth.part((self.written, due)))?;
-            self.written = due;
-            if due.get() == SOUND_SAMPLES.get() {
-                self.writing.1.seal()?;
-            }
-        }
+        self.writing.1.record(into)?;
         match into.get().checked_sub(RECORDING.get()) {
             Some(painting) => self.paint(Micros::new(painting.min(PAINT.get()))),
             None => Ok(()),
@@ -100,6 +88,41 @@ impl Sound {
     /// The span the view fits once the sound is recorded: all of it.
     pub(crate) fn span() -> TickSpan {
         TickSpan::new(Tick(0), Tick(i64::from(RECORDING.get()) * 1_000)).expect("the sound lasts")
+    }
+}
+
+/// The sound's track being written, from its tick 0.
+pub(crate) struct Voice {
+    writer: SeriesWriter,
+    /// Samples of the sound written.
+    written: Count<Sample, u64>,
+    synth: Synth,
+}
+
+impl Writer for Voice {
+    type Tracks = TrackId;
+
+    fn add(capture: &mut Capture) -> Result<(TrackId, Self), CaptureError> {
+        super::series(capture, &SOUND, |writer| Self { writer, written: Count::new(0), synth: Synth::new() })
+    }
+
+    fn whole(mut self) -> Result<(), StoreError> {
+        self.record(RECORDING)
+    }
+}
+
+impl Voice {
+    /// Writes the sound up to `into` the scene, and seals its track once it is whole.
+    pub(crate) fn record(&mut self, into: Micros<u32>) -> Result<(), StoreError> {
+        let due = Count::new((u64::from(into.get()) * u64::from(RATE.get()) / 1_000_000).min(SOUND_SAMPLES.get()));
+        if due.get() > self.written.get() {
+            self.writer.push_samples(self.synth.part((self.written, due)))?;
+            self.written = due;
+            if due.get() == SOUND_SAMPLES.get() {
+                self.writer.seal()?;
+            }
+        }
+        Ok(())
     }
 }
 

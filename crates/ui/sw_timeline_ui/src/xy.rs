@@ -18,14 +18,13 @@ use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair};
 use sw_capture::eventfull_store::{Described, StoreError};
 use sw_capture::{Captures, Tick, Ticks};
 use sw_commands::Commands;
+use sw_jobs::xy::XY_VIEW;
 use sw_panels::WidgetKind;
 use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Widget};
 
-/// The kind of the XY view in a layout.
-pub const XY_VIEW: &str = "xy-view";
 /// What the XY view is called before it reads its pair.
 const TITLE: &str = "XY view";
 /// How often the view of a run that records reads its path again.

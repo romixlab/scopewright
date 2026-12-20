@@ -17,7 +17,7 @@ use crate::session::UNTITLED;
 use crate::state::{Session, record_of};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SessionId};
-use sw_capture::SessionClock;
+use sw_capture::{Captures, SessionClock};
 use sw_session::Tapes;
 use sw_session_api::{ChangeKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError};
 use wire_weaver::CallContext;
@@ -83,22 +83,24 @@ pub(crate) fn new(process: &Process, cx: &CallContext, name: MaxLen<String, SESS
     if name.trim().is_empty() {
         return Err(invalid(0, "a session name is not blank"));
     }
-    let session = make(process, name, |record| untitled(process, record))?;
+    let session = make(process, name, |record| untitled(process, record, core::convert::identity))?;
     attach(process, cx, session.id)?;
     Ok(session.id)
 }
 
-/// The tapes of a new untitled session with `record`, in RAM: they spill to disk when the process has folders.
-fn untitled(process: &Process, record: [u8; 16]) -> Reply<Opened> {
+/// The tapes of a new untitled session with `record`, in RAM, its store as `carrying` makes it carry bundles: they spill
+/// to disk when the process has folders.
+pub(crate) fn untitled(process: &Process, record: [u8; 16], carrying: fn(Captures) -> Captures) -> Reply<Opened> {
     let limits = *locked(&process.limits);
     let wall_zero = process.common().clock.wall_zero();
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(folders) = locked(&process.folders).clone() {
-        let (tapes, project) = project::untitled(&folders, (record, wall_zero), &limits).map_err(|e| project::io("made", &e))?;
+        let (tapes, project) =
+            project::untitled(&folders, (record, wall_zero), (&limits, carrying)).map_err(|e| project::io("made", &e))?;
         return Ok((tapes, Some(project)));
     }
     let captures = memory::store(&limits, record, SessionClock::new(record, wall_zero)).map_err(|e| Error::internal(e.to_string()))?;
-    Ok((Tapes::new(captures, record), None))
+    Ok((Tapes::new(carrying(captures), record), None))
 }
 
 /// Opens the project at `path` in a session of its own, or finds the session that has it open, and binds the
@@ -148,8 +150,7 @@ fn resume(process: &Process, cx: &CallContext, session: &Arc<Session>) -> Reply<
 
 /// The project opened in session `id` takes the place of the empty session `left` it was opened from, also when a tab
 /// holds that one.
-#[cfg(not(target_arch = "wasm32"))]
-fn replace_empty(process: &Process, left: &Session, id: SessionId) {
+pub(crate) fn replace_empty(process: &Process, left: &Session, id: SessionId) {
     if left.id != id && left.pristine() {
         crate::tabs::end(process, left.id);
         process.close_if_unused(left.id);

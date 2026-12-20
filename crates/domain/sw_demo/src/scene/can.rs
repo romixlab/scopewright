@@ -2,14 +2,14 @@
 //! the word appears; then the filter lanes fold into one heat map of frames per identifier, the word at 4 times their
 //! height (PLAT-61). The filters and the heat map are the app's own producers, run over the scene's store.
 
-use super::{NONCE, RECORD};
+use super::{NONCE, RECORD, Writer};
 use crate::DemoError;
 use crate::can::{self, COLUMN, COLUMNS, Frame, ID_FIRST, IDS_A_ROW, RECORDING, ROWS};
 use eventfull_filter::FilterOwned;
 use eventfull_histogram::TILE_BINS_DEFAULT;
 use sw_can::{BUS_DIMENSION, carrying_frames, frame_track};
-use sw_capture::eventfull_store::{EventsWriter, RunOptions};
-use sw_capture::{Capture, Captures, RunId, SessionClock, Tick, TickSpan, TrackHints, TrackId};
+use sw_capture::eventfull_store::{EventsWriter, RunOptions, StoreError};
+use sw_capture::{Capture, CaptureError, Captures, RunId, SessionClock, Tick, TickSpan, TrackHints, TrackId};
 use sw_producers::filter::{Filter, FilterSettings};
 use sw_producers::heat_map::{HeatMap, HeatMapSettings};
 use ww_si::units::Event;
@@ -46,9 +46,9 @@ const _: () = assert!(ROWS % FILTERS as u16 == 0, "each filter lane holds whole 
 pub(crate) struct Can {
     /// The filters, top to bottom, while the frames record; dropped before the store.
     filters: Vec<Filter>,
-    /// The frames' run and its track's writer, open until the scene ends so the timeline shows it as it was written;
-    /// dropped before the store.
-    writing: (Capture, EventsWriter),
+    /// The frames' run and its bus, open until the scene ends so the timeline shows it as it was written; dropped
+    /// before the store.
+    writing: (Capture, Bus),
     pub(crate) captures: Captures,
     /// The frames' run.
     run: RunId,
@@ -58,10 +58,6 @@ pub(crate) struct Can {
     pub(crate) filtered: Vec<(RunId, TrackId)>,
     /// The heat map's track, once the filter lanes folded into it.
     pub(crate) heat_map: Option<TrackId>,
-    /// Every frame the scene records, by start.
-    frames: Vec<Frame>,
-    /// Frames written so far.
-    written: Count<Event, u64>,
     /// What finds the API snapshots the frames' bundle leaves out, which the heat map reads their identifiers with.
     snapshots: Option<&'static Resolver>,
 }
@@ -72,7 +68,7 @@ impl Can {
     pub(crate) fn begin(snapshots: Option<&'static Resolver>) -> Result<Self, DemoError> {
         let captures = carrying_frames(Captures::in_memory(SessionClock::new(RECORD, Tick(0)))?);
         let mut capture = captures.begin(NONCE)?;
-        let (track, writer) = capture.add_events(&frame_track(&[(BUS_DIMENSION, BUS)]), TrackHints::default())?;
+        let (track, bus) = Bus::add(&mut capture)?;
         let run = capture.id();
         let filters = (0..FILTERS)
             .map(|lane| begin_filter(&captures, (run, track), (lane, snapshots)))
@@ -80,13 +76,11 @@ impl Can {
         Ok(Self {
             filtered: filters.iter().map(|filter| (filter.run(), filter.track())).collect(),
             filters,
-            writing: (capture, writer),
+            writing: (capture, bus),
             captures,
             run,
             track,
             heat_map: None,
-            frames: can::frames(),
-            written: Count::new(0),
             snapshots,
         })
     }
@@ -94,32 +88,22 @@ impl Can {
     /// Writes the frames that end by `into` the scene, the filters following them; the heat map in their place once
     /// it is time to fold.
     pub(crate) fn record(&mut self, into: Micros<u32>) -> Result<(), DemoError> {
-        self.write(Tick(i64::from(into.get()) * 1_000))?;
+        let wrote = self.writing.1.write(Tick(i64::from(into.get()) * 1_000))?;
+        self.follow(wrote)?;
         if into >= FOLD && self.heat_map.is_none() {
             self.fold()?;
         }
         Ok(())
     }
 
-    /// Writes and seals the frames that end by `now`, steps the filters over them, and closes the filters' runs once
-    /// the last is written.
-    fn write(&mut self, now: Tick) -> Result<(), DemoError> {
-        let writer = &mut self.writing.1;
-        let from = usize::try_from(self.written.get()).expect("frames held in memory");
-        let rest = &self.frames[from..];
-        let due = rest.partition_point(|frame| frame.end <= now);
-        if due == 0 {
-            return Ok(());
+    /// Steps the filters over the frames written, when `wrote`, and finishes them once every frame is.
+    fn follow(&mut self, wrote: bool) -> Result<(), DemoError> {
+        if wrote {
+            for filter in &mut self.filters {
+                filter.step()?;
+            }
         }
-        for frame in &rest[..due] {
-            writer.push(frame.start, frame.end, 0, &frame.item)?;
-        }
-        writer.seal()?;
-        self.written = Count::new(self.written.get() + u64::try_from(due).expect("frames held in memory"));
-        for filter in &mut self.filters {
-            filter.step()?;
-        }
-        if from + due == self.frames.len() {
+        if !self.writing.1.recording() {
             for filter in self.filters.drain(..) {
                 filter.finish()?;
             }
@@ -133,19 +117,7 @@ impl Can {
         for &(run, _) in &self.filtered {
             self.captures.unshow(run)?;
         }
-        let settings = HeatMapSettings {
-            window: Nanos::new(COLUMN.get().unsigned_abs()),
-            step: Nanos::new(COLUMN.get().unsigned_abs()),
-            field: ID_FIELD.to_owned(),
-            origin: i64::from(ID_FIRST),
-            width: u64::from(IDS_A_ROW),
-            bins: u32::from(ROWS),
-            scale: Magnitude::ONE,
-            tile_bins: TILE_BINS_DEFAULT,
-            span: None,
-            instance: 0,
-            label: Some(HEAT_MAP_LABEL.to_owned()),
-        };
+        let settings = heat_map_settings();
         let options = RunOptions { nonce: HEAT_MAP_NONCE, ..RunOptions::deterministic() };
         let snapshots = self.snapshots;
         let resolve = |version: &_| snapshots.and_then(|resolver| resolver.snapshot(version));
@@ -158,12 +130,59 @@ impl Can {
 
     /// Whether the frames still record.
     pub(crate) fn recording(&self) -> bool {
-        self.written.get() < self.frames.len() as u64
+        self.writing.1.recording()
     }
 
     /// The span the view fits once the frames are recorded: every column of the word.
     pub(crate) fn span() -> TickSpan {
         TickSpan::new(Tick(0), Tick(i64::from(COLUMNS) * COLUMN.get())).expect("the frames last")
+    }
+}
+
+/// The frames' track being written, from its tick 0.
+pub(crate) struct Bus {
+    writer: EventsWriter,
+    /// Every frame the scene records, by start.
+    frames: Vec<Frame>,
+    /// Frames written so far.
+    written: Count<Event, u64>,
+}
+
+impl Writer for Bus {
+    type Tracks = TrackId;
+
+    /// Adds the frames' track to `capture`, whose store carries the frames' bundle ([carrying_frames]), nothing
+    /// written yet.
+    fn add(capture: &mut Capture) -> Result<(TrackId, Self), CaptureError> {
+        let (track, writer) = capture.add_events(&frame_track(&[(BUS_DIMENSION, BUS)]), TrackHints::default())?;
+        Ok((track, Self { writer, frames: can::frames(), written: Count::new(0) }))
+    }
+
+    fn whole(mut self) -> Result<(), StoreError> {
+        self.write(Tick(i64::from(RECORDING.get()) * 1_000)).map(drop)
+    }
+}
+
+impl Bus {
+    /// Writes and seals the frames that end by `now`; whether there were any.
+    pub(crate) fn write(&mut self, now: Tick) -> Result<bool, StoreError> {
+        let from = usize::try_from(self.written.get()).expect("frames held in memory");
+        let rest = &self.frames[from..];
+        let due = rest.partition_point(|frame| frame.end <= now);
+        if due == 0 {
+            return Ok(false);
+        }
+        for frame in &rest[..due] {
+            self.writer.push(frame.start, frame.end, 0, &frame.item)?;
+        }
+        self.writer.seal()?;
+        self.written = Count::new(self.written.get() + u64::try_from(due).expect("frames held in memory"));
+        Ok(true)
+    }
+
+    /// Whether frames are left to write.
+    pub(crate) fn recording(&self) -> bool {
+        self.written.get() < self.frames.len() as u64
     }
 }
 
@@ -174,16 +193,11 @@ fn lowest_of(lane: usize) -> u16 {
     ID_FIRST + from_bottom * IDS_A_FILTER
 }
 
-/// Begins filter lane `lane` over the frames' track `track` of run `run` in `captures`: the frames of its 16
-/// identifiers, on a run of its own, titled by them; `snapshots` finds the API snapshots a frame's identifier needs.
-fn begin_filter(
-    captures: &Captures,
-    (run, track): (RunId, TrackId),
-    (lane, snapshots): (usize, Option<&'static Resolver>),
-) -> Result<Filter, DemoError> {
+/// The settings of filter lane `lane`, the top lane 0: the frames of its 16 identifiers, titled by them.
+pub(crate) fn filter_settings(lane: usize) -> FilterSettings {
     let lowest = lowest_of(lane);
     let highest = lowest + IDS_A_FILTER - 1;
-    let settings = FilterSettings {
+    FilterSettings {
         // The identifiers are whole numbers: half a step either side keeps both ends.
         filter: FilterOwned {
             field: ID_FIELD.to_owned(),
@@ -193,7 +207,34 @@ fn begin_filter(
         span: None,
         instance: u32::try_from(lane).expect("below FILTERS"),
         label: Some(format!("IDs 0x{lowest:03X}-0x{highest:03X}")),
-    };
+    }
+}
+
+/// The settings of the heat map: the frames per identifier, a row of the word a bin, per column of the word.
+pub(crate) fn heat_map_settings() -> HeatMapSettings {
+    HeatMapSettings {
+        window: Nanos::new(COLUMN.get().unsigned_abs()),
+        step: Nanos::new(COLUMN.get().unsigned_abs()),
+        field: ID_FIELD.to_owned(),
+        origin: i64::from(ID_FIRST),
+        width: u64::from(IDS_A_ROW),
+        bins: u32::from(ROWS),
+        scale: Magnitude::ONE,
+        tile_bins: TILE_BINS_DEFAULT,
+        span: None,
+        instance: 0,
+        label: Some(HEAT_MAP_LABEL.to_owned()),
+    }
+}
+
+/// Begins filter lane `lane` over the frames' track `track` of run `run` in `captures`: the frames of its 16
+/// identifiers, on a run of its own, titled by them; `snapshots` finds the API snapshots a frame's identifier needs.
+fn begin_filter(
+    captures: &Captures,
+    (run, track): (RunId, TrackId),
+    (lane, snapshots): (usize, Option<&'static Resolver>),
+) -> Result<Filter, DemoError> {
+    let settings = filter_settings(lane);
     let nonce = NONCE + 1 + u64::try_from(lane).expect("below FILTERS");
     let options = RunOptions { nonce, ..RunOptions::deterministic() };
     let resolve = |version: &_| snapshots.and_then(|resolver| resolver.snapshot(version));

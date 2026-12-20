@@ -7,14 +7,15 @@ mod pwm;
 mod sound;
 
 use crate::DemoError;
-pub(crate) use bits::Bits;
 pub use bits::GPIO_LABEL;
-pub(crate) use can::Can;
+pub(crate) use bits::{Bits, RECORDING as BITS_RECORDING, Word};
+pub(crate) use can::{Bus, Can, filter_settings, heat_map_settings};
 pub use can::{CAN_LABEL, FILTERS, HEAT_MAP_LABEL};
 pub use pwm::PWM_LABELS;
-pub(crate) use pwm::Pwm;
-pub(crate) use sound::{RECORDING, Sound};
-use sw_capture::{Captures, RunId, TrackId};
+pub(crate) use pwm::{Outputs, Pwm, RECORDING as PWM_RECORDING};
+pub(crate) use sound::{RECORDING, Sound, Voice};
+use sw_capture::eventfull_store::{SeriesWriter, StoreError};
+use sw_capture::{Capture, CaptureError, Captures, RunId, SeriesTrack, Tick, TrackHints, TrackId};
 use ww_si::Micros;
 
 /// What the demo's store is told apart by, in place of a session's record id.
@@ -22,6 +23,24 @@ const RECORD: [u8; 16] = *b"scopewright-demo";
 
 /// What tells the scene's run from other runs of its store.
 const NONCE: u64 = 1;
+
+/// A scene's tracks written from tick 0 of a run: the loop records them step by step, the demo project whole.
+pub(crate) trait Writer: Sized {
+    /// The ids of the tracks the scene adds.
+    type Tracks;
+
+    /// Adds the scene's tracks to `capture`, nothing written yet.
+    fn add(capture: &mut Capture) -> Result<(Self::Tracks, Self), CaptureError>;
+
+    /// Writes the whole scene, every track sealed.
+    fn whole(self) -> Result<(), StoreError>;
+}
+
+/// Adds the series track `shape` to `capture` from its tick 0, its writer kept in what `keep` makes of it.
+fn series<T>(capture: &mut Capture, shape: &SeriesTrack<'_>, keep: impl FnOnce(SeriesWriter) -> T) -> Result<(TrackId, T), CaptureError> {
+    let (track, writer) = capture.add_series(shape, Tick(0), TrackHints::default())?;
+    Ok((track, keep(writer)))
+}
 
 /// A lane of the scene shown: its track, and what it draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

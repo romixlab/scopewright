@@ -330,6 +330,11 @@ impl ProjectTabs {
         self.send(Command::New);
     }
 
+    /// Opens the demo in a new, untitled session, each scene a tape, and focuses it (PLAT-60).
+    pub fn open_demo(&mut self) {
+        self.send(Command::Demo);
+    }
+
     fn send(&mut self, command: Command) {
         send_command((&mut self.feed, &mut self.notices), &self.api, "session.tabs.send", command, model::send);
     }

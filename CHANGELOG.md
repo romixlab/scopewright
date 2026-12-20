@@ -29,6 +29,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The audio input panel shows the take's size and number, and a strip of its gaps and gain changes (DEV-20).
 - The audio input panel labels the role's device and binds the role to another endpoint (DEV-20).
 - Toasts tell of gaps, gain changes and a lost device while a sound card records (DEV-20).
+- *Try the demo* opens every scene as an untitled project, a tape each, with its analyses (PLAT-60).
+- `session.demo` opens the demo project in a new session and binds the caller (PLAT-60).
 
 ### Changed
 

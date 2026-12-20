@@ -684,6 +684,12 @@ pub trait SessionApi {
     #[effect(edit)]
     fn new(name: MaxLen<&'i str, SESSION_NAME_MAX>) -> Result<SessionId, SessionError>;
 
+    /// Opens the start page's demo as a new, untitled session and binds the caller to it (PLAT-60): each scene of the
+    /// loop a tape of its own, written whole, and what the loop shows over it run as the caller's analyses. The empty
+    /// session the caller leaves closes.
+    #[effect(edit)]
+    fn demo() -> Result<SessionId, SessionError>;
+
     /// Opens a project file in a new session and binds the caller to it; also opens one of `session.untitled`'s.
     #[effect(edit)]
     fn open(path: ProjectPath<'i>) -> Result<SessionId, SessionError>;

@@ -4,10 +4,16 @@
 use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
+use futures_lite::future::block_on;
 use scopewright::pages::Page;
+use scopewright::session::Session;
+use sw_api::Scopewright as _;
+use sw_api::sw_session_api::Session as _;
+use wire_weaver::CallContext;
 
+use crate::open::until;
 use crate::ui::Settled;
-use crate::ui::{app, held_app};
+use crate::ui::{app, app_on, held_app};
 
 /// What the Devices panel says in a session without the device list.
 const NO_DEVICES: &str = "This session reaches no devices";
@@ -82,22 +88,15 @@ fn a_pick_in_the_palette_shows_that_page() {
 }
 
 /// The timeline with nothing recorded draws its ruler and lane area, and offers the ways to start inside the lanes:
-/// connect, open a project and import a file on, the demo not built yet off with the reason. It stays on its page: a
-/// close opens it again.
+/// connect, open a project, import a file and try the demo, every one on. It stays on its page: a close opens it again.
 #[test]
 fn the_empty_timeline_offers_the_ways_to_start() {
     let mut h = held_app();
     h.get_by_label(sw_timeline_ui::EMPTY_TITLE);
     assert!(h.query_by_label("Open the timeline").is_none(), "the page shows the timeline straight away");
-    for label in ["Connect a device", "Open a project", "Import a file"] {
+    for label in ["Connect a device", "Open a project", "Import a file", "Try the demo"] {
         assert!(!h.get_by_label(label).accesskit_node().is_disabled(), "{label} is on");
     }
-    let demo = h.get_by_label("Try the demo");
-    assert!(demo.accesskit_node().is_disabled(), "the demo is off");
-    assert!(
-        h.query_by_label_contains("Comes with the demo session (PLAT-10)").is_some(),
-        "the demo says why under it"
-    );
     h.snapshot_options("timeline_empty", &sw_ui_testkit::snapshot_options());
     h.get_by_label("Close").click();
     h.run_steps(4);
@@ -233,4 +232,19 @@ fn a_layout_saved_on_the_session_page_opens_the_timeline() {
     assert_alone(&h, Page::Timeline);
     let timeline = crate::ui::rail_button(&h, Page::Timeline.title());
     assert_eq!(timeline.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True), "Timeline is lit");
+}
+
+/// Try the demo opens the demo as a new untitled project (PLAT-60): its session takes the empty one's place and the
+/// timeline shows its tapes.
+#[test]
+fn try_the_demo_opens_the_demo_project() {
+    let session = Session::new("roman", [1; 16]);
+    let mut h = app_on(session.clone());
+    h.get_by_label("Try the demo").click();
+    let names = || {
+        let listed = block_on(session.served().session().list(&CallContext::local()));
+        listed.expect("readable").iter().map(|info| info.name.as_str().to_owned()).collect::<Vec<_>>()
+    };
+    until(&mut h, "the demo session", |_| names() == ["Demo"]);
+    until(&mut h, "its tapes on the timeline", |h| h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_none());
 }
