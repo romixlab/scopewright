@@ -62,6 +62,7 @@ use eventfull_timeline::widget::{
 };
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::comments::{CommentView, CommentWriter};
+use eventfull_view::heatmap::AxisDirection;
 use eventfull_view::{LayoutOwned, ViewState, Window};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -219,6 +220,9 @@ struct Drawn {
     run_end: Tick,
     /// How the session's gaps fold by default, as last set: a change, such as its first dated run, sets it again.
     folds: Option<folds::Folds>,
+    /// The heat-map lanes set falling as they first showed, at most a session's `HEAT_MAPS_MAX` (TL-266): a turn in
+    /// a lane's menu after that stands.
+    fallen: Vec<TrackId>,
 }
 
 /// The host's colour for each project open, read through `commands`, resolved against `ui`'s current theme, for
@@ -277,7 +281,18 @@ impl Drawn {
             moved: false,
             run_end: Tick(commands.now().raw()),
             folds: None,
+            fallen: Vec::new(),
         })
+    }
+
+    /// Sets the axis of each heat-map lane of `falling` falling, once, as it first shows (TL-266).
+    fn fall(&mut self, falling: &[TrackId]) {
+        for &track in falling {
+            if !self.fallen.contains(&track) {
+                self.layout.lane_mut(track).fixed_axis = AxisDirection::Falling;
+                self.fallen.push(track);
+            }
+        }
     }
 
     /// Draws a frame of the session at `now`; the entry chosen in a lane's menu and the choice on an unsaved lane's
@@ -569,6 +584,18 @@ impl TimelinePanel {
         self.analyses.as_ref().map(analyse::Analyses::heads).unwrap_or_default()
     }
 
+    /// The tracks of the heat maps whose lowest bin draws on top (TL-266).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn falling(&self) -> Vec<TrackId> {
+        self.analyses.as_ref().map(analyse::Analyses::falling).unwrap_or_default()
+    }
+
+    /// The web build makes no heat map.
+    #[cfg(target_arch = "wasm32")]
+    fn falling(&self) -> Vec<TrackId> {
+        Vec::new()
+    }
+
     /// The web build analyses nothing: no head has siblings to tell apart.
     #[cfg(target_arch = "wasm32")]
     fn heads(&self) -> Vec<Head> {
@@ -646,6 +673,7 @@ impl Widget for TimelinePanel {
         }
         self.rebuild(ui, cx, &commands);
         let heads = self.heads();
+        let falling = self.falling();
         let Some(drawn) = &mut self.drawn else { return };
         // The first track comes without a word to the panel; one that goes leaves the hints again.
         if self.empty || !drawn.timeline.settled() {
@@ -675,6 +703,7 @@ impl Widget for TimelinePanel {
             drawn.timeline.ask_bar(ui.ctx(), ask);
         }
         let steered = drawn.steer(ui.ctx(), id);
+        drawn.fall(&falling);
         let shown = drawn.show(ui, (now, &mut self.playback), (&commands, &heads));
         hosting.end(ui.ctx(), drawn.timeline.bar_parts());
         let (chosen, not_drawn) = chosen(ui, shown, self.empty);

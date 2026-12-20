@@ -93,7 +93,8 @@ fn analyse(me: (&Arc<Session>, ActorId), written: &[(RunId, Written)]) -> Reply<
                     let settings = sw_jobs::filter::wire(settings).expect("the demo's filters fit the wire");
                     sw_jobs::filter::start(me, (input, None, None), settings)?;
                 }
-                let settings = sw_jobs::heat_map::wire(sw_demo::can_heat_map()).expect("the demo's heat map fits the wire");
+                let mut settings = sw_jobs::heat_map::wire(sw_demo::can_heat_map()).expect("the demo's heat map fits the wire");
+                settings.low_end_on_top = sw_demo::HEAT_MAP_LOW_END_ON_TOP;
                 sw_jobs::heat_map::start(me, (input, None, None), settings)?;
             }
             Written::Bits(_) | Written::Pwm(_) => {}

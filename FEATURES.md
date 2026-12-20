@@ -1038,6 +1038,13 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Tests: `sw_commands/tests/it/heat_map.rs`.
 - 📋 **TL-265 Filter from the menu**: Analyse ▸ Filter asks for the field and its range in the lane's menu, from the
   fields the events' type names, and starts the filter track (TL-263).
+- ✅ **TL-266 Heat map low end on top**: a heat map's settings say whether its lane draws the lowest bin on top, as
+  a list of identifiers reads (eventfull's TL-270).
+  - Done: `HeatMapSettings::low_end_on_top`; the timeline sets the lane's axis falling as it first shows, and its
+    menu turns it after that (`sw_timeline_ui/src/lib.rs`, `analyse.rs`). The demo project's ID heat map sets it.
+  - Tests: `sw_commands/tests/it/demo.rs`, `sw_timeline_ui/tests/it/heat_map.rs`.
+- 📋 **TL-267 Heat map direction kept**: a project opened again draws a heat map with its low end on top as it was
+  made. eventfull's histogram settings do not hold it yet, so the analysis comes back rising.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

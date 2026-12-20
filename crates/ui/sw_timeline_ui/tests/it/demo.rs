@@ -32,7 +32,8 @@ const WIDE: [f32; 2] = [1_280.0, 640.0];
 
 /// The API snapshots a build of this workspace sees, from its `Cargo.lock` only: the CAN scene reads its frames'
 /// identifiers with them, as the app reads them with its own.
-static SNAPSHOTS: LazyLock<Resolver> = LazyLock::new(|| Resolver::offline(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")));
+pub(crate) static SNAPSHOTS: LazyLock<Resolver> =
+    LazyLock::new(|| Resolver::offline(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")));
 
 /// The top filter lane's title: the lowest identifiers of the CAN scene's frames, its word's top row.
 const TOP_FILTER: &str = "IDs 0x100-0x10F";

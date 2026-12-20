@@ -316,8 +316,7 @@ impl Shown {
         for lane in &lanes {
             let def = self.layout.lane_mut(lane.track);
             def.set_size_px(Orientation::Horizontal, Some(px_of(lane.kind)));
-            if lane.kind == LaneKind::FramesPerId {
-                // the identifiers read as a list, lowest on top, as the filter lanes hold them
+            if lane.kind == LaneKind::FramesPerId && sw_demo::HEAT_MAP_LOW_END_ON_TOP {
                 def.fixed_axis = AxisDirection::Falling;
             }
         }
