@@ -27,9 +27,6 @@ const WAIT: Millis<u64> = Millis::new(20);
 /// Most notices a take keeps; past it the oldest go. A stream that keeps losing blocks tells the same notice again.
 pub const SOUND_NOTICES_MAX: usize = 64;
 
-/// How often a second of a take's frames its size is read and it is told again; a new mark is told at once.
-const TOLD_PER_SECOND: u32 = 2;
-
 /// The name of a take's thread.
 const THREAD: &str = "sw-sound-take";
 
@@ -168,7 +165,7 @@ impl Drop for SoundTake {
 struct Telling {
     store: Arc<Store>,
     so_far: Box<dyn Fn(TakeOwned) + Send>,
-    /// What the take grows by between two reads of its size.
+    /// What the take grows by between two reads of its size, half a second of frames; a new mark is told at once.
     every: Count<Frame, u64>,
     /// The length its size is read at next.
     due: Count<Frame, u64>,
@@ -183,7 +180,7 @@ impl Telling {
         Self {
             store,
             so_far,
-            every: Count::new(u64::from((rate / TOLD_PER_SECOND).get())),
+            every: Count::new(u64::from((rate / 2).get())),
             due: Count::new(0),
             marks: Count::new(0),
             reads: true,

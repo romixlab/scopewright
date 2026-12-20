@@ -12,8 +12,6 @@ use crate::lock::locked;
 use crate::marks;
 use crate::state::Session;
 use eventfull_audio_record::{RecorderOptions, Recording};
-use exact_units::Count;
-use exact_units::units::Item;
 use std::sync::{Arc, Weak};
 use sw_api_types::{SessionTime, TapeId};
 use sw_capture::eventfull_store::{RunOptions, Store};
@@ -24,6 +22,8 @@ use sw_session::{Joins, RunKind};
 use sw_sound::TakeName;
 use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// A sound card's input picked for a recording, opened.
 pub(crate) struct Opened {
