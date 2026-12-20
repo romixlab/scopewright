@@ -1,4 +1,4 @@
-//! What the analyses that follow an events track share (rate, filter, histogram): an eventfull producer run over an
+//! What the analyses that follow an events track share (rate, filter, heat map): an eventfull producer run over an
 //! events track of the store, its result a run of the same store shown over its track.
 //!
 //! [Follow::begin] registers the result's run with the store; the run shows over its track once the track holds an
@@ -159,12 +159,18 @@ where
     }
 }
 
-/// The items track `track` of run `run` of `store` holds: none before the producer adds it.
+/// The items track `track` of run `run` of `store` holds, a grid's time steps: none before the producer adds it.
 fn written_of(store: &Store, run: RunId, track: TrackId) -> Result<u64, StoreError> {
-    if store.described(run)?.track_by_id(track).is_none() {
-        return Ok(0);
+    let grid = match store.described(run)?.track_by_id(track) {
+        Some(def) => describe::is_grid(def),
+        None => return Ok(0),
+    };
+    let held = store.read_run(run)?;
+    let chain = held.chain_of(track);
+    if grid {
+        return Ok(chain.grid_index(track)?.items().end);
     }
-    Ok(store.read_run(run)?.chain_of(track).sealed_end(track)?.items)
+    Ok(chain.sealed_end(track)?.items)
 }
 
 impl<F: EventsProducer + Send + 'static> crate::analysis::Producer for Follow<F>

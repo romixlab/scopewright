@@ -15,7 +15,7 @@ use ww_si::{Count, Nanos};
 /// Most rate results a session keeps: a part per run of each analysed lane (TL-244).
 pub const RATES_MAX: usize = 64;
 /// Why a window of `window` a `step` apart is refused.
-fn windows_refused(window: Nanos<u64>, step: Nanos<u64>) -> Option<&'static str> {
+pub(crate) fn windows_refused(window: Nanos<u64>, step: Nanos<u64>) -> Option<&'static str> {
     (window.get() == 0 || step.get() == 0).then_some("the window and the step are over 0")
 }
 

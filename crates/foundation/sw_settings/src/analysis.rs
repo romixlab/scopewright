@@ -17,6 +17,8 @@ pub struct AnalysisSettings {
     pub rate: AnalysisKind,
     /// The filter tracks of events tracks (TL-263): a copy of the events that pass.
     pub filter: AnalysisKind,
+    /// The heat maps of events tracks (TL-264): events per bin of a field and per window.
+    pub heat_map: AnalysisKind,
 }
 
 impl Default for AnalysisSettings {
@@ -26,6 +28,7 @@ impl Default for AnalysisSettings {
             bursts: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             rate: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             filter: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
+            heat_map: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
         }
     }
 }
@@ -83,14 +86,25 @@ mod tests {
     fn a_spectrogram_is_computed_again_and_the_others_are_saved_by_default() {
         let settings = AnalysisSettings::default();
         assert_eq!(settings.spectrogram.save, SaveData::Never);
-        let saved = [settings.bursts.save, settings.rate.save, settings.filter.save];
+        let saved = [
+            settings.bursts.save,
+            settings.rate.save,
+            settings.filter.save,
+            settings.heat_map.save,
+        ];
         assert!(saved.iter().all(|save| *save == SaveData::Always), "{saved:?}");
     }
 
     #[test]
     fn a_run_added_to_an_analysed_lane_is_computed_at_once_by_default() {
         let settings = AnalysisSettings::default();
-        let kinds = [settings.spectrogram, settings.bursts, settings.rate, settings.filter];
+        let kinds = [
+            settings.spectrogram,
+            settings.bursts,
+            settings.rate,
+            settings.filter,
+            settings.heat_map,
+        ];
         assert!(kinds.iter().all(|kind| kind.added == AddedRun::Compute), "{kinds:?}");
     }
 

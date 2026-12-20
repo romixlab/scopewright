@@ -1,5 +1,5 @@
 //! `session.analyses`: the analyses of the caller's session's tracks, run as jobs: spectrograms (TL-10), bursts
-//! (TL-15), rates (TL-17) and filter tracks (TL-263), one set of commands for every kind.
+//! (TL-15), rates (TL-17), filter tracks (TL-263) and heat maps (TL-264), one set of commands for every kind.
 
 use super::{Reply, SessionArea};
 use crate::lock::locked;
@@ -58,7 +58,8 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
             .map(AnalysisInfoOwned::Spectrogram)
             .chain(sw_jobs::bursts::list(&*session).into_iter().map(AnalysisInfoOwned::Bursts))
             .chain(sw_jobs::rate::list(&*session).into_iter().map(AnalysisInfoOwned::Rate))
-            .chain(sw_jobs::filter::list(&*session).into_iter().map(AnalysisInfoOwned::Filter));
+            .chain(sw_jobs::filter::list(&*session).into_iter().map(AnalysisInfoOwned::Filter))
+            .chain(sw_jobs::heat_map::list(&*session).into_iter().map(AnalysisInfoOwned::HeatMap));
         Ok(MaxLen::new(list.collect()).expect("the session keeps at most ANALYSES_MAX"))
     }
 
@@ -69,6 +70,7 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
             AnalysisKind::Bursts => sw_jobs::bursts::drop_one(&*session, (track, lane)),
             AnalysisKind::Rate => sw_jobs::rate::drop_one(&*session, (track, lane)),
             AnalysisKind::Filter => sw_jobs::filter::drop_one(&*session, (track, lane)),
+            AnalysisKind::HeatMap => sw_jobs::heat_map::drop_one(&*session, (track, lane)),
             AnalysisKind::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
         }
     }
@@ -88,6 +90,7 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
             presets: locked(&self.area.process.analysis_presets).clone(),
             rates: sw_jobs::rate::list(&*session),
             filters: sw_jobs::filter::list(&*session),
+            heat_maps: sw_jobs::heat_map::list(&*session),
             running: session
                 .work
                 .jobs()
@@ -121,6 +124,7 @@ impl AnalysesLevel<'_> {
             AnalysisSettingsOwned::Bursts(settings) => sw_jobs::bursts::start(me, on, settings),
             AnalysisSettingsOwned::Rate(settings) => sw_jobs::rate::start(me, on, settings),
             AnalysisSettingsOwned::Filter(settings) => sw_jobs::filter::start(me, on, settings),
+            AnalysisSettingsOwned::HeatMap(settings) => sw_jobs::heat_map::start(me, on, settings),
             AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
         }
     }

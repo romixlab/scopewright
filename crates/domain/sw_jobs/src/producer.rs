@@ -3,6 +3,7 @@
 pub mod bursts;
 pub mod filter;
 pub mod follow;
+pub mod heat_map;
 pub mod rate;
 pub(crate) mod recorded;
 

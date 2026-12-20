@@ -15,6 +15,7 @@ mod describe;
 pub mod filter;
 mod follow;
 pub mod heads;
+pub mod heat_map;
 mod jobs;
 pub mod offers;
 mod producer;

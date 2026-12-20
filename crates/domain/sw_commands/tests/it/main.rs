@@ -11,6 +11,7 @@ mod derived;
 mod edits;
 mod files;
 mod filter;
+mod heat_map;
 mod held;
 mod hub;
 mod i2c;

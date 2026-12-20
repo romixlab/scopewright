@@ -93,6 +93,7 @@ fn added(added: AddedRun) -> AnalysisSettings {
         bursts: AnalysisKind { added, ..defaults.bursts },
         rate: AnalysisKind { added, ..defaults.rate },
         filter: AnalysisKind { added, ..defaults.filter },
+        heat_map: AnalysisKind { added, ..defaults.heat_map },
     }
 }
 

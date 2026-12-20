@@ -43,11 +43,13 @@ fn filter_refused(field: &str, bounds: [Option<f64>; 2]) -> Option<&'static str>
     {
         return Some("the filter's upper bound is over its lower one");
     }
+    path_refused(field)
+}
+
+/// Why the path of a field, a filter's or a heat map's, is refused.
+pub(crate) fn path_refused(field: &str) -> Option<&'static str> {
     let names = field.split('.');
-    if names.clone().count() > FIELD_NAMES_MAX || names.clone().any(str::is_empty) {
-        return Some("the filter's field is 1 to 16 names joined by dots");
-    }
-    None
+    (names.clone().count() > FIELD_NAMES_MAX || names.clone().any(str::is_empty)).then_some("the field is 1 to 16 names joined by dots")
 }
 
 /// Most filter results a session keeps: a part per run of each filter lane (TL-244).

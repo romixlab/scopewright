@@ -7,7 +7,7 @@ use crate::filter::filtered;
 use crate::offers::{Known, time_words};
 use std::collections::BTreeMap;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
-use sw_session_api::{BurstsSettings, RateSettingsOwned, ResultLane, Thresholds};
+use sw_session_api::{BurstsSettings, HeatMapSettingsOwned, RateSettingsOwned, ResultLane, Thresholds};
 use ww_si::exact_units::prefix::{Micro, Nano};
 use ww_si::{Nanos, Rounding};
 
@@ -59,6 +59,8 @@ pub fn of(known: &Known) -> Vec<Head> {
         .iter()
         .map(|f| (f.input, f.lane, f.output.track, f.span, vec![filtered(&f.settings.filter)]));
     heads.extend(siblings("filter", lanes));
+    let lanes = known.heat_maps.iter().map(|h| (h.input, h.lane, h.output.track, h.span, heat_map(&h.settings)));
+    heads.extend(siblings("heat map", lanes));
     heads
 }
 
@@ -169,6 +171,15 @@ fn rate(settings: &RateSettingsOwned) -> Vec<String> {
         format!("window {}", time_words(settings.window)),
         format!("step {}", time_words(settings.step)),
         filter,
+    ]
+}
+
+/// A heat map's settings in words: its window, its step and its bins.
+fn heat_map(settings: &HeatMapSettingsOwned) -> Vec<String> {
+    vec![
+        format!("window {}", time_words(settings.window)),
+        format!("step {}", time_words(settings.step)),
+        crate::heat_map::counted(settings),
     ]
 }
 

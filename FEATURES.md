@@ -1000,9 +1000,17 @@ This file is the single source of truth for what Scopewright does, what is broke
     `sw_jobs/src/producer/filter.rs`). Rate and filter run through eventfull's `EventsProducer` in one wrapper
     (`sw_jobs/src/producer/follow.rs`) and share their jobs, recipes and refusals (`sw_jobs/src/follow.rs`).
   - Done: an events lane's menu shows Analyse ▸ Filter, off, saying that the command sets field and range; the filter
-    lane's menu says what it passes, computes waiting runs and removes it (`sw_timeline_ui/src/filter.rs`).
+    lane's menu says what it passes, computes waiting runs and removes it (`sw_timeline_ui/src/analyse.rs`).
   - Tests: `sw_commands/tests/it/filter.rs`.
-- 📋 **TL-264 ID heat map**: events per key bin per time window, such as CAN frames per ID, as a heat-map lane.
+- ✅ **TL-264 ID heat map**: events per key bin per time window, such as CAN frames per ID, as a heat-map lane.
+  - Done: `session.analyses.start` counts an events track per bin of a numeric field and per window as a job with
+    eventfull's histogram producer (its AX-34): a grid track the timeline draws as a heat-map lane, labelled as the
+    settings say. Bins are an origin, a width and a count at a power of ten. A track takes several heat maps, a lane
+    each; `session.analyses.list` lists them, also those of a saved project opened again, and `session.analyses.drop`
+    drops them (`sw_jobs/src/heat_map.rs`, `sw_jobs/src/producer/heat_map.rs`, `sw_session_api/src/heat_map.rs`).
+  - Done: an events lane's menu shows Analyse ▸ Heat map, off, saying that the command sets field and bins; the heat
+    map's lane menu says what it counts, computes waiting runs and removes it (`sw_timeline_ui/src/analyse.rs`).
+  - Tests: `sw_commands/tests/it/heat_map.rs`.
 - 📋 **TL-265 Filter from the menu**: Analyse ▸ Filter asks for the field and its range in the lane's menu, from the
   fields the events' type names, and starts the filter track (TL-263).
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.

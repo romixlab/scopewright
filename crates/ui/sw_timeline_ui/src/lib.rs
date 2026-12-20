@@ -38,8 +38,6 @@ mod compared;
 mod cursor;
 mod demo;
 mod described;
-#[cfg(not(target_arch = "wasm32"))]
-mod filter;
 mod folds;
 mod glide;
 mod hints;

@@ -2005,6 +2005,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_histogram"
+version = "0.115.0"
+source = "git+https://github.com/vhrdtech/eventfull#4d88ae03b4abbf001e842c4a210194bd46042752"
+dependencies = [
+ "eventfull_core",
+ "eventfull_field",
+ "eventfull_follow",
+ "eventfull_rate",
+ "eventfull_store",
+ "eventfull_time",
+ "exact_units",
+ "shrink_wrap",
+ "ww_self",
+ "ww_tape",
+]
+
+[[package]]
 name = "eventfull_picture"
 version = "0.115.0"
 source = "git+https://github.com/vhrdtech/eventfull#4d88ae03b4abbf001e842c4a210194bd46042752"
@@ -5982,6 +5999,7 @@ dependencies = [
  "eventfull_core",
  "eventfull_filter",
  "eventfull_follow",
+ "eventfull_histogram",
  "eventfull_rate",
  "eventfull_store",
  "eventfull_view",

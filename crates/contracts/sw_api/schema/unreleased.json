@@ -982,7 +982,7 @@
       }
     },
     "session.analyses.start": {
-      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a sound track (TL-10): a heat-map lane, a part per sound file over that file's span. - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range.",
+      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a sound track (TL-10): a heat-map lane, a part per sound file over that file's span. - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID.",
       "effects": [
         "edit",
         "job"
@@ -1118,7 +1118,7 @@
                 "items": {
                   "$ref": "#/$defs/AnalysisInfo"
                 },
-                "maxItems": 256
+                "maxItems": 320
               }
             },
             "required": [
@@ -1197,7 +1197,7 @@
       }
     },
     "session.analyses.keep": {
-      "description": "Keeps derived track `track`, a spectrogram's, bursts', rate's or filter's, with the project from now on: its data is saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.",
+      "description": "Keeps derived track `track`, a spectrogram's, bursts', rate's, filter's or heat map's, with the project from now on: its data is saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.",
       "effects": [
         "edit"
       ],
@@ -6598,6 +6598,19 @@
           "description": "A part of a filter lane."
         },
         {
+          "type": "object",
+          "properties": {
+            "HeatMap": {
+              "$ref": "#/$defs/HeatMapInfo"
+            }
+          },
+          "required": [
+            "HeatMap"
+          ],
+          "additionalProperties": false,
+          "description": "A part of a heat-map lane."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -6623,6 +6636,10 @@
         {
           "const": "Filter",
           "description": "The events of an events track whose field passes a filter (TL-263): an events lane."
+        },
+        {
+          "const": "HeatMap",
+          "description": "The events of an events track counted per bin of a field and per window (TL-264): a heat-map lane."
         },
         {
           "type": "string",
@@ -6770,6 +6787,19 @@
           ],
           "additionalProperties": false,
           "description": "A filter track of an events track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "HeatMap": {
+              "$ref": "#/$defs/HeatMapSettings"
+            }
+          },
+          "required": [
+            "HeatMap"
+          ],
+          "additionalProperties": false,
+          "description": "The heat map of an events track."
         },
         {
           "type": "string",
@@ -8887,6 +8917,164 @@
       "additionalProperties": false,
       "description": "What a person asks to grant.",
       "title": "GrantSpec"
+    },
+    "HeatMapInfo": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The events track it counts."
+        },
+        "lane": {
+          "$ref": "#/$defs/ResultLane",
+          "description": "Which of the heat map result lanes of `input`'s track it is a part of (TL-249)."
+        },
+        "settings": {
+          "$ref": "#/$defs/HeatMapSettings",
+          "description": "How it counts."
+        },
+        "job": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/JobId"
+            }
+          ],
+          "description": "The job that fills it: `session.jobs.one` tells how far it got. `None` for a result found again in an opened project."
+        },
+        "steps": {
+          "type": "string",
+          "description": "Time steps of its grid written so far: the windows counted. A quantity of Step, written as text with its unit: `5 step`, in whole step (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as step.",
+          "x-quantity": "fixed",
+          "x-unit": "step",
+          "x-storage": "u64"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span of session time it reads alone, a span analysis's (TL-255): its lane covers that span and no more. `None` for one over every run whole."
+        },
+        "output": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "Its grid track, added with the result's run. Its `tape` is the result's own run, which `session.tapes.list` does not list."
+        }
+      },
+      "required": [
+        "input",
+        "lane",
+        "settings",
+        "steps",
+        "output"
+      ],
+      "additionalProperties": false,
+      "description": "A heat map the session made: its input, its settings and the job that fills it.",
+      "title": "HeatMapInfo"
+    },
+    "HeatMapSettings": {
+      "type": "object",
+      "properties": {
+        "window": {
+          "type": "string",
+          "description": "The width of a window. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "u64"
+        },
+        "step": {
+          "type": "string",
+          "description": "From a window's start to the next one's: the period of the result's grid. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "u64"
+        },
+        "field": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The field's path from the event's type, its names joined by dots, as a filter's: `frame.id.Standard`, `peak`. At most 64 bytes of UTF-8."
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740992,
+              "maximum": 9007199254740992
+            },
+            {
+              "type": "string",
+              "pattern": "^-?[0-9]+$"
+            }
+          ],
+          "description": "The first bin's low edge, in units of `10^pow10`. An integer from -9223372036854775808 to 9223372036854775807: a number up to ±2^53, a decimal string beyond.",
+          "x-range": [
+            "-9223372036854775808",
+            "9223372036854775807"
+          ]
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740992
+            },
+            {
+              "type": "string",
+              "pattern": "^-?[0-9]+$"
+            }
+          ],
+          "description": "The width of a bin, in units of `10^pow10`: 1 and up. An integer from 0 to 18446744073709551615: a number up to ±2^53, a decimal string beyond.",
+          "x-range": [
+            "0",
+            "18446744073709551615"
+          ]
+        },
+        "bins": {
+          "type": "string",
+          "description": "The bins, the heat map's rows: 1 to [HEAT_MAP_BINS_MAX]. A quantity of Row, written as text with its unit: `5 row`, in whole row (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as row.",
+          "x-quantity": "fixed",
+          "x-unit": "row",
+          "x-storage": "u32"
+        },
+        "pow10": {
+          "type": "integer",
+          "minimum": -128,
+          "maximum": 127,
+          "description": "The power of ten a unit of `origin` and `width` is worth in the field's value, -64 to 63: 0 for whole numbers, -2 for hundredths."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The track's label, its lane's title: \"Frames per ID\". `None`: the input's label, the field and \"heat map\"."
+        }
+      },
+      "required": [
+        "window",
+        "step",
+        "field",
+        "origin",
+        "width",
+        "bins",
+        "pow10"
+      ],
+      "additionalProperties": false,
+      "description": "How the heat map of an events track is counted.",
+      "title": "HeatMapSettings"
     },
     "HubError": {
       "oneOf": [

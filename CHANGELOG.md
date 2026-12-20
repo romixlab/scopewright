@@ -21,6 +21,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A CAN bus's received frames read as identifier and data, with fields to filter and count (CAN-2).
 - A CAN bus's frame track carries its frames' type, so a filter reads their fields (CAN-2).
 - `session.analyses.start` copies the events whose field is in a range to a labelled lane of their own (TL-263).
+- `session.analyses.start` counts events per bin of a field and per window as a heat-map lane (TL-264).
 
 ### Changed
 
