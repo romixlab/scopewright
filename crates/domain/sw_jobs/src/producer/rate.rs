@@ -9,7 +9,7 @@
 
 use super::{Recorded, recorded};
 use eventfull_core::{ClockSpan, RunId, TrackId, TrackKindOwned};
-use eventfull_rate::{Error, PRODUCER, Producer, Windows, series_def};
+use eventfull_rate::{Error, EventsProducer as _, PRODUCER, Producer, Windows, series_def};
 use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
 use std::sync::Arc;
 use ww_self::signature::Resolve;
