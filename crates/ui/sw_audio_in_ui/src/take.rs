@@ -16,7 +16,7 @@ const OVERSHOOT: f32 = 4.0;
 /// Height of the row of words under the strip, in points.
 const WORDS_HEIGHT: f32 = 16.0;
 /// Width kept right of the strip for how many marks it has, in points.
-const COUNT_WIDTH: f32 = 150.0;
+const MARKS_ROOM: f32 = 150.0;
 /// How near the pointer comes to a mark to read it, in points.
 const NEAR: f32 = 5.0;
 
@@ -52,13 +52,12 @@ pub(crate) fn strip(ui: &mut Ui, take: &TakeOwned, rate: Rate) {
     let (outer, response) = ui.allocate_exact_size(size, Sense::hover());
     let bar = Rect::from_min_max(
         pos2(outer.left() + look::NAME_WIDTH, outer.top() + OVERSHOOT),
-        pos2(outer.right() - COUNT_WIDTH, outer.top() + OVERSHOOT + STRIP_HEIGHT),
+        pos2(outer.right() - MARKS_ROOM, outer.top() + OVERSHOOT + STRIP_HEIGHT),
     );
     if !bar.is_positive() {
         return;
     }
     let length = take.length.get().max(1);
-    // spirit-level: allow(exact-units-in-bodies) a frame of the take to a pixel: plain floats are the strip's scale
     let x = |at: Count<Frame, u64>| bar.left() + bar.width() * (at.get() as f64 / length as f64).clamp(0.0, 1.0) as f32;
     let painter = ui.painter();
     painter.rect_filled(bar, t.radius.s, t.colors.surface_raised);

@@ -25,7 +25,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A role's takes are numbered, kept with the take, and the card serves its take's size and marks (DEV-20).
 - The audio input panel shows the take's size and number, and a strip of its gaps and gain changes (DEV-20).
 - The audio input panel labels the role's device and binds the role to another endpoint (DEV-20).
-- A toast tells of gaps, gain changes and a lost device while a sound card records, and opens its panel (DEV-20).
+- Toasts tell of gaps, gain changes and a lost device while a sound card records (DEV-20).
 
 ### Changed
 

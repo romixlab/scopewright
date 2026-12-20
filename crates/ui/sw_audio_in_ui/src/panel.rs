@@ -230,18 +230,23 @@ impl AudioInPanel {
     }
 }
 
+/// What the panel says of a setting the call `name` set.
+fn set(name: &str) -> String {
+    match name {
+        "audio-in.format" => "Format set".to_owned(),
+        "audio-in.period" => "Period set".to_owned(),
+        "audio-in.setup" => "Setup saved: recordings keep it".to_owned(),
+        "audio-in.gain" => "Device gain set".to_owned(),
+        "audio-in.label" => "Label set".to_owned(),
+        "audio-in.mute" => "Device mute set".to_owned(),
+        other => format!("Done: {other}"),
+    }
+}
+
 /// What the panel says of a call `name` that answered `acted`.
 fn said(name: &str, acted: &Acted) -> String {
     match acted {
-        Acted::Set => match name {
-            "audio-in.format" => "Format set".to_owned(),
-            "audio-in.period" => "Period set".to_owned(),
-            "audio-in.setup" => "Setup saved: recordings keep it".to_owned(),
-            "audio-in.gain" => "Device gain set".to_owned(),
-            "audio-in.label" => "Label set".to_owned(),
-            "audio-in.mute" => "Device mute set".to_owned(),
-            other => format!("Done: {other}"),
-        },
+        Acted::Set => set(name),
         Acted::Probed(probe) => format!("Probed: {} formats taken of {} asked", probe.formats.len(), probe.asked.get()),
         Acted::Recording => "Recording".to_owned(),
         Acted::Bound => "Bound: the role records this endpoint now".to_owned(),

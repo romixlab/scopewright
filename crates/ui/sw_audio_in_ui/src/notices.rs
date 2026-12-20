@@ -197,7 +197,6 @@ fn gap(lost: Option<Count<units::Frame, u64>>, place: Option<&(Rate, String)>) -
     let Some((rate, at)) = place else {
         return keeps.to_owned();
     };
-    // spirit-level: allow(exact-units-in-bodies) the gap's frames as a span at the stream's rate, for the words
     let span = lost.map(|lost| Nanos::new(lost.get().saturating_mul(1_000_000_000) / u64::from(rate.get()).max(1)));
     let long = span.map(|span| format!(", {}", words::millis(span))).unwrap_or_default();
     format!("At {at}{long}. {keeps}")
@@ -213,10 +212,10 @@ fn sentence(text: &str) -> String {
     out
 }
 
-/// The notices fold.
-pub(crate) fn fold(ui: &mut Ui, rows: &[Row], phase: Phase, asked: &mut Option<Asked>) {
+/// What the fold's title says of `rows`: which keep a recording from starting, or that it goes on.
+fn summary(rows: &[Row], phase: Phase) -> String {
     let blocking = rows.iter().filter(|row| row.blocks()).count();
-    let summary = match (rows.len(), blocking) {
+    match (rows.len(), blocking) {
         (0, _) => String::new(),
         (_, 0) if phase == Phase::Recording => {
             if rows.iter().all(|row| row.tag == "gap" || row.tag == "gain") {
@@ -229,7 +228,12 @@ pub(crate) fn fold(ui: &mut Ui, rows: &[Row], phase: Phase, asked: &mut Option<A
         (2, 2) => "both keep a recording from starting".to_owned(),
         (_, 1) => "1 keeps a recording from starting".to_owned(),
         (_, many) => format!("{many} keep a recording from starting"),
-    };
+    }
+}
+
+/// The notices fold.
+pub(crate) fn fold(ui: &mut Ui, rows: &[Row], phase: Phase, asked: &mut Option<Asked>) {
+    let summary = summary(rows, phase);
     let title = format!("Notices ({})", rows.len());
     let about = "What scales, mutes, holds or limits the input, and what happened to a recording";
     look::fold(

@@ -205,7 +205,7 @@ fn draw(ui: &mut Ui, t: &Tokens, toast: &Toast, asked: &mut Option<String>, clos
         .fill(t.colors.surface_raised)
         .stroke(Stroke::new(t.stroke.thin, t.colors.line_strong))
         .corner_radius(t.radius.s)
-        .inner_margin(Margin::symmetric(12, 8));
+        .inner_margin(Margin::symmetric(t.space.l as i8, t.space.m as i8));
     let drawn = frame.show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = t.space.xs;

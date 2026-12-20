@@ -3,7 +3,7 @@
 use crate::words;
 use eventfull_audio_in::{EventOwned, Gain, Rate, StopCauseOwned, TakeMarkOwned, TakeOwned, VolumeOwned};
 use exact_units::Count;
-use exact_units::units::{Byte, Frame, Item};
+use exact_units::units::{Byte, Frame};
 
 /// The decimal units a size is written in, from a thousand bytes up.
 const SIZE_UNITS: [&str; 4] = ["kB", "MB", "GB", "TB"];
@@ -34,15 +34,30 @@ pub fn mark_word(event: &EventOwned) -> String {
         EventOwned::Discontinuity { .. } => "gap".to_owned(),
         EventOwned::Overrun { .. } => "overrun".to_owned(),
         EventOwned::Stalled { .. } => "stall".to_owned(),
-        EventOwned::StateChanged { mute: true, .. } => "muted".to_owned(),
-        EventOwned::StateChanged { volume, mute: false } => format!("gain {}", words::gain(volume.master)),
+        EventOwned::StateChanged { volume, mute } => state_word(volume, *mute),
         EventOwned::EventsLost { .. } => "events lost".to_owned(),
         EventOwned::Padding { .. } => "padding".to_owned(),
-        EventOwned::Stopped { cause: StopCauseOwned::DeviceGone } => "device gone".to_owned(),
-        EventOwned::Stopped { .. } => "stopped".to_owned(),
+        EventOwned::Stopped { cause } => stop_word(cause).to_owned(),
         EventOwned::Started { .. } => "started".to_owned(),
         EventOwned::StartOffset { .. } => "start offset".to_owned(),
         EventOwned::Unknown(_) => "a newer mark".to_owned(),
+    }
+}
+
+/// What the device was set to, for the strip.
+fn state_word(volume: &VolumeOwned, mute: bool) -> String {
+    if mute {
+        "muted".to_owned()
+    } else {
+        format!("gain {}", words::gain(volume.master))
+    }
+}
+
+/// How a stream ended, for the strip.
+fn stop_word(cause: &StopCauseOwned) -> &'static str {
+    match cause {
+        StopCauseOwned::DeviceGone => "device gone",
+        _ => "stopped",
     }
 }
 
@@ -110,7 +125,7 @@ pub fn told(mark: &TakeMarkOwned, rate: Rate) -> Told {
     let at = words::length(mark.at, rate);
     let (what, place) = match &mark.event {
         EventOwned::Discontinuity { lost, flagged, .. } => {
-            let what = lost.map_or_else(|| "a gap, its length not told".to_owned(), |lost| frames(lost, "lost"));
+            let what = lost.map_or_else(|| "a gap, its length not told".to_owned(), |lost| many(lost, "frame", "lost"));
             let by = if *flagged {
                 "flagged by the device"
             } else {
@@ -118,14 +133,14 @@ pub fn told(mark: &TakeMarkOwned, rate: Rate) -> Told {
             };
             (what, format!("at {at}, {by}"))
         }
-        EventOwned::Overrun { frames: dropped, .. } => (frames(*dropped, "dropped"), format!("at {at}, this PC did not keep up")),
+        EventOwned::Overrun { frames: dropped, .. } => (many(*dropped, "frame", "dropped"), format!("at {at}, this PC did not keep up")),
         EventOwned::Stalled { waited } => (format!("no data for {}", words::millis(*waited)), format!("at {at}, the recording goes on")),
         EventOwned::StateChanged { mute: true, .. } => ("the device is muted".to_owned(), format!("from {at}, the take is silent there")),
         EventOwned::StateChanged { volume, mute: false } => {
             (format!("gain now {}", words::gain(volume.master)), format!("from {at}, changed on the device"))
         }
-        EventOwned::EventsLost { count } => (items(*count, "event", "lost"), format!("at {at}, the queue was full")),
-        EventOwned::Padding { samples, .. } => (items(*samples, "sample", "with padding bits"), format!("at {at}, the bits are left out")),
+        EventOwned::EventsLost { count } => (many(*count, "event", "lost"), format!("at {at}, the queue was full")),
+        EventOwned::Padding { samples, .. } => (many(*samples, "sample", "with padding bits"), format!("at {at}, the bits are left out")),
         EventOwned::Stopped { cause } => return stopped(cause, &at),
         EventOwned::Started { .. } | EventOwned::StartOffset { .. } | EventOwned::Unknown(_) => {
             (mark_word(&mark.event), format!("at {at}"))
@@ -149,12 +164,8 @@ pub(crate) fn stopped(cause: &StopCauseOwned, at: &str) -> Told {
     }
 }
 
-/// `960 frames lost`, `1 frame lost`.
-fn frames(count: Count<Frame, u64>, what: &str) -> String {
-    format!("{} frame{} {what}", words::grouped(count.get()), if count.get() == 1 { "" } else { "s" })
-}
-
-/// `3 events lost`, `1 event lost`.
-fn items(count: Count<Item, u64>, one: &str, what: &str) -> String {
-    format!("{} {one}{} {what}", words::grouped(count.get()), if count.get() == 1 { "" } else { "s" })
+/// `960 frames lost`, `1 event lost`: how many of `one`, and `what` became of them.
+fn many<U>(of: Count<U, u64>, one: &str, what: &str) -> String {
+    let ending = if of.get() == 1 { "" } else { "s" };
+    format!("{} {one}{ending} {what}", words::grouped(of.get()))
 }

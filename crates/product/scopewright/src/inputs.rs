@@ -1,13 +1,15 @@
 //! The toasts of the sound inputs' takes in the main window, and the way from one to its panel (DEV-20).
 
 use eframe::egui;
+use exact_units::Count;
+use exact_units::units::Frame;
 use sw_audio_in_ui::{TakeToasts, is_input_of, was_drawn};
 use ve_app::Shell;
 
 use crate::pages::Page;
 
 /// Frames a panel has to draw itself once its page shows, before it counts as hidden behind another tab.
-const FRAMES_TO_DRAW: u64 = 3;
+const FRAMES_TO_DRAW: Count<Frame, u64> = Count::new(3);
 
 /// The toasts, and the panel being brought to the person.
 pub(crate) struct Inputs {
@@ -48,7 +50,7 @@ impl Inputs {
             .into_iter()
             .find(|page| shell.page_widgets(page.key()).any(|widget| is_input_of(widget, &role)));
         if page.is_some() {
-            self.bringing = Some((role, frame + FRAMES_TO_DRAW));
+            self.bringing = Some((role, frame + FRAMES_TO_DRAW.get()));
         } else {
             self.toasts.open(&role);
         }
