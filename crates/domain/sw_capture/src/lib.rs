@@ -36,7 +36,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use ww_si::Count;
 use ww_si::exact_units::{Bytes, Ratio64};
 use ww_si::units::Byte;
-use ww_version::{FullVersionOwned, VersionOwned};
+use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 #[cfg(not(target_arch = "wasm32"))]
 use {
     eventfull_store::ProjectOptions,
@@ -157,6 +157,8 @@ pub struct Captures {
     memory_max: Option<Count<Byte, u64>>,
     /// A store of [Self::kept] drops its oldest pieces at `memory_max`, until it spills.
     drops: bool,
+    /// The API bundles every run carries: those of the item crates the app writes.
+    bundles: Vec<Carried>,
 }
 
 impl Captures {
@@ -330,7 +332,20 @@ impl Captures {
             actor,
             memory_max: None,
             drops: false,
+            bundles: Vec::new(),
         })
+    }
+
+    /// These captures, each run they begin carrying `bundle`, the API bundle of item crate `krate` of API hash `hash`.
+    /// An events track of the crate's items names the bundle, so a reader knows their fields without the crate. A
+    /// crate carried already keeps its first bundle.
+    #[must_use]
+    pub fn carrying(mut self, krate: FullVersion<'_>, hash: &[u8], bundle: &[u8]) -> Self {
+        let krate = krate.make_owned();
+        if self.bundles.iter().all(|carried| carried.krate != krate) {
+            self.bundles.push(Carried { krate, hash: hash.to_vec(), bundle: bundle.to_vec() });
+        }
+        self
     }
 
     /// The session's clock and its anchor in UTC.
@@ -385,13 +400,24 @@ impl Captures {
     ///
     /// As [Self::begin].
     pub fn begin_holding(&self, nonce: u64, application: Option<TypedItemOwned>) -> Result<Capture, CaptureError> {
-        let options = RunOptions { nonce, ..RunOptions::deterministic() };
+        let options = self.run_options(nonce);
         let mut writer = self.store.begin_run(&record(application), options)?;
         let clock = writer.add_clock(&self.clock)?;
         writer.add_clock(&self.wall)?;
         writer.add_map(&self.session.anchor())?;
         let ticks_per_second = self.clock.ticks_per_second();
-        Ok(Capture { writer, clock, ticks_per_second })
+        Ok(Capture { writer, clock, ticks_per_second, bundles: self.hashes() })
+    }
+
+    /// The options of a run told by `nonce`, carrying the bundles.
+    fn run_options(&self, nonce: u64) -> RunOptions {
+        let bundles = self.bundles.iter().map(|carried| (carried.hash.clone(), carried.bundle.clone())).collect();
+        RunOptions { nonce, bundles, ..RunOptions::deterministic() }
+    }
+
+    /// The API hash of each item crate's carried bundle, as a run's tracks name it.
+    fn hashes(&self) -> Vec<(FullVersionOwned, Vec<u8>)> {
+        self.bundles.iter().map(|carried| (carried.krate.clone(), carried.hash.clone())).collect()
     }
 
     /// Names `actor` in the store, so items and lanes show its name.
@@ -435,12 +461,25 @@ fn record(application: Option<TypedItemOwned>) -> RunRecordOwned {
     }
 }
 
+/// An API bundle every run carries.
+#[derive(Clone, Debug)]
+struct Carried {
+    /// The item crate it defines.
+    krate: FullVersionOwned,
+    /// Its API hash, as a track names it.
+    hash: Vec<u8>,
+    /// The bundle, encoded.
+    bundle: Vec<u8>,
+}
+
 /// One run being written.
 pub struct Capture {
     writer: StoreWriter,
     clock: u32,
     /// Ticks a second of the run's clock, the host clock.
     ticks_per_second: Ratio64,
+    /// The API hash of the bundle the run carries for each item crate.
+    bundles: Vec<(FullVersionOwned, Vec<u8>)>,
 }
 
 impl Capture {
@@ -455,7 +494,9 @@ impl Capture {
     ///
     /// [CaptureError::Store] when the store refuses the track, such as one of the same label and dimensions.
     pub fn add_events(&mut self, shape: &EventsTrack<'_>, hints: TrackHints) -> Result<(TrackId, EventsWriter), CaptureError> {
-        let def = shape.def(self.writer.next_track_number()?, self.clock);
+        let carried = self.bundles.iter().find(|(krate, _)| *krate == shape.item_crate.make_owned());
+        let bundle = carried.map_or(&[][..], |(_, hash)| hash.as_slice());
+        let def = shape.def(self.writer.next_track_number()?, self.clock, bundle);
         let id = describe::track_def_id(&def);
         self.writer.hint(id, hints)?;
         let events = self.writer.add_events_track(&def)?;

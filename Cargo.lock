@@ -5555,6 +5555,7 @@ dependencies = [
 name = "sw_can"
 version = "0.29.0"
 dependencies = [
+ "eventfull_core",
  "sw_capture",
  "sw_devices",
  "sw_items",

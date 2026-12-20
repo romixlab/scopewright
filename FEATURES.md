@@ -1005,12 +1005,15 @@ This file is the single source of truth for what Scopewright does, what is broke
 ## Later areas
 
 - 📋 **CAN-1 CAN**: frames on the timeline, send, DBC. `later`
-- 🚧 **CAN-2 CAN frame track**: CAN frames as an events track with ID, flags and payload; the domain half of CAN-1.
+- ✅ **CAN-2 CAN frame track**: CAN frames as an events track with ID, flags and payload; the domain half of CAN-1.
   - Done: a received frame (`ww_can_bus::RxFrame`) is told as its identifier and data in hex, classed data, remote or
     FD; its fields are `id`, `extended`, `length`, `data` and `kind` (`crates/domain/sw_can/src/describe.rs`).
   - Done: a classic frame's length on the bus, its stuff bits counted, and its time at a bit rate
     (`crates/domain/sw_can/src/wire.rs`).
-  - Missing: the app-made frame track's shape. It names `ww_can_bus`'s version, which that crate does not export yet.
+  - Done: the app-made frame track's shape: label `CAN`, a `bus` dimension, a span per frame, its items named by
+    `ww_can_bus`'s version and API bundle. A run of `carrying_frames` carries that bundle, so a filter reads a frame's
+    fields without the crate (`crates/domain/sw_can/src/track.rs`, `Captures::carrying` in `sw_capture`; unit test
+    `a_frame_track_names_the_bundle_its_run_carries`).
 - 📋 **FILE-1 Import**: CSV for CAN and I2C captures. `later`
 - ✅ **FILE-2 Sound files**: a WAV or FLAC file opens as a run of tape 1, or of a tape of its own (PLAT-8), read in
   pure Rust: no FFmpeg, no C.

@@ -19,6 +19,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Analyse ▸ XY with opens the XY view: two channels drawn against each other, linked to the cursor (TL-262).
 - The demo loop records two filtered PWM outputs whose XY view traces the wordmark (PLAT-59).
 - A CAN bus's received frames read as identifier and data, with fields to filter and count (CAN-2).
+- A CAN bus's frame track carries its frames' type, so a filter reads their fields (CAN-2).
 
 ### Changed
 

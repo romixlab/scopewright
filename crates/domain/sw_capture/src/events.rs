@@ -23,7 +23,9 @@ pub struct EventsTrack<'a> {
 }
 
 impl EventsTrack<'_> {
-    pub(crate) fn def(&self, number: u32, clock: u32) -> TrackDefOwned {
+    /// The track's definition as number `number` on clock `clock`, its item type defined by the bundle of API hash
+    /// `bundle`: empty for none.
+    pub(crate) fn def(&self, number: u32, clock: u32, bundle: &[u8]) -> TrackDefOwned {
         let mut segments = vec![Segment::Name(self.label)];
         segments.extend(self.dimensions.iter().map(|(_, value)| Segment::Name(value)));
         TrackDefOwned {
@@ -36,7 +38,7 @@ impl EventsTrack<'_> {
                 .map(|(name, value)| DimensionOwned { name: (*name).into(), value: (*value).into() })
                 .collect(),
             items: ItemsOwned::ShrinkWrap(TypeRefOwned {
-                bundle: Vec::new(),
+                bundle: bundle.to_vec(),
                 krate: self.item_crate.make_owned(),
                 path: self.item_path.into(),
                 wire: Some(self.item_wire),
