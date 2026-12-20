@@ -5,7 +5,7 @@
 
 use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route};
 use eventfull_audio_in::{
-    AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Format, NoticeOwned, Presence as EndpointPresence, ProbeOwned,
+    AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Following, Format, NoticeOwned, Presence as EndpointPresence, ProbeOwned,
     RefusalOwned, SetupOwned, SourceOwned,
 };
 use std::collections::BTreeSet;
@@ -86,7 +86,8 @@ pub trait SoundInput: Send + Sync {
     /// The backend's refusal of the probe or the state.
     fn notices(&self) -> Result<Vec<NoticeOwned>, RefusalOwned>;
 
-    /// Opens the endpoint at the format, period and setup set, stopped; what the last recording told is forgotten.
+    /// Opens the endpoint at the format, period and setup set, stopped and measured as it is read, so every client reads
+    /// its levels, counters and clock fit while it records; what the last recording told is forgotten.
     ///
     /// # Errors
     ///
@@ -120,7 +121,7 @@ where
     }
 
     fn open(&self) -> Result<SoundOpened, SoundError> {
-        let format = Self::format(self).ok_or(SoundError::NoFormat)?;
+        Self::format(self).ok_or(SoundError::NoFormat)?;
         let blocking: Vec<_> = Self::notices(self).map_err(SoundError::Refused)?.into_iter().filter(NoticeOwned::blocks).collect();
         if !blocking.is_empty() {
             return Err(SoundError::Blocked(blocking));
@@ -128,7 +129,7 @@ where
         let input = self.input();
         let endpoint = endpoint(&**input, self.id()).map_err(SoundError::Refused)?;
         let state = input.state(self.id()).map_err(SoundError::Refused)?;
-        let stream = input.open(self.id(), format, self.period()).map_err(SoundError::Refused)?;
+        let stream = Self::open(self).map_err(SoundError::Refused)?;
         self.forget_told();
         let source = SourceOwned::new(stream.info().clone(), endpoint, state, String::new()).with_setup(Self::setup(self));
         Ok(SoundOpened { stream: Box::new(stream), source })
@@ -162,8 +163,9 @@ struct Shared<I: AudioInput + Send + Sync + 'static> {
 
 /// The port's state.
 struct Held<I: AudioInput + Send + Sync + 'static> {
-    /// A server per endpoint opened once, by key.
-    servers: Vec<(String, Arc<AudioInputServer<I>>)>,
+    /// A server per endpoint opened once, by key, each probing again as the system tells changes while it lives;
+    /// `None` where the backend tells none.
+    servers: Vec<(String, Arc<AudioInputServer<I>>, Option<Following>)>,
     /// The keys of the endpoints open now.
     open: BTreeSet<String>,
     followers: Vec<Follower>,
@@ -201,13 +203,14 @@ where
     fn server(&self, key: &str) -> Option<Arc<AudioInputServer<I>>> {
         let id = key.strip_prefix(SOUND_KEY_PREFIX)?;
         let mut held = self.shared.held();
-        if let Some((_, server)) = held.servers.iter().find(|(known, _)| known == key) {
+        if let Some((_, server, _)) = held.servers.iter().find(|(known, ..)| known == key) {
             return Some(Arc::clone(server));
         }
         let listed = self.shared.input.endpoints().ok()?.iter().any(|endpoint| endpoint.id == id);
         listed.then(|| {
             let server = Arc::new(AudioInputServer::new(Arc::clone(&self.shared.input), id));
-            held.servers.push((key.to_owned(), Arc::clone(&server)));
+            let following = server.follow().inspect_err(not_followed).ok();
+            held.servers.push((key.to_owned(), Arc::clone(&server), following));
             server
         })
     }
@@ -412,6 +415,23 @@ fn not_listed(refusal: &RefusalOwned) {
         error: str = logweaver_marks::Text::format(format_args!("{refusal}")).as_str()
     );
 }
+
+/// The endpoint is not probed again by itself because of `refusal`: a backend that tells no change is no fault.
+#[cfg(not(target_arch = "wasm32"))]
+fn not_followed(refusal: &RefusalOwned) {
+    if matches!(refusal, RefusalOwned::Unsupported { .. }) {
+        return;
+    }
+    logweaver_marks::warn!(
+        name: "sound.not_followed",
+        "the sound card's changes are not followed: {error}",
+        error: str = logweaver_marks::Text::format(format_args!("{refusal}")).as_str()
+    );
+}
+
+/// The endpoint is not probed again by itself; the web keeps no log.
+#[cfg(target_arch = "wasm32")]
+fn not_followed(_refusal: &RefusalOwned) {}
 
 /// The backend's endpoints are not listed; the web keeps no log.
 #[cfg(target_arch = "wasm32")]

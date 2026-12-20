@@ -1,0 +1,38 @@
+[package]
+name = "sw_audio_in"
+description = "A sound card's input as the audio input panel sees it: its card and readings over the API, what the panel asks of it, its phase"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the card's API: probe, state, notices, settings, readings, the gain and mute setters
+eventfull_audio_in = { workspace = true }
+# a channel's index in the gain setter's arguments
+exact_units = { workspace = true }
+# when the probe was taken, in UTC
+jiff = { workspace = true }
+# the session's commands: the card by role through the gate, record and stop
+sw_api = { workspace = true, features = ["local"] }
+# the device of a role, its API's model and a request by path
+sw_tree = { workspace = true }
+# a request and its answer by path, the arguments of a call encoded
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true }
+
+[dev-dependencies]
+eventfull_audio_in = { workspace = true, features = ["fakes"] }
+futures-lite = { workspace = true }
+sw_actors = { workspace = true }
+sw_commands = { workspace = true }
+sw_devices = { workspace = true, features = ["test-support"] }
+sw_paths = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

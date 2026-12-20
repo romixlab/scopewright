@@ -147,3 +147,50 @@ fn refused_settings_begin_no_run() {
     );
     assert!(matches!(begun, Err(SoundError::Spectrogram(_))), "{begun:?}");
 }
+
+/// Every cell of grid track `track` of `run`, in the order the store reads them.
+fn cells(captures: &Captures, run: eventfull_core::RunId, track: eventfull_core::TrackId) -> Vec<i16> {
+    let held = captures.store().read_run(run).expect("the result reads");
+    let chain = held.chain_of(track);
+    let index = chain.grid_index(track).expect("a grid");
+    let mut all = Vec::new();
+    chain
+        .grid_cells::<i16>(&index, i64::MIN..i64::MAX, &[0..FFT / 2 + 1], 0, |c| {
+            if let eventfull_store::read::GridValues::Cells(values) = c.values {
+                all.extend_from_slice(values);
+            }
+        })
+        .expect("the cells read");
+    all
+}
+
+/// The sine's spectrogram on `threads` worker threads, read whole: its cells.
+fn sine_on(threads: usize) -> Vec<i16> {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let path = wav(dir.path(), "sine.wav", 2, &sine(RATE / 8));
+    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
+    let mut capture = captures.begin(1).expect("a run");
+    let input = capture.id();
+    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let opened = write(&mut capture, &mut file, "sine.wav", START).expect("the clip written");
+    capture.close().expect("the run closed");
+    let settings = SpectrogramSettings {
+        engine: EngineKind::RustFft,
+        ..SpectrogramSettings::stft(FFT, FFT / 2)
+    };
+    let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
+    let threads = SpectrogramThreads::new(threads).expect("a pool of that many threads");
+    let mut spectrogram = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads)).expect("begun");
+    while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
+    let (run, track) = (spectrogram.run(), spectrogram.track().expect("a grid track"));
+    spectrogram.finish().expect("closed");
+    cells(&captures, run, track)
+}
+
+/// The threads asked start as the producer's pool: one thread or three compute the same cells, bit for bit.
+#[test]
+fn one_thread_or_three_compute_the_same_cells() {
+    let one = sine_on(1);
+    assert!(!one.is_empty(), "cells written");
+    assert_eq!(one, sine_on(3), "the pool's size changes no cell");
+}

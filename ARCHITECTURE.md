@@ -113,6 +113,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_settings`](crates/foundation/sw_settings) | foundation | Typed app settings, saved and loaded so that old files keep loading |
 | [`sw_actors`](crates/domain/sw_actors) | domain | Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch |
 | [`sw_adc`](crates/domain/sw_adc) | domain | Analog-to-digital converter channels as series tracks |
+| [`sw_audio_in`](crates/domain/sw_audio_in) | domain | A sound card's input as the audio input panel sees it: its card and readings over the API, what the panel asks of it, its phase |
 | [`sw_can`](crates/domain/sw_can) | domain | CAN buses: frames on a track, send, periodic messages |
 | [`sw_capture`](crates/domain/sw_capture) | domain | A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items |
 | [`sw_clock`](crates/domain/sw_clock) | domain | Device time mapped onto the host clock, so tracks of several devices align |
@@ -140,6 +141,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_decode_dbc`](crates/decoders/sw_decode_dbc) | decoders | CAN signals decoded from frames with a DBC file |
 | [`sw_decode_usb_pd`](crates/decoders/sw_decode_usb_pd) | decoders | USB Power Delivery: messages and their data objects decoded from raw frames |
 | [`sw_actors_ui`](crates/ui/sw_actors_ui) | ui | The Agents panel: connected agents, their commands, pending approvals, grants and the stop button |
+| [`sw_audio_in_ui`](crates/ui/sw_audio_in_ui) | ui | The audio input panel: a sound card's input, probe, recording settings, live readings and notices |
 | [`sw_can_ui`](crates/ui/sw_can_ui) | ui | CAN panels: the frame table, send and periodic messages |
 | [`sw_decode_ui`](crates/ui/sw_decode_ui) | ui | Decoders attached to tracks, their parameters, and decoded items as tables |
 | [`sw_devices_ui`](crates/ui/sw_devices_ui) | ui | The device list with identify, the info panel, the settings editor and firmware update |
@@ -153,7 +155,6 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_portwright_ui`](crates/ui/sw_portwright_ui) | ui | Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers |
 | [`sw_regmap_ui`](crates/ui/sw_regmap_ui) | ui | The register and bit-field editor over a register map |
 | [`sw_session_ui`](crates/ui/sw_session_ui) | ui | The Sources tree, the record controls and the session tabs |
-| [`sw_sound_card_ui`](crates/ui/sw_sound_card_ui) | ui | The sound card view: an input's notices, the format it records and the setup of its inputs |
 | [`sw_timeline_ui`](crates/ui/sw_timeline_ui) | ui | The timeline panel: tracks of every source on one time axis, and an events track's table and histogram |
 | [`sw_tree_ui`](crates/ui/sw_tree_ui) | ui | The generic device view: the interface tree with calls, property editors and stream watchers |
 | [`sw_uart_ui`](crates/ui/sw_uart_ui) | ui | The UART terminal: received text with escape codes, send, line settings |

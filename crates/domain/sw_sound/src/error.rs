@@ -33,9 +33,12 @@ pub enum SoundError {
     Stopped,
     /// A run's sound could not be mixed or resampled to the shape asked (FILE-7).
     Reshape(Box<ReshapeError<SoundError>>),
+    /// The spectrogram's worker threads could not be started (TL-10).
+    Threads(eventfull_spectrogram::ThreadsError),
 }
 
 impl core::fmt::Display for SoundError {
+    // spirit-level: allow(function-complexity) one message per variant, a split would scatter them
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::File(_) => f.write_str("the sound file could not be read"),
@@ -48,6 +51,7 @@ impl core::fmt::Display for SoundError {
             Self::Spectrogram(e) => write!(f, "the spectrogram failed: {e}"),
             Self::Stopped => f.write_str("the sound file's read was stopped"),
             Self::Reshape(e) => write!(f, "the sound could not be reshaped: {e}"),
+            Self::Threads(e) => write!(f, "the spectrogram's threads did not start: {e}"),
         }
     }
 }
@@ -60,6 +64,7 @@ impl core::error::Error for SoundError {
             Self::Store(e) => Some(e),
             Self::Spectrogram(e) => Some(e),
             Self::Reshape(e) => Some(e),
+            Self::Threads(e) => Some(e),
             Self::TooLong { .. } | Self::Shape | Self::Span | Self::NotSound(_) | Self::Stopped => None,
         }
     }
@@ -86,6 +91,12 @@ impl From<StoreError> for SoundError {
 impl From<eventfull_spectrogram::Error> for SoundError {
     fn from(e: eventfull_spectrogram::Error) -> Self {
         Self::Spectrogram(e)
+    }
+}
+
+impl From<eventfull_spectrogram::ThreadsError> for SoundError {
+    fn from(e: eventfull_spectrogram::ThreadsError) -> Self {
+        Self::Threads(e)
     }
 }
 

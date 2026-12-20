@@ -20,6 +20,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The demo loop records two filtered PWM outputs whose XY view traces the wordmark (PLAT-59).
 - A CAN bus's received frames read as identifier and data, with fields to filter and count (CAN-2).
 - A CAN bus's frame track carries its frames' type, so a filter reads their fields (CAN-2).
+- The audio input panel: a card's probe, settings, gain and mute, live readings, notices, Record and Stop (DEV-20).
+- A sound card serves its levels, counters and clock while it records, and probes again on system changes (DEV-19).
 
 ### Changed
 

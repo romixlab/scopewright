@@ -1,6 +1,6 @@
 [package]
-name = "sw_sound_card_ui"
-description = "The sound card view: an input's notices, the format it records and the setup of its inputs"
+name = "sw_audio_in_ui"
+description = "The audio input panel: a sound card's input, probe, recording settings, live readings and notices"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -11,28 +11,24 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
-# the card's API: its probe, notices, format and setup
+# the card's API types: probe, state, notices, settings and readings
 eventfull_audio_in = { workspace = true }
-# the view as a widget of the app's tiles: its kind for layouts, its saved form
+# periods and spans in their units
+exact_units = { workspace = true }
+# the panel as a widget of the app's tiles: its kind for layouts, its saved form
 inventory = { workspace = true }
 serde = { workspace = true }
 typetag = { workspace = true }
 ve_widget = { workspace = true }
-# the session's commands, the runner of the view's requests, and the dedicated view of AudioInputApi
+# the panel's model: the card and its readings by role, what the panel asks of it, its phase, its words
+sw_audio_in = { workspace = true }
+# the session's commands, the runner of the panel's requests, the dedicated view of AudioInputApi
 sw_panels = { workspace = true }
 # the command API's local traits: the devices through the gate
 sw_api = { workspace = true, features = ["local"] }
-# the device of a role, its API's model and a request by path
-sw_tree = { workspace = true }
 # a panel's requests, run from its frames
 ve_basics = { workspace = true }
 ve_theme = { workspace = true }
-# a request and its answer by path, the answers' bytes decoded, the model's items by name
-wire_weaver = { workspace = true, features = ["std"] }
-ww_api = { workspace = true, features = ["std"] }
-ww_self = { workspace = true }
-# how often the card is read again
-ww_si = { workspace = true, features = ["std", "time"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
@@ -46,6 +42,8 @@ sw_ui_testkit = { workspace = true }
 tempfile = { workspace = true }
 # the brand faces in the snapshots, which the app installs itself
 ve_theme = { workspace = true, features = ["fonts"] }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

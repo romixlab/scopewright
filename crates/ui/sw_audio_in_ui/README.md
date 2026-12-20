@@ -1,0 +1,15 @@
+# sw_audio_in_ui
+
+The audio input panel of Scopewright: one sound card's input, bound to a role, as the view of eventfull's
+`AudioInputApi`.
+
+- **Input**: the endpoint, its USB identity, driver, role and id.
+- **Probe**: the formats the device took, its periods, channels, gain stage, mute, effects, clock and the endpoints
+  sharing it; "Probe again".
+- **Recording settings**: the format, the period, the device's gain and mute, and how each input is set on the
+  hardware.
+- **Recording**: Record and Stop, levels, the clock fitted against the host, the stream and its continuity counters.
+- **Notices**: what scales, mutes, holds or limits the input, with a button to the system's settings page where one
+  helps (native builds on Windows).
+
+Everything shown is read over the API (crate `sw_audio_in`), so an agent sees and does the same as the panel.
