@@ -12,7 +12,7 @@ const LINES_A_ROW: u16 = 4;
 type Crossing = (f32, i32);
 
 /// The box around the outline: its left, right, bottom and top, in the outline's units.
-fn bounds() -> [f32; 4] {
+pub(crate) fn bounds() -> [f32; 4] {
     let mut bounds = [f32::MAX, f32::MIN, f32::MAX, f32::MIN];
     for [x, y] in CONTOURS.iter().flat_map(|contour| points(contour)) {
         bounds = [bounds[0].min(x), bounds[1].max(x), bounds[2].min(y), bounds[3].max(y)];
@@ -21,7 +21,7 @@ fn bounds() -> [f32; 4] {
 }
 
 /// The points of `contour`, `x` then `y`.
-fn points(contour: &[i16]) -> impl Iterator<Item = [f32; 2]> + '_ {
+pub(crate) fn points(contour: &[i16]) -> impl Iterator<Item = [f32; 2]> + '_ {
     contour.chunks_exact(2).map(|p| match p {
         [x, y] => [f32::from(*x), f32::from(*y)],
         _ => unreachable!("chunks of 2"),

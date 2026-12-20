@@ -2,13 +2,16 @@
 //! it as it was written.
 
 mod bits;
+mod pwm;
 mod sound;
 
 use crate::DemoError;
 pub(crate) use bits::Bits;
 pub use bits::GPIO_LABEL;
+pub use pwm::PWM_LABELS;
+pub(crate) use pwm::Pwm;
 pub(crate) use sound::{RECORDING, Sound};
-use sw_capture::{Captures, TrackId};
+use sw_capture::{Captures, RunId, TrackId};
 use ww_si::Micros;
 
 /// What the demo's store is told apart by, in place of a session's record id.
@@ -36,6 +39,27 @@ pub enum LaneKind {
     Sound,
     /// The sound's spectrogram as a heat map: scene 3.
     Spectrogram,
+    /// A PWM output's bits: scene 4.
+    Pwm,
+    /// A PWM output's level through its filter: scene 4.
+    Filtered,
+}
+
+/// Two series the scene draws against each other in an XY view: scene 4's filtered outputs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct XyPair {
+    /// The run that holds both.
+    pub run: RunId,
+    /// The series across, its first channel.
+    pub x: TrackId,
+    /// The series up, its first channel.
+    pub y: TrackId,
+    /// The least x and y the whole path reaches, once drawn: what the view fits from the start.
+    pub min: [f64; 2],
+    /// The greatest x and y the whole path reaches.
+    pub max: [f64; 2],
+    /// Whether the path still grows.
+    pub growing: bool,
 }
 
 /// The scene shown, and its store.
@@ -44,6 +68,8 @@ pub(crate) enum Scene {
     Bits(Bits),
     /// Sound and its spectrogram, scene 3.
     Sound(Sound),
+    /// PWM drawing the word in XY, scene 4.
+    Pwm(Pwm),
 }
 
 impl Scene {
@@ -52,6 +78,7 @@ impl Scene {
         match self {
             Self::Bits(bits) => &bits.captures,
             Self::Sound(sound) => &sound.captures,
+            Self::Pwm(pwm) => &pwm.captures,
         }
     }
 
@@ -63,6 +90,10 @@ impl Scene {
                 let heat = sound.spectrogram().map(|track| Lane { track, kind: LaneKind::Spectrogram });
                 [Lane { track: sound.track, kind: LaneKind::Sound }].into_iter().chain(heat).collect()
             }
+            Self::Pwm(pwm) => {
+                let kinds = [LaneKind::Pwm, LaneKind::Filtered, LaneKind::Pwm, LaneKind::Filtered];
+                pwm.tracks.iter().zip(kinds).map(|(&track, kind)| Lane { track, kind }).collect()
+            }
         }
     }
 
@@ -71,6 +102,7 @@ impl Scene {
         match self {
             Self::Bits(bits) => Ok(bits.record(into)?),
             Self::Sound(sound) => sound.record(into),
+            Self::Pwm(pwm) => Ok(pwm.record(into)?),
         }
     }
 }

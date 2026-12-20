@@ -1,7 +1,8 @@
 //! The loop's director: its clock, the scene it shows, and the store that scene records into.
 
 use crate::bits::WORD_SAMPLES;
-use crate::scene::{Bits, Lane, RECORDING, Scene, Sound};
+use crate::pen;
+use crate::scene::{Bits, Lane, Pwm, RECORDING, Scene, Sound, XyPair};
 use crate::zoom::{self, ZOOM};
 use sw_capture::eventfull_store::StoreError;
 use sw_capture::{CaptureError, Captures, Tick, TickSpan};
@@ -23,14 +24,20 @@ const SOUND_START: Micros<u32> = Micros::new(BITS.get() + ZOOM.get());
 /// How long scene 3 shows: the sound records for 6 s, its spectrogram paints the word in 2 s, then holds.
 const SOUND: Micros<u32> = Micros::new(12_000_000);
 
+/// When scene 4, PWM to XY, begins in a store of its own.
+const PWM_START: Micros<u32> = Micros::new(SOUND_START.get() + SOUND.get());
+
+/// How long scene 4 shows: the pen draws for 8 s, the view zooms into the PWM in 2 s, then holds with the whole word.
+const PWM: Micros<u32> = Micros::new(13_000_000);
+
 /// How long the scenes show, before the rest.
-const SCENES: Micros<u32> = Micros::new(SOUND_START.get() + SOUND.get());
+const SCENES: Micros<u32> = Micros::new(PWM_START.get() + PWM.get());
 
 /// How long the plain start page shows before the loop starts again.
 const REST: Micros<u32> = Micros::new(3_000_000);
 
 /// How long the loop lasts, every scene and the rest.
-pub const LOOP: Micros<u32> = Micros::new(32_000_000);
+pub const LOOP: Micros<u32> = Micros::new(45_000_000);
 
 /// The most the loop moves on in one step: a frame late by more, such as after the window was hidden, does not skip
 /// a scene.
@@ -139,12 +146,7 @@ impl Director {
         }
         let Some(start) = start else { return Ok(()) };
         if self.scene.is_none() {
-            let scene = if start == SOUND_START {
-                Scene::Sound(Sound::begin()?)
-            } else {
-                Scene::Bits(Bits::begin()?)
-            };
-            self.scene = Some(scene);
+            self.scene = Some(begin(start)?);
             self.start = start;
             self.begun += 1;
         }
@@ -186,12 +188,14 @@ impl Director {
     }
 
     /// How the view shows the scene now: following while the word records, then fitting it whole, then diving into
-    /// it in scene 2; following the sound as it records, then fitting it whole while its spectrogram paints.
+    /// it in scene 2; following the sound as it records, then fitting it whole while its spectrogram paints; following
+    /// the PWM as it records, then zooming into a few of its periods.
     pub fn camera(&self) -> Camera {
         match &self.scene {
             Some(Scene::Bits(_)) if self.at >= BITS => Camera::Show(zoom::span_at(Micros::new(self.at.get() - BITS.get()))),
             Some(Scene::Bits(bits)) if bits.written.get() == WORD_SAMPLES.get() => Camera::Fit(zoom::word_span()),
             Some(Scene::Sound(_)) if self.scene_time() >= RECORDING => Camera::Fit(Sound::span()),
+            Some(Scene::Pwm(_)) => Pwm::span_at(self.scene_time()).map_or(Camera::Follow, Camera::Show),
             _ => Camera::Follow,
         }
     }
@@ -202,13 +206,38 @@ impl Director {
         let marked = self.at.get() + MARK.get() >= BITS.get() && self.at.get() < BITS.get() + MARK_END.get();
         (matches!(self.scene, Some(Scene::Bits(_))) && marked).then(zoom::target_span)
     }
+
+    /// The two series the scene draws against each other in an XY view beside the timeline: scene 4's filtered
+    /// outputs, while it shows.
+    pub fn xy(&self) -> Option<XyPair> {
+        let Some(Scene::Pwm(pwm)) = &self.scene else { return None };
+        let (min, max) = pen::duty_box();
+        Some(XyPair {
+            run: pwm.run,
+            x: pwm.tracks[1],
+            y: pwm.tracks[3],
+            min,
+            max,
+            growing: pwm.recording(),
+        })
+    }
+}
+
+/// The scene that begins at `start` into the loop, in a store of its own.
+fn begin(start: Micros<u32>) -> Result<Scene, DemoError> {
+    Ok(match start {
+        start if start == SOUND_START => Scene::Sound(Sound::begin()?),
+        start if start == PWM_START => Scene::Pwm(Pwm::begin()?),
+        _ => Scene::Bits(Bits::begin()?),
+    })
 }
 
 /// When the scene due at `at` into the loop began; none at rest.
 fn start_of(at: Micros<u32>) -> Option<Micros<u32>> {
     match at {
         at if at < SOUND_START => Some(Micros::new(0)),
-        at if at < SCENES => Some(SOUND_START),
+        at if at < PWM_START => Some(SOUND_START),
+        at if at < SCENES => Some(PWM_START),
         _ => None,
     }
 }

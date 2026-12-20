@@ -1,19 +1,23 @@
 //! The start page's demo loop (PLAT-56): while the session holds no track, the timeline shows the loop's scene from a
 //! store of its own, the start card under its lane, until the first click, key, scroll or file. The transport's play
-//! and pause hold the loop; a minimized window holds it too.
+//! and pause hold the loop; a minimized window holds it too. A scene that draws two series against each other gets an
+//! XY tile right of the timeline, beside its lanes (PLAT-59).
 
 use crate::{CLOCK_NAME, app_bar, hints, view_on};
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::surface::SurfaceProvider;
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::{Frame, Timeline};
+use eventfull_timeline::xy::XyView;
 use eventfull_view::arrange::NarrowRuler;
-use eventfull_view::{LayoutOwned, Orientation, PlaySource, Selection, Speed, ViewState};
+use eventfull_view::xy::{Bounds, XyTransform, YAxis};
+use eventfull_view::{LayoutOwned, Orientation, PlaySource, Selection, Speed, ViewContext, ViewState};
 use std::sync::Arc;
 use std::time::Duration;
-use sw_api_types::ww_si::{Micros, Secs};
+use sw_api_types::ww_si::{Micros, Millis, Secs};
+use sw_api_types::{SeriesChannel, TrackPair};
 use sw_capture::{Captures, Tick, TickSpan};
-use sw_demo::{Camera, Director, Lane, LaneKind};
+use sw_demo::{Camera, Director, Lane, LaneKind, XyPair};
 use ve_theme::Tokens;
 use ve_widget::context::Context;
 
@@ -25,6 +29,21 @@ const SOUND_PX: u16 = 56;
 
 /// The sound scene's heat-map lane across the time axis: the word's letters in the spectrogram.
 const SPECTROGRAM_PX: u16 = 128;
+
+/// The PWM scene's bit lanes across the time axis.
+const PWM_PX: u16 = 28;
+
+/// The PWM scene's filtered outputs across the time axis.
+const FILTERED_PX: u16 = 48;
+
+/// The share of the width the XY tile takes, right of the timeline, while a scene draws two series against each other.
+const XY_SHARE: f32 = 0.45;
+
+/// The width the timeline keeps beside the XY tile: the lane headers and the start card at its full width.
+const TIMELINE_MIN_PX: f32 = 580.0;
+
+/// How often the XY tile reads its path again while the path grows.
+const XY_READ_EVERY: Millis<u32> = Millis::new(100);
 
 /// The scene time the view shows while it follows the recording.
 const FOLLOW_SPAN: Secs<u32> = Secs::new(3);
@@ -117,6 +136,12 @@ impl Demo {
     /// Whether the scene drawn shows what its store holds, its reads done; none while no scene is drawn.
     pub(crate) fn settled(&self) -> Option<bool> {
         Some(self.playing.as_ref()?.shown.as_ref()?.timeline.settled())
+    }
+
+    /// The points of the path the XY tile draws, while a scene shows it.
+    pub(crate) fn xy_points(&self) -> Option<usize> {
+        let tile = self.playing.as_ref()?.shown.as_ref()?.tile.as_ref()?;
+        Some(tile.view.path().map_or(0, |layer| layer.path.len()))
     }
 
     /// Time into the loop, while it plays or holds still after a stop.
@@ -231,6 +256,8 @@ struct Shown {
     fitted: bool,
     /// The span the view marks as the director said last.
     marked: Option<TickSpan>,
+    /// The XY tile, while the scene draws two series against each other.
+    tile: Option<Tile>,
 }
 
 impl Shown {
@@ -251,6 +278,7 @@ impl Shown {
             lanes,
             fitted: false,
             marked: None,
+            tile: None,
         })
     }
 
@@ -263,6 +291,8 @@ impl Shown {
             let px = match lane.kind {
                 LaneKind::Sound => SOUND_PX,
                 LaneKind::Spectrogram => SPECTROGRAM_PX,
+                LaneKind::Pwm => PWM_PX,
+                LaneKind::Filtered => FILTERED_PX,
                 _ => BITS_PX,
             };
             self.layout.lane_mut(lane.track).set_size_px(Orientation::Horizontal, Some(px));
@@ -293,25 +323,59 @@ impl Shown {
             run: TickSpan::new(Tick(0), director.now()),
             narrow_ruler: NarrowRuler::AsSet,
         };
-        let rect = ui.available_rect_before_wrap();
+        let whole = ui.available_rect_before_wrap();
+        let gap = Tokens::of_ui(ui).space.l;
+        let xy = director.xy();
+        let rect = match xy {
+            Some(_) => {
+                let tile = (whole.width() * XY_SHARE).min(whole.width() - TIMELINE_MIN_PX - gap).max(0.0);
+                whole.with_max_x(whole.right() - tile - gap)
+            }
+            None => whole,
+        };
         let lanes = self.lanes.as_mut().map(|l| l as &mut dyn SurfaceProvider);
         let shown = self.timeline.show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, None);
         hosting.end(ui.ctx(), self.timeline.bar_parts());
         shown.map_err(|e| e.to_string())?;
-        ui.advance_cursor_after_rect(rect);
+        ui.advance_cursor_after_rect(whole);
         let own_bar = self.timeline.own_bar();
         let area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), own_bar);
         hints::publish_pointer(ui.ctx(), pointer, area, self.layout.arrangement.orientation);
-        let gap = Tokens::of_ui(ui).space.l;
         let bottoms = self
             .lanes_sized
             .iter()
             .filter_map(|lane| self.timeline.lane_rect(lane.track))
             .map(|rect| rect.bottom() + gap);
         let top = bottoms.reduce(f32::max).unwrap_or(area.top());
+        self.tile(
+            ui,
+            (director, xy),
+            egui::Rect::from_x_y_ranges(rect.right() + gap..=whole.right(), area.top()..=top - gap),
+            &theme,
+        )?;
         hints::empty(ui, egui::Rect::from_min_max(egui::pos2(area.left(), top.min(area.bottom())), area.max));
         let bar = own_bar.then(|| egui::Rect::from_min_max(egui::pos2(rect.left(), area.bottom()), rect.max));
         Ok(bar.into_iter().chain(app_bar::transport_slot(ui.ctx())).collect())
+    }
+
+    /// Draws the XY tile in `rect` while `xy`, `director`'s pair, shows; drops it once the pair goes.
+    fn tile(
+        &mut self,
+        ui: &mut egui::Ui,
+        (director, xy): (&Director, Option<XyPair>),
+        rect: egui::Rect,
+        theme: &Theme,
+    ) -> Result<(), String> {
+        let (Some(pair), Some(captures)) = (xy, director.captures()) else {
+            self.tile = None;
+            return Ok(());
+        };
+        let tile = self.tile.get_or_insert_with(|| Tile::new(captures));
+        tile.read(ui.input(|i| i.time), (captures, pair))?;
+        if rect.height() > 0.0 && rect.width() > 0.0 {
+            tile.show(ui, rect, theme, pair);
+        }
+        Ok(())
     }
 
     /// Moves the view as `director`'s camera says: with the recording, then once to the whole word over `theme`'s
@@ -336,6 +400,51 @@ impl Shown {
             Camera::Show(span) => self.view.fit(span),
         }
         .map_err(|e| e.to_string())
+    }
+}
+
+/// The XY tile beside the timeline: two series of the scene drawn against each other, read again as they grow.
+struct Tile {
+    view: XyView,
+    /// egui's time of the last read, in seconds; none before the first.
+    read_at: Option<f64>,
+    /// The last read came once the path stopped growing: it is whole and no read follows.
+    whole: bool,
+}
+
+impl Tile {
+    /// The tile over the store `captures`, on a view context of its own: nothing the person sees shares it.
+    fn new(captures: &Captures) -> Self {
+        Self {
+            view: XyView::new(&ViewContext::new(captures.clock().key())),
+            read_at: None,
+            whole: false,
+        }
+    }
+
+    /// Reads `pair` of `captures` again at egui's time `now` when [XY_READ_EVERY] passed and the path still grew at
+    /// the last read.
+    fn read(&mut self, now: f64, (captures, pair): (&Captures, XyPair)) -> Result<(), String> {
+        let every = f64::from(XY_READ_EVERY.get()) / 1_000.0;
+        if self.whole || self.read_at.is_some_and(|at| now - at < every) {
+            return Ok(());
+        }
+        let channel = |track| SeriesChannel { track, channel: 0 };
+        let tracks = TrackPair { run: pair.run, x: channel(pair.x), y: channel(pair.y) };
+        let layer = crate::xy::read_pair(captures, tracks).map_err(|e| e.to_string())?;
+        self.view.set_path(Some(layer));
+        self.read_at = Some(now);
+        self.whole = !pair.growing;
+        Ok(())
+    }
+
+    /// Draws the path in `rect`, fitted to the box the whole of `pair`'s path takes, so the word grows in place.
+    fn show(&mut self, ui: &mut egui::Ui, rect: egui::Rect, theme: &Theme, pair: XyPair) {
+        let size = [f64::from(rect.width()), f64::from(rect.height())];
+        if let Some(fit) = XyTransform::fit(Bounds::new(pair.min, pair.max), size, YAxis::Up) {
+            self.view.set_transform(fit);
+        }
+        self.view.show(ui, rect, theme, None);
     }
 }
 

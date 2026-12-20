@@ -115,7 +115,7 @@ fn ticks(samples: Count<Sample, u64>) -> Nanos<u64> {
 
 /// The span `eased` of the way, 0 to 1, from `from` to `to`, each a start and a length: the length on a log scale,
 /// and the one point both spans put at the same place of the screen held still.
-fn between((s0, l0): (f64, f64), (s1, l1): (f64, f64), eased: f64) -> (f64, f64) {
+pub(crate) fn between((s0, l0): (f64, f64), (s1, l1): (f64, f64), eased: f64) -> (f64, f64) {
     let length = l0 * (l1 / l0).powf(eased);
     if (l0 - l1).abs() < f64::EPSILON * l0 {
         return (s0 + (s1 - s0) * eased, length);
@@ -127,7 +127,7 @@ fn between((s0, l0): (f64, f64), (s1, l1): (f64, f64), eased: f64) -> (f64, f64)
 }
 
 /// `part` of the way, 0 to 1, slow at both ends.
-fn smoothstep(part: f64) -> f64 {
+pub(crate) fn smoothstep(part: f64) -> f64 {
     part * part * (3.0 - 2.0 * part)
 }
 

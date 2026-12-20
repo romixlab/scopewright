@@ -69,8 +69,39 @@ fn the_sound_scene_records_then_paints_its_spectrogram_then_rests() {
     let steps = held.chain_of(heat).grid_index(heat).map_or(0, |index| index.items().end);
     assert_eq!(steps, 278, "the spectrogram is written whole by 25.1 s: a step a frame of the 6 s");
     step_to(&mut director, Micros::new(29_050_000));
-    assert!(director.captures().is_none(), "the rest shows the plain start page");
-    assert_eq!(director.begun(), 2);
+    assert_eq!(director.begun(), 3, "scene 4 begins in a store of its own");
+}
+
+#[test]
+fn the_pwm_scene_records_its_four_lanes_then_zooms_into_the_carrier_then_rests() {
+    let mut director = Director::new();
+    step_to(&mut director, Micros::new(29_050_000));
+    let kinds = director.lanes().iter().map(|lane| lane.kind).collect::<Vec<_>>();
+    let each = [LaneKind::Pwm, LaneKind::Filtered];
+    assert_eq!(kinds, [each, each].concat(), "each PWM with its filtered output under it");
+    let xy = director.xy().expect("the filtered outputs drawn against each other");
+    assert_eq!([xy.x, xy.y], [director.lanes()[1].track, director.lanes()[3].track]);
+    assert!(xy.growing, "the pen draws");
+    assert_eq!(director.camera(), Camera::Follow, "the view follows while the PWM records");
+    step_to(&mut director, Micros::new(37_100_000));
+    assert!(!director.xy().expect("still shown").growing, "the pen drew the whole path by 37.1 s");
+    let Camera::Show(zooming) = director.camera() else {
+        panic!("the view zooms into the PWM once it is recorded")
+    };
+    assert!(zooming.end().0 - zooming.start().0 < 8_000_000_000, "it zooms in from the whole 8 s");
+    step_to(&mut director, Micros::new(40_000_000));
+    let Camera::Show(periods) = director.camera() else {
+        panic!("the zoom holds")
+    };
+    assert_eq!(periods.end().0 - periods.start().0, 800_000, "8 carrier periods of 100 µs");
+    let captures = director.captures().expect("the scene's store");
+    let held = captures.store().read_run(xy.run).expect("the run reads");
+    let (timeline, _) = held.chain_of(xy.x).series_timeline(xy.x).expect("the X output's samples");
+    let written: u64 = timeline.stretches().iter().map(|s| s.end_item.get() - s.first_item.get()).sum();
+    assert_eq!(written, 160_000, "8 s of the X output at 20 kHz, all sealed");
+    step_to(&mut director, Micros::new(42_050_000));
+    assert!(director.captures().is_none() && director.xy().is_none(), "the rest shows the plain start page");
+    assert_eq!(director.begun(), 3);
 }
 
 #[test]
@@ -78,7 +109,7 @@ fn each_time_round_the_scene_begins_in_a_new_store() {
     let mut director = Director::new();
     director.advance(FRAME).expect("the first step");
     step_to(&mut director, Micros::new(LOOP.get() - FRAME.get()));
-    while director.begun() < 3 {
+    while director.begun() < 4 {
         director.advance(FRAME).expect("a step");
     }
     assert!(director.at() < Micros::new(100_000), "the loop started again: {:?}", director.at());

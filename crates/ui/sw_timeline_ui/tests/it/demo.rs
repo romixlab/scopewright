@@ -1,5 +1,6 @@
 //! The start page's demo loop (PLAT-56): the bits scene draws the word on 8 bit lanes above the start card, the
-//! transport holds it, it rests and starts again, and the first click or key stops it for the run.
+//! transport holds it, it rests and starts again, and the first click or key stops it for the run. The PWM scene
+//! (PLAT-59) draws the word in an XY tile beside its lanes.
 
 use super::sound::press_with;
 use super::{PERSON, State, SteppingClock, harness_stepped};
@@ -21,7 +22,10 @@ const SIZE: [f32; 2] = [900.0, 640.0];
 /// egui's time a step moves on: the loop's longest step, so a scene takes few frames.
 const STEP: f32 = 0.1;
 /// Most steps a wait takes: two loops' worth.
-const STEPS_MAX: usize = 700;
+const STEPS_MAX: usize = 900;
+
+/// A window wide enough for the PWM scene's lanes, its XY tile and the whole start card.
+const WIDE: [f32; 2] = [1_280.0, 640.0];
 
 /// A session with nothing in it, the timeline over it, the demo loop allowed and its first frame drawn.
 fn demo() -> Harness<'static, State> {
@@ -30,10 +34,15 @@ fn demo() -> Harness<'static, State> {
 
 /// [demo], and the commands of its session.
 fn demo_over() -> (Harness<'static, State>, Commands) {
+    demo_sized(SIZE)
+}
+
+/// [demo_over] in a window of `size`.
+fn demo_sized(size: [f32; 2]) -> (Harness<'static, State>, Commands) {
     let clock = Arc::new(SteppingClock::new(0));
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
     let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
-    let mut h = harness_stepped(commands.clone(), TimelinePanel::default(), (SIZE, STEP));
+    let mut h = harness_stepped(commands.clone(), TimelinePanel::default(), (size, STEP));
     sw_timeline_ui::allow_demo(&h.ctx, true);
     h.step();
     (h, commands)
@@ -119,6 +128,29 @@ fn the_sound_scene_records_then_its_spectrogram_paints_the_word() {
     h.snapshot_options("demo_spectrogram", &sw_ui_testkit::snapshot_options());
 }
 
+/// Whether the PWM scene's lanes show, all four.
+fn pwm_shows(h: &Harness<'_, State>) -> bool {
+    sw_demo::PWM_LABELS.iter().all(|label| h.query_by_label(label).is_some())
+}
+
+#[test]
+fn the_pwm_scene_draws_the_word_in_its_xy_tile_then_zooms_into_the_carrier() {
+    let (mut h, _) = demo_sized(WIDE);
+    step_to(&mut h, Micros::new(33_000_000));
+    pause(&mut h);
+    assert!(pwm_shows(&h) && !sound_shows(&h), "the PWM records in a store of its own");
+    let drawn = h.state().panel.demo_xy_points().expect("the XY tile beside the lanes");
+    assert!((40_000..120_000).contains(&drawn), "half the word drawn by 4 s of 8: {drawn} points");
+    let lane = h.get_by_label(sw_demo::PWM_LABELS[3]).rect();
+    assert!(h.get_by_label(EMPTY_TITLE).rect().min.y > lane.max.y, "the start card under the lanes");
+    h.snapshot_options("demo_pwm", &sw_ui_testkit::snapshot_options());
+    h.get_by_label("Play").click();
+    step_to(&mut h, Micros::new(40_500_000));
+    pause(&mut h);
+    assert_eq!(h.state().panel.demo_xy_points(), Some(160_000), "the whole word: 8 s at 20 kHz");
+    h.snapshot_options("demo_pwm_xy", &sw_ui_testkit::snapshot_options());
+}
+
 #[test]
 fn the_transport_holds_the_loop_and_plays_it_on() {
     let mut h = demo();
@@ -140,8 +172,9 @@ fn the_transport_holds_the_loop_and_plays_it_on() {
 fn the_loop_rests_on_the_plain_start_page_then_starts_again() {
     let mut h = demo();
     assert!(lane_shows(&h), "the scene shows from the first frame");
-    step_to(&mut h, Micros::new(29_500_000));
-    assert!(!lane_shows(&h) && !sound_shows(&h), "at rest the scene's lanes are gone");
+    step_to(&mut h, Micros::new(42_500_000));
+    assert!(!lane_shows(&h) && !sound_shows(&h) && !pwm_shows(&h), "at rest the scene's lanes are gone");
+    assert_eq!(h.state().panel.demo_xy_points(), None, "and so is the XY tile");
     h.get_by_label(EMPTY_TITLE);
     until(&mut h, "the next loop", |h| h.state().panel.demo_at().is_some_and(|at| at < Micros::new(1_000_000)));
     h.step();

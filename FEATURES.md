@@ -44,8 +44,10 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **PLAT-58 Demo sound**: scene 3 records a 6 s sound: noise whose loudness follows the letters. Then its
   spectrogram (TL-10), computed as the app computes one, paints the wordmark in 2 s. The sound is an inverse STFT of
   the wordmark's outline rasterized (`crates/domain/sw_demo/src/synth.rs`, `wordmark.rs`, `scene/sound.rs`).
-- 📋 **PLAT-59 Demo PWM to XY**: two PWM lanes and their filtered outputs; an XY view (TL-262) of the two outputs
-  traces the word's outline.
+- ✅ **PLAT-59 Demo PWM to XY**: scene 4 records two PWM lanes at a 10 kHz carrier for 8 s, each with its output
+  through a 100 Hz low-pass under it. The duties follow the wordmark's outline at constant speed, so an XY tile (TL-262)
+  beside the lanes traces the word. Then the view zooms into 8 carrier periods (`crates/domain/sw_demo/src/pen.rs`,
+  `pwm.rs`, `scene/pwm.rs`; the tile in `crates/ui/sw_timeline_ui/src/demo.rs`).
 - 📋 **PLAT-60 Demo project**: the empty timeline's *Try the demo* stops the loop and opens every scene as an untitled
   project to explore, each scene a tape. The live fake Portwright stays PLAT-10.
 - 📋 **PLAT-61 Demo CAN**: a CAN bus with 8 filter tracks (TL-263) draws the word in frame densities, bursts as

@@ -16,15 +16,22 @@
 //! Scene 3, sound (PLAT-58): a sound records for 6 s, noise whose loudness follows the letters. Its spectrogram,
 //! computed as the app computes one, paints the wordmark: the sound is made by an inverse short-time Fourier transform
 //! of the wordmark's image.
+//!
+//! Scene 4, PWM to XY (PLAT-59): two PWM outputs at a 10 kHz carrier record for 8 s, each with its output through a
+//! low-pass filter under it. Their duties follow the wordmark's outline at constant speed, so the two filtered outputs,
+//! drawn against each other in an XY view ([Director::xy]), trace the word as a pen plotter would. Then the view zooms
+//! into a few carrier periods.
 
 pub mod bits;
 mod director;
 pub mod font;
 mod outline;
+mod pen;
+mod pwm;
 mod scene;
 mod synth;
 mod wordmark;
 mod zoom;
 
 pub use director::{Camera, DemoError, Director, LOOP, STEP_MAX};
-pub use scene::{GPIO_LABEL, Lane, LaneKind};
+pub use scene::{GPIO_LABEL, Lane, LaneKind, PWM_LABELS, XyPair};

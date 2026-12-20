@@ -515,6 +515,11 @@ impl TimelinePanel {
         self.demo.at()
     }
 
+    /// The points of the path the demo loop's XY tile draws, while its scene shows it (PLAT-59).
+    pub fn demo_xy_points(&self) -> Option<usize> {
+        self.demo.xy_points()
+    }
+
     /// Whether a sound file plays.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn plays(&self) -> bool {

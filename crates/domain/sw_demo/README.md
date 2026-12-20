@@ -21,4 +21,9 @@ Scene 3, sound (PLAT-58): a 48 kHz sound records for 6 s in a store of its own. 
 wordmark in 2 s, computed by `sw_sound` as the app computes one. The sound is an inverse short-time Fourier transform
 of the wordmark's outline, rasterized: one column per time step, one row per bin between 2 and 18 kHz.
 
+Scene 4, PWM to XY (PLAT-59): two PWM outputs at a 10 kHz carrier, 200 kHz samples, record for 8 s. Each has its
+output through a second-order 100 Hz low-pass under it, sampled at 20 kHz. Their duties follow the wordmark's outline
+at constant speed, so the two outputs drawn against each other ([`Director::xy`]) trace the word. The pulse widths
+round the duty with second-order error feedback. Then the view zooms into 8 carrier periods.
+
 Every run, frame and test writes the same samples: nothing depends on the host.
