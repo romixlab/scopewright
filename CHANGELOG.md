@@ -7,6 +7,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Added
 
+- A USB device without a serial number opens directly, found by its port (DEV-9).
 - A sound card's input records with the session: its take joins the recording's tape as its own run (DEV-19).
 - On Windows the Devices page lists sound cards' inputs, opened in WASAPI exclusive mode (DEV-19).
 - A sound card view shows the card's notices and sets its format and the setup of its inputs (DEV-19).

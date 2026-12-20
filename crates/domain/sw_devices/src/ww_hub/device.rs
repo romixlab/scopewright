@@ -10,7 +10,7 @@ use wire_weaver::call::Error;
 use wire_weaver_client::device_list::{ListedDevice, Reach, Transport};
 use wire_weaver_client::hub::{HubMode, OpenCounter};
 use wire_weaver_client::ww_si::{self, Secs};
-use wire_weaver_client::{ClientConfig, ClientKind, ClientMeta, Commander, ConnectionState, DynClient, MoveError};
+use wire_weaver_client::{ClientConfig, ClientKind, ClientMeta, Commander, ConnectionState, DynClient, MoveError, UsbDevice, UsbIdentity};
 use ww_firmware_info::{FirmwareSummaryOwned, VersionOwned};
 use ww_indication::Second;
 
@@ -117,13 +117,21 @@ impl OpenedDevices {
     }
 }
 
-/// The vendor, product and serial of a USB device's key, `usb:<vid>:<pid>:<serial>`.
-fn usb_key(key: &str) -> Option<(u16, u16, &str)> {
-    let mut parts = key.strip_prefix("usb:")?.splitn(3, ':');
-    let vid = u16::from_str_radix(parts.next()?, 16).ok()?;
-    let pid = u16::from_str_radix(parts.next()?, 16).ok()?;
-    let serial = parts.next()?;
-    Some((vid, pid, serial))
+/// The USB device a key names, `usb:<vid>:<pid>:<serial>` or `usb:<vid>:<pid>@<bus>-<ports>`; `None` for another
+/// key or one that names no device alone.
+fn usb_key(key: &str) -> Option<UsbDevice> {
+    key.parse::<UsbDevice>().ok().filter(|device| device.identity().is_some())
+}
+
+/// `config` opening the USB device `device` directly, by its serial number or, without one, its port.
+fn usb_direct(config: ClientConfig, device: &UsbDevice) -> ClientConfig {
+    let config = config.usb_id(device.id);
+    let config = match device.identity() {
+        Some(UsbIdentity::Serial(serial)) => config.serial_eq(serial.as_str().to_owned()),
+        Some(UsbIdentity::Path(path)) => config.usb_path(path.clone()),
+        None => config,
+    };
+    config.hub(HubMode::Auto).hub_opens(NEVER_INTO_HUB)
 }
 
 /// How the device of `key`, as last `listed`, is opened: a USB device directly unless the hub has it open, one found
@@ -133,11 +141,7 @@ fn config(at: &HubAt, key: &str, listed: Option<&ListedDevice>) -> ClientConfig 
     let path = key.split_once(':').map_or("", |(_, path)| path).to_owned();
     let (transport, reach) = listed.map_or((Transport::Other, Reach::Hub), |listed| (listed.transport, listed.reach));
     match (transport, reach, usb_key(key)) {
-        (Transport::Usb, Reach::Direct | Reach::Both, Some((vid, pid, serial))) if !serial.is_empty() => config
-            .usb_vid_pid(vid, pid)
-            .serial_eq(serial.to_owned())
-            .hub(HubMode::Auto)
-            .hub_opens(NEVER_INTO_HUB),
+        (Transport::Usb, Reach::Direct | Reach::Both, Some(device)) => usb_direct(config, &device),
         (Transport::InProcess, Reach::Direct, _) => config.in_process_path(path),
         (Transport::LocalSocket, Reach::Direct, _) => config.ipc_path(path),
         (Transport::UsbSim, Reach::Direct, _) => config.usb_sim_path(path),
@@ -278,10 +282,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_usb_key_names_vendor_product_and_serial() {
-        assert_eq!(usb_key("usb:c0de:cafe:B135-0042"), Some((0xc0de, 0xcafe, "B135-0042")));
-        assert_eq!(usb_key("usb:c0de:cafe:"), Some((0xc0de, 0xcafe, "")));
-        assert_eq!(usb_key("rtt:000123:STM32H7"), None);
-        assert_eq!(usb_key("usb:xyz:cafe:1"), None);
+    fn a_usb_key_names_vendor_product_and_serial_or_port() {
+        let serial = usb_key("usb:c0de:cafe:B135-0042").expect("a serial number");
+        assert_eq!((serial.id.vid, serial.id.pid), (0xc0de, 0xcafe));
+        assert!(matches!(serial.identity(), Some(UsbIdentity::Serial(s)) if s.as_str() == "B135-0042"));
+        let port = usb_key("usb:c0de:cafe@3-1.2").expect("a port");
+        assert!(
+            matches!(port.identity(), Some(UsbIdentity::Path(_))),
+            "a board without a serial number, by its port"
+        );
+        assert!(usb_key("usb:c0de:cafe:").is_none(), "an empty serial number names no device");
+        assert!(usb_key("rtt:000123:STM32H7").is_none());
+        assert!(usb_key("usb:xyz:cafe:1").is_none());
     }
 }
