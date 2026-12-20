@@ -5643,6 +5643,7 @@ dependencies = [
  "eventfull_core",
  "eventfull_store",
  "eventfull_time",
+ "exact_units",
  "futures-channel",
  "futures-lite",
  "logweaver_marks",
@@ -5683,6 +5684,7 @@ version = "0.29.0"
 dependencies = [
  "eventfull_audio_in",
  "eventfull_audio_record",
+ "exact_units",
  "futures-channel",
  "futures-lite",
  "logweaver_marks",
@@ -6329,6 +6331,7 @@ dependencies = [
  "eventfull_store",
  "eventfull_symphonia",
  "eventfull_time",
+ "exact_units",
  "sw_capture",
  "sw_items",
  "sw_sound_testkit",

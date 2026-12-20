@@ -6,7 +6,7 @@
 use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route};
 use eventfull_audio_in::{
     AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Following, Format, NoticeOwned, Presence as EndpointPresence, ProbeOwned,
-    RefusalOwned, SetupOwned, SourceOwned,
+    RefusalOwned, SetupOwned, SourceOwned, TakeOwned,
 };
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
@@ -97,6 +97,9 @@ pub trait SoundInput: Send + Sync {
 
     /// Keeps `notice`, told by the recording of the endpoint while it runs, in the [Self::notices] every client reads.
     fn tell(&self, notice: NoticeOwned);
+
+    /// Keeps `take`, the recording of the endpoint as it stands, for every client to read in place of the one before.
+    fn keep_take(&self, take: TakeOwned);
 }
 
 impl<I> SoundInput for AudioInputServer<I>
@@ -137,6 +140,10 @@ where
 
     fn tell(&self, notice: NoticeOwned) {
         Self::tell(self, notice);
+    }
+
+    fn keep_take(&self, take: TakeOwned) {
+        Self::keep_take(self, take);
     }
 }
 

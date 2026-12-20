@@ -16,6 +16,8 @@ eventfull_audio_record = { workspace = true }
 eventfull_core = { workspace = true, features = ["std"] }
 eventfull_store = { workspace = true }
 eventfull_time = { workspace = true, features = ["std"] }
+# the length and marks of a take
+exact_units = { workspace = true }
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }
 # spans and events in the app's own log (PLAT-15)
