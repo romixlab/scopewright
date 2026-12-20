@@ -15,7 +15,7 @@ use ww_api::prelude::{DeserializeShrinkWrapOwned, MaxLen};
 use ww_self::ApiBundleOwned;
 
 /// The path of the card's samples in its API: the source a recording of it takes.
-pub const SAMPLES: &str = "samples";
+pub(crate) const SAMPLES: &str = "samples";
 
 /// What the card says of itself.
 #[derive(Debug, Clone, PartialEq)]
@@ -72,16 +72,17 @@ pub async fn card(api: Caller, role: String) -> Result<Reach, String> {
     let Some(model) = model(&api, &role).await? else {
         return Ok(Reach::Absent);
     };
-    let probe = answer::<ProbeOwned>(&call(&api, &role, &model, "probe").await?)?;
-    let probed = match at(&model, "probed") {
-        Ok(_) => answer::<Option<Probed>>(&call(&api, &role, &model, "probed").await?)?,
-        Err(_older) => None,
+    let probe = answered::<ProbeOwned>(&api, &role, &model, "probe").await?;
+    let probed = if at(&model, "probed").is_ok() {
+        answered::<Option<Probed>>(&api, &role, &model, "probed").await?
+    } else {
+        None
     };
-    let state = answer::<StateOwned>(&call(&api, &role, &model, "state").await?)?;
-    let notices = answer::<MaxLen<Vec<NoticeOwned>, NOTICES_MAX>>(&call(&api, &role, &model, "notices").await?)?;
-    let format = decode::<Option<Format>>(&read(&api, &role, &model, "format").await?)?;
-    let period = decode::<Period>(&read(&api, &role, &model, "period").await?)?;
-    let setup = decode::<SetupOwned>(&read(&api, &role, &model, "setup").await?)?;
+    let state = answered::<StateOwned>(&api, &role, &model, "state").await?;
+    let notices = answered::<MaxLen<Vec<NoticeOwned>, NOTICES_MAX>>(&api, &role, &model, "notices").await?;
+    let format = property::<Option<Format>>(&api, &role, &model, "format").await?;
+    let period = property::<Period>(&api, &role, &model, "period").await?;
+    let setup = property::<SetupOwned>(&api, &role, &model, "setup").await?;
     let card = Card {
         probe,
         probed,
@@ -103,9 +104,9 @@ pub async fn readings(api: Caller, role: String) -> Result<Option<Readings>, Str
     let Some(model) = model(&api, &role).await? else {
         return Ok(None);
     };
-    let levels = answer::<Option<LevelsOwned>>(&call(&api, &role, &model, "levels").await?)?;
-    let counters = answer::<Option<CountersOwned>>(&call(&api, &role, &model, "counters").await?)?;
-    let clock = answer::<Option<ClockReadingOwned>>(&call(&api, &role, &model, "clock").await?)?;
+    let levels = answered::<Option<LevelsOwned>>(&api, &role, &model, "levels").await?;
+    let counters = answered::<Option<CountersOwned>>(&api, &role, &model, "counters").await?;
+    let clock = answered::<Option<ClockReadingOwned>>(&api, &role, &model, "clock").await?;
     Ok(Some(Readings { levels, counters, clock }))
 }
 
@@ -123,14 +124,14 @@ pub(crate) fn at(model: &ApiBundleOwned, name: &str) -> Result<Vec<u32>, String>
     Path::parse(name, model).map(|path| path.wire()).map_err(|e| format!("{name}: {e}"))
 }
 
-/// Calls the method `name` of the card of `role` without arguments; the answer's bytes.
-async fn call(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str) -> Result<Vec<u8>, String> {
-    request(api, role, model, name, PathOp::Call(Vec::new())).await
+/// Calls the method `name` of the card of `role` without arguments; what it gave.
+async fn answered<T: DeserializeShrinkWrapOwned>(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str) -> Result<T, String> {
+    answer(&request(api, role, model, name, PathOp::Call(Vec::new())).await?)
 }
 
-/// Reads the property `name` of the card of `role`; its bytes.
-async fn read(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str) -> Result<Vec<u8>, String> {
-    request(api, role, model, name, PathOp::Read).await
+/// Reads the property `name` of the card of `role`.
+async fn property<T: DeserializeShrinkWrapOwned>(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str) -> Result<T, String> {
+    decode(&request(api, role, model, name, PathOp::Read).await?)
 }
 
 /// Sends `op` to the item `name` of the card of `role`; the answer's bytes.

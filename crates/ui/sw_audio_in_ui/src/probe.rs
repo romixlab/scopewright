@@ -4,8 +4,8 @@
 
 use crate::look::{self, mono, row, toned};
 use crate::view::{Asked, View};
-use egui::{Grid, RichText, Sense, Ui};
-use eventfull_audio_in::{ClockOwned, DeclaredRange, Format, SampleKind};
+use egui::{Grid, Response, RichText, Sense, Ui};
+use eventfull_audio_in::{ClockOwned, DeclaredRange, Format, Rate, SampleKind, VolumeRange};
 use sw_audio_in::words::{self, RateNote};
 use sw_audio_in::{Act, Card, Phase};
 use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
@@ -98,11 +98,7 @@ fn formats(ui: &mut Ui, view: &View, card: &Card, phase: Phase) -> Option<Format
             let behind = ui.painter().add(egui::Shape::Noop);
             let rate = ui.label(mono(words::rate(format.rate)));
             let shape = ui.label(mono(words::shape(format)));
-            let note = match words::rate_note(card, format.rate) {
-                Some(RateNote::OutputsRate) => toned(ui, Tone::Good, RichText::new(RateNote::OutputsRate.word()).small()),
-                Some(RateNote::MayBeRefused) => toned(ui, Tone::Warn, RichText::new(RateNote::MayBeRefused.word()).small()),
-                None => ui.label(""),
-            };
+            let note = rate_note(ui, card, format.rate);
             let rect = rate.rect.union(shape.rect).union(note.rect);
             if chosen {
                 let fill = egui::epaint::RectShape::filled(rect.expand(t.space.xs / 2.0), t.radius.s, t.colors.selection);
@@ -128,6 +124,15 @@ fn formats(ui: &mut Ui, view: &View, card: &Card, phase: Phase) -> Option<Format
     picked
 }
 
+/// What the card's output says of `rate`, in its tone; an empty label when it says nothing.
+fn rate_note(ui: &mut Ui, card: &Card, rate: Rate) -> Response {
+    match words::rate_note(card, rate) {
+        Some(RateNote::OutputsRate) => toned(ui, Tone::Good, RichText::new(RateNote::OutputsRate.word()).small()),
+        Some(RateNote::MayBeRefused) => toned(ui, Tone::Warn, RichText::new(RateNote::MayBeRefused.word()).small()),
+        None => ui.label(""),
+    }
+}
+
 /// What the device offers besides its formats: periods, channels, gain stage, mute, effects, clock, the endpoints
 /// sharing its clock.
 fn offers(ui: &mut Ui, card: &Card) {
@@ -148,41 +153,10 @@ fn offers(ui: &mut Ui, card: &Card) {
             ui.label(format!("{channels} · {}", probe.channel_names.join(", ")));
         }
     });
-    row(ui, "Gain stage", |ui| match &probe.controls.volume {
-        Some(range) => {
-            let step = words::gain(range.step);
-            let span = format!(
-                "{} to {}, {step} steps, {} ch",
-                words::gain(range.min),
-                words::gain(range.max),
-                range.channels.get()
-            );
-            ui.label(span);
-            ui.muted_label(if range.hardware { "device" } else { "system, in software" });
-        }
-        None => {
-            ui.muted_label("none");
-        }
-    });
+    row(ui, "Gain stage", |ui| gain_stage(ui, probe.controls.volume.as_ref()));
     row(ui, "Mute", |ui| ui.label(if probe.controls.mute { "in the device" } else { "none" }));
     row(ui, "Effects", |ui| effects(ui, card));
-    row(ui, "Clock", |ui| match &probe.clock {
-        ClockOwned::Unreadable { why } => {
-            ui.label("unreadable");
-            ui.muted_label(why.as_str());
-        }
-        ClockOwned::Source { name, locked } => {
-            ui.label(name.as_str());
-            ui.muted_label(match locked {
-                Some(true) => "locked",
-                Some(false) => "not locked",
-                None => "the device does not say whether it is locked",
-            });
-        }
-        ClockOwned::Unknown(_) => {
-            ui.muted_label("of a newer wire revision");
-        }
-    });
+    row(ui, "Clock", |ui| clock(ui, &probe.clock));
     row(ui, "Shares clock", |ui| {
         ui.vertical(|ui| {
             if card.state.same_device.is_empty() {
@@ -270,4 +244,41 @@ fn quirks(ui: &mut Ui, card: &Card) {
             ui.small(format!("{on}{}", quirk.what));
         }
     });
+}
+
+/// The device's gain stage: its range and steps, and whether the device or the system scales.
+fn gain_stage(ui: &mut Ui, volume: Option<&VolumeRange>) {
+    let Some(range) = volume else {
+        ui.muted_label("none");
+        return;
+    };
+    let step = words::gain(range.step);
+    ui.label(format!(
+        "{} to {}, {step} steps, {} ch",
+        words::gain(range.min),
+        words::gain(range.max),
+        range.channels.get()
+    ));
+    ui.muted_label(if range.hardware { "device" } else { "system, in software" });
+}
+
+/// The device's clock source and whether it is locked.
+fn clock(ui: &mut Ui, clock: &ClockOwned) {
+    match clock {
+        ClockOwned::Unreadable { why } => {
+            ui.label("unreadable");
+            ui.muted_label(why.as_str());
+        }
+        ClockOwned::Source { name, locked } => {
+            ui.label(name.as_str());
+            ui.muted_label(match locked {
+                Some(true) => "locked",
+                Some(false) => "not locked",
+                None => "the device does not say whether it is locked",
+            });
+        }
+        ClockOwned::Unknown(_) => {
+            ui.muted_label("of a newer wire revision");
+        }
+    }
 }

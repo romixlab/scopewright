@@ -35,9 +35,9 @@ fn gains_and_drifts_take_a_true_minus() {
 fn a_takes_length_is_minutes_seconds_and_hundredths() {
     let rate = Rate::new(96_000);
 
-    assert_eq!(words::length(0, rate), "0:00.00");
-    assert_eq!(words::length(28_803_840, rate), "5:00.04");
-    assert_eq!(words::length(18_007_680, rate), "3:07.58");
+    assert_eq!(words::length(Count::new(0), rate), "0:00.00");
+    assert_eq!(words::length(Count::new(28_803_840), rate), "5:00.04");
+    assert_eq!(words::length(Count::new(18_007_680), rate), "3:07.58");
 }
 
 #[test]
@@ -55,7 +55,6 @@ fn periods_and_probe_times_read_as_the_panel_writes_them() {
 
     assert_eq!(words::millis(Nanos::new(10_000_000)), "10 ms");
     assert_eq!(words::millis(Nanos::new(2_500_000)), "2.5 ms");
-    assert_eq!(words::time_of_day(taken), "14:02:11 UTC");
     let once = Probed { taken, cause: ProbeCause::First, count: Count::new(1) };
     assert_eq!(words::probed(&once), "probed once, 14:02:11 UTC");
     let again = Probed {

@@ -7,6 +7,7 @@ use crate::system::{self, Page};
 use crate::view::{Asked, View};
 use egui::{Frame, Margin, RichText, Ui};
 use eventfull_audio_in::{EventOwned, NoticeOwned, Rate, StopCauseOwned};
+use exact_units::Count;
 use sw_audio_in::{Card, Phase, words};
 use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
 
@@ -47,7 +48,7 @@ pub(crate) fn rows(view: &View) -> Vec<Row> {
         && !told
     {
         let at = counters.position.map_or(counters.frames.get(), |position| position.get());
-        let length = words::length(counters.frames.get(), counters.info.format.rate);
+        let length = words::length(counters.frames, counters.info.format.rate);
         rows.push(Row {
             tag: "stopped",
             tone: Tone::Crit,
@@ -85,6 +86,7 @@ fn absent(seen: &Card, role: &str) -> Row {
 }
 
 /// The row of the card's `notice`.
+// spirit-level: allow(function-complexity) one row per notice of the card's contract, a split would scatter them
 fn row(notice: &NoticeOwned, card: &Card) -> Row {
     let main = sentence(&notice.to_string());
     let row = |tag, tone, then: String, page| Row { tag, tone, main: main.clone(), then, page };
@@ -149,7 +151,7 @@ fn row(notice: &NoticeOwned, card: &Card) -> Row {
 fn stream(event: &EventOwned, main: String, rate: Option<Rate>) -> Row {
     let place = match event {
         EventOwned::Discontinuity { at, .. } | EventOwned::Overrun { at, .. } | EventOwned::Padding { at, .. } => {
-            rate.map(|rate| format!("At {}, frame {}. ", words::length(at.get(), rate), words::grouped(at.get())))
+            rate.map(|rate| format!("At {}, frame {}. ", words::length(Count::new(at.get()), rate), words::grouped(at.get())))
         }
         _ => None,
     };

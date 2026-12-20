@@ -54,7 +54,9 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, card: &Card, form: &mut Form, phase
             let mut wanted = None;
             ui.add_enabled_ui(why.is_none(), |ui| {
                 wanted = format_row(ui, card, form, why).or_else(|| period_row(ui, card, form, why));
-            });
+            })
+            .response
+            .on_disabled_hover_text(why.unwrap_or_default());
             let device = device_why(view, phase);
             if view.card().is_some() {
                 wanted = wanted.or_else(|| gain_row(ui, card, device)).or_else(|| mute_row(ui, card, device));
@@ -65,7 +67,9 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, card: &Card, form: &mut Form, phase
             }
             ui.add_enabled_ui(why.is_none(), |ui| {
                 wanted = wanted.take().or_else(|| hardware(ui, card, form, why));
-            });
+            })
+            .response
+            .on_disabled_hover_text(why.unwrap_or_default());
             if let Some(act) = wanted {
                 *asked = Some(Asked::Act(act));
             }

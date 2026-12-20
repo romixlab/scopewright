@@ -5,7 +5,7 @@
 use crate::look::{self, mono, row, toned};
 use crate::notices;
 use crate::view::{Asked, View};
-use egui::{Pos2, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use eventfull_audio_in::{ClockReadingOwned, CountersOwned, InputKind, LevelsOwned};
 use sw_audio_in::{Act, Phase, words};
 use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
@@ -39,7 +39,7 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, phase: Phase, asked: &mut Option<As
                 if running {
                     ui.badge("recording", Tone::Crit, "The card records into the project");
                 }
-                ui.label(RichText::new(words::length(counters.frames.get(), counters.info.format.rate)).strong().monospace());
+                ui.label(RichText::new(words::length(counters.frames, counters.info.format.rate)).strong().monospace());
                 ui.muted_label(format!("{} frames", words::grouped(counters.frames.get())));
             }
             None => {
@@ -248,7 +248,9 @@ fn plot(ui: &mut Ui, clock: &ClockReadingOwned) {
     );
     let painter = ui.painter();
     painter.rect_filled(rect, t.radius.s, t.colors.surface_raised);
+    // spirit-level: allow(exact-units-in-bodies) the plot's width: host nanoseconds as a float, only to place pixels
     let span = last.after.get().max(first.after.get() + 1) as f64;
+    // spirit-level: allow(exact-units-in-bodies) a point of the history to a pixel: plain floats are the plot's scale
     let at = |after: u64, ppm: f64| -> Pos2 {
         let x = rect.left() + rect.width() * (after as f64 / span) as f32;
         let y = rect.bottom() - rect.height() * ((ppm - low) / (high - low)) as f32;
@@ -289,17 +291,24 @@ fn plot(ui: &mut Ui, clock: &ClockReadingOwned) {
     painter.text(
         pos2(rect.right(), below),
         egui::Align2::RIGHT_CENTER,
-        clock_time(last.after.get()),
+        clock_time(last.after),
         small.clone(),
         t.colors.text_muted,
     );
     if let Some(since) = clock.trusted_since {
         let x = at(since.get().min(last.after.get()), low).x;
         painter.vline(x, rect.y_range(), Stroke::new(t.stroke.thin, t.colors.text_muted));
-        let text = format!("{} trusted from here", clock_time(since.get()));
+        let text = format!("{} trusted from here", clock_time(since));
         painter.text(pos2(x, below), egui::Align2::CENTER_CENTER, text, small.clone(), t.colors.text_muted);
     }
-    let legend = pos2(rect.right() + t.space.m, rect.top() + t.space.s);
+    legend(ui, pos2(rect.right() + t.space.m, rect.top() + t.space.s), band);
+}
+
+/// The plot's legend at `legend`: the estimate's line and the band of its error in `band`.
+fn legend(ui: &Ui, legend: Pos2, band: Color32) {
+    let t = Tokens::of_ui(ui);
+    let painter = ui.painter();
+    let small = egui::TextStyle::Small.resolve(ui.style());
     painter.hline(legend.x..=legend.x + t.space.m, legend.y, Stroke::new(t.stroke.thick, t.colors.accent));
     painter.text(
         pos2(legend.x + t.space.l, legend.y),
@@ -328,6 +337,7 @@ fn stream(ui: &mut Ui, counters: &CountersOwned) {
         ui.small("Stream");
         ui.small(format!("what {} reports, from the stream", info.backend));
     });
+    // spirit-level: allow(exact-units-in-bodies) the period in whole frames at the stream's rate, for the words
     let period_frames = info.period.get() * rate / 1_000_000_000;
     row(ui, "Buffer", |ui| {
         let buffer = u64::from(info.buffer.get());
@@ -405,7 +415,9 @@ fn continuity(ui: &mut Ui, counters: &CountersOwned) {
 
 /// A span in whole seconds, or tenths below ten: `150 s`, `3 s`, `2.5 s`.
 fn seconds(span: exact_units::Nanos<u64>) -> String {
+    // spirit-level: allow(exact-units-in-bodies) the digits of the span in seconds, for the words
     let seconds = span.get() as f64 / 1e9;
+    // spirit-level: allow(exact-units-in-bodies) tenths only below ten seconds, where they still say something
     if seconds >= 10.0 || seconds.fract() == 0.0 {
         format!("{seconds:.0} s")
     } else {
@@ -419,8 +431,9 @@ fn millis_f(span: exact_units::Nanos<u64>) -> String {
 }
 
 /// A host time since the first block as minutes and seconds: `2:30`.
-fn clock_time(nanos: u64) -> String {
-    let seconds = nanos / 1_000_000_000;
+fn clock_time(since: exact_units::Nanos<u64>) -> String {
+    // spirit-level: allow(exact-units-in-bodies) whole seconds of the span, for the words
+    let seconds = since.get() / 1_000_000_000;
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 

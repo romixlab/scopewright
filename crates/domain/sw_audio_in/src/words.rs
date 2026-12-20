@@ -5,15 +5,17 @@
 
 use crate::read::Card;
 use eventfull_audio_in::{Format, Gain, ProbeCause, Probed, Rate, SampleKind, SessionState};
-use exact_units::Nanos;
+use exact_units::units::Frame;
+use exact_units::{Count, Nanos};
 
 /// The minus sign the panel writes: U+2212, as wide as the plus, not the hyphen.
-pub const MINUS: char = '\u{2212}';
+const MINUS: char = '\u{2212}';
 
 /// What stands for the part of a USB location path cut away.
-pub const CUT: char = '…';
+const CUT: char = '…';
 
 /// `n` with its digits in groups of three: `28 800 000`.
+// spirit-level: allow(exact-units-plain-number) the digits of any count, rate or index, grouped for reading
 pub fn grouped(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
@@ -59,15 +61,14 @@ pub fn signed(value: f64, decimals: usize) -> String {
 
 /// A gain in whole decibels where it is one: `−12 dB`, `0 dB`, `−3.5 dB`.
 pub fn gain(gain: Gain) -> String {
-    let db = f64::from(gain.get());
-    let decimals = usize::from((db - db.round()).abs() >= 0.05);
-    format!("{} dB", signed(db, decimals))
+    let text = signed(f64::from(gain.get()), 1);
+    format!("{} dB", text.strip_suffix(".0").unwrap_or(&text))
 }
 
 /// How long `frames` at `rate` last, as the panel writes a take's length: `5:00.04`, `63:07.52`.
-pub fn length(frames: u64, rate: Rate) -> String {
+pub fn length(frames: Count<Frame, u64>, rate: Rate) -> String {
     let rate = u64::from(rate.get()).max(1);
-    let hundredths = frames.saturating_mul(100) / rate;
+    let hundredths = frames.get().saturating_mul(100) / rate;
     let (minutes, rest) = (hundredths / 6_000, hundredths % 6_000);
     format!("{minutes}:{:02}.{:02}", rest / 100, rest % 100)
 }
@@ -121,6 +122,7 @@ pub fn rate_note(card: &Card, rate: Rate) -> Option<RateNote> {
 
 /// A span in milliseconds, its decimals only where it has them: `10 ms`, `2.5 ms`.
 pub fn millis(span: Nanos<u64>) -> String {
+    // spirit-level: allow(exact-units-in-bodies) the digits of the span: whole milliseconds and the exact rest, nothing rounded
     let (whole, rest) = (span.get() / 1_000_000, span.get() % 1_000_000);
     if rest == 0 {
         return format!("{whole} ms");
@@ -131,7 +133,7 @@ pub fn millis(span: Nanos<u64>) -> String {
 
 /// A wall-clock time since the Unix epoch as the time of day in UTC: `14:02:11 UTC`; the raw nanoseconds past the
 /// years a date reaches.
-pub fn time_of_day(at: Nanos<u64>) -> String {
+fn time_of_day(at: Nanos<u64>) -> String {
     jiff::Timestamp::from_nanosecond(i128::from(at.get())).map_or_else(
         |_| format!("{} ns", at.get()),
         |stamp| jiff::tz::TimeZone::UTC.to_datetime(stamp).strftime("%H:%M:%S UTC").to_string(),

@@ -6,6 +6,7 @@ use crate::system;
 use crate::view::{self, Asked, Form, View};
 use egui::Ui;
 use eventfull_audio_in::Format;
+use exact_units::Millis;
 use std::time::Duration;
 use sw_api::sw_session_api::ChangeKind;
 use sw_audio_in::{Act, Acted, Phase, Reach, Readings};
@@ -14,10 +15,13 @@ use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Spec};
 
 /// How often the card is read again while the panel shows: what it says can change at any time.
-const REREAD: Duration = Duration::from_secs(2);
+const REREAD: Millis<u32> = Millis::new(2_000);
 
 /// How often the readings are read while the card records.
-const LIVE: Duration = Duration::from_millis(250);
+const LIVE: Millis<u32> = Millis::new(250);
+
+/// How often the probe's running time is drawn again while it runs.
+const PROBING_TICK: Millis<u32> = Millis::new(1_000);
 
 /// What a read or a call came to.
 enum Done {
@@ -48,7 +52,7 @@ impl AudioInPanel {
         Self {
             api,
             cards,
-            live: Feed::new(REREAD),
+            live: Feed::new(REREAD.into()),
             view,
             form: Form::default(),
             probing_since: None,
@@ -102,7 +106,7 @@ impl AudioInPanel {
         let now = ui.input(|input| input.time);
         self.view.probing = self.probing_since.map(|since| now - since);
         if self.probing_since.is_some() {
-            ctx.request_repaint_after(Duration::from_secs(1));
+            ctx.request_repaint_after(PROBING_TICK.into());
         }
         match view::draw(ui, &self.view, &mut self.form) {
             Some(Asked::Act(act)) => self.send(now, act),
@@ -155,7 +159,7 @@ impl AudioInPanel {
                     self.view.seen = Some((**card).clone());
                 }
                 self.view.reached = Some(reached);
-                self.cards.read_within(ctx, REREAD);
+                self.cards.read_within(ctx, REREAD.into());
             }
             Done::Readings(read) => self.read(ctx, *read),
             Done::Acted(name, acted) => {
@@ -180,12 +184,12 @@ impl AudioInPanel {
                 if readings.counters.is_some() {
                     self.view.readings = Some(readings);
                 }
-                self.live.read_within(ctx, if running { LIVE } else { REREAD });
+                self.live.read_within(ctx, if running { LIVE } else { REREAD }.into());
             }
-            Ok(None) => self.live.read_within(ctx, REREAD),
+            Ok(None) => self.live.read_within(ctx, REREAD.into()),
             Err(why) => {
                 self.view.last = Some(Err(format!("The readings did not come: {why}")));
-                self.live.read_within(ctx, REREAD);
+                self.live.read_within(ctx, REREAD.into());
             }
         }
     }

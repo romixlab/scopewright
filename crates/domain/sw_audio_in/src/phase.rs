@@ -50,7 +50,7 @@ impl Phase {
 }
 
 /// Whether the stream of `readings` stopped by itself, not by its caller.
-pub fn stopped_by_itself(readings: &Readings) -> bool {
+fn stopped_by_itself(readings: &Readings) -> bool {
     let stopped = readings.counters.as_ref().and_then(|counters| counters.stopped.as_ref());
     stopped.is_some_and(|cause| !matches!(cause, StopCauseOwned::Caller))
 }

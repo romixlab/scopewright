@@ -38,6 +38,7 @@ pub enum SoundError {
 }
 
 impl core::fmt::Display for SoundError {
+    // spirit-level: allow(function-complexity) one message per variant, a split would scatter them
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::File(_) => f.write_str("the sound file could not be read"),

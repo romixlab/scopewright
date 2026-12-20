@@ -90,30 +90,42 @@ struct MuteArgs {
 ///
 /// What refused it, in words: no device, the gate, the card or the capture.
 pub async fn act(api: Caller, role: String, act: Act) -> Result<Acted, String> {
-    let (name, op) = match act {
-        Act::Record => return record(&api, role).await,
+    match act {
+        Act::Record => record(&api, role).await,
         Act::Stop => {
             let stopped = api.capture().stop(&api.cx()).await;
-            return stopped.map(|_tape| Acted::Stopped).map_err(|e| e.to_string());
+            stopped.map(|_tape| Acted::Stopped).map_err(|e| e.to_string())
         }
-        Act::Format(format) => ("format", PathOp::Write(encode(&format)?)),
-        Act::Period(period) => ("period", PathOp::Write(encode(&period)?)),
-        Act::Setup(setup) => {
-            setup.check().map_err(|e| e.to_string())?;
-            ("setup", PathOp::Write(encode(&setup)?))
-        }
-        Act::Gain { gain, channel } => ("set_device_gain", PathOp::Call(encode(&GainArgs { gain, channel })?)),
-        Act::Mute(mute) => ("set_mute", PathOp::Call(encode(&MuteArgs { mute })?)),
-        Act::Probe => ("reprobe", PathOp::Call(Vec::new())),
-    };
-    let model = read::model(&api, &role).await?.ok_or_else(|| "no device is connected".to_owned())?;
+        asked => ask(&api, &role, asked).await,
+    }
+}
+
+/// Asks the card of `role` for a setting, its gain or mute, or a probe.
+async fn ask(api: &Caller, role: &str, act: Act) -> Result<Acted, String> {
+    let (name, op) = request(act)?;
+    let model = read::model(api, role).await?.ok_or_else(|| "no device is connected".to_owned())?;
     let call = matches!(op, PathOp::Call(_));
-    let bytes = read::request(&api, &role, &model, name, op).await?;
+    let bytes = read::request(api, role, &model, name, op).await?;
     match name {
         "reprobe" => read::answer::<ProbeOwned>(&bytes).map(|probe| Acted::Probed(Box::new(probe))),
         _ if call => read::answer::<()>(&bytes).map(|()| Acted::Set),
         _ => Ok(Acted::Set),
     }
+}
+
+/// The item of the card's API `act` names, and the write or call that asks it.
+fn request(act: Act) -> Result<(&'static str, PathOp), String> {
+    let (name, write, bytes) = match act {
+        Act::Format(format) => ("format", true, encode(&format)),
+        Act::Period(period) => ("period", true, encode(&period)),
+        Act::Setup(setup) => ("setup", true, setup.check().map_err(|e| e.to_string()).and_then(|()| encode(&setup))),
+        Act::Gain { gain, channel } => ("set_device_gain", false, encode(&GainArgs { gain, channel })),
+        Act::Mute(mute) => ("set_mute", false, encode(&MuteArgs { mute })),
+        Act::Probe => ("reprobe", false, Ok(Vec::new())),
+        Act::Record | Act::Stop => return Err(format!("{} goes to the session's capture, not the card", act.name())),
+    };
+    let bytes = bytes?;
+    Ok((name, if write { PathOp::Write(bytes) } else { PathOp::Call(bytes) }))
 }
 
 /// Starts a recording of the card's samples onto the gathering tape.

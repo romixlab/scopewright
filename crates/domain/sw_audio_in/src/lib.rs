@@ -14,4 +14,4 @@ pub mod words;
 
 pub use act::{Act, Acted};
 pub use phase::Phase;
-pub use read::{Card, Reach, Readings, SAMPLES};
+pub use read::{Card, Reach, Readings};
