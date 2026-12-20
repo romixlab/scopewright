@@ -1,18 +1,20 @@
 //! Sound cards beside the hub's devices: listed, opened as a mount, and reached by a recording (DEV-19).
 
 use eventfull_audio_in::{
-    ChannelSetupOwned, Container, FakeEndpoint, FakeInput, Format, Gain, InputKind, NoticeOwned, SetupOwned, UMC202HD_ID,
+    Captured, ChangeKind, ChannelSetupOwned, Container, CountersOwned, FakeEndpoint, FakeInput, Format, Gain, InputKind,
+    NoticeOwned, ProbeCause, ProbeOwned, Probed, RefusalOwned, SetupOwned, UMC202HD_ID,
 };
 use exact_units::Fixed;
 use futures_lite::future::block_on;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use sw_api::sw_api_types::PRODUCT_MAX;
 use sw_api::sw_devices_api::LOCATION_MAX;
 use sw_devices::{Follower, Found, HubPort, Listing, PortError, Presence, Route, SOUND_KEY_PREFIX, SoundError, SoundPort};
 use wire_weaver::CallContext;
-use wire_weaver::by_path::{ByPath, PathOp};
+use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::BoxFuture;
-use wire_weaver::shrink_wrap::SerializeShrinkWrapOwned;
+use wire_weaver::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 use wire_weaver::slot::MountBackend;
 
 /// Item ids of `AudioInputApi`, in its order.
@@ -208,4 +210,70 @@ fn a_rate_the_same_devices_output_holds_keeps_a_recording_from_starting() {
         told.iter().any(|notice| matches!(notice, NoticeOwned::SameDevice { .. })),
         "why it is not taken: {told:?}"
     );
+}
+
+/// Item ids of `AudioInputApi`'s probe and readings, in its order.
+const PROBE: u32 = 1;
+const COUNTERS: u32 = 11;
+const PROBED: u32 = 14;
+
+/// Longest a test waits for the follow thread: far past its settle time and any load.
+const WAIT_MAX: Duration = Duration::from_secs(60);
+
+/// What the method `item` of the mount answers, called without arguments.
+fn answer<T: DeserializeShrinkWrapOwned>(mount: &Arc<dyn MountBackend>, item: u32) -> T {
+    let answer = block_on(mount.request(&CallContext::local(), &[item], PathOp::Call(Vec::new()))).expect("answers");
+    let PathAnswer::Bytes(bytes) = answer else {
+        panic!("item {item} answers bytes")
+    };
+    Result::<T, RefusalOwned>::from_ww_bytes_owned(&bytes).expect("decodes").expect("answered")
+}
+
+/// Waits until `done`, at most [WAIT_MAX].
+fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + WAIT_MAX;
+    while !done() {
+        assert!(Instant::now() < deadline, "{what}: not within {WAIT_MAX:?}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn a_recording_is_measured_for_every_client_as_it_is_read() {
+    let port = port(FakeEndpoint::umc202hd());
+    let mount = block_on(port.open(&umc_key())).expect("opens");
+    write(&mount, FORMAT, &at_192k());
+    assert_eq!(answer::<Option<CountersOwned>>(&mount, COUNTERS), None, "nothing recorded yet");
+
+    let mut opened = port.sound(&umc_key()).expect("open").open().expect("opens");
+    opened.stream.start().expect("starts");
+    let mut blocks = 0;
+    while blocks < 5 {
+        if let Some(Captured::Block(_)) = opened.stream.next(Duration::ZERO).expect("reads") {
+            blocks += 1;
+        }
+    }
+
+    let counters = answer::<Option<CountersOwned>>(&mount, COUNTERS).expect("counted");
+    assert_eq!(counters.blocks.get(), 5);
+}
+
+#[test]
+fn an_opened_endpoint_is_probed_again_on_a_change_the_system_tells() {
+    let input = Arc::new(FakeInput::new(FakeEndpoint::umc202hd()));
+    let port = SoundPort::new(Arc::new(NoHub), Arc::clone(&input));
+    let mount = block_on(port.open(&umc_key())).expect("opens");
+    assert_eq!(answer::<Option<Probed>>(&mount, PROBED), None, "probed when first asked");
+    answer::<ProbeOwned>(&mount, PROBE);
+    let first = answer::<Option<Probed>>(&mount, PROBED).expect("probed");
+    assert_eq!((first.count.get(), first.cause), (1, ProbeCause::First));
+    assert_eq!(input.watches(), 1);
+
+    input.tell_change(UMC202HD_ID, ChangeKind::Device);
+
+    until("probed again", || answer::<Option<Probed>>(&mount, PROBED).is_some_and(|probed| probed.count.get() == 2));
+    let again = answer::<Option<Probed>>(&mount, PROBED).expect("probed");
+    assert_eq!(again.cause, ProbeCause::Changed { kind: ChangeKind::Device });
+    drop((mount, port));
+    assert_eq!(input.watches(), 0, "the port's end ends the watch");
 }

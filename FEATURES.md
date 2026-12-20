@@ -635,7 +635,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   whether it blocks recording, reread every 2 s, and sets the format and the setup on the hardware (input kind,
   gain, +48 V, pad, note) that each recording keeps.
   - `SoundPort` wraps the hub's port: key `sound:<endpoint id>`, product the device's name, location the endpoint's;
-    a recording reaches the open endpoint through `HubPort::sound` (`sw_devices/src/sound.rs`).
+    a recording reaches the open endpoint through `HubPort::sound` (`sw_devices/src/sound.rs`). A take opens through
+    the server's metered open, so every client reads its levels, counters and clock fit; each endpoint's server
+    probes again as the system tells changes (eventfull AUD-8).
   - The take: `sw_commands/src/sound_take.rs`, `sw_capture/src/sound.rs`; its sound item `sw_sound/src/card.rs`.
   - Tests: `sw_devices/tests/it/sound.rs`, `sw_capture/tests/it/sound.rs`, `sw_commands/tests/it/sound_card.rs` on
     eventfull's `FakeInput`; on the card's PC, `scopewright/tests/it/sound_card.rs` records the UMC202HD (ignored).
