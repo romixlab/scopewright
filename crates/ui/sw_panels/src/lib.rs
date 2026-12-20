@@ -2,41 +2,95 @@
 //! context.
 //!
 //! The app builds the widgets' shared context with [context]; a widget of any `_ui` crate takes what it needs in
-//! `Widget::init` with [commands] and [render_state]. A panel calls the command API through [Commands::caller], so
-//! every call passes the gate on its window's connection; it may read track data from [Commands::captures]. A panel's feed runs its reads and
-//! commands from its frames, without blocking: on a timer with `ve_basics::calls::Feed`, or as the session's change
-//! feed tells of changes with [following]. [show] draws a panel in its widget. [WidgetKind] names a widget a layout
+//! `Widget::init` with [api], [commands] and [render_state]. A panel calls the command API through [Api], the
+//! promise client: each call runs on the session runtime, never in a frame, passes the gate on its window's
+//! connection and fails with [Failed] (PLAT-53); it may read track data from [Commands::captures]. A panel's feed
+//! starts its reads and commands from its frames and takes their answers: on a timer with `ve_basics::calls::Feed`,
+//! or as the session's change feed tells of changes with [following]. [show] draws a panel in its widget. [WidgetKind] names a widget a layout
 //! opens on a source, such as a device's view; [Opener] hands the app each widget the layout gained.
 
 pub mod clock;
 
 mod changes;
+mod failed;
 mod kinds;
 mod opener;
 mod panel;
+mod started;
 
 use egui_wgpu::RenderState;
+use std::future::Future;
+use sw_api::Caller;
 use sw_commands::Commands;
+use ve_basics::calls::im_promise::{Promise, Runtime, Spec};
 use ve_widget::context::Context;
 
 pub use changes::Changes;
+pub use failed::Failed;
 pub use kinds::{DEVICE_API, TraitName, WidgetKind, device_source, views_of, widget_kind, widget_kinds};
 pub use opener::Opener;
-pub use panel::{following, show};
+pub use panel::{failed_read, following, show};
+pub use started::{STARTED_MAX, Started};
 
-/// The command API a panel calls: `sw_commands`' root behind its gate, on the connection of the panel's window.
-pub type Api = sw_api::Caller;
+/// The command API a panel calls: `sw_commands`' root behind its gate, on the connection of the panel's window, its
+/// calls promises on the session runtime.
+pub type Api = sw_api::ScopewrightPromises;
 
 /// What the context holds.
 struct Shared {
     commands: Commands,
+    runtime: Runtime,
     render_state: Option<RenderState>,
 }
 
-/// The widgets' shared context, holding the session's `commands` and the window's wgpu `render_state`, when it
-/// draws through wgpu.
-pub fn context(commands: Commands, render_state: Option<RenderState>) -> Context {
-    Context::new(Box::new(Shared { commands, render_state }))
+/// The widgets' shared context, holding the session's `commands`, the `runtime` their calls run on and the window's
+/// wgpu `render_state`, when it draws through wgpu.
+pub fn context(commands: Commands, runtime: Runtime, render_state: Option<RenderState>) -> Context {
+    Context::new(Box::new(Shared { commands, runtime, render_state }))
+}
+
+/// Runs the calls `make` builds on a caller of `api`'s root, in `api`'s context, as one promise on `api`'s runtime, as
+/// `spec` says: a panel's read of several calls, or a command of its model. `make` builds them again for each try.
+pub fn run<T, M, F>(api: &Api, spec: Spec<Failed>, mut make: M) -> Promise<T, Failed>
+where
+    T: Send + 'static,
+    M: FnMut(Caller) -> F + Send + 'static,
+    F: Future<Output = Result<T, Failed>> + Send + 'static,
+{
+    api.run(spec, move |root, cx| make(Caller::in_context(root, cx)))
+}
+
+/// Runs the command `command` makes on a caller of `api`'s root, in `api`'s context, once, on `api`'s runtime: a
+/// command whose arguments are taken, not copied, so neither a failure nor Retry runs it again.
+pub fn spawn<T, F>(api: &Api, name: &'static str, command: impl FnOnce(Caller) -> F) -> Promise<T, Failed>
+where
+    T: Send + 'static,
+    F: Future<Output = Result<T, Failed>> + Send + 'static,
+{
+    Promise::spawn(api.runtime(), name, command(caller(api)))
+}
+
+/// `call` as the call of a promise that never fails: for a call that says its failures in its answer.
+///
+/// # Errors
+///
+/// Never.
+pub async fn answered<T>(call: impl Future<Output = T>) -> Result<T, Failed> {
+    Ok(call.await)
+}
+
+/// A caller of `api`'s root in `api`'s context, for calls a promise of `api`'s runtime makes.
+pub fn caller(api: &Api) -> Caller {
+    Caller::in_context(std::sync::Arc::clone(api.inner()), *api.context())
+}
+
+/// The command API for a panel in the widgets' context `cx`, on the connection of the session's commands.
+///
+/// `None` when `cx` was not made by [context], or while something writes it.
+pub fn api(cx: &Context) -> Option<Api> {
+    let user = cx.user.try_read().ok()?;
+    user.downcast_ref::<Shared>()
+        .map(|shared| shared.commands.caller().promises(shared.runtime.clone()))
 }
 
 /// The session's commands in the widgets' context `cx`.
@@ -61,15 +115,20 @@ mod tests {
     use std::sync::Arc;
     use sw_actors::{Actors, Settings};
     use sw_commands::{Clock as _, SystemClock, Threads};
+    use ve_basics::calls::im_promise::{self, Wake};
 
     #[test]
     fn a_widget_takes_the_commands_the_app_put_in_its_context() {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let made = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
-        let taken = commands(&context(made.clone(), None)).expect("the commands");
+        let (runtime, _manual) = Runtime::manual(Wake::None, im_promise::Settings::default());
+        let shared = context(made.clone(), runtime.clone(), None);
+        let taken = commands(&shared).expect("the commands");
         assert!(Arc::ptr_eq(taken.actors(), made.actors()), "the same session, not a copy");
+        assert!(api(&shared).is_some(), "the panels' client");
         assert!(commands(&Context::new(Box::new(()))).is_none(), "another context holds none");
-        assert!(render_state(&context(made, None)).is_none(), "a window without wgpu has none");
+        assert!(api(&Context::new(Box::new(()))).is_none(), "another context gives no client");
+        assert!(render_state(&context(made, runtime, None)).is_none(), "a window without wgpu has none");
     }
 }

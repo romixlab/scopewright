@@ -1,12 +1,14 @@
 //! What the session's keeping shows, read through the command API, and the commands it sends: every one through the
 //! gate on the window's connection, as the person at it.
 
+use crate::notice::What;
 use std::future::Future;
+use sw_api::Caller;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::{
     ChangeKind, JobInfoOwned, JobStateOwned, KeptOwned, PROJECT_PATH_MAX, ProjectPathOwned, SessionInfoOwned, SpillNote, StorageOwned,
 };
-use sw_panels::Api;
+use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
 
 /// One read of the caller's session and a free path to save it under.
@@ -68,25 +70,13 @@ impl Command {
     pub(crate) fn saves(&self) -> bool {
         matches!(self, Self::Save | Self::SaveAs(_))
     }
-
-    /// The command in words, for a notice: "Save as bench.wwt".
-    pub(crate) fn what(&self) -> String {
-        match self {
-            Self::Save => "Save".to_owned(),
-            Self::SaveAs(path) => format!("Save as {path}"),
-            Self::Close { discard: false } => "Close".to_owned(),
-            Self::Close { discard: true } => "Discard and close".to_owned(),
-            Self::Attach(id) => format!("Focusing session {id} to close it"),
-            Self::Spill => "Spill to disk".to_owned(),
-        }
-    }
 }
 
 /// What a finished call gives the keeping.
 #[derive(Debug)]
 pub(crate) enum Done {
-    /// A read of the session, or why it failed.
-    Read(Result<Shown, String>),
+    /// A read of the session.
+    Read(Shown),
     /// A command ended, or why it failed.
     Sent {
         /// The command.
@@ -103,29 +93,26 @@ fn saves(job: &JobInfoOwned) -> bool {
 }
 
 /// Reads the caller's session, a free path to save it under and the save that runs.
-pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
+pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
-        let shown = async {
-            let info = api.session().current(&cx).await.map_err(|e| e.to_string())?;
-            let storage = api.session().project().storage(&cx).await.map_err(|e| e.to_string())?;
-            let suggested = api
-                .session()
-                .project()
-                .suggest_path(&cx)
-                .await
-                .map(|path| path.0.into_inner())
-                .map_err(|e| e.to_string());
-            let jobs = api.session().jobs().list(&cx).await.map_err(|e| e.to_string())?.into_inner();
-            let saving = jobs.into_iter().find(saves);
-            Ok(Shown { info, storage, suggested, saving })
-        };
-        Done::Read(shown.await)
+        let info = api.session().current(&cx).await?;
+        let storage = api.session().project().storage(&cx).await?;
+        let suggested = api
+            .session()
+            .project()
+            .suggest_path(&cx)
+            .await
+            .map(|path| path.0.into_inner())
+            .map_err(|e| e.to_string());
+        let jobs = api.session().jobs().list(&cx).await?.into_inner();
+        let saving = jobs.into_iter().find(saves);
+        Ok(Done::Read(Shown { info, storage, suggested, saving }))
     }
 }
 
 /// Sends `command`.
-pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + Send + 'static {
+pub(crate) fn send(api: Caller, command: Command) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
         let area = api.session();
@@ -140,6 +127,19 @@ pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + S
             Command::Attach(id) => area.attach(&cx, *id).await.map_err(|e| e.to_string()),
             Command::Spill => area.project().spill(&cx).await.map_err(|e| e.to_string()),
         };
-        Done::Sent { command, result }
+        Ok(Done::Sent { command, result })
+    }
+}
+
+impl What for Command {
+    fn what(&self) -> String {
+        match self {
+            Self::Save => "Save".to_owned(),
+            Self::SaveAs(path) => format!("Save as {path}"),
+            Self::Close { discard: false } => "Close".to_owned(),
+            Self::Close { discard: true } => "Discard and close".to_owned(),
+            Self::Attach(id) => format!("Focusing session {id} to close it"),
+            Self::Spill => "Spill to disk".to_owned(),
+        }
     }
 }

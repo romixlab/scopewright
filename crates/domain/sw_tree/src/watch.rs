@@ -53,6 +53,11 @@ impl Watch {
         self.flow = Flow::Open;
     }
 
+    /// Counts `count` items the reader fell behind on: they came, but the watch never got them.
+    pub fn skip(&mut self, count: Count<Item, u64>) {
+        self.seen = Count::new(self.seen.get().saturating_add(count.get()));
+    }
+
     /// The stream now stands at `flow`.
     pub fn set(&mut self, flow: Flow) {
         self.flow = flow;

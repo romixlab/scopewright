@@ -95,7 +95,7 @@ impl Keeper {
         }
         ui.label(memory_hover(&storage));
         let blocked = self.path_ui(ui);
-        let busy = !self.feed.commands().is_empty();
+        let busy = self.feed.commands_waiting() > 0;
         let busy = busy.then(|| "A command of the session still runs".to_owned());
         let why = blocked.or_else(|| busy.clone());
         let tooltip = "Save the session to this path and go on there; a recording goes on into it";

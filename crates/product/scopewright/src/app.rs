@@ -22,6 +22,7 @@ use crate::session::Session;
 use crate::settings::Layered;
 use crate::window::{Asked, Window, anchored};
 use std::sync::Arc;
+use std::time::Duration;
 use sw_actors_ui::Waiting;
 use sw_api::sw_api_types::SessionId;
 use sw_panels::Opener;
@@ -83,6 +84,8 @@ pub struct App {
     options: MakeOptions,
     /// The wgpu render state a project window's widgets draw through.
     render_state: Option<RenderState>,
+    /// Transient: the runtime every window's panels' calls run on (PLAT-53).
+    calls: im_promise::Runtime,
     /// Asks for a file in place of the system's dialog, such as a test's answer.
     /// How every window asks for files, and where each kind's dialog opens.
     dialogs: Dialogs,
@@ -116,31 +119,40 @@ impl App {
     ///
     /// `guard` is the startup crash guard from `main` (`None` in tests). `build` is the binary's build info, which
     /// the top bar's badge shows. `layered` are the settings `main` loaded.
-    pub fn new(cc: &eframe::CreationContext<'_>, guard: Option<StartupGuard>, build: BuildInfo, layered: Layered) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// When the system starts no thread for the session runtime: no call of the window could run.
+    pub fn new(cc: &eframe::CreationContext<'_>, guard: Option<StartupGuard>, build: BuildInfo, layered: Layered) -> std::io::Result<Self> {
         Self::with_options(cc, guard, move || options(build.clone()), layered)
     }
 
     /// [`Self::new`] on the shell's `options`, such as [`options`] made the same on every machine for a test; each
     /// window's shell takes them anew.
+    ///
+    /// # Errors
+    ///
+    /// When the system starts no thread for the session runtime: no call of the window could run.
     pub fn with_options(
         cc: &eframe::CreationContext<'_>,
         guard: Option<StartupGuard>,
         options: impl Fn() -> ShellOptions + 'static,
         layered: Layered,
-    ) -> Self {
+    ) -> std::io::Result<Self> {
         #[cfg(not(target_arch = "wasm32"))]
         let root = eframe::storage_dir(crate::APP_ID);
         #[cfg(target_arch = "wasm32")]
         let root = None;
         let limits = sw_commands::Limits::of(&layered.settings().session, machine_ram());
-        let (session, no_project) = Session::for_this_user(root, limits);
+        let calls = crate::session::promise_settings(&layered.settings().calls);
+        let (session, calls, no_project) = Session::for_this_user(root, limits, layered.settings().session.threads, calls)?;
         #[cfg(not(target_arch = "wasm32"))]
         let found = session.find_devices();
         // TODO(PLAT-9): put the shell's own arrangement beside the project windows' (`arrange.rs`), on ve_app's
         // `Shell::arrangement` and `Shell::arrange` once vhrd_egui has them.
         #[cfg(not(target_arch = "wasm32"))]
         let mcp = layered.settings().mcp;
-        let mut app = Self::with_session(cc, guard, options, session, layered);
+        let mut app = Self::with_session(cc, guard, options, (session, calls), layered);
         if let Some(error) = no_project {
             app.warn(error);
         }
@@ -154,29 +166,25 @@ impl App {
         // a test's app, made from a session, has no 3D mouse: it would reach the system's spacenavd
         #[cfg(unix)]
         crate::puck::Puck::start_default(&cc.egui_ctx);
-        app
+        Ok(app)
     }
 
-    /// [`Self::with_options`] over `session`, such as one with a fixed person and record for a test. Each problem of
-    /// `layered` is a warning in the bottom bar.
+    /// [`Self::with_options`] over `session`, its panels' calls on `calls`, such as a test's session with a fixed
+    /// person and record, its calls settled by hand. Each problem of `layered` is a warning in the bottom bar.
     pub fn with_session(
         cc: &eframe::CreationContext<'_>,
         guard: Option<StartupGuard>,
         options: impl Fn() -> ShellOptions + 'static,
-        session: Session,
+        (session, calls): (Session, im_promise::Runtime),
         layered: Layered,
     ) -> Self {
-        let logo = ve_basics::load_icon(&cc.egui_ctx, "scopewright-logo", ICON_PNG);
-        let options: MakeOptions = match &logo {
-            Some(texture) => {
-                let logo = Logo::Image(ImageSource::Texture(SizedTexture::from_handle(texture)));
-                Box::new(move || options().logo(logo.clone()))
-            }
-            None => Box::new(options),
-        };
+        // An answer asks for a frame of the window that made the call.
+        let calls = calls.with_wake(im_promise::Wake::egui(&cc.egui_ctx));
+        let slow_frame = layered.settings().calls.slow_frame.millis().map(Duration::from);
+        let (options, logo) = shell_options(&cc.egui_ctx, options, calls.clone(), slow_frame);
         let settings: Settings = cc.storage.and_then(|s| eframe::get_value(s, eframe::APP_KEY)).unwrap_or_default();
         // Every widget takes the session's commands and the render state from the shared context.
-        let cx = sw_panels::context(session.commands().clone(), cc.wgpu_render_state.clone());
+        let cx = sw_panels::context(session.commands().clone(), calls.clone(), cc.wgpu_render_state.clone());
         let shell = Shell::new(cc, cx, options());
         if let Some(moved) = guard.as_ref().and_then(|g| g.recovered.as_ref()) {
             shell.messages().push(Message::new(
@@ -207,24 +215,27 @@ impl App {
         let picker: Option<Arc<dyn Picker>> = None;
         let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
         commands.use_arranger(arranger);
-        let tabs = ProjectTabs::new(commands.caller());
+        let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
         let dialogs = Dialogs {
             picker,
             folders: Folders::new(settings.projects_folder.clone(), settings.audio_folder.clone()),
         };
-        let main = Window::new(shell, &commands, tabs, dialogs.clone(), &layered).recovering(&commands);
+        let main =
+            Window::new(shell, (&commands, &calls), tabs, dialogs.clone(), &layered).recovering(commands.caller().promises(calls.clone()));
         let now = Arc::new(move || commands.now());
         let waiting = Waiting::new(session.commands().actors().clone(), now, &cc.egui_ctx);
+        let opener = Opener::new(session.commands().caller().promises(calls.clone()));
         Self {
             main,
             windows: Vec::new(),
             arrangements,
             options,
             render_state: cc.wgpu_render_state.clone(),
+            calls,
             dialogs,
             settings,
             layered,
-            opener: Opener::new(session.commands().caller()),
+            opener,
             session,
             waiting,
             guard,
@@ -395,7 +406,7 @@ impl App {
 
     /// A project window over `connection` showing `first`, at `at`.
     fn open_window(&mut self, ctx: &egui::Context, connection: sw_commands::Window, first: First, at: Option<Placed>) {
-        let made = ((self.options)(), self.render_state.clone());
+        let made = ((self.options)(), self.render_state.clone(), self.calls.clone());
         let window = ProjectWindow::open(ctx, connection, first, made, self.dialogs.clone(), (&self.layered, at));
         self.windows.push(window);
         self.main.tabs.set_elsewhere(self.windowed());
@@ -473,6 +484,31 @@ impl App {
             index += 1;
         }
     }
+}
+
+/// The shell's options from `options`, its calls in flight from `calls`, a frame slower than `slow_frame` logged,
+/// and the app's logo, which stays loaded while the app runs.
+fn shell_options(
+    ctx: &egui::Context,
+    options: impl Fn() -> ShellOptions + 'static,
+    calls: im_promise::Runtime,
+    slow_frame: Option<Duration>,
+) -> (MakeOptions, Option<TextureHandle>) {
+    let options = move || {
+        let mut options = options();
+        options.shell = options.shell.calls(calls.clone());
+        options.shell.process.slow_frame = slow_frame;
+        options
+    };
+    let logo = ve_basics::load_icon(ctx, "scopewright-logo", ICON_PNG);
+    let options: MakeOptions = match &logo {
+        Some(texture) => {
+            let logo = Logo::Image(ImageSource::Texture(SizedTexture::from_handle(texture)));
+            Box::new(move || options().logo(logo.clone()))
+        }
+        None => Box::new(options),
+    };
+    (options, logo)
 }
 
 impl eframe::App for App {

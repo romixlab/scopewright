@@ -32,6 +32,11 @@ impl Tasks for OnTest {
         self.0.spawn(work);
         Ok(())
     }
+    fn blocking(&self, _name: &str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+        // run at once: the test decides the order
+        work();
+        Ok(())
+    }
 }
 
 /// A session that records a fake Portwright under `pw0`, on a clock the test sets.

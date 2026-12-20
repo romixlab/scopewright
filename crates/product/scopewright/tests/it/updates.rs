@@ -33,6 +33,7 @@ use scopewright::session::Session;
 use scopewright::updates::{RECORDING, UpdateSource, Updates};
 
 use crate::ui::MemStorage;
+use crate::ui::Settled;
 
 /// The clock every age here counts to, in seconds since 1970.
 const NOW: i64 = 1_800_000_000;
@@ -392,13 +393,13 @@ fn a_build_without_keys_says_why_in_the_menu() {
 }
 
 /// The app over `session` with the bar over `fake`, restored from `storage`.
-fn app(fake: &Arc<Fake>, session: Session, storage: &'static MemStorage, relaunch: &Relaunch) -> Harness<'static, App> {
+fn app(fake: &Arc<Fake>, session: Session, storage: &'static MemStorage, relaunch: &Relaunch) -> Harness<'static, Settled> {
     let (fake, relaunch) = (fake.clone(), relaunch.clone());
     let mut h = Harness::builder().with_size(vec2(1100.0, 700.0)).build_eframe(move |cc| {
         cc.storage = Some(storage);
         let layered = scopewright::Layered::defaults(sw_settings::tool("0.0.0"));
         let commands = session.commands().clone();
-        let mut app = App::with_session(cc, None, crate::ui::fixed, session, layered);
+        let mut app = Settled::new(|calls| App::with_session(cc, None, crate::ui::fixed, (session, calls), layered));
         let updates = Updates::new(fake, UpdatesSettings::default(), relaunch, commands).now_unix(NOW);
         app.show_updates(&cc.egui_ctx, updates);
         app

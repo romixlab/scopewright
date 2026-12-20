@@ -15,13 +15,13 @@ use sw_session_ui::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE};
 use wire_weaver::CallContext;
 use ww_si::Millis;
 
-use scopewright::App;
 use scopewright::session::Session;
 
+use crate::ui::Settled;
 use crate::ui::app_on;
 
 /// How many frames an answer of the session may take.
-const FRAMES_MAX: usize = 40;
+pub(crate) const FRAMES_MAX: usize = 40;
 
 /// `session` with a fake Portwright under role `pw0`, cycled once by the person: a tape not saved.
 pub(crate) fn with_data(session: &Session) {
@@ -40,7 +40,7 @@ pub(crate) fn unsaved(session: &Session) -> bool {
 }
 
 /// Steps frames until `shown` holds, at most [FRAMES_MAX].
-pub(crate) fn until(h: &mut Harness<'static, App>, what: &str, shown: impl Fn(&Harness<'static, App>) -> bool) {
+pub(crate) fn until(h: &mut Harness<'static, Settled>, what: &str, shown: impl Fn(&Harness<'static, Settled>) -> bool) {
     for _ in 0..FRAMES_MAX {
         if shown(h) {
             return;
@@ -51,7 +51,7 @@ pub(crate) fn until(h: &mut Harness<'static, App>, what: &str, shown: impl Fn(&H
 }
 
 /// The app over a session with unsaved data, the ask not open.
-fn app_with_data(session: &Session) -> Harness<'static, App> {
+fn app_with_data(session: &Session) -> Harness<'static, Settled> {
     with_data(session);
     let mut h = app_on(session.clone());
     until(&mut h, "the bottom bar shows the session in RAM", |h| h.query_by_label_contains("RAM").is_some());
@@ -60,7 +60,7 @@ fn app_with_data(session: &Session) -> Harness<'static, App> {
 }
 
 /// The ask is open with its three choices.
-pub(crate) fn asks(h: &mut Harness<'static, App>) {
+pub(crate) fn asks(h: &mut Harness<'static, Settled>) {
     until(h, "the close ask", |h| h.query_by_label(ASK_TITLE).is_some());
     h.get_by_label(ASK_SAVE);
     h.get_by_label(ASK_DISCARD);
@@ -117,7 +117,7 @@ fn save_in_the_ask_saves_to_the_suggested_path_then_closes() {
 }
 
 /// Whether some node of `h` has a label holding `text`.
-fn shows(h: &Harness<'static, App>, text: &str) -> bool {
+fn shows(h: &Harness<'static, Settled>, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
 }
 
@@ -168,7 +168,7 @@ fn closing_the_window_while_a_save_runs_waits_for_its_end() {
     until(&mut h, "the jobs show the save", |h| shows(h, "Saving the session"));
     h.input_mut().viewports.entry(ViewportId::ROOT).or_default().events.push(ViewportEvent::Close);
     h.step();
-    let commands = |h: &Harness<'static, App>| {
+    let commands = |h: &Harness<'static, Settled>| {
         h.output()
             .viewport_output
             .get(&ViewportId::ROOT)
@@ -243,7 +243,7 @@ fn the_bar_says_what_happens_at_the_ram_limit_and_spills_from_there() {
     h.get_by_label_contains("Limit: drop oldest").click();
     until(&mut h, "the popover offers a spill", |h| h.query_by_label("Spill to disk").is_some());
     assert!(h.query_by_label("Save as").is_some(), "and Save as");
-    let enabled = |h: &Harness<'static, App>| h.query_by_label("Spill to disk").is_some_and(|b| !b.accesskit_node().is_disabled());
+    let enabled = |h: &Harness<'static, Settled>| h.query_by_label("Spill to disk").is_some_and(|b| !b.accesskit_node().is_disabled());
     until(&mut h, "Spill is on once the popover is laid out", enabled);
     h.get_by_label("Spill to disk").click();
     until(&mut h, "the bar shows the session in the untitled folder", |h| shows(h, "On disk in untitled/"));

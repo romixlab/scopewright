@@ -52,7 +52,7 @@ impl UartWidget {
 impl Widget for UartWidget {
     fn init(&mut self, cx: &Context) {
         let (role, port, send) = (self.role.clone(), self.port.clone(), self.send);
-        self.panel = sw_panels::commands(cx).map(|commands| TerminalPanel::new(commands.caller(), role, port, send));
+        self.panel = sw_panels::api(cx).map(|api| TerminalPanel::new(api, role, port, send));
     }
 
     fn base_title(&self) -> &'static str {

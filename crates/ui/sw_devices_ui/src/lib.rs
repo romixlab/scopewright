@@ -17,7 +17,8 @@ use model::{Command, Done, Shown, Unread};
 use std::collections::BTreeSet;
 use sw_api::sw_devices_api::DeviceInfoOwned;
 use sw_api::sw_session_api::ChangeKind;
-use sw_panels::Changes;
+use sw_panels::{Changes, Failed};
+use ve_basics::calls::im_promise::{Failure, Spec};
 use ve_basics::calls::{Feed, Full};
 use ve_theme::Tone;
 use ve_theme::loading::SkeletonRows;
@@ -94,7 +95,7 @@ impl Asks {
 /// The Devices panel.
 pub struct DevicesPanel {
     api: Api,
-    feed: Feed<Done, Changes>,
+    feed: Feed<Done, Failed, Changes>,
     shown: Option<Shown>,
     unread: Option<Unread>,
     /// What the last command that failed came to, shown until the next one succeeds.
@@ -129,10 +130,29 @@ impl DevicesPanel {
     /// A frame of the panel: reads when something changed, takes the answers of finished commands, and draws; never
     /// blocks.
     pub fn ui(&mut self, ui: &mut Ui) {
+        self.poll(ui.ctx());
+        self.draw(ui);
+    }
+
+    /// Takes the answers of finished reads and commands, and reads when something changed.
+    fn poll(&mut self, ctx: &egui::Context) {
         let api = &self.api;
-        for done in self.feed.poll(ui.ctx(), || model::read(api.clone())) {
-            self.finish(ui.ctx(), done);
+        for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("hub.read"), model::read)) {
+            self.finish(done);
         }
+        if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
+            // What was listed is no longer known to be true.
+            self.unread = Some(Unread::Failed(error));
+            self.shown = None;
+        }
+        if self.feed.commands_waiting() == 0 {
+            // a command lost on its way says no key: none waits, so no device is busy
+            self.busy.clear();
+        }
+    }
+
+    /// Draws the list and its notices, then sends what was asked in it.
+    fn draw(&mut self, ui: &mut Ui) {
         let mut asks = Asks::default();
         let Self { feed, shown, unread, failed, busy, .. } = self;
         if let Some(failed) = failed {
@@ -165,7 +185,9 @@ impl DevicesPanel {
 
     fn send(&mut self, ask: Ask) {
         let Ask { command, what, key } = ask;
-        match self.feed.send(model::send(self.api.clone(), command, what.clone(), key.clone())) {
+        let (api, named, keyed) = (&self.api, what.clone(), key.clone());
+        let send = move |api| model::send(api, command.clone(), named.clone(), keyed.clone());
+        match self.feed.send(|| sw_panels::run(api, Spec::command("hub.send"), send)) {
             Ok(()) => {
                 self.busy.insert(key);
             }
@@ -173,28 +195,22 @@ impl DevicesPanel {
         }
     }
 
-    fn finish(&mut self, ctx: &egui::Context, done: Done) {
+    fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
         match done {
-            Done::Read(read) => {
-                match read {
-                    Ok(shown) => {
-                        self.unread = None;
-                        self.shown = Some(shown);
-                    }
-                    // What was listed is no longer known to be true.
-                    Err(unread) => {
-                        if matches!(unread, Unread::Failed(_)) {
-                            self.feed.read_within(ctx, RETRY.into());
-                        }
-                        self.unread = Some(unread);
-                        self.shown = None;
-                    }
-                }
+            Ok(Done::Read(Ok(shown))) => {
+                self.unread = None;
+                self.shown = Some(shown);
             }
-            Done::Sent { what, key, result } => {
+            // What was listed is no longer known to be true.
+            Ok(Done::Read(Err(unread))) => {
+                self.unread = Some(unread);
+                self.shown = None;
+            }
+            Ok(Done::Sent { what, key, result }) => {
                 self.busy.remove(&key);
                 self.failed = result.err().map(|error| format!("{what} failed: {error}"));
             }
+            Err(failure) => self.failed = Some(format!("A command failed: {failure}")),
         }
     }
 }

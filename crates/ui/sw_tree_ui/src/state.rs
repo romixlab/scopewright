@@ -155,6 +155,11 @@ impl Places {
         self.places.entry(path.clone()).or_default()
     }
 
+    /// Every place with its path.
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = (&Path, &mut Place)> {
+        self.places.iter_mut()
+    }
+
     /// Forgets every place: the device or its API changed.
     pub(crate) fn clear(&mut self) {
         self.places.clear();

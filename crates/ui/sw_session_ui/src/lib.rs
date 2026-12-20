@@ -28,8 +28,9 @@ mod tree;
 use egui::{ScrollArea, Ui};
 use model::{Command, Done, Key, Shown};
 use std::collections::BTreeSet;
-use sw_panels::Changes;
+use sw_panels::{Changes, Failed};
 use ve_basics::calls::Feed;
+use ve_basics::calls::im_promise::{Failure, Spec};
 use ve_theme::loading::SkeletonRows;
 use ve_theme::{EmptyState, Tone};
 use ww_si::Millis;
@@ -69,7 +70,7 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 pub struct SourcesPanel {
     api: Api,
     now: Now,
-    feed: Feed<Done, Changes>,
+    feed: Feed<Done, Failed, Changes>,
     shown: Option<Shown>,
     /// The sources ticked for the next recording; kept while their device is away.
     picked: BTreeSet<Key>,
@@ -96,10 +97,13 @@ impl SourcesPanel {
     /// blocks.
     pub fn ui(&mut self, ui: &mut Ui) {
         let api = &self.api;
-        for done in self.feed.poll(ui.ctx(), || model::read(api.clone())) {
-            self.finish(ui.ctx(), done);
+        for done in self.feed.poll(ui.ctx(), || sw_panels::run(api, Spec::read("sources.read"), model::read)) {
+            self.finish(done);
         }
-        let busy = !self.feed.commands().is_empty();
+        if let Some(error) = sw_panels::failed_read(&mut self.feed, ui.ctx(), RETRY) {
+            self.read_error = Some(error);
+        }
+        let busy = self.feed.commands_waiting() > 0;
         let ask = record::controls(ui, self.shown.as_ref(), &self.picked, busy, &self.now);
         let Self { feed, shown, picked, read_error, failed, .. } = self;
         if let Some(failed) = failed {
@@ -127,24 +131,24 @@ impl SourcesPanel {
     }
 
     fn send(&mut self, command: Command, what: String) {
-        if self.feed.send(model::send(self.api.clone(), command, what.clone())).is_err() {
+        let api = &self.api;
+        let said = what.clone();
+        let make = || sw_panels::run(api, Spec::command("sources.send"), move |api| model::send(api, command.clone(), said.clone()));
+        if self.feed.send(make).is_err() {
             self.failed = Some(format!("{what} was not sent: too many commands wait"));
         }
     }
 
-    fn finish(&mut self, ctx: &egui::Context, done: Done) {
+    fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
         match done {
-            Done::Read(Ok(shown)) => {
+            Ok(Done::Read(shown)) => {
                 self.read_error = None;
                 self.shown = Some(shown);
             }
-            Done::Read(Err(error)) => {
-                self.read_error = Some(error);
-                self.feed.read_within(ctx, RETRY.into());
-            }
-            Done::Sent { what, result } => {
+            Ok(Done::Sent { what, result }) => {
                 self.failed = result.err().map(|error| format!("{what} failed: {error}"));
             }
+            Err(failure) => self.failed = Some(format!("A command failed: {failure}")),
         }
     }
 }

@@ -47,6 +47,7 @@ serde = { workspace = true }
 typetag = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 # the change feeds the tests make
+futures-channel = { workspace = true }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
 

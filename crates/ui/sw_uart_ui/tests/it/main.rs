@@ -15,6 +15,7 @@ use sw_commands::{Clock as _, Commands, SystemClock, Threads};
 use sw_devices::FakeHub;
 use sw_fake_device::FakePortwright;
 use sw_uart_ui::{SendSettings, TerminalPanel};
+use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_uart::{Mode, Second};
@@ -27,7 +28,7 @@ const PORT: &str = "uart[0]";
 
 /// A session of the person with one fake Portwright under [ROLE] when `connected`, its library in a scratch folder.
 struct Bench {
-    api: sw_tree::Api,
+    api: sw_api::Caller,
     device: Arc<FakePortwright>,
     _root: tempfile::TempDir,
 }
@@ -43,7 +44,7 @@ impl Bench {
         let device = Arc::new(FakePortwright::new());
         hub.plug("portwright", "0A1B", device.clone());
         commands.use_hub(Arc::new(hub));
-        let api: sw_tree::Api = commands.caller();
+        let api = commands.caller();
         if connected {
             let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
             block_on(api.hub().connect(&CallContext::local(), role)).expect("found");
@@ -51,13 +52,12 @@ impl Bench {
         Self { api, device, _root: root }
     }
 
-    /// The terminal of [PORT], settled.
+    /// The terminal of [PORT], settled; its calls run on a manual runtime, settled at the start of each frame.
     fn terminal(&self) -> Harness<'static, TerminalPanel> {
-        let panel = TerminalPanel::new(self.api.clone(), ROLE.to_owned(), PORT.to_owned(), SendSettings::default());
-        let mut h = Harness::builder()
-            .with_size(vec2(900.0, 220.0))
-            .wgpu()
-            .build_ui_state(|ui, panel: &mut TerminalPanel| panel.ui(ui), panel);
+        let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
+        let api = self.api.clone().promises(runtime);
+        let panel = TerminalPanel::new(api, ROLE.to_owned(), PORT.to_owned(), SendSettings::default());
+        let mut h = sw_ui_testkit::settled(vec2(900.0, 220.0), manual, TerminalPanel::ui, panel);
         ve_theme::setup(&h.ctx);
         h.run_steps(6);
         h

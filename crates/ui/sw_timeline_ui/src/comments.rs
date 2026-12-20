@@ -17,8 +17,7 @@ use sw_api::sw_api_types::{ActorId, EntryRef, TargetOwned};
 use sw_api::sw_session_api::{COMMENT_MAX, TAG_MAX, TAGS_MAX, TARGETS_MAX};
 use sw_capture::eventfull_store::{Refused, Store, StoreError};
 use sw_commands::Commands;
-use sw_panels::Api;
-use ve_basics::calls::Calls;
+use sw_panels::{Api, Failed, Started};
 use ww_api::prelude::MaxLen;
 
 /// Most changes of the lane that wait to be sent; one past it is refused on the lane's card.
@@ -212,7 +211,7 @@ fn vetoed(why: &'static str) -> CommentError {
 #[derive(Default)]
 pub(crate) struct Sending {
     waiting: Waiting,
-    calls: Calls<Result<(), String>>,
+    calls: Started<()>,
     /// What the last change that failed came to, shown until the next one goes through.
     failed: Option<String>,
 }
@@ -242,12 +241,15 @@ impl Sending {
     fn pump(&mut self, ctx: &egui::Context, api: &Api) {
         let waiting: Vec<Call> = self.waiting.lock().unwrap_or_else(PoisonError::into_inner).drain(..).collect();
         for call in waiting {
-            if self.calls.start(send(api.clone(), call)).is_err() {
+            if self.calls.start(|| sw_panels::spawn(api, "timeline.comment", |caller| send(caller, call))).is_err() {
                 self.failed = Some(format!("A comment change was not sent: {TOO_MANY}"));
             }
         }
-        for done in self.calls.poll(ctx) {
-            self.failed = done.err();
+        for done in self.calls.poll() {
+            self.failed = done.err().map(|failure| format!("The comment change failed: {failure}"));
+        }
+        if !self.calls.is_empty() {
+            ctx.request_repaint();
         }
     }
 
@@ -257,8 +259,8 @@ impl Sending {
     }
 }
 
-/// Calls `call` on `api` as the person at the window; what it came to, in words.
-fn send(api: Api, call: Call) -> impl Future<Output = Result<(), String>> + Send + 'static {
+/// Calls `call` on `api` as the person at the window.
+fn send(api: sw_api::Caller, call: Call) -> impl Future<Output = Result<(), Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
         let session = api.session();
@@ -273,6 +275,6 @@ fn send(api: Api, call: Call) -> impl Future<Output = Result<(), String>> + Send
             Call::Undo => session.history().undo(&cx).await,
             Call::Redo => session.history().redo(&cx).await,
         };
-        done.map_err(|error| format!("The comment change failed: {error}"))
+        done.map_err(Failed::from)
     }
 }

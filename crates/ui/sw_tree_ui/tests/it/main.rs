@@ -20,6 +20,7 @@ use sw_devices::FakeHub;
 use sw_fake_device::{FakeNumbers, FakePortwright};
 use sw_panels::{TraitName, WidgetKind};
 use sw_tree_ui::{Settings, TreePanel};
+use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
@@ -63,7 +64,7 @@ struct View {
 /// A session of the person with one fake Portwright found, connected under [ROLE] when `connected`, and a counting
 /// device found but not connected.
 struct Bench {
-    api: sw_tree::Api,
+    api: sw_api::Caller,
     device: Arc<FakePortwright>,
 }
 
@@ -109,14 +110,13 @@ impl Bench {
 
     /// The view of the device under `role`, settled.
     fn view_of(&self, role: &str) -> Harness<'static, View> {
+        let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
         let view = View {
-            panel: TreePanel::new(self.api.clone(), role.to_owned()),
+            panel: TreePanel::new(self.api.promises(runtime), role.to_owned()),
             settings: Settings::default(),
         };
-        let mut h = Harness::builder()
-            .with_size(vec2(900.0, 420.0))
-            .wgpu()
-            .build_ui_state(|ui, view: &mut View| view.panel.ui(ui, &mut view.settings), view);
+        let ui = |view: &mut View, ui: &mut egui::Ui| view.panel.ui(ui, &mut view.settings);
+        let mut h = sw_ui_testkit::settled(vec2(900.0, 420.0), manual, ui, view);
         ve_theme::setup(&h.ctx);
         h.run_steps(6);
         h

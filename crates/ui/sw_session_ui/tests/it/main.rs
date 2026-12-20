@@ -18,6 +18,7 @@ use sw_api::sw_session_api::{Session as _, SourceInfoOwned, Sources as _};
 use sw_commands::{Clock, Commands, Served, Threads};
 use sw_fake_device::FakePortwright;
 use sw_session_ui::{Api, SourcesPanel};
+use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use wire_weaver::CallContext;
 use wire_weaver::call::BoxFuture;
 use ww_si::Nanos;
@@ -64,15 +65,14 @@ impl Bench {
         Self { clock, commands, served }
     }
 
-    /// The tab over the gated API, once it shows the sources of pw0.
+    /// The tab over the gated API, once it shows the sources of pw0. Its calls run on a manual runtime, settled at
+    /// the start of each frame: what a call answers by then shows in that frame.
     fn harness(&self) -> Harness<'static, SourcesPanel> {
-        let api: Api = sw_api::Caller::local(self.served.clone());
+        let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
+        let api: Api = sw_api::Caller::local(self.served.clone()).promises(runtime);
         let commands = self.commands.clone();
         let panel = SourcesPanel::new(api, Arc::new(move || commands.now()));
-        let mut h = Harness::builder()
-            .with_size(vec2(SIZE[0], SIZE[1]))
-            .wgpu()
-            .build_ui_state(|ui, panel: &mut SourcesPanel| panel.ui(ui), panel);
+        let mut h = sw_ui_testkit::settled(vec2(SIZE[0], SIZE[1]), manual, SourcesPanel::ui, panel);
         ve_theme::setup(&h.ctx);
         until(&mut h, "the sources of pw0", |h| h.query_by_label("pw0").is_some());
         h

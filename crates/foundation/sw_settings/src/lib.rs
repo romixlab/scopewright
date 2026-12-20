@@ -8,6 +8,7 @@
 mod agents;
 mod analysis;
 mod bursts;
+mod calls;
 mod mcp;
 mod projects;
 mod session;
@@ -16,6 +17,7 @@ mod updates;
 pub use agents::AgentsSettings;
 pub use analysis::{AddedRun, AnalysisKind, AnalysisSettings, SaveData};
 pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
+pub use calls::{CallsSettings, SlowFrame};
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
@@ -43,6 +45,8 @@ pub struct Settings {
     /// How a session groups its runs into tapes, when its data in RAM moves to disk, and how much RAM it may hold
     /// (PLAT-8).
     pub session: SessionSettings,
+    /// How the panels' calls run on the session runtime, are tried again and are logged when slow (PLAT-53).
+    pub calls: CallsSettings,
     /// How the window opens projects (PLAT-8).
     pub projects: ProjectsSettings,
     /// What a save keeps of the derived tracks the analyses compute (TL-230).
@@ -94,6 +98,16 @@ mod tests {
             "session.open_max",
             "session.untitled_keep_days",
             "session.fold_from",
+            "session.threads",
+            "calls.calls_max",
+            "calls.follows_max",
+            "calls.follow_queue_max",
+            "calls.slow_after",
+            "calls.poll_slow",
+            "calls.tries_max",
+            "calls.retry_wait",
+            "calls.retry_wait_max",
+            "calls.slow_frame",
             "projects.similar_opens",
             "analysis.spectrogram.save",
             "analysis.spectrogram.added",
@@ -117,6 +131,24 @@ mod tests {
             assert!(key.default.is_some(), "{} has a default", key.key);
         }
         assert_eq!(keys[0].env, "SCOPEWRIGHT_MCP_SOCKET");
+    }
+
+    #[test]
+    fn a_file_turns_the_slow_frame_log_off_or_sets_its_threshold() {
+        use super::SlowFrame;
+        use exact_units::Millis;
+        let tool = tool("0.0.0");
+        let loaded = tool
+            .layers()
+            .text(Layer::User, "/u/scopewright.toml", "[calls]\nslow_frame = \"off\"\n")
+            .load()
+            .expect("it loads");
+        assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+        assert_eq!(loaded.settings.calls.slow_frame.millis(), None);
+        let file = "[calls]\nslow_frame = { millis = 120 }\nretry_wait = 100\n";
+        let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
+        assert_eq!(loaded.settings.calls.slow_frame, SlowFrame::Millis(Millis::new(120)));
+        assert_eq!(loaded.settings.calls.retry_wait, Millis::new(100));
     }
 
     #[test]

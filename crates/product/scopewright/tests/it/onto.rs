@@ -21,10 +21,10 @@ use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
-use scopewright::App;
 use scopewright::session::Session;
 
 use crate::open::{Dropped, over_lanes, sound, until};
+use crate::ui::Settled;
 use crate::ui::app_on;
 
 /// How many frames a read of a file's time may take.
@@ -79,7 +79,7 @@ fn other(session: &Session, first: RunId) -> RunId {
 }
 
 /// Drags `path` over the window with the pointer at `pos`, and steps the frame that draws it.
-fn hover_with(h: &mut Harness<'static, App>, pos: Pos2, path: &Path) {
+fn hover_with(h: &mut Harness<'static, Settled>, pos: Pos2, path: &Path) {
     let file = egui::HoveredFile { path: Some(path.to_path_buf()), mime: String::new() };
     h.input_mut().hovered_files = vec![file];
     h.hover_at(pos);
@@ -87,7 +87,7 @@ fn hover_with(h: &mut Harness<'static, App>, pos: Pos2, path: &Path) {
 }
 
 /// Drops `path` at `pos` after it was dragged there, and steps the frame that takes it.
-fn drop_after_hover(h: &mut Harness<'static, App>, pos: Pos2, path: PathBuf) {
+fn drop_after_hover(h: &mut Harness<'static, Settled>, pos: Pos2, path: PathBuf) {
     hover_with(h, pos, &path);
     h.input_mut().hovered_files.clear();
     h.input_mut().dropped_files.push(Arc::new(Dropped(path)));
@@ -95,7 +95,7 @@ fn drop_after_hover(h: &mut Harness<'static, App>, pos: Pos2, path: PathBuf) {
 }
 
 /// Opens "first.wav" by a drop on the empty timeline; its track, its run, and a point inside the lane area.
-pub(crate) fn first(h: &mut Harness<'static, App>, session: &Session, dir: &Path) -> (TrackId, RunId, Pos2) {
+pub(crate) fn first(h: &mut Harness<'static, Settled>, session: &Session, dir: &Path) -> (TrackId, RunId, Pos2) {
     let pos = over_lanes(h);
     crate::open::drop_at(h, pos, sound(dir, "first.wav"));
     until(h, "the first file is read", |h| h.query_by_label_contains("Opened first.wav").is_some());
@@ -109,7 +109,7 @@ pub(crate) fn first(h: &mut Harness<'static, App>, session: &Session, dir: &Path
 
 /// A point on the sound lane while `path` is dragged, in the column of `near`: rows are hovered from the top until
 /// the lane shows its zones.
-fn lane_point(h: &mut Harness<'static, App>, near: Pos2, path: &Path) -> Pos2 {
+fn lane_point(h: &mut Harness<'static, Settled>, near: Pos2, path: &Path) -> Pos2 {
     let mut y = 0.0;
     while y < h.ctx.content_rect().height() {
         let pos = egui::pos2(near.x, y);
@@ -123,7 +123,7 @@ fn lane_point(h: &mut Harness<'static, App>, near: Pos2, path: &Path) -> Pos2 {
 }
 
 /// The middle of the zone `zone`, while a file is dragged over the lane.
-fn zone_point(h: &Harness<'static, App>, zone: Zone) -> Pos2 {
+fn zone_point(h: &Harness<'static, Settled>, zone: Zone) -> Pos2 {
     h.get_by_label(zone.label()).rect().center()
 }
 
@@ -146,7 +146,7 @@ fn a_drop_on_a_lane_joins_its_track_at_the_drop_and_the_bar_moves_it_to_the_end(
     let pos = egui::pos2(body.left() + 40.0, lane.y);
     drop_after_hover(&mut h, pos, second);
     let under = sw_timeline_ui::time_at(&h.ctx, pos).expect("the lane maps time");
-    let joined = |_: &Harness<'static, App>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
+    let joined = |_: &Harness<'static, Settled>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
     until(&mut h, "the second file joins the first's track", joined);
     assert_eq!(layers(&session).len(), 1, "no track of its own");
     assert!(h.query_by_label(Zone::Append.label()).is_none(), "the zones left with the drop");
@@ -160,7 +160,7 @@ fn a_drop_on_a_lane_joins_its_track_at_the_drop_and_the_bar_moves_it_to_the_end(
     h.run_steps(2);
     h.get_by_label(Zone::Append.label()).click();
     let end = span_of(&session, first_run).1.expect("the first file ended");
-    let moved = |_: &Harness<'static, App>| {
+    let moved = |_: &Harness<'static, Settled>| {
         let found = layers(&session);
         let runs = found.iter().find(|(t, _)| *t == track).map(|(_, runs)| runs.clone()).unwrap_or_default();
         runs.len() == 2 && runs.last().is_some_and(|run| *run != placed && span_of(&session, *run).0 == end)
@@ -179,7 +179,7 @@ fn a_drop_on_append_places_the_file_after_the_tracks_end() {
     lane_point(&mut h, near, &second);
     let append = zone_point(&h, Zone::Append);
     drop_after_hover(&mut h, append, second);
-    let joined = |_: &Harness<'static, App>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
+    let joined = |_: &Harness<'static, Settled>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
     until(&mut h, "the second file joins the first's track", joined);
     let placed = other(&session, first_run);
     let end = span_of(&session, first_run).1.expect("the first file ended");
@@ -222,7 +222,7 @@ fn a_dated_wav_dropped_on_file_time_starts_at_its_date() {
     assert_eq!(said.source, FileTimeSource::ListInfo);
     let lane = lane_point(&mut h, near, &dated);
     let read =
-        |h: &Harness<'static, App>| h.get_by_label(Zone::FileTime.label()).accesskit_node().value().map(|value| String::from(&*value));
+        |h: &Harness<'static, Settled>| h.get_by_label(Zone::FileTime.label()).accesskit_node().value().map(|value| String::from(&*value));
     for _ in 0..FRAMES_MAX {
         if read(&h).is_some_and(|value| value != "reading…") {
             break;
@@ -235,7 +235,7 @@ fn a_dated_wav_dropped_on_file_time_starts_at_its_date() {
     h.snapshot_options("onto_zones", &sw_ui_testkit::snapshot_options());
     let zone = zone_point(&h, Zone::FileTime);
     drop_after_hover(&mut h, zone, dated);
-    let joined = |_: &Harness<'static, App>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
+    let joined = |_: &Harness<'static, Settled>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
     until(&mut h, "the dated file joins the first's track", joined);
     let found = layers(&session);
     let runs = found.iter().find(|(t, _)| *t == track).map(|(_, runs)| runs.as_slice()).unwrap_or_default();
@@ -244,7 +244,7 @@ fn a_dated_wav_dropped_on_file_time_starts_at_its_date() {
 }
 
 /// Runs File, Import, Audio… from the command palette.
-pub(crate) fn import_audio(h: &mut Harness<'static, App>) {
+pub(crate) fn import_audio(h: &mut Harness<'static, Settled>) {
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
     h.run_steps(4);
     h.event(egui::Event::Text("Audio".to_owned()));
@@ -254,13 +254,13 @@ pub(crate) fn import_audio(h: &mut Harness<'static, App>) {
 }
 
 /// Whether radio button `label` is the one chosen.
-pub(crate) fn chosen(h: &Harness<'static, App>, label: &str) -> bool {
+pub(crate) fn chosen(h: &Harness<'static, Settled>, label: &str) -> bool {
     let radio = h.get_by_role_and_label(Role::RadioButton, label);
     radio.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
 }
 
 /// Whether the timeline is fitted to `run`: it shows all of it, with at most a fifth of its length beside it.
-fn fits(h: &Harness<'static, App>, session: &Session, run: RunId) -> bool {
+fn fits(h: &Harness<'static, Settled>, session: &Session, run: RunId) -> bool {
     let (start, end) = span_of(session, run);
     let end = end.expect("the run ended");
     let room = (end.raw() - start.raw()) / 5;
@@ -285,7 +285,7 @@ fn an_import_asks_where_and_appends_to_the_sound_track() {
     assert_eq!(spans(&session).len(), 1, "nothing is read before the answer");
     h.snapshot_options("import_dialog", &sw_ui_testkit::snapshot_options());
     h.get_by_label(sw_session_ui::IMPORT).click();
-    let joined = |_: &Harness<'static, App>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
+    let joined = |_: &Harness<'static, Settled>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
     until(&mut h, "the second file joins the first's track", joined);
     assert!(h.query_by_label(sw_session_ui::IMPORT).is_none(), "the question is answered");
     let placed = other(&session, first_run);
@@ -317,7 +317,7 @@ fn an_import_that_widens_the_track_says_so_first() {
     assert_eq!(spans(&session).len(), 1, "nothing is read before the answer");
     h.snapshot_options("import_dialog_widens", &sw_ui_testkit::snapshot_options());
     h.get_by_label(sw_session_ui::IMPORT).click();
-    let joined = |_: &Harness<'static, App>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
+    let joined = |_: &Harness<'static, Settled>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
     until(&mut h, "the wide file joins the first's track", joined);
     let found = layers(&session);
     let runs = found.iter().find(|(t, _)| *t == track).map(|(_, runs)| runs.clone()).unwrap_or_default();
@@ -388,7 +388,7 @@ fn an_import_of_several_files_imports_all_of_them() {
     until(&mut h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
     assert!(h.query_by_label_contains("Import 2 files").is_some(), "one answer for both");
     h.get_by_label(sw_session_ui::IMPORT).click();
-    let onto = |_: &Harness<'static, App>| layers(&session).iter().filter(|(_, runs)| runs.len() == 3).count() == 1;
+    let onto = |_: &Harness<'static, Settled>| layers(&session).iter().filter(|(_, runs)| runs.len() == 3).count() == 1;
     until(&mut h, "both files go onto the first sound track", onto);
     assert_eq!(layers(&session).len(), 2, "no new track");
 }
@@ -411,7 +411,7 @@ fn an_import_asks_about_each_file_when_told() {
     h.run_steps(2);
     assert!(h.query_by_label_contains("Import third.wav").is_some(), "then the second");
     h.get_by_label(sw_session_ui::DONT_IMPORT).click();
-    let joined = |_: &Harness<'static, App>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
+    let joined = |_: &Harness<'static, Settled>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
     until(&mut h, "the second file joins the first's track", joined);
     h.run_steps(4);
     assert!(h.query_by_label(sw_session_ui::IMPORT).is_none(), "every file is answered");

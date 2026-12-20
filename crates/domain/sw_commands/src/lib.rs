@@ -91,13 +91,13 @@ pub use gate::{BINDINGS_MAX, Gate};
 pub use held_tasks::HeldTasks;
 pub use host::{Clock, Tasks};
 pub use hub::HubArea;
-pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, LayoutsArea};
+pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use library::LibraryArea;
 pub use memory::Limits;
 pub use project::{EXTENSION, ProjectError};
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
-pub use session::{SessionArea, UNTITLED};
+pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, UNTITLED};
 #[cfg(not(target_arch = "wasm32"))]
 pub use spilling::TASK as SPILL_TASK;
 pub use state::PRESENCE_WATCHERS_MAX;

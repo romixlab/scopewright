@@ -5,11 +5,11 @@
 //! the menu offers is `sw_jobs::rate`; this module only sends the chosen command.
 
 use crate::analyse::{Analysis, Call, removed, started};
+use sw_api::Caller;
 use sw_api::sw_session_api::RateInfoOwned;
-use sw_panels::Api;
 
 /// The command of entry `id` of the lane of `rate`, said in words, as a call to send.
-pub(crate) fn command(api: Api, rate: &RateInfoOwned, id: &str) -> Option<(String, Call)> {
+pub(crate) fn command(api: Caller, rate: &RateInfoOwned, id: &str) -> Option<(String, Call)> {
     if id == sw_jobs::rate::REMOVE {
         return Some(removed(api, Analysis::Rate, (rate.input, rate.lane)));
     }

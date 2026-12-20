@@ -33,6 +33,7 @@ use sw_api_types::SessionTime;
 use sw_commands::{Clock, Commands, Threads};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use sw_timeline_ui::{EventTableWidget, HistogramWidget, TimelinePanel};
+use ve_basics::calls::im_promise::{Manual, Runtime, Settings as PromiseSettings, Wake};
 use ve_widget::Widget;
 use ve_widget::context::Context;
 use wire_weaver::CallContext;
@@ -159,6 +160,8 @@ fn the_driving_thread_steps_alone_however_hard_another_thread_reads() {
 struct State {
     panel: TimelinePanel,
     cx: Context,
+    /// The runtime of the panels' calls, settled at the start of each frame.
+    calls: Manual,
     /// A widget beside the timeline, on the right half of the window.
     side: Option<Side>,
 }
@@ -205,10 +208,12 @@ fn harness(commands: Commands) -> Harness<'static, State> {
 /// The headless window with `panel` over the session of `commands`.
 fn harness_of(commands: Commands, mut panel: TimelinePanel) -> Harness<'static, State> {
     let (builder, render_state) = eventfull_headless::gpu_harness();
-    let cx = sw_panels::context(commands, Some(render_state));
+    let (runtime, calls) = Runtime::manual(Wake::None, PromiseSettings::default());
+    let cx = sw_panels::context(commands, runtime, Some(render_state));
     panel.init(&cx);
     builder.with_size(vec2(SIZE[0], SIZE[1])).with_step_dt(1.0 / 60.0).build_ui_state(
         |ui, s: &mut State| {
+            s.calls.settle();
             let Some(side) = &mut s.side else {
                 // A pane of the app has all of its room, whatever the panel draws in it.
                 ui.set_min_size(ui.available_size());
@@ -225,7 +230,7 @@ fn harness_of(commands: Commands, mut panel: TimelinePanel) -> Harness<'static, 
                 side.widget().ui(ui, &s.cx, egui::Id::new("side"))
             });
         },
-        State { panel, cx, side: None },
+        State { panel, cx, calls, side: None },
     )
 }
 

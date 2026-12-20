@@ -1,9 +1,11 @@
 //! What the recovery bar shows, read through the command API, and the commands it sends: every one through the
 //! gate on the window's connection, as the person at the window.
 
+use crate::notice::What;
 use std::future::Future;
+use sw_api::Caller;
 use sw_api::sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, UntitledInfoOwned};
-use sw_panels::Api;
+use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
 
 /// A command of the session area the recovery bar sends.
@@ -15,21 +17,11 @@ pub(crate) enum Command {
     Discard(String),
 }
 
-impl Command {
-    /// The command in words, for a notice: "Open untitled/ab01-0".
-    pub(crate) fn what(&self) -> String {
-        match self {
-            Self::Open(path) => format!("Open {path}"),
-            Self::Discard(path) => format!("Discard {path}"),
-        }
-    }
-}
-
 /// What a finished call gives the recovery bar.
 #[derive(Debug)]
 pub(crate) enum Done {
-    /// A read of the spilled untitled projects left to recover, or why it failed.
-    Read(Result<Vec<UntitledInfoOwned>, String>),
+    /// A read of the spilled untitled projects left to recover.
+    Read(Vec<UntitledInfoOwned>),
     /// A command ended, or why it failed.
     Sent {
         /// The command.
@@ -40,11 +32,11 @@ pub(crate) enum Done {
 }
 
 /// Reads the spilled untitled projects left to recover.
-pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
+pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
-        let list = api.session().untitled(&cx).await.map(MaxLen::into_inner).map_err(|e| e.to_string());
-        Done::Read(list)
+        let list = api.session().untitled(&cx).await?.into_inner();
+        Ok(Done::Read(list))
     }
 }
 
@@ -56,7 +48,7 @@ fn path_of(path: &str) -> Result<ProjectPathOwned, String> {
 }
 
 /// Sends `command`.
-pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + Send + 'static {
+pub(crate) fn send(api: Caller, command: Command) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
         let area = api.session();
@@ -70,6 +62,15 @@ pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + S
                 Err(error) => Err(error),
             },
         };
-        Done::Sent { command, result }
+        Ok(Done::Sent { command, result })
+    }
+}
+
+impl What for Command {
+    fn what(&self) -> String {
+        match self {
+            Self::Open(path) => format!("Open {path}"),
+            Self::Discard(path) => format!("Discard {path}"),
+        }
     }
 }

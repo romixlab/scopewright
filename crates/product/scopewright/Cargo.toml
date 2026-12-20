@@ -25,6 +25,8 @@ logweaver_marks = { workspace = true }
 # the app shell: top and bottom bars, side panels, pages with tiles of their own, palette, settings (PLAT-2)
 ve_app = { workspace = true }
 ve_basics = { workspace = true }
+# the panels' calls as promises (PLAT-53): an answer wakes the window's frame, each call a span in the app's log
+im_promise = { workspace = true, features = ["egui", "logweaver"] }
 # the bottom bar's messages: the notice of a start that failed
 ve_dash = { workspace = true }
 # eframe options safe on Wayland: vsync off there, where a hidden window would block the event loop (vhrd_egui PLT-11)
@@ -94,6 +96,10 @@ logweaver_log = { workspace = true }
 logweaver_tracing = { workspace = true }
 sw_paths = { workspace = true }
 tracing = { workspace = true }
+# the session runtime: workers that serve the window's calls, the blocking pool for disk work (PLAT-53)
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+# the panels' promises on the session runtime
+im_promise = { workspace = true, features = ["tokio"] }
 # the machine's RAM, which the setting session.memory_max takes its share of (PLAT-8)
 ve_os = { workspace = true }
 tracing-subscriber = { workspace = true }
@@ -110,6 +116,8 @@ ww_si = { workspace = true, features = ["std"] }
 ve_spacemouse = { workspace = true }
 
 [dev-dependencies]
+# the calls of a test's window, settled before each frame
+im_promise = { workspace = true, features = ["test-support"] }
 # a save held until the test runs it, for the bottom bar's save readout
 sw_commands = { workspace = true, features = ["test-support"] }
 # a hub in memory, for the Devices page

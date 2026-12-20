@@ -6,12 +6,14 @@ use crate::request::{self, Done, Reach};
 use crate::{bars, screen};
 use egui::Ui;
 use serde::{Deserialize, Serialize};
+use std::future::Future;
+use sw_api::Caller;
 use sw_api::sw_session_api::ChangeKind;
-use sw_panels::Changes;
-use sw_tree::Api;
+use sw_panels::{Api, Changes, Failed};
 use sw_uart::send::{Encoding, LineEnding};
 use sw_uart::terminal::Terminal;
 use ve_basics::calls::Feed;
+use ve_basics::calls::im_promise::{Failure, Follow, Spec};
 use ve_theme::{Tone, UiExt as _};
 use ww_uart::{CapabilitiesOwned, Second, UartConfig};
 
@@ -51,7 +53,7 @@ pub struct TerminalPanel {
     api: Api,
     role: String,
     port: String,
-    feed: Feed<Done, Changes>,
+    feed: Feed<Done, Failed, Changes>,
     reached: Option<Result<Reach, String>>,
     terminal: Terminal,
     receiving: Receiving,
@@ -102,9 +104,14 @@ impl TerminalPanel {
     /// A frame: takes the answers that came, draws the line settings, the screen and the send bar, and sends what the
     /// person asked for.
     pub fn ui(&mut self, ui: &mut Ui) {
-        let (api, role, port) = (self.api.clone(), self.role.clone(), self.port.clone());
-        for done in self.feed.poll(ui.ctx(), || request::load(api, role, port)) {
+        let (api, role, port) = (&self.api, self.role.clone(), self.port.clone());
+        let load = move |api| sw_panels::answered(request::load(api, role.clone(), port.clone()));
+        for done in self.feed.poll(ui.ctx(), || sw_panels::run(api, Spec::read("uart.load"), load)) {
             self.finish(done);
+        }
+        if self.feed.commands_waiting() == 0 {
+            // a request lost on its way says nothing: none waits, so nothing waits for its answer
+            self.waiting = None;
         }
         self.receive(ui.ctx());
         let capabilities = port_state(ui, self.reached.as_ref(), (&self.role, &self.port));
@@ -136,17 +143,20 @@ impl TerminalPanel {
 
     fn ask(&mut self, ask: Ask) {
         let Some(Ok(Reach::Up(port, _))) = &self.reached else { return };
-        let (api, role, port) = (self.api.clone(), self.role.clone(), port.clone());
+        let (role, port) = (self.role.clone(), port.clone());
         let (sent, waiting) = match ask {
-            Ask::Apply => (self.feed.send(request::configure(api, role, port, self.line.clone())), Waiting::Apply),
+            Ask::Apply => {
+                let line = self.line.clone();
+                (self.request("uart.configure", |api| request::configure(api, role, port, line)), Waiting::Apply)
+            }
             Ask::Send => match sw_uart::send::encode(&self.draft, self.send.encoding, self.send.ending) {
-                Ok(bytes) => (self.feed.send(request::send(api, role, port, bytes)), Waiting::Send),
+                Ok(bytes) => (self.request("uart.send", |api| request::send(api, role, port, bytes)), Waiting::Send),
                 Err(why) => {
                     self.last = Some(Err(format!("Not sent: {why}")));
                     return;
                 }
             },
-            Ask::Break => (self.feed.send(request::send_break(api, role, port)), Waiting::Break),
+            Ask::Break => (self.request("uart.break", |api| request::send_break(api, role, port)), Waiting::Break),
         };
         match sent {
             Ok(()) => self.waiting = Some(waiting),
@@ -158,21 +168,39 @@ impl TerminalPanel {
     /// to the device's queries.
     fn receive(&mut self, ctx: &egui::Context) {
         let Some(Ok(Reach::Up(port, _))) = &self.reached else { return };
-        let (api, role, port) = (self.api.clone(), self.role.clone(), port.clone());
-        if self.receiving.wants_open() && self.feed.send(request::open_rx(api.clone(), role.clone(), port.clone())).is_ok() {
-            self.receiving.opening();
+        let (role, port) = (self.role.clone(), port.clone());
+        if self.receiving.wants_open() {
+            let (caller, role, port) = (sw_panels::caller(&self.api), role.clone(), port.clone());
+            let open = move || request::rx(caller.clone(), role.clone(), &port);
+            self.receiving.open(Follow::spawn(self.api.runtime(), "uart.rx", open));
         }
         self.receiving.poll(ctx, &mut self.terminal);
         let mut answer = Vec::new();
         while let Some(bytes) = self.terminal.next_answer() {
             answer.extend_from_slice(bytes.as_bytes());
         }
-        if !answer.is_empty() && self.feed.send(request::answer(api, role, port, answer)).is_err() {
+        if !answer.is_empty() && self.request("uart.answer", |api| request::answer(api, role, port, answer)).is_err() {
             self.last = Some(Err("The answer to the device's query was not sent: too many requests wait".to_owned()));
         }
     }
 
-    fn finish(&mut self, done: Done) {
+    /// Sends the request `make` makes, `name`, once.
+    fn request<F>(&mut self, name: &'static str, make: impl FnOnce(Caller) -> F) -> Result<(), ve_basics::calls::Full>
+    where
+        F: Future<Output = Done> + Send + 'static,
+    {
+        let api = &self.api;
+        self.feed.send(|| sw_panels::spawn(api, name, |caller| sw_panels::answered(make(caller))))
+    }
+
+    fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
+        let done = match done {
+            Ok(done) => done,
+            Err(failure) => {
+                self.last = Some(Err(format!("A request failed: {failure}")));
+                return;
+            }
+        };
         match done {
             Done::Loaded(reached) => {
                 if !matches!(reached, Ok(Reach::Up(..))) {
@@ -180,7 +208,6 @@ impl TerminalPanel {
                 }
                 self.reached = Some(reached);
             }
-            Done::Opened(opened) => self.receiving.opened(opened),
             Done::Answered(sent) => {
                 if let Err(why) = sent {
                     self.last = Some(Err(format!("The answer to the device's query was not sent: {why}")));

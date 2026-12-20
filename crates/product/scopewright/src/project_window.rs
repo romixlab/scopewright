@@ -51,27 +51,27 @@ pub(crate) enum First {
 
 impl ProjectWindow {
     /// A window over `connection` showing `first`, its shell from `options`, at `at`, else beside the main window. Its widgets
-    /// draw through `render_state`; its files are asked for through `dialogs`.
+    /// draw through `render_state` and call on `calls`; its files are asked for through `dialogs`.
     pub(crate) fn open(
         ctx: &egui::Context,
         connection: sw_commands::Window,
         first: First,
-        (options, render_state): (ShellOptions, Option<RenderState>),
+        (options, render_state, calls): (ShellOptions, Option<RenderState>, im_promise::Runtime),
         dialogs: Dialogs,
         (layered, at): (&Layered, Option<Placed>),
     ) -> Self {
         let at = at.unwrap_or_else(|| beside(ctx));
         let commands = connection.commands().clone();
         let key = format!("project-window-{}", connection.connection().0);
-        let cx = sw_panels::context(commands.clone(), render_state);
+        let cx = sw_panels::context(commands.clone(), calls.clone(), render_state);
         let options = options.persist(false).scope(key.clone());
         let shell = Shell::with_load(ctx, None, cx, options);
         let tabs = match first {
-            First::Session(id) => ProjectTabs::only(commands.caller(), id),
-            First::Project(path) => ProjectTabs::opening(commands.caller(), path),
+            First::Session(id) => ProjectTabs::only(commands.caller().promises(calls.clone()), id),
+            First::Project(path) => ProjectTabs::opening(commands.caller().promises(calls.clone()), path),
         };
         Self {
-            window: Window::new(shell, &commands, tabs, dialogs, layered),
+            window: Window::new(shell, (&commands, &calls), tabs, dialogs, layered),
             _connection: connection,
             viewport: egui::ViewportId::from_hash_of(&key),
             at: Some(at),

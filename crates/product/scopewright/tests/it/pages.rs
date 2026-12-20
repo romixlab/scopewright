@@ -4,9 +4,9 @@
 use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use scopewright::App;
 use scopewright::pages::Page;
 
+use crate::ui::Settled;
 use crate::ui::{app, held_app};
 
 /// What the Devices panel says in a session without the device list.
@@ -22,7 +22,7 @@ fn empty_title(page: Page) -> &'static str {
     }
 }
 
-fn shown(h: &Harness<'_, App>, page: Page) -> bool {
+fn shown(h: &Harness<'_, Settled>, page: Page) -> bool {
     match page {
         // Both always hold their panel; the session of these tests has no device list and no track.
         Page::Timeline => h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_some(),
@@ -32,7 +32,7 @@ fn shown(h: &Harness<'_, App>, page: Page) -> bool {
 }
 
 /// Only `page` of the four is drawn.
-fn assert_alone(h: &Harness<'_, App>, page: Page) {
+fn assert_alone(h: &Harness<'_, Settled>, page: Page) {
     assert_eq!(h.state().page(), page);
     for other in Page::ALL {
         assert_eq!(shown(h, other), other == page, "{page:?} shown: {other:?} drawn");
@@ -127,7 +127,7 @@ fn a_fresh_layout_opens_the_sources_tool() {
 }
 
 /// Whether the rail's icon `label` is drawn on: a page lit, a tool pressed.
-fn on(h: &Harness<'_, App>, label: &str) -> bool {
+fn on(h: &Harness<'_, Settled>, label: &str) -> bool {
     crate::ui::rail_button(h, label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
 }
 

@@ -144,12 +144,11 @@ mod hover {
     use eventfull_timeline::widget::Timeline;
     use eventfull_view::Orientation;
     use std::path::PathBuf;
+    use sw_api::Caller;
     use sw_api::sw_session_api::{FilePathOwned, FileTime, FileTimeSource, PROJECT_PATH_MAX};
     use sw_api_types::{SessionTime, TrackRef};
     use sw_capture::eventfull_store::Store;
-    use sw_panels::Api;
-    use sw_panels::clock;
-    use ve_basics::calls::Calls;
+    use sw_panels::{Api, Started, clock};
     use ve_theme::Tokens;
     use ww_api::prelude::MaxLen;
 
@@ -160,7 +159,7 @@ mod hover {
     #[derive(Default)]
     pub(crate) struct Hover {
         /// The reads of a file's time on their way.
-        calls: Calls<(PathBuf, Read)>,
+        calls: Started<(PathBuf, Read)>,
         /// The file asked about last, and its answer once it came.
         known: Option<(PathBuf, Option<Read>)>,
     }
@@ -170,12 +169,25 @@ mod hover {
         /// `orientation` says, while a file is dragged there; asks `api` the time the file says it was made. Keeps
         /// the zones for [`super::onto_at`] at the frame a file is dropped, and forgets them once nothing hovers.
         pub(crate) fn frame(&mut self, ui: &mut Ui, api: Option<&Api>, (timeline, store, orientation): (&Timeline, &Store, Orientation)) {
-            for (file, read) in self.calls.poll(ui.ctx()) {
-                if let Some((known, answer)) = &mut self.known
-                    && *known == file
-                {
-                    *answer = Some(read);
+            for done in self.calls.poll() {
+                match done {
+                    Ok((file, read)) => {
+                        if let Some((known, answer)) = &mut self.known
+                            && *known == file
+                        {
+                            *answer = Some(read);
+                        }
+                    }
+                    // A read that failed this way names no file: it can only be the one asked about last.
+                    Err(failure) => {
+                        if let Some((_, answer @ None)) = &mut self.known {
+                            *answer = Some(Err(failure.to_string()));
+                        }
+                    }
                 }
+            }
+            if !self.calls.is_empty() {
+                ui.ctx().request_repaint();
             }
             let (hovered, count, dropped) = ui.ctx().input(|input| {
                 let first = input.raw.hovered_files.first().and_then(|file| file.path.clone());
@@ -209,14 +221,14 @@ mod hover {
             if self.known.as_ref().is_some_and(|(known, _)| known == file) {
                 return;
             }
-            let Some(api) = api.cloned() else { return };
+            let Some(api) = api else { return };
             let path = file.to_path_buf();
             self.known = Some((path.clone(), None));
-            let call = async move {
-                let read = file_time(&api, &path).await;
-                (path, read)
+            let call = |caller: Caller| async move {
+                let read = file_time(&caller, &path).await;
+                Ok((path, read))
             };
-            if self.calls.start(call).is_err() {
+            if self.calls.start(|| sw_panels::spawn(api, "session.tapes.file_time", call)).is_err() {
                 let file = file.to_path_buf();
                 self.known = Some((file, Some(Err("too many reads of a file's time wait".to_owned()))));
             }
@@ -224,7 +236,7 @@ mod hover {
     }
 
     /// `session.tapes.file_time` of `file`.
-    async fn file_time(api: &Api, file: &std::path::Path) -> Read {
+    async fn file_time(api: &Caller, file: &std::path::Path) -> Read {
         let text = file.to_str().ok_or_else(|| "its path is not text".to_owned())?;
         let path = MaxLen::<String, PROJECT_PATH_MAX>::new(text.to_owned())
             .map_err(|e| format!("a path is at most {PROJECT_PATH_MAX} bytes: {e}"))?;

@@ -62,7 +62,31 @@ reason = "ui: raised from the tier level for a workspace without a backlog"
 
 [lints.ui-blocking-call]
 level = "deny"
-reason = "ui: raised from the tier level for a workspace without a backlog"
+# the defaults, and the hand-polled futures the panels' calls moved off the frame from (PLAT-53)
+functions = [
+    "std::thread::sleep",
+    "std::fs::read",
+    "std::fs::read_to_string",
+    "std::fs::write",
+    "std::fs::read_dir",
+    "std::fs::copy",
+    "std::fs::rename",
+    "std::fs::remove_file",
+    "std::fs::remove_dir_all",
+    "std::fs::create_dir_all",
+    "std::fs::metadata",
+    "std::fs::File::open",
+    "std::fs::File::create",
+    "std::net::TcpStream::connect",
+    "reqwest::blocking::get",
+    "ureq::get",
+    "ureq::post",
+    "futures::executor::block_on",
+    "futures_lite::future::block_on",
+    "pollster::block_on",
+    "std::task::Context::from_waker",
+]
+reason = "ui: raised from the tier level for a workspace without a backlog; a call polled in a frame blocks it too"
 
 [lints.ui-colour-literal]
 level = "deny"

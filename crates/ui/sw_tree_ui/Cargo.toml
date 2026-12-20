@@ -23,7 +23,7 @@ sw_panels = { workspace = true }
 # the command API's local traits: hub, layouts and devices through the gate
 sw_api = { workspace = true, features = ["local"] }
 sw_tree = { workspace = true }
-# the fold of a stream's earlier items
+# the fold of a stream's earlier items, the streams followed off the UI thread
 ve_basics = { workspace = true }
 # the brand colours and Phosphor
 ve_theme = { workspace = true, features = ["phosphor"] }
@@ -32,6 +32,8 @@ wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 # the model of the device's API
 ww_self = { workspace = true, features = ["std"] }
+# the count of items a watch fell behind on
+ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }

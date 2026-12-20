@@ -10,10 +10,14 @@ license.workspace = true
 publish = false
 
 [dependencies]
-egui_kittest = { workspace = true, features = ["snapshot"] }
+egui = { workspace = true }
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 # "fixed-version": every UI test binary that depends on this crate reports a fixed api version for the fakes, so a
 # release changes no snapshot that shows it (feature unification turns it on workspace-wide for that binary).
 sw_fake_device = { workspace = true, features = ["fixed-version"] }
+# the runtime a test settles by hand before each frame; this crate exists for tests and never ships
+# spirit-level: allow(C0015) a *_testkit crate, which test-crates exempts from the rest of the lint
+im_promise = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

@@ -3,14 +3,16 @@
 
 use crate::dedicated::{self, Walked};
 use crate::level::{self, Draw};
-use crate::request::{self, Ask, Done};
+use crate::request::{self, Ask, Done, Pending};
 use crate::state::{Answer, Indices, Last, Op, Places, Settings};
 use crate::watching::Lives;
 use egui::{ScrollArea, Ui};
 use std::sync::Arc;
+use sw_api::Caller;
 use sw_api::sw_session_api::ChangeKind;
-use sw_panels::Changes;
-use sw_tree::{Api, Flow, Path, Reached, Watch};
+use sw_panels::{Api, Changes, Failed};
+use sw_tree::{Flow, Path, Reached, Watch};
+use ve_basics::calls::im_promise::{Failure, Follow, Spec};
 use ve_basics::calls::{Feed, Full};
 use ve_theme::{Tone, UiExt as _};
 use ww_self::ApiBundleOwned;
@@ -19,7 +21,7 @@ use ww_self::ApiBundleOwned;
 pub struct TreePanel {
     api: Api,
     role: String,
-    feed: Feed<Done, Changes>,
+    feed: Feed<Done, Failed, Changes>,
     reached: Option<Result<Reached, String>>,
     /// The API the device served when last connected: the places belong to it, kept while the device is away.
     served: Option<String>,
@@ -29,6 +31,8 @@ pub struct TreePanel {
     ticket: u64,
     /// "Open all" waits for the arrays on its way.
     walking: bool,
+    /// A request was sent since none waited last.
+    sent: bool,
     /// What the last action that failed came to, shown until the next one succeeds.
     failed: Option<String>,
 }
@@ -47,6 +51,7 @@ impl TreePanel {
             lives: Lives::default(),
             ticket: 0,
             walking: false,
+            sent: false,
             failed: None,
         }
     }
@@ -59,9 +64,14 @@ impl TreePanel {
     /// A frame of the view with `settings`: reaches the device when its role changed, takes the answers and the
     /// stream items that came, draws, and sends what the drawing asked for.
     pub fn ui(&mut self, ui: &mut Ui, settings: &mut Settings) {
-        let (api, role) = (self.api.clone(), self.role.clone());
-        for done in self.feed.poll(ui.ctx(), || request::reach(api, role)) {
+        let (api, role) = (&self.api, self.role.clone());
+        let reach = move |api| sw_panels::answered(request::reach(api, role.clone()));
+        for done in self.feed.poll(ui.ctx(), || sw_panels::run(api, Spec::read("tree.reach"), reach)) {
             self.finish(done);
+        }
+        if self.sent && self.feed.commands_waiting() == 0 {
+            self.sent = false;
+            self.lost();
         }
         self.lives.poll(ui.ctx(), &mut self.places);
         if let Some(failed) = &self.failed {
@@ -116,7 +126,8 @@ impl TreePanel {
     }
 
     fn ask_connect(&mut self) {
-        if self.feed.send(request::connect(self.api.clone(), self.role.clone())).is_err() {
+        let role = self.role.clone();
+        if self.request("tree.connect", |api| request::connect(api, role)).is_err() {
             self.failed = Some("Reconnect was not sent: too many requests wait".to_owned());
         }
     }
@@ -128,36 +139,73 @@ impl TreePanel {
     }
 
     fn ask(&mut self, ask: Ask, model: &ApiBundleOwned) {
-        let (api, role) = (self.api.clone(), self.role.clone());
+        let role = self.role.clone();
         match ask {
             Ask::Indices(path) => {
-                if self.feed.send(request::indices(api, role, path.clone())).is_err() {
+                let at = path.clone();
+                if self.request("tree.indices", |api| request::indices(api, role, at)).is_err() {
                     self.places.entry(&path).indices = None;
                 }
             }
             Ask::Request { path, op, bytes } => {
                 let ticket = self.next_ticket();
-                let sent = self.feed.send(request::request(api, role, path.clone(), op, bytes, ticket));
+                let at = path.clone();
+                let sent = self.request("tree.request", |api| request::request(api, role, at, op, bytes, ticket));
                 self.places.entry(&path).last = Some(waiting(op, ticket, sent));
             }
-            Ask::Watch { path, args } => {
-                let ticket = self.next_ticket();
-                let sent = self.feed.send(request::watch(api, role, path.clone(), args, ticket));
-                let place = self.places.entry(&path);
-                let mut watch = Watch::new();
-                if sent.is_err() {
-                    watch.set(Flow::Failed("not sent: too many requests wait".to_owned()));
-                }
-                place.watch = Some(watch);
-                place.last = Some(waiting(Op::Call, ticket, sent));
-            }
+            Ask::Watch { path, args } => self.watch(path, args),
             Ask::Stop(path) => self.lives.stop(&path, &mut self.places),
             Ask::Views(views) => {
-                if self.feed.send(request::views(api, role, views)).is_err() {
+                if self.request("tree.views", |api| request::views(api, role, views)).is_err() {
                     self.failed = Some("The views were not opened: too many requests wait".to_owned());
                 }
             }
             Ask::OpenAll => self.walk(model),
+        }
+    }
+
+    /// Opens the stream at `path` with the bytes of its arguments `args` and watches it, unless [`LIVE_MAX`] others
+    /// are watched.
+    ///
+    /// [`LIVE_MAX`]: crate::watching::LIVE_MAX
+    fn watch(&mut self, path: Path, args: Vec<u8>) {
+        let ticket = self.next_ticket();
+        let (caller, role, at) = (sw_panels::caller(&self.api), self.role.clone(), path.clone());
+        let open = move || request::watch(caller.clone(), role.clone(), &at, args.clone());
+        let runtime = self.api.runtime();
+        let added = self.lives.add(path.clone(), ticket, || Follow::spawn(runtime, "tree.watch", open));
+        let place = self.places.entry(&path);
+        let mut watch = Watch::new();
+        place.last = Some(match added {
+            Ok(()) => Last { op: Op::Call, answer: Answer::Waiting, ticket },
+            Err(why) => {
+                watch.set(Flow::Failed(why.clone()));
+                Last::refused(Op::Call, why)
+            }
+        });
+        place.watch = Some(watch);
+    }
+
+    /// Sends the request `make` makes, `name`, once.
+    fn request(&mut self, name: &'static str, make: impl FnOnce(Caller) -> Pending) -> Result<(), Full> {
+        let api = &self.api;
+        let sent = self.feed.send(|| sw_panels::spawn(api, name, |caller| sw_panels::answered(make(caller))));
+        self.sent |= sent.is_ok();
+        sent
+    }
+
+    /// No request waits: one lost on its way leaves no place waiting for its answer. A watched stream's opening is
+    /// answered by its stream.
+    fn lost(&mut self) {
+        let lost = || "no answer came".to_owned();
+        for (path, place) in self.places.iter_mut() {
+            if place.indices == Some(Indices::Asked) {
+                place.indices = Some(Indices::Failed(lost()));
+            }
+            let waits = place.last.as_mut().filter(|last| last.answer == Answer::Waiting);
+            if let Some(last) = waits.filter(|_| !self.lives.is_live(path)) {
+                last.answer = Answer::Failed(lost());
+            }
         }
     }
 
@@ -176,7 +224,14 @@ impl TreePanel {
         }
     }
 
-    fn finish(&mut self, done: Done) {
+    fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
+        let done = match done {
+            Ok(done) => done,
+            Err(failure) => {
+                self.failed = Some(format!("A request failed: {failure}"));
+                return;
+            }
+        };
         match done {
             Done::Reached(reached) => self.reach(reached),
             Done::Indices { path, result } => {
@@ -188,7 +243,6 @@ impl TreePanel {
                     last.answer = result.map_or_else(Answer::Failed, Answer::Bytes);
                 }
             }
-            Done::Opened { path, ticket, result } => self.opened(path, ticket, result),
             Done::Views(result) | Done::Connected(result) => self.failed = result.err(),
         }
     }
@@ -210,28 +264,6 @@ impl TreePanel {
             }
         }
         self.reached = Some(reached);
-    }
-
-    fn opened(&mut self, path: Path, ticket: u64, result: Result<(Vec<u8>, wire_weaver::call::ItemStream<Vec<u8>>), String>) {
-        let place = self.places.entry(&path);
-        let current = place.last.as_ref().is_some_and(|last| last.ticket == ticket);
-        let watch = place.watch.get_or_insert_with(Watch::new);
-        let opened = match result {
-            Ok((opened, items)) => {
-                match self.lives.add(path, items) {
-                    Ok(()) => watch.set(Flow::Open),
-                    Err(why) => watch.set(Flow::Failed(why)),
-                }
-                Answer::Bytes(opened)
-            }
-            Err(why) => {
-                watch.set(Flow::Failed(why.clone()));
-                Answer::Failed(why)
-            }
-        };
-        if current && let Some(last) = place.last.as_mut() {
-            last.answer = opened;
-        }
     }
 }
 

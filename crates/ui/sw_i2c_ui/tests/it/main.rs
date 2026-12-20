@@ -15,6 +15,7 @@ use sw_commands::{Clock as _, Commands, SystemClock, Threads};
 use sw_devices::FakeHub;
 use sw_fake_device::FakePortwright;
 use sw_i2c_ui::CommanderPanel;
+use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
@@ -29,7 +30,7 @@ const CHIP: u8 = 0x68;
 
 /// A session of the person with one fake Portwright connected under [ROLE], its library in a scratch folder.
 struct Bench {
-    api: sw_tree::Api,
+    api: sw_api::Caller,
     device: Arc<FakePortwright>,
     _root: tempfile::TempDir,
 }
@@ -48,19 +49,17 @@ impl Bench {
         device.i2cs()[0].add_chip(CHIP, &registers);
         hub.plug("portwright", "0A1B", device.clone());
         commands.use_hub(Arc::new(hub));
-        let api: sw_tree::Api = commands.caller();
+        let api = commands.caller();
         let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
         block_on(api.hub().connect(&CallContext::local(), role)).expect("found");
         Self { api, device, _root: root }
     }
 
-    /// The commander of [BUS], settled.
+    /// The commander of [BUS], settled; its calls run on a manual runtime, settled at the start of each frame.
     fn commander(&self) -> Harness<'static, CommanderPanel> {
-        let panel = CommanderPanel::new(self.api.clone(), ROLE.to_owned(), BUS.to_owned());
-        let mut h = Harness::builder()
-            .with_size(vec2(760.0, 96.0))
-            .wgpu()
-            .build_ui_state(|ui, panel: &mut CommanderPanel| panel.ui(ui), panel);
+        let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
+        let panel = CommanderPanel::new(self.api.clone().promises(runtime), ROLE.to_owned(), BUS.to_owned());
+        let mut h = sw_ui_testkit::settled(vec2(760.0, 96.0), manual, CommanderPanel::ui, panel);
         ve_theme::setup(&h.ctx);
         h.run_steps(6);
         h

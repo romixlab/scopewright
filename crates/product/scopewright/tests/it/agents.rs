@@ -69,7 +69,7 @@ fn poll(call: &mut Call) -> Option<Result<Vec<u8>, Error>> {
 }
 
 /// Opens the Agents tool in the left panel.
-fn agents_tool(h: &mut egui_kittest::Harness<'static, scopewright::App>) {
+fn agents_tool(h: &mut egui_kittest::Harness<'static, crate::ui::Settled>) {
     crate::ui::rail_button(h, sw_actors_ui::AGENTS_TITLE).click();
     h.run_steps(4);
 }

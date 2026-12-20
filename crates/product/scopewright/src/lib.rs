@@ -13,6 +13,8 @@ pub mod logging;
 pub mod pages;
 mod project_window;
 mod puck;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod runtime;
 pub mod session;
 pub mod settings;
 #[cfg(not(target_arch = "wasm32"))]

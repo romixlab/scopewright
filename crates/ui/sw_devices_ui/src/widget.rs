@@ -1,6 +1,6 @@
 //! The Devices panel as a widget of the app's tiles: it takes the session's commands from the widgets' context.
 
-use crate::{Api, DEVICES_TITLE, DevicesPanel};
+use crate::{DEVICES_TITLE, DevicesPanel};
 use egui::{Id, Ui};
 use serde::{Deserialize, Serialize};
 use ve_widget::context::Context;
@@ -30,10 +30,7 @@ pub struct DevicesWidget {
 #[typetag::serde]
 impl Widget for DevicesWidget {
     fn init(&mut self, cx: &Context) {
-        self.panel = sw_panels::commands(cx).map(|commands| {
-            let api: Api = commands.caller();
-            DevicesPanel::new(api)
-        });
+        self.panel = sw_panels::api(cx).map(DevicesPanel::new);
     }
 
     fn base_title(&self) -> &'static str {

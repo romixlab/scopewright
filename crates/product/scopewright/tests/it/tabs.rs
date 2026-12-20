@@ -19,12 +19,12 @@ use wire_weaver::CallContext;
 use wire_weaver::prelude::MaxLen;
 use ww_si::Nanos;
 
-use scopewright::App;
 use scopewright::session::Session;
 
 use crate::agents::StillClock;
 use crate::analysis::ended;
 use crate::keep::{asks, until, with_data};
+use crate::ui::Settled;
 use crate::ui::app_on;
 
 /// The project file `file` as the session area takes it.
@@ -46,14 +46,14 @@ pub(crate) fn current(session: &Session) -> SessionId {
 
 /// Whether the tab named `name` is the focused one. The timeline's head names the session too, as a label: the tab is
 /// the node with a selected state.
-pub(crate) fn focused(h: &Harness<'static, App>, name: &str) -> bool {
+pub(crate) fn focused(h: &Harness<'static, Settled>, name: &str) -> bool {
     h.query_all_by_label(name)
         .find(|n| n.accesskit_node().toggled().is_some())
         .is_some_and(|tab| tab.accesskit_node().toggled() == Some(Toggled::True))
 }
 
 /// Clicks the close button of the oldest tab named `name`: two untitled sessions share a name.
-fn close_first(h: &mut Harness<'static, App>, name: &str) {
+fn close_first(h: &mut Harness<'static, Settled>, name: &str) {
     let label = close_label(name);
     h.query_all_by_label(&label).next().unwrap_or_else(|| panic!("no tab named {name}")).click();
 }
@@ -94,7 +94,7 @@ fn hum(session: &Session, dir: &Path) {
     assert_eq!(ended(session, opened.job), JobStateOwned::Done, "the hum is read");
 }
 
-fn timeline_empty(h: &Harness<'static, App>) -> bool {
+fn timeline_empty(h: &Harness<'static, Settled>) -> bool {
     h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_some()
 }
 
@@ -179,7 +179,7 @@ fn closing_an_unsaved_tab_asks_save_discard_or_cancel() {
 /// Opens "rig", then "bench" (similar to it, under `root`), until the comparison's tab is focused and its timeline
 /// draws both projects' lanes (PLAT-32). Every invariant of the compare holds on return, so a caller that runs this
 /// many times over checks only what it came for (PLAT-36).
-fn rig_vs_bench(root: &Path) -> (Session, Harness<'static, App>) {
+fn rig_vs_bench(root: &Path) -> (Session, Harness<'static, Settled>) {
     let session = Session::on_files_at("roman", [1; 16], (root.to_owned(), sw_commands::Limits::default()), Arc::new(StillClock))
         .expect("an untitled project");
     let (area, cx) = (session.served().session(), CallContext::local());

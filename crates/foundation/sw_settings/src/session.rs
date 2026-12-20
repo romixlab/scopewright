@@ -58,6 +58,9 @@ pub struct SessionSettings {
     /// (FILE-13, TL-50); a session of undated runs shows true time. The default is 600, 10 min.
     #[schemars(with = "u32")]
     pub fold_from: Secs<u32>,
+    /// Worker threads of the session runtime, which serve the window's calls so none runs on the GUI thread; disk
+    /// work runs on a pool beside them. Read at start. The default is 2 (PLAT-53).
+    pub threads: NonZeroUsize,
 }
 
 impl Default for SessionSettings {
@@ -73,6 +76,7 @@ impl Default for SessionSettings {
             open_max: NonZeroUsize::new(16).expect("not zero"),
             untitled_keep: Days::new(14),
             fold_from: Secs::new(600),
+            threads: NonZeroUsize::new(2).expect("not zero"),
         }
     }
 }

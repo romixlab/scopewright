@@ -53,6 +53,9 @@ const _: () = assert!(sw_layouts::ROLES_MAX == sw_devices_api::ROLES_MAX, "a lay
 const _: () = assert!(sw_layouts::SERIAL_MAX == sw_devices_api::SERIAL_MAX, "a pin holds a hub's serial");
 const _: () = assert!(sw_layouts::WIDGETS_MAX == LAYOUT_WIDGETS_MAX, "`widgets` answers every widget of a layout");
 
+/// The name of `layouts.import`'s read of the file, run through [Tasks::blocking](crate::Tasks::blocking).
+pub const IMPORT_TASK: &str = "sw-layout-import";
+
 /// The saved layouts and where agents may read and write layout files.
 pub(crate) struct Files {
     folders: Folders,
@@ -220,7 +223,10 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
     async fn import(&self, cx: &CallContext, path: Path) -> Reply<LayoutInfoOwned> {
         let files = self.files()?;
         let from = self.confined((cx, Access::Read), &files, &path)?;
-        let name = files.shelf.import(&from).map_err(|e| api(e, 0))?;
+        let shelf = Arc::clone(&files);
+        let name = crate::host::blocking(&*self.process.tasks, IMPORT_TASK, move || shelf.shelf.import(&from))
+            .await?
+            .map_err(|e| api(e, 0))?;
         self.process.note(ChangeKind::Layout);
         Ok(info(name.as_str(), false, &self.current()))
     }

@@ -4,8 +4,7 @@
 use eventfull_view::LayoutOwned;
 use sw_api::sw_session_api::{LAYOUT_BYTES_MAX, ViewLayoutOwned};
 use sw_commands::Commands;
-use sw_panels::Api;
-use ve_basics::calls::Calls;
+use sw_panels::{Api, Failed, Started};
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 
@@ -13,7 +12,7 @@ use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 pub(crate) struct Kept {
     /// The layout's bytes as last read or sent.
     sent: Vec<u8>,
-    calls: Calls<Result<(), String>>,
+    calls: Started<()>,
     /// What the last keep that failed came to, until the next one goes through.
     failed: Option<String>,
 }
@@ -23,16 +22,20 @@ impl Kept {
     pub(crate) fn of(commands: &Commands) -> Option<(LayoutOwned, Self)> {
         let bytes = commands.view_layout()?;
         let layout = LayoutOwned::from_ww_bytes_owned(&bytes).ok()?;
-        Some((layout, Self { sent: bytes, calls: Calls::new(), failed: None }))
+        Some((layout, Self { sent: bytes, calls: Started::new(), failed: None }))
     }
 
     /// Takes the answer of the last keep, and keeps `layout` through `api` when it changed and no button is held: a
     /// drag ends before its layout is kept.
     pub(crate) fn frame(&mut self, ctx: &egui::Context, api: Option<&Api>, layout: &LayoutOwned) {
-        for done in self.calls.poll(ctx) {
-            self.failed = done.err();
+        for done in self.calls.poll() {
+            self.failed = done.err().map(|failure| format!("The layout was not kept: {failure}"));
         }
-        if !self.calls.is_empty() || ctx.input(|input| input.pointer.any_down()) {
+        if !self.calls.is_empty() {
+            ctx.request_repaint();
+            return;
+        }
+        if ctx.input(|input| input.pointer.any_down()) {
             return;
         }
         let (Some(api), Ok(bytes)) = (api, layout.to_ww_bytes_owned()) else {
@@ -46,15 +49,11 @@ impl Kept {
             self.sent = bytes;
             return;
         };
-        let api = api.clone();
-        let call = async move {
+        let call = |caller: sw_api::Caller| async move {
             let layout = ViewLayoutOwned { bytes: kept };
-            api.session()
-                .set_layout(&api.cx(), layout)
-                .await
-                .map_err(|e| format!("The layout was not kept: {e}"))
+            caller.session().set_layout(&caller.cx(), layout).await.map_err(Failed::from)
         };
-        if self.calls.start(call).is_ok() {
+        if self.calls.start(|| sw_panels::spawn(api, "timeline.keep_layout", call)).is_ok() {
             self.sent = bytes;
         }
     }

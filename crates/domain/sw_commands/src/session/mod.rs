@@ -14,6 +14,9 @@ mod sources;
 mod tapes;
 mod threads;
 
+pub use analyses::KEEP_TASK;
+pub use tapes::FILE_OPEN_TASK;
+
 use crate::calls::{connection, invalid};
 use crate::edits::{self, Args, Made};
 #[cfg(not(target_arch = "wasm32"))]
@@ -39,6 +42,10 @@ use ww_si::Nanos;
 use ww_si::Secs;
 use ww_si::units::Entry;
 
+/// The name of `session.open`'s work on the disk, run through [Tasks::blocking](crate::Tasks::blocking).
+pub const OPEN_TASK: &str = "sw-project-open";
+/// The name of `session.recent`'s read of the projects folder, run through [Tasks::blocking](crate::Tasks::blocking).
+pub const RECENT_TASK: &str = "sw-projects-recent";
 /// The name of a session that has no project yet.
 pub const UNTITLED: &str = "untitled";
 
@@ -268,7 +275,11 @@ impl sw_session_api::Session for SessionArea<'_> {
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn open(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<SessionId> {
         #[cfg(not(target_arch = "wasm32"))]
-        return opening::open(self.process, cx, &path.0);
+        {
+            let (process, cx) = (Arc::clone(self.process), *cx);
+            let tasks = Arc::clone(&process.tasks);
+            return crate::host::blocking(&*tasks, OPEN_TASK, move || opening::open(&process, &cx, &path.0)).await?;
+        }
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
@@ -292,9 +303,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     async fn recent(&self, _cx: &CallContext) -> Result<MaxLen<Vec<RecentProjectOwned>, RECENT_MAX>, Error> {
         #[cfg(not(target_arch = "wasm32"))]
-        let list = locked(&self.process.folders)
-            .clone()
-            .map_or_else(Vec::new, |folders| crate::recent::list(&folders, &self.process.recoverable()));
+        let folders = locked(&self.process.folders).clone();
+        #[cfg(not(target_arch = "wasm32"))]
+        let list = match folders {
+            Some(folders) => {
+                let untitled = self.process.recoverable();
+                crate::host::blocking(&*self.process.tasks, RECENT_TASK, move || crate::recent::list(&folders, &untitled)).await?
+            }
+            None => Vec::new(),
+        };
         #[cfg(target_arch = "wasm32")]
         let list: Vec<RecentProjectOwned> = Vec::new();
         Ok(MaxLen::new(list).expect("the list holds at most RECENT_MAX"))

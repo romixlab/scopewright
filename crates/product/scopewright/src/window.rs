@@ -92,10 +92,16 @@ pub(crate) struct Window {
 }
 
 impl Window {
-    /// The window of `shell`, its panels calling as `commands`' caller, its tabs `tabs`, its files asked for through
-    /// `dialogs`.
-    pub(crate) fn new(shell: Shell, commands: &Commands, tabs: ProjectTabs, dialogs: Dialogs, layered: &Layered) -> Self {
-        let caller = commands.caller();
+    /// The window of `shell`, its panels calling as `commands`' caller on `calls`, its tabs `tabs`, its files asked
+    /// for through `dialogs`.
+    pub(crate) fn new(
+        shell: Shell,
+        (commands, calls): (&Commands, &im_promise::Runtime),
+        tabs: ProjectTabs,
+        dialogs: Dialogs,
+        layered: &Layered,
+    ) -> Self {
+        let caller = commands.caller().promises(calls.clone());
         let mut tabs = tabs;
         tabs.set_similar_opens(layered.settings().projects.similar_opens);
         let now = |commands: &Commands| {
@@ -116,10 +122,9 @@ impl Window {
         }
     }
 
-    /// The window, also offering the spilled untitled projects left to recover (PLAT-20), calling as `commands`'
-    /// caller.
-    pub(crate) fn recovering(mut self, commands: &Commands) -> Self {
-        self.recoverer = Some(Recoverer::new(commands.caller()));
+    /// The window, also offering the spilled untitled projects left to recover (PLAT-20), calling through `api`.
+    pub(crate) fn recovering(mut self, api: sw_panels::Api) -> Self {
+        self.recoverer = Some(Recoverer::new(api));
         self
     }
 

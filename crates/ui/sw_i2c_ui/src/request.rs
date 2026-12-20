@@ -1,11 +1,12 @@
 //! What the commander asks of the session: the bus's methods on the device of its role, the list saved for the bus,
 //! a send and a save. Each goes through the session's commands, so it passes the gate as an agent's would.
 
+use sw_api::Caller;
 use sw_api::sw_api_types::{RoleOwned, SourceRefOwned};
 use sw_api::sw_library_api::I2cListOwned;
 use sw_i2c::{Method, Reply};
+use sw_tree::Path;
 use sw_tree::device::{self, Reached};
-use sw_tree::{Api, Path};
 use wire_weaver::by_path::PathOp;
 use ww_api::prelude::MaxLen;
 
@@ -61,7 +62,7 @@ fn source(role: &str, bus: &str) -> Result<SourceRefOwned, String> {
 }
 
 /// Reaches the bus `bus` of the device of `role` and reads the list saved for it.
-pub(crate) async fn load(api: Api, role: String, bus: String) -> Done {
+pub(crate) async fn load(api: Caller, role: String, bus: String) -> Done {
     let list = async {
         let source = source(&role, &bus)?;
         api.library().i2c_list(&api.cx(), source).await.map_err(|e| e.to_string())
@@ -71,7 +72,7 @@ pub(crate) async fn load(api: Api, role: String, bus: String) -> Done {
 }
 
 /// The bus `bus` of the device of `role`.
-async fn reach(api: Api, role: String, bus: &str) -> Result<Bus, String> {
+async fn reach(api: Caller, role: String, bus: &str) -> Result<Bus, String> {
     let model = match device::reach(api, role).await.map_err(|e| e.to_string())? {
         Reached::Absent => return Ok(Bus::Absent),
         Reached::Up { model: None, .. } => return Err("the device answers no introspection of its API".to_owned()),
@@ -83,7 +84,7 @@ async fn reach(api: Api, role: String, bus: &str) -> Result<Bus, String> {
 }
 
 /// Calls `method` at `path` of the device of `role` with the bytes `args`, for the row `row`.
-pub(crate) async fn send(api: Api, role: String, path: Vec<u32>, (method, args): (Method, Vec<u8>), row: u64, ticket: u64) -> Done {
+pub(crate) async fn send(api: Caller, role: String, path: Vec<u32>, (method, args): (Method, Vec<u8>), row: u64, ticket: u64) -> Done {
     let answer = device::request(api, role, path, PathOp::Call(args)).await;
     let bytes = answer.map_err(|e| e.to_string()).and_then(|answer| answer.into_bytes().map_err(|e| e.to_string()));
     let result = bytes.and_then(|bytes| sw_i2c::reply(method, &bytes).map_err(|e| e.to_string()));
@@ -91,7 +92,7 @@ pub(crate) async fn send(api: Api, role: String, path: Vec<u32>, (method, args):
 }
 
 /// Saves `list` for the bus `bus` of `role`.
-pub(crate) async fn save(api: Api, role: String, bus: String, list: I2cListOwned) -> Done {
+pub(crate) async fn save(api: Caller, role: String, bus: String, list: I2cListOwned) -> Done {
     let saved = async {
         let source = source(&role, &bus)?;
         api.library().save_i2c_list(&api.cx(), source, list.clone()).await.map_err(|e| e.to_string())

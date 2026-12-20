@@ -16,15 +16,16 @@ mod model;
 use model::{Command, Done, Listed};
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::{COMPARED_MAX, SESSION_NAME_MAX, SessionInfoOwned};
-use sw_panels::{Api, Changes};
+use sw_panels::{Api, Changes, Failed};
 use sw_settings::SimilarOpens;
 use ve_basics::calls::Feed;
+use ve_basics::calls::im_promise::{Failure, Spec};
 use ve_theme::topbar::{DocMenuEntry, DocTab, DocTabs};
 use ve_theme::{Tokens, Tone};
 use ww_si::units::Entry;
 use ww_si::{Index, Millis};
 
-use crate::notice::{Notice, send_or_notice};
+use crate::notice::{Notice, What, send_command};
 
 /// The `+` button's tooltip.
 pub const NEW_PROJECT: &str = "New project";
@@ -81,7 +82,7 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 /// The project tabs: a tab per open session.
 pub struct ProjectTabs {
     api: Api,
-    feed: Feed<Done, Changes>,
+    feed: Feed<Done, Failed, Changes>,
     listed: Option<Listed>,
     read_error: Option<String>,
     /// The sessions a tab of the window is kept on, or asked for.
@@ -221,8 +222,11 @@ impl ProjectTabs {
     /// similar project opened in a tab.
     pub fn poll(&mut self, ctx: &egui::Context) -> Vec<Notice> {
         let api = &self.api;
-        for done in self.feed.poll(ctx, || model::read(api.clone())) {
-            self.finish(ctx, done);
+        for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("session.tabs.read"), model::read)) {
+            self.finish(done);
+        }
+        if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
+            self.read_error = Some(error);
         }
         std::mem::take(&mut self.notices)
     }
@@ -327,22 +331,18 @@ impl ProjectTabs {
     }
 
     fn send(&mut self, command: Command) {
-        let what = command.what();
-        send_or_notice(&mut self.feed, model::send(self.api.clone(), command), what, &mut self.notices);
+        send_command((&mut self.feed, &mut self.notices), &self.api, "session.tabs.send", command, model::send);
     }
 
     fn notice(&mut self, tone: Tone, text: String) {
         self.notices.push(Notice { tone, text });
     }
 
-    fn finish(&mut self, ctx: &egui::Context, done: Done) {
+    fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
         match done {
-            Done::Read(Ok(listed)) => self.listed_now(listed),
-            Done::Read(Err(error)) => {
-                self.read_error = Some(error);
-                self.feed.read_within(ctx, RETRY.into());
-            }
-            Done::Sent { command, result } => self.answered(command, result),
+            Ok(Done::Read(listed)) => self.listed_now(listed),
+            Ok(Done::Sent { command, result }) => self.answered(command, result),
+            Err(failure) => self.notice(Tone::Crit, format!("A command failed: {failure}")),
         }
     }
 
@@ -402,7 +402,13 @@ impl ProjectTabs {
                 self.notice(Tone::Crit, format!("{} failed: {error}", command.what()));
             }
             (Err(error), _) => self.notice(Tone::Crit, format!("{} failed: {error}", command.what())),
-            (Ok(opened), Command::OpenOwn(_)) => self.only = opened.first().copied(),
+            (Ok(opened), Command::OpenOwn(_)) => {
+                self.only = opened.first().copied();
+                // A read handed out in the same frame before this answer may already show the opened session.
+                if let Some(listed) = self.listed.take() {
+                    self.follow_only(listed);
+                }
+            }
             (Ok(similar), Command::Similar { opened }) if !similar.is_empty() => {
                 let names = self.names(&similar);
                 let text = format!("{} is like {names}: comparing them on one timeline", self.names(&[*opened]));
@@ -434,5 +440,50 @@ fn renaming<'a>(doc: DocTab<'a>, info: &SessionInfoOwned) -> DocTab<'a> {
         doc.rename_off("Another Scopewright writes this project: it is read-only")
     } else {
         doc.renamable(SESSION_NAME_MAX)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use sw_actors::{Actors, Settings};
+    use sw_commands::{Clock as _, Commands, SystemClock, Threads};
+    use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
+
+    /// A project window's tabs opening a project, and a read of the sessions as the window's caller sees them now.
+    fn opening() -> (ProjectTabs, Listed) {
+        let clock = Arc::new(SystemClock::new());
+        let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
+        let served = Arc::new(Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]).served());
+        let (runtime, _manual) = Runtime::manual(Wake::None, PromiseSettings::default());
+        let tabs = ProjectTabs::opening(sw_api::Caller::local(served.clone()).promises(runtime), "/p/bench.wwt".to_owned());
+        let Ok(Done::Read(listed)) = futures_lite::future::block_on(model::read(sw_api::Caller::local(served))) else {
+            panic!("the sessions read");
+        };
+        (tabs, listed)
+    }
+
+    #[test]
+    fn a_window_joins_the_project_it_opened_when_the_read_came_first() {
+        let (mut tabs, listed) = opening();
+        let current = listed.current;
+        // The read and the open's answer end in one frame, which hands out the read first.
+        tabs.finish(Ok(Done::Read(listed)));
+        let command = Command::OpenOwn("/p/bench.wwt".to_owned());
+        tabs.finish(Ok(Done::Sent { command, result: Ok(vec![current]) }));
+        assert_eq!(tabs.only_session(), Some(current));
+        assert!(tabs.joined(), "the read already showed the caller on the opened session");
+    }
+
+    #[test]
+    fn a_window_waits_for_a_read_after_the_open_when_the_read_came_before_it() {
+        let (mut tabs, listed) = opening();
+        let opened = SessionId(listed.current.0 + 1);
+        tabs.finish(Ok(Done::Read(listed)));
+        let command = Command::OpenOwn("/p/bench.wwt".to_owned());
+        tabs.finish(Ok(Done::Sent { command, result: Ok(vec![opened]) }));
+        assert!(!tabs.joined(), "the read showed the caller elsewhere");
+        assert!(!tabs.ended(), "the window waits for the next read");
     }
 }

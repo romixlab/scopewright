@@ -21,8 +21,9 @@ mod widget;
 use egui::{Context, ScrollArea, Ui};
 use model::{Command, Done, Shown};
 use sw_api::sw_api_types::ApprovalStateOwned;
-use sw_panels::Changes;
+use sw_panels::{Changes, Failed};
 use ve_basics::calls::Feed;
+use ve_basics::calls::im_promise::{Failure, Spec};
 use ve_theme::Tone;
 use ve_theme::loading::SkeletonRows;
 use ww_si::Millis;
@@ -65,7 +66,7 @@ pub(crate) struct Ask {
 pub struct AgentsPanel {
     api: Api,
     now: Now,
-    feed: Feed<Done, Changes>,
+    feed: Feed<Done, Failed, Changes>,
     shown: Option<Shown>,
     read_error: Option<String>,
     /// What the last command that failed came to, shown until the next one succeeds.
@@ -97,8 +98,11 @@ impl AgentsPanel {
     /// A frame of the panel: reads when something changed, takes the answers of finished commands, and draws; never blocks.
     pub fn ui(&mut self, ui: &mut Ui) {
         let api = &self.api;
-        for done in self.feed.poll(ui.ctx(), || model::read(api.clone())) {
+        for done in self.feed.poll(ui.ctx(), || sw_panels::run(api, Spec::read("actors.read"), model::read)) {
             self.finish(ui.ctx(), done);
+        }
+        if let Some(error) = sw_panels::failed_read(&mut self.feed, ui.ctx(), RETRY) {
+            self.read_error = Some(error);
         }
         let mut asks = Vec::new();
         let Self { now, feed, shown, read_error, failed, reasons, policy, .. } = self;
@@ -135,14 +139,17 @@ impl AgentsPanel {
 
     fn send(&mut self, ask: Ask) {
         let Ask { command, what } = ask;
-        if self.feed.send(model::send(self.api.clone(), command, what.clone())).is_err() {
+        let api = &self.api;
+        let named = what.clone();
+        let send = move |api| model::send(api, command.clone(), named.clone());
+        if self.feed.send(|| sw_panels::run(api, Spec::command("actors.send"), send)).is_err() {
             self.failed = Some(format!("{what} was not sent: too many commands wait"));
         }
     }
 
-    fn finish(&mut self, ctx: &Context, done: Done) {
+    fn finish(&mut self, ctx: &Context, done: Result<Done, Failure<Failed>>) {
         match done {
-            Done::Read(Ok(shown)) => {
+            Ok(Done::Read(shown)) => {
                 self.read_error = None;
                 self.reasons.keep(&shown.approvals);
                 self.policy.follow(&shown.policy);
@@ -151,13 +158,10 @@ impl AgentsPanel {
                 }
                 self.shown = Some(shown);
             }
-            Done::Read(Err(error)) => {
-                self.read_error = Some(error);
-                self.feed.read_within(ctx, RETRY.into());
-            }
-            Done::Sent { what, result } => {
+            Ok(Done::Sent { what, result }) => {
                 self.failed = result.err().map(|error| format!("{what} failed: {error}"));
             }
+            Err(failure) => self.failed = Some(format!("A command failed: {failure}")),
         }
     }
 }

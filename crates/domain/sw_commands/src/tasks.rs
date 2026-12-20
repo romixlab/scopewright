@@ -17,6 +17,10 @@ impl Tasks for Threads {
             .spawn(move || futures_lite::future::block_on(work))
             .map(drop)
     }
+
+    fn blocking(&self, name: &str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+        std::thread::Builder::new().name(name.to_owned()).spawn(work).map(drop)
+    }
 }
 
 #[cfg(test)]
@@ -33,5 +37,12 @@ mod tests {
         Threads.spawn("sw-test", work).expect("a thread starts");
         let name = futures_lite::future::block_on(receiver).expect("the work ran");
         assert_eq!(name.as_deref(), Some("sw-test"), "a debugger tells what the thread does");
+    }
+
+    #[test]
+    fn blocking_work_answers_from_a_thread_of_its_name() {
+        let work = || std::thread::current().name().map(str::to_owned);
+        let name = futures_lite::future::block_on(crate::host::blocking(&Threads, "sw-disk", work)).expect("the work ran");
+        assert_eq!(name.as_deref(), Some("sw-disk"), "the disk work left the caller's thread");
     }
 }

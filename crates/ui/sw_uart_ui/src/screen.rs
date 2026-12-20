@@ -54,6 +54,11 @@ fn status(ui: &mut Ui, receiving: &Receiving) {
         if lost.get() > 0 {
             ui.badge(format!("{lost} lost"), Tone::Warn, "Bytes the device or the link dropped: the screen misses them");
         }
+        let skipped = receiving.skipped().get();
+        if skipped > 0 {
+            let why = "Chunks the screen dropped because it fell behind the port: it misses them";
+            ui.badge(format!("{skipped} chunks skipped"), Tone::Warn, why);
+        }
     });
 }
 

@@ -7,13 +7,13 @@ use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{Project as _, Session as _};
-use sw_commands::Limits;
+use sw_commands::{HeldTasks, Limits, OPEN_TASK, Threads};
 use wire_weaver::CallContext;
 use wire_weaver::ww_api::prelude::MaxLen;
 
 use scopewright::session::Session;
 
-use crate::keep::{until, with_data};
+use crate::keep::{FRAMES_MAX, until, with_data};
 use crate::open::Answers;
 use crate::ui::app_on;
 
@@ -105,6 +105,36 @@ fn file_recent_lists_saved_and_untitled_projects_and_opens_one() {
     until(&mut h, "the project opens in a tab of its own", |h| {
         h.query_all_by_label("bench").count() > 0 && h.query_by_label("Recent").is_none()
     });
+}
+
+/// File, Recent opens a project off the window's thread (PLAT-53): while the test holds the open's disk work, frames
+/// go on and the menus answer; once it runs, the project shows in a tab of its own.
+#[test]
+fn frames_go_on_while_a_project_opens_from_recent() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    saved_and_untitled(root.path(), "bench");
+    let tasks = Arc::new(HeldTasks::new(OPEN_TASK, Arc::new(Threads)));
+    let session = Session::on_files_running("roman", [6; 16], (root.path().to_owned(), Limits::default()), tasks.clone())
+        .expect("an untitled project");
+    let mut h = app_on(session);
+    h.run_steps(4);
+    h.get_by_label("File").click();
+    h.run_steps(2);
+    h.get_by_label("Recent").click();
+    until(&mut h, "the saved project is listed", |h| h.query_by_label("bench").is_some());
+    h.get_by_label_contains("bench").click();
+    until(&mut h, "the open waits on its disk work", |_| tasks.has_held());
+    for _ in 0..FRAMES_MAX {
+        h.step();
+    }
+    assert!(h.query_all_by_label("bench").next().is_none(), "the project is not open before its disk work runs");
+    h.get_by_label("File").click();
+    h.run_steps(2);
+    assert!(h.query_by_label("Recent").is_some(), "the menus answer while the project opens");
+    h.key_press(Key::Escape);
+    let mut work = tasks.take().expect("the open is held");
+    assert!(block_on(futures_lite::future::poll_once(work.as_mut())).is_some(), "the disk work runs at once");
+    until(&mut h, "the project opens in a tab of its own", |h| h.query_all_by_label("bench").count() > 0);
 }
 
 /// A double-click on the project's tab edits its name in place; Enter names the project, which is saved under that

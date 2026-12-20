@@ -5,7 +5,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
 use scopewright::session::Session;
-use scopewright::{App, Layered, Sources};
+use scopewright::{Layered, Sources};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{KeptOwned, Project as _, Session as _};
@@ -14,6 +14,7 @@ use vc_settings::Files;
 use wire_weaver::call::BoxFuture;
 
 use crate::open::{drop_at, over_lanes, sound, starts, until};
+use crate::ui::Settled;
 use crate::ui::app_started;
 
 /// The name of a file's read among the session's tasks.
@@ -31,6 +32,11 @@ impl Tasks for Held {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).push(work);
         Ok(())
     }
+    fn blocking(&self, _name: &str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+        // run at once: the test decides the order
+        work();
+        Ok(())
+    }
 }
 
 impl Held {
@@ -45,7 +51,7 @@ impl Held {
 }
 
 /// The app over a session on files under `root`, whose reads `held` holds, asking about a file of 1 KiB or more.
-fn app(root: &std::path::Path, held: &Arc<Held>) -> (Session, Harness<'static, App>) {
+fn app(root: &std::path::Path, held: &Arc<Held>) -> (Session, Harness<'static, Settled>) {
     let tasks: Arc<dyn Tasks> = held.clone();
     let session = Session::on_files_running("roman", [1; 16], (root.to_owned(), Limits::default()), tasks).expect("an untitled project");
     let sets = vec![("session.import_spill_bytes".to_owned(), "1024".to_owned())];

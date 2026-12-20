@@ -14,9 +14,9 @@ use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
 use wire_weaver::call::BoxFuture;
 
-use scopewright::App;
 use scopewright::session::Session;
 
+use crate::ui::Settled;
 use crate::ui::app_on;
 
 /// How many frames an open may take.
@@ -97,7 +97,7 @@ pub(crate) fn starts(session: &Session) -> Vec<i64> {
 }
 
 /// Steps frames until `shown` holds, at most [FRAMES_MAX].
-pub(crate) fn until(h: &mut Harness<'static, App>, what: &str, shown: impl Fn(&Harness<'static, App>) -> bool) {
+pub(crate) fn until(h: &mut Harness<'static, Settled>, what: &str, shown: impl Fn(&Harness<'static, Settled>) -> bool) {
     for _ in 0..FRAMES_MAX {
         if shown(h) {
             return;
@@ -109,7 +109,7 @@ pub(crate) fn until(h: &mut Harness<'static, App>, what: &str, shown: impl Fn(&H
 }
 
 /// Drops `path` with the pointer at `pos`, and steps the frames that take it.
-pub(crate) fn drop_at(h: &mut Harness<'static, App>, pos: Pos2, path: PathBuf) {
+pub(crate) fn drop_at(h: &mut Harness<'static, Settled>, pos: Pos2, path: PathBuf) {
     h.hover_at(pos);
     h.step();
     h.input_mut().dropped_files.push(Arc::new(Dropped(path)));
@@ -117,7 +117,7 @@ pub(crate) fn drop_at(h: &mut Harness<'static, App>, pos: Pos2, path: PathBuf) {
 }
 
 /// A point over the lane area of the empty timeline: the middle of its hints.
-pub(crate) fn over_lanes(h: &Harness<'static, App>) -> Pos2 {
+pub(crate) fn over_lanes(h: &Harness<'static, Settled>) -> Pos2 {
     h.get_by_label(sw_timeline_ui::EMPTY_TITLE).rect().center() + egui::vec2(40.0, 0.0)
 }
 

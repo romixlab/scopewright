@@ -5,14 +5,17 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
-### Changed
-
-- A project saves as one file `name.wwt`, with `name.files/` beside it, not a folder of pieces (PLAT-54).
-- An untitled session spills to one file `untitled/<record>-<n>.wwt` (PLAT-54).
-
 ### Added
 
+- `session.threads`: workers of the session runtime that serves the window's calls; disk work runs on its blocking pool (PLAT-53).
+- `calls.*` settings: calls in flight, retries of reads, slow-call and slow-frame thresholds; `calls.slow_frame = "off"` (PLAT-53).
 - A project of a folder of pieces joins into one file at its first save, the folder trashed (PLAT-54).
+
+### Changed
+
+- Every panel call runs as a promise off the window's thread; a frame never waits on the session (PLAT-53).
+- A project saves as one file `name.wwt`, with `name.files/` beside it, not a folder of pieces (PLAT-54).
+- An untitled session spills to one file `untitled/<record>-<n>.wwt` (PLAT-54).
 
 ### Fixed
 

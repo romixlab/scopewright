@@ -7,9 +7,9 @@ use crate::table;
 use egui::Ui;
 use sw_api::sw_library_api::I2cListOwned;
 use sw_api::sw_session_api::ChangeKind;
-use sw_panels::Changes;
-use sw_tree::Api;
+use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
+use ve_basics::calls::im_promise::{Failure, Spec};
 use ve_theme::{Tone, UiExt as _};
 
 /// The commander of one bus of the device of one role.
@@ -17,7 +17,7 @@ pub struct CommanderPanel {
     api: Api,
     role: String,
     bus: String,
-    feed: Feed<Done, Changes>,
+    feed: Feed<Done, Failed, Changes>,
     reached: Option<Result<Bus, String>>,
     /// The list as saved; `None` until read.
     saved: Option<I2cListOwned>,
@@ -73,9 +73,18 @@ impl CommanderPanel {
 
     /// A frame: takes the answers that came, draws the rows and sends what the person asked for.
     pub fn ui(&mut self, ui: &mut Ui) {
-        let (api, role, bus) = (self.api.clone(), self.role.clone(), self.bus.clone());
-        for done in self.feed.poll(ui.ctx(), || request::load(api, role, bus)) {
+        let (api, role, bus) = (&self.api, self.role.clone(), self.bus.clone());
+        let load = move |api| sw_panels::answered(request::load(api, role.clone(), bus.clone()));
+        for done in self.feed.poll(ui.ctx(), || sw_panels::run(api, Spec::read("i2c.load"), load)) {
             self.finish(done);
+        }
+        if self.feed.commands_waiting() == 0 {
+            // a send lost on its way says no row: none waits, so no row waits for its answer
+            for row in &mut self.rows {
+                if matches!(row.last, Some(Last::Waiting { .. })) {
+                    row.last = Some(Last::Failed("no answer came".to_owned()));
+                }
+            }
         }
         if let Some(failed) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
@@ -144,7 +153,9 @@ impl CommanderPanel {
             return;
         };
         self.ticket = self.ticket.saturating_add(1);
-        let sent = self.feed.send(request::send(self.api.clone(), self.role.clone(), path, call, row, self.ticket));
+        let (api, role, ticket) = (&self.api, self.role.clone(), self.ticket);
+        let send = |api| sw_panels::answered(request::send(api, role, path, call, row, ticket));
+        let sent = self.feed.send(|| sw_panels::spawn(api, "i2c.send", send));
         self.rows[at].last = Some(match sent {
             Ok(()) => Last::Waiting { ticket: self.ticket },
             Err(_full) => Last::Failed("not sent: too many requests wait".to_owned()),
@@ -159,13 +170,22 @@ impl CommanderPanel {
                 return;
             }
         };
-        let sent = self.feed.send(request::save(self.api.clone(), self.role.clone(), self.bus.clone(), list));
+        let (api, role, bus) = (&self.api, self.role.clone(), self.bus.clone());
+        let save = |api| sw_panels::answered(request::save(api, role, bus, list));
+        let sent = self.feed.send(|| sw_panels::spawn(api, "i2c.save", save));
         if sent.is_err() {
             self.failed = Some("Not saved: too many requests wait".to_owned());
         }
     }
 
-    fn finish(&mut self, done: Done) {
+    fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
+        let done = match done {
+            Ok(done) => done,
+            Err(failure) => {
+                self.failed = Some(format!("A request failed: {failure}"));
+                return;
+            }
+        };
         match done {
             Done::Loaded { bus, list } => {
                 self.reached = Some(bus);

@@ -9,15 +9,18 @@
 mod model;
 
 use crate::keep::{SAVE_AS, file_action};
-use crate::notice::{Notice, poll_feed, send_or_notice};
+use crate::notice::{Notice, Reads, poll_reads, send_or_notice};
 use crate::open::{NO_DIALOG, Picker};
 use model::Done;
+use std::future::Future;
 use std::sync::Arc;
+use sw_api::Caller;
 use sw_api::sw_session_api::RecentKind;
 use sw_api::sw_session_api::RecentProjectOwned;
-use sw_panels::Api;
+use sw_panels::{Api, Failed};
 use ve_basics::actions::{Action, DynamicEntry, DynamicMenu};
 use ve_basics::calls::Feed;
+use ve_basics::calls::im_promise::Failure;
 use ve_theme::Tone;
 use ww_si::Secs;
 
@@ -44,7 +47,7 @@ pub fn actions() -> [Action; 2] {
 pub struct Projects {
     api: Api,
     picker: Option<Arc<dyn Picker>>,
-    feed: Feed<Done>,
+    feed: Feed<Done, Failed>,
     recent: Vec<RecentProjectOwned>,
     read_error: Option<String>,
     notices: Vec<Notice>,
@@ -97,9 +100,7 @@ impl Projects {
 
     /// Takes the answers of finished reads and commands; never blocks. Call it once per frame.
     pub fn poll(&mut self, ctx: &egui::Context) {
-        for done in poll_feed(&mut self.feed, ctx, self.api.clone(), model::read) {
-            self.finish(done);
-        }
+        poll_reads(self, ctx);
     }
 
     /// The notices since the last call: a save, an open, or a failed command.
@@ -111,7 +112,7 @@ impl Projects {
     pub fn fire(&mut self, id: &str) -> bool {
         match id {
             SAVE_AS => self.ask_save_as(),
-            OPEN_FOLDER => self.send(model::show_folder(self.api.clone()), "Open projects folder"),
+            OPEN_FOLDER => self.send("session.open_projects_folder", model::show_folder, "Open projects folder"),
             _ => return false,
         }
         true
@@ -128,31 +129,53 @@ impl Projects {
 
     /// Opens the recent project at `path` in a session of its own.
     pub fn open(&mut self, path: &str) {
-        self.send(model::open(self.api.clone(), path.to_owned()), "Open the recent project");
+        let path = path.to_owned();
+        self.send("session.open", move |api| model::open(api, path.clone()), "Open the recent project");
     }
 
     fn ask_save_as(&mut self) {
         let Some(picker) = self.picker.clone() else {
             return self.notice(Tone::Warn, NO_DIALOG.to_owned());
         };
-        self.send(model::save_as(self.api.clone(), picker), "Save as");
+        self.send("session.project.save_as", move |api| model::save_as(api, Arc::clone(&picker)), "Save as");
     }
 
-    fn send(&mut self, command: impl std::future::Future<Output = Done> + Send + 'static, what: &str) {
-        send_or_notice(&mut self.feed, command, what.to_owned(), &mut self.notices);
+    /// Sends the command `name` that `command` makes, said in words as `what`.
+    fn send<M, F>(&mut self, name: &'static str, command: M, what: &str)
+    where
+        M: FnMut(Caller) -> F + Send + 'static,
+        F: Future<Output = Result<Done, Failed>> + Send + 'static,
+    {
+        send_or_notice(&mut self.feed, &self.api, name, command, what.to_owned(), &mut self.notices);
     }
 
     fn notice(&mut self, tone: Tone, text: String) {
         self.notices.push(Notice { tone, text });
     }
+}
 
-    fn finish(&mut self, done: Done) {
+impl Reads for Projects {
+    type Done = Done;
+    const READ: &'static str = "session.recent";
+
+    fn parts(&mut self) -> (&mut Feed<Done, Failed>, &mut Option<String>, &Api) {
+        (&mut self.feed, &mut self.read_error, &self.api)
+    }
+
+    fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
+        model::read(api)
+    }
+
+    fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
+        let done = match done {
+            Ok(done) => done,
+            Err(failure) => return self.notice(Tone::Crit, format!("A command failed: {failure}")),
+        };
         match done {
-            Done::Read(Ok(list)) => {
+            Done::Read(list) => {
                 self.read_error = None;
                 self.recent = list;
             }
-            Done::Read(Err(error)) => self.read_error = Some(error),
             Done::Saved(Ok(Some(file))) => self.notice(Tone::Good, format!("Saved as {}", file.display())),
             Done::Saved(Ok(None)) => {}
             Done::Saved(Err(error)) => self.notice(Tone::Crit, format!("Save as failed: {error}")),

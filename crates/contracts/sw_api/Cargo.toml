@@ -30,10 +30,12 @@ std = [
     "ww_api/std",
     "ww_keyed/std",
 ]
-# The root as a local trait, `Scopewright`, with every area's and `ScopewrightByPath`: what sw_commands implements
+# The root as a local trait, `Scopewright`, with every area's and `ScopewrightByPath`: what sw_commands implements;
+# and `ScopewrightPromises`, its calls as im_promise promises for the panels (PLAT-53)
 local = [
     "std",
     "dep:wire_weaver",
+    "wire_weaver/promise",
     "sw_actors_api/local",
     "sw_capture_api/local",
     "sw_devices_api/local",

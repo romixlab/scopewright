@@ -3,9 +3,10 @@
 
 use core::fmt;
 use std::future::Future;
+use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, SourceRefOwned, WidgetSourceOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSources, HubError, LABEL_MAX};
-use sw_panels::{Api, DEVICE_API};
+use sw_panels::{DEVICE_API, Failed};
 use ve_theme::Tone;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
@@ -53,15 +54,6 @@ impl fmt::Display for Unread {
     }
 }
 
-impl From<CallError<HubError>> for Unread {
-    fn from(error: CallError<HubError>) -> Self {
-        match error {
-            CallError::Api(HubError::NoHub) => Self::NoHub,
-            error => Self::Failed(error.to_string()),
-        }
-    }
-}
-
 /// A command of the hub area the panel sends.
 #[derive(Debug, Clone)]
 pub(crate) enum Command {
@@ -90,7 +82,7 @@ pub(crate) enum Command {
 /// What a finished call gives the panel.
 #[derive(Debug)]
 pub(crate) enum Done {
-    /// A read of the area, or why it failed.
+    /// A read of the area, or the session's answer that it reaches no devices: [Unread::NoHub], never tried again.
     Read(Result<Shown, Unread>),
     /// A command ended.
     Sent {
@@ -103,8 +95,8 @@ pub(crate) enum Done {
     },
 }
 
-/// Reads the devices and the roles.
-pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
+/// Reads the devices and the roles; fails with the other errors, so a transient one is tried again.
+pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
         let area = api.hub();
@@ -114,12 +106,21 @@ pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
             let roles = area.roles(&cx).await?.into_inner();
             Ok::<_, CallError<HubError>>(Shown { devices, sources, roles })
         };
-        Done::Read(shown.await.map_err(Unread::from))
+        match shown.await {
+            Ok(shown) => Ok(Done::Read(Ok(shown))),
+            Err(CallError::Api(HubError::NoHub)) => Ok(Done::Read(Err(Unread::NoHub))),
+            Err(error) => Err(error.into()),
+        }
     }
 }
 
 /// Sends `command`, said in words as `what`, to the device of `key`.
-pub(crate) fn send(api: Api, command: Command, what: String, key: String) -> impl Future<Output = Done> + Send + 'static {
+pub(crate) fn send(
+    api: Caller,
+    command: Command,
+    what: String,
+    key: String,
+) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
         let area = api.hub();
@@ -134,17 +135,17 @@ pub(crate) fn send(api: Api, command: Command, what: String, key: String) -> imp
             Command::Discover => area.discover(&cx).await,
             Command::Move(role, to) => {
                 let moved = area.move_to(&cx, role, to).await;
-                return Done::Sent { what, key, result: moved.map_err(|e| e.to_string()) };
+                return Ok(Done::Sent { what, key, result: moved.map_err(|e| e.to_string()) });
             }
-            Command::OpenApi(role) => return Done::Sent { what, key, result: open_api(&api, &cx, role).await },
+            Command::OpenApi(role) => return Ok(Done::Sent { what, key, result: open_api(&api, &cx, role).await }),
         };
-        Done::Sent { what, key, result: result.map_err(|e| e.to_string()) }
+        Ok(Done::Sent { what, key, result: result.map_err(|e| e.to_string()) })
     }
 }
 
 /// Connects the device of `role`, as Reconnect does, then opens its generic view in the current layout (DEV-17): the
 /// view would otherwise show "No device connected" until Reconnect was clicked.
-async fn open_api(api: &Api, cx: &CallContext, role: RoleOwned) -> Result<(), String> {
+async fn open_api(api: &Caller, cx: &CallContext, role: RoleOwned) -> Result<(), String> {
     api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
     let kind = MaxLen::new(DEVICE_API.to_owned()).map_err(|_too_long| format!("the kind {DEVICE_API} is too long"))?;
     let path = MaxLen::new(String::new()).map_err(|_too_long| "an empty path is too long".to_owned())?;

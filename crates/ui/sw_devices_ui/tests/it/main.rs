@@ -17,6 +17,7 @@ use sw_commands::{Clock, Commands, Threads};
 use sw_devices::{FakeHub, HubPort};
 use sw_devices_ui::{Api, DevicesPanel};
 use sw_fake_device::FakePortwright;
+use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use wire_weaver::call::BoxFuture;
 use ww_si::Nanos;
 
@@ -56,13 +57,12 @@ fn plug(hub: &FakeHub, serial: &str) -> String {
     hub.plug("portwright", serial, Arc::new(FakePortwright::new()))
 }
 
-/// The panel over the gated API of `commands`, settled.
+/// The panel over the gated API of `commands`, settled. Its calls run on a manual runtime, settled at the start of
+/// each frame.
 fn panel(commands: &Commands) -> Harness<'static, DevicesPanel> {
-    let api: Api = commands.caller();
-    let mut h = Harness::builder()
-        .with_size(vec2(760.0, 520.0))
-        .wgpu()
-        .build_ui_state(|ui, panel: &mut DevicesPanel| panel.ui(ui), DevicesPanel::new(api));
+    let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
+    let api: Api = commands.caller().promises(runtime);
+    let mut h = sw_ui_testkit::settled(vec2(760.0, 520.0), manual, DevicesPanel::ui, DevicesPanel::new(api));
     ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h

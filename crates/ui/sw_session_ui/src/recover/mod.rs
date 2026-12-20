@@ -5,12 +5,15 @@
 
 mod model;
 
-use crate::notice::{Notice, poll_feed, send_or_notice};
+use crate::notice::{Notice, Reads, What, poll_reads, send_command};
 use egui::Ui;
 use model::{Command, Done};
+use std::future::Future;
+use sw_api::Caller;
 use sw_api::sw_session_api::UntitledInfoOwned;
-use sw_panels::Api;
+use sw_panels::{Api, Failed};
 use ve_basics::calls::Feed;
+use ve_basics::calls::im_promise::Failure;
 use ve_basics::fold_rest;
 use ve_basics::trim::bytes_text;
 use ve_dash::Item;
@@ -31,7 +34,7 @@ const SHOWN_MAX: usize = 3;
 /// The spilled untitled projects left to recover: read at start and again after Open or Discard.
 pub struct Recoverer {
     api: Api,
-    feed: Feed<Done>,
+    feed: Feed<Done, Failed>,
     list: Vec<UntitledInfoOwned>,
     read_error: Option<String>,
     notices: Vec<Notice>,
@@ -52,9 +55,7 @@ impl Recoverer {
     /// Takes the answers of finished reads and commands; never blocks. Call it once per frame, before the bar is
     /// built.
     pub fn poll(&mut self, ctx: &egui::Context) {
-        for done in poll_feed(&mut self.feed, ctx, self.api.clone(), model::read) {
-            self.finish(done);
-        }
+        poll_reads(self, ctx);
     }
 
     /// The notices since the last call: an open, a discard, or a failed command.
@@ -84,7 +85,7 @@ impl Recoverer {
             ui.weak("Nothing left to recover.");
             return;
         }
-        let busy = !self.feed.commands().is_empty();
+        let busy = self.feed.commands_waiting() > 0;
         let list = self.list.clone();
         let at = list.len().min(SHOWN_MAX);
         let (shown, rest) = list.split_at(at);
@@ -126,25 +127,37 @@ impl Recoverer {
     }
 
     fn send(&mut self, command: Command) {
-        let what = command.what();
-        send_or_notice(&mut self.feed, model::send(self.api.clone(), command), what, &mut self.notices);
+        send_command((&mut self.feed, &mut self.notices), &self.api, "session.untitled.send", command, model::send);
     }
 
     fn notice(&mut self, tone: Tone, text: String) {
         self.notices.push(Notice { tone, text });
     }
+}
 
-    fn finish(&mut self, done: Done) {
+impl Reads for Recoverer {
+    type Done = Done;
+    const READ: &'static str = "session.untitled";
+
+    fn parts(&mut self) -> (&mut Feed<Done, Failed>, &mut Option<String>, &Api) {
+        (&mut self.feed, &mut self.read_error, &self.api)
+    }
+
+    fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
+        model::read(api)
+    }
+
+    fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
         match done {
-            Done::Read(Ok(list)) => {
+            Ok(Done::Read(list)) => {
                 self.read_error = None;
                 self.list = list;
             }
-            Done::Read(Err(error)) => self.read_error = Some(error),
-            Done::Sent { command, result } => match result {
+            Ok(Done::Sent { command, result }) => match result {
                 Ok(()) => self.notice(Tone::Good, format!("{} done", command.what())),
                 Err(error) => self.notice(Tone::Crit, format!("{} failed: {error}", command.what())),
             },
+            Err(failure) => self.notice(Tone::Crit, format!("A command failed: {failure}")),
         }
     }
 }

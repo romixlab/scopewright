@@ -4,10 +4,10 @@
 //! of undated runs offers to anchor those runs to a date as one group, or to keep them apart.
 
 use egui::{RadioButton, TextEdit, Ui};
+use sw_api::Caller;
 use sw_api::sw_api_types::ww_si::Nanos;
 use sw_api::sw_api_types::{RunId, SessionTime};
 use sw_api::sw_session_api::MOVE_RUNS_MAX;
-use sw_panels::Api;
 use sw_panels::clock::{date_text, parse_at};
 use ve_theme::Tokens;
 
@@ -40,7 +40,7 @@ pub(crate) struct Placing {
 
 impl Placing {
     /// Reads the session of `api`: its runs, its time 0 and its view.
-    pub(crate) async fn read(api: &Api) -> Result<Self, String> {
+    pub(crate) async fn read(api: &Caller) -> Result<Self, String> {
         let cx = api.cx();
         let tapes = api.session().tapes().list(&cx).await.map_err(|e| format!("its runs were not listed: {e}"))?;
         let info = api.session().current(&cx).await.map_err(|e| format!("its time 0 was not read: {e}"))?;

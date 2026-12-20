@@ -125,7 +125,7 @@ impl Keeper {
             ui.label(spill_text(&note));
         }
         let blocked = self.path_ui(ui);
-        let busy = !self.feed.commands().is_empty();
+        let busy = self.feed.commands_waiting() > 0;
         let why = blocked.or_else(|| busy.then(|| "A command of the session still runs".to_owned()));
         let tooltip = "Save the session to this path and go on there; a recording goes on into it";
         if ui.add(ActionButton::new("Save as", tooltip).primary().disabled_because(why)).clicked() {

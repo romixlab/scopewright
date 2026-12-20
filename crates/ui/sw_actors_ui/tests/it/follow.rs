@@ -79,9 +79,9 @@ fn a_timed_grant_goes_at_its_end() {
     next_frames(&mut h);
     h.get_by_label("Grants (1)");
 
-    // No change tells of the end: the panel reads then by itself.
+    // No change tells of the end: the panel reads then by itself, and draws the answer in the frame after.
     bench.clock.nanos.store(3_000_000_000, Ordering::SeqCst);
-    h.run_steps(3 * STEPS_PER_S);
+    h.run_steps(3 * STEPS_PER_S + 1);
     h.get_by_label("Grants (0)");
 }
 

@@ -14,13 +14,14 @@ mod bar;
 mod model;
 mod ram;
 
-use crate::notice::{Notice, poll_feed, send_or_notice};
+use crate::notice::{Notice, What, poll_feed, send_command};
 use ask::Ask;
 use model::{Command, Done, Shown};
 use sw_api::sw_api_types::SessionId;
-use sw_panels::{Api, Changes};
+use sw_panels::{Api, Changes, Failed};
 use ve_basics::actions::Action;
 use ve_basics::calls::Feed;
+use ve_basics::calls::im_promise::Failure;
 use ve_theme::Tone;
 use ww_si::Millis;
 
@@ -59,7 +60,7 @@ pub fn actions() -> [Action; 2] {
 /// The session's keeping: where its data lies, Save, Save as and the close ask.
 pub struct Keeper {
     api: Api,
-    feed: Feed<Done, Changes>,
+    feed: Feed<Done, Failed, Changes>,
     shown: Option<Shown>,
     read_error: Option<String>,
     /// The path Save as writes, once the person typed one; else the suggested one.
@@ -101,9 +102,11 @@ impl Keeper {
     /// Takes the answers of finished reads and commands, and reads when the session changed; never blocks. Call it
     /// once per frame, before the bar is built. A save that runs is shown in `jobs`, with its progress and no Cancel.
     pub fn poll(&mut self, ctx: &egui::Context, jobs: &ve_dash::Jobs) {
-        for done in poll_feed(&mut self.feed, ctx, self.api.clone(), model::read) {
+        for done in poll_feed((&mut self.feed, &mut self.read_error), ctx, &self.api, "session.keep.read", model::read) {
             self.finish(ctx, done);
         }
+        // The text is kept by the poll; a failed read is due again after RETRY.
+        sw_panels::failed_read(&mut self.feed, ctx, RETRY);
         self.show_save(jobs);
     }
 
@@ -176,8 +179,7 @@ impl Keeper {
 
     fn send(&mut self, command: Command) {
         let saves = command.saves();
-        let what = command.what();
-        let sent = send_or_notice(&mut self.feed, model::send(self.api.clone(), command), what, &mut self.notices);
+        let sent = send_command((&mut self.feed, &mut self.notices), &self.api, "session.keep.send", command, model::send);
         self.sending_save |= sent && saves;
     }
 
@@ -209,9 +211,13 @@ impl Keeper {
         }
     }
 
-    fn finish(&mut self, ctx: &egui::Context, done: Done) {
+    fn finish(&mut self, ctx: &egui::Context, done: Result<Done, Failure<Failed>>) {
+        let done = match done {
+            Ok(done) => done,
+            Err(failure) => return self.lost(ctx, failure.to_string()),
+        };
         match done {
-            Done::Read(Ok(shown)) => {
+            Done::Read(shown) => {
                 let was_full = self.shown.as_ref().is_some_and(|old| old.storage.full);
                 if shown.storage.full && !was_full {
                     let text = bar::full_text(&shown.storage);
@@ -227,10 +233,6 @@ impl Keeper {
                 }
                 self.quit_after_save(ctx);
             }
-            Done::Read(Err(error)) => {
-                self.read_error = Some(error);
-                self.feed.read_within(ctx, RETRY.into());
-            }
             Done::Sent { command, result } => {
                 let saved = command.saves();
                 self.answered(ctx, command, result);
@@ -239,6 +241,19 @@ impl Keeper {
                     self.quit_after_save(ctx);
                 }
             }
+        }
+    }
+
+    /// A command ended without its answer, its runtime stopped or full: the ask or the save that waits for one gives
+    /// up on it.
+    fn lost(&mut self, ctx: &egui::Context, error: String) {
+        if let Some(command) = self.ask.as_ref().and_then(|ask| ask.waiting().cloned()) {
+            return self.ask_answered(ctx, command, Err(error));
+        }
+        self.notice(Tone::Crit, format!("A command failed: {error}"));
+        if self.sending_save {
+            self.sending_save = false;
+            self.quit_after_save(ctx);
         }
     }
 

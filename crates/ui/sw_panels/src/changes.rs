@@ -3,11 +3,12 @@
 
 use crate::Api;
 use egui::Context;
-use std::task::Poll;
 use std::time::Duration;
-use sw_api::sw_session_api::{Change, ChangeKind};
-use ve_basics::calls::{Trigger, waker};
-use wire_weaver::call::{BoxFuture, ItemStream};
+use sw_api::sw_session_api::{Change, ChangeKind, SessionError};
+use ve_basics::calls::Trigger;
+use ve_basics::calls::im_promise::{Follow, FollowEnd};
+use wire_weaver::call::CallError;
+use wire_weaver::promise::Streamed;
 use wire_weaver::stream::Positioned;
 use ww_si::units::Item;
 use ww_si::{Count, Millis};
@@ -18,30 +19,23 @@ const REOPEN: Millis<u32> = Millis::new(1_000);
 /// Most items of the feed taken in one frame; the rest wait for the next one.
 const ITEMS_PER_FRAME_MAX: Count<Item, u32> = Count::new(1_024);
 
-/// The feed's stream, or why it was refused.
-pub(crate) type Opened = Result<ItemStream<Positioned<Change>>, String>;
+/// An item of the feed: its open first, then the changes, or the error that ends it.
+pub(crate) type FeedItem = Result<Streamed<(), Positioned<Change>>, CallError<SessionError>>;
 
-/// Opens the feed from now on.
-pub(crate) type Open = Box<dyn Fn() -> BoxFuture<'static, Opened> + Send>;
+/// Opens the feed from now on, followed on the session runtime.
+pub(crate) type Open = Box<dyn Fn() -> Follow<FeedItem> + Send>;
 
 /// The `session.history.changes` of `api`, called as the person at the window.
 pub(crate) fn opener(api: Api) -> Open {
-    Box::new(move || {
-        let api = api.clone();
-        Box::pin(async move {
-            let opened = api.session().history().changes(&api.cx(), None).await;
-            let ((), changes) = opened.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
-            Ok(changes)
-        })
-    })
+    Box::new(move || api.session().history().changes(None))
 }
 
 /// Where the panel stands with the feed.
 enum Link {
     /// Opened again at this time of the window's clock.
     Closed(Millis<u64>),
-    Opening(BoxFuture<'static, Opened>),
-    Following(ItemStream<Positioned<Change>>),
+    /// Followed; `opened` once the session answered the open.
+    Following { follow: Follow<FeedItem>, opened: bool },
 }
 
 /// The change feed as the trigger of a panel's reads, one read at a time.
@@ -79,34 +73,49 @@ impl Changes {
         self.refused.as_deref()
     }
 
-    /// Takes what the feed has, opening it when it is time to.
+    /// Takes what the feed brought since the last frame, opening it when it is time to. The runtime wakes `ctx`
+    /// for each item.
     fn follow(&mut self, ctx: &Context, now: Millis<u64>) {
-        let waker = waker(ctx);
-        let mut cx = std::task::Context::from_waker(&waker);
-        for _ in 0..ITEMS_PER_FRAME_MAX.get() {
-            match &mut self.link {
-                Link::Closed(until) if now < *until => return ctx.request_repaint_after(until.saturating_sub(now).into()),
-                Link::Closed(_) => self.link = Link::Opening((self.open)()),
-                Link::Opening(opening) => {
-                    let Poll::Ready(opened) = opening.as_mut().poll(&mut cx) else {
-                        return;
-                    };
-                    // Read after the feed is open, so no change falls between the two; unread without a feed too.
+        let (follow, opened) = match &mut self.link {
+            Link::Closed(until) if now < *until => return ctx.request_repaint_after(until.saturating_sub(now).into()),
+            Link::Closed(_) => {
+                self.link = Link::Following { follow: (self.open)(), opened: false };
+                return;
+            }
+            Link::Following { follow, opened } => (follow, opened),
+        };
+        let max = usize::try_from(ITEMS_PER_FRAME_MAX.get()).unwrap_or(usize::MAX);
+        for item in follow.take(max) {
+            match item {
+                Ok(Streamed::Opened(())) => {
+                    // Read after the feed is open, so no change falls between the two.
+                    *opened = true;
                     self.changed = true;
-                    (self.link, self.refused) = match opened {
-                        Ok(changes) => (Link::Following(changes), None),
-                        Err(why) => (closed(now), Some(why)),
-                    };
+                    self.refused = None;
                 }
-                Link::Following(changes) => match changes.as_mut().poll_next(&mut cx) {
-                    Poll::Pending => return,
-                    Poll::Ready(Some(Ok(item))) => self.changed |= is_shown(&item, self.shows),
-                    // Another reader took its place, or the session's side of it is gone.
-                    Poll::Ready(Some(Err(_)) | None) => self.link = closed(now),
-                },
+                Ok(Streamed::Item(item)) => self.changed |= is_shown(&item, self.shows),
+                Err(error) => {
+                    // Unread without a feed too; a feed that failed once open was taken over or is gone.
+                    if !*opened {
+                        self.refused = Some(error.to_string());
+                    }
+                    self.changed = true;
+                    self.link = closed(now);
+                    return;
+                }
             }
         }
-        ctx.request_repaint();
+        // Changes were dropped for a full queue.
+        self.changed |= follow.gap().is_some();
+        if follow.has_items() {
+            ctx.request_repaint();
+        } else if let Some(end) = follow.ended() {
+            if let FollowEnd::Full(full) = end {
+                self.refused = Some(full.to_string());
+            }
+            self.changed = true;
+            self.link = closed(now);
+        }
     }
 }
 
@@ -172,28 +181,102 @@ fn is_shown(item: &Positioned<Change>, shows: fn(&ChangeKind) -> bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use futures_lite::stream;
+    use futures_channel::mpsc::{UnboundedSender, unbounded};
+    use futures_lite::{StreamExt as _, stream};
+    use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
     use sw_api::sw_api_types::SessionId;
     use sw_api::sw_session_api::Revision;
-    use wire_weaver::call::{Error, item_stream};
+    use ve_basics::calls::im_promise::{Manual, Runtime, Settings, Wake};
+    use wire_weaver::call::{Error, ErrorKind};
     use wire_weaver::stream::Session;
     use ww_si::Seq;
 
     /// A change of the actors.
     const ACTORS: ChangeKind = ChangeKind::Actors;
 
-    /// The feeds a test hands out, in order: one per opening, each with the items it has.
-    type Feeds = Arc<Mutex<Vec<Opened>>>;
+    /// What the next opening of the feed gets.
+    enum Answer {
+        Refused(&'static str),
+        Open(futures_channel::mpsc::UnboundedReceiver<Result<Positioned<Change>, Error>>),
+    }
 
-    /// Follows the actors over `feeds`.
-    fn following(feeds: &Feeds) -> Changes {
-        let feeds = feeds.clone();
-        let open = move || -> BoxFuture<'static, Opened> {
-            let opened = feeds.lock().expect("no test panicked with it").remove(0);
-            Box::pin(std::future::ready(opened))
-        };
-        Changes::new(Box::new(open), |what| matches!(what, ChangeKind::Actors))
+    /// The session side of a test: the feeds it hands out in order, on a runtime the test steps.
+    struct Session1 {
+        runtime: Runtime,
+        manual: Manual,
+        answers: Arc<Mutex<VecDeque<Answer>>>,
+        ctx: Context,
+    }
+
+    impl Session1 {
+        fn new() -> Self {
+            let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
+            Self {
+                runtime,
+                manual,
+                answers: Arc::default(),
+                ctx: Context::default(),
+            }
+        }
+
+        /// The next opening is refused, saying `why`.
+        fn refuse(&self, why: &'static str) {
+            self.answers.lock().expect("no test panicked with it").push_back(Answer::Refused(why));
+        }
+
+        /// The next opening opens a feed with what the test sends; dropping the sender ends it.
+        fn open(&self) -> UnboundedSender<Result<Positioned<Change>, Error>> {
+            let (send, items) = unbounded();
+            send.unbounded_send(Ok(Positioned::Session(Session::new(1, 0)))).expect("the feed waits");
+            self.answers.lock().expect("no test panicked with it").push_back(Answer::Open(items));
+            send
+        }
+
+        /// Follows the actors over the feeds handed out.
+        fn following(&self) -> Changes {
+            let (runtime, answers) = (self.runtime.clone(), Arc::clone(&self.answers));
+            let open = move || {
+                let answer = answers
+                    .lock()
+                    .expect("no test panicked with it")
+                    .pop_front()
+                    .expect("the test answers each opening");
+                let mut answer = Some(answer);
+                Follow::spawn(&runtime, "session.history.changes", move || -> stream::Boxed<FeedItem> {
+                    match answer.take() {
+                        Some(Answer::Refused(why)) => {
+                            let refused = CallError::from(Error::new(ErrorKind::Unimplemented, why));
+                            stream::once(Err(refused)).boxed()
+                        }
+                        Some(Answer::Open(items)) => stream::once(Ok(Streamed::Opened(())))
+                            .chain(items.map(|item| item.map(Streamed::Item).map_err(CallError::from)))
+                            .boxed(),
+                        None => stream::empty().boxed(),
+                    }
+                })
+            };
+            Changes::new(Box::new(open), |what| matches!(what, ChangeKind::Actors))
+        }
+
+        /// Whether a frame at `at` seconds starts a read; it ends at once. The runtime runs after the frame.
+        fn frame(&self, changes: &mut Changes, at: f64) -> bool {
+            let start = self.start(changes, at);
+            if start {
+                changes.done(&self.ctx);
+            }
+            start
+        }
+
+        /// Whether a frame at `at` seconds starts a read, which goes on.
+        fn start(&self, changes: &mut Changes, at: f64) -> bool {
+            let mut start = false;
+            let input = egui::RawInput { time: Some(at), ..egui::RawInput::default() };
+            let mut shown = self.ctx.run_ui(input, |ui| start = changes.start(ui.ctx()));
+            shown.textures_delta.clear();
+            self.manual.settle();
+            start
+        }
     }
 
     fn item(what: ChangeKind) -> Result<Positioned<Change>, Error> {
@@ -201,115 +284,93 @@ mod tests {
         Ok(Positioned::item(0, Change { rev, what }))
     }
 
-    /// A feed that has the next of `kinds` each time it is polled dry, then ends unless it `stays` open.
-    fn feed(kinds: Vec<Vec<ChangeKind>>, stays: bool) -> Opened {
-        let mut frames = kinds.into_iter();
-        let mut now: Vec<ChangeKind> = Vec::new();
-        let mut opened = false;
-        Ok(item_stream(stream::poll_fn(move |_| {
-            if !opened {
-                opened = true;
-                return Poll::Ready(Some(Ok(Positioned::Session(Session::new(1, 0)))));
-            }
-            if !now.is_empty() {
-                return Poll::Ready(Some(item(now.remove(0))));
-            }
-            match frames.next() {
-                Some(next) => {
-                    now = next;
-                    Poll::Pending
-                }
-                None if stays => Poll::Pending,
-                None => Poll::Ready(None),
-            }
-        })))
-    }
-
-    fn feeds(opened: impl IntoIterator<Item = Opened>) -> Feeds {
-        Arc::new(Mutex::new(opened.into_iter().collect()))
-    }
-
-    /// Whether a frame at `at` seconds starts a read; it ends at once.
-    fn frame(ctx: &Context, changes: &mut Changes, at: f64) -> bool {
-        let start = start(ctx, changes, at);
-        if start {
-            changes.done(ctx);
+    fn send(feed: &UnboundedSender<Result<Positioned<Change>, Error>>, kinds: &[ChangeKind]) {
+        for what in kinds {
+            feed.unbounded_send(item(what.clone())).expect("the feed is followed");
         }
-        start
-    }
-
-    /// Whether a frame at `at` seconds starts a read, which goes on.
-    fn start(ctx: &Context, changes: &mut Changes, at: f64) -> bool {
-        let mut start = false;
-        let input = egui::RawInput { time: Some(at), ..egui::RawInput::default() };
-        let mut shown = ctx.run_ui(input, |ui| start = changes.start(ui.ctx()));
-        shown.textures_delta.clear();
-        start
     }
 
     #[test]
-    fn a_read_is_due_at_first_and_for_each_change_shown_alone() {
-        let ctx = Context::default();
-        let kinds = vec![
-            vec![],
-            vec![ChangeKind::View, ChangeKind::Tapes],
-            vec![ACTORS, ACTORS],
-            vec![ChangeKind::Gap],
-        ];
-        let mut changes = following(&feeds([feed(kinds, true)]));
-        assert!(frame(&ctx, &mut changes, 0.0), "the first frame reads");
-        assert!(!frame(&ctx, &mut changes, 100.0), "nothing changed, however long ago the read was");
-        assert!(!frame(&ctx, &mut changes, 100.1), "nothing the panel shows");
-        assert!(frame(&ctx, &mut changes, 100.2), "the actors, one read for both");
-        assert!(frame(&ctx, &mut changes, 100.3), "changes were missed");
-        assert!(!frame(&ctx, &mut changes, 200.0));
+    fn a_read_is_due_once_the_feed_is_open_and_for_each_change_shown_alone() {
+        let session = Session1::new();
+        let feed = session.open();
+        let mut changes = session.following();
+        assert!(!session.frame(&mut changes, 0.0), "the feed opens on the runtime, not in the frame");
+        assert!(session.frame(&mut changes, 0.1), "read once open");
+        assert!(!session.frame(&mut changes, 100.0), "nothing changed, however long ago the read was");
+        send(&feed, &[ChangeKind::View, ChangeKind::Tapes]);
+        session.manual.settle();
+        assert!(!session.frame(&mut changes, 100.1), "nothing the panel shows");
+        send(&feed, &[ACTORS, ACTORS]);
+        session.manual.settle();
+        assert!(session.frame(&mut changes, 100.2), "the actors, one read for both");
+        send(&feed, &[ChangeKind::Gap]);
+        session.manual.settle();
+        assert!(session.frame(&mut changes, 100.3), "changes were missed");
+        assert!(!session.frame(&mut changes, 200.0));
     }
 
     #[test]
     fn a_change_during_a_read_is_read_after_it() {
-        let ctx = Context::default();
-        let mut changes = following(&feeds([feed(vec![vec![], vec![ACTORS]], true)]));
-        assert!(start(&ctx, &mut changes, 0.0));
-        assert!(!start(&ctx, &mut changes, 0.1), "one read at a time");
-        assert!(!start(&ctx, &mut changes, 0.2), "one read at a time");
-        changes.done(&ctx);
-        assert!(start(&ctx, &mut changes, 0.3), "what the first read may have missed");
+        let session = Session1::new();
+        let feed = session.open();
+        let mut changes = session.following();
+        assert!(!session.start(&mut changes, 0.0), "opening");
+        assert!(session.start(&mut changes, 0.1));
+        send(&feed, &[ACTORS]);
+        session.manual.settle();
+        assert!(!session.start(&mut changes, 0.2), "one read at a time");
+        changes.done(&session.ctx);
+        assert!(session.start(&mut changes, 0.3), "what the first read may have missed");
     }
 
     #[test]
     fn a_feed_that_ends_is_opened_again_and_the_area_read() {
-        let ctx = Context::default();
-        let mut changes = following(&feeds([feed(vec![vec![]], false), feed(vec![], true)]));
-        assert!(frame(&ctx, &mut changes, 0.0));
-        assert!(!frame(&ctx, &mut changes, 0.1), "it ended");
-        assert!(!frame(&ctx, &mut changes, 1.0), "no hurry: readers that replace each other must not spin");
-        assert!(frame(&ctx, &mut changes, 1.2), "opened again");
-        assert!(!frame(&ctx, &mut changes, 9.0));
+        let session = Session1::new();
+        let feed = session.open();
+        let _next = session.open();
+        let mut changes = session.following();
+        assert!(!session.frame(&mut changes, 0.0), "opening");
+        assert!(session.frame(&mut changes, 0.1));
+        drop(feed);
+        session.manual.settle();
+        assert!(session.frame(&mut changes, 0.2), "it ended: what it would have told is read");
+        assert!(!session.frame(&mut changes, 1.0), "no hurry: readers that replace each other must not spin");
+        assert!(!session.frame(&mut changes, 1.3), "opening again");
+        assert!(session.frame(&mut changes, 1.4), "opened again");
+        assert!(!session.frame(&mut changes, 9.0));
         assert_eq!(changes.refused(), None);
     }
 
     #[test]
-    fn without_a_feed_the_area_is_read_each_time_it_is_asked_for() {
-        let ctx = Context::default();
-        let no = || Err("no such command".to_owned());
-        let mut changes = following(&feeds([no(), no(), feed(vec![], true)]));
-        assert!(frame(&ctx, &mut changes, 0.0));
-        assert_eq!(changes.refused(), Some("no such command"));
-        assert!(!frame(&ctx, &mut changes, 0.5));
-        assert!(frame(&ctx, &mut changes, 1.1), "refused again");
-        assert!(frame(&ctx, &mut changes, 2.2), "open");
+    fn without_a_feed_the_area_is_read_each_time_it_is_refused() {
+        let session = Session1::new();
+        session.refuse("no such command");
+        session.refuse("no such command");
+        let _feed = session.open();
+        let mut changes = session.following();
+        assert!(!session.frame(&mut changes, 0.0), "opening");
+        assert!(session.frame(&mut changes, 0.1), "refused: read without it");
+        assert!(changes.refused().is_some_and(|why| why.contains("no such command")), "{:?}", changes.refused());
+        assert!(!session.frame(&mut changes, 0.5));
+        assert!(!session.frame(&mut changes, 1.2), "opening again");
+        assert!(session.frame(&mut changes, 1.3), "refused again");
+        assert!(!session.frame(&mut changes, 2.4), "opening again");
+        assert!(session.frame(&mut changes, 2.5), "open");
         assert_eq!(changes.refused(), None);
     }
 
     #[test]
     fn a_read_is_due_at_the_soonest_time_named() {
-        let ctx = Context::default();
-        let mut changes = following(&feeds([feed(vec![], true)]));
-        assert!(frame(&ctx, &mut changes, 0.0));
-        changes.read_within(&ctx, Duration::from_secs(5));
-        changes.read_within(&ctx, Duration::from_secs(60));
-        assert!(!frame(&ctx, &mut changes, 4.9));
-        assert!(frame(&ctx, &mut changes, 5.0));
-        assert!(!frame(&ctx, &mut changes, 61.0), "that read named no time");
+        let session = Session1::new();
+        let _feed = session.open();
+        let mut changes = session.following();
+        assert!(!session.frame(&mut changes, 0.0), "opening");
+        assert!(session.frame(&mut changes, 0.1));
+        changes.read_within(&session.ctx, Duration::from_secs(5));
+        changes.read_within(&session.ctx, Duration::from_secs(60));
+        assert!(!session.frame(&mut changes, 4.9));
+        assert!(session.frame(&mut changes, 5.1));
+        assert!(!session.frame(&mut changes, 61.0), "that read named no time");
     }
 }

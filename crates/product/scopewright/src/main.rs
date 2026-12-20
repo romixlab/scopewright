@@ -102,7 +102,7 @@ fn window(info: BuildInfo, layered: Layered) -> eframe::Result<ExitCode> {
         APP_ID,
         options,
         Box::new(move |cc| {
-            let mut app = App::new(cc, Some(guard), info, layered);
+            let mut app = App::new(cc, Some(guard), info, layered)?;
             no_log.into_iter().chain(bad_launch).for_each(|text| app.warn(text));
             match scopewright::updates::start(&cc.egui_ctx, &updates, launched.as_ref(), RELEASE_KEYS) {
                 Ok((source, warnings)) => {

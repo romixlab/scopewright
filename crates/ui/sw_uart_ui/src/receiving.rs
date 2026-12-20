@@ -1,12 +1,14 @@
-//! The port's received chunks, polled once per frame without blocking: their bytes go to the terminal, gaps are
-//! counted as lost.
+//! The port's received chunks, followed on the session's runtime and taken once per frame without blocking: their bytes
+//! go to the terminal, gaps are counted as lost.
 
-use std::task::{Context, Poll};
+use crate::request::Rx;
 use sw_uart::port;
 use sw_uart::terminal::Terminal;
-use wire_weaver::call::{Error, ItemStream};
+use ve_basics::calls::im_promise::{Follow, FollowEnd};
+use wire_weaver::call::Error;
 use wire_weaver::stream::Positioned;
-use ww_si::Bytes;
+use ww_si::units::Item;
+use ww_si::{Bytes, Count};
 use ww_uart::RxChunkOwned;
 
 /// Most items taken in a frame; the rest come in the next one.
@@ -30,19 +32,22 @@ pub(crate) enum Flow {
 
 /// The port's `rx` stream and what came on it.
 pub(crate) struct Receiving {
-    items: Option<ItemStream<Positioned<Vec<u8>>>>,
+    follow: Option<Follow<Rx>>,
     flow: Flow,
     received: Bytes<u64>,
     lost: Bytes<u64>,
+    /// Chunks dropped because the screen fell behind the port by a full queue.
+    skipped: Count<Item, u64>,
 }
 
 impl Default for Receiving {
     fn default() -> Self {
         Self {
-            items: None,
+            follow: None,
             flow: Flow::Off,
             received: Bytes::new(0),
             lost: Bytes::new(0),
+            skipped: Count::new(0),
         }
     }
 }
@@ -57,48 +62,64 @@ impl Receiving {
         (self.received, self.lost)
     }
 
+    /// Chunks dropped since the stream was opened, because the screen fell behind.
+    pub(crate) fn skipped(&self) -> Count<Item, u64> {
+        self.skipped
+    }
+
     /// Whether the stream should be opened: the port is reached and nothing is open or on its way.
     pub(crate) fn wants_open(&self) -> bool {
         matches!(self.flow, Flow::Off)
     }
 
-    pub(crate) fn opening(&mut self) {
+    /// Follows `follow`, the port's `rx` stream on its way.
+    pub(crate) fn open(&mut self, follow: Follow<Rx>) {
+        self.follow = Some(follow);
         self.flow = Flow::Opening;
-    }
-
-    /// Takes the stream opened, or the reason it wasn't.
-    pub(crate) fn opened(&mut self, opened: Result<ItemStream<Positioned<Vec<u8>>>, String>) {
-        match opened {
-            Ok(items) => {
-                self.items = Some(items);
-                self.flow = Flow::Live;
-            }
-            Err(why) => self.flow = Flow::Stopped(why),
-        }
     }
 
     /// Closes the stream: the port is no longer reached.
     pub(crate) fn close(&mut self) {
-        self.items = None;
+        self.follow = None;
         self.flow = Flow::Off;
     }
 
-    /// Feeds `terminal` with the chunks that came since the last frame; one that waits wakes `ctx`.
+    /// Feeds `terminal` with the chunks that came since the last frame; more than a frame takes ask for another.
     pub(crate) fn poll(&mut self, ctx: &egui::Context, terminal: &mut Terminal) {
-        let waker = ve_basics::calls::waker(ctx);
-        let mut cx = Context::from_waker(&waker);
-        for _ in 0..ITEMS_PER_FRAME_MAX {
-            let Some(items) = self.items.as_mut() else { return };
-            let item = match items.as_mut().poll_next(&mut cx) {
-                Poll::Ready(Some(item)) => item,
-                Poll::Ready(None) => return self.stop("the port's receive stream ended".to_owned()),
-                Poll::Pending => return,
+        let Some(follow) = self.follow.as_mut() else { return };
+        let items = follow.take(ITEMS_PER_FRAME_MAX);
+        let more = follow.has_items();
+        let end = if more { None } else { follow.ended() };
+        if let Some(chunks) = follow.gap() {
+            self.skipped = Count::new(self.skipped.get().saturating_add(chunks));
+        }
+        for item in items {
+            let taken = match item {
+                Rx::Opened => {
+                    self.flow = Flow::Live;
+                    Ok(())
+                }
+                Rx::Item(item) => self.take(item, terminal),
+                Rx::Refused(why) => Err(why),
             };
-            if let Err(why) = self.take(item, terminal) {
+            if let Err(why) = taken {
                 return self.stop(why);
             }
         }
-        ctx.request_repaint();
+        if more {
+            ctx.request_repaint();
+        } else if let Some(end) = end {
+            self.ended(end);
+        }
+    }
+
+    /// Stops at the end of the receive stream, saying why it ended.
+    fn ended(&mut self, end: FollowEnd) {
+        match end {
+            FollowEnd::Ended => self.stop("the port's receive stream ended".to_owned()),
+            FollowEnd::Lost => self.stop("the session stopped following the port's receive stream".to_owned()),
+            FollowEnd::Full(full) => self.stop(format!("the receive stream was not opened: {full}")),
+        }
     }
 
     fn take(&mut self, item: Result<Positioned<Vec<u8>>, Error>, terminal: &mut Terminal) -> Result<(), String> {
@@ -118,7 +139,7 @@ impl Receiving {
     }
 
     fn stop(&mut self, why: String) {
-        self.items = None;
+        self.follow = None;
         self.flow = Flow::Stopped(why);
     }
 }

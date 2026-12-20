@@ -3,6 +3,7 @@
 
 use super::Keeper;
 use super::model::Command;
+use crate::notice::What;
 use egui::{Id, Modal, ViewportCommand};
 use ve_basics::trim::bytes_text;
 use ve_theme::{ActionButton, Tokens, Tone};
@@ -46,6 +47,11 @@ impl Ask {
     /// The ask waits for `command` to end.
     pub(super) fn waits_for(&self, command: &Command) -> bool {
         self.waiting.as_ref() == Some(command)
+    }
+
+    /// The command of the answer on its way.
+    pub(super) fn waiting(&self) -> Option<&Command> {
+        self.waiting.as_ref()
     }
 }
 

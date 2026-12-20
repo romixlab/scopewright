@@ -89,6 +89,16 @@ fn config_show_names_the_origin_of_each_value() {
         "session.open_max = 16  # default".to_owned(),
         "session.untitled_keep_days = 14  # default".to_owned(),
         "session.fold_from = 600  # default".to_owned(),
+        "session.threads = 2  # default".to_owned(),
+        "calls.calls_max = 64  # default".to_owned(),
+        "calls.follows_max = 32  # default".to_owned(),
+        "calls.follow_queue_max = 1024  # default".to_owned(),
+        "calls.slow_after = 1000  # default".to_owned(),
+        "calls.poll_slow = 20  # default".to_owned(),
+        "calls.tries_max = 4  # default".to_owned(),
+        "calls.retry_wait = 250  # default".to_owned(),
+        "calls.retry_wait_max = 5000  # default".to_owned(),
+        "calls.slow_frame = { millis = 50 }  # default".to_owned(),
         r#"projects.similar_opens = "tab"  # default"#.to_owned(),
         r#"analysis.spectrogram.save = "never"  # default"#.to_owned(),
         r#"analysis.spectrogram.added = "compute"  # default"#.to_owned(),
@@ -238,7 +248,7 @@ impl Home {
 
 /// The app on `layered`, its Settings window open at the Agents page over a page without a panel, so every control
 /// found is a setting's.
-fn agents_page(layered: Layered) -> egui_kittest::Harness<'static, scopewright::App> {
+fn agents_page(layered: Layered) -> egui_kittest::Harness<'static, crate::ui::Settled> {
     let mut h = app_started(scopewright::Session::new("roman", [1; 16]), layered);
     h.state_mut().show_page(scopewright::pages::Page::Captures);
     h.state_mut().open_settings("mcp");
@@ -247,7 +257,7 @@ fn agents_page(layered: Layered) -> egui_kittest::Harness<'static, scopewright::
 }
 
 /// Types `text` into the text field that shows `value`, in place of it, and presses Enter.
-fn enter(h: &mut egui_kittest::Harness<'static, scopewright::App>, value: &str, text: &str) {
+fn enter(h: &mut egui_kittest::Harness<'static, crate::ui::Settled>, value: &str, text: &str) {
     let field = || h.get_all_by_value(value).find(|n| n.accesskit_node().role() == Role::TextInput);
     field().expect("a text field").focus();
     h.run_steps(2);

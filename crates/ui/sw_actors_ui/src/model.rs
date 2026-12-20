@@ -4,12 +4,13 @@
 use crate::is_pending;
 use std::future::Future;
 use std::sync::Arc;
+use sw_api::Caller;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{
     ActorId, ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, GrantEnd, GrantId, GrantOwned, PolicyOwned, SessionTime,
 };
 use sw_api::sw_session_api::ChangeKind;
-use sw_panels::Api;
+use sw_panels::Failed;
 
 /// The session clock: what the panel counts an approval's time left from.
 pub type Now = Arc<dyn Fn() -> SessionTime + Send + Sync>;
@@ -62,8 +63,8 @@ pub(crate) enum Command {
 /// What a finished call gives the panel.
 #[derive(Debug)]
 pub(crate) enum Done {
-    /// A read of the area, or why it failed.
-    Read(Result<Shown, String>),
+    /// A read of the area.
+    Read(Shown),
     /// A command ended; `what` says it in words for the notice.
     Sent {
         /// The command in words: "Stop claude-code#1".
@@ -74,24 +75,21 @@ pub(crate) enum Done {
 }
 
 /// Reads the actors, the approvals, the grants and the policy.
-pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
+pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
         let area = api.actors();
-        let shown = async {
-            let actors = area.list(&cx).await.map_err(|e| e.to_string())?.into_inner();
-            let all = ApprovalFilter { actor: None, pending: false };
-            let approvals = area.approvals(&cx, all).await.map_err(|e| e.to_string())?.into_inner();
-            let grants = area.grants(&cx).await.map_err(|e| e.to_string())?.into_inner();
-            let policy = area.policy(&cx).await.map_err(|e| e.to_string())?;
-            Ok(Shown { actors, approvals, grants, policy })
-        };
-        Done::Read(shown.await)
+        let actors = area.list(&cx).await?.into_inner();
+        let all = ApprovalFilter { actor: None, pending: false };
+        let approvals = area.approvals(&cx, all).await?.into_inner();
+        let grants = area.grants(&cx).await?.into_inner();
+        let policy = area.policy(&cx).await?;
+        Ok(Done::Read(Shown { actors, approvals, grants, policy }))
     }
 }
 
 /// Sends `command`, said in words as `what`.
-pub(crate) fn send(api: Api, command: Command, what: String) -> impl Future<Output = Done> + Send + 'static {
+pub(crate) fn send(api: Caller, command: Command, what: String) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
         let area = api.actors();
@@ -102,6 +100,6 @@ pub(crate) fn send(api: Api, command: Command, what: String) -> impl Future<Outp
             Command::Revoke(grant) => area.revoke(&cx, grant).await,
             Command::SetPolicy(policy) => area.set_policy(&cx, policy).await,
         };
-        Done::Sent { what, result: result.map_err(|e| e.to_string()) }
+        Ok(Done::Sent { what, result: result.map_err(|e| e.to_string()) })
     }
 }

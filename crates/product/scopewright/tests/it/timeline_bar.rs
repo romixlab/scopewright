@@ -3,10 +3,10 @@
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
-use scopewright::App;
 use ve_app::Layout;
 
 use crate::open::{drop_at, over_lanes, sound, until};
+use crate::ui::Settled;
 use crate::ui::{app, app_laid};
 
 /// The window's height in these tests.
@@ -25,7 +25,7 @@ const READOUT: &str = "Timeline readout";
 const TOOLS: &str = "Timeline tools";
 
 /// The top of the app's bottom bar.
-fn bar_top(h: &Harness<'_, App>) -> f32 {
+fn bar_top(h: &Harness<'_, Settled>) -> f32 {
     WINDOW_PX - ve_theme::Tokens::of(&h.ctx, egui::Theme::Light).chrome.bottom_bar
 }
 
@@ -79,7 +79,7 @@ fn two_timelines_keep_their_own_bars() {
 }
 
 /// A primary click at `pos`, which puts the timeline's cursor there.
-fn click(h: &mut Harness<'static, App>, pos: egui::Pos2) {
+fn click(h: &mut Harness<'static, Settled>, pos: egui::Pos2) {
     h.hover_at(pos);
     h.step();
     for pressed in [true, false] {

@@ -4,10 +4,11 @@
 use std::collections::BTreeSet;
 use std::future::Future;
 use std::sync::Arc;
+use sw_api::Caller;
 use sw_api::sw_api_types::{SessionTime, SourceRefOwned};
 use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned, TRACKS_PAGE_MAX, TrackFilterOwned};
 use sw_api::sw_session_api::{ChangeKind, SourceInfoOwned};
-use sw_panels::Api;
+use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
 
 /// The session clock: what the tab counts a recording's length from.
@@ -66,8 +67,8 @@ pub(crate) enum Command {
 /// What a finished call gives the tab.
 #[derive(Debug)]
 pub(crate) enum Done {
-    /// A read of the sources and the capture state, or why it failed.
-    Read(Result<Shown, String>),
+    /// A read of the sources and the capture state.
+    Read(Shown),
     /// A command ended; `what` says it in words for the notice.
     Sent {
         /// The command in words: "Record 3 sources".
@@ -78,28 +79,25 @@ pub(crate) enum Done {
 }
 
 /// Reads the sources, the capture state and, while a tape records, the sources it writes.
-pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
+pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
-        let shown = async {
-            let sources = api.session().sources().list(&cx).await.map_err(|e| e.to_string())?.into_inner();
-            let state = api.capture().state(&cx).await.map_err(|e| e.to_string())?;
-            let recorded = match state {
-                CaptureState::Recording { at, .. } => {
-                    let filter = TrackFilterOwned { tape: Some(at.tape), source: None, name: None };
-                    let page = api.capture().tracks(&cx, filter, None, TRACKS_READ).await.map_err(|e| e.to_string())?;
-                    page.tracks.into_inner().iter().filter_map(|track| track.source.as_ref().map(Key::of)).collect()
-                }
-                CaptureState::Idle | CaptureState::Unknown(_) => BTreeSet::new(),
-            };
-            Ok(Shown { sources, state, recorded })
+        let sources = api.session().sources().list(&cx).await?.into_inner();
+        let state = api.capture().state(&cx).await?;
+        let recorded = match state {
+            CaptureState::Recording { at, .. } => {
+                let filter = TrackFilterOwned { tape: Some(at.tape), source: None, name: None };
+                let page = api.capture().tracks(&cx, filter, None, TRACKS_READ).await?;
+                page.tracks.into_inner().iter().filter_map(|track| track.source.as_ref().map(Key::of)).collect()
+            }
+            CaptureState::Idle | CaptureState::Unknown(_) => BTreeSet::new(),
         };
-        Done::Read(shown.await)
+        Ok(Done::Read(Shown { sources, state, recorded }))
     }
 }
 
 /// Sends `command`, said in words as `what`.
-pub(crate) fn send(api: Api, command: Command, what: String) -> impl Future<Output = Done> + Send + 'static {
+pub(crate) fn send(api: Caller, command: Command, what: String) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
         let area = api.capture();
@@ -113,6 +111,6 @@ pub(crate) fn send(api: Api, command: Command, what: String) -> impl Future<Outp
             },
             Command::Stop => area.stop(&cx).await.map(|_stopped| ()).map_err(|e| e.to_string()),
         };
-        Done::Sent { what, result }
+        Ok(Done::Sent { what, result })
     }
 }

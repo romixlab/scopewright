@@ -95,6 +95,11 @@ impl Tasks for TokioTasks {
         tokio::spawn(work);
         Ok(())
     }
+    fn blocking(&self, _name: &str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+        // run at once: the test decides the order
+        work();
+        Ok(())
+    }
 }
 
 /// The connection of agent `claude-code#1`.

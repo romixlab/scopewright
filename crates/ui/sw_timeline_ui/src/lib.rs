@@ -601,10 +601,10 @@ fn analysed(analyses: &mut analyse::Analyses, ctx: &egui::Context, chosen: &Chos
 impl Widget for TimelinePanel {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
-        self.api = self.commands.as_ref().map(Commands::caller);
+        self.api = sw_panels::api(cx);
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.analyses = self.commands.as_ref().map(|commands| analyse::Analyses::new(commands.caller()));
+            self.analyses = self.api.clone().map(analyse::Analyses::new);
         }
     }
 

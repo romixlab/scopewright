@@ -63,6 +63,12 @@ fn devices_that_cannot_be_read_say_so_and_come_back() {
     h.get_by_label("Found (1)");
     hub.set_failing(true);
     read_again(&mut h);
+    assert!(
+        h.query_by_label("Found (1)").is_some(),
+        "a read failing for a busy hub is tried again before it shows"
+    );
+    // Four tries wait 1.75 s at most between them: 7 steps of a quarter second.
+    h.run_steps(8);
     assert!(h.query_by_label_contains("The devices could not be read").is_some());
     assert!(h.query_by_label("Found (1)").is_none());
     hub.set_failing(false);

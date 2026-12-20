@@ -7,8 +7,10 @@ use egui::vec2;
 use egui_kittest::{Harness, kittest::Queryable};
 use ve_basics::perf::{ManualClock, Recorder, RingRecorder, Settings};
 
+use im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use scopewright::session::Session;
 use scopewright::{App, DISPLAY_NAME, Layered};
+use std::ops::{Deref, DerefMut};
 
 /// A build that never changes, so the snapshot does not move with the commit or the clock.
 pub const BUILD: ve_basics::BuildInfo = ve_basics::BuildInfo {
@@ -55,51 +57,110 @@ impl eframe::Storage for MemStorage {
     fn flush(&mut self) {}
 }
 
+/// The app with its panels' calls on a runtime the test settles by hand: before each frame and after it, so a call
+/// a frame starts has answered by the next one, the same on every machine and run.
+pub struct Settled {
+    app: App,
+    calls: sw_ui_testkit::Calls,
+}
+
+impl Settled {
+    /// The app `make` builds on the calls runtime it is given.
+    pub fn new(make: impl FnOnce(Runtime) -> App) -> Self {
+        let (runtime, calls) = Runtime::manual(Wake::None, PromiseSettings::default());
+        Self { app: make(runtime), calls: sw_ui_testkit::Calls::new(calls) }
+    }
+}
+
+impl Deref for Settled {
+    type Target = App;
+
+    fn deref(&self) -> &App {
+        &self.app
+    }
+}
+
+impl DerefMut for Settled {
+    fn deref_mut(&mut self) -> &mut App {
+        &mut self.app
+    }
+}
+
+impl eframe::App for Settled {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.calls.frame(ctx);
+        self.app.logic(ctx, frame);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.app.ui(ui, frame);
+        self.calls.settle();
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.app.save(storage);
+    }
+
+    fn persist_egui_memory(&self) -> bool {
+        self.app.persist_egui_memory()
+    }
+
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.app.raw_input_hook(ctx, raw_input);
+    }
+
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        self.app.clear_color(visuals)
+    }
+}
+
 /// The app with its layout saved: restored from `storage` where given, else as on a first start.
-pub fn app_saved(storage: Option<&'static MemStorage>) -> Harness<'static, App> {
+pub fn app_saved(storage: Option<&'static MemStorage>) -> Harness<'static, Settled> {
     let mut h = Harness::builder().with_size(vec2(1100.0, 700.0)).build_eframe(move |cc| {
         if let Some(s) = storage {
             cc.storage = Some(s);
         }
         let layered = Layered::defaults(sw_settings::tool("0.0.0"));
-        App::with_session(cc, None, || fixed().persist(true), Session::new("roman", [1; 16]), layered)
+        let session = Session::new("roman", [1; 16]);
+        Settled::new(|calls| App::with_session(cc, None, || fixed().persist(true), (session, calls), layered))
     });
     h.run_steps(4);
     h
 }
 
 /// The app at a fixed window size, settled.
-pub fn app() -> Harness<'static, App> {
+pub fn app() -> Harness<'static, Settled> {
     app_on(Session::new("roman", [1; 16]))
 }
 
 /// [app] on a session clock that never moves, for a snapshot that shows the ruler: on the host's clock its ticks shift
 /// with the time the test took.
-pub fn held_app() -> Harness<'static, App> {
+pub fn held_app() -> Harness<'static, Settled> {
     app_on(Session::on_clock("roman", [1; 16], std::sync::Arc::new(crate::agents::StillClock)))
 }
 
 /// [app] over `session`, such as one an agent joined.
-pub fn app_on(session: Session) -> Harness<'static, App> {
+pub fn app_on(session: Session) -> Harness<'static, Settled> {
     app_started(session, Layered::defaults(sw_settings::tool("0.0.0")))
 }
 
 /// [app] with the Timeline page laid out as `layout`, as on a first start.
-pub fn app_laid(layout: fn() -> ve_app::Layout) -> Harness<'static, App> {
+pub fn app_laid(layout: fn() -> ve_app::Layout) -> Harness<'static, Settled> {
     let mut h = Harness::builder().with_size(vec2(1100.0, 700.0)).build_eframe(move |cc| {
         let layered = Layered::defaults(sw_settings::tool("0.0.0"));
         let options = move || fixed().page_layout(scopewright::pages::Page::Timeline.key(), layout);
-        App::with_session(cc, None, options, Session::new("roman", [1; 16]), layered)
+        let session = Session::new("roman", [1; 16]);
+        Settled::new(|calls| App::with_session(cc, None, options, (session, calls), layered))
     });
     h.run_steps(4);
     h
 }
 
 /// [app_on] with the settings `layered`, such as ones from a scratch file.
-pub fn app_started(session: Session, layered: Layered) -> Harness<'static, App> {
+pub fn app_started(session: Session, layered: Layered) -> Harness<'static, Settled> {
     let mut h = Harness::builder()
         .with_size(vec2(1100.0, 700.0))
-        .build_eframe(|cc| App::with_session(cc, None, fixed, session, layered));
+        .build_eframe(|cc| Settled::new(|calls| App::with_session(cc, None, fixed, (session, calls), layered)));
     h.run_steps(4);
     h
 }
@@ -133,7 +194,7 @@ fn the_widgets_context_holds_the_sessions_commands() {
 }
 
 /// The left panel's rail icon labelled `label`, not the panel's header that repeats the picked tab's name.
-pub fn rail_button<'h>(h: &'h Harness<'_, App>, label: &'h str) -> egui_kittest::Node<'h> {
+pub fn rail_button<'h>(h: &'h Harness<'_, Settled>, label: &'h str) -> egui_kittest::Node<'h> {
     use egui_kittest::kittest::NodeT;
     h.query_all_by_label(label)
         .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)

@@ -2,13 +2,15 @@
 //! device's role, so it passes the gate as an agent's would; a view opens through `layouts.open_widget`.
 
 use crate::state::Op;
+use futures_lite::{Stream, StreamExt as _, stream};
 use std::future::Future;
 use std::pin::Pin;
+use sw_api::Caller;
 use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WidgetSourceOwned};
+use sw_tree::Path;
 use sw_tree::device::{self, Reached};
-use sw_tree::{Api, Path};
 use wire_weaver::by_path::{PathAnswer, PathOp};
-use wire_weaver::call::{ItemStream, item_source};
+use wire_weaver::call::{Error, item_source};
 use ww_api::prelude::MaxLen;
 
 /// A request on its way, with what it gives once answered.
@@ -51,12 +53,6 @@ pub(crate) enum Done {
         ticket: u64,
         result: Result<Vec<u8>, String>,
     },
-    /// The stream at `path` opened by the request `ticket`: the bytes of its function's result, and its items.
-    Opened {
-        path: Path,
-        ticket: u64,
-        result: Result<(Vec<u8>, ItemStream<Vec<u8>>), String>,
-    },
     /// Every view asked for opened, or why one did not.
     Views(Result<(), String>),
     /// The device of the role was connected, or why not.
@@ -64,12 +60,12 @@ pub(crate) enum Done {
 }
 
 /// Reads what the slot of `role` holds.
-pub(crate) async fn reach(api: Api, role: String) -> Done {
+pub(crate) async fn reach(api: Caller, role: String) -> Done {
     Done::Reached(device::reach(api, role).await.map_err(|error| error.to_string()))
 }
 
 /// Reads the valid indices of the array at `path`.
-pub(crate) fn indices(api: Api, role: String, path: Path) -> Pending {
+pub(crate) fn indices(api: Caller, role: String, path: Path) -> Pending {
     Box::pin(async move {
         let result = device::indices(api, role, path.wire()).await.map_err(|error| error.to_string());
         Done::Indices { path, result }
@@ -77,7 +73,7 @@ pub(crate) fn indices(api: Api, role: String, path: Path) -> Pending {
 }
 
 /// Does `op` at `path` with `bytes`: the arguments, the value written or the item sent.
-pub(crate) fn request(api: Api, role: String, path: Path, op: Op, bytes: Vec<u8>, ticket: u64) -> Pending {
+pub(crate) fn request(api: Caller, role: String, path: Path, op: Op, bytes: Vec<u8>, ticket: u64) -> Pending {
     let op = match op {
         Op::Call => PathOp::Call(bytes),
         Op::Read => PathOp::Read,
@@ -91,22 +87,34 @@ pub(crate) fn request(api: Api, role: String, path: Path, op: Op, bytes: Vec<u8>
     })
 }
 
-/// Opens the stream at `path` with the bytes of its arguments `args`.
-pub(crate) fn watch(api: Api, role: String, path: Path, args: Vec<u8>, ticket: u64) -> Pending {
-    Box::pin(async move {
-        let answer = device::request(api, role, path.wire(), PathOp::Open(args)).await;
-        let result = match answer {
-            Ok(PathAnswer::Stream { opened, items }) => Ok((opened, items)),
-            Ok(PathAnswer::Bytes(_)) => Err("the device answered a value, not a stream".to_owned()),
-            Ok(PathAnswer::Positioned { .. }) => Err("a counted or reliable stream; this view shows plain ones".to_owned()),
-            Err(error) => Err(error.to_string()),
-        };
-        Done::Opened { path, ticket, result }
+/// What a watched stream gives.
+pub(crate) enum Watched {
+    /// The stream opened: the bytes of its function's result.
+    Opened(Vec<u8>),
+    /// One of its items.
+    Item(Result<Vec<u8>, Error>),
+    /// It did not open, for this reason.
+    Refused(String),
+}
+
+/// Opens the stream at `path` with the bytes of its arguments `args`, then gives its items.
+pub(crate) fn watch(api: Caller, role: String, path: &Path, args: Vec<u8>) -> impl Stream<Item = Watched> + Send + use<> {
+    let wire = path.wire();
+    let opened = async move { device::request(api, role, wire, PathOp::Open(args)).await };
+    stream::once_future(opened).flat_map(|answer| match answer {
+        Ok(PathAnswer::Stream { opened, items }) => stream::once(Watched::Opened(opened)).chain(items.map(Watched::Item)).boxed(),
+        Ok(PathAnswer::Bytes(_)) => refused("the device answered a value, not a stream".to_owned()),
+        Ok(PathAnswer::Positioned { .. }) => refused("a counted or reliable stream; this view shows plain ones".to_owned()),
+        Err(error) => refused(error.to_string()),
     })
 }
 
+fn refused(why: String) -> stream::Boxed<Watched> {
+    stream::once(Watched::Refused(why)).boxed()
+}
+
 /// Opens each view of `views` on the device of `role`, one after the other.
-pub(crate) fn views(api: Api, role: String, views: Vec<Opening>) -> Pending {
+pub(crate) fn views(api: Caller, role: String, views: Vec<Opening>) -> Pending {
     Box::pin(async move {
         let cx = api.cx();
         for view in views {
@@ -131,7 +139,7 @@ pub(crate) fn views(api: Api, role: String, views: Vec<Opening>) -> Pending {
 }
 
 /// Connects the device of `role` through the hub.
-pub(crate) fn connect(api: Api, role: String) -> Pending {
+pub(crate) fn connect(api: Caller, role: String) -> Pending {
     Box::pin(async move {
         let result = match MaxLen::new(role.clone()) {
             Ok(named) => api.hub().connect(&api.cx(), RoleOwned(named)).await.map_err(|e| e.to_string()),

@@ -1,6 +1,6 @@
 //! The Agents panel as a widget of the app's tiles: it takes the session's commands from the widgets' context.
 
-use crate::{AGENTS_TITLE, AgentsPanel, Api};
+use crate::{AGENTS_TITLE, AgentsPanel};
 use egui::{Id, Ui};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -31,10 +31,9 @@ pub struct AgentsWidget {
 #[typetag::serde]
 impl Widget for AgentsWidget {
     fn init(&mut self, cx: &Context) {
-        self.panel = sw_panels::commands(cx).map(|commands| {
-            let api: Api = commands.caller();
-            AgentsPanel::new(api, Arc::new(move || commands.now()))
-        });
+        self.panel = sw_panels::commands(cx)
+            .zip(sw_panels::api(cx))
+            .map(|(commands, api)| AgentsPanel::new(api, Arc::new(move || commands.now())));
     }
 
     fn base_title(&self) -> &'static str {

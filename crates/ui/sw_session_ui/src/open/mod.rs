@@ -40,14 +40,17 @@ use model::{Done, How, Origin, Pick};
 use placed::Offer;
 use placing::Placing;
 use reads::Reads;
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use sw_api::Caller;
 use sw_api::sw_api_types::{RunId, SessionTime, TrackRef};
-use sw_api::sw_session_api::{ChangeKind, FileOpened, Spill};
-use sw_panels::{Api, Changes};
+use sw_api::sw_session_api::{ChangeKind, FileOpened, JobId, JobInfoOwned, Spill};
+use sw_panels::{Api, Changes, Failed, Started};
 use ve_basics::actions::Action;
-use ve_basics::calls::{Calls, Feed};
+use ve_basics::calls::Feed;
+use ve_basics::calls::im_promise::{Failure, Promise, Spec};
 use ve_dash::{Item, Jobs};
 use ve_theme::Tone;
 use wire_weaver::call::BoxFuture;
@@ -165,9 +168,9 @@ pub struct Files {
     api: Api,
     picker: Option<Arc<dyn Picker>>,
     folders: Folders,
-    calls: Calls<Done>,
+    calls: Started<Done>,
     /// The reads' jobs, read again when the session's jobs change, and their cancels.
-    feed: Feed<Done, Changes>,
+    feed: Feed<Done, Failed, Changes>,
     asks: Asks,
     reads: Reads,
     /// The last drop on a sound lane, whose place the bar offers to change.
@@ -192,7 +195,7 @@ impl Files {
             api,
             picker,
             folders,
-            calls: Calls::new(),
+            calls: Started::new(),
             asks: Asks::default(),
             reads: Reads::default(),
             offer: None,
@@ -234,7 +237,7 @@ impl Files {
         let Some(picker) = self.picker.clone() else {
             return self.notice(Tone::Warn, NO_DIALOG.to_owned());
         };
-        self.start(model::pick_import(self.api.clone(), (picker, self.folders.clone())));
+        self.start("session.tapes.onto_tracks", model::pick_import(self.caller(), (picker, self.folders.clone())));
     }
 
     /// Asks the person for a file of `kind` and opens it.
@@ -243,12 +246,18 @@ impl Files {
             return self.notice(Tone::Warn, NO_DIALOG.to_owned());
         };
         let pick = Pick::Ask(picker, kind, self.folders.clone());
-        self.start(model::open(self.api.clone(), pick, (How::New(None), Spill::Ask), Origin::Plain));
+        self.start(
+            "session.tapes.open_file",
+            model::open(self.caller(), pick, (How::New(None), Spill::Ask), Origin::Plain),
+        );
     }
 
     /// Opens `path`, starting a sound at `at` when it is known: the time under the pointer.
     pub fn open(&mut self, path: PathBuf, at: Option<SessionTime>) {
-        self.start(model::open(self.api.clone(), Pick::Path(path), (How::New(at), Spill::Ask), Origin::Plain));
+        self.start(
+            "session.tapes.open_file",
+            model::open(self.caller(), Pick::Path(path), (How::New(at), Spill::Ask), Origin::Plain),
+        );
     }
 
     /// Opens each file dropped on the window since the last frame; `at` says where a drop at a point goes.
@@ -270,7 +279,10 @@ impl Files {
             }
         };
         for file in dropped {
-            self.start(model::open(self.api.clone(), Pick::Path(file.path().to_path_buf()), (how, Spill::Ask), origin));
+            self.start(
+                "session.tapes.open_file",
+                model::open(self.caller(), Pick::Path(file.path().to_path_buf()), (how, Spill::Ask), origin),
+            );
         }
     }
 
@@ -279,22 +291,28 @@ impl Files {
         let Some(offer) = &mut self.offer else { return false };
         let key = offer.key();
         let Some(runs) = offer.choose(id, index) else { return false };
-        self.start(model::remove(self.api.clone(), key, runs));
+        self.start("session.tapes.remove_file_run", model::remove(self.caller(), key, runs));
         true
     }
 
     /// Takes the answers of the opens that finished and the state of the reads, showing each read in `jobs`; sends
     /// the cancels asked for there. Never blocks. Call it once per frame.
     pub fn poll(&mut self, ctx: &egui::Context, jobs: &Jobs) {
-        for done in self.calls.poll(ctx) {
+        for done in self.calls.poll() {
             self.done(ctx, jobs, done);
         }
-        let (api, read) = (self.api.clone(), self.reads.jobs());
-        for done in self.feed.poll(ctx, || model::jobs(api, read)) {
+        let (api, read) = (&self.api, self.reads.jobs());
+        let read = move |api| sw_panels::answered(model::jobs(api, read.clone()));
+        for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("session.jobs.one"), read)) {
             self.done(ctx, jobs, done);
         }
         for job in self.reads.take_stops() {
-            if self.feed.send(model::cancel(self.api.clone(), job)).is_err() {
+            let api = &self.api;
+            if self
+                .feed
+                .send(|| sw_panels::spawn(api, "session.jobs.cancel", |api| sw_panels::answered(model::cancel(api, job))))
+                .is_err()
+            {
                 self.notice(Tone::Crit, "A read was not cancelled: too many commands wait".to_owned());
             }
         }
@@ -320,7 +338,9 @@ impl Files {
             self.import = None;
         }
         match answer {
-            import::Answer::Import { how, files, anchor: Some(moved) } => self.start(model::anchor(self.api.clone(), moved, (how, files))),
+            import::Answer::Import { how, files, anchor: Some(moved) } => {
+                self.start("session.tapes.move_runs", model::anchor(self.caller(), moved, (how, files)))
+            }
             import::Answer::Import { how, files, anchor: None } => self.import_files(how, files),
             import::Answer::Skip => {}
         }
@@ -329,7 +349,10 @@ impl Files {
     /// Reads `files` into the session as `how` says.
     fn import_files(&mut self, how: How, files: Vec<PathBuf>) {
         for file in files {
-            self.start(model::open(self.api.clone(), Pick::Path(file), (how, Spill::Ask), Origin::Import));
+            self.start(
+                "session.tapes.open_file",
+                model::open(self.caller(), Pick::Path(file), (how, Spill::Ask), Origin::Import),
+            );
         }
     }
 
@@ -348,7 +371,10 @@ impl Files {
             return false;
         };
         if let Answer::Open(spill) = answer {
-            self.start(model::open(self.api.clone(), Pick::Path(ask.file), (ask.how, spill), ask.origin));
+            self.start(
+                "session.tapes.open_file",
+                model::open(self.caller(), Pick::Path(ask.file), (ask.how, spill), ask.origin),
+            );
         }
         true
     }
@@ -358,7 +384,11 @@ impl Files {
         std::mem::take(&mut self.notices)
     }
 
-    fn done(&mut self, ctx: &egui::Context, jobs: &Jobs, done: Done) {
+    fn done(&mut self, ctx: &egui::Context, jobs: &Jobs, done: Result<Done, Failure<Failed>>) {
+        let done = match done {
+            Ok(done) => done,
+            Err(failure) => return self.notice(Tone::Crit, format!("A file was not opened: {failure}")),
+        };
         match done {
             Done::Cancelled | Done::Stopped { result: Ok(()), .. } => {}
             Done::Picked { picked, left, placing } => self.picked(picked, left, placing),
@@ -366,19 +396,22 @@ impl Files {
             Done::Opened { file, how, origin, result: Ok(opened) } => self.opened(ctx, jobs, file, ((how, origin), opened)),
             Done::Opened { file, result: Err(error), .. } => self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file))),
             Done::Removed { offer, result } => self.removed(offer, result),
-            Done::Jobs(read) => {
-                for (job, listed) in read {
-                    let Some((notice, run)) = self.reads.update(job, listed) else {
-                        continue;
-                    };
-                    self.notices.push(notice);
-                    // one run per read followed: never more than the reads
-                    if let Some(run) = run.filter(|_| self.imported.len() < reads::READS_MAX) {
-                        self.imported.push(run);
-                    }
-                }
-            }
+            Done::Jobs(read) => self.jobs_read(read),
             Done::Stopped { job, result: Err(error) } => self.notice(Tone::Crit, format!("Job {} was not cancelled: {error}", job.0)),
+        }
+    }
+
+    /// The reads followed, updated from the jobs `read` gave.
+    fn jobs_read(&mut self, read: Vec<(JobId, Result<JobInfoOwned, String>)>) {
+        for (job, listed) in read {
+            let Some((notice, run)) = self.reads.update(job, listed) else {
+                continue;
+            };
+            self.notices.push(notice);
+            // one run per read followed: never more than the reads
+            if let Some(run) = run.filter(|_| self.imported.len() < reads::READS_MAX) {
+                self.imported.push(run);
+            }
         }
     }
 
@@ -450,7 +483,10 @@ impl Files {
         let anchors = !placing.dated && !placing.undated.is_empty() && picked.iter().any(Picked::has_header_time);
         if picked.iter().all(|one| one.tracks.is_empty()) && !undated_into_dated && !anchors {
             for one in picked {
-                self.start(model::open(self.api.clone(), Pick::Path(one.file), (How::New(None), Spill::Ask), Origin::Import));
+                self.start(
+                    "session.tapes.open_file",
+                    model::open(self.caller(), Pick::Path(one.file), (How::New(None), Spill::Ask), Origin::Import),
+                );
             }
             return;
         }
@@ -469,12 +505,22 @@ impl Files {
         }
         let (files, how) = (offer.moved(), offer.how());
         for file in files {
-            self.start(model::open(self.api.clone(), Pick::Path(file), (how, Spill::Ask), Origin::Drop(key)));
+            self.start(
+                "session.tapes.open_file",
+                model::open(self.caller(), Pick::Path(file), (how, Spill::Ask), Origin::Drop(key)),
+            );
         }
     }
 
-    fn start(&mut self, call: impl std::future::Future<Output = Done> + Send + 'static) {
-        if self.calls.start(call).is_err() {
+    /// A caller of the session in this window's context, for a call of [Self::start].
+    fn caller(&self) -> Caller {
+        sw_panels::caller(&self.api)
+    }
+
+    /// Starts `call`, the command `name`, once.
+    fn start(&mut self, name: &'static str, call: impl Future<Output = Done> + Send + 'static) {
+        let runtime = self.api.runtime();
+        if self.calls.start(|| Promise::spawn(runtime, name, sw_panels::answered(call))).is_err() {
             self.notice(Tone::Crit, "A file was not opened: too many opens wait".to_owned());
         }
     }

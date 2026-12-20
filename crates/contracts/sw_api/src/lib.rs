@@ -51,14 +51,15 @@ pub trait ScopewrightApi {
     mounts!(devices);
 }
 
-/// `Scopewright`, the root as an async trait that `sw_commands` implements, and `ScopewrightByPath`, the same
-/// reached by path with the bytes of arguments: what a face that has JSON calls.
+/// `Scopewright`, the root as an async trait that `sw_commands` implements; `ScopewrightByPath`, the same reached
+/// by path with the bytes of arguments: what a face that has JSON calls; `ScopewrightPromises`, its calls as
+/// promises run on a runtime, off the GUI thread (PLAT-53).
 #[cfg(feature = "local")]
 mod local {
-    wire_weaver::ww_codegen!(crate::ScopewrightApi, local_trait = "Scopewright");
+    wire_weaver::ww_codegen!(crate::ScopewrightApi, local_trait = "Scopewright", promise_client = "ScopewrightPromises");
 }
 #[cfg(feature = "local")]
-pub use local::{Scopewright, ScopewrightByPath, ScopewrightDyn};
+pub use local::*;
 
 #[cfg(feature = "local")]
 mod caller;

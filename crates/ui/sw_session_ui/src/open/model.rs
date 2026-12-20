@@ -9,11 +9,11 @@ use super::placing::{Moved, Placing};
 use super::{Folders, PICKED_MAX, PickKind, Picker};
 use std::path::PathBuf;
 use std::sync::Arc;
+use sw_api::Caller;
 use sw_api::sw_api_types::{RunId, SessionTime, TrackRef};
 use sw_api::sw_session_api::{
     FileOpened, FilePathOwned, FileTime, JobId, JobInfoOwned, MOVE_RUNS_MAX, OntoStart, OntoTrackOwned, PROJECT_PATH_MAX, Spill,
 };
-use sw_panels::Api;
 use ww_api::prelude::MaxLen;
 
 /// Where the path of an open comes from.
@@ -119,7 +119,7 @@ pub(crate) enum Done {
 }
 
 /// Gets the path, then opens it as `how` says, answering a large sound's question by `spill`, for `origin`.
-pub(crate) async fn open(api: Api, pick: Pick, (how, spill): (How, Spill), origin: Origin) -> Done {
+pub(crate) async fn open(api: Caller, pick: Pick, (how, spill): (How, Spill), origin: Origin) -> Done {
     let file = match pick {
         Pick::Path(file) => file,
         Pick::Ask(picker, kind, folders) => match picker.pick(kind, folders.of(kind)).await.into_iter().next() {
@@ -135,7 +135,7 @@ pub(crate) async fn open(api: Api, pick: Pick, (how, spill): (How, Spill), origi
 }
 
 /// Asks for sound files to import, then reads the tracks each can go onto.
-pub(crate) async fn pick_import(api: Api, (picker, folders): (Arc<dyn Picker>, Folders)) -> Done {
+pub(crate) async fn pick_import(api: Caller, (picker, folders): (Arc<dyn Picker>, Folders)) -> Done {
     let mut files = picker.pick(PickKind::Audio, folders.of(PickKind::Audio)).await;
     let Some(first) = files.first() else {
         return Done::Cancelled;
@@ -159,7 +159,7 @@ pub(crate) async fn pick_import(api: Api, (picker, folders): (Arc<dyn Picker>, F
 }
 
 /// Moves the undated runs as `moved` says, then answers the files to import as `how` says.
-pub(crate) async fn anchor(api: Api, moved: Moved, (how, files): (How, Vec<PathBuf>)) -> Done {
+pub(crate) async fn anchor(api: Caller, moved: Moved, (how, files): (How, Vec<PathBuf>)) -> Done {
     let count = moved.runs.len();
     let result = match MaxLen::<Vec<RunId>, MOVE_RUNS_MAX>::new(moved.runs) {
         Ok(runs) => api.session().tapes().move_runs(&api.cx(), runs, moved.to).await.map_err(|e| e.to_string()),
@@ -169,7 +169,7 @@ pub(crate) async fn anchor(api: Api, moved: Moved, (how, files): (How, Vec<PathB
 }
 
 /// Removes `runs`, the files of the drop `offer`, in order; stops at the first that fails.
-pub(crate) async fn remove(api: Api, offer: u32, runs: Vec<RunId>) -> Done {
+pub(crate) async fn remove(api: Caller, offer: u32, runs: Vec<RunId>) -> Done {
     let cx = api.cx();
     for run in runs {
         if let Err(error) = api.session().tapes().remove_file_run(&cx, run).await {
@@ -180,7 +180,7 @@ pub(crate) async fn remove(api: Api, offer: u32, runs: Vec<RunId>) -> Done {
 }
 
 /// Reads the jobs `jobs`.
-pub(crate) async fn jobs(api: Api, jobs: Vec<JobId>) -> Done {
+pub(crate) async fn jobs(api: Caller, jobs: Vec<JobId>) -> Done {
     let cx = api.cx();
     let mut read = Vec::with_capacity(jobs.len());
     for job in jobs {
@@ -190,13 +190,13 @@ pub(crate) async fn jobs(api: Api, jobs: Vec<JobId>) -> Done {
 }
 
 /// Asks job `job` to stop.
-pub(crate) async fn cancel(api: Api, job: JobId) -> Done {
+pub(crate) async fn cancel(api: Caller, job: JobId) -> Done {
     let result = api.session().jobs().cancel(&api.cx(), job).await.map_err(|e| e.to_string());
     Done::Stopped { job, result }
 }
 
 /// `session.tapes.open_file` of `file`, or `session.tapes.open_file_onto` where `how` names a track.
-async fn send(api: &Api, file: &std::path::Path, (how, spill): (How, Spill)) -> Result<FileOpened, String> {
+async fn send(api: &Caller, file: &std::path::Path, (how, spill): (How, Spill)) -> Result<FileOpened, String> {
     let (path, cx) = (file_path(file)?, api.cx());
     let opened = match how {
         How::New(at) => api.session().tapes().open_file(&cx, path, at, spill).await,

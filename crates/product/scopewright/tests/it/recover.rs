@@ -10,10 +10,10 @@ use wire_weaver::CallContext;
 use wire_weaver::ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
-use scopewright::App;
 use scopewright::session::Session;
 
 use crate::keep::until;
+use crate::ui::Settled;
 use crate::ui::app_on;
 
 /// Puts a comment anchored at 10 ns on `session`, so its project holds a user item: not removed as empty once
@@ -47,7 +47,7 @@ fn a_spilled_session_is_opened_back_from_the_bottom_bar() {
     }
 
     let session = Session::on_files("roman", [4; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
-    let mut h: egui_kittest::Harness<'static, App> = app_on(session.clone());
+    let mut h: egui_kittest::Harness<'static, Settled> = app_on(session.clone());
     until(&mut h, "the bar offers the spilled session back", |h| {
         h.query_by_label_contains("untitled session").is_some()
     });

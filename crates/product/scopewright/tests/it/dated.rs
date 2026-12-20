@@ -11,11 +11,11 @@ use sw_api::sw_api_types::SessionTime;
 use sw_sound_testkit::Clip;
 use ww_si::Nanos;
 
-use scopewright::App;
 use scopewright::session::Session;
 
 use crate::onto::{MorningClock, chosen, first, import_audio, layers, span_of, spans};
 use crate::open::{Answers, sound, until};
+use crate::ui::Settled;
 use crate::ui::app_on;
 
 /// Frames between two clicks, so egui takes them for two single clicks: over half a second at 60 frames a second.
@@ -40,14 +40,14 @@ fn undated(dir: &Path, name: &str) -> PathBuf {
 }
 
 /// Asks File, Import for `file` and waits for the dialog.
-fn import(h: &mut Harness<'static, App>, file: PathBuf) {
+fn import(h: &mut Harness<'static, Settled>, file: PathBuf) {
     h.state_mut().use_picker(Arc::new(Answers::new(file)));
     import_audio(h);
     until(h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
 }
 
 /// Types `text` into the field labelled `label`, in place of what it held.
-fn type_into(h: &mut Harness<'static, App>, label: &str, text: &str) {
+fn type_into(h: &mut Harness<'static, Settled>, label: &str, text: &str) {
     // Apart from the click before, so egui takes it for a click of its own.
     h.run_steps(CLICK_APART_FRAMES);
     h.get_by_label(label).click();
@@ -58,7 +58,7 @@ fn type_into(h: &mut Harness<'static, App>, label: &str, text: &str) {
 }
 
 /// Whether the Import button can be clicked.
-fn can_import(h: &Harness<'static, App>) -> bool {
+fn can_import(h: &Harness<'static, Settled>) -> bool {
     !h.get_by_label(sw_session_ui::IMPORT).accesskit_node().is_disabled()
 }
 

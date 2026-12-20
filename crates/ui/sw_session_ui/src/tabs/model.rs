@@ -1,12 +1,14 @@
 //! What the project tabs show, read through the command API, and the commands they send: every one through the gate
 //! on the window's connection, as the person at it.
 
+use crate::notice::What;
 use std::future::Future;
+use sw_api::Caller;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::{
     AlignmentOwned, COMPARED_MAX, ChangeKind, PROJECT_PATH_MAX, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned,
 };
-use sw_panels::Api;
+use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
 use ww_si::Index;
 use ww_si::units::Entry;
@@ -79,27 +81,11 @@ pub(crate) enum Command {
     },
 }
 
-impl Command {
-    /// The command in words, for a notice.
-    pub(crate) fn what(&self) -> String {
-        match self {
-            Self::Tab(id) => format!("Keeping a tab on session {id}"),
-            Self::Attach(id) => format!("Focusing session {id}"),
-            Self::New => "A new project".to_owned(),
-            Self::OpenOwn(path) => format!("Opening {path} in a window of its own"),
-            Self::Similar { opened } => format!("Comparing session {opened} with the open ones"),
-            Self::Compare(ids) => format!("Comparing {} sessions on one timeline", ids.len()),
-            Self::Rename { session, name } => format!("Naming session {session} {name}"),
-            Self::SetColour { session, index } => format!("Giving session {session} colour {}", index.get()),
-        }
-    }
-}
-
 /// What a finished call gives the tabs.
 #[derive(Debug)]
 pub(crate) enum Done {
-    /// A read of the sessions, or why it failed.
-    Read(Result<Listed, String>),
+    /// A read of the sessions.
+    Read(Listed),
     /// A command ended: its answer, the similar sessions for [Command::Similar], or why it failed.
     Sent {
         /// The command.
@@ -110,21 +96,18 @@ pub(crate) enum Done {
 }
 
 /// Reads the open sessions and the caller's.
-pub(crate) fn read(api: Api) -> impl Future<Output = Done> + Send + 'static {
+pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
-        let listed = async {
-            let current = api.session().current(&cx).await.map_err(|e| e.to_string())?.id;
-            let list = api.session().list(&cx).await.map_err(|e| e.to_string())?;
-            let tabs = list.into_inner().into_iter().map(|info| Tab { key: info.id.to_string(), info }).collect();
-            Ok(Listed { tabs, current })
-        };
-        Done::Read(listed.await)
+        let current = api.session().current(&cx).await?.id;
+        let list = api.session().list(&cx).await?;
+        let tabs = list.into_inner().into_iter().map(|info| Tab { key: info.id.to_string(), info }).collect();
+        Ok(Done::Read(Listed { tabs, current }))
     }
 }
 
 /// Sends `command`.
-pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + Send + 'static {
+pub(crate) fn send(api: Caller, command: Command) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
         let area = api.session();
@@ -146,12 +129,12 @@ pub(crate) fn send(api: Api, command: Command) -> impl Future<Output = Done> + S
                 area.set_colour(&cx, *session, *index).await.map(|()| Vec::new()).map_err(|e| e.to_string())
             }
         };
-        Done::Sent { command, result }
+        Ok(Done::Sent { command, result })
     }
 }
 
 /// Binds the caller to `session`, then names its project `name`.
-async fn rename(api: &Api, session: SessionId, name: &str) -> Result<(), String> {
+async fn rename(api: &Caller, session: SessionId, name: &str) -> Result<(), String> {
     let cx = api.cx();
     let name = MaxLen::<String, SESSION_NAME_MAX>::new(name.to_owned())
         .map_err(|error| format!("a name is at most {SESSION_NAME_MAX} bytes: {error}"))?;
@@ -161,7 +144,7 @@ async fn rename(api: &Api, session: SessionId, name: &str) -> Result<(), String>
 
 /// Opens the project at `path` from a new, empty session of the caller's, so it takes that one's place and leaves the
 /// session the caller was on as it is; closes the empty one again when the project does not open.
-async fn open_own(api: &Api, path: &str) -> Result<SessionId, String> {
+async fn open_own(api: &Caller, path: &str) -> Result<SessionId, String> {
     let cx = api.cx();
     let area = api.session();
     let path = MaxLen::<String, PROJECT_PATH_MAX>::new(path.to_owned())
@@ -174,6 +157,21 @@ async fn open_own(api: &Api, path: &str) -> Result<SessionId, String> {
             // An empty session closes without an ask; one that fails to close stays as a tab.
             let closed = area.project().close(&cx).await.map_err(|e| format!(", and its empty session stays open: {e}"));
             Err(format!("{error}{}", closed.err().unwrap_or_default()))
+        }
+    }
+}
+
+impl What for Command {
+    fn what(&self) -> String {
+        match self {
+            Self::Tab(id) => format!("Keeping a tab on session {id}"),
+            Self::Attach(id) => format!("Focusing session {id}"),
+            Self::New => "A new project".to_owned(),
+            Self::OpenOwn(path) => format!("Opening {path} in a window of its own"),
+            Self::Similar { opened } => format!("Comparing session {opened} with the open ones"),
+            Self::Compare(ids) => format!("Comparing {} sessions on one timeline", ids.len()),
+            Self::Rename { session, name } => format!("Naming session {session} {name}"),
+            Self::SetColour { session, index } => format!("Giving session {session} colour {}", index.get()),
         }
     }
 }

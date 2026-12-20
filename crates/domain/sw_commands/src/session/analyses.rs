@@ -20,6 +20,9 @@ use wire_weaver::call::CallError;
 use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
 
+/// The name of `analyses.keep`'s write of the derived track, run through [Tasks::blocking](crate::Tasks::blocking).
+pub const KEEP_TASK: &str = "sw-analysis-keep";
+
 /// Why an analysis of a kind this build does not know is refused.
 const NO_KIND: &str = "a kind of analysis this build does not run";
 
@@ -69,7 +72,9 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
     }
 
     async fn keep(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
-        sw_jobs::recipes::keep_derived(&*self.area.session(cx), track)
+        let session = self.area.session(cx);
+        let tasks = Arc::clone(&session.tasks);
+        crate::host::blocking(&*tasks, KEEP_TASK, move || sw_jobs::recipes::keep_derived(&*session, track)).await?
     }
 
     async fn offers(&self, cx: &CallContext, track: TrackId) -> Reply<MaxLen<Vec<AnalysisOfferOwned>, OFFERS_MAX>> {

@@ -31,7 +31,7 @@ fn connect_a_device_leads_to_the_device_list() {
 }
 
 /// The open device lists of the Devices page.
-fn device_lists(h: &egui_kittest::Harness<'_, scopewright::App>) -> usize {
+fn device_lists(h: &egui_kittest::Harness<'_, crate::ui::Settled>) -> usize {
     h.state()
         .shell()
         .page_widgets(Page::Devices.key())
@@ -150,7 +150,7 @@ fn a_device_api_view_waits_for_its_device() {
 }
 
 /// The Device API view of the connected Portwright, opened from its card.
-fn device_api() -> egui_kittest::Harness<'static, scopewright::App> {
+fn device_api() -> egui_kittest::Harness<'static, crate::ui::Settled> {
     let mut h = app_on(session());
     h.state_mut().show_page(Page::Devices);
     h.run_steps(4);

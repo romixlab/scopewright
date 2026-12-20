@@ -16,6 +16,9 @@ use wire_weaver::call::CallError;
 use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
 
+/// The name of `tapes.open_file`'s read of the file, run through [Tasks::blocking](crate::Tasks::blocking).
+pub const FILE_OPEN_TASK: &str = "sw-file-open";
+
 /// The `tapes` level of `session`, as [Commands](crate::Commands) serves it.
 pub struct TapesLevel<'a> {
     /// The area it is a level of, whose helpers it shares.
@@ -56,7 +59,11 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
     async fn open_file(&self, cx: &CallContext, path: FilePathOwned, at: Option<SessionTime>, spill: Spill) -> Reply<FileOpened> {
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::file::open(self.area.process, cx, &path.0, (at, spill));
+        {
+            let (process, cx) = (Arc::clone(self.area.process), *cx);
+            let tasks = Arc::clone(&process.tasks);
+            return crate::host::blocking(&*tasks, FILE_OPEN_TASK, move || crate::file::open(&process, &cx, &path.0, (at, spill))).await?;
+        }
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
     }

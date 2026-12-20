@@ -75,6 +75,16 @@ This file is the single source of truth for what Scopewright does, what is broke
     "Scopewright signing key" from the database at `SCOPEWRIGHT_RELEASE_KDBX` into a pipe, never a file; the
     database password and the key's passphrase are typed.
   - Code: `justfile` (`release-sign`), `deploy/release-keys/`. Tests: vhrd_egui `ve_release_cli_fixture`.
+- ✅ **PLAT-53 No call on the GUI thread**: every call of the window runs as an im_promise promise on the session
+  runtime, tokio workers named `sw-session` (`session.threads`, 2 by default), and a frame only reads the answers.
+  The panels take the promise client wire_weaver generates for `Scopewright` (`sw_panels::Api`); the receive, watch
+  and tree streams are `Follow`s. A read failing for a transient reason is tried again. Limits, retries and the
+  slow-call and slow-frame thresholds are the `calls.*` settings. The commands' disk work (`session.open`,
+  `session.recent`, `tapes.open_file`, `analyses.keep`, `layouts.import`) runs through `Tasks::blocking`, on
+  tokio's blocking pool. U0002 `ui-blocking-call` also flags hand-polled futures (`futures_lite::future::block_on`,
+  `Context::from_waker`). Code: `crates/product/scopewright/src/session.rs`, `sw_commands/src/host.rs`,
+  `sw_panels/src/caller.rs`, `sw_settings/src/calls.rs`. Tests: `tests/it/projects.rs` (frames go on while an open's
+  disk work is held), the UI crates' kittests on a manual runtime.
 - 🚧 **PLAT-52 Windows installer and `scopewright self`**: `Scopewright-VERSION-setup.exe`, built with Inno Setup 7
   in the release workflow's Windows job (`deploy/scopewright.iss`). Per user, no administrator: the launcher as
   `Scopewright.exe` in `%LOCALAPPDATA%\Programs\Scopewright`, a Start menu entry, a desktop icon (a task, off by

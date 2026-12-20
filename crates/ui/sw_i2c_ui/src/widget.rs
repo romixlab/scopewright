@@ -49,7 +49,7 @@ impl I2cWidget {
 impl Widget for I2cWidget {
     fn init(&mut self, cx: &Context) {
         let (role, bus) = (self.role.clone(), self.bus.clone());
-        self.panel = sw_panels::commands(cx).map(|commands| CommanderPanel::new(commands.caller(), role, bus));
+        self.panel = sw_panels::api(cx).map(|api| CommanderPanel::new(api, role, bus));
     }
 
     fn base_title(&self) -> &'static str {

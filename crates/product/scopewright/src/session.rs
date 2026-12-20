@@ -7,7 +7,9 @@
 //! A widget of another crate cannot name [Session]: the widgets' shared context holds its [Commands] instead
 //! (`sw_panels`), which the widget takes in `Widget::init`. Every [Served] made from them passes the same gate.
 
+use std::num::NonZeroUsize;
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 use sw_actors::{Actors, Settings};
 use sw_commands::{Clock, Commands, Limits, Served, SystemClock, Tasks, Threads};
 
@@ -21,11 +23,31 @@ static RESOLVER: LazyLock<ww_snapshots::Resolver> = LazyLock::new(|| ww_snapshot
 /// The person's name when the system gives none that can be an actor's.
 pub const PERSON_FALLBACK: &str = "person";
 
+/// The settings of the runtime the panels' calls run on, from the app's `calls` settings (PLAT-53).
+pub fn promise_settings(calls: &sw_settings::CallsSettings) -> im_promise::Settings {
+    im_promise::Settings {
+        calls_max: calls.calls_max,
+        follows_max: calls.follows_max,
+        follow_queue_max: calls.follow_queue_max,
+        slow_after: Duration::from(calls.slow_after),
+        poll_slow: Duration::from(calls.poll_slow),
+        backoff: im_promise::Backoff {
+            tries_max: calls.tries_max,
+            first: Duration::from(calls.retry_wait),
+            delay_max: Duration::from(calls.retry_wait_max),
+            ..im_promise::Backoff::default()
+        },
+    }
+}
+
 /// The command API of the window's session, shared by every panel.
 #[derive(Clone)]
 pub struct Session {
     commands: Commands,
     served: Arc<Served>,
+    /// The runtime the session's work runs on, `None` for a session on threads of its own (PLAT-53).
+    #[cfg(not(target_arch = "wasm32"))]
+    runtime: Option<Arc<crate::runtime::SessionRuntime>>,
 }
 
 impl Session {
@@ -48,9 +70,14 @@ impl Session {
     ///
     /// When the store in RAM cannot be made within `limits`.
     pub fn within(name: &str, record: [u8; 16], limits: Limits) -> Result<Self, sw_commands::ProjectError> {
+        Self::within_running(name, record, limits, Arc::new(Threads))
+    }
+
+    /// [Self::within], its background work run by `tasks`.
+    fn within_running(name: &str, record: [u8; 16], limits: Limits, tasks: Arc<dyn Tasks>) -> Result<Self, sw_commands::ProjectError> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
         let actors = person(name, clock.as_ref());
-        Ok(Self::over(Commands::within(Arc::new(actors), clock, Arc::new(Threads), record, limits)?))
+        Ok(Self::over(Commands::within(Arc::new(actors), clock, tasks, record, limits)?))
     }
 
     /// [Self::new] on files under `root`, the app's data folder, within `limits`: its project and the saved layouts
@@ -90,6 +117,55 @@ impl Session {
         Self::on_host(name, record, (folders, limits), (Arc::new(SystemClock::new()), Arc::new(Threads)))
     }
 
+    /// The session of the person logged in to the system, on a runtime of `threads` workers (PLAT-53), under a
+    /// record new to this start, within `limits`: on files under `root` when given, else in memory; with the runtime
+    /// its panels' calls run on, as `calls` sets. A project that cannot be made there leaves the session in memory,
+    /// with the error; so do limits that make no store, under the default ones. A runtime that does not start with
+    /// `threads` workers runs one, with the error.
+    ///
+    /// # Errors
+    ///
+    /// When the system starts not even one worker: no call of the window could run.
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(unused_variables, reason = "the browser runs the work on its own loop")
+    )]
+    pub fn for_this_user(
+        root: Option<std::path::PathBuf>,
+        limits: Limits,
+        threads: NonZeroUsize,
+        calls: im_promise::Settings,
+    ) -> std::io::Result<(Self, im_promise::Runtime, Option<String>)> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let (session, problem) = Self::for_this_user_running(root, limits, Arc::new(Threads));
+            Ok((session, im_promise::Runtime::web(im_promise::Wake::None, calls), problem))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            use crate::runtime::SessionRuntime;
+            let (runtime, failed) = match SessionRuntime::start(threads) {
+                Ok(runtime) => (runtime, None),
+                Err(error) => {
+                    let text = format!("The session runtime did not start {threads} workers, so it runs one: {error}");
+                    (SessionRuntime::start(NonZeroUsize::MIN)?, Some(text))
+                }
+            };
+            let runtime = Arc::new(runtime);
+            let (mut session, problem) = Self::for_this_user_running(root, limits, runtime.tasks());
+            let calls = im_promise::Runtime::tokio(runtime.handle().clone(), im_promise::Wake::None, calls);
+            session.runtime = Some(runtime);
+            let problems: Vec<String> = failed.into_iter().chain(problem).collect();
+            Ok((session, calls, (!problems.is_empty()).then(|| problems.join(". "))))
+        }
+    }
+
+    /// The runtime the session's work runs on, `None` for a session on threads of its own.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn runtime(&self) -> Option<&Arc<crate::runtime::SessionRuntime>> {
+        self.runtime.as_ref()
+    }
+
     /// [Self::on_files] with its background work run by `tasks`, such as a test's that holds a file's read.
     ///
     /// # Errors
@@ -122,28 +198,28 @@ impl Session {
     /// files under `root` when given, else in memory. A project that cannot be made there leaves the session in
     /// memory, with the error; so do limits that make no store, under the default ones.
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
-    pub fn for_this_user(root: Option<std::path::PathBuf>, limits: Limits) -> (Self, Option<String>) {
+    fn for_this_user_running(root: Option<std::path::PathBuf>, limits: Limits, tasks: Arc<dyn Tasks>) -> (Self, Option<String>) {
         let name = std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_default();
         let record = fresh_record();
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(root) = root {
             let (folders, moved) = project_folders(root);
-            return match Self::on_folders(&name, record, folders.clone(), limits) {
+            return match Self::on_host(&name, record, (folders.clone(), limits), (Arc::new(SystemClock::new()), Arc::clone(&tasks))) {
                 Ok(session) => (session, moved),
                 Err(error) => {
-                    let (session, also) = Self::in_memory(&name, record, limits);
+                    let (session, also) = Self::in_memory(&name, record, limits, tasks);
                     session.commands.use_folders(folders);
                     let text = format!("Projects cannot be saved: {error}: {}", source_of(&error));
                     (session, Some(also.map_or(text.clone(), |also| format!("{text}. {also}"))))
                 }
             };
         }
-        Self::in_memory(&name, record, limits)
+        Self::in_memory(&name, record, limits, tasks)
     }
 
     /// [Self::within] `limits`, else in memory within the default ones with the error.
-    fn in_memory(name: &str, record: [u8; 16], limits: Limits) -> (Self, Option<String>) {
-        match Self::within(name, record, limits) {
+    fn in_memory(name: &str, record: [u8; 16], limits: Limits, tasks: Arc<dyn Tasks>) -> (Self, Option<String>) {
+        match Self::within_running(name, record, limits, tasks) {
             Ok(session) => (session, None),
             Err(error) => (
                 Self::new(name, record),
@@ -156,7 +232,12 @@ impl Session {
     fn over(commands: Commands) -> Self {
         commands.set_snapshots(&RESOLVER);
         let served = Arc::new(commands.clone().served());
-        Self { commands, served }
+        Self {
+            commands,
+            served,
+            #[cfg(not(target_arch = "wasm32"))]
+            runtime: None,
+        }
     }
 
     /// Finds devices through the WireWeaver hub of this user, which need not run yet. A session finds none without.

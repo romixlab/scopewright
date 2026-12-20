@@ -23,6 +23,7 @@ use sw_api::sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::sw_api_types::{ActorId, ActorKind, ApprovalOwned, Face, GrantOwned, SessionTime};
 use sw_commands::{Clock, Commands, Served, Threads};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
+use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::{CallContext, ConnectionId};
 use ww_si::{Millis, Nanos};
@@ -90,15 +91,13 @@ impl Bench {
         actor_id("claude-code#1")
     }
 
-    /// The panel over the gated API, settled.
+    /// The panel over the gated API, settled. Its calls run on a manual runtime, settled at the start of each frame.
     fn harness(&self) -> Harness<'static, AgentsPanel> {
-        let api: Api = sw_api::Caller::local(self.served.clone());
+        let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
+        let api: Api = sw_api::Caller::local(self.served.clone()).promises(runtime);
         let commands = self.commands.clone();
         let panel = AgentsPanel::new(api, Arc::new(move || commands.now()));
-        let mut h = Harness::builder()
-            .with_size(vec2(760.0, 900.0))
-            .wgpu()
-            .build_ui_state(|ui, panel: &mut AgentsPanel| panel.ui(ui), panel);
+        let mut h = sw_ui_testkit::settled(vec2(760.0, 900.0), manual, AgentsPanel::ui, panel);
         ve_theme::setup(&h.ctx);
         h.run_steps(4);
         h

@@ -1,10 +1,11 @@
-//! The streams the view watches, polled once per frame without blocking: their items go to the watch of their
-//! place.
+//! The streams the view watches, followed on the session's runtime and taken once per frame without blocking: their
+//! items go to the watch of their place.
 
-use crate::state::Places;
-use std::task::{Context, Poll};
+use crate::request::Watched;
+use crate::state::{Answer, Places};
 use sw_tree::{Flow, Path, Watch};
-use wire_weaver::call::ItemStream;
+use ve_basics::calls::im_promise::{Follow, FollowEnd};
+use ww_si::Count;
 
 /// Most streams watched at once; one more is refused and the view says so.
 pub(crate) const LIVE_MAX: usize = 16;
@@ -16,7 +17,9 @@ const ITEMS_PER_FRAME_MAX: usize = 256;
 /// A stream being watched.
 struct Live {
     path: Path,
-    items: ItemStream<Vec<u8>>,
+    /// The request that opened it: its place's last request while no other came after.
+    ticket: u64,
+    follow: Follow<Watched>,
 }
 
 /// The streams being watched.
@@ -26,17 +29,18 @@ pub(crate) struct Lives {
 }
 
 impl Lives {
-    /// Watches `items` of the stream at `path`, in its place's watch.
+    /// Watches the stream at `path` that `follow` makes, opened by the request `ticket`, in its place's watch; one
+    /// watched at `path` already is closed.
     ///
     /// # Errors
     ///
-    /// The reason when [`LIVE_MAX`] streams are watched already; the stream is dropped, which closes it.
-    pub(crate) fn add(&mut self, path: Path, items: ItemStream<Vec<u8>>) -> Result<(), String> {
+    /// The reason when [`LIVE_MAX`] other streams are watched already; `follow` is not called.
+    pub(crate) fn add(&mut self, path: Path, ticket: u64, follow: impl FnOnce() -> Follow<Watched>) -> Result<(), String> {
+        self.live.retain(|live| live.path != path);
         if self.live.len() >= LIVE_MAX {
             return Err(format!("At most {LIVE_MAX} streams are watched at once; stop one first."));
         }
-        self.live.retain(|live| live.path != path);
-        self.live.push(Live { path, items });
+        self.live.push(Live { path, ticket, follow: follow() });
         Ok(())
     }
 
@@ -67,31 +71,65 @@ impl Lives {
         }
     }
 
-    /// Takes the items that came since the last frame into the watches of `places`; one that waits wakes `ctx`.
+    /// Takes the items that came since the last frame into the watches of `places`; more than a frame takes ask
+    /// `ctx` for another.
     pub(crate) fn poll(&mut self, ctx: &egui::Context, places: &mut Places) {
-        if self.live.is_empty() {
-            return;
-        }
-        let waker = ve_basics::calls::waker(ctx);
-        let mut cx = Context::from_waker(&waker);
         self.live.retain_mut(|live| {
-            let watch = places.entry(&live.path).watch.get_or_insert_with(Watch::new);
-            for _ in 0..ITEMS_PER_FRAME_MAX {
-                match live.items.as_mut().poll_next(&mut cx) {
-                    Poll::Ready(Some(Ok(item))) => watch.push(item),
-                    Poll::Ready(Some(Err(error))) => {
-                        watch.set(Flow::Failed(error.to_string()));
-                        return false;
-                    }
-                    Poll::Ready(None) => {
-                        watch.set(Flow::Ended);
-                        return false;
-                    }
-                    Poll::Pending => return true,
+            let kept = take(live, places);
+            if kept && live.follow.has_items() {
+                ctx.request_repaint();
+            }
+            kept
+        });
+    }
+}
+
+/// Takes what came on `live` into its place of `places`; false once the stream gives no more.
+fn take(live: &mut Live, places: &mut Places) -> bool {
+    let items = live.follow.take(ITEMS_PER_FRAME_MAX);
+    let end = if live.follow.has_items() { None } else { live.follow.ended() };
+    let skipped = live.follow.gap();
+    let place = places.entry(&live.path);
+    let watch = place.watch.get_or_insert_with(Watch::new);
+    if let Some(skipped) = skipped {
+        watch.skip(Count::new(skipped));
+    }
+    for item in items {
+        match item {
+            Watched::Opened(opened) => {
+                watch.set(Flow::Open);
+                if let Some(last) = place.last.as_mut().filter(|last| last.ticket == live.ticket) {
+                    last.answer = Answer::Bytes(opened);
                 }
             }
-            ctx.request_repaint();
-            true
-        });
+            Watched::Item(Ok(item)) => watch.push(item),
+            Watched::Item(Err(error)) => {
+                watch.set(Flow::Failed(error.to_string()));
+                return false;
+            }
+            Watched::Refused(why) => {
+                watch.set(Flow::Failed(why.clone()));
+                if let Some(last) = place.last.as_mut().filter(|last| last.ticket == live.ticket) {
+                    last.answer = Answer::Failed(why);
+                }
+                return false;
+            }
+        }
+    }
+    match end {
+        None => true,
+        Some(end) => {
+            watch.set(ended(end));
+            false
+        }
+    }
+}
+
+/// The flow of a watch whose stream ended at `end`.
+fn ended(end: FollowEnd) -> Flow {
+    match end {
+        FollowEnd::Ended => Flow::Ended,
+        FollowEnd::Lost => Flow::Failed("the session stopped following the stream".to_owned()),
+        FollowEnd::Full(full) => Flow::Failed(format!("not opened: {full}")),
     }
 }

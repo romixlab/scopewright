@@ -1282,6 +1282,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "displaydoc"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "dlib"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2150,6 +2161,41 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 
 [[package]]
+name = "fluent-bundle"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01203cb8918f5711e73891b347816d932046f95f54207710bda99beaeb423bf4"
+dependencies = [
+ "fluent-langneg",
+ "fluent-syntax",
+ "intl-memoizer",
+ "intl_pluralrules",
+ "rustc-hash 2.1.5",
+ "self_cell",
+ "smallvec",
+ "unic-langid",
+]
+
+[[package]]
+name = "fluent-langneg"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7eebbe59450baee8282d71676f3bfed5689aeab00b27545e83e5f14b1195e8b0"
+dependencies = [
+ "unic-langid",
+]
+
+[[package]]
+name = "fluent-syntax"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54f0d287c53ffd184d04d8677f590f4ac5379785529e5e08b1c8083acdd5c198"
+dependencies = [
+ "memchr",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "flume"
 version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2631,8 +2677,10 @@ name = "im_promise"
 version = "0.1.0"
 source = "git+https://github.com/romixlab/im_promise?branch=next#048431976dae33f415a0b71a8e4f885e01626fb3"
 dependencies = [
+ "egui",
  "futures-core",
  "gloo-timers",
+ "logweaver_marks",
  "tokio",
  "wasm-bindgen-futures",
  "web-time",
@@ -2692,6 +2740,25 @@ dependencies = [
  "tokio",
  "widestring",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "intl-memoizer"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "310da2e345f5eb861e7a07ee182262e94975051db9e4223e909ba90f392f163f"
+dependencies = [
+ "type-map",
+ "unic-langid",
+]
+
+[[package]]
+name = "intl_pluralrules"
+version = "7.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "078ea7b7c29a2b4df841a7f6ac8775ff6074020c6776d48491ce2268e068f972"
+dependencies = [
+ "unic-langid",
 ]
 
 [[package]]
@@ -4783,6 +4850,7 @@ dependencies = [
  "egui_kittest",
  "exact_units",
  "futures-lite",
+ "im_promise",
  "log",
  "logweaver",
  "logweaver_log",
@@ -4828,6 +4896,7 @@ dependencies = [
  "sw_uart_ui",
  "sw_ui_testkit",
  "tempfile",
+ "tokio",
  "tracing",
  "tracing-subscriber",
  "vc_complete",
@@ -5939,6 +6008,7 @@ version = "0.28.2"
 dependencies = [
  "egui",
  "egui-wgpu",
+ "futures-channel",
  "futures-lite",
  "inventory",
  "jiff",
@@ -6229,6 +6299,7 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_self",
+ "ww_si",
 ]
 
 [[package]]
@@ -6284,7 +6355,9 @@ dependencies = [
 name = "sw_ui_testkit"
 version = "0.28.2"
 dependencies = [
+ "egui",
  "egui_kittest",
+ "im_promise",
  "sw_fake_device",
 ]
 
@@ -6435,6 +6508,18 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "sys-locale"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+dependencies = [
+ "js-sys",
+ "libc",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -6595,6 +6680,17 @@ dependencies = [
  "arrayref",
  "bytemuck",
  "strict-num",
+]
+
+[[package]]
+name = "tinystr"
+version = "0.8.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "abc840c238154d58f9e86b2792261edfde565a17696e1cda1a449de27979801a"
+dependencies = [
+ "displaydoc",
+ "serde_core",
+ "zerovec",
 ]
 
 [[package]]
@@ -6874,6 +6970,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "unic-langid"
+version = "0.9.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a28ba52c9b05311f4f6e62d5d9d46f094bd6e84cb8df7b3ef952748d752a7d05"
+dependencies = [
+ "unic-langid-impl",
+]
+
+[[package]]
+name = "unic-langid-impl"
+version = "0.9.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dce1bf08044d4b7a94028c93786f8566047edc11110595914de93362559bc658"
+dependencies = [
+ "tinystr",
+]
+
+[[package]]
 name = "unicode-general-category"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7027,13 +7141,13 @@ dependencies = [
 
 [[package]]
 name = "ve_alloc_count"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 
 [[package]]
 name = "ve_app"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "eframe",
  "egui",
@@ -7055,8 +7169,8 @@ dependencies = [
 
 [[package]]
 name = "ve_backdrop"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "egui",
  "ve_theme",
@@ -7064,21 +7178,23 @@ dependencies = [
 
 [[package]]
 name = "ve_basics"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "egui",
+ "im_promise",
  "image",
  "inventory",
  "toml",
  "ve_alloc_count",
+ "ve_i18n",
  "web-time",
 ]
 
 [[package]]
 name = "ve_dash"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "egui",
  "serde",
@@ -7088,8 +7204,8 @@ dependencies = [
 
 [[package]]
 name = "ve_frame"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "egui",
  "serde",
@@ -7100,8 +7216,8 @@ dependencies = [
 
 [[package]]
 name = "ve_gpu"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "bytemuck",
  "egui",
@@ -7111,14 +7227,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "ve_i18n"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
+dependencies = [
+ "fluent-bundle",
+ "intl_pluralrules",
+ "sys-locale",
+ "unic-langid",
+ "ve_i18n_ftl",
+ "ve_i18n_macros",
+]
+
+[[package]]
+name = "ve_i18n_ftl"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
+dependencies = [
+ "fluent-syntax",
+]
+
+[[package]]
+name = "ve_i18n_macros"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+ "ve_i18n_ftl",
+]
+
+[[package]]
 name = "ve_launch"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 
 [[package]]
 name = "ve_macro"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -7126,8 +7274,8 @@ dependencies = [
 
 [[package]]
 name = "ve_native"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "eframe",
  "egui",
@@ -7135,8 +7283,8 @@ dependencies = [
 
 [[package]]
 name = "ve_os"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "egui",
  "rustix 1.1.6",
@@ -7145,8 +7293,8 @@ dependencies = [
 
 [[package]]
 name = "ve_pinch"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "eframe",
  "egui",
@@ -7160,8 +7308,8 @@ dependencies = [
 
 [[package]]
 name = "ve_release"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "flate2",
  "minisign-verify",
@@ -7177,8 +7325,8 @@ dependencies = [
 
 [[package]]
 name = "ve_self_update"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "rustls",
  "schemars",
@@ -7190,8 +7338,8 @@ dependencies = [
 
 [[package]]
 name = "ve_settings"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "egui",
  "serde",
@@ -7201,15 +7349,17 @@ dependencies = [
 
 [[package]]
 name = "ve_shell"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "egui",
+ "im_promise",
  "log",
  "serde",
  "serde_json",
  "ve_basics",
  "ve_dash",
+ "ve_i18n",
  "ve_native",
  "ve_os",
  "ve_theme",
@@ -7217,8 +7367,8 @@ dependencies = [
 
 [[package]]
 name = "ve_spacemouse"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "egui",
  "log",
@@ -7229,8 +7379,8 @@ dependencies = [
 
 [[package]]
 name = "ve_theme"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "egui",
  "egui-phosphor",
@@ -7243,8 +7393,8 @@ dependencies = [
 
 [[package]]
 name = "ve_update"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "egui",
  "ve_basics",
@@ -7255,8 +7405,8 @@ dependencies = [
 
 [[package]]
 name = "ve_widget"
-version = "0.71.0"
-source = "git+https://github.com/vhrdtech/vhrd_egui#2f8841d39d52bf3c8f6b896b46a45924be3144ef"
+version = "0.72.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#a3e4b18f680cb4aa050eb97438a4f5612d59ce5d"
 dependencies = [
  "egui",
  "erased-serde",
@@ -8061,6 +8211,7 @@ dependencies = [
  "exact_units",
  "futures-channel",
  "futures-core",
+ "im_promise",
  "serde_json",
  "shrink_wrap",
  "ww_api",
@@ -8889,6 +9040,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "zerovec"
+version = "0.11.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f58a2799cfe9a1670c7ea8edbd52ef8edb93cb37a7f83bf31ba9e35d9dae6a40"
+dependencies = [
+ "serde",
+ "zerofrom",
 ]
 
 [[package]]

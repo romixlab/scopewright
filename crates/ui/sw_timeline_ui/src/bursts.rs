@@ -7,11 +7,11 @@
 //! `sw_jobs::bursts`; this module only sends the chosen command.
 
 use crate::analyse::{Analysis, Call, removed, started};
+use sw_api::Caller;
 use sw_api::sw_session_api::{AnalysisPresetOwned, BurstsInfo};
-use sw_panels::Api;
 
 /// The command of entry `id` of the lane of `bursts`, said in words, as a call to send.
-pub(crate) fn command(api: Api, bursts: &BurstsInfo, presets: &[AnalysisPresetOwned], id: &str) -> Option<(String, Call)> {
+pub(crate) fn command(api: Caller, bursts: &BurstsInfo, presets: &[AnalysisPresetOwned], id: &str) -> Option<(String, Call)> {
     if id == sw_jobs::bursts::REMOVE {
         return Some(removed(api, Analysis::Bursts, (bursts.input, bursts.lane)));
     }
