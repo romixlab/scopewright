@@ -181,6 +181,7 @@ sw_decode_bq769x2 = { path = "crates/decoders/sw_decode_bq769x2" }
 sw_decode_dbc = { path = "crates/decoders/sw_decode_dbc" }
 sw_decode_ui = { path = "crates/ui/sw_decode_ui" }
 sw_decode_usb_pd = { path = "crates/decoders/sw_decode_usb_pd" }
+sw_audio_in = { path = "crates/domain/sw_audio_in" }
 sw_devices = { path = "crates/domain/sw_devices" }
 sw_devices_api = { path = "crates/contracts/sw_devices_api", default-features = false }
 sw_devices_ui = { path = "crates/ui/sw_devices_ui" }

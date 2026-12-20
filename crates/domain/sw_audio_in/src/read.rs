@@ -1,0 +1,150 @@
+//! What the panel reads of the card of a role: its probe and settings when they change, its readings while it
+//! records. Each read goes through the session's commands, so it passes the gate as an agent's would.
+
+use eventfull_audio_in::{
+    ClockReadingOwned, CountersOwned, Format, LevelsOwned, NOTICES_MAX, NoticeOwned, Period, ProbeOwned, Probed, RefusalOwned, SetupOwned,
+    StateOwned,
+};
+use std::sync::Arc;
+use sw_api::Caller;
+use sw_tree::Path;
+use sw_tree::device::{self, Reached};
+use wire_weaver::by_path::PathOp;
+use ww_api::prelude::{DeserializeShrinkWrapOwned, MaxLen};
+use ww_self::ApiBundleOwned;
+
+/// The path of the card's samples in its API: the source a recording of it takes.
+pub const SAMPLES: &str = "samples";
+
+/// What the card says of itself.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Card {
+    /// What its device takes and offers.
+    pub probe: ProbeOwned,
+    /// When and why the probe was taken; `None` from a card that does not say.
+    pub probed: Option<Probed>,
+    /// What scales, mutes, holds or limits it now.
+    pub state: StateOwned,
+    /// What it says now, before and while it records.
+    pub notices: Vec<NoticeOwned>,
+    /// The format a recording asks for.
+    pub format: Option<Format>,
+    /// The period a recording asks for.
+    pub period: Period,
+    /// How the person set up its inputs.
+    pub setup: SetupOwned,
+}
+
+/// The card's readings of its stream: of the one that records, or of the last one after it stopped.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Readings {
+    /// The levels of the last window; `None` before one ended.
+    pub levels: Option<LevelsOwned>,
+    /// The stream's counters; `None` before a stream opened.
+    pub counters: Option<CountersOwned>,
+    /// The device's clock against the host's; `None` before a stream opened.
+    pub clock: Option<ClockReadingOwned>,
+}
+
+impl Readings {
+    /// Whether a stream of the card runs: opened, not stopped.
+    pub fn running(&self) -> bool {
+        self.counters.as_ref().is_some_and(|counters| counters.stopped.is_none())
+    }
+}
+
+/// Where the card of a role stands.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reach {
+    /// No device is connected under the role.
+    Absent,
+    /// The card is connected and says this.
+    Up(Box<Card>),
+}
+
+/// Reaches the card of `role` and reads what it says of itself.
+///
+/// # Errors
+///
+/// The gate's, the slot's or the card's refusal, in words.
+pub async fn card(api: Caller, role: String) -> Result<Reach, String> {
+    let Some(model) = model(&api, &role).await? else {
+        return Ok(Reach::Absent);
+    };
+    let probe = answer::<ProbeOwned>(call(&api, &role, &model, "probe").await?)?;
+    let probed = match at(&model, "probed") {
+        Ok(_) => answer::<Option<Probed>>(call(&api, &role, &model, "probed").await?)?,
+        Err(_older) => None,
+    };
+    let state = answer::<StateOwned>(call(&api, &role, &model, "state").await?)?;
+    let notices = answer::<MaxLen<Vec<NoticeOwned>, NOTICES_MAX>>(call(&api, &role, &model, "notices").await?)?;
+    let format = decode::<Option<Format>>(&read(&api, &role, &model, "format").await?)?;
+    let period = decode::<Period>(&read(&api, &role, &model, "period").await?)?;
+    let setup = decode::<SetupOwned>(&read(&api, &role, &model, "setup").await?)?;
+    let card = Card {
+        probe,
+        probed,
+        state,
+        notices: notices.into_inner(),
+        format,
+        period,
+        setup,
+    };
+    Ok(Reach::Up(Box::new(card)))
+}
+
+/// Reads the readings of the card of `role`; `None` when no device is connected.
+///
+/// # Errors
+///
+/// The gate's, the slot's or the card's refusal, in words.
+pub async fn readings(api: Caller, role: String) -> Result<Option<Readings>, String> {
+    let Some(model) = model(&api, &role).await? else {
+        return Ok(None);
+    };
+    let levels = answer::<Option<LevelsOwned>>(call(&api, &role, &model, "levels").await?)?;
+    let counters = answer::<Option<CountersOwned>>(call(&api, &role, &model, "counters").await?)?;
+    let clock = answer::<Option<ClockReadingOwned>>(call(&api, &role, &model, "clock").await?)?;
+    Ok(Some(Readings { levels, counters, clock }))
+}
+
+/// The model of the API of the card of `role`; `None` when no device is connected.
+pub(crate) async fn model(api: &Caller, role: &str) -> Result<Option<Arc<ApiBundleOwned>>, String> {
+    match device::reach(api.clone(), role.to_owned()).await.map_err(|e| e.to_string())? {
+        Reached::Absent => Ok(None),
+        Reached::Up { model: None, .. } => Err("the device answers no introspection of its API".to_owned()),
+        Reached::Up { model: Some(model), .. } => Ok(Some(model)),
+    }
+}
+
+/// The wire path of the item `name` of the card's API.
+pub(crate) fn at(model: &ApiBundleOwned, name: &str) -> Result<Vec<u32>, String> {
+    Path::parse(name, model).map(|path| path.wire()).map_err(|e| format!("{name}: {e}"))
+}
+
+/// Calls the method `name` of the card of `role` without arguments; the answer's bytes.
+async fn call(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str) -> Result<Vec<u8>, String> {
+    request(api, role, model, name, PathOp::Call(Vec::new())).await
+}
+
+/// Reads the property `name` of the card of `role`; its bytes.
+async fn read(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str) -> Result<Vec<u8>, String> {
+    request(api, role, model, name, PathOp::Read).await
+}
+
+/// Sends `op` to the item `name` of the card of `role`; the answer's bytes.
+pub(crate) async fn request(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str, op: PathOp) -> Result<Vec<u8>, String> {
+    let path = at(model, name)?;
+    let answer = device::request(api.clone(), role.to_owned(), path, op).await;
+    answer.map_err(|e| e.to_string())?.into_bytes().map_err(|e| e.to_string())
+}
+
+/// `bytes` as a `T`.
+pub(crate) fn decode<T: DeserializeShrinkWrapOwned>(bytes: &[u8]) -> Result<T, String> {
+    T::from_ww_bytes_owned(bytes).map_err(|e| format!("the card's answer does not decode: {e:?}"))
+}
+
+/// A method's answer: what it gave, or why the card refused.
+pub(crate) fn answer<T: DeserializeShrinkWrapOwned>(bytes: Vec<u8>) -> Result<T, String> {
+    decode::<Result<T, RefusalOwned>>(&bytes)?.map_err(|refusal| refusal.to_string())
+}

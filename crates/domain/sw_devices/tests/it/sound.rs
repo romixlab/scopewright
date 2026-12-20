@@ -1,8 +1,8 @@
 //! Sound cards beside the hub's devices: listed, opened as a mount, and reached by a recording (DEV-19).
 
 use eventfull_audio_in::{
-    Captured, ChangeKind, ChannelSetupOwned, Container, CountersOwned, FakeEndpoint, FakeInput, Format, Gain, InputKind,
-    NoticeOwned, ProbeCause, ProbeOwned, Probed, RefusalOwned, SetupOwned, UMC202HD_ID,
+    Captured, ChangeKind, ChannelSetupOwned, Container, CountersOwned, FakeEndpoint, FakeInput, Format, Gain, InputKind, NoticeOwned,
+    ProbeCause, ProbeOwned, Probed, RefusalOwned, SetupOwned, UMC202HD_ID,
 };
 use exact_units::Fixed;
 use futures_lite::future::block_on;
@@ -271,7 +271,9 @@ fn an_opened_endpoint_is_probed_again_on_a_change_the_system_tells() {
 
     input.tell_change(UMC202HD_ID, ChangeKind::Device);
 
-    until("probed again", || answer::<Option<Probed>>(&mount, PROBED).is_some_and(|probed| probed.count.get() == 2));
+    until("probed again", || {
+        answer::<Option<Probed>>(&mount, PROBED).is_some_and(|probed| probed.count.get() == 2)
+    });
     let again = answer::<Option<Probed>>(&mount, PROBED).expect("probed");
     assert_eq!(again.cause, ProbeCause::Changed { kind: ChangeKind::Device });
     drop((mount, port));

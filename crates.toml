@@ -112,6 +112,7 @@ sw_uart = { layer = "domain", wasm = true, desc = "UART ports: line settings, se
 sw_i2c = { layer = "domain", wasm = true, desc = "I2C buses: read, write and write-read transactions, saved command lists, transactions on a track", deps = ["sw_capture", "sw_items", "sw_library_api"] }
 sw_gpio = { layer = "domain", wasm = true, desc = "GPIO banks: mode, level, pull and speed per pin, edges on a track", deps = ["sw_devices", "sw_capture", "sw_items"] }
 sw_adc = { layer = "domain", wasm = true, desc = "Analog-to-digital converter channels as series tracks", deps = ["sw_devices", "sw_capture", "sw_items"] }
+sw_audio_in = { layer = "domain", wasm = true, desc = "A sound card's input as the audio input panel sees it: its card and readings over the API, what the panel asks of it, its phase", deps = ["sw_api", "sw_tree"] }
 sw_log = { layer = "domain", wasm = true, desc = "Device logs as a text track, defmt frames decoded with the firmware's table", deps = ["sw_devices", "sw_capture", "sw_items"] }
 sw_portwright = { layer = "domain", wasm = true, desc = "Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers", deps = ["sw_devices", "sw_capture", "sw_items"] }
 
