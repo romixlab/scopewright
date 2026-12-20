@@ -13,7 +13,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_session_api::{
-    Analyses as _, AnalysisKind, BurstsSettings, FIELD_PATH_MAX, JobStateOwned, Jobs as _, Project as _, RateFilterOwned, RateInfoOwned,
+    Analyses as _, AnalysisKind, BurstsSettings, FIELD_PATH_MAX, FieldFilterOwned, JobStateOwned, Jobs as _, Project as _, RateInfoOwned,
     RateSettingsOwned, ResultLane, Session as _, SessionError,
 };
 use wire_weaver::call::CallError;
@@ -34,7 +34,7 @@ fn windows() -> RateSettingsOwned {
 fn peak_over(above: f64) -> RateSettingsOwned {
     let field = MaxLen::<String, FIELD_PATH_MAX>::new("peak".to_owned()).expect("short");
     RateSettingsOwned {
-        filter: Some(RateFilterOwned { field, above: Some(above), below: None }),
+        filter: Some(FieldFilterOwned { field, above: Some(above), below: None }),
         ..windows()
     }
 }
@@ -126,7 +126,7 @@ async fn a_filter_on_the_peak_reads_it_by_the_snapshots_given() {
     let louder = counted(&bench, input, peak_over(0.9)).await;
     assert_eq!(counts(&store, louder.first().expect("one result").output), [0, 0], "none over 0.9");
     let unknown = MaxLen::<String, FIELD_PATH_MAX>::new("loudness".to_owned()).expect("short");
-    let filter = RateFilterOwned { field: unknown, above: Some(0.1), below: None };
+    let filter = FieldFilterOwned { field: unknown, above: Some(0.1), below: None };
     let reply = session
         .analyses()
         .start(&cx, input, Some(ResultLane(0)), RateSettingsOwned { filter: Some(filter), ..windows() }.into())
@@ -171,7 +171,7 @@ async fn bad_settings_tapes_and_tracks_are_refused() {
     let before = session.jobs().list(&cx).await.expect("the jobs");
     let field = |path: &str| MaxLen::<String, FIELD_PATH_MAX>::new(path.to_owned()).expect("short");
     let filtered = |field, above, below| RateSettingsOwned {
-        filter: Some(RateFilterOwned { field, above, below }),
+        filter: Some(FieldFilterOwned { field, above, below }),
         ..windows()
     };
     for bad in [

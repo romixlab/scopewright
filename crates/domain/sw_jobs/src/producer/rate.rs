@@ -17,7 +17,7 @@ use ww_si::Count;
 use ww_si::exact_units::Ratio64;
 use ww_si::units::Event;
 
-pub use eventfull_rate::{FilterOwned as RateFilter, SettingsOwned as RateSettings};
+pub use eventfull_rate::{FilterOwned, SettingsOwned as RateSettings};
 
 /// Input events one step reads at most, so a job reports progress and stops between steps.
 const STEP_EVENTS_MAX: u64 = 1 << 18;

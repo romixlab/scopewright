@@ -8422,6 +8422,68 @@
       "description": "One decoded field.",
       "title": "Field"
     },
+    "FieldFilter": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The field's path from the event's type, its names joined by dots: `peak`, `header.length`. A field of a quantity type is read in its unit without a prefix: a burst's peak as a ratio of full scale, its rise in seconds. At most 128 bytes of UTF-8."
+        },
+        "above": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          ],
+          "description": "An event passes only when its field is over this; `None`: no lower bound."
+        },
+        "below": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          ],
+          "description": "An event passes only when its field is under this; `None`: no upper bound."
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "additionalProperties": false,
+      "description": "A numeric field of the input's events and the range it passes in: a burst's peak over 0.01 of full scale.",
+      "title": "FieldFilter"
+    },
     "FieldOp": {
       "oneOf": [
         {
@@ -10556,68 +10618,6 @@
       "description": "One entry of a project track: its place among the project's [Entry] records in track order, from 0.",
       "title": "ProjectRef"
     },
-    "RateFilter": {
-      "type": "object",
-      "properties": {
-        "field": {
-          "type": "string",
-          "maxLength": 128,
-          "description": "The field's path from the event's type, its names joined by dots: `peak`, `header.length`. A field of a quantity type is read in its unit without a prefix: a burst's peak as a ratio of full scale, its rise in seconds. At most 128 bytes of UTF-8."
-        },
-        "above": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "enum": [
-                    "NaN",
-                    "inf",
-                    "-inf"
-                  ]
-                }
-              ],
-              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
-            }
-          ],
-          "description": "An event passes only when its field is over this; `None`: no lower bound."
-        },
-        "below": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "enum": [
-                    "NaN",
-                    "inf",
-                    "-inf"
-                  ]
-                }
-              ],
-              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
-            }
-          ],
-          "description": "An event passes only when its field is under this; `None`: no upper bound."
-        }
-      },
-      "required": [
-        "field"
-      ],
-      "additionalProperties": false,
-      "description": "A numeric field of the input's events and the range it passes in: a burst's peak over 0.01 of full scale.",
-      "title": "RateFilter"
-    },
     "RateInfo": {
       "type": "object",
       "properties": {
@@ -10701,7 +10701,7 @@
               "type": "null"
             },
             {
-              "$ref": "#/$defs/RateFilter"
+              "$ref": "#/$defs/FieldFilter"
             }
           ],
           "description": "Only the events whose field passes are counted; `None`: every event."

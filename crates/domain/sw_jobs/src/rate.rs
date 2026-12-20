@@ -8,14 +8,14 @@
 use crate::analysis::{self, Entry, Kind, Stepped};
 use crate::offers::{Offer, choice};
 use crate::producer::Recorded;
-use crate::producer::rate::{Rate, RateFilter, RateSettings};
+use crate::producer::rate::{FilterOwned, Rate, RateSettings};
 use crate::work::{Host, Reply, UNREAD, settings_refused};
 use eventfull_rate::{Error as RateError, FieldError as RateFieldError};
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
-use sw_session_api::{JobId, RATES_MAX, RateFilterOwned, RateInfoOwned, RateSettingsOwned, ResultLane, SessionError};
+use sw_session_api::{FieldFilterOwned, JobId, RATES_MAX, RateInfoOwned, RateSettingsOwned, ResultLane, SessionError};
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_api::prelude::MaxLen;
@@ -230,7 +230,7 @@ pub fn settings_entries(rate: &RateInfoOwned, running: bool) -> Vec<Offer> {
 }
 
 /// What `filter` passes, in words: "peak over 0.25", "length 4 to 16".
-fn filtered(filter: &RateFilterOwned) -> String {
+fn filtered(filter: &FieldFilterOwned) -> String {
     let field = filter.field.as_str();
     match (filter.above, filter.below) {
         (Some(above), Some(below)) => format!("{field} {above} to {below}"),
@@ -253,7 +253,7 @@ pub fn changed(settings: &RateSettingsOwned, id: &str) -> Option<RateSettingsOwn
 
 /// The producer's settings for those of the wire, of the result on lane `lane` that reads `span` of its input alone.
 fn producer(settings: &RateSettingsOwned, (lane, span): (ResultLane, Option<TickSpan>)) -> RateSettings {
-    let filter = settings.filter.as_ref().map(|f| RateFilter {
+    let filter = settings.filter.as_ref().map(|f| FilterOwned {
         field: f.field.as_str().to_owned(),
         above: f.above,
         below: f.below,
@@ -271,7 +271,7 @@ fn producer(settings: &RateSettingsOwned, (lane, span): (ResultLane, Option<Tick
 /// refuses. The span it reads is the lane's, apart from its settings.
 fn wire(settings: RateSettings) -> Option<(ResultLane, RateSettingsOwned)> {
     let filter = match settings.filter {
-        Some(f) => Some(RateFilterOwned {
+        Some(f) => Some(FieldFilterOwned {
             field: MaxLen::new(f.field).ok()?,
             above: f.above,
             below: f.below,
@@ -317,7 +317,7 @@ mod offers_tests {
     #[test]
     fn the_window_and_the_step_are_ticked_once_and_a_change_keeps_the_filter() {
         let field = MaxLen::<String, { sw_session_api::FIELD_PATH_MAX }>::new("peak".to_owned()).expect("short");
-        let filter = RateFilterOwned { field, above: Some(0.25), below: None };
+        let filter = FieldFilterOwned { field, above: Some(0.25), below: None };
         let now = RateSettingsOwned { filter: Some(filter.clone()), ..RateSettingsOwned::DEFAULT };
         let entries = settings_entries(&info(now.clone()), false);
         for menu in ["Window", "Step"] {
