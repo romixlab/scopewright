@@ -15,7 +15,6 @@ use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
 use sw_capture::{Captures, ClockKey, Ticks};
 use sw_commands::Commands;
-use sw_jobs::Rate;
 
 /// Where the shared context is kept in egui's memory.
 fn context_id() -> egui::Id {
@@ -97,7 +96,7 @@ impl Reading {
         let clock = captures.clock().clone();
         let described = store.described(track.run)?;
         let def = described.track_by_id(track.track).ok_or(TableError::NotEvents(track.track))?;
-        if !Rate::reads(&store, (track.run, track.track)) {
+        if !sw_jobs::follows(&store, (track.run, track.track)) {
             return Err(TableError::NotEvents(track.track));
         }
         let counts = described.clocks.get(&def.clock.get()).map(Clock::key);

@@ -3,7 +3,8 @@
 //!
 //! [Jobs] lists a session's jobs; the analyses ([spectrogram], [bursts], [rate]) each write a result run of their own
 //! over the track they read. A job sees its session through [Host], whose [Work] holds the jobs and the results.
-//! [Bursts] and [Rate] are the eventfull producers the bursts and rate analyses run. A save writes each result's
+//! [Bursts] is the eventfull producer the bursts analysis runs; those that follow an events track, such as the rate,
+//! read only the tracks [follows] accepts. A save writes each result's
 //! recipe, and an opened project computes again the results it lacks the data of ([recipes]). [BurstDescriber] tells a
 //! burst as text (AI-20). A track takes an analysis several times, a result lane each, whose [heads] name what
 //! differs (TL-249).
@@ -27,5 +28,5 @@ pub use describe::{BURST_CUT, BURST_WHOLE, BurstDescriber};
 pub use jobs::{Busy, Ended, Jobs, Stop};
 pub use offers::{Known, Offer};
 pub use producer::bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts};
-pub use producer::rate::Rate;
+pub use producer::follow::follows;
 pub use work::{Host, Reply, Work, drop_of_runs, fill};

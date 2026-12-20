@@ -5,7 +5,7 @@
 //! snapshot its items' bundle leaves out (a burst's peak is an `exact_units` `Fixed`): the session's [Host::snapshots]
 //! finds them.
 
-use crate::analysis::{self, Entry, Kind, Stepped};
+use crate::analysis::{self, Entry, Kind};
 use crate::offers::{Offer, choice};
 use crate::producer::Recorded;
 use crate::producer::rate::{FilterOwned, Rate, RateSettings};
@@ -54,29 +54,8 @@ pub(crate) static KIND: Kind<RateSettingsOwned> = Kind {
     found: analysis::found::<Rate>,
     save: |settings| settings.rate.save,
     added: |settings| settings.rate.added,
-    reads: |store, input| Rate::reads(store, (input.run, input.track)),
+    reads: |store, input| crate::producer::follow::follows(store, (input.run, input.track)),
 };
-
-impl analysis::Producer for Rate {
-    type Error = RateError;
-
-    fn run(&self) -> RunId {
-        Self::run(self)
-    }
-
-    fn written(&self) -> u64 {
-        self.windows()
-    }
-
-    fn step(&mut self) -> Result<Stepped, RateError> {
-        let read = Self::step(self)?;
-        Ok(Stepped::of(read.read, read.sealed))
-    }
-
-    fn finish(self) -> Result<u64, RateError> {
-        Self::finish(self).map(|(_, windows)| windows)
-    }
-}
 
 impl analysis::Recording for Rate {
     type Settings = RateSettings;
@@ -167,7 +146,7 @@ pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
 pub fn events_of(store: &Store, track: TrackId) -> Option<TrackRef> {
     crate::offers::runs_over(store, track)
         .into_iter()
-        .find(|run| Rate::reads(store, (*run, track)))
+        .find(|run| crate::producer::follow::follows(store, (*run, track)))
         .map(|run| TrackRef { run, track })
 }
 
