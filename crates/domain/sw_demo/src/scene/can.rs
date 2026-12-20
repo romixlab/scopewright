@@ -31,10 +31,6 @@ const BUS: &str = "500 kbit/s";
 /// The heat map's lane title.
 pub const HEAT_MAP_LABEL: &str = "Frames per ID";
 
-/// Whether the heat map draws its lowest identifiers on top: it does, as the word's top row and the top filter lane
-/// hold them.
-pub const HEAT_MAP_LOW_END_ON_TOP: bool = true;
-
 /// The field of a frame both the filters and the heat map read: a standard frame's identifier.
 const ID_FIELD: &str = "frame.id.Standard";
 
@@ -227,6 +223,8 @@ pub(crate) fn heat_map_settings() -> HeatMapSettings {
         span: None,
         instance: 0,
         label: Some(HEAT_MAP_LABEL.to_owned()),
+        // the lowest identifiers on top, as the word's top row and the top filter lane hold them
+        low_end_on_top: true,
     }
 }
 
