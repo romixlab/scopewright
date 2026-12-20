@@ -165,6 +165,7 @@ impl FollowKind for Producer {
             span,
             instance: lane.0,
             label: settings.label.as_ref().map(|l| l.as_str().to_owned()),
+            low_end_on_top: settings.low_end_on_top,
         }
     }
 
@@ -187,8 +188,7 @@ impl FollowKind for Producer {
             bins: Count::new(settings.bins),
             pow10: settings.scale.as_pow10()?,
             label,
-            // TODO(TL-267): the producer's settings do not hold it, so a project opened again draws its rows rising.
-            low_end_on_top: false,
+            low_end_on_top: settings.low_end_on_top,
         };
         wire.refused().is_none().then_some((ResultLane(settings.instance), wire))
     }

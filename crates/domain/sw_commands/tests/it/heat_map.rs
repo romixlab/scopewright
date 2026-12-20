@@ -117,11 +117,11 @@ async fn the_bursts_are_counted_per_bin_of_their_peak_and_per_window() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_saved_project_opens_with_its_heat_maps() {
+async fn a_saved_project_opens_with_its_heat_maps_drawn_as_made() {
     let kept = tempfile::tempdir().expect("a folder that outlives the bench");
     let file = kept.path().join("ice.wwt");
     let cx = Bench::person();
-    let settings = peaks(Some("Clicks per peak"));
+    let settings = HeatMapSettingsOwned { low_end_on_top: true, ..peaks(Some("Clicks per peak")) };
     let input = {
         let bench = Bench::on_files();
         bench.commands.set_snapshots(&SNAPSHOTS);
@@ -140,7 +140,7 @@ async fn a_saved_project_opens_with_its_heat_maps() {
     assert_eq!(
         (found.input, &found.settings, found.job, found.steps.get()),
         (input, &settings, None, 2),
-        "{found:?}"
+        "found as made, its low end on top too (TL-267): {found:?}"
     );
 }
 

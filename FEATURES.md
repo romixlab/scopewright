@@ -1049,8 +1049,11 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `HeatMapSettings::low_end_on_top`; the timeline sets the lane's axis falling as it first shows, and its
     menu turns it after that (`sw_timeline_ui/src/lib.rs`, `analyse.rs`). The demo project's ID heat map sets it.
   - Tests: `sw_commands/tests/it/demo.rs`, `sw_timeline_ui/tests/it/heat_map.rs`.
-- 📋 **TL-267 Heat map direction kept**: a project opened again draws a heat map with its low end on top as it was
-  made. eventfull's histogram settings do not hold it yet, so the analysis comes back rising.
+- ✅ **TL-267 Heat map direction kept**: a project opened again draws a heat map with its low end on top as it was
+  made.
+  - Done: eventfull's histogram settings keep `low_end_on_top` with the run (its AX-34), read back into the wire
+    settings (`sw_jobs/src/heat_map.rs`); the demo's heat map sets it in its settings (`sw_demo/src/scene/can.rs`).
+  - Tests: `sw_commands/tests/it/heat_map.rs` (`a_saved_project_opens_with_its_heat_maps_drawn_as_made`).
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

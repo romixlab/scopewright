@@ -32,6 +32,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - *Try the demo* opens every scene as an untitled project, a tape each, with its analyses (PLAT-60).
 - `session.demo` opens the demo project in a new session and binds the caller (PLAT-60).
 - A heat map's settings put its lowest bin on top; its lane first shows so (TL-266).
+- A project opened again keeps its heat maps' lowest bin on top (TL-267).
 
 ### Changed
 
