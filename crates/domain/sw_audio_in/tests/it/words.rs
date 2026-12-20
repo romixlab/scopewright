@@ -1,6 +1,8 @@
 //! Values in the panel's words.
 
-use eventfull_audio_in::{Container, Format, Gain, Rate};
+use eventfull_audio_in::{ChangeKind, Container, Format, Gain, ProbeCause, Probed, Rate};
+use exact_units::Count;
+use exact_units::Nanos;
 use sw_audio_in::words;
 
 #[test]
@@ -45,4 +47,25 @@ fn a_usb_location_path_is_cut_to_its_tail() {
     assert_eq!(words::usb_tail(full), "usb:1397:0507@\u{2026}USBROOT(0)-7");
     assert_eq!(words::usb_tail("usb:1397:0507"), "usb:1397:0507");
     assert_eq!(words::usb_tail("usb:1397:0507@1-7"), "usb:1397:0507@1-7");
+}
+
+#[test]
+fn periods_and_probe_times_read_as_the_panel_writes_them() {
+    let taken = Nanos::new(1_797_775_331_000_000_000);
+
+    assert_eq!(words::millis(Nanos::new(10_000_000)), "10 ms");
+    assert_eq!(words::millis(Nanos::new(2_500_000)), "2.5 ms");
+    assert_eq!(words::time_of_day(taken), "14:02:11 UTC");
+    let once = Probed { taken, cause: ProbeCause::First, count: Count::new(1) };
+    assert_eq!(words::probed(&once), "probed once, 14:02:11 UTC");
+    let again = Probed {
+        taken,
+        cause: ProbeCause::Changed { kind: ChangeKind::Device },
+        count: Count::new(3),
+    };
+    assert!(
+        words::probed(&again).starts_with("probed 3 times, last after the system told "),
+        "{}",
+        words::probed(&again)
+    );
 }

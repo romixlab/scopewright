@@ -1,5 +1,6 @@
-//! What the panel reads of the card of a role: its probe and settings when they change, its readings while it
-//! records. Each read goes through the session's commands, so it passes the gate as an agent's would.
+//! What the panel reads of the card of a role.
+//!
+//! Its probe and settings when they change, its readings while it records. Each read goes through the session's commands, so it passes the gate as an agent's would.
 
 use eventfull_audio_in::{
     ClockReadingOwned, CountersOwned, Format, LevelsOwned, NOTICES_MAX, NoticeOwned, Period, ProbeOwned, Probed, RefusalOwned, SetupOwned,
@@ -71,13 +72,13 @@ pub async fn card(api: Caller, role: String) -> Result<Reach, String> {
     let Some(model) = model(&api, &role).await? else {
         return Ok(Reach::Absent);
     };
-    let probe = answer::<ProbeOwned>(call(&api, &role, &model, "probe").await?)?;
+    let probe = answer::<ProbeOwned>(&call(&api, &role, &model, "probe").await?)?;
     let probed = match at(&model, "probed") {
-        Ok(_) => answer::<Option<Probed>>(call(&api, &role, &model, "probed").await?)?,
+        Ok(_) => answer::<Option<Probed>>(&call(&api, &role, &model, "probed").await?)?,
         Err(_older) => None,
     };
-    let state = answer::<StateOwned>(call(&api, &role, &model, "state").await?)?;
-    let notices = answer::<MaxLen<Vec<NoticeOwned>, NOTICES_MAX>>(call(&api, &role, &model, "notices").await?)?;
+    let state = answer::<StateOwned>(&call(&api, &role, &model, "state").await?)?;
+    let notices = answer::<MaxLen<Vec<NoticeOwned>, NOTICES_MAX>>(&call(&api, &role, &model, "notices").await?)?;
     let format = decode::<Option<Format>>(&read(&api, &role, &model, "format").await?)?;
     let period = decode::<Period>(&read(&api, &role, &model, "period").await?)?;
     let setup = decode::<SetupOwned>(&read(&api, &role, &model, "setup").await?)?;
@@ -102,9 +103,9 @@ pub async fn readings(api: Caller, role: String) -> Result<Option<Readings>, Str
     let Some(model) = model(&api, &role).await? else {
         return Ok(None);
     };
-    let levels = answer::<Option<LevelsOwned>>(call(&api, &role, &model, "levels").await?)?;
-    let counters = answer::<Option<CountersOwned>>(call(&api, &role, &model, "counters").await?)?;
-    let clock = answer::<Option<ClockReadingOwned>>(call(&api, &role, &model, "clock").await?)?;
+    let levels = answer::<Option<LevelsOwned>>(&call(&api, &role, &model, "levels").await?)?;
+    let counters = answer::<Option<CountersOwned>>(&call(&api, &role, &model, "counters").await?)?;
+    let clock = answer::<Option<ClockReadingOwned>>(&call(&api, &role, &model, "clock").await?)?;
     Ok(Some(Readings { levels, counters, clock }))
 }
 
@@ -145,6 +146,6 @@ pub(crate) fn decode<T: DeserializeShrinkWrapOwned>(bytes: &[u8]) -> Result<T, S
 }
 
 /// A method's answer: what it gave, or why the card refused.
-pub(crate) fn answer<T: DeserializeShrinkWrapOwned>(bytes: Vec<u8>) -> Result<T, String> {
-    decode::<Result<T, RefusalOwned>>(&bytes)?.map_err(|refusal| refusal.to_string())
+pub(crate) fn answer<T: DeserializeShrinkWrapOwned>(bytes: &[u8]) -> Result<T, String> {
+    decode::<Result<T, RefusalOwned>>(bytes)?.map_err(|refusal| refusal.to_string())
 }

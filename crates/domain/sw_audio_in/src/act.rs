@@ -1,4 +1,6 @@
-//! What the panel asks of the card: its settings, its gain and mute, a probe, and a recording. Each goes through the
+//! What the panel asks of the card.
+//!
+//! Its settings, its gain and mute, a probe, and a recording. Each goes through the
 //! session's commands and so passes the gate as an agent's would; the gain and mute setters and the probe are the
 //! card's actuate methods, Record and Stop the session's `capture.record` and `capture.stop`, as the Sources tool
 //! sends them.
@@ -108,8 +110,8 @@ pub async fn act(api: Caller, role: String, act: Act) -> Result<Acted, String> {
     let call = matches!(op, PathOp::Call(_));
     let bytes = read::request(&api, &role, &model, name, op).await?;
     match name {
-        "reprobe" => read::answer::<ProbeOwned>(bytes).map(|probe| Acted::Probed(Box::new(probe))),
-        _ if call => read::answer::<()>(bytes).map(|()| Acted::Set),
+        "reprobe" => read::answer::<ProbeOwned>(&bytes).map(|probe| Acted::Probed(Box::new(probe))),
+        _ if call => read::answer::<()>(&bytes).map(|()| Acted::Set),
         _ => Ok(Acted::Set),
     }
 }

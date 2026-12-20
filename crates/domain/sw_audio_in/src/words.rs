@@ -1,8 +1,11 @@
-//! Values in the panel's words: rates and counts with their digits grouped, gains and drifts with a true minus, a
-//! take's length, a USB identity cut to its tail, and what the card's output says of each rate it took.
+//! Values in the panel's words.
+//!
+//! Rates and counts with their digits grouped, gains and drifts with a true minus, a
+//! take's length, periods in milliseconds, when the card was probed, a USB identity cut to its tail, and what the card's output says of each rate it took.
 
 use crate::read::Card;
-use eventfull_audio_in::{Format, Gain, Rate, SampleKind, SessionState};
+use eventfull_audio_in::{Format, Gain, ProbeCause, Probed, Rate, SampleKind, SessionState};
+use exact_units::Nanos;
 
 /// The minus sign the panel writes: U+2212, as wide as the plus, not the hyphen.
 pub const MINUS: char = '\u{2212}';
@@ -57,7 +60,7 @@ pub fn signed(value: f64, decimals: usize) -> String {
 /// A gain in whole decibels where it is one: `−12 dB`, `0 dB`, `−3.5 dB`.
 pub fn gain(gain: Gain) -> String {
     let db = f64::from(gain.get());
-    let decimals = if (db - db.round()).abs() < 0.05 { 0 } else { 1 };
+    let decimals = usize::from((db - db.round()).abs() >= 0.05);
     format!("{} dB", signed(db, decimals))
 }
 
@@ -114,4 +117,39 @@ pub fn rate_note(card: &Card, rate: Rate) -> Option<RateNote> {
     } else {
         Some(RateNote::MayBeRefused)
     }
+}
+
+/// A span in milliseconds, its decimals only where it has them: `10 ms`, `2.5 ms`.
+pub fn millis(span: Nanos<u64>) -> String {
+    let (whole, rest) = (span.get() / 1_000_000, span.get() % 1_000_000);
+    if rest == 0 {
+        return format!("{whole} ms");
+    }
+    let fraction = format!("{rest:06}");
+    format!("{whole}.{} ms", fraction.trim_end_matches('0'))
+}
+
+/// A wall-clock time since the Unix epoch as the time of day in UTC: `14:02:11 UTC`; the raw nanoseconds past the
+/// years a date reaches.
+pub fn time_of_day(at: Nanos<u64>) -> String {
+    jiff::Timestamp::from_nanosecond(i128::from(at.get())).map_or_else(
+        |_| format!("{} ns", at.get()),
+        |stamp| jiff::tz::TimeZone::UTC.to_datetime(stamp).strftime("%H:%M:%S UTC").to_string(),
+    )
+}
+
+/// When and why the kept probe was taken: `probed once, 14:02:11 UTC`, `probed 3 times, last asked, 14:05:40 UTC`.
+pub fn probed(probed: &Probed) -> String {
+    let at = time_of_day(probed.taken);
+    let count = probed.count.get();
+    if count <= 1 {
+        return format!("probed once, {at}");
+    }
+    let cause = match probed.cause {
+        ProbeCause::First => "at the open".to_owned(),
+        ProbeCause::Asked => "asked".to_owned(),
+        ProbeCause::Changed { kind } => format!("after the system told {kind}"),
+        ProbeCause::Unknown(_) => "for a reason this app does not know".to_owned(),
+    };
+    format!("probed {count} times, last {cause}, {at}")
 }
