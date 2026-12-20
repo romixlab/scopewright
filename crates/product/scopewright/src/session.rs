@@ -60,8 +60,13 @@ impl Session {
 
     /// [Self::new] on `clock`, such as one a test moves.
     pub fn on_clock(name: &str, record: [u8; 16], clock: Arc<dyn Clock>) -> Self {
+        Self::running(name, record, (clock, Arc::new(Threads)))
+    }
+
+    /// [Self::on_clock] with its background work run by `tasks`, such as a test's that waits for the disk work.
+    pub fn running(name: &str, record: [u8; 16], (clock, tasks): (Arc<dyn Clock>, Arc<dyn Tasks>)) -> Self {
         let actors = person(name, clock.as_ref());
-        Self::over(Commands::new(Arc::new(actors), clock, Arc::new(Threads), record))
+        Self::over(Commands::new(Arc::new(actors), clock, tasks, record))
     }
 
     /// [Self::new] within `limits`: how much a session holds in RAM (PLAT-8).
@@ -166,7 +171,7 @@ impl Session {
         self.runtime.as_ref()
     }
 
-    /// [Self::on_files] with its background work run by `tasks`, such as a test's that holds a file's read.
+    /// [Self::on_files_at] with its background work run by `tasks`, such as a test's that holds a file's read.
     ///
     /// # Errors
     ///
@@ -176,10 +181,10 @@ impl Session {
         name: &str,
         record: [u8; 16],
         place: (std::path::PathBuf, Limits),
-        tasks: Arc<dyn Tasks>,
+        host: (Arc<dyn Clock>, Arc<dyn Tasks>),
     ) -> Result<Self, sw_commands::ProjectError> {
         let (root, limits) = place;
-        Self::on_host(name, record, (sw_paths::Folders::under(root), limits), (Arc::new(SystemClock::new()), tasks))
+        Self::on_host(name, record, (sw_paths::Folders::under(root), limits), host)
     }
 
     /// [Self::on_files] on `clock`, its background work run by `tasks`.

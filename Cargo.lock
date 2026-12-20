@@ -6556,6 +6556,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "im_promise",
+ "sw_commands",
  "sw_fake_device",
 ]
 

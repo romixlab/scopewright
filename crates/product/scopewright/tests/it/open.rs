@@ -16,6 +16,7 @@ use wire_weaver::call::BoxFuture;
 
 use scopewright::session::Session;
 
+use crate::settled::TestSession;
 use crate::ui::Settled;
 use crate::ui::app_on;
 
@@ -126,7 +127,7 @@ pub(crate) fn over_lanes(h: &Harness<'static, Settled>) -> Pos2 {
 #[test]
 fn a_dropped_sound_opens_at_the_time_under_the_pointer() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     h.get_by_label(sw_timeline_ui::EMPTY_TITLE);
     let pos = over_lanes(&h);
@@ -158,7 +159,7 @@ fn a_dropped_sound_opens_at_the_time_under_the_pointer() {
 #[test]
 fn the_open_button_asks_for_a_project_and_opens_what_it_answers() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let picker = Arc::new(Answers::new(sound(dir.path(), "picked.flac.wav")));
     h.state_mut().use_picker(picker.clone());
@@ -180,7 +181,7 @@ fn the_open_button_asks_for_a_project_and_opens_what_it_answers() {
 #[test]
 fn ctrl_o_opens_a_file() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let picker = Arc::new(Answers::new(sound(dir.path(), "keys.wav")));
     h.state_mut().use_picker(picker.clone());
@@ -195,7 +196,7 @@ fn ctrl_o_opens_a_file() {
 #[test]
 fn import_a_file_asks_for_audio_and_imports_a_wav() {
     let dir = tempfile::tempdir().expect("a folder");
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let picker = Arc::new(Answers::new(sound(dir.path(), "track.wav")));
     h.state_mut().use_picker(picker.clone());

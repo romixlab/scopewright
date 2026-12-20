@@ -2,6 +2,7 @@
 //! right under the series, a span per burst. Its thresholds are ticked in its own lane's menu, a change finds them
 //! again, and a preset of the settings applies all of them at once (TL-15).
 
+use crate::session::TestSession;
 use crate::sound::opened_at;
 use crate::spectrogram::{choose, open_menu};
 use crate::{State, harness_of, settle};
@@ -61,7 +62,7 @@ fn ticked(h: &Harness<'_, State>, label: &str) -> Option<Toggled> {
 
 /// The timeline over a sound file in `dir` of a click at 2, 4, 6 and 8 s, with the app's default presets, whose
 /// bursts were found from its lane's menu: the window, the session, the sound's track and the bursts.
-pub(crate) fn with_bursts(dir: &std::path::Path) -> (Harness<'static, State>, Commands, TrackId, BurstsInfo) {
+pub(crate) fn with_bursts(dir: &std::path::Path) -> (Harness<'static, State>, TestSession, TrackId, BurstsInfo) {
     let at: Vec<usize> = CLICKS.iter().map(|s| s * RATE as usize).collect();
     let samples = sw_sound_testkit::clicks(16, SECONDS * RATE as usize, &at, CLICK);
     let (commands, sound) = opened_at(dir, RATE, &samples);

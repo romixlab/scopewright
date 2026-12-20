@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Fixed
+
+- UI tests wait for the session's saves, spills, reads and analyses each frame, so a slow runner passes (PLAT-62).
+
 ## [0.30.0] - 2026-12-21
 
 ### Added

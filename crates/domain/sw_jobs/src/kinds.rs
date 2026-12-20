@@ -4,6 +4,16 @@ use crate::work::Host;
 use std::sync::Arc;
 use sw_api_types::ActorId;
 
+/// The names of every analysis's task: work that ends by itself once its result is complete.
+#[cfg(not(target_arch = "wasm32"))]
+pub const TASKS: [&str; 5] = [
+    crate::spectrogram::TASK,
+    crate::bursts::TASK,
+    crate::rate::TASK,
+    crate::filter::TASK,
+    crate::heat_map::TASK,
+];
+
 /// Drops the results of every analysis over the tracks of `runs`, the runs of a tape removed.
 pub fn drop_of_runs<H: Host>(host: &H, runs: &[sw_api_types::RunId]) {
     #[cfg(not(target_arch = "wasm32"))]

@@ -2,16 +2,15 @@
 //! pair (TL-262). The view draws the first channel across and the second up, and shares the timeline's view context: a
 //! click on the path puts the cursor at that sample's time, on the session's clock.
 
+use crate::session::TestSession;
 use crate::sound::{opened_at, opened_channels, person_at_held};
 use crate::views::{beside, click, opened_from, shared};
 use crate::{Side, State, harness_of, settle};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use std::f64::consts::TAU;
-use std::sync::Arc;
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::{SeriesChannel, TrackPair};
-use sw_commands::{Commands, Threads};
 use sw_timeline_ui::{TimelinePanel, XY_VIEW, XyWidget};
 use ww_si::Nanos;
 
@@ -26,9 +25,9 @@ const CLICKED: u32 = 500;
 
 /// The timeline over a stereo clip at [START_NS] whose left channel is a cosine and right a sine, one turn: the
 /// window, the session and the pair of its channels.
-fn circle(dir: &std::path::Path) -> (Harness<'static, State>, Commands, TrackPair) {
+fn circle(dir: &std::path::Path) -> (Harness<'static, State>, TestSession, TrackPair) {
     let (actors, clock) = person_at_held();
-    let commands = Commands::new(actors, clock, Arc::new(Threads), [7; 16]);
+    let commands = TestSession::new(actors, clock);
     let level = |turns: f64| (f64::from(i16::MAX) * 0.8 * turns).round() as i64;
     let frames: Vec<i64> = (0..FRAMES)
         .flat_map(|n| {

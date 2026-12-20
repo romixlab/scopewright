@@ -5,6 +5,7 @@
 
 use super::sound::press_with;
 use super::{PERSON, State, SteppingClock, harness_stepped};
+use crate::session::TestSession;
 use egui::{Event, Key, Modifiers, PointerButton, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
@@ -14,7 +15,7 @@ use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{SESSION_NAME_MAX, Session as _};
 use sw_api_types::ww_si::Micros;
-use sw_commands::{Clock as _, Commands, Threads};
+use sw_commands::Clock as _;
 use sw_timeline_ui::{EMPTY_TITLE, Start, TimelinePanel, take_start};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -47,15 +48,15 @@ fn demo() -> Harness<'static, State> {
 }
 
 /// [demo], and the commands of its session.
-fn demo_over() -> (Harness<'static, State>, Commands) {
+fn demo_over() -> (Harness<'static, State>, TestSession) {
     demo_sized(SIZE)
 }
 
 /// [demo_over] in a window of `size`.
-fn demo_sized(size: [f32; 2]) -> (Harness<'static, State>, Commands) {
+fn demo_sized(size: [f32; 2]) -> (Harness<'static, State>, TestSession) {
     let clock = Arc::new(SteppingClock::new(0));
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
-    let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
+    let commands = TestSession::new(Arc::new(actors), clock);
     commands.set_snapshots(&SNAPSHOTS);
     let mut h = harness_stepped(commands.clone(), TimelinePanel::default(), (size, STEP));
     sw_timeline_ui::allow_demo(&h.ctx, true);

@@ -1,5 +1,6 @@
 //! The Devices page (DEV-1): the devices the hub finds, reached from the empty timeline, and one connected.
 
+use crate::settled::TestSession;
 use crate::ui::app_on;
 use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
@@ -10,8 +11,8 @@ use sw_devices::FakeHub;
 use sw_fake_device::FakePortwright;
 
 /// A session whose hub finds one Portwright, serial 0A1B.
-fn session() -> Session {
-    let session = Session::new("roman", [1; 16]);
+fn session() -> TestSession {
+    let session = TestSession::new("roman", [1; 16]);
     let hub = FakeHub::new();
     hub.plug("portwright", "0A1B", Arc::new(FakePortwright::new()));
     session.commands().use_hub(Arc::new(hub));
@@ -57,7 +58,7 @@ fn a_closed_device_list_opens_again() {
 /// The list follows the hub with no click: a device plugged in shows, one unplugged says so (DEV-12).
 #[test]
 fn the_device_list_follows_the_hub() {
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let hub = Arc::new(FakeHub::new());
     session.commands().use_hub(hub.clone());
     let mut h = app_on(session);

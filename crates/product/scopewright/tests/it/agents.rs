@@ -14,8 +14,7 @@ use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::{CallContext, ConnectionId};
 use ww_si::{Millis, Nanos};
 
-use scopewright::session::Session;
-
+use crate::settled::TestSession;
 use crate::ui::{app, app_on};
 
 /// A session clock that never moves: the time left on a card is the same in every run.
@@ -40,8 +39,8 @@ type Call = Pin<Box<dyn Future<Output = Result<Vec<u8>, Error>> + Send>>;
 
 /// A session that agent `claude-code#1` joined, with a fake Portwright under role `pw0`, and the agent's
 /// `devices.pw0.plug.vbus_cycle(500 ms)`, held by the policy for the person's answer.
-fn agent_waits() -> (Session, Arc<FakePortwright>, Call) {
-    let session = Session::on_clock("roman", [1; 16], Arc::new(StillClock));
+fn agent_waits() -> (TestSession, Arc<FakePortwright>, Call) {
+    let session = TestSession::on_clock("roman", [1; 16], Arc::new(StillClock));
     let commands = session.commands();
     let joining = Joining {
         name: "claude-code",

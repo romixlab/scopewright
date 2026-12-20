@@ -13,6 +13,7 @@ use ww_si::Nanos;
 use scopewright::session::Session;
 
 use crate::keep::until;
+use crate::settled::TestSession;
 use crate::ui::Settled;
 use crate::ui::app_on;
 
@@ -41,12 +42,13 @@ fn a_spilled_session_is_opened_back_from_the_bottom_bar() {
     let root = tempfile::tempdir().expect("a scratch folder");
     {
         let crashed =
-            Session::on_files("roman", [3; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
+            TestSession::on_files("roman", [3; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
         commented(&crashed);
         block_on(crashed.served().session().project().spill(&CallContext::local())).expect("spilled");
     }
 
-    let session = Session::on_files("roman", [4; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
+    let session =
+        TestSession::on_files("roman", [4; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
     let mut h: egui_kittest::Harness<'static, Settled> = app_on(session.clone());
     until(&mut h, "the bar offers the spilled session back", |h| {
         h.query_by_label_contains("untitled session").is_some()

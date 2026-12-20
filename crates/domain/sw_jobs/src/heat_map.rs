@@ -31,11 +31,14 @@ pub const REMOVE: &str = "heat_map.remove";
 pub const COUNTS: &str = "heat_map.counts";
 const _: () = assert!(HEAT_MAP_BINS_MAX == eventfull_histogram::BINS_MAX, "the wire's bins are the producer's");
 
+/// The name of a heat-map job's task.
+pub const TASK: &str = "sw-heat-map";
+
 /// The heat-map analysis.
 pub(crate) static KIND: Kind<HeatMapSettingsOwned> = Kind {
     path: "session.analyses.start",
     phase: "counting",
-    task: "sw-heat-map",
+    task: TASK,
     producer: eventfull_histogram::PRODUCER,
     max: HEAT_MAPS_MAX,
     results: |work| &work.heat_maps,

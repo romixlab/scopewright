@@ -31,7 +31,7 @@ use ww_si::units::Sample;
 use ww_si::{Count, Fixed, Permille, Range};
 
 /// The name of a read's task.
-const TASK: &str = "sw-sound-read";
+pub const TASK: &str = "sw-sound-read";
 /// The job's phase while the session spills to disk.
 const SPILLING: &str = "spilling";
 /// The job's phase while the file is read.
