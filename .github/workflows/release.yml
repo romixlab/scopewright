@@ -335,4 +335,4 @@ jobs:
         run: >-
           gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --draft --verify-tag
           $([ "$CHANNEL" = beta ] && echo --prerelease) --title "Scopewright ${TAG#v}"
-          --notes "Changes: $REPO_URL/blob/$TAG/CHANGELOG.md. A draft: its manifest $CHANNEL.json is not signed yet."
+          --notes "Changes: $REPO_URL/blob/$TAG/CHANGELOG.md"

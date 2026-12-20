@@ -17,6 +17,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Fixed
 
 - A new memory store no longer reserves an eighth of its bound at once (eventfull 0.113.0).
+- A published release's notes no longer say it is a draft with an unsigned manifest.
 
 ## [0.28.2] - 2026-12-20
 
