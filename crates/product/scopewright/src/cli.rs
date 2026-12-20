@@ -341,6 +341,7 @@ mod tests {
             "updates.connect_timeout",
             "updates.manifest_timeout",
             "updates.stall_timeout",
+            "start.demo_loop",
         ];
         let sections = [
             "mcp",
@@ -353,6 +354,7 @@ mod tests {
             "analysis.bursts",
             "analysis.rate",
             "updates",
+            "start",
         ];
         assert_eq!(shown, [&sections[..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();

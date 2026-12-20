@@ -49,7 +49,8 @@ fn the_agents_switch_closes_the_socket_and_opens_it_again() {
         ..Default::default()
     };
     let tool = sw_settings::tool("0.0.0");
-    let sources = scopewright::Sources::new(&tool, files, |_| None, Vec::new());
+    let sources =
+        scopewright::Sources::new(&tool, files, |_| None, vec![(crate::ui::NO_DEMO.0.to_owned(), crate::ui::NO_DEMO.1.to_owned())]);
     let mut h = crate::ui::app_started(scopewright::Session::new("roman", [1; 16]), scopewright::Layered::load(tool, sources));
     h.state_mut().take_agents(McpSettings::default(), Ok(dir.clone()));
     assert_eq!(running(&dir).len(), 1, "the window listens");

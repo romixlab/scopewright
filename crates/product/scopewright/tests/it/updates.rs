@@ -397,7 +397,7 @@ fn app(fake: &Arc<Fake>, session: Session, storage: &'static MemStorage, relaunc
     let (fake, relaunch) = (fake.clone(), relaunch.clone());
     let mut h = Harness::builder().with_size(vec2(1100.0, 700.0)).build_eframe(move |cc| {
         cc.storage = Some(storage);
-        let layered = scopewright::Layered::defaults(sw_settings::tool("0.0.0"));
+        let layered = crate::ui::layered(&[]);
         let commands = session.commands().clone();
         let mut app = Settled::new(|calls| App::with_session(cc, None, crate::ui::fixed, (session, calls), layered));
         let updates = Updates::new(fake, UpdatesSettings::default(), relaunch, commands).now_unix(NOW);

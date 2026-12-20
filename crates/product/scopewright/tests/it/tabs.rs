@@ -192,10 +192,7 @@ fn rig_vs_bench(root: &Path) -> (Session, Harness<'static, Settled>) {
     block_on(area.new(&cx, name)).expect("room for one more");
     records_rx(&session);
     assert_eq!(open(&session).len(), 1, "the empty untitled session left with the rig's");
-    let tool = sw_settings::tool("0.0.0");
-    let sets = vec![("projects.similar_opens".to_owned(), "compare".to_owned())];
-    let sources = scopewright::Sources::new(&tool, vc_settings::Files::default(), |_| None, sets);
-    let layered = scopewright::Layered::load(tool, sources);
+    let layered = crate::ui::layered(&[("projects.similar_opens", "compare")]);
     let mut h = crate::ui::app_started(session.clone(), layered);
     until(&mut h, "the rig's tab", |h| focused(h, "rig"));
 

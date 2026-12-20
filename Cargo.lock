@@ -5714,6 +5714,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_demo"
+version = "0.29.0"
+dependencies = [
+ "sw_capture",
+ "ww_si",
+ "ww_tape",
+]
+
+[[package]]
 name = "sw_devices"
 version = "0.29.0"
 dependencies = [
@@ -6316,6 +6325,7 @@ dependencies = [
  "sw_capture",
  "sw_capture_api",
  "sw_commands",
+ "sw_demo",
  "sw_fake_device",
  "sw_i2c",
  "sw_jobs",

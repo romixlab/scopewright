@@ -1,0 +1,61 @@
+//! The loop's director stepped as the timeline steps it: a scene's store while it shows, none at rest, a new one each
+//! time round.
+
+use sw_demo::{Camera, Director, LOOP, STEP_MAX};
+use ww_si::Micros;
+
+/// A frame of the timeline at 60 frames a second.
+const FRAME: Micros<u32> = Micros::new(16_667);
+
+/// Steps `director` frame by frame until its loop time reaches `at`.
+fn step_to(director: &mut Director, at: Micros<u32>) {
+    while director.at() < at {
+        director.advance(FRAME).expect("the demo writes its scene");
+    }
+}
+
+/// Whether the store of the scene shown holds a run with a track, being written or closed.
+fn holds_a_track(director: &Director) -> bool {
+    let Some(captures) = director.captures() else { return false };
+    let store = captures.store();
+    let written = store.snapshot().expect("a snapshot").runs.values().any(|run| !run.tracks.is_empty());
+    let closed = store.project().state().runs.values().any(|run| !run.tracks.is_empty());
+    written || closed
+}
+
+#[test]
+fn the_bits_scene_records_then_fits_the_word_then_rests() {
+    let mut director = Director::new();
+    director.advance(FRAME).expect("the first step");
+    assert!(holds_a_track(&director), "the GPIO track is there from the first step");
+    assert_eq!(director.camera(), Camera::Follow, "the view follows while the word records");
+    step_to(&mut director, Micros::new(3_000_000));
+    assert_eq!(director.camera(), Camera::Follow, "still recording at 3 s");
+    step_to(&mut director, Micros::new(6_200_000));
+    let Camera::Fit(span) = director.camera() else {
+        panic!("the whole word is written by 6.2 s")
+    };
+    assert_eq!(span.end().0, 3_072_832 * 2_000, "the fit spans the word's samples, 2 µs each");
+    step_to(&mut director, Micros::new(9_050_000));
+    assert!(director.captures().is_none(), "the rest shows the plain start page");
+    assert_eq!(director.begun(), 1);
+}
+
+#[test]
+fn each_time_round_the_scene_begins_in_a_new_store() {
+    let mut director = Director::new();
+    director.advance(FRAME).expect("the first step");
+    step_to(&mut director, Micros::new(LOOP.get() - FRAME.get()));
+    while director.begun() < 2 {
+        director.advance(FRAME).expect("a step");
+    }
+    assert!(director.at() < Micros::new(100_000), "the loop started again: {:?}", director.at());
+    assert!(holds_a_track(&director), "the new store holds the new run's track");
+}
+
+#[test]
+fn a_late_frame_moves_the_loop_on_by_no_more_than_a_step() {
+    let mut director = Director::new();
+    director.advance(Micros::new(30_000_000)).expect("a late step");
+    assert_eq!(director.at(), STEP_MAX);
+}

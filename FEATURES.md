@@ -32,11 +32,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs`; `sw_session_ui::SourcesPanel`,
     `sw_inspector_ui::inspector`, `sw_timeline_ui::take_start`. Tests: `tests/it/pages.rs`, `tests/it/ui.rs`,
     snapshots `tests/snapshots/page_*.png` and `timeline_empty.png`.
-- 📋 **PLAT-56 Start-page demo loop**: while the session has no track, the Timeline page plays a loop of scenes whose
+- ✅ **PLAT-56 Start-page demo loop**: while the session has no track, the Timeline page plays a loop of scenes whose
   signals draw the word SCOPEWRIGHT, from an in-memory store of its own; the start card stays whole below the lanes.
   Any click, key, scroll, drop, project open or session change stops it and drops its store; the timeline's play and
-  pause control pauses and resumes it; it pauses while the window is hidden. The setting `start.demo_loop` turns it
-  off. Scene 1: 8 bit lanes record the word live in a pixel font (`sw_demo`).
+  pause control pauses and resumes it; it pauses while the window is minimized. The setting `start.demo_loop` turns
+  it off. Scene 1: 8 bit lanes record the word live in a pixel font, then the view fits it; 3 s of the plain start
+  page follow (`crates/domain/sw_demo`, `crates/ui/sw_timeline_ui/src/demo.rs`).
 - 📋 **PLAT-57 Demo deep zoom**: the loop zooms into one lit pixel of scene 1's word down to single samples, and the
   word appears again at each level. Needs the view applied to the timeline (AI-5).
 - 📋 **PLAT-58 Demo sound**: a sound track records in the loop, and its spectrogram (TL-10) paints the word.

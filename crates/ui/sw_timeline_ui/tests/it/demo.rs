@@ -1,0 +1,181 @@
+//! The start page's demo loop (PLAT-56): the bits scene draws the word on 8 bit lanes above the start card, the
+//! transport holds it, it rests and starts again, and the first click or key stops it for the run.
+
+use super::sound::press_with;
+use super::{PERSON, State, SteppingClock, harness_stepped};
+use egui::{Event, Key, Modifiers, PointerButton, pos2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
+use std::sync::Arc;
+use sw_actors::{Actors, Settings};
+use sw_api::Scopewright as _;
+use sw_api::sw_session_api::{SESSION_NAME_MAX, Session as _};
+use sw_api_types::ww_si::Micros;
+use sw_commands::{Clock as _, Commands, Threads};
+use sw_timeline_ui::{EMPTY_TITLE, Start, TimelinePanel, take_start};
+use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
+
+/// A window tall enough for the scene's lane and the whole start card under it.
+const SIZE: [f32; 2] = [900.0, 640.0];
+/// egui's time a step moves on: the loop's longest step, so a scene takes few frames.
+const STEP: f32 = 0.1;
+/// Most steps a wait takes: two loops' worth.
+const STEPS_MAX: usize = 300;
+
+/// A session with nothing in it, the timeline over it, the demo loop allowed and its first frame drawn.
+fn demo() -> Harness<'static, State> {
+    demo_over().0
+}
+
+/// [demo], and the commands of its session.
+fn demo_over() -> (Harness<'static, State>, Commands) {
+    let clock = Arc::new(SteppingClock::new(0));
+    let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
+    let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
+    let mut h = harness_stepped(commands.clone(), TimelinePanel::default(), (SIZE, STEP));
+    sw_timeline_ui::allow_demo(&h.ctx, true);
+    h.step();
+    (h, commands)
+}
+
+/// Steps until `done` holds of the harness.
+fn until(h: &mut Harness<'_, State>, what: &str, done: impl Fn(&Harness<'_, State>) -> bool) {
+    for _ in 0..STEPS_MAX {
+        if done(h) {
+            return;
+        }
+        h.step();
+    }
+    panic!("{what} did not come: the loop is at {:?}", h.state().panel.demo_at());
+}
+
+/// Steps until the loop is `at` or past it, before it starts again.
+fn step_to(h: &mut Harness<'_, State>, at: Micros<u32>) {
+    until(h, &format!("{at:?} into the loop"), |h| h.state().panel.demo_at().is_some_and(|now| now >= at));
+}
+
+/// Pauses the loop on the transport, then steps until the timeline drew what its store holds.
+fn pause(h: &mut Harness<'_, State>) {
+    h.get_by_label("Pause").click();
+    h.step();
+    until(h, "the paused scene settled", |h| h.state().panel.settled() && h.query_by_label("Play").is_some());
+    h.step();
+}
+
+/// Whether the scene's lane shows.
+fn lane_shows(h: &Harness<'_, State>) -> bool {
+    h.query_by_label(sw_demo::GPIO_LABEL).is_some()
+}
+
+#[test]
+fn the_bits_scene_records_the_word_above_the_start_card_then_fits_it() {
+    let mut h = demo();
+    step_to(&mut h, Micros::new(3_000_000));
+    pause(&mut h);
+    let lane = h.get_by_label(sw_demo::GPIO_LABEL).rect();
+    let title = h.get_by_label(EMPTY_TITLE).rect();
+    assert!(title.min.y > lane.max.y, "the start card under the lane: {title:?} under {lane:?}");
+    h.snapshot_options("demo_recording", &sw_ui_testkit::snapshot_options());
+
+    h.get_by_label("Play").click();
+    step_to(&mut h, Micros::new(8_000_000));
+    pause(&mut h);
+    h.snapshot_options("demo_word", &sw_ui_testkit::snapshot_options());
+}
+
+#[test]
+fn the_transport_holds_the_loop_and_plays_it_on() {
+    let mut h = demo();
+    step_to(&mut h, Micros::new(1_000_000));
+    pause(&mut h);
+    let held = h.state().panel.demo_at();
+    for _ in 0..10 {
+        h.step();
+    }
+    assert_eq!(h.state().panel.demo_at(), held, "paused, the loop holds");
+    assert!(lane_shows(&h), "a pause is no stop: the scene stays");
+    h.get_by_label("Play").click();
+    h.step();
+    h.step();
+    assert!(h.state().panel.demo_at() > held, "played, it moves on");
+}
+
+#[test]
+fn the_loop_rests_on_the_plain_start_page_then_starts_again() {
+    let mut h = demo();
+    assert!(lane_shows(&h), "the scene shows from the first frame");
+    step_to(&mut h, Micros::new(9_500_000));
+    assert!(!lane_shows(&h), "at rest the scene's lane is gone");
+    h.get_by_label(EMPTY_TITLE);
+    until(&mut h, "the next loop", |h| h.state().panel.demo_at().is_some_and(|at| at < Micros::new(1_000_000)));
+    h.step();
+    assert!(lane_shows(&h), "the scene shows again");
+}
+
+#[test]
+fn a_click_on_the_lanes_stops_the_loop_for_the_run() {
+    let mut h = demo();
+    step_to(&mut h, Micros::new(1_000_000));
+    let at = pos2(SIZE[0] / 2.0, 200.0);
+    press_with(&mut h, at, true, PointerButton::Primary);
+    assert!(lane_shows(&h), "held still while the button is down, so a click lands where it was pressed");
+    press_with(&mut h, at, false, PointerButton::Primary);
+    h.step();
+    assert_eq!(h.state().panel.demo_at(), None, "stopped");
+    assert!(!lane_shows(&h), "the plain start page shows");
+    for _ in 0..20 {
+        h.step();
+    }
+    assert_eq!(h.state().panel.demo_at(), None, "it does not start again in this run");
+}
+
+#[test]
+fn a_key_stops_the_loop_but_space_does_not() {
+    let mut h = demo();
+    step_to(&mut h, Micros::new(1_000_000));
+    for key in [Key::Space, Key::Escape] {
+        for pressed in [true, false] {
+            h.event(Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            });
+        }
+        h.step();
+        h.step();
+        let goes_on = h.state().panel.demo_at().is_some();
+        assert_eq!(goes_on, key == Key::Space, "after {key:?}");
+    }
+}
+
+#[test]
+fn a_start_action_clicked_during_the_loop_lands_and_stops_it() {
+    let mut h = demo();
+    step_to(&mut h, Micros::new(1_000_000));
+    h.get_by_label("Import a file").click();
+    h.step();
+    assert_eq!(take_start(&h.ctx), Some(Start::ImportAudio), "the click reached the app");
+    h.step();
+    assert_eq!(h.state().panel.demo_at(), None, "stopped");
+}
+
+#[test]
+fn a_move_to_another_empty_session_stops_the_loop_for_the_run() {
+    let (mut h, commands) = demo_over();
+    step_to(&mut h, Micros::new(1_000_000));
+    let served = commands.served();
+    let cx = CallContext::local();
+    let name = MaxLen::<String, SESSION_NAME_MAX>::new("bench B".to_owned()).expect("a short name");
+    let b = futures_lite::future::block_on(served.session().new(&cx, name)).expect("room for one more");
+    futures_lite::future::block_on(served.session().attach(&cx, b)).expect("an open session");
+    h.step();
+    h.step();
+    assert_eq!(h.state().panel.demo_at(), None, "stopped: the timeline shows another session");
+    for _ in 0..20 {
+        h.step();
+    }
+    assert_eq!(h.state().panel.demo_at(), None, "the new session, empty too, does not start it again");
+}

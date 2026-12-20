@@ -7,7 +7,7 @@ use scopewright::{Layered, Sources};
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::{Command, Output};
-use sw_settings::{McpSettings, Settings};
+use sw_settings::{McpSettings, Settings, StartSettings};
 use vc_settings::Files;
 
 use crate::ui::app_started;
@@ -115,6 +115,7 @@ fn config_show_names_the_origin_of_each_value() {
         "updates.connect_timeout = 10  # default".to_owned(),
         "updates.manifest_timeout = 30  # default".to_owned(),
         "updates.stall_timeout = 30  # default".to_owned(),
+        "start.demo_loop = true  # default".to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }
@@ -240,7 +241,7 @@ impl Home {
         let files = Files { user: Some(self.file()), ..Files::default() };
         let env: Vec<(String, OsString)> = env.iter().map(|(k, v)| ((*k).to_owned(), (*v).into())).collect();
         let var = |name: &str| env.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
-        let sets = sets.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+        let sets = sets.iter().chain([&crate::ui::NO_DEMO]).map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
         let sources = Sources::new(&tool, files, var, sets);
         Layered::load(tool, sources)
     }
@@ -319,7 +320,8 @@ fn a_setting_a_later_layer_decides_is_shown_with_why_it_cannot_change_here() {
 fn a_bad_value_at_the_start_is_a_warning_and_the_default_stays() {
     let home = Home::with("[mcp]\nbatch_max = 0\n");
     let layered = home.layered(&[], &[]);
-    assert_eq!(*layered.settings(), Settings::default(), "the bad value is left out");
+    let quiet = Settings { start: StartSettings { demo_loop: false }, ..Settings::default() };
+    assert_eq!(*layered.settings(), quiet, "the bad value is left out; the demo loop is off in every app test");
     let mut h = app_started(scopewright::Session::new("roman", [1; 16]), layered);
     h.run_steps(4);
     h.get_by_label_contains(&format!("Settings: {}:2: `mcp.batch_max`", home.file().display()));

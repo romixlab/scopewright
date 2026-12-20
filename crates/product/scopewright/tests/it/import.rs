@@ -5,12 +5,10 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
 use scopewright::session::Session;
-use scopewright::{Layered, Sources};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{KeptOwned, Project as _, Session as _};
 use sw_commands::{Limits, Tasks, Threads};
-use vc_settings::Files;
 use wire_weaver::call::BoxFuture;
 
 use crate::open::{drop_at, over_lanes, sound, starts, until};
@@ -54,9 +52,7 @@ impl Held {
 fn app(root: &std::path::Path, held: &Arc<Held>) -> (Session, Harness<'static, Settled>) {
     let tasks: Arc<dyn Tasks> = held.clone();
     let session = Session::on_files_running("roman", [1; 16], (root.to_owned(), Limits::default()), tasks).expect("an untitled project");
-    let sets = vec![("session.import_spill_bytes".to_owned(), "1024".to_owned())];
-    let sources = Sources::new(&sw_settings::tool("0.0.0"), Files::default(), |_| None, sets);
-    let layered = Layered::load(sw_settings::tool("0.0.0"), sources);
+    let layered = crate::ui::layered(&[("session.import_spill_bytes", "1024")]);
     let h = app_started(session.clone(), layered);
     (session, h)
 }

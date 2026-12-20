@@ -526,6 +526,7 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         self.take_news(&ctx);
         crate::puck::frame(&ctx);
+        sw_timeline_ui::allow_demo(&ctx, self.layered.settings().start.demo_loop);
         let badge = self.waiting.badge(&ctx);
         self.main.tabs.set_elsewhere(self.windowed());
         let (_, asked) = self.main.frame(ui, &mut self.layered, badge);

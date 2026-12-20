@@ -49,6 +49,8 @@ struct Shared {
     parts: Option<(egui::Id, BarParts)>,
     /// What a click on the app bar's copy asked this frame.
     ask: BarAsk,
+    /// Where the transport's slot is this frame, once the app's bar drew it.
+    transport: Option<egui::Rect>,
 }
 
 /// The key of the shared state of the viewport `ctx` draws.
@@ -79,6 +81,7 @@ pub fn app_bar(ctx: &egui::Context) -> Option<AppBar> {
             Shown::None | Shown::Many => None,
         };
         s.ask = BarAsk::default();
+        s.transport = None;
         let parts = s.parts.as_ref().filter(|(id, _)| Some(*id) == alone);
         s.hosted = parts.map(|(id, _)| *id);
         parts.map(|(_, parts)| AppBar { parts: parts.clone() })
@@ -104,6 +107,8 @@ impl AppBar {
     /// Draws the transport into `ui`, the transport's slot; a click goes to the timeline.
     pub fn transport_ui(&self, ui: &mut egui::Ui) {
         let ask = self.parts.transport_ui(ui, &theme(ui.ctx()));
+        let slot = ui.max_rect();
+        shared(ui.ctx(), |s| s.transport = Some(slot));
         ask_timeline(ui.ctx(), ask);
     }
 
@@ -132,6 +137,11 @@ impl AppBar {
         let ask = self.parts.tools_ui(ui, &theme(ui.ctx()));
         ask_timeline(ui.ctx(), ask);
     }
+}
+
+/// Where the app's bar drew the transport's slot this frame; none before it drew it or where it shows none.
+pub(crate) fn transport_slot(ctx: &egui::Context) -> Option<egui::Rect> {
+    shared(ctx, |s| s.transport)
 }
 
 /// Keeps what a click on the app bar's copy asked, for the timeline's next frame.

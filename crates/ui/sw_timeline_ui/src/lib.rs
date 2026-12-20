@@ -34,6 +34,7 @@ mod bursts;
 mod comments;
 mod compared;
 mod cursor;
+mod demo;
 mod described;
 mod folds;
 mod glide;
@@ -51,6 +52,7 @@ mod table;
 
 use comments::Sending;
 use eventfull_gpu::GpuLanes;
+use eventfull_time::{Clock, FloatSecs};
 use eventfull_timeline::theme::{self, Theme};
 use eventfull_timeline::widget::{
     ColourHook, Frame, HeadExtras, LaneActionChosen, LaneActions, LaneNote, SelectionActions, Timeline, UnsavedChosen,
@@ -62,7 +64,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::TrackId;
-use sw_api_types::ww_si::{Millis, Secs};
+use sw_api_types::ww_si::{Micros, Millis, Secs};
 use sw_capture::eventfull_store::{LaneTrack, Store, StoreError};
 use sw_capture::{Captures, ClockKey, Tick, TickSpan};
 use sw_commands::Commands;
@@ -74,6 +76,7 @@ use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 
 pub use app_bar::{AppBar, app_bar};
+pub use demo::allow_demo;
 pub use described::decoders;
 pub use glide::glide_to_runs;
 pub use hints::{Start, shown_span, take_start, time_at};
@@ -151,6 +154,9 @@ pub struct TimelinePanel {
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     onto: onto::Hover,
+    /// Transient: the start page's demo loop while the session holds no track (PLAT-56).
+    #[serde(skip)]
+    demo: demo::Demo,
 }
 
 /// The panel's playback of sound files.
@@ -234,16 +240,8 @@ impl Drawn {
         // Counted first: a store taken after a move is drawn again at the next frame, never missed.
         let stores = commands.stores();
         let captures = commands.captures();
-        let clock = captures.clock().clone();
-        let key = clock.key();
-        let anchor = eventfull_time::AxisAnchor::new(key, Tick(0));
-        let window = Window::new(
-            anchor,
-            eventfull_time::FloatSecs::of(0.0),
-            eventfull_time::FloatSecs::of(f64::from(WINDOW_SPAN.get())),
-        )
-        .map_err(|e| e.to_string())?;
-        let mut view = ViewState::new(clock, window).map_err(|e| e.to_string())?;
+        let key = captures.clock().key();
+        let mut view = view_on(captures.clock().clone(), WINDOW_SPAN)?;
         // Nothing moves until the session records or a file plays: an idle session holds the view still.
         view.set_following(false).map_err(|e| e.to_string())?;
         view.link(&linked::view_context(ctx, key)).map_err(|e| e.to_string())?;
@@ -388,6 +386,13 @@ struct Now {
     folds: folds::Folds,
 }
 
+/// A view on `clock` that shows `span` from time 0.
+fn view_on(clock: Clock, span: Secs<u32>) -> Result<ViewState, String> {
+    let anchor = eventfull_time::AxisAnchor::new(clock.key(), Tick(0));
+    let window = Window::new(anchor, FloatSecs::of(0.0), FloatSecs::of(f64::from(span.get()))).map_err(|e| e.to_string())?;
+    ViewState::new(clock, window).map_err(|e| e.to_string())
+}
+
 /// What the person chose in a frame `shown` drew, and why it was not drawn; over the lanes of a session that holds no
 /// track yet (`empty`), the hints.
 fn chosen(ui: &mut egui::Ui, shown: Result<(Chosen, egui::Rect), String>, empty: bool) -> (Chosen, Option<String>) {
@@ -459,6 +464,9 @@ impl TimelinePanel {
 
     /// Whether the last frame drew what the store holds, its reads done.
     pub fn settled(&self) -> bool {
+        if let Some(settled) = self.demo.settled() {
+            return settled;
+        }
         self.drawn.as_ref().map_or(self.empty, |d| d.timeline.settled())
     }
 
@@ -496,6 +504,11 @@ impl TimelinePanel {
     /// Whether the session's store held no track at the last frame: the panel says what will show.
     pub fn is_empty(&self) -> bool {
         self.empty
+    }
+
+    /// Time into the start page's demo loop while it plays (PLAT-56); none once it stopped or before it began.
+    pub fn demo_at(&self) -> Option<Micros<u32>> {
+        self.demo.at()
     }
 
     /// Whether a sound file plays.
@@ -629,6 +642,15 @@ impl Widget for TimelinePanel {
             self.empty = matches!(holds_none(commands.captures().store()), Ok(true));
         }
         self.sending.frame(ui, self.api.as_ref());
+        let session = demo::Session {
+            empty: self.empty,
+            records: commands.records(),
+            stores: commands.stores(),
+            name: commands.session_name(),
+        };
+        if self.demo.frame(ui, (cx, id), &session, &drawn.view) {
+            return;
+        }
         let now = Now {
             at: Tick(commands.now().raw()),
             records: commands.records(),
@@ -679,7 +701,8 @@ impl Widget for TimelinePanel {
                 .fault()
                 .map(|fault| (Status::Warn, format!("{fault}: sound files play without sound")))
                 .or_else(|| self.analysis_failed().map(|failed| (Status::Warn, failed.to_owned())))
-                .or_else(|| self.layout_failed().map(|failed| (Status::Warn, failed.to_owned()))),
+                .or_else(|| self.layout_failed().map(|failed| (Status::Warn, failed.to_owned())))
+                .or_else(|| self.demo.failed().map(|failed| (Status::Warn, failed.to_owned()))),
         };
         FrameSpec {
             led,

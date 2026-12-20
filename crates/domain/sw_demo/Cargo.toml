@@ -1,0 +1,18 @@
+[package]
+name = "sw_demo"
+description = "The start page's demo loop: scenes whose signals draw the word SCOPEWRIGHT, written into a store of its own"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_capture = { workspace = true }
+ww_si = { workspace = true }
+ww_tape = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

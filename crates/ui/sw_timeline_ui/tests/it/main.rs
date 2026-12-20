@@ -7,6 +7,7 @@
 mod bursts;
 mod comments;
 mod cursor;
+mod demo;
 mod folds;
 mod i2c;
 mod idle;
@@ -206,12 +207,17 @@ fn harness(commands: Commands) -> Harness<'static, State> {
 }
 
 /// The headless window with `panel` over the session of `commands`.
-fn harness_of(commands: Commands, mut panel: TimelinePanel) -> Harness<'static, State> {
+fn harness_of(commands: Commands, panel: TimelinePanel) -> Harness<'static, State> {
+    harness_stepped(commands, panel, (SIZE, 1.0 / 60.0))
+}
+
+/// [harness_of] at `size`, each step `step` seconds of egui's time.
+fn harness_stepped(commands: Commands, mut panel: TimelinePanel, (size, step): ([f32; 2], f32)) -> Harness<'static, State> {
     let (builder, render_state) = eventfull_headless::gpu_harness();
     let (runtime, calls) = Runtime::manual(Wake::None, PromiseSettings::default());
     let cx = sw_panels::context(commands, runtime, Some(render_state));
     panel.init(&cx);
-    builder.with_size(vec2(SIZE[0], SIZE[1])).with_step_dt(1.0 / 60.0).build_ui_state(
+    builder.with_size(vec2(size[0], size[1])).with_step_dt(step).build_ui_state(
         |ui, s: &mut State| {
             s.calls.settle();
             let Some(side) = &mut s.side else {
