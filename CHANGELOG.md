@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-21
+
 ### Added
 
 - A USB device without a serial number opens directly, found by its port (DEV-9).
