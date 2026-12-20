@@ -1852,7 +1852,7 @@ dependencies = [
 [[package]]
 name = "eventfull_audio_in"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "exact_units",
  "futures-lite",
@@ -1866,7 +1866,7 @@ dependencies = [
 [[package]]
 name = "eventfull_audio_out"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "cpal",
  "eventfull_player",
@@ -1877,7 +1877,7 @@ dependencies = [
 [[package]]
 name = "eventfull_bursts"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "eventfull_core",
  "eventfull_dsp",
@@ -1893,7 +1893,7 @@ dependencies = [
 [[package]]
 name = "eventfull_core"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "eventfull_time",
  "exact_units",
@@ -1906,7 +1906,7 @@ dependencies = [
 [[package]]
 name = "eventfull_dsp"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "libm",
 ]
@@ -1914,7 +1914,7 @@ dependencies = [
 [[package]]
 name = "eventfull_follow"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "eventfull_core",
  "eventfull_dsp",
@@ -1929,7 +1929,7 @@ dependencies = [
 [[package]]
 name = "eventfull_gpu"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "egui",
  "egui-wgpu",
@@ -1942,7 +1942,7 @@ dependencies = [
 [[package]]
 name = "eventfull_headless"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "egui-wgpu",
  "egui_kittest",
@@ -1951,7 +1951,7 @@ dependencies = [
 [[package]]
 name = "eventfull_picture"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "eventfull_time",
  "exact_units",
@@ -1960,7 +1960,7 @@ dependencies = [
 [[package]]
 name = "eventfull_player"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "eventfull_picture",
  "eventfull_sound",
@@ -1973,7 +1973,7 @@ dependencies = [
 [[package]]
 name = "eventfull_rate"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "eventfull_core",
  "eventfull_follow",
@@ -1989,7 +1989,7 @@ dependencies = [
 [[package]]
 name = "eventfull_sound"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "eventfull_time",
 ]
@@ -1997,7 +1997,7 @@ dependencies = [
 [[package]]
 name = "eventfull_spectrogram"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "eventfull_core",
  "eventfull_dsp",
@@ -2017,7 +2017,7 @@ dependencies = [
 [[package]]
 name = "eventfull_store"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "blake3",
  "eventfull_core",
@@ -2036,7 +2036,7 @@ dependencies = [
 [[package]]
 name = "eventfull_symphonia"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "eventfull_sound",
  "eventfull_time",
@@ -2047,7 +2047,7 @@ dependencies = [
 [[package]]
 name = "eventfull_table"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "egui",
  "egui_tabular",
@@ -2059,7 +2059,7 @@ dependencies = [
 [[package]]
 name = "eventfull_time"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "exact_units",
  "shrink_wrap",
@@ -2068,7 +2068,7 @@ dependencies = [
 [[package]]
 name = "eventfull_timeline"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "egui",
  "eventfull_core",
@@ -2083,7 +2083,7 @@ dependencies = [
 [[package]]
 name = "eventfull_view"
 version = "0.113.0"
-source = "git+https://github.com/vhrdtech/eventfull#44540bb149418fbb6a021e391aa08d42487f0de0"
+source = "git+https://github.com/vhrdtech/eventfull#b66fe6cbc13eac7ac4badb69102fe3d192702aa0"
 dependencies = [
  "eventfull_core",
  "eventfull_picture",
