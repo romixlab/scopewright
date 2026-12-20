@@ -61,6 +61,17 @@ pub struct TrackRef {
     pub track: TrackId,
 }
 
+/// Two series tracks of one run, drawn against each other: the XY view's x and y (TL-262).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
+pub struct TrackPair {
+    /// The run both tracks are in.
+    pub run: RunId,
+    /// The track drawn across.
+    pub x: TrackId,
+    /// The track drawn up.
+    pub y: TrackId,
+}
+
 /// A device role: "pw0", "pw1", also the device's mount name under `devices`.
 ///
 /// ASCII letters, digits and '-', at most [ROLE_MAX] bytes; [role_is_valid] checks a text.

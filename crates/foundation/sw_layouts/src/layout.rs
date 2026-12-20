@@ -19,8 +19,8 @@ const FORMAT: &str = "scopewright-layout";
 /// The version of the layout file written; a reader takes this one and older ones.
 const VERSION: u32 = 1;
 
-/// Where a widget takes its data from: a path in the API of the device or tape under a role, or a track of the
-/// session's store.
+/// Where a widget takes its data from: a path in the API of the device or tape under a role, a track of the session's
+/// store, or two tracks of one run.
 ///
 /// Written without a tag: a file of either kind reads by its fields, and one written before tracks reads as a device's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +41,17 @@ pub enum Source {
         nonce: u64,
         /// The track's id in its run.
         track: u64,
+    },
+    /// Two series tracks of one run of the session's store (TL-262): the XY view's x and y.
+    Pair {
+        /// The record hash of the tracks' run.
+        record: [u8; 16],
+        /// The nonce of the tracks' run.
+        nonce: u64,
+        /// The id of the track drawn across.
+        x: u64,
+        /// The id of the track drawn up.
+        y: u64,
     },
 }
 
@@ -205,13 +216,18 @@ mod tests {
             source: Some(Source::Track { record: [7; 16], nonce: 3, track: 9 }),
             instance: 0,
         };
+        let xy = Widget {
+            kind: "xy-view".to_owned(),
+            source: Some(Source::Pair { record: [7; 16], nonce: 3, x: 9, y: 10 }),
+            instance: 0,
+        };
         let pinned = NamedRole {
             role: "bench-left".to_owned(),
             product: "portwright".to_owned(),
             pin: Some("B1".to_owned()),
         };
         let layout = Layout {
-            widgets: vec![widget, table],
+            widgets: vec![widget, table, xy],
             roles: vec![pinned],
             shell: serde_json::json!({"tiles": [1, 2]}),
         };

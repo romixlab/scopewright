@@ -6,7 +6,7 @@ use crate::hub::{key, plug, role};
 use crate::project::reach;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{RoleOwned, RunId, SourceRefOwned, TrackId, TrackRef, WidgetSourceOwned};
+use sw_api::sw_api_types::{RoleOwned, RunId, SourceRefOwned, TrackId, TrackPair, TrackRef, WidgetSourceOwned};
 use sw_devices_api::Hub as _;
 use sw_layouts_api::{LayoutError, Layouts as _};
 use sw_view_api::View as _;
@@ -74,19 +74,31 @@ async fn the_widgets_of_the_current_layout_are_listed_in_the_order_they_opened()
 
 #[tokio::test(start_paused = true)]
 async fn a_widget_on_a_track_keeps_its_track_through_a_save_and_a_load() {
+    let track = TrackRef { run: RunId { record: [5; 16], nonce: 9 }, track: TrackId(42) };
+    keeps_its_source_through_a_save_and_a_load(WidgetSourceOwned::Track(track)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_widget_on_two_tracks_keeps_both_through_a_save_and_a_load() {
+    let pair = TrackPair {
+        run: RunId { record: [5; 16], nonce: 9 },
+        x: TrackId(42),
+        y: TrackId(43),
+    };
+    keeps_its_source_through_a_save_and_a_load(WidgetSourceOwned::Pair(pair)).await;
+}
+
+/// Opens a widget on `source`, saves the layout, closes the widget and loads the layout: the widget is back on `source`.
+async fn keeps_its_source_through_a_save_and_a_load(source: WidgetSourceOwned) {
     let bench = Bench::new();
     let layouts = bench.served.layouts();
     let cx = Bench::person();
-    let track = TrackRef { run: RunId { record: [5; 16], nonce: 9 }, track: TrackId(42) };
-    let opened = layouts
-        .open_widget(&cx, text("terminal"), Some(WidgetSourceOwned::Track(track)))
-        .await
-        .expect("a known kind");
-    assert_eq!(opened.source, Some(WidgetSourceOwned::Track(track)));
+    let opened = layouts.open_widget(&cx, text("terminal"), Some(source.clone())).await.expect("a known kind");
+    assert_eq!(opened.source, Some(source));
     layouts.save(&cx, text("cracks")).await.expect("a new name");
     layouts.close_widget(&cx, opened.clone()).await.expect("open");
     layouts.load(&cx, text("cracks")).await.expect("saved");
-    assert_eq!(layouts.widgets(&cx).await.expect("readable").into_inner(), [opened], "bound to the same track");
+    assert_eq!(layouts.widgets(&cx).await.expect("readable").into_inner(), [opened], "bound to the same source");
 }
 
 #[tokio::test(start_paused = true)]

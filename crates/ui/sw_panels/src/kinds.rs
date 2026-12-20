@@ -29,7 +29,7 @@ pub struct WidgetKind {
 pub fn device_source(source: Option<&WidgetSourceOwned>) -> Option<&SourceRefOwned> {
     match source? {
         WidgetSourceOwned::Device(source) => Some(source),
-        WidgetSourceOwned::Track(_) | WidgetSourceOwned::Unknown(_) => None,
+        WidgetSourceOwned::Track(_) | WidgetSourceOwned::Pair(_) | WidgetSourceOwned::Unknown(_) => None,
     }
 }
 

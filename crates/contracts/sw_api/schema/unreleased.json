@@ -12679,6 +12679,31 @@
       "description": "One page of tracks.",
       "title": "TrackPage"
     },
+    "TrackPair": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "#/$defs/RunId",
+          "description": "The run both tracks are in."
+        },
+        "x": {
+          "$ref": "#/$defs/TrackId",
+          "description": "The track drawn across."
+        },
+        "y": {
+          "$ref": "#/$defs/TrackId",
+          "description": "The track drawn up."
+        }
+      },
+      "required": [
+        "run",
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "description": "Two series tracks of one run, drawn against each other: the XY view's x and y (TL-262).",
+      "title": "TrackPair"
+    },
     "TrackRef": {
       "type": "object",
       "properties": {
@@ -13410,6 +13435,19 @@
           ],
           "additionalProperties": false,
           "description": "A track of the session: the table or the histogram of its events (TL-20)."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Pair": {
+              "$ref": "#/$defs/TrackPair"
+            }
+          },
+          "required": [
+            "Pair"
+          ],
+          "additionalProperties": false,
+          "description": "Two series tracks of one run: the XY view of one against the other (TL-262)."
         },
         {
           "type": "string",

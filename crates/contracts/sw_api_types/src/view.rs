@@ -4,7 +4,7 @@ use ww_api::prelude::*;
 
 #[cfg(feature = "std")]
 use crate::ids::SourceRefOwned;
-use crate::ids::{SourceRef, TrackRef};
+use crate::ids::{SourceRef, TrackPair, TrackRef};
 use crate::time::{SessionTime, TimeRange};
 use eventfull_core::ItemRef;
 
@@ -66,6 +66,8 @@ pub enum WidgetSource<'i> {
     Device(SourceRef<'i>),
     /// A track of the session: the table or the histogram of its events (TL-20).
     Track(TrackRef),
+    /// Two series tracks of one run: the XY view of one against the other (TL-262).
+    Pair(TrackPair),
 }
 
 /// A widget of the layout.

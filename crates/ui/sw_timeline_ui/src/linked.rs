@@ -48,7 +48,7 @@ impl Bound {
     pub(crate) fn of(source: Option<&WidgetSourceOwned>) -> Option<Self> {
         match source? {
             WidgetSourceOwned::Track(track) => Some(Self::from(*track)),
-            WidgetSourceOwned::Device(_) | WidgetSourceOwned::Unknown(_) => None,
+            WidgetSourceOwned::Device(_) | WidgetSourceOwned::Pair(_) | WidgetSourceOwned::Unknown(_) => None,
         }
     }
 
