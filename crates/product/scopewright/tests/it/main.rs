@@ -18,6 +18,8 @@ mod pages;
 mod projects;
 pub(crate) mod recover;
 mod settings;
+#[cfg(windows)]
+mod sound_card;
 mod tabs;
 mod timeline_bar;
 mod ui;

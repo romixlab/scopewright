@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - A sound card's input records with the session: its take joins the recording's tape as its own run (DEV-19).
+- On Windows the Devices page lists sound cards' inputs, opened in WASAPI exclusive mode (DEV-19).
 
 ## [0.29.0] - 2026-12-20
 
