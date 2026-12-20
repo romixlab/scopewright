@@ -23,12 +23,12 @@ const GPIO: SeriesTrack<'static> = SeriesTrack {
     scale: Magnitude::ONE,
 };
 
-/// The scene shown: its store, and its run, open until the scene ends so the timeline shows it as it was written.
-pub(crate) struct Scene {
+/// Scenes 1 and 2 in a store of their own: the word's run and its track.
+pub(crate) struct Bits {
     /// The run and the track's writer; dropped before the store.
     writing: (Capture, SeriesWriter),
     pub(crate) captures: Captures,
-    /// The scene's track, whose lane the view shows.
+    /// The word's track.
     pub(crate) track: TrackId,
     /// Samples written, on every lane.
     pub(crate) written: Count<Sample, u64>,
@@ -36,9 +36,9 @@ pub(crate) struct Scene {
     frames: Vec<bool>,
 }
 
-impl Scene {
+impl Bits {
     /// Scene 1 in a store of its own, its track added, nothing written yet.
-    pub(crate) fn bits() -> Result<Self, DemoError> {
+    pub(crate) fn begin() -> Result<Self, DemoError> {
         let captures = Captures::in_memory(SessionClock::new(RECORD, Tick(0)))?;
         let mut capture = captures.begin(NONCE)?;
         let (track, writer) = capture.add_series(&GPIO, Tick(0), TrackHints::default())?;
@@ -68,4 +68,3 @@ impl Scene {
 fn samples_in(into: Micros<u32>) -> Count<Sample, u64> {
     Count::new(u64::from(into.get()) * u64::from(SAMPLE_CLOCK.get()) / 1_000_000)
 }
-

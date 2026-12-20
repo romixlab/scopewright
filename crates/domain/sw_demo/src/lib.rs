@@ -12,12 +12,19 @@
 //!
 //! Scene 2, deep zoom (PLAT-57): the view dives into that column of the O, where the word shows again, then into the
 //! same column of that word, down to single samples, and comes back out.
+//!
+//! Scene 3, sound (PLAT-58): a sound records for 6 s, noise whose loudness follows the letters. Its spectrogram,
+//! computed as the app computes one, paints the wordmark: the sound is made by an inverse short-time Fourier transform
+//! of the wordmark's image.
 
 pub mod bits;
 mod director;
 pub mod font;
+mod outline;
 mod scene;
+mod synth;
+mod wordmark;
 mod zoom;
 
 pub use director::{Camera, DemoError, Director, LOOP, STEP_MAX};
-pub use scene::GPIO_LABEL;
+pub use scene::{GPIO_LABEL, Lane, LaneKind};

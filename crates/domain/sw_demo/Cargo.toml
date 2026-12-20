@@ -10,7 +10,10 @@ license.workspace = true
 publish = false
 
 [dependencies]
+eventfull_dsp = { workspace = true }
+libm = { workspace = true }
 sw_capture = { workspace = true }
+sw_sound = { workspace = true }
 ww_si = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
 

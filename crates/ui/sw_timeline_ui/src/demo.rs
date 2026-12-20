@@ -12,13 +12,19 @@ use eventfull_view::{LayoutOwned, Orientation, PlaySource, Selection, Speed, Vie
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::ww_si::{Micros, Secs};
-use sw_capture::{Captures, Tick, TickSpan, TrackId};
-use sw_demo::{Camera, Director};
+use sw_capture::{Captures, Tick, TickSpan};
+use sw_demo::{Camera, Director, Lane, LaneKind};
 use ve_theme::Tokens;
 use ve_widget::context::Context;
 
-/// The scene's lane across the time axis: its 8 bit rows and a margin, so the start card has the room under it.
-const LANE_PX: u16 = 136;
+/// The bits scene's lane across the time axis: its 8 bit rows and a margin, so the start card has the room under it.
+const BITS_PX: u16 = 136;
+
+/// The sound scene's sound lane across the time axis.
+const SOUND_PX: u16 = 56;
+
+/// The sound scene's heat-map lane across the time axis: the word's letters in the spectrogram.
+const SPECTROGRAM_PX: u16 = 128;
 
 /// The scene time the view shows while it follows the recording.
 const FOLLOW_SPAN: Secs<u32> = Secs::new(3);
@@ -196,22 +202,26 @@ impl Playing {
     /// Builds the drawn scene again when the director began another one, and drops it at rest.
     fn sync(&mut self, ctx: &egui::Context, cx: &Context) -> Result<(), String> {
         let begun = self.director.begun();
-        let (Some(captures), Some(track)) = (self.director.captures(), self.director.track()) else {
+        let Some(captures) = self.director.captures() else {
             self.shown = None;
             return Ok(());
         };
         if self.shown.as_ref().is_none_or(|s| s.begun != begun) {
-            self.shown = Some(Shown::new((ctx, cx), captures, (track, begun))?);
+            self.shown = Some(Shown::new((ctx, cx), captures, begun)?);
+        }
+        if let Some(shown) = &mut self.shown {
+            shown.size(self.director.lanes());
         }
         Ok(())
     }
 }
 
-/// A scene drawn: the timeline over its store, its view and its lane.
+/// A scene drawn: the timeline over its store, its view and its lanes.
 struct Shown {
     /// The director's count of scenes when it was built.
     begun: u64,
-    track: TrackId,
+    /// The scene's lanes, sized.
+    lanes_sized: Vec<Lane>,
     timeline: Timeline,
     view: ViewState,
     layout: LayoutOwned,
@@ -224,29 +234,43 @@ struct Shown {
 }
 
 impl Shown {
-    /// The timeline over `captures`, playing on the host's time and following it, `track` the scene's lane.
-    fn new((ctx, cx): (&egui::Context, &Context), captures: &Captures, (track, begun): (TrackId, u64)) -> Result<Self, String> {
+    /// The timeline over `captures`, playing on the host's time and following it, the director's scene `begun`.
+    fn new((ctx, cx): (&egui::Context, &Context), captures: &Captures, begun: u64) -> Result<Self, String> {
         let mut view = view_on(captures.clock().clone(), FOLLOW_SPAN)?;
         view.transport_mut().set_source(PlaySource::Host);
         view.transport_mut().play(Speed::FORWARD);
         view.set_following(true).map_err(|e| e.to_string())?;
         let timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
-        let mut layout = LayoutOwned::new("demo");
-        layout.lane_mut(track).set_size_px(Orientation::Horizontal, Some(LANE_PX));
         Ok(Self {
             begun,
-            track,
+            lanes_sized: Vec::new(),
             timeline,
             view,
-            layout,
+            layout: LayoutOwned::new("demo"),
             lanes,
             fitted: false,
             marked: None,
         })
     }
 
-    /// Draws the scene as `director` has it, and the start card under its lane; where the transport's slots are, which
+    /// Gives each of `lanes`, the scene's, its height, once a lane comes.
+    fn size(&mut self, lanes: Vec<Lane>) {
+        if lanes == self.lanes_sized {
+            return;
+        }
+        for lane in &lanes {
+            let px = match lane.kind {
+                LaneKind::Sound => SOUND_PX,
+                LaneKind::Spectrogram => SPECTROGRAM_PX,
+                _ => BITS_PX,
+            };
+            self.layout.lane_mut(lane.track).set_size_px(Orientation::Horizontal, Some(px));
+        }
+        self.lanes_sized = lanes;
+    }
+
+    /// Draws the scene as `director` has it, and the start card under its lanes; where the transport's slots are, which
     /// a press does not stop the loop in.
     fn show(
         &mut self,
@@ -279,7 +303,12 @@ impl Shown {
         let area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), own_bar);
         hints::publish_pointer(ui.ctx(), pointer, area, self.layout.arrangement.orientation);
         let gap = Tokens::of_ui(ui).space.l;
-        let top = self.timeline.lane_rect(self.track).map_or(area.top(), |lane| lane.bottom() + gap);
+        let bottoms = self
+            .lanes_sized
+            .iter()
+            .filter_map(|lane| self.timeline.lane_rect(lane.track))
+            .map(|rect| rect.bottom() + gap);
+        let top = bottoms.reduce(f32::max).unwrap_or(area.top());
         hints::empty(ui, egui::Rect::from_min_max(egui::pos2(area.left(), top.min(area.bottom())), area.max));
         let bar = own_bar.then(|| egui::Rect::from_min_max(egui::pos2(rect.left(), area.bottom()), rect.max));
         Ok(bar.into_iter().chain(app_bar::transport_slot(ui.ctx())).collect())

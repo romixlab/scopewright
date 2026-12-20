@@ -1,7 +1,7 @@
 //! The loop's director stepped as the timeline steps it: a scene's store while it shows, none at rest, a new one each
 //! time round.
 
-use sw_demo::{Camera, Director, LOOP, STEP_MAX};
+use sw_demo::{Camera, Director, LOOP, LaneKind, STEP_MAX};
 use ww_si::Micros;
 
 /// A frame of the timeline at 60 frames a second.
@@ -43,8 +43,34 @@ fn the_bits_scene_records_then_fits_the_word_then_rests() {
     assert!(diving.end().0 - diving.start().0 < span.end().0, "it dives in from the whole word");
     assert!(director.mark().is_some(), "the column it dives into is marked");
     step_to(&mut director, Micros::new(17_050_000));
+    assert_eq!(director.begun(), 2, "scene 3 begins in a store of its own");
+}
+
+#[test]
+fn the_sound_scene_records_then_paints_its_spectrogram_then_rests() {
+    let mut director = Director::new();
+    step_to(&mut director, Micros::new(17_050_000));
+    let lanes = director.lanes();
+    assert_eq!(lanes.iter().map(|lane| lane.kind).collect::<Vec<_>>(), [LaneKind::Sound], "the sound alone records");
+    assert_eq!(director.camera(), Camera::Follow, "the view follows while the sound records");
+    step_to(&mut director, Micros::new(23_100_000));
+    let Camera::Fit(span) = director.camera() else {
+        panic!("the whole sound is recorded by 23.1 s")
+    };
+    assert_eq!(span.end().0, 6_000_000_000, "the fit spans the 6 s of sound");
+    let kinds = director.lanes().iter().map(|lane| lane.kind).collect::<Vec<_>>();
+    assert_eq!(kinds, [LaneKind::Sound, LaneKind::Spectrogram], "the spectrogram's lane comes under the sound");
+    step_to(&mut director, Micros::new(25_100_000));
+    let heat = director.lanes()[1].track;
+    let captures = director.captures().expect("the scene's store");
+    let store = captures.store();
+    let layer = store.layers(heat).into_iter().next().expect("the spectrogram shows over its track");
+    let held = store.read_run(layer.run).expect("its run reads");
+    let steps = held.chain_of(heat).grid_index(heat).map_or(0, |index| index.items().end);
+    assert_eq!(steps, 278, "the spectrogram is written whole by 25.1 s: a step a frame of the 6 s");
+    step_to(&mut director, Micros::new(29_050_000));
     assert!(director.captures().is_none(), "the rest shows the plain start page");
-    assert_eq!(director.begun(), 1);
+    assert_eq!(director.begun(), 2);
 }
 
 #[test]
@@ -52,7 +78,7 @@ fn each_time_round_the_scene_begins_in_a_new_store() {
     let mut director = Director::new();
     director.advance(FRAME).expect("the first step");
     step_to(&mut director, Micros::new(LOOP.get() - FRAME.get()));
-    while director.begun() < 2 {
+    while director.begun() < 3 {
         director.advance(FRAME).expect("a step");
     }
     assert!(director.at() < Micros::new(100_000), "the loop started again: {:?}", director.at());

@@ -21,7 +21,7 @@ const SIZE: [f32; 2] = [900.0, 640.0];
 /// egui's time a step moves on: the loop's longest step, so a scene takes few frames.
 const STEP: f32 = 0.1;
 /// Most steps a wait takes: two loops' worth.
-const STEPS_MAX: usize = 400;
+const STEPS_MAX: usize = 700;
 
 /// A session with nothing in it, the timeline over it, the demo loop allowed and its first frame drawn.
 fn demo() -> Harness<'static, State> {
@@ -63,9 +63,14 @@ fn pause(h: &mut Harness<'_, State>) {
     h.step();
 }
 
-/// Whether the scene's lane shows.
+/// Whether the bits scene's lane shows.
 fn lane_shows(h: &Harness<'_, State>) -> bool {
     h.query_by_label(sw_demo::GPIO_LABEL).is_some()
+}
+
+/// Whether the sound scene's sound lane shows.
+fn sound_shows(h: &Harness<'_, State>) -> bool {
+    h.query_by_label(sw_sound::LABEL).is_some()
 }
 
 #[test]
@@ -100,6 +105,21 @@ fn the_deep_zoom_shows_the_word_inside_a_column_then_single_samples() {
 }
 
 #[test]
+fn the_sound_scene_records_then_its_spectrogram_paints_the_word() {
+    let mut h = demo();
+    step_to(&mut h, Micros::new(20_000_000));
+    pause(&mut h);
+    assert!(sound_shows(&h) && !lane_shows(&h), "the sound records in a store of its own");
+    let lane = h.get_by_label(sw_sound::LABEL).rect();
+    assert!(h.get_by_label(EMPTY_TITLE).rect().min.y > lane.max.y, "the start card under the sound");
+    h.snapshot_options("demo_sound", &sw_ui_testkit::snapshot_options());
+    h.get_by_label("Play").click();
+    step_to(&mut h, Micros::new(26_000_000));
+    pause(&mut h);
+    h.snapshot_options("demo_spectrogram", &sw_ui_testkit::snapshot_options());
+}
+
+#[test]
 fn the_transport_holds_the_loop_and_plays_it_on() {
     let mut h = demo();
     step_to(&mut h, Micros::new(1_000_000));
@@ -120,8 +140,8 @@ fn the_transport_holds_the_loop_and_plays_it_on() {
 fn the_loop_rests_on_the_plain_start_page_then_starts_again() {
     let mut h = demo();
     assert!(lane_shows(&h), "the scene shows from the first frame");
-    step_to(&mut h, Micros::new(17_500_000));
-    assert!(!lane_shows(&h), "at rest the scene's lane is gone");
+    step_to(&mut h, Micros::new(29_500_000));
+    assert!(!lane_shows(&h) && !sound_shows(&h), "at rest the scene's lanes are gone");
     h.get_by_label(EMPTY_TITLE);
     until(&mut h, "the next loop", |h| h.state().panel.demo_at().is_some_and(|at| at < Micros::new(1_000_000)));
     h.step();

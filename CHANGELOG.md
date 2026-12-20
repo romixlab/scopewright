@@ -13,6 +13,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The empty Timeline page plays a demo loop: bit lanes draw SCOPEWRIGHT; any input stops it (PLAT-56).
 - `start.demo_loop` setting turns the start page's demo loop off (PLAT-56).
 - The demo loop zooms into one pixel of the word: the word again, twice, down to samples (PLAT-57).
+- The demo loop records a sound whose spectrogram paints the wordmark (PLAT-58).
 
 ## [0.29.0] - 2026-12-20
 

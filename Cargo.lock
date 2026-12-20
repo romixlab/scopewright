@@ -5717,7 +5717,10 @@ dependencies = [
 name = "sw_demo"
 version = "0.29.0"
 dependencies = [
+ "eventfull_dsp",
+ "libm",
  "sw_capture",
+ "sw_sound",
  "ww_si",
  "ww_tape",
 ]

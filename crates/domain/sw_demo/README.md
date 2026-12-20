@@ -17,4 +17,8 @@ Scene 2, deep zoom (PLAT-57): the view dives into that column of the O, where th
 It dives into the same column of that word, then down to a few columns of 7 samples, and glides back out in 8 s.
 Each glide scales the span by the same factor in each moment around the one point both spans share.
 
+Scene 3, sound (PLAT-58): a 48 kHz sound records for 6 s in a store of its own. Then its spectrogram paints the
+wordmark in 2 s, computed by `sw_sound` as the app computes one. The sound is an inverse short-time Fourier transform
+of the wordmark's outline, rasterized: one column per time step, one row per bin between 2 and 18 kHz.
+
 Every run, frame and test writes the same samples: nothing depends on the host.

@@ -32,16 +32,18 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs`; `sw_session_ui::SourcesPanel`,
     `sw_inspector_ui::inspector`, `sw_timeline_ui::take_start`. Tests: `tests/it/pages.rs`, `tests/it/ui.rs`,
     snapshots `tests/snapshots/page_*.png` and `timeline_empty.png`.
-- ✅ **PLAT-56 Start-page demo loop**: while the session has no track, the Timeline page plays a loop of scenes whose
-  signals draw the word SCOPEWRIGHT, from an in-memory store of its own; the start card stays whole below the lanes.
-  Any click, key, scroll, drop, project open or session change stops it and drops its store; the timeline's play and
+- ✅ **PLAT-56 Start-page demo loop**: while the session has no track, the Timeline page plays a loop of scenes. Their
+  signals draw the word SCOPEWRIGHT, from an in-memory store of their own; the start card stays whole below the lanes.
+  Any click, key, scroll, drop, project open or session change stops it and drops its store. The timeline's play and
   pause control pauses and resumes it; it pauses while the window is minimized. The setting `start.demo_loop` turns
-  it off. Scene 1: 8 bit lanes record the word live in a pixel font, then the view fits it; 3 s of the plain start
-  page follow (`crates/domain/sw_demo`, `crates/ui/sw_timeline_ui/src/demo.rs`).
+  it off. Scene 1: 8 bit lanes record the word live in a pixel font, then the view fits it. After the last scene, 3 s
+  of the plain start page follow (`crates/domain/sw_demo`, `crates/ui/sw_timeline_ui/src/demo.rs`).
 - ✅ **PLAT-57 Demo deep zoom**: the loop zooms into one lit pixel of scene 1's word down to single samples, and the
   word appears again at each level. The column it dives into is marked as scene 1 ends. The director moves the demo's
   own view on the loop's time, so the zoom pauses with the loop (`crates/domain/sw_demo/src/zoom.rs`).
-- 📋 **PLAT-58 Demo sound**: a sound track records in the loop, and its spectrogram (TL-10) paints the word.
+- ✅ **PLAT-58 Demo sound**: scene 3 records a 6 s sound: noise whose loudness follows the letters. Then its
+  spectrogram (TL-10), computed as the app computes one, paints the wordmark in 2 s. The sound is an inverse STFT of
+  the wordmark's outline rasterized (`crates/domain/sw_demo/src/synth.rs`, `wordmark.rs`, `scene/sound.rs`).
 - 📋 **PLAT-59 Demo PWM to XY**: two PWM lanes and their filtered outputs; an XY view (TL-262) of the two outputs
   traces the word's outline.
 - 📋 **PLAT-60 Demo project**: the empty timeline's *Try the demo* stops the loop and opens every scene as an untitled
