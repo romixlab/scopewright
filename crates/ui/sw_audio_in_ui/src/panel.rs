@@ -10,6 +10,7 @@ use exact_units::Millis;
 use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 use sw_api::sw_session_api::ChangeKind;
+use sw_audio_in::place::Place;
 use sw_audio_in::{Act, Acted, Phase, Reach, Readings};
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
@@ -29,8 +30,8 @@ const PROBING_TICK: Millis<u32> = Millis::new(1_000);
 
 /// What a read or a call came to.
 enum Done {
-    /// The card as read.
-    Card(Result<Reach, String>),
+    /// The card as read, and where its role stands among the PC's endpoints.
+    Card(Result<Reach, String>, Result<Place, String>),
     /// Its readings as read; `None` while the role has no device.
     Readings(Box<Result<Option<Readings>, String>>),
     /// A call, by name, answered.
@@ -93,9 +94,12 @@ impl AudioInPanel {
         let api = &self.api;
         let card = {
             let role = role.clone();
-            move |api| {
+            move |api: sw_api::Caller| {
                 let role = role.clone();
-                sw_panels::answered(async move { Done::Card(sw_audio_in::read::card(api, role).await) })
+                sw_panels::answered(async move {
+                    let place = sw_audio_in::place::place(api.clone(), role.clone()).await;
+                    Done::Card(sw_audio_in::read::card(api, role).await, place)
+                })
             }
         };
         let mut done = self.cards.poll(&ctx, || sw_panels::run(api, Spec::read("audio-input.card"), card));
@@ -174,14 +178,19 @@ impl AudioInPanel {
             }
         };
         match done {
-            Done::Card(reached) => {
+            Done::Card(reached, place) => {
                 if let Ok(Reach::Up(card)) = &reached {
+                    let was = self.view.seen.as_ref().map(|seen| &seen.probe.endpoint.id);
+                    if was.is_some_and(|was| *was != card.probe.endpoint.id) {
+                        self.view.readings = None;
+                    }
                     if !self.form.editing && self.cards.commands_waiting() == 0 {
                         self.form = Form::of(card);
                     }
                     self.view.seen = Some((**card).clone());
                 }
                 self.view.reached = Some(reached);
+                self.view.place = Some(place);
                 self.cards.read_within(ctx, REREAD.into());
             }
             Done::Readings(read) => self.read(ctx, *read),
@@ -190,6 +199,9 @@ impl AudioInPanel {
                     self.probing_since = None;
                 }
                 self.view.waiting = None;
+                if acted == Ok(Acted::Bound) {
+                    (self.view.seen, self.view.readings) = (None, None);
+                }
                 self.view.last = Some(acted.map(|acted| said(name, &acted)));
                 self.cards.read_within(ctx, Duration::ZERO);
                 self.live.read_within(ctx, Duration::ZERO);
@@ -226,11 +238,13 @@ fn said(name: &str, acted: &Acted) -> String {
             "audio-in.period" => "Period set".to_owned(),
             "audio-in.setup" => "Setup saved: recordings keep it".to_owned(),
             "audio-in.gain" => "Device gain set".to_owned(),
+            "audio-in.label" => "Label set".to_owned(),
             "audio-in.mute" => "Device mute set".to_owned(),
             other => format!("Done: {other}"),
         },
         Acted::Probed(probe) => format!("Probed: {} formats taken of {} asked", probe.formats.len(), probe.asked.get()),
         Acted::Recording => "Recording".to_owned(),
+        Acted::Bound => "Bound: the role records this endpoint now".to_owned(),
         Acted::Stopped => "Stopped: the take is closed".to_owned(),
     }
 }

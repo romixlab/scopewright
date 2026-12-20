@@ -24,6 +24,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A sound card serves its levels, counters and clock while it records, and probes again on system changes (DEV-19).
 - A role's takes are numbered, kept with the take, and the card serves its take's size and marks (DEV-20).
 - The audio input panel shows the take's size and number, and a strip of its gaps and gain changes (DEV-20).
+- The audio input panel labels the role's device and binds the role to another endpoint (DEV-20).
 
 ### Changed
 

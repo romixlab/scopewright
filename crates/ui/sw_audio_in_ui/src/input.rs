@@ -1,14 +1,15 @@
 //! The input fold: the endpoint, its USB identity, its driver, the role that keeps it and its id.
 
 use crate::look::{self, mono, row};
-use crate::view::View;
+use crate::place;
+use crate::view::{Asked, View};
 use egui::{RichText, Ui};
 use eventfull_audio_in::Presence;
 use sw_audio_in::{Card, words};
 use ve_theme::{Tone, UiExt as _};
 
 /// The input fold of `card`; one line while `live` (recording or just stopped).
-pub(crate) fn fold(ui: &mut Ui, view: &View, card: &Card, live: bool) {
+pub(crate) fn fold(ui: &mut Ui, view: &View, card: &Card, live: bool, asked: &mut Option<Asked>) {
     let endpoint = &card.probe.endpoint;
     let usb = endpoint.usb.as_ref().map(ToString::to_string);
     let summary = if live {
@@ -27,7 +28,7 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, card: &Card, live: bool) {
         |ui| look::title(ui, "Input", &summary, "The endpoint this role records"),
         |ui| {
             if kept {
-                waits(ui, view, card);
+                waits(ui, view, card, asked);
                 return;
             }
             row(ui, "Endpoint", |ui| {
@@ -67,6 +68,7 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, card: &Card, live: bool) {
                 let identity = usb.as_deref().map_or_else(|| endpoint.device.clone(), words::usb_tail);
                 ui.label(mono(identity)).on_hover_text(usb.clone().unwrap_or_default());
             });
+            moves(ui, view, asked);
             row(ui, "Id", |ui| {
                 ui.label(mono(endpoint.id.as_str()).small()).on_hover_text("The system's id of the endpoint")
             });
@@ -76,7 +78,7 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, card: &Card, live: bool) {
 
 /// What a role whose device is gone waits for: the endpoint as last seen, that it is not here, and that the role
 /// keeps its settings.
-fn waits(ui: &mut Ui, view: &View, card: &Card) {
+fn waits(ui: &mut Ui, view: &View, card: &Card, asked: &mut Option<Asked>) {
     let endpoint = &card.probe.endpoint;
     let usb = endpoint.usb.as_ref().map(ToString::to_string);
     row(ui, "Waits for", |ui| {
@@ -92,6 +94,15 @@ fn waits(ui: &mut Ui, view: &View, card: &Card) {
     });
     row(ui, "Role", |ui| {
         ui.label(format!("{} is kept: settings, setup and takes stay with it", view.role));
+    });
+    moves(ui, view, asked);
+}
+
+/// The row that binds the role to another endpoint.
+fn moves(ui: &mut Ui, view: &View, asked: &mut Option<Asked>) {
+    row(ui, "", |ui| {
+        place::bind(ui, view, asked);
+        place::hint(ui);
     });
 }
 

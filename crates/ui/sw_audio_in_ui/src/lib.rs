@@ -12,6 +12,7 @@ mod input;
 mod look;
 mod notices;
 mod panel;
+mod place;
 mod probe;
 mod recording;
 mod settings;

@@ -3,7 +3,8 @@
 The audio input panel of Scopewright: one sound card's input, bound to a role, as the view of eventfull's
 `AudioInputApi`.
 
-- **Input**: the endpoint, its USB identity, driver, role and id.
+- **Header**: the role, the person's label of its device, the phase, the endpoint, the notices.
+- **Input**: the endpoint, its USB identity, driver, role and id; "Bind to another endpoint…" moves the role.
 - **Probe**: the formats the device took, its periods, channels, gain stage, mute, effects, clock and the endpoints
   sharing it; "Probe again".
 - **Recording settings**: the format, the period, the device's gain and mute, and how each input is set on the

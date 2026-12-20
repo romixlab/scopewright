@@ -2,9 +2,10 @@
 //! input, probe, recording settings, recording and notices folds.
 
 use crate::system::Page;
-use crate::{header, input, notices, probe, recording, settings};
+use crate::{header, input, notices, place, probe, recording, settings};
 use egui::Ui;
 use eventfull_audio_in::{Format, Period, SetupOwned};
+use sw_audio_in::place::Place;
 use sw_audio_in::{Act, Card, Phase, Reach, Readings};
 use ve_theme::{Tone, UiExt as _};
 
@@ -17,6 +18,8 @@ pub struct View {
     pub reached: Option<Result<Reach, String>>,
     /// The card as last seen connected: what a role without its device waits for, its settings kept.
     pub seen: Option<Card>,
+    /// The PC's endpoints and the one the role is bound to; `None` before the first read, why where it failed.
+    pub place: Option<Result<Place, String>>,
     /// Its levels, counters and clock as last read: live while it records, the last recording's after.
     pub readings: Option<Readings>,
     /// How long a probe asked of it has run, in seconds; `None` while none runs.
@@ -117,18 +120,18 @@ pub fn draw(ui: &mut Ui, view: &View, form: &mut Form) -> Option<Asked> {
     let phase = view.phase();
     let shown = view.card().or(view.seen.as_ref());
     let rows = notices::rows(view);
-    header::header(ui, view, shown, phase, &rows);
+    header::header(ui, view, shown, (phase, &rows), &mut asked);
     ui.separator();
     let width = ui.available_width() - ui.spacing().scroll.allocated_width();
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.set_max_width(width);
         let Some(card) = shown else {
-            nobody(ui, &view.role);
+            nobody(ui, view, &mut asked);
             recording::fold(ui, view, phase, &mut asked);
             return;
         };
         let live = phase == Phase::Recording || phase == Phase::Stopped;
-        input::fold(ui, view, card, live);
+        input::fold(ui, view, card, live, &mut asked);
         probe::fold(ui, view, card, phase, &mut asked);
         settings::fold(ui, view, card, form, phase, &mut asked);
         recording::fold(ui, view, phase, &mut asked);
@@ -139,8 +142,10 @@ pub fn draw(ui: &mut Ui, view: &View, form: &mut Form) -> Option<Asked> {
 }
 
 /// What the panel says of a role that never had its device while it showed.
-fn nobody(ui: &mut Ui, role: &str) {
+fn nobody(ui: &mut Ui, view: &View, asked: &mut Option<Asked>) {
+    let role = &view.role;
     ui.label("No sound card connected.").on_hover_text(format!(
-        "No device is connected as {role}: bind one from the Devices tool, and the panel shows it once it is there"
+        "No device is connected as {role}: bind one from the Devices tool or here, and the panel shows it once it is there"
     ));
+    place::bind(ui, view, asked);
 }

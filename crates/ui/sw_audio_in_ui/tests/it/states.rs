@@ -9,6 +9,7 @@ use eventfull_audio_in::{
     LevelsOwned, NoticeOwned, ProbeCause, Probed, SessionOwned, SessionState, StopCauseOwned, StreamInfoOwned, TakeOwned, VolumeOwned,
 };
 use exact_units::{Count, Fixed, Index, Nanos};
+use sw_audio_in::place::{Listed, Place};
 use sw_audio_in::{Act, Card, Reach, Readings};
 use sw_audio_in_ui::{Form, View, draw};
 
@@ -72,10 +73,37 @@ fn idle_card() -> Card {
     card_of(endpoint)
 }
 
+/// The role on the endpoint of `card`, labelled "bench mic", beside a webcam's microphone; `present` while it is there.
+fn place(card: &Card, present: bool) -> Place {
+    let endpoint = &card.probe.endpoint;
+    let bound = Listed {
+        key: format!("sound:{}", endpoint.id),
+        device: endpoint.device.clone(),
+        name: endpoint.name.clone(),
+        present,
+        label: Some("bench mic".to_owned()),
+        role: present.then(|| "audio0".to_owned()),
+    };
+    let webcam = Listed {
+        key: "sound:webcam".to_owned(),
+        device: "HD Webcam".to_owned(),
+        name: "Microphone".to_owned(),
+        present: true,
+        label: None,
+        role: None,
+    };
+    Place {
+        role: "audio0".to_owned(),
+        takes: Some(endpoint.device.clone()),
+        endpoints: vec![bound, webcam],
+    }
+}
+
 /// A view of `card` connected.
 fn up(card: Card) -> View {
     View {
         role: "audio0".to_owned(),
+        place: Some(Ok(place(&card, true))),
         seen: Some(card.clone()),
         reached: Some(Ok(Reach::Up(Box::new(card)))),
         ..View::default()
@@ -86,6 +114,7 @@ fn up(card: Card) -> View {
 fn gone(seen: Card) -> View {
     View {
         role: "audio0".to_owned(),
+        place: Some(Ok(place(&seen, false))),
         seen: Some(seen),
         reached: Some(Ok(Reach::Absent)),
         ..View::default()

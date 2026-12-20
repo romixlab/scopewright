@@ -3,8 +3,9 @@
 //! Its settings, its gain and mute, a probe, and a recording. Each goes through the
 //! session's commands and so passes the gate as an agent's would; the gain and mute setters and the probe are the
 //! card's actuate methods, Record and Stop the session's `capture.record` and `capture.stop`, as the Sources tool
-//! sends them.
+//! sends them. Where the role is bound and the device's label are the hub's, as the Devices tool sets them.
 
+use crate::place::{self, Label};
 use crate::read::{self, SAMPLES};
 use eventfull_audio_in::{Format, Gain, Period, ProbeOwned, SetupOwned};
 use exact_units::Index;
@@ -40,6 +41,15 @@ pub enum Act {
     Record,
     /// The end of the session's recording.
     Stop,
+    /// The role on another endpoint, by the key the hub knows it by; the role moves and opens it.
+    Bind(String),
+    /// The person's label of a device; `None` removes it.
+    Label {
+        /// The key the hub knows the device by.
+        key: String,
+        /// The label.
+        text: Option<Label>,
+    },
 }
 
 impl Act {
@@ -54,6 +64,8 @@ impl Act {
             Self::Probe => "audio-in.probe",
             Self::Record => "audio-in.record",
             Self::Stop => "audio-in.stop",
+            Self::Bind(_) => "audio-in.bind",
+            Self::Label { .. } => "audio-in.label",
         }
     }
 }
@@ -61,7 +73,7 @@ impl Act {
 /// What an [Act] came to.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Acted {
-    /// The card took the setting, gain or mute.
+    /// The card took the setting, gain or mute, or the hub the label.
     Set,
     /// The card was probed again.
     Probed(Box<ProbeOwned>),
@@ -69,6 +81,8 @@ pub enum Acted {
     Recording,
     /// The recording stopped.
     Stopped,
+    /// The role is bound to the endpoint asked for, and that one is open.
+    Bound,
 }
 
 /// The arguments of `set_device_gain`, as the card decodes them.
@@ -96,6 +110,8 @@ pub async fn act(api: Caller, role: String, act: Act) -> Result<Acted, String> {
             let stopped = api.capture().stop(&api.cx()).await;
             stopped.map(|_tape| Acted::Stopped).map_err(|e| e.to_string())
         }
+        Act::Bind(key) => place::bind(&api, role, key).await.map(|()| Acted::Bound),
+        Act::Label { key, text } => place::label(&api, key, text).await.map(|()| Acted::Set),
         asked => ask(&api, &role, asked).await,
     }
 }
@@ -122,7 +138,9 @@ fn request(act: Act) -> Result<(&'static str, PathOp), String> {
         Act::Gain { gain, channel } => ("set_device_gain", false, encode(&GainArgs { gain, channel })),
         Act::Mute(mute) => ("set_mute", false, encode(&MuteArgs { mute })),
         Act::Probe => ("reprobe", false, Ok(Vec::new())),
-        Act::Record | Act::Stop => return Err(format!("{} goes to the session's capture, not the card", act.name())),
+        Act::Record | Act::Stop | Act::Bind(_) | Act::Label { .. } => {
+            return Err(format!("{} goes to the session, not the card", act.name()));
+        }
     };
     let bytes = bytes?;
     Ok((name, if write { PathOp::Write(bytes) } else { PathOp::Call(bytes) }))

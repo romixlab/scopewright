@@ -9,6 +9,7 @@
 
 pub mod act;
 pub mod phase;
+pub mod place;
 pub mod read;
 pub mod take;
 pub mod words;
