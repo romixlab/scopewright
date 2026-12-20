@@ -2,8 +2,8 @@
 //! its format set and recorded through the gate as the window and agents do, the take read back from the project.
 //!
 //! It needs the card plugged in and silent on its output, so it is ignored; on the card's PC:
-//! `cargo nextest run -p scopewright --run-ignored only sound_card --no-capture`, with `SW_RECORD_SECONDS` (10 by
-//! default) for the length.
+//! `cargo test -p scopewright --test it sound_card -- --ignored --nocapture`, with `SW_RECORD_SECONDS` (10 by default)
+//! for the length. The untitled project keeps the take in memory: it prints the bytes its store holds.
 
 use eventfull_audio_in::{Container, Format};
 use eventfull_audio_record::Recording;
@@ -74,10 +74,10 @@ fn the_umc202hd_records_at_192_khz() {
     let recording = Recording::open(captures.store(), take.run).expect("the take's run");
     let frames = recording.frames().get();
     let events = recording.events(None).expect("its events");
-    let bytes = folder_bytes(root.path());
+    let held = captures.held().expect("an untitled project's store is in memory").expect("its size").bytes.get();
     println!(
         "{CARD} at {} Hz, {} of {} bits: {seconds} s asked, {frames} frames ({:.3} s), {} segments, {} events, \
-         project {bytes} bytes",
+         {held} bytes held",
         recording.source().stream.format.rate.get(),
         recording.source().stream.format.valid.get(),
         recording.source().stream.format.container.get(),
@@ -91,15 +91,4 @@ fn the_umc202hd_records_at_192_khz() {
     assert_eq!(recording.source().stream.format, AT_192K, "as asked, nothing converted");
     assert_eq!(recording.segments().len(), 1, "no frame missing");
     assert!(frames >= seconds * 192_000 * 9 / 10, "{frames} frames in {seconds} s");
-}
-
-/// The bytes of the files under `folder`.
-fn folder_bytes(folder: &std::path::Path) -> u64 {
-    let Ok(entries) = std::fs::read_dir(folder) else { return 0 };
-    let sizes = entries.flatten().map(|entry| match entry.metadata() {
-        Ok(meta) if meta.is_dir() => folder_bytes(&entry.path()),
-        Ok(meta) => meta.len(),
-        Err(_) => 0,
-    });
-    sizes.sum()
 }
