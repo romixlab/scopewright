@@ -194,6 +194,7 @@ eventfull_spectrogram = { git = "https://github.com/vhrdtech/eventfull", role = 
 eventfull_dsp = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_bursts = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_rate = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_filter = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_follow = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_table = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
 eventfull_player = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }

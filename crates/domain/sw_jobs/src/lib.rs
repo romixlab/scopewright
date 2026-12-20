@@ -1,7 +1,7 @@
 //! A session's jobs: long commands run in the background, their progress and limits, and the analyses of tracks run as
 //! jobs.
 //!
-//! [Jobs] lists a session's jobs; the analyses ([spectrogram], [bursts], [rate]) each write a result run of their own
+//! [Jobs] lists a session's jobs; the analyses ([spectrogram], [bursts], [rate], [filter]) each write a result run of their own
 //! over the track they read. A job sees its session through [Host], whose [Work] holds the jobs and the results.
 //! [Bursts] is the eventfull producer the bursts analysis runs; those that follow an events track, such as the rate,
 //! read only the tracks [follows] accepts. A save writes each result's
@@ -12,6 +12,8 @@
 mod analysis;
 pub mod bursts;
 mod describe;
+pub mod filter;
+mod follow;
 pub mod heads;
 mod jobs;
 pub mod offers;

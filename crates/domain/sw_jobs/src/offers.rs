@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::Store;
-use sw_session_api::{AnalysisPresetOwned, BurstsInfo, JobId, RateInfoOwned, ResultLane, SpectrogramInfo};
+use sw_session_api::{AnalysisPresetOwned, BurstsInfo, FilterInfoOwned, JobId, RateInfoOwned, ResultLane, SpectrogramInfo};
 use ww_si::Nanos;
 use ww_si::exact_units::prefix::Micro;
 
@@ -57,6 +57,8 @@ pub struct Known {
     pub presets: Vec<AnalysisPresetOwned>,
     /// The session's rates.
     pub rates: Vec<RateInfoOwned>,
+    /// The session's filter tracks.
+    pub filters: Vec<FilterInfoOwned>,
     /// The jobs that run.
     pub running: Vec<JobId>,
 }
@@ -159,6 +161,12 @@ fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
         entries.push(compute_entry((rate::COMPUTE, &rate::KIND), (store, found.input.track), &parts));
         return entries;
     }
+    if let Some(found) = known.filters.iter().find(|f| f.output.track == track) {
+        let parts = parts(known.filters.iter().map(|f| (f.input, f.lane)), (found.input.track, found.lane));
+        let mut entries = crate::filter::settings_entries(found);
+        entries.push(compute_entry((crate::filter::COMPUTE, &crate::filter::KIND), (store, found.input.track), &parts));
+        return entries;
+    }
     Vec::new()
 }
 
@@ -194,7 +202,7 @@ fn compute_entry<S>((id, kind): (&str, &Kind<S>), (store, track): (&Store, Track
     }
 }
 
-/// The Analyse entries of the lane of `track`: Spectrogram of a sound, Bursts and XY with of a series, Rate of events. One the lane
+/// The Analyse entries of the lane of `track`: Spectrogram of a sound, Bursts and XY with of a series, Rate and Filter of events. One the lane
 /// has already is offered again: another result lane beside it (TL-249).
 fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
     let mut entries = Vec::new();
@@ -208,6 +216,7 @@ fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
     entries.extend(crate::xy::analyse_entries(store, track));
     if rate::events_of(store, track).is_some() {
         entries.push(rate::analyse_entry());
+        entries.push(crate::filter::analyse_entry());
         entries.extend(view_entries());
     }
     entries

@@ -23,7 +23,11 @@ fn producers() -> Vec<&'static str> {
     let mut producers = Vec::new();
     #[cfg(not(target_arch = "wasm32"))]
     producers.push(crate::spectrogram::KIND.producer);
-    producers.extend([crate::bursts::KIND.producer, crate::rate::KIND.producer]);
+    producers.extend([
+        crate::bursts::KIND.producer,
+        crate::rate::KIND.producer,
+        crate::filter::KIND.producer,
+    ]);
     producers
 }
 
@@ -39,6 +43,7 @@ impl Recipes {
         recipes.extend(analysis::recipes(&crate::spectrogram::KIND, session));
         recipes.extend(analysis::recipes(&crate::bursts::KIND, session));
         recipes.extend(analysis::recipes(&crate::rate::KIND, session));
+        recipes.extend(analysis::recipes(&crate::filter::KIND, session));
         Self(recipes)
     }
 
@@ -63,7 +68,8 @@ pub fn keep<H: Host>(session: &H) -> bool {
         saved |= analysis::keep(&crate::spectrogram::KIND, session, &settings);
     }
     saved |= analysis::keep(&crate::bursts::KIND, session, &settings);
-    saved | analysis::keep(&crate::rate::KIND, session, &settings)
+    saved |= analysis::keep(&crate::rate::KIND, session, &settings);
+    saved | analysis::keep(&crate::filter::KIND, session, &settings)
 }
 
 /// Saves derived track `output` into the project of `session` from now on, whatever its kind's setting says (TL-242).
@@ -78,6 +84,7 @@ pub fn keep_derived<H: Host>(session: &H, output: TrackRef) -> Reply<()> {
     }
     analysis::keep_one(&crate::bursts::KIND, session, output)
         .or_else(|| analysis::keep_one(&crate::rate::KIND, session, output))
+        .or_else(|| analysis::keep_one(&crate::filter::KIND, session, output))
         .unwrap_or(Err(CallError::Api(SessionError::NotFound)))
 }
 
@@ -125,7 +132,14 @@ fn again<H: Host>(session: (&Arc<H>, ActorId), recipe: &DerivedOwned, input: Tra
         return output(&crate::bursts::KIND, session, |s| crate::bursts::again(s, input, settings));
     }
     if producer == crate::rate::KIND.producer {
-        return output(&crate::rate::KIND, session, |s| crate::rate::again(s, (input, settings)));
+        return output(&crate::rate::KIND, session, |s| {
+            crate::follow::again::<eventfull_rate::Producer, _>(s, (input, settings))
+        });
+    }
+    if producer == crate::filter::KIND.producer {
+        return output(&crate::filter::KIND, session, |s| {
+            crate::follow::again::<eventfull_filter::Producer, _>(s, (input, settings))
+        });
     }
     not_resumed(producer, &"a producer this build does not run");
     None

@@ -56,6 +56,8 @@ pub struct Work {
     pub(crate) bursts: Mutex<crate::analysis::Results<BurstsSettings>>,
     /// The rates of events tracks (TL-17).
     pub(crate) rates: Mutex<crate::analysis::Results<RateSettingsOwned>>,
+    /// The filter tracks of events tracks (TL-263).
+    pub(crate) filters: Mutex<crate::analysis::Results<sw_session_api::FilterSettingsOwned>>,
 }
 
 impl Work {
@@ -71,6 +73,7 @@ pub fn drop_of_runs<H: Host>(host: &H, runs: &[sw_api_types::RunId]) {
     crate::spectrogram::drop_of_runs(host, runs);
     crate::bursts::drop_of_runs(host, runs);
     crate::rate::drop_of_runs(host, runs);
+    crate::filter::drop_of_runs(host, runs);
 }
 
 /// Brings the lanes of every analysis up to the runs on them, as jobs of `actor` (TL-244): a run placed on a lane later
@@ -81,7 +84,8 @@ pub fn fill<H: Host>(session: &Arc<H>, actor: ActorId) {
     #[cfg(not(target_arch = "wasm32"))]
     lane::fill(&crate::spectrogram::KIND, (session, actor), crate::spectrogram::part);
     lane::fill(&crate::bursts::KIND, (session, actor), crate::bursts::part);
-    lane::fill(&crate::rate::KIND, (session, actor), crate::rate::part);
+    lane::fill(&crate::rate::KIND, (session, actor), crate::follow::part::<eventfull_rate::Producer, H>);
+    lane::fill(&crate::filter::KIND, (session, actor), crate::follow::part::<eventfull_filter::Producer, H>);
 }
 
 /// The state behind `mutex`; a panic while another holder had it poisoned it, and this one panics too.

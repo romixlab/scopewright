@@ -332,6 +332,8 @@ mod tests {
             "analysis.bursts.added",
             "analysis.rate.save",
             "analysis.rate.added",
+            "analysis.filter.save",
+            "analysis.filter.added",
             "updates.mode",
             "updates.channel",
             "updates.check_interval_hours",
@@ -353,6 +355,7 @@ mod tests {
             "analysis.spectrogram",
             "analysis.bursts",
             "analysis.rate",
+            "analysis.filter",
             "updates",
             "start",
         ];

@@ -22,7 +22,8 @@ use ww_si::Nanos;
 use ww_snapshots::Resolver;
 
 /// The snapshots a build of this workspace sees, from its `Cargo.lock` only: `exact_units`' for a burst's peak.
-static SNAPSHOTS: LazyLock<Resolver> = LazyLock::new(|| Resolver::offline(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")));
+pub(crate) static SNAPSHOTS: LazyLock<Resolver> =
+    LazyLock::new(|| Resolver::offline(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")));
 
 /// Windows of 350 ms a step apart: the clicks at 600 ms, 800 ms and 1 s fall one into the window from 350 ms, two
 /// into the one from 700 ms.
@@ -40,7 +41,7 @@ fn peak_over(above: f64) -> RateSettingsOwned {
 }
 
 /// The bursts of the bench's three clicks, found; their events track.
-async fn bursts(bench: &Bench) -> TrackRef {
+pub(crate) async fn bursts(bench: &Bench) -> TrackRef {
     let session = bench.served.session();
     let input = clicks(bench).await;
     let job = session

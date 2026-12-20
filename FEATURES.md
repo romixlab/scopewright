@@ -991,9 +991,20 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_timeline_ui/src/xy.rs`).
   - Tests: `sw_timeline_ui/tests/it/xy.rs` (a stereo clip draws a circle, a click moves the cursor),
     `sw_commands/tests/it/analyses.rs` and `layouts.rs`.
-- 📋 **TL-263 Filter tracks**: a child events track of the events whose field passes a filter, such as CAN frames of an
+- ✅ **TL-263 Filter tracks**: a child events track of the events whose field passes a filter, such as CAN frames of an
   ID range, as a lane under its source.
+  - Done: `session.analyses.start` filters an events track as a job with eventfull's filter producer (its AX-33): the
+    events whose numeric field is in a range are copied whole to a track of the result's run, labelled as the settings
+    say, shown once an event passes. A track takes several filters, a lane each. `session.analyses.list` lists them,
+    also those of a saved project opened again, and `session.analyses.drop` drops them (`sw_jobs/src/filter.rs`,
+    `sw_jobs/src/producer/filter.rs`). Rate and filter run through eventfull's `EventsProducer` in one wrapper
+    (`sw_jobs/src/producer/follow.rs`) and share their jobs, recipes and refusals (`sw_jobs/src/follow.rs`).
+  - Done: an events lane's menu shows Analyse ▸ Filter, off, saying that the command sets field and range; the filter
+    lane's menu says what it passes, computes waiting runs and removes it (`sw_timeline_ui/src/filter.rs`).
+  - Tests: `sw_commands/tests/it/filter.rs`.
 - 📋 **TL-264 ID heat map**: events per key bin per time window, such as CAN frames per ID, as a heat-map lane.
+- 📋 **TL-265 Filter from the menu**: Analyse ▸ Filter asks for the field and its range in the lane's menu, from the
+  fields the events' type names, and starts the filter track (TL-263).
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

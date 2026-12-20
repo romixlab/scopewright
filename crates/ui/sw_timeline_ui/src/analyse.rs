@@ -2,13 +2,13 @@
 //! then shows as a heat-map lane right under its sound, and its own menu holds its settings: FFT size, window, overlap
 //! and engine, each ticked where it holds, and Remove. A change of settings computes it again. Any series lane's menu
 //! offers Analyse ▸ Bursts too (TL-15, module `bursts`), and any events lane's Analyse ▸ Rate (TL-17, module `rate`),
-//! Table (TL-18) and Histogram (TL-19): those two open a widget of the layout bound to the track, with
-//! `layouts.open_widget`. XY with ▸ another series of the run opens the XY view bound to the pair (TL-262).
+//! Filter (TL-263, module `filter`), Table (TL-18) and Histogram (TL-19): those two open a widget of the layout bound to
+//! the track, with `layouts.open_widget`. XY with ▸ another series of the run opens the XY view bound to the pair (TL-262).
 //!
 //! Every entry runs a command of the session through the gate, as the person at the window, so an agent can do the
 //! same (AI-1); the lanes show what the store holds. What a lane's menu offers is `sw_jobs::offers::of`, the same
-//! `session.analyses.offers` answers (AI-1). The panel reads the spectrograms, the bursts, their presets and the rates
-//! when the session's change feed tells of a job, never blocking a frame.
+//! `session.analyses.offers` answers (AI-1). The panel reads the spectrograms, the bursts, their presets, the rates and
+//! the filters when the session's change feed tells of a job, never blocking a frame.
 //!
 //! A track takes an analysis again (TL-249): each is a result lane of its own beside the others, with its own settings,
 //! and its head names the settings that differ from those of its siblings, such as "FFT 1024 · Blackman-Harris".
@@ -21,7 +21,7 @@
 //! `session.analyses.keep`, Discard drops it with `session.analyses.drop`, so the session lists it no more and a job
 //! that still writes it stops.
 
-use crate::{bursts, rate};
+use crate::{bursts, filter, rate};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -179,7 +179,8 @@ impl Analyses {
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         let bursts = known.bursts.iter().map(|b| b.output);
         let rates = known.rates.iter().map(|r| r.output);
-        let mut outputs = bursts.chain(rates).chain(known.spectrograms.iter().map(|s| s.output));
+        let filters = known.filters.iter().map(|f| f.output);
+        let mut outputs = bursts.chain(rates).chain(filters).chain(known.spectrograms.iter().map(|s| s.output));
         let output = outputs.find(|output| output.run == run)?;
         let what = "Keep the unsaved track".to_owned();
         Some((what.clone(), Box::pin(keep(self.caller(), output, what))))
@@ -194,6 +195,9 @@ impl Analyses {
         }
         if let Some(found) = known.rates.iter().find(|r| r.output.run == run) {
             return Some(removed(api, Analysis::Rate, (found.input, found.lane)));
+        }
+        if let Some(found) = known.filters.iter().find(|f| f.output.run == run) {
+            return Some(removed(api, Analysis::Filter, (found.input, found.lane)));
         }
         let found = known.spectrograms.iter().find(|s| s.output.run == run)?;
         spectrogram_removed(api, (found.input, found.lane))
@@ -220,7 +224,7 @@ impl Analyses {
         }
     }
 
-    /// The command of `chosen` on a result the session already holds: a burst, a rate or a spectrogram.
+    /// The command of `chosen` on a result the session already holds: a burst, a rate, a filter or a spectrogram.
     fn of_result(&self, api: Caller, chosen: &LaneActionChosen) -> Option<(String, Call)> {
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         let track = chosen.track.track;
@@ -231,6 +235,10 @@ impl Analyses {
         if chosen.id.starts_with(sw_jobs::rate::PREFIX) {
             let found = known.rates.iter().find(|r| r.output.track == track)?;
             return rate::command(api, found, &chosen.id);
+        }
+        if chosen.id.starts_with(sw_jobs::filter::PREFIX) {
+            let found = known.filters.iter().find(|f| f.output.track == track)?;
+            return filter::command(api, found, &chosen.id);
         }
         spectrogram_result(api, &chosen.id, &known, track)
     }
@@ -371,15 +379,15 @@ fn opened(api: Caller, kind: &'static str, source: WidgetSourceOwned, what: &str
 /// A command sent from a lane's menu.
 pub(crate) type Call = std::pin::Pin<Box<dyn std::future::Future<Output = Done> + Send>>;
 
-/// Reads the spectrograms, the bursts, their presets, the rates and the jobs that run.
+/// Reads the spectrograms, the bursts, their presets, the rates, the filters and the jobs that run.
 async fn read(api: Caller) -> Result<Done, Failed> {
     let (cx, session) = (api.cx(), api.session());
     let list = session.analyses().list(&cx).await?.into_inner();
-    let AnalysesByKind { spectrograms, bursts, rates } = AnalysesByKind::of(list);
+    let AnalysesByKind { spectrograms, bursts, rates, filters } = AnalysesByKind::of(list);
     let presets = session.analyses().presets(&cx).await?.into_inner();
     let jobs = session.jobs().list(&cx).await?.into_inner();
     let running = jobs.iter().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
-    Ok(Done::Read(Known { spectrograms, bursts, presets, rates, running }))
+    Ok(Done::Read(Known { spectrograms, bursts, presets, rates, filters, running }))
 }
 
 /// Starts the analysis of `input` with the default `settings` of its kind on a result lane beside those it has
@@ -425,6 +433,8 @@ pub(crate) enum Analysis {
     Bursts,
     /// The rate of an events lane (TL-17).
     Rate,
+    /// A filter track of an events lane (TL-263).
+    Filter,
     /// The spectrogram of a sound (TL-10).
     Spectrogram,
 }
@@ -434,6 +444,7 @@ pub(crate) fn removed(api: Caller, analysis: Analysis, on: (TrackRef, ResultLane
     let what = match analysis {
         Analysis::Bursts => "Remove bursts",
         Analysis::Rate => "Remove rate",
+        Analysis::Filter => "Remove filter",
         Analysis::Spectrogram => "Remove spectrogram",
     };
     (what.to_owned(), Box::pin(remove(api, analysis, on, what.to_owned())))
@@ -445,6 +456,7 @@ async fn remove(api: Caller, analysis: Analysis, (input, lane): (TrackRef, Resul
     let result = match analysis {
         Analysis::Bursts => session.analyses().drop(&cx, input, AnalysisKind::Bursts, lane).await,
         Analysis::Rate => session.analyses().drop(&cx, input, AnalysisKind::Rate, lane).await,
+        Analysis::Filter => session.analyses().drop(&cx, input, AnalysisKind::Filter, lane).await,
         Analysis::Spectrogram => session.analyses().drop(&cx, input, AnalysisKind::Spectrogram, lane).await,
     };
     Done::Sent { what, result: result.map_err(|e| e.to_string()) }

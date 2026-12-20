@@ -6,19 +6,16 @@
 //! finds them.
 
 use crate::analysis::{self, Entry, Kind};
+use crate::follow::FollowKind;
 use crate::offers::{Offer, choice};
-use crate::producer::Recorded;
 use crate::producer::rate::{Rate, RateSettings};
-use crate::work::{Host, Reply, UNREAD, settings_refused};
-use eventfull_rate::{Error as RateError, FieldError as RateFieldError, FilterOwned};
+use crate::work::{Host, Reply};
+use eventfull_rate::Producer;
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
-use sw_session_api::{FieldFilterOwned, JobId, RATES_MAX, RateInfoOwned, RateSettingsOwned, ResultLane, SessionError};
-use wire_weaver::call::{CallError, Error};
-use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
-use ww_api::prelude::MaxLen;
+use sw_session_api::{JobId, RATES_MAX, RateInfoOwned, RateSettingsOwned, ResultLane};
 use ww_si::{Count, Nanos};
 
 /// The id of Analyse ▸ Rate.
@@ -57,61 +54,16 @@ pub(crate) static KIND: Kind<RateSettingsOwned> = Kind {
     reads: |store, input| crate::producer::follow::follows(store, (input.run, input.track)),
 };
 
-impl analysis::Recording for Rate {
-    type Settings = RateSettings;
-    type Wire = RateSettingsOwned;
-
-    fn recorded(store: &Store, run: RunId) -> Option<Recorded<RateSettings>> {
-        Self::of_run(store, run)
-    }
-
-    fn read(settings: &RateSettings) -> Option<TickSpan> {
-        settings.span
-    }
-
-    fn wire(settings: RateSettings) -> Option<(ResultLane, RateSettingsOwned)> {
-        wire(settings)
-    }
-}
-
 /// Counts the events of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per run on it
 /// (TL-244): the parts it lacks with its own settings, else every part anew. No lane: a new one beside those the track
 /// has (TL-249), over `span` alone where one is given (TL-255). The job of `input`'s part.
+// spirit-level: allow(near-duplicate-fns) a kind's own entry point: one call into analysis::lane::start, as filter's
 pub fn start<H: Host>(
     session: (&Arc<H>, ActorId),
     (input, lane, span): (TrackRef, Option<ResultLane>, Option<TimeRange>),
     settings: RateSettingsOwned,
 ) -> Reply<JobId> {
-    analysis::lane::start(&KIND, session, (input, (lane, span), settings), part)
-}
-
-/// Counts the events of `input`'s run alone, a part of lane `lane` over `span`, in place of a result before.
-pub(crate) fn part<H: Host>(
-    (session, actor): (&Arc<H>, ActorId),
-    input: TrackRef,
-    (lane, span, settings): (ResultLane, Option<TimeRange>, RateSettingsOwned),
-) -> Reply<JobId> {
-    if let Some(why) = settings.refused() {
-        return Err(settings_refused(why));
-    }
-    let snapshots = session.snapshots();
-    analysis::start(&KIND, (session, actor), (input, (lane, span), settings.clone()), |captures, options, window| {
-        let counted = producer(&settings, (lane, window.read));
-        let resolve = |version: &_| snapshots.and_then(|resolver| resolver.snapshot(version));
-        let rate = Rate::begin(captures.store(), (input.run, input.track), (&counted, options), (window.range, &resolve));
-        let rate = rate.map_err(|e| refused(&e, snapshots.is_some()))?;
-        let track = rate.track();
-        Ok((rate, track))
-    })
-}
-
-/// Counts again the part of a lane a project's recipe names: its producer's `settings` in shrink_wrap bytes, over
-/// `input`, on the lane they name.
-pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), (input, settings): (TrackRef, &[u8])) -> Reply<JobId> {
-    let settings = RateSettings::from_ww_bytes_owned(settings).ok().ok_or_else(|| settings_refused(UNREAD))?;
-    let span = analysis::span::of_recipe(&**session.0, input.run, settings.span)?;
-    let (lane, settings) = wire(settings).ok_or_else(|| settings_refused(UNREAD))?;
-    part(session, input, (lane, span, settings))
+    analysis::lane::start(&KIND, session, (input, (lane, span), settings), crate::follow::part::<Producer, H>)
 }
 
 /// The session's rate results, of its store now.
@@ -120,6 +72,7 @@ pub fn list<H: Host>(session: &H) -> Vec<RateInfoOwned> {
 }
 
 /// What `session.analyses.list` says of `entry`.
+// spirit-level: allow(near-duplicate-fns) each kind's info is its own contract type, the filter's alike in shape
 fn info(entry: &Entry<RateSettingsOwned>) -> RateInfoOwned {
     RateInfoOwned {
         input: entry.input,
@@ -191,7 +144,7 @@ pub fn settings_entries(rate: &RateInfoOwned, running: bool) -> Vec<Offer> {
     }
     entries.push(Offer {
         id: FILTER.to_owned(),
-        label: now.filter.as_ref().map_or_else(|| "Every event".to_owned(), filtered),
+        label: now.filter.as_ref().map_or_else(|| "Every event".to_owned(), crate::filter::filtered),
         hover: "The events it counts. A change of the window or the step keeps the filter.".to_owned(),
         off: Some("Only the command session.analyses.start sets a filter".to_owned()),
         menu: vec!["Filter".to_owned()],
@@ -208,17 +161,6 @@ pub fn settings_entries(rate: &RateInfoOwned, running: bool) -> Vec<Offer> {
     entries
 }
 
-/// What `filter` passes, in words: "peak over 0.25", "length 4 to 16".
-fn filtered(filter: &FieldFilterOwned) -> String {
-    let field = filter.field.as_str();
-    match (filter.above, filter.below) {
-        (Some(above), Some(below)) => format!("{field} {above} to {below}"),
-        (Some(above), None) => format!("{field} over {above}"),
-        (None, Some(below)) => format!("{field} under {below}"),
-        (None, None) => format!("{field}: no bound"),
-    }
-}
-
 /// `settings` with the change of entry `id`; `None` for an id of no setting.
 pub fn changed(settings: &RateSettingsOwned, id: &str) -> Option<RateSettingsOwned> {
     let (kind, value) = id.strip_prefix(PREFIX)?.split_once('.')?;
@@ -230,54 +172,49 @@ pub fn changed(settings: &RateSettingsOwned, id: &str) -> Option<RateSettingsOwn
     }
 }
 
-/// The producer's settings for those of the wire, of the result on lane `lane` that reads `span` of its input alone.
-fn producer(settings: &RateSettingsOwned, (lane, span): (ResultLane, Option<TickSpan>)) -> RateSettings {
-    let filter = settings.filter.as_ref().map(|f| FilterOwned {
-        field: f.field.as_str().to_owned(),
-        above: f.above,
-        below: f.below,
-    });
-    RateSettings {
-        window: settings.window,
-        step: settings.step,
-        filter,
-        span,
-        instance: lane.0,
+impl FollowKind for Producer {
+    const SETTINGS_REFUSED: &'static str = "window or step out of range at the input's clock";
+
+    type Wire = RateSettingsOwned;
+
+    fn kind() -> &'static Kind<RateSettingsOwned> {
+        &KIND
     }
-}
 
-/// The wire's settings for those of the producer and the result lane their instance names; `None` for those the wire
-/// refuses. The span it reads is the lane's, apart from its settings.
-fn wire(settings: RateSettings) -> Option<(ResultLane, RateSettingsOwned)> {
-    let filter = match settings.filter {
-        Some(f) => Some(FieldFilterOwned {
-            field: MaxLen::new(f.field).ok()?,
-            above: f.above,
-            below: f.below,
-        }),
-        None => None,
-    };
-    let wire = RateSettingsOwned { window: settings.window, step: settings.step, filter };
-    wire.refused().is_none().then_some((ResultLane(settings.instance), wire))
-}
+    fn refused_settings(settings: &RateSettingsOwned) -> Option<&'static str> {
+        settings.refused()
+    }
 
-/// The answer to a rate that did not begin; `resolving` tells whether the app gave a resolver of snapshots.
-fn refused(error: &RateError, resolving: bool) -> CallError<SessionError> {
-    analysis::failed(&KIND, error);
-    match error {
-        RateError::Input(_) => CallError::Api(SessionError::NotEvents),
-        RateError::Settings(_) => settings_refused("window or step out of range at the input's clock"),
-        RateError::Field(RateFieldError::Skipped(_)) if !resolving => {
-            settings_refused("the filter's field needs API snapshots; none given")
+    fn producer_settings(settings: &RateSettingsOwned, lane: ResultLane, span: Option<TickSpan>) -> RateSettings {
+        RateSettings {
+            window: settings.window,
+            step: settings.step,
+            filter: settings.filter.as_ref().map(crate::filter::producer_filter),
+            span,
+            instance: lane.0,
         }
-        RateError::Field(_) => settings_refused("the filter's field is not read from the events"),
-        other => Error::internal(other.to_string()).into(),
+    }
+
+    /// The span it reads is the lane's, apart from its settings.
+    fn wire_settings(settings: RateSettings) -> Option<(ResultLane, RateSettingsOwned)> {
+        let filter = match settings.filter {
+            Some(f) => Some(crate::filter::wire_filter(f)?),
+            None => None,
+        };
+        let wire = RateSettingsOwned { window: settings.window, step: settings.step, filter };
+        wire.refused().is_none().then_some((ResultLane(settings.instance), wire))
+    }
+
+    fn span(settings: &RateSettings) -> Option<TickSpan> {
+        settings.span
     }
 }
 
 #[cfg(test)]
 mod offers_tests {
     use super::*;
+    use sw_session_api::FieldFilterOwned;
+    use ww_api::prelude::MaxLen;
 
     /// The rate of an events track, counted with `settings`.
     fn info(settings: RateSettingsOwned) -> RateInfoOwned {

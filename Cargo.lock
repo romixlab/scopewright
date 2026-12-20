@@ -1952,6 +1952,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_filter"
+version = "0.115.0"
+source = "git+https://github.com/vhrdtech/eventfull#4d88ae03b4abbf001e842c4a210194bd46042752"
+dependencies = [
+ "eventfull_core",
+ "eventfull_field",
+ "eventfull_follow",
+ "eventfull_store",
+ "eventfull_time",
+ "shrink_wrap",
+ "ww_self",
+ "ww_tape",
+]
+
+[[package]]
 name = "eventfull_follow"
 version = "0.115.0"
 source = "git+https://github.com/vhrdtech/eventfull#4d88ae03b4abbf001e842c4a210194bd46042752"
@@ -5965,6 +5980,7 @@ version = "0.29.0"
 dependencies = [
  "eventfull_bursts",
  "eventfull_core",
+ "eventfull_filter",
  "eventfull_follow",
  "eventfull_rate",
  "eventfull_store",

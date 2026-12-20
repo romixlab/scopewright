@@ -982,7 +982,7 @@
       }
     },
     "session.analyses.start": {
-      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a sound track (TL-10): a heat-map lane, a part per sound file over that file's span. - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range.",
+      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a sound track (TL-10): a heat-map lane, a part per sound file over that file's span. - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range.",
       "effects": [
         "edit",
         "job"
@@ -1118,7 +1118,7 @@
                 "items": {
                   "$ref": "#/$defs/AnalysisInfo"
                 },
-                "maxItems": 192
+                "maxItems": 256
               }
             },
             "required": [
@@ -1197,7 +1197,7 @@
       }
     },
     "session.analyses.keep": {
-      "description": "Keeps derived track `track`, a spectrogram's, bursts' or rate's, with the project from now on: its data is saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.",
+      "description": "Keeps derived track `track`, a spectrogram's, bursts', rate's or filter's, with the project from now on: its data is saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.",
       "effects": [
         "edit"
       ],
@@ -6585,6 +6585,19 @@
           "description": "A part of a rate lane."
         },
         {
+          "type": "object",
+          "properties": {
+            "Filter": {
+              "$ref": "#/$defs/FilterInfo"
+            }
+          },
+          "required": [
+            "Filter"
+          ],
+          "additionalProperties": false,
+          "description": "A part of a filter lane."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -6606,6 +6619,10 @@
         {
           "const": "Rate",
           "description": "The events of an events track counted per window (TL-17): a series lane."
+        },
+        {
+          "const": "Filter",
+          "description": "The events of an events track whose field passes a filter (TL-263): an events lane."
         },
         {
           "type": "string",
@@ -6740,6 +6757,19 @@
           ],
           "additionalProperties": false,
           "description": "The rate of an events track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Filter": {
+              "$ref": "#/$defs/FilterSettings"
+            }
+          },
+          "required": [
+            "Filter"
+          ],
+          "additionalProperties": false,
+          "description": "A filter track of an events track."
         },
         {
           "type": "string",
@@ -8660,6 +8690,94 @@
       ],
       "description": "What says when a sound file was made (FILE-4). Each may be wrong: a tag holds no zone, a copy sets the time it was modified anew.",
       "title": "FileTimeSource"
+    },
+    "FilterInfo": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The events track it filters."
+        },
+        "lane": {
+          "$ref": "#/$defs/ResultLane",
+          "description": "Which of the filter result lanes of `input`'s track it is a part of (TL-249)."
+        },
+        "settings": {
+          "$ref": "#/$defs/FilterSettings",
+          "description": "What it passes."
+        },
+        "job": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/JobId"
+            }
+          ],
+          "description": "The job that fills it: `session.jobs.one` tells how far it got. `None` for a result found again in an opened project."
+        },
+        "events": {
+          "type": "string",
+          "description": "Events written so far: those of the input that passed. A quantity of Event, written as text with its unit: `5 event`, in whole event (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as event.",
+          "x-quantity": "fixed",
+          "x-unit": "event",
+          "x-storage": "u64"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span of session time it reads alone, a span analysis's (TL-255): its lane covers that span and no more. `None` for one over every run whole."
+        },
+        "output": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "Its events track, of the input's item type, added with the result's run. Its `tape` is the result's own run, which `session.tapes.list` does not list."
+        }
+      },
+      "required": [
+        "input",
+        "lane",
+        "settings",
+        "events",
+        "output"
+      ],
+      "additionalProperties": false,
+      "description": "A filter track the session made: its input, its settings and the job that fills it.",
+      "title": "FilterInfo"
+    },
+    "FilterSettings": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/FieldFilter",
+          "description": "The field and the range its events pass in: a CAN frame's `frame.id.Standard` from 0x100 to 0x10F."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The track's label, its lane's title: \"IDs 0x100-0x10F\". `None`: the input's label and \"filtered\"."
+        }
+      },
+      "required": [
+        "filter"
+      ],
+      "additionalProperties": false,
+      "description": "How a filter track is made (TL-263): the events of its input whose field passes the filter, as they are.",
+      "title": "FilterSettings"
     },
     "Grant": {
       "type": "object",

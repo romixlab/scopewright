@@ -1,19 +1,19 @@
 //! `session.analyses`: the analyses of the tracks of the caller's session. Each runs as jobs and shows as a lane of its
-//! own, a part per run placed on the track (TL-244); a spectrogram (TL-10), bursts (TL-15) and a rate (TL-17) are its
-//! kinds.
+//! own, a part per run placed on the track (TL-244); a spectrogram (TL-10), bursts (TL-15), a rate (TL-17) and a filter
+//! track (TL-263) are its kinds.
 
 use crate::{
-    BURSTS_MAX, BurstsInfo, BurstsSettings, JobId, RATES_MAX, RateInfo, RateSettings, SPECTROGRAMS_MAX, SessionError, SpectrogramInfo,
-    SpectrogramSettings,
+    BURSTS_MAX, BurstsInfo, BurstsSettings, FILTERS_MAX, FilterInfo, FilterSettings, JobId, RATES_MAX, RateInfo, RateSettings,
+    SPECTROGRAMS_MAX, SessionError, SpectrogramInfo, SpectrogramSettings,
 };
 #[cfg(feature = "std")]
-use crate::{RateInfoOwned, RateSettingsOwned};
+use crate::{FilterInfoOwned, FilterSettingsOwned, RateInfoOwned, RateSettingsOwned};
 use sw_api_types::{TimeRange, TrackId, TrackRef};
 use ww_api::prelude::*;
 
-/// Most results `list` answers: [SPECTROGRAMS_MAX], [BURSTS_MAX] and [RATES_MAX] together.
-pub const ANALYSES_MAX: usize = 192;
-const _: () = assert!(ANALYSES_MAX == SPECTROGRAMS_MAX + BURSTS_MAX + RATES_MAX, "every kind's results fit");
+/// Most results `list` answers: [SPECTROGRAMS_MAX], [BURSTS_MAX], [RATES_MAX] and [FILTERS_MAX] together.
+pub const ANALYSES_MAX: usize = 256;
+const _: () = assert!(ANALYSES_MAX == SPECTROGRAMS_MAX + BURSTS_MAX + RATES_MAX + FILTERS_MAX, "every kind's results fit");
 /// Most presets of the settings listed.
 pub const PRESETS_MAX: usize = 32;
 /// Longest name of a preset, in bytes.
@@ -41,6 +41,8 @@ pub enum AnalysisKind {
     Bursts,
     /// The events of an events track counted per window (TL-17): a series lane.
     Rate,
+    /// The events of an events track whose field passes a filter (TL-263): an events lane.
+    Filter,
 }
 
 /// One of the result lanes an analysis of a kind has over a track, numbered from 0 in the order they were added: a
@@ -57,6 +59,8 @@ pub enum AnalysisSettings<'i> {
     Bursts(BurstsSettings),
     /// The rate of an events track.
     Rate(RateSettings<'i>),
+    /// A filter track of an events track.
+    Filter(FilterSettings<'i>),
 }
 
 /// One part of an analysis's lane, as `list` lists it: its input, its settings, its job and its output.
@@ -68,6 +72,8 @@ pub enum AnalysisInfo<'i> {
     Bursts(BurstsInfo),
     /// A part of a rate lane.
     Rate(RateInfo<'i>),
+    /// A part of a filter lane.
+    Filter(FilterInfo<'i>),
 }
 
 /// A named set of an analysis's settings, from the app's settings: "Ice crackle".
@@ -107,6 +113,8 @@ pub struct AnalysesByKind {
     pub bursts: Vec<BurstsInfo>,
     /// The parts of rate lanes.
     pub rates: Vec<RateInfoOwned>,
+    /// The parts of filter lanes.
+    pub filters: Vec<FilterInfoOwned>,
 }
 
 #[cfg(feature = "std")]
@@ -119,6 +127,7 @@ impl AnalysesByKind {
                 AnalysisInfoOwned::Spectrogram(info) => apart.spectrograms.push(info),
                 AnalysisInfoOwned::Bursts(info) => apart.bursts.push(info),
                 AnalysisInfoOwned::Rate(info) => apart.rates.push(info),
+                AnalysisInfoOwned::Filter(info) => apart.filters.push(info),
                 AnalysisInfoOwned::Unknown(_) => {}
             }
         }
@@ -150,6 +159,14 @@ impl From<RateSettingsOwned> for AnalysisSettingsOwned {
     }
 }
 
+/// Filter settings as the settings of an analysis to run.
+#[cfg(feature = "std")]
+impl From<FilterSettingsOwned> for AnalysisSettingsOwned {
+    fn from(settings: FilterSettingsOwned) -> Self {
+        Self::Filter(settings)
+    }
+}
+
 /// The analyses of the caller's session.
 #[ww_trait(local = "Analyses")]
 pub trait AnalysesApi {
@@ -161,6 +178,8 @@ pub trait AnalysesApi {
     /// - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid.
     /// - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines;
     ///   with a filter only those whose field is in its range.
+    /// - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames
+    ///   of an ID range.
     #[effect(edit, job)]
     fn start(track: TrackRef, lane: Option<ResultLane>, settings: AnalysisSettings<'i>) -> Result<JobId, SessionError>;
 
@@ -181,7 +200,7 @@ pub trait AnalysesApi {
     #[effect(edit)]
     fn drop(track: TrackRef, kind: AnalysisKind, lane: ResultLane) -> Result<(), SessionError>;
 
-    /// Keeps derived track `track`, a spectrogram's, bursts' or rate's, with the project from now on: its data is
+    /// Keeps derived track `track`, a spectrogram's, bursts', rate's or filter's, with the project from now on: its data is
     /// saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.
     #[effect(edit)]
     fn keep(track: TrackRef) -> Result<(), SessionError>;

@@ -3,6 +3,7 @@
 //! lane alone says nothing, and one whose siblings differ in nothing says its number. A span analysis's head always
 //! names its span, "10 ms – 30 ms", and its siblings' say "whole track" (TL-255).
 
+use crate::filter::filtered;
 use crate::offers::{Known, time_words};
 use std::collections::BTreeMap;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
@@ -53,6 +54,11 @@ pub fn of(known: &Known) -> Vec<Head> {
     heads.extend(siblings("bursts", lanes));
     let lanes = known.rates.iter().map(|r| (r.input, r.lane, r.output.track, r.span, rate(&r.settings)));
     heads.extend(siblings("rate", lanes));
+    let lanes = known
+        .filters
+        .iter()
+        .map(|f| (f.input, f.lane, f.output.track, f.span, vec![filtered(&f.settings.filter)]));
+    heads.extend(siblings("filter", lanes));
     heads
 }
 
@@ -158,14 +164,7 @@ fn bursts(settings: BurstsSettings) -> Vec<String> {
 
 /// A rate's settings in words: its window, its step and its filter.
 fn rate(settings: &RateSettingsOwned) -> Vec<String> {
-    let filter = match &settings.filter {
-        None => "every event".to_owned(),
-        Some(f) => {
-            let above = f.above.map(|v| format!(" over {v}")).unwrap_or_default();
-            let below = f.below.map(|v| format!(" under {v}")).unwrap_or_default();
-            format!("{}{above}{below}", f.field.as_str())
-        }
-    };
+    let filter = settings.filter.as_ref().map_or_else(|| "every event".to_owned(), filtered);
     vec![
         format!("window {}", time_words(settings.window)),
         format!("step {}", time_words(settings.step)),
