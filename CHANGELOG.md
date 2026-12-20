@@ -22,6 +22,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A CAN bus's frame track carries its frames' type, so a filter reads their fields (CAN-2).
 - The audio input panel: a card's probe, settings, gain and mute, live readings, notices, Record and Stop (DEV-20).
 - A sound card serves its levels, counters and clock while it records, and probes again on system changes (DEV-19).
+- `session.analyses.start` copies the events whose field is in a range to a labelled lane of their own (TL-263).
+- `session.analyses.start` counts events per bin of a field and per window as a heat-map lane (TL-264).
+- The demo loop records CAN frames through 8 filter lanes, then folds them into an ID heat map (PLAT-61).
 
 ### Changed
 

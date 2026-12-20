@@ -1,8 +1,16 @@
 //! The eventfull producers the analyses run over a track of the store: each writes its result as a run of its own.
+//!
+//! [bursts] finds the bursts of a series track; [follow] runs a producer over an events track: the rate ([rate]), the
+//! events whose field passes a filter ([filter]) and their counts per bin of a field ([heat_map]). `sw_jobs` runs them
+//! as a session's jobs, the start page's demo runs them in a store of its own. [recorded] finds a result again in a
+//! project opened later.
 
 pub mod bursts;
+pub mod filter;
+pub mod follow;
+pub mod heat_map;
 pub mod rate;
-pub(crate) mod recorded;
+pub mod recorded;
 
 use eventfull_core::{ClockSpan, RunId, TrackId};
 use eventfull_store::{Aborted, Store, StoreError};

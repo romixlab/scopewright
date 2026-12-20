@@ -50,8 +50,14 @@ This file is the single source of truth for what Scopewright does, what is broke
   `pwm.rs`, `scene/pwm.rs`; the tile in `crates/ui/sw_timeline_ui/src/demo.rs`).
 - 📋 **PLAT-60 Demo project**: the empty timeline's *Try the demo* stops the loop and opens every scene as an untitled
   project to explore, each scene a tape. The live fake Portwright stays PLAT-10.
-- 📋 **PLAT-61 Demo CAN**: a CAN bus with 8 filter tracks (TL-263) draws the word in frame densities, bursts as
+- ✅ **PLAT-61 Demo CAN**: a CAN bus with 8 filter tracks (TL-263) draws the word in frame densities, bursts as
   vertical strokes and dense runs as horizontal ones; the filters then fold into an ID heat map (TL-264).
+  - Done: scene 5 records about 10,000 frames at 500 kbit/s over 6 s, a row of the word 4 identifiers, a column
+    50 ms; each frame carries the letter it draws. 8 filters of 16 identifiers follow the frames live, the top lane the
+    highest. Then the filter lanes fold into one heat map of frames per identifier (`crates/domain/sw_demo/src/can.rs`,
+    `scene/can.rs`). The filters and the heat map are the app's producers (`sw_producers`), which read the frames'
+    identifiers with the app's API snapshots.
+  - Tests: `sw_demo/tests/it/main.rs` (the frames pass the filters whole, the heat map's grid is 120 by 32).
 - 📋 **PLAT-3 Translations**: every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then
   denies literals.
 - 📋 **PLAT-4 `--version` on Windows**: a release build has no console, so the line is lost there.
@@ -964,10 +970,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: `session.analyses.start_span` starts a new lane over a span of session time; each part reads and shows its
     run over the span alone, and a lane keeps its span through new settings (`sw_jobs/src/analysis/span.rs`,
     `lane.rs`). The producer's settings hold the span, so the run's record and the recipe keep it; each info names its
-    span. A head names it, "10 ms – 30 ms" (`sw_jobs/src/heads.rs`). The selection's menu offers Analyse span per
-    track it covers, off where the span holds no run of it (`sw_jobs/src/offers.rs` `span_offers`,
+    span. A head names it, "10 ms – 30 ms" (`sw_jobs/src/heads.rs`, `words.rs`). The selection's menu offers Analyse
+    span per track it covers, off where the span holds no run of it (`sw_jobs/src/offers.rs` `span_offers`,
     `sw_timeline_ui/src/analyse.rs` `span_actions`). Tests: `sw_commands/tests/it/span.rs`, `sw_jobs/src/heads.rs`,
-    `sw_timeline_ui/tests/it/span.rs` with the snapshot `span_spectrogram_hover`.
+    `words.rs`, `sw_timeline_ui/tests/it/span.rs` with the snapshot `span_spectrogram_hover`.
 - ✅ **TL-256 Lane body menu**: a right click anywhere on a track's lane body opens the lane's menu, as on its head;
   over the selection the selection's menu opens instead. eventfull's TL-257 (`widget/heads.rs`). Test:
   `sw_timeline_ui/tests/it/spectrogram.rs` `a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour`.
@@ -1004,9 +1010,28 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_timeline_ui/src/xy.rs`).
   - Tests: `sw_timeline_ui/tests/it/xy.rs` (a stereo clip draws a circle, a click moves the cursor),
     `sw_commands/tests/it/analyses.rs` and `layouts.rs`.
-- 📋 **TL-263 Filter tracks**: a child events track of the events whose field passes a filter, such as CAN frames of an
+- ✅ **TL-263 Filter tracks**: a child events track of the events whose field passes a filter, such as CAN frames of an
   ID range, as a lane under its source.
-- 📋 **TL-264 ID heat map**: events per key bin per time window, such as CAN frames per ID, as a heat-map lane.
+  - Done: `session.analyses.start` filters an events track as a job with eventfull's filter producer (its AX-33): the
+    events whose numeric field is in a range are copied whole to a track of the result's run, labelled as the settings
+    say, shown once an event passes. A track takes several filters, a lane each. `session.analyses.list` lists them,
+    also those of a saved project opened again, and `session.analyses.drop` drops them (`sw_jobs/src/filter.rs`,
+    `sw_jobs/src/producer/filter.rs`). Rate and filter run through eventfull's `EventsProducer` in one wrapper
+    (`sw_jobs/src/producer/follow.rs`) and share their jobs, recipes and refusals (`sw_jobs/src/follow.rs`).
+  - Done: an events lane's menu shows Analyse ▸ Filter, off, saying that the command sets field and range; the filter
+    lane's menu says what it passes, computes waiting runs and removes it (`sw_timeline_ui/src/analyse.rs`).
+  - Tests: `sw_commands/tests/it/filter.rs`.
+- ✅ **TL-264 ID heat map**: events per key bin per time window, such as CAN frames per ID, as a heat-map lane.
+  - Done: `session.analyses.start` counts an events track per bin of a numeric field and per window as a job with
+    eventfull's histogram producer (its AX-34): a grid track the timeline draws as a heat-map lane, labelled as the
+    settings say. Bins are an origin, a width and a count at a power of ten. A track takes several heat maps, a lane
+    each; `session.analyses.list` lists them, also those of a saved project opened again, and `session.analyses.drop`
+    drops them (`sw_jobs/src/heat_map.rs`, `sw_jobs/src/producer/heat_map.rs`, `sw_session_api/src/heat_map.rs`).
+  - Done: an events lane's menu shows Analyse ▸ Heat map, off, saying that the command sets field and bins; the heat
+    map's lane menu says what it counts, computes waiting runs and removes it (`sw_timeline_ui/src/analyse.rs`).
+  - Tests: `sw_commands/tests/it/heat_map.rs`.
+- 📋 **TL-265 Filter from the menu**: Analyse ▸ Filter asks for the field and its range in the lane's menu, from the
+  fields the events' type names, and starts the filter track (TL-263).
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

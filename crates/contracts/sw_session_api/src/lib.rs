@@ -33,12 +33,20 @@ use ww_si::units::{Byte, Entry, Event, Item};
 use ww_si::{Count, Index, Millis, Nanos, Permille, Secs, Seq};
 
 mod bursts;
+mod filter;
+mod heat_map;
 mod rate;
 mod spectrogram;
 pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
-pub use rate::{FIELD_NAMES_MAX, FIELD_PATH_MAX, RATES_MAX, RateFilter, RateInfo, RateSettings};
+pub use filter::{FIELD_NAMES_MAX, FIELD_PATH_MAX, FILTER_LABEL_MAX, FILTERS_MAX, FieldFilter, FilterInfo, FilterSettings};
 #[cfg(feature = "std")]
-pub use rate::{RateFilterOwned, RateInfoOwned, RateSettingsOwned};
+pub use filter::{FieldFilterOwned, FilterInfoOwned, FilterSettingsOwned};
+pub use heat_map::{HEAT_MAP_BINS_MAX, HEAT_MAP_FIELD_MAX, HEAT_MAP_LABEL_MAX, HEAT_MAPS_MAX, HeatMapInfo, HeatMapSettings};
+#[cfg(feature = "std")]
+pub use heat_map::{HeatMapInfoOwned, HeatMapSettingsOwned};
+pub use rate::{RATES_MAX, RateInfo, RateSettings};
+#[cfg(feature = "std")]
+pub use rate::{RateInfoOwned, RateSettingsOwned};
 pub use spectrogram::{FFT_MAX, FFT_MIN, SPECTROGRAMS_MAX, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
 
 /// Most sessions one process keeps open.

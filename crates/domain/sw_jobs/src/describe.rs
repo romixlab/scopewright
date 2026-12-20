@@ -2,9 +2,9 @@
 //! class by whether it was cut, every feature the detector found. Its fields are those features in their units, by
 //! the names a rate's filter reads (TL-17).
 
-use crate::producer::bursts::{BURST_CRATE, BURST_PATH, Burst};
 use eventfull_view::decode::float;
 use sw_capture::{Describe, Description, FieldValue, ItemKind};
+use sw_producers::bursts::{BURST_CRATE, BURST_PATH, Burst};
 use ww_api::shrink_wrap::DeserializeShrinkWrap as _;
 
 /// Class of a burst that ended where the signal went quiet.

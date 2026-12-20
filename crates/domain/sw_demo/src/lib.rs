@@ -21,8 +21,14 @@
 //! low-pass filter under it. Their duties follow the wordmark's outline at constant speed, so the two filtered outputs,
 //! drawn against each other in an XY view ([Director::xy]), trace the word as a pen plotter would. Then the view zooms
 //! into a few carrier periods.
+//!
+//! Scene 5, CAN (PLAT-61): about 10 000 frames of a 500 kbit/s bus whose identifiers draw the wordmark 32 rows
+//! high record for 6 s under 8 filter lanes of 16 identifiers each, in which the word appears in densities;
+//! the filter lanes then fold into one heat map of frames per identifier, the word at 4 times their height. The filters
+//! and the heat map are the app's own producers.
 
 pub mod bits;
+mod can;
 mod director;
 pub mod font;
 mod outline;
@@ -34,4 +40,4 @@ mod wordmark;
 mod zoom;
 
 pub use director::{Camera, DemoError, Director, LOOP, STEP_MAX};
-pub use scene::{GPIO_LABEL, Lane, LaneKind, PWM_LABELS, XyPair};
+pub use scene::{CAN_LABEL, FILTERS, GPIO_LABEL, HEAT_MAP_LABEL, Lane, LaneKind, PWM_LABELS, XyPair};

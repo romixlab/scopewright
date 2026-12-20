@@ -3,12 +3,12 @@
 //! lane alone says nothing, and one whose siblings differ in nothing says its number. A span analysis's head always
 //! names its span, "10 ms – 30 ms", and its siblings' say "whole track" (TL-255).
 
-use crate::offers::{Known, time_words};
+use crate::filter::filtered;
+use crate::offers::Known;
+use crate::words::{span_words, time_words};
 use std::collections::BTreeMap;
-use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
-use sw_session_api::{BurstsSettings, RateSettingsOwned, ResultLane, Thresholds};
-use ww_si::exact_units::prefix::{Micro, Nano};
-use ww_si::{Nanos, Rounding};
+use sw_api_types::{TimeRange, TrackId, TrackRef};
+use sw_session_api::{BurstsSettings, HeatMapSettingsOwned, RateSettingsOwned, ResultLane, Thresholds};
 
 /// What a result lane over every run whole says beside a span analysis's.
 const WHOLE: &str = "whole track";
@@ -53,6 +53,13 @@ pub fn of(known: &Known) -> Vec<Head> {
     heads.extend(siblings("bursts", lanes));
     let lanes = known.rates.iter().map(|r| (r.input, r.lane, r.output.track, r.span, rate(&r.settings)));
     heads.extend(siblings("rate", lanes));
+    let lanes = known
+        .filters
+        .iter()
+        .map(|f| (f.input, f.lane, f.output.track, f.span, vec![filtered(&f.settings.filter)]));
+    heads.extend(siblings("filter", lanes));
+    let lanes = known.heat_maps.iter().map(|h| (h.input, h.lane, h.output.track, h.span, heat_map(&h.settings)));
+    heads.extend(siblings("heat map", lanes));
     heads
 }
 
@@ -108,20 +115,6 @@ fn head(kind: &str, (lane, alone): (&Lane, bool), differing: &[usize]) -> Head {
     Head { track: lane.output, text, hover }
 }
 
-/// `span` in words: "10 ms – 30 ms", from the session's zero, each end to the nearest microsecond.
-pub(crate) fn span_words(span: TimeRange) -> String {
-    format!("{} – {}", at_words(span.start), at_words(span.end))
-}
-
-/// `at` in words from the session's zero, to the nearest microsecond: "1.5 s", "-20 ms" before it.
-fn at_words(at: SessionTime) -> String {
-    let raw = at.raw();
-    let sign = if raw < 0 { "-" } else { "" };
-    let exact = Nanos::new(raw.unsigned_abs());
-    let near = exact.to_rounded::<Micro, u64>(Rounding::NearestAway).and_then(|micros| micros.to::<Nano, u64>());
-    format!("{sign}{}", time_words(near.unwrap_or(exact)))
-}
-
 /// A spectrogram's settings in words: its FFT size, window, overlap and engine.
 #[cfg(not(target_arch = "wasm32"))]
 fn spectrogram(settings: sw_session_api::SpectrogramSettings) -> Vec<String> {
@@ -158,14 +151,7 @@ fn bursts(settings: BurstsSettings) -> Vec<String> {
 
 /// A rate's settings in words: its window, its step and its filter.
 fn rate(settings: &RateSettingsOwned) -> Vec<String> {
-    let filter = match &settings.filter {
-        None => "every event".to_owned(),
-        Some(f) => {
-            let above = f.above.map(|v| format!(" over {v}")).unwrap_or_default();
-            let below = f.below.map(|v| format!(" under {v}")).unwrap_or_default();
-            format!("{}{above}{below}", f.field.as_str())
-        }
-    };
+    let filter = settings.filter.as_ref().map_or_else(|| "every event".to_owned(), filtered);
     vec![
         format!("window {}", time_words(settings.window)),
         format!("step {}", time_words(settings.step)),
@@ -173,12 +159,21 @@ fn rate(settings: &RateSettingsOwned) -> Vec<String> {
     ]
 }
 
+/// A heat map's settings in words: its window, its step and its bins.
+fn heat_map(settings: &HeatMapSettingsOwned) -> Vec<String> {
+    vec![
+        format!("window {}", time_words(settings.window)),
+        format!("step {}", time_words(settings.step)),
+        crate::heat_map::counted(settings),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_api_types::RunId;
+    use sw_api_types::{RunId, SessionTime};
     use sw_session_api::{BurstsInfo, JobId};
-    use ww_si::Count;
+    use ww_si::{Count, Nanos};
 
     /// Bursts on lane `lane` of track 1 with `settings`, written to track `output`.
     fn found(lane: u32, output: u64, settings: BurstsSettings) -> BurstsInfo {
@@ -243,16 +238,5 @@ mod tests {
         };
         let texts: Vec<String> = of(&known).into_iter().map(|h| h.text).collect();
         assert_eq!(texts, ["#1", "#2"]);
-    }
-
-    /// `at_words` rounds to the nearest microsecond, ties away from zero (TL-255): locks the typed rounding `at_words`
-    /// moved to, in place of a plain scale constant.
-    #[test]
-    fn at_words_rounds_to_the_nearest_microsecond_ties_away_from_zero() {
-        let at = |ns: i64| SessionTime::new(Nanos::new(ns));
-        assert_eq!(at_words(at(1_499)), "1 µs", "below the tie, down");
-        assert_eq!(at_words(at(1_500)), "2 µs", "a tie, away from zero");
-        assert_eq!(at_words(at(2_500)), "3 µs", "a tie, away from zero");
-        assert_eq!(at_words(at(-2_500)), "-3 µs", "a tie before zero, away from zero");
     }
 }

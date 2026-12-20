@@ -2,12 +2,13 @@
 
 use crate::bits::WORD_SAMPLES;
 use crate::pen;
-use crate::scene::{Bits, Lane, Pwm, RECORDING, Scene, Sound, XyPair};
+use crate::scene::{Bits, Can, Lane, Pwm, RECORDING, Scene, Sound, XyPair};
 use crate::zoom::{self, ZOOM};
 use sw_capture::eventfull_store::StoreError;
 use sw_capture::{CaptureError, Captures, Tick, TickSpan};
 use sw_sound::SoundError;
 use ww_si::Micros;
+use ww_snapshots::Resolver;
 
 /// How long scene 1, bits, shows: the word records for 6.1 s, then the whole word holds.
 const BITS: Micros<u32> = Micros::new(9_000_000);
@@ -30,14 +31,21 @@ const PWM_START: Micros<u32> = Micros::new(SOUND_START.get() + SOUND.get());
 /// How long scene 4 shows: the pen draws for 8 s, the view zooms into the PWM in 2 s, then holds with the whole word.
 const PWM: Micros<u32> = Micros::new(13_000_000);
 
+/// When scene 5, CAN, begins in a store of its own.
+const CAN_START: Micros<u32> = Micros::new(PWM_START.get() + PWM.get());
+
+/// How long scene 5 shows: the frames record for 6 s and hold 2 s, then the filter lanes fold into the heat map,
+/// which holds.
+const CAN: Micros<u32> = Micros::new(15_000_000);
+
 /// How long the scenes show, before the rest.
-const SCENES: Micros<u32> = Micros::new(PWM_START.get() + PWM.get());
+const SCENES: Micros<u32> = Micros::new(CAN_START.get() + CAN.get());
 
 /// How long the plain start page shows before the loop starts again.
 const REST: Micros<u32> = Micros::new(3_000_000);
 
 /// How long the loop lasts, every scene and the rest.
-pub const LOOP: Micros<u32> = Micros::new(45_000_000);
+pub const LOOP: Micros<u32> = Micros::new(60_000_000);
 
 /// The most the loop moves on in one step: a frame late by more, such as after the window was hidden, does not skip
 /// a scene.
@@ -55,6 +63,10 @@ pub enum DemoError {
     Store(StoreError),
     /// The sound's spectrogram could not be computed.
     Sound(SoundError),
+    /// A filter lane of the CAN frames could not be written.
+    Filter(eventfull_filter::Error),
+    /// The heat map of the CAN frames could not be counted.
+    HeatMap(eventfull_histogram::Error),
 }
 
 impl core::fmt::Display for DemoError {
@@ -63,6 +75,8 @@ impl core::fmt::Display for DemoError {
             Self::Capture(_) => f.write_str("the demo's capture failed"),
             Self::Store(_) => f.write_str("the demo's store refused its samples"),
             Self::Sound(_) => f.write_str("the demo's spectrogram failed"),
+            Self::Filter(_) => f.write_str("the demo's filter lane failed"),
+            Self::HeatMap(_) => f.write_str("the demo's heat map failed"),
         }
     }
 }
@@ -73,6 +87,8 @@ impl core::error::Error for DemoError {
             Self::Capture(e) => Some(e),
             Self::Store(e) => Some(e),
             Self::Sound(e) => Some(e),
+            Self::Filter(e) => Some(e),
+            Self::HeatMap(e) => Some(e),
         }
     }
 }
@@ -92,6 +108,18 @@ impl From<StoreError> for DemoError {
 impl From<SoundError> for DemoError {
     fn from(e: SoundError) -> Self {
         Self::Sound(e)
+    }
+}
+
+impl From<eventfull_filter::Error> for DemoError {
+    fn from(e: eventfull_filter::Error) -> Self {
+        Self::Filter(e)
+    }
+}
+
+impl From<eventfull_histogram::Error> for DemoError {
+    fn from(e: eventfull_histogram::Error) -> Self {
+        Self::HeatMap(e)
     }
 }
 
@@ -119,12 +147,15 @@ pub struct Director {
     start: Micros<u32>,
     /// Scenes begun since the director was made: one more is another store.
     begun: u64,
+    /// What finds the API snapshots the bundle of a scene's items leaves out: the CAN frames' identifiers need them.
+    snapshots: Option<&'static Resolver>,
 }
 
 impl Director {
-    /// A director at the loop's start, before its first step.
-    pub fn new() -> Self {
-        Self::default()
+    /// A director at the loop's start, before its first step, whose scenes read their items' fields with `snapshots`:
+    /// without, scene 5's filters refuse the frames.
+    pub fn new(snapshots: Option<&'static Resolver>) -> Self {
+        Self { snapshots, ..Self::default() }
     }
 
     /// Moves the loop on by `by`, at most [STEP_MAX]: begins the scene due, writes what it records, and drops a scene
@@ -146,7 +177,7 @@ impl Director {
         }
         let Some(start) = start else { return Ok(()) };
         if self.scene.is_none() {
-            self.scene = Some(begin(start)?);
+            self.scene = Some(begin(start, self.snapshots)?);
             self.start = start;
             self.begun += 1;
         }
@@ -189,13 +220,15 @@ impl Director {
 
     /// How the view shows the scene now: following while the word records, then fitting it whole, then diving into
     /// it in scene 2; following the sound as it records, then fitting it whole while its spectrogram paints; following
-    /// the PWM as it records, then zooming into a few of its periods.
+    /// the PWM as it records, then zooming into a few of its periods; following the CAN frames as they record, then
+    /// fitting them whole.
     pub fn camera(&self) -> Camera {
         match &self.scene {
             Some(Scene::Bits(_)) if self.at >= BITS => Camera::Show(zoom::span_at(Micros::new(self.at.get() - BITS.get()))),
             Some(Scene::Bits(bits)) if bits.written.get() == WORD_SAMPLES.get() => Camera::Fit(zoom::word_span()),
             Some(Scene::Sound(_)) if self.scene_time() >= RECORDING => Camera::Fit(Sound::span()),
             Some(Scene::Pwm(_)) => Pwm::span_at(self.scene_time()).map_or(Camera::Follow, Camera::Show),
+            Some(Scene::Can(can)) if !can.recording() => Camera::Fit(Can::span()),
             _ => Camera::Follow,
         }
     }
@@ -223,11 +256,12 @@ impl Director {
     }
 }
 
-/// The scene that begins at `start` into the loop, in a store of its own.
-fn begin(start: Micros<u32>) -> Result<Scene, DemoError> {
+/// The scene that begins at `start` into the loop, in a store of its own, reading items with `snapshots`.
+fn begin(start: Micros<u32>, snapshots: Option<&'static Resolver>) -> Result<Scene, DemoError> {
     Ok(match start {
         start if start == SOUND_START => Scene::Sound(Sound::begin()?),
         start if start == PWM_START => Scene::Pwm(Pwm::begin()?),
+        start if start == CAN_START => Scene::Can(Can::begin(snapshots)?),
         _ => Scene::Bits(Bits::begin()?),
     })
 }
@@ -237,7 +271,8 @@ fn start_of(at: Micros<u32>) -> Option<Micros<u32>> {
     match at {
         at if at < SOUND_START => Some(Micros::new(0)),
         at if at < PWM_START => Some(SOUND_START),
-        at if at < SCENES => Some(PWM_START),
+        at if at < CAN_START => Some(PWM_START),
+        at if at < SCENES => Some(CAN_START),
         _ => None,
     }
 }

@@ -1,0 +1,48 @@
+//! The producers over a store: a result follows its input while the input is still written.
+
+use std::sync::Arc;
+use sw_capture::eventfull_store::{RunOptions, Store};
+use sw_capture::{Captures, EventsTrack, SessionClock, Tick, TrackHints};
+use sw_producers::rate::{Rate, RateSettings};
+use ww_self::signature::no_resolve;
+use ww_si::Nanos;
+
+/// A track of text items.
+const TEXT: EventsTrack<'static> = EventsTrack {
+    label: "text",
+    dimensions: &[],
+    item_crate: sw_items::ITEMS_VERSION,
+    item_path: "Text",
+    item_wire: sw_items::WIRE,
+    spans: false,
+};
+
+/// Events of the input, a millisecond apart.
+const EVENTS: i64 = 40;
+
+/// A rate begun while its input is written reads, step by step, what the input sealed after it began.
+#[test]
+fn a_follow_reads_what_its_input_seals_after_it_began() {
+    let captures = Captures::in_memory(SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
+    let store: &Arc<Store> = captures.store();
+    let mut capture = captures.begin(7).expect("a run");
+    let (track, mut writer) = capture.add_events(&TEXT, TrackHints::default()).expect("a track");
+    let push = |writer: &mut sw_capture::eventfull_store::EventsWriter, events: core::ops::Range<i64>| {
+        for at in events {
+            writer.push(Tick(at * 1_000_000), Tick(at * 1_000_000), 0, &[]).expect("an event");
+        }
+        writer.seal().expect("sealed");
+    };
+    push(&mut writer, 0..EVENTS / 2);
+    let settings = RateSettings::every(Nanos::new(10_000_000), Nanos::new(10_000_000));
+    let options = RunOptions { nonce: 8, ..RunOptions::deterministic() };
+    let mut rate = Rate::begin(store, (capture.id(), track), (&settings, options), (None, &no_resolve)).expect("the rate");
+    let early = rate.step().expect("a step");
+    assert_eq!((early.read.get(), early.sealed.get()), (20, 20), "the events sealed before it began");
+    push(&mut writer, EVENTS / 2..EVENTS);
+    let late = rate.step().expect("a step");
+    assert_eq!((late.read.get(), late.sealed.get()), (40, 40), "the events sealed after it began");
+    drop(writer);
+    capture.close().expect("the input closed");
+    rate.finish().expect("the rate closed");
+}

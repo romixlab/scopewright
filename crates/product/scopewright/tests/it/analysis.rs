@@ -6,8 +6,8 @@ use scopewright::session::Session;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::TrackRef;
 use sw_api::sw_session_api::{
-    Analyses as _, AnalysesByKind, BurstsSettings, FIELD_PATH_MAX, FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX,
-    RateFilterOwned, RateSettingsOwned, ResultLane, Session as _, Tapes as _,
+    Analyses as _, AnalysesByKind, BurstsSettings, FIELD_PATH_MAX, FieldFilterOwned, FilePathOwned, JobId, JobStateOwned, Jobs as _,
+    PROJECT_PATH_MAX, RateSettingsOwned, ResultLane, Session as _, Tapes as _,
 };
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
@@ -61,7 +61,7 @@ fn a_rate_filters_on_a_bursts_peak_by_the_embedded_snapshots() {
     let session = Session::new("roman", [1; 16]);
     let input = bursts(&session, dir.path());
     let field = MaxLen::<String, FIELD_PATH_MAX>::new("peak".to_owned()).expect("short");
-    let filter = RateFilterOwned { field, above: Some(0.25), below: None };
+    let filter = FieldFilterOwned { field, above: Some(0.25), below: None };
     let settings = RateSettingsOwned {
         filter: Some(filter),
         ..RateSettingsOwned::every(Nanos::new(350_000_000), Nanos::new(350_000_000))

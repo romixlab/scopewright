@@ -108,6 +108,12 @@ libm = { version = "0.2", default-features = false }
 eventfull_bursts = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The rate of an events track as a series track: events per window (TL-17)
 eventfull_rate = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# What eventfull's producers over a track share: one trait runs the rate, the filter and the histogram (TL-263)
+eventfull_follow = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# The events of a track whose field passes a filter, as a track of their own: CAN frames of an ID range (TL-263)
+eventfull_filter = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# The events of a track counted per bin of a field and per window, as a grid: CAN frames per ID (TL-264)
+eventfull_histogram = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The events of a track as a table, one row per event, linked to the timeline (TL-18)
 eventfull_table = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names
@@ -209,6 +215,7 @@ sw_launch = { path = "crates/product/sw_launch" }
 sw_layouts = { path = "crates/foundation/sw_layouts" }
 sw_layouts_api = { path = "crates/contracts/sw_layouts_api", default-features = false }
 sw_library_api = { path = "crates/contracts/sw_library_api", default-features = false }
+sw_producers = { path = "crates/domain/sw_producers" }
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
 sw_log = { path = "crates/domain/sw_log" }
