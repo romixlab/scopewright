@@ -26,7 +26,6 @@ pub(crate) use keep::{keep, keep_one};
 pub(crate) use span::Window;
 
 use crate::jobs::{Ended, Stop};
-use crate::producer::Recorded;
 use crate::work::{Host, Reply, Work, locked};
 use eventfull_core::ClockSpan;
 use std::collections::BTreeSet;
@@ -35,6 +34,7 @@ use sw_api_types::{ActorId, LimitError, LookupError, RunId, SessionTime, TimeRan
 use sw_capture::eventfull_store::{RunOptions, Store};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_items::derived::{DerivedData, DerivedOwned};
+use sw_producers::Recorded;
 use sw_session_api::{ChangeKind, JobId, ResultLane, SessionError};
 use sw_settings::{AddedRun, AnalysisSettings, SaveData};
 use wire_weaver::call::CallError;

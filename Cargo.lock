@@ -6007,13 +6007,13 @@ dependencies = [
  "sw_api_types",
  "sw_capture",
  "sw_items",
+ "sw_producers",
  "sw_session",
  "sw_session_api",
  "sw_settings",
  "sw_sound",
  "wire_weaver",
  "ww_api",
- "ww_self",
  "ww_si",
  "ww_snapshots",
 ]
@@ -6174,6 +6174,22 @@ version = "0.29.0"
 dependencies = [
  "sw_api",
  "sw_portwright",
+]
+
+[[package]]
+name = "sw_producers"
+version = "0.29.0"
+dependencies = [
+ "eventfull_bursts",
+ "eventfull_core",
+ "eventfull_filter",
+ "eventfull_follow",
+ "eventfull_histogram",
+ "eventfull_rate",
+ "eventfull_store",
+ "wire_weaver",
+ "ww_self",
+ "ww_si",
 ]
 
 [[package]]

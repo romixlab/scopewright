@@ -1,0 +1,30 @@
+[package]
+name = "sw_producers"
+description = "The eventfull producers run over a track of the store, such as the bursts of a series and the rate of an events track, each writing its result as a run of its own"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# The bursts of a series track found as events (TL-15)
+eventfull_bursts = { workspace = true }
+eventfull_core = { workspace = true, features = ["std"] }
+# The trait the rate, the filter and the heat map run through (TL-263)
+eventfull_follow = { workspace = true }
+# The events of a track whose field passes a filter (TL-263)
+eventfull_filter = { workspace = true }
+# The events of a track counted per bin of a field and per window: CAN frames per ID (TL-264)
+eventfull_histogram = { workspace = true }
+# The rate of an events track as a series (TL-17)
+eventfull_rate = { workspace = true }
+eventfull_store = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

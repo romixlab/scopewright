@@ -9,12 +9,12 @@
 use crate::analysis::{self, Entry, Kind};
 use crate::follow::FollowKind;
 use crate::offer::Offer;
-use crate::producer::filter::{Filter, FilterSettings};
 use crate::work::{Host, Reply};
 use eventfull_filter::{FilterOwned, Producer};
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackRef};
 use sw_capture::TickSpan;
+use sw_producers::filter::{Filter, FilterSettings};
 use sw_session_api::{FILTERS_MAX, FieldFilterOwned, FilterInfoOwned, FilterSettingsOwned, JobId, ResultLane};
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
@@ -41,7 +41,7 @@ pub(crate) static KIND: Kind<FilterSettingsOwned> = Kind {
     found: analysis::found::<Filter>,
     save: |settings| settings.filter.save,
     added: |settings| settings.filter.added,
-    reads: |store, input| crate::producer::follow::follows(store, (input.run, input.track)),
+    reads: |store, input| sw_producers::follow::follows(store, (input.run, input.track)),
 };
 
 /// Filters the events of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per run on it

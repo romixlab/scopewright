@@ -8,12 +8,12 @@
 use crate::analysis::{self, Entry, Kind};
 use crate::follow::FollowKind;
 use crate::offer::Offer;
-use crate::producer::heat_map::{HeatMap, HeatMapSettings};
 use crate::work::{Host, Reply};
 use eventfull_histogram::{Producer, TILE_BINS_DEFAULT};
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackRef};
 use sw_capture::TickSpan;
+use sw_producers::heat_map::{HeatMap, HeatMapSettings};
 use sw_session_api::{HEAT_MAP_BINS_MAX, HEAT_MAPS_MAX, HeatMapInfoOwned, HeatMapSettingsOwned, JobId, ResultLane};
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
@@ -42,7 +42,7 @@ pub(crate) static KIND: Kind<HeatMapSettingsOwned> = Kind {
     found: analysis::found::<HeatMap>,
     save: |settings| settings.heat_map.save,
     added: |settings| settings.heat_map.added,
-    reads: |store, input| crate::producer::follow::follows(store, (input.run, input.track)),
+    reads: |store, input| sw_producers::follow::follows(store, (input.run, input.track)),
 };
 
 /// Counts the events of lane `lane` of `input`'s track per bin and window with `settings` as jobs of `actor`, a part

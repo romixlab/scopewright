@@ -6,13 +6,13 @@
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
 use crate::offer::{Offer, choice};
-use crate::producer::recorded;
 use crate::work::{Host, Reply, UNREAD, settings_refused};
 use std::num::NonZeroUsize;
 use std::sync::{Arc, LazyLock};
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
 use sw_capture::{Captures, TickSpan};
+use sw_producers::recorded;
 use sw_session_api::{
     JobId, ResultLane, SPECTROGRAMS_MAX, SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow,
 };

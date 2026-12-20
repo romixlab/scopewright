@@ -20,7 +20,6 @@ mod jobs;
 mod kinds;
 mod offer;
 pub mod offers;
-mod producer;
 pub mod rate;
 pub mod recipes;
 #[cfg(not(target_arch = "wasm32"))]
@@ -35,6 +34,6 @@ pub use jobs::{Busy, Ended, Jobs, Stop};
 pub use kinds::{drop_of_runs, fill};
 pub use offer::Offer;
 pub use offers::Known;
-pub use producer::bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts};
-pub use producer::follow::follows;
+pub use sw_producers::bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts};
+pub use sw_producers::follow::follows;
 pub use work::{Host, Reply, Work};

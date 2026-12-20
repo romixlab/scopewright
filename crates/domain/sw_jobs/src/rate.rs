@@ -8,13 +8,13 @@
 use crate::analysis::{self, Entry, Kind};
 use crate::follow::FollowKind;
 use crate::offer::{Offer, choice};
-use crate::producer::rate::{Rate, RateSettings};
 use crate::work::{Host, Reply};
 use eventfull_rate::Producer;
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
+use sw_producers::rate::{Rate, RateSettings};
 use sw_session_api::{JobId, RATES_MAX, RateInfoOwned, RateSettingsOwned, ResultLane};
 use ww_si::{Count, Nanos};
 
@@ -51,7 +51,7 @@ pub(crate) static KIND: Kind<RateSettingsOwned> = Kind {
     found: analysis::found::<Rate>,
     save: |settings| settings.rate.save,
     added: |settings| settings.rate.added,
-    reads: |store, input| crate::producer::follow::follows(store, (input.run, input.track)),
+    reads: |store, input| sw_producers::follow::follows(store, (input.run, input.track)),
 };
 
 /// Counts the events of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per run on it
@@ -99,7 +99,7 @@ pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
 pub fn events_of(store: &Store, track: TrackId) -> Option<TrackRef> {
     crate::analysis::runs_over(store, track)
         .into_iter()
-        .find(|run| crate::producer::follow::follows(store, (*run, track)))
+        .find(|run| sw_producers::follow::follows(store, (*run, track)))
         .map(|run| TrackRef { run, track })
 }
 
