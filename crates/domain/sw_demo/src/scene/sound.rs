@@ -3,10 +3,10 @@
 use super::{NONCE, RECORD};
 use crate::DemoError;
 use crate::synth::{FFT, HOP, RATE, SOUND_SAMPLES, Synth};
-use core::num::{NonZeroU16, NonZeroUsize};
+use core::num::NonZeroU16;
 use sw_capture::eventfull_store::{RunOptions, SeriesWriter};
 use sw_capture::{Capture, Captures, SeriesTrack, SessionClock, Tick, TickSpan, TrackHints, TrackId};
-use sw_sound::{Spectrogram, SpectrogramSettings};
+use sw_sound::{Spectrogram, SpectrogramSettings, SpectrogramThreads};
 use ww_si::units::Sample;
 use ww_si::{Count, Magnitude, Micros};
 use ww_tape::Element;
@@ -108,5 +108,10 @@ impl Sound {
 fn begin(captures: &Captures, (capture, track): (&Capture, TrackId)) -> Result<Spectrogram, DemoError> {
     let settings = SpectrogramSettings::stft(FFT, FFT - HOP);
     let options = RunOptions { nonce: SPECTROGRAM_NONCE, ..RunOptions::deterministic() };
-    Ok(Spectrogram::begin(captures, (capture.id(), track), (settings, options), (None, NonZeroUsize::MIN))?)
+    Ok(Spectrogram::begin(
+        captures,
+        (capture.id(), track),
+        (settings, options),
+        (None, SpectrogramThreads::caller()),
+    )?)
 }

@@ -2,9 +2,8 @@
 
 use super::{RATE, START, wav};
 use eventfull_store::RunOptions;
-use std::num::NonZeroUsize;
 use sw_capture::Captures;
-use sw_sound::{EngineKind, SoundError, SoundFile, Spectrogram, SpectrogramSettings, write};
+use sw_sound::{EngineKind, SoundError, SoundFile, Spectrogram, SpectrogramSettings, SpectrogramThreads, write};
 use ww_si::Count;
 
 /// The sine's period in samples: 12 kHz at [super::RATE].
@@ -71,7 +70,7 @@ fn a_sine_peaks_at_its_bin_over_batches() {
         ..SpectrogramSettings::stft(FFT, FFT / 2)
     };
     let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
-    let threads = NonZeroUsize::new(2).expect("not 0");
+    let threads = SpectrogramThreads::new(2).expect("a pool of 2 threads");
     let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
     let mut spectrogram = begun.expect("begun");
     assert_eq!(spectrogram.track(), None, "no track before a step");
@@ -111,7 +110,7 @@ fn a_clip_shorter_than_one_frame_shows_an_empty_track_with_a_note() {
         ..SpectrogramSettings::stft(FFT, FFT / 2)
     };
     let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
-    let threads = NonZeroUsize::new(2).expect("not 0");
+    let threads = SpectrogramThreads::new(2).expect("a pool of 2 threads");
     let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
     let mut spectrogram = begun.expect("begun");
     while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
@@ -140,6 +139,11 @@ fn refused_settings_begin_no_run() {
     let opened = write(&mut capture, &mut file, "sine.wav", START).expect("the clip written");
     capture.close().expect("the run closed");
     let settings = SpectrogramSettings::stft(1000, 1000);
-    let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, RunOptions::deterministic()), (None, NonZeroUsize::MIN));
+    let begun = Spectrogram::begin(
+        &captures,
+        (input, opened.track),
+        (settings, RunOptions::deterministic()),
+        (None, SpectrogramThreads::caller()),
+    );
     assert!(matches!(begun, Err(SoundError::Spectrogram(_))), "{begun:?}");
 }

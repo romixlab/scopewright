@@ -20,6 +20,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The demo loop records two filtered PWM outputs whose XY view traces the wordmark (PLAT-59).
 - A CAN bus's received frames read as identifier and data, with fields to filter and count (CAN-2).
 
+### Changed
+
+- Timeline lanes grow in and shrink out as tracks come and go (eventfull TL-269).
+- Spectrograms compute on one kept thread pool, shared by all of them (eventfull AX-19).
+
 ## [0.29.0] - 2026-12-20
 
 ### Added
