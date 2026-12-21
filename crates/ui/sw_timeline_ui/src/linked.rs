@@ -6,6 +6,7 @@
 
 use crate::decoders;
 use eventfull_time::Clock;
+use eventfull_timeline::theme::Theme;
 use eventfull_view::ViewContext;
 use eventfull_view::decode::{RunAt, TrackDecoder};
 use eventfull_view::table::TableError;
@@ -227,4 +228,9 @@ pub(crate) fn error_of<S>(shown: Option<&Result<S, TableError>>, failed: impl Fn
         Ok(shown) => failed(shown).map(ToString::to_string),
         Err(error) => Some(error.to_string()),
     }
+}
+
+/// The timeline's theme for `ui`: what a view beside it takes its background from, to look like the lanes.
+pub(crate) fn lane_theme(ui: &egui::Ui) -> Theme {
+    if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT }
 }

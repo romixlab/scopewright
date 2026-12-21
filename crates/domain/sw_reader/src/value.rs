@@ -5,7 +5,8 @@ use core::cmp::Ordering;
 use core::fmt::Write as _;
 use serde_json::Value as Json;
 use std::sync::Arc;
-use sw_capture::{Describe, Describers, Description, DeviceSource, END_ESTIMATED, FieldValue, is_timed};
+use sw_capture::{DeviceSource, END_ESTIMATED, is_timed};
+use sw_describe::{Describe, Describers, Description, FieldValue};
 use wire_weaver::by_path::item_at;
 use ww_json::Codec;
 use ww_quantity::{DynQuantity, DynUnit, parse_quantity};
@@ -354,8 +355,8 @@ mod tests {
     struct Bytes;
 
     impl Describe for Bytes {
-        fn kind(&self) -> sw_capture::ItemKind {
-            sw_capture::ItemKind { krate: "tests", path: "One" }
+        fn kind(&self) -> sw_describe::ItemKind {
+            sw_describe::ItemKind { krate: "tests", path: "One" }
         }
 
         fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {

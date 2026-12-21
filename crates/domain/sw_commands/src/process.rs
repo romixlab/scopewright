@@ -17,7 +17,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, Connection, Moved};
 use sw_api_types::{ActorKind, SessionId};
-use sw_capture::Describers;
+use sw_describe::Describers;
 use sw_devices::HubPort;
 use sw_layouts::Current;
 use sw_session_api::{AnalysisPresetOwned, ChangeKind};

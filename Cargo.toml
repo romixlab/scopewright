@@ -16,6 +16,8 @@ default-members = ["crates/product/scopewright"]
 jiff = { version = "1.1", default-features = false, features = ["alloc"] }
 eframe = { version = "0.36", default-features = false }
 egui = { version = "0.36", default-features = false }
+# The Spectrum view's plot (TL-291): zoom, pan and a hover readout; 0.37 is the release on egui 0.36
+egui_plot = { version = "0.37", default-features = false }
 # The wgpu render state eframe hands out, for what draws on the GPU
 egui-wgpu = { version = "0.36", default-features = false }
 # Its backend on the web, where eframe's defaults are off
@@ -226,6 +228,7 @@ sw_log_ui = { path = "crates/ui/sw_log_ui" }
 sw_mcp = { path = "crates/faces/sw_mcp" }
 sw_net = { path = "crates/domain/sw_net" }
 sw_net_ui = { path = "crates/ui/sw_net_ui" }
+sw_describe = { path = "crates/foundation/sw_describe" }
 sw_paths = { path = "crates/foundation/sw_paths" }
 sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }

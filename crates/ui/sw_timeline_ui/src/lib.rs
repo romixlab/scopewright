@@ -53,6 +53,8 @@ mod play_web;
 mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
+#[cfg(not(target_arch = "wasm32"))]
+mod spectrum;
 mod table;
 mod transport;
 mod xy;
@@ -95,6 +97,8 @@ pub fn is_timeline(widget: &dyn Widget) -> bool {
 }
 pub use histogram::{EVENT_HISTOGRAM, HistogramWidget};
 pub use linked::view_context;
+#[cfg(not(target_arch = "wasm32"))]
+pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;
 pub use table::{EVENT_TABLE, EventTableWidget};
 pub use transport::{REWIND, STOP, TransportBar, transport};

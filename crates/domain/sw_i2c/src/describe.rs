@@ -1,7 +1,7 @@
 //! An I2C transaction of a bus's track as a person and an agent read it (I2C-2, AI-20): its bytes as a bus monitor
 //! shows them, its class by outcome, its facts as rows and fields.
 
-use sw_capture::{Describe, Description, ItemKind};
+use sw_describe::{Describe, Description, ItemKind};
 use sw_items::ITEMS_CRATE;
 use sw_items::i2c::{I2C_CALL_PATH, I2cCallOwned, I2cOutcomeOwned, address_text};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;

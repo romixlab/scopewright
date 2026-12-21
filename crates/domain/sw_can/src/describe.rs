@@ -3,7 +3,7 @@
 //! event table and the histogram name them.
 
 use core::fmt::Write as _;
-use sw_capture::{Describe, Description, FieldValue, ItemKind};
+use sw_describe::{Describe, Description, FieldValue, ItemKind};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_can_bus::{CanId, FrameKind, RxFrameOwned};
 

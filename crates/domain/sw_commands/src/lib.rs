@@ -129,7 +129,8 @@ use std::sync::{Arc, OnceLock};
 use sw_actors::Actors;
 use sw_api_types::eventfull_core::AnchorOwned;
 use sw_api_types::{ActorId, RunId, SessionId, SessionTime, TargetOwned, TrackId};
-use sw_capture::{Captures, Describers, SessionClock};
+use sw_capture::{Captures, SessionClock};
+use sw_describe::Describers;
 use sw_devices::HubPort;
 use sw_session::Tapes;
 use sw_session_api::ChangeKind;
@@ -283,6 +284,20 @@ impl Commands {
     /// The clock the sessions run on.
     pub fn clock(&self) -> &Arc<dyn Clock> {
         &self.process.clock
+    }
+
+    /// Runs `work`, called `name`, on the session's pool for work that blocks, never on a thread that serves calls nor
+    /// the UI's: a view's computation over a track, such as a span's spectrum (TL-291). Ready with its answer.
+    ///
+    /// # Errors
+    ///
+    /// When the work cannot be started, or ends without an answer because it panicked.
+    pub async fn blocking<T: Send + 'static>(
+        &self,
+        name: &str,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, wire_weaver::call::Error> {
+        host::blocking(&*self.process.tasks, name, work).await
     }
 
     /// The sessions' time now, on their clock.

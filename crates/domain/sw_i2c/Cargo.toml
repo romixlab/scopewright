@@ -11,7 +11,7 @@ publish = false
 
 [dependencies]
 # the trait an I2C transaction is told as text by (AI-20)
-sw_capture = { workspace = true }
+sw_describe = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_library_api = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
