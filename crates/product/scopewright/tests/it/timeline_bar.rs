@@ -1,5 +1,6 @@
-//! The window's only timeline puts its readout bar in the app's bottom bar (TL-233): its transport, readout, tools and
-//! width there, its own bar hidden; with two timelines side by side each keeps its own.
+//! The window's only timeline puts its readout bar in the app's bottom bar (TL-233): its readout, tools and width
+//! there beside the bar's own transport (TL-286), its own bar hidden; with two timelines side by side each keeps its
+//! own.
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
@@ -11,6 +12,8 @@ use crate::ui::{app, app_laid};
 
 /// The window's height in these tests.
 const WINDOW_PX: f32 = 700.0;
+/// A window width with room for every part of the bottom bar.
+const WIDE_PX: f32 = 1400.0;
 /// A tool button's name, as eventfull's readout bar gives it (`TOOL_LABEL` and the tool's title).
 const RANGE: &str = "Select with Time range";
 const LASSO: &str = "Select with Lasso";
@@ -20,7 +23,7 @@ const WIDTH: &str = "view width";
 const PLAY: &str = "Play";
 const PAUSE: &str = "Pause";
 /// The app bar's slots of the timeline's parts, by their names.
-const TRANSPORT: &str = "Timeline transport";
+const TRANSPORT: &str = "Transport";
 const READOUT: &str = "Timeline readout";
 const TOOLS: &str = "Timeline tools";
 
@@ -73,9 +76,9 @@ fn two_timelines_keep_their_own_bars() {
     assert!(tools[0].center().x < tools[1].center().x, "one per side: {tools:?}");
     assert_eq!(h.query_all_by_label_contains(WIDTH).count(), 2, "a width per timeline");
     let plays: Vec<egui::Rect> = h.query_all_by_label(PLAY).map(|n| n.rect()).collect();
-    assert_eq!(plays.len(), 2, "a transport per timeline: {plays:?}");
-    assert!(plays.iter().all(|r| r.max.y < top), "each in its timeline, over the app's bar: {plays:?}");
-    assert!(h.query_by_label(TRANSPORT).is_none(), "no transport slot in the app's bar");
+    let (own, bar): (Vec<egui::Rect>, Vec<egui::Rect>) = plays.into_iter().partition(|r| r.max.y < top);
+    assert_eq!(own.len(), 2, "a transport per timeline: {own:?}");
+    assert_eq!(bar.len(), 1, "and the app bar's, which always shows: {bar:?}");
 }
 
 /// A primary click at `pos`, which puts the timeline's cursor there.
@@ -94,6 +97,9 @@ fn click(h: &mut Harness<'static, Settled>, pos: egui::Pos2) {
 fn one_timeline_puts_its_cursor_readout_at_the_app_bar_s_left_of_its_tools() {
     let dir = tempfile::tempdir().expect("a folder");
     let mut h = app();
+    // room for every part: a narrower bar folds its right end first
+    h.set_size(egui::vec2(WIDE_PX, WINDOW_PX));
+    h.run_steps(2);
     assert!(h.query_by_label(READOUT).is_none(), "no cursor, no field: no readout slot");
     let pos = over_lanes(&h);
     drop_at(&mut h, pos, sound(dir.path(), "tone.wav"));
@@ -106,11 +112,14 @@ fn one_timeline_puts_its_cursor_readout_at_the_app_bar_s_left_of_its_tools() {
     assert!(readout.max.x < tools.min.x, "the readout left of the tools: {readout:?}, {tools:?}");
 }
 
-/// The transport sits first in the app bar's left, before the readout, and plays the timeline.
+/// The app bar's transport sits first at its left, before the readout, and plays the timeline.
 #[test]
 fn one_timeline_puts_its_transport_first_in_the_app_bar_and_it_plays() {
     let dir = tempfile::tempdir().expect("a folder");
     let mut h = app();
+    // room for every part: a narrower bar folds its right end first
+    h.set_size(egui::vec2(WIDE_PX, WINDOW_PX));
+    h.run_steps(2);
     let pos = over_lanes(&h);
     drop_at(&mut h, pos, sound(dir.path(), "tone.wav"));
     until(&mut h, "the track shows", |h| h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_none());

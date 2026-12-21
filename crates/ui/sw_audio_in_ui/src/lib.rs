@@ -10,6 +10,7 @@
 mod header;
 mod input;
 mod look;
+mod meters;
 mod notices;
 mod panel;
 mod place;

@@ -84,6 +84,16 @@ fn a_lane_read_from_the_gap_starts_with_silence() {
     assert!(LaneSound::at(&captures, Tick(START.0 - 1)).expect("a read").is_none(), "no lane before the first");
 }
 
+/// Play from where no lane stands looks for the next one ahead (TL-286).
+#[test]
+fn the_lane_after_a_time_is_the_next_that_starts() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let captures = two_runs(dir.path(), (8_192, 16_384));
+    let after = |at| LaneSound::after(&captures, at).expect("a read").map(|lane| lane.span().start());
+    assert_eq!(after(Tick(START.0 - 1)), Some(START), "the lane ahead");
+    assert_eq!(after(START), None, "a lane that starts at the time is not ahead, and its second clip is no lane");
+}
+
 #[test]
 fn where_two_clips_overlap_the_one_on_top_plays() {
     let dir = tempfile::tempdir().expect("a scratch folder");
