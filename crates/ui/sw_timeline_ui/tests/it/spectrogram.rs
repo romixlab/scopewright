@@ -2,7 +2,7 @@
 //! heat-map lane right under its sound, its settings ticked in its own lane's menu; a change computes it again (TL-10).
 
 use crate::session::TestSession;
-use crate::sound::{RATE, SECONDS, opened_in, opened_with, person_at_held, press_with};
+use crate::sound::{RATE, SECONDS, opened_channels, opened_in, opened_with, person_at_held, press_with};
 use crate::{State, harness_of, settle};
 use egui::PointerButton;
 use egui::accesskit::Toggled;
@@ -22,6 +22,7 @@ use sw_sound::TrackSound;
 use sw_timeline_ui::TimelinePanel;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
+use ww_si::Nanos;
 
 /// Against a hang only: a spectrogram of the clip takes well under a second.
 const WAIT: Duration = Duration::from_secs(60);
@@ -347,4 +348,46 @@ fn a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour()
     h.key_press(egui::Key::Escape);
     settle(&mut h);
     h.snapshot_options("spectrogram_viridis", &sw_ui_testkit::snapshot_options());
+}
+
+/// A stereo sound's spectrogram reads channel 1 until its menu's Channel says another; the choice computes it
+/// again (TL-284).
+#[test]
+fn a_stereo_sounds_spectrogram_takes_its_channel_from_its_menu() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (actors, clock) = person_at_held();
+    let commands = TestSession::new(actors, clock);
+    let both: Vec<i64> = crackling().into_iter().flat_map(|left| [left, left / 2]).collect();
+    let sound = opened_channels(&commands, dir.path(), (RATE, 2), &both, Nanos::new(0));
+    let mut h = harness_of(commands.clone(), TimelinePanel::default());
+    settle(&mut h);
+    open_menu(&mut h, sound);
+    choose(&mut h, "Analyse ⏵");
+    choose(&mut h, "Spectrogram");
+    let first = computed(&mut h, &commands);
+    assert_eq!(first.settings.channel, 0, "the first channel");
+
+    open_menu(&mut h, first.output.track);
+    choose(&mut h, "Channel ⏵");
+    assert_eq!(h.get_by_label("Channel 1").accesskit_node().toggled(), Some(Toggled::True), "the one that holds");
+    choose(&mut h, "Channel 2");
+    let second = computed(&mut h, &commands);
+    assert_eq!(second.settings.channel, 1, "the second channel");
+    assert_ne!(second.job, first.job, "computed again");
+    assert_eq!(h.state().panel.error(), None);
+}
+
+#[test]
+fn a_mono_sounds_spectrogram_has_no_channel_menu() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (commands, sound) = opened_with(dir.path(), &crackling());
+    let mut h = harness_of(commands.clone(), TimelinePanel::default());
+    settle(&mut h);
+    open_menu(&mut h, sound);
+    choose(&mut h, "Analyse ⏵");
+    choose(&mut h, "Spectrogram");
+    let made = computed(&mut h, &commands);
+    open_menu(&mut h, made.output.track);
+    assert!(h.query_by_label("FFT size ⏵").is_some(), "its menu is open");
+    assert!(h.query_by_label("Channel ⏵").is_none(), "one channel: nothing to choose");
 }
