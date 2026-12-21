@@ -97,6 +97,12 @@ impl TreePanel {
         self.lives.len()
     }
 
+    /// The id the folds of the view are kept under: of its role, not of where it is drawn, which changes when the
+    /// frame around it starts to scroll.
+    fn base(&self) -> egui::Id {
+        egui::Id::new(("sw_tree_ui::device-api", &self.role))
+    }
+
     /// A frame of the view with `settings`: reaches the device when its role changed, takes the answers and the
     /// stream items that came, draws, and sends what the drawing asked for.
     pub fn ui(&mut self, ui: &mut Ui, settings: &mut Settings) {
@@ -116,6 +122,7 @@ impl TreePanel {
         }
         let Some((named, model)) = self.reached(ui) else { return };
         let mut asks = Vec::new();
+        let base = self.base();
         let mut draw = Draw {
             model: &model,
             settings,
@@ -123,7 +130,7 @@ impl TreePanel {
             lives: &self.lives,
             asks: &mut asks,
             guard: &self.guard,
-            base: ui.id().with("device-api"),
+            base,
         };
         crate::header::header(&mut draw, ui, &named, self.walking);
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
@@ -138,7 +145,7 @@ impl TreePanel {
         for ask in asks {
             match ask {
                 Ask::Fold { at, open } => {
-                    folding::fold(ui.ctx(), ui.id().with("device-api"), &model, &self.places, &at, open);
+                    folding::fold(ui.ctx(), self.base(), &model, &self.places, &at, open);
                 }
                 ask => self.ask(ask, &model),
             }
