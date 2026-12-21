@@ -154,7 +154,7 @@ fn channel_lanes(known: &[OperatorInfoOwned], track: TrackId, read: &Input) -> V
                 || {
                     let lane = ResultLane(next);
                     next = next.saturating_add(1);
-                    (lane, None, channel_settings(channel, &read.label))
+                    (lane, None, channel_settings((channel, read.channels), &read.label))
                 },
                 |part| (part.lane, None, part.settings.clone()),
             )
@@ -167,9 +167,11 @@ fn takes(part: &OperatorInfoOwned, channel: Index<Item, u32>) -> bool {
     part.span.is_none() && part.settings.operator == Operator::Channel(channel)
 }
 
-/// The settings that take channel `channel` of a track labelled `label`: "Mic · channel 1", the label cut to fit.
-fn channel_settings(channel: Index<Item, u32>, label: &str) -> OperatorSettingsOwned {
-    let number = format!(" · channel {}", channel.get().saturating_add(1));
+/// The settings that take channel `channel` of the `of` a track labelled `label` has: "Mic · channel 1", the label cut to
+/// fit. The numbers are as wide as the last, "channel 01" of 16, as lanes sort by their label.
+fn channel_settings((channel, of): (Index<Item, u32>, Count<Item, u32>), label: &str) -> OperatorSettingsOwned {
+    let width = of.get().to_string().len();
+    let number = format!(" · channel {:0width$}", channel.get().saturating_add(1));
     let room = OPERATOR_LABEL_MAX.saturating_sub(number.len());
     let kept = label.char_indices().map(|(at, c)| at + c.len_utf8()).take_while(|&end| end <= room).last();
     let name = label.get(..kept.unwrap_or(0)).unwrap_or_default();
@@ -376,4 +378,28 @@ pub(crate) fn settings_entries() -> Vec<Offer> {
         menu: Vec::new(),
         checked: None,
     }]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The label of channel `channel` of the `of` a track labelled `label` has.
+    fn labelled(channel: u32, of: u32, label: &str) -> String {
+        let settings = channel_settings((Index::new(channel), Count::new(of)), label);
+        settings.label.expect("labelled").as_str().to_owned()
+    }
+
+    #[test]
+    fn channels_sort_by_their_label_in_their_order() {
+        assert_eq!(labelled(1, 4, "adc"), "adc · channel 2");
+        let labels: Vec<String> = (0..16).map(|channel| labelled(channel, 16, "adc")).collect();
+        assert!(labels.is_sorted(), "{labels:?}");
+    }
+
+    #[test]
+    fn a_long_label_is_cut_before_the_channel() {
+        let label = labelled(0, 2, &"µ".repeat(OPERATOR_LABEL_MAX));
+        assert!(label.ends_with(" · channel 1") && label.len() <= OPERATOR_LABEL_MAX, "{label}");
+    }
 }

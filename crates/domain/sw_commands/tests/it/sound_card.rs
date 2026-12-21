@@ -2,6 +2,7 @@
 //! its samples onto a run of their own that joins the recording's tape, what it told served with its notices.
 
 use crate::Bench;
+use crate::analyses::analysed;
 use crate::hub::{key, role};
 use crate::record::{record, sources};
 use eventfull_audio_in::{
@@ -12,11 +13,12 @@ use eventfull_audio_record::Recording;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Scopewright as _;
+use sw_api_types::TrackRef;
 use sw_capture::{RunId, TrackId};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_devices::{SOUND_KEY_PREFIX, SoundPort};
 use sw_devices_api::{Hub as _, SoundCardsOwned};
-use sw_session_api::{RunKind, Session as _, Tapes as _};
+use sw_session_api::{Analyses as _, RunKind, Session as _, Tapes as _};
 use wire_weaver::ww_api::mount::MountNameOwned;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen, SerializeShrinkWrapOwned as _};
 
@@ -240,4 +242,46 @@ async fn a_cards_second_take_draws_live_and_leaves_the_first() {
         let end = recording.span().expect("a frame came").end();
         tokio::time::sleep(Duration::from_nanos(end.0.unsigned_abs())).await;
     }
+}
+
+/// Lanes split off a card's recording follow the next one too (TL-283): its channels go onto the same tracks while it
+/// records.
+#[tokio::test]
+async fn a_cards_next_recording_is_split_as_the_last_one_was() {
+    let bench = Bench::new();
+    let index = card(&bench, FakeEndpoint::umc202hd()).await;
+    set_format(&bench, index, Some(AT_192K)).await;
+    let session = bench.served.session();
+    let cx = Bench::person();
+    record(&bench, of_card()).await.expect("records");
+    let input = loop {
+        let store = bench.commands.captures().store().clone();
+        let runs = store.snapshot().expect("a snapshot").runs.into_keys();
+        let sound = runs
+            .into_iter()
+            .find_map(|run| sw_sound::sound_track(&store, run).ok()?.map(|(track, _)| (run, track)));
+        if let Some((run, track)) = sound {
+            break TrackRef { run, track };
+        }
+        tokio::task::yield_now().await;
+    };
+    let tracks = session.analyses().split(&cx, input).await.expect("split").into_inner();
+    assert_eq!(tracks.len(), 2, "a track per channel of the card");
+    bench.served.capture().stop(&cx, None).await.expect("stops");
+
+    record(&bench, of_card()).await.expect("records again");
+    let grown = loop {
+        let parts = analysed(&session, &cx).await.operators;
+        let next: Vec<_> = parts.into_iter().filter(|part| part.input.run != input.run && part.samples.get() > 0).collect();
+        if next.len() == 2 {
+            break next;
+        }
+        tokio::task::yield_now().await;
+    };
+    let mut on: Vec<TrackId> = grown.iter().map(|part| part.output.track).collect();
+    let mut wanted: Vec<TrackId> = tracks.iter().map(|at| at.track).collect();
+    on.sort_unstable();
+    wanted.sort_unstable();
+    assert_eq!(on, wanted, "on the tracks of the first recording, while the second runs");
+    bench.served.capture().stop(&cx, None).await.expect("stops");
 }

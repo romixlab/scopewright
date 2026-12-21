@@ -24,6 +24,7 @@ mod sound_card;
 mod span;
 mod spectrogram;
 mod spectrum;
+mod split;
 mod uart;
 mod views;
 mod warning;
