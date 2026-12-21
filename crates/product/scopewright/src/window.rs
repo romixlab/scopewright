@@ -203,6 +203,8 @@ impl Window {
         }
         self.keep_anchor(ui.ctx());
         self.enable_actions();
+        let demo = self.tabs.current().filter(|&id| sw_timeline_ui::demo_plays_over(ui.ctx(), id));
+        self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));
         let out = self.show(ui, layered, badge);
         if let Some(clicked) = &out.bottom.clicked {
             self.files.answer(clicked);
@@ -218,12 +220,15 @@ impl Window {
                 self.projects.pick(fired.id, key);
                 continue;
             }
+            if fired.id == sw_session_ui::CLOSE {
+                sw_timeline_ui::end_demo(ui.ctx());
+            }
             self.keeper.fire(fired.id);
             self.files.fire(fired.id);
             self.projects.fire(fired.id);
         }
         self.files.take_drops(ui.ctx(), |pos| drop_at(ui.ctx(), pos));
-        let asked = self.follow_tabs(&out.documents);
+        let asked = self.follow_tabs(ui.ctx(), &out.documents);
         self.keeper.ask_ui(ui.ctx());
         self.files.dialog_ui(ui.ctx());
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
@@ -324,8 +329,8 @@ impl Window {
     }
 
     /// Follows what the person did with the project tabs: focus one, close one (asking when unsaved), open one,
-    /// move one to a window of its own or back.
-    fn follow_tabs(&mut self, did: &ve_theme::topbar::DocTabsOutput) -> Vec<Asked> {
+    /// move one to a window of its own or back. A close or a new project ends the demo loop for the run.
+    fn follow_tabs(&mut self, ctx: &egui::Context, did: &ve_theme::topbar::DocTabsOutput) -> Vec<Asked> {
         let mut asked = Vec::new();
         if let Some(key) = &did.picked {
             match self.tabs.session_of(key) {
@@ -334,6 +339,7 @@ impl Window {
             }
         }
         if let Some(key) = &did.close {
+            sw_timeline_ui::end_demo(ctx);
             match self.tabs.session_of(key) {
                 Some(id) => self.keeper.close_tab(id),
                 None => self.warn(format!("The tab {key} is gone: its session closed")),
@@ -343,7 +349,12 @@ impl Window {
             self.tabs.rename(&rename.document, &rename.name);
         }
         if did.new {
-            self.tabs.open_new();
+            // The empty untitled session the loop played in is the new project: no second one opens beside it.
+            let in_demo = self.tabs.current().is_some_and(|id| sw_timeline_ui::demo_plays_over(ctx, id));
+            sw_timeline_ui::end_demo(ctx);
+            if !in_demo {
+                self.tabs.open_new();
+            }
         }
         if let Some(pick) = &did.menu {
             asked.extend(self.follow_tab_menu(pick));

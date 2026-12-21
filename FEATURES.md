@@ -42,7 +42,11 @@ This file is the single source of truth for what Scopewright does, what is broke
   playhead. The setting `start.demo_loop` turns it off; while it is on, the app starts on the Timeline page, whichever
   page was left. Scene 1: 8 bit lanes record the word live in a pixel font, then the view fits it. After the last
   scene, 3 s of the plain start page follow (`crates/domain/sw_demo`, `crates/ui/sw_timeline_ui/src/demo.rs`; tests
-  in `sw_timeline_ui/tests/it/demo.rs`).
+  in `sw_timeline_ui/tests/it/demo.rs`). While it plays, the project's tab, the window's title and the timeline's
+  head say Demo, and the start card says *Demo playing*; the session keeps its own name. New project or the
+  project's Close ends it for the rest of the run and leaves one empty untitled project. The setting stays, so the
+  next start plays it again (`end_demo`, `ProjectTabs::set_stand_in`, `scopewright/src/window.rs`; tests in
+  `scopewright/tests/it/demo_loop.rs`).
 - ✅ **PLAT-57 Demo deep zoom**: the loop zooms into one lit pixel of scene 1's word down to single samples, and the
   word appears again at each level. The column it dives into is marked as scene 1 ends. The director moves the demo's
   own view on the loop's time, so the zoom pauses with the loop (`crates/domain/sw_demo/src/zoom.rs`).
@@ -61,7 +65,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`crates/domain/sw_commands/src/demo.rs`, `crates/domain/sw_demo/src/project.rs`; the button in
     `crates/ui/sw_timeline_ui/src/hints.rs`). Closed, its session takes the name untitled again
     (`Session::forget_name`; test `sw_commands/tests/it/demo.rs`). Once it opened, the timeline glides to the span its
-    scenes cover (`glide_to_session`, `Commands::runs_span`; test `scopewright/tests/it/pages.rs`).
+    scenes cover (`glide_to_session`, `Commands::runs_span`; test `scopewright/tests/it/pages.rs`). Its Close ends the
+    loop too, so the untitled project left stays empty (test `scopewright/tests/it/demo_loop.rs`).
 - ✅ **PLAT-61 Demo CAN**: a CAN bus with 8 filter tracks (TL-263) draws the word in frame densities, bursts as
   vertical strokes and dense runs as horizontal ones; the filters then fold into an ID heat map (TL-264).
   - Done: scene 5 records about 10,000 frames at 500 kbit/s over 6 s, a row of the word 4 identifiers, a column

@@ -60,6 +60,9 @@ pub fn colour_of(id: &str) -> Option<Index<Entry, u8>> {
 /// The tag of a session shown in a window of its own, and what a click on it does.
 const ELSEWHERE: (&str, &str) = ("own window", "Shown in a window of its own: a click brings that window to the front");
 
+/// Why a tab named for what stands in its session's place cannot be renamed.
+const STANDS_IN: &str = "The demo loop plays in this empty project: New project or Close ends it, then name the project";
+
 /// What the tabs are, as the fold's menu names them.
 const KIND: &str = "projects";
 
@@ -99,6 +102,9 @@ pub struct ProjectTabs {
     demo_opened: bool,
     /// The sessions shown in a window of their own, which the main window's strip marks.
     elsewhere: Vec<SessionId>,
+    /// A session whose tab says another name than its own, and that name: the demo loop's over the empty session it
+    /// plays in.
+    stand_in: Option<(SessionId, &'static str)>,
     similar_opens: SimilarOpens,
     notices: Vec<Notice>,
 }
@@ -118,6 +124,7 @@ impl ProjectTabs {
             ended: false,
             demo_opened: false,
             elsewhere: Vec::new(),
+            stand_in: None,
             similar_opens: SimilarOpens::default(),
             notices: Vec::new(),
         }
@@ -221,6 +228,12 @@ impl ProjectTabs {
         (others.count() == 0).then_some(KEEPS_ONE)
     }
 
+    /// Names the tab of session `id` `name` in place of the session's own, such as the demo loop's while it plays in
+    /// the session; `None` names every tab for its session.
+    pub fn set_stand_in(&mut self, stand_in: Option<(SessionId, &'static str)>) {
+        self.stand_in = stand_in;
+    }
+
     /// Opens a project similar to an open one as `opens` says: the setting `projects.similar_opens`.
     pub fn set_similar_opens(&mut self, opens: SimilarOpens) {
         self.similar_opens = opens;
@@ -268,12 +281,13 @@ impl ProjectTabs {
         }
     }
 
-    /// The strip's tab of `tab`: its name, path, colour band, unsaved dot and tags, and why its menu's entry is off.
-    /// `tokens` resolves the colour band from the host's palette.
+    /// The strip's tab of `tab`: its name or the one standing in for it, path, colour band, unsaved dot and tags, and
+    /// why its menu's entry is off. `tokens` resolves the colour band from the host's palette.
     fn tab<'a>(&self, tab: &'a model::Tab, tokens: &Tokens) -> DocTab<'a> {
         let info = &tab.info;
         let path = info.path.as_ref().map_or("", |path| path.0.as_str());
-        let doc = DocTab::new(&tab.key, info.name.as_str()).path(path).dirty(info.unsaved);
+        let stand_in = self.stand_in.filter(|(id, _)| *id == info.id).map(|(_, name)| name);
+        let doc = DocTab::new(&tab.key, stand_in.unwrap_or(info.name.as_str())).path(path).dirty(info.unsaved);
         let doc = match info.colour.and_then(|index| tokens.colors.cat.get(usize::from(index.get()))) {
             Some(colour) => doc.color(*colour),
             None => doc,
@@ -285,7 +299,11 @@ impl ProjectTabs {
                 doc
             }
         });
-        let doc = renaming(doc, info);
+        let doc = if stand_in.is_some() {
+            doc.rename_off(STANDS_IN)
+        } else {
+            renaming(doc, info)
+        };
         let doc = if info.read_only { doc.tag(READ_ONLY.0, READ_ONLY.1) } else { doc };
         let doc = if info.compares { doc.tag(COMPARISON.0, COMPARISON.1) } else { doc };
         if self.own {

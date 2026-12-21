@@ -14,6 +14,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - Release packages carry the version: `scopewright-VERSION-TARGET.tar.gz` or `.zip`; the old names are gone (PLAT-45).
 - `install.sh` fetches the package of its own release, by version (PLAT-51).
+- While the demo loop plays, the project is named Demo and the start card says Demo playing (PLAT-56).
+- New project or Close ends the demo loop for the run and leaves an empty untitled project (PLAT-56).
 
 ## [0.31.0] - 2026-12-21
 

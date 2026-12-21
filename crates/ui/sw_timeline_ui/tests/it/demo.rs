@@ -16,7 +16,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{SESSION_NAME_MAX, Session as _};
 use sw_api_types::ww_si::Micros;
 use sw_commands::Clock as _;
-use sw_timeline_ui::{EMPTY_TITLE, Start, TimelinePanel, take_start};
+use sw_timeline_ui::{DEMO_TITLE, Start, TimelinePanel, take_start};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_snapshots::Resolver;
@@ -104,7 +104,7 @@ fn the_bits_scene_records_the_word_above_the_start_card_then_fits_it() {
     step_to(&mut h, Micros::new(3_000_000));
     pause(&mut h);
     let lane = h.get_by_label(sw_demo::GPIO_LABEL).rect();
-    let title = h.get_by_label(EMPTY_TITLE).rect();
+    let title = h.get_by_label(DEMO_TITLE).rect();
     assert!(title.min.y > lane.max.y, "the start card under the lane: {title:?} under {lane:?}");
     h.snapshot_options("demo_recording", &sw_ui_testkit::snapshot_options());
 
@@ -136,7 +136,7 @@ fn the_sound_scene_records_then_its_spectrogram_paints_the_word() {
     pause(&mut h);
     assert!(sound_shows(&h) && !lane_shows(&h), "the sound records in a store of its own");
     let lane = h.get_by_label(sw_sound::LABEL).rect();
-    assert!(h.get_by_label(EMPTY_TITLE).rect().min.y > lane.max.y, "the start card under the sound");
+    assert!(h.get_by_label(DEMO_TITLE).rect().min.y > lane.max.y, "the start card under the sound");
     h.snapshot_options("demo_sound", &sw_ui_testkit::snapshot_options());
     h.get_by_label("Play").click();
     step_to(&mut h, Micros::new(26_000_000));
@@ -203,7 +203,7 @@ fn the_pwm_scene_draws_the_word_in_its_xy_tile_then_zooms_into_the_carrier() {
     let drawn = h.state().panel.demo_xy_points().expect("the XY tile beside the lanes");
     assert!((40_000..120_000).contains(&drawn), "half the word drawn by 4 s of 8: {drawn} points");
     let lane = h.get_by_label(sw_demo::PWM_LABELS[3]).rect();
-    assert!(h.get_by_label(EMPTY_TITLE).rect().min.y > lane.max.y, "the start card under the lanes");
+    assert!(h.get_by_label(DEMO_TITLE).rect().min.y > lane.max.y, "the start card under the lanes");
     h.snapshot_options("demo_pwm", &sw_ui_testkit::snapshot_options());
     h.get_by_label("Play").click();
     step_to(&mut h, Micros::new(40_500_000));
@@ -266,7 +266,7 @@ fn the_loop_rests_on_the_plain_start_page_then_starts_again() {
         "at rest the scene's lanes are gone"
     );
     assert_eq!(h.state().panel.demo_xy_points(), None, "and so is the XY tile");
-    h.get_by_label(EMPTY_TITLE);
+    h.get_by_label(DEMO_TITLE);
     until(&mut h, "the next loop", |h| h.state().panel.demo_at().is_some_and(|at| at < Micros::new(1_000_000)));
     h.step();
     assert!(lane_shows(&h), "the scene shows again");

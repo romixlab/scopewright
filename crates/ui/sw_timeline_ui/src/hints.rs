@@ -1,7 +1,7 @@
 //! The empty timeline: the real ruler, time axis and lane area, with the ways to start inside the lane area, and the
 //! time under the pointer there for a file dropped on it (FILE-3).
 
-use crate::{CONNECT, DEMO, EMPTY_TITLE, IMPORT_FILE, OPEN_PROJECT};
+use crate::{CONNECT, DEMO, IMPORT_FILE, OPEN_PROJECT};
 use eventfull_time::{Rounding, Tick};
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::Frame;
@@ -124,11 +124,11 @@ pub(crate) fn publish_pointer(ctx: &egui::Context, view: &ViewState, area: egui:
     }
 }
 
-/// What the lane area says while the session has no track: the ways to start.
-pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect) {
+/// What the lane area says while the session has no track: the ways to start, under `title`.
+pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect, title: &str) {
     let shown = ui
         .scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
-            EmptyState::new(EMPTY_TITLE)
+            EmptyState::new(title)
                 .text(
                     "Connect a device, tick its sources in the Sources tool and press Record: its streams show here while \
                      they are recorded, and so does each act on hardware. Or open a project, import a sound file, or drop \

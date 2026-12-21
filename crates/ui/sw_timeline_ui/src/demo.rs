@@ -1,8 +1,9 @@
 //! The start page's demo loop (PLAT-56): while the session holds no track, the timeline shows the loop's scene from a
 //! store of its own, the start card under its lane. A click, key, scroll or file pauses it where it is; the
 //! transport's play goes on from there, and its Stop puts the loop back to its start, Play then playing it from there.
-//! A minimized window holds it too. A scene that draws two series against each other gets an XY tile right of the
-//! timeline, beside its lanes (PLAT-59).
+//! A minimized window holds it too. While it plays, the session's head says [`sw_demo::NAME`] and the start card
+//! [`DEMO_TITLE`](crate::DEMO_TITLE). [end_demo] ends it for the rest of the run. A scene that draws two series
+//! against each other gets an XY tile right of the timeline, beside its lanes (PLAT-59).
 
 use crate::xy::PairRead;
 use crate::{CLOCK_NAME, app_bar, hints, view_on};
@@ -19,7 +20,7 @@ use eventfull_view::{LayoutOwned, Orientation, PlaySource, Selection, Speed, Vie
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::ww_si::{Micros, Secs};
-use sw_api_types::{SeriesChannel, TrackPair};
+use sw_api_types::{SeriesChannel, SessionId, TrackPair};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_demo::{Camera, Director, Lane, LaneKind, XyPair};
 use ve_theme::Tokens;
@@ -76,10 +77,37 @@ fn allowed_id() -> egui::Id {
     egui::Id::new("sw_timeline_ui::demo_allowed")
 }
 
+/// Where the end of the loop for the run is kept, in egui's memory.
+fn ended_id() -> egui::Id {
+    egui::Id::new("sw_timeline_ui::demo_ended")
+}
+
+/// Where whether the loop plays over session `id` is kept, in egui's memory.
+fn over_id(id: SessionId) -> egui::Id {
+    egui::Id::new("sw_timeline_ui::demo_over").with(id.0)
+}
+
 /// Lets the timelines of `ctx` play the start page's demo loop while their session holds no track (`on`), or not.
 /// Until it is called they do not; the window calls it each frame from the setting `start.demo_loop`.
 pub fn allow_demo(ctx: &egui::Context, on: bool) {
     ctx.data_mut(|d| d.insert_temp(allowed_id(), on));
+}
+
+/// Ends the start page's demo loop in the timelines of `ctx` for the rest of the run, whatever [allow_demo] says
+/// after: New project and Close call it. The setting stays, so the next start plays the loop again.
+pub fn end_demo(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(ended_id(), true));
+}
+
+/// Whether a timeline of `ctx` plays the demo loop over session `id`, at rest between scenes or paused included, as
+/// it last drew: the session's tab is then named [`sw_demo::NAME`].
+pub fn demo_plays_over(ctx: &egui::Context, id: SessionId) -> bool {
+    allowed(ctx) && ctx.data(|d| d.get_temp::<bool>(over_id(id)) == Some(true))
+}
+
+/// Whether the loop may play: [allow_demo] lets it and [end_demo] did not end it.
+fn allowed(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(allowed_id()) == Some(true) && d.get_temp::<bool>(ended_id()) != Some(true))
 }
 
 /// The session as the loop sees it in a frame.
@@ -88,8 +116,8 @@ pub(crate) struct Session {
     pub(crate) empty: bool,
     /// It records.
     pub(crate) records: bool,
-    /// Its name, which heads the timeline.
-    pub(crate) name: String,
+    /// Its id, which [demo_plays_over] asks about.
+    pub(crate) id: SessionId,
     /// What finds the API snapshots a track's items leave out: the CAN scene's filters and heat map read frames with it.
     pub(crate) snapshots: Option<&'static ww_snapshots::Resolver>,
 }
@@ -110,7 +138,7 @@ impl Demo {
     pub(crate) fn frame(&mut self, ui: &mut egui::Ui, (cx, id): (&Context, egui::Id), session: &Session, pointer: &ViewState) -> bool {
         let ctx = ui.ctx().clone();
         let Some(playing) = self.start(&ctx, session) else { return false };
-        match playing.frame(ui, (cx, id), session, pointer) {
+        match playing.frame(ui, (cx, id), pointer) {
             Ok(drew) => drew,
             Err(error) => {
                 self.failed = Some(format!("The demo loop stopped: {error}"));
@@ -122,16 +150,22 @@ impl Demo {
     }
 
     /// The loop this frame plays: begun while the loop is allowed, the session is idle and the loop never failed in
-    /// this panel; ended once the session holds a track or records, or the setting turned it off.
+    /// this panel; ended once the session holds a track or records, the setting turned it off, or [end_demo] ended it.
     fn start(&mut self, ctx: &egui::Context, session: &Session) -> Option<&mut Playing> {
-        let allowed = ctx.data(|d| d.get_temp::<bool>(allowed_id()) == Some(true));
         let idle = session.empty && !session.records;
-        if !(allowed && idle) {
+        if !(allowed(ctx) && idle) {
             self.playing = None;
         } else if self.playing.is_none() && self.failed.is_none() {
             self.playing = Some(Playing::new(session.snapshots));
         }
+        let plays = self.playing.is_some();
+        ctx.data_mut(|d| d.insert_temp(over_id(session.id), plays));
         self.playing.as_mut()
+    }
+
+    /// Whether the loop plays, at rest or paused included.
+    pub(crate) fn plays(&self) -> bool {
+        self.playing.is_some()
     }
 
     /// Whether the scene drawn shows what its store holds, its reads done; none while no scene is drawn.
@@ -209,13 +243,13 @@ impl Playing {
     }
 
     /// Moves the loop on and draws its scene; whether it drew.
-    fn frame(&mut self, ui: &mut egui::Ui, (cx, id): (&Context, egui::Id), session: &Session, pointer: &ViewState) -> Result<bool, String> {
+    fn frame(&mut self, ui: &mut egui::Ui, (cx, id): (&Context, egui::Id), pointer: &ViewState) -> Result<bool, String> {
         let ctx = ui.ctx().clone();
         self.advance(&ctx)?;
         self.sync(&ctx, cx)?;
         let Some(shown) = &mut self.shown else { return Ok(false) };
         let played = shown.view.transport().playing().is_some();
-        let drawn = shown.show(ui, id, session, (&self.director, pointer))?;
+        let drawn = shown.show(ui, id, (&self.director, pointer))?;
         let playing = shown.view.transport().playing().is_some();
         if playing && !played {
             self.held = false;
@@ -363,13 +397,7 @@ impl Shown {
     }
 
     /// Draws the scene as `director` has it, and the start card under its lanes.
-    fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        id: egui::Id,
-        session: &Session,
-        (director, pointer): (&Director, &ViewState),
-    ) -> Result<Drawn, String> {
+    fn show(&mut self, ui: &mut egui::Ui, id: egui::Id, (director, pointer): (&Director, &ViewState)) -> Result<Drawn, String> {
         let (hosting, ask) = app_bar::Hosting::start(ui.ctx(), id);
         self.timeline.set_own_bar(!hosting.hosted());
         if let Some(ask) = ask {
@@ -378,7 +406,7 @@ impl Shown {
         let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
         self.camera(director, &theme)?;
         let frame = Frame {
-            title: &session.name,
+            title: sw_demo::NAME,
             clock_name: CLOCK_NAME,
             markers: &[],
             run: TickSpan::new(Tick(0), director.run_end()),
@@ -418,7 +446,8 @@ impl Shown {
             egui::Rect::from_x_y_ranges(rect.right() + gap..=whole.right(), area.top()..=top - gap),
             &theme,
         )?;
-        hints::empty(ui, egui::Rect::from_min_max(egui::pos2(area.left(), top.min(area.bottom())), area.max));
+        let card = egui::Rect::from_min_max(egui::pos2(area.left(), top.min(area.bottom())), area.max);
+        hints::empty(ui, card, crate::DEMO_TITLE);
         let bar = own_bar.then(|| egui::Rect::from_min_max(egui::pos2(rect.left(), area.bottom()), rect.max));
         let exempt = bar.into_iter().chain(app_bar::transport_slot(ui.ctx())).collect();
         Ok(Drawn { exempt, stopped })

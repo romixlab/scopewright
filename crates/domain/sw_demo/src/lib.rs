@@ -45,3 +45,6 @@ mod zoom;
 pub use director::{Camera, DemoError, Director, LOOP, STEP_MAX};
 pub use project::{Take, Written, can_filters, can_heat_map};
 pub use scene::{CAN_LABEL, FILTERS, GPIO_LABEL, HEAT_MAP_LABEL, Lane, LaneKind, PWM_LABELS, XyPair};
+
+/// The demo's name: the demo project's, and the session's while the loop plays over it.
+pub const NAME: &str = "Demo";

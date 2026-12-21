@@ -1,11 +1,11 @@
 //! `session.demo`: the start page's demo opened as an untitled project to explore (PLAT-60).
 //!
-//! The session is new, as `session.new` makes one, named [NAME]; its store carries the CAN frames' bundle, so a filter
-//! and a heat map read the frames' identifiers. Each scene ([Take]) is written whole as a file's run on a tape of its
-//! own, the scenes one after another on the session's clock, [GAP] apart, without the tapes' lock, which the app takes
-//! every frame. Then what the loop shows over a scene runs as the caller's analyses: the sound's spectrogram, the
-//! frames' filter lanes and their heat map; the PWM outputs open in the XY view. The empty session the caller left
-//! closes, as on `session.open`.
+//! The session is new, as `session.new` makes one, named [`sw_demo::NAME`]; its store carries the CAN frames' bundle,
+//! so a filter and a heat map read the frames' identifiers. Each scene ([Take]) is written whole as a file's run on a
+//! tape of its own, the scenes one after another on the session's clock, [GAP] apart, without the tapes' lock, which
+//! the app takes every frame. Then what the loop shows over a scene runs as the caller's analyses: the sound's
+//! spectrogram, the frames' filter lanes and their heat map; the PWM outputs open in the XY view. The empty session
+//! the caller left closes, as on `session.open`.
 
 use crate::calls::{connection, tape_error};
 use crate::layouts::LayoutsArea;
@@ -26,9 +26,6 @@ use ww_si::Nanos;
 /// The name of the write of the scenes, run through [Tasks::blocking](crate::Tasks::blocking).
 pub const DEMO_TASK: &str = "sw-demo";
 
-/// The demo session's name.
-const NAME: &str = "Demo";
-
 /// The time between one scene's end and the next one's start on the session's clock.
 const GAP: Nanos<i64> = Nanos::new(1_000_000_000);
 
@@ -39,7 +36,7 @@ type Reply<T> = Result<T, CallError<SessionError>>;
 pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext) -> Reply<SessionId> {
     let left = process.session(cx);
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-    let name = MaxLen::new(NAME.to_owned()).expect("the name is short");
+    let name = MaxLen::new(sw_demo::NAME.to_owned()).expect("the name is short");
     let session = opening::make(process, name, |record| opening::untitled(process, record, sw_can::carrying_frames))?;
     opening::attach(process, cx, session.id)?;
     let writer = Arc::clone(&session);

@@ -7,6 +7,7 @@ mod analysis;
 #[cfg(windows)]
 mod audio_panel;
 mod dated;
+mod demo_loop;
 mod devices;
 mod import;
 mod inputs;

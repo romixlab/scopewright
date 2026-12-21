@@ -81,12 +81,13 @@ use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 
 pub use app_bar::{AppBar, app_bar};
-pub use demo::allow_demo;
+pub use demo::{allow_demo, demo_plays_over, end_demo};
 pub use described::decoders;
 pub use glide::{glide_to_runs, glide_to_session};
 pub use hints::{Start, shown_span, take_start, time_at};
 pub use onto::{Onto, Zone, onto_at};
 pub use puck::{Puck, give_puck, given_puck};
+pub use sw_demo::NAME as DEMO_NAME;
 
 /// Whether `widget` is the timeline panel.
 pub fn is_timeline(widget: &dyn Widget) -> bool {
@@ -113,6 +114,8 @@ const WINDOW_SPAN: Secs<u32> = Secs::new(10);
 const FOLLOW_REPAINT: Millis<u64> = Millis::new(100);
 /// What the panel is headed while the session has no track.
 pub const EMPTY_TITLE: &str = "No tracks yet";
+/// What the panel is headed while the session has no track and the demo loop plays over it.
+pub const DEMO_TITLE: &str = "Demo playing";
 /// Id of the empty timeline's action that connects a device.
 const CONNECT: &str = "timeline.connect";
 /// Id of the empty timeline's action that opens a project.
@@ -312,8 +315,12 @@ impl Drawn {
         self.follow(now, playback)?;
         let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
         self.glide_to_given(ui.ctx(), commands, &theme)?;
-        // The project's name follows a rename and a first save (FILE-14).
-        self.name = commands.session_name();
+        // The project's name follows a rename and a first save (FILE-14); the demo loop's at rest stands in for it.
+        self.name = if now.demo {
+            sw_demo::NAME.to_owned()
+        } else {
+            commands.session_name()
+        };
         let frame = Frame {
             title: &self.name,
             clock_name: CLOCK_NAME,
@@ -405,6 +412,15 @@ struct Now {
     runs_end: Tick,
     /// How its gaps fold by default, by whether it holds a dated run (FILE-13).
     folds: folds::Folds,
+    /// Whether the demo loop plays over it, at rest between scenes.
+    demo: bool,
+}
+
+impl Now {
+    /// The start card's title, while the session holds no track.
+    fn card(&self) -> Option<&'static str> {
+        self.empty.then_some(if self.demo { DEMO_TITLE } else { EMPTY_TITLE })
+    }
 }
 
 /// A view on `clock` that shows `span` from time 0.
@@ -415,12 +431,12 @@ fn view_on(clock: Clock, span: Secs<u32>) -> Result<ViewState, String> {
 }
 
 /// What the person chose in a frame `shown` drew, and why it was not drawn; over the lanes of a session that holds no
-/// track yet (`empty`), the hints.
-fn chosen(ui: &mut egui::Ui, shown: Result<(Chosen, egui::Rect), String>, empty: bool) -> (Chosen, Option<String>) {
+/// track yet, the hints under `card`, their title.
+fn chosen(ui: &mut egui::Ui, shown: Result<(Chosen, egui::Rect), String>, card: Option<&str>) -> (Chosen, Option<String>) {
     match shown {
         Ok((chosen, lanes)) => {
-            if empty {
-                hints::empty(ui, lanes);
+            if let Some(title) = card {
+                hints::empty(ui, lanes, title);
                 ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
             }
             (chosen, None)
@@ -702,7 +718,7 @@ impl Widget for TimelinePanel {
         let session = demo::Session {
             empty: self.empty,
             records: commands.records(),
-            name: commands.session_name(),
+            id: commands.focused(),
             snapshots: commands.snapshots(),
         };
         if self.demo.frame(ui, (cx, id), &session, &drawn.view) {
@@ -714,7 +730,9 @@ impl Widget for TimelinePanel {
             empty: self.empty,
             runs_end: commands.runs_end().map_or(Tick(0), |end| Tick(end.raw())),
             folds: folds::Folds::of(&commands),
+            demo: self.demo.plays(),
         };
+        let card = now.card();
         let (hosting, ask) = app_bar::Hosting::start(ui.ctx(), id);
         drawn.timeline.set_own_bar(!hosting.hosted());
         if let Some(ask) = ask {
@@ -724,7 +742,7 @@ impl Widget for TimelinePanel {
         drawn.fall(&falling);
         let shown = drawn.show(ui, (now, &mut self.playback), (&commands, &heads));
         hosting.end(ui.ctx(), drawn.timeline.bar_parts());
-        let (chosen, not_drawn) = chosen(ui, shown, self.empty);
+        let (chosen, not_drawn) = chosen(ui, shown, card);
         let rests = (drawn.view.cursor(), drawn.view.transport().holds() || self.playback.plays());
         let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), rests);
         self.error = unshared.or(steered.err()).or(not_drawn);
