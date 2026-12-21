@@ -8,7 +8,7 @@ use crate::state::{Last, Op, Values};
 use crate::watching::LIVE_MAX;
 use crate::{label, method, outcome, property};
 use egui::{Button, Id, Ui, WidgetType};
-use sw_tree::{Flow, Form, Path, Watch};
+use sw_tree::{Flow, Form, Path, RATE_WINDOW, Watch};
 use ve_theme::{Tone, UiExt as _};
 use ww_self::{ApiBundleOwned, ApiItemOwned, ArgumentOwned, TypeOwned};
 
@@ -91,8 +91,9 @@ fn item_type(item: &ApiItemOwned, model: &ApiBundleOwned) -> Option<TypeOwned> {
 }
 
 /// Below the row of the stream `item` at `path`: where its watch stands and the items it brought.
-pub(crate) fn items(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, id: Id) {
-    let Some(watch) = draw.places.get(path).and_then(|place| place.watch.as_ref()) else {
+pub(crate) fn items(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, id: Id) {
+    let named = label::named(path, draw.model);
+    let Some(watch) = draw.places.get_mut(path).and_then(|place| place.watch.as_mut()) else {
         return;
     };
     let model = draw.model;
@@ -102,9 +103,8 @@ pub(crate) fn items(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Pa
     ui.indent(id.with("items"), |ui| {
         ui.horizontal(|ui| {
             flow(ui, watch);
-            let seen = watch.seen().get();
-            ui.muted_label(format!("{seen} items"))
-                .on_hover_text("Items that came since the watch began; the latest of them are kept");
+            counts(ui, watch);
+            controls(ui, watch, &named);
         });
         let mut kept = watch.items().rev();
         if let Some(latest) = kept.next() {
@@ -129,6 +129,46 @@ fn shown(ui: &mut Ui, bytes: &[u8], ty: Option<&TypeOwned>, model: &ApiBundleOwn
             ui.monospace(sw_tree::value::hex(bytes))
                 .on_hover_text("An item of a type the model doesn't describe, as its bytes");
         }
+    }
+}
+
+/// How many items came, how fast, and how many were lost.
+fn counts(ui: &mut Ui, watch: &Watch) {
+    let seen = watch.seen().get();
+    ui.muted_label(format!("{seen} items"))
+        .on_hover_text("Items that came since the watch began or was cleared; the latest of them are kept");
+    if let Some(rate) = watch.per_second() {
+        let window = RATE_WINDOW.get() / 1_000;
+        ui.muted_label(format!("{rate:.1}/s"))
+            .on_hover_text(format!("Items per second over the last {window} s"));
+    }
+    let lost = watch.lost().get();
+    if lost > 0 {
+        let about = "Items that came while the view fell behind; they were counted but never shown";
+        ui.badge(&format!("{lost} lost"), Tone::Warn, about);
+    }
+}
+
+/// Pause or Resume, and Clear, of the items shown for the stream `named`.
+fn controls(ui: &mut Ui, watch: &mut Watch, named: &str) {
+    let (text, about) = if watch.is_paused() {
+        ("Resume", "Show the items as they come again")
+    } else {
+        ("Pause", "Hold the items shown; the stream stays open and its items are still counted")
+    };
+    if watch.is_live() || watch.is_paused() {
+        let pause = ui.small_button(text).on_hover_text(about);
+        label::name(&pause, WidgetType::Button, &format!("{text} {named}"));
+        if pause.clicked() {
+            if watch.is_paused() { watch.resume() } else { watch.pause() }
+        }
+    }
+    let clear = ui
+        .small_button("Clear")
+        .on_hover_text("Forget the items shown and the counts; the stream stays open");
+    label::name(&clear, WidgetType::Button, &format!("Clear {named}"));
+    if clear.clicked() {
+        watch.clear();
     }
 }
 

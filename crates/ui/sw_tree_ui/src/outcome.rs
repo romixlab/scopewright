@@ -14,6 +14,10 @@ pub(crate) fn last(ui: &mut Ui, last: &Last, ty: Option<&TypeOwned>, model: &Api
         Answer::Waiting => {
             ui.spinner().on_hover_text("Waiting for the device's answer");
         }
+        Answer::Asking(_) => {
+            let warn = ui.tokens().colors.warn;
+            ui.colored_label(warn, "asks first").on_hover_text("It runs once you answer the question below");
+        }
         Answer::Failed(why) => {
             let crit = ui.tokens().colors.crit;
             ui.colored_label(crit, why).on_hover_text("The request failed: the device did not answer it");

@@ -83,7 +83,10 @@ pub(crate) fn method(
         && let Ok(form) = form
     {
         match form.encode(args, model) {
-            Ok(bytes) => draw.asks.push(Ask::Request { path: path.clone(), op: Op::Call, bytes }),
+            Ok(bytes) => {
+                place.sent = form.text(args, model).unwrap_or_default();
+                draw.asks.push(Ask::Request { path: path.clone(), op: Op::Call, bytes });
+            }
             Err(error) => place.last = Some(Last::refused(Op::Call, format!("The arguments are not valid: {error}"))),
         }
     }

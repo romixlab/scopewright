@@ -5,6 +5,9 @@
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
 mod dedicated;
+mod effects;
+mod folding;
+mod questions;
 mod requests;
 mod tree;
 
@@ -65,21 +68,27 @@ struct View {
 /// device found but not connected.
 struct Bench {
     api: sw_api::Caller,
+    commands: Commands,
     device: Arc<FakePortwright>,
 }
 
 impl Bench {
     fn new(connected: bool) -> Self {
+        Self::with(connected, FakePortwright::new())
+    }
+
+    /// As [Bench::new], with `device` as the Portwright.
+    fn with(connected: bool, device: FakePortwright) -> Self {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
         commands.set_widget_kinds([BANK_VIEW.to_owned(), sw_panels::DEVICE_API.to_owned()]);
         let hub = FakeHub::new();
-        let device = Arc::new(FakePortwright::new());
+        let device = Arc::new(device);
         hub.plug("portwright", "0A1B", device.clone());
         hub.plug("numbers", "0C2D", Arc::new(FakeNumbers::new()));
         commands.use_hub(Arc::new(hub));
-        let bench = Self { api: commands.caller(), device };
+        let bench = Self { api: commands.caller(), commands, device };
         if connected {
             bench.connect();
         }
@@ -111,8 +120,9 @@ impl Bench {
     /// The view of the device under `role`, settled.
     fn view_of(&self, role: &str) -> Harness<'static, View> {
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
+        let asking = sw_panels::Asking::of(&self.commands, runtime).expect("the person's");
         let view = View {
-            panel: TreePanel::new(self.api.promises(runtime), role.to_owned()),
+            panel: TreePanel::asking(asking, role.to_owned()),
             settings: Settings::default(),
         };
         let ui = |view: &mut View, ui: &mut egui::Ui| view.panel.ui(ui, &mut view.settings);
@@ -134,14 +144,22 @@ impl Bench {
     }
 }
 
+/// Scrolls the one control named `label` into view.
+fn scroll_to(h: &mut Harness<'_, View>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(6);
+}
+
 /// Clicks the one control named `label` and lets what it asked for end.
 fn click(h: &mut Harness<'_, View>, label: &str) {
+    scroll_to(h, label);
     h.get_by_label(label).click();
     h.run_steps(6);
 }
 
 /// Types `text` in place of what the field `label` holds.
 fn type_in(h: &mut Harness<'_, View>, label: &str, text: &str) {
+    scroll_to(h, label);
     h.get_by_label(label).focus();
     h.run_steps(2);
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);

@@ -1,14 +1,17 @@
 //! The tree drawn: each level's items in order, an array's elements one at a time or all at once, a trait as a
 //! header that folds, and each other item as one row of its kind.
 
+use crate::effects;
 use crate::label::{self, Selector};
+use crate::question::{self, Guard};
 use crate::request::Ask;
 use crate::state::{Arrays, Indices, Places, Settings};
 use crate::watching::Lives;
-use crate::{dedicated, method, property, stream};
+use crate::{dedicated, docs, folding, method, property, stream};
 use egui::collapsing_header::CollapsingState;
 use egui::{Id, Ui};
 use sw_tree::Path;
+use ve_theme::icons::ph;
 use ve_theme::{Tone, UiExt as _};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned};
 
@@ -19,13 +22,18 @@ pub(crate) struct Draw<'a> {
     pub(crate) places: &'a mut Places,
     pub(crate) lives: &'a Lives,
     pub(crate) asks: &'a mut Vec<Ask>,
-    /// Opens (`true`) or folds (`false`) every trait in this frame, as the arrays' mode changes.
-    pub(crate) set_open: Option<bool>,
+    /// Whether calls ask, and the policy.
+    pub(crate) guard: &'a Guard,
+    /// The id the folds of the view's traits are kept under.
+    pub(crate) base: Id,
 }
 
 /// Draws the items of `level`, reached at `at`.
 pub(crate) fn level(draw: &mut Draw<'_>, ui: &mut Ui, level: &ApiLevelOwned, at: &Path) {
     for item in &level.items {
+        if !draw.settings.hide_docs {
+            docs::above(ui, item, draw.model);
+        }
         let path = at.item(item.id.0);
         if item.is_array() {
             array(draw, ui, item, &path);
@@ -62,7 +70,7 @@ fn array(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path) {
 
 /// The item `item` at `path`, an array's element with its `selector`.
 fn one(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, selector: Option<Selector<'_>>) {
-    let id = ui.make_persistent_id(("device-api", path));
+    let id = folding::id(draw.base, path);
     if let ApiItemKindOwned::Trait { .. } = item.kind {
         trait_item(draw, ui, item, path, selector, id);
         return;
@@ -70,6 +78,7 @@ fn one(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, selec
     // The row wraps at the view's width: a row wider than the view would scroll the whole tree sideways.
     ui.horizontal_wrapped(|ui| {
         label::label(draw, ui, item, path, selector);
+        effects::badges(ui, item);
         match &item.kind {
             ApiItemKindOwned::Method { args, return_ty, .. } => {
                 method::method(draw, ui, item, path, args, return_ty.as_ref(), id);
@@ -93,6 +102,7 @@ fn one(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, selec
             ApiItemKindOwned::Trait { .. } => {}
         }
     });
+    question::question(draw, ui, path, &label::named(path, draw.model));
     stream::items(draw, ui, item, path, id);
 }
 
@@ -107,14 +117,41 @@ fn trait_item(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path
             return;
         }
     };
-    let mut header = CollapsingState::load_with_default_open(ui.ctx(), id, draw.settings.arrays == Arrays::Stack);
-    if let Some(open) = draw.set_open {
-        header.set_open(open);
-    }
+    let header = CollapsingState::load_with_default_open(ui.ctx(), id, draw.settings.arrays == Arrays::Stack);
     header
         .show_header(ui, |ui| {
             label::label(draw, ui, item, path, selector);
             dedicated::menu(draw, ui, item, inner, path);
+            if folding::has_traits(inner) {
+                fold_buttons(draw, ui, &label::named(path, draw.model), path);
+            }
         })
         .body(|ui| level(draw, ui, inner, path));
+}
+
+/// Expand all and collapse all of the trait `named` at `path`, the root for the whole tree, and everything below it.
+pub(crate) fn fold_buttons(draw: &mut Draw<'_>, ui: &mut Ui, named: &str, path: &Path) {
+    let below = if *path == Path::root() {
+        "the whole tree".to_owned()
+    } else {
+        format!("{named} and every trait below it")
+    };
+    let buttons = [
+        (ph::ARROWS_OUT_SIMPLE, true, "Expand all", format!("Unfold {below}")),
+        (ph::ARROWS_IN_SIMPLE, false, "Collapse all", format!("Fold {below}")),
+    ];
+    for (icon, open, name, about) in buttons {
+        let button = ui
+            .small_button(icon)
+            .on_hover_text(format!("{about}; arrays show the elements already read, at most {} traits", folding::FOLDED_MAX));
+        let name = if *path == Path::root() {
+            name.to_owned()
+        } else {
+            format!("{name} in {named}")
+        };
+        label::name(&button, egui::WidgetType::Button, &name);
+        if button.clicked() {
+            draw.asks.push(Ask::Fold { at: path.clone(), open });
+        }
+    }
 }

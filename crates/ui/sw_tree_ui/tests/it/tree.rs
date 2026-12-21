@@ -100,3 +100,19 @@ fn the_index_selector_steps_to_the_next_valid_bank() {
     let higher = h.get_all_by_label(">").next().expect("an index selector");
     assert!(higher.accesskit_node().is_disabled(), "no bank past the last");
 }
+
+#[test]
+fn a_view_saved_with_json_values_opens_with_rust() {
+    let settings: sw_tree_ui::Settings = serde_json::from_str(r#"{"arrays":"Stack","values":"Json"}"#).expect("the old setting reads");
+    assert_eq!(settings.values, sw_tree_ui::Values::Rust);
+}
+
+#[test]
+fn the_docs_show_above_their_items_until_switched_off() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    assert!(h.query_by_label("The USB plug.").is_some());
+    click(&mut h, "Docs");
+    assert!(h.query_by_label("The USB plug.").is_none());
+    assert!(h.state().settings.hide_docs, "saved with the view");
+}
