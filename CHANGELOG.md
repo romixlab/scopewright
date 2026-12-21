@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Added
 
 - Lanes mark the time before, between and after their source's recordings as "not recording" (TL-276).
+- A recorded device track keeps its device's serial, firmware and board; track info and tooltip show it (TL-274).
 
 ### Changed
 

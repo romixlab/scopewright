@@ -10,6 +10,7 @@ use crate::lock::locked;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
+use sw_capture::DeviceOrigin;
 use sw_devices::{Binding, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Roles, RolesError, Sound, Sources, Wanted};
 use sw_devices_api::{
     API_NAME_MAX, BACKEND_MAX, DEVICES_MAX, DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, DeviceState, FIRMWARE_MAX, HOLDER_MAX,
@@ -100,6 +101,22 @@ pub(crate) fn lost(process: &Process) {
 /// The roles a person named or pinned, as a layout keeps them.
 pub(crate) fn named(process: &Process) -> Vec<Wanted> {
     locked(&process.roles).roles.named()
+}
+
+/// The device bound to `role` as it was last found: its product, serial, label, firmware, where it is plugged in and
+/// how it is reached, for the tracks recorded from it (TL-274); `None` for a role bound to no device found.
+pub(crate) fn origin(process: &Process, role: &str) -> Option<DeviceOrigin> {
+    let bench = locked(&process.roles);
+    let key = &bench.roles.device(role).ok()?.key;
+    let found = bench.found.iter().find(|found| &found.key == key)?;
+    Some(DeviceOrigin {
+        product: found.product.clone(),
+        serial: found.serial.clone(),
+        label: bench.roles.label(key).map(str::to_owned),
+        firmware: found.firmware.clone(),
+        location: found.location.clone(),
+        route: found.route.and_then(route_name).map(str::to_owned),
+    })
 }
 
 /// Takes the roles `wanted` into the session, all or none; [rearrange] then binds them.
@@ -300,6 +317,15 @@ impl sw_devices_api::Hub for HubArea<'_> {
     async fn remove(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
         let seating = change(self.process, |bench| bench.roles.remove(&role.0).map(|()| Seating::of(&bench.roles))).map_err(roles_error)?;
         Ok(seat(self.process, &seating).map_err(mount_error)?)
+    }
+}
+
+/// How a device is reached, as a track's origin names it; `None` for a route of a later version.
+fn route_name(route: DeviceRoute) -> Option<&'static str> {
+    match route {
+        DeviceRoute::Direct => Some("direct"),
+        DeviceRoute::Hub => Some("hub"),
+        DeviceRoute::Unknown(_) => None,
     }
 }
 
