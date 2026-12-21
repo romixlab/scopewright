@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-21
+
 ### Added
 
 - The Devices page shows the `sound` source everywhere, off with the reason where no backend lists sound cards (DEV-19).
