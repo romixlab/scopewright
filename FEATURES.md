@@ -1117,6 +1117,11 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: eventfull's histogram settings keep `low_end_on_top` with the run (its AX-34), read back into the wire
     settings (`sw_jobs/src/heat_map.rs`); the demo's heat map sets it in its settings (`sw_demo/src/scene/can.rs`).
   - Tests: `sw_commands/tests/it/heat_map.rs` (`a_saved_project_opens_with_its_heat_maps_drawn_as_made`).
+- ✅ **TL-273 A later recording draws live** (bug, fixed): a stream recorded a second time in one session drew nothing
+  while it recorded, then its whole chunk at Stop. The timeline reads a track's own run only where no put shows the
+  track, and TL-261's put of the first recording showed it. TL-275's open put per track shows a stream's run from
+  where it joined while it records; its stop bounds it (`sw_session/src/record.rs` `write`, `show_ended`).
+  - Tests: `sw_commands/tests/it/record.rs` (`a_later_recording_shows_on_its_track_while_it_records`).
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

@@ -5,7 +5,7 @@ use crate::onto::listed;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RoleOwned, RunId, SourceRefOwned, TapeRun};
-use sw_capture::Tick;
+use sw_capture::{Tick, TrackId};
 use sw_capture_api::{Capture as _, CaptureError, CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
 use sw_fake_device::{FakeNumbers, ReceivedOwned, SAMPLE_STEP, TICKS};
 use sw_session_api::{RunDate, Session as _, Tapes as _};
@@ -353,4 +353,39 @@ async fn each_stretch_of_a_stream_shows_over_its_track_open_while_it_records() {
     capture.stop(&Bench::person(), None).await.expect("it records");
     let ended = [vec![(0, 5_000_001), (10_000_000, 15_000_001)], vec![(0, 15_000_001)]];
     assert_eq!(shown(&bench, tape.run), ended, "no open put is left");
+}
+
+/// The items the timeline reads now on `track` from run `run`: when each starts and its bytes.
+fn read_on(bench: &Bench, track: TrackId, run: RunId) -> Items {
+    let captures = bench.commands.captures();
+    let timeline = captures.store().timeline().expect("the store is readable");
+    let items = timeline.track(track).and_then(|track| track.items(None)).expect("the track reads");
+    items
+        .items
+        .into_iter()
+        .filter(|item| item.layer == run)
+        .map(|item| (item.start, item.payload))
+        .collect()
+}
+
+/// A recording of a stream recorded before shows on its track while it records, not only once it stops
+/// (TL-273).
+#[tokio::test(start_paused = true)]
+async fn a_later_recording_shows_on_its_track_while_it_records() {
+    let bench = Bench::new();
+    let capture = bench.served.capture();
+    for (said, words) in ["first", "second"].into_iter().enumerate() {
+        let tape = record(&bench, of_pw0(&["console[0].received"])).await.expect("a tape");
+        tokio::time::advance(Duration::from_millis(5)).await;
+        bench.device.consoles()[0].receive(words);
+        // the fake console gives a new stream every line it received before
+        let held = recorded(&bench, tape, said + 1).await;
+        let [held] = <[Items; 1]>::try_from(held).expect("one track");
+        let snapshot = bench.commands.captures().store().snapshot().expect("the store is readable");
+        let track = snapshot.runs.get(&tape.run).and_then(|run| run.tracks.keys().next().copied()).expect("a track");
+        assert_eq!(read_on(&bench, track, tape.run), held, "the timeline reads the recording as it runs");
+        capture.stop(&Bench::person(), None).await.expect("it records");
+        assert_eq!(read_on(&bench, track, tape.run), held, "the stop keeps what showed");
+        tokio::time::advance(Duration::from_secs(1)).await;
+    }
 }

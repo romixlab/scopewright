@@ -20,6 +20,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - While the demo loop plays, the project is named Demo and the start card says Demo playing (PLAT-56).
 - New project or Close ends the demo loop for the run and leaves an empty untitled project (PLAT-56).
 
+### Fixed
+
+- A stream recorded again in one session draws its events live, not only after Stop (TL-273).
+
 ## [0.31.0] - 2026-12-21
 
 ### Added
