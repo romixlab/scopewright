@@ -19,6 +19,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Fixed
 
+- Windows: Restart after an update starts the new release; from 0.31 and 0.32 it still fails once (PLAT-48).
+- Windows: an update also replaces the launcher `Scopewright.exe`, once the new release has drawn its window (PLAT-48).
 - A stream recorded again in one session draws its events live, not only after Stop (TL-273).
 
 ## [0.32.0] - 2026-12-21
