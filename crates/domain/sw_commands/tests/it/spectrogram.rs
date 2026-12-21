@@ -267,6 +267,7 @@ async fn bad_settings_tapes_and_tracks_are_refused() {
         SpectrogramSettings { fft: Count::new(1000), ..SMALL },
         SpectrogramSettings { fft: Count::new(32), overlap: Count::new(0), ..SMALL },
         SpectrogramSettings { overlap: Count::new(1024), ..SMALL },
+        SpectrogramSettings { channel: 1, ..SMALL },
     ] {
         let reply = session.analyses().start(&cx, input, Some(ResultLane(0)), bad.into()).await;
         assert!(matches!(reply, Err(CallError::Common(_))), "{bad:?}: {reply:?}");

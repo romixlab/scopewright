@@ -112,6 +112,11 @@ impl core::error::Error for CaptureError {
 }
 
 impl CaptureError {
+    /// Whether the store refused because it is closed ([Captures::close]).
+    pub fn closed(&self) -> bool {
+        matches!(self, Self::Store(StoreError::Refused(eventfull_store::Refused::ProjectClosed)))
+    }
+
     /// Whether the project file was refused because another writer holds it, in this process or another.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn locked(&self) -> bool {
@@ -306,6 +311,18 @@ impl Captures {
     /// [CaptureError::Store] when the piece cannot be written.
     pub fn seal(&self) -> Result<(), CaptureError> {
         self.store.cut()?;
+        Ok(())
+    }
+
+    /// Closes the store: its runs end, and its project file opens to write again, also while others hold these captures.
+    /// They read what the file held; every write is refused ([CaptureError::closed]). The unsaved runs are lost, unless
+    /// another store took them before ([Store::take_unsaved]).
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when a run's end or the file's last piece cannot be written.
+    pub fn close(&self) -> Result<(), CaptureError> {
+        self.store.close()?;
         Ok(())
     }
 

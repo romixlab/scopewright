@@ -8,7 +8,8 @@
 //! spill does not start while it runs, and a close is refused meanwhile. A save runs to its end: half of one would
 //! leave the session neither here nor there.
 //!
-//! A copy of a project on disk closes its runs, copies the store, then opens the copy in place of the tapes. Was
+//! A copy of a project on disk closes its runs, copies the store, then opens the copy in place of the tapes, takes the
+//! finished unsaved results along (TL-278) and closes the store it left. Was
 //! anything written to the tapes during the copy, the copy is made again with the tapes held, so nothing is lost.
 //!
 //! A project kept as a folder of pieces, saved by 0.28 and earlier, is joined into one file under its name first
@@ -24,8 +25,8 @@ use std::sync::Arc;
 use sw_actors::Access;
 use sw_api_types::{ActorId, LimitError, SessionTime};
 use sw_capture::{Captures, project_file};
-use sw_jobs::Ended;
 use sw_jobs::recipes::Recipes;
+use sw_jobs::{Ended, Host as _};
 use sw_layouts::Layout;
 use sw_session::Tapes;
 use sw_session_api::{ChangeKind, JOBS_MAX, JobId, JobStateOwned, SessionError};
@@ -166,8 +167,8 @@ fn keep_layout(session: &Session, layout: Option<&Layout>) {
 }
 
 /// Saves the project to its file: the tapes stored, what their runs and their store hold sealed. The runs go on.
-/// A project kept as a folder of pieces is joined into one file once no recording runs; its unsaved results are
-/// computed again there, as jobs of `actor`.
+/// A project kept as a folder of pieces is joined into one file once no recording runs; its finished unsaved results go
+/// along, and those still computed are computed again there, as jobs of `actor`.
 async fn same(session: &Arc<Session>, (job, actor): (JobId, ActorId), layout: Option<&Layout>) -> Reply<()> {
     {
         let project = locked(&session.project);
@@ -192,8 +193,8 @@ async fn same(session: &Arc<Session>, (job, actor): (JobId, ActorId), layout: Op
     Ok(())
 }
 
-/// Saves the project to the new project file `file` and goes on in it. A copy of a project on disk leaves its unsaved
-/// results behind: they are computed again in the copy, as jobs of `actor` (TL-230).
+/// Saves the project to the new project file `file` and goes on in it. A copy of a project on disk takes its finished
+/// unsaved results along; those still computed are computed again in the copy, as jobs of `actor` (TL-230).
 async fn new(session: &Arc<Session>, (job, actor): (JobId, ActorId), (file, layout): (PathBuf, Option<&Layout>)) -> Reply<()> {
     let app_session = {
         let project = locked(&session.project);
@@ -249,14 +250,21 @@ async fn copied_tapes(session: &Session, job: JobId, to: &Path, app_session: u64
     let mut copy = project::copied(&captures, to, app_session)?;
     step(session, job, OPENING).await;
     let recipes = Recipes::of(session);
+    let memory_max = session.memory_max();
     let mut tapes = session.tapes();
     if tapes.unstored() || tapes.recording().is_some() {
         // Written to during the copy: the copy misses it.
         drop(copy);
         copy = copied_again(&mut tapes, (session.clock.now(), &recipes), to, app_session)?;
     }
-    *tapes = Tapes::stored(copy, session.record).map_err(project::tape_error)?;
+    let mut copied = Tapes::stored(copy, session.record).map_err(project::tape_error)?;
+    let left = tapes.captures().clone();
+    sw_jobs::adopt_unsaved(copied.captures(), left.store().take_unsaved(), memory_max);
+    copied.go_on_from(&tapes);
+    *tapes = copied;
     session.swapped(&tapes);
+    drop(tapes);
+    session.leave(&left);
     Ok(())
 }
 

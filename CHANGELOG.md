@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A spectrogram of a stereo or multichannel sound reads the channel chosen in its lane's Channel menu (TL-284).
 - Lanes mark the time before, between and after their source's recordings as "not recording" (TL-276).
 - A recorded device track keeps its device's serial, firmware and board; track info and tooltip show it (TL-274).
 - A watched stream in the device API view shows its rate and lost items, with Pause and Clear (DEV-30).
@@ -35,9 +36,18 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Windows: Restart after an update starts the new release; from 0.31 and 0.32 it still fails once (PLAT-48).
 - Windows: an update also replaces the launcher `Scopewright.exe`, once the new release has drawn its window (PLAT-48).
 - A stream recorded again in one session draws its events live, not only after Stop (TL-273).
+- The demo's zooms show the span each step names again, not a spot the glide lagged behind on (PLAT-57).
+- An opened project's timeline shows all its recordings at once, not the first 10 s of session time (PLAT-8).
+- A comparison opens on the recordings of the projects it compares (PLAT-32).
+- Fit all and a double-click fit the recordings, not all the time the session was open (eventfull TL-139).
 - The Timeline tile's yellow light goes out once the analyses are read again or another project opens (TL-280).
 - A quantity's whole number goes in the narrowest type, so the B135B accepts set_termination(On(120 Ω)) (DEV-23).
 - A device's error says what it means, e.g. that it could not read the arguments (DEV-23).
+- A sound card's lane stands at the session's time while it records, so follow shows its newest sample (TL-279).
+- A sound card's second take in a session draws while it records, and the first stays visible (TL-281).
+- Save As, and the first save of a folder project, keep computed analyses instead of computing them again (TL-278).
+- A project closed and opened again in the same app is writable: its spectrograms draw and new ones compute (TL-278).
+- A choice in a lane's Analyse menu that starts nothing now says so (TL-278).
 
 ## [0.32.0] - 2026-12-21
 

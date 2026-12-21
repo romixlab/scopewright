@@ -16,6 +16,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{SESSION_NAME_MAX, Session as _};
 use sw_api_types::ww_si::Micros;
 use sw_commands::Clock as _;
+use sw_demo::{Camera, Director};
 use sw_timeline_ui::{DEMO_TITLE, Start, TimelinePanel, take_start};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -127,6 +128,42 @@ fn the_deep_zoom_shows_the_word_inside_a_column_then_single_samples() {
     h.get_by_label("Play").click();
     step_to(&mut h, Micros::new(16_900_000));
     assert!(lane_shows(&h), "the zoom comes back out before the rest");
+}
+
+/// Plays the loop from `from` to `to` and checks that in every frame the view shows the span a director beside it says:
+/// all of it, with at most a tenth of its length more on each side. How many frames it checked.
+fn keeps_to_the_camera(h: &mut Harness<'_, State>, (from, to): (Micros<u32>, Micros<u32>)) -> usize {
+    let mut director = Director::new(None);
+    let mut checked = 0;
+    step_to(h, from);
+    while let Some(at) = h.state().panel.demo_at().filter(|&at| at < to) {
+        while director.at() < at {
+            director.advance(Micros::new(at.get() - director.at().get())).expect("the scene records");
+        }
+        if let Camera::Show(said) = director.camera() {
+            let shown = h.state().panel.demo_visible().expect("the scene shows");
+            let margin = (said.end().0 - said.start().0) / 10 + 1;
+            let (before, after) = (said.start().0 - shown.start().0, shown.end().0 - said.end().0);
+            assert!(
+                (0..=margin).contains(&before) && (0..=margin).contains(&after),
+                "{at:?} into the loop the view shows {shown:?}, not {said:?}"
+            );
+            checked += 1;
+        }
+        h.step();
+    }
+    checked
+}
+
+/// The view stands on the camera's span in each frame of the zooms, not a glide behind it: paused, a glide would still
+/// arrive, so the loop plays here.
+#[test]
+fn the_zooms_show_the_span_the_camera_says_in_every_frame() {
+    let mut h = demo();
+    let dive = keeps_to_the_camera(&mut h, (Micros::new(8_500_000), Micros::new(17_000_000)));
+    assert!(dive >= 70, "8 s of the deep zoom in steps of 0.1 s: {dive}");
+    let carrier = keeps_to_the_camera(&mut h, (Micros::new(35_000_000), Micros::new(42_000_000)));
+    assert!(carrier >= 20, "the zoom into the PWM carrier: {carrier}");
 }
 
 #[test]

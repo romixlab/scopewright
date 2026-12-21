@@ -159,23 +159,26 @@ fn begun(session: &Session, why: SpillWhy) -> Reply<Option<Move>> {
 /// Copies the store of `to` into its file with no lock held, then settles the project there; whether it did.
 fn copied(session: &Session, to: Move) -> Reply<bool> {
     let Move { captures, stores, file, note } = to;
-    captures.spill(&file).map_err(|e| project::io("spilled", &e))?;
-    let settled = {
+    let spilled = captures.spill(&file);
+    let here = {
         let mut project = locked(&session.project);
         let same = session.stores.load(Ordering::Acquire) == stores;
         match project.as_mut() {
             Some(project) if same && !project.ended() => {
-                project.spilled(file.clone(), Some(note));
+                if spilled.is_ok() {
+                    project.spilled(file.clone(), Some(note));
+                }
                 true
             }
             _ => false,
         }
     };
-    if !settled {
-        // The project closed during the spill: what spilled was dropped with it.
+    if !here {
+        // The project closed during the spill, and its store with it: what spilled was dropped with it.
         project::discard(&file);
         return Ok(false);
     }
+    spilled.map_err(|e| project::io("spilled", &e))?;
     crate::marks::spilled(&note);
     session.note(ChangeKind::Storage);
     Ok(true)

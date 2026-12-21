@@ -28,15 +28,15 @@ impl Captures {
         Ok(())
     }
 
-    /// Shows run `run` over `track` from tick `since` of clock `clock` on, with no end, while its stream records
+    /// Shows run `run` over `tracks` from tick `since` of clock `clock` on, with no end, while its stream records
     /// there; gives the put, for [Captures::withdraw] once the stream stops.
     ///
     /// # Errors
     ///
     /// [CaptureError::Store] when the store refuses the put: an aborted or hidden run, or a track it does not hold.
-    pub fn show_open(&self, run: RunId, track: TrackId, (clock, since): (ClockKey, Tick)) -> Result<FactRef, CaptureError> {
+    pub fn show_open(&self, run: RunId, tracks: &[TrackId], (clock, since): (ClockKey, Tick)) -> Result<FactRef, CaptureError> {
         let span = TickSpan::new(since, Tick(i64::MAX)).expect("no tick lies past i64::MAX");
-        Ok(self.store().put(run, &[track], Some(ClockSpan { clock, span }), Aborted::Refuse)?)
+        Ok(self.store().put(run, tracks, Some(ClockSpan { clock, span }), Aborted::Refuse)?)
     }
 
     /// Takes back put `put` over `tracks`: what showed below it shows again.

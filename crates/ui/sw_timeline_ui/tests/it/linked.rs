@@ -6,6 +6,7 @@ use crate::views::beside;
 use crate::{Side, State};
 use egui::Key;
 use egui_kittest::Harness;
+use sw_api_types::TrackId;
 use sw_timeline_ui::TimelinePanel;
 
 /// How far the playhead may move past a seek in the frames it takes: the fake device takes no sound, so none.
@@ -24,20 +25,31 @@ fn cursor(h: &Harness<'_, State>, pick: Pick) -> i64 {
     pick(h.state()).cursor().expect("the cursor is set").0
 }
 
+/// Where session time `ns` stands on the lane of `track` in the timeline `pick` gives, as it shows now: playing moves
+/// the view.
+fn shown_at(h: &Harness<'_, State>, (pick, track): (Pick, TrackId), ns: i64) -> f32 {
+    let panel = pick(h.state());
+    let lane = panel.lane_rect(track).expect("the lane is on screen");
+    let window = panel.window().expect("the view is drawn");
+    let (start, end) = (window.start().value, window.end().value);
+    #[expect(clippy::cast_precision_loss, reason = "a time of seconds")]
+    let at = (ns - window.anchor().tick.0) as f64 / 1e9;
+    #[expect(clippy::cast_possible_truncation, reason = "a part of the window")]
+    let part = ((at - start) / (end - start)) as f32;
+    lane.left() + lane.width() * part
+}
+
 #[test]
 fn a_click_in_another_timeline_seeks_the_lane_playing_or_lets_it_go_off_the_lane() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let (mut h, _device, track) = panel(dir.path());
     beside(&mut h, Side::Timeline(Box::default()));
-    // Where a click on the second timeline lands inside the second file, and past the lane's end.
-    let inside = cursor_at(&mut h, (second, track), SECOND_NS + FILE_NS / 2);
-    let lane = second(h.state()).lane_rect(track).expect("the lane is on screen");
-    let past = lane.right() - 2.0;
     cursor_at(&mut h, (first, track), FIRST_NS + FILE_NS / 2);
     h.key_press(Key::Space);
     h.step();
     assert!(h.state().panel.plays(), "Space plays the lane");
 
+    let inside = shown_at(&h, (second, track), SECOND_NS + FILE_NS / 4);
     let at = click_at(&mut h, (second, track), inside);
     #[expect(clippy::cast_possible_truncation, reason = "a time of seconds")]
     let at = at as i64;
@@ -47,6 +59,7 @@ fn a_click_in_another_timeline_seeks_the_lane_playing_or_lets_it_go_off_the_lane
     let sought = cursor(&h, first);
     assert!((at..at + MOVED_NS).contains(&sought), "the playing timeline seeks to {at}, not back: {sought}");
 
+    let past = second(h.state()).lane_rect(track).expect("the lane is on screen").right() - 2.0;
     let at = click_at(&mut h, (second, track), past);
     #[expect(clippy::cast_possible_truncation, reason = "a time of seconds")]
     let at = at as i64;
