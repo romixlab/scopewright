@@ -102,8 +102,9 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **PLAT-45 Release builds**: a tag `vX.Y.Z` (stable) or `vX.Y.Z-beta.N` (beta) on a passed `next` builds the
   packages in `.github/workflows/release.yml`. x86_64 and aarch64 Linux build on Ubuntu 22.04, x86_64 Windows on
   windows-latest, all with `--profile deploy --locked`.
-  - Each package is the release folder, files at its top: the app `scopewright`, the launcher `scopewright-launch`
-    (`crates/product/sw_launch`, vhrd_egui's `ve_launch`), the icon, the licences; on Linux also the desktop entry.
+  - Each package, `scopewright-VERSION-TARGET.tar.gz` (`.zip` on Windows), is the release folder, files at its top:
+    the app `scopewright`, the launcher `scopewright-launch` (`crates/product/sw_launch`, vhrd_egui's `ve_launch`),
+    the icon, the licences; on Linux also the desktop entry.
   - The launcher watches a graphical start (vhrd_egui CHR-50): the app runs as its child, stop requests reach it, an
     exit with `ve_launch::RESTART_CODE` starts it again, and an end other than 0 or a stop leaves a crash note.
   - Each package gets a `.sha256` and a build attestation (`gh attestation verify FILE -R romixlab/scopewright`).
@@ -188,9 +189,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   which names them per release channel. Beta's settings and data then stay apart from stable's, so a beta that
   changes a file format cannot break the stable release on the same PC.
 - ✅ **PLAT-51 Linux install**: `curl -sSfL https://github.com/romixlab/scopewright/releases/latest/download/install.sh | sh`
-  installs into the home folder, no root (`deploy/install.sh`). The script picks the package by `uname -m`, checks
-  it against its `.sha256` (refused without `sha256sum`), unpacks it into a temporary folder, stops on a missing
-  shared library, and runs `scopewright self install` (PLAT-52) from there.
+  installs into the home folder, no root (`deploy/install.sh`). The release workflow stamps its version into the
+  script, which fetches that release's package. The script picks the package by `uname -m`, checks it against its
+  `.sha256` (refused without `sha256sum`), unpacks it into a temporary folder, stops on a missing shared library, and
+  runs `scopewright self install` (PLAT-52) from there.
   - The release workflow attaches `install.sh` to every release, after it installed the x86_64 package in clean
     Ubuntu 24.04 and Arch containers, ran `--self-check` and `--version` through the launcher, found the menu entry
     and icon, and uninstalled.
