@@ -138,6 +138,10 @@ fn usb_direct(config: ClientConfig, device: &UsbDevice) -> ClientConfig {
 /// directly alone directly, any other through the hub. No hub is started for it.
 fn config(at: &HubAt, key: &str, listed: Option<&ListedDevice>) -> ClientConfig {
     let config = ClientConfig::new().client_meta(ClientMeta::new().kind(ClientKind::Gui).app_version(env!("CARGO_PKG_VERSION")));
+    let config = match at {
+        HubAt::User(_) => config,
+        HubAt::Socket { answer_max, .. } => config.default_timeout(Duration::from(*answer_max)),
+    };
     let path = key.split_once(':').map_or("", |(_, path)| path).to_owned();
     let (transport, reach) = listed.map_or((Transport::Other, Reach::Hub), |listed| (listed.transport, listed.reach));
     match (transport, reach, usb_key(key)) {
@@ -148,7 +152,7 @@ fn config(at: &HubAt, key: &str, listed: Option<&ListedDevice>) -> ClientConfig 
         (Transport::Lan, Reach::Direct, _) => config.websocket_urls(listed.map(|listed| listed.urls.clone()).unwrap_or_default()),
         _ => match at {
             HubAt::User(_) => config.hub_device(key),
-            HubAt::Socket(socket) => config.hub_device_at(socket.display().to_string(), key),
+            HubAt::Socket { path: socket, .. } => config.hub_device_at(socket.display().to_string(), key),
         },
     }
 }
@@ -280,6 +284,15 @@ pub(super) async fn identify_closed(at: &HubAt, key: &str, listed: Option<&Liste
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_call_waits_as_long_as_the_port_was_told() {
+        let at = HubAt::Socket { path: "hub.sock".into(), answer_max: Secs::new(25) };
+        for key in ["inproc:dut", "usb:c0de:cafe:B135-0042"] {
+            let shown = format!("{:?}", config(&at, key, None));
+            assert!(shown.contains("default_timeout: Some(25s)"), "{key}: {shown}");
+        }
+    }
 
     #[test]
     fn a_usb_key_names_vendor_product_and_serial_or_port() {

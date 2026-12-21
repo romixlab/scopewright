@@ -775,6 +775,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Toasts: the main window follows every sound role's take (`sw_audio_in/src/watch.rs`,
     `sw_audio_in_ui/src/toasts.rs`), tells of gaps, gain changes and a recording that ended unasked, and leads to the
     panel (`scopewright/src/inputs.rs`, test `scopewright/tests/it/inputs.rs`).
+- ✅ **DEV-31 Hub tests flake under load**: a first call through the hub opens the device and reads its API. On a loaded
+  PC that takes longer than wire_weaver_client's default deadline of 1 s of real time.
+  - `a_device_blinks_open_or_not` failed with `Hub(Unavailable(Timeout))`, `a_device_opens_through_the_hub_and_closes`
+    got no firmware, and `a_stamped_item_stands_at_its_devices_time_…` got its items at their arrival.
+  - A port to a hub of its own takes the deadline from its maker (`HubAt::Socket`, `sw_devices/src/ww_hub/mod.rs`). The
+    tests give `ANSWER_MAX` of `sw_hub_testkit`, 25 s, which only finds a hang.
 - 📋 **DEV-22 Show a hidden tab's panel from its toast**: "Show in audio0" opens a second panel when the role's panel is
   behind another tab of its tile. It needs a `Shell` call in vhrd_egui that brings a widget's tab forward
   (P2605#20dec-1756).

@@ -34,8 +34,13 @@ const LOOK_AGAIN: Secs<u32> = Secs::new(1);
 pub enum HubAt {
     /// The hub of this user, while it runs, every device of this PC, and the servers on the LAN from `LanStart` on.
     User(LanStart),
-    /// A hub of its own at this socket, as a test runs one, and the devices served in this process; no LAN.
-    Socket(PathBuf),
+    /// A hub of its own, as a test runs one, and the devices served in this process; no LAN.
+    Socket {
+        /// Where the hub listens.
+        path: PathBuf,
+        /// How long a call to a device waits for its answer.
+        answer_max: Secs<u32>,
+    },
 }
 
 /// When the search of the LAN starts. It is the port's only socket on the network: on Windows the firewall asks the
@@ -138,8 +143,8 @@ impl Searched {
                 }
             },
             HubAt::User(LanStart::OnDiscover) => Self { list: Arc::new(user_list()), lan: Lan::Waits },
-            HubAt::Socket(socket) => {
-                let list = DeviceList::new().hub_at(socket.clone()).no_usb().no_rtt().no_lock_files();
+            HubAt::Socket { path, .. } => {
+                let list = DeviceList::new().hub_at(path.clone()).no_usb().no_rtt().no_lock_files();
                 Self { list: Arc::new(list), lan: Lan::Never }
             }
         }
@@ -233,7 +238,7 @@ impl Inner {
     fn sources(&self) -> Sources {
         let (hub, usb) = match &self.at {
             HubAt::User(_) => (hub_running(), true),
-            HubAt::Socket(socket) => (socket.exists(), false),
+            HubAt::Socket { path, .. } => (path.exists(), false),
         };
         let lan = locked(&self.searched).lan;
         Sources {
