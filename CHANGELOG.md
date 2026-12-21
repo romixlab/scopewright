@@ -12,6 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Changed
 
+- vhrd_egui 0.77.1: the launcher starts on dead handles; a tile's light explains itself on hover (CHR-50, WID-14).
 - A remote session's Sound cards group says Windows gives it Remote Audio, not this PC's own (DEV-19, eventfull AUD-12).
 - In the Sources tool, each source starts or stops on its own while others record; Stop still ends all (TL-275).
 - `capture.record` adds sources to the running recording; `capture.stop` takes the sources to stop (TL-275).
