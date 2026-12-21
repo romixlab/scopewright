@@ -130,9 +130,9 @@ pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect, title: &str) {
         .scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
             EmptyState::new(title)
                 .text(
-                    "Connect a device, tick its sources in the Sources tool and press Record: its streams show here while \
-                     they are recorded, and so does each act on hardware. Or open a project, import a sound file, or drop \
-                     one here: a sound file starts where you drop it.",
+                    "Connect a device, press Record in the bottom bar and tick its sources: its streams show here while \
+                     they are recorded, and so does each act on hardware. Or open a project, import a file, or drop one \
+                     here: its track starts where you drop it.",
                 )
                 .action(EmptyAction::new(
                     CONNECT,

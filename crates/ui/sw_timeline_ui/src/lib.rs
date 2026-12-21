@@ -51,6 +51,7 @@ mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
 mod table;
+mod transport;
 mod xy;
 
 use comments::Sending;
@@ -64,14 +65,16 @@ use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::comments::{CommentView, CommentWriter};
 use eventfull_view::heatmap::AxisDirection;
 use eventfull_view::series::ValueAxis;
-use eventfull_view::{LayoutOwned, ViewState, Window};
+use eventfull_view::{LayoutOwned, PlayClock, ViewState, Window};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::TrackId;
 use sw_api_types::ww_si::{Micros, Millis, Secs};
 use sw_capture::eventfull_store::{LaneTrack, Store, StoreError};
-use sw_capture::{Captures, ClockKey, Tick, TickSpan};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_capture::Captures;
+use sw_capture::{ClockKey, Tick, TickSpan};
 use sw_commands::Commands;
 use sw_jobs::heads::Head;
 use sw_panels::Api;
@@ -97,6 +100,7 @@ pub use histogram::{EVENT_HISTOGRAM, HistogramWidget};
 pub use linked::view_context;
 pub use sw_jobs::xy::XY_VIEW;
 pub use table::{EVENT_TABLE, EventTableWidget};
+pub use transport::{REWIND, STOP, TransportBar, transport};
 pub use xy::{SAMPLES_MAX, XyFailure, XyWidget};
 
 /// The widget's entry in the open-widget menu.
@@ -171,6 +175,9 @@ pub struct TimelinePanel {
     /// Transient: the start page's demo loop while the session holds no track (PLAT-56).
     #[serde(skip)]
     demo: demo::Demo,
+    /// Transient: whether it is drawn, and its name with the bottom bar's transport (TL-286).
+    #[serde(skip)]
+    seen: transport::Seen,
 }
 
 /// The panel's playback of sound files.
@@ -184,17 +191,17 @@ struct Playback;
 
 #[cfg(target_arch = "wasm32")]
 impl Playback {
-    /// No player ever owns the view's time.
-    const fn holds(&self) -> bool {
-        false
-    }
-
     /// No file ever plays.
     const fn plays(&self) -> bool {
         false
     }
 
     const fn stop(&mut self) {}
+
+    /// No lane has a player here.
+    const fn lane_start(&self) -> Option<Tick> {
+        None
+    }
 
     /// No sound device is opened, so none fails.
     const fn fault(&self) -> Option<&str> {
@@ -211,6 +218,8 @@ struct Drawn {
     #[cfg(not(target_arch = "wasm32"))]
     captures: Captures,
     view: ViewState,
+    /// The clock the view's playhead moves by, the timeline's too, so play goes on from a frame drawn to one not.
+    clock: Arc<dyn PlayClock>,
     layout: LayoutOwned,
     /// The session's name, which heads the window.
     name: String,
@@ -223,6 +232,8 @@ struct Drawn {
     /// Whether the session recorded or a file played at the last frame: follow turns on as either starts, off as it
     /// stops.
     moved: bool,
+    /// Who holds the window while the session records.
+    replay: transport::Replay,
     /// Where the run ends for the overview strip: the session's time while it records, follows or holds nothing yet,
     /// held still otherwise.
     run_end: Tick,
@@ -253,7 +264,12 @@ pub(crate) fn estimated_note(clock: ClockKey) -> Option<LaneNote> {
 }
 
 impl Drawn {
-    fn new(commands: &Commands, ctx: &egui::Context, cx: &Context, ((actions, spans), sending): (Menus, &Sending)) -> Result<Self, String> {
+    fn new(
+        commands: &Commands,
+        (ctx, cx): (&egui::Context, &Context),
+        ((actions, spans), sending): (Menus, &Sending),
+        clock: Arc<dyn PlayClock>,
+    ) -> Result<Self, String> {
         // Counted first: a store taken after a move is drawn again at the next frame, never missed.
         let stores = commands.stores();
         let captures = commands.captures();
@@ -264,6 +280,7 @@ impl Drawn {
         glide::open(&mut view, commands, &linked::view_context(ctx, key))?;
         // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched.
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
+        timeline.set_play_clock(Arc::clone(&clock));
         timeline.set_decoders(Arc::new(decoders(commands.describers())));
         timeline.set_lane_actions(actions);
         timeline.set_selection_actions(spans);
@@ -281,12 +298,14 @@ impl Drawn {
             #[cfg(not(target_arch = "wasm32"))]
             captures: captures.clone(),
             view,
+            clock,
             layout,
             name: commands.session_name(),
             kept,
             lanes,
             lanes_area: egui::Rect::NOTHING,
             moved: false,
+            replay: transport::Replay::default(),
             run_end: Tick(commands.now().raw()),
             folds: None,
             fallen: Vec::new(),
@@ -329,13 +348,7 @@ impl Drawn {
             title: &self.name,
             clock_name: CLOCK_NAME,
             markers: &[],
-            // An empty session has no run: the overview strip draws no window box over it. A file placed past the
-            // session's time ends the run, so play from a cursor on it does not wrap to the start (FILE-7).
-            run: if now.empty {
-                None
-            } else {
-                TickSpan::new(Tick(0), self.run_end.max(now.runs_end))
-            },
+            run: self.run(now),
             narrow_ruler: NarrowRuler::AsSet,
         };
         let rect = ui.available_rect_before_wrap();
@@ -357,6 +370,16 @@ impl Drawn {
         Ok(((response.lane_action, response.unsaved, spanned), self.lanes_area))
     }
 
+    /// The run the session at `now` shows. An empty session has none: the overview strip draws no window box over it.
+    /// A file placed past the session's time ends the run, so play from a cursor on it does not wrap to the start
+    /// (FILE-7).
+    fn run(&self, now: Now) -> Option<TickSpan> {
+        if now.empty {
+            return None;
+        }
+        TickSpan::new(Tick(0), self.run_end.max(now.runs_end))
+    }
+
     /// Moves `playback`'s player on by a frame, asking `ctx` for the next one while it plays.
     #[cfg(not(target_arch = "wasm32"))]
     fn drive(&mut self, ctx: &egui::Context, playback: &mut Playback) -> Result<(), String> {
@@ -368,19 +391,21 @@ impl Drawn {
         Ok(())
     }
 
-    /// Moves the view with the session at `now`, or with `playback`'s playhead while a file's player holds it, and
-    /// where the run ends.
+    /// Moves the view with the session at `now`, unless a playhead holds the window ([transport::Replay]), and where
+    /// the run ends.
     fn follow(&mut self, now: Now, playback: &Playback) -> Result<(), String> {
-        let moves = now.records || playback.plays();
+        let replays = self.moved && self.view.transport().playing().is_some();
+        let moves = now.records || playback.plays() || replays;
         if moves != self.moved {
             self.moved = moves;
             self.view.set_following(moves).map_err(|e| e.to_string())?;
         }
-        // A file's player owns the view's time while it holds: the window follows its playhead, not the session's.
-        if !playback.holds() {
+        self.hold(now)?;
+        let live = self.replay == transport::Replay::Live;
+        if live {
             self.view.follow_to(now.at).map_err(|e| e.to_string())?;
         }
-        if now.records || now.empty || self.view.transport().holds() {
+        if now.records || now.empty || (live && self.view.transport().holds()) {
             self.run_end = now.at;
         }
         // past a stopped run, each lane marks the time up to now as not recording (TL-276)
@@ -596,8 +621,17 @@ impl TimelinePanel {
         self.playback.out = play::SoundOut::new(device, wall);
     }
 
+    /// Moves the playhead by `clock` from the next session drawn on, in place of the system's clock.
+    pub fn set_play_clock(&mut self, clock: Arc<dyn PlayClock>) {
+        self.seen.set_clock(clock);
+    }
+
     /// Draws anew when there is nothing drawn yet or the session moved to another store.
-    fn rebuild(&mut self, ui: &mut egui::Ui, cx: &Context, commands: &Commands) {
+    ///
+    /// # Errors
+    ///
+    /// Why nothing can be drawn.
+    fn rebuild(&mut self, ctx: &egui::Context, cx: &Context, commands: &Commands) -> Result<(), String> {
         // A project opened, saved under a new name or closed puts the tapes in another store.
         if self.drawn.as_ref().is_some_and(|drawn| drawn.stores != commands.stores()) {
             self.drawn = None;
@@ -607,13 +641,24 @@ impl TimelinePanel {
             let none = holds_none(commands.captures().store()).map_err(|e| e.to_string());
             self.empty = none == Ok(true);
             let menus = self.menus(commands);
-            match none.and_then(|_| Drawn::new(commands, ui.ctx(), cx, (menus, &self.sending))) {
-                Ok(drawn) => self.drawn = Some(drawn),
-                Err(error) => {
-                    ui.label(format!("{NOT_DRAWN}: {error}"));
-                    self.error = Some(error);
-                }
-            }
+            self.drawn = Some(none.and_then(|_| Drawn::new(commands, (ctx, cx), (menus, &self.sending), self.seen.clock()))?);
+        }
+        Ok(())
+    }
+
+    /// The session of `commands` as a frame draws it, once the panel is built.
+    fn now(&mut self, commands: &Commands) -> Now {
+        // The first track comes without a word to the panel; one that goes leaves the hints again.
+        if self.empty || self.drawn.as_ref().is_some_and(|drawn| !drawn.timeline.settled()) {
+            self.empty = matches!(holds_none(commands.captures().store()), Ok(true));
+        }
+        Now {
+            at: Tick(commands.now().raw()),
+            records: commands.records(),
+            empty: self.empty,
+            runs_end: commands.runs_end().map_or(Tick(0), |end| Tick(end.raw())),
+            folds: folds::Folds::of(commands),
+            demo: self.demo.plays(),
         }
     }
 
@@ -710,6 +755,12 @@ impl Widget for TimelinePanel {
         INFO.base_title
     }
 
+    fn logic(&mut self, cx: &Context) {
+        if let Some(ctx) = sw_panels::egui_context(cx) {
+            self.play_unseen(&ctx, cx);
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, cx: &Context, id: egui::Id) {
         let Some(commands) = self.commands.clone() else {
             ui.label("No session: the timeline shows the tracks of an open session.");
@@ -719,46 +770,45 @@ impl Widget for TimelinePanel {
             ui.ctx().request_repaint();
             return;
         }
-        self.rebuild(ui, cx, &commands);
+        let key = self.seen.draw(ui.ctx());
+        if let Err(error) = self.rebuild(ui.ctx(), cx, &commands) {
+            ui.label(format!("{NOT_DRAWN}: {error}"));
+            self.error = Some(error);
+            return;
+        }
         let heads = self.heads();
         let falling = self.falling();
+        let now = self.now(&commands);
         let Some(drawn) = &mut self.drawn else { return };
-        // The first track comes without a word to the panel; one that goes leaves the hints again.
-        if self.empty || !drawn.timeline.settled() {
-            self.empty = matches!(holds_none(commands.captures().store()), Ok(true));
-        }
         self.sending.frame(ui, self.api.as_ref());
         let session = demo::Session {
-            empty: self.empty,
-            records: commands.records(),
+            empty: now.empty,
+            records: now.records,
             id: commands.focused(),
             snapshots: commands.snapshots(),
         };
-        if self.demo.frame(ui, (cx, id), &session, &drawn.view) {
+        let mut ask = transport::take(ui.ctx(), key);
+        if self.demo.frame(ui, (cx, id), (&session, &mut ask), &drawn.view) {
+            transport::publish(ui.ctx(), key, self.demo.transport());
             return;
         }
-        let now = Now {
-            at: Tick(commands.now().raw()),
-            records: commands.records(),
-            empty: self.empty,
-            runs_end: commands.runs_end().map_or(Tick(0), |end| Tick(end.raw())),
-            folds: folds::Folds::of(&commands),
-            demo: self.demo.plays(),
-        };
+        // the loop starts and ends in its frame
+        let now = Now { demo: self.demo.plays(), ..now };
         let card = now.card();
-        let (hosting, ask) = app_bar::Hosting::start(ui.ctx(), id);
-        drawn.timeline.set_own_bar(!hosting.hosted());
-        if let Some(ask) = ask {
-            drawn.timeline.ask_bar(ui.ctx(), ask);
-        }
+        let hosting = app_bar::Hosting::begin(ui.ctx(), id, &mut drawn.timeline);
         let steered = drawn.steer(ui.ctx(), id);
+        let asked = drawn.asked(ask, (now, self.playback.lane_start()));
         drawn.fall(&falling);
         let shown = drawn.show(ui, (now, &mut self.playback), (&commands, &heads));
+        // the timeline's own keys play, pause and stop too
+        let asked = asked.and(drawn.hold(now));
         hosting.end(ui.ctx(), drawn.timeline.bar_parts());
+        let at_rest = self.demo.plays().then(|| self.demo.transport());
+        transport::publish(ui.ctx(), key, at_rest.unwrap_or_else(|| transport::State::of(&drawn.view, drawn.run(now))));
         let (chosen, not_drawn) = chosen(ui, shown, card);
         let rests = (drawn.view.cursor(), drawn.view.transport().holds() || self.playback.plays());
         let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), rests);
-        self.error = unshared.or(steered.err()).or(not_drawn);
+        self.error = unshared.or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {
             analysed(analyses, ui.ctx(), &chosen, drawn.captures.store());
@@ -800,7 +850,7 @@ impl Widget for TimelinePanel {
         };
         FrameSpec {
             led,
-            about: "The session's tracks on one time axis: a lane per recorded stream. The Who track shows each act on hardware, a lane per actor. A sound file opened into the session draws as a waveform; Space with the cursor on it plays it, and its lane's menu offers Analyse ▸ Spectrogram.".to_owned(),
+            about: "The session's tracks on one time axis: a lane per recorded stream. The Who track shows each act on hardware, a lane per actor. Space, or Play in the bottom bar, moves the playhead over the tracks from the cursor; a lane's menu offers what it can be analysed with.".to_owned(),
             flush: true,
             ..FrameSpec::default()
         }

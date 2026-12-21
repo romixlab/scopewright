@@ -30,6 +30,7 @@ mod settled;
 mod sound_card;
 mod tabs;
 mod timeline_bar;
+mod transport;
 mod ui;
 mod updates;
 mod windows;

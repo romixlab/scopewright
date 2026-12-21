@@ -28,7 +28,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-18 Layered settings](features/plat/PLAT-18-layered-settings.md): Settings come from the defaults, `/etc/scopewright/scopewright.toml`, `~/.config/scopewright/scopewright.toml`, the nearest project `scopewright.toml` (or `--config FILE`), the `SCOPEWRIGHT_*` variables and `--set KEY=VALUE`, the later over the earlier.
 - ✅ [PLAT-19 Session time across starts](features/plat/PLAT-19-session-time-across-starts.md): Each session records on its own clock anchored to UTC, so an opened project places earlier sessions' tapes by their wall time.
 - ✅ [PLAT-20 Untitled recovery](features/plat/PLAT-20-untitled-recovery.md): A spilled untitled project stays in `untitled/` after a quit or a crash.
-- ✅ [PLAT-21 Tool panels](features/plat/PLAT-21-tool-panels.md): Sources is a tool at the foot of the left panel's rail (vhrd_egui CHR-37), drawn pressed while open.
+- ✅ [PLAT-21 Tool panels](features/plat/PLAT-21-tool-panels.md): Sources is a tool docked in the left panel (vhrd_egui CHR-37), opened and closed by the bottom bar's record button.
 - 🐛 [PLAT-24 Track-less tape placement](features/plat/PLAT-24-track-less-tape-placement.md): A run with no track names no clock, so an opened project shows it where its own session put it, not by wall time.
 - 📋 [PLAT-25 Save as while recording, from disk](features/plat/PLAT-25-save-as-while-recording.md): `session.project.save_as` of a project opened from a file closes its runs, so it is refused while a recording runs.
 - 📋 [PLAT-26 Heavy rate measured](features/plat/PLAT-26-heavy-rate-measured.md): A lane of tape 1 that writes more than the setting `session.heavy_rate` moves to a tape of its own while it records.
@@ -174,7 +174,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🐛 [TL-229 A reopened recording has no lane](features/tl/TL-229-a-reopened-recording-has.md): The timeline gives a lane to the tracks of a put and of a run being written.
 - ✅ [TL-230 Derived tracks saved by setting](features/tl/TL-230-derived-tracks-saved-by.md): A derived track keeps its recipe in the project, and a setting per analysis kind says whether its data is saved too.
 - ✅ [TL-231 An idle session followed its clock](features/tl/TL-231-an-idle-session-followed.md): A fresh session's timeline opened in Follow, so the ruler scrolled with the session's clock and the overview strip's window box grew, though nothing recorded.
-- ✅ [TL-233 Only timeline's bar in the app bar](features/tl/TL-233-only-timeline-s-bar.md): With one timeline shown, its transport, readout, selection tools and view width sit in the app's bottom bar, and its own bar hides.
+- ✅ [TL-233 Only timeline's bar in the app bar](features/tl/TL-233-only-timeline-s-bar.md): With one timeline shown, its readout, selection tools and view width sit in the app's bottom bar, and its own bar hides.
 - 🐛 [TL-234 A removed spectrogram keeps its RAM](features/tl/TL-234-a-removed-spectrogram-keeps.md): Remove or a change of settings hides the spectrogram's run, but a session in RAM keeps its bytes, and they count toward `session.spill_bytes`.
 - 🚧 [TL-235 Compact spectrogram storage](features/tl/TL-235-compact-spectrogram-storage.md): A spectrogram took 22.7 KB per step in the store, 8 times the size of its sound.
 - ✅ [TL-236 Stepping-clock snapshots flake under load](features/tl/TL-236-stepping-clock-snapshots-flake.md): Run together with all UI crates, three timeline snapshot tests sometimes draw the act one clock step late; alone they pass.
@@ -211,6 +211,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-281 A sound card's second take shows beside its first](features/tl/TL-281-a-sound-card-s-second-take.md): A sound card's second take in one session draws while it records, and the first stays visible.
 - 🐛 [TL-282 A recording card's wave trails its newest sample](features/tl/TL-282-a-recording-card-s-wave-trails.md): While a card records, its wave can end before the newest sample while its blocks reach it.
 - ✅ [TL-284 Spectrogram channel choice](features/tl/TL-284-spectrogram-channel-choice.md): A stereo or multichannel sound's spectrogram reads the channel picked in its lane's menu.
+- ✅ [TL-286 Transport in the bottom bar](features/tl/TL-286-transport-in-the-bottom-bar.md): Record, play or pause, stop, rewind, loop, speed and the playhead's place sit in the bottom bar on every page; playback runs beside a recording.
 
 ## Decoding (`DEC`)
 

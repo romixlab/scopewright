@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::{Tasks as _, Threads};
-use sw_sound::LaneSound;
+use sw_sound::{LaneSound, SoundError};
 
 /// Where the panel's sound goes, and the wall clock its player runs on while no sound plays.
 pub(crate) struct SoundOut {
@@ -173,6 +173,8 @@ pub(crate) struct Playback {
     asked: bool,
     /// The lane's sound to play once the sound device has opened.
     waiting: Option<LaneSound>,
+    /// The next lane's sound ahead of a cursor that plays where no lane stands.
+    ahead: Option<LaneSound>,
 }
 
 impl Playback {
@@ -181,9 +183,9 @@ impl Playback {
         self.playing.as_ref().is_some_and(Playing::plays)
     }
 
-    /// Whether a lane's player owns the view's time.
-    pub(crate) fn holds(&self) -> bool {
-        self.playing.is_some()
+    /// Where the lane whose player owns the view's time starts.
+    pub(crate) fn lane_start(&self) -> Option<Tick> {
+        self.playing.as_ref().map(|playing| playing.span.start())
     }
 
     /// Why sound files play without sound: the sound device did not open.
@@ -195,12 +197,13 @@ impl Playback {
     pub(crate) fn stop(&mut self) {
         self.playing = None;
         self.waiting = None;
+        self.ahead = None;
         self.asked = false;
     }
 
     /// Drives the lane's player over `view` for this frame: lets it go when the cursor left the lane, set here or in
-    /// a linked view, and starts one when the view was asked to play with the cursor on a lane of files' sound, once
-    /// the sound device is open.
+    /// a linked view, and starts one when the view was asked to play with the cursor on a lane of files' sound, or
+    /// plays into one, once the sound device is open.
     pub(crate) fn drive(&mut self, view: &mut ViewState, stage: &Stage<'_>) -> Result<(), String> {
         // A cursor put in a linked view, such as another timeline, counts before the player reads it.
         view.sync();
@@ -211,17 +214,44 @@ impl Playback {
             transport.set_source(PlaySource::Own);
         }
         let asked = view.transport().playing().is_some();
-        let starts = asked && !self.asked;
-        self.asked = asked;
+        // play without a cursor puts one in its first frame, and is looked at from there in the next
+        let starts = view.cursor().filter(|_| asked && !self.asked);
+        self.asked = asked && (self.asked || starts.is_some());
         if self.playing.is_none()
-            && starts
-            && let Some(cursor) = view.cursor()
+            && let Some(cursor) = starts
         {
-            self.waiting = LaneSound::at(stage.captures, cursor).map_err(|e| e.to_string())?;
+            self.look(stage.captures, cursor).map_err(|e| e.to_string())?;
         }
+        self.enter(view, stage.captures).map_err(|e| e.to_string())?;
         self.start(view, stage)?;
         if let Some(p) = &mut self.playing {
             p.player.drive(view).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// Finds what plays from `cursor`: the lane there, else the next one ahead.
+    fn look(&mut self, captures: &Captures, cursor: Tick) -> Result<(), SoundError> {
+        self.waiting = LaneSound::at(captures, cursor)?;
+        self.ahead = match self.waiting {
+            Some(_) => None,
+            None => LaneSound::after(captures, cursor)?,
+        };
+        Ok(())
+    }
+
+    /// Takes the lane ahead once the cursor of `view` plays into it; looks again where the cursor was put past it.
+    fn enter(&mut self, view: &ViewState, captures: &Captures) -> Result<(), SoundError> {
+        if !self.asked {
+            self.ahead = None;
+        }
+        let Some((ahead, cursor)) = self.ahead.as_ref().zip(view.cursor()) else {
+            return Ok(());
+        };
+        if ahead.span().contains(cursor) {
+            self.waiting = self.ahead.take();
+        } else if cursor >= ahead.span().end() {
+            self.look(captures, cursor)?;
         }
         Ok(())
     }

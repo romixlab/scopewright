@@ -18,8 +18,8 @@ On vhrd_egui's `ve_app`. Four pages: Timeline (the default), Devices, Library an
 A pane sits in the page's tiles, floats, or moves to an OS window: alone, or into that window's tiles. The layout saves
 each place.
 
-- The left panel's rail shows the four pages as icons (vhrd_egui CHR-36), and the Sources tool at
-  its foot (PLAT-21). A page icon shows the page and leaves the open tool as it was. The right panel is the
+- The left panel's rail shows the four pages as icons (vhrd_egui CHR-36). The bottom bar's record button
+  docks the Sources tool there (PLAT-21, TL-286). A page icon shows the page and leaves the open tool as it was. The right panel is the
   Inspector.
 - A fresh layout starts with the left panel on its rail and the right panel hidden, so the timeline has the room.
   A saved layout keeps its own (`app.rs` `options`, vhrd_egui CHR-62; test `pages.rs`).

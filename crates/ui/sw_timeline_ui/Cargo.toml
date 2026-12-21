@@ -32,7 +32,7 @@ sw_panels = { workspace = true }
 sw_sound = { workspace = true }
 typetag = { workspace = true }
 ve_basics = { workspace = true }
-ve_theme = { workspace = true }
+ve_theme = { workspace = true, features = ["icons"] }
 ve_widget = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 # the app's API snapshots, passed to the demo loop's CAN scene (PLAT-61)

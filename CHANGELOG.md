@@ -15,12 +15,15 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The device API view shows each item's doc comments, with a switch to hide them (DEV-29).
 - The device API view expands or collapses the whole tree, or one trait with everything below it (DEV-28).
 - The device API view asks before a destructive, permanent, reset or persist call; Cancel is the default (DEV-27).
+- Record, play, stop, rewind, loop, speed and the playhead's time sit in the bottom bar on every page (TL-286).
+- Playback runs while the session records, and goes on while another page shows (TL-286).
 - The Edit menu has Agents, a window sized to its content, and Settings (PLAT-72).
 - A header switch in the device API view turns off asking before reset and persist (DEV-27).
 - The device API view shows each item's effects as badges, their meaning on hover, or that none are declared (DEV-25).
 
 ### Changed
 
+- The Sources button left the left panel's rail; the bottom bar's record button opens and closes Sources (TL-286).
 - The Agents button left the left panel's rail; the bottom bar counts waiting calls, a click opens the window (PLAT-72).
 - eventfull 0.126.0: lane Channels menu, 90 dB heat-map span, a recording's wave reaches its end (TL-290, TL-292, TL-294).
 - FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
@@ -34,6 +37,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Play from a place before a sound file plays the file once the playhead reaches it (TL-286).
 - Windows: Restart after an update starts the new release; from 0.31 and 0.32 it still fails once (PLAT-48).
 - Windows: an update also replaces the launcher `Scopewright.exe`, once the new release has drawn its window (PLAT-48).
 - A stream recorded again in one session draws its events live, not only after Stop (TL-273).
