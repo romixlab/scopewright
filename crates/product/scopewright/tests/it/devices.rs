@@ -27,6 +27,7 @@ fn connect_a_device_leads_to_the_device_list() {
     h.get_by_label("Connect").click();
     h.run_steps(4);
     h.get_by_label("connected");
+    crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE).click();
     // the sources come from the device's description, a few frames after it connects
     crate::keep::until(&mut h, "the device's sources listed", |h| h.query_by_label("plug.current").is_some());
     h.snapshot_options("devices_connected", &sw_ui_testkit::snapshot_options());
@@ -168,6 +169,7 @@ fn device_api() -> egui_kittest::Harness<'static, crate::ui::Settled> {
 #[test]
 fn unroll_after_calls_leaves_every_row_in_view() {
     let mut h = device_api();
+    crate::ui::open_inspector(&mut h);
     let root = h.get_by_label("FakePortwrightApi").rect();
     for asked in [
         "Read plug.vbus",

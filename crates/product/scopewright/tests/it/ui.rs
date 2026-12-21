@@ -222,7 +222,8 @@ fn shows_name_and_build_info() {
 /// The right panel is the inspector, empty with nothing selected.
 #[test]
 fn the_inspector_says_nothing_is_selected() {
-    let h = app();
+    let mut h = app();
+    open_inspector(&mut h);
     h.get_by_label(sw_inspector_ui::INSPECTOR_TITLE);
     h.get_by_label("Nothing selected");
 }
@@ -234,6 +235,17 @@ fn the_widgets_context_holds_the_sessions_commands() {
     let commands = sw_panels::commands(h.state().shell().context()).expect("the session's commands");
     let session = h.state().session().commands();
     assert!(std::sync::Arc::ptr_eq(commands.actors(), session.actors()), "the one session, not a copy");
+}
+
+/// Shows the right panel, hidden in a fresh layout, by its toggle at the top bar's end.
+pub fn open_inspector(h: &mut Harness<'_, Settled>) {
+    rail_button(h, "Right panel").click();
+    h.run_steps(4);
+    assert_eq!(
+        h.state().shell().chrome().right_panel_state().shown,
+        ve_theme::panel::Shown::Open,
+        "one click opens it"
+    );
 }
 
 /// The left panel's rail icon labelled `label`, not the panel's header that repeats the picked tab's name.

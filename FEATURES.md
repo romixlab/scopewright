@@ -23,6 +23,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - The left panel's rail shows the four pages as icons (vhrd_egui CHR-36), and the Sources and Agents tools at
     its foot (PLAT-21). A page icon shows the page and leaves the open tool as it was. The right panel is the
     Inspector.
+  - A fresh layout starts with the left panel on its rail and the right panel hidden, so the timeline has the room.
+    A saved layout keeps its own (`app.rs` `options`, vhrd_egui CHR-62; test `pages.rs`).
   - Pages: the rail, the View menu with Ctrl+1 to Ctrl+4, and the palette's `@` group.
   - The Timeline page always holds the timeline and the Devices page the device list, each a tile like any other: a
     layout without it, or a close, opens it again. The item table and the control widgets open beside the timeline.
@@ -350,7 +352,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     `scopewright/tests/it/recover.rs` (kittest: opens one back from the bar).
 - ✅ **PLAT-21 Tool panels**: Sources and Agents are tools at the foot of the left panel's rail (vhrd_egui CHR-37),
   drawn pressed while open; one is open at a time. The open tool fills the left panel, since no page has a panel
-  of its own yet. A fresh layout opens Sources; a saved one keeps its open tool, or none.
+  of its own yet. A fresh layout picks Sources on the rail, and a click opens it; a saved one keeps its open tool.
   - The Agents tool draws the Agents panel itself: the waiting calls with their answers, actors, grants, the
     policy and the stop. The Agents widget shows the same in the centre, from the open-widget menu.
   - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs` (`tools`). Tests: `tests/it/pages.rs`,

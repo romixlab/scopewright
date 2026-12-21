@@ -10,6 +10,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A click, key or scroll pauses the demo loop where it is; Play goes on from there (PLAT-56).
 - The demo loop's Stop puts it back to its start; Play then replays it (PLAT-56).
 - The demo loop keeps the newest time at 80% of the view, under a playhead (PLAT-56).
+- A fresh layout starts with the left panel on its rail and the right panel hidden (PLAT-2).
 
 ### Fixed
 

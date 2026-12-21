@@ -12,6 +12,7 @@ use ve_app::{Shell, ShellOptions};
 use ve_basics::{BuildInfo, StartupGuard};
 use ve_dash::Message;
 use ve_theme::Tone;
+use ve_theme::panel::Shown;
 use ve_theme::topbar::Logo;
 
 use crate::DISPLAY_NAME;
@@ -43,8 +44,8 @@ pub struct Settings {
     pub last_release: Option<String>,
 }
 
-/// The shell's options for Scopewright: the pages' actions, both side panels from the app; the open-widget menu
-/// offers every widget the app links.
+/// The shell's options for Scopewright: the pages' actions, both side panels from the app, a fresh layout's left one on
+/// its rail and its right one hidden; the open-widget menu offers every widget the app links.
 pub fn options(build: BuildInfo) -> ShellOptions {
     let options = ShellOptions::new(DISPLAY_NAME, build)
         .description(
@@ -56,7 +57,9 @@ pub fn options(build: BuildInfo) -> ShellOptions {
         .actions(sw_session_ui::open_actions())
         .actions(sw_session_ui::project_actions())
         .slot_panels(true, true)
-        .first_tool(SOURCES_TOOL);
+        .first_tool(SOURCES_TOOL)
+        // A fresh layout leaves the timeline the room: the left panel on its rail, the right one hidden.
+        .panels_shown(Shown::Rail, Shown::Hidden);
     anchored(options)
 }
 

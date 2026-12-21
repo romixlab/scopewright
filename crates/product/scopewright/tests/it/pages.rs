@@ -114,15 +114,43 @@ fn the_other_pages_say_what_will_appear() {
     }
 }
 
-/// A fresh layout opens the Sources tool: the Sources tree with the record controls, empty without a device.
+/// A fresh layout picks the Sources tool on the left panel's rail; a click on it opens the Sources tree with the
+/// record controls, empty without a device.
 #[test]
 fn a_fresh_layout_opens_the_sources_tool() {
     let mut h = app();
+    h.run_steps(4);
+    assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none(), "the panel on its rail");
+    crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE).click();
     h.run_steps(4);
     h.get_by_label(sw_session_ui::SOURCES_EMPTY);
     h.get_by_label(sw_session_ui::RECORD);
     assert!(on(&h, sw_session_ui::SOURCES_TITLE), "Sources is pressed");
     assert_alone(&h, Page::Timeline);
+}
+
+/// A fresh layout starts with the left panel collapsed to its rail and the right panel hidden; a saved layout keeps
+/// its own.
+#[test]
+fn a_fresh_layout_starts_on_the_rail_without_the_right_panel() {
+    use ve_theme::panel::Shown;
+    let shown = |h: &Harness<'_, Settled>| {
+        let shell = h.state().shell().chrome();
+        (shell.left_panel_state().shown, shell.right_panel_state().shown)
+    };
+    let mut h = crate::ui::app_saved(None);
+    h.run_steps(4);
+    assert_eq!(shown(&h), (Shown::Rail, Shown::Hidden));
+
+    crate::ui::open_inspector(&mut h);
+    let changed = shown(&h);
+    assert_ne!(changed, (Shown::Rail, Shown::Hidden), "the toggle moves the right panel on");
+    let mut storage = crate::ui::MemStorage::default();
+    eframe::App::save(h.state_mut(), &mut storage);
+    let storage: &'static crate::ui::MemStorage = Box::leak(Box::new(storage));
+    let mut h = crate::ui::app_saved(Some(storage));
+    h.run_steps(4);
+    assert_eq!(shown(&h), changed, "a saved layout keeps its own");
 }
 
 /// Whether the rail's icon `label` is drawn on: a page lit, a tool pressed.
@@ -210,6 +238,7 @@ fn page_snapshots() {
         h.snapshot_options(format!("page_{}", page.key()), &sw_ui_testkit::snapshot_options());
     }
     h.state_mut().show_page(Page::Timeline);
+    crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE).click();
     h.run_steps(8);
     h.snapshot_options("sources_tool", &sw_ui_testkit::snapshot_options());
 }
