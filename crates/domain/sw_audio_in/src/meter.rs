@@ -4,21 +4,19 @@
 //! and then falls. [`Bars::advance`] moves them by the time that passed, so they move alike at any frame rate.
 
 use eventfull_audio_in::{ChannelLevel, Level, LevelsOwned};
+use exact_units::{Millis, Nanos};
 use std::time::Duration;
 
 /// The level at the foot of a bar, in dBFS: what is quieter shows as an empty bar.
-// spirit-level: allow(exact-units-plain-number) a constant Level cannot be made: its constructor checks a float
 pub const FLOOR: f32 = -90.0;
 
 /// How fast a peak falls, in dB a second: from full scale to the foot of the bar in under four seconds.
-// spirit-level: allow(exact-units-plain-number) a rate of a logarithmic unit, used in one product
 const FALL: f32 = 24.0;
 
 /// The time in which the rms covers 63 % of its way to the measured one.
-const GLIDE: Duration = Duration::from_millis(80);
+const GLIDE: Millis<u32> = Millis::new(80);
 
 /// How close a bar comes to its level before it rests there, in dB: far less than a pixel of a bar.
-// spirit-level: allow(exact-units-plain-number) a difference of two levels, compared once
 const REST: f32 = 0.05;
 
 /// One channel's bar as drawn, no level below [`FLOOR`].
@@ -43,7 +41,7 @@ impl Bar {
     }
 
     /// Moves toward `to` by `passed`.
-    fn advance(&mut self, to: &Self, passed: Duration) {
+    fn advance(&mut self, to: &Self, passed: Nanos<u64>) {
         self.peak = fallen(self.peak, to.peak, passed);
         self.held = fallen(self.held, to.held, passed);
         self.rms = glided(self.rms, to.rms, passed);
@@ -64,7 +62,7 @@ impl Bars {
 
     /// Moves the bars toward `levels` by the time that `passed`; whether they still move. Bars of another number of
     /// channels, or none yet, start at the levels.
-    pub fn advance(&mut self, levels: &LevelsOwned, passed: Duration) -> bool {
+    pub fn advance(&mut self, levels: &LevelsOwned, passed: Nanos<u64>) -> bool {
         let to: Vec<Bar> = levels.channels.iter().map(Bar::at).collect();
         if self.channels.len() == to.len() {
             for (bar, to) in self.channels.iter_mut().zip(&to) {
@@ -83,14 +81,21 @@ fn floored(level: Level) -> Level {
 }
 
 /// A peak at `from` after `passed`: at `to` when that is higher, else fallen toward it.
-fn fallen(from: Level, to: Level, passed: Duration) -> Level {
-    level_of((from.get() - FALL * passed.as_secs_f32()).max(to.get()), to)
+fn fallen(from: Level, to: Level, passed: Nanos<u64>) -> Level {
+    let fall = level_of(FALL * Duration::from(passed).as_secs_f32(), to);
+    let fell = (from - fall).not_nan().unwrap_or(to);
+    if fell > to { fell } else { to }
 }
 
 /// An rms at `from` after `passed`, on its way to `to`.
-fn glided(from: Level, to: Level, passed: Duration) -> Level {
-    let left = (from.get() - to.get()) * (-passed.as_secs_f32() / GLIDE.as_secs_f32()).exp();
-    if left.abs() < REST { to } else { level_of(to.get() + left, to) }
+fn glided(from: Level, to: Level, passed: Nanos<u64>) -> Level {
+    let share = (-Duration::from(passed).div_duration_f32(GLIDE.into())).exp();
+    let left = (from - to) * share;
+    if left.get().abs() < REST {
+        to
+    } else {
+        (to + left).not_nan().unwrap_or(to)
+    }
 }
 
 /// `value` as a level; `measured`, the level it was computed for, where it is no number.

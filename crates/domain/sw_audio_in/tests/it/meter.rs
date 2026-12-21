@@ -2,14 +2,13 @@
 
 use eventfull_audio_in::{ChannelLevel, Level, LevelsOwned};
 use exact_units::{Count, Index, Nanos};
-use std::time::Duration;
 use sw_audio_in::meter::{Bar, Bars, FLOOR};
 
 /// A frame at 50 Hz: a peak falls 0.48 dB in it.
-const FRAME: Duration = Duration::from_millis(20);
+const FRAME: Nanos<u64> = Nanos::new(20_000_000);
 
 /// Far longer than any bar takes to come to rest.
-const LONG: Duration = Duration::from_secs(60);
+const LONG: Nanos<u64> = Nanos::new(60_000_000_000);
 
 fn level(value: f32) -> Level {
     Level::try_new(value).expect("a number")
@@ -43,7 +42,7 @@ fn a_peak_rises_at_once_and_falls_24_db_a_second() {
     assert_eq!(first(&bars).peak, level(-6.0), "a loud window shows in its frame");
 
     let quiet = levels(1, -60.0, -60.0, -6.0);
-    assert!(bars.advance(&quiet, Duration::from_millis(500)), "still falling");
+    assert!(bars.advance(&quiet, Nanos::new(500_000_000)), "still falling");
     assert!((first(&bars).peak.get() + 18.0).abs() < 0.001, "{bars:?}");
     assert_eq!(first(&bars).held, level(-6.0), "held as long as the card holds it");
 }

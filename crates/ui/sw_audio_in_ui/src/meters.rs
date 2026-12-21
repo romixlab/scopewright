@@ -4,7 +4,7 @@
 use crate::view::View;
 use egui::{Context, Id};
 use eventfull_audio_in::LevelsOwned;
-use exact_units::Millis;
+use exact_units::{Millis, Nanos};
 use std::time::Duration;
 use sw_audio_in::Readings;
 use sw_audio_in::live::{self, Watched};
@@ -65,8 +65,9 @@ impl Meters {
         let now = ctx.input(|input| input.time);
         self.take(now);
         let levels = self.latest.as_ref().or(readings.levels.as_ref())?;
-        let passed = now - self.moved.unwrap_or(now);
-        self.moving = self.bars.advance(levels, Duration::try_from_secs_f64(passed).unwrap_or_default());
+        let passed = Duration::try_from_secs_f64(now - self.moved.unwrap_or(now)).unwrap_or_default();
+        let passed = Nanos::try_from(passed).unwrap_or_default();
+        self.moving = self.bars.advance(levels, passed);
         self.moved = Some(now);
         Some(self.bars.clone())
     }

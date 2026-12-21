@@ -11,7 +11,6 @@ use wire_weaver::by_path::PathOp;
 use wire_weaver::call::Error;
 
 /// Most items that come with no meter drawn before the stream ends: half a second of the card's windows of 20 ms.
-// spirit-level: allow(exact-units-plain-number) a bound on a counter of items, compared once
 const UNSEEN_MAX: u32 = 25;
 
 /// Whether anyone looks at the levels of one stream: the meter says so each time it is drawn, and the stream ends when
