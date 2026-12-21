@@ -657,8 +657,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_devices_ui/src/list.rs`, `sw_tree_ui/src/widget.rs`).
   - The model and every request by role through the gate (`sw_tree`). The drawing is split by concern in
     `sw_tree_ui/src`. The tree, its arrays stacked or unrolled: `level.rs`, `label.rs`. Call forms: `method.rs`,
-    `editor.rs`. Reads and writes: `property.rs`. Watches and sinks: `stream.rs`, `watching.rs`. Answers as JSON
-    or debug: `outcome.rs`.
+    `editor.rs`. Reads and writes: `property.rs`. Watches and sinks: `stream.rs`, `watching.rs`. Effects:
+    `effects.rs`. Answers as Rust expressions or debug: `outcome.rs`.
   - A trait that a `_ui` crate shows on its own offers its dedicated view, for one element, all of an array or every
     place at once (`dedicated.rs`).
 - 🚧 **DEV-6 Device clock**: device time mapped onto the host clock, so tracks of several devices align.
@@ -784,6 +784,40 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **DEV-22 Show a hidden tab's panel from its toast**: "Show in audio0" opens a second panel when the role's panel is
   behind another tab of its tile. It needs a `Shell` call in vhrd_egui that brings a widget's tab forward
   (P2605#20dec-1756).
+- ✅ **DEV-23 A quantity call refused by the B135B**: `can[0].set_termination(On(120 Ω))` failed with ArgsDesFailed.
+  The form wrote the whole number as an `i32`, which the firmware was built without, while its bundle lists it
+  (P2401#21dec-1117). wire_weaver INT-30 writes it in the narrowest type, `u8` first; SRV-105 says what a device's
+  error means. Test: `sw_tree/tests/it/termination.rs` against the fake CAN bus (`sw_fake_device/src/can.rs`).
+- ✅ **DEV-24 Values as Rust expressions**: arguments, property values, sink items, answers and stream items read
+  and write as Rust: `Ok(Mode::Power)`, `Some(500)`, `q!(120 Ω)` (`sw_tree/src/value.rs`, wire_weaver CLT-103).
+  JSON is gone: a view saved with it opens with Rust; Debug stays, the model's form with every number's type. A
+  struct has an editor per field (`Field::Group`, `sw_tree/src/form.rs`, `sw_tree_ui/src/editor.rs`). Tests:
+  `sw_tree/tests/it/termination.rs`, `model.rs`; `sw_tree_ui/tests/it/requests.rs`.
+- ✅ **DEV-25 Effect badges**: each item shows its effects (wire_weaver API-58) as badges, their meaning on hover,
+  a property's as those of its write; an item without any, as older firmware serves, says `undeclared`
+  (`sw_tree_ui/src/effects.rs`). The fake's store has an item per effect (`sw_fake_device/src/store.rs`). Test:
+  `sw_tree_ui/tests/it/effects.rs`.
+- ✅ **DEV-27 Ask before dangerous calls**: in the view, a person's destructive or permanent call, or one with an
+  effect the app doesn't know, asks first. So do reset and persist, unless the header switch turns them off. The
+  question shows under the item's row and names the call, its arguments as Rust, and what may be lost. Cancel is
+  the default (Enter, Escape). The question goes when the device or the view goes.
+  - It uses the gate's policy (AI-3), with no second one. The default policy has a rule that asks the person about
+    `PERSON_ASKED`; the switch edits that rule through `set_policy`.
+  - A person's call is held only on a caller that shows the question (`Commands::asking`, `sw_panels::Asking`). A
+    read or a stream open never asks. Undeclared effects run for a person; agents are unchanged.
+  - Other callers (the palette, shortcuts, other panels) still run these calls without asking (P2482#21dec-1253).
+  - Code: `sw_actors/src/ruling.rs`, `policy.rs`; `sw_commands/src/asking.rs`; `sw_tree_ui/src/question.rs`.
+  - Tests: `sw_commands/tests/it/asking.rs`, `sw_tree_ui/tests/it/questions.rs`.
+- ✅ **DEV-28 Expand and collapse all**: the header folds or unfolds the whole tree; a trait that holds traits does
+  the same for itself and all below it. Each fold is kept by path, so traits not drawn yet fold too. The walk takes
+  the array elements already read, asks the device nothing, and stops at 1,024 traits (`sw_tree_ui/src/folding.rs`).
+  Test: `sw_tree_ui/tests/it/folding.rs`.
+- ✅ **DEV-29 API docs**: each item's doc comment shows above it, a trait's definition docs too; the header's
+  "Docs" switch hides them, saved with the view (`sw_tree_ui/src/docs.rs`). Test: `sw_tree_ui/tests/it/tree.rs`.
+- ✅ **DEV-30 Stream controls**: a watched stream shows its rate over the last 2 s and the items lost when the view
+  fell behind; Pause holds the items shown while counting on, Clear forgets items and counts
+  (`sw_tree/src/watch.rs`, `sw_tree_ui/src/stream.rs`). Tests: `sw_tree_ui/tests/it/requests.rs`. Not yet:
+  observing properties, sinks fed several items, keyed and batched streams in full (task P2482#21dec-1335).
 
 ## Power (`PWR`)
 

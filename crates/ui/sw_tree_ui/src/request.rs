@@ -6,7 +6,8 @@ use futures_lite::{Stream, StreamExt as _, stream};
 use std::future::Future;
 use std::pin::Pin;
 use sw_api::Caller;
-use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WidgetSourceOwned};
+use sw_api::sw_actors_api::ApprovalFilter;
+use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, PolicyOwned, RoleOwned, SourceRefOwned, WidgetSourceOwned};
 use sw_tree::Path;
 use sw_tree::device::{self, Reached};
 use wire_weaver::by_path::{PathAnswer, PathOp};
@@ -39,6 +40,12 @@ pub(crate) enum Ask {
     Views(Vec<Opening>),
     /// Opens a dedicated view for every place of a known trait, reading the arrays on the way first.
     OpenAll,
+    /// Answers the person's question of a held call: run it once, or cancel it.
+    Answer { approval: ApprovalId, run: bool },
+    /// Puts this policy in force: the header's switch changed the person's rule.
+    Policy(PolicyOwned),
+    /// Opens (`open`) or folds the trait at `at`, the root for the whole tree, and every trait below it.
+    Fold { at: Path, open: bool },
 }
 
 /// What a finished request gave.
@@ -57,6 +64,43 @@ pub(crate) enum Done {
     Views(Result<(), String>),
     /// The device of the role was connected, or why not.
     Connected(Result<(), String>),
+    /// The person's questions still open and the policy in force.
+    Asked(Result<(Vec<ApprovalOwned>, PolicyOwned), String>),
+    /// An answer or a policy was given, or why not.
+    Given(Result<(), String>),
+}
+
+/// The person's questions still open, and the policy in force.
+pub(crate) fn asked(api: Caller) -> Pending {
+    Box::pin(async move {
+        let cx = api.cx();
+        let actors = api.actors();
+        let read = async {
+            let me = actors.me(&cx).await.map_err(|error| error.to_string())?;
+            let filter = ApprovalFilter { actor: Some(me.id), pending: true };
+            let open = actors.approvals(&cx, filter).await.map_err(|error| error.to_string())?;
+            let policy = actors.policy(&cx).await.map_err(|error| error.to_string())?;
+            Ok((open.into_inner(), policy))
+        };
+        Done::Asked(read.await)
+    })
+}
+
+/// Answers the question `approval`: run the call once, or refuse it as cancelled.
+pub(crate) fn answer(api: Caller, approval: ApprovalId, run: bool) -> Pending {
+    let answer = if run {
+        AnswerOwned::Once
+    } else {
+        AnswerOwned::Refuse {
+            why: MaxLen::new("cancelled in the device's view".to_owned()).expect("short"),
+        }
+    };
+    Box::pin(async move { Done::Given(api.actors().answer(&api.cx(), approval, answer).await.map_err(|error| error.to_string())) })
+}
+
+/// Puts `policy` in force.
+pub(crate) fn set_policy(api: Caller, policy: PolicyOwned) -> Pending {
+    Box::pin(async move { Done::Given(api.actors().set_policy(&api.cx(), policy).await.map_err(|error| error.to_string())) })
 }
 
 /// Reads what the slot of `role` holds.

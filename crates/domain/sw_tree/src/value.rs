@@ -1,5 +1,5 @@
-//! A device's values as text and back: JSON as the MCP face reads and writes it, quantities with their units
-//! ("500 ms"), or Rust's debug form of the model's value.
+//! A device's values as text and back: Rust expressions, quantities with their units (`q!(500 ms)`), as
+//! `ww_quantity::expr` writes and reads them; or Rust's debug form of the model's value.
 
 use core::fmt;
 use std::error::Error;
@@ -8,9 +8,9 @@ use ww_self::{ApiBundleOwned, ArgumentOwned, TypeOwned, ValueOwned};
 /// How a value reads.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Style {
-    /// JSON on one line, quantities with their units: what an agent reads and writes too.
+    /// A Rust expression, quantities with their units: `Mode::Fast`, `Some(q!(120 Ω))`.
     #[default]
-    Json,
+    Rust,
     /// The model's value in Rust's debug form, every field named.
     Debug,
 }
@@ -31,10 +31,8 @@ pub enum ValueError {
     Decode(Box<dyn Error + Send + Sync>),
     /// The value has no bytes, or no default.
     Encode(Box<dyn Error + Send + Sync>),
-    /// The text is no JSON.
-    Text(serde_json::Error),
-    /// The JSON is no value of the type, or the value has no JSON.
-    Json(ww_json::JsonError),
+    /// The text is no Rust expression of a value of the type, or the value has none.
+    Text(String),
 }
 
 impl fmt::Display for ValueError {
@@ -42,8 +40,7 @@ impl fmt::Display for ValueError {
         match self {
             Self::Decode(error) => write!(f, "the answer is no value of its type: {error}"),
             Self::Encode(error) => write!(f, "the value cannot be sent: {error}"),
-            Self::Text(error) => write!(f, "not JSON: {error}"),
-            Self::Json(error) => write!(f, "{error}"),
+            Self::Text(why) => write!(f, "{why}"),
         }
     }
 }
@@ -52,15 +49,9 @@ impl Error for ValueError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Decode(error) | Self::Encode(error) => Some(error.as_ref()),
-            Self::Text(error) => Some(error),
-            Self::Json(error) => Some(error),
+            Self::Text(_) => None,
         }
     }
-}
-
-/// The codec of the view, the MCP face's: quantities with their units.
-fn codec(model: &ApiBundleOwned) -> ww_json::Codec<'_> {
-    ww_json::Codec::new(model).scaled()
 }
 
 /// The `bytes` of an answer of type `ty` as text in `style`; `None` for a type of nothing: a write, a method that
@@ -75,7 +66,7 @@ pub fn show(bytes: &[u8], ty: Option<&TypeOwned>, model: &ApiBundleOwned, style:
     };
     let value = ValueOwned::des_shrink_wrap_dyn(bytes, ty, model).map_err(|error| ValueError::Decode(error.into()))?;
     let text = match style {
-        Style::Json => text_of(&value, ty, model)?,
+        Style::Rust => text_of(&value, ty, model)?,
         Style::Debug => format!("{value:?}"),
     };
     Ok(Shown { text, user_error: matches!(value, ValueOwned::Result(Err(_))) })
@@ -86,13 +77,13 @@ pub fn hex(bytes: &[u8]) -> String {
     format!("{bytes:02X?}")
 }
 
-/// `value` of type `ty` as JSON on one line.
+/// `value` of type `ty` as a Rust expression on one line.
 ///
 /// # Errors
 ///
-/// [ValueError::Json] for a value JSON cannot hold.
+/// [ValueError::Text] for a value no literal writes: a value that does not match its type.
 pub fn text_of(value: &ValueOwned, ty: &TypeOwned, model: &ApiBundleOwned) -> Result<String, ValueError> {
-    Ok(codec(model).to_json(value, ty).map_err(ValueError::Json)?.to_string())
+    ww_quantity::expr::to_expr(value, ty, model).map_err(|error| ValueError::Text(format!("{error:#}")))
 }
 
 /// The text a person starts from for a value of type `ty`: its default.
@@ -105,14 +96,13 @@ pub fn default_text(ty: &TypeOwned, model: &ApiBundleOwned) -> Result<String, Va
     text_of(&value, ty, model)
 }
 
-/// The JSON `text` as a value of type `ty`.
+/// The Rust expression `text` as a value of type `ty`.
 ///
 /// # Errors
 ///
-/// [ValueError] when the text is no JSON or no value of `ty`.
+/// [ValueError::Text] when the text is no Rust expression or no value of `ty`.
 pub fn parse(text: &str, ty: &TypeOwned, model: &ApiBundleOwned) -> Result<ValueOwned, ValueError> {
-    let json: serde_json::Value = serde_json::from_str(text).map_err(ValueError::Text)?;
-    codec(model).from_json(&json, ty).map_err(ValueError::Json)
+    ww_quantity::expr::parse_value(text, ty, model).map_err(|error| ValueError::Text(format!("{error:#}")))
 }
 
 /// The bytes of `value` of type `ty`, for a write or a sink.

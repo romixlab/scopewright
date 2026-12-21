@@ -1,5 +1,6 @@
 //! Approvals: calls held until a person answers, the wait runs out or the caller gives up.
 
+use crate::registry::Connection;
 use futures_channel::oneshot;
 use sw_actors_api::{APPROVALS_MAX, ActorsError};
 use sw_api_types::{
@@ -36,6 +37,8 @@ pub type Waiter = oneshot::Receiver<Settled>;
 
 struct Held {
     approval: ApprovalOwned,
+    /// The connection the held call came on.
+    connection: Connection,
     /// What a grant made with the answer covers: the call's device and the effects that asked.
     device: DeviceMatchOwned,
     asked: Effects,
@@ -45,6 +48,7 @@ struct Held {
 /// What [Approvals::open] needs to know of the call.
 pub(crate) struct Opening {
     pub(crate) approval: ApprovalOwned,
+    pub(crate) connection: Connection,
     pub(crate) device: DeviceMatchOwned,
     pub(crate) asked: Effects,
 }
@@ -81,6 +85,7 @@ impl Approvals {
         approval.state = ApprovalStateOwned::Pending;
         self.held.push(Held {
             approval,
+            connection: opening.connection,
             device: opening.device,
             asked: opening.asked,
             reply: Some(reply),
@@ -146,6 +151,14 @@ impl Approvals {
         }
     }
 
+    /// Settles every pending approval of a call that came on `connection` as `state`: the caller went away.
+    pub(crate) fn end_connection(&mut self, connection: Connection, state: &ApprovalStateOwned) {
+        let ids: Vec<ApprovalId> = self.pending().filter(|h| h.connection == connection).map(|h| h.approval.id).collect();
+        for id in ids {
+            self.settle(id, state.clone(), Settled::Stopped).ok();
+        }
+    }
+
     /// Approvals newest first, at most [APPROVALS_MAX].
     pub(crate) fn list(&mut self, actor: Option<ActorId>, pending_only: bool, now: SessionTime) -> Vec<ApprovalOwned> {
         self.expire_due(now);
@@ -187,7 +200,7 @@ impl Approvals {
 
 #[cfg(test)]
 mod tests {
-    use super::{Approvals, Opening, Settled};
+    use super::{Approvals, Connection, Opening, Settled};
     use crate::tests::{agent, at, person, role};
     use sw_actors_api::ActorsError;
     use sw_api_types::{APPROVALS_OPEN_MAX, ApprovalId, ApprovalOwned, ApprovalStateOwned, DeviceMatchOwned, Effects};
@@ -207,6 +220,7 @@ mod tests {
         };
         Opening {
             approval,
+            connection: Connection(7),
             device: DeviceMatchOwned::Role(role("pw0")),
             asked: Effects::ACTUATE,
         }
