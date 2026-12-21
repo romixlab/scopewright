@@ -15,7 +15,7 @@ code:
 tests:
   - crates/domain/sw_commands/tests/it/spectrogram.rs
   - crates/domain/sw_commands/tests/it/derived.rs
-related: [TL-242]
+related: [TL-242, TL-278]
 ---
 
 A derived track (spectrogram, bursts, rate) keeps its recipe in the project, and its data is saved or not by a setting
@@ -28,9 +28,9 @@ project computes such a track again as a job.
   again, in the order of their inputs. Test: `sw_commands/tests/it/spectrogram.rs`.
 - Done: the setting `analysis.<kind>.save` (`sw_settings/src/analysis.rs`). A result whose setting is not
   `always`, or whose input is itself unsaved, is computed as an eventfull unsaved run: its lane head shows the
-  hatched band, a save leaves its data out and writes its recipe as not saved, and an opened project, or a Save As
-  copy of one, computes it again (`sw_jobs/src/analysis/keep.rs`, `storage`, `keep`; `sw_commands/src/saving.rs`). A
-  save keeps an unsaved result whose setting now says so: `always`, or `under` and smaller. Its bytes count toward
+  hatched band, a save leaves its data out and writes its recipe as not saved, and an opened project computes it
+  again (`sw_jobs/src/analysis/keep.rs`, `storage`, `keep`; `sw_commands/src/saving.rs`). A Save As copy takes a
+  finished one along (TL-278). A save keeps an unsaved result whose setting now says so: `always`, or `under` and smaller. Its bytes count toward
   `session.memory_max` and its own bound, not toward `session.spill_bytes`; dropping it lets its RAM go
   (`sw_commands/src/memory.rs`, `sw_capture/src/shown.rs`). Test: `sw_commands/tests/it/derived.rs`.
 - Done: an untitled session's first Save As keeps an unsaved result its setting saves, or one the person kept

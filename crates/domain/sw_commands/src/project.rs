@@ -424,7 +424,7 @@ pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()>
 }
 
 /// Stops the recording of `session` and closes its tapes' runs. A `saved` project takes back what it did not save;
-/// `captures`, when given, replace the tapes.
+/// `captures`, when given, replace the tapes. The store they lay in closes.
 fn close_tapes(session: &Session, saved: bool, captures: Option<Captures>) -> Reply<()> {
     // the sound cards' takes place their runs before the runs close, through the tapes (DEV-19)
     #[cfg(not(target_arch = "wasm32"))]
@@ -437,10 +437,13 @@ fn close_tapes(session: &Session, saved: bool, captures: Option<Captures>) -> Re
     if saved {
         tapes.take_back().map_err(|e| io("taken back", &e))?;
     }
+    let left = tapes.captures().clone();
     if let Some(captures) = captures {
         *tapes = Tapes::new(captures, session.record);
-        session.swapped(&tapes);
     }
+    session.swapped(&tapes);
+    drop(tapes);
+    session.leave(&left);
     Ok(())
 }
 

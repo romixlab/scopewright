@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_actors::Actors;
 use sw_api_types::{ActViewOwned, ActorKind, SessionId, TimeRange, TrackRef};
-use sw_capture::Describers;
+use sw_capture::{Captures, Describers};
 use sw_items::i2c::I2cCallOwned;
 use sw_jobs::{Host, Work};
 use sw_session::{Doer, TapeError, Tapes, View};
@@ -327,6 +327,16 @@ impl Session {
         self.settled(tapes);
         self.stores.fetch_add(1, Ordering::Release);
         self.counts.shown.fetch_add(1, Ordering::Release);
+    }
+
+    /// Lets go of `captures`, whose store the session's project lay in before [Self::swapped]: the jobs that still write
+    /// to it are asked to stop, and it closes. So its file opens again at once, whoever still holds the store: a job on
+    /// its way out, a frame being drawn.
+    pub(crate) fn leave(&self, captures: &Captures) {
+        sw_jobs::leave(self, captures);
+        if let Err(error) = captures.close() {
+            marks::project_failed("closed", &error);
+        }
     }
 
     /// Runs `change` on the view, and notes it when the view is another one then.

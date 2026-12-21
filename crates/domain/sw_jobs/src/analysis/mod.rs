@@ -19,10 +19,12 @@
 
 mod keep;
 pub(crate) mod lane;
+mod leave;
 pub(crate) mod span;
 
-pub use keep::bound_unsaved;
+pub use keep::{adopt_unsaved, bound_unsaved};
 pub(crate) use keep::{keep, keep_one};
+pub(crate) use leave::leave;
 pub(crate) use span::Window;
 
 use crate::jobs::{Ended, Stop};
@@ -195,7 +197,6 @@ pub(crate) struct Entry<S> {
     pub(crate) output: TrackRef,
     /// What it wrote: bursts, windows.
     pub(crate) written: u64,
-    captures: Captures,
     /// The job's flag to stop while it runs; `None` once its run is closed, when the run is the list's to drop.
     running: Option<Stop>,
     /// Kept by the person while the store had no folder to save it into: the next save keeps it (TL-242).
@@ -207,11 +208,13 @@ pub(crate) struct Results<S> {
     /// Which of the session's stores the entries are of; `None` before the first read.
     store: Option<u64>,
     entries: Vec<Entry<S>>,
+    /// The results the jobs still wrote when the session left their store, until [leave] drops them there.
+    left: Vec<RunId>,
 }
 
 impl<S> Default for Results<S> {
     fn default() -> Self {
-        Self { store: None, entries: Vec::new() }
+        Self { store: None, entries: Vec::new(), left: Vec::new() }
     }
 }
 
@@ -220,6 +223,7 @@ impl<S> Results<S> {
     /// shows are found in it.
     fn of(&mut self, kind: &Kind<S>, (store, captures): (u64, &Captures)) -> &mut Vec<Entry<S>> {
         if self.store != Some(store) {
+            self.forget();
             self.store = Some(store);
             self.entries = shown(kind, captures);
         }
@@ -241,7 +245,6 @@ fn shown<S>(kind: &Kind<S>, captures: &Captures) -> Vec<Entry<S>> {
         job: None,
         output: TrackRef { run, track: found.output },
         written: found.written,
-        captures: captures.clone(),
         running: None,
         kept: false,
     });
@@ -289,7 +292,6 @@ pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
         job: Some(job),
         output,
         written: 0,
-        captures: captures.clone(),
         running: Some(stop.clone()),
         kept: false,
     };
@@ -302,7 +304,7 @@ pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
         }
     };
     if let Some(old) = old {
-        retire(&old);
+        retire(&captures, &old);
     }
     spawn(kind, (session, actor), captures, producer, (job, stop));
     Ok(job)
@@ -465,7 +467,7 @@ fn drop_where<H: Host, S>(kind: &Kind<S>, session: &H, gone: impl Fn(&Entry<S>) 
     list.entries = kept;
     drop(list);
     for old in &gone {
-        retire(old);
+        retire(&captures, old);
     }
     if !gone.is_empty() {
         session.note(ChangeKind::Jobs);
@@ -474,11 +476,11 @@ fn drop_where<H: Host, S>(kind: &Kind<S>, session: &H, gone: impl Fn(&Entry<S>) 
 }
 
 /// Takes `old` off the timeline: a job still running is asked to stop and drops its run then ([settle]), the run of
-/// one that ended is dropped now.
-fn retire<S>(old: &Entry<S>) {
+/// one that ended is dropped from `captures` now.
+fn retire<S>(captures: &Captures, old: &Entry<S>) {
     match &old.running {
         Some(stop) => stop.ask(),
-        None => drop_run(&old.captures, old.output.run),
+        None => drop_run(captures, old.output.run),
     }
 }
 
@@ -490,6 +492,8 @@ fn run<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Captures
         }
         let stepped = match producer.step() {
             Ok(stepped) => stepped,
+            // asked to stop as its store closed under it
+            Err(_) if stop.asked() => break Ok(false),
             Err(error) => break Err(error),
         };
         set_written(kind, session, job, producer.written());
@@ -555,9 +559,10 @@ fn close<S, P: Producer>(kind: &Kind<S>, captures: &Captures, producer: P, dropp
     }
 }
 
-/// Drops run `run` of `captures`, a result no longer shown.
+/// Drops run `run` of `captures`, a result no longer shown; nothing is left to drop in a store closed since.
 fn drop_run(captures: &Captures, run: RunId) {
-    if let Err(error) = captures.drop_run(run) {
+    let dropped = captures.drop_run(run);
+    if let Err(error) = dropped.or_else(|error| if error.closed() { Ok(()) } else { Err(error) }) {
         logweaver_marks::warn!(
             name: "analysis.not_dropped",
             "a result's run was not dropped: {error}",

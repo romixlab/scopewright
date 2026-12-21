@@ -36,6 +36,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Timeline tile's yellow light goes out once the analyses are read again or another project opens (TL-280).
 - A quantity's whole number goes in the narrowest type, so the B135B accepts set_termination(On(120 Ω)) (DEV-23).
 - A device's error says what it means, e.g. that it could not read the arguments (DEV-23).
+- Save As, and the first save of a folder project, keep computed analyses instead of computing them again (TL-278).
+- A project closed and opened again in the same app is writable: its spectrograms draw and new ones compute (TL-278).
+- A choice in a lane's Analyse menu that starts nothing now says so (TL-278).
 
 ## [0.32.0] - 2026-12-21
 

@@ -20,6 +20,7 @@ use sw_api_types::TrackId;
 use sw_commands::{Commands, Tick};
 use sw_sound::TrackSound;
 use sw_timeline_ui::TimelinePanel;
+use ve_widget::Widget as _;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
@@ -347,4 +348,58 @@ fn a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour()
     h.key_press(egui::Key::Escape);
     settle(&mut h);
     h.snapshot_options("spectrogram_viridis", &sw_ui_testkit::snapshot_options());
+}
+
+/// The person's way (TL-278): a spectrogram computed, the project saved, closed and opened again in the same app. The
+/// spectrogram is drawn again, and asking for another draws that too.
+#[test]
+fn a_project_saved_closed_and_opened_again_draws_its_spectrogram_and_computes_another() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (commands, sound) = on_disk(dir.path());
+    let mut h = harness_of(commands.clone(), TimelinePanel::default());
+    settle(&mut h);
+    open_menu(&mut h, sound);
+    choose(&mut h, "Analyse ⏵");
+    choose(&mut h, "Spectrogram");
+    let made = computed(&mut h, &commands);
+
+    let cx = CallContext::local();
+    let served = commands.clone().served();
+    let session = served.session();
+    let path = futures_lite::future::block_on(session.current(&cx)).expect("the session").path.expect("on disk");
+    futures_lite::future::block_on(session.project().save(&cx)).expect("saved");
+    futures_lite::future::block_on(session.project().close(&cx)).expect("closed");
+    futures_lite::future::block_on(session.open(&cx, path)).expect("opened again");
+
+    let again = computed(&mut h, &commands);
+    assert_eq!((again.input, again.steps), (made.input, made.steps), "computed from its recipe");
+    assert!(h.state().panel.lane_rect(again.output.track).is_some(), "drawn again");
+    open_menu(&mut h, sound);
+    choose(&mut h, "Analyse ⏵");
+    choose(&mut h, "Spectrogram");
+    let [_, other] = computed_n(&mut h, &commands);
+    assert!(h.state().panel.lane_rect(other.output.track).is_some(), "the one asked for is drawn");
+    assert_eq!(h.state().panel.frame_spec().led.map(|(_, said)| said), None, "nothing failed");
+}
+
+/// A spectrogram asked for in a project open read-only is refused, and the panel says why (TL-278).
+#[test]
+fn a_spectrogram_a_read_only_project_refuses_says_so() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (writer, sound) = on_disk(dir.path());
+    let cx = CallContext::local();
+    let path = futures_lite::future::block_on(writer.clone().served().session().current(&cx))
+        .expect("the session")
+        .path;
+    let (actors, clock) = person_at_held();
+    let reader = TestSession::on_files(actors, clock, sw_paths::Folders::under(dir.path().join("reader")));
+    futures_lite::future::block_on(reader.clone().served().session().open(&cx, path.expect("on disk"))).expect("opened");
+    let mut h = harness_of(reader, TimelinePanel::default());
+    settle(&mut h);
+    open_menu(&mut h, sound);
+    choose(&mut h, "Analyse ⏵");
+    choose(&mut h, "Spectrogram");
+    settle(&mut h);
+    let (_, said) = h.state().panel.frame_spec().led.expect("the panel says it");
+    assert!(said.contains("read-only"), "{said}");
 }
