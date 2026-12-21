@@ -194,6 +194,16 @@ impl Window {
         }
     }
 
+    /// Runs the File menu's action `id`. An untitled session has no file of its own to save to: Save asks where, as
+    /// Save as does.
+    fn fire(&mut self, id: &str) {
+        let asks = id == sw_session_ui::SAVE && !self.keeper.named();
+        let id = if asks { sw_session_ui::SAVE_AS } else { id };
+        self.keeper.fire(id);
+        self.files.fire(id);
+        self.projects.fire(id);
+    }
+
     /// Draws the window in `ui` and follows what the person did there. `badge` is the Agents tool's count of the
     /// calls waiting for the person; `layered` the settings its Settings window changes.
     pub(crate) fn frame(&mut self, ui: &mut egui::Ui, layered: &mut Layered, badge: u32) -> (ShellOutput, Vec<Asked>) {
@@ -218,15 +228,7 @@ impl Window {
                 self.projects.pick(fired.id, key);
                 continue;
             }
-            // An untitled session has no file of its own to save to: Save asks where, as Save as does.
-            let id = if fired.id == sw_session_ui::SAVE && !self.keeper.named() {
-                sw_session_ui::SAVE_AS
-            } else {
-                fired.id
-            };
-            self.keeper.fire(id);
-            self.files.fire(id);
-            self.projects.fire(id);
+            self.fire(fired.id);
         }
         self.files.take_drops(ui.ctx(), |pos| drop_at(ui.ctx(), pos));
         let asked = self.follow_tabs(&out.documents);

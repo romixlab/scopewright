@@ -147,6 +147,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_commands/src/project.rs`, `memory.rs`). Save of an untitled session asks the save dialog as Save as does
     (`scopewright/src/window.rs`, `sw_session_ui/src/keep/mod.rs`); `session.project.suggest_path` makes the
     projects folder, so the dialog opens in it on Windows too (`sw_commands/src/suggest.rs`).
+  - Done: a session opened back counts as unsaved while it holds anything, so a close asks before its file goes.
   - Tests: `recover::a_recovered_session_stays_untitled_and_saves_only_into_the_projects_folder` (`sw_commands`),
     `projects::save_of_an_untitled_session_asks_the_dialog_in_the_projects_folder` (`scopewright`).
 - ✅ **PLAT-69 A second app removed the first one's autosave**: at start, the recovery scan took a scratch file that a
