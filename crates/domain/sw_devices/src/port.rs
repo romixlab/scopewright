@@ -72,8 +72,15 @@ pub enum Sound {
     /// The port has no sound backend: it lists no sound card.
     #[default]
     Unsearched,
-    /// They are listed through the backend of this name, at most `BACKEND_MAX` bytes: "wasapi exclusive".
-    Listed(String),
+    /// They are listed through the backend of this name, at most `BACKEND_MAX` bytes: "wasapi exclusive"; `remote`
+    /// says whether this session runs through a Windows Remote Desktop session, so the cards listed are Remote
+    /// Audio, not this PC's own (AUD-12).
+    Listed {
+        /// The backend and its mode.
+        backend: String,
+        /// Whether this session runs through a Remote Desktop session.
+        remote: bool,
+    },
     /// They are not listed: the backend's refusal in words, at most `REASON_MAX` bytes, such as why no backend serves
     /// this PC.
     Off(String),

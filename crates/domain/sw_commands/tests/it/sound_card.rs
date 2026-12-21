@@ -161,7 +161,7 @@ async fn the_sources_name_the_backend_that_lists_the_sound_cards() {
     let sources = bench.served.hub().sources(&Bench::person()).await.expect("the sources");
 
     assert!(
-        matches!(&sources.sound, SoundCardsOwned::Listed { backend } if backend.as_str() == "fake"),
+        matches!(&sources.sound, SoundCardsOwned::Listed { backend, remote: false } if backend.as_str() == "fake"),
         "{sources:?}"
     );
 }

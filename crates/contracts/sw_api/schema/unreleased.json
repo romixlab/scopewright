@@ -11978,10 +11978,15 @@
                   "type": "string",
                   "maxLength": 32,
                   "description": "The backend and its mode: \"wasapi exclusive\". At most 32 bytes of UTF-8."
+                },
+                "remote": {
+                  "type": "boolean",
+                  "description": "Whether this session runs on a Windows Remote Desktop session: the cards listed are Remote Audio, not this PC's own (AUD-12)."
                 }
               },
               "required": [
-                "backend"
+                "backend",
+                "remote"
               ],
               "additionalProperties": false
             }

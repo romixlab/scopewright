@@ -138,6 +138,9 @@ pub enum SoundCards<'i> {
     Listed {
         /// The backend and its mode: "wasapi exclusive".
         backend: MaxLen<&'i str, BACKEND_MAX>,
+        /// Whether this session runs on a Windows Remote Desktop session: the cards listed are Remote Audio, not
+        /// this PC's own (AUD-12).
+        remote: bool,
     },
     /// The sound cards are not listed: no backend serves this PC, or its backend refused.
     Off {

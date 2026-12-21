@@ -246,7 +246,8 @@ impl<I: AudioInput + Send + Sync + 'static> Shared<I> {
             Ok(mut endpoints) => {
                 endpoints.sort_by(|a, b| a.id.cmp(&b.id));
                 endpoints.truncate(SOUND_ENDPOINTS_MAX);
-                (endpoints, Sound::Listed(clipped::<BACKEND_MAX>(self.input.backend())))
+                let remote = endpoints.iter().any(|endpoint| endpoint.remote.is_some());
+                (endpoints, Sound::Listed { backend: clipped::<BACKEND_MAX>(self.input.backend()), remote })
             }
             // a system no backend serves is a state, not a fault: its reason alone, unlogged
             Err(RefusalOwned::NoBackend { why }) => (Vec::new(), Sound::Off(clipped::<REASON_MAX>(&why.to_string()))),
