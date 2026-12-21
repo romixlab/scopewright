@@ -35,6 +35,11 @@ pub enum SoundError {
     Reshape(Box<ReshapeError<SoundError>>),
     /// The spectrogram's worker threads could not be started (TL-10).
     Threads(eventfull_spectrogram::ThreadsError),
+    /// The span holds too few samples of the sound for a spectrum.
+    Short {
+        /// The fewest samples a spectrum reads.
+        min: Count<Sample, u32>,
+    },
 }
 
 impl core::fmt::Display for SoundError {
@@ -52,6 +57,7 @@ impl core::fmt::Display for SoundError {
             Self::Stopped => f.write_str("the sound file's read was stopped"),
             Self::Reshape(e) => write!(f, "the sound could not be reshaped: {e}"),
             Self::Threads(e) => write!(f, "the spectrogram's threads did not start: {e}"),
+            Self::Short { min } => write!(f, "the span holds fewer than {} samples of the sound", min.get()),
         }
     }
 }
@@ -65,7 +71,7 @@ impl core::error::Error for SoundError {
             Self::Spectrogram(e) => Some(e),
             Self::Reshape(e) => Some(e),
             Self::Threads(e) => Some(e),
-            Self::TooLong { .. } | Self::Shape | Self::Span | Self::NotSound(_) | Self::Stopped => None,
+            Self::TooLong { .. } | Self::Short { .. } | Self::Shape | Self::Span | Self::NotSound(_) | Self::Stopped => None,
         }
     }
 }

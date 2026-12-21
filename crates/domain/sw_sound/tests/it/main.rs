@@ -11,6 +11,7 @@ use sw_sound_testkit::Clip;
 
 mod lane;
 mod spectrogram;
+mod spectrum;
 
 /// The rate of the clips: that of the recordings this reads.
 const RATE: u32 = 192_000;

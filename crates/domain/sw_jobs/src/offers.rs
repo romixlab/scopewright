@@ -88,11 +88,20 @@ pub fn span_chosen(id: &str) -> Option<(TrackId, &str)> {
 }
 
 /// The Analyse span entry over `span` of `track` that stands for its lane's Analyse `entry`; `None` for an entry that
-/// opens a view, such as a table.
+/// opens a view, such as a table, but the Spectrum view, which reads the selection.
 fn span_entry(entry: Offer, span: TimeRange, track: TrackId) -> Option<Offer> {
     let what = match entry.id.as_str() {
         #[cfg(not(target_arch = "wasm32"))]
         crate::spectrogram::SPECTROGRAM => "spectrogram",
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::spectrum::SPECTRUM => {
+            let hover = crate::spectrum::span_hover(&crate::words::span_words(span));
+            return Some(Offer {
+                id: format!("{SPAN_PREFIX}{}/{}", track.0, entry.id),
+                hover,
+                ..entry
+            });
+        }
         bursts::BURSTS => "bursts",
         rate::RATE => "rate",
         _ => return None,
@@ -185,7 +194,7 @@ fn compute_entry<S>((id, kind): (&str, &Kind<S>), (store, track): (&Store, Track
     }
 }
 
-/// The Analyse entries of the lane of `track`: Spectrogram of a sound, Bursts and XY with of a series, Rate, Filter and Heat map of
+/// The Analyse entries of the lane of `track`: Spectrogram and Spectrum of a sound, Bursts and XY with of a series, Rate, Filter and Heat map of
 /// events. One the lane
 /// has already is offered again: another result lane beside it (TL-249).
 fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
@@ -193,6 +202,7 @@ fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
     #[cfg(not(target_arch = "wasm32"))]
     if crate::spectrogram::sound_of(store, track).is_some() {
         entries.push(crate::spectrogram::analyse_entry());
+        entries.push(crate::spectrum::analyse_entry());
     }
     if bursts::series_of(store, track).is_some() {
         entries.push(bursts::analyse_entry());

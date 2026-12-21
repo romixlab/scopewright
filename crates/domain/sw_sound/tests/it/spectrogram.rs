@@ -12,7 +12,7 @@ const PERIOD: u32 = 16;
 const FFT: u32 = 1024;
 
 /// A sine of 12 kHz, half the full scale of 16 bits.
-fn sine(samples: u32) -> Vec<i64> {
+pub(crate) fn sine(samples: u32) -> Vec<i64> {
     (0..samples)
         .map(|k| {
             let phase = std::f64::consts::TAU * f64::from(k % PERIOD) / f64::from(PERIOD);

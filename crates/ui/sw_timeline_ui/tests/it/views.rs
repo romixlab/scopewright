@@ -47,6 +47,12 @@ pub(crate) fn opened_from(
     for entry in path {
         choose(h, entry);
     }
+    widget_opened(h, commands, (kind, title), source);
+}
+
+/// Steps until the layout holds a widget of `kind` bound to `source`, and checks that kind spawns the widget titled
+/// `title`.
+pub(crate) fn widget_opened(h: &mut Harness<'_, State>, commands: &Commands, (kind, title): (&str, &str), source: &WidgetSourceOwned) {
     let served = commands.clone().served();
     for _ in 0..FRAMES_MAX {
         h.step();
@@ -72,6 +78,7 @@ pub(crate) fn beside(h: &mut Harness<'_, State>, mut side: Side) {
             Some(Side::Histogram(histogram)) => histogram.whole(),
             Some(Side::Timeline(timeline)) => timeline.settled(),
             Some(Side::Xy(xy)) => xy.path().is_some(),
+            Some(Side::Spectrum(spectrum)) => !spectrum.computing(),
             None => false,
         };
         if whole && h.state().panel.settled() {

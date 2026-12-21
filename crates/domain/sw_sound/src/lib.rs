@@ -21,7 +21,7 @@
 //! files on one track as one, silence between them, at any shape: the player takes it at the sound device's (FILE-7).
 //!
 //! [Spectrogram] computes the spectrogram of such a track in batches, its result a run of the same store shown as it
-//! grows (TL-10).
+//! grows (TL-10). [spectrum()] computes the spectrum of a span of such a track with the same engine (TL-291).
 
 mod bext;
 mod card;
@@ -30,6 +30,7 @@ mod lane;
 mod made;
 mod source;
 mod spectrogram;
+mod spectrum;
 mod track;
 mod widen;
 mod write;
@@ -47,5 +48,6 @@ pub use lane::{LaneSound, LaneStream};
 pub use made::{MadeSource, header_made, made};
 pub use source::{SourceText, source, source_item, source_of, source_text};
 pub use spectrogram::{Read, Spectrogram};
+pub use spectrum::{FFT_MIN, SPECTRUM_CHANNELS_MAX, SPECTRUM_SAMPLES_MAX, Spectrum, SpectrumSettings, level, spectrum};
 pub use track::{TrackSound, TrackStream, sound_track};
 pub use write::{FILE, LABEL, Opened, Pace, SAMPLES_MAX, Stored, rewrite, samples, stored_bytes, write, write_paced};
