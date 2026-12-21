@@ -619,8 +619,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_devices_ui/src/list.rs`, `sw_tree_ui/src/widget.rs`).
   - The model and every request by role through the gate (`sw_tree`). The drawing is split by concern in
     `sw_tree_ui/src`. The tree, its arrays stacked or unrolled: `level.rs`, `label.rs`. Call forms: `method.rs`,
-    `editor.rs`. Reads and writes: `property.rs`. Watches and sinks: `stream.rs`, `watching.rs`. Answers as Rust
-    expressions or debug: `outcome.rs`.
+    `editor.rs`. Reads and writes: `property.rs`. Watches and sinks: `stream.rs`, `watching.rs`. Effects:
+    `effects.rs`. Answers as Rust expressions or debug: `outcome.rs`.
   - A trait that a `_ui` crate shows on its own offers its dedicated view, for one element, all of an array or every
     place at once (`dedicated.rs`).
 - 🚧 **DEV-6 Device clock**: device time mapped onto the host clock, so tracks of several devices align.
@@ -743,6 +743,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   JSON is gone: a view saved with it opens with Rust; Debug stays, the model's form with every number's type. A
   struct has an editor per field (`Field::Group`, `sw_tree/src/form.rs`, `sw_tree_ui/src/editor.rs`). Tests:
   `sw_tree/tests/it/termination.rs`, `model.rs`; `sw_tree_ui/tests/it/requests.rs`.
+- ✅ **DEV-25 Effect badges**: each item shows its effects (wire_weaver API-58) as badges, their meaning on hover,
+  a property's as those of its write; an item without any, as older firmware serves, says `undeclared`
+  (`sw_tree_ui/src/effects.rs`). The fake's store has an item per effect (`sw_fake_device/src/store.rs`). Test:
+  `sw_tree_ui/tests/it/effects.rs`.
 
 ## Power (`PWR`)
 

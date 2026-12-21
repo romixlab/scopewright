@@ -1,6 +1,7 @@
 //! The tree drawn: each level's items in order, an array's elements one at a time or all at once, a trait as a
 //! header that folds, and each other item as one row of its kind.
 
+use crate::effects;
 use crate::label::{self, Selector};
 use crate::request::Ask;
 use crate::state::{Arrays, Indices, Places, Settings};
@@ -70,6 +71,7 @@ fn one(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, selec
     // The row wraps at the view's width: a row wider than the view would scroll the whole tree sideways.
     ui.horizontal_wrapped(|ui| {
         label::label(draw, ui, item, path, selector);
+        effects::badges(ui, item);
         match &item.kind {
             ApiItemKindOwned::Method { args, return_ty, .. } => {
                 method::method(draw, ui, item, path, args, return_ty.as_ref(), id);

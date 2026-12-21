@@ -7,6 +7,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Added
 
+- The device API view shows each item's effects as badges, their meaning on hover, or that none are declared (DEV-25).
 - The Devices page shows the `sound` source everywhere, off with the reason where no backend lists sound cards (DEV-19).
 - The audio input panel opens on Linux and the web, saying why no sound card is listed (DEV-20).
 - Linux lists its sound cards' capture devices through ALSA `hw:`, the card taken from PipeWire while a take runs (DEV-19).

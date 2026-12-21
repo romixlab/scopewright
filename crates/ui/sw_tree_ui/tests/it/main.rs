@@ -5,6 +5,7 @@
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
 mod dedicated;
+mod effects;
 mod requests;
 mod tree;
 
@@ -70,12 +71,17 @@ struct Bench {
 
 impl Bench {
     fn new(connected: bool) -> Self {
+        Self::with(connected, FakePortwright::new())
+    }
+
+    /// As [Bench::new], with `device` as the Portwright.
+    fn with(connected: bool, device: FakePortwright) -> Self {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
         commands.set_widget_kinds([BANK_VIEW.to_owned(), sw_panels::DEVICE_API.to_owned()]);
         let hub = FakeHub::new();
-        let device = Arc::new(FakePortwright::new());
+        let device = Arc::new(device);
         hub.plug("portwright", "0A1B", device.clone());
         hub.plug("numbers", "0C2D", Arc::new(FakeNumbers::new()));
         commands.use_hub(Arc::new(hub));
