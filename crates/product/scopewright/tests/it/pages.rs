@@ -204,7 +204,7 @@ fn a_saved_layout_keeps_its_open_tool() {
     assert_alone(&h, Page::Timeline);
 }
 
-/// The open-widget menu offers the app's panels, the timeline among the session's, and none of vhrd_egui's own.
+/// The open-widget menu offers the app's panels, the timeline and the spectrum among the session's, and none of vhrd_egui's own.
 #[test]
 fn the_open_widget_menu_offers_the_app_s_panels() {
     let h = app();
@@ -220,9 +220,10 @@ fn the_open_widget_menu_offers_the_app_s_panels() {
         .collect();
     open.sort();
     assert!(open.contains(&("View/Open widget/session", "Timeline")), "{open:?}");
+    assert!(open.contains(&("View/Open widget/session", "Spectrum")), "{open:?}");
     assert!(open.iter().any(|(_, title)| *title == sw_actors_ui::AGENTS_TITLE), "{open:?}");
     assert!(open.iter().any(|(_, title)| *title == sw_devices_ui::DEVICES_TITLE), "{open:?}");
-    assert_eq!(open.len(), 3, "{open:?}");
+    assert_eq!(open.len(), 4, "{open:?}");
 }
 
 #[test]
