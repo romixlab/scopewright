@@ -38,7 +38,7 @@ pub(crate) fn ended(session: &Session, job: JobId) -> JobStateOwned {
 }
 
 /// The bursts of three clicks at half of full scale, opened from a sound file in `dir` and found.
-fn bursts(session: &Session, dir: &std::path::Path) -> TrackRef {
+pub(crate) fn bursts(session: &Session, dir: &std::path::Path) -> TrackRef {
     let api = session.served().session();
     let cx = CallContext::local();
     let file = dir.join("crackle.wav");

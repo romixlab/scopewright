@@ -4,6 +4,8 @@
 //! *visual* layout state (persisted: the shell keeps each page's tiles and the panels), *transient* caches and
 //! connections (rebuilt at start, never saved).
 
+mod opened;
+
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 use egui::load::SizedTexture;
@@ -16,7 +18,7 @@ use ve_theme::panel::Shown;
 use ve_theme::topbar::Logo;
 
 use crate::DISPLAY_NAME;
-use crate::arrange::{Arrangements, Kept};
+use crate::arrange::{self, Arrangements, Kept};
 use crate::pages::{self, Page, SOURCES_TOOL};
 use crate::project_window::{First, Placed, ProjectWindow};
 use crate::session::Session;
@@ -81,8 +83,10 @@ pub struct App {
     main: Window,
     /// Transient: the projects shown in OS windows of their own (PLAT-8).
     windows: Vec<ProjectWindow>,
-    /// Transient: the project windows a layout saves and restores.
+    /// Transient: the arrangements a layout or a project saves and restores.
     arrangements: Arrangements,
+    /// Transient: the projects opened anew and the layouts they kept, until they are laid out.
+    opened: Vec<(SessionId, serde_json::Value)>,
     /// The shell's options, for a project window's shell.
     options: MakeOptions,
     /// The wgpu render state a project window's widgets draw through.
@@ -150,8 +154,6 @@ impl App {
         let calls = crate::session::promise_settings(&layered.settings().calls);
         let (session, calls, no_project) = Session::for_this_user(root, limits, layered.settings().session.threads, calls)?;
         let found = session.find_devices();
-        // TODO(PLAT-9): put the shell's own arrangement beside the project windows' (`arrange.rs`), on ve_app's
-        // `Shell::arrangement` and `Shell::arrange` once vhrd_egui has them.
         #[cfg(not(target_arch = "wasm32"))]
         let mcp = layered.settings().mcp;
         let mut app = Self::with_session(cc, guard, options, (session, calls), layered);
@@ -234,6 +236,7 @@ impl App {
             main,
             windows: Vec::new(),
             arrangements,
+            opened: Vec::new(),
             options,
             render_state: cc.wgpu_render_state.clone(),
             calls,
@@ -373,6 +376,11 @@ impl App {
         &self.main.shell
     }
 
+    /// The main window's shell, to arrange its tiles.
+    pub fn shell_mut(&mut self) -> &mut Shell {
+        &mut self.main.shell
+    }
+
     /// The page the main window shows; the first until one is picked.
     pub fn page(&self) -> Page {
         self.main.page()
@@ -417,9 +425,15 @@ impl App {
         self.main.tabs.set_elsewhere(self.windowed());
     }
 
-    /// Opens each project of `kept` that no window shows in a window of its own, as a layout's load asks.
-    fn restore(&mut self, ctx: &egui::Context, kept: Vec<Kept>) {
-        for Kept { project, rect } in kept {
+    /// Arranges the main window's tiles as a layout's `arrangement` keeps them, and opens each project it keeps in a
+    /// window of its own that no window shows.
+    fn restore(&mut self, ctx: &egui::Context, arrangement: &serde_json::Value) {
+        if let Some(shell) = arrange::shell_of(arrangement)
+            && let Err(error) = self.main.shell.arrange(shell)
+        {
+            self.warn(format!("The layout's tiles could not be restored: {error}"));
+        }
+        for Kept { project, rect } in arrange::kept(arrangement) {
             if self.windows.iter().any(|window| window.path() == Some(project.as_str())) {
                 continue;
             }
@@ -519,6 +533,7 @@ fn shell_options(
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         let _logic = logweaver_marks::span!("app.logic");
+        self.take_opened();
         self.main.shell.host_frame(frame);
         self.main.shell.logic(ctx);
     }
@@ -541,11 +556,12 @@ impl eframe::App for App {
         }
         self.follow_settings();
         self.follow_asked(&ctx, asked);
-        if let Some(kept) = self.arrangements.take() {
-            self.restore(&ctx, kept);
+        if let Some(arrangement) = self.arrangements.take() {
+            self.restore(&ctx, &arrangement);
         }
         self.show_windows(&ctx, badge);
-        self.arrangements.tell(self.windows.iter().filter_map(ProjectWindow::kept).collect());
+        self.lay_out_opened(&ctx);
+        self.arrangements.answer(&self.main, &self.windows);
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {

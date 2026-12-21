@@ -16,6 +16,7 @@ use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Slots};
 use ve_dash::{Item, Message};
 
 use crate::inputs::Inputs;
+use crate::own_tabs;
 use crate::pages::{self, AGENTS_TOOL, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
 use crate::settings::{self, Layered};
 
@@ -180,6 +181,20 @@ impl Window {
     /// Show `page`.
     pub(crate) fn show_page(&mut self, page: Page) {
         self.shell.chrome_mut().pick_place(page.key());
+    }
+
+    /// The tabs of session `id`'s project, for the project to keep; `None` when the window shows nothing of it.
+    pub(crate) fn tabs_of(&self, id: SessionId) -> Option<serde_json::Value> {
+        own_tabs::of(&self.shell, &id.to_string(), self.tabs.current() == Some(id))
+    }
+
+    /// Adds `tabs`, the tabs session `id`'s project kept, beside the tabs open.
+    ///
+    /// # Errors
+    ///
+    /// As [`own_tabs::add`].
+    pub(crate) fn add_tabs(&mut self, id: SessionId, tabs: Vec<serde_json::Value>) -> Result<(), ve_app::ArrangementError> {
+        own_tabs::add(&mut self.shell, &id.to_string(), tabs)
     }
 
     /// Opens the widget the page shown always holds when none of its tiles, floating windows or OS windows has it:

@@ -11,6 +11,8 @@ mod arrange;
 mod inputs;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
+mod own_layout;
+mod own_tabs;
 pub mod pages;
 mod project_window;
 mod puck;

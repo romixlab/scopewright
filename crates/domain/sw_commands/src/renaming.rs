@@ -43,7 +43,8 @@ pub(crate) async fn rename(process: &Arc<Process>, cx: &CallContext, name: &str)
         return Err(wrong_state("another session has this project open: close it first"));
     }
     let text = new.to_str().ok_or_else(|| Error::internal("the new path is not text"))?;
-    crate::saving::save(&session, cx, Some(text)).await?;
+    let layout = crate::layouts::project_layout(process, session.id).await;
+    crate::saving::save(&session, cx, (Some(text), layout)).await?;
     project::discard(&old);
     Ok(())
 }

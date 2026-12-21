@@ -192,6 +192,11 @@ impl ProjectTabs {
         self.listed.as_ref().map(|listed| listed.tabs.iter().any(|tab| tab.info.id == id))
     }
 
+    /// Whether the tabs, as last read, list session `id` and no session that closed since, as `open` says of each.
+    pub fn lists(&self, id: SessionId, open: impl Fn(SessionId) -> bool) -> bool {
+        self.is_open(id) == Some(true) && self.listed.iter().flat_map(|listed| &listed.tabs).all(|tab| open(tab.info.id))
+    }
+
     /// The name of session `id`, once read.
     pub fn name_of(&self, id: SessionId) -> Option<&str> {
         let listed = self.listed.as_ref()?;

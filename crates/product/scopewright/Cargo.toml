@@ -45,6 +45,8 @@ sw_api = { workspace = true, features = ["local"] }
 # a layout's arrangement of the project windows (PLAT-9); in tests, the answers of `config show --json` and
 # `config schema`, read back
 serde_json = { workspace = true }
+# the answer to the session's ask for an arrangement, sent at the next frame (PLAT-9)
+futures-channel = { workspace = true }
 sw_panels = { workspace = true }
 sw_decode = { workspace = true }
 sw_decode_bq769x2 = { workspace = true }

@@ -19,6 +19,7 @@ mod log;
 mod onto;
 mod open;
 mod pages;
+mod project_layout;
 mod projects;
 pub(crate) mod recover;
 mod settings;

@@ -29,7 +29,7 @@ fn beside(ctx: &egui::Context) -> Placed {
 pub(crate) struct ProjectWindow {
     window: Window,
     /// The window's connection, which leaves when this drops.
-    _connection: sw_commands::Window,
+    connection: sw_commands::Window,
     viewport: egui::ViewportId,
     /// Where to open, until the window was drawn once.
     at: Option<Placed>,
@@ -72,7 +72,7 @@ impl ProjectWindow {
         };
         Self {
             window: Window::new(shell, (&commands, &calls), tabs, dialogs, layered),
-            _connection: connection,
+            connection,
             viewport: egui::ViewportId::from_hash_of(&key),
             at: Some(at),
             rect: Some(at),
@@ -89,6 +89,28 @@ impl ProjectWindow {
     /// The session the window shows.
     pub(crate) fn session(&self) -> Option<SessionId> {
         self.window.tabs.only_session()
+    }
+
+    /// Whether the window shows session `id`, or opened its project and reads it now.
+    pub(crate) fn shows(&self, id: SessionId) -> bool {
+        // Until its caller joined the session it was made for, the window is bound to another.
+        let bound = self.session().is_none() || self.window.tabs.joined();
+        self.session() == Some(id) || (bound && self.connection.commands().focused() == id)
+    }
+
+    /// Where the window was last, as the system said.
+    pub(crate) fn rect(&self) -> Option<Placed> {
+        self.rect
+    }
+
+    /// The window's shell, which holds its tiles.
+    pub(crate) fn shell(&self) -> &Shell {
+        &self.window.shell
+    }
+
+    /// The window's shell, to arrange its tiles.
+    pub(crate) fn shell_mut(&mut self) -> &mut Shell {
+        &mut self.window.shell
     }
 
     /// Whether the window's session closed.

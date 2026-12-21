@@ -4955,6 +4955,7 @@ dependencies = [
  "eventfull_audio_record",
  "eventfull_audio_wasapi",
  "exact_units",
+ "futures-channel",
  "futures-lite",
  "im_promise",
  "log",

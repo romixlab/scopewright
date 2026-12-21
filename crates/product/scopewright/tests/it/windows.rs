@@ -1,6 +1,6 @@
 //! A project in an OS window of its own (PLAT-8): a tab moves to a window with its pages and panels, and back; a
-//! layout keeps which project is in a window and opens it there again. Under the harness the window is drawn
-//! inside the main one.
+//! layout keeps which project is in a window and opens it there again, and the main window's tiles (PLAT-9). Under the
+//! harness the window is drawn inside the main one.
 
 use egui::accesskit::Role;
 use egui::{Event, Modifiers, PointerButton};
@@ -15,7 +15,7 @@ use wire_weaver::prelude::MaxLen;
 
 use scopewright::session::Session;
 
-use crate::keep::until;
+use crate::keep::{until, while_drawn};
 use crate::settled::TestSession;
 use crate::tabs::{SOUND_LANE, at, focused, two_projects};
 use crate::ui::Settled;
@@ -68,10 +68,10 @@ fn pick(h: &mut Harness<'static, Settled>, tab: &str, label: &str) {
     h.run_steps(2);
 }
 
-/// Saves the layout as `name`.
-fn save_layout(session: &Session, name: &str) {
+/// Saves the layout as `name` while `h` draws the app, which answers the save's ask for its arrangement.
+fn save_layout(h: &mut Harness<'static, Settled>, session: &Session, name: &str) {
     let name = MaxLen::new(name.to_owned()).expect("short");
-    block_on(session.served().layouts().save(&CallContext::local(), name)).expect("a new name");
+    while_drawn(h, session.served().layouts().save(&CallContext::local(), name)).expect("a new name");
 }
 
 /// Loads the layout `name`.
@@ -127,7 +127,7 @@ fn the_main_window_keeps_its_last_tab() {
 fn a_saved_layout_opens_the_project_in_its_window_again() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let (session, mut h, bench) = bench_in_its_window(root.path());
-    save_layout(&session, "split");
+    save_layout(&mut h, &session, "split");
     h.state_mut().move_back(bench);
     until(&mut h, "the bench back in the main window", |h| h.state().windowed().is_empty());
 
@@ -140,8 +140,8 @@ fn a_saved_layout_opens_the_project_in_its_window_again() {
 #[test]
 fn a_saved_layout_opens_a_closed_project_in_a_window_after_a_restart() {
     let root = tempfile::tempdir().expect("a scratch folder");
-    let (session, h, _bench) = bench_in_its_window(root.path());
-    save_layout(&session, "split");
+    let (session, mut h, _bench) = bench_in_its_window(root.path());
+    save_layout(&mut h, &session, "split");
     drop((h, session));
 
     let limits = sw_commands::Limits::default();
@@ -153,4 +153,19 @@ fn a_saved_layout_opens_a_closed_project_in_a_window_after_a_restart() {
     until(&mut h, "the bench's lane in its own window", |h| sound_lanes(h) == 1);
     let tabs = block_on(again.served().session().list(&CallContext::local())).expect("readable");
     assert_eq!(tabs.len(), 2, "the untitled project and the bench, no empty session left over");
+}
+
+#[test]
+fn a_layout_lays_out_the_main_window_s_tiles_again() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let session =
+        TestSession::on_files("roman", [1; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
+    let output = crate::analysis::bursts(&session, root.path());
+    let mut h = app_on(session.clone());
+    save_layout(&mut h, &session, "bare");
+    crate::project_layout::open_table(&session, output);
+    until(&mut h, "the table reads its track", |h| h.query_by_label_contains("Table of").is_some());
+
+    load_layout(&session, "bare");
+    until(&mut h, "the tiles as saved, with no table", |h| h.query_by_label_contains("Table of").is_none());
 }

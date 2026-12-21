@@ -24,6 +24,24 @@ use crate::ui::app_on;
 /// How many frames an answer of the session may take.
 pub(crate) const FRAMES_MAX: usize = 40;
 
+/// The longest a call that waits on the app's frames may take, such as a save that asks for the arrangement.
+const DRAWN_CALL_MAX: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Runs `call` on a thread of its own while the app draws, for a call the app answers at a frame, such as a save
+/// asking for the windows' arrangement; its answer.
+pub(crate) fn while_drawn<T: Send>(h: &mut Harness<'static, Settled>, call: impl Future<Output = T> + Send) -> T {
+    let deadline = std::time::Instant::now() + DRAWN_CALL_MAX;
+    std::thread::scope(|scope| {
+        let running = scope.spawn(|| block_on(call));
+        while !running.is_finished() {
+            assert!(std::time::Instant::now() < deadline, "the call answers within {DRAWN_CALL_MAX:?}");
+            h.step();
+            std::thread::yield_now();
+        }
+        running.join().expect("the call ends")
+    })
+}
+
 /// `session` with a fake Portwright under role `pw0`, cycled once by the person: a tape not saved.
 pub(crate) fn with_data(session: &Session) {
     let index = session.commands().mount("pw0", Arc::new(FakePortwright::new())).expect("pw0 is a role");

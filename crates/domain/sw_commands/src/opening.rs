@@ -2,10 +2,11 @@
 //!
 //! A new session is untitled, its data in RAM ([crate::memory]): it spills to a scratch folder of its own when the
 //! process has folders.
-//! A project opens in a session of its own, or the session that has it open already is attached to. The caller's
-//! connection binds to the session made or opened, and the person's moves the focus there; the session the caller
-//! leaves closes when it holds nothing and nobody else is on it. A close ends the caller's session and its
-//! connections move to the focused one; the only session gets a new untitled project in its place instead.
+//! A project opens in a session of its own, or the session that has it open already is attached to; one opened
+//! anew hands the layout it kept to the window that will show it. The caller's connection binds to the session made
+//! or opened, and the person's moves the focus there; the session the caller leaves closes when it holds nothing and
+//! nobody else is on it. A close ends the caller's session and its connections move to the focused one; the only
+//! session gets a new untitled project in its place instead.
 
 use crate::calls::{connection, invalid};
 use crate::lock::locked;
@@ -116,6 +117,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     if let Some(session) = process.with_sessions(|sessions| sessions.get(id).cloned()) {
         if fresh {
             resume(process, cx, &session)?;
+            crate::layouts::arrange_project(process, &session);
         }
         crate::compare::opened(process, cx, &folders, &session)?;
     }

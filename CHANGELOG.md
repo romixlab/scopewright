@@ -9,6 +9,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - `just coverage` measures the nextest suite with cargo-llvm-cov: lcov file, HTML report, line coverage per crate (PLAT-66).
 - CI puts the line coverage per crate in the run's summary and keeps the lcov file as an artifact (PLAT-66).
+- A saved project keeps its tabs, tiles and own window, and opens with them beside the other projects' (PLAT-8).
+- A layout keeps the main window's tiles and widgets beside the project windows (PLAT-9).
 - With tiles of several projects open, each tile head carries a band in its project's colour (PLAT-68).
 
 ### Changed

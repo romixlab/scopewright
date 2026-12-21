@@ -317,6 +317,15 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: comments and markers are eventfull's own user items, put, changed and deleted as entries of the project
     track, each by its actor (`sw_session/src/items/`). An actor undoes its own entries; anyone reverts any entry.
     `session.threads.user_items` lists them. A discard of a saved project takes back the entries since its last save.
+  - Done: a project keeps its own layout as a user item of its project track: its tabs in the main window with their
+    tiles, and its own OS window with its place and tiles (`sw_items::layout::ProjectLayout`,
+    `sw_session/src/layout.rs`, `scopewright/src/own_layout.rs` and `own_tabs.rs`). A save asks
+    the shell's `Arranger` for it, waiting at most 2 s. A tab with tiles of several projects is kept with this
+    project's and the shared ones.
+  - Done: an opened project adds its tabs beside the tabs open and opens its own window; other projects' tiles stay.
+    The main window's only project opens its window's tiles there (`sw_commands/src/layouts.rs`,
+    `scopewright/src/app/opened.rs`). Tests: `sw_commands/tests/it/layouts.rs`,
+    `scopewright/tests/it/project_layout.rs`.
   - Tests: `sw_commands/tests/it/project.rs`, `saving.rs`, `spilling.rs`, `sessions.rs`, `edits.rs`, `tapes.rs` and
     `memory.rs`, `sw_session/src/stored.rs`, `tape_tests.rs` and `items/tests.rs`, `scopewright/tests/it/layouts.rs`
     and `keep.rs`, `sw_timeline_ui/tests/it/main.rs`.
@@ -340,8 +349,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the app's arranger keeps the projects in OS windows of their own, by saved path, with where each window
     was; a load opens each one in a window again (`scopewright/src/arrange.rs`). Test:
     `scopewright/tests/it/windows.rs`.
-  - Missing: the shell's own tiles and panels in the arrangement, on vhrd_egui's `Shell::arrangement` and
-    `Shell::arrange`; closing a tab closes its layout widget; the menu and palette entries.
+  - Done: the arrangement holds the main window's tiles and widgets beside the project windows, as vhrd_egui's
+    `Shell::arrangement` gives them; a load arranges them in place (`scopewright/src/arrange.rs`). The app answers a
+    save's ask at its next frame. Test: `scopewright/tests/it/windows.rs`.
+  - Missing: the panels in the arrangement; closing a tab closes its layout widget; the menu and palette entries.
 - ✅ **PLAT-68 Tiles name their project**: while tiles of more than one project are open, each tile's head carries a
   band in its project's colour, named in its tooltip (vhrd_egui's `Widget::owner`). A view of a track belongs to the
   project that holds the track, the timeline to the project in front (`sw_timeline_ui/src/linked.rs` `Owned`). Test:
