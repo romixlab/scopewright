@@ -1163,6 +1163,13 @@ This file is the single source of truth for what Scopewright does, what is broke
   track, and TL-261's put of the first recording showed it. TL-275's open put per track shows a stream's run from
   where it joined while it records; its stop bounds it (`sw_session/src/record.rs` `write`, `show_ended`).
   - Tests: `sw_commands/tests/it/record.rs` (`a_later_recording_shows_on_its_track_while_it_records`).
+- ✅ **TL-276 Not recording between recordings**: every lane marks the time its source did not record with a quiet
+  hatched band, named "not recording" where it fits: before its first recording, between two, and after a stopped
+  last one up to now (eventfull's TL-277). The playhead and the live edge stay as they were.
+  - Done: the panel gives the timeline the session's now while it is not empty (`TimelinePanel::follow` in
+    `sw_timeline_ui/src/lib.rs`); `TimelinePanel::not_recording` reads a lane's marks.
+  - Tests: `sw_timeline_ui/tests/it/not_recording.rs`; the snapshots `three_days_folded`, `rate_of_uart`,
+    `table_of_uart`, `histogram_of_uart`.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
