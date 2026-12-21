@@ -5,9 +5,25 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- A watched stream in the device API view shows its rate and lost items, with Pause and Clear (DEV-30).
+- The device API view shows each item's doc comments, with a switch to hide them (DEV-29).
+- The device API view expands or collapses the whole tree, or one trait with everything below it (DEV-28).
+- The device API view asks before a destructive, permanent, reset or persist call; Cancel is the default (DEV-27).
+- A header switch in the device API view turns off asking before reset and persist (DEV-27).
+- The device API view shows each item's effects as badges, their meaning on hover, or that none are declared (DEV-25).
+
 ### Changed
 
+- The device API view reads and writes values as Rust expressions, quantities as q!(120 Ω), not JSON (DEV-24).
+- A struct argument in the device API view gets an editor per field (DEV-24).
 - A remote session's Sound cards group says Windows gives it Remote Audio, not this PC's own (DEV-19, eventfull AUD-12).
+
+### Fixed
+
+- A quantity's whole number goes in the narrowest type, so the B135B accepts set_termination(On(120 Ω)) (DEV-23).
+- A device's error says what it means, e.g. that it could not read the arguments (DEV-23).
 
 ## [0.32.0] - 2026-12-21
 

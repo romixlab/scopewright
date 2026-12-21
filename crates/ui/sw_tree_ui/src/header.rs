@@ -6,6 +6,7 @@ use crate::level::Draw;
 use crate::request::Ask;
 use crate::state::{Arrays, Values};
 use egui::{Button, RichText, Ui, WidgetType};
+use sw_tree::Path;
 use ve_theme::UiExt as _;
 use ve_theme::icons::ph;
 
@@ -22,7 +23,16 @@ pub(crate) fn header(draw: &mut Draw<'_>, ui: &mut Ui, named: &str, walking: boo
         ui.separator();
         values(draw, ui);
         ui.separator();
+        let mut shown = !draw.settings.hide_docs;
+        let about = "Show the API's doc comments above each item and trait";
+        if ui.checkbox(&mut shown, "Docs").on_hover_text(about).changed() {
+            draw.settings.hide_docs = !shown;
+        }
+        ui.separator();
+        crate::level::fold_buttons(draw, ui, "", &Path::root());
         open_all(draw, ui, walking);
+        ui.separator();
+        crate::question::switch(draw, ui);
     });
 }
 
@@ -45,14 +55,14 @@ fn open_all(draw: &mut Draw<'_>, ui: &mut Ui, walking: bool) {
     }
 }
 
-/// How values are written: JSON or Rust's debug form.
+/// How values are written: Rust expressions or the model's debug form.
 fn values(draw: &mut Draw<'_>, ui: &mut Ui) {
     ui.label("Values:").on_hover_text("How answers and stream items are written");
     let values = &mut draw.settings.values;
-    ui.selectable_value(values, Values::Json, "JSON")
-        .on_hover_text("Write values as JSON, quantities with their units");
+    ui.selectable_value(values, Values::Rust, "Rust")
+        .on_hover_text("Write values as Rust expressions, as the fields read them: Mode::Fast, q!(120 Ω)");
     ui.selectable_value(values, Values::Debug, "Debug")
-        .on_hover_text("Write values in Rust's debug form");
+        .on_hover_text("Write values as the model holds them, in Rust's debug form: every number with its type");
 }
 
 /// How arrays show: one element with a selector, or all; changing it opens or folds every trait.
@@ -70,7 +80,7 @@ fn arrays(draw: &mut Draw<'_>, ui: &mut Ui) {
         let chosen = ui.selectable_label(draw.settings.arrays == mode, text).on_hover_text(about);
         if chosen.clicked() {
             draw.settings.arrays = mode;
-            draw.set_open = Some(mode == Arrays::Stack);
+            draw.asks.push(Ask::Fold { at: Path::root(), open: mode == Arrays::Stack });
         }
     }
 }

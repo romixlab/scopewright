@@ -43,7 +43,11 @@ impl DeviceApiWidget {
 impl Widget for DeviceApiWidget {
     fn init(&mut self, cx: &Context) {
         let role = self.role.clone();
-        self.panel = sw_panels::api(cx).map(|api| TreePanel::new(api, role));
+        self.panel = match sw_panels::asking(cx) {
+            Some(Ok(asking)) => Some(TreePanel::asking(asking, role)),
+            Some(Err(why)) => sw_panels::api(cx).map(|api| TreePanel::new(api, role).cannot_ask(why.to_string())),
+            None => None,
+        };
     }
 
     fn base_title(&self) -> &'static str {

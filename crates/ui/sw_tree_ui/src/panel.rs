@@ -2,12 +2,15 @@
 //! its API's tree, and sends what the tree asks for; never blocks.
 
 use crate::dedicated::{self, Walked};
+use crate::folding;
 use crate::level::{self, Draw};
+use crate::question::{self, Guard};
 use crate::request::{self, Ask, Done, Pending};
 use crate::state::{Answer, Indices, Last, Op, Places, Settings};
 use crate::watching::Lives;
 use egui::{ScrollArea, Ui};
 use std::sync::Arc;
+use std::time::Duration;
 use sw_api::Caller;
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Api, Changes, Failed};
@@ -16,6 +19,7 @@ use ve_basics::calls::im_promise::{Failure, Follow, Spec};
 use ve_basics::calls::{Feed, Full};
 use ve_theme::{Tone, UiExt as _};
 use ww_self::ApiBundleOwned;
+use ww_si::Millis;
 
 /// The generic view of the device of one role.
 pub struct TreePanel {
@@ -35,10 +39,29 @@ pub struct TreePanel {
     sent: bool,
     /// What the last action that failed came to, shown until the next one succeeds.
     failed: Option<String>,
+    /// The caller of its own that asks the person's questions; it leaves with the view, withdrawing them.
+    asking: Option<sw_panels::Asking>,
+    /// Whether calls ask, and the policy.
+    guard: Guard,
+    /// When, in the frames' time in seconds, the open questions are read next.
+    next_asked: f64,
 }
 
+/// How often the open questions are read while a call waits.
+const ASKED_EVERY: Millis<u32> = Millis::new(250);
+
 impl TreePanel {
-    /// The view of the device of `role`, over `api`, the command API behind its gate.
+    /// The view of the device of `role` on `asking`, a caller of its own: a call the policy asks the person about
+    /// waits for their answer under its row (DEV-27).
+    pub fn asking(asking: sw_panels::Asking, role: String) -> Self {
+        let mut panel = Self::new(asking.api().clone(), role);
+        panel.asking = Some(asking);
+        panel.guard.cannot_ask = None;
+        panel
+    }
+
+    /// The view of the device of `role`, over `api`, the command API behind its gate: its calls never wait for the
+    /// person's answer, since it has no caller of its own that asks.
     pub fn new(api: Api, role: String) -> Self {
         let feed = sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles));
         Self {
@@ -53,12 +76,31 @@ impl TreePanel {
             walking: false,
             sent: false,
             failed: None,
+            asking: None,
+            guard: Guard {
+                cannot_ask: Some("it has no caller of its own that asks".to_owned()),
+                policy: None,
+            },
+            next_asked: 0.0,
         }
+    }
+
+    /// Why its calls run without asking, said in the header.
+    #[must_use]
+    pub fn cannot_ask(mut self, why: String) -> Self {
+        self.guard.cannot_ask = Some(why);
+        self
     }
 
     /// How many streams it watches.
     pub fn watched(&self) -> usize {
         self.lives.len()
+    }
+
+    /// The id the folds of the view are kept under: of its role, not of where it is drawn, which changes when the
+    /// frame around it starts to scroll.
+    fn base(&self) -> egui::Id {
+        egui::Id::new(("sw_tree_ui::device-api", &self.role))
     }
 
     /// A frame of the view with `settings`: reaches the device when its role changed, takes the answers and the
@@ -74,28 +116,39 @@ impl TreePanel {
             self.lost();
         }
         self.lives.poll(ui.ctx(), &mut self.places);
+        self.read_asked(ui);
         if let Some(failed) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
         }
         let Some((named, model)) = self.reached(ui) else { return };
         let mut asks = Vec::new();
+        let base = self.base();
         let mut draw = Draw {
             model: &model,
             settings,
             places: &mut self.places,
             lives: &self.lives,
             asks: &mut asks,
-            set_open: None,
+            guard: &self.guard,
+            base,
         };
         crate::header::header(&mut draw, ui, &named, self.walking);
-        ScrollArea::vertical()
-            .auto_shrink(false)
-            .show(ui, |ui| level::level(&mut draw, ui, &model.root, &Path::root()));
+        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            if !draw.settings.hide_docs {
+                crate::docs::draw(ui, &model.root.docs);
+            }
+            level::level(&mut draw, ui, &model.root, &Path::root());
+        });
         if self.walking {
             asks.push(Ask::OpenAll);
         }
         for ask in asks {
-            self.ask(ask, &model);
+            match ask {
+                Ask::Fold { at, open } => {
+                    folding::fold(ui.ctx(), self.base(), &model, &self.places, &at, open);
+                }
+                ask => self.ask(ask, &model),
+            }
         }
     }
 
@@ -161,6 +214,69 @@ impl TreePanel {
                 }
             }
             Ask::OpenAll => self.walk(model),
+            Ask::Answer { .. } | Ask::Policy(_) => self.give(ask),
+            // The frame folds: it has the context the folds are kept in.
+            Ask::Fold { .. } => {}
+        }
+    }
+
+    /// Sends the person's answer to a question, or the policy the header's switch changed.
+    fn give(&mut self, ask: Ask) {
+        match ask {
+            Ask::Answer { approval, run } => {
+                if self.request("tree.answer", |api| request::answer(api, approval, run)).is_err() {
+                    self.failed = Some("The answer was not sent: too many requests wait".to_owned());
+                }
+            }
+            Ask::Policy(policy) => {
+                self.guard.policy = Some(policy.clone());
+                if self.request("tree.policy", |api| request::set_policy(api, policy)).is_err() {
+                    self.failed = Some("The policy was not changed: too many requests wait".to_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Reads the person's open questions and the policy: once, then every [ASKED_EVERY] while a call that may ask
+    /// waits. A view that cannot ask reads nothing.
+    fn read_asked(&mut self, ui: &Ui) {
+        if self.guard.cannot_ask.is_some() || !matches!(self.reached, Some(Ok(Reached::Up { .. }))) {
+            return;
+        }
+        let waits = self.places.iter_mut().any(|(_, place)| {
+            let last = place.last.as_ref();
+            last.is_some_and(|last| last.op != Op::Read && matches!(last.answer, Answer::Waiting | Answer::Asking(_)))
+        });
+        if !waits && self.guard.policy.is_some() {
+            return;
+        }
+        let now = ui.input(|input| input.time);
+        if now >= self.next_asked && self.request("tree.asked", request::asked).is_ok() {
+            self.next_asked = now + f64::from(ASKED_EVERY.get()) / 1_000.0;
+        }
+        if waits {
+            ui.ctx().request_repaint_after(Duration::from_millis(u64::from(ASKED_EVERY.get())));
+        }
+    }
+
+    /// Cancels every question of the view still open: the device went away.
+    fn cancel_asked(&mut self) {
+        let open: Vec<_> = self
+            .places
+            .iter_mut()
+            .filter_map(|(_, place)| match place.last.as_mut().map(|last| &mut last.answer) {
+                Some(answer @ Answer::Asking(_)) => match std::mem::replace(answer, Answer::Waiting) {
+                    Answer::Asking(asked) => Some(asked.approval),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        for approval in open {
+            if self.request("tree.answer", |api| request::answer(api, approval, false)).is_err() {
+                self.failed = Some("A question of a device gone was not cancelled: too many requests wait".to_owned());
+            }
         }
     }
 
@@ -243,7 +359,16 @@ impl TreePanel {
                     last.answer = result.map_or_else(Answer::Failed, Answer::Bytes);
                 }
             }
-            Done::Views(result) | Done::Connected(result) => self.failed = result.err(),
+            Done::Views(result) | Done::Connected(result) | Done::Given(result) => self.failed = result.err(),
+            Done::Asked(Ok((open, policy))) => {
+                self.guard.policy = Some(policy);
+                if let Some(Ok(Reached::Up { model: Some(model), .. })) = &self.reached {
+                    let role = &self.role;
+                    let named = |path: &Path| path.named(model).ok().map(|named| format!("devices.{role}.{named}"));
+                    question::place(&mut self.places, &open, named);
+                }
+            }
+            Done::Asked(Err(why)) => self.failed = Some(format!("The questions could not be read: {why}")),
         }
     }
 
@@ -259,6 +384,7 @@ impl TreePanel {
                 self.served = Some(api.clone());
             }
             Ok(Reached::Absent) | Err(_) => {
+                self.cancel_asked();
                 self.lives.clear(&mut self.places);
                 self.walking = false;
             }

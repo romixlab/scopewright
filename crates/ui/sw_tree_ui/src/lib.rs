@@ -5,13 +5,16 @@
 //! would; a dedicated view opens through `layouts.open_widget`. [`DeviceApiWidget`] puts the view in the app's tiles
 //! as the kind `device-api`; [`TreePanel`] is the view itself.
 //!
-//! By concern: `level` draws the tree, `label` an item's label and an array's index, `method` the call form,
+//! By concern: `level` draws the tree, `label` an item's label and an array's index, `effects` its effects' badges, `method` the call form,
 //! `editor` the editor of one value, `property` reads and writes, `stream` watches and sends, `outcome` what came
 //! back, `dedicated` the dedicated views, `header` the settings; `state` keeps what the view knows of each place,
 //! `request` and `watching` talk to the session.
 
 mod dedicated;
+mod docs;
 mod editor;
+mod effects;
+mod folding;
 mod header;
 mod label;
 mod level;
@@ -19,6 +22,7 @@ mod method;
 mod outcome;
 mod panel;
 mod property;
+mod question;
 mod request;
 mod state;
 mod stream;

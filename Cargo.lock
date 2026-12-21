@@ -6480,14 +6480,13 @@ name = "sw_tree"
 version = "0.32.0"
 dependencies = [
  "futures-lite",
- "serde_json",
  "sw_actors",
  "sw_api",
  "sw_commands",
  "sw_devices",
  "sw_fake_device",
  "wire_weaver",
- "ww_json",
+ "ww_quantity",
  "ww_self",
  "ww_si",
 ]
@@ -6501,6 +6500,7 @@ dependencies = [
  "futures-lite",
  "inventory",
  "serde",
+ "serde_json",
  "sw_actors",
  "sw_api",
  "sw_commands",

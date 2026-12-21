@@ -5,8 +5,8 @@ use crate::policy::{self, Device};
 use crate::registry::Connection;
 use crate::{Actors, State};
 use sw_api_types::{
-    ARGS_TEXT_MAX, ActorId, ActorKind, ApprovalId, ApprovalOwned, ApprovalStateOwned, Authority, Decision, DeviceMatchOwned, Effects,
-    PATH_MAX, RoleOwned, SessionSpan, SessionTime,
+    ARGS_TEXT_MAX, ActorId, ActorInfoOwned, ActorKind, ApprovalId, ApprovalOwned, ApprovalStateOwned, Authority, Decision,
+    DeviceMatchOwned, Effects, PATH_MAX, RoleOwned, SessionSpan, SessionTime,
 };
 use ww_api::prelude::MaxLen;
 
@@ -110,6 +110,13 @@ impl core::fmt::Display for Refusal {
 
 impl core::error::Error for Refusal {}
 
+/// Whether the person's question of `call` would show nowhere, so it runs unasked: a person's call is held only
+/// where its question shows; elsewhere (a panel, the palette, a shortcut) it runs as before the person rules. A
+/// read, a stream open or a property read never asks a person (DEV-27).
+fn unseen(state: &State, actor: &ActorInfoOwned, call: &Call<'_>, effects: Effects) -> bool {
+    actor.kind == ActorKind::Person && (effects.is_read() || !state.registry.asks_on(call.connection))
+}
+
 impl Actors {
     /// Decides a call: allowed by the policy or a grant, held for a person's answer, or refused.
     pub fn rule(&self, call: &Call<'_>, now: SessionTime) -> Ruling {
@@ -127,13 +134,15 @@ impl Actors {
                 Rights::Gives | Rights::TakesAway => return Ruling::Allow { actor: actor.id, via: Authority::Policy },
                 Rights::Policy => {}
             }
-            let effects = policy::counted(call.effects);
+            let effects = policy::counted_for(actor.kind, call.effects);
             if actor.stopped && effects != Effects::READ {
                 return refuse(Refusal::Stopped);
             }
             let decided = policy::decide(&state.policy, &actor, call.device, effects);
+            let unseen = unseen(state, &actor, call, effects);
             match decided.decision {
                 Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },
+                Decision::Ask if unseen => Ruling::Allow { actor: actor.id, via: Authority::Policy },
                 Decision::Refuse | Decision::Unknown(_) => refuse(Refusal::Policy { effects }),
                 Decision::Ask => match state.grants.cover(actor.id, call.device, decided.asked, now) {
                     Some(grant) => Ruling::Allow { actor: actor.id, via: Authority::Grant(grant) },
@@ -185,7 +194,7 @@ fn hold(
         expires,
         state: ApprovalStateOwned::Pending,
     };
-    match state.approvals.open(Opening { approval, device, asked }, now) {
+    match state.approvals.open(Opening { approval, connection: call.connection, device, asked }, now) {
         Some((approval, waiter)) => Ruling::Held { actor, approval, expires, waiter },
         None => refuse(Refusal::Overloaded),
     }
