@@ -14,6 +14,7 @@ publish = false
 alacritty_terminal = { workspace = true }
 # the clock of the tracks the received bytes are on
 sw_capture = { workspace = true }
+sw_describe = { workspace = true }
 sw_devices = { workspace = true }
 sw_items = { workspace = true }
 # the terminal's send settings, kept with its view

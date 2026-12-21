@@ -1,7 +1,7 @@
 //! An act of the Who track as a person and an agent read it (AI-8, AI-20): its command, its class by outcome, who
 //! acted and on what authority.
 
-use sw_capture::{Describe, Description, ItemKind};
+use sw_describe::{Describe, Description, ItemKind};
 use sw_items::ITEMS_CRATE;
 use sw_items::act::{ACT_PATH, ActOwned, OutcomeOwned};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
