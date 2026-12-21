@@ -1,6 +1,8 @@
 //! The panel's model over the real command API behind its gate and eventfull's fake UMC202HD listed beside a hub in
 //! memory: what it reads is what the card says, and what it asks reaches the card.
 
+mod live;
+mod meter;
 mod take;
 mod watch;
 mod words;

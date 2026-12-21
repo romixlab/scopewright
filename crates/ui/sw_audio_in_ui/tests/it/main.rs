@@ -4,6 +4,7 @@
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG files under `tests/snapshots/`.
 
+mod meters;
 mod no_backend;
 mod states;
 mod toasts;
@@ -181,7 +182,7 @@ fn blocked() -> FakeEndpoint {
 }
 
 /// Runs frames until `done` holds of the harness.
-fn until<S>(h: &mut Harness<'_, S>, what: &str, done: impl Fn(&Harness<'_, S>) -> bool) {
+fn until<S>(h: &mut Harness<'_, S>, what: &str, mut done: impl FnMut(&Harness<'_, S>) -> bool) {
     for _ in 0..STEPS_MAX {
         if done(h) {
             return;

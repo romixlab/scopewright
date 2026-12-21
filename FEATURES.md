@@ -210,6 +210,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-281 A sound card's second take shows beside its first](features/tl/TL-281-a-sound-card-s-second-take.md): A sound card's second take in one session draws while it records, and the first stays visible.
 - 🐛 [TL-282 A recording card's wave trails its newest sample](features/tl/TL-282-a-recording-card-s-wave-trails.md): While a card records, its wave can end before the newest sample while its blocks reach it.
 - ✅ [TL-284 Spectrogram channel choice](features/tl/TL-284-spectrogram-channel-choice.md): A stereo or multichannel sound's spectrogram reads the channel picked in its lane's menu.
+- ✅ [TL-301 Live level bars](features/tl/TL-301-live-level-bars.md): The audio input panel's level bars follow the signal at the screen's frame rate while the card records.
 
 ## Decoding (`DEC`)
 
