@@ -5,10 +5,10 @@
 //! Each tape is a user item of its project once saved ([Tapes::store]); a project opened lists the tapes it stores
 //! ([Tapes::stored]), their runs closed.
 
-use crate::items::Unsaved;
 use crate::run::{Run, RunKind};
 use crate::tape::{RUNS_MAX, Tape};
 use crate::tape_error::{TapeError, TrackError};
+use crate::unsaved::Unsaved;
 use crate::who::{Doer, WhoTrack};
 use logweaver_marks::Text;
 use sw_api_types::eventfull_core::TypedItemOwned;
@@ -277,7 +277,7 @@ impl Tapes {
             run.drop_from(&self.captures, "the tape was removed").map_err(TapeError::Capture)?;
         }
         match item {
-            Some(item) => crate::stored::delete(&self.captures, item).map_err(TapeError::Capture),
+            Some(item) => crate::item::delete(&self.captures, item).map_err(TapeError::Capture),
             None => Ok(()),
         }
     }
@@ -469,7 +469,7 @@ impl Tapes {
         let emptied = tape.runs.is_empty().then(|| self.tapes.remove(at));
         dropped.drop_from(&self.captures, "the run was dropped").map_err(TapeError::Capture)?;
         match emptied.and_then(|tape| tape.item()) {
-            Some(item) => crate::stored::delete(&self.captures, item).map_err(TapeError::Capture),
+            Some(item) => crate::item::delete(&self.captures, item).map_err(TapeError::Capture),
             None => Ok(()),
         }
     }

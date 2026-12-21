@@ -1,15 +1,14 @@
 //! The tapes as a project stores them: a user item per tape (`sw_items::tape`), put when the session saves and read
 //! when a project opens. An item of wire line w1.4 lists the tape's runs; one of w1.3 is a tape of one run.
 
+use crate::item::put_payload;
 use crate::run::{Run, RunKind};
 use crate::tape::{RUNS_MAX, Tape};
 use crate::tape_error::TapeError;
 use crate::who::WhoTrack;
-use sw_api_types::eventfull_core::{
-    CallOwned, DeleteItem, EntryRef, NewItemOwned, ProjectState, PutItemsOwned, TypeRefOwned, TypedItemOwned, UserItemOwned,
-};
+use sw_api_types::eventfull_core::{EntryRef, ProjectState, TypeRefOwned, TypedItemOwned};
 use sw_api_types::{RunId, SessionTime, TAPE_NAME_MAX, TapeId};
-use sw_capture::{CaptureError, Captures, RunPlace};
+use sw_capture::{Captures, RunPlace};
 use sw_items::tape::{self as stored, FILE_NAME_MAX, FileDate, NAME_MAX, RunFileOwned, TAPE_PATH, TapeOwned, TapeRun};
 use sw_items::{ITEMS_CRATE, ITEMS_VERSION, WIRE};
 use ww_api::prelude::MaxLen;
@@ -21,34 +20,6 @@ const _: () = assert!(NAME_MAX == TAPE_NAME_MAX, "a stored tape's name holds eve
 /// Puts `tape` as the project's item, its own when it has one, else a new one. Returns the item's id.
 pub(crate) fn put(captures: &Captures, tape: &Tape) -> Result<EntryRef, TapeError> {
     put_payload(captures, tape.item(), payload(tape)?)
-}
-
-/// Puts `payload` as an item about the whole project: item `had` when there is one, else a new one. Returns the
-/// item's id.
-pub(crate) fn put_payload(captures: &Captures, had: Option<EntryRef>, payload: TypedItemOwned) -> Result<EntryRef, TapeError> {
-    let store = captures.store();
-    if let Some(id) = had {
-        store.call(CallOwned::PutItem(item(id, payload))).map_err(|e| TapeError::Capture(e.into()))?;
-        return Ok(id);
-    }
-    let entry = store
-        .call_made_as(captures.actor(), |_, at| {
-            let id = at.item_id(0).ok_or(TapeError::ItemIds)?;
-            Ok(CallOwned::PutItems(PutItemsOwned {
-                items: vec![NewItemOwned { item: item(id, payload), credit: None }],
-            }))
-        })
-        .map_err(|e| match e {
-            sw_capture::eventfull_store::CallMadeError::Maker(e) => e,
-            sw_capture::eventfull_store::CallMadeError::Store(e) => TapeError::Capture(e.into()),
-        })?;
-    entry.item_id(0).ok_or(TapeError::ItemIds)
-}
-
-/// Deletes the project's item `id` of a tape removed.
-pub(crate) fn delete(captures: &Captures, id: EntryRef) -> Result<(), CaptureError> {
-    captures.store().call(CallOwned::DeleteItem(DeleteItem { id }))?;
-    Ok(())
 }
 
 /// `tape` as the payload of its item.
@@ -72,11 +43,6 @@ pub(crate) struct Parts<'a> {
 pub(crate) fn payload_of(parts: Parts<'_>, runs: &[&Run]) -> Result<TypedItemOwned, TapeError> {
     let value = stored_tape(parts, runs).to_ww_bytes_owned().map_err(TapeError::Encode)?;
     Ok(TypedItemOwned { ty: type_ref(), value })
-}
-
-/// A user item `id` about the whole project, holding `payload`.
-pub(crate) fn item(id: EntryRef, payload: TypedItemOwned) -> UserItemOwned {
-    UserItemOwned { id, anchors: Vec::new(), parent: None, payload, based_on: None }
 }
 
 /// The tapes the project stores, oldest first, each with the runs the project still holds. An item that does not
@@ -318,7 +284,7 @@ mod tests {
         let (_, mut old) = super::tape_items(&state).pop().expect("the tape's item");
         (old.id, old.runs, old.gathers) = (None, ww_api::prelude::MaxLen::new(Vec::new()).expect("empty"), false);
         let value = old.to_ww_bytes_owned().expect("encoded");
-        let put = CallOwned::PutItem(super::item(item, TypedItemOwned { ty: super::type_ref(), value }));
+        let put = CallOwned::PutItem(crate::item::item(item, TypedItemOwned { ty: super::type_ref(), value }));
         tapes.captures().store().call(put).expect("put");
         drop(tapes);
         let mut tapes = on(&path, 2);

@@ -5,6 +5,7 @@
 //! it marks the project as a comparison. Each line-up is a map segment per clock of a project that moves
 //! ([sw_capture::Member]), an entry of the person that `undo` takes back.
 
+use crate::item::{item_of, put_payload};
 use crate::items::{Editor, ItemError};
 use crate::stored;
 use crate::tape_error::TapeError;
@@ -213,7 +214,7 @@ impl Tapes {
     fn put_layout(&mut self, bytes: &[u8]) -> Result<(), CompareFault> {
         let payload = TypedItemOwned { ty: layout_type(), value: bytes.to_vec() };
         let had = layout_of(&self.captures().store().project().state()).map(|(id, _)| id);
-        stored::put_payload(self.captures(), had, payload).map_err(CompareFault::Layout)?;
+        put_payload(self.captures(), had, payload).map_err(CompareFault::Layout)?;
         Ok(())
     }
 
@@ -310,10 +311,7 @@ pub fn apart(bytes: &[u8]) -> Vec<ProjectId> {
 
 /// The layout item of the project of `state` and its bytes; `None` for no comparison.
 fn layout_of(state: &ProjectState) -> Option<(EntryRef, Vec<u8>)> {
-    state.items.iter().find_map(|(id, item)| {
-        let ty = &item.payload.ty;
-        (ty.krate.crate_id == LAYOUT_CRATE && ty.path == LAYOUT_PATH).then(|| (*id, item.payload.value.clone()))
-    })
+    item_of(state, LAYOUT_CRATE, LAYOUT_PATH)
 }
 
 /// The type of the layout item: eventfull's `Layout` at the wire version the app reads.

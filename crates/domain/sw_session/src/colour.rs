@@ -2,7 +2,7 @@
 //! a comparison's layout is, so a default picked when the session opens stays across save and reopen like one the
 //! person set.
 
-use crate::stored;
+use crate::item::put_payload;
 use crate::tape_error::TapeError;
 use crate::tapes::Tapes;
 use sw_api_types::eventfull_core::{EntryRef, ProjectState, TypeRefOwned, TypedItemOwned};
@@ -27,7 +27,7 @@ impl Tapes {
         let value = ProjectColour { index }.to_ww_bytes_owned().map_err(TapeError::Encode)?;
         let payload = TypedItemOwned { ty: colour_type(), value };
         let had = colour_of(&self.captures().store().project().state()).map(|(id, _)| id);
-        stored::put_payload(self.captures(), had, payload)?;
+        put_payload(self.captures(), had, payload)?;
         Ok(())
     }
 }

@@ -19,6 +19,7 @@ mod extract;
 mod file;
 #[cfg(test)]
 mod fixtures;
+mod item;
 mod items;
 pub mod recipes;
 mod record;
@@ -29,6 +30,7 @@ mod tape_error;
 #[cfg(test)]
 mod tape_tests;
 mod tapes;
+mod unsaved;
 mod view;
 mod who;
 
