@@ -1022,7 +1022,7 @@
       }
     },
     "session.analyses.start": {
-      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a sound track (TL-10): a heat-map lane, a part per sound file over that file's span. - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID.",
+      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a sound track (TL-10): a heat-map lane, a part per sound file over that file's span. - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID. - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run still recorded until that ends.",
       "effects": [
         "edit",
         "job"
@@ -1137,6 +1137,57 @@
         ]
       }
     },
+    "session.analyses.split": {
+      "description": "Splits series track `track` into a series track per channel (TL-283), an operator lane each, over every run placed on it, as one job per run; a run still recorded is followed until it ends. A channel that has its lane already keeps it: only what is missing is made. Answers the track of each channel over `track`'s run, in the channels' order. Refused with [SessionError::WrongParams] for a track of one channel, of more than [SPLIT_CHANNELS_MAX], or that is no series of numbers held in the project.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/TrackRef"
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.analyses.list": {
       "description": "The session's results, a part of a lane each, at most [ANALYSES_MAX], those of an opened project among them.",
       "effects": [
@@ -1158,7 +1209,7 @@
                 "items": {
                   "$ref": "#/$defs/AnalysisInfo"
                 },
-                "maxItems": 320
+                "maxItems": 576
               }
             },
             "required": [
@@ -1237,7 +1288,7 @@
       }
     },
     "session.analyses.keep": {
-      "description": "Keeps derived track `track`, a spectrogram's, bursts', rate's, filter's or heat map's, with the project from now on: its data is saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.",
+      "description": "Keeps derived track `track`, a spectrogram's, bursts', rate's, filter's, heat map's or operator's, with the project from now on: its data is saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.",
       "effects": [
         "edit"
       ],
@@ -1284,7 +1335,7 @@
       }
     },
     "session.analyses.offers": {
-      "description": "What `track`'s lane offers to analyse: its own settings and Remove where it already holds a result, and the Analyse submenu's entries where it is a sound, a series or an events track. The same entries a window's lane menu offers (AI-1).",
+      "description": "What `track`'s lane offers to analyse: its own settings and Remove where it already holds a result, and the Analyse and Operators submenus' entries where it is a sound, a series or an events track. The same entries a window's lane menu offers (AI-1).",
       "effects": [
         "read"
       ],
@@ -6710,6 +6761,19 @@
           "description": "A part of a heat-map lane."
         },
         {
+          "type": "object",
+          "properties": {
+            "Operator": {
+              "$ref": "#/$defs/OperatorInfo"
+            }
+          },
+          "required": [
+            "Operator"
+          ],
+          "additionalProperties": false,
+          "description": "A part of an operator's lane."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -6739,6 +6803,10 @@
         {
           "const": "HeatMap",
           "description": "The events of an events track counted per bin of a field and per window (TL-264): a heat-map lane."
+        },
+        {
+          "const": "Operator",
+          "description": "A series made of a series track sample by sample, such as one of its channels (TL-283): a series lane."
         },
         {
           "type": "string",
@@ -6899,6 +6967,19 @@
           ],
           "additionalProperties": false,
           "description": "The heat map of an events track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Operator": {
+              "$ref": "#/$defs/OperatorSettings"
+            }
+          },
+          "required": [
+            "Operator"
+          ],
+          "additionalProperties": false,
+          "description": "An operator on a series track."
         },
         {
           "type": "string",
@@ -10758,6 +10839,121 @@
       "additionalProperties": false,
       "description": "A file being read into the session: its job, and the run it fills.",
       "title": "OpenedFile"
+    },
+    "Operator": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Channel": {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "item"
+            }
+          },
+          "required": [
+            "Channel"
+          ],
+          "additionalProperties": false,
+          "description": "One channel, as it is, by its number from 0."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What an operator makes of its input's samples.",
+      "title": "Operator"
+    },
+    "OperatorInfo": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The series track it reads."
+        },
+        "lane": {
+          "$ref": "#/$defs/ResultLane",
+          "description": "Which of the operator result lanes of `input`'s track it is a part of (TL-249)."
+        },
+        "settings": {
+          "$ref": "#/$defs/OperatorSettings",
+          "description": "Its operator and label."
+        },
+        "job": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/JobId"
+            }
+          ],
+          "description": "The job that fills it: the channels of a split of one run share it. It runs as long as a recording it reads. `None` for a result found again in an opened project."
+        },
+        "samples": {
+          "type": "string",
+          "description": "Samples written so far. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+          "x-quantity": "fixed",
+          "x-unit": "sample",
+          "x-storage": "u64"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span of session time it reads alone, a span analysis's (TL-255). `None` for one over every run whole."
+        },
+        "output": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "Its series track, of the input's element and rate, added with the result's run. Its `tape` is the result's own run, which `session.tapes.list` does not list."
+        }
+      },
+      "required": [
+        "input",
+        "lane",
+        "settings",
+        "samples",
+        "output"
+      ],
+      "additionalProperties": false,
+      "description": "An operator's track the session made: its input, its settings and the job that fills it.",
+      "title": "OperatorInfo"
+    },
+    "OperatorSettings": {
+      "type": "object",
+      "properties": {
+        "operator": {
+          "$ref": "#/$defs/Operator",
+          "description": "What it makes of the samples."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The track's label, its lane's title: \"Mic · channel 1\". `None`: the input's label and \"channel\" with its number from 1."
+        }
+      },
+      "required": [
+        "operator"
+      ],
+      "additionalProperties": false,
+      "description": "How an operator's track is made: its operator and its label.",
+      "title": "OperatorSettings"
     },
     "Outcome": {
       "oneOf": [
