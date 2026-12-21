@@ -25,6 +25,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - The Sources button left the left panel's rail; the bottom bar's record button opens and closes Sources (TL-286).
+- The audio input panel's level bars move at the screen's frame rate, not 4 times a second (TL-301).
 - The Agents button left the left panel's rail; the bottom bar counts waiting calls, a click opens the window (PLAT-72).
 - eventfull 0.126.0: lane Channels menu, 90 dB heat-map span, a recording's wave reaches its end (TL-290, TL-292, TL-294).
 - FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
