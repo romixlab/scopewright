@@ -55,6 +55,7 @@ pub fn options(build: BuildInfo) -> ShellOptions {
              timeline.",
         )
         .actions(pages::actions())
+        .actions(crate::edit::actions())
         .actions(sw_session_ui::actions())
         .actions(sw_session_ui::open_actions())
         .actions(sw_session_ui::project_actions())
@@ -101,7 +102,7 @@ pub struct App {
     layered: Layered,
     /// Transient: a new session each start.
     session: Session,
-    /// Transient: the calls that wait for the person, for the Agents tool's count and the bottom bar.
+    /// Transient: the calls that wait for the person, for their entry on the bottom bar.
     waiting: Waiting,
     /// Transient: the widgets the layout gains, such as a device's view an agent opened, each opened as a tab.
     opener: Opener,
@@ -483,10 +484,10 @@ impl App {
     }
 
     /// Draws each project window; one whose project closed, or that the person sent back, closes.
-    fn show_windows(&mut self, ctx: &egui::Context, badge: u32) {
+    fn show_windows(&mut self, ctx: &egui::Context, waits: crate::edit::Waits) {
         let mut index = 0;
         while let Some(window) = self.windows.get_mut(index) {
-            let asked = window.show(ctx, &mut self.layered, badge);
+            let asked = window.show(ctx, &mut self.layered, waits);
             if window.ended() {
                 let early = window.take_early();
                 self.main.tell(early);
@@ -547,9 +548,9 @@ impl eframe::App for App {
         self.take_news(&ctx);
         crate::puck::frame(&ctx);
         sw_timeline_ui::allow_demo(&ctx, self.layered.settings().start.demo_loop);
-        let badge = self.waiting.badge(&ctx);
+        let waits = crate::edit::Waits { count: self.waiting.count(), fresh: self.waiting.badge(&ctx) > 0 };
         self.main.tabs.set_elsewhere(self.windowed());
-        let (_, asked) = self.main.frame(ui, &mut self.layered, badge);
+        let (_, asked) = self.main.frame(ui, &mut self.layered, waits);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(news) = self.main.updates.as_mut().and_then(|u| u.take_start(&mut self.settings.last_release)) {
             self.main.shell.messages().push(Message::new(Tone::Good, news));
@@ -559,7 +560,7 @@ impl eframe::App for App {
         if let Some(arrangement) = self.arrangements.take() {
             self.restore(&ctx, &arrangement);
         }
-        self.show_windows(&ctx, badge);
+        self.show_windows(&ctx, waits);
         self.lay_out_opened(&ctx);
         self.arrangements.answer(&self.main, &self.windows);
     }

@@ -15,9 +15,10 @@ use ve_app::prelude::Widget;
 use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Slots};
 use ve_dash::{Item, Message};
 
+use crate::edit::{self, AgentsWindow, Waits};
 use crate::inputs::Inputs;
 use crate::own_tabs;
-use crate::pages::{self, AGENTS_TOOL, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
+use crate::pages::{self, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
 use crate::settings::{self, Layered};
 
 /// The bottom bar's slot of the only timeline's transport (TL-233, TL-237).
@@ -84,8 +85,8 @@ pub(crate) struct Window {
     pub(crate) tabs: ProjectTabs,
     /// The Sources tool, its picks rebuilt each start.
     sources: SourcesPanel,
-    /// The Agents tool, read again at each start.
-    agents_tool: AgentsPanel,
+    /// The Agents window of the Edit menu, read again at each start.
+    agents: AgentsWindow,
     /// The spilled untitled projects left to recover (PLAT-20); the main window's alone.
     recoverer: Option<Recoverer>,
     /// The toasts of the sound inputs' takes (DEV-20); the main window's alone, so each shows once.
@@ -119,7 +120,7 @@ impl Window {
             files: Files::new(caller.clone(), dialogs),
             tabs,
             sources: SourcesPanel::new(caller.clone(), now(commands)),
-            agents_tool: AgentsPanel::new(caller, now(commands)),
+            agents: AgentsWindow::new(AgentsPanel::new(caller, now(commands))),
             recoverer: None,
             inputs: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -219,19 +220,24 @@ impl Window {
         self.projects.fire(id);
     }
 
-    /// Draws the window in `ui` and follows what the person did there. `badge` is the Agents tool's count of the
-    /// calls waiting for the person; `layered` the settings its Settings window changes.
-    pub(crate) fn frame(&mut self, ui: &mut egui::Ui, layered: &mut Layered, badge: u32) -> (ShellOutput, Vec<Asked>) {
+    /// Draws the window in `ui` and follows what the person did there. `waits` are the calls waiting for the person;
+    /// `layered` the settings its Settings window changes.
+    pub(crate) fn frame(&mut self, ui: &mut egui::Ui, layered: &mut Layered, waits: Waits) -> (ShellOutput, Vec<Asked>) {
         let shown = self.page();
         for page in Page::ALL {
             self.shell.actions_mut().set_checked(page.action_id(), page == shown);
         }
         self.keep_anchor(ui.ctx());
         self.enable_actions();
+        self.agents.check(&mut self.shell);
         let demo = self.tabs.current().filter(|&id| sw_timeline_ui::demo_plays_over(ui.ctx(), id));
         self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));
-        let out = self.show(ui, layered, badge);
+        let out = self.show(ui, layered, waits);
+        self.agents.show(ui.ctx(), self.shell.chrome().scope());
         if let Some(clicked) = &out.bottom.clicked {
+            if clicked == edit::WAITING {
+                self.agents.open();
+            }
             self.files.answer(clicked);
         }
         // a choice of the bottom bar lists a few places: one past u8 is none of them
@@ -244,6 +250,17 @@ impl Window {
             if let Some(key) = &fired.key {
                 self.projects.pick(fired.id, key);
                 continue;
+            }
+            match self.agents.fire(fired.id, &mut self.shell) {
+                Ok(true) => {
+                    ui.ctx().request_repaint();
+                    continue;
+                }
+                Ok(false) => {}
+                Err(why) => {
+                    self.warn(format!("Settings did not open: {why}"));
+                    continue;
+                }
             }
             if fired.id == sw_session_ui::CLOSE {
                 sw_timeline_ui::end_demo(ui.ctx());
@@ -312,28 +329,27 @@ impl Window {
     }
 
     /// The shell with the window's slots.
-    fn show(&mut self, ui: &mut egui::Ui, layered: &mut Layered, badge: u32) -> ShellOutput {
+    fn show(&mut self, ui: &mut egui::Ui, layered: &mut Layered, waits: Waits) -> ShellOutput {
         let (storage, place) = (self.keeper.storage_item(), self.keeper.place_item());
         let untitled = self.recoverer.as_ref().and_then(Recoverer::item);
         let keeper = &mut self.keeper;
         let recoverer = &mut self.recoverer;
         let sources = &mut self.sources;
-        let agents = &mut self.agents_tool;
         let places = pages::places(|key| self.shell.is_page_empty(key));
         let timeline = sw_timeline_ui::app_bar(ui.ctx());
         let slots = Slots::new()
             .documents(self.tabs.strip(ui))
             .nav(PAGES_TITLE, places, pages::empty)
-            .tools(pages::tools(badge), |ui, tool| match tool {
-                SOURCES_TOOL => sources.ui(ui),
-                AGENTS_TOOL => agents.ui(ui),
-                _ => {}
+            .tools(pages::tools(), |ui, tool| {
+                if tool == SOURCES_TOOL {
+                    sources.ui(ui);
+                }
             })
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
             .settings(|s| settings::declare(layered, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
         let slots = with_timeline_bar(slots, timeline, ui.ctx());
-        let slots = storage.into_iter().fold(slots, Slots::bottom_right);
+        let slots = storage.into_iter().chain(edit::waiting_item(waits)).fold(slots, Slots::bottom_right);
         let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
         let slots = match place {
             Some((id, item)) => with_bottom_item(slots, Some(item), id, |ui| keeper.place_ui(ui)),

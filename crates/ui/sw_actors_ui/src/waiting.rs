@@ -1,4 +1,4 @@
-//! The calls waiting for the person, watched for the app's shell: the count on the Agents tool, its blink, and a
+//! The calls waiting for the person, watched for the app's shell: their count on the bottom bar, its blink, and a
 //! notice for each call that starts to wait.
 //!
 //! Cheap enough for every frame: it reads the actors' waiting generation, an atomic, and lists the approvals only
@@ -65,7 +65,12 @@ impl Waiting {
         self.pending.iter().map(|h| h.approval.id)
     }
 
-    /// The badge on the Agents tool this frame: how many calls wait. It blinks for a while after a call starts to
+    /// How many calls wait.
+    pub fn count(&self) -> u32 {
+        u32::try_from(self.pending.len()).expect("at most APPROVALS_MAX calls wait")
+    }
+
+    /// The blinking count this frame: how many calls wait. It blinks for a while after a call starts to
     /// wait (shown, then 0, which hides it), and stays on under reduced motion.
     pub fn badge(&self, ctx: &egui::Context) -> u32 {
         let calls = u32::try_from(self.pending.len()).expect("at most APPROVALS_MAX calls wait");

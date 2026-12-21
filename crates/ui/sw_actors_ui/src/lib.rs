@@ -4,7 +4,7 @@
 //! Every action is a command of the actors area, sent through the gate as the person at the window, the same way
 //! an agent's calls go; the panel never changes the domain itself. It draws nothing over the work: a call that
 //! waits blinks its card here, and the app's shell follows the waiting calls with [Waiting] for its notices and
-//! the count on the Agents tool. The app draws the panel as its Agents tool; [AgentsWidget] puts it in the tiles.
+//! their count on the bottom bar. The app draws the panel in its Agents window; [AgentsWidget] puts it in the tiles.
 //!
 //! The panel reads the area when the session's change feed tells of a change in it, and when a call or a grant runs
 //! out (AI-13).
