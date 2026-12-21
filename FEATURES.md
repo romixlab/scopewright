@@ -744,6 +744,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   changes, its readings every 250 ms while it records.
   - The model: `sw_audio_in` (`read.rs` card and readings, `act.rs` requests, `phase.rs`, `words.rs`).
   - The panel: `sw_audio_in_ui` (`panel.rs` feeds, `view.rs` draw, a module per fold, `system.rs` settings pages).
+  - Connect on the Devices page opens the dedicated view of the root trait of the device's API, unless the layout has
+    one on the role; a device's row offers the views of its API's crate beside Open API (`sw_devices_ui/src/model.rs`,
+    `list.rs`). Test `scopewright/tests/it/audio_input.rs`: a fake card connected, its panel drawn, Record and Stop,
+    the take's run on a track.
   - Tests: `sw_audio_in/tests/it/`; `sw_audio_in_ui/tests/it/main.rs` clicks on the fake card, `states.rs`
     snapshots the design's seven states; on the card's PC, `scopewright/tests/it/audio_panel.rs` records the
     UMC202HD at 96 kHz through the panel's calls (ignored).

@@ -4,6 +4,7 @@ mod agents;
 #[cfg(unix)]
 mod agents_socket;
 mod analysis;
+mod audio_input;
 #[cfg(windows)]
 mod audio_panel;
 mod dated;

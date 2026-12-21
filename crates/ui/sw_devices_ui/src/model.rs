@@ -4,9 +4,11 @@
 use core::fmt;
 use std::future::Future;
 use sw_api::Caller;
-use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, SourceRefOwned, WidgetSourceOwned};
+use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, SourceRefOwned, WidgetRefOwned, WidgetSourceOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, HubError, LABEL_MAX};
-use sw_panels::{AUDIO_INPUT, DEVICE_API, Failed};
+use sw_panels::{AUDIO_INPUT, DEVICE_API, Failed, WidgetKind, views_of};
+use sw_tree::Reached;
+use sw_tree::walk::trait_of;
 use ve_theme::Tone;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
@@ -63,7 +65,7 @@ pub(crate) enum Command {
     Pin(RoleOwned, bool),
     /// Set or remove a device's label.
     Label(DeviceKeyOwned, Option<Label>),
-    /// Open a role's device.
+    /// Open a role's device, and the dedicated view of its API's root trait unless the layout has one on the role.
     Connect(RoleOwned),
     /// Close a role's device.
     Disconnect(RoleOwned),
@@ -84,6 +86,8 @@ pub(crate) enum Command {
 pub(crate) enum Open {
     /// The generic view of the role's device (DEV-5).
     Api(RoleOwned),
+    /// The dedicated view of the root trait of the role's device's API, such as a sound card's audio input panel.
+    View(RoleOwned),
     /// The audio input panel, with or without its sound card (DEV-19).
     AudioInput(RoleOwned),
 }
@@ -137,7 +141,7 @@ pub(crate) fn send(
             Command::Bind(role, device) => area.bind(&cx, role, device).await,
             Command::Pin(role, pinned) => area.pin(&cx, role, pinned).await,
             Command::Label(device, text) => area.label(&cx, device, text).await,
-            Command::Connect(role) => area.connect(&cx, role).await,
+            Command::Connect(role) => return Ok(Done::Sent { what, key, result: connect(&api, &cx, role).await }),
             Command::Disconnect(role) => area.disconnect(&cx, role).await,
             Command::Identify(role) => area.identify(&cx, role).await,
             Command::Remove(role) => area.remove(&cx, role).await,
@@ -152,17 +156,54 @@ pub(crate) fn send(
     }
 }
 
-/// Opens `view` in the current layout. The generic view connects the device of its role first, as Reconnect does
-/// (DEV-17): it would otherwise show "No device connected" until Reconnect was clicked. The audio input panel opens
-/// as it is: it says itself what its role lacks.
+/// Opens `view` in the current layout. The generic and the dedicated view connect the device of their role first, as
+/// Reconnect does (DEV-17): they would otherwise show "No device connected" until Reconnect was clicked. The audio
+/// input panel of a role without a card opens as it is: it says itself what its role lacks.
 async fn open(api: &Caller, cx: &CallContext, view: Open) -> Result<(), String> {
     match view {
         Open::Api(role) => {
             api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
             open_widget(api, cx, DEVICE_API, role).await
         }
+        Open::View(role) => {
+            api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
+            match root_view(api, &role).await? {
+                Some(view) => open_widget(api, cx, view.kind, role).await,
+                None => Err(format!("the API of {} has no dedicated view", role.0.as_str())),
+            }
+        }
         Open::AudioInput(role) => open_widget(api, cx, AUDIO_INPUT, role).await,
     }
+}
+
+/// The dedicated view of the root trait of the API of the device connected as `role`, as the generic view's "open
+/// all" finds it (`sw_tree::walk`); `None` for an API without one or a device that answers no introspection.
+async fn root_view(api: &Caller, role: &RoleOwned) -> Result<Option<&'static WidgetKind>, String> {
+    let reached = sw_tree::device::reach(api.clone(), role.0.as_str().to_owned()).await;
+    let Reached::Up { model: Some(model), .. } = reached.map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+    let root = trait_of(&model.root, &model).map_err(|e| e.to_string())?;
+    Ok(views_of(&root.krate, &root.name).next())
+}
+
+/// Connects the device of `role` and opens its dedicated view once (DEV-20).
+async fn connect(api: &Caller, cx: &CallContext, role: RoleOwned) -> Result<(), String> {
+    api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
+    open_view_once(api, cx, role).await
+}
+
+/// Opens the dedicated view of the device connected as `role`, unless the current layout has one on the role.
+async fn open_view_once(api: &Caller, cx: &CallContext, role: RoleOwned) -> Result<(), String> {
+    let Some(view) = root_view(api, &role).await? else {
+        return Ok(());
+    };
+    let widgets = api.layouts().widgets(cx).await.map_err(|e| e.to_string())?.into_inner();
+    let on_role = |widget: &WidgetRefOwned| sw_panels::device_source(widget.source.as_ref()).is_some_and(|on| on.role == role);
+    if widgets.iter().any(|widget| widget.kind.as_str() == view.kind && on_role(widget)) {
+        return Ok(());
+    }
+    open_widget(api, cx, view.kind, role).await
 }
 
 /// Opens the widget of `kind` on the device of `role` in the current layout.

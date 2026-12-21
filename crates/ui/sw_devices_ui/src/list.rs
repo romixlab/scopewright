@@ -174,7 +174,7 @@ fn why_off(device: &DeviceInfoOwned, working: bool) -> Option<&'static str> {
     }
 }
 
-/// Identify, Connect or Disconnect, Open API, and the pin.
+/// Identify, Connect or Disconnect, Open API, the dedicated views of its API, and the pin.
 fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool, asks: &mut Asks) {
     let why_not = why_off(device, working);
     let mut send = |command: fn(RoleOwned) -> Command, what: &str| {
@@ -196,6 +196,12 @@ fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool,
     let help = "Opens a tab with its whole API: call its methods, read and write its properties, watch its streams";
     if button(ui, "Open API", help, why_not).clicked() {
         send(|role| Command::Open(Open::Api(role)), "Opening the API of");
+    }
+    for view in sw_panels::views_of_crate(api_crate(device)) {
+        let help = format!("Opens its dedicated view, connecting it first. {}", view.about);
+        if button(ui, view.title(), &help, why_not).clicked() {
+            send(|role| Command::Open(Open::View(role)), "Opening the view of");
+        }
     }
     moving(ui, device, why_not, asks);
     keep_role(ui, device, shown, why_not, asks);
@@ -240,6 +246,12 @@ fn keep_role(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, why_not: Opti
     if let (true, Some(role)) = (pin.clicked(), role) {
         asks.send(device, Command::Pin(role.clone(), pinned), format!("Pinning {name}"));
     }
+}
+
+/// The crate of the API `device` speaks: its `api` is the crate and the version, `eventfull_audio_in@0.4.0`.
+fn api_crate(device: &DeviceInfoOwned) -> &str {
+    let api = device.api.as_str();
+    api.split_once('@').map_or(api, |(krate, _version)| krate)
 }
 
 /// A button, off while `why_not` gives a reason.

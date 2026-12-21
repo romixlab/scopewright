@@ -22,6 +22,8 @@ sw_panels = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_devices = { workspace = true }
 sw_dfu = { workspace = true }
+# the root trait of a connected device's API, whose dedicated view Connect opens
+sw_tree = { workspace = true }
 # the feed of the panel's reads and commands
 ve_basics = { workspace = true }
 # the brand fonts and Phosphor
