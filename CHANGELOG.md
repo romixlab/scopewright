@@ -20,6 +20,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Fixed
 
 - A stream recorded again in one session draws its events live, not only after Stop (TL-273).
+- The Timeline tile's yellow light goes out once the analyses are read again or another project opens (TL-280).
 
 ## [0.32.0] - 2026-12-21
 

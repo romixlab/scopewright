@@ -24,6 +24,7 @@ mod span;
 mod spectrogram;
 mod uart;
 mod views;
+mod warning;
 mod xy;
 
 use egui::vec2;
