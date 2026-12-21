@@ -24,6 +24,8 @@ pub mod rate;
 pub mod recipes;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrogram;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod spectrum;
 mod words;
 mod work;
 pub mod xy;

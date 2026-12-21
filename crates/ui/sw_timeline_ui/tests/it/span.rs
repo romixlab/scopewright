@@ -13,7 +13,7 @@ use eventfull_timeline::widget::selection_menu_labels;
 use sw_timeline_ui::TimelinePanel;
 
 /// A right click at `at`: the menu of what lies there opens.
-fn right_click(h: &mut Harness<'_, State>, at: Pos2) {
+pub(crate) fn right_click(h: &mut Harness<'_, State>, at: Pos2) {
     h.hover_at(at);
     press_with(h, at, true, PointerButton::Secondary);
     press_with(h, at, false, PointerButton::Secondary);

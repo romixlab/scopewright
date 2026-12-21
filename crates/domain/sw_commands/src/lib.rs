@@ -284,6 +284,16 @@ impl Commands {
         &self.process.clock
     }
 
+    /// Runs `work`, called `name`, on the session's pool for work that blocks, never on a thread that serves calls nor
+    /// the UI's: a view's computation over a track, such as a span's spectrum (TL-291). Ready with its answer.
+    ///
+    /// # Errors
+    ///
+    /// When the work cannot be started, or ends without an answer because it panicked.
+    pub async fn blocking<T: Send + 'static>(&self, name: &str, work: impl FnOnce() -> T + Send + 'static) -> Result<T, wire_weaver::call::Error> {
+        host::blocking(&*self.process.tasks, name, work).await
+    }
+
     /// The sessions' time now, on their clock.
     pub fn now(&self) -> SessionTime {
         self.process.clock.now()
