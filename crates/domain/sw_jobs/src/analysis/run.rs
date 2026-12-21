@@ -96,7 +96,8 @@ enum After {
     More,
 }
 
-/// Steps `job`'s producers until all the input holds sealed is read, and no more of it comes: `true`; `false` once the job is asked to stop.
+/// Steps `job`'s producers until all the input holds sealed is read, and no more of it comes: `true`; `false` once the
+/// job is asked to stop.
 async fn steps<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Captures, job: &mut Job<P>) -> Result<bool, String> {
     let mut growth = Growth::of(captures.store(), job.input);
     let mut before = None;
@@ -106,7 +107,7 @@ async fn steps<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &
             return Ok(false);
         }
         // read before the step: what a run that ended held is then sealed, and this step reads it all
-        let grows = !growth.ended() && grows(session, captures, job);
+        let grows = grows(session, captures, (job, &growth));
         let Some(stepped) = round(kind, session, job)? else { continue };
         let phase = if stepped.all && grows { FOLLOWING } else { kind.phase };
         session.work().jobs().progress(job.id, stepped.done.unbounded(), phase);
@@ -144,9 +145,9 @@ fn end_stopped<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &
 
 /// Whether more of what `job` reads may come: its input's run is still written and recorded, and a part reads all of it
 /// or a span the run does not hold sealed yet.
-fn grows<H: Host, P>(session: &H, captures: &Captures, job: &Job<P>) -> bool {
+fn grows<H: Host, P>(session: &H, captures: &Captures, (job, growth): (&Job<P>, &Growth)) -> bool {
     let run = job.input.run;
-    let recorded = captures.store().is_written(run) && session.tapes().grows(run);
+    let recorded = !growth.ended() && captures.store().is_written(run) && session.tapes().grows(run);
     recorded && job.parts.iter().any(|part| part.until.is_none_or(|until| !sealed_to(captures, job.input, until)))
 }
 
