@@ -1,19 +1,10 @@
 //! A recording: the device streams it writes on a run of a tape, each on a track of its own.
 
-use crate::run::RunKind;
+use crate::run::{DeviceTrack, RunKind};
 use crate::tape_error::TapeError;
 use crate::tapes::{Joins, Tapes};
-use sw_api_types::{SessionTime, TapeRun, TrackId};
-use sw_capture::{DeviceSource, Input, Now, OpenStream, Recorder, RecorderTask};
-
-/// The track of a device stream on a run.
-#[derive(Clone, Debug)]
-pub struct DeviceTrack {
-    /// The track.
-    pub id: TrackId,
-    /// The stream it was recorded from.
-    pub source: DeviceSource,
-}
+use sw_api_types::{SessionTime, TapeRun};
+use sw_capture::{Input, Now, OpenStream, Recorder, RecorderTask};
 
 impl Tapes {
     /// Starts recording `streams` at `start`. On the gathering tape it continues on the bench run when acts opened

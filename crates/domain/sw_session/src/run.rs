@@ -2,11 +2,10 @@
 //! written while the session holds its writer and closed after.
 
 use crate::buses::BusTracks;
-use crate::record::DeviceTrack;
 use crate::who::WhoTrack;
-use sw_api_types::{ActViewOwned, ActorId, ItemRef, RunId, SessionTime, TimeRange};
+use sw_api_types::{ActViewOwned, ActorId, ItemRef, RunId, SessionTime, TimeRange, TrackId};
 use sw_capture::eventfull_store::{EventItem, Refused, RunSnapshot, StoreError};
-use sw_capture::{Capture, CaptureError, Captures, ClockKey, Recorder, RunPlace, TickSpan};
+use sw_capture::{Capture, CaptureError, Captures, ClockKey, DeviceSource, Recorder, RunPlace, TickSpan};
 use sw_items::tape::{FILE_NAME_MAX, FileDate};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
@@ -21,6 +20,15 @@ pub enum RunKind {
     /// A file opened into the session, such as a sound file ([Tapes::begin_file](crate::Tapes::begin_file)); written
     /// once and closed.
     File,
+}
+
+/// The track of a device stream on a run.
+#[derive(Clone, Debug)]
+pub struct DeviceTrack {
+    /// The track.
+    pub id: TrackId,
+    /// The stream it was recorded from.
+    pub source: DeviceSource,
 }
 
 /// One run of a tape: being written, or written before.
