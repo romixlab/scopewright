@@ -144,6 +144,45 @@ fn the_sound_scene_records_then_its_spectrogram_paints_the_word() {
     h.snapshot_options("demo_spectrogram", &sw_ui_testkit::snapshot_options());
 }
 
+/// Plays the loop to `end` and checks that every lane of `kind` keeps one axis, at least from `lo` to `hi`, with no
+/// mark where it widened.
+fn keeps_one_axis(kind: sw_demo::LaneKind, end: Micros<u32>, (lo, hi): (f64, f64)) {
+    let mut h = demo();
+    let mut axes = Vec::new();
+    for _ in 0..STEPS_MAX {
+        let at = h.state().panel.demo_at();
+        if at.is_some_and(|at| at >= end) {
+            break;
+        }
+        for (axis, widened) in h.state().panel.demo_axes(kind) {
+            assert_eq!(widened, 0, "no mark at {at:?}");
+            if axes.last() != Some(&axis) {
+                axes.push(axis);
+            }
+        }
+        h.step();
+    }
+    let [axis] = axes.as_slice() else {
+        panic!("one axis through the scene: {axes:?}")
+    };
+    let (low, high) = axis.fit_bounds();
+    assert!(low <= lo && high >= hi, "{lo} to {hi} fits {low} to {high}");
+}
+
+/// The sound starts on the quiet floor and the word is far louder: the lane keeps one axis through the whole scene,
+/// wide enough for the word, with no mark where it widened (PLAT-63).
+#[test]
+fn the_sound_lane_keeps_one_axis_from_the_floor_to_the_loudest_word() {
+    keeps_one_axis(sw_demo::LaneKind::Sound, Micros::new(26_000_000), (-0.8, 0.8));
+}
+
+/// The filtered PWM outputs start at 0 and follow the word's outline: both lanes keep the axis of a whole duty
+/// (PLAT-63).
+#[test]
+fn the_pwm_output_lanes_keep_the_axis_of_a_whole_duty() {
+    keeps_one_axis(sw_demo::LaneKind::Filtered, Micros::new(36_000_000), (0.0, 1.0));
+}
+
 /// Whether the PWM scene's lanes show, all four.
 fn pwm_shows(h: &Harness<'_, State>) -> bool {
     sw_demo::PWM_LABELS.iter().all(|label| h.query_by_label(label).is_some())

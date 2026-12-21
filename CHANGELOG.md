@@ -23,6 +23,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Try the demo glides the timeline to its scenes, not the session's first 10 s (PLAT-60).
 - While the demo loop is on, the app starts on the Timeline page, so it plays after a restart (PLAT-56).
 - Closing the demo project names the untitled project that follows untitled again, not Demo (PLAT-60).
+- The demo's sound and filtered PWM lanes keep one value axis each, with no widening marks (PLAT-63).
 - UI tests wait for the session's saves, spills, reads and analyses each frame, so a slow runner passes (PLAT-62).
 - A growing spectrogram or heat map draws each new time step as a whole column (eventfull TL-231).
 - A growing series lane fits the same value range whenever it was opened (eventfull TL-45).

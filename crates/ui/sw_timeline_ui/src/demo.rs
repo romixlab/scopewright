@@ -7,12 +7,13 @@
 use crate::xy::PairRead;
 use crate::{CLOCK_NAME, app_bar, hints, view_on};
 use eventfull_gpu::GpuLanes;
-use eventfull_timeline::surface::SurfaceProvider;
+use eventfull_timeline::surface::{Body, SurfaceProvider};
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::{Frame, Timeline};
 use eventfull_timeline::xy::{XyCost, XyView};
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::heatmap::AxisDirection;
+use eventfull_view::series::{RangeRule, SeriesLane, ValueBounds};
 use eventfull_view::xy::{Bounds, XyTransform, YAxis};
 use eventfull_view::{LayoutOwned, Orientation, PlaySource, Selection, Speed, ViewContext, ViewState};
 use std::sync::Arc;
@@ -32,6 +33,16 @@ const SOUND_PX: u16 = 56;
 
 /// The sound scene's heat-map lane across the time axis: the word's letters in the spectrogram.
 const SPECTROGRAM_PX: u16 = 128;
+
+/// The value range the lane's axis stands at from its first sample to its last: a sound's full scale, a filtered PWM
+/// output's whole duty. None leaves the lane its own fit.
+fn value_range(kind: LaneKind) -> Option<ValueBounds> {
+    match kind {
+        LaneKind::Sound => ValueBounds::new(-1.0, 1.0),
+        LaneKind::Filtered => ValueBounds::new(0.0, 1.0),
+        _ => None,
+    }
+}
 
 /// The PWM scene's bit lanes across the time axis.
 const PWM_PX: u16 = 28;
@@ -137,6 +148,18 @@ impl Demo {
     /// What drawing the XY tile took in the last frame, while a scene shows it.
     pub(crate) fn xy_cost(&self) -> Option<XyCost> {
         Some(self.playing.as_ref()?.shown.as_ref()?.tile.as_ref()?.view.cost())
+    }
+
+    /// The lanes of `kind` as last drawn, those of them that hold a series; none while no scene shows one.
+    pub(crate) fn series_lanes(&self, kind: LaneKind) -> impl Iterator<Item = &SeriesLane> {
+        let shown = self.playing.as_ref().and_then(|playing| playing.shown.as_ref());
+        shown.into_iter().flat_map(move |shown| {
+            let of_kind = shown.lanes_sized.iter().filter(move |lane| lane.kind == kind);
+            of_kind.filter_map(|lane| match shown.timeline.body(lane.track)? {
+                Body::Series(lane) => Some(lane),
+                _ => None,
+            })
+        })
     }
 
     /// Time into the loop, while it plays or is paused.
@@ -331,6 +354,9 @@ impl Shown {
             def.set_size_px(Orientation::Horizontal, Some(px_of(lane.kind)));
             if lane.kind == LaneKind::FramesPerId && sw_demo::can_heat_map().low_end_on_top {
                 def.fixed_axis = AxisDirection::Falling;
+            }
+            if let Some(range) = value_range(lane.kind) {
+                def.range = RangeRule::Bounds(range);
             }
         }
         self.lanes_sized = lanes;

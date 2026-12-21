@@ -63,6 +63,7 @@ use eventfull_timeline::widget::{
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::comments::{CommentView, CommentWriter};
 use eventfull_view::heatmap::AxisDirection;
+use eventfull_view::series::ValueAxis;
 use eventfull_view::{LayoutOwned, ViewState, Window};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -539,6 +540,13 @@ impl TimelinePanel {
     /// What drawing the demo loop's XY tile took in the last frame, while its scene shows it (PLAT-59).
     pub fn demo_xy_cost(&self) -> Option<eventfull_timeline::xy::XyCost> {
         self.demo.xy_cost()
+    }
+
+    /// The value axis each of the demo loop's lanes of `kind` was last drawn on, and how many marks the lane draws
+    /// where that axis widened (PLAT-63); empty while no scene shows such a lane.
+    pub fn demo_axes(&self, kind: sw_demo::LaneKind) -> Vec<(ValueAxis, usize)> {
+        let lanes = self.demo.series_lanes(kind);
+        lanes.filter_map(|lane| Some((lane.axis?, lane.widenings.len()))).collect()
     }
 
     /// Where the demo loop's newest time stands across the view, a share of its width from the left (PLAT-56); none
