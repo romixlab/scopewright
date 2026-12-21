@@ -107,6 +107,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_session_api`](crates/contracts/sw_session_api) | contracts | Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed |
 | [`sw_updates_api`](crates/contracts/sw_updates_api) | contracts | Update commands: the running and kept releases, check, download, switch and restart |
 | [`sw_view_api`](crates/contracts/sw_view_api) | contracts | The shared view: selection, cursors, visible range, markers and pointers, the same for a person and an agent |
+| [`sw_describe`](crates/foundation/sw_describe) | foundation | What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type |
 | [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_paths`](crates/foundation/sw_paths) | foundation | Config, data and cache folders per release channel |
 | [`sw_regmap`](crates/foundation/sw_regmap) | foundation | Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor |

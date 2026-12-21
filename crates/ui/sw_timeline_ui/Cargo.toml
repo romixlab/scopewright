@@ -24,6 +24,7 @@ sw_api = { workspace = true }
 sw_actors = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
+sw_describe = { workspace = true }
 # the bursts and the rate a lane shows (TL-15, TL-17)
 sw_jobs = { workspace = true }
 sw_commands = { workspace = true }
