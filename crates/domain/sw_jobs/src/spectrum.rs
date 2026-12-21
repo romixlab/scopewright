@@ -1,5 +1,6 @@
 //! What a sound lane and a selection offer to see the spectrum of a span (TL-291): Analyse ▸ Spectrum and Analyse
-//! span ▸ Spectrum, which open the Spectrum view bound to the sound. The view follows the timeline's selection.
+//! span ▸ Spectrum, which open the Spectrum view bound to the sound. The view follows the timeline's selection and, without
+//! one, its visible window.
 
 use crate::offer::{ANALYSE, Offer};
 use sw_api_types::{TrackId, TrackRef};
@@ -15,8 +16,8 @@ pub fn analyse_entry() -> Offer {
     Offer {
         id: SPECTRUM.to_owned(),
         label: "Spectrum".to_owned(),
-        hover: "Opens the Spectrum view of this sound: its level against frequency over the timeline's selection, \
-                averaged over the span. It follows the selection: select another span and it computes again."
+        hover: "Opens the Spectrum view of this sound: its level against frequency, averaged over the timeline's \
+                selection or, without one, over its visible window. It follows both."
             .to_owned(),
         off: None,
         menu: vec![ANALYSE.to_owned()],

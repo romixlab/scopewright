@@ -9,13 +9,14 @@ use crate::{SoundError, TrackSound};
 use eventfull_core::{RunId, TrackId};
 use eventfull_sound::{SoundRead, SoundStream};
 use eventfull_spectrogram::{EngineKind, Settings, Stepper, Threads, WindowKind};
-use eventfull_time::TickSpan;
+use eventfull_time::{TickSpan, Ticks};
 use std::num::NonZeroU32;
 use sw_capture::Captures;
 use ww_si::Count;
 use ww_si::units::Sample;
 
-/// Most samples of one channel a spectrum reads: about 87 s at 192 kHz.
+/// Most samples of one channel a spectrum reads, unless asked for fewer: about 87 s at 192 kHz. A longer span is read
+/// in pieces spread evenly over it.
 pub const SPECTRUM_SAMPLES_MAX: Count<Sample, u64> = Count::new(1 << 24);
 /// Most channels a spectrum computes; a sound with more gets its first ones.
 pub const SPECTRUM_CHANNELS_MAX: usize = 8;
@@ -31,12 +32,18 @@ pub struct SpectrumSettings {
     pub fft: Count<Sample, u32>,
     /// The window each frame is weighed by.
     pub window: WindowKind,
+    /// Most samples of each channel to read: a longer span is read in pieces spread evenly over it.
+    pub samples_max: Count<Sample, u64>,
 }
 
 impl Default for SpectrumSettings {
-    /// 4096 points, Hann: the spectrogram's defaults.
+    /// 4096 points, Hann, the spectrogram's defaults, of at most [SPECTRUM_SAMPLES_MAX].
     fn default() -> Self {
-        Self { fft: Count::new(4096), window: WindowKind::Hann }
+        Self {
+            fft: Count::new(4096),
+            window: WindowKind::Hann,
+            samples_max: SPECTRUM_SAMPLES_MAX,
+        }
     }
 }
 
@@ -51,6 +58,8 @@ pub struct Spectrum {
     pub frames: Count<Sample, u64>,
     /// The samples read, of each channel.
     pub samples: Count<Sample, u64>,
+    /// The samples `span` holds, of each channel: more than `samples` when it was read in pieces.
+    pub held: Count<Sample, u64>,
     /// The span read on the session's clock: the asked one, cut to the sound.
     pub span: TickSpan,
     /// Per channel, the power of each bin from 0 Hz to half the rate, `fft / 2 + 1` of them.
@@ -83,45 +92,78 @@ pub fn level(power: f32) -> f64 {
 }
 
 /// The spectrum of sound track `track` of run `run` in `captures` over `span` of the session's clock, cut to the
-/// sound, with `settings`.
+/// sound, with `settings`. A span of more samples than `settings` allow is read in pieces spread evenly over it.
 ///
 /// # Errors
 ///
 /// [SoundError::NotSound] for a track that is no sound, [SoundError::Short] for a span that holds fewer than
-/// [FFT_MIN] samples of it, [SoundError::TooLong] for one of more than [SPECTRUM_SAMPLES_MAX], [SoundError::Store]
-/// when the store refuses a read, [SoundError::Spectrogram] for settings the engine refuses.
-pub fn spectrum(captures: &Captures, (run, track): (RunId, TrackId), span: TickSpan, settings: SpectrumSettings) -> Result<Spectrum, SoundError> {
+/// [FFT_MIN] samples of it, [SoundError::Store] when the store refuses a read, [SoundError::Spectrogram] for settings
+/// the engine refuses.
+pub fn spectrum(
+    captures: &Captures,
+    (run, track): (RunId, TrackId),
+    span: TickSpan,
+    settings: SpectrumSettings,
+) -> Result<Spectrum, SoundError> {
     let mut sound = TrackSound::open(captures, run, track)?;
     let span = sound.span().intersect(span).ok_or(SoundError::Short { min: FFT_MIN })?;
     let shape = sound.info().shape();
-    let mut stream = sound.sound(span, shape)?;
-    let samples = samples_in(span, shape.rate);
-    if samples > SPECTRUM_SAMPLES_MAX.get() {
-        return Err(SoundError::TooLong { max: SPECTRUM_SAMPLES_MAX });
-    }
-    let fft = fft_for(settings.fft.get(), samples).ok_or(SoundError::Short { min: FFT_MIN })?;
+    let held = samples_in(span, shape.rate);
+    let fft = fft_for(settings.fft.get(), held).ok_or(SoundError::Short { min: FFT_MIN })?;
     let channels = usize::from(shape.channels.get());
     let mut averages = Averages::new(fft, settings.window, channels.min(SPECTRUM_CHANNELS_MAX))?;
     let mut block = vec![0.0f32; READ_BLOCK * channels];
     let mut read = 0u64;
-    loop {
-        let values = stream.read(&mut block)?;
-        if values == 0 {
-            break;
+    for piece in pieces(span, shape.rate, (fft, settings.samples_max.get())).ok_or(SoundError::Span)? {
+        averages.restart();
+        let mut stream = sound.sound(piece, shape)?;
+        loop {
+            let values = stream.read(&mut block)?;
+            if values == 0 {
+                break;
+            }
+            averages.feed(block.get(..values).unwrap_or_default(), channels);
+            read += u64::try_from(values / channels).unwrap_or(0);
         }
-        let taken = block.get(..values).unwrap_or_default();
-        averages.feed(taken, channels);
-        read += u64::try_from(values / channels).unwrap_or(0);
     }
     let (frames, powers) = averages.finish();
     Ok(Spectrum {
         rate: shape.rate,
         fft: Count::new(fft),
         frames: Count::new(frames),
-        samples: Count::new(read),
+        samples: Count::new(read.min(held)),
+        held: Count::new(held),
         span,
         channels: powers,
     })
+}
+
+/// What of `span` is read: all of it when it holds at most `max` samples at `rate`, else pieces of `max` samples in
+/// all, the first at its start, the last at its end and the others spaced evenly. A piece holds a frame of `fft`
+/// samples, or as many as one read takes when that is more, so a small FFT does not seek for each frame. `None` past
+/// the clock's ticks.
+fn pieces(span: TickSpan, rate: NonZeroU32, (fft, max): (u32, u64)) -> Option<Vec<TickSpan>> {
+    let held = samples_in(span, rate);
+    if held <= max {
+        return Some(vec![span]);
+    }
+    let piece = u64::from(fft).max(READ_BLOCK as u64).min(held);
+    // One sample more each: a piece's ends are rounded outward to whole samples.
+    let count = (max / (piece + 1)).max(1);
+    // One sample less: a piece's start is rounded to a sample, and the last still holds whole frames.
+    let room = held.saturating_sub(piece).saturating_sub(1);
+    let per_second = u128::from(eventfull_sound::TICKS_PER_SECOND.unsigned_abs());
+    let tick = |sample: u64| {
+        let ticks = (u128::from(sample) * per_second).div_ceil(u128::from(rate.get()));
+        span.start().checked_add(Ticks(i64::try_from(ticks).ok()?))
+    };
+    (0..count)
+        .map(|i| {
+            let from = u128::from(room) * u128::from(i) / u128::from((count - 1).max(1));
+            let from = u64::try_from(from).ok()?;
+            TickSpan::new(tick(from)?, tick(from + piece)?)
+        })
+        .collect()
 }
 
 /// Samples at `rate` a second over `span`, rounded down.
@@ -169,6 +211,13 @@ impl Averages {
         })
     }
 
+    /// Starts a new stretch: no frame spans the samples fed before and those fed next.
+    fn restart(&mut self) {
+        for stepper in &mut self.steppers {
+            stepper.restart(0);
+        }
+    }
+
     /// Feeds `values`, the samples of `channels` channels interleaved, and sums the frames they complete.
     fn feed(&mut self, values: &[f32], channels: usize) {
         let mut steps = 0;
@@ -208,5 +257,22 @@ mod tests {
         assert_eq!(fft_for(4096, 16), Some(16));
         assert_eq!(fft_for(4096, 15), None);
         assert_eq!(fft_for(4096, 0), None);
+    }
+
+    #[test]
+    fn a_span_past_the_budget_is_read_in_pieces_from_its_start_to_its_end() {
+        let rate = NonZeroU32::new(48_000).expect("not 0");
+        let second = |s: i64| eventfull_time::Tick(s * 1_000_000_000);
+        let span = TickSpan::new(second(5), second(3_605)).expect("in order");
+        let budget = 1 << 20;
+        let read = pieces(span, rate, (4096, budget)).expect("in range");
+        assert_eq!(read.len(), 63, "the budget over a read's samples");
+        assert_eq!(read[0].start(), span.start());
+        let last = read[62].end();
+        assert!(last <= span.end() && span.end().0 - last.0 < 100_000, "to the end: {last:?}");
+        let gaps: Vec<i64> = read.windows(2).map(|two| two[1].start().0 - two[0].start().0).collect();
+        let (least, most) = (gaps.iter().min().expect("gaps"), gaps.iter().max().expect("gaps"));
+        assert!(most - least < 100_000, "spaced evenly: {least} to {most} ns");
+        assert_eq!(pieces(span, rate, (4096, u64::MAX)), Some(vec![span]), "whole within the budget");
     }
 }
