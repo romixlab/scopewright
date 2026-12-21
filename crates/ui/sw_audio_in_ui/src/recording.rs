@@ -3,16 +3,16 @@
 //! recording's, shaded, after.
 
 use crate::look::{self, mono, row, toned};
+use crate::meters;
 use crate::notices;
 use crate::take;
 use crate::view::{Asked, View};
-use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2};
 use eventfull_audio_in::{ClockReadingOwned, CountersOwned, InputKind, LevelsOwned, TakeOwned};
+use sw_audio_in::meter::{Bar, FLOOR};
 use sw_audio_in::{Act, Phase, words};
 use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
 
-/// The lowest level the bars show, in dBFS.
-const FLOOR: f32 = -90.0;
 /// The level marks under the bars, in dBFS.
 const MARKS: [f32; 6] = [-90.0, -72.0, -54.0, -36.0, -18.0, 0.0];
 /// Height of a level bar, in points.
@@ -167,16 +167,27 @@ fn levels(ui: &mut Ui, view: &View, levels: &LevelsOwned) {
             painter.rect_filled(rect, t.radius.s, t.colors.surface_raised);
             let to = |level: f32| rect.left() + rect.width() * ((level.max(FLOOR) - FLOOR) / -FLOOR).clamp(0.0, 1.0);
             let span = |level: f32| Rect::from_min_max(rect.left_top(), pos2(to(level), rect.bottom()));
-            painter.rect_filled(span(channel.peak.get()), t.radius.s, t.colors.accent.gamma_multiply(0.4));
-            painter.rect_filled(span(channel.rms.get()), t.radius.s, t.colors.accent);
-            let held = to(channel.held.get());
+            let moving = view.bars.as_ref().and_then(|bars| bars.channels().get(at).copied());
+            let level = moving.unwrap_or_else(|| Bar::at(channel));
+            painter.rect_filled(span(level.peak.get()), t.radius.s, t.colors.accent.gamma_multiply(0.4));
+            painter.rect_filled(span(level.rms.get()), t.radius.s, t.colors.accent);
+            let held = to(level.held.get());
             painter.vline(held, rect.y_range(), Stroke::new(t.stroke.thick, t.colors.accent));
             painter.vline(rect.right(), rect.y_range(), Stroke::new(t.stroke.thick, t.colors.crit));
+            bar.widget_info(|| {
+                let name = format!("Level of channel {}", at + 1);
+                let mut info = WidgetInfo::labeled(WidgetType::ProgressIndicator, true, name);
+                info.value = Some(f64::from(level.peak.get()));
+                info
+            });
             bar.on_hover_text(format!("At full scale: {} samples", words::grouped(channel.full_scale.get())));
             for level in [channel.peak, channel.rms, channel.held] {
                 ui.label(mono(words::signed(f64::from(level.get()), 1)));
             }
         });
+    }
+    if ui.is_rect_visible(bars) {
+        meters::note_drawn(ui.ctx(), &view.role);
     }
     if bars.is_positive() {
         let (marks, _) = ui.allocate_exact_size(vec2(ui.available_width(), BAR_HEIGHT), Sense::hover());

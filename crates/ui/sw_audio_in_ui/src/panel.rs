@@ -1,7 +1,8 @@
 //! The panel: reads the card of its role as the session's devices and roles change and every few seconds, and its
-//! readings every few seconds, four times a second while it records; sends what the person asks as calls; opens the
-//! system's settings pages. Never blocks.
+//! readings every few seconds, four times a second while it records, its level bars moving with the card's live
+//! stream; sends what the person asks as calls; opens the system's settings pages. Never blocks.
 
+use crate::meters::Meters;
 use crate::system::{self, Opening, Page};
 use crate::view::{self, Asked, Form, View};
 use egui::Ui;
@@ -43,6 +44,7 @@ pub struct AudioInPanel {
     api: Api,
     cards: Feed<Done, Failed, Changes>,
     live: Feed<Done, Failed>,
+    meters: Meters,
     view: View,
     form: Form,
     /// The egui time a probe was asked at, while it runs.
@@ -60,6 +62,7 @@ impl AudioInPanel {
             api,
             cards,
             live: Feed::new(REREAD.into()),
+            meters: Meters::default(),
             view,
             form: Form::default(),
             probing_since: None,
@@ -119,7 +122,13 @@ impl AudioInPanel {
         if self.probing_since.is_some() {
             ctx.request_repaint_after(PROBING_TICK.into());
         }
-        match view::draw(ui, &self.view, &mut self.form) {
+        self.view.bars = self.meters.advance(&ctx, self.view.readings.as_ref());
+        if let Some(why) = self.meters.failure() {
+            self.view.last = Some(Err(format!("The level bars move only as the readings come: {why}")));
+        }
+        let asked = view::draw(ui, &self.view, &mut self.form);
+        self.meters.follow(&ctx, &self.api, &self.view);
+        match asked {
             Some(Asked::Act(act)) => self.send(now, act),
             Some(Asked::Open(page)) => match system::open(page) {
                 Ok(opening) => self.opening = Some((page, opening)),
