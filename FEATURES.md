@@ -28,7 +28,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-18 Layered settings](features/plat/PLAT-18-layered-settings.md): Settings come from the defaults, `/etc/scopewright/scopewright.toml`, `~/.config/scopewright/scopewright.toml`, the nearest project `scopewright.toml` (or `--config FILE`), the `SCOPEWRIGHT_*` variables and `--set KEY=VALUE`, the later over the earlier.
 - ✅ [PLAT-19 Session time across starts](features/plat/PLAT-19-session-time-across-starts.md): Each session records on its own clock anchored to UTC, so an opened project places earlier sessions' tapes by their wall time.
 - ✅ [PLAT-20 Untitled recovery](features/plat/PLAT-20-untitled-recovery.md): A spilled untitled project stays in `untitled/` after a quit or a crash.
-- ✅ [PLAT-21 Tool panels](features/plat/PLAT-21-tool-panels.md): Sources and Agents are tools at the foot of the left panel's rail (vhrd_egui CHR-37), drawn pressed while open; one is open at a time.
+- ✅ [PLAT-21 Tool panels](features/plat/PLAT-21-tool-panels.md): Sources is a tool at the foot of the left panel's rail (vhrd_egui CHR-37), drawn pressed while open.
 - 🐛 [PLAT-24 Track-less tape placement](features/plat/PLAT-24-track-less-tape-placement.md): A run with no track names no clock, so an opened project shows it where its own session put it, not by wall time.
 - 📋 [PLAT-25 Save as while recording, from disk](features/plat/PLAT-25-save-as-while-recording.md): `session.project.save_as` of a project opened from a file closes its runs, so it is refused while a recording runs.
 - 📋 [PLAT-26 Heavy rate measured](features/plat/PLAT-26-heavy-rate-measured.md): A lane of tape 1 that writes more than the setting `session.heavy_rate` moves to a tape of its own while it records.
@@ -70,6 +70,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-68 Tiles name their project](features/plat/PLAT-68-tiles-name-their-project.md): While tiles of more than one project are open, each tile's head carries a band in its project's colour, named in its tooltip.
 - ✅ [PLAT-69 A second app removed the first one's autosave](features/plat/PLAT-69-a-second-app-removed.md): At start, the recovery scan took a scratch file that a running app holds for no project, and removed it.
 - ✅ [PLAT-70 Feature files](features/plat/PLAT-70-feature-files.md): Each feature is a Markdown file under features/ with its status, summary, code, tests and media; FEATURES.md is their generated index.
+- ✅ [PLAT-72 Edit menu](features/plat/PLAT-72-edit-menu.md): The top bar's Edit menu opens the Agents window and Settings.
 
 ## Agents and the command API (`AI`)
 
