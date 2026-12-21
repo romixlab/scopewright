@@ -681,7 +681,13 @@ This file is the single source of truth for what Scopewright does, what is broke
   - The take: `sw_commands/src/sound_take.rs`, `sw_capture/src/sound.rs`; its sound item `sw_sound/src/card.rs`.
   - Tests: `sw_devices/tests/it/sound.rs`, `sw_capture/tests/it/sound.rs`, `sw_commands/tests/it/sound_card.rs` on
     eventfull's `FakeInput`; on the card's PC, `scopewright/tests/it/sound_card.rs` records the UMC202HD (ignored).
-  - The backend: `eventfull_audio_wasapi` in `Session::find_devices` (`scopewright/src/session.rs`).
+  - The backend: `eventfull_audio_wasapi` in `Session::find_devices` (`scopewright/src/session.rs`). Elsewhere
+    eventfull's `NoBackend` (AUD-9) lists none and says why: Linux has no ALSA or PipeWire backend yet
+    (P2555#19dec-1509), and a browser opens no sound card (`NoDevices` under it on wasm32, `sw_devices/src/none.rs`).
+  - The `sound` source on the Devices page: on with its backend, else off with the reason (`DeviceSources.sound`,
+    `sw_devices_ui/src/sources.rs`). While none is listed, *Sound cards* says why and "Audio input…" opens the panel
+    (`sw_devices_ui/src/sound.rs`). Tests: `sw_devices/tests/it/sound.rs`, `sw_commands/tests/it/sound_card.rs`,
+    `sw_devices_ui/tests/it/sound.rs`, `scopewright/tests/it/devices.rs`.
   - A known root trait opens as the whole device (`sw_tree/src/walk.rs`).
 - ✅ **DEV-20 Audio input panel**: the `audio-input` view, the dedicated view of `AudioInputApi`, draws one role's
   sound card as the design in `prj/P2482-scopewright/design/audio-input-ui/` does: header with phase and notices,
@@ -697,6 +703,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     UMC202HD at 96 kHz through the panel's calls (ignored).
   - The take: its size, number and strip of marks from the card's `take` (`sw_audio_in/src/take.rs`,
     `sw_audio_in_ui/src/take.rs`). The device's label and "Bind to another endpoint" go to the hub (`place.rs` in both).
+  - No sound card listed: the panel says why (`Place::unlisted`), and Record and the bind menu are off with it. Test
+    `sw_audio_in_ui/tests/it/no_backend.rs` with the reasons of Linux and the web build, and their snapshots.
   - Toasts: the main window follows every sound role's take (`sw_audio_in/src/watch.rs`,
     `sw_audio_in_ui/src/toasts.rs`), tells of gaps, gain changes and a recording that ended unasked, and leads to the
     panel (`scopewright/src/inputs.rs`, test `scopewright/tests/it/inputs.rs`).

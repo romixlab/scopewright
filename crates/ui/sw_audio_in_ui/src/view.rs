@@ -141,9 +141,13 @@ pub fn draw(ui: &mut Ui, view: &View, form: &mut Form) -> Option<Asked> {
     asked
 }
 
-/// What the panel says of a role that never had its device while it showed.
+/// What the panel says of a role that never had its device while it showed; where no sound card is listed at all,
+/// why.
 fn nobody(ui: &mut Ui, view: &View, asked: &mut Option<Asked>) {
     let role = &view.role;
+    if let Some(why) = place::unlisted(view) {
+        ve_theme::props::notice(ui, Tone::Warn, format!("No sound card is listed: {why}."));
+    }
     ui.label("No sound card connected.").on_hover_text(format!(
         "No device is connected as {role}: bind one from the Devices tool or here, and the panel shows it once it is there"
     ));

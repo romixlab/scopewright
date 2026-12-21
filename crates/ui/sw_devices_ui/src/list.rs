@@ -1,7 +1,7 @@
 //! The devices, a card each: its role and label to edit, what it is, where it stands, and its commands.
 
 use crate::Asks;
-use crate::model::{Command, Label, Shown};
+use crate::model::{Command, Label, Open, Shown};
 use crate::sources;
 use egui::{Response, RichText, Ui};
 use std::collections::BTreeSet;
@@ -185,7 +185,7 @@ fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool,
     }
     let help = "Opens a tab with its whole API: call its methods, read and write its properties, watch its streams";
     if button(ui, "Open API", help, why_not).clicked() {
-        send(Command::OpenApi, "Opening the API of");
+        send(|role| Command::Open(Open::Api(role)), "Opening the API of");
     }
     moving(ui, device, why_not, asks);
     keep_role(ui, device, shown, why_not, asks);

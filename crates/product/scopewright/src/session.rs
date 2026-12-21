@@ -242,8 +242,8 @@ impl Session {
 
     /// Finds devices through the WireWeaver hub of this user, which need not run yet. A session finds none without.
     /// On Windows the search of the LAN waits for the first `hub.discover`: it is the app's only socket on the network,
-    /// and the firewall asks the person about it then, not at start. On Windows the sound cards' capture endpoints are
-    /// listed beside the hub's devices, each held in WASAPI exclusive mode while connected (DEV-19).
+    /// and the firewall asks the person about it then, not at start. The sound cards' capture endpoints are listed
+    /// beside the hub's devices (DEV-19), as `with_sound` sets up.
     ///
     /// # Errors
     ///
@@ -252,11 +252,19 @@ impl Session {
     pub fn find_devices(&self) -> std::io::Result<()> {
         use sw_devices::{HubAt, LanStart, WwHub};
         let lan = if cfg!(windows) { LanStart::OnDiscover } else { LanStart::AtStart };
-        let hub: Arc<dyn sw_devices::HubPort> = Arc::new(WwHub::new(HubAt::User(lan))?);
-        #[cfg(windows)]
-        let hub: Arc<dyn sw_devices::HubPort> =
-            Arc::new(sw_devices::SoundPort::new(hub, Arc::new(eventfull_audio_wasapi::WasapiInput::new())));
-        self.commands.use_hub(hub);
+        self.commands.use_hub(with_sound(Arc::new(WwHub::new(HubAt::User(lan))?)));
+        Ok(())
+    }
+
+    /// Finds no device: a browser page reaches no hub, USB device or sound card. The Devices page lists every source
+    /// off, the sound cards with the reason (DEV-19).
+    ///
+    /// # Errors
+    ///
+    /// Never: the web's port starts no thread.
+    #[cfg(target_arch = "wasm32")]
+    pub fn find_devices(&self) -> std::io::Result<()> {
+        self.commands.use_hub(with_sound(Arc::new(sw_devices::NoDevices)));
         Ok(())
     }
 
@@ -339,4 +347,17 @@ fn project_folders(root: std::path::PathBuf) -> (sw_paths::Folders, Option<Strin
     let folders = sw_paths::Folders::split(root, home).with_trash(sw_paths::Trash::System);
     let notice = sw_paths::migrate_projects(&old, &folders).notice(folders.home());
     (folders, notice)
+}
+
+/// `hub` with the sound cards' capture endpoints of this PC beside its devices (DEV-19). On Windows each is held in
+/// WASAPI exclusive mode while connected. Where no backend serves the sound cards (Linux, macOS, the web) the port
+/// lists none and says why, so the Devices page and the audio input panel show it.
+fn with_sound(hub: Arc<dyn sw_devices::HubPort>) -> Arc<dyn sw_devices::HubPort> {
+    #[cfg(windows)]
+    let input = eventfull_audio_wasapi::WasapiInput::new();
+    #[cfg(not(windows))]
+    let Some(input) = eventfull_audio_in::NoBackend::here() else {
+        return hub;
+    };
+    Arc::new(sw_devices::SoundPort::new(hub, Arc::new(input)))
 }

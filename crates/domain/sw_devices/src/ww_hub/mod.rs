@@ -9,7 +9,7 @@ mod list;
 mod marks;
 
 use crate::locked;
-use crate::port::{Follower, HubPort, Listing, PortError, Route, Sources};
+use crate::port::{Follower, HubPort, Listing, PortError, Route, Sound, Sources};
 use core::time::Duration;
 use device::OpenedDevices;
 use futures_lite::future::or;
@@ -243,6 +243,7 @@ impl Inner {
             in_process: true,
             rtt: false,
             discover: lan == Lan::Waits,
+            sound: Sound::Unsearched,
         }
     }
 

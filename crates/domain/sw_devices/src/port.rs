@@ -47,7 +47,7 @@ pub struct Found {
 }
 
 /// Where the port looks for devices. A source that is off is still listed through a running hub.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Sources {
     /// The WireWeaver hub runs and its devices are listed.
     pub hub: bool,
@@ -62,6 +62,21 @@ pub struct Sources {
     /// The servers on the LAN are listed once [HubPort::discover] is called; it has not been, or the search failed to
     /// start.
     pub discover: bool,
+    /// Whether the sound cards of this PC are listed.
+    pub sound: Sound,
+}
+
+/// Whether the port lists the sound cards of this PC (DEV-19).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Sound {
+    /// The port has no sound backend: it lists no sound card.
+    #[default]
+    Unsearched,
+    /// They are listed through the backend of this name, at most `BACKEND_MAX` bytes: "wasapi exclusive".
+    Listed(String),
+    /// They are not listed: the backend's refusal in words, at most `REASON_MAX` bytes, such as why no backend serves
+    /// this PC.
+    Off(String),
 }
 
 /// The devices the port lists, and where it looked.

@@ -2,7 +2,8 @@
 //! connection state.
 //!
 //! - [HubPort]: how the session reaches the devices. `WwHub` lists them through wire_weaver's device list, the hub's
-//!   and those of this PC, absent on the web; with feature `test-support`, `FakeHub` is a hub in memory.
+//!   and those of this PC, absent on the web; [NoDevices] finds none; with feature `test-support`, `FakeHub` is a hub
+//!   in memory. A [SoundPort] adds the sound cards of this PC to any of them, or says why it lists none.
 //! - [device_streams]: the streams an open device serves, found by walking its API.
 //! - [device_time]: the time of a device that serves a clock.
 //! - [Roles]: the session's roles, which device each is bound to, pins, and the project's labels of devices.
@@ -10,6 +11,7 @@
 mod clock;
 #[cfg(any(test, feature = "test-support"))]
 mod fake;
+mod none;
 mod port;
 mod roles;
 mod sound;
@@ -20,7 +22,8 @@ mod ww_hub;
 pub use clock::{ClockError, device_time};
 #[cfg(any(test, feature = "test-support"))]
 pub use fake::FakeHub;
-pub use port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sources};
+pub use none::NoDevices;
+pub use port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
 pub use sound::{SOUND_ENDPOINTS_MAX, SOUND_KEY_PREFIX, SoundError, SoundInput, SoundOpened, SoundPort, SoundStream};
 pub use streams::{

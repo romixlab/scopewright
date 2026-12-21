@@ -11,7 +11,7 @@ use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};
 
 /// The widget's kind in a layout.
-pub const AUDIO_INPUT: &str = "audio-input";
+pub use sw_panels::AUDIO_INPUT;
 
 /// The crate of the trait the panel shows.
 pub const AUDIO_INPUT_CRATE: &str = "eventfull_audio_in";

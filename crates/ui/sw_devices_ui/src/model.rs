@@ -5,8 +5,8 @@ use core::fmt;
 use std::future::Future;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, SourceRefOwned, WidgetSourceOwned};
-use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSources, HubError, LABEL_MAX};
-use sw_panels::{DEVICE_API, Failed};
+use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, HubError, LABEL_MAX};
+use sw_panels::{AUDIO_INPUT, DEVICE_API, Failed};
 use ve_theme::Tone;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
@@ -21,7 +21,7 @@ pub(crate) struct Shown {
     /// The devices found, in the order of their keys.
     pub(crate) devices: Vec<DeviceInfoOwned>,
     /// Where they were looked for.
-    pub(crate) sources: DeviceSources,
+    pub(crate) sources: DeviceSourcesOwned,
     /// The session's roles, in the order they were added.
     pub(crate) roles: Vec<RoleBindingOwned>,
 }
@@ -73,10 +73,19 @@ pub(crate) enum Command {
     Move(RoleOwned, DeviceRoute),
     /// Take a role out of the session.
     Remove(RoleOwned),
-    /// Open the generic view of a role's device (DEV-5).
-    OpenApi(RoleOwned),
+    /// Open a view of a role in the current layout.
+    Open(Open),
     /// Start the search of the local network (DEV-18).
     Discover,
+}
+
+/// A view the panel opens on a role.
+#[derive(Debug, Clone)]
+pub(crate) enum Open {
+    /// The generic view of the role's device (DEV-5).
+    Api(RoleOwned),
+    /// The audio input panel, with or without its sound card (DEV-19).
+    AudioInput(RoleOwned),
 }
 
 /// What a finished call gives the panel.
@@ -137,17 +146,28 @@ pub(crate) fn send(
                 let moved = area.move_to(&cx, role, to).await;
                 return Ok(Done::Sent { what, key, result: moved.map_err(|e| e.to_string()) });
             }
-            Command::OpenApi(role) => return Ok(Done::Sent { what, key, result: open_api(&api, &cx, role).await }),
+            Command::Open(view) => return Ok(Done::Sent { what, key, result: open(&api, &cx, view).await }),
         };
         Ok(Done::Sent { what, key, result: result.map_err(|e| e.to_string()) })
     }
 }
 
-/// Connects the device of `role`, as Reconnect does, then opens its generic view in the current layout (DEV-17): the
-/// view would otherwise show "No device connected" until Reconnect was clicked.
-async fn open_api(api: &Caller, cx: &CallContext, role: RoleOwned) -> Result<(), String> {
-    api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
-    let kind = MaxLen::new(DEVICE_API.to_owned()).map_err(|_too_long| format!("the kind {DEVICE_API} is too long"))?;
+/// Opens `view` in the current layout. The generic view connects the device of its role first, as Reconnect does
+/// (DEV-17): it would otherwise show "No device connected" until Reconnect was clicked. The audio input panel opens
+/// as it is: it says itself what its role lacks.
+async fn open(api: &Caller, cx: &CallContext, view: Open) -> Result<(), String> {
+    match view {
+        Open::Api(role) => {
+            api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
+            open_widget(api, cx, DEVICE_API, role).await
+        }
+        Open::AudioInput(role) => open_widget(api, cx, AUDIO_INPUT, role).await,
+    }
+}
+
+/// Opens the widget of `kind` on the device of `role` in the current layout.
+async fn open_widget(api: &Caller, cx: &CallContext, kind: &str, role: RoleOwned) -> Result<(), String> {
+    let kind = MaxLen::new(kind.to_owned()).map_err(|_too_long| format!("the kind {kind} is too long"))?;
     let path = MaxLen::new(String::new()).map_err(|_too_long| "an empty path is too long".to_owned())?;
     let opened = api
         .layouts()

@@ -5,7 +5,7 @@
 
 use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned};
-use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceState, LABEL_MAX, SOUND_KEY_PREFIX};
+use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceState, LABEL_MAX, SOUND_KEY_PREFIX, SoundCardsOwned};
 use ww_api::prelude::MaxLen;
 
 /// A person's label of a device, as the hub takes it.
@@ -37,6 +37,8 @@ pub struct Place {
     pub takes: Option<String>,
     /// The endpoints, as the hub lists them.
     pub endpoints: Vec<Listed>,
+    /// Why the hub lists no sound card of this PC, such as no backend for its system; `None` where one lists them.
+    pub unlisted: Option<String>,
 }
 
 impl Place {
@@ -83,7 +85,18 @@ pub async fn place(api: Caller, role: String) -> Result<Place, String> {
     let endpoints = devices.into_iter().map(listed);
     let endpoints = endpoints.filter(|listed| listed.key.starts_with(SOUND_KEY_PREFIX) || listed.role.as_ref() == Some(&role));
     let endpoints = endpoints.collect();
-    Ok(Place { role, takes, endpoints })
+    let sound = api.hub().sources(&cx).await.map_err(|e| e.to_string())?.sound;
+    Ok(Place { role, takes, endpoints, unlisted: unlisted(sound) })
+}
+
+/// Why the sound cards are not listed, as the hub says it; `None` where a backend lists them.
+fn unlisted(sound: SoundCardsOwned) -> Option<String> {
+    match sound {
+        SoundCardsOwned::Listed { .. } => None,
+        SoundCardsOwned::Off { why } => Some(why.into_inner()),
+        SoundCardsOwned::Unsearched => Some("this session lists no sound card of its own".to_owned()),
+        SoundCardsOwned::Unknown(_) => Some("the session is newer than this panel and says why in words it does not know".to_owned()),
+    }
 }
 
 /// `device` as the panel lists it.

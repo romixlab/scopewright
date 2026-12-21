@@ -5,7 +5,8 @@ use crate::Bench;
 use crate::hub::{key, role};
 use crate::record::{record, sources};
 use eventfull_audio_in::{
-    Container, FakeEndpoint, FakeInput, FakeStep, Format, NOTICES_MAX, NoticeOwned, RefusalOwned, SourceOwned, TakeOwned, UMC202HD_ID,
+    Container, FakeEndpoint, FakeInput, FakeStep, Format, MissingOwned, NOTICES_MAX, NoBackend, NoticeOwned, RefusalOwned, SourceOwned,
+    TakeOwned, UMC202HD_ID,
 };
 use eventfull_audio_record::Recording;
 use std::sync::Arc;
@@ -13,7 +14,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_devices::{SOUND_KEY_PREFIX, SoundPort};
-use sw_devices_api::Hub as _;
+use sw_devices_api::{Hub as _, SoundCardsOwned};
 use sw_session_api::{RunKind, Session as _, Tapes as _};
 use wire_weaver::ww_api::mount::MountNameOwned;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen, SerializeShrinkWrapOwned as _};
@@ -131,4 +132,36 @@ async fn a_card_without_a_format_is_not_recorded_and_says_why() {
     assert!(error.contains("no format is set"), "{error}");
     let state = bench.served.capture().state(&Bench::person()).await.expect("readable");
     assert_eq!(state, sw_capture_api::CaptureState::Idle, "nothing recording");
+}
+
+#[tokio::test]
+async fn the_sources_say_why_no_sound_card_is_listed_where_no_backend_serves_them() {
+    let bench = Bench::new();
+    let why = MissingOwned::NotBuilt {
+        system: "Linux".to_owned(),
+        through: "ALSA or PipeWire".to_owned(),
+    };
+    bench
+        .commands
+        .use_hub(Arc::new(SoundPort::new(bench.hub.clone(), Arc::new(NoBackend::new(why.clone())))));
+
+    let sources = bench.served.hub().sources(&Bench::person()).await.expect("the sources");
+
+    let SoundCardsOwned::Off { why: said } = sources.sound else {
+        panic!("the sound cards are off: {sources:?}");
+    };
+    assert_eq!(said.as_str(), why.to_string());
+}
+
+#[tokio::test]
+async fn the_sources_name_the_backend_that_lists_the_sound_cards() {
+    let bench = Bench::new();
+    card(&bench, FakeEndpoint::umc202hd()).await;
+
+    let sources = bench.served.hub().sources(&Bench::person()).await.expect("the sources");
+
+    assert!(
+        matches!(&sources.sound, SoundCardsOwned::Listed { backend } if backend.as_str() == "fake"),
+        "{sources:?}"
+    );
 }
