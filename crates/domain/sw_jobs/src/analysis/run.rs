@@ -59,36 +59,9 @@ pub(super) fn spawn<H: Host, S: Send + 'static, P: Producer>(
     session.note(ChangeKind::Jobs);
 }
 
-/// Runs `job`: steps its producers until all the input holds sealed is read, and the input's run ended for a kind that
-/// follows, or the job is asked to stop.
+/// Runs `job` to its end, closes its producers and says how it ended.
 async fn run<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Captures, mut job: Job<P>) {
-    let mut before = None;
-    let ended = loop {
-        let stopped: Vec<Part<P>> = job.parts.extract_if(.., |part| part.stop.asked()).collect();
-        for part in stopped {
-            end(kind, session, captures, part);
-        }
-        if job.stop.asked() || job.parts.is_empty() {
-            break Ok(false);
-        }
-        // read before the step: what a run that ended held is then sealed, and this step reads it all
-        let grows = kind.live && grows(session, captures, job.input.run);
-        let stepped = match round(kind, session, &mut job) {
-            Ok(Some(stepped)) => stepped,
-            Ok(None) => continue,
-            Err(error) => break Err(error),
-        };
-        session.work().jobs().progress(job.id, stepped.done.unbounded(), kind.phase);
-        if stepped.all && !grows {
-            break Ok(true);
-        }
-        if grows && (stepped.all || before == Some(stepped.read)) {
-            session.wait(LIVE_EVERY).await;
-        } else if before == Some(stepped.read) {
-            break Err("the input does not read past a damaged part".to_owned());
-        }
-        before = Some(stepped.read);
-    };
+    let ended = steps(kind, session, captures, &mut job).await;
     if kind.live && ended == Ok(true) {
         show_whole(kind, captures, &mut job);
     }
@@ -104,9 +77,64 @@ async fn run<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Ca
     session.note(ChangeKind::Jobs);
 }
 
-/// Whether run `run` is still recorded: written, and no recording on it stopped.
-fn grows<H: Host>(session: &H, captures: &Captures, run: RunId) -> bool {
-    captures.store().is_written(run) && session.tapes().run(run).is_none_or(|(_, run)| run.end().is_none())
+/// What a job does after a round of its producers.
+enum After {
+    /// All of the input is read.
+    Done,
+    /// The input is still recorded and has nothing new yet.
+    Wait,
+    /// There is more to read.
+    More,
+}
+
+/// Steps `job`'s producers until all the input holds sealed is read, and the input's run ended for a kind that follows:
+/// `true`; `false` once the job is asked to stop.
+async fn steps<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Captures, job: &mut Job<P>) -> Result<bool, String> {
+    let mut before = None;
+    loop {
+        end_stopped(kind, session, captures, job);
+        if job.stop.asked() || job.parts.is_empty() {
+            return Ok(false);
+        }
+        // read before the step: what a run that ended held is then sealed, and this step reads it all
+        let grows = grows(kind, session, captures, job.input.run);
+        let Some(stepped) = round(kind, session, job)? else { continue };
+        session.work().jobs().progress(job.id, stepped.done.unbounded(), kind.phase);
+        let stuck = before.replace(stepped.read) == Some(stepped.read);
+        match after(grows, (stepped.all, stuck))? {
+            After::Done => return Ok(true),
+            After::Wait => session.wait(LIVE_EVERY).await,
+            After::More => {}
+        }
+    }
+}
+
+/// What follows a round that read `all` the input holds, or that got no further than the one before (`stuck`), over a
+/// run that `grows` still or not.
+///
+/// # Errors
+///
+/// When the input of a run that ended has more, yet does not read on.
+fn after(grows: bool, (all, stuck): (bool, bool)) -> Result<After, String> {
+    match (grows, all, stuck) {
+        (false, true, _) => Ok(After::Done),
+        (false, false, true) => Err("the input does not read past a damaged part".to_owned()),
+        (true, true, _) | (true, false, true) => Ok(After::Wait),
+        (_, false, false) => Ok(After::More),
+    }
+}
+
+/// Closes the parts of `job` asked to stop alone, and takes them off it.
+fn end_stopped<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Captures, job: &mut Job<P>) {
+    let stopped: Vec<Part<P>> = job.parts.extract_if(.., |part| part.stop.asked()).collect();
+    for part in stopped {
+        end(kind, session, captures, part);
+    }
+}
+
+/// Whether `kind` follows run `run` and it is still recorded: written, and no recording on it stopped.
+fn grows<H: Host, S>(kind: &Kind<S>, session: &H, captures: &Captures, run: RunId) -> bool {
+    kind.live && captures.store().is_written(run) && session.tapes().run(run).is_none_or(|(_, run)| run.end().is_none())
 }
 
 /// One step of each of `job`'s producers: how far the one behind the others got; `None` when one was asked to stop as it

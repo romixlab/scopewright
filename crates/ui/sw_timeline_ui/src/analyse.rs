@@ -254,17 +254,15 @@ impl Analyses {
     fn command(&self, chosen: &LaneActionChosen, store: &Store) -> Option<(String, Call)> {
         let api = self.caller();
         let track = chosen.track.track;
-        let spectral = begin_spectrogram(api.clone(), store, track, &chosen.id);
-        if let Some(call) = spectral.or_else(|| spectrum_view(api.clone(), store, (track, &chosen.id))) {
-            return Some(call);
+        let id = chosen.id.as_str();
+        let begun = begin_spectrogram(api.clone(), store, track, id)
+            .or_else(|| spectrum_view(api.clone(), store, (track, id)))
+            .or_else(|| begin_on_track(api.clone(), store, (track, id)));
+        if begun.is_some() {
+            return begun;
         }
-        match chosen.id.as_str() {
-            sw_jobs::bursts::BURSTS => {
-                Some(begun(api, sw_jobs::bursts::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts"))
-            }
-            sw_jobs::rate::RATE => Some(begun(api, sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate")),
-            sw_jobs::operator::SPLIT => Some(operators::split(api, sw_jobs::operator::series_of(store, track)?)),
-            sw_jobs::offers::TABLE | sw_jobs::offers::HISTOGRAM => widget_call(api, &chosen.id, sw_jobs::rate::events_of(store, track)?),
+        match id {
+            sw_jobs::offers::TABLE | sw_jobs::offers::HISTOGRAM => widget_call(api, id, sw_jobs::rate::events_of(store, track)?),
             id if id.starts_with(sw_jobs::xy::PREFIX) => {
                 let pair = sw_jobs::xy::pair_of(store, track, id)?;
                 Some(opened(api, sw_jobs::xy::XY_VIEW, WidgetSourceOwned::Pair(pair), "XY view"))
@@ -286,21 +284,38 @@ impl Analyses {
             let found = known.rates.iter().find(|r| r.output.track == track)?;
             return rate::command(api, found, &chosen.id);
         }
-        if chosen.id.starts_with(sw_jobs::filter::PREFIX) {
-            let found = known.filters.iter().find(|f| f.output.track == track)?;
-            let ids = [sw_jobs::filter::COMPUTE, sw_jobs::filter::REMOVE];
-            return compute_or_remove(api, (Analysis::Filter, ids), (found.input, found.lane, found.settings.clone().into()), &chosen.id);
-        }
-        if chosen.id.starts_with(sw_jobs::heat_map::PREFIX) {
-            let found = known.heat_maps.iter().find(|h| h.output.track == track)?;
-            let ids = [sw_jobs::heat_map::COMPUTE, sw_jobs::heat_map::REMOVE];
-            return compute_or_remove(api, (Analysis::HeatMap, ids), (found.input, found.lane, found.settings.clone().into()), &chosen.id);
-        }
-        if chosen.id.starts_with(sw_jobs::operator::PREFIX) {
-            return operators::command(api, known.operators.iter().find(|o| o.output.track == track)?, &chosen.id);
-        }
-        spectrogram_result(api, &chosen.id, &known, track)
+        compute_or_remove_result(api.clone(), &chosen.id, &known, track).or_else(|| spectrogram_result(api, &chosen.id, &known, track))
     }
+}
+
+/// The call of entry `id` that begins the bursts, the rate or the split of `track`; `None` for another entry's id, or
+/// where `track` no longer holds what it reads.
+fn begin_on_track(api: Caller, store: &Store, (track, id): (TrackId, &str)) -> Option<(String, Call)> {
+    match id {
+        sw_jobs::bursts::BURSTS => Some(begun(api, sw_jobs::bursts::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts")),
+        sw_jobs::rate::RATE => Some(begun(api, sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate")),
+        sw_jobs::operator::SPLIT => Some(operators::split(api, sw_jobs::operator::series_of(store, track)?)),
+        _ => None,
+    }
+}
+
+/// The command of entry `id` of the lane of `track`'s filter, heat map or operator, whose menus hold only Compute and
+/// Remove; `None` for another entry's id, or a track of no such result.
+fn compute_or_remove_result(api: Caller, id: &str, known: &Known, track: TrackId) -> Option<(String, Call)> {
+    if id.starts_with(sw_jobs::filter::PREFIX) {
+        let found = known.filters.iter().find(|f| f.output.track == track)?;
+        let ids = [sw_jobs::filter::COMPUTE, sw_jobs::filter::REMOVE];
+        return compute_or_remove(api, (Analysis::Filter, ids), (found.input, found.lane, found.settings.clone().into()), id);
+    }
+    if id.starts_with(sw_jobs::heat_map::PREFIX) {
+        let found = known.heat_maps.iter().find(|h| h.output.track == track)?;
+        let ids = [sw_jobs::heat_map::COMPUTE, sw_jobs::heat_map::REMOVE];
+        return compute_or_remove(api, (Analysis::HeatMap, ids), (found.input, found.lane, found.settings.clone().into()), id);
+    }
+    if id.starts_with(sw_jobs::operator::PREFIX) {
+        return operators::command(api, known.operators.iter().find(|o| o.output.track == track)?, id);
+    }
+    None
 }
 
 /// The call that opens the Spectrum view of the sound of `track` for entry `id` Spectrum (TL-291); `None` for another

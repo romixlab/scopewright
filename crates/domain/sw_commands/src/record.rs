@@ -69,7 +69,6 @@ fn claim<'a>(process: &'a Process, session: &Session, picked: &mut Vec<Picked<'_
 /// they are.
 pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: RecordSpecOwned) -> Result<TapeRun, CallError<CaptureError>> {
     let session = process.session(cx);
-    let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let joins = joins(spec.onto)?;
     let devices = streaming(process, cx).await;
     let mut picked = match &spec.sources {
@@ -87,9 +86,15 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
     let streams = open_all(process, cx, picked, &clocks, spec.sources.is_some()).await?;
     let tape = start_with_takes(&session, joins, streams, sounds)?;
     claimed.started = true;
-    // a lane that follows a recording grows with this one (TL-283)
-    sw_jobs::fill(&session, me.id);
+    follow(process, cx, &session);
     Ok(tape)
+}
+
+/// Begins the parts of the lanes that follow a recording over the run `session` now records (TL-283), as the caller.
+fn follow(process: &Process, cx: &CallContext, session: &Arc<Session>) {
+    if let Ok(me) = process.actors.me(connection(cx)) {
+        sw_jobs::fill(session, me.id);
+    }
 }
 
 /// Leaves out of `picked` the sources `session` records already. Gives the run that records when none is left, as
