@@ -21,7 +21,7 @@ use ww_si::{AnyQuantity, Count, Index, Millis};
 
 /// Largest answer of a read, in bytes of JSON.
 pub const READ_REPLY_MAX: usize = 65_536;
-/// Most sources one recording names.
+/// Most sources one recording names, and most a session records at once.
 pub const RECORD_SOURCES_MAX: usize = 64;
 /// Most tracks one page lists.
 pub const TRACKS_PAGE_MAX: usize = 100;
@@ -54,17 +54,22 @@ pub const VALUE_TEXT_MAX: usize = 256;
 /// Commands that record and read tracks of the caller's session.
 #[ww_trait(local = "Capture")]
 pub trait CaptureApi {
-    /// Starts recording: a new run on the gathering tape, or on a tape of its own.
+    /// Starts recording: a new run on the gathering tape, or on a tape of its own. While a run records, the sources
+    /// join it, each on a track of its own; those it records already are left as they are.
     #[effect(edit)]
     fn record(spec: RecordSpec<'i>) -> Result<TapeRun, CaptureError>;
 
-    /// Stops recording.
+    /// Stops recording `sources`, or every source with `None`; the others go on. The run ends with its last source.
     #[effect(edit)]
-    fn stop() -> Result<StoppedTape<'i>, CaptureError>;
+    fn stop(sources: Option<MaxLen<RefVec<'i, SourceRef<'i>>, RECORD_SOURCES_MAX>>) -> Result<StoppedTape<'i>, CaptureError>;
 
     /// Whether the session records.
     #[effect(read)]
     fn state() -> Result<CaptureState, CaptureError>;
+
+    /// The sources the session records now; none while it does not record.
+    #[effect(read)]
+    fn recorded() -> Result<MaxLen<RefVec<'i, SourceRef<'i>>, RECORD_SOURCES_MAX>, CaptureError>;
 
     /// One page of the session's tracks, after the track `after`.
     #[effect(read)]
@@ -104,7 +109,7 @@ pub trait CaptureApi {
 pub struct RecordSpec<'i> {
     /// The sources to record; `None` records every live source.
     pub sources: Option<MaxLen<RefVec<'i, SourceRef<'i>>, RECORD_SOURCES_MAX>>,
-    /// The tape it goes on.
+    /// The tape it goes on; while a run records, only [RecordOnto::Gathering] joins it.
     pub onto: RecordOnto<'i>,
 }
 
@@ -120,7 +125,7 @@ pub enum RecordOnto<'i> {
     },
 }
 
-/// A recording that stopped.
+/// A recording that stopped, or some of its sources.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct StoppedTape<'i> {
     /// Its tape.
@@ -129,8 +134,10 @@ pub struct StoppedTape<'i> {
     pub run: RunId,
     /// The tape's name.
     pub name: MaxLen<&'i str, TAPE_NAME_MAX>,
-    /// The time range the run covers.
+    /// The time range the run covers, up to the stop.
     pub range: TimeRange,
+    /// Whether the run ended: no source of it records any more.
+    pub ended: bool,
 }
 
 /// Whether the session records.
@@ -445,9 +452,9 @@ pub enum CaptureError {
         /// The limit passed.
         limit: LimitError,
     },
-    /// The session already records.
+    /// The session already records, onto another tape than the one asked for.
     Recording,
-    /// The session does not record.
+    /// The session does not record, or none of the sources named.
     NotRecording,
     /// No live source to record.
     NoSources,

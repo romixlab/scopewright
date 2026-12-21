@@ -4,7 +4,7 @@
 use crate::{CaptureError, Captures};
 use eventfull_core::{ClockSpan, FactRef, Refusal, RunId, Shows, TrackId};
 use eventfull_store::{Aborted, StoreError};
-use eventfull_time::{ClockKey, TickSpan};
+use eventfull_time::{ClockKey, Tick, TickSpan};
 
 impl Captures {
     /// Shows closed run `run` over every track it holds, in place of what showed there before.
@@ -26,6 +26,26 @@ impl Captures {
     pub fn show_over(&self, run: RunId, tracks: &[TrackId], (clock, span): (ClockKey, TickSpan)) -> Result<(), CaptureError> {
         self.store().put(run, tracks, Some(ClockSpan { clock, span }), Aborted::Refuse)?;
         Ok(())
+    }
+
+    /// Shows run `run` over `track` from tick `since` of clock `clock` on, with no end, while its stream records
+    /// there; gives the put, for [Captures::withdraw] once the stream stops.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store refuses the put: an aborted or hidden run, or a track it does not hold.
+    pub fn show_open(&self, run: RunId, track: TrackId, (clock, since): (ClockKey, Tick)) -> Result<FactRef, CaptureError> {
+        let span = TickSpan::new(since, Tick(i64::MAX)).expect("no tick lies past i64::MAX");
+        Ok(self.store().put(run, &[track], Some(ClockSpan { clock, span }), Aborted::Refuse)?)
+    }
+
+    /// Takes back put `put` over `tracks`: what showed below it shows again.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store refuses the withdrawal.
+    pub fn withdraw(&self, put: FactRef, tracks: &[TrackId]) -> Result<(), CaptureError> {
+        Ok(self.store().withdraw(put, tracks)?)
     }
 
     /// Takes back every put that shows `run`, those a later put hides included, so the store may hide it.

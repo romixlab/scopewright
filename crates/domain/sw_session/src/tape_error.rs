@@ -27,6 +27,8 @@ pub enum TapeError {
     Track(TrackError),
     /// A recording runs, so the tapes' runs cannot close.
     Recording,
+    /// Nothing records, so no stream can join a recording.
+    NotRecording,
     /// The tape does not encode as the project's item.
     Encode(ww_api::shrink_wrap::Error),
     /// The project has no id left for a new item.
@@ -48,6 +50,7 @@ impl core::fmt::Display for TapeError {
             TapeError::Capture(_) => f.write_str("the store refused the tape"),
             TapeError::Track(error) => error.fmt(f),
             TapeError::Recording => f.write_str("a recording runs"),
+            TapeError::NotRecording => f.write_str("nothing records"),
             TapeError::Encode(_) => f.write_str("the tape does not encode as the project's item"),
             TapeError::ItemIds => f.write_str("the project has no id left for a new item"),
             TapeError::Moved => f.write_str("another project opened while the file was written"),
@@ -64,6 +67,7 @@ impl core::error::Error for TapeError {
             | TapeError::Full { .. }
             | TapeError::PartOfRun
             | TapeError::Recording
+            | TapeError::NotRecording
             | TapeError::ItemIds
             | TapeError::Moved
             | TapeError::Unmovable => None,

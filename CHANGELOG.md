@@ -8,6 +8,25 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Lanes mark the time before, between and after their source's recordings as "not recording" (TL-276).
+- A recorded device track keeps its device's serial, firmware and board; track info and tooltip show it (TL-274).
+
+### Changed
+
+- FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
+- A remote session's Sound cards group says Windows gives it Remote Audio, not this PC's own (DEV-19, eventfull AUD-12).
+- In the Sources tool, each source starts or stops on its own while others record; Stop still ends all (TL-275).
+- `capture.record` adds sources to the running recording; `capture.stop` takes the sources to stop (TL-275).
+- The audio input panel's Stop stops its card alone; the session's other sources go on recording (TL-275).
+
+### Fixed
+
+- A stream recorded again in one session draws its events live, not only after Stop (TL-273).
+
+## [0.32.0] - 2026-12-21
+
+### Added
+
 - `just coverage` measures the nextest suite with cargo-llvm-cov: lcov file, HTML report, line coverage per crate (PLAT-66).
 - CI puts the line coverage per crate in the run's summary and keeps the lcov file as an artifact (PLAT-66).
 - A saved project keeps its tabs, tiles and own window, and opens with them beside the other projects' (PLAT-8).
@@ -16,9 +35,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
-- FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
-- Takes eventfull 0.123.0: Fit all in the width menu, gliding jumps, whole-column heat maps (TL-139, TL-60, TL-231).
+- eventfull 0.123.0: Fit all in the width menu, jumps glide, heat maps fill by columns (TL-139, TL-60, TL-231).
 - Save of an untitled session asks the save dialog, which opens in the projects folder (PLAT-67).
+- The Devices page lists every backend's sound cards in the Sound cards group, ALSA's too (DEV-19).
 - Release packages carry the version: `scopewright-VERSION-TARGET.tar.gz` or `.zip`; the old names are gone (PLAT-45).
 - `install.sh` fetches the package of its own release, by version (PLAT-51).
 - While the demo loop plays, the project is named Demo and the start card says Demo playing (PLAT-56).
@@ -29,6 +48,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A session reopened from an autosave stays untitled: Save no longer writes into the untitled folder (PLAT-67).
 - Starting a second Scopewright no longer deletes the autosave of the one already running (PLAT-69).
 - A table, histogram or XY view keeps reading its own project when another project comes to the front (TL-272).
+
+### Fixed
+
+- Connecting a sound card opens its audio input panel, and its row offers the panel beside Open API (DEV-20).
 
 ## [0.31.0] - 2026-12-21
 

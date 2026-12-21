@@ -65,7 +65,7 @@ fn the_umc202hd_records_at_192_khz() {
     };
     let tape = block_on(served.capture().record(&cx, spec)).expect("records");
     std::thread::sleep(Duration::from_secs(seconds));
-    block_on(served.capture().stop(&cx)).expect("stops");
+    block_on(served.capture().stop(&cx, None)).expect("stops");
 
     let tapes = block_on(served.session().tapes().list(&cx)).expect("the tapes");
     let listed = tapes.iter().find(|listed| listed.tape == tape.tape).expect("the recording's tape");

@@ -86,7 +86,7 @@ async fn a_cards_take_joins_the_recordings_tape_as_delivered() {
     let tape = record(&bench, of_card()).await.expect("records");
     tokio::time::sleep(RECORDS_FOR).await;
     let told = notices(&bench, index).await;
-    bench.served.capture().stop(&Bench::person()).await.expect("stops");
+    bench.served.capture().stop(&Bench::person(), None).await.expect("stops");
 
     assert!(
         told.iter().any(|notice| matches!(notice, NoticeOwned::Stream { .. })),
@@ -114,7 +114,7 @@ async fn a_roles_takes_are_numbered_and_the_card_serves_the_last() {
         while take(&bench, index).await.is_none_or(|take| take.number.get() != number || take.length.get() == 0) {
             tokio::task::yield_now().await;
         }
-        bench.served.capture().stop(&Bench::person()).await.expect("stops");
+        bench.served.capture().stop(&Bench::person(), None).await.expect("stops");
         let take = take(&bench, index).await.expect("kept after the stop");
         assert_eq!(take.number.get(), number, "counted from 1 over the project's takes of the role");
         assert!(take.stored.get() > 0, "its size in the project: {take:?}");
@@ -161,7 +161,7 @@ async fn the_sources_name_the_backend_that_lists_the_sound_cards() {
     let sources = bench.served.hub().sources(&Bench::person()).await.expect("the sources");
 
     assert!(
-        matches!(&sources.sound, SoundCardsOwned::Listed { backend } if backend.as_str() == "fake"),
+        matches!(&sources.sound, SoundCardsOwned::Listed { backend, remote: false } if backend.as_str() == "fake"),
         "{sources:?}"
     );
 }

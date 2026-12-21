@@ -192,6 +192,10 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-266 Heat map low end on top](features/tl/TL-266-heat-map-low-end.md): A heat map's settings say whether its lane draws the lowest bin on top, as a list of identifiers reads.
 - ✅ [TL-267 Heat map direction kept](features/tl/TL-267-heat-map-direction-kept.md): A project opened again draws a heat map with its low end on top as it was made.
 - ✅ [TL-272 Analysis views keep their project](features/tl/TL-272-analysis-views-keep-their.md): A table, histogram or XY view keeps reading its own project's track when another project comes to the front.
+- ✅ [TL-273 A later recording draws live](features/tl/TL-273-a-later-recording-draws.md): A stream recorded a second time in one session draws while it records, not only as a whole chunk at Stop.
+- ✅ [TL-274 Recording keeps its device](features/tl/TL-274-recording-keeps-its-device.md): A device stream's track keeps the device it was recorded from, with product, serial, label, firmware, port and route.
+- ✅ [TL-275 Each source records on its own](features/tl/TL-275-each-source-records-on.md): In the Sources tool a source starts or stops while others record; picking what to record is no longer one set fixed at Record.
+- ✅ [TL-276 Not recording between recordings](features/tl/TL-276-not-recording-between-recordings.md): Every lane marks the time its source did not record with a quiet hatched band, named "not recording" where it fits.
 
 ## Decoding (`DEC`)
 

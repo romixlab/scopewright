@@ -6,12 +6,14 @@ summary: The audio input panel shows one sound card's phase, notices, probe, rec
 code:
   - crates/domain/sw_audio_in/src/phase.rs
   - crates/ui/sw_audio_in_ui/src/system.rs
+  - crates/ui/sw_devices_ui/src/model.rs
   - crates/domain/sw_audio_in/src/take.rs
   - crates/ui/sw_audio_in_ui/src/take.rs
   - crates/domain/sw_audio_in/src/watch.rs
   - crates/ui/sw_audio_in_ui/src/toasts.rs
   - crates/product/scopewright/src/inputs.rs
 tests:
+  - crates/product/scopewright/tests/it/audio_input.rs
   - crates/domain/sw_audio_in/tests/it
   - crates/ui/sw_audio_in_ui/tests/it/main.rs
   - crates/ui/sw_audio_in_ui/tests/it/states.rs
@@ -29,6 +31,10 @@ from the card's API: the card reread every 2 s and on device changes, its readin
 
 - The model: `sw_audio_in` (`read.rs` card and readings, `act.rs` requests, `phase.rs`, `words.rs`).
 - The panel: `sw_audio_in_ui` (`panel.rs` feeds, `view.rs` draw, a module per fold, `system.rs` settings pages).
+- Connect on the Devices page opens the dedicated view of the root trait of the device's API, unless the layout has
+  one on the role; a device's row offers the views of its API's crate beside Open API (`sw_devices_ui/src/model.rs`,
+  `list.rs`). Test `scopewright/tests/it/audio_input.rs`: a fake card connected, its panel drawn, Record and Stop,
+  the take's run on a track.
 - Tests: `sw_audio_in/tests/it/`; `sw_audio_in_ui/tests/it/main.rs` clicks on the fake card, `states.rs`
   snapshots the design's seven states; on the card's PC, `scopewright/tests/it/audio_panel.rs` records the
   UMC202HD at 96 kHz through the panel's calls (ignored).

@@ -11,8 +11,8 @@
 //!
 //! [`SourcesPanel`] draws the Sources tool of the left panel (TL-5): the record controls on top, then the devices of
 //! the session by role, each with its sources as check boxes. Record starts a recording of the sources picked,
-//! Stop ends it; both are commands of the capture area, sent through the gate as the person at the window, so an
-//! agent can do the same. The tab reads the sources and the capture state when the session's change feed tells of
+//! Stop ends it; while it runs, a tick starts or stops its source alone (TL-275). Each is a command of the capture
+//! area, sent through the gate as the person at the window, so an agent can do the same. The tab reads the sources and the capture state when the session's change feed tells of
 //! a change in them.
 
 mod keep;
@@ -104,7 +104,7 @@ impl SourcesPanel {
             self.read_error = Some(error);
         }
         let busy = self.feed.commands_waiting() > 0;
-        let ask = record::controls(ui, self.shown.as_ref(), &self.picked, busy, &self.now);
+        let mut ask = record::controls(ui, self.shown.as_ref(), &self.picked, busy, &self.now);
         let Self { feed, shown, picked, read_error, failed, .. } = self;
         if let Some(failed) = failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
@@ -122,7 +122,8 @@ impl SourcesPanel {
             }
             Some(shown) if shown.sources.is_empty() => empty(ui),
             Some(shown) => {
-                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| tree::tree(ui, shown, picked));
+                let ticked = ScrollArea::vertical().auto_shrink(false).show(ui, |ui| tree::tree(ui, shown, picked)).inner;
+                ask = ask.or(ticked);
             }
         }
         if let Some((command, what)) = ask {

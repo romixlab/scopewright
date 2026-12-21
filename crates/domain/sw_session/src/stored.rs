@@ -50,8 +50,8 @@ pub(crate) fn payload_of(parts: Parts<'_>, runs: &[&Run]) -> Result<TypedItemOwn
 pub(crate) fn load(captures: &Captures) -> Result<Vec<Tape>, TapeError> {
     let state = captures.store().project().state();
     let found = tape_items(&state);
-    if found.len() > crate::TAPES_MAX {
-        return Err(TapeError::TooMany { max: crate::TAPES_MAX });
+    if found.len() > sw_session_api::TAPES_MAX {
+        return Err(TapeError::TooMany { max: sw_session_api::TAPES_MAX });
     }
     // A tape of w1.3 has no id: it takes the next one no tape of w1.4 holds.
     let mut next = found.iter().filter_map(|(_, tape)| tape.id).max().unwrap_or(0);

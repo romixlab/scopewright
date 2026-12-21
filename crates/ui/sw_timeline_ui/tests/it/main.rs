@@ -13,6 +13,7 @@ mod heat_map;
 mod i2c;
 mod idle;
 mod linked;
+mod not_recording;
 mod puck;
 mod rate;
 mod record;

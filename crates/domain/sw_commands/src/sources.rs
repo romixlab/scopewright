@@ -62,7 +62,7 @@ fn sound_of(process: &Process, role: &str) -> Option<Arc<dyn SoundInput>> {
 }
 
 /// The samples of a sound card's input, as its one stream.
-fn samples() -> DeviceStream {
+pub(crate) fn samples() -> DeviceStream {
     DeviceStream {
         name: SOUND_SOURCE.to_owned(),
         path: Vec::new(),

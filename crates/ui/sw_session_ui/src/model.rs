@@ -6,22 +6,13 @@ use std::future::Future;
 use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::{SessionTime, SourceRefOwned};
-use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned, TRACKS_PAGE_MAX, TrackFilterOwned};
+use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
 use sw_api::sw_session_api::{ChangeKind, SourceInfoOwned};
 use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
 
 /// The session clock: what the tab counts a recording's length from.
 pub type Now = Arc<dyn Fn() -> SessionTime + Send + Sync>;
-
-// One page of tracks holds every track of a recording: it has a track per source.
-const _: () = assert!(RECORD_SOURCES_MAX <= TRACKS_PAGE_MAX, "a recording's tracks fit one page");
-
-/// The tracks read of a recording: all of them, as checked above.
-const TRACKS_READ: u16 = {
-    assert!(TRACKS_PAGE_MAX <= u16::MAX as usize, "a page's length fits the limit's type");
-    TRACKS_PAGE_MAX as u16
-};
 
 /// A source as the tab keeps it: its role and its path on the device.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -46,7 +37,7 @@ pub(crate) struct Shown {
     pub(crate) sources: Vec<SourceInfoOwned>,
     /// Whether a tape records.
     pub(crate) state: CaptureState,
-    /// The sources the running recording writes; empty while nothing records.
+    /// The sources the session records now; empty while nothing records.
     pub(crate) recorded: BTreeSet<Key>,
 }
 
@@ -58,10 +49,10 @@ pub(crate) fn shows(what: &ChangeKind) -> bool {
 /// A command of the capture area the tab sends.
 #[derive(Debug, Clone)]
 pub(crate) enum Command {
-    /// Record these sources onto a new tape.
+    /// Record these sources: onto a new run, or joining the one that records.
     Record(Vec<SourceRefOwned>),
-    /// Stop the recording.
-    Stop,
+    /// Stop recording these sources, or every source with `None`.
+    Stop(Option<Vec<SourceRefOwned>>),
 }
 
 /// What a finished call gives the tab.
@@ -78,20 +69,13 @@ pub(crate) enum Done {
     },
 }
 
-/// Reads the sources, the capture state and, while a tape records, the sources it writes.
+/// Reads the sources, the capture state and the sources the session records.
 pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
         let sources = api.session().sources().list(&cx).await?.into_inner();
         let state = api.capture().state(&cx).await?;
-        let recorded = match state {
-            CaptureState::Recording { at, .. } => {
-                let filter = TrackFilterOwned { tape: Some(at.tape), source: None, name: None };
-                let page = api.capture().tracks(&cx, filter, None, TRACKS_READ).await?;
-                page.tracks.into_inner().iter().filter_map(|track| track.source.as_ref().map(Key::of)).collect()
-            }
-            CaptureState::Idle | CaptureState::Unknown(_) => BTreeSet::new(),
-        };
+        let recorded = api.capture().recorded(&cx).await?.into_inner().iter().map(Key::of).collect();
         Ok(Done::Read(Shown { sources, state, recorded }))
     }
 }
@@ -107,10 +91,18 @@ pub(crate) fn send(api: Caller, command: Command, what: String) -> impl Future<O
                     let spec = RecordSpecOwned { sources: Some(sources), onto: RecordOntoOwned::Gathering };
                     area.record(&cx, spec).await.map(|_tape| ()).map_err(|e| e.to_string())
                 }
-                Err(error) => Err(format!("at most {RECORD_SOURCES_MAX} sources record at once: {error}")),
+                Err(error) => Err(too_many(&error)),
             },
-            Command::Stop => area.stop(&cx).await.map(|_stopped| ()).map_err(|e| e.to_string()),
+            Command::Stop(sources) => match sources.map(MaxLen::new).transpose() {
+                Ok(sources) => area.stop(&cx, sources).await.map(|_stopped| ()).map_err(|e| e.to_string()),
+                Err(error) => Err(too_many(&error)),
+            },
         };
         Ok(Done::Sent { what, result })
     }
+}
+
+/// More sources than one command names.
+fn too_many(error: &impl core::fmt::Display) -> String {
+    format!("at most {RECORD_SOURCES_MAX} sources record at once: {error}")
 }

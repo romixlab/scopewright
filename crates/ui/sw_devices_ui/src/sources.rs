@@ -77,7 +77,7 @@ const NO_LAN: &str = off(
 /// The badge of the sound cards of this PC: on with the backend that lists them, else off with the reason.
 fn sound(ui: &mut Ui, sound: &SoundCardsOwned) {
     let (tone, help) = match sound {
-        SoundCardsOwned::Listed { backend } => (
+        SoundCardsOwned::Listed { backend, .. } => (
             Tone::Neutral,
             format!("Sound cards of this PC, each capture input listed as a device; opened through {}", backend.as_str()),
         ),
