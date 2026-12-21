@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tests_common::TestProcessEvents;
+use wire_weaver::CallContext;
 use wire_weaver::prelude::*;
 use wire_weaver_client::ww_client_server::StreamSideband;
 use ww_firmware_info::{BuildProfile, FirmwareSummary, GitInfo, Version};
@@ -161,13 +162,14 @@ pub(super) mod api_impl {
 impl TestProcessEvents for Server {
     type Medium = ();
 
-    fn process_request_bytes<'a>(
+    fn process_request_from<'a>(
         &mut self,
+        origin: &CallContext,
         bytes: &[u8],
         scratch: &'a mut [u8],
         out: &mut impl BlockingEventOut,
         medium: (),
     ) -> Result<&'a [u8], ShrinkWrapError> {
-        self.process_request_bytes(bytes, scratch, out, medium)
+        self.process_request_from(origin, bytes, scratch, out, medium)
     }
 }

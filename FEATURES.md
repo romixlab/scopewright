@@ -71,9 +71,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     `scene/can.rs`; the loop's lane settings in `crates/ui/sw_timeline_ui/src/demo.rs`). The filters and the heat map
     are the app's producers (`sw_producers`), which read the frames' identifiers with the app's API snapshots.
   - Tests: `sw_demo/tests/it/main.rs` (the frames pass the filters whole, the heat map's grid is 120 by 32).
-- ⛔ **PLAT-63 Demo sound axis fixed**: the sound lane's value axis depends on when its reader opens the track: opened
-  on the first floor-noise samples it fits about ±0.02 and the word widens it several times, opened empty it holds
-  -1..1. Blocked on eventfull honouring `LaneDef.range` on open; then the loop sets the sound lane `Fixed`.
+- ⛔ **PLAT-63 Demo sound axis fixed**: the sound lane's value axis stands at -1..1 before the first sample, fits the
+  quiet floor at about ±0.03, and the word then widens it several times, each with a mark. Blocked on eventfull giving
+  a lane definition a range by its bounds: `RangeRule::Fixed` (TL-45) keeps the floor's range and clips the word.
 - 📋 **PLAT-3 Translations**: every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then
   denies literals.
 - 📋 **PLAT-4 `--version` on Windows**: a release build has no console, so the line is lost there.
