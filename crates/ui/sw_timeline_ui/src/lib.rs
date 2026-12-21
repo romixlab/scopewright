@@ -46,9 +46,10 @@ mod linked;
 mod notes;
 mod onto;
 #[cfg(not(target_arch = "wasm32"))]
+mod operators;
+#[cfg(not(target_arch = "wasm32"))]
 mod play;
 mod puck;
-#[cfg(not(target_arch = "wasm32"))]
 mod rate;
 mod table;
 mod xy;

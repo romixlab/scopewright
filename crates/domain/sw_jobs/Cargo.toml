@@ -21,6 +21,8 @@ eventfull_filter = { workspace = true }
 eventfull_histogram = { workspace = true }
 # The rate of an events track as a series (TL-17)
 eventfull_rate = { workspace = true }
+# One channel of a series track as a series of its own (TL-283)
+eventfull_series_op = { workspace = true }
 eventfull_store = { workspace = true }
 # a burst's floats written to a lane's digits, as the timeline writes them (AI-20)
 eventfull_view = { workspace = true }

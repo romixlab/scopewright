@@ -1,4 +1,5 @@
-//! What a track's lane offers to analyse (TL-10, TL-15, TL-17): the Analyse submenu's entries, also for a track that
+//! What a track's lane offers to analyse (TL-10, TL-15, TL-17): the Analyse submenu's entries and a series lane's
+//! Operators (TL-283), also for a track that
 //! has a result of that kind already (TL-249), and a result's own entries — its settings, ticked where they hold,
 //! Compute for the runs that wait (TL-244) and Remove — for a track that is one.
 //!
@@ -15,7 +16,8 @@ use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::Store;
 use sw_session_api::{
-    AnalysisPresetOwned, BurstsInfo, FilterInfoOwned, HeatMapInfoOwned, JobId, RateInfoOwned, ResultLane, SpectrogramInfo,
+    AnalysisPresetOwned, BurstsInfo, FilterInfoOwned, HeatMapInfoOwned, JobId, OperatorInfoOwned, RateInfoOwned, ResultLane,
+    SpectrogramInfo,
 };
 
 /// The submenu of a selection's analyses (TL-255).
@@ -42,15 +44,18 @@ pub struct Known {
     pub filters: Vec<FilterInfoOwned>,
     /// The session's heat maps.
     pub heat_maps: Vec<HeatMapInfoOwned>,
+    /// The session's operators on series tracks.
+    pub operators: Vec<OperatorInfoOwned>,
     /// The jobs that run.
     pub running: Vec<JobId>,
 }
 
 /// The entries the lane of `track` offers, of `store`: a result's own settings and Remove where `track` is one, and
-/// the Analyse submenu's entries where `track` is a sound, a series or an events track.
+/// the Analyse and Operators submenus' entries where `track` is a sound, a series or an events track.
 pub fn of(store: &Store, track: TrackId, known: &Known) -> Vec<Offer> {
     let mut entries = own_entries(known, store, track);
     entries.extend(analyse_entries(store, track));
+    entries.extend(crate::operator::operator_entries(store, track, &known.operators));
     entries
 }
 
@@ -147,6 +152,13 @@ fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
         let parts = parts(known.heat_maps.iter().map(|h| (h.input, h.lane)), (found.input.track, found.lane));
         let mut entries = crate::heat_map::settings_entries(found);
         let compute = (crate::heat_map::COMPUTE, &crate::heat_map::KIND);
+        entries.push(compute_entry(compute, (store, found.input.track), &parts));
+        return entries;
+    }
+    if let Some(found) = known.operators.iter().find(|o| o.output.track == track) {
+        let parts = parts(known.operators.iter().map(|o| (o.input, o.lane)), (found.input.track, found.lane));
+        let mut entries = crate::operator::settings_entries();
+        let compute = (crate::operator::COMPUTE, &crate::operator::KIND);
         entries.push(compute_entry(compute, (store, found.input.track), &parts));
         return entries;
     }

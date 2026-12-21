@@ -45,6 +45,7 @@ pub(crate) static KIND: Kind<FilterSettingsOwned> = Kind {
     save: |settings| settings.filter.save,
     added: |settings| settings.filter.added,
     reads: |store, input| sw_producers::follow::follows(store, (input.run, input.track)),
+    live: false,
 };
 
 /// Filters the events of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per run on it

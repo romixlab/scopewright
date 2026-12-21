@@ -62,6 +62,7 @@ pub(crate) static KIND: Kind<BurstsSettings> = Kind {
     save: |settings| settings.bursts.save,
     added: |settings| settings.bursts.added,
     reads: |store, input| Bursts::channels_of(store, (input.run, input.track)).is_some(),
+    live: false,
 };
 
 impl analysis::Producer for Bursts {

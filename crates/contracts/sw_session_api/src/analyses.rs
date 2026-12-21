@@ -1,21 +1,25 @@
 //! `session.analyses`: the analyses of the tracks of the caller's session. Each runs as jobs and shows as a lane of its
 //! own, a part per run placed on the track (TL-244); a spectrogram (TL-10), bursts (TL-15), a rate (TL-17), a filter
-//! track (TL-263) and a heat map (TL-264) are its kinds.
+//! track (TL-263), a heat map (TL-264) and an operator on a series (TL-283) are its kinds.
 
 use crate::{
     BURSTS_MAX, BurstsInfo, BurstsSettings, FILTERS_MAX, FilterInfo, FilterSettings, HEAT_MAPS_MAX, HeatMapInfo, HeatMapSettings, JobId,
-    RATES_MAX, RateInfo, RateSettings, SPECTROGRAMS_MAX, SessionError, SpectrogramInfo, SpectrogramSettings,
+    OPERATORS_MAX, OperatorInfo, OperatorSettings, RATES_MAX, RateInfo, RateSettings, SPECTROGRAMS_MAX, SPLIT_CHANNELS_MAX, SessionError,
+    SpectrogramInfo, SpectrogramSettings,
 };
 #[cfg(feature = "std")]
-use crate::{FilterInfoOwned, FilterSettingsOwned, HeatMapInfoOwned, HeatMapSettingsOwned, RateInfoOwned, RateSettingsOwned};
+use crate::{
+    FilterInfoOwned, FilterSettingsOwned, HeatMapInfoOwned, HeatMapSettingsOwned, OperatorInfoOwned, OperatorSettingsOwned, RateInfoOwned,
+    RateSettingsOwned,
+};
 use sw_api_types::{TimeRange, TrackId, TrackRef};
 use ww_api::prelude::*;
 
-/// Most results `list` answers: [SPECTROGRAMS_MAX], [BURSTS_MAX], [RATES_MAX], [FILTERS_MAX] and [HEAT_MAPS_MAX]
-/// together.
-pub const ANALYSES_MAX: usize = 320;
+/// Most results `list` answers: [SPECTROGRAMS_MAX], [BURSTS_MAX], [RATES_MAX], [FILTERS_MAX], [HEAT_MAPS_MAX]
+/// and [OPERATORS_MAX] together.
+pub const ANALYSES_MAX: usize = 576;
 const _: () = assert!(
-    ANALYSES_MAX == SPECTROGRAMS_MAX + BURSTS_MAX + RATES_MAX + FILTERS_MAX + HEAT_MAPS_MAX,
+    ANALYSES_MAX == SPECTROGRAMS_MAX + BURSTS_MAX + RATES_MAX + FILTERS_MAX + HEAT_MAPS_MAX + OPERATORS_MAX,
     "every kind's results fit"
 );
 /// Most presets of the settings listed.
@@ -49,6 +53,8 @@ pub enum AnalysisKind {
     Filter,
     /// The events of an events track counted per bin of a field and per window (TL-264): a heat-map lane.
     HeatMap,
+    /// A series made of a series track sample by sample, such as one of its channels (TL-283): a series lane.
+    Operator,
 }
 
 /// One of the result lanes an analysis of a kind has over a track, numbered from 0 in the order they were added: a
@@ -69,6 +75,8 @@ pub enum AnalysisSettings<'i> {
     Filter(FilterSettings<'i>),
     /// The heat map of an events track.
     HeatMap(HeatMapSettings<'i>),
+    /// An operator on a series track.
+    Operator(OperatorSettings<'i>),
 }
 
 /// One part of an analysis's lane, as `list` lists it: its input, its settings, its job and its output.
@@ -84,6 +92,8 @@ pub enum AnalysisInfo<'i> {
     Filter(FilterInfo<'i>),
     /// A part of a heat-map lane.
     HeatMap(HeatMapInfo<'i>),
+    /// A part of an operator's lane.
+    Operator(OperatorInfo<'i>),
 }
 
 /// A named set of an analysis's settings, from the app's settings: "Ice crackle".
@@ -127,6 +137,8 @@ pub struct AnalysesByKind {
     pub filters: Vec<FilterInfoOwned>,
     /// The parts of heat-map lanes.
     pub heat_maps: Vec<HeatMapInfoOwned>,
+    /// The parts of operators' lanes.
+    pub operators: Vec<OperatorInfoOwned>,
 }
 
 #[cfg(feature = "std")]
@@ -141,6 +153,7 @@ impl AnalysesByKind {
                 AnalysisInfoOwned::Rate(info) => apart.rates.push(info),
                 AnalysisInfoOwned::Filter(info) => apart.filters.push(info),
                 AnalysisInfoOwned::HeatMap(info) => apart.heat_maps.push(info),
+                AnalysisInfoOwned::Operator(info) => apart.operators.push(info),
                 AnalysisInfoOwned::Unknown(_) => {}
             }
         }
@@ -188,6 +201,14 @@ impl From<HeatMapSettingsOwned> for AnalysisSettingsOwned {
     }
 }
 
+/// Operator settings as the settings of an analysis to run.
+#[cfg(feature = "std")]
+impl From<OperatorSettingsOwned> for AnalysisSettingsOwned {
+    fn from(settings: OperatorSettingsOwned) -> Self {
+        Self::Operator(settings)
+    }
+}
+
 /// The analyses of the caller's session.
 #[ww_trait(local = "Analyses")]
 pub trait AnalysesApi {
@@ -203,6 +224,8 @@ pub trait AnalysesApi {
     ///   of an ID range.
     /// - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264):
     ///   CAN frames per ID.
+    /// - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run
+    ///   still recorded until that ends.
     #[effect(edit, job)]
     fn start(track: TrackRef, lane: Option<ResultLane>, settings: AnalysisSettings<'i>) -> Result<JobId, SessionError>;
 
@@ -212,6 +235,14 @@ pub trait AnalysesApi {
     /// begun; refused with [SessionError::WrongParams] for a span that covers no run of the track.
     #[effect(edit, job)]
     fn start_span(track: TrackRef, span: TimeRange, settings: AnalysisSettings<'i>) -> Result<JobId, SessionError>;
+
+    /// Splits series track `track` into a series track per channel (TL-283), an operator lane each, over every run
+    /// placed on it, as one job per run; a run still recorded is followed until it ends. A channel that has its lane
+    /// already keeps it: only what is missing is made. Answers the track of each channel over `track`'s run, in the
+    /// channels' order. Refused with [SessionError::WrongParams] for a track of one channel, of more than
+    /// [SPLIT_CHANNELS_MAX], or that is no series of numbers held in the project.
+    #[effect(edit, job)]
+    fn split(track: TrackRef) -> Result<MaxLen<RefVec<'i, TrackRef>, SPLIT_CHANNELS_MAX>, SessionError>;
 
     /// The session's results, a part of a lane each, at most [ANALYSES_MAX], those of an opened project among them.
     #[effect(read)]
@@ -223,13 +254,13 @@ pub trait AnalysesApi {
     #[effect(edit)]
     fn drop(track: TrackRef, kind: AnalysisKind, lane: ResultLane) -> Result<(), SessionError>;
 
-    /// Keeps derived track `track`, a spectrogram's, bursts', rate's, filter's or heat map's, with the project from now on: its data is
-    /// saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.
+    /// Keeps derived track `track`, a spectrogram's, bursts', rate's, filter's, heat map's or operator's, with the project from now
+    /// on: its data is saved whatever its kind's `analysis.<kind>.save` says (TL-242). A result whose data was saved already stays so.
     #[effect(edit)]
     fn keep(track: TrackRef) -> Result<(), SessionError>;
 
     /// What `track`'s lane offers to analyse: its own settings and Remove where it already holds a result, and the
-    /// Analyse submenu's entries where it is a sound, a series or an events track. The same entries a window's lane
+    /// Analyse and Operators submenus' entries where it is a sound, a series or an events track. The same entries a window's lane
     /// menu offers (AI-1).
     #[effect(read)]
     fn offers(track: TrackId) -> Result<MaxLen<RefVec<'i, AnalysisOffer<'i>>, OFFERS_MAX>, SessionError>;

@@ -55,6 +55,7 @@ pub(crate) static KIND: Kind<RateSettingsOwned> = Kind {
     save: |settings| settings.rate.save,
     added: |settings| settings.rate.added,
     reads: |store, input| sw_producers::follow::follows(store, (input.run, input.track)),
+    live: false,
 };
 
 /// Counts the events of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per run on it

@@ -35,6 +35,7 @@ use ww_si::{Count, Index, Millis, Nanos, Permille, Secs, Seq};
 mod bursts;
 mod filter;
 mod heat_map;
+mod operator;
 mod rate;
 mod spectrogram;
 pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
@@ -44,6 +45,9 @@ pub use filter::{FieldFilterOwned, FilterInfoOwned, FilterSettingsOwned};
 pub use heat_map::{HEAT_MAP_BINS_MAX, HEAT_MAP_FIELD_MAX, HEAT_MAP_LABEL_MAX, HEAT_MAPS_MAX, HeatMapInfo, HeatMapSettings};
 #[cfg(feature = "std")]
 pub use heat_map::{HeatMapInfoOwned, HeatMapSettingsOwned};
+pub use operator::{OPERATOR_LABEL_MAX, OPERATORS_MAX, Operator, OperatorInfo, OperatorSettings, SPLIT_CHANNELS_MAX};
+#[cfg(feature = "std")]
+pub use operator::{OperatorInfoOwned, OperatorSettingsOwned};
 pub use rate::{RATES_MAX, RateInfo, RateSettings};
 #[cfg(feature = "std")]
 pub use rate::{RateInfoOwned, RateSettingsOwned};

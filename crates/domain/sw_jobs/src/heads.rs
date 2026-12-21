@@ -8,7 +8,7 @@ use crate::offers::Known;
 use crate::words::{span_words, time_words};
 use std::collections::BTreeMap;
 use sw_api_types::{TimeRange, TrackId, TrackRef};
-use sw_session_api::{BurstsSettings, HeatMapSettingsOwned, RateSettingsOwned, ResultLane, Thresholds};
+use sw_session_api::{BurstsSettings, HeatMapSettingsOwned, Operator, OperatorSettingsOwned, RateSettingsOwned, ResultLane, Thresholds};
 
 /// What a result lane over every run whole says beside a span analysis's.
 const WHOLE: &str = "whole track";
@@ -60,6 +60,12 @@ pub fn of(known: &Known) -> Vec<Head> {
     heads.extend(siblings("filter", lanes));
     let lanes = known.heat_maps.iter().map(|h| (h.input, h.lane, h.output.track, h.span, heat_map(&h.settings)));
     heads.extend(siblings("heat map", lanes));
+    // an operator over every run whole says what it takes in its label; one over a span names that
+    let spans = known.operators.iter().filter(|o| o.span.is_some());
+    heads.extend(siblings(
+        "operator",
+        spans.map(|o| (o.input, o.lane, o.output.track, o.span, operator(&o.settings))),
+    ));
     heads
 }
 
@@ -173,6 +179,14 @@ fn heat_map(settings: &HeatMapSettingsOwned) -> Vec<String> {
         }
         .to_owned(),
     ]
+}
+
+/// An operator's settings in words: what it takes.
+fn operator(settings: &OperatorSettingsOwned) -> Vec<String> {
+    match settings.operator {
+        Operator::Channel(channel) => vec![format!("channel {}", channel.get().saturating_add(1))],
+        Operator::Unknown(_) => Vec::new(),
+    }
 }
 
 #[cfg(test)]
