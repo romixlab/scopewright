@@ -7,7 +7,6 @@ use ww_api::prelude::SerializeShrinkWrapOwned as _;
 
 /// `event` as the events track stores it, told.
 fn told(event: EventOwned) -> Description {
-    let mut event = event;
     let bytes = event.to_ww_bytes_owned().expect("encodes");
     EventDescriber.describe(&bytes, 0, 0).expect("an event")
 }
