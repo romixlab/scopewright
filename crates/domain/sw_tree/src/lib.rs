@@ -15,8 +15,8 @@ pub mod walk;
 pub mod watch;
 
 pub use device::{Api, DeviceError, Reached};
-pub use form::{Choice, Field, Form, FormError};
+pub use form::{Choice, Field, Form, FormError, Group};
 pub use path::{Path, PathError, Piece, Toward, adjacent};
 pub use value::{Shown, Style, ValueError};
 pub use walk::{TraitRef, Walk, walk};
-pub use watch::{Flow, Watch};
+pub use watch::{Flow, RATE_WINDOW, Watch};

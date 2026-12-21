@@ -205,7 +205,9 @@ fn unroll_after_calls_leaves_every_row_in_view() {
         last.rect()
     );
     assert!(last.rect().right() < right, "{:?} ends before the right panel at {right}", last.rect());
-    last.click();
+    last.scroll_to_me();
+    h.run_steps(6);
+    h.get_by_label("Dedicated views of uart[1]").click();
     h.run_steps(4);
     h.get_by_label("Open dedicated view");
     h.snapshot_options("device_api_unrolled", &sw_ui_testkit::snapshot_options());

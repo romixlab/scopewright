@@ -1,0 +1,15 @@
+---
+id: PLAT-35
+title: One clock after close
+status: done
+summary: A session closed after a save went on untitled on the saved project's clock, so the two could not be compared.
+code:
+  - crates/domain/sw_commands/src/project.rs
+tests:
+  - crates/domain/sw_commands/tests/it/compare.rs
+---
+
+The comparison refused them (`CompareError::SharedClock`).
+
+- Done: the new untitled project gets a clock of its own, mixed from the session's record and how many stores it
+  has held (`sw_commands/src/project.rs`, `fresh`). Tests: `sw_commands/tests/it/compare.rs`.

@@ -1,0 +1,64 @@
+# The index's title and intro, and the areas in the index's order. Each area's features are files in
+# features/<area in lower case>/; `spl features index` writes FEATURES.md from them.
+title = "Scopewright features and roadmap"
+intro = """
+What Scopewright does, what is broken and what is planned: one line per feature, its file under features/ holds the
+rest. [CHANGELOG.md](CHANGELOG.md) records what changed and when. The first scope is everything the Portwright dongle
+supports; items marked `later` come after it.
+"""
+
+[[area]]
+id = "PLAT"
+title = "Platform"
+
+[[area]]
+id = "AI"
+title = "Agents and the command API"
+
+[[area]]
+id = "DEV"
+title = "Devices"
+
+[[area]]
+id = "PWR"
+title = "Power"
+
+[[area]]
+id = "UART"
+title = "UART"
+
+[[area]]
+id = "I2C"
+title = "I2C"
+
+[[area]]
+id = "GPIO"
+title = "GPIO"
+
+[[area]]
+id = "ADC"
+title = "ADC"
+
+[[area]]
+id = "TL"
+title = "Timeline"
+
+[[area]]
+id = "DEC"
+title = "Decoding"
+
+[[area]]
+id = "CAN"
+title = "CAN bus"
+
+[[area]]
+id = "FILE"
+title = "Files"
+
+[[area]]
+id = "NET"
+title = "Network"
+
+[[area]]
+id = "SCR"
+title = "Scripting"

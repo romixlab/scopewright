@@ -313,7 +313,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
  "x11rb",
 ]
 
@@ -1811,7 +1811,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1851,8 +1851,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_audio_alsa"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "alsa",
  "eventfull_audio_in",
@@ -1865,8 +1865,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_audio_in"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "exact_units",
  "futures-lite",
@@ -1880,8 +1880,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_audio_out"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "cpal",
  "eventfull_player",
@@ -1891,8 +1891,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_audio_record"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_audio_in",
  "eventfull_core",
@@ -1905,8 +1905,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_audio_wasapi"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_audio_in",
  "exact_units",
@@ -1918,8 +1918,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_bursts"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_core",
  "eventfull_dsp",
@@ -1934,8 +1934,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_core"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_time",
  "exact_units",
@@ -1947,16 +1947,16 @@ dependencies = [
 
 [[package]]
 name = "eventfull_dsp"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "eventfull_field"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_core",
  "shrink_wrap",
@@ -1967,8 +1967,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_filter"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_core",
  "eventfull_field",
@@ -1982,8 +1982,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_follow"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_core",
  "eventfull_dsp",
@@ -1998,8 +1998,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_gpu"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "egui",
  "egui-wgpu",
@@ -2011,8 +2011,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_headless"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "egui-wgpu",
  "egui_kittest",
@@ -2020,8 +2020,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_histogram"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_core",
  "eventfull_field",
@@ -2037,8 +2037,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_picture"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_time",
  "exact_units",
@@ -2046,8 +2046,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_player"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_picture",
  "eventfull_sound",
@@ -2059,8 +2059,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_rate"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_core",
  "eventfull_field",
@@ -2075,16 +2075,16 @@ dependencies = [
 
 [[package]]
 name = "eventfull_sound"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_time",
 ]
 
 [[package]]
 name = "eventfull_spectrogram"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_core",
  "eventfull_dsp",
@@ -2104,8 +2104,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_store"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "blake3",
  "eventfull_core",
@@ -2123,8 +2123,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_symphonia"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_sound",
  "eventfull_time",
@@ -2134,8 +2134,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_table"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "egui",
  "egui_tabular",
@@ -2146,8 +2146,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_time"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "exact_units",
  "shrink_wrap",
@@ -2155,8 +2155,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_timeline"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "egui",
  "eventfull_core",
@@ -2170,8 +2170,8 @@ dependencies = [
 
 [[package]]
 name = "eventfull_view"
-version = "0.124.0"
-source = "git+https://github.com/vhrdtech/eventfull#87689bbfa2aca6d3ace10550328e549ee296ebb8"
+version = "0.125.0"
+source = "git+https://github.com/vhrdtech/eventfull#18d9171d7d14872bc8679796332c5f4adbcf8fd0"
 dependencies = [
  "eventfull_core",
  "eventfull_picture",
@@ -2907,7 +2907,7 @@ version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "82cb6a9f675da968c63b6208c641b9dca58fc0133ae53375736b1767b0cab8bd"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3537,7 +3537,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4820,7 +4820,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6480,14 +6480,13 @@ name = "sw_tree"
 version = "0.32.0"
 dependencies = [
  "futures-lite",
- "serde_json",
  "sw_actors",
  "sw_api",
  "sw_commands",
  "sw_devices",
  "sw_fake_device",
  "wire_weaver",
- "ww_json",
+ "ww_quantity",
  "ww_self",
  "ww_si",
 ]
@@ -6501,6 +6500,7 @@ dependencies = [
  "futures-lite",
  "inventory",
  "serde",
+ "serde_json",
  "sw_actors",
  "sw_api",
  "sw_commands",
@@ -6787,7 +6787,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6802,7 +6802,7 @@ dependencies = [
 [[package]]
 name = "tests_common"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "tokio",
  "wire_weaver",
@@ -8140,7 +8140,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -8436,8 +8436,8 @@ dependencies = [
 
 [[package]]
 name = "wire_weaver"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "critical-section",
  "embassy-sync",
@@ -8457,8 +8457,8 @@ dependencies = [
 
 [[package]]
 name = "wire_weaver_client"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "anyhow",
  "either",
@@ -8467,6 +8467,7 @@ dependencies = [
  "futures-util",
  "hex",
  "im_promise",
+ "inventory",
  "libc",
  "nusb",
  "semver",
@@ -8481,6 +8482,7 @@ dependencies = [
  "wire_weaver",
  "wire_weaver_evolution",
  "ww_byte_stream",
+ "ww_chorus",
  "ww_client_server",
  "ww_date_time",
  "ww_device",
@@ -8507,8 +8509,8 @@ dependencies = [
 
 [[package]]
 name = "wire_weaver_core"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "anyhow",
  "cargo_toml",
@@ -8530,8 +8532,8 @@ dependencies = [
 
 [[package]]
 name = "wire_weaver_derive"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "anyhow",
  "cargo_toml",
@@ -8549,8 +8551,8 @@ dependencies = [
 
 [[package]]
 name = "wire_weaver_evolution"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "exact_units",
  "ron",
@@ -8565,8 +8567,8 @@ dependencies = [
 
 [[package]]
 name = "wire_weaver_server"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "futures-channel",
  "futures-util",
@@ -8586,8 +8588,8 @@ dependencies = [
 
 [[package]]
 name = "ww_api"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "exact_units",
  "shrink_wrap",
@@ -8598,8 +8600,8 @@ dependencies = [
 
 [[package]]
 name = "ww_byte_stream"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "edge-http",
  "edge-ws",
@@ -8611,7 +8613,28 @@ dependencies = [
 [[package]]
 name = "ww_can_bus"
 version = "0.2.1"
-source = "git+https://github.com/vhrdtech/ww_stdlib#90c36abac3242e5bf2adff63f060f9b649819854"
+source = "git+https://github.com/vhrdtech/ww_stdlib#2fea13419b52c073bc4f40672828b07fbd52f724"
+dependencies = [
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "ww_chorus"
+version = "0.1.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
+dependencies = [
+ "wire_weaver",
+ "ww_chorus_api",
+ "ww_client_server",
+ "ww_si",
+ "ww_version",
+]
+
+[[package]]
+name = "ww_chorus_api"
+version = "0.1.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "ww_api",
  "ww_si",
@@ -8620,7 +8643,7 @@ dependencies = [
 [[package]]
 name = "ww_client_server"
 version = "0.2.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "wire_weaver",
  "ww_error",
@@ -8647,8 +8670,8 @@ dependencies = [
 
 [[package]]
 name = "ww_device"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "edge-http",
  "edge-ws",
@@ -8669,8 +8692,8 @@ dependencies = [
 
 [[package]]
 name = "ww_dns_sd"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "if-addrs",
  "mdns-sd",
@@ -8691,7 +8714,7 @@ dependencies = [
 [[package]]
 name = "ww_firmware_info"
 version = "0.2.1"
-source = "git+https://github.com/vhrdtech/ww_stdlib#90c36abac3242e5bf2adff63f060f9b649819854"
+source = "git+https://github.com/vhrdtech/ww_stdlib#2fea13419b52c073bc4f40672828b07fbd52f724"
 dependencies = [
  "ww_api",
  "ww_date_time",
@@ -8701,8 +8724,8 @@ dependencies = [
 
 [[package]]
 name = "ww_framer"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "shrink_wrap",
  "ww_crc",
@@ -8720,8 +8743,8 @@ dependencies = [
 
 [[package]]
 name = "ww_hub"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "futures-lite",
  "futures-util",
@@ -8747,7 +8770,7 @@ dependencies = [
 [[package]]
 name = "ww_hub_api"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "ww_api",
  "ww_si",
@@ -8757,7 +8780,7 @@ dependencies = [
 [[package]]
 name = "ww_i2c"
 version = "0.2.1"
-source = "git+https://github.com/vhrdtech/ww_stdlib#90c36abac3242e5bf2adff63f060f9b649819854"
+source = "git+https://github.com/vhrdtech/ww_stdlib#2fea13419b52c073bc4f40672828b07fbd52f724"
 dependencies = [
  "wire_weaver",
  "ww_api",
@@ -8767,7 +8790,7 @@ dependencies = [
 [[package]]
 name = "ww_indication"
 version = "0.1.1"
-source = "git+https://github.com/vhrdtech/ww_stdlib#90c36abac3242e5bf2adff63f060f9b649819854"
+source = "git+https://github.com/vhrdtech/ww_stdlib#2fea13419b52c073bc4f40672828b07fbd52f724"
 dependencies = [
  "ww_api",
  "ww_si",
@@ -8776,7 +8799,7 @@ dependencies = [
 [[package]]
 name = "ww_json"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "serde_json",
  "shrink_wrap",
@@ -8797,8 +8820,8 @@ dependencies = [
 
 [[package]]
 name = "ww_link"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "shrink_wrap",
  "wire_weaver",
@@ -8809,8 +8832,8 @@ dependencies = [
 
 [[package]]
 name = "ww_local_socket"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "futures-util",
  "interprocess",
@@ -8826,7 +8849,7 @@ dependencies = [
 [[package]]
 name = "ww_lz4"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "lz4_flex",
 ]
@@ -8843,8 +8866,9 @@ dependencies = [
 [[package]]
 name = "ww_quantity"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
+ "anyhow",
  "shrink_wrap",
  "ww_numeric",
  "ww_self",
@@ -8854,7 +8878,7 @@ dependencies = [
 [[package]]
 name = "ww_self"
 version = "0.3.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "anyhow",
  "exact_units",
@@ -8881,8 +8905,8 @@ dependencies = [
 
 [[package]]
 name = "ww_snapshots"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "anyhow",
  "elsa",
@@ -8900,8 +8924,8 @@ dependencies = [
 
 [[package]]
 name = "ww_stream"
-version = "0.13.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+version = "0.15.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "atomic-waker",
  "portable-atomic",
@@ -8914,7 +8938,7 @@ dependencies = [
 [[package]]
 name = "ww_tap"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "wire_weaver",
 ]
@@ -8990,7 +9014,7 @@ dependencies = [
 [[package]]
 name = "ww_timebase"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "ww_api",
  "ww_date_time",
@@ -9000,7 +9024,7 @@ dependencies = [
 [[package]]
 name = "ww_trace_context"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/wire_weaver#c04786e13165e15b6838026b62761b03d432aea0"
+source = "git+https://github.com/vhrdtech/wire_weaver#ccb9362a3bdeaf2618610c9b6ac9117259c247a7"
 dependencies = [
  "shrink_wrap",
 ]
@@ -9008,7 +9032,7 @@ dependencies = [
 [[package]]
 name = "ww_uart"
 version = "0.2.1"
-source = "git+https://github.com/vhrdtech/ww_stdlib#90c36abac3242e5bf2adff63f060f9b649819854"
+source = "git+https://github.com/vhrdtech/ww_stdlib#2fea13419b52c073bc4f40672828b07fbd52f724"
 dependencies = [
  "wire_weaver",
  "ww_api",

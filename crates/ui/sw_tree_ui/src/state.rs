@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use sw_api::sw_api_types::{ApprovalId, Effects};
 use sw_tree::{Field, Form, Path, Piece, Style, Watch};
 
 /// Most places the view keeps; past it, places without an answer or a watch are forgotten.
@@ -21,9 +22,11 @@ pub enum Arrays {
 /// How the view writes values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Values {
-    /// As JSON, quantities with their units.
+    /// As Rust expressions, quantities with their units: `Some(q!(120 Ω))`. A view saved with JSON, which is gone,
+    /// opens with it.
     #[default]
-    Json,
+    #[serde(alias = "Json")]
+    Rust,
     /// In Rust's debug form, as the model holds them.
     Debug,
 }
@@ -32,7 +35,7 @@ impl Values {
     /// The style of `sw_tree` it stands for.
     pub(crate) fn style(self) -> Style {
         match self {
-            Self::Json => Style::Json,
+            Self::Rust => Style::Rust,
             Self::Debug => Style::Debug,
         }
     }
@@ -46,6 +49,8 @@ pub struct Settings {
     pub arrays: Arrays,
     /// How values are written.
     pub values: Values,
+    /// The API's doc comments are hidden.
+    pub hide_docs: bool,
 }
 
 /// What a request asked of a place.
@@ -82,6 +87,19 @@ pub(crate) enum Answer {
     Bytes(Vec<u8>),
     /// The gate, the slot or the device refused it, or it was not sent.
     Failed(String),
+    /// On its way, held until the person answers the question under its row (DEV-27).
+    Asking(Asked),
+}
+
+/// A call held until the person answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Asked {
+    /// The approval that answers it.
+    pub(crate) approval: ApprovalId,
+    /// What the call counts as, the effects the question names.
+    pub(crate) effects: Effects,
+    /// Cancel took the focus once, so Enter cancels.
+    pub(crate) focused: bool,
 }
 
 /// The last request of a place.
@@ -124,6 +142,8 @@ pub(crate) struct Place {
     /// The value to write to a property or send to a sink.
     pub(crate) field: Option<Result<Field, String>>,
     pub(crate) last: Option<Last>,
+    /// What the last request sent, as Rust: the arguments or the value, for its question.
+    pub(crate) sent: String,
     /// A stream watched now or before.
     pub(crate) watch: Option<Watch>,
 }
@@ -145,6 +165,11 @@ impl Places {
     /// The place at `path`, when the view kept one.
     pub(crate) fn get(&self, path: &Path) -> Option<&Place> {
         self.places.get(path)
+    }
+
+    /// The place at `path` to change, when the view kept one.
+    pub(crate) fn get_mut(&mut self, path: &Path) -> Option<&mut Place> {
+        self.places.get_mut(path)
     }
 
     /// The place at `path`, made when new.

@@ -14,9 +14,8 @@ publish = false
 sw_api = { workspace = true, features = ["local"] }
 # the requests to a device's mount slot
 wire_weaver = { workspace = true, features = ["std"] }
-# values as the text the MCP face reads and writes, quantities with their units
-serde_json = { workspace = true }
-ww_json = { workspace = true }
+# values as Rust expressions, quantities with their units: q!(120 Ω)
+ww_quantity = { workspace = true }
 # the model of a device's API from its introspection
 ww_self = { workspace = true, features = ["std"] }
 # the count of a stream's items

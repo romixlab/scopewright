@@ -21,28 +21,32 @@ const WINDOW_FIRST: u32 = 1 << 14;
 /// Most windows beside the main one: one per open session.
 pub const WINDOWS_MAX: usize = SESSIONS_MAX;
 
-/// Why a window cannot open.
+/// Why a further connection of the caller's actor cannot be made: a window, or a caller that asks its own questions
+/// ([crate::Asking]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WindowError {
-    /// [WINDOWS_MAX] windows are open.
-    TooMany,
-    /// The caller's connection does not take one more.
+pub enum ConnectionError {
+    /// `max` of them, `what`, are open: "windows".
+    TooMany { what: &'static str, max: usize },
+    /// The caller's connection does not take one more, or is not a person's where one must be.
     Join(JoinError),
 }
 
-impl core::fmt::Display for WindowError {
+/// Why a window cannot open.
+pub type WindowError = ConnectionError;
+
+impl core::fmt::Display for ConnectionError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::TooMany => write!(f, "{WINDOWS_MAX} windows are open"),
-            Self::Join(error) => write!(f, "the window's connection does not join: {error}"),
+            Self::TooMany { what, max } => write!(f, "{max} {what} are open"),
+            Self::Join(error) => write!(f, "the connection does not join: {error}"),
         }
     }
 }
 
-impl core::error::Error for WindowError {
+impl core::error::Error for ConnectionError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::TooMany => None,
+            Self::TooMany { .. } => None,
             Self::Join(error) => Some(error),
         }
     }
@@ -104,7 +108,7 @@ impl Commands {
         let max = u32::try_from(WINDOWS_MAX).expect("the limit fits u32");
         let taken = self.process.actors.connections();
         let free = (WINDOW_FIRST..WINDOW_FIRST + max).map(Connection).find(|free| !taken.contains(free));
-        let connection = free.ok_or(WindowError::TooMany)?;
+        let connection = free.ok_or(WindowError::TooMany { what: "windows", max: WINDOWS_MAX })?;
         self.process.actors.also_on(of, connection).map_err(WindowError::Join)?;
         Ok(Window { commands: self.on(ConnectionId(connection.0)), connection })
     }
