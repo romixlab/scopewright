@@ -125,13 +125,23 @@ pub fn layered(sets: &[(&str, &str)]) -> Layered {
     Layered::load(sw_settings::tool("0.0.0"), sources)
 }
 
+/// The settings of a first start: the defaults, the demo loop on.
+pub fn defaults() -> Layered {
+    let sources = Sources::new(&sw_settings::tool("0.0.0"), vc_settings::Files::default(), |_| None, Default::default());
+    Layered::load(sw_settings::tool("0.0.0"), sources)
+}
+
 /// The app with its layout saved: restored from `storage` where given, else as on a first start.
 pub fn app_saved(storage: Option<&'static MemStorage>) -> Harness<'static, Settled> {
+    app_saved_with(storage, layered(&[]))
+}
+
+/// [app_saved] with the settings `layered`.
+pub fn app_saved_with(storage: Option<&'static MemStorage>, layered: Layered) -> Harness<'static, Settled> {
     let mut h = Harness::builder().with_size(vec2(1100.0, 700.0)).build_eframe(move |cc| {
         if let Some(s) = storage {
             cc.storage = Some(s);
         }
-        let layered = layered(&[]);
         let session = Session::new("roman", [1; 16]);
         Settled::new(|calls| App::with_session(cc, None, || fixed().persist(true), (session, calls), layered))
     });
@@ -178,11 +188,24 @@ pub fn app_started(session: Session, layered: Layered) -> Harness<'static, Settl
 
 #[test]
 fn the_start_page_plays_the_demo_loop_by_default() {
-    let sources = Sources::new(&sw_settings::tool("0.0.0"), vc_settings::Files::default(), |_| None, Default::default());
-    let mut h = app_started(Session::new("roman", [1; 16]), Layered::load(sw_settings::tool("0.0.0"), sources));
+    let mut h = app_started(Session::new("roman", [1; 16]), defaults());
     h.run_steps(4);
     // The label of the scene's track (sw_demo's GPIO_LABEL).
     assert!(h.query_by_label("GPIO port").is_some(), "the scene's lane shows above the start card");
+}
+
+/// The app starts on the Timeline page while the demo loop is on, so the loop plays whichever page was left.
+#[test]
+fn a_start_plays_the_demo_loop_whichever_page_was_left() {
+    let mut h = app_saved_with(None, defaults());
+    h.state_mut().show_page(scopewright::pages::Page::Captures);
+    h.run_steps(4);
+    let mut storage = MemStorage::default();
+    eframe::App::save(h.state_mut(), &mut storage);
+    let storage: &'static MemStorage = Box::leak(Box::new(storage));
+    let mut h = app_saved_with(Some(storage), defaults());
+    h.run_steps(4);
+    assert!(h.query_by_label("GPIO port").is_some(), "the loop plays on the Timeline page");
 }
 
 #[test]

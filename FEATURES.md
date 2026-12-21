@@ -36,7 +36,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   signals draw the word SCOPEWRIGHT, from an in-memory store of their own; the start card stays whole below the lanes.
   Any click, key, scroll, drop, project open or session change stops it and drops its store. The timeline's play and
   pause control pauses and resumes it; it pauses while the window is minimized. The setting `start.demo_loop` turns
-  it off. Scene 1: 8 bit lanes record the word live in a pixel font, then the view fits it. After the last scene, 3 s
+  it off; while it is on, the app starts on the Timeline page, whichever page was left. Scene 1: 8 bit lanes record the word live in a pixel font, then the view fits it. After the last scene, 3 s
   of the plain start page follow (`crates/domain/sw_demo`, `crates/ui/sw_timeline_ui/src/demo.rs`).
 - ✅ **PLAT-57 Demo deep zoom**: the loop zooms into one lit pixel of scene 1's word down to single samples, and the
   word appears again at each level. The column it dives into is marked as scene 1 ends. The director moves the demo's

@@ -7,6 +7,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Fixed
 
+- The app starts on the Timeline page while the demo loop is on, so the loop plays after a restart (PLAT-56).
 - Closing the demo project names the untitled project that follows untitled again, not Demo (PLAT-60).
 
 ## [0.30.0] - 2026-12-21

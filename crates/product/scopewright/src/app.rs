@@ -220,9 +220,13 @@ impl App {
             picker,
             folders: Folders::new(settings.projects_folder.clone(), settings.audio_folder.clone()),
         };
-        let main = Window::new(shell, (&commands, &calls), tabs, dialogs.clone(), &layered)
+        let mut main = Window::new(shell, (&commands, &calls), tabs, dialogs.clone(), &layered)
             .recovering(commands.caller().promises(calls.clone()))
             .telling_takes(commands.caller().promises(calls.clone()));
+        // The app starts on an empty session: the demo loop plays on the Timeline page, whichever page was left.
+        if layered.settings().start.demo_loop {
+            main.show_page(Page::Timeline);
+        }
         let now = Arc::new(move || commands.now());
         let waiting = Waiting::new(session.commands().actors().clone(), now, &cc.egui_ctx);
         let opener = Opener::new(session.commands().caller().promises(calls.clone()));
