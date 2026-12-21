@@ -65,6 +65,9 @@ skip = [
     # accesskit's platform adapters each pin their own accesskit_consumer: 0.36 on Linux, 0.38 on Windows and macOS
     { crate = "accesskit_consumer@0.38.0", reason = "accesskit_windows and accesskit_macos require it; goes with accesskit_unix's next release" },
     { crate = "accesskit_consumer@0.35.0", reason = "kittest 0.4 (egui_kittest, tests only) requires it; goes with kittest's next release" },
+    # zbus 6 for the ALSA device reservation (eventfull_audio_alsa); accesskit_unix, pinned by egui, still takes zbus 5
+    { crate = "zbus@5.19.0", reason = "accesskit_unix (AT-SPI through egui-winit) requires it; goes with accesskit's move to zbus 6" },
+    { crate = "zbus_macros@5.19.0", reason = "zbus 5 through accesskit_unix requires it; goes with accesskit's move to zbus 6" },
     { crate = "rustc-hash@1.1.0", reason = "naga and wgpu-core 30 require it; goes with wgpu's move to rustc-hash 2" },
     # ve_theme renders its SVG icons with resvg 0.45, whose usvg and tiny-skia take the older kurbo and png
     { crate = "kurbo@0.11.3", reason = "resvg 0.45 (ve_theme's icons) requires it; goes with vhrd_egui's move to a newer resvg" },

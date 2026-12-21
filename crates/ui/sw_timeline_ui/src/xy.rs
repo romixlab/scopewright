@@ -7,7 +7,7 @@ use crate::linked;
 use eventfull_time::Clock;
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::xy::{XyFrame, XyLayer, XyResponse, XyView};
-use eventfull_view::xy::{XyChannel, XyError, XyPath, XyPathBuilder, XyTracks, read_path};
+use eventfull_view::xy::{XyChannel, XyError, XyPath, XyTracks, read_path};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -162,7 +162,7 @@ fn shifted(path: XyPath, shift: Ticks) -> Result<XyPath, XyError> {
     if shift.0 == 0 {
         return Ok(path);
     }
-    let mut b = XyPathBuilder::new(false);
+    let mut b = XyPath::new(false);
     let mut starts = path.pieces().iter().peekable();
     for (i, &tick) in path.ticks().iter().enumerate() {
         if starts.next_if(|s| **s == i).is_some() {
@@ -173,7 +173,7 @@ fn shifted(path: XyPath, shift: Ticks) -> Result<XyPath, XyError> {
         };
         b.push(tick, x, y, None).map_err(XyError::Path)?;
     }
-    Ok(b.finish())
+    Ok(b)
 }
 
 /// The XY view widget: the pair it is bound to, drawn against each other.

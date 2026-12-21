@@ -211,15 +211,12 @@ fn unroll_after_calls_leaves_every_row_in_view() {
     h.snapshot_options("device_api_unrolled", &sw_ui_testkit::snapshot_options());
 }
 
-/// On a PC no capture backend serves (Linux), the Devices page says why no sound card is listed, and "Audio input…"
+/// On a PC no capture backend serves (macOS), the Devices page says why no sound card is listed, and "Audio input…"
 /// opens the audio input panel, which says the same (DEV-19, DEV-20).
 #[test]
 fn audio_input_opens_from_the_devices_page_where_no_backend_lists_sound_cards() {
     use eventfull_audio_in::{MissingOwned, NoBackend};
-    let why = MissingOwned::NotBuilt {
-        system: "Linux".to_owned(),
-        through: "ALSA or PipeWire".to_owned(),
-    };
+    let why = MissingOwned::NotBuilt { system: "macOS".to_owned(), through: "Core Audio".to_owned() };
     let session = TestSession::new("roman", [1; 16]);
     let port = sw_devices::SoundPort::new(Arc::new(FakeHub::new()), Arc::new(NoBackend::new(why.clone())));
     session.commands().use_hub(Arc::new(port));
