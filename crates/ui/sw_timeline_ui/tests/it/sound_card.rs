@@ -1,5 +1,5 @@
 //! A sound card's take draws where it stands on the session's time while it records (TL-279): follow, at the session's
-//! now, shows its newest sample.
+//! now, shows its newest sample. A second take in one session draws beside the first (TL-281).
 
 use crate::record::Bench;
 use crate::{harness, settle};
@@ -25,6 +25,8 @@ const S: i64 = 1_000_000_000;
 const BLOCK_NS: i64 = S / 100;
 /// How many blocks the card delivers: 3 s of sound.
 const BLOCKS: i64 = 300;
+/// How many blocks each of two takes holds, 1.4 s: past its first sealed samples, so the lane draws them all.
+const TAKE_BLOCKS: i64 = 140;
 /// The role the card is bound to.
 const ROLE: &str = "mic0";
 /// Item id of the format in `AudioInputApi`.
@@ -47,17 +49,28 @@ impl Blocks {
     }
 }
 
-/// The fake card, its one stream delivering a block only when the test lets it.
+/// The card's end of [Blocks].
+type Gate = (Receiver<()>, Sender<()>);
+
+/// The fake card, its streams each delivering a block only when the test lets it.
 struct SlowCard {
     card: FakeInput,
-    gate: Mutex<Option<(Receiver<()>, Sender<()>)>>,
+    /// The gates of the streams still to open, the last first.
+    gates: Mutex<Vec<Gate>>,
 }
 
 impl SlowCard {
-    fn new() -> (Self, Blocks) {
-        let ((due, wait), (told, written)) = (channel(), channel());
+    /// The card and the blocks of each of its `TAKES` streams, in the order they open.
+    fn new<const TAKES: usize>() -> (Self, [Blocks; TAKES]) {
+        let mut gates = Vec::new();
+        let blocks = std::array::from_fn(|_| {
+            let ((due, wait), (told, written)) = (channel(), channel());
+            gates.push((wait, told));
+            Blocks { due, written }
+        });
+        gates.reverse();
         let card = FakeInput::new(FakeEndpoint::umc202hd());
-        (Self { card, gate: Mutex::new(Some((wait, told))) }, Blocks { due, written })
+        (Self { card, gates: Mutex::new(gates) }, blocks)
     }
 }
 
@@ -82,7 +95,7 @@ impl AudioInput for SlowCard {
 
     fn open(&self, id: &str, format: Format, period: Period) -> Result<SlowStream, RefusalOwned> {
         let stream = self.card.open(id, format, period)?;
-        let (due, written) = self.gate.lock().expect("not poisoned").take().expect("the test records once");
+        let (due, written) = self.gates.lock().expect("not poisoned").pop().expect("a take the test asked for");
         Ok(SlowStream { stream, due, written, step: Step::Waits })
     }
 }
@@ -140,19 +153,17 @@ impl CaptureStream for SlowStream {
     }
 }
 
-/// Binds the card to [ROLE], mounts it and records its samples from now on.
-fn record_card(bench: &Bench) -> Blocks {
+fn role() -> RoleOwned {
+    RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"))
+}
+
+/// Binds the card to [ROLE] and mounts it, its format set, for `TAKES` takes.
+fn plug_card<const TAKES: usize>(bench: &Bench) -> [Blocks; TAKES] {
     let (card, blocks) = SlowCard::new();
     bench.commands.use_hub(Arc::new(SoundPort::new(Arc::new(FakeHub::new()), Arc::new(card))));
     let served = bench.commands.clone().served();
     let cx = CallContext::local();
-    let role = || RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
     let key = DeviceKeyOwned(MaxLen::new(format!("{SOUND_KEY_PREFIX}{UMC202HD_ID}")).expect("short"));
-    let source = SourceRefOwned {
-        role: role(),
-        path: MaxLen::new("samples".to_owned()).expect("short"),
-    };
-    let sources = MaxLen::new(vec![source]).expect("one source");
     bench.run(async {
         served.hub().bind(&cx, role(), key).await.expect("the card is found");
         served.hub().connect(&cx, role()).await.expect("bound");
@@ -161,13 +172,27 @@ fn record_card(bench: &Bench) -> Blocks {
         let format = Some(AT_96K).to_ww_bytes_owned().expect("encodes");
         let slot = served.devices(&cx, index).await.expect("mounted");
         slot.write(&cx, &[FORMAT], format).await.expect("the format is set");
-        let spec = RecordSpecOwned {
-            sources: Some(sources),
-            onto: RecordOntoOwned::Own { name: None },
-        };
-        served.capture().record(&cx, spec).await.expect("records");
     });
     blocks
+}
+
+/// Records the card's samples from now on.
+fn record_card(bench: &Bench) {
+    let source = SourceRefOwned {
+        role: role(),
+        path: MaxLen::new("samples".to_owned()).expect("short"),
+    };
+    let spec = RecordSpecOwned {
+        sources: Some(MaxLen::new(vec![source]).expect("one source")),
+        onto: RecordOntoOwned::Own { name: None },
+    };
+    let served = bench.commands.clone().served();
+    bench.run(async { served.capture().record(&CallContext::local(), spec).await }).expect("records");
+}
+
+fn stop(bench: &Bench) {
+    let served = bench.commands.clone().served();
+    bench.run(async { served.capture().stop(&CallContext::local(), None).await }).expect("stops");
 }
 
 /// The card's run, while it records.
@@ -197,7 +222,8 @@ fn follow_shows_the_newest_sample_of_a_card_that_starts_late() {
     let mut h = harness(bench.commands.clone());
     settle(&mut h);
     bench.clock.now_ns.store(83 * S, Ordering::SeqCst);
-    let blocks = record_card(&bench);
+    let [blocks] = plug_card(&bench);
+    record_card(&bench);
     settle(&mut h);
     for block in 0..BLOCKS {
         let now = 85 * S + block * BLOCK_NS;
@@ -223,8 +249,30 @@ fn follow_shows_the_newest_sample_of_a_card_that_starts_late() {
 
     let stood = bench.commands.captures().place_of(run).expect("described");
     bench.clock.now_ns.store(90 * S, Ordering::SeqCst);
-    let served = bench.commands.clone().served();
-    bench.run(async { served.capture().stop(&CallContext::local(), None).await }).expect("stops");
+    stop(&bench);
     let stands = bench.commands.captures().place_of(run).expect("described");
     assert_eq!(stands, stood, "Stop leaves the take where it stood");
+}
+
+/// Takes of [TAKE_BLOCKS] each, from 1 s and from 4 s on: while the second records, both draw on the card's lane.
+#[test]
+fn a_second_take_draws_beside_the_first_while_it_records() {
+    let bench = Bench::new();
+    let mut h = harness(bench.commands.clone());
+    settle(&mut h);
+    let takes: [Blocks; 2] = plug_card(&bench);
+    for (from, blocks) in [1, 4].into_iter().zip(&takes) {
+        if from > 1 {
+            stop(&bench);
+        }
+        bench.clock.now_ns.store(from * S, Ordering::SeqCst);
+        record_card(&bench);
+        for block in 1..=TAKE_BLOCKS {
+            bench.clock.now_ns.store(from * S + block * BLOCK_NS, Ordering::SeqCst);
+            blocks.deliver();
+        }
+        settle(&mut h);
+    }
+    assert_eq!(h.state().panel.error(), None);
+    h.snapshot_options("sound_card_second_take", &sw_ui_testkit::snapshot_options());
 }

@@ -1178,10 +1178,19 @@ This file is the single source of truth for what Scopewright does, what is broke
     length before that, so a card that starts late stands right too (`sw_capture/src/sound.rs` `Telling`,
     `sw_commands/src/sound_take.rs` `Place`). Stop leaves it there; a take that fails takes the place back.
   - Tests: `sw_timeline_ui/tests/it/sound_card.rs`, `sw_capture/tests/it/sound.rs`.
-- 🐛 **TL-281 A sound card's second take hides its first** (bug): a card recorded twice in one session draws nothing
-  while the second take records, then the second alone: the first take's put shows the whole track, and the second's
-  replaces it. A take needs an open put from its first block and one over its own span at Stop, as TL-273 and TL-261
-  give a device's stream.
+- ✅ **TL-281 A sound card's second take shows beside its first** (bug, fixed): a card recorded twice in one session
+  drew nothing while the second take recorded, then the second alone. The first take's put showed the whole track, and
+  the second's replaced it.
+  - Done: a take shows with an open put on its own clock from its first frame (`sw_commands/src/sound_take.rs`
+    `Place::place`); Stop replaces it with one over the take's own span (`sw_session/src/file.rs` `add_recorded`). A
+    take that fails takes the open put back.
+  - Tests: `sw_commands/tests/it/sound_card.rs` (`a_cards_second_take_draws_live_and_leaves_the_first`),
+    `sw_timeline_ui/tests/it/sound_card.rs` (the snapshot `sound_card_second_take`).
+- 🐛 **TL-282 A recording card's wave trails its newest sample** (bug): while a card records, its wave can end before
+  the newest sample while its blocks reach it. The timeline reads at most 512 B of raw samples per point of the lane
+  (eventfull's `raw_bytes_per_px`), and samples not sealed yet have no summary. A lane of 712 points draws 0.47 s of
+  96 kHz stereo past the last sealed chunk, and a chunk holds 1.37 s. eventfull needs a summary of a live series' open
+  frames.
 - ✅ **TL-276 Not recording between recordings**: every lane marks the time its source did not record with a quiet
   hatched band, named "not recording" where it fits: before its first recording, between two, and after a stopped
   last one up to now (eventfull's TL-277). The playhead and the live edge stay as they were.

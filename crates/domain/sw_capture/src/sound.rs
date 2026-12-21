@@ -78,8 +78,9 @@ pub struct Taken {
 /// run, or tells why there is none.
 pub type TakeDone = Box<dyn FnOnce(Result<Taken, SoundTakeError>) + Send>;
 
-/// Gets the clock a take's run counts on and how long before the call its tick 0 was, the take's first frame.
-pub type TakeStands = Box<dyn FnMut(ClockKey, Nanos<i64>) + Send>;
+/// Gets a take's recorder, which names its run, its tracks and the clock it counts on, and how long before the call
+/// that clock's tick 0 was, the take's first frame.
+pub type TakeStands = Box<dyn FnMut(&Recorder, Nanos<i64>) + Send>;
 
 /// What a take's thread calls as the take goes on.
 pub struct TakeCalls {
@@ -124,7 +125,7 @@ impl SoundTake {
     ) -> Result<Self, SoundTakeError> {
         let recorder = Recorder::begin(store, source, options)?;
         let run = recorder.run();
-        (calls.stands)(recorder.clock().key(), Nanos::new(0));
+        (calls.stands)(&recorder, Nanos::new(0));
         if let Err(refusal) = stream.start() {
             closed(recorder);
             return Err(SoundTakeError::Refused(refusal));
@@ -210,7 +211,7 @@ impl Telling {
         if take.length.get() > 0
             && let Some(mut stands) = self.stands.take()
         {
-            stands(recorder.clock().key(), lasts(take.length, self.rate));
+            stands(recorder, lasts(take.length, self.rate));
         }
         let marks = Count::new((take.marks.len() as u64).saturating_add(take.marks_dropped.get()));
         let grown = take.length >= self.due;

@@ -25,6 +25,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A stream recorded again in one session draws its events live, not only after Stop (TL-273).
 - The Timeline tile's yellow light goes out once the analyses are read again or another project opens (TL-280).
 - A sound card's lane stands at the session's time while it records, so follow shows its newest sample (TL-279).
+- A sound card's second take in a session draws while it records, and the first stays visible (TL-281).
 
 ## [0.32.0] - 2026-12-21
 
