@@ -225,6 +225,13 @@ impl Session {
         self.named.store(true, Ordering::Release);
     }
 
+    /// Names the session [UNTITLED](crate::UNTITLED) again, as no name was given: the untitled project that takes a
+    /// closed one's place keeps no name of the one before.
+    pub(crate) fn forget_name(&self) {
+        *locked(&self.name) = MaxLen::new(crate::UNTITLED.to_owned()).expect("the name is short");
+        self.named.store(false, Ordering::Release);
+    }
+
     /// The name the person gave the session, if they did.
     pub(crate) fn given_name(&self) -> Option<String> {
         self.named.load(Ordering::Acquire).then(|| locked(&self.name).as_str().to_owned())

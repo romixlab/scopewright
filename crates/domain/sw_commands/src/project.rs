@@ -391,6 +391,9 @@ pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()>
     if let Some(project) = project.as_mut() {
         after_close(project, after);
     }
+    if after == After::Untitled {
+        session.forget_name();
+    }
     moved(session);
     Ok(())
 }

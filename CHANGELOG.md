@@ -5,6 +5,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Fixed
+
+- Closing the demo project names the untitled project that follows untitled again, not Demo (PLAT-60).
+
 ## [0.30.0] - 2026-12-21
 
 ### Added

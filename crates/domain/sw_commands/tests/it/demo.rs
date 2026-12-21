@@ -9,7 +9,7 @@ use crate::rate::SNAPSHOTS;
 use sw_api::Scopewright as _;
 use sw_api_types::WidgetSourceOwned;
 use sw_layouts_api::Layouts as _;
-use sw_session_api::{JobStateOwned, Jobs as _, Session as _, Tapes as _};
+use sw_session_api::{JobStateOwned, Jobs as _, Project as _, Session as _, Tapes as _};
 
 #[tokio::test(start_paused = true)]
 async fn the_demo_opens_every_scene_as_a_tape_with_its_analyses() {
@@ -69,4 +69,24 @@ async fn a_process_without_the_xy_view_opens_the_demo_without_it() {
     assert_eq!(tapes.len(), sw_demo::Take::ALL.len(), "every scene");
     let widgets = bench.served.layouts().widgets(&person).await.expect("readable").into_inner();
     assert!(widgets.iter().all(|widget| widget.kind.as_str() != sw_jobs::xy::XY_VIEW), "{widgets:?}");
+}
+
+/// The demo's project closed leaves an untitled one in its place, its name gone with it.
+#[tokio::test(start_paused = true)]
+async fn the_demo_closed_leaves_an_untitled_project() {
+    let bench = Bench::new();
+    bench.commands.set_snapshots(&SNAPSHOTS);
+    let person = Bench::person();
+    let session = bench.served.session();
+    session.demo(&person).await.expect("the demo opens");
+    session.project().discard_and_close(&person).await.expect("closed");
+    let names: Vec<_> = session
+        .list(&person)
+        .await
+        .expect("readable")
+        .iter()
+        .map(|info| info.name.as_str().to_owned())
+        .collect();
+    assert_eq!(names, [sw_commands::UNTITLED], "no name of the demo's left");
+    assert_eq!(bench.commands.session_name(), sw_commands::UNTITLED, "nor in the window's title");
 }
