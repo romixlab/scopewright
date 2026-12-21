@@ -8,7 +8,9 @@ use eventfull_audio_in::{
 };
 use std::sync::Arc;
 use sw_api::Caller;
+use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_devices_api::SOUND_KEY_PREFIX;
+use sw_api::sw_session_api::SourceTakesOwned;
 use sw_tree::Path;
 use sw_tree::device::{self, Reached};
 use wire_weaver::by_path::PathOp;
@@ -38,6 +40,8 @@ pub struct Card {
     /// Whether the session's own process serves it, an endpoint of the session's PC; `None` when the hub's list does
     /// not say.
     pub here: Option<bool>,
+    /// How its recordings are laid out on tracks; `None` while the session does not list its samples.
+    pub takes: Option<SourceTakesOwned>,
 }
 
 /// The card's readings of its stream: of the one that records, or of the last one after it stopped.
@@ -98,6 +102,7 @@ pub async fn card(api: Caller, role: String) -> Result<Reach, String> {
         period,
         setup,
         here: served_here(&api, &role).await,
+        takes: takes_of(&api, &role).await,
     };
     Ok(Reach::Up(Box::new(card)))
 }
@@ -133,6 +138,13 @@ async fn served_here(api: &Caller, role: &str) -> Option<bool> {
     let devices = api.hub().devices(&cx).await.ok()?.into_inner();
     let device = devices.iter().find(|device| device.role.as_ref().is_some_and(|bound| bound.0.as_str() == role))?;
     Some(device.key.0.starts_with(SOUND_KEY_PREFIX))
+}
+
+/// How the recordings of the card of `role` are laid out on tracks, as the session's sources tell it.
+async fn takes_of(api: &Caller, role: &str) -> Option<SourceTakesOwned> {
+    let sources = api.session().sources().list(&api.cx()).await.ok()?.into_inner();
+    let samples = |source: &SourceRefOwned| source.role.0.as_str() == role && source.path.as_str() == SAMPLES;
+    sources.into_iter().find(|info| samples(&info.source))?.takes
 }
 
 /// The model of the API of the card of `role`; `None` when no device is connected.

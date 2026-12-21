@@ -7,6 +7,7 @@ use crate::view::{Asked, Form, View};
 use egui::{ComboBox, DragValue, Grid, Response, RichText, TextEdit, Ui, WidgetType};
 use eventfull_audio_in::{CHANNEL_NOTE_MAX, ChannelSetupOwned, Format, Gain, InputKind, Period, SetupOwned};
 use exact_units::Nanos;
+use sw_api::sw_session_api::SourceTakesOwned;
 use sw_audio_in::{Act, Card, Phase, words};
 use ve_theme::{ActionButton, Tone, UiExt as _};
 
@@ -57,6 +58,7 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, card: &Card, form: &mut Form, phase
             })
             .response
             .on_disabled_hover_text(why.unwrap_or_default());
+            wanted = wanted.or_else(|| tracks(ui, card, form.format, why));
             let device = device_why(view, phase);
             if view.card().is_some() {
                 wanted = wanted.or_else(|| gain_row(ui, card, device)).or_else(|| mute_row(ui, card, device));
@@ -95,7 +97,12 @@ fn summary(card: &Card, phase: Phase) -> String {
     } else {
         ""
     };
-    format!("{format} · period {} · {gain}{fixed}", words::millis(period))
+    let tracks = card
+        .takes
+        .as_ref()
+        .map(sw_panels::take_layout_summary)
+        .map_or_else(String::new, |tracks| format!(" · {tracks}"));
+    format!("{format} · period {} · {gain}{tracks}{fixed}", words::millis(period))
 }
 
 /// Why the device's gain and mute cannot be set now; `None` when they can.
@@ -177,6 +184,16 @@ fn period_row(ui: &mut Ui, card: &Card, form: &mut Form, why: Option<&str>) -> O
         }
         act
     })
+}
+
+/// Which channels a recording keeps and the tracks they go onto (TL-296); shown at the default layout, off, while the
+/// session does not list the card's samples. Before a format is set, the channels are those of the device's own.
+fn tracks(ui: &mut Ui, card: &Card, format: Option<Format>, why: Option<&str>) -> Option<Act> {
+    let unlisted = card.takes.is_none().then_some("The session does not list the card's samples yet");
+    let format = format.or(card.format).or(card.probe.device_format);
+    let layout = card.takes.as_ref().map(|takes| takes.layout.clone()).unwrap_or_default();
+    let takes = SourceTakesOwned { channels: format.map(|format| format.channels), layout };
+    sw_panels::take_layout(ui, &takes, why.or(unlisted)).map(Act::LayOut)
 }
 
 /// The device's gain stage now, and setting it to 0 dB.

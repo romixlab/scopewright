@@ -56,7 +56,7 @@ pub struct AudioInPanel {
 impl AudioInPanel {
     /// The panel of the card of `role` over `api`, the command API behind its gate.
     pub fn new(api: Api, role: String) -> Self {
-        let cards = sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles));
+        let cards = sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Sources));
         let view = View { role, ..View::default() };
         Self {
             api,
@@ -247,6 +247,7 @@ fn set(name: &str) -> String {
         "audio-in.setup" => "Setup saved: recordings keep it".to_owned(),
         "audio-in.gain" => "Device gain set".to_owned(),
         "audio-in.label" => "Label set".to_owned(),
+        "audio-in.lay-out" => "Tracks set: from the next recording on".to_owned(),
         "audio-in.mute" => "Device mute set".to_owned(),
         other => format!("Done: {other}"),
     }

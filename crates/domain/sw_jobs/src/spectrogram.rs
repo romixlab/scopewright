@@ -228,7 +228,7 @@ pub(crate) fn channels_of(store: &Store, input: TrackRef) -> Option<u32> {
 fn is_sound(store: &Store, input: TrackRef) -> bool {
     let Ok(described) = store.described(input.run) else { return false };
     let mut tracks = described.tracks.values();
-    tracks.any(|def| def.label == sw_sound::LABEL && describe::track_def_id(def) == input.track)
+    tracks.any(|def| sw_sound::is_sound(def) && describe::track_def_id(def) == input.track)
 }
 
 /// A sound lane's Analyse ▸ Spectrogram; one more beside those it has is a lane of its own (TL-249).

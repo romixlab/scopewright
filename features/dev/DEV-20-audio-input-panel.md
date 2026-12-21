@@ -24,8 +24,8 @@ tests:
 
 The `audio-input` view, the dedicated view of `AudioInputApi`, draws one role's sound card as the design in
 `prj/P2482-scopewright/design/audio-input-ui/` does: header with phase and notices, then folds for the input, the probe
-(formats taken, rate notes, offers), the recording settings (format, period, device gain and mute, the hardware setup),
-the recording (Record and Stop, levels, clock fit, stream, continuity counters) and the notices, each with the system
+(formats taken, rate notes, offers), the recording settings (format, period, tracks (TL-296), device gain and mute, the hardware
+setup), the recording (Record and Stop, levels, clock fit, stream, continuity counters) and the notices, each with the system
 settings page to open (native only, for a card the session's own process serves, from a named thread). Everything comes
 from the card's API: the card reread every 2 s and on device changes, its readings every 250 ms while it records; the level bars
 follow its live stream (TL-301).

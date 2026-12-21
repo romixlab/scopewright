@@ -1,7 +1,7 @@
 //! A lane's sound: the runs of files on one track played as one, silence between them (FILE-7).
 
 use crate::track::div_ceil;
-use crate::{LABEL, SoundError, TrackSound, TrackStream};
+use crate::{SoundError, TrackSound, TrackStream};
 use eventfull_core::TrackId;
 use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream, TICKS_PER_SECOND};
 use eventfull_store::{Store, describe};
@@ -117,7 +117,7 @@ fn sounds(captures: &Captures) -> Result<Vec<TrackSound>, SoundError> {
     let mut sounds = Vec::new();
     for (run, _) in state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed) {
         let described = store.described(*run)?;
-        for def in described.tracks.values().filter(|def| def.label == LABEL) {
+        for def in described.tracks.values().filter(|def| crate::is_sound(def)) {
             match TrackSound::open(captures, *run, describe::track_def_id(def)) {
                 Ok(sound) => sounds.push(sound),
                 Err(SoundError::NotSound(_)) => {}

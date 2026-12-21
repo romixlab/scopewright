@@ -9,6 +9,7 @@ use sw_capture::Captures;
 use sw_sound::{Encoding, Opened, SoundError, SoundFile, Stored, TrackSound, write, write_paced};
 use sw_sound_testkit::Clip;
 
+mod events;
 mod lane;
 mod spectrogram;
 mod spectrum;

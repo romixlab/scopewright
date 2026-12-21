@@ -5,7 +5,7 @@ use std::sync::Arc;
 use sw_describe::Describers;
 
 /// The describers of the acts of the Who track, the transactions of a bus's I2C track, the chunks a UART received, the
-/// bursts of a bursts track and the frames a CAN bus received.
+/// bursts of a bursts track, the frames a CAN bus received and what happened to a sound card's stream.
 pub(crate) fn describers() -> Describers {
     let mut all = Describers::default();
     all.register(Arc::new(sw_session::ActDescriber));
@@ -13,6 +13,9 @@ pub(crate) fn describers() -> Describers {
     all.register(Arc::new(sw_uart::ChunkDescriber));
     all.register(Arc::new(sw_jobs::BurstDescriber));
     all.register(Arc::new(sw_can::FrameDescriber));
+    // a sound card records natively only, as `sw_sound` is a dependency there
+    #[cfg(not(target_arch = "wasm32"))]
+    all.register(Arc::new(sw_sound::EventDescriber));
     all
 }
 

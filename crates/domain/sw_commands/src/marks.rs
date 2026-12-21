@@ -134,6 +134,16 @@ pub(crate) fn demo_failed(error: &dyn core::error::Error) {
     );
 }
 
+/// How each source is recorded was not read from its file (TL-296), because of `error`: the sources take the defaults.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn take_layouts_not_read(error: &dyn core::fmt::Display) {
+    logweaver_marks::warn!(
+        name: "sources.not_read",
+        "how the sources are recorded was not read: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
 /// The take of the sound card's input under `role` placed no run on a tape (DEV-19), because of `error`.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn sound_not_placed(role: &str, error: &dyn core::fmt::Display) {

@@ -59,9 +59,25 @@ fn device(ui: &mut Ui, shown: &Shown, role: &str, sources: &[&SourceInfoOwned], 
         for source in sources {
             let asked = ui.push_id(source.source.path.as_str(), |ui| row(ui, shown, source, picked)).inner;
             ask = ask.take().or(asked);
+            ask = ask.take().or(takes(ui, shown, source));
         }
     });
     ask
+}
+
+/// Why nothing of a layout changes while its source records.
+const RECORDS: &str = "The source records now: stop it first. The layout counts from the next recording on";
+
+/// How `source`'s next recording is laid out, for one with a choice; the command a change asks for. While it
+/// records, it is shown and does not change.
+fn takes(ui: &mut Ui, shown: &Shown, source: &SourceInfoOwned) -> Ask {
+    let takes = source.takes.as_ref()?;
+    let why = shown.recorded.contains(&Key::of(&source.source)).then_some(RECORDS);
+    let layout = ui
+        .indent(("takes", source.source.path.as_str()), |ui| sw_panels::take_layout(ui, takes, why))
+        .inner?;
+    let what = format!("Lay out {}", source.source.role.0.as_str());
+    Some((Command::LayOut(source.source.clone(), layout), what))
 }
 
 /// One source: its check box, what kind it is and, while it records, a badge.

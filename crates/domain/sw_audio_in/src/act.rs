@@ -13,6 +13,7 @@ use exact_units::units::Channel;
 use sw_api::Caller;
 use sw_api::sw_api_types::{RoleOwned, SourceRefOwned};
 use sw_api::sw_capture_api::{RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
+use sw_api::sw_session_api::TakeLayoutOwned;
 use wire_weaver::by_path::PathOp;
 use wire_weaver::derive_shrink_wrap;
 use ww_api::prelude::{MaxLen, SerializeShrinkWrapOwned};
@@ -33,6 +34,8 @@ pub enum Act {
         /// The channel, or `None` for the master gain.
         channel: Option<Index<Channel, u16>>,
     },
+    /// How its recordings are laid out on tracks, from the next one on.
+    LayOut(TakeLayoutOwned),
     /// The device's mute.
     Mute(bool),
     /// A new probe of the device.
@@ -54,12 +57,14 @@ pub enum Act {
 
 impl Act {
     /// The name of the request, for the promise client.
+    // spirit-level: allow(function-complexity) one name per variant, a split would scatter them
     pub fn name(&self) -> &'static str {
         match self {
             Self::Format(_) => "audio-in.format",
             Self::Period(_) => "audio-in.period",
             Self::Setup(_) => "audio-in.setup",
             Self::Gain { .. } => "audio-in.gain",
+            Self::LayOut(_) => "audio-in.lay-out",
             Self::Mute(_) => "audio-in.mute",
             Self::Probe => "audio-in.probe",
             Self::Record => "audio-in.record",
@@ -110,6 +115,10 @@ pub async fn act(api: Caller, role: String, act: Act) -> Result<Acted, String> {
             let stopped = api.capture().stop(&api.cx(), Some(samples(role)?)).await;
             stopped.map(|_tape| Acted::Stopped).map_err(|e| e.to_string())
         }
+        Act::LayOut(layout) => {
+            let laid = api.session().sources().lay_out(&api.cx(), source(role)?, layout).await;
+            laid.map(|()| Acted::Set).map_err(|e| e.to_string())
+        }
         Act::Bind(key) => place::bind(&api, role, key).await.map(|()| Acted::Bound),
         Act::Label { key, text } => place::label(&api, key, text).await.map(|()| Acted::Set),
         asked => ask(&api, &role, asked).await,
@@ -138,7 +147,7 @@ fn request(act: Act) -> Result<(&'static str, PathOp), String> {
         Act::Gain { gain, channel } => ("set_device_gain", false, encode(&GainArgs { gain, channel })),
         Act::Mute(mute) => ("set_mute", false, encode(&MuteArgs { mute })),
         Act::Probe => ("reprobe", false, Ok(Vec::new())),
-        Act::Record | Act::Stop | Act::Bind(_) | Act::Label { .. } => {
+        Act::Record | Act::Stop | Act::LayOut(_) | Act::Bind(_) | Act::Label { .. } => {
             return Err(format!("{} goes to the session, not the card", act.name()));
         }
     };
@@ -155,9 +164,14 @@ async fn record(api: &Caller, role: String) -> Result<Acted, String> {
 
 /// The samples of the card of `role`, as the one source a record or a stop names: the other sources go on.
 fn samples(role: String) -> Result<MaxLen<Vec<SourceRefOwned>, RECORD_SOURCES_MAX>, String> {
+    MaxLen::new(vec![source(role)?]).map_err(|e| format!("too many sources: {e:?}"))
+}
+
+/// The samples of the card of `role`, as the session names the source.
+fn source(role: String) -> Result<SourceRefOwned, String> {
     let role = RoleOwned(MaxLen::new(role).map_err(|e| format!("the role's name is too long: {e:?}"))?);
     let path = MaxLen::new(SAMPLES.to_owned()).map_err(|e| format!("the source's path is too long: {e:?}"))?;
-    MaxLen::new(vec![SourceRefOwned { role, path }]).map_err(|e| format!("too many sources: {e:?}"))
+    Ok(SourceRefOwned { role, path })
 }
 
 /// `value` as the card decodes it.

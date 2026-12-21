@@ -8,24 +8,26 @@
 //! by itself when the device goes. A take that ended with no frame leaves no run on a tape, and nothing on the session.
 //! What the card is and how it was set goes with the run twice: the recorder keeps the endpoint's source in the run's
 //! settings, and its sound item ([sw_sound::card_source]) gives the lane its line and names the take: its role and its
-//! number, one more than the highest of the role's takes on the project's tapes. The endpoint's server keeps how the
+//! number, one more than the highest of the role's takes on the project's tapes. Its channels go onto the tracks the
+//! role's layout says, those of the role's last take or its own (TL-296). The endpoint's server keeps how the
 //! take stands for its clients.
 
 use crate::lock::locked;
 use crate::marks;
 use crate::state::Session;
-use eventfull_audio_record::{Recorder, RecorderOptions, Recording};
+use eventfull_audio_record::{Recorder, RecorderOptions, Recording, Route, Spread, begun_by};
 use std::sync::{Arc, OnceLock, Weak};
-use sw_api_types::{SourceRefOwned, TapeId};
+use sw_api_types::{RunId, SourceRefOwned, TapeId};
 use sw_capture::eventfull_store::{RunOptions, Store};
 use sw_capture::{CaptureError, Captures, ClockKey, FactRef, SoundTake, SoundTakeError, TakeCalls, Taken, Tick, TrackId};
 use sw_devices::{SoundError, SoundInput, SoundOpened};
 use sw_items::tape::FILE_NAME_MAX;
 use sw_session::{Joins, Recorded, RunKind};
+use sw_session_api::{TakeLayoutOwned, TakeOnto, TakeSpread};
 use sw_sound::TakeName;
 use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
-use ww_si::units::Item;
+use ww_si::units::{Channel, Item};
 use ww_si::{Count, Nanos};
 
 /// A sound card's input picked for a recording, opened.
@@ -36,21 +38,24 @@ pub(crate) struct Opened {
     input: Arc<dyn SoundInput>,
     /// Its stream, and what it is and how it was set.
     opened: SoundOpened,
+    /// How the take is laid out on tracks.
+    layout: TakeLayoutOwned,
 }
 
 /// The takes of a session's recording, until it stops.
 #[derive(Default)]
 pub(crate) struct Takes(std::sync::Mutex<Vec<(String, SoundTake)>>);
 
-/// Opens `input`, the sound card's input under `role`, at the format and period set on it.
+/// Opens `input`, the sound card's input under `role`, at the format and period set on it, for a take laid out as
+/// `layout`.
 ///
 /// # Errors
 ///
 /// [Error::unavailable] with the reason: no format set, a notice that keeps the recording from starting, or the
 /// device's refusal.
-pub(crate) fn open(role: &str, input: &Arc<dyn SoundInput>) -> Result<Opened, Error> {
+pub(crate) fn open(role: &str, input: &Arc<dyn SoundInput>, layout: TakeLayoutOwned) -> Result<Opened, Error> {
     match input.open() {
-        Ok(opened) => Ok(Opened { role: role.to_owned(), input: Arc::clone(input), opened }),
+        Ok(opened) => Ok(Opened { role: role.to_owned(), input: Arc::clone(input), opened, layout }),
         Err(error) => Err(refused(role, &error)),
     }
 }
@@ -68,8 +73,9 @@ fn refused(role: &str, error: &SoundError) -> Error {
 /// [Error::unavailable] when a take does not begin: its device refused to start, or no thread was left for it.
 pub(crate) fn begin(session: &Arc<Session>, tape: TapeId, opened: Vec<Opened>) -> Result<(), Error> {
     let mut begun = Vec::with_capacity(opened.len());
-    for Opened { role, input, opened } in opened {
-        match take(session, tape, &role, (input, opened)) {
+    for opened in opened {
+        let role = opened.role.clone();
+        match take(session, tape, opened) {
             Ok(take) => begun.push((role, take)),
             Err(error) => {
                 stop_all(begun);
@@ -81,13 +87,9 @@ pub(crate) fn begin(session: &Arc<Session>, tape: TapeId, opened: Vec<Opened>) -
     Ok(())
 }
 
-/// Begins the take of `opened`, the input under `role`, placed where the session's clock stands as it starts.
-fn take(
-    session: &Arc<Session>,
-    tape: TapeId,
-    role: &str,
-    (input, opened): (Arc<dyn SoundInput>, SoundOpened),
-) -> Result<SoundTake, SoundTakeError> {
+/// Begins the take of `opened`, placed where the session's clock stands as it starts.
+fn take(session: &Arc<Session>, tape: TapeId, opened: Opened) -> Result<SoundTake, SoundTakeError> {
+    let Opened { role, input, opened, layout } = opened;
     let SoundOpened { stream, source } = opened;
     let (nonce, captures) = {
         let mut tapes = session.tapes();
@@ -96,13 +98,21 @@ fn take(
     let store = Arc::clone(captures.store());
     // the wall time of the start tells this stream's clock from the endpoint's others
     let epoch = captures.session().wall_zero().0.saturating_add(session.clock.now().raw()).cast_unsigned();
-    let take = TakeName {
-        role: role.to_owned(),
-        number: next_number(session, &store, role),
-    };
+    let last = last_take(session, &store, &role);
+    let number = Count::new(last.map_or(0, |(number, _)| number.get()).saturating_add(1));
+    let take = TakeName { role: role.clone(), number };
     let mut options = RecorderOptions::new(RunOptions { nonce, ..RunOptions::deterministic() }, epoch);
-    options.number = take.number;
-    options.application = sw_sound::card_source(&source, &take).and_then(|card| sw_sound::source_item(&card).ok());
+    // the lanes say which source they are from
+    options.label.clone_from(&role);
+    options.number = number;
+    options.route = route(&layout);
+    options.begun_by = match (layout.onto, last) {
+        (TakeOnto::New, _) => Some(number),
+        (_, Some((_, run))) => begun_by(&store, run)?,
+        (_, None) => None,
+    };
+    options.application = sw_sound::card_source(&source, &take, held(&layout, source.stream.format.channels))
+        .and_then(|card| sw_sound::source_item(&card).ok());
     let name = MaxLen::new(sw_actors::clipped(&source.endpoint.name, FILE_NAME_MAX)).ok();
     let place = Place {
         session: Arc::downgrade(session),
@@ -110,7 +120,7 @@ fn take(
         captures,
         clock: Arc::new(OnceLock::new()),
         open: Arc::new(OnceLock::new()),
-        role: role.to_owned(),
+        role,
         name,
     };
     let (stands, refused) = (place.clone(), place.clone());
@@ -124,18 +134,37 @@ fn take(
     SoundTake::begin(&store, (stream, &source), options, calls).inspect_err(|_| refused.take_back())
 }
 
-/// The number of the next take of `role`: one more than the highest on the project's tapes, 1 for the first.
-fn next_number(session: &Session, store: &Store, role: &str) -> Count<Item, u32> {
+/// Which channels of the card go onto which tracks, as `layout` says.
+fn route(layout: &TakeLayoutOwned) -> Route {
+    let spread = match layout.spread {
+        TakeSpread::Apart => Spread::Apart,
+        TakeSpread::Together | TakeSpread::Unknown(_) => Spread::Together,
+    };
+    Route { spread, off: layout.off.iter().copied().collect() }
+}
+
+/// How many of the card's `channels` each track of a take laid out as `layout` holds.
+fn held(layout: &TakeLayoutOwned, channels: Count<Channel, u16>) -> Count<Channel, u16> {
+    if layout.spread == TakeSpread::Apart {
+        return Count::new(1);
+    }
+    let off = |channel: &u16| layout.off.iter().any(|off| off.get() == *channel);
+    let on = (0..channels.get()).filter(|channel| !off(channel)).count();
+    Count::new(u16::try_from(on).expect("no more than the card's channels"))
+}
+
+/// The last take of `role` on the project's tapes, its number the highest, and its run.
+fn last_take(session: &Session, store: &Store, role: &str) -> Option<(Count<Item, u32>, RunId)> {
     let runs: Vec<_> = {
         let tapes = session.tapes();
         let runs = tapes.list().iter().flat_map(|tape| tape.runs());
         runs.filter(|run| run.kind() == RunKind::File).map(|run| run.id()).collect()
     };
-    let numbers = runs.into_iter().filter_map(|run| {
+    let takes = runs.into_iter().filter_map(|run| {
         let source = sw_sound::source_of(&store.run_record(run).ok()?)?;
-        TakeName::of(&source).filter(|take| take.role == role).map(|take| take.number.get())
+        TakeName::of(&source).filter(|take| take.role == role).map(|take| (take.number, run))
     });
-    Count::new(numbers.max().unwrap_or(0).saturating_add(1))
+    takes.max_by_key(|(number, _)| number.get())
 }
 
 /// Where a take's run goes: on the session's clock while it records, on a tape once it ends.
@@ -148,7 +177,7 @@ struct Place {
     /// The clock the run counts on, once it is set on the session's.
     clock: Arc<OnceLock<ClockKey>>,
     /// The open put that shows the run while it records, and its tracks.
-    open: Arc<OnceLock<(FactRef, [TrackId; 3])>>,
+    open: Arc<OnceLock<(FactRef, Vec<TrackId>)>>,
     role: String,
     name: Option<MaxLen<String, FILE_NAME_MAX>>,
 }

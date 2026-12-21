@@ -11,7 +11,8 @@
 //!
 //! [`SourcesPanel`] draws the Sources tool of the left panel (TL-5): the record controls on top, then the devices of
 //! the session by role, each with its sources as check boxes. Record starts a recording of the sources picked,
-//! Stop ends it; while it runs, a tick starts or stops its source alone (TL-275). Each is a command of the capture
+//! Stop ends it; while it runs, a tick starts or stops its source alone (TL-275). Under a sound card's source stands
+//! how its next recording is laid out on tracks (TL-296). Each is a command of the capture
 //! area, sent through the gate as the person at the window, so an agent can do the same. The tab reads the sources and the capture state when the session's change feed tells of
 //! a change in them.
 
