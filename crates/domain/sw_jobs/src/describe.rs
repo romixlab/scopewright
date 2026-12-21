@@ -3,7 +3,7 @@
 //! the names a rate's filter reads (TL-17).
 
 use eventfull_view::decode::float;
-use sw_capture::{Describe, Description, FieldValue, ItemKind};
+use sw_describe::{Describe, Description, FieldValue, ItemKind};
 use sw_producers::bursts::{BURST_CRATE, BURST_PATH, Burst};
 use ww_api::shrink_wrap::DeserializeShrinkWrap as _;
 

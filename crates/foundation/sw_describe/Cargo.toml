@@ -1,0 +1,13 @@
+[package]
+name = "sw_describe"
+description = "What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true

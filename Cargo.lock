@@ -5678,6 +5678,7 @@ version = "0.32.0"
 dependencies = [
  "eventfull_core",
  "sw_capture",
+ "sw_describe",
  "sw_devices",
  "sw_items",
  "ww_api",
@@ -5757,6 +5758,7 @@ dependencies = [
  "sw_commands",
  "sw_decode",
  "sw_demo",
+ "sw_describe",
  "sw_devices",
  "sw_devices_api",
  "sw_fake_device",
@@ -5860,6 +5862,10 @@ dependencies = [
  "ww_snapshots",
  "ww_tape",
 ]
+
+[[package]]
+name = "sw_describe"
+version = "0.32.0"
 
 [[package]]
 name = "sw_devices"
@@ -5997,7 +6003,7 @@ version = "0.32.0"
 dependencies = [
  "serde",
  "serde_json",
- "sw_capture",
+ "sw_describe",
  "sw_fake_device",
  "sw_items",
  "sw_library_api",
@@ -6094,6 +6100,7 @@ dependencies = [
  "logweaver_marks",
  "sw_api_types",
  "sw_capture",
+ "sw_describe",
  "sw_items",
  "sw_producers",
  "sw_session",
@@ -6291,6 +6298,7 @@ dependencies = [
  "eventfull_view",
  "serde_json",
  "sw_capture",
+ "sw_describe",
  "sw_items",
  "wire_weaver",
  "ww_json",
@@ -6342,6 +6350,7 @@ dependencies = [
  "sw_api_types",
  "sw_capture",
  "sw_decode",
+ "sw_describe",
  "sw_devices",
  "sw_items",
  "sw_layouts",
@@ -6464,6 +6473,7 @@ dependencies = [
  "sw_capture_api",
  "sw_commands",
  "sw_demo",
+ "sw_describe",
  "sw_devices",
  "sw_devices_api",
  "sw_fake_device",
@@ -6544,6 +6554,7 @@ dependencies = [
  "futures-lite",
  "serde",
  "sw_capture",
+ "sw_describe",
  "sw_devices",
  "sw_fake_device",
  "sw_items",

@@ -17,6 +17,7 @@ eventfull_view = { workspace = true }
 # an item's value as text and as a number with its unit
 serde_json = { workspace = true }
 sw_capture = { workspace = true }
+sw_describe = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_json = { workspace = true }
 ww_quantity = { workspace = true }

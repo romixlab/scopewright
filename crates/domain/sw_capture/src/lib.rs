@@ -8,13 +8,11 @@
 //! ([Capture::add_events]), a device stream's ([Capture::add_device]), or samples on a fixed grid, such as a sound
 //! file's ([Capture::add_series]).
 //! [Recorder] writes the items of the streams of a recording on their tracks; [SoundTake] records a sound card's
-//! stream onto a run of its own through `eventfull_audio_record`. [Describe] tells an item as text, for a
-//! person and an agent alike.
+//! stream onto a run of its own through `eventfull_audio_record`.
 
 mod batched;
 mod clocks;
 mod compare;
-mod describing;
 mod device;
 mod events;
 mod files;
@@ -46,7 +44,6 @@ use {
 
 pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
 pub use compare::{FIT_PAIRS_MAX, Member};
-pub use describing::{Describe, Describers, Description, Field, FieldValue, ItemKind, Row};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, FactRef, RunId, TrackHints, TrackId};
 pub use eventfull_store;

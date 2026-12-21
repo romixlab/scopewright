@@ -2,7 +2,8 @@
 //! line errors, whether its end was measured. Its fields are its text, its length and its line errors.
 
 use crate::chunks::{errors, text};
-use sw_capture::{Describe, Description, END_ESTIMATED, FieldValue, ItemKind};
+use sw_capture::END_ESTIMATED;
+use sw_describe::{Describe, Description, FieldValue, ItemKind};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_uart::RxChunkOwned;
 
