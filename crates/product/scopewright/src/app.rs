@@ -548,7 +548,7 @@ impl eframe::App for App {
         self.take_news(&ctx);
         crate::puck::frame(&ctx);
         sw_timeline_ui::allow_demo(&ctx, self.layered.settings().start.demo_loop);
-        let waits = crate::edit::Waits { count: self.waiting.count(), fresh: self.waiting.badge(&ctx) > 0 };
+        let waits = crate::edit::Waits { count: self.waiting.count(), lit: self.waiting.is_lit(&ctx) };
         self.main.tabs.set_elsewhere(self.windowed());
         let (_, asked) = self.main.frame(ui, &mut self.layered, waits);
         #[cfg(not(target_arch = "wasm32"))]

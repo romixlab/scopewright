@@ -11,6 +11,8 @@ use sw_actors::Actors;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{ApprovalId, ApprovalOwned};
 use ve_theme::{Tone, motion};
+use ww_si::Count;
+use ww_si::units::Entry;
 
 /// A call that waits, with its actor's name.
 struct Held {
@@ -66,19 +68,14 @@ impl Waiting {
     }
 
     /// How many calls wait.
-    pub fn count(&self) -> u32 {
-        u32::try_from(self.pending.len()).expect("at most APPROVALS_MAX calls wait")
+    pub fn count(&self) -> Count<Entry, u32> {
+        Count::new(u32::try_from(self.pending.len()).expect("at most APPROVALS_MAX calls wait"))
     }
 
-    /// The blinking count this frame: how many calls wait. It blinks for a while after a call starts to
-    /// wait (shown, then 0, which hides it), and stays on under reduced motion.
-    pub fn badge(&self, ctx: &egui::Context) -> u32 {
-        let calls = u32::try_from(self.pending.len()).expect("at most APPROVALS_MAX calls wait");
-        if self.arrived.is_none_or(|arrived| motion::blink_after_in(ctx, arrived)) {
-            calls
-        } else {
-            0
-        }
+    /// Whether the count is lit this frame: while calls wait, blinking for a while after one starts to wait, then
+    /// steady; steady at once under reduced motion.
+    pub fn is_lit(&self, ctx: &egui::Context) -> bool {
+        !self.pending.is_empty() && self.arrived.is_none_or(|arrived| motion::blink_after_in(ctx, arrived))
     }
 
     fn held(&self, approval: ApprovalOwned) -> Held {

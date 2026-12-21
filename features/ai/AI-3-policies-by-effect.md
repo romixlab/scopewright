@@ -16,8 +16,8 @@ A person may approve one action, grant a device for the session, or let an agent
 
 - The policy, grants, approvals held up to 5 minutes, the stop switch and path confinement live in `sw_actors`.
   The gate asks them on every call (`sw_commands/src/gate.rs`, `held.rs`).
-- The Agents panel, in the Edit menu's Agents window and in a widget, answers waiting calls, lists actors and grants, edits the policy
-  and holds the one stop button (`sw_actors_ui`, PLAT-72).
+- The Agents panel answers waiting calls, lists actors and grants, edits the policy and holds the one stop button
+  (`sw_actors_ui`). It shows in the Edit menu's Agents window (PLAT-72) and in a widget.
 - A call that starts to wait wakes the window: the bottom bar counts the waiting calls and names the new
   one (`sw_actors_ui/src/waiting.rs`).
 - Command-api.md section 7 runs as a test (`sw_commands/tests/it`, `sw_actors_ui/tests/it`).

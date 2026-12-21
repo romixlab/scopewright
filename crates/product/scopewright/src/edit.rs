@@ -12,6 +12,8 @@ use ve_basics::actions::{Action, Source};
 use ve_dash::Item;
 use ve_theme::Tone;
 use ve_theme::window::{WINDOW_HEADER_H, Window};
+use ww_si::Count;
+use ww_si::units::Entry;
 
 /// *Edit → Agents*: the Agents panel in a floating window.
 pub(crate) const AGENTS: &str = "edit.agents";
@@ -23,7 +25,7 @@ pub(crate) const SETTINGS: &str = "edit.settings";
 pub(crate) const WAITING: &str = "agents.waiting";
 
 /// Where the Agents window first opens, points: below the top bar, so the Edit menu that closes it stays in reach.
-const AGENTS_POS: [f32; 2] = [64.0, 48.0];
+const AGENTS_POS: egui::Pos2 = egui::pos2(64.0, 48.0);
 
 /// The room the largest Agents window leaves in the OS window, points: the edges beside it, the bars above and below.
 const AGENTS_ROOM: egui::Vec2 = egui::vec2(32.0, 88.0);
@@ -32,9 +34,9 @@ const AGENTS_ROOM: egui::Vec2 = egui::vec2(32.0, 88.0);
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Waits {
     /// How many calls wait.
-    pub(crate) count: u32,
-    /// Whether a call started to wait a moment ago, so their entry blinks.
-    pub(crate) fresh: bool,
+    pub(crate) count: Count<Entry, u32>,
+    /// Whether their entry is lit; it blinks after a call starts to wait.
+    pub(crate) lit: bool,
 }
 
 /// The Edit menu's actions.
@@ -121,14 +123,12 @@ impl AgentsWindow {
 
 /// The bottom bar's entry of the calls in `waits`, while any waits: a click opens the Agents window.
 pub(crate) fn waiting_item(waits: Waits) -> Option<Item> {
-    if waits.count == 0 {
-        return None;
-    }
-    let label: Cow<'_, str> = match waits.count {
+    let label: Cow<'_, str> = match waits.count.get() {
+        0 => return None,
         1 => "1 call waits".into(),
         n => format!("{n} calls wait").into(),
     };
-    let tone = if waits.fresh { Tone::Warn } else { Tone::Accent };
+    let tone = if waits.lit { Tone::Warn } else { Tone::Accent };
     Some(
         Item::button(WAITING, label)
             .tone(tone)

@@ -13,7 +13,8 @@ use sw_commands::Commands;
 use sw_session_ui::{Dialogs, Files, Keeper, Notice, ProjectTabs, Projects, Recoverer, SourcesPanel};
 use ve_app::prelude::Widget;
 use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Slots};
-use ve_dash::{Item, Message};
+use ve_basics::actions::Fired;
+use ve_dash::{BarOutput, Item, Message};
 
 use crate::edit::{self, AgentsWindow, Waits};
 use crate::inputs::Inputs;
@@ -234,39 +235,8 @@ impl Window {
         self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));
         let out = self.show(ui, layered, waits);
         self.agents.show(ui.ctx(), self.shell.chrome().scope());
-        if let Some(clicked) = &out.bottom.clicked {
-            if clicked == edit::WAITING {
-                self.agents.open();
-            }
-            self.files.answer(clicked);
-        }
-        // a choice of the bottom bar lists a few places: one past u8 is none of them
-        if let Some((id, index)) = &out.bottom.chosen
-            && let Ok(index) = u8::try_from(*index)
-        {
-            self.files.choose(id, sw_api::sw_api_types::ww_si::Index::new(index));
-        }
-        for fired in &out.fired {
-            if let Some(key) = &fired.key {
-                self.projects.pick(fired.id, key);
-                continue;
-            }
-            match self.agents.fire(fired.id, &mut self.shell) {
-                Ok(true) => {
-                    ui.ctx().request_repaint();
-                    continue;
-                }
-                Ok(false) => {}
-                Err(why) => {
-                    self.warn(format!("Settings did not open: {why}"));
-                    continue;
-                }
-            }
-            if fired.id == sw_session_ui::CLOSE {
-                sw_timeline_ui::end_demo(ui.ctx());
-            }
-            self.fire(fired.id);
-        }
+        self.follow_bar(&out.bottom);
+        self.follow_fired(ui.ctx(), &out.fired);
         self.files.take_drops(ui.ctx(), |pos| drop_at(ui.ctx(), pos));
         let asked = self.follow_tabs(ui.ctx(), &out.documents);
         self.keeper.ask_ui(ui.ctx());
@@ -284,6 +254,48 @@ impl Window {
             ui.ctx().request_repaint();
         }
         (out, asked)
+    }
+
+    /// Follows a click or a choice on the bottom bar.
+    fn follow_bar(&mut self, did: &BarOutput) {
+        if let Some(clicked) = &did.clicked {
+            if clicked == edit::WAITING {
+                self.agents.open();
+            }
+            self.files.answer(clicked);
+        }
+        // a choice of the bottom bar lists a few places: one past u8 is none of them
+        if let Some((id, index)) = &did.chosen
+            && let Ok(index) = u8::try_from(*index)
+        {
+            self.files.choose(id, sw_api::sw_api_types::ww_si::Index::new(index));
+        }
+    }
+
+    /// Runs the actions `fired` in the menus, by a key or in the palette.
+    fn follow_fired(&mut self, ctx: &egui::Context, fired: &[Fired]) {
+        for fired in fired {
+            if let Some(key) = &fired.key {
+                self.projects.pick(fired.id, key);
+                continue;
+            }
+            match self.agents.fire(fired.id, &mut self.shell) {
+                Ok(true) => {
+                    // this frame drew the windows as they were
+                    ctx.request_repaint();
+                    continue;
+                }
+                Ok(false) => {}
+                Err(why) => {
+                    self.warn(format!("Settings did not open: {why}"));
+                    continue;
+                }
+            }
+            if fired.id == sw_session_ui::CLOSE {
+                sw_timeline_ui::end_demo(ctx);
+            }
+            self.fire(fired.id);
+        }
     }
 
     /// Follows a click on the empty timeline's ways to start; the page it shows, if any.
