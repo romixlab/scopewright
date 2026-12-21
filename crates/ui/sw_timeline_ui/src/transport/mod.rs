@@ -182,6 +182,11 @@ impl Replay {
         if !records || self == Self::Live || (self == Self::Paused && view.transport().holds()) {
             return Ok(Self::Live);
         }
+        self.rest(view)
+    }
+
+    /// Who holds the window of `view` once its playhead stands still, after `self` in the last frame.
+    fn rest(self, view: &mut ViewState) -> Result<Self, String> {
         if view.cursor().is_some() && view.cursor() == view.stop_to() {
             // Stop put the playhead back: the window goes back to the recording.
             view.set_following(true).map_err(|e| e.to_string())?;

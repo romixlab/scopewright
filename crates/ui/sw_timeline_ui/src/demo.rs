@@ -5,9 +5,10 @@
 //! [`DEMO_TITLE`](crate::DEMO_TITLE). [end_demo] ends it for the rest of the run. A scene that draws two series
 //! against each other gets an XY tile right of the timeline, beside its lanes (PLAT-59).
 
+use crate::drawn::{CLOCK_NAME, view_on};
 use crate::transport::{self, Ask, NOTHING_TO_PLAY, State};
 use crate::xy::PairRead;
-use crate::{CLOCK_NAME, app_bar, hints, view_on};
+use crate::{app_bar, hints};
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::surface::{Body, SurfaceProvider};
 use eventfull_timeline::theme::Theme;
@@ -515,7 +516,7 @@ impl Shown {
             &theme,
         )?;
         let card = egui::Rect::from_min_max(egui::pos2(area.left(), top.min(area.bottom())), area.max);
-        hints::empty(ui, card, crate::DEMO_TITLE);
+        hints::empty(ui, card, hints::DEMO_TITLE);
         let bar = own_bar.then(|| egui::Rect::from_min_max(egui::pos2(rect.left(), area.bottom()), rect.max));
         let exempt = bar.into_iter().chain(transport::slot(ui.ctx())).collect();
         Ok(Drawn { exempt, stopped })

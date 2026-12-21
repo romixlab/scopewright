@@ -61,7 +61,7 @@ fn take(ctx: &egui::Context, id: egui::Id, lanes: egui::Rect) -> Option<Puck> {
     })
 }
 
-impl crate::Drawn {
+impl crate::drawn::Drawn {
     /// Moves the view and the lanes of the timeline `id` as this frame's puck asks, about where the lanes were last
     /// frame.
     pub(crate) fn steer(&mut self, ctx: &egui::Context, id: egui::Id) -> Result<(), String> {

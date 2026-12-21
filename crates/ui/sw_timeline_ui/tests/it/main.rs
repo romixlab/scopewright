@@ -249,7 +249,16 @@ fn harness_stepped(commands: TestSession, panel: TimelinePanel, (size, step): ([
             draw(ui, s);
             s.calls.settle_with(&s.tasks);
         },
-        State { panel, cx: Context::new(Box::new(())), calls, tasks, side: None, bar: false, away: false, twice: false },
+        State {
+            panel,
+            cx: Context::new(Box::new(())),
+            calls,
+            tasks,
+            side: None,
+            bar: false,
+            away: false,
+            twice: false,
+        },
     )
 }
 
@@ -263,7 +272,9 @@ fn draw(ui: &mut egui::Ui, s: &mut State) {
         // as the app does: the timeline hides its own bar, so one transport shows
         drop(sw_timeline_ui::app_bar(ui.ctx()));
         let bar = sw_timeline_ui::transport(ui.ctx());
-        egui::Panel::bottom("bar").exact_size(BAR_PX).show(ui, |ui| ui.horizontal_centered(|ui| bar.ui(ui, |_| {})));
+        egui::Panel::bottom("bar")
+            .exact_size(BAR_PX)
+            .show(ui, |ui| ui.horizontal_centered(|ui| bar.ui(ui, |_| {})));
     }
     if s.away {
         return;

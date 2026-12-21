@@ -207,27 +207,36 @@ impl Playback {
     pub(crate) fn drive(&mut self, view: &mut ViewState, stage: &Stage<'_>) -> Result<(), String> {
         // A cursor put in a linked view, such as another timeline, counts before the player reads it.
         view.sync();
-        if self.playing.as_ref().is_some_and(|p| !p.holds(view.cursor())) {
-            self.playing = None;
-            let transport = view.transport_mut();
-            transport.pause();
-            transport.set_source(PlaySource::Own);
-        }
-        let asked = view.transport().playing().is_some();
-        // play without a cursor puts one in its first frame, and is looked at from there in the next
-        let starts = view.cursor().filter(|_| asked && !self.asked);
-        self.asked = asked && (self.asked || starts.is_some());
-        if self.playing.is_none()
-            && let Some(cursor) = starts
-        {
-            self.look(stage.captures, cursor).map_err(|e| e.to_string())?;
-        }
+        self.let_go(view);
+        self.began(view, stage.captures).map_err(|e| e.to_string())?;
         self.enter(view, stage.captures).map_err(|e| e.to_string())?;
         self.start(view, stage)?;
         if let Some(p) = &mut self.playing {
             p.player.drive(view).map_err(|e| e.to_string())?;
         }
         Ok(())
+    }
+
+    /// Lets the player go when the cursor of `view` left its lane.
+    fn let_go(&mut self, view: &mut ViewState) {
+        if self.playing.as_ref().is_some_and(|p| !p.holds(view.cursor())) {
+            self.playing = None;
+            let transport = view.transport_mut();
+            transport.pause();
+            transport.set_source(PlaySource::Own);
+        }
+    }
+
+    /// Looks for a lane once as `view` is asked to play.
+    fn began(&mut self, view: &ViewState, captures: &Captures) -> Result<(), SoundError> {
+        let asked = view.transport().playing().is_some();
+        // play without a cursor puts one in its first frame, and is looked at from there in the next
+        let starts = view.cursor().filter(|_| asked && !self.asked);
+        self.asked = asked && (self.asked || starts.is_some());
+        match starts.filter(|_| self.playing.is_none()) {
+            Some(cursor) => self.look(captures, cursor),
+            None => Ok(()),
+        }
     }
 
     /// Finds what plays from `cursor`: the lane there, else the next one ahead.

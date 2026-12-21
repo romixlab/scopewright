@@ -1,7 +1,9 @@
 //! A timeline's playback while it is not drawn: on a page not shown, or in a window minimized.
 
 use super::{Ask, Key, State, publish, take};
-use crate::{Drawn, Now, Playback, TimelinePanel};
+use crate::TimelinePanel;
+use crate::drawn::{Drawn, Now};
+use crate::play::Playback;
 use eventfull_view::{PlayClock, SystemPlayClock};
 use std::sync::Arc;
 use std::time::Duration;

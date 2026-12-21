@@ -38,6 +38,7 @@ mod compared;
 mod cursor;
 mod demo;
 mod described;
+mod drawn;
 mod folds;
 mod glide;
 mod hints;
@@ -47,6 +48,8 @@ mod notes;
 mod onto;
 #[cfg(not(target_arch = "wasm32"))]
 mod play;
+#[cfg(target_arch = "wasm32")]
+mod play_web;
 mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
@@ -55,30 +58,24 @@ mod transport;
 mod xy;
 
 use comments::Sending;
-use eventfull_gpu::GpuLanes;
-use eventfull_time::{Clock, FloatSecs};
-use eventfull_timeline::theme::{self, Theme};
-use eventfull_timeline::widget::{
-    ColourHook, Frame, HeadExtras, LaneActionChosen, LaneActions, LaneNote, SelectionActions, Timeline, UnsavedChosen,
-};
-use eventfull_view::arrange::NarrowRuler;
-use eventfull_view::comments::{CommentView, CommentWriter};
-use eventfull_view::heatmap::AxisDirection;
+use drawn::{Chosen, Drawn, Menus, Now};
+use eventfull_timeline::theme;
+use eventfull_view::comments::CommentView;
 use eventfull_view::series::ValueAxis;
-use eventfull_view::{LayoutOwned, PlayClock, ViewState, Window};
+use eventfull_view::{PlayClock, Window};
+use play::Playback;
+#[cfg(target_arch = "wasm32")]
+use play_web as play;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::TrackId;
-use sw_api_types::ww_si::{Micros, Millis, Secs};
-use sw_capture::eventfull_store::{LaneTrack, Store, StoreError};
-#[cfg(not(target_arch = "wasm32"))]
-use sw_capture::Captures;
-use sw_capture::{ClockKey, Tick, TickSpan};
+use sw_api_types::ww_si::{Micros, Millis};
+use sw_capture::eventfull_store::{Store, StoreError};
+use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_jobs::heads::Head;
 use sw_panels::Api;
-use ve_theme::Tokens;
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Owner, Widget, WidgetInfo};
@@ -87,7 +84,7 @@ pub use app_bar::{AppBar, app_bar};
 pub use demo::{allow_demo, demo_plays_over, end_demo};
 pub use described::decoders;
 pub use glide::{glide_to_runs, glide_to_session};
-pub use hints::{Start, shown_span, take_start, time_at};
+pub use hints::{DEMO_TITLE, EMPTY_TITLE, Start, shown_span, take_start, time_at};
 pub use onto::{Onto, Zone, onto_at};
 pub use puck::{Puck, give_puck, given_puck};
 pub use sw_demo::NAME as DEMO_NAME;
@@ -112,27 +109,10 @@ const INFO: WidgetInfo = WidgetInfo {
 };
 inventory::submit!(INFO);
 
-/// The session time a fresh panel shows.
-const WINDOW_SPAN: Secs<u32> = Secs::new(10);
 /// How often a panel that follows the session's time redraws while nothing else moves.
 const FOLLOW_REPAINT: Millis<u64> = Millis::new(100);
-/// What the panel is headed while the session has no track.
-pub const EMPTY_TITLE: &str = "No tracks yet";
-/// What the panel is headed while the session has no track and the demo loop plays over it.
-pub const DEMO_TITLE: &str = "Demo playing";
-/// Id of the empty timeline's action that connects a device.
-const CONNECT: &str = "timeline.connect";
-/// Id of the empty timeline's action that opens a project.
-const OPEN_PROJECT: &str = "timeline.open_project";
-/// Id of the empty timeline's action that imports a file.
-const IMPORT_FILE: &str = "timeline.import_file";
-/// Id of the empty timeline's action that starts the demo.
-const DEMO: &str = "timeline.demo";
 /// What stands before the cause when the timeline did not draw.
 const NOT_DRAWN: &str = "The timeline could not draw";
-/// The reference clock's name in the ruler's head.
-const CLOCK_NAME: &str = "session time · 1 ns";
-
 /// The timeline panel: every track of the session's store, following the session's time while it records.
 #[derive(Default, Serialize, Deserialize)]
 pub struct TimelinePanel {
@@ -178,287 +158,6 @@ pub struct TimelinePanel {
     /// Transient: whether it is drawn, and its name with the bottom bar's transport (TL-286).
     #[serde(skip)]
     seen: transport::Seen,
-}
-
-/// The panel's playback of sound files.
-#[cfg(not(target_arch = "wasm32"))]
-type Playback = play::Playback;
-
-/// The web build plays no sound: eventfull's player reads and plays on threads of its own.
-#[cfg(target_arch = "wasm32")]
-#[derive(Default)]
-struct Playback;
-
-#[cfg(target_arch = "wasm32")]
-impl Playback {
-    /// No file ever plays.
-    const fn plays(&self) -> bool {
-        false
-    }
-
-    const fn stop(&mut self) {}
-
-    /// No lane has a player here.
-    const fn lane_start(&self) -> Option<Tick> {
-        None
-    }
-
-    /// No sound device is opened, so none fails.
-    const fn fault(&self) -> Option<&str> {
-        None
-    }
-}
-
-/// What the panel draws with: the timeline, its view and layout, and the lane bodies on the GPU.
-struct Drawn {
-    /// The count of the session's stores it was built on ([Commands::stores]); another count rebuilds it.
-    stores: u64,
-    timeline: Timeline,
-    /// The captures the timeline reads, where a played file's sound is read too.
-    #[cfg(not(target_arch = "wasm32"))]
-    captures: Captures,
-    view: ViewState,
-    /// The clock the view's playhead moves by, the timeline's too, so play goes on from a frame drawn to one not.
-    clock: Arc<dyn PlayClock>,
-    layout: LayoutOwned,
-    /// The session's name, which heads the window.
-    name: String,
-    /// The keeper of a comparison's layout; `None` for a session that is no comparison.
-    kept: Option<compared::Kept>,
-    /// The span bars' painter; none without a wgpu render state, when only the labels draw.
-    lanes: Option<GpuLanes>,
-    /// Where the lanes were on screen in the last frame.
-    lanes_area: egui::Rect,
-    /// Whether the session recorded or a file played at the last frame: follow turns on as either starts, off as it
-    /// stops.
-    moved: bool,
-    /// Who holds the window while the session records.
-    replay: transport::Replay,
-    /// Where the run ends for the overview strip: the session's time while it records, follows or holds nothing yet,
-    /// held still otherwise.
-    run_end: Tick,
-    /// How the session's gaps fold by default, as last set: a change, such as its first dated run, sets it again.
-    folds: Option<folds::Folds>,
-    /// The heat-map lanes set falling as they first showed, at most a session's `HEAT_MAPS_MAX` (TL-266): a turn in
-    /// a lane's menu after that stands.
-    fallen: Vec<TrackId>,
-}
-
-/// The host's colour for each project open, read through `commands`, resolved against `ui`'s current theme, for
-/// eventfull's lane heads and source badges (PLAT-8, TRK-22).
-fn project_colours(ui: &egui::Ui, commands: &Commands) -> ColourHook {
-    let tokens = Tokens::of_ui(ui);
-    let commands = commands.clone();
-    Box::new(move |project| tokens.colors.cat.get(usize::from(commands.project_colour(project)?.get())).copied())
-}
-
-/// What the lane of a track on `clock` says of its place: estimated for a project saved before sessions had clocks of
-/// their own (PLAT-19); nothing otherwise.
-pub(crate) fn estimated_note(clock: ClockKey) -> Option<LaneNote> {
-    sw_capture::is_estimated(clock).then(|| LaneNote {
-        text: "Place estimated: the project was saved before sessions kept their start in UTC, so this tape is placed \
-               by the file's time."
-            .to_owned(),
-        ..LaneNote::default()
-    })
-}
-
-impl Drawn {
-    fn new(
-        commands: &Commands,
-        (ctx, cx): (&egui::Context, &Context),
-        ((actions, spans), sending): (Menus, &Sending),
-        clock: Arc<dyn PlayClock>,
-    ) -> Result<Self, String> {
-        // Counted first: a store taken after a move is drawn again at the next frame, never missed.
-        let stores = commands.stores();
-        let captures = commands.captures();
-        let key = captures.clock().key();
-        let mut view = view_on(captures.clock().clone(), WINDOW_SPAN)?;
-        // Nothing moves until the session records or a file plays: an idle session holds the view still.
-        view.set_following(false).map_err(|e| e.to_string())?;
-        glide::open(&mut view, commands, &linked::view_context(ctx, key))?;
-        // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched.
-        let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
-        timeline.set_play_clock(Arc::clone(&clock));
-        timeline.set_decoders(Arc::new(decoders(commands.describers())));
-        timeline.set_lane_actions(actions);
-        timeline.set_selection_actions(spans);
-        timeline.set_lane_notes(Some(notes::lane_notes(Arc::clone(captures.store()), commands.clone())));
-        let named = commands.clone();
-        timeline.set_run_names(Some(Box::new(move |run| named.file_of(run))));
-        timeline.set_comments(Some(CommentView::new(key)));
-        timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
-        let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
-        let (layout, kept) =
-            compared::Kept::of(commands).map_or_else(|| (LayoutOwned::new("session"), None), |(layout, kept)| (layout, Some(kept)));
-        Ok(Self {
-            stores,
-            timeline,
-            #[cfg(not(target_arch = "wasm32"))]
-            captures: captures.clone(),
-            view,
-            clock,
-            layout,
-            name: commands.session_name(),
-            kept,
-            lanes,
-            lanes_area: egui::Rect::NOTHING,
-            moved: false,
-            replay: transport::Replay::default(),
-            run_end: Tick(commands.now().raw()),
-            folds: None,
-            fallen: Vec::new(),
-        })
-    }
-
-    /// Sets the axis of each heat-map lane of `falling` falling, once, as it first shows (TL-266).
-    fn fall(&mut self, falling: &[TrackId]) {
-        for &track in falling {
-            if !self.fallen.contains(&track) {
-                self.layout.lane_mut(track).fixed_axis = AxisDirection::Falling;
-                self.fallen.push(track);
-            }
-        }
-    }
-
-    /// Draws a frame of the session at `now`; the entry chosen in a lane's menu and the choice on an unsaved lane's
-    /// band, if one was, and where the lanes are on screen. `commands` resolves a comparison's lane heads and source
-    /// badges to their project's colour (TRK-22); `heads` says what sets a result lane apart from its siblings
-    /// (TL-249).
-    fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        (now, playback): (Now, &mut Playback),
-        (commands, heads): (&Commands, &[Head]),
-    ) -> Result<(Chosen, egui::Rect), String> {
-        self.timeline.set_project_colours(Some(project_colours(ui, commands)));
-        #[cfg(not(target_arch = "wasm32"))]
-        self.drive(ui.ctx(), playback)?;
-        self.follow(now, playback)?;
-        let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
-        self.glide_to_given(ui.ctx(), commands, &theme)?;
-        // The project's name follows a rename and a first save (FILE-14); the demo loop's at rest stands in for it.
-        self.name = if now.demo {
-            sw_demo::NAME.to_owned()
-        } else {
-            commands.session_name()
-        };
-        let frame = Frame {
-            title: &self.name,
-            clock_name: CLOCK_NAME,
-            markers: &[],
-            run: self.run(now),
-            narrow_ruler: NarrowRuler::AsSet,
-        };
-        let rect = ui.available_rect_before_wrap();
-        let lanes = self.lanes.as_mut().map(|l| l as &mut dyn eventfull_timeline::surface::SurfaceProvider);
-        let mut named = |track: LaneTrack, ui: &mut egui::Ui| {
-            if let Some(head) = heads.iter().find(|head| head.track == track.track) {
-                ui.label(&head.text).on_hover_text(&head.hover);
-            }
-        };
-        let named = (!heads.is_empty()).then_some(&mut named as &mut dyn HeadExtras);
-        let response = self
-            .timeline
-            .show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, named)
-            .map_err(|e| e.to_string())?;
-        ui.advance_cursor_after_rect(rect);
-        self.lanes_area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
-        hints::publish_pointer(ui.ctx(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
-        let spanned = response.selection_action.and_then(|id| Some((id, self.view.selection().range()?)));
-        Ok(((response.lane_action, response.unsaved, spanned), self.lanes_area))
-    }
-
-    /// The run the session at `now` shows. An empty session has none: the overview strip draws no window box over it.
-    /// A file placed past the session's time ends the run, so play from a cursor on it does not wrap to the start
-    /// (FILE-7).
-    fn run(&self, now: Now) -> Option<TickSpan> {
-        if now.empty {
-            return None;
-        }
-        TickSpan::new(Tick(0), self.run_end.max(now.runs_end))
-    }
-
-    /// Moves `playback`'s player on by a frame, asking `ctx` for the next one while it plays.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn drive(&mut self, ctx: &egui::Context, playback: &mut Playback) -> Result<(), String> {
-        let stage = play::Stage { captures: &self.captures, clock: self.view.clock().key(), ctx };
-        playback.drive(&mut self.view, &stage)?;
-        if playback.plays() {
-            ctx.request_repaint();
-        }
-        Ok(())
-    }
-
-    /// Moves the view with the session at `now`, unless a playhead holds the window ([transport::Replay]), and where
-    /// the run ends.
-    fn follow(&mut self, now: Now, playback: &Playback) -> Result<(), String> {
-        let replays = self.moved && self.view.transport().playing().is_some();
-        let moves = now.records || playback.plays() || replays;
-        if moves != self.moved {
-            self.moved = moves;
-            self.view.set_following(moves).map_err(|e| e.to_string())?;
-        }
-        self.hold(now)?;
-        let live = self.replay == transport::Replay::Live;
-        if live {
-            self.view.follow_to(now.at).map_err(|e| e.to_string())?;
-        }
-        if now.records || now.empty || (live && self.view.transport().holds()) {
-            self.run_end = now.at;
-        }
-        // past a stopped run, each lane marks the time up to now as not recording (TL-276)
-        self.timeline.set_now((!now.empty).then_some(now.at));
-        self.fold(now.folds)
-    }
-
-    /// Folds the view's gaps as `folds` says, when that changed since the last frame, such as by a first dated run.
-    fn fold(&mut self, folds: folds::Folds) -> Result<(), String> {
-        if self.folds != Some(folds) {
-            self.folds = Some(folds);
-            folds.apply(&mut self.view)?;
-        }
-        Ok(())
-    }
-}
-
-/// What a frame's person chose: an entry of a lane's menu, Save or Discard on an unsaved lane's band, an entry of the
-/// selection's menu with the selected range.
-type Chosen = (Option<LaneActionChosen>, Option<UnsavedChosen>, Option<(String, TickSpan)>);
-
-/// The host's entries of a lane's menu and of the selection's.
-type Menus = (Option<LaneActions>, Option<SelectionActions>);
-
-/// The session as a frame draws it.
-#[derive(Clone, Copy)]
-struct Now {
-    /// The session's time.
-    at: Tick,
-    /// Whether the session records.
-    records: bool,
-    /// Whether its store holds no track yet.
-    empty: bool,
-    /// Where its last closed run ends, such as a file placed past its time.
-    runs_end: Tick,
-    /// How its gaps fold by default, by whether it holds a dated run (FILE-13).
-    folds: folds::Folds,
-    /// Whether the demo loop plays over it, at rest between scenes.
-    demo: bool,
-}
-
-impl Now {
-    /// The start card's title, while the session holds no track.
-    fn card(&self) -> Option<&'static str> {
-        self.empty.then_some(if self.demo { DEMO_TITLE } else { EMPTY_TITLE })
-    }
-}
-
-/// A view on `clock` that shows `span` from time 0.
-fn view_on(clock: Clock, span: Secs<u32>) -> Result<ViewState, String> {
-    let anchor = eventfull_time::AxisAnchor::new(clock.key(), Tick(0));
-    let window = Window::new(anchor, FloatSecs::of(0.0), FloatSecs::of(f64::from(span.get()))).map_err(|e| e.to_string())?;
-    ViewState::new(clock, window).map_err(|e| e.to_string())
 }
 
 /// What the person chose in a frame `shown` drew, and why it was not drawn; over the lanes of a session that holds no
@@ -854,18 +553,5 @@ impl Widget for TimelinePanel {
             flush: true,
             ..FrameSpec::default()
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::estimated_note;
-    use sw_capture::{HOST_CLOCK, SessionClock, Tick};
-
-    #[test]
-    fn only_a_track_of_a_project_saved_before_clocks_says_its_place_is_estimated() {
-        let note = estimated_note(HOST_CLOCK).expect("a note on the old host clock");
-        assert!(note.summary().starts_with("Place estimated"), "{}", note.summary());
-        assert_eq!(estimated_note(SessionClock::new([1; 16], Tick(0)).key()), None, "a session's own clock");
     }
 }
