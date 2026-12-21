@@ -22,8 +22,8 @@ const LOG_LABELS: [f64; 3] = [1.0, 2.0, 5.0];
 pub(super) fn toolbar(ui: &mut egui::Ui, look: &mut Look, computing: bool) {
     ui.horizontal_wrapped(|ui| {
         ui.toggle_value(&mut look.hold, "Hold").on_hover_text(
-            "Keeps the span shown while you select, pan and zoom on the timeline. Off, the view reads the selection or, \
-             without one, the visible window.",
+            "Keeps the span shown while you select others on the timeline. Off, the view computes the spectrum of each \
+             new selection.",
         );
         egui::ComboBox::from_id_salt("spectrum.fft")
             .selected_text(format!("FFT {}", look.fft.points().get()))

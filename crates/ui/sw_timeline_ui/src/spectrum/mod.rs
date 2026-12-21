@@ -1,9 +1,9 @@
-//! The Spectrum view (TL-291): the level of a sound against frequency over the timeline's selection or, without one,
-//! over its visible window, averaged over the span (`sw_sound::spectrum`, on the spectrogram's FFT). It opens bound to
-//! a sound from Analyse ▸ Spectrum or Analyse span ▸ Spectrum, or unbound from the open-widget menu, where it takes the
-//! first sound the selection covers, else the first of the project. The view context (module `linked`) shares both the
-//! selection and the window; Hold keeps the span shown. A window that moves is computed again once it rests. The FFT
-//! runs on the session's pool for blocking work, never on the UI's thread.
+//! The Spectrum view (TL-291): the level of a sound against frequency over the timeline's selection, averaged over the
+//! span (`sw_sound::spectrum`, on the spectrogram's FFT). It opens bound to a sound from Analyse ▸ Spectrum or Analyse
+//! span ▸ Spectrum, or unbound from the open-widget menu, where it takes the first sound the selection covers. It
+//! follows the selection through the view context (module `linked`); Hold keeps the span shown, and a cleared selection
+//! leaves the last one's spectrum, its heading saying so. The FFT runs on the session's pool for blocking work, never
+//! on the UI's thread.
 
 mod plot;
 
@@ -11,10 +11,9 @@ use crate::linked::{self, Bound, Follow};
 use eventfull_time::ClockKey;
 use eventfull_view::Shared;
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
 use sw_api_types::TrackRef;
+use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Sample;
-use sw_api_types::ww_si::{Count, Millis};
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Captures, TickSpan};
 use sw_commands::Commands;
@@ -32,21 +31,15 @@ const TITLE: &str = "Spectrum";
 /// The name of its computation on the session's pool.
 const TASK: &str = "sw-spectrum";
 /// What the view says of itself.
-const ABOUT: &str = "The level of a sound against frequency, averaged over the timeline's selection or, without \
-                     one, over its visible window. Drag to pan, \
+const ABOUT: &str = "The level of a sound against frequency, averaged over the timeline's selection. Drag to pan, \
                      Ctrl and scroll to zoom, a right-drag zooms to a box, a double-click fits it all.";
 
 inventory::submit!(WidgetKind {
     kind: SPECTRUM_VIEW,
-    about: "The level of a sound against frequency over the timeline's selection or visible window",
+    about: "The level of a sound against frequency over the timeline's selection",
     traits: &[],
     spawn: |source| Box::new(SpectrumWidget { bound: Bound::of(source), ..SpectrumWidget::default() }),
 });
-
-/// How long the visible window rests before its spectrum is computed again.
-const SETTLE: Millis<u64> = Millis::new(250);
-/// How long a window that never rests, such as one that follows a recording, goes without a new spectrum.
-const MOVING_MAX: Millis<u64> = Millis::new(1_000);
 
 /// The view's entry in the open-widget menu: unbound, it takes the first sound the selection covers.
 const INFO: WidgetInfo = WidgetInfo {
@@ -150,37 +143,11 @@ impl Look {
     }
 }
 
-/// What on the timeline a span came from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Source {
-    Selection,
-    Window,
-}
-
-impl Source {
-    /// Its name, as a sentence begins with it.
-    const fn name(self) -> &'static str {
-        match self {
-            Self::Selection => "Selection",
-            Self::Window => "Visible window",
-        }
-    }
-
-    /// Its name inside a sentence.
-    const fn noun(self) -> &'static str {
-        match self {
-            Self::Selection => "selection",
-            Self::Window => "window",
-        }
-    }
-}
-
-/// What the timeline points the view at: a span of a sound.
+/// What a selection points the view at: a span of a sound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Target {
     track: TrackRef,
     span: TickSpan,
-    source: Source,
 }
 
 /// A spectrum asked: of what, with which settings.
@@ -195,26 +162,15 @@ struct Shown {
     /// The spectrum; `None` where the span holds too little of the sound for one.
     spectrum: Option<Spectrum>,
     name: String,
-    source: Source,
-}
-
-/// How the window moved since its last spectrum was asked, in egui's seconds.
-#[derive(Clone, Copy, Debug)]
-struct Moving {
-    /// Where it is.
-    at: Target,
-    /// When it first moved.
-    since: f64,
-    /// When it moved last.
-    last: f64,
+    /// What it was asked of.
+    target: Target,
 }
 
 /// The Spectrum view widget.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SpectrumWidget {
-    /// Settings: the sound it is bound to; `None` takes the first the selection covers, else the project's
-    /// first.
+    /// Settings: the sound it is bound to; `None` takes the first the selection covers.
     bound: Option<Bound>,
     /// Visual: how it computes and draws.
     look: Look,
@@ -230,12 +186,9 @@ pub struct SpectrumWidget {
     /// Transient: the clock and the version of the view context's state it last looked at.
     #[serde(skip)]
     seen: Option<(ClockKey, u64)>,
-    /// Transient: what the timeline pointed at then: what it computes unless held.
+    /// Transient: what is selected now; `None` once the selection is cleared.
     #[serde(skip)]
-    target: Option<Target>,
-    /// Transient: how the window moves, until its spectrum is asked.
-    #[serde(skip)]
-    moving: Option<Moving>,
+    selected: Option<Target>,
     /// Transient: what it computes or computed last.
     #[serde(skip)]
     asked: Option<Ask>,
@@ -264,7 +217,17 @@ impl SpectrumWidget {
     /// What the heading says of the spectrum shown: the sound, what of the timeline was read, and how.
     pub fn heading(&self) -> Option<String> {
         let shown = self.shown.as_ref()?;
-        Some(heading_of(shown.spectrum.as_ref()?, &shown.name, shown.source))
+        Some(heading_of(shown.spectrum.as_ref()?, &shown.name, self.source()))
+    }
+
+    /// What the span shown is to the timeline: its selection, or the last one once that is cleared or, held, another.
+    fn source(&self) -> &'static str {
+        let shown = self.shown.as_ref().map(|shown| shown.target);
+        if self.computing.is_some() || self.selected == shown {
+            "Selection"
+        } else {
+            "Last selection"
+        }
     }
 
     /// Why the last computation failed, if it did.
@@ -285,55 +248,40 @@ impl SpectrumWidget {
         }
     }
 
-    /// Looks where the timeline points when the view context changed, or while it pointed nowhere: a sound may have
-    /// come since. Pointed nowhere and not held, the view shows nothing.
-    fn look_at_timeline(&mut self, ctx: &egui::Context, captures: &Captures) {
+    /// Looks at the selection when the view context changed.
+    fn look_at_selection(&mut self, ctx: &egui::Context, captures: &Captures) {
         let context = linked::view_context(ctx, captures.clock().key());
         let version = Some((captures.clock().key(), context.version()));
-        if self.seen == version && self.target.is_some() {
+        if self.seen == version {
             return;
         }
         self.seen = version;
-        self.target = self.pointed(&context.get().1, captures);
-        if self.target.is_none() && !self.look.hold {
-            self.forget();
-        }
+        self.selected = self.target(&context.get().1, captures);
     }
 
-    /// What `shared` points at: the selected span of the view's sound, else the visible window of it. A selection that
-    /// covers no sound leaves an unbound view on the window.
-    fn pointed(&self, shared: &Shared, captures: &Captures) -> Option<Target> {
-        let track = |tracks| match self.bound {
-            Some(bound) => Some(bound.track()),
-            None => sw_jobs::spectrum::sound_in(captures.store(), tracks),
+    /// The span of the view's sound `shared` selects; `None` without one, or where it covers no sound.
+    fn target(&self, shared: &Shared, captures: &Captures) -> Option<Target> {
+        let span = shared.selection.range().filter(|span| !span.is_instant())?;
+        let track = match self.bound {
+            Some(bound) => bound.track(),
+            None => sw_jobs::spectrum::sound_in(captures.store(), shared.selection.tracks())?,
         };
-        let selection = &shared.selection;
-        if let Some(span) = selection.range().filter(|span| !span.is_instant())
-            && let Some(track) = track(selection.tracks())
-        {
-            return Some(Target { track, span, source: Source::Selection });
-        }
-        let span = shared.window?.visible(captures.clock()).ok()?;
-        Some(Target { track: track(None)?, span, source: Source::Window })
+        Some(Target { track, span })
     }
 
-    /// Drops what it shows and computes.
-    fn forget(&mut self) {
-        (self.shown, self.asked, self.computing) = (None, None, None);
-        (self.moving, self.failed) = (None, None);
-    }
-
-    /// Starts the computation of what the timeline and the look ask, when that differs from what it asked last. Held,
-    /// it keeps the span it asked last and computes it again only for a change of the look.
-    fn ask(&mut self, ctx: &egui::Context, captures: &Captures) {
-        let held = self.asked.filter(|_| self.look.hold).map(|asked| asked.target);
-        let Some(target) = held.or(self.target) else { return };
+    /// Starts the computation of what the selection and the look ask, when that differs from what it asked last. Held
+    /// or with the selection cleared, it keeps the span it asked last and computes it again only for a change of the
+    /// look.
+    fn ask(&mut self, captures: &Captures) {
+        let last = self.asked.map(|asked| asked.target);
+        let target = if self.look.hold {
+            last.or(self.selected)
+        } else {
+            self.selected.or(last)
+        };
+        let Some(target) = target else { return };
         let ask = Ask { target, settings: self.look.settings() };
         if self.asked == Some(ask) {
-            self.moving = None;
-            return;
-        }
-        if self.waits(ctx, ask) {
             return;
         }
         let (Some(api), Some(commands)) = (&self.api, &self.commands) else {
@@ -341,32 +289,7 @@ impl SpectrumWidget {
         };
         let name = crate::analyse::track_name(commands, captures.store(), target.track.track);
         self.computing = Some(compute(api, commands.clone(), captures.clone(), (ask, name)));
-        (self.asked, self.moving) = (Some(ask), None);
-    }
-
-    /// Whether `ask` is of a window still on the move from the one asked last: it waits until the window rests for
-    /// [SETTLE], or moved for [MOVING_MAX] with no computation running. A selection, a change of the look and a return
-    /// to the window wait for nothing.
-    fn waits(&mut self, ctx: &egui::Context, ask: Ask) -> bool {
-        let moves = self.asked.is_some_and(|asked| {
-            asked.settings == ask.settings && asked.target.source == Source::Window && ask.target.source == Source::Window
-        });
-        if !moves {
-            return false;
-        }
-        let now = ctx.input(|i| i.time);
-        let moving = match self.moving {
-            Some(moving) if moving.at == ask.target => moving,
-            Some(moving) => Moving { at: ask.target, last: now, ..moving },
-            None => Moving { at: ask.target, since: now, last: now },
-        };
-        self.moving = Some(moving);
-        let passed = |from: f64, wait: Millis<u64>| now - from >= Duration::from_millis(wait.get()).as_secs_f64();
-        if passed(moving.last, SETTLE) || (passed(moving.since, MOVING_MAX) && self.computing.is_none()) {
-            return false;
-        }
-        ctx.request_repaint_after(Duration::from_millis(SETTLE.get()));
-        true
+        self.asked = Some(ask);
     }
 
     /// Takes the computation's answer once it came.
@@ -390,31 +313,36 @@ impl SpectrumWidget {
         }
         if let (Some(spectrum), Some(heading)) = (self.spectrum(), self.heading()) {
             ve_theme::props::hint(ui, heading).on_hover_text(
-                "The sound; what of the timeline was read, in session time, cut to the sound; how much of it when it is \
+                "The sound; the span read, in session time, cut to the sound, called the last selection once that is \
+                 cleared or, on Hold, another; how much of it when it is \
                  too long to read whole, in pieces spread evenly over it; the sample rate; and how many frames of the \
                  FFT the level is averaged over.",
             );
             plot::spectrum_plot(ui, spectrum, self.look);
         } else if let Some(shown) = &self.shown {
-            let text = format!("The {} holds too little of {} for a spectrum.", shown.source.noun(), shown.name);
+            let text = format!("The selection holds too little of {} for a spectrum.", shown.name);
             ve_theme::props::hint(ui, text);
-        } else if self.target.is_none() {
-            ve_theme::props::hint(ui, "Nothing to read: open a sound and show it on a timeline, or select a span of it there.");
+        } else {
+            let text = match self.bound {
+                Some(_) => "Select a span on the timeline: drag across this sound's lane.",
+                None => "Select a span on the timeline: drag across a sound's lane.",
+            };
+            ve_theme::props::hint(ui, text);
         }
     }
 }
 
 /// `spectrum` of the sound called `name` in words: "Sound, Selection 3.00-5.00 s, 8000 Hz, 6 frames of 4096 points",
-/// with the share of `source` read when that is not all.
-fn heading_of(spectrum: &Spectrum, name: &str, source: Source) -> String {
+/// `source` naming the span, with the share of it read when that is not all.
+fn heading_of(spectrum: &Spectrum, name: &str, source: &str) -> String {
     let share = if spectrum.samples < spectrum.held {
-        format!(" · {} of the {} read", share_words(spectrum), source.noun())
+        format!(" · {} of it read", share_words(spectrum))
     } else {
         String::new()
     };
     format!(
         "{name} · {} {}{share} · {} Hz · {} frames of {} points",
-        source.name(),
+        source,
         times_words(spectrum.span),
         spectrum.rate.get(),
         spectrum.frames.get(),
@@ -444,7 +372,7 @@ fn times_words(span: TickSpan) -> String {
 /// Computes the spectrum `ask` names of the sound called `name` in `captures` on the pool for blocking work of
 /// `commands`, waited for on `api`'s runtime.
 fn compute(api: &Api, commands: Commands, captures: Captures, (ask, name): (Ask, String)) -> Promise<Shown, Failed> {
-    let Target { track, span, source } = ask.target;
+    let Target { track, span } = ask.target;
     sw_panels::spawn(api, TASK, move |_caller| async move {
         let work = move || sw_sound::spectrum(&captures, (track.run, track.track), span, ask.settings);
         let spectrum = match commands.blocking(TASK, work).await? {
@@ -452,7 +380,7 @@ fn compute(api: &Api, commands: Commands, captures: Captures, (ask, name): (Ask,
             Err(SoundError::Short { .. }) => None,
             Err(e) => return Err(Failed::new(e.to_string())),
         };
-        Ok(Shown { spectrum, name, source })
+        Ok(Shown { spectrum, name, target: ask.target })
     })
 }
 
@@ -486,8 +414,8 @@ impl Widget for SpectrumWidget {
         let mut moved = Some(());
         self.follow.look(self.commands.as_ref(), self.bound.map(|bound| bound.track().run), &mut moved);
         if moved.is_none() {
-            self.forget();
-            (self.seen, self.target) = (None, None);
+            (self.shown, self.asked, self.computing) = (None, None, None);
+            (self.seen, self.selected, self.failed) = (None, None, None);
         }
     }
 
@@ -501,8 +429,8 @@ impl Widget for SpectrumWidget {
             ve_theme::props::notice(ui, Tone::Crit, "The sound this view is bound to is no longer in the project.");
             return;
         }
-        self.look_at_timeline(ui.ctx(), &captures);
-        self.ask(ui.ctx(), &captures);
+        self.look_at_selection(ui.ctx(), &captures);
+        self.ask(&captures);
         self.poll();
         if self.computing.is_some() {
             ui.ctx().request_repaint();
@@ -537,7 +465,7 @@ mod tests {
     }
 
     #[test]
-    fn the_heading_says_how_much_of_the_window_was_read() {
+    fn the_heading_says_how_much_of_the_span_was_read() {
         let mut spectrum = Spectrum {
             rate: core::num::NonZeroU32::new(48_000).expect("not 0"),
             fft: Count::new(4096),
@@ -547,12 +475,9 @@ mod tests {
             span: TickSpan::new(Tick(0), Tick(10_000_000_000)).expect("in order"),
             channels: Vec::new(),
         };
-        let heading = heading_of(&spectrum, "Hall", Source::Window);
-        assert_eq!(
-            heading,
-            "Hall · Visible window 0.0–10.0 s · 12 % of the window read · 48000 Hz · 7 frames of 4096 points"
-        );
+        let heading = heading_of(&spectrum, "Hall", "Selection");
+        assert_eq!(heading, "Hall · Selection 0.0–10.0 s · 12 % of it read · 48000 Hz · 7 frames of 4096 points");
         spectrum.held = Count::new(12);
-        assert!(!heading_of(&spectrum, "Hall", Source::Window).contains('%'), "read whole");
+        assert!(!heading_of(&spectrum, "Hall", "Selection").contains('%'), "read whole");
     }
 }

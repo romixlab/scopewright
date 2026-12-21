@@ -1,6 +1,6 @@
 //! The Spectrum view (TL-291): Analyse span ▸ Spectrum on a selection over a sound opens the view bound to it, which
-//! shows the level against frequency over the span; a view opened first, unbound, reads
-//! the visible window until a span is selected, and again once the selection is cleared.
+//! shows the level against frequency over the span; a view opened first, unbound, computes once a span
+//! is selected and keeps its spectrum once the selection is cleared.
 
 use crate::comments::drag;
 use crate::session::TestSession;
@@ -11,7 +11,6 @@ use crate::views::{beside, shared, widget_opened};
 use crate::{Side, State, harness_of, settle};
 use egui::pos2;
 use egui_kittest::Harness;
-use eventfull_time::FloatSecs;
 use eventfull_view::Selection;
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::{TrackId, TrackRef};
@@ -97,23 +96,8 @@ fn unbound(dir: &std::path::Path) -> (Harness<'static, State>, TestSession, Trac
     let mut h = harness_of(commands.clone(), TimelinePanel::default());
     settle(&mut h);
     beside(&mut h, Side::Spectrum(Box::default()));
-    rest(&mut h);
+    h.run_steps(3);
     (h, commands, track)
-}
-
-/// Steps for half a second: a window that moved rests, and its spectrum is computed.
-fn rest(h: &mut Harness<'_, State>) {
-    for _ in 0..30 {
-        h.step();
-    }
-}
-
-/// What the timeline shows, on the session's clock, cut to the clip.
-fn window(h: &Harness<'_, State>, commands: &Commands) -> TickSpan {
-    let captures = commands.captures();
-    let shown = shared(h, commands).window.expect("a window").visible(captures.clock()).expect("in range");
-    let clip = TickSpan::new(Tick(0), Tick(i64::from(SECONDS) * 1_000_000_000)).expect("in order");
-    shown.intersect(clip).expect("over the clip")
 }
 
 /// The span the view shows and its heading.
@@ -122,51 +106,46 @@ fn read(h: &Harness<'_, State>) -> (TickSpan, String) {
     (spectrum(h).spectrum().expect("a spectrum").span, heading)
 }
 
-/// Moves the shared window by a second.
-fn pan(h: &Harness<'_, State>, commands: &Commands) {
+/// Sets the timeline's selection.
+fn set_selection(h: &mut Harness<'_, State>, commands: &Commands, to: Selection) {
     let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
-    let window = context.get().1.window.expect("a window");
-    let to = window.panned(FloatSecs::of(1.0)).expect("in range");
-    context.update(|shared| shared.window = Some(to)).expect("moved");
+    context.update(|shared| shared.selection = to).expect("selected");
+    h.run_steps(3);
 }
 
 #[test]
-fn a_view_without_a_selection_reads_the_window_a_selection_replaces_it_and_clearing_goes_back() {
+fn a_view_opened_first_follows_a_selection_and_keeps_its_spectrum_once_that_is_cleared() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let (mut h, commands, track) = unbound(dir.path());
-    let (span, heading) = read(&h);
-    assert_eq!(span, window(&h, &commands));
-    assert!(heading.contains("Visible window"), "{heading}");
+    assert!(spectrum(&h).spectrum().is_none(), "nothing selected yet");
 
     select(&mut h, track);
     h.run_steps(3);
     shows_the_tone(&h, &commands);
-    assert!(read(&h).1.contains("Selection"), "{}", read(&h).1);
-
-    let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
-    context.update(|shared| shared.selection = Selection::default()).expect("cleared");
-    h.run_steps(3);
     let (span, heading) = read(&h);
-    assert_eq!(span, window(&h, &commands), "the cleared selection's spectrum is gone");
-    assert!(heading.contains("Visible window"), "{heading}");
+    assert!(heading.contains("· Selection 3.00–5.00 s"), "{heading}");
+
+    set_selection(&mut h, &commands, Selection::default());
+    let (kept, heading) = read(&h);
+    assert_eq!(kept, span);
+    assert!(heading.contains("· Last selection 3.00–5.00 s"), "{heading}");
 }
 
 #[test]
-fn a_panned_window_is_read_once_it_rests_and_hold_keeps_the_one_shown() {
+fn hold_keeps_the_span_shown_when_another_is_selected() {
     let dir = tempfile::tempdir().expect("a scratch folder");
-    let (mut h, commands, _) = unbound(dir.path());
-    let before = read(&h).0;
-    pan(&h, &commands);
-    h.run_steps(5);
-    assert_eq!(read(&h).0, before, "not while it may still move");
-    rest(&mut h);
-    let after = read(&h).0;
-    assert_ne!(after, before);
-    assert_eq!(after, window(&h, &commands));
+    let (mut h, commands, track) = unbound(dir.path());
+    select(&mut h, track);
+    h.run_steps(3);
+    let span = read(&h).0;
+    choose(&mut h, "Hold");
+    let other = TickSpan::new(Tick(6_000_000_000), Tick(7_000_000_000)).expect("in order");
+    set_selection(&mut h, &commands, Selection::range_on(other, [track]));
+    let (held, heading) = read(&h);
+    assert_eq!(held, span);
+    assert!(heading.contains("Last selection"), "{heading}");
 
     choose(&mut h, "Hold");
-    pan(&h, &commands);
-    rest(&mut h);
-    assert_ne!(window(&h, &commands), after);
-    assert_eq!(read(&h).0, after, "held");
+    h.run_steps(3);
+    assert_eq!(read(&h).0, other, "let go");
 }
