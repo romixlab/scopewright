@@ -1,6 +1,6 @@
 name: CI
 
-# The checks of `just lint` and `just test`, one job each.
+# The checks of `just lint` and `just test`, one job each, and the report of `just coverage`.
 
 on:
   push:
@@ -47,12 +47,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Install lavapipe, the CPU Vulkan rasteriser of the snapshot tests
-        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libxkbcommon-dev libwayland-dev pkg-config
-      - name: Install the toolchain of rust-toolchain.toml
-        run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@v2
+      - uses: ./.github/actions/test-setup
         with:
-          tool: just,cargo-nextest
+          tools: just,cargo-nextest
       - run: just test
+
+  # Reports only: no outside service, no threshold that fails the run
+  coverage:
+    name: just coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/test-setup
+        with:
+          tools: just,cargo-nextest,cargo-llvm-cov
+      # target/coverage/lcov.info and the table per crate in target/coverage/summary.md
+      - run: just coverage
+      - run: cat target/coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lcov
+          path: target/coverage/lcov.info
+          if-no-files-found: error

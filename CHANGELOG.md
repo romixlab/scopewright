@@ -5,6 +5,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- `just coverage` measures the nextest suite with cargo-llvm-cov: lcov file, HTML report, line coverage per crate (PLAT-66).
+- CI puts the line coverage per crate in the run's summary and keeps the lcov file as an artifact (PLAT-66).
+
 ### Changed
 
 - Release packages carry the version: `scopewright-VERSION-TARGET.tar.gz` or `.zip`; the old names are gone (PLAT-45).
