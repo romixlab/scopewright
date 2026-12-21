@@ -12,6 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Changed
 
+- vhrd_egui 0.77.1: the launcher starts on dead handles; a tile's light explains itself on hover (CHR-50, WID-14).
 - A remote session's Sound cards group says Windows gives it Remote Audio, not this PC's own (DEV-19, eventfull AUD-12).
 - In the Sources tool, each source starts or stops on its own while others record; Stop still ends all (TL-275).
 - `capture.record` adds sources to the running recording; `capture.stop` takes the sources to stop (TL-275).
@@ -19,11 +20,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Fixed
 
+- Windows: Restart after an update starts the new release; from 0.31 and 0.32 it still fails once (PLAT-48).
+- Windows: an update also replaces the launcher `Scopewright.exe`, once the new release has drawn its window (PLAT-48).
 - A stream recorded again in one session draws its events live, not only after Stop (TL-273).
 - The demo's zooms show the span each step names again, not a spot the glide lagged behind on (PLAT-57).
 - An opened project's timeline shows all its recordings at once, not the first 10 s of session time (PLAT-8).
 - A comparison opens on the recordings of the projects it compares (PLAT-32).
 - Fit all and a double-click fit the recordings, not all the time the session was open (eventfull TL-139).
+- The Timeline tile's yellow light goes out once the analyses are read again or another project opens (TL-280).
 
 ## [0.32.0] - 2026-12-21
 

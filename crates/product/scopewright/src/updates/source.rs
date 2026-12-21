@@ -58,6 +58,7 @@ pub fn config(exe: PathBuf, keys: Option<Keys>, launcher: Option<PathBuf>) -> Co
         keys,
         target: ve_self_update::TARGET.to_owned(),
         launcher,
+        launcher_file: Some(sw_launch::LAUNCHER_FILE.to_owned()),
         unpack: ve_release::unpack::Limits::default(),
         packaged: PACKAGED.map(str::to_owned),
         #[cfg(target_os = "linux")]

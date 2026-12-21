@@ -677,8 +677,8 @@ impl TimelinePanel {
 /// Takes the answers of `analyses` and runs what was `chosen`: an entry in a lane's menu over `store`, a discard of
 /// an unsaved result.
 #[cfg(not(target_arch = "wasm32"))]
-fn analysed(analyses: &mut analyse::Analyses, ctx: &egui::Context, chosen: &Chosen, store: &Store) {
-    analyses.poll(ctx);
+fn analysed(analyses: &mut analyse::Analyses, ctx: &egui::Context, chosen: &Chosen, store: &Arc<Store>) {
+    analyses.poll(ctx, store);
     if let Some(entry) = &chosen.0 {
         analyses.choose(entry, store);
     }

@@ -202,6 +202,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Restart asks first while a capture of any open session records. After a restart into another release the bottom
     bar's messages say "Updated to VERSION"; the release's trial ends once its window has drawn. Under a launcher that watches it
     Restart exits with the launcher's restart code, and the window's placement waits for the new process.
+  - On Windows the end of the trial also puts the release's launcher in place of `Scopewright.exe`. The launcher of
+    0.31 and 0.32 cannot restart into an update (`os error 6`), so an update from them asks for one start by hand.
   - The `[updates]` settings (`crates/foundation/sw_settings/src/updates.rs`) and their Settings page; the commands
     `updates.status`, `check`, `download`, `switch` and `restart` act on the same updater.
   - `just install` on Linux adds the local build as a new kept release, on trial (`scopewright self install --local`).
@@ -1190,6 +1192,11 @@ This file is the single source of truth for what Scopewright does, what is broke
     track's identity: the same stream from another board stays on its track, each run with its own device.
   - Done: a lane's info window shows it as an Origin group, its head's tooltip in one line (eventfull's sheet).
   - Tests: `sw_commands/tests/it/record.rs` (`a_recorded_track_keeps_the_device_it_came_from`).
+- ✅ **TL-280 The tile's light warns only while true** (bug, fixed): the Timeline tile's yellow light kept warning
+  that the analyses could not be read after they were read again, and named a failed command of the project left.
+  - Done: a failed read's warning ends with the next good read, a failed command's with the next good command or
+    another store (`sw_timeline_ui/src/analyse.rs`, `Warning`, `Analyses::poll`).
+  - Tests: `sw_timeline_ui/tests/it/warning.rs`.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
