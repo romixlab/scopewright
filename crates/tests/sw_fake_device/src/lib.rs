@@ -58,6 +58,7 @@ macro_rules! fake_device {
     };
 }
 
+mod can;
 mod console;
 mod feed;
 mod i2c;
@@ -105,6 +106,17 @@ pub trait FakePortwrightApi {
     ww_impl!(i2c[]: ww_i2c::I2c);
     /// The UARTs.
     ww_impl!(uart[]: ww_uart::Uart);
+    /// The CAN buses.
+    ww_impl!(can[]: CanApi);
+}
+
+/// A CAN bus.
+#[ww_trait(local = "Can")]
+#[effect(read)]
+pub trait CanApi {
+    /// Switches the bus's termination resistor.
+    #[effect(edit)]
+    fn set_termination(termination: Termination);
 }
 
 /// A bank of GPIO pins.
@@ -219,6 +231,7 @@ pub const CONSOLE_NAMES: [&str; console::CONSOLES] = ["primary", "mirror"];
 mod local {
     wire_weaver::ww_codegen!(crate::FakePortwrightApi, local_trait = "FakePortwrightLocal");
 }
+pub use can::{CANS, FakeCan, Termination};
 pub use console::{CONSOLES, FakeConsole};
 pub use feed::FED_MAX;
 pub use i2c::{CHIPS_MAX, FakeI2c, I2CS};
@@ -267,6 +280,7 @@ struct State {
     consoles: [FakeConsole; CONSOLES],
     i2cs: [FakeI2c; I2CS],
     uarts: [FakeUart; UARTS],
+    cans: [FakeCan; CANS],
     banks: Vec<BankCell>,
     mode: Mutex<Mode>,
 }
@@ -279,6 +293,7 @@ impl Default for State {
             consoles: Default::default(),
             i2cs: Default::default(),
             uarts: Default::default(),
+            cans: Default::default(),
             banks,
             mode: Mutex::new(Mode::Off),
         }
@@ -387,6 +402,17 @@ impl FakePortwrightLocal for Served {
         Ok(ValidIndicesOwned::List((0..UARTS as u32).map(UNib32).collect()))
     }
 
+    type Can<'a> = &'a FakeCan;
+
+    fn can(&self, index: u32) -> Result<&FakeCan, Error> {
+        let at = usize::try_from(index).map_err(|_| Error::from_kind(ErrorKind::BadIndex))?;
+        self.0.cans.get(at).ok_or_else(|| Error::from_kind(ErrorKind::BadIndex))
+    }
+
+    async fn can_valid_indices(&self, _cx: &CallContext) -> Result<ValidIndicesOwned, Error> {
+        Ok(ValidIndicesOwned::List((0..CANS as u32).map(UNib32).collect()))
+    }
+
     type Bank<'a> = &'a BankCell;
 
     fn bank(&self, index: u32) -> Result<&BankCell, Error> {
@@ -465,6 +491,11 @@ impl FakePortwright {
     /// Its UARTs, as `uart[0]`, `uart[1]`.
     pub fn uarts(&self) -> &[FakeUart; UARTS] {
         &self.state.uarts
+    }
+
+    /// Its CAN buses, as `can[0]`.
+    pub fn cans(&self) -> &[FakeCan; CANS] {
+        &self.state.cans
     }
 }
 

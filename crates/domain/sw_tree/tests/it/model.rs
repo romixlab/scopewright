@@ -97,15 +97,16 @@ fn the_walk_opens_each_known_trait_once_its_array_is_read() {
         Path::root().item(4),
         Path::root().item(6),
         Path::root().item(7),
+        Path::root().item(8),
     ];
-    assert_eq!(first.unread, arrays, "the banks, the consoles, the I2C buses and the UARTs, not yet read");
+    assert_eq!(first.unread, arrays, "the banks, the consoles, the I2C buses, the UARTs and the CAN buses, not yet read");
     assert!(first.open.is_empty());
 
     let valid = [0, 1];
     let second = walk(&model, &bank, &|path| (path == &Path::root().item(1)).then_some(&valid[..])).expect("as before");
     let opened: Vec<String> = second.open.iter().map(|(path, _)| path.named(&model).expect("in the model")).collect();
     assert_eq!(opened, ["bank[0]", "bank[1]"]);
-    assert_eq!(second.unread, arrays[1..], "the consoles, the I2C buses and the UARTs, not yet read");
+    assert_eq!(second.unread, arrays[1..], "the consoles, the I2C buses, the UARTs and the CAN buses, not yet read");
     assert_eq!(second.open[0].1.krate, "sw_fake_device");
 
     let none = walk(&model, &|_| false, &|_| Some(&valid[..])).expect("as before");
