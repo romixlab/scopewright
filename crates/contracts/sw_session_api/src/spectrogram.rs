@@ -43,7 +43,8 @@ pub enum SpectrumEngine {
     Exact,
 }
 
-/// How a spectrogram is computed: frames of `fft` samples, each `fft - overlap` after the one before.
+/// How a spectrogram is computed: frames of `fft` samples of channel `channel`, each `fft - overlap` after the one
+/// before.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
 pub struct SpectrogramSettings {
     /// Points of the FFT, a power of two from [FFT_MIN] to [FFT_MAX]: `fft / 2 + 1` frequency bins.
@@ -54,15 +55,18 @@ pub struct SpectrogramSettings {
     pub overlap: Count<Sample, u32>,
     /// What computes the frames.
     pub engine: SpectrumEngine,
+    /// The input's channel read, from 0; a sound of several channels takes one at a time (TL-284).
+    pub channel: u32,
 }
 
 impl SpectrogramSettings {
-    /// The settings a new spectrogram starts with: 4096 points, Hann, overlap of three quarters, rustfft.
+    /// The settings a new spectrogram starts with: 4096 points, Hann, overlap of three quarters, rustfft, channel 0.
     pub const DEFAULT: Self = Self {
         fft: Count::new(4096),
         window: SpectrumWindow::Hann,
         overlap: Count::new(3072),
         engine: SpectrumEngine::RustFft,
+        channel: 0,
     };
 
     /// Why the settings are refused; `None` when they are taken.

@@ -43,6 +43,8 @@ static THREADS: LazyLock<Result<SpectrogramThreads, SpectrogramThreadsError>> = 
 const FFT_SIZES: [u32; 16] = [
     256, 512, 1024, 2048, 4096, 8192, 16_384, 32_768, 65_536, 131_072, 262_144, 524_288, 1_048_576, 2_097_152, 4_194_304, 8_388_608,
 ];
+/// Most channels a spectrogram's Channel submenu lists.
+const CHANNELS_MAX: u32 = 64;
 /// Significant digits of a frame's length in an FFT size's hover.
 const FRAME_DIGITS: u8 = 3;
 /// The overlaps a spectrogram's menu offers, in eighths of its FFT, with their names.
@@ -141,6 +143,11 @@ pub(crate) fn part<H: Host>(
     if let Some(why) = settings.refused() {
         return Err(settings_refused(why));
     }
+    let captures = session.tapes().captures().clone();
+    let channels = channels_of(captures.store(), input);
+    if channels.is_some_and(|channels| settings.channel >= channels) {
+        return Err(settings_refused("the sound has no such channel"));
+    }
     analysis::start(&KIND, (session, actor), (input, (lane, span), settings), |captures, options, window| {
         let input = (input.run, input.track);
         let settings = (producer(settings, (lane, window.read)), options);
@@ -197,6 +204,11 @@ pub fn sound_of(store: &Store, track: TrackId) -> Option<TrackRef> {
     runs.map(|run| TrackRef { run, track }).find(|input| is_sound(store, *input))
 }
 
+/// The channels of sound track `input` in `store`; `None` where its run cannot be read.
+pub(crate) fn channels_of(store: &Store, input: TrackRef) -> Option<u32> {
+    sw_producers::bursts::Bursts::channels_of(store, (input.run, input.track))
+}
+
 /// Whether `input` holds a sound file's samples in `store`.
 fn is_sound(store: &Store, input: TrackRef) -> bool {
     let Ok(described) = store.described(input.run) else { return false };
@@ -220,8 +232,9 @@ pub fn analyse_entry() -> Offer {
 }
 
 /// A spectrogram lane's entries: its settings, ticked where they hold, and Remove. An FFT size's hover gives its
-/// frame's length at `rate`, the sound's, where it is known.
-pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, rate: Option<Hz<u32>>) -> Vec<Offer> {
+/// frame's length at `rate`, the sound's, where it is known; the Channel submenu lists the sound's `channels` where it
+/// has several (TL-284).
+pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, (rate, channels): (Option<Hz<u32>>, Option<u32>)) -> Vec<Offer> {
     let now = spectrogram.settings;
     let again = if running {
         "It is being computed: a change starts it again."
@@ -257,6 +270,13 @@ pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, rate: Opti
         let id = format!("spectrogram.engine.{}", engine_key(engine));
         entries.push(choice(id, name.to_owned(), format!("{does}. {again}"), ("Engine", now.engine == engine)));
     }
+    let listed = channels.filter(|channels| *channels > 1).unwrap_or(0).min(CHANNELS_MAX);
+    let beyond = (listed > 0 && now.channel >= listed).then_some(now.channel);
+    for channel in (0..listed).chain(beyond) {
+        let hover = format!("Reads channel {} of the sound alone. {again}", channel + 1);
+        let id = format!("spectrogram.channel.{channel}");
+        entries.push(choice(id, format!("Channel {}", channel + 1), hover, ("Channel", now.channel == channel)));
+    }
     entries.push(Offer {
         id: REMOVE.to_owned(),
         label: "Remove spectrogram".to_owned(),
@@ -290,6 +310,7 @@ pub fn changed(settings: SpectrogramSettings, id: &str) -> Option<SpectrogramSet
         "overlap" => with_overlap(settings, value),
         "window" => window_of(value).map(|window| SpectrogramSettings { window, ..settings }),
         "engine" => engine_of(value).map(|engine| SpectrogramSettings { engine, ..settings }),
+        "channel" => value.parse().ok().map(|channel| SpectrogramSettings { channel, ..settings }),
         _ => None,
     }
 }
@@ -359,6 +380,7 @@ fn producer(settings: SpectrogramSettings, (lane, span): (ResultLane, Option<Tic
         engine,
         instance: lane.0,
         span,
+        channel: settings.channel,
         ..sw_sound::SpectrogramSettings::stft(settings.fft.get(), settings.overlap.get())
     }
 }
@@ -379,13 +401,14 @@ fn wire(settings: sw_sound::SpectrogramSettings) -> Option<(ResultLane, Spectrog
         EngineKind::RustFft => SpectrumEngine::RustFft,
         EngineKind::Unknown(_) => return None,
     };
-    let stft = settings.overlap == 0 && settings.channel == 0;
+    let stft = settings.overlap == 0;
     let overlap = settings.fft.checked_sub(settings.step).filter(|_| stft && settings.step > 0)?;
     let wire = SpectrogramSettings {
         fft: Count::new(settings.fft),
         window,
         overlap: Count::new(overlap),
         engine,
+        channel: settings.channel,
     };
     wire.refused().is_none().then_some((ResultLane(settings.instance), wire))
 }
@@ -423,6 +446,7 @@ mod tests {
             window: SpectrumWindow::BlackmanHarris,
             overlap: Count::new(768),
             engine: SpectrumEngine::Exact,
+            channel: 1,
         };
         assert_eq!(
             wire(producer(settings, (ResultLane(3), None))),
@@ -474,8 +498,8 @@ mod tests {
             steps: Count::new(0),
             output: TrackRef { run: RunId { record: [2; 16], nonce: 2 }, track: TrackId(1) },
         };
-        let entries = settings_entries(&info, false, Some(Hz::new(48_000)));
-        for menu in ["FFT size", "Overlap", "Window", "Engine"] {
+        let entries = settings_entries(&info, false, (Some(Hz::new(48_000)), Some(2)));
+        for menu in ["FFT size", "Overlap", "Window", "Engine", "Channel"] {
             let ticked = entries.iter().filter(|e| e.menu == [menu] && e.checked == Some(true)).count();
             assert_eq!(ticked, 1, "{menu}");
         }
@@ -496,7 +520,7 @@ mod tests {
             steps: Count::new(0),
             output: TrackRef { run: RunId { record: [2; 16], nonce: 2 }, track: TrackId(1) },
         };
-        let entries = settings_entries(&info, false, Some(Hz::new(48_000)));
+        let entries = settings_entries(&info, false, (Some(Hz::new(48_000)), Some(2)));
         let hover = |points: u32| {
             let id = format!("spectrogram.fft.{points}");
             entries.iter().find(|e| e.id == id).map(|e| e.hover.clone()).expect("an FFT size")
@@ -512,7 +536,7 @@ mod tests {
             hover(8_388_608)
         );
         assert_eq!(FFT_SIZES.last().copied(), Some(sw_session_api::FFT_MAX.get()), "the menu reaches the most points");
-        let unknown = settings_entries(&info, false, None);
+        let unknown = settings_entries(&info, false, (None, None));
         let plain = unknown.iter().find(|e| e.id == "spectrogram.fft.4096").expect("an FFT size");
         assert!(plain.hover.starts_with("Frames of 4096 samples: 2049"), "{}", plain.hover);
     }

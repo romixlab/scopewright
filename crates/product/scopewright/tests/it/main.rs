@@ -19,6 +19,7 @@ mod layouts;
 mod log;
 mod onto;
 mod open;
+mod opens_on_span;
 mod pages;
 mod project_layout;
 mod projects;

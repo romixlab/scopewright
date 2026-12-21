@@ -206,6 +206,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-276 Not recording between recordings](features/tl/TL-276-not-recording-between-recordings.md): Every lane marks the time its source did not record with a quiet hatched band, named "not recording" where it fits.
 - ✅ [TL-278 Analyses kept over a save and a reopen](features/tl/TL-278-analyses-kept-over-a-save.md): A Save As takes the computed analyses along, and a project closed and opened again in the same app draws and computes them.
 - ✅ [TL-280 The tile's light warns only while true](features/tl/TL-280-the-tile-s-light.md): The Timeline tile's yellow light warns only while the analyses cannot be read or a command of this project failed.
+- ✅ [TL-284 Spectrogram channel choice](features/tl/TL-284-spectrogram-channel-choice.md): A stereo or multichannel sound's spectrogram reads the channel picked in its lane's menu.
 
 ## Decoding (`DEC`)
 

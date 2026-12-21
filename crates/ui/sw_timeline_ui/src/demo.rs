@@ -201,10 +201,15 @@ impl Demo {
         Some(self.playing.as_ref()?.director.at())
     }
 
+    /// The span the scene's view shows, on the scene's clock; none at rest.
+    pub(crate) fn visible(&self) -> Option<TickSpan> {
+        self.playing.as_ref()?.shown.as_ref()?.view.visible().ok()
+    }
+
     /// Where the scene's newest time stands across the view, a share of its width from the left; none at rest.
     pub(crate) fn place(&self) -> Option<f64> {
         let playing = self.playing.as_ref()?;
-        let visible = playing.shown.as_ref()?.view.visible().ok()?;
+        let visible = self.visible()?;
         let width = visible.end().0.checked_sub(visible.start().0).filter(|&w| w > 0)?;
         // Ticks of a few seconds' view: f64 holds them exactly.
         #[expect(clippy::cast_precision_loss, reason = "ticks of a view a few seconds wide")]
@@ -349,6 +354,13 @@ fn px_of(kind: LaneKind) -> u16 {
         LaneKind::FilteredFrames => FILTER_LANE_PX,
         LaneKind::FramesPerId => HEAT_MAP_PX,
         _ => BITS_PX,
+    }
+}
+
+impl crate::TimelinePanel {
+    /// The span the demo loop's view shows, on its scene's clock (PLAT-57); none while no scene shows.
+    pub fn demo_visible(&self) -> Option<TickSpan> {
+        self.demo.visible()
     }
 }
 
@@ -501,7 +513,11 @@ impl Shown {
         match camera {
             Camera::Follow => self.view.drive(director.now()),
             Camera::Fit(_) => Ok(()),
-            Camera::Show(span) => self.view.fit(span),
+            Camera::Show(span) => {
+                // The camera eases each step itself: a fit that glided would begin again each frame and never arrive.
+                self.view.set_glide_length(Duration::ZERO);
+                self.view.fit(span)
+            }
         }
         .map_err(|e| e.to_string())
     }

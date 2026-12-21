@@ -115,7 +115,7 @@ fn head(kind: &str, (lane, alone): (&Lane, bool), differing: &[usize]) -> Head {
     Head { track: lane.output, text, hover }
 }
 
-/// A spectrogram's settings in words: its FFT size, window, overlap and engine.
+/// A spectrogram's settings in words: its FFT size, window, overlap, engine and channel.
 #[cfg(not(target_arch = "wasm32"))]
 fn spectrogram(settings: sw_session_api::SpectrogramSettings) -> Vec<String> {
     use crate::spectrogram::{ENGINES, OVERLAPS, WINDOWS};
@@ -127,7 +127,8 @@ fn spectrogram(settings: sw_session_api::SpectrogramSettings) -> Vec<String> {
     };
     let window = WINDOWS.iter().find(|w| w.0 == settings.window).map_or("window ?", |w| w.1);
     let engine = ENGINES.iter().find(|e| e.0 == settings.engine).map_or("engine ?", |e| e.1);
-    vec![format!("FFT {fft}"), window.to_owned(), overlap, engine.to_owned()]
+    let channel = format!("channel {}", settings.channel.saturating_add(1));
+    vec![format!("FFT {fft}"), window.to_owned(), overlap, engine.to_owned(), channel]
 }
 
 /// Bursts' settings in words: the channel, the envelope and background, the criteria, the gap, the longest burst and

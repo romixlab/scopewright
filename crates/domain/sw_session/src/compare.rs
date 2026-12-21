@@ -188,6 +188,22 @@ impl Tapes {
         Ok(start)
     }
 
+    /// Where the runs of every compared project start and end together, in session time; `None` without one placed, as
+    /// for no comparison.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when a project or the graph cannot be read.
+    pub fn attached_span(&self) -> Result<Option<(Tick, Tick)>, CaptureError> {
+        let mut span: Option<(Tick, Tick)> = None;
+        for run in self.captures().members()?.iter().flat_map(|member| &member.runs) {
+            if let Some((start, end)) = self.attached_run(*run)? {
+                span = Some(span.map_or((start, end), |(s, e)| (s.min(start), e.max(end))));
+            }
+        }
+        Ok(span)
+    }
+
     /// The layout of this comparison's view, the bytes of an eventfull `Layout`; `None` for no comparison.
     pub fn view_layout(&self) -> Option<Vec<u8>> {
         layout_of(&self.captures().store().project().state()).map(|(_, bytes)| bytes)
