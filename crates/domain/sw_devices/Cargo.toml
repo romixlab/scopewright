@@ -30,6 +30,10 @@ eventfull_audio_in = { workspace = true, features = ["serve"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 futures-lite = { workspace = true }
 logweaver_marks = { workspace = true }
+# how each source is recorded, kept in a file (TL-296)
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 # The LAN through DNS-SD and WebSocket, and devices served in this process, listed and opened without a hub
 wire_weaver_client = { workspace = true, features = ["dns_sd", "hub", "in_process", "usb", "ws"] }

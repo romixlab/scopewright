@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A sound card's channels record onto one track or a track each, and unwanted channels are left out (TL-296).
+- A new recording of a sound card continues its last tracks or starts new ones, as set per source (TL-296).
+- The events lane of a sound card's recording says what happened in words, not bytes (TL-299).
 - A Spectrum view plots a sound's level against frequency over the selected span, with zoom, pan and hover (TL-291).
 - A spectrogram of a stereo or multichannel sound reads the channel chosen in its lane's Channel menu (TL-284).
 - Lanes mark the time before, between and after their source's recordings as "not recording" (TL-276).
@@ -24,12 +27,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The blocks lane of a sound card's recording starts hidden; a lane's menu shows it (TL-298, eventfull TRK-25).
 - The Sources button left the left panel's rail; the bottom bar's record button opens and closes Sources (TL-286).
 - The audio input panel's level bars move at the screen's frame rate, not 4 times a second (TL-301).
 - The Agents button left the left panel's rail; the bottom bar counts waiting calls, a click opens the window (PLAT-72).
 - eventfull 0.126.0: lane Channels menu, 90 dB heat-map span, a recording's wave reaches its end (TL-290, TL-292, TL-294).
 - FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
-- vhrd_egui 0.78.0: launcher starts on dead handles, tile lights explain themselves, tools dock off the rail (CHR-50, WID-14, CHR-37).
+- vhrd_egui 0.78.0: launcher starts on dead handles, tile lights explained, tools dock off the rail (CHR-50, WID-14, CHR-37).
 - The device API view reads and writes values as Rust expressions, quantities as q!(120 Ω), not JSON (DEV-24).
 - A struct argument in the device API view gets an editor per field (DEV-24).
 - A remote session's Sound cards group says Windows gives it Remote Audio, not this PC's own (DEV-19, eventfull AUD-12).

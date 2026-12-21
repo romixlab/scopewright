@@ -12,6 +12,8 @@ publish = false
 [dependencies]
 # what a sound card's take says of itself, as the sound item a lane shows (DEV-19)
 eventfull_audio_in = { workspace = true }
+# which of a take's tracks hold its samples (TL-296)
+eventfull_audio_record = { workspace = true }
 eventfull_core = { workspace = true, features = ["std"] }
 eventfull_sound = { workspace = true }
 eventfull_spectrogram = { workspace = true }
@@ -25,6 +27,7 @@ libm = { workspace = true }
 ww_si = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
+sw_describe = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 

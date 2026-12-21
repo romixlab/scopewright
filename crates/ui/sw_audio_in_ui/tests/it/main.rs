@@ -22,10 +22,12 @@ use std::time::{Duration, Instant};
 use sw_actors::{Actors, Settings as Grants};
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned};
 use sw_api::sw_devices_api::Hub as _;
+use sw_api::sw_session_api::{TakeOnto, TakeSpread};
 use sw_audio_in::{Act, Card, Reach, Readings};
 use sw_audio_in_ui::AudioInPanel;
 use sw_commands::{Clock as _, Commands, SettledTasks, SystemClock};
 use sw_devices::{FakeHub, SOUND_KEY_PREFIX, SoundPort};
+use sw_panels::{NEW_TRACKS, TRACK_EACH, TRACKS};
 use ve_basics::calls::im_promise::{Manual, Runtime, Settings as PromiseSettings, Wake};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -258,6 +260,27 @@ fn record_and_stop_in_the_panel_record_the_card_and_show_its_readings() {
     until_shown(&mut h, "Stopped: the take is closed");
     until_shown(&mut h, "Last recording");
     assert_eq!(h.state().phase(), sw_audio_in::Phase::Idle, "a stop asked is no fault");
+}
+
+/// The card page has the Tracks controls of the Sources tree, and a click there reaches the session (TL-296).
+#[test]
+fn the_tracks_a_recording_goes_onto_are_set_in_the_panel() {
+    let bench = Bench::new(FakeEndpoint::umc202hd());
+    bench.act(Act::Format(Some(AT_96K)));
+    let mut h = bench.panel();
+    until_shown(&mut h, TRACKS);
+    let layout = || bench.card().takes.expect("the session lists the card's samples").layout;
+
+    h.get_by_role_and_label(Role::CheckBox, "1").click();
+    until(&mut h, "channel 1 off", |_| layout().off.iter().map(|off| off.get()).eq([0]));
+    until(&mut h, "the last channel on stays on", |h| {
+        h.get_by_role_and_label(Role::CheckBox, "2").accesskit_node().is_disabled()
+    });
+    h.get_by_label(TRACK_EACH).click();
+    until(&mut h, "a track each", |_| layout().spread == TakeSpread::Apart);
+    h.get_by_label(NEW_TRACKS).click();
+    until(&mut h, "new tracks", |_| layout().onto == TakeOnto::New);
+    until_shown(&mut h, "Tracks set: from the next recording on");
 }
 
 #[test]

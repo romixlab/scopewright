@@ -9,7 +9,7 @@
 use crate::source::cut;
 use eventfull_audio_in::{Container, SampleKind, SourceOwned};
 use exact_units::Count;
-use exact_units::units::Item;
+use exact_units::units::{Channel, Item};
 use sw_items::sound::{FORMAT_NAME_MAX, SampleFormat, SoundSourceOwned, SoundTagOwned, TAG_NAME_MAX, TAG_VALUE_MAX, TAGS_MAX};
 use ww_api::prelude::MaxLen;
 use ww_si::Hz;
@@ -42,9 +42,11 @@ impl TakeName {
     }
 }
 
-/// What the take `name` of a sound card's input with `source` says of itself; its length is not known while it runs.
+/// What the take `name` of a sound card's input with `source` says of itself, each of its tracks holding `channels` of
+/// the card's; its length is not known while it runs.
 /// `None` for a sample kind newer than this build, which the recorder refuses before a take starts.
-pub fn card_source(source: &SourceOwned, name: &TakeName) -> Option<SoundSourceOwned> {
+// spirit-level: allow(exact-units-bounds) the card's own count; the cap found is that of a spectrum's channels
+pub fn card_source(source: &SourceOwned, name: &TakeName, channels: Count<Channel, u16>) -> Option<SoundSourceOwned> {
     let format = &source.stream.format;
     let tags = card_tags(source, name).into_iter().take(TAGS_MAX).map(|(tag, value)| SoundTagOwned {
         name: cut::<TAG_NAME_MAX>(&tag),
@@ -52,7 +54,7 @@ pub fn card_source(source: &SourceOwned, name: &TakeName) -> Option<SoundSourceO
     });
     Some(SoundSourceOwned {
         rate: Hz::new(format.rate.get()),
-        channels: format.channels,
+        channels,
         format: sample_format(format.kind, format.container)?,
         bits: Some(format.valid),
         samples: None,

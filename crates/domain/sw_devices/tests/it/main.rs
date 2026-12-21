@@ -3,6 +3,7 @@
 
 mod sound;
 mod streams;
+mod takes;
 mod ww_hub;
 
 use sw_devices::{Bound, Found, Presence, ROLES_MAX, Roles, RolesError, Wanted};

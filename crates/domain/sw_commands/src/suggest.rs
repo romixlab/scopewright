@@ -55,7 +55,7 @@ fn first_name(process: &Process, session: &Session) -> String {
 /// The name without its extension of the sound file opened as `run`; `None` for a run the store cannot describe.
 fn file_of(store: &Store, run: RunId) -> Option<String> {
     let described = store.described(run).ok()?;
-    let sound = described.tracks.values().find(|def| def.label == sw_sound::LABEL)?;
+    let sound = described.tracks.values().find(|def| sw_sound::is_sound(def))?;
     let file = sound.dimensions.iter().find(|dimension| dimension.name == sw_sound::FILE)?;
     let name = Path::new(&file.value);
     Some(name.file_stem().map_or_else(|| file.value.clone(), |stem| stem.to_string_lossy().into_owned()))

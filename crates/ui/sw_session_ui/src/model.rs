@@ -7,7 +7,7 @@ use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::{SessionTime, SourceRefOwned};
 use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
-use sw_api::sw_session_api::{ChangeKind, SourceInfoOwned};
+use sw_api::sw_session_api::{ChangeKind, SourceInfoOwned, TakeLayoutOwned};
 use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
 
@@ -46,13 +46,15 @@ pub(crate) fn shows(what: &ChangeKind) -> bool {
     matches!(what, ChangeKind::Sources | ChangeKind::Capture)
 }
 
-/// A command of the capture area the tab sends.
+/// A command the tab sends.
 #[derive(Debug, Clone)]
 pub(crate) enum Command {
     /// Record these sources: onto a new run, or joining the one that records.
     Record(Vec<SourceRefOwned>),
     /// Stop recording these sources, or every source with `None`.
     Stop(Option<Vec<SourceRefOwned>>),
+    /// Lay out the next recordings of this source, a sound card's input.
+    LayOut(SourceRefOwned, TakeLayoutOwned),
 }
 
 /// What a finished call gives the tab.
@@ -97,6 +99,10 @@ pub(crate) fn send(api: Caller, command: Command, what: String) -> impl Future<O
                 Ok(sources) => area.stop(&cx, sources).await.map(|_stopped| ()).map_err(|e| e.to_string()),
                 Err(error) => Err(too_many(&error)),
             },
+            Command::LayOut(source, layout) => {
+                let session = api.session();
+                session.sources().lay_out(&cx, source, layout).await.map_err(|e| e.to_string())
+            }
         };
         Ok(Done::Sent { what, result })
     }

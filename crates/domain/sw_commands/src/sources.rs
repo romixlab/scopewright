@@ -13,7 +13,7 @@ use std::sync::{Arc, Weak};
 use sw_actors::clipped;
 use sw_api_types::{RoleOwned, SourceRefOwned};
 use sw_devices::{Blocked, DeviceStream, DeviceStreams, SOUND_KEY_PREFIX, SoundInput, device_streams};
-use sw_session_api::{ChangeKind, RecordBlock, SOURCE_NAME_MAX, SourceInfoOwned, SourceKind};
+use sw_session_api::{ChangeKind, RecordBlock, SOURCE_NAME_MAX, SourceInfoOwned, SourceKind, SourceTakesOwned};
 use wire_weaver::CallContext;
 use wire_weaver::slot::{MountBackend as _, MountCell};
 use wire_weaver::ww_api::mount::MountPresenceOwned;
@@ -55,7 +55,7 @@ pub(crate) async fn streaming(process: &Process, cx: &CallContext) -> Vec<Stream
 }
 
 /// The sound card's input under `role`, while the hub's port has it open.
-fn sound_of(process: &Process, role: &str) -> Option<Arc<dyn SoundInput>> {
+pub(crate) fn sound_of(process: &Process, role: &str) -> Option<Arc<dyn SoundInput>> {
     let key = process.devices.key_of(role).filter(|key| key.starts_with(SOUND_KEY_PREFIX))?;
     let hub = crate::lock::locked(&process.hub).clone()?;
     hub.sound(&key)
@@ -130,8 +130,9 @@ fn served(presence: MountPresenceOwned) -> Option<Vec<u8>> {
     }
 }
 
-/// `stream` of the device under `role`, as `session.sources.list` lists it.
-pub(crate) fn source_info(role: &str, stream: &DeviceStream) -> SourceInfoOwned {
+/// `stream` of the device under `role`, as `session.sources.list` lists it, `takes` telling how its
+/// channels are recorded.
+pub(crate) fn source_info(role: &str, stream: &DeviceStream, takes: Option<SourceTakesOwned>) -> SourceInfoOwned {
     let name = clipped(&format!("{role} {}", stream.name), SOURCE_NAME_MAX);
     SourceInfoOwned {
         source: source_ref(role, stream),
@@ -139,6 +140,7 @@ pub(crate) fn source_info(role: &str, stream: &DeviceStream) -> SourceInfoOwned 
         kind: if stream.series { SourceKind::Meter } else { SourceKind::Port },
         live: true,
         blocked: stream.blocked.map(block),
+        takes,
     }
 }
 

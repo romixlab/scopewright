@@ -16,9 +16,13 @@ use sw_capture::{RunId, TrackId};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_devices::{SOUND_KEY_PREFIX, SoundPort};
 use sw_devices_api::{Hub as _, SoundCardsOwned};
-use sw_session_api::{RunKind, Session as _, Tapes as _};
+use sw_session_api::{
+    RunKind, Session as _, SessionError, SourceTakesOwned, Sources as _, TakeLayoutOwned, TakeOnto, TakeSpread, Tapes as _,
+};
+use wire_weaver::call::CallError;
 use wire_weaver::ww_api::mount::MountNameOwned;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen, SerializeShrinkWrapOwned as _};
+use ww_si::exact_units::Index;
 
 /// Item ids of `AudioInputApi`.
 const NOTICES: u32 = 3;
@@ -194,7 +198,8 @@ fn held_and_read(bench: &Bench, run: RunId) -> (usize, usize) {
     let timeline = store.timeline().expect("the store is readable");
     let live = store.snapshot().expect("the store is readable").runs.remove(&run);
     let closed = store.read_run(run).expect("the take is written");
-    let tracks = Recording::open(store, run).expect("a recording").tracks();
+    let recording = Recording::open(store, run).expect("a recording");
+    let tracks = recording.tracks();
     let of_track = |track: TrackId| {
         let held = match live.as_ref().and_then(|run| run.tracks.get(&track)) {
             Some(open) => open.items(None, store.cache()).expect("reads").items.len(),
@@ -240,4 +245,97 @@ async fn a_cards_second_take_draws_live_and_leaves_the_first() {
         let end = recording.span().expect("a frame came").end();
         tokio::time::sleep(Duration::from_nanos(end.0.unsigned_abs())).await;
     }
+}
+
+/// The card's samples as a source.
+fn samples() -> sw_api_types::SourceRefOwned {
+    sources(ROLE, &["samples"]).remove(0)
+}
+
+/// A layout with the channels `off`, counted from 0, left out.
+fn layout(spread: TakeSpread, onto: TakeOnto, off: &[u16]) -> TakeLayoutOwned {
+    let off = MaxLen::new(off.iter().copied().map(Index::new).collect()).expect("few channels");
+    TakeLayoutOwned { spread, onto, off }
+}
+
+/// How the session lists the card's takes.
+async fn listed(bench: &Bench) -> SourceTakesOwned {
+    let listed = bench.served.session().sources().list(&Bench::person()).await.expect("the sources");
+    let card = listed.iter().find(|source| source.source == samples()).expect("the card's samples");
+    card.takes.clone().expect("a source of channels")
+}
+
+/// Records take `number` until it holds a frame; the labels of its tracks, in ascending order.
+async fn labels_of_take(bench: &Bench, index: u32, number: u32) -> Vec<String> {
+    let tape = record(bench, of_card()).await.expect("records");
+    while take(bench, index).await.is_none_or(|take| take.number.get() != number || take.length.get() == 0) {
+        tokio::task::yield_now().await;
+    }
+    bench.served.capture().stop(&Bench::person(), None).await.expect("stops");
+    let tapes = bench.served.session().tapes().list(&Bench::person()).await.expect("the tapes");
+    let runs = &tapes.iter().find(|listed| listed.tape == tape.tape).expect("the take's tape").runs;
+    let run = runs.iter().find(|run| run.kind == RunKind::File).expect("the take").run;
+    let described = bench.commands.captures().store().described(run).expect("described");
+    let mut labels: Vec<_> = described.tracks.values().map(|def| def.label.clone()).collect();
+    labels.sort();
+    labels
+}
+
+/// The channels, the tracks and the take they go onto are the person's choice, and the lanes are named by the role
+/// (TL-296).
+#[tokio::test]
+async fn a_take_is_laid_out_as_the_source_is_set() {
+    let bench = Bench::new();
+    let index = card(&bench, FakeEndpoint::umc202hd()).await;
+    set_format(&bench, index, Some(AT_192K)).await;
+    let set = async |to: TakeLayoutOwned| {
+        let session = bench.served.session();
+        session.sources().lay_out(&Bench::person(), samples(), to.clone()).await.expect("set");
+        assert_eq!(listed(&bench).await.layout, to, "told as set");
+    };
+    assert_eq!(listed(&bench).await.channels.map(|count| count.get()), Some(2));
+
+    assert_eq!(labels_of_take(&bench, index, 1).await, ["mic0", "mic0.blocks", "mic0.events"]);
+    set(layout(TakeSpread::Apart, TakeOnto::New, &[])).await;
+    let apart = ["mic0 take 2.blocks", "mic0 take 2.ch 1", "mic0 take 2.ch 2", "mic0 take 2.events"];
+    assert_eq!(labels_of_take(&bench, index, 2).await, apart);
+    set(layout(TakeSpread::Apart, TakeOnto::Last, &[0])).await;
+    let same = ["mic0 take 2.blocks", "mic0 take 2.ch 2", "mic0 take 2.events"];
+    assert_eq!(labels_of_take(&bench, index, 3).await, same, "on the tracks the second take began");
+}
+
+#[tokio::test]
+async fn a_layout_that_records_nothing_and_a_source_without_channels_are_refused() {
+    let bench = Bench::new();
+    let index = card(&bench, FakeEndpoint::umc202hd()).await;
+    set_format(&bench, index, Some(AT_192K)).await;
+    let session = bench.served.session();
+    let cx = Bench::person();
+
+    let none_on = session
+        .sources()
+        .lay_out(&cx, samples(), layout(TakeSpread::Together, TakeOnto::Last, &[0, 1]))
+        .await;
+    let current = sources("pw0", &["plug.current"]).remove(0);
+    let no_channels = session.sources().lay_out(&cx, current, TakeLayoutOwned::default()).await;
+
+    assert!(matches!(none_on, Err(CallError::Api(SessionError::NoChannelOn))), "{none_on:?}");
+    assert!(matches!(no_channels, Err(CallError::Api(SessionError::NoChannels))), "{no_channels:?}");
+    assert_eq!(listed(&bench).await.layout, TakeLayoutOwned::default(), "nothing changed");
+}
+
+/// The layout goes with the device: a session started again finds it, under whatever role the card has then.
+#[tokio::test]
+async fn a_layout_is_kept_over_a_restart() {
+    let bench = Bench::new();
+    card(&bench, FakeEndpoint::umc202hd()).await;
+    let set = layout(TakeSpread::Apart, TakeOnto::New, &[1]);
+    let session = bench.served.session();
+    session.sources().lay_out(&Bench::person(), samples(), set.clone()).await.expect("set");
+
+    let again = Bench::new();
+    again.commands.use_folders(sw_paths::Folders::under(bench.root.path().to_owned()));
+    card(&again, FakeEndpoint::umc202hd()).await;
+
+    assert_eq!(listed(&again).await.layout, set);
 }

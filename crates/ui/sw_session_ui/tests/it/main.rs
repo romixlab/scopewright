@@ -4,6 +4,7 @@
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
 mod record;
+mod takes;
 
 use egui::vec2;
 use egui_kittest::Harness;
@@ -68,11 +69,16 @@ impl Bench {
     /// The tab over the gated API, once it shows the sources of pw0. Its calls run on a manual runtime, settled at
     /// the start of each frame: what a call answers by then shows in that frame.
     fn harness(&self) -> Harness<'static, SourcesPanel> {
+        self.harness_of(SIZE)
+    }
+
+    /// [Self::harness] in a panel of `size`.
+    fn harness_of(&self, size: [f32; 2]) -> Harness<'static, SourcesPanel> {
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
         let api: Api = sw_api::Caller::local(self.served.clone()).promises(runtime);
         let commands = self.commands.clone();
         let panel = SourcesPanel::new(api, Arc::new(move || commands.now()));
-        let mut h = sw_ui_testkit::settled(vec2(SIZE[0], SIZE[1]), manual, SourcesPanel::ui, panel);
+        let mut h = sw_ui_testkit::settled(vec2(size[0], size[1]), manual, SourcesPanel::ui, panel);
         ve_theme::setup(&h.ctx);
         until(&mut h, "the sources of pw0", |h| h.query_by_label("pw0").is_some());
         h

@@ -18,7 +18,7 @@ Code: `sw_session_api`, `sw_commands/src/session/`.
   the RAM state left `SessionInfo` for `storage`.
 - Done: `session.tapes` (`list`, `rename`, `open_sound`, `open_file`, `open_file_onto`, `file_time`,
   `remove_file_run`, `extract`, `remove`).
-- Done: `session.sources` (`list`, `attach_decoder`, `detach_decoder`).
+- Done: `session.sources` (`list`, `lay_out`, `attach_decoder`, `detach_decoder`).
 - Done: `session.threads` (`list`, `user_items`, `comment`, `reply`, `resolve`, `edit`, `add_targets`,
   `remove_target`, `edit_items`, `delete_items`).
 - Done: `session.analyses` (`start`, `list`, `drop`, `keep`, `offers`, `presets`): a spectrogram, bursts and a

@@ -2016,6 +2016,57 @@
         ]
       }
     },
+    "session.sources.lay_out": {
+      "description": "Lays out the next recordings of `source`, one of several channels such as a sound card's input: its channels on one track or a track each, some left out, on the last recording's tracks or new ones. Kept with the source's device, by its key.  # Errors  [SessionError::NoChannels] for a source without channels, [SessionError::NoChannelOn] when no channel is left.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/SourceRef"
+          },
+          "layout": {
+            "$ref": "#/$defs/TakeLayout"
+          }
+        },
+        "required": [
+          "source",
+          "layout"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.sources.attach_decoder": {
       "description": "Attaches a decoder to sources; decoding stored data runs as a job.",
       "effects": [
@@ -11937,6 +11988,14 @@
           "description": "The file holds no date, so it starts nowhere of its own: say where, at a time or after a track's end."
         },
         {
+          "const": "NoChannels",
+          "description": "The source has no channels to lay out on tracks."
+        },
+        {
+          "const": "NoChannelOn",
+          "description": "Every channel of the source is off: a recording needs one."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -12119,6 +12178,17 @@
             }
           ],
           "description": "Why `capture.record` cannot record it; `None` when it can."
+        },
+        "takes": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/SourceTakes"
+            }
+          ],
+          "description": "How a source of several channels is recorded onto tracks; `None` for one without a choice."
         }
       },
       "required": [
@@ -12178,6 +12248,36 @@
       "additionalProperties": false,
       "description": "A source: one thing a widget is bound to and the Sources tree lists, \"pw0 UART0\".  The role plus a path in that device's API. A tape's own source has the role of the tape (\"tape-2\").",
       "title": "SourceRef"
+    },
+    "SourceTakes": {
+      "type": "object",
+      "properties": {
+        "channels": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Channel, written as text with its unit: `5 channel`, in whole channel (stored as u16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as channel.",
+              "x-quantity": "fixed",
+              "x-unit": "channel",
+              "x-storage": "u16"
+            }
+          ],
+          "description": "Channels of the format set on the source; `None` until one is set."
+        },
+        "layout": {
+          "$ref": "#/$defs/TakeLayout",
+          "description": "How its next recording is laid out."
+        }
+      },
+      "required": [
+        "layout"
+      ],
+      "additionalProperties": false,
+      "description": "What a source whose channels can be laid out adds to its row.",
+      "title": "SourceTakes"
     },
     "SpectrogramInfo": {
       "type": "object",
@@ -12565,6 +12665,76 @@
       "additionalProperties": false,
       "description": "How much data a session holds, and where (PLAT-8).",
       "title": "Storage"
+    },
+    "TakeLayout": {
+      "type": "object",
+      "properties": {
+        "spread": {
+          "$ref": "#/$defs/TakeSpread",
+          "description": "How the channels recorded are put on tracks."
+        },
+        "onto": {
+          "$ref": "#/$defs/TakeOnto",
+          "description": "Which tracks a recording goes onto."
+        },
+        "off": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 65535). a plain number is taken in its unit",
+            "x-quantity": "count",
+            "x-unit": "channel"
+          },
+          "maxItems": 256,
+          "description": "The channels not recorded, counted from 0; the source delivers them all the same."
+        }
+      },
+      "required": [
+        "spread",
+        "onto",
+        "off"
+      ],
+      "additionalProperties": false,
+      "description": "How a source's recordings are laid out on tracks. A change counts from the next recording on.",
+      "title": "TakeLayout"
+    },
+    "TakeOnto": {
+      "oneOf": [
+        {
+          "const": "Last",
+          "description": "The tracks of the source's last recording; the time between the two shows as not recorded."
+        },
+        {
+          "const": "New",
+          "description": "Tracks of its own."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which tracks a recording of a source goes onto.",
+      "title": "TakeOnto"
+    },
+    "TakeSpread": {
+      "oneOf": [
+        {
+          "const": "Together",
+          "description": "One track holds them all."
+        },
+        {
+          "const": "Apart",
+          "description": "A track each."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How the channels recorded are put on tracks.",
+      "title": "TakeSpread"
     },
     "TapeId": {
       "type": "integer",
