@@ -23,7 +23,7 @@ fn a_span_past_the_samples_allowed_is_read_in_part_and_says_how_much() {
     let part = spectrum(&captures, (run, track), span, settings(65_536)).expect("computed");
     assert_eq!(whole.samples, whole.held);
     assert_eq!((part.held, part.span), (whole.held, whole.span));
-    assert!((49_000..=65_536).contains(&part.samples.get()), "{:?}", part.samples);
+    assert_eq!(part.samples.get(), 65_536, "all it may read");
     let peak = |of: &sw_sound::Spectrum| of.peak(0).expect("a peak");
     assert_eq!(peak(&part).0, peak(&whole).0, "the same bin");
     assert!((peak(&part).1 / peak(&whole).1 - 1.0).abs() < 0.01, "the same level");

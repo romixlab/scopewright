@@ -5,7 +5,6 @@
 
 use crate::linked::{self, Follow};
 use eventfull_time::{Clock, ClockKey};
-use eventfull_timeline::theme::Theme;
 use eventfull_timeline::xy::{XyCost, XyFrame, XyLayer, XyResponse, XyView};
 use eventfull_view::xy::{XyChannel, XyError, XyPath, XyRead, XyTracks};
 use serde::{Deserialize, Serialize};
@@ -333,7 +332,7 @@ impl Shown {
         if let Some(failed) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, format!("The path could not be read: {failed}"));
         }
-        let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
+        let theme = crate::hints::lane_theme(ui);
         let rect = ui.available_rect_before_wrap();
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
         self.response = Some(self.view.show(&mut child, rect, &theme, None));

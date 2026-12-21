@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A Spectrum view plots a sound's level against frequency over the selected span, with zoom, pan and hover (TL-291).
 - Lanes mark the time before, between and after their source's recordings as "not recording" (TL-276).
 - A recorded device track keeps its device's serial, firmware and board; track info and tooltip show it (TL-274).
 - A watched stream in the device API view shows its rate and lost items, with Pause and Clear (DEV-30).

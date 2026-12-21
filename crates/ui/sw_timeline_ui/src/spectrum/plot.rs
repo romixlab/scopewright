@@ -14,6 +14,8 @@ const STEREO: [&str; 2] = ["Left", "Right"];
 const LEVEL_DECIMALS: usize = 1;
 /// Most decimals of a label of the frequency axis.
 const AXIS_DECIMALS: usize = 6;
+/// Most pixel columns the line is reduced to: past any screen's width.
+const COLUMNS_MAX: f32 = 16_384.0;
 /// The multiples of a decade a log axis labels.
 const LOG_LABELS: [f64; 3] = [1.0, 2.0, 5.0];
 
@@ -28,7 +30,7 @@ pub(super) fn toolbar(ui: &mut egui::Ui, look: &mut Look, computing: bool) {
         egui::ComboBox::from_id_salt("spectrum.fft")
             .selected_text(format!("FFT {}", look.fft.points().get()))
             .show_ui(ui, |ui| {
-                for size in FftSize::ALL {
+                for size in FftSize::all() {
                     let points = size.points().get();
                     ui.selectable_value(&mut look.fft, size, format!("{points} points")).on_hover_text(format!(
                         "Frames of {points} samples: {} frequency bins, finer in frequency as it grows. A span shorter \
@@ -71,23 +73,33 @@ pub(super) fn spectrum_plot(ui: &mut egui::Ui, spectrum: &Spectrum, look: Look) 
     let log = look.log_frequency;
     let names: Vec<String> = (0..spectrum.channels.len()).map(|c| channel_name(c, spectrum.channels.len())).collect();
     let mut plot = Plot::new(("spectrum.plot", log))
-        .x_axis_label("Frequency")
         .y_axis_label("Level (dBFS)")
         .x_axis_formatter(move |mark, _| axis_frequency(mark.value, log))
         .y_axis_formatter(|mark, _| format!("{}", mark.value))
         .label_formatter(move |position| Some(readout(position, log)))
         .allow_boxed_zoom(true)
         .allow_double_click_reset(true)
-        .include_y(0.0);
+        .include_y(0.0)
+        .include_x(axis_of(spectrum.bin_width(), log))
+        .include_x(axis_of(f64::from(spectrum.rate.get()) / 2.0, log));
     if log {
         plot = plot.x_grid_spacer(log_grid);
     }
     if names.len() > 1 {
         plot = plot.legend(Legend::default());
     }
+    let lanes = crate::hints::lane_theme(ui).colors.bg;
+    ui.painter().rect_filled(ui.available_rect_before_wrap(), 0.0, lanes);
+    ui.visuals_mut().extreme_bg_color = lanes;
     plot.show(ui, |plot_ui| {
+        let bounds = plot_ui.plot_bounds();
+        let view = View {
+            from: bounds.min()[0],
+            to: bounds.max()[0],
+            columns: columns_of(plot_ui.transform().frame().width()),
+        };
         for (channel, powers) in spectrum.channels.iter().enumerate() {
-            let points = points_of(spectrum, powers, log);
+            let points = points_of(spectrum, powers, (log, view));
             let name = names.get(channel).map_or("", String::as_str);
             plot_ui.line(Line::new(name, PlotPoints::from(points)).color(colour(channel)).width(1.0));
         }
@@ -103,15 +115,77 @@ fn channel_name(channel: usize, channels: usize) -> String {
     }
 }
 
-/// The points of a channel's `powers`: frequency (its log10 on a `log` axis, which skips 0 Hz) and level in dBFS.
-fn points_of(spectrum: &Spectrum, powers: &[f32], log: bool) -> Vec<[f64; 2]> {
-    let skip = usize::from(log);
-    let point = |(bin, power): (usize, &f32)| {
-        let hz = spectrum.frequency(bin);
-        let x = if log { hz.log10() } else { hz };
-        [x, sw_sound::level(*power).max(FLOOR_DB)]
+/// The part of the frequency axis on screen, in the plot's x, and the pixel columns it takes.
+#[derive(Clone, Copy, Debug)]
+struct View {
+    from: f64,
+    to: f64,
+    columns: usize,
+}
+
+/// The pixel columns of a plot `width` points wide, one at least.
+fn columns_of(width: f32) -> usize {
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a screen's width, at least 1")]
+    let columns = width.clamp(1.0, COLUMNS_MAX) as usize;
+    columns
+}
+
+/// The points of a channel's `powers` in `view`: frequency (its log10 on a `log` axis, which skips 0 Hz) and level in
+/// dBFS. Where a pixel column holds several bins, only its lowest and its highest are given, so an FFT of millions of
+/// points draws as fast as a small one and no peak is lost.
+fn points_of(spectrum: &Spectrum, powers: &[f32], (log, view): (bool, View)) -> Vec<[f64; 2]> {
+    let point = |bin: usize| {
+        let level = powers.get(bin).map_or(FLOOR_DB, |power| sw_sound::level(*power).max(FLOOR_DB));
+        [axis_of(spectrum.frequency(bin), log), level]
     };
-    powers.iter().enumerate().skip(skip).map(point).collect()
+    let first = usize::from(log);
+    let bin_at = |x: f64| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a float cast saturates; cut to the bins"
+        )]
+        let bin = (hertz_of(x, log) / spectrum.bin_width()) as usize;
+        bin.clamp(first, powers.len().max(first))
+    };
+    // A bin more on each side: the line goes on to the plot's edges.
+    let (low, high) = (bin_at(view.from).saturating_sub(1).max(first), (bin_at(view.to) + 2).min(powers.len()));
+    if high.saturating_sub(low) <= view.columns * 2 {
+        return (low..high).map(point).collect();
+    }
+    let step = (view.to - view.from) / view.columns as f64;
+    let mut points = Vec::with_capacity(view.columns * 2 + 2);
+    let mut from = low;
+    for column in 1..=view.columns {
+        let to = if column == view.columns {
+            high
+        } else {
+            bin_at(view.from + step * column as f64).max(from)
+        };
+        if let Some((a, b)) = extremes(powers.get(from..to).unwrap_or_default()) {
+            points.push(point(from + a));
+            if a != b {
+                points.push(point(from + b));
+            }
+        }
+        from = to;
+    }
+    points
+}
+
+/// The places of the lowest and the highest of `powers`, the earlier first; `None` without any.
+fn extremes(powers: &[f32]) -> Option<(usize, usize)> {
+    let mut values = powers.iter().copied().enumerate();
+    let first = values.next()?;
+    let (low, high) = values.fold((first, first), |(low, high), value| {
+        (if value.1 < low.1 { value } else { low }, if value.1 > high.1 { value } else { high })
+    });
+    Some((low.0.min(high.0), low.0.max(high.0)))
+}
+
+/// Where `hz` stands on the frequency axis: its log10 on a `log` one.
+fn axis_of(hz: f64, log: bool) -> f64 {
+    if log { hz.log10() } else { hz }
 }
 
 /// The frequency a plot's `x` stands for, in hertz.
@@ -186,6 +260,8 @@ fn log_grid(input: GridInput) -> Vec<GridMark> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_api_types::ww_si::Count;
+    use sw_capture::{Tick, TickSpan};
 
     #[test]
     fn a_log_axis_names_the_one_two_and_five_of_each_decade() {
@@ -199,5 +275,30 @@ mod tests {
         let marks = log_grid(GridInput { bounds: (1.0, 2.0), base_step_size: 0.01 });
         assert_eq!(marks.iter().filter(|m| m.step_size == 1.0).count(), 2);
         assert_eq!(marks.iter().filter(|m| m.step_size == 0.1).count(), 8);
+    }
+
+    #[test]
+    fn millions_of_bins_draw_as_two_points_a_column_and_keep_the_peak() {
+        let mut powers = vec![1e-6f32; (1 << 22) + 1];
+        powers[1_234_567] = 1.0;
+        let spectrum = Spectrum {
+            rate: core::num::NonZeroU32::new(48_000).expect("not 0"),
+            fft: Count::new(1 << 23),
+            frames: Count::new(1),
+            samples: Count::new(1 << 23),
+            held: Count::new(1 << 23),
+            span: TickSpan::new(Tick(0), Tick(1)).expect("in order"),
+            channels: Vec::new(),
+        };
+        let hz = spectrum.frequency(1_234_567);
+        for (log, from) in [(false, 0.0), (true, 1.0)] {
+            let view = View { from, to: axis_of(24_000.0, log), columns: 800 };
+            let points = points_of(&spectrum, &powers, (log, view));
+            assert!(points.len() <= 1600, "{} points", points.len());
+            assert!(points.contains(&[axis_of(hz, log), 0.0]), "the peak");
+            assert!(points.is_sorted_by(|a, b| a[0] < b[0]), "in order of frequency");
+        }
+        let near = View { from: hz - 0.1, to: hz + 0.1, columns: 800 };
+        assert!((35..45).contains(&points_of(&spectrum, &powers, (false, near)).len()), "zoomed in, every bin");
     }
 }

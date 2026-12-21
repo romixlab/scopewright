@@ -17,6 +17,7 @@ use sw_api_types::ww_si::units::Sample;
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Captures, TickSpan};
 use sw_commands::Commands;
+use sw_jobs::spectrogram::FFT_SIZES;
 use sw_jobs::spectrum::SPECTRUM_VIEW;
 use sw_panels::{Api, Failed, WidgetKind};
 use sw_sound::{SoundError, Spectrum, SpectrumSettings, WindowKind};
@@ -50,30 +51,39 @@ const INFO: WidgetInfo = WidgetInfo {
 };
 inventory::submit!(INFO);
 
-/// The FFT sizes the view offers, in points: finer in frequency as they grow, and the span must hold one.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum FftSize {
-    P256,
-    P1024,
-    #[default]
-    P4096,
-    P16k,
-    P65k,
-}
+/// The FFT's size, one of [FFT_SIZES]: finer in frequency as it grows, and the span must hold one frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "u32", into = "u32")]
+pub(crate) struct FftSize(Count<Sample, u32>);
 
 impl FftSize {
     /// Every size, in order.
-    pub(crate) const ALL: [Self; 5] = [Self::P256, Self::P1024, Self::P4096, Self::P16k, Self::P65k];
+    pub(crate) fn all() -> impl Iterator<Item = Self> {
+        FFT_SIZES.into_iter().map(Self)
+    }
 
     /// The points.
     pub(crate) const fn points(self) -> Count<Sample, u32> {
-        Count::new(match self {
-            Self::P256 => 256,
-            Self::P1024 => 1024,
-            Self::P4096 => 4096,
-            Self::P16k => 16_384,
-            Self::P65k => 65_536,
-        })
+        self.0
+    }
+}
+
+impl Default for FftSize {
+    fn default() -> Self {
+        Self(SpectrumSettings::default().fft)
+    }
+}
+
+impl From<u32> for FftSize {
+    /// The size of `points`; the default for one not offered, as a changed layout may hold.
+    fn from(points: u32) -> Self {
+        Self::all().find(|size| size.0.get() == points).unwrap_or_default()
+    }
+}
+
+impl From<FftSize> for u32 {
+    fn from(size: FftSize) -> Self {
+        size.0.get()
     }
 }
 
@@ -462,6 +472,13 @@ mod tests {
         assert_eq!(words(3_000_000_000, 13_000_000_000), "3.0–13.0 s");
         assert_eq!(words(3_000_000_000, 5_000_000_000), "3.00–5.00 s");
         assert_eq!(words(3_000_000_000, 3_001_000_000), "3.00000–3.00100 s");
+    }
+
+    #[test]
+    fn a_layout_keeps_an_offered_fft_size_and_another_becomes_the_default() {
+        assert_eq!(u32::from(FftSize::from(8_388_608)), 8_388_608);
+        assert_eq!(FftSize::from(5000), FftSize::default());
+        assert!(FftSize::all().any(|size| size == FftSize::default()), "the default is offered");
     }
 
     #[test]

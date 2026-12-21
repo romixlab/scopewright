@@ -86,6 +86,11 @@ fn no_lane<T>(_: T, _: Option<u16>) -> LaneSize {
     LaneSize { across: 0.0, tall_head: false, grows: false, default_across: 0.0 }
 }
 
+/// The timeline's theme for `ui`: what a view beside it takes its background from, to look like the lanes.
+pub(crate) fn lane_theme(ui: &egui::Ui) -> Theme {
+    if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT }
+}
+
 /// Where the lanes are in the timeline drawn in `rect` while it has none: what the arrangement leaves between the
 /// ruler, the heads and the edges, and the readout bar while the timeline shows its `own_bar`.
 pub(crate) fn lanes_rect(theme: &Theme, rect: egui::Rect, (layout, frame): (&LayoutOwned, &Frame<'_>), own_bar: bool) -> egui::Rect {
