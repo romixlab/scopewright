@@ -51,6 +51,7 @@ mod operators;
 mod play;
 mod puck;
 mod rate;
+mod spans;
 #[cfg(not(target_arch = "wasm32"))]
 mod spectrum;
 mod table;
