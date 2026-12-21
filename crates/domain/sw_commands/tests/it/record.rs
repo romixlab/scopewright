@@ -255,3 +255,40 @@ async fn each_recording_of_a_stream_shows_over_its_track() {
     let shown: Vec<RunId> = snapshot.layers(track).iter().map(|layer| layer.run).collect();
     assert_eq!(shown, runs, "both recordings show, the later on top");
 }
+
+/// A stream's track keeps the device it was recorded from, as the bench found it when the recording began (TL-274):
+/// its product, serial, label, firmware, where it is plugged in and its route. A device the bench did not find through its hub tells none.
+#[tokio::test(start_paused = true)]
+async fn a_recorded_track_keeps_the_device_it_came_from() {
+    use crate::hub::{key, plug, role};
+    use sw_devices_api::Hub as _;
+    let bench = Bench::new();
+    let (b1, _) = plug(&bench, "B1");
+    let (hub, cx) = (bench.served.hub(), Bench::person());
+    hub.bind(&cx, role("dut"), key(&b1)).await.expect("a found device");
+    hub.label(&cx, key(&b1), Some(MaxLen::new("the good one".to_owned()).expect("short")))
+        .await
+        .expect("found");
+    hub.connect(&cx, role("dut")).await.expect("bound");
+    let mut paths = sources("dut", &["console[0].received"]).into_inner();
+    paths.extend(sources("pw0", &["console[0].received"]).into_inner());
+    let spec = RecordSpecOwned {
+        sources: Some(MaxLen::new(paths).expect("few")),
+        onto: RecordOntoOwned::Gathering,
+    };
+    let tape = record(&bench, spec).await.expect("a tape");
+
+    let described = bench.commands.captures().store().described(tape.run).expect("the run is described");
+    let origins: Vec<Vec<(String, String)>> = described.track_origins.values().cloned().collect();
+    let row = |name: &str, value: &str| (name.to_owned(), value.to_owned());
+    let dut = vec![
+        row("product", "portwright"),
+        row("serial", "B1"),
+        row("label", "the good one"),
+        row("firmware", "portwright 0.1.0 (0a1b2c3)"),
+        row("location", "usb 3-1"),
+        row("route", "direct"),
+    ];
+    assert_eq!(origins, [dut], "the device of dut's track; pw0 was not found through the hub");
+    assert_eq!(described.tracks.len(), 2, "both streams recorded");
+}

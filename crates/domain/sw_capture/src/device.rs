@@ -1,5 +1,6 @@
 //! A device stream as a track: its key and layout from the device's API, its items as the device sent them.
 
+use crate::DeviceOrigin;
 use crate::Tick;
 use crate::batched::TimedEntries;
 use crate::stamp::stamp_of;
@@ -45,6 +46,8 @@ pub struct DeviceSource {
     pub stream: DeviceStream,
     /// Where each of its items ends, which the API does not tell: its track is then one of spans.
     pub extent: Option<Extent>,
+    /// The device it comes from, as it was when the recording began; `None` where the bench does not know it.
+    pub origin: Option<DeviceOrigin>,
 }
 
 /// The flag of an item whose end its stream's [Extent] estimated: the device did not measure it.
@@ -119,7 +122,7 @@ impl DeviceSource {
 
     /// The definition of its track, number `number` of a run, on clock `clock` of the run.
     pub(crate) fn def(&self, number: u32, clock: u32) -> Result<TrackDefOwned, DeviceTrackError> {
-        let Self { role, api, hash, stream, extent } = self;
+        let Self { role, api, hash, stream, extent, .. } = self;
         let keys: Vec<(usize, &[u8])> = stream.keys.iter().map(|key| (key.at, key.key.as_slice())).collect();
         let key = key_in_bundle(api, &stream.path, &keys).map_err(DeviceTrackError::Name)?;
         let layout = stream_layout(api, &stream.path).map_err(DeviceTrackError::Layout)?;

@@ -3,7 +3,7 @@
 //! A sound card's input is opened here too, and recorded onto a run of its own by a take (DEV-19, [crate::sound_take]).
 
 use crate::calls::invalid;
-use crate::lines::{self, Lines};
+use crate::lines;
 use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
@@ -167,7 +167,7 @@ async fn open_all(
     for picked in picked {
         match picked.open(cx).await {
             Ok(items) => streams.push(OpenStream {
-                source: picked.source(&process.lines),
+                source: picked.source(process),
                 items,
                 clock: clocks.get(&picked.device.role).copied(),
             }),
@@ -220,14 +220,16 @@ impl Picked<'_> {
         crate::sources::source_ref(&self.device.role, self.stream)
     }
 
-    /// The stream as a source of a recording, the extent of its items from the lines the session set.
-    fn source(&self, lines: &Arc<Lines>) -> DeviceSource {
+    /// The stream as a source of a recording: the extent of its items from the lines the session set, the device it
+    /// comes from as the bench last found it (TL-274).
+    fn source(&self, process: &Process) -> DeviceSource {
         DeviceSource {
             role: self.device.role.clone(),
             api: self.device.api.clone(),
             hash: self.device.hash.clone(),
             stream: self.stream.clone(),
-            extent: lines::extent(lines, &self.device.role, &self.device.api, &self.stream.path),
+            extent: lines::extent(&process.lines, &self.device.role, &self.device.api, &self.stream.path),
+            origin: crate::hub::origin(process, &self.device.role),
         }
     }
 

@@ -19,6 +19,7 @@ mod device;
 mod events;
 mod files;
 mod head;
+mod origin;
 pub mod project_file;
 mod record;
 mod series;
@@ -51,6 +52,7 @@ pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, Ru
 pub use eventfull_store;
 pub use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
 pub use events::EventsTrack;
+pub use origin::DeviceOrigin;
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use series::SeriesTrack;
 pub use sound::{SOUND_NOTICES_MAX, SoundTake, SoundTakeError, TakeCalls, TakeDone, Taken};
@@ -528,13 +530,13 @@ impl Capture {
         Ok(())
     }
 
-    /// Adds the track of the device stream `source`. Returns its id and its writer; a track the run has already goes
-    /// on.
+    /// Adds the track of the device stream `source`, with the device it comes from where `source` tells it (TL-274).
+    /// Returns its id and its writer; a track the run has already goes on, its device the one given last.
     ///
     /// # Errors
     ///
     /// [CaptureError::Device] when the device's API does not tell the track. [CaptureError::Store] when the store
-    /// refuses it, or something writes it already.
+    /// refuses it or its device, or something writes it already.
     pub fn add_device(&mut self, source: &DeviceSource) -> Result<(TrackId, EventsWriter), CaptureError> {
         let def = source.def(self.writer.next_track_number()?, self.clock).map_err(CaptureError::Device)?;
         let id = describe::track_def_id(&def);
@@ -543,6 +545,9 @@ impl Capture {
             Some(events) => events,
             None => self.writer.add_events_track(&def)?,
         };
+        if let Some(origin) = &source.origin {
+            self.writer.origin(id, &origin.rows())?;
+        }
         Ok((id, events))
     }
 

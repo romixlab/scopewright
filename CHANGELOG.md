@@ -7,6 +7,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Added
 
+- A recorded device track keeps its device's serial, firmware and board; track info and tooltip show it (TL-274).
 - `just coverage` measures the nextest suite with cargo-llvm-cov: lcov file, HTML report, line coverage per crate (PLAT-66).
 - CI puts the line coverage per crate in the run's summary and keeps the lcov file as an artifact (PLAT-66).
 

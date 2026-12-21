@@ -1118,6 +1118,13 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: eventfull's histogram settings keep `low_end_on_top` with the run (its AX-34), read back into the wire
     settings (`sw_jobs/src/heat_map.rs`); the demo's heat map sets it in its settings (`sw_demo/src/scene/can.rs`).
   - Tests: `sw_commands/tests/it/heat_map.rs` (`a_saved_project_opens_with_its_heat_maps_drawn_as_made`).
+- ✅ **TL-274 Recording keeps its device**: a device stream's track keeps which device it was recorded from, as the
+  bench found it when the recording began: product, serial, label, firmware, where it was plugged in, the route.
+  - Done: `DeviceOrigin` from the hub's last finding (`sw_commands/src/hub.rs`, `origin`), written beside the track
+    with eventfull's track origin (its CORE-200; `sw_capture/src/origin.rs`, `Capture::add_device`). Not part of the
+    track's identity: the same stream from another board stays on its track, each run with its own device.
+  - Done: a lane's info window shows it as an Origin group, its head's tooltip in one line (eventfull's sheet).
+  - Tests: `sw_commands/tests/it/record.rs` (`a_recorded_track_keeps_the_device_it_came_from`).
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver
