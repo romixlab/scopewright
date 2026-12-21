@@ -1,7 +1,8 @@
 //! The start page's demo loop (PLAT-56): while the session holds no track, the timeline shows the loop's scene from a
-//! store of its own, the start card under its lane, until the first click, key, scroll or file. The transport's play
-//! and pause hold the loop; a minimized window holds it too. A scene that draws two series against each other gets an
-//! XY tile right of the timeline, beside its lanes (PLAT-59).
+//! store of its own, the start card under its lane. A click, key, scroll or file pauses it where it is; the
+//! transport's play goes on from there, and its Stop puts the loop back to its start, Play then playing it from there.
+//! A minimized window holds it too. A scene that draws two series against each other gets an XY tile right of the
+//! timeline, beside its lanes (PLAT-59).
 
 use crate::{CLOCK_NAME, app_bar, hints, view_on};
 use eventfull_gpu::GpuLanes;
@@ -58,14 +59,12 @@ const XY_READ_EVERY: Millis<u32> = Millis::new(100);
 /// The scene time the view shows while it follows the recording.
 const FOLLOW_SPAN: Secs<u32> = Secs::new(3);
 
+/// Where the newest time stands across the view while it follows the recording, a share of its width from the left.
+const FOLLOW_PLACE: f64 = 0.8;
+
 /// Where the window's leave to play the loop is kept, in egui's memory.
 fn allowed_id() -> egui::Id {
     egui::Id::new("sw_timeline_ui::demo_allowed")
-}
-
-/// Where a person's stop of the loop is kept for the rest of the run, in egui's memory.
-fn stopped_id() -> egui::Id {
-    egui::Id::new("sw_timeline_ui::demo_stopped")
 }
 
 /// Lets the timelines of `ctx` play the start page's demo loop while their session holds no track (`on`), or not.
@@ -80,8 +79,6 @@ pub(crate) struct Session {
     pub(crate) empty: bool,
     /// It records.
     pub(crate) records: bool,
-    /// The count of its stores: another one, a project opened, stops the loop.
-    pub(crate) stores: u64,
     /// Its name, which heads the timeline.
     pub(crate) name: String,
     /// What finds the API snapshots a track's items leave out: the CAN scene's filters and heat map read frames with it.
@@ -91,9 +88,9 @@ pub(crate) struct Session {
 /// The panel's demo loop: none until a frame finds the session empty and the loop allowed.
 #[derive(Default)]
 pub(crate) struct Demo {
-    /// The loop, while it plays or holds still after an input stopped it.
+    /// The loop, playing or paused.
     playing: Option<Playing>,
-    /// Why the loop stopped by itself, when it failed.
+    /// Why the loop stopped by itself, when it failed: it does not start again in this panel.
     failed: Option<String>,
 }
 
@@ -104,45 +101,28 @@ impl Demo {
     pub(crate) fn frame(&mut self, ui: &mut egui::Ui, (cx, id): (&Context, egui::Id), session: &Session, pointer: &ViewState) -> bool {
         let ctx = ui.ctx().clone();
         let Some(playing) = self.start(&ctx, session) else { return false };
-        let drew = playing.frame(ui, (cx, id), session, pointer);
-        if playing.stopped && !ctx.input(|i| i.pointer.any_down()) {
-            self.playing = None;
-            ctx.request_repaint();
-        }
-        match drew {
+        match playing.frame(ui, (cx, id), session, pointer) {
             Ok(drew) => drew,
             Err(error) => {
                 self.failed = Some(format!("The demo loop stopped: {error}"));
                 self.playing = None;
-                ctx.data_mut(|d| d.insert_temp(stopped_id(), true));
+                ctx.request_repaint();
                 false
             }
         }
     }
 
-    /// The loop this frame plays, begun when the loop is allowed, the session is idle and nothing stopped it in this
-    /// run.
+    /// The loop this frame plays: begun while the loop is allowed, the session is idle and the loop never failed in
+    /// this panel; ended once the session holds a track or records, or the setting turned it off.
     fn start(&mut self, ctx: &egui::Context, session: &Session) -> Option<&mut Playing> {
         let allowed = ctx.data(|d| d.get_temp::<bool>(allowed_id()) == Some(true));
         let idle = session.empty && !session.records;
-        self.end_on(ctx, session, allowed);
-        if self.playing.is_none() && allowed && idle && ctx.data(|d| d.get_temp::<bool>(stopped_id()).is_none()) {
-            self.playing = Some(Playing::new(session.stores, session.snapshots));
+        if !(allowed && idle) {
+            self.playing = None;
+        } else if self.playing.is_none() && self.failed.is_none() {
+            self.playing = Some(Playing::new(session.snapshots));
         }
         self.playing.as_mut()
-    }
-
-    /// Ends the loop as `session` moved on: a track, a recording or another store stops it for the run. The setting
-    /// turned off, `allowed` false, only drops it.
-    fn end_on(&mut self, ctx: &egui::Context, session: &Session, allowed: bool) {
-        let Some(playing) = &self.playing else { return };
-        let moved = !session.empty || session.records || playing.stores != session.stores;
-        if moved {
-            ctx.data_mut(|d| d.insert_temp(stopped_id(), true));
-        }
-        if moved || !allowed {
-            self.playing = None;
-        }
     }
 
     /// Whether the scene drawn shows what its store holds, its reads done; none while no scene is drawn.
@@ -156,9 +136,19 @@ impl Demo {
         Some(tile.view.path().map_or(0, |layer| layer.path.len()))
     }
 
-    /// Time into the loop, while it plays or holds still after a stop.
+    /// Time into the loop, while it plays or is paused.
     pub(crate) fn at(&self) -> Option<Micros<u32>> {
         Some(self.playing.as_ref()?.director.at())
+    }
+
+    /// Where the scene's newest time stands across the view, a share of its width from the left; none at rest.
+    pub(crate) fn place(&self) -> Option<f64> {
+        let playing = self.playing.as_ref()?;
+        let visible = playing.shown.as_ref()?.view.visible().ok()?;
+        let width = visible.end().0.checked_sub(visible.start().0).filter(|&w| w > 0)?;
+        // Ticks of a few seconds' view: f64 holds them exactly.
+        #[expect(clippy::cast_precision_loss, reason = "ticks of a view a few seconds wide")]
+        Some((playing.director.now().0 - visible.start().0) as f64 / width as f64)
     }
 
     /// Why the loop stopped by itself, when it failed.
@@ -167,28 +157,27 @@ impl Demo {
     }
 }
 
-/// The loop under way.
+/// The loop under way, playing or paused.
 struct Playing {
     director: Director,
-    /// The count of the session's stores when it began.
-    stores: u64,
+    /// What the scenes read items with, for the director a Stop begins again.
+    snapshots: Option<&'static ww_snapshots::Resolver>,
     /// egui's time at the last frame.
     last: Option<Duration>,
-    /// An input stopped it: it holds still and goes once no pointer button is down, so the click lands where it was
-    /// pressed.
-    stopped: bool,
+    /// A Stop put the loop back to its start: the scene shows paused there until Play.
+    held: bool,
     /// The scene drawn; none at rest, when the panel draws the plain start page.
     shown: Option<Shown>,
 }
 
 impl Playing {
-    /// The loop at its start, on the session's store count `stores`, its scenes reading items with `snapshots`.
-    fn new(stores: u64, snapshots: Option<&'static ww_snapshots::Resolver>) -> Self {
+    /// The loop at its start, its scenes reading items with `snapshots`.
+    fn new(snapshots: Option<&'static ww_snapshots::Resolver>) -> Self {
         Self {
             director: Director::new(snapshots),
-            stores,
+            snapshots,
             last: None,
-            stopped: false,
+            held: false,
             shown: None,
         }
     }
@@ -198,35 +187,44 @@ impl Playing {
         let ctx = ui.ctx().clone();
         self.advance(&ctx)?;
         self.sync(&ctx, cx)?;
-        let Some(shown) = &mut self.shown else {
-            // At rest the plain start page shows: any press stops the loop before it comes back.
-            self.stop_on(&ctx, &[], false);
-            return Ok(false);
-        };
+        let Some(shown) = &mut self.shown else { return Ok(false) };
         let played = shown.view.transport().playing().is_some();
-        let exempt = shown.show(ui, id, session, (&self.director, pointer))?;
-        let toggled = shown.view.transport().playing().is_some() != played;
-        self.stop_on(&ctx, &exempt, toggled);
+        let drawn = shown.show(ui, id, session, (&self.director, pointer))?;
+        let playing = shown.view.transport().playing().is_some();
+        if playing && !played {
+            self.held = false;
+        }
+        if drawn.stopped {
+            self.restart()?;
+            ctx.request_repaint();
+        } else if playing && interrupted(&ctx, &drawn.exempt, playing != played) {
+            shown.view.transport_mut().pause();
+            ctx.request_repaint();
+        }
         Ok(true)
     }
 
-    /// Stops the loop for the rest of the run when an input of this frame asks it, `exempt` the transport's slots and
-    /// `toggled` whether the frame played or paused it.
-    fn stop_on(&mut self, ctx: &egui::Context, exempt: &[egui::Rect], toggled: bool) {
-        if !self.stopped && interrupted(ctx, exempt, toggled) {
-            self.stopped = true;
-            ctx.data_mut(|d| d.insert_temp(stopped_id(), true));
-        }
+    /// Puts the loop back to its start, held there: the first scene shows paused at its start until Play.
+    fn restart(&mut self) -> Result<(), String> {
+        self.director = Director::new(self.snapshots);
+        self.director.advance(Micros::new(0)).map_err(|e| e.to_string())?;
+        self.shown = None;
+        self.held = true;
+        Ok(())
     }
 
-    /// Moves the loop on by the frame's time, while it plays, is not stopped and the window is not minimized.
+    /// Moves the loop on by the frame's time, while it plays and the window is not minimized. At rest it holds while a
+    /// pointer button is down, so the next scene does not move the start card under a click.
     fn advance(&mut self, ctx: &egui::Context) -> Result<(), String> {
         // egui's time starts at 0 and never runs negative; a time that did would only hold the loop.
         let now = Duration::try_from_secs_f64(ctx.input(|i| i.time)).unwrap_or_default();
         let since = self.last.replace(now).map_or(Duration::ZERO, |last| now.saturating_sub(last));
-        let paused = self.shown.as_ref().is_some_and(|s| s.view.transport().playing().is_none());
+        let paused = match &self.shown {
+            Some(shown) => shown.view.transport().playing().is_none(),
+            None => self.held || ctx.input(|i| i.pointer.any_down()),
+        };
         let minimized = ctx.input(|i| i.viewport().minimized == Some(true));
-        if self.stopped || paused || minimized {
+        if paused || minimized {
             return Ok(());
         }
         // A gap past u32's micros, such as a sleep, moves the loop on by its most step all the same.
@@ -244,7 +242,7 @@ impl Playing {
             return Ok(());
         };
         if self.shown.as_ref().is_none_or(|s| s.begun != begun) {
-            self.shown = Some(Shown::new((ctx, cx), captures, begun)?);
+            self.shown = Some(Shown::new((ctx, cx), captures, (begun, !self.held))?);
         }
         if let Some(shown) = &mut self.shown {
             shown.size(self.director.lanes());
@@ -272,6 +270,14 @@ struct Shown {
     tile: Option<Tile>,
 }
 
+/// What a frame of [Shown::show] did besides drawing.
+struct Drawn {
+    /// Where the transport's slots are, which a press does not pause the loop in.
+    exempt: Vec<egui::Rect>,
+    /// The transport's Stop put the playhead back where play began.
+    stopped: bool,
+}
+
 /// The height of a lane of kind `kind`.
 fn px_of(kind: LaneKind) -> u16 {
     match kind {
@@ -287,11 +293,15 @@ fn px_of(kind: LaneKind) -> u16 {
 }
 
 impl Shown {
-    /// The timeline over `captures`, playing on the host's time and following it, the director's scene `begun`.
-    fn new((ctx, cx): (&egui::Context, &Context), captures: &Captures, begun: u64) -> Result<Self, String> {
+    /// The timeline over `captures` on the host's time and following it, the director's scene `begun`; playing when
+    /// `plays`, else paused.
+    fn new((ctx, cx): (&egui::Context, &Context), captures: &Captures, (begun, plays): (u64, bool)) -> Result<Self, String> {
         let mut view = view_on(captures.clock().clone(), FOLLOW_SPAN)?;
         view.transport_mut().set_source(PlaySource::Host);
-        view.transport_mut().play(Speed::FORWARD);
+        view.transport_mut().set_follow_place(FOLLOW_PLACE).map_err(|e| e.to_string())?;
+        if plays {
+            view.transport_mut().play(Speed::FORWARD);
+        }
         view.set_following(true).map_err(|e| e.to_string())?;
         let timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
@@ -323,15 +333,14 @@ impl Shown {
         self.lanes_sized = lanes;
     }
 
-    /// Draws the scene as `director` has it, and the start card under its lanes; where the transport's slots are, which
-    /// a press does not stop the loop in.
+    /// Draws the scene as `director` has it, and the start card under its lanes.
     fn show(
         &mut self,
         ui: &mut egui::Ui,
         id: egui::Id,
         session: &Session,
         (director, pointer): (&Director, &ViewState),
-    ) -> Result<Vec<egui::Rect>, String> {
+    ) -> Result<Drawn, String> {
         let (hosting, ask) = app_bar::Hosting::start(ui.ctx(), id);
         self.timeline.set_own_bar(!hosting.hosted());
         if let Some(ask) = ask {
@@ -357,9 +366,13 @@ impl Shown {
             None => whole,
         };
         let lanes = self.lanes.as_mut().map(|l| l as &mut dyn SurfaceProvider);
+        let before = self.view.cursor();
         let shown = self.timeline.show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, None);
         hosting.end(ui.ctx(), self.timeline.bar_parts());
-        shown.map_err(|e| e.to_string())?;
+        let shown = shown.map_err(|e| e.to_string())?;
+        let cursor = self.view.cursor();
+        let paused = self.view.transport().playing().is_none();
+        let stopped = shown.transport_changed && paused && cursor != before && cursor == self.view.stop_to();
         ui.advance_cursor_after_rect(whole);
         let own_bar = self.timeline.own_bar();
         let area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), own_bar);
@@ -378,7 +391,8 @@ impl Shown {
         )?;
         hints::empty(ui, egui::Rect::from_min_max(egui::pos2(area.left(), top.min(area.bottom())), area.max));
         let bar = own_bar.then(|| egui::Rect::from_min_max(egui::pos2(rect.left(), area.bottom()), rect.max));
-        Ok(bar.into_iter().chain(app_bar::transport_slot(ui.ctx())).collect())
+        let exempt = bar.into_iter().chain(app_bar::transport_slot(ui.ctx())).collect();
+        Ok(Drawn { exempt, stopped })
     }
 
     /// Draws the XY tile in `rect` while `xy`, `director`'s pair, shows; drops it once the pair goes.
@@ -402,8 +416,13 @@ impl Shown {
     }
 
     /// Moves the view as `director`'s camera says: with the recording, then once to the whole word over `theme`'s
-    /// glide, then to each span it shows; and marks what it marks.
+    /// glide, then to each span it shows; and marks what it marks. While it follows, the playhead stands at the
+    /// recording's newest time, so Stop has where play began to go back to. Paused, the view is the person's to look
+    /// around in.
     fn camera(&mut self, director: &Director, theme: &Theme) -> Result<(), String> {
+        if self.view.transport().playing().is_none() {
+            return Ok(());
+        }
         let mark = director.mark();
         if mark != self.marked {
             self.marked = mark;
@@ -412,13 +431,16 @@ impl Shown {
         let camera = director.camera();
         if camera != Camera::Follow && !self.fitted {
             self.fitted = true;
+            // The playhead leaves with follow: the relative ruler then counts from the window's start, not from a
+            // time off screen. Stop still goes back to where play began.
+            self.view.set_cursor(None);
             self.view.set_following(false).map_err(|e| e.to_string())?;
             if let Camera::Fit(span) = camera {
                 return self.view.fit_gliding(span, theme.motion.glide).map_err(|e| e.to_string());
             }
         }
         match camera {
-            Camera::Follow => self.view.follow_to(director.now()),
+            Camera::Follow => self.view.drive(director.now()),
             Camera::Fit(_) => Ok(()),
             Camera::Show(span) => self.view.fit(span),
         }
@@ -471,7 +493,7 @@ impl Tile {
     }
 }
 
-/// Whether a person's input of this frame stops the loop: a press outside `exempt`, a key other than Space, a scroll
+/// Whether a person's input of this frame pauses the loop: a press outside `exempt`, a key other than Space, a scroll
 /// or zoom, a file dragged in, or a click through accessibility that did not play or pause the loop (`toggled`).
 fn interrupted(ctx: &egui::Context, exempt: &[egui::Rect], toggled: bool) -> bool {
     ctx.input(|i| {
@@ -480,7 +502,7 @@ fn interrupted(ctx: &egui::Context, exempt: &[egui::Rect], toggled: bool) -> boo
     })
 }
 
-/// Whether `event` stops the loop whatever it did: a press outside `exempt`, a key other than Space, a scroll or zoom,
+/// Whether `event` pauses the loop whatever it did: a press outside `exempt`, a key other than Space, a scroll or zoom,
 /// a clipboard key.
 fn stops(event: &egui::Event, exempt: &[egui::Rect]) -> bool {
     match event {

@@ -536,6 +536,12 @@ impl TimelinePanel {
         self.demo.xy_points()
     }
 
+    /// Where the demo loop's newest time stands across the view, a share of its width from the left (PLAT-56); none
+    /// while no scene shows.
+    pub fn demo_place(&self) -> Option<f64> {
+        self.demo.place()
+    }
+
     /// Whether a sound file plays.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn plays(&self) -> bool {
@@ -683,7 +689,6 @@ impl Widget for TimelinePanel {
         let session = demo::Session {
             empty: self.empty,
             records: commands.records(),
-            stores: commands.stores(),
             name: commands.session_name(),
             snapshots: commands.snapshots(),
         };

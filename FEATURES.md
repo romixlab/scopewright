@@ -34,10 +34,13 @@ This file is the single source of truth for what Scopewright does, what is broke
     snapshots `tests/snapshots/page_*.png` and `timeline_empty.png`.
 - ✅ **PLAT-56 Start-page demo loop**: while the session has no track, the Timeline page plays a loop of scenes. Their
   signals draw the word SCOPEWRIGHT, from an in-memory store of their own; the start card stays whole below the lanes.
-  Any click, key, scroll, drop, project open or session change stops it and drops its store. The timeline's play and
-  pause control pauses and resumes it; it pauses while the window is minimized. The setting `start.demo_loop` turns
-  it off; while it is on, the app starts on the Timeline page, whichever page was left. Scene 1: 8 bit lanes record the word live in a pixel font, then the view fits it. After the last scene, 3 s
-  of the plain start page follow (`crates/domain/sw_demo`, `crates/ui/sw_timeline_ui/src/demo.rs`).
+  Any click, key, scroll or drop pauses it where it is; the transport's Play goes on from there, and it pauses while
+  the window is minimized. The transport's Stop puts it back to its start, held there until Play, so Stop then Play
+  replays it. A track or a recording ends it. While it records, the newest time stands at 80% of the view, under the
+  playhead. The setting `start.demo_loop` turns it off; while it is on, the app starts on the Timeline page, whichever
+  page was left. Scene 1: 8 bit lanes record the word live in a pixel font, then the view fits it. After the last
+  scene, 3 s of the plain start page follow (`crates/domain/sw_demo`, `crates/ui/sw_timeline_ui/src/demo.rs`; tests
+  in `sw_timeline_ui/tests/it/demo.rs`).
 - ✅ **PLAT-57 Demo deep zoom**: the loop zooms into one lit pixel of scene 1's word down to single samples, and the
   word appears again at each level. The column it dives into is marked as scene 1 ends. The director moves the demo's
   own view on the loop's time, so the zoom pauses with the loop (`crates/domain/sw_demo/src/zoom.rs`).
@@ -65,6 +68,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     `scene/can.rs`; the loop's lane settings in `crates/ui/sw_timeline_ui/src/demo.rs`). The filters and the heat map
     are the app's producers (`sw_producers`), which read the frames' identifiers with the app's API snapshots.
   - Tests: `sw_demo/tests/it/main.rs` (the frames pass the filters whole, the heat map's grid is 120 by 32).
+- ⛔ **PLAT-62 Demo sound axis fixed**: the sound lane's value axis depends on when its reader opens the track: opened
+  on the first floor-noise samples it fits about ±0.02 and the word widens it several times, opened empty it holds
+  -1..1. Blocked on eventfull honouring `LaneDef.range` on open; then the loop sets the sound lane `Fixed`.
 - 📋 **PLAT-3 Translations**: every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then
   denies literals.
 - 📋 **PLAT-4 `--version` on Windows**: a release build has no console, so the line is lost there.
