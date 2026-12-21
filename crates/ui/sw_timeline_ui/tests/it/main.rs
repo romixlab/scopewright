@@ -20,6 +20,7 @@ mod record;
 mod runs;
 mod session;
 mod sound;
+mod sound_card;
 mod span;
 mod spectrogram;
 mod spectrum;

@@ -204,7 +204,11 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-274 Recording keeps its device](features/tl/TL-274-recording-keeps-its-device.md): A device stream's track keeps the device it was recorded from, with product, serial, label, firmware, port and route.
 - ✅ [TL-275 Each source records on its own](features/tl/TL-275-each-source-records-on.md): In the Sources tool a source starts or stops while others record; picking what to record is no longer one set fixed at Record.
 - ✅ [TL-276 Not recording between recordings](features/tl/TL-276-not-recording-between-recordings.md): Every lane marks the time its source did not record with a quiet hatched band, named "not recording" where it fits.
+- ✅ [TL-279 Follow stays at a sound card's newest sample](features/tl/TL-279-follow-stays-at-a-sound-card-s-newest-sample.md): A sound card's lane stands at the session's time while it records, so follow shows its newest sample.
 - ✅ [TL-280 The tile's light warns only while true](features/tl/TL-280-the-tile-s-light.md): The Timeline tile's yellow light warns only while the analyses cannot be read or a command of this project failed.
+- ✅ [TL-281 A sound card's second take shows beside its first](features/tl/TL-281-a-sound-card-s-second-take.md): A sound card's second take in one session draws while it records, and the first stays visible.
+- 🐛 [TL-282 A recording card's wave trails its newest sample](features/tl/TL-282-a-recording-card-s-wave-trails.md): While a card records, its wave can end before the newest sample while its blocks reach it.
+- ✅ [TL-284 Spectrogram channel choice](features/tl/TL-284-spectrogram-channel-choice.md): A stereo or multichannel sound's spectrogram reads the channel picked in its lane's menu.
 - ✅ [TL-291 Spectrum view](features/tl/TL-291-spectrum-view.md): A Spectrum view beside the timeline draws a sound's level against frequency, averaged over the selected span.
 - 📋 [TL-292 Spectrum command](features/tl/TL-292-spectrum-command.md): An agent asks for the spectrum of a span of a sound track and gets its peaks, as the Spectrum view shows them.
 

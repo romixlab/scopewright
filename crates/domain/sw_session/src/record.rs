@@ -160,7 +160,7 @@ fn write(
         let input = Input { name, items, writer, clock, stamp, extent, entries };
         let (recorder, task) = Recorder::new(vec![input], now.clone());
         work.push(task);
-        let open = captures.show_open(run.id(), track, (captures.session().key(), Tick(start.raw())));
+        let open = captures.show_open(run.id(), &[track], (captures.session().key(), Tick(start.raw())));
         let open = open.inspect_err(crate::tapes::not_shown).ok();
         run.live.push(LiveTrack { stretch: Stretch { track, since: start, open }, recorder });
         run.devices.retain(|before| before.id != track);

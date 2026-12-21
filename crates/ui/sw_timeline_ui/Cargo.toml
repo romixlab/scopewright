@@ -47,6 +47,8 @@ eventfull_player = { workspace = true }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+# a sound card that records on the timeline (TL-279)
+eventfull_audio_in = { workspace = true, features = ["fakes"] }
 eventfull_headless = { workspace = true }
 eventfull_player = { workspace = true, features = ["fakes"] }
 futures-lite = { workspace = true }
@@ -54,6 +56,8 @@ futures-lite = { workspace = true }
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 serde_json = { workspace = true }
 sw_capture_api = { workspace = true, features = ["std"] }
+sw_devices = { workspace = true, features = ["test-support"] }
+sw_devices_api = { workspace = true, features = ["std"] }
 sw_fake_device = { workspace = true }
 # the folders of a session on disk, for the band's Save of a project opened from its file (TL-242)
 sw_paths = { workspace = true }

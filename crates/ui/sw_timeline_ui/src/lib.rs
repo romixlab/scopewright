@@ -267,7 +267,7 @@ impl Drawn {
         let mut view = view_on(captures.clock().clone(), WINDOW_SPAN)?;
         // Nothing moves until the session records or a file plays: an idle session holds the view still.
         view.set_following(false).map_err(|e| e.to_string())?;
-        view.link(&linked::view_context(ctx, key)).map_err(|e| e.to_string())?;
+        glide::open(&mut view, commands, &linked::view_context(ctx, key))?;
         // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched.
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         timeline.set_decoders(Arc::new(decoders(commands.describers())));

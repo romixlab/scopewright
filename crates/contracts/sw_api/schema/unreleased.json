@@ -12263,16 +12263,23 @@
         "engine": {
           "$ref": "#/$defs/SpectrumEngine",
           "description": "What computes the frames."
+        },
+        "channel": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The input's channel read, from 0; a sound of several channels takes one at a time (TL-284)."
         }
       },
       "required": [
         "fft",
         "window",
         "overlap",
-        "engine"
+        "engine",
+        "channel"
       ],
       "additionalProperties": false,
-      "description": "How a spectrogram is computed: frames of `fft` samples, each `fft - overlap` after the one before.",
+      "description": "How a spectrogram is computed: frames of `fft` samples of channel `channel`, each `fft - overlap` after the one before.",
       "title": "SpectrogramSettings"
     },
     "SpectrumEngine": {

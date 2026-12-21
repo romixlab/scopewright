@@ -194,3 +194,42 @@ fn one_thread_or_three_compute_the_same_cells() {
     assert!(!one.is_empty(), "cells written");
     assert_eq!(one, sine_on(3), "the pool's size changes no cell");
 }
+
+/// The bin a spectrogram of `channel` of a stereo clip peaks at: a sine of [PERIOD] on the left, of twice that period
+/// on the right.
+fn stereo_peak(channel: u32) -> u32 {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let samples = RATE / 8;
+    let left = sine(samples);
+    let right = sine(samples * 2);
+    let frames: Vec<i64> = (0..samples as usize).flat_map(|k| [left[k], right[2 * k]]).collect();
+    let path = dir.path().join("stereo.wav");
+    sw_sound_testkit::Clip { rate: RATE, bytes: 2 }
+        .wav_channels(&path, 2, &frames)
+        .expect("the clip written");
+    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
+    let mut capture = captures.begin(1).expect("a run");
+    let input = capture.id();
+    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let opened = write(&mut capture, &mut file, "stereo.wav", START).expect("the clip written");
+    capture.close().expect("the run closed");
+    let settings = SpectrogramSettings {
+        engine: EngineKind::RustFft,
+        channel,
+        ..SpectrogramSettings::stft(FFT, FFT / 2)
+    };
+    let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
+    let threads = SpectrogramThreads::new(2).expect("a pool of 2 threads");
+    let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
+    let mut spectrogram = begun.expect("begun");
+    while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
+    let (run, track) = (spectrogram.run(), spectrogram.track().expect("a grid track"));
+    spectrogram.finish().expect("closed");
+    peak(&captures, run, track).0
+}
+
+#[test]
+fn a_stereo_spectrogram_reads_one_channel() {
+    assert_eq!(stereo_peak(0), FFT / PERIOD, "the left sine");
+    assert_eq!(stereo_peak(1), FFT / PERIOD * 2, "the right sine");
+}

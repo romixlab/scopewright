@@ -40,7 +40,7 @@ pub use changes::{Changes, Position, Reading};
 pub use compare::{CompareFault, apart};
 pub use describe::{ACT_DENIED, ACT_FAILED, ACT_OK, ActDescriber};
 pub use extract::Extracted;
-pub use file::FileRun;
+pub use file::{FileRun, Recorded};
 pub use items::{ArgumentError, Editor, ItemError, Placed, TakeBackError, ThreadError};
 pub use layout::ProjectLayoutError;
 pub use run::{DeviceTrack, Run, RunKind};
