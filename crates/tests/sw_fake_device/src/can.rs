@@ -20,15 +20,25 @@ pub enum Termination {
     On(Ohm),
 }
 
+/// A CAN bus's settings set at once: a struct whose fields the view fills in one by one.
+#[derive_shrink_wrap(borrowed, owned, derive(Copy, Clone, Debug, PartialEq))]
+pub struct CanConfig {
+    /// The termination resistor.
+    pub termination: Termination,
+    /// Only listens: never acknowledges a frame nor sends one.
+    pub listen_only: bool,
+}
+
 /// One CAN bus.
 #[derive(Debug)]
 pub struct FakeCan {
     termination: Mutex<Termination>,
+    listen_only: Mutex<bool>,
 }
 
 impl Default for FakeCan {
     fn default() -> Self {
-        Self { termination: Mutex::new(Termination::Off) }
+        Self { termination: Mutex::new(Termination::Off), listen_only: Mutex::new(false) }
     }
 }
 
@@ -37,11 +47,22 @@ impl FakeCan {
     pub fn termination(&self) -> Termination {
         held(&self.termination)
     }
+
+    /// Whether the bus only listens; `false` at first.
+    pub fn listen_only(&self) -> bool {
+        held(&self.listen_only)
+    }
 }
 
 impl crate::local::Can for &FakeCan {
     async fn set_termination(&self, _cx: &CallContext, termination: Termination) -> Result<(), Error> {
         hold(&self.termination, termination);
+        Ok(())
+    }
+
+    async fn configure(&self, _cx: &CallContext, config: CanConfig) -> Result<(), Error> {
+        hold(&self.termination, config.termination);
+        hold(&self.listen_only, config.listen_only);
         Ok(())
     }
 }

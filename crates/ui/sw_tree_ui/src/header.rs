@@ -45,14 +45,14 @@ fn open_all(draw: &mut Draw<'_>, ui: &mut Ui, walking: bool) {
     }
 }
 
-/// How values are written: JSON or Rust's debug form.
+/// How values are written: Rust expressions or the model's debug form.
 fn values(draw: &mut Draw<'_>, ui: &mut Ui) {
     ui.label("Values:").on_hover_text("How answers and stream items are written");
     let values = &mut draw.settings.values;
-    ui.selectable_value(values, Values::Json, "JSON")
-        .on_hover_text("Write values as JSON, quantities with their units");
+    ui.selectable_value(values, Values::Rust, "Rust")
+        .on_hover_text("Write values as Rust expressions, as the fields read them: Mode::Fast, q!(120 Ω)");
     ui.selectable_value(values, Values::Debug, "Debug")
-        .on_hover_text("Write values in Rust's debug form");
+        .on_hover_text("Write values as the model holds them, in Rust's debug form: every number with its type");
 }
 
 /// How arrays show: one element with a selector, or all; changing it opens or folds every trait.

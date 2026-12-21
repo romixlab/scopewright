@@ -38,7 +38,7 @@ fn a_property_is_written_and_read_back_and_a_method_called() {
     assert_eq!(device.bank_threshold(1), Some(700));
     let read = block_on(device::request(api.clone(), ROLE.to_owned(), threshold.wire(), PathOp::Read));
     let bytes = read.expect("readable").into_bytes().expect("a value");
-    assert_eq!(value::show(&bytes, Some(ty), &model, Style::Json).expect("a u16").text, "700");
+    assert_eq!(value::show(&bytes, Some(ty), &model, Style::Rust).expect("a u16").text, "700");
 
     let indices = block_on(device::indices(api.clone(), ROLE.to_owned(), Path::root().item(1).wire()));
     assert_eq!(indices.expect("an array"), [0, 1]);

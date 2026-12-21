@@ -50,7 +50,7 @@ fn a_form_holds_the_defaults_and_takes_what_is_filled_in() {
         panic!("set_mode is a method");
     };
     let filled = form.fields[1].1.value(&model).expect("a number");
-    assert_eq!(value::text_of(&filled, &args[1].ty, &model).expect("JSON"), "500");
+    assert_eq!(value::text_of(&filled, &args[1].ty, &model).expect("an expression"), "Some(500)");
     assert!(form.encode(args, &model).is_ok_and(|bytes| !bytes.is_empty()));
 
     let Field::Maybe { inner: Some(inner), .. } = &mut form.fields[1].1 else {
@@ -65,25 +65,25 @@ fn a_form_holds_the_defaults_and_takes_what_is_filled_in() {
 }
 
 #[test]
-fn an_answer_reads_as_json_or_debug_and_a_user_error_is_told_apart() {
+fn an_answer_reads_as_rust_or_debug_and_a_user_error_is_told_apart() {
     let model = model();
     let set_mode = model.root.items.iter().find(|item| item.ident == "set_mode").expect("a method");
     let ApiItemKindOwned::Method { return_ty, .. } = &set_mode.kind else {
         panic!("a method");
     };
     let ty = return_ty.as_ref().expect("it returns its result");
-    let ok = value::parse(r#"{"Ok": "Power"}"#, ty, &model).expect("a result");
+    let ok = value::parse("Ok(Mode::Power)", ty, &model).expect("a result");
     let bytes = value::encode(&ok, ty, &model).expect("a value of its type");
-    let shown = value::show(&bytes, Some(ty), &model, Style::Json).expect("its bytes");
-    assert_eq!((shown.text.as_str(), shown.user_error), (r#"{"Ok":"Power"}"#, false));
+    let shown = value::show(&bytes, Some(ty), &model, Style::Rust).expect("its bytes");
+    assert_eq!((shown.text.as_str(), shown.user_error), ("Ok(Mode::Power)", false));
     let debug = value::show(&bytes, Some(ty), &model, Style::Debug).expect("its bytes");
     assert!(debug.text.starts_with("Result(Ok("), "{}", debug.text);
 
-    let err = value::parse(r#"{"Err": "ZeroLimit"}"#, ty, &model).expect("a result");
+    let err = value::parse("Err(FakeError::ZeroLimit)", ty, &model).expect("a result");
     let bytes = value::encode(&err, ty, &model).expect("a value of its type");
-    assert!(value::show(&bytes, Some(ty), &model, Style::Json).expect("its bytes").user_error);
-    assert!(value::show(&[0xFF; 3], Some(ty), &model, Style::Json).is_err(), "no value of the type");
-    assert_eq!(value::show(&[], None, &model, Style::Json).expect("nothing").text, "done");
+    assert!(value::show(&bytes, Some(ty), &model, Style::Rust).expect("its bytes").user_error);
+    assert!(value::show(&[0xFF; 3], Some(ty), &model, Style::Rust).is_err(), "no value of the type");
+    assert_eq!(value::show(&[], None, &model, Style::Rust).expect("nothing").text, "done");
     assert_eq!(value::hex(&[0x0A, 0x1B]), "[0A, 1B]");
 }
 

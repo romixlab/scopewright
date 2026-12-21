@@ -619,8 +619,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_devices_ui/src/list.rs`, `sw_tree_ui/src/widget.rs`).
   - The model and every request by role through the gate (`sw_tree`). The drawing is split by concern in
     `sw_tree_ui/src`. The tree, its arrays stacked or unrolled: `level.rs`, `label.rs`. Call forms: `method.rs`,
-    `editor.rs`. Reads and writes: `property.rs`. Watches and sinks: `stream.rs`, `watching.rs`. Answers as JSON
-    or debug: `outcome.rs`.
+    `editor.rs`. Reads and writes: `property.rs`. Watches and sinks: `stream.rs`, `watching.rs`. Answers as Rust
+    expressions or debug: `outcome.rs`.
   - A trait that a `_ui` crate shows on its own offers its dedicated view, for one element, all of an array or every
     place at once (`dedicated.rs`).
 - 🚧 **DEV-6 Device clock**: device time mapped onto the host clock, so tracks of several devices align.
@@ -738,6 +738,11 @@ This file is the single source of truth for what Scopewright does, what is broke
   The form wrote the whole number as an `i32`, which the firmware was built without, while its bundle lists it
   (P2401#21dec-1117). wire_weaver INT-30 writes it in the narrowest type, `u8` first; SRV-105 says what a device's
   error means. Test: `sw_tree/tests/it/termination.rs` against the fake CAN bus (`sw_fake_device/src/can.rs`).
+- ✅ **DEV-24 Values as Rust expressions**: arguments, property values, sink items, answers and stream items read
+  and write as Rust: `Ok(Mode::Power)`, `Some(500)`, `q!(120 Ω)` (`sw_tree/src/value.rs`, wire_weaver CLT-103).
+  JSON is gone: a view saved with it opens with Rust; Debug stays, the model's form with every number's type. A
+  struct has an editor per field (`Field::Group`, `sw_tree/src/form.rs`, `sw_tree_ui/src/editor.rs`). Tests:
+  `sw_tree/tests/it/termination.rs`, `model.rs`; `sw_tree_ui/tests/it/requests.rs`.
 
 ## Power (`PWR`)
 

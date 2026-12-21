@@ -21,9 +21,11 @@ pub enum Arrays {
 /// How the view writes values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Values {
-    /// As JSON, quantities with their units.
+    /// As Rust expressions, quantities with their units: `Some(q!(120 Ω))`. A view saved with JSON, which is gone,
+    /// opens with it.
     #[default]
-    Json,
+    #[serde(alias = "Json")]
+    Rust,
     /// In Rust's debug form, as the model holds them.
     Debug,
 }
@@ -32,7 +34,7 @@ impl Values {
     /// The style of `sw_tree` it stands for.
     pub(crate) fn style(self) -> Style {
         match self {
-            Self::Json => Style::Json,
+            Self::Rust => Style::Rust,
             Self::Debug => Style::Debug,
         }
     }

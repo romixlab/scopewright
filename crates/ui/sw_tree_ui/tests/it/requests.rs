@@ -12,7 +12,7 @@ fn a_call_sends_its_arguments_and_shows_the_answer() {
     click(&mut h, "Power");
     click(&mut h, "Call set_mode");
     assert_eq!(bench.device.mode(), Mode::Power);
-    h.get_by_label(r#"{"Ok":"Power"}"#);
+    h.get_by_label("Ok(Mode::Power)");
 }
 
 #[test]
@@ -22,7 +22,7 @@ fn an_error_of_the_api_is_shown_apart_from_a_failure() {
     click(&mut h, "limit of set_mode: Some or None");
     type_in(&mut h, "limit of set_mode", "0");
     click(&mut h, "Call set_mode");
-    h.get_by_label(r#"{"Err":"ZeroLimit"}"#);
+    h.get_by_label("Err(FakeError::ZeroLimit)");
     assert_eq!(bench.device.mode(), Mode::Off, "refused");
 }
 
@@ -67,5 +67,5 @@ fn a_watched_batched_stream_shows_each_entry_with_its_time() {
     h.get_by_label(&format!("{TICKS} items"));
     h.get_by_label("ended");
     let last = u64::from(TICKS) - 1;
-    h.get_by_label(&format!(r#"{{"t":{},"value":{TICKS}}}"#, sample_time(last.into()).raw()));
+    h.get_by_label(&format!("Timed {{ t: {}, value: {TICKS} }}", sample_time(last.into()).raw()));
 }

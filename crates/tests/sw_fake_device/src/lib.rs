@@ -117,6 +117,9 @@ pub trait CanApi {
     /// Switches the bus's termination resistor.
     #[effect(edit)]
     fn set_termination(termination: Termination);
+    /// Sets the termination and the listening mode at once.
+    #[effect(edit)]
+    fn configure(config: CanConfig);
 }
 
 /// A bank of GPIO pins.
@@ -231,7 +234,7 @@ pub const CONSOLE_NAMES: [&str; console::CONSOLES] = ["primary", "mirror"];
 mod local {
     wire_weaver::ww_codegen!(crate::FakePortwrightApi, local_trait = "FakePortwrightLocal");
 }
-pub use can::{CANS, FakeCan, Termination};
+pub use can::{CANS, CanConfig, FakeCan, Termination};
 pub use console::{CONSOLES, FakeConsole};
 pub use feed::FED_MAX;
 pub use i2c::{CHIPS_MAX, FakeI2c, I2CS};
