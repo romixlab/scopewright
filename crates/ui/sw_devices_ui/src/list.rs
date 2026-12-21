@@ -2,7 +2,7 @@
 
 use crate::Asks;
 use crate::model::{Command, Label, Open, Shown};
-use crate::sources;
+use crate::{sound, sources};
 use egui::{Response, RichText, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::{ROLE_MAX, RoleOwned};
@@ -26,7 +26,8 @@ const ROLE_WIDTH_POINTS: f32 = 90.0;
 /// The width of a device's label field.
 const LABEL_WIDTH_POINTS: f32 = 130.0;
 
-/// "Devices": where they are looked for, and a card per device found.
+/// "Devices": where they are looked for, and a card per device found; the sound cards have a group of their own
+/// (`sound::section`).
 pub(crate) fn devices(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks: &mut Asks) {
     sources::line(ui, &shown.sources, busy.contains(crate::DISCOVER_KEY), asks);
     if shown.devices.is_empty() {
@@ -36,11 +37,20 @@ pub(crate) fn devices(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks:
         debug_assert!(out.clicked.is_none(), "the empty device list offers no action");
         return;
     }
+    let found: Vec<&DeviceInfoOwned> = shown.devices.iter().filter(|device| !sound::is_card(device)).collect();
+    if found.is_empty() {
+        return;
+    }
     ui.section_header(
-        format!("Found ({})", shown.devices.len()),
+        format!("Found ({})", found.len()),
         "The devices found through the hub and directly, and the ones unplugged since they were found",
     );
-    for device in &shown.devices {
+    cards(ui, &found, shown, busy, asks);
+}
+
+/// A card for each of `devices`.
+pub(crate) fn cards(ui: &mut Ui, devices: &[&DeviceInfoOwned], shown: &Shown, busy: &BTreeSet<String>, asks: &mut Asks) {
+    for device in devices {
         let working = busy.contains(device.key.0.as_str());
         ui.push_id(device.key.0.as_str(), |ui| card(ui, device, shown, working, asks));
         ui.add_space(Tokens::of_ui(ui).space.s);
