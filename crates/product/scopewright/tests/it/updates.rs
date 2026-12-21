@@ -548,10 +548,15 @@ fn installed(root: &std::path::Path, keys: Option<ve_release::manifest::Keys>) -
     let running = add("0.4.2", "a1b2c3d");
     layout.switch(&running).expect("installed");
     ve_release::trial::mark_good(&layout, &running).expect("proved itself");
+    (watched(layout.program(&running), keys, None), older.as_str().to_owned())
+}
+
+/// The updater of the release program `exe`, started by `launcher`.
+fn watched(exe: PathBuf, keys: Option<ve_release::manifest::Keys>, launcher: Option<PathBuf>) -> Watched {
     let config = ve_self_update::Config {
         #[cfg(target_os = "linux")]
         place: None,
-        ..scopewright::updates::config(layout.program(&running), keys, None)
+        ..scopewright::updates::config(exe.clone(), keys, launcher)
     };
     let settings = UpdatesSettings {
         start_delay: exact_units::Secs::new(24 * 3600),
@@ -562,11 +567,12 @@ fn installed(root: &std::path::Path, keys: Option<ve_release::manifest::Keys>) -
         // a full channel holds a signal already
         tx.try_send(()).ok();
     });
-    (Watched { releases, changed: rx }, older.as_str().to_owned())
+    Watched { exe, releases, changed: rx }
 }
 
 /// The updater and a signal for each change of its view.
 struct Watched {
+    exe: PathBuf,
     releases: SelfManaged,
     changed: std::sync::mpsc::Receiver<()>,
 }
@@ -582,6 +588,24 @@ impl Watched {
             self.changed.recv_timeout(PATIENCE).unwrap_or_else(|_| panic!("waited for {what}: {view:#?}"));
         }
     }
+}
+
+#[test]
+fn a_release_that_proved_itself_updates_the_launcher_in_the_install_folder() {
+    let root = tempfile::tempdir().expect("a scratch root");
+    let (w, older) = installed(root.path(), None);
+    let exe = w.exe.clone();
+    drop(w);
+    std::fs::write(exe.with_file_name(sw_launch::LAUNCHER_FILE), "new").expect("the release's launcher");
+    let launcher = root.path().join("Scopewright.exe");
+    std::fs::write(&launcher, "old").expect("the launcher installed");
+    let w = watched(exe, None, Some(launcher.clone()));
+    w.until("the updater to read the install", |v| v.updates.is_some());
+    w.releases.mark_good();
+    // commands run in order: once the switch shows, the launcher was handled
+    w.releases.switch(&older);
+    w.until("the switch", |v| v.installed.as_deref() == Some(older.as_str()));
+    assert_eq!(std::fs::read_to_string(&launcher).expect("a launcher"), "new");
 }
 
 #[test]
