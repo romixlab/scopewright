@@ -40,7 +40,7 @@ fn on_linux_the_sound_source_is_off_and_says_why() {
 #[test]
 fn in_a_browser_every_source_is_off_and_the_sound_cards_say_why() {
     let port = SoundPort::new(Arc::new(NoDevices), Arc::new(NoBackend::new(MissingOwned::Browser)));
-    let mut h = panel(&session_on(Arc::new(port)));
+    let h = panel(&session_on(Arc::new(port)));
 
     h.get_by_label(&format!("No sound card is listed: {}.", MissingOwned::Browser));
     h.get_by_label("Audio input…");

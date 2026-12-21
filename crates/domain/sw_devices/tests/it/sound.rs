@@ -13,7 +13,6 @@ use sw_api::sw_devices_api::LOCATION_MAX;
 use sw_devices::{Found, HubPort, Listing, NoDevices, PortError, Presence, Route, SOUND_KEY_PREFIX, Sound, SoundError, SoundPort};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
-use wire_weaver::call::BoxFuture;
 use wire_weaver::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 use wire_weaver::slot::MountBackend;
 
