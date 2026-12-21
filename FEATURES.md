@@ -734,6 +734,10 @@ This file is the single source of truth for what Scopewright does, what is broke
 - 📋 **DEV-22 Show a hidden tab's panel from its toast**: "Show in audio0" opens a second panel when the role's panel is
   behind another tab of its tile. It needs a `Shell` call in vhrd_egui that brings a widget's tab forward
   (P2605#20dec-1756).
+- ✅ **DEV-23 A quantity call refused by the B135B**: `can[0].set_termination(On(120 Ω))` failed with ArgsDesFailed.
+  The form wrote the whole number as an `i32`, which the firmware was built without, while its bundle lists it
+  (P2401#21dec-1117). wire_weaver INT-30 writes it in the narrowest type, `u8` first; SRV-105 says what a device's
+  error means. Test: `sw_tree/tests/it/termination.rs` against the fake CAN bus (`sw_fake_device/src/can.rs`).
 
 ## Power (`PWR`)
 

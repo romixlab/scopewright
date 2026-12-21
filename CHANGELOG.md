@@ -22,6 +22,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Fixed
 
+- A quantity's whole number goes in the narrowest type, so the B135B accepts set_termination(On(120 Ω)) (DEV-23).
+- A device's error says what it means, e.g. that it could not read the arguments (DEV-23).
 - Try the demo glides the timeline to its scenes, not the session's first 10 s (PLAT-60).
 - While the demo loop is on, the app starts on the Timeline page, so it plays after a restart (PLAT-56).
 - Closing the demo project names the untitled project that follows untitled again, not Demo (PLAT-60).
