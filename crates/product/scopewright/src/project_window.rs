@@ -140,7 +140,7 @@ impl ProjectWindow {
 
     /// Takes the window's news and draws it in its viewport, once its connection joined its session; what the
     /// person asked of the app there. A close of the OS window asks [Asked::Back].
-    pub(crate) fn show(&mut self, ctx: &egui::Context, layered: &mut Layered, badge: u32) -> Vec<Asked> {
+    pub(crate) fn show(&mut self, ctx: &egui::Context, layered: &mut Layered, waits: crate::edit::Waits) -> Vec<Asked> {
         let notices = self.window.poll(ctx);
         let (Some(id), true) = (self.session(), self.window.tabs.joined()) else {
             self.early.extend(notices);
@@ -155,7 +155,7 @@ impl ProjectWindow {
         }
         let window = &mut self.window;
         let (asked, rect) = ctx.show_viewport_immediate(self.viewport, builder, |ui, _class| {
-            let (out, mut asked) = window.frame(ui, layered, badge);
+            let (out, mut asked) = window.frame(ui, layered, waits);
             if out.closing {
                 asked.push(Asked::Back);
             }

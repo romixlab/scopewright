@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A Spectrum view plots a sound's level against frequency over the selected span, with zoom, pan and hover (TL-291).
 - A spectrogram of a stereo or multichannel sound reads the channel chosen in its lane's Channel menu (TL-284).
 - Lanes mark the time before, between and after their source's recordings as "not recording" (TL-276).
 - A recorded device track keeps its device's serial, firmware and board; track info and tooltip show it (TL-274).
@@ -15,13 +16,15 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The device API view shows each item's doc comments, with a switch to hide them (DEV-29).
 - The device API view expands or collapses the whole tree, or one trait with everything below it (DEV-28).
 - The device API view asks before a destructive, permanent, reset or persist call; Cancel is the default (DEV-27).
+- The Edit menu has Agents, a window sized to its content, and Settings (PLAT-72).
 - A header switch in the device API view turns off asking before reset and persist (DEV-27).
 - The device API view shows each item's effects as badges, their meaning on hover, or that none are declared (DEV-25).
 
 ### Changed
 
 - The audio input panel's level bars move at the screen's frame rate, not 4 times a second (TL-301).
-- eventfull 0.126.0: lane Channels menu, 90 dB heat-map span, a recording's wave reaches its newest sample (TL-290, TL-292, TL-294).
+- The Agents button left the left panel's rail; the bottom bar counts waiting calls, a click opens the window (PLAT-72).
+- eventfull 0.126.0: lane Channels menu, 90 dB heat-map span, a recording's wave reaches its end (TL-290, TL-292, TL-294).
 - FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
 - vhrd_egui 0.77.1: the launcher starts on dead handles; a tile's light explains itself on hover (CHR-50, WID-14).
 - The device API view reads and writes values as Rust expressions, quantities as q!(120 Ω), not JSON (DEV-24).

@@ -248,8 +248,9 @@ impl Analyses {
     fn command(&self, chosen: &LaneActionChosen, store: &Store) -> Option<(String, Call)> {
         let api = self.caller();
         let track = chosen.track.track;
-        if let Some(begun) = begin_spectrogram(api.clone(), store, track, &chosen.id) {
-            return Some(begun);
+        let spectral = begin_spectrogram(api.clone(), store, track, &chosen.id);
+        if let Some(call) = spectral.or_else(|| spectrum_view(api.clone(), store, (track, &chosen.id))) {
+            return Some(call);
         }
         match chosen.id.as_str() {
             sw_jobs::bursts::BURSTS => {
@@ -290,6 +291,23 @@ impl Analyses {
         }
         spectrogram_result(api, &chosen.id, &known, track)
     }
+}
+
+/// The call that opens the Spectrum view of the sound of `track` for entry `id` Spectrum (TL-291); `None` for another
+/// entry, or a track that holds no sound. The view reads the timeline's selection, so the span entry opens the same.
+#[cfg(not(target_arch = "wasm32"))]
+fn spectrum_view(api: Caller, store: &Store, (track, id): (TrackId, &str)) -> Option<(String, Call)> {
+    if id != sw_jobs::spectrum::SPECTRUM {
+        return None;
+    }
+    let input = sw_jobs::spectrogram::sound_of(store, track)?;
+    Some(opened(api, sw_jobs::spectrum::SPECTRUM_VIEW, WidgetSourceOwned::Track(input), "Spectrum"))
+}
+
+/// On the web no spectrum is computed (TL-291).
+#[cfg(target_arch = "wasm32")]
+fn spectrum_view(_api: Caller, _store: &Store, _on: (TrackId, &str)) -> Option<(String, Call)> {
+    None
 }
 
 /// The call that begins Analyse ▸ Spectrogram of `track`, a lane beside those it has (TL-249); `None` for another
@@ -354,7 +372,7 @@ fn session_span(range: TickSpan) -> Option<TimeRange> {
 }
 
 /// What `track`'s submenu under Analyse span says: its label, and the file of its first run where it has one.
-fn track_name(commands: &Commands, store: &Store, track: TrackId) -> String {
+pub(crate) fn track_name(commands: &Commands, store: &Store, track: TrackId) -> String {
     let run = sw_jobs::runs_over(store, track).into_iter().next();
     let def = |run| {
         store
@@ -377,6 +395,9 @@ fn track_name(commands: &Commands, store: &Store, track: TrackId) -> String {
 /// holds what the analysis reads.
 fn span_command(api: Caller, (id, range): (&str, TickSpan), store: &Store) -> Option<(String, Call)> {
     let (track, analysis) = sw_jobs::offers::span_chosen(id)?;
+    if let Some(opened) = spectrum_view(api.clone(), store, (track, analysis)) {
+        return Some(opened);
+    }
     let span = session_span(range)?;
     let (input, settings, what): (TrackRef, AnalysisSettingsOwned, &str) = match analysis {
         #[cfg(not(target_arch = "wasm32"))]

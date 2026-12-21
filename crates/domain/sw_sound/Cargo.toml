@@ -20,6 +20,8 @@ eventfull_symphonia = { workspace = true }
 eventfull_time = { workspace = true, features = ["std"] }
 # the number of a take among its role's (DEV-20)
 exact_units = { workspace = true }
+# the level of a spectrum's bin in dB (TL-291)
+libm = { workspace = true }
 ww_si = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }

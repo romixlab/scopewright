@@ -1,5 +1,5 @@
-//! The Agents tool (AI-3): an agent's call that waits counted on the rail, named in the bottom bar, and answered
-//! in the Agents panel the tool shows in the left panel.
+//! The Edit menu (PLAT-72) and its Agents window (AI-3): an agent's call that waits, counted and named in the bottom
+//! bar, and answered in the window.
 
 use egui_kittest::kittest::Queryable;
 use std::future::Future;
@@ -34,6 +34,9 @@ impl Clock for StillClock {
     }
 }
 
+/// The app under test.
+type Window = egui_kittest::Harness<'static, crate::ui::Settled>;
+
 /// An agent's call on its way, polled by the test.
 type Call = Pin<Box<dyn Future<Output = Result<Vec<u8>, Error>> + Send>>;
 
@@ -67,39 +70,84 @@ fn poll(call: &mut Call) -> Option<Result<Vec<u8>, Error>> {
     futures_lite::future::block_on(futures_lite::future::poll_once(call))
 }
 
-/// Opens the Agents tool in the left panel.
-fn agents_tool(h: &mut egui_kittest::Harness<'static, crate::ui::Settled>) {
-    crate::ui::rail_button(h, sw_actors_ui::AGENTS_TITLE).click();
-    h.run_steps(4);
+/// Picks `entry` in the Edit menu.
+fn edit(h: &mut Window, entry: &str) {
+    h.get_by_label("Edit").click();
+    h.run_steps(2);
+    crate::ui::rail_button(h, entry).click();
+    h.run_steps(6);
 }
 
+/// Edit, Agents opens the Agents window and closes it again; the left panel's rail has no Agents button.
 #[test]
-fn the_agents_tool_shows_the_agents_panel_in_the_left_panel() {
+fn edit_agents_opens_and_closes_the_agents_window() {
     let mut h = app();
-    agents_tool(&mut h);
+    assert!(h.query_by_label(sw_actors_ui::AGENTS_TITLE).is_none(), "no Agents button on the rail");
+    edit(&mut h, sw_actors_ui::AGENTS_TITLE);
     h.get_by_label("Stop every agent");
     h.get_by_label("roman");
     h.get_by_label("Waiting for you (0)");
-    assert!(h.query_by_label("Open the Agents panel").is_none(), "nothing sends the person elsewhere");
     assert!(
         !h.state().shell().page_widgets(h.state().shell().page()).any(sw_actors_ui::is_agents),
         "no centre tab"
     );
+    edit(&mut h, sw_actors_ui::AGENTS_TITLE);
+    assert!(h.query_by_label("Stop every agent").is_none(), "a second pick closes the window");
+}
+
+/// Edit, Settings opens the window File, Settings opens.
+#[test]
+fn edit_settings_opens_the_settings_window() {
+    let mut h = app();
+    assert!(!h.state().shell().chrome().settings_open(), "closed at the start");
+    edit(&mut h, "Settings…");
+    assert!(h.state().shell().chrome().settings_open(), "open after the pick");
+}
+
+/// The Agents window is as large as its content: the policy's last column and last button show unscrolled. In a small
+/// OS window it stays inside.
+#[test]
+fn the_agents_window_fits_its_content_within_the_screen() {
+    let mut h = app();
+    h.set_size(egui::vec2(1400.0, 1200.0));
+    edit(&mut h, sw_actors_ui::AGENTS_TITLE);
+    let window = agents_rect(&h);
+    for label in ["Order", "Save policy"] {
+        assert!(window.contains_rect(h.get_by_label(label).rect()), "{label} shows in {window}");
+    }
+    assert!(
+        window.right() - h.get_by_label("Order").rect().right() < 100.0,
+        "no empty room beside the rules: {window}"
+    );
+    assert!(window.bottom() - h.get_by_label("Save policy").rect().bottom() < 100.0, "nor below: {window}");
+
+    h.set_size(egui::vec2(500.0, 400.0));
+    h.run_steps(6);
+    let (screen, window) = (h.ctx.content_rect(), agents_rect(&h));
+    assert!(screen.contains_rect(window), "{window} inside {screen}");
+}
+
+/// Where the Agents window lies.
+fn agents_rect(h: &Window) -> egui::Rect {
+    let id = egui::Id::new("sw.agents_window");
+    h.ctx.memory(|m| m.area_rect(id)).expect("the Agents window is open")
 }
 
 #[test]
-fn a_call_that_waits_is_named_in_the_bottom_bar_and_answered_in_the_tool() {
+fn a_call_that_waits_is_named_in_the_bottom_bar_and_answered_in_the_window() {
     let (session, device, mut call) = agent_waits();
     let mut h = app_on(session);
     let notice = "claude-code#1 waits for your answer: devices.pw0.plug.vbus_cycle";
     assert!(h.query_by_label_contains(notice).is_some(), "the bottom bar names the call");
 
-    agents_tool(&mut h);
+    h.get_by_label("1 call waits").click();
+    h.run_steps(6);
     h.get_by_label("Waiting for you (1)");
-    h.snapshot_options("agents_tool", &sw_ui_testkit::snapshot_options());
+    h.snapshot_options("agents_window", &sw_ui_testkit::snapshot_options());
     h.get_by_label("Approve once").click();
     h.run_steps(4);
     assert!(poll(&mut call).expect("the call ends once approved").is_ok(), "the cycle runs");
     assert_eq!(device.cycles().len(), 1, "the device cycled once");
     h.get_by_label("Waiting for you (0)");
+    assert!(h.query_by_label("1 call waits").is_none(), "the entry goes with the last call");
 }

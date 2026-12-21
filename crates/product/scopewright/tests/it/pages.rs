@@ -159,44 +159,43 @@ fn on(h: &Harness<'_, Settled>, label: &str) -> bool {
 }
 
 /// The tools stand at the rail's foot below the pages: a page leaves the open tool open, a tool leaves the page
-/// shown, one tool is open at a time, and a second press closes it.
+/// shown, and a second press closes it.
 #[test]
 fn a_page_leaves_the_tool_and_a_tool_the_page() {
     let mut h = app();
-    crate::ui::rail_button(&h, sw_actors_ui::AGENTS_TITLE).click();
+    crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE).click();
     h.run_steps(4);
-    h.get_by_label("Stop every agent");
-    assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none(), "one tool open at a time");
+    h.get_by_label(sw_session_ui::SOURCES_EMPTY);
     crate::ui::rail_button(&h, Page::Devices.title()).click();
     h.run_steps(4);
     assert_alone(&h, Page::Devices);
-    h.get_by_label("Stop every agent");
-    assert!(on(&h, Page::Devices.title()) && on(&h, sw_actors_ui::AGENTS_TITLE));
-    assert!(!on(&h, Page::Timeline.title()) && !on(&h, sw_session_ui::SOURCES_TITLE));
+    h.get_by_label(sw_session_ui::SOURCES_EMPTY);
+    assert!(on(&h, Page::Devices.title()) && on(&h, sw_session_ui::SOURCES_TITLE));
+    assert!(!on(&h, Page::Timeline.title()));
     let top = |label: &str| crate::ui::rail_button(&h, label).rect().top();
     assert!(top(Page::Captures.title()) < top(sw_session_ui::SOURCES_TITLE), "the pages above the tools");
-    crate::ui::rail_button(&h, sw_actors_ui::AGENTS_TITLE).click();
+    crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE).click();
     h.run_steps(4);
-    assert!(h.query_by_label("Stop every agent").is_none(), "a second press closes the tool");
+    assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none(), "a second press closes the tool");
     assert_alone(&h, Page::Devices);
 }
 
-/// A layout saved with the Agents tool open opens it again, and one saved with every tool closed keeps them
+/// A layout saved with the Sources tool open opens it again, and one saved with every tool closed keeps them
 /// closed.
 #[test]
 fn a_saved_layout_keeps_its_open_tool() {
     let mut h = crate::ui::app_saved(None);
-    crate::ui::rail_button(&h, sw_actors_ui::AGENTS_TITLE).click();
+    crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE).click();
     h.run_steps(4);
     let mut storage = crate::ui::MemStorage::default();
     eframe::App::save(h.state_mut(), &mut storage);
     let storage: &'static crate::ui::MemStorage = Box::leak(Box::new(storage));
     let mut h = crate::ui::app_saved(Some(storage));
     h.run_steps(8);
-    h.get_by_label("Stop every agent");
-    assert!(on(&h, sw_actors_ui::AGENTS_TITLE), "Agents is pressed");
+    h.get_by_label(sw_session_ui::SOURCES_EMPTY);
+    assert!(on(&h, sw_session_ui::SOURCES_TITLE), "Sources is pressed");
 
-    crate::ui::rail_button(&h, sw_actors_ui::AGENTS_TITLE).click();
+    crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE).click();
     h.run_steps(4);
     let mut storage = crate::ui::MemStorage::default();
     eframe::App::save(h.state_mut(), &mut storage);
@@ -204,7 +203,7 @@ fn a_saved_layout_keeps_its_open_tool() {
     let mut h = crate::ui::app_saved(Some(storage));
     h.run_steps(8);
     assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none(), "no tool opens by itself");
-    assert!(!on(&h, sw_session_ui::SOURCES_TITLE) && !on(&h, sw_actors_ui::AGENTS_TITLE));
+    assert!(!on(&h, sw_session_ui::SOURCES_TITLE));
     assert_alone(&h, Page::Timeline);
 }
 
