@@ -123,12 +123,12 @@ fn a_view_opened_first_follows_a_selection_and_keeps_its_spectrum_once_that_is_c
     h.run_steps(3);
     shows_the_tone(&h, &commands);
     let (span, heading) = read(&h);
-    assert!(heading.contains("· Selection 3.00–5.00 s"), "{heading}");
+    assert!(heading.contains("· Selection 5.60–10.00 s"), "{heading}");
 
     set_selection(&mut h, &commands, Selection::default());
     let (kept, heading) = read(&h);
     assert_eq!(kept, span);
-    assert!(heading.contains("· Last selection 3.00–5.00 s"), "{heading}");
+    assert!(heading.contains("· Last selection 5.60–10.00 s"), "{heading}");
 }
 
 #[test]

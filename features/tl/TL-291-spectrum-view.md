@@ -21,7 +21,8 @@ a hover readout, on egui_plot.
   from the widget menu it takes the first sound the selection covers (`sw_jobs/src/spectrum.rs`).
 - Done: it is empty until the first selection, then follows each new one. A cleared selection keeps the last
   spectrum, headed "Last selection"; Hold keeps the span shown while others are selected.
-- Done: the FFT's size, its window and a log frequency axis are in the toolbar. The FFT runs on the session's pool for
+- Done: the FFT's size (`FFT_SIZES`, the list of the spectrogram's menu), its window and a log frequency axis are in the
+  toolbar. The plot draws at most two points a pixel column. The FFT runs on the session's pool for
   blocking work.
 - Done: a span of more than `SPECTRUM_SAMPLES_MAX` samples is read in pieces spread evenly over it, and the heading
   says how much was read (`sw_sound/src/spectrum.rs`).
