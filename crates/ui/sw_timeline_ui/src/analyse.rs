@@ -5,6 +5,7 @@
 //! Filter (TL-263), Heat map (TL-264), Table (TL-18) and Histogram (TL-19): those last two open a widget of the layout
 //! bound to the track, with `layouts.open_widget`. Only the command `session.analyses.start` makes a filter or a heat
 //! map, as it names the field and its range or bins; their lanes' menus hold Compute and Remove. XY with ▸ another series of the run opens the XY view bound to the pair (TL-262).
+//! Any series lane's menu offers Operators ▸ Split channels too (TL-283, module `operators`).
 //!
 //! Every entry runs a command of the session through the gate, as the person at the window, so an agent can do the
 //! same (AI-1); the lanes show what the store holds. What a lane's menu offers is `sw_jobs::offers::of`, the same
@@ -22,7 +23,8 @@
 //! `session.analyses.keep`, Discard drops it with `session.analyses.drop`, so the session lists it no more and a job
 //! that still writes it stops.
 
-use crate::{bursts, rate};
+use crate::spans::{session_span, span_command, track_name};
+use crate::{bursts, operators, rate};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
 
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -34,10 +36,10 @@ use sw_api::sw_session_api::{
     Analyses as _, AnalysesByKind, AnalysisKind, AnalysisSettingsOwned, BurstsSettings, ChangeKind, JobStateOwned, RateSettingsOwned,
     ResultLane,
 };
-use sw_api_types::ww_si::{Millis, Nanos};
-use sw_api_types::{RunId, SessionTime, TimeRange, TrackId, TrackRef};
-use sw_capture::eventfull_store::{Store, describe};
-use sw_capture::{Tick, TickSpan};
+use sw_api_types::ww_si::Millis;
+use sw_api_types::{RunId, TrackId, TrackRef};
+use sw_capture::TickSpan;
+use sw_capture::eventfull_store::Store;
 use sw_commands::Commands;
 use sw_jobs::Offer;
 use sw_panels::{Api, Changes, Failed};
@@ -218,6 +220,7 @@ impl Analyses {
         let bursts = known.bursts.iter().map(|b| b.output);
         let rates = known.rates.iter().map(|r| r.output);
         let follows = known.filters.iter().map(|f| f.output).chain(known.heat_maps.iter().map(|h| h.output));
+        let follows = follows.chain(known.operators.iter().map(|o| o.output));
         let mut outputs = bursts.chain(rates).chain(follows).chain(known.spectrograms.iter().map(|s| s.output));
         let output = outputs.find(|output| output.run == run)?;
         let what = "Keep the unsaved track".to_owned();
@@ -240,6 +243,9 @@ impl Analyses {
         if let Some(found) = known.heat_maps.iter().find(|h| h.output.run == run) {
             return Some(removed(api, Analysis::HeatMap, (found.input, found.lane)));
         }
+        if let Some(found) = known.operators.iter().find(|o| o.output.run == run) {
+            return Some(removed(api, Analysis::Operator, (found.input, found.lane)));
+        }
         let found = known.spectrograms.iter().find(|s| s.output.run == run)?;
         spectrogram_removed(api, (found.input, found.lane))
     }
@@ -248,16 +254,15 @@ impl Analyses {
     fn command(&self, chosen: &LaneActionChosen, store: &Store) -> Option<(String, Call)> {
         let api = self.caller();
         let track = chosen.track.track;
-        let spectral = begin_spectrogram(api.clone(), store, track, &chosen.id);
-        if let Some(call) = spectral.or_else(|| spectrum_view(api.clone(), store, (track, &chosen.id))) {
-            return Some(call);
+        let id = chosen.id.as_str();
+        let begun = begin_spectrogram(api.clone(), store, track, id)
+            .or_else(|| spectrum_view(api.clone(), store, (track, id)))
+            .or_else(|| begin_on_track(api.clone(), store, (track, id)));
+        if begun.is_some() {
+            return begun;
         }
-        match chosen.id.as_str() {
-            sw_jobs::bursts::BURSTS => {
-                Some(begun(api, sw_jobs::bursts::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts"))
-            }
-            sw_jobs::rate::RATE => Some(begun(api, sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate")),
-            sw_jobs::offers::TABLE | sw_jobs::offers::HISTOGRAM => widget_call(api, &chosen.id, sw_jobs::rate::events_of(store, track)?),
+        match id {
+            sw_jobs::offers::TABLE | sw_jobs::offers::HISTOGRAM => widget_call(api, id, sw_jobs::rate::events_of(store, track)?),
             id if id.starts_with(sw_jobs::xy::PREFIX) => {
                 let pair = sw_jobs::xy::pair_of(store, track, id)?;
                 Some(opened(api, sw_jobs::xy::XY_VIEW, WidgetSourceOwned::Pair(pair), "XY view"))
@@ -266,8 +271,8 @@ impl Analyses {
         }
     }
 
-    /// The command of `chosen` on a result the session already holds: a burst, a rate, a filter, a heat map or a
-    /// spectrogram.
+    /// The command of `chosen` on a result the session already holds: a burst, a rate, a filter, a heat map, an
+    /// operator's track or a spectrogram.
     fn of_result(&self, api: Caller, chosen: &LaneActionChosen) -> Option<(String, Call)> {
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         let track = chosen.track.track;
@@ -279,24 +284,44 @@ impl Analyses {
             let found = known.rates.iter().find(|r| r.output.track == track)?;
             return rate::command(api, found, &chosen.id);
         }
-        if chosen.id.starts_with(sw_jobs::filter::PREFIX) {
-            let found = known.filters.iter().find(|f| f.output.track == track)?;
-            let ids = [sw_jobs::filter::COMPUTE, sw_jobs::filter::REMOVE];
-            return compute_or_remove(api, (Analysis::Filter, ids), (found.input, found.lane, found.settings.clone().into()), &chosen.id);
-        }
-        if chosen.id.starts_with(sw_jobs::heat_map::PREFIX) {
-            let found = known.heat_maps.iter().find(|h| h.output.track == track)?;
-            let ids = [sw_jobs::heat_map::COMPUTE, sw_jobs::heat_map::REMOVE];
-            return compute_or_remove(api, (Analysis::HeatMap, ids), (found.input, found.lane, found.settings.clone().into()), &chosen.id);
-        }
-        spectrogram_result(api, &chosen.id, &known, track)
+        compute_or_remove_result(api.clone(), &chosen.id, &known, track).or_else(|| spectrogram_result(api, &chosen.id, &known, track))
     }
+}
+
+/// The call of entry `id` that begins the bursts, the rate or the split of `track`; `None` for another entry's id, or
+/// where `track` no longer holds what it reads.
+fn begin_on_track(api: Caller, store: &Store, (track, id): (TrackId, &str)) -> Option<(String, Call)> {
+    match id {
+        sw_jobs::bursts::BURSTS => Some(begun(api, sw_jobs::bursts::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts")),
+        sw_jobs::rate::RATE => Some(begun(api, sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate")),
+        sw_jobs::operator::SPLIT => Some(operators::split(api, sw_jobs::operator::series_of(store, track)?)),
+        _ => None,
+    }
+}
+
+/// The command of entry `id` of the lane of `track`'s filter, heat map or operator, whose menus hold only Compute and
+/// Remove; `None` for another entry's id, or a track of no such result.
+fn compute_or_remove_result(api: Caller, id: &str, known: &Known, track: TrackId) -> Option<(String, Call)> {
+    if id.starts_with(sw_jobs::filter::PREFIX) {
+        let found = known.filters.iter().find(|f| f.output.track == track)?;
+        let ids = [sw_jobs::filter::COMPUTE, sw_jobs::filter::REMOVE];
+        return compute_or_remove(api, (Analysis::Filter, ids), (found.input, found.lane, found.settings.clone().into()), id);
+    }
+    if id.starts_with(sw_jobs::heat_map::PREFIX) {
+        let found = known.heat_maps.iter().find(|h| h.output.track == track)?;
+        let ids = [sw_jobs::heat_map::COMPUTE, sw_jobs::heat_map::REMOVE];
+        return compute_or_remove(api, (Analysis::HeatMap, ids), (found.input, found.lane, found.settings.clone().into()), id);
+    }
+    if id.starts_with(sw_jobs::operator::PREFIX) {
+        return operators::command(api, known.operators.iter().find(|o| o.output.track == track)?, id);
+    }
+    None
 }
 
 /// The call that opens the Spectrum view of the sound of `track` for entry `id` Spectrum (TL-291); `None` for another
 /// entry, or a track that holds no sound. The view reads the timeline's selection, so the span entry opens the same.
 #[cfg(not(target_arch = "wasm32"))]
-fn spectrum_view(api: Caller, store: &Store, (track, id): (TrackId, &str)) -> Option<(String, Call)> {
+pub(crate) fn spectrum_view(api: Caller, store: &Store, (track, id): (TrackId, &str)) -> Option<(String, Call)> {
     if id != sw_jobs::spectrum::SPECTRUM {
         return None;
     }
@@ -306,7 +331,7 @@ fn spectrum_view(api: Caller, store: &Store, (track, id): (TrackId, &str)) -> Op
 
 /// On the web no spectrum is computed (TL-291).
 #[cfg(target_arch = "wasm32")]
-fn spectrum_view(_api: Caller, _store: &Store, _on: (TrackId, &str)) -> Option<(String, Call)> {
+pub(crate) fn spectrum_view(_api: Caller, _store: &Store, _on: (TrackId, &str)) -> Option<(String, Call)> {
     None
 }
 
@@ -364,60 +389,6 @@ fn spectrogram_result(_api: Caller, _id: &str, _known: &Known, _track: TrackId) 
     None
 }
 
-/// The span of session time `range` of the view's clock stands for: one tick a nanosecond from the session's zero.
-/// `None` for an instant.
-fn session_span(range: TickSpan) -> Option<TimeRange> {
-    let at = |tick: Tick| SessionTime::new(Nanos::new(tick.0));
-    TimeRange::new(at(range.start()), at(range.end())).ok()
-}
-
-/// What `track`'s submenu under Analyse span says: its label, and the file of its first run where it has one.
-pub(crate) fn track_name(commands: &Commands, store: &Store, track: TrackId) -> String {
-    let run = sw_jobs::runs_over(store, track).into_iter().next();
-    let def = |run| {
-        store
-            .described(run)
-            .ok()?
-            .tracks
-            .values()
-            .find(|def| describe::track_def_id(def) == track)
-            .map(|def| def.label.clone())
-    };
-    let label = run.and_then(def).unwrap_or_else(|| format!("track {:#x}", track.0));
-    match run.and_then(|run| commands.file_of(run)) {
-        Some(file) => format!("{label} · {file}"),
-        None => label,
-    }
-}
-
-/// The call of Analyse span entry `id` over `range` of the view's clock, said in words: the analysis of its track with
-/// the default settings of its kind, over that span alone. `None` for another entry's id, or a track that no longer
-/// holds what the analysis reads.
-fn span_command(api: Caller, (id, range): (&str, TickSpan), store: &Store) -> Option<(String, Call)> {
-    let (track, analysis) = sw_jobs::offers::span_chosen(id)?;
-    if let Some(opened) = spectrum_view(api.clone(), store, (track, analysis)) {
-        return Some(opened);
-    }
-    let span = session_span(range)?;
-    let (input, settings, what): (TrackRef, AnalysisSettingsOwned, &str) = match analysis {
-        #[cfg(not(target_arch = "wasm32"))]
-        sw_jobs::spectrogram::SPECTROGRAM => {
-            (sw_jobs::spectrogram::sound_of(store, track)?, SpectrogramSettings::DEFAULT.into(), "Spectrogram")
-        }
-        sw_jobs::bursts::BURSTS => (sw_jobs::bursts::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts"),
-        sw_jobs::rate::RATE => (sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate"),
-        _ => return None,
-    };
-    let what = format!("{what} of the span");
-    Some((what.clone(), Box::pin(spanned(api, (input, span), settings, what))))
-}
-
-/// Starts the analysis of `input` over `span` alone with `settings`, whose kind is the analysis', on a new result lane.
-async fn spanned(api: Caller, (input, span): (TrackRef, TimeRange), settings: AnalysisSettingsOwned, what: String) -> Done {
-    let result = api.session().analyses().start_span(&api.cx(), input, span, settings).await;
-    Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
-}
-
 /// `offer` as the timeline widget's menu wants it.
 fn lane_action(offer: Offer) -> LaneAction {
     LaneAction {
@@ -448,11 +419,11 @@ fn opened(api: Caller, kind: &'static str, source: WidgetSourceOwned, what: &str
 /// A command sent from a lane's menu.
 pub(crate) type Call = std::pin::Pin<Box<dyn std::future::Future<Output = Done> + Send>>;
 
-/// Reads the spectrograms, the bursts, their presets, the rates, the filters, the heat maps and the jobs that run.
+/// Reads the spectrograms, the bursts, their presets, the rates, the filters, the heat maps, the operators and the jobs that run.
 async fn read(api: Caller) -> Result<Done, Failed> {
     let (cx, session) = (api.cx(), api.session());
     let list = session.analyses().list(&cx).await?.into_inner();
-    let AnalysesByKind { spectrograms, bursts, rates, filters, heat_maps } = AnalysesByKind::of(list);
+    let AnalysesByKind { spectrograms, bursts, rates, filters, heat_maps, operators } = AnalysesByKind::of(list);
     let presets = session.analyses().presets(&cx).await?.into_inner();
     let jobs = session.jobs().list(&cx).await?.into_inner();
     let running = jobs.iter().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
@@ -463,6 +434,7 @@ async fn read(api: Caller) -> Result<Done, Failed> {
         rates,
         filters,
         heat_maps,
+        operators,
         running,
     }))
 }
@@ -503,9 +475,8 @@ async fn keep(api: Caller, output: TrackRef, what: String) -> Done {
     Done::Sent { what, result: result.map_err(|e| e.to_string()) }
 }
 
-/// The command of entry `id` of a result lane whose menu holds only Compute and Remove (`ids`), a filter's or a heat
-/// map's, over lane `lane` of `input`, said in words, as a call to send.
-fn compute_or_remove(
+/// The command of entry `id` of a result lane whose menu holds only Compute and Remove (`ids`), such as a filter's, over lane `lane` of `input`, said in words, as a call to send.
+pub(crate) fn compute_or_remove(
     api: Caller,
     (analysis, [compute, remove]): (Analysis, [&str; 2]),
     (input, lane, settings): (TrackRef, ResultLane, AnalysisSettingsOwned),
@@ -531,6 +502,8 @@ pub(crate) enum Analysis {
     Filter,
     /// The heat map of an events lane (TL-264).
     HeatMap,
+    /// An operator on a series, such as one of its channels (TL-283).
+    Operator,
     /// The spectrogram of a sound (TL-10).
     Spectrogram,
 }
@@ -549,6 +522,7 @@ impl Analysis {
             Self::Rate => "rate",
             Self::Filter => "filter",
             Self::HeatMap => "heat map",
+            Self::Operator => "operator track",
             Self::Spectrogram => "spectrogram",
         }
     }
@@ -560,6 +534,7 @@ impl Analysis {
             Self::Rate => AnalysisKind::Rate,
             Self::Filter => AnalysisKind::Filter,
             Self::HeatMap => AnalysisKind::HeatMap,
+            Self::Operator => AnalysisKind::Operator,
             Self::Spectrogram => AnalysisKind::Spectrogram,
         }
     }

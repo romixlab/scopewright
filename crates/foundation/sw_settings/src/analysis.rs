@@ -19,6 +19,8 @@ pub struct AnalysisSettings {
     pub filter: AnalysisKind,
     /// The heat maps of events tracks (TL-264): events per bin of a field and per window.
     pub heat_map: AnalysisKind,
+    /// The operators on series tracks (TL-283), such as a track's channels split into tracks of their own.
+    pub operator: AnalysisKind,
 }
 
 impl Default for AnalysisSettings {
@@ -29,6 +31,7 @@ impl Default for AnalysisSettings {
             rate: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             filter: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             heat_map: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
+            operator: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
         }
     }
 }
@@ -91,6 +94,7 @@ mod tests {
             settings.rate.save,
             settings.filter.save,
             settings.heat_map.save,
+            settings.operator.save,
         ];
         assert!(saved.iter().all(|save| *save == SaveData::Always), "{saved:?}");
     }
@@ -104,6 +108,7 @@ mod tests {
             settings.rate,
             settings.filter,
             settings.heat_map,
+            settings.operator,
         ];
         assert!(kinds.iter().all(|kind| kind.added == AddedRun::Compute), "{kinds:?}");
     }

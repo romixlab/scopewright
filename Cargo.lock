@@ -2085,6 +2085,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_series_op"
+version = "0.126.0"
+source = "git+https://github.com/vhrdtech/eventfull#a6c3c482c095cf654b1f45f3a2500ffda4d3932e"
+dependencies = [
+ "eventfull_core",
+ "eventfull_follow",
+ "eventfull_store",
+ "eventfull_time",
+ "exact_units",
+ "shrink_wrap",
+ "ww_tape",
+]
+
+[[package]]
 name = "eventfull_sound"
 version = "0.126.0"
 source = "git+https://github.com/vhrdtech/eventfull#a6c3c482c095cf654b1f45f3a2500ffda4d3932e"
@@ -6096,6 +6110,7 @@ dependencies = [
  "eventfull_follow",
  "eventfull_histogram",
  "eventfull_rate",
+ "eventfull_series_op",
  "eventfull_store",
  "eventfull_view",
  "logweaver_marks",
@@ -6282,6 +6297,7 @@ dependencies = [
  "eventfull_follow",
  "eventfull_histogram",
  "eventfull_rate",
+ "eventfull_series_op",
  "eventfull_store",
  "sw_capture",
  "sw_items",

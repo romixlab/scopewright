@@ -46,6 +46,7 @@ pub(crate) static KIND: Kind<HeatMapSettingsOwned> = Kind {
     save: |settings| settings.heat_map.save,
     added: |settings| settings.heat_map.added,
     reads: |store, input| sw_producers::follow::follows(store, (input.run, input.track)),
+    live: false,
 };
 
 /// Counts the events of lane `lane` of `input`'s track per bin and window with `settings` as jobs of `actor`, a part

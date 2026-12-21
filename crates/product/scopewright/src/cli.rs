@@ -336,6 +336,8 @@ mod tests {
             "analysis.filter.added",
             "analysis.heat_map.save",
             "analysis.heat_map.added",
+            "analysis.operator.save",
+            "analysis.operator.added",
             "updates.mode",
             "updates.channel",
             "updates.check_interval_hours",
@@ -359,6 +361,7 @@ mod tests {
             "analysis.rate",
             "analysis.filter",
             "analysis.heat_map",
+            "analysis.operator",
             "updates",
             "start",
         ];

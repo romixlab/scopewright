@@ -6,7 +6,7 @@
 //! Each source starts and stops on its own (TL-275): sources asked for while a run records join it, and
 //! `capture.stop` of some sources lets the others go on. The run ends with its last source.
 
-use crate::calls::invalid;
+use crate::calls::{connection, invalid};
 use crate::lines;
 use crate::lock::locked;
 use crate::marks;
@@ -86,7 +86,15 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
     let streams = open_all(process, cx, picked, &clocks, spec.sources.is_some()).await?;
     let tape = start_with_takes(&session, joins, streams, sounds)?;
     claimed.started = true;
+    follow(process, cx, &session);
     Ok(tape)
+}
+
+/// Begins the parts of the lanes that follow a recording over the run `session` now records (TL-283), as the caller.
+fn follow(process: &Process, cx: &CallContext, session: &Arc<Session>) {
+    if let Ok(me) = process.actors.me(connection(cx)) {
+        sw_jobs::fill(session, me.id);
+    }
 }
 
 /// Leaves out of `picked` the sources `session` records already. Gives the run that records when none is left, as

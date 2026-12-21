@@ -42,11 +42,11 @@ pub(crate) async fn analysed(session: &impl sw_session_api::Session, cx: &CallCo
     AnalysesByKind::of(session.analyses().list(cx).await.expect("the analyses").into_inner())
 }
 
-/// What the session's spectrograms, bursts, their presets, the rates, the filters, the heat maps and the running jobs
-/// are, read the way a lane's menu reads them.
+/// What the session's spectrograms, bursts, their presets, the rates, the filters, the heat maps, the operators and the running
+/// jobs are, read the way a lane's menu reads them.
 async fn known(bench: &Bench, cx: &CallContext) -> sw_jobs::Known {
     let session = bench.served.session();
-    let AnalysesByKind { spectrograms, bursts, rates, filters, heat_maps } = analysed(&session, cx).await;
+    let AnalysesByKind { spectrograms, bursts, rates, filters, heat_maps, operators } = analysed(&session, cx).await;
     let presets = session.analyses().presets(cx).await.expect("read").into_inner();
     let jobs = session.jobs().list(cx).await.expect("read").into_inner();
     let running = jobs.iter().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
@@ -57,6 +57,7 @@ async fn known(bench: &Bench, cx: &CallContext) -> sw_jobs::Known {
         rates,
         filters,
         heat_maps,
+        operators,
         running,
     }
 }

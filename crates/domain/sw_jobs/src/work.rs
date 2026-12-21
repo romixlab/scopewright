@@ -9,6 +9,7 @@ use sw_settings::{AnalysisSettings, Bytes};
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
 use ww_api::ww_error::{CommonErrorOwned, DetailOwned};
+use ww_si::Millis;
 use ww_snapshots::Resolver;
 
 /// What a session command answers.
@@ -31,6 +32,9 @@ pub trait Host: Send + Sync + 'static {
     ///
     /// When the work cannot be started, such as on a host out of threads.
     fn spawn(&self, name: &str, work: BoxFuture<'static, ()>) -> std::io::Result<()>;
+
+    /// A future that is ready once `time` passed on the session's clock: how a job that follows a recording waits.
+    fn wait(&self, time: Millis<u32>) -> BoxFuture<'static, ()>;
 
     /// Tells the session's callers that `what` changed.
     fn note(&self, what: ChangeKind);
@@ -66,6 +70,8 @@ pub struct Work {
     pub(crate) filters: Mutex<crate::analysis::Results<sw_session_api::FilterSettingsOwned>>,
     /// The heat maps of events tracks (TL-264).
     pub(crate) heat_maps: Mutex<crate::analysis::Results<sw_session_api::HeatMapSettingsOwned>>,
+    /// The operators on series tracks (TL-283).
+    pub(crate) operators: Mutex<crate::analysis::Results<sw_session_api::OperatorSettingsOwned>>,
 }
 
 impl Work {

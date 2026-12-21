@@ -4,7 +4,8 @@ use crate::work::Host;
 use std::sync::Arc;
 use sw_api_types::ActorId;
 
-/// The names of every analysis's task: work that ends by itself once its result is complete.
+/// The names of the analyses' tasks that end by themselves once their result is complete. An operator's is not one: it
+/// runs as long as a recording it reads.
 #[cfg(not(target_arch = "wasm32"))]
 pub const TASKS: [&str; 5] = [
     crate::spectrogram::TASK,
@@ -22,6 +23,7 @@ pub fn drop_of_runs<H: Host>(host: &H, runs: &[sw_api_types::RunId]) {
     crate::rate::drop_of_runs(host, runs);
     crate::filter::drop_of_runs(host, runs);
     crate::heat_map::drop_of_runs(host, runs);
+    crate::operator::drop_of_runs(host, runs);
 }
 
 /// Lets go of the results in `captures`, a store the session left: call it once the session counts another store
@@ -34,11 +36,12 @@ pub fn leave<H: Host>(host: &H, captures: &sw_capture::Captures) {
     leave(&crate::rate::KIND, host, captures);
     leave(&crate::filter::KIND, host, captures);
     leave(&crate::heat_map::KIND, host, captures);
+    leave(&crate::operator::KIND, host, captures);
 }
 
 /// Brings the lanes of every analysis up to the runs on them, as jobs of `actor` (TL-244): a run placed on a lane later
-/// gets its part as its kind's setting says, and the part of a run gone from it is dropped. Call it once a run is placed
-/// or closed, and from [Host::job_ended], so a result that reads another follows it.
+/// gets its part as its kind's setting says, and the part of a run gone from it is dropped. Call it once a run is placed,
+/// begins to be recorded or closed, and from [Host::job_ended], so a result that reads another follows it.
 pub fn fill<H: Host>(session: &Arc<H>, actor: ActorId) {
     use crate::analysis::lane;
     #[cfg(not(target_arch = "wasm32"))]
@@ -47,4 +50,5 @@ pub fn fill<H: Host>(session: &Arc<H>, actor: ActorId) {
     lane::fill(&crate::rate::KIND, (session, actor), crate::follow::part::<eventfull_rate::Producer, H>);
     lane::fill(&crate::filter::KIND, (session, actor), crate::follow::part::<eventfull_filter::Producer, H>);
     lane::fill(&crate::heat_map::KIND, (session, actor), crate::follow::part::<eventfull_histogram::Producer, H>);
+    crate::operator::fill((session, actor));
 }

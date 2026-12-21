@@ -10,7 +10,7 @@ use crate::{Clock, Tasks, marks};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_actors::Actors;
-use sw_api_types::{ActViewOwned, ActorKind, SessionId, TimeRange, TrackRef};
+use sw_api_types::{ActViewOwned, ActorKind, SessionId, SessionTime, TimeRange, TrackRef};
 use sw_capture::Captures;
 use sw_describe::Describers;
 use sw_items::i2c::I2cCallOwned;
@@ -413,6 +413,12 @@ impl Host for Session {
 
     fn spawn(&self, name: &str, work: wire_weaver::call::BoxFuture<'static, ()>) -> std::io::Result<()> {
         self.tasks.spawn(name, work)
+    }
+
+    fn wait(&self, time: ww_si::Millis<u32>) -> wire_weaver::call::BoxFuture<'static, ()> {
+        let after = i64::from(time.get()).saturating_mul(1_000_000);
+        let at = SessionTime::new(ww_si::Nanos::new(self.clock.now().raw().saturating_add(after)));
+        self.clock.sleep_until(at)
     }
 
     fn note(&self, what: ChangeKind) {

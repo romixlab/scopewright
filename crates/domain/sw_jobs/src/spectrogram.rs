@@ -96,6 +96,7 @@ pub(crate) static KIND: Kind<SpectrogramSettings> = Kind {
     save: |settings| settings.spectrogram.save,
     added: |settings| settings.spectrogram.added,
     reads: |store, input| is_sound(store, input),
+    live: false,
 };
 
 /// A spectrogram being computed, and the time steps it wrote.
