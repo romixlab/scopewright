@@ -15,7 +15,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Changed
 
-- Takes eventfull 0.123.0: Fit all in the width menu, every jump glides, heat maps fill whole columns (TL-139, TL-60, TL-231).
+- Takes eventfull 0.123.0: Fit all in the width menu, gliding jumps, whole-column heat maps (TL-139, TL-60, TL-231).
 - Save of an untitled session asks the save dialog, which opens in the projects folder (PLAT-67).
 - Release packages carry the version: `scopewright-VERSION-TARGET.tar.gz` or `.zip`; the old names are gone (PLAT-45).
 - `install.sh` fetches the package of its own release, by version (PLAT-51).
