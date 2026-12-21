@@ -192,7 +192,7 @@ async fn a_save_goes_on_recording_into_the_saved_project() {
         bench.device.consoles()[0].receive("ready");
         recorded(&bench, tape, 2).await;
         bench.served.session().project().save(&cx).await.expect("saved again while recording");
-        bench.served.capture().stop(&cx).await.expect("it records still");
+        bench.served.capture().stop(&cx, None).await.expect("it records still");
         assert!(bench.served.session().current(&cx).await.expect("one").unsaved, "the tape's end is not saved");
         bench.served.session().project().save(&cx).await.expect("saved");
         assert!(scratch(&bench).is_empty(), "nothing spilled to the untitled folder");
@@ -273,7 +273,7 @@ async fn a_session_that_dropped_spills_drops_no_more_and_saves_its_holes() {
         let state = bench.served.capture().state(&cx).await.expect("readable");
         assert!(matches!(state, CaptureState::Recording { .. }), "{state:?}");
         // The stop seals the tracks' last chunks.
-        bench.served.capture().stop(&cx).await.expect("it records still");
+        bench.served.capture().stop(&cx, None).await.expect("it records still");
         let held = storage(&bench).await;
         assert_eq!(held.dropped, spilled.dropped, "a spilled session keeps every piece: {held:?}");
         assert!(held.bytes.get() > 2 * MIB, "1 MiB held and 1.5 MiB more on disk: {held:?}");
@@ -309,7 +309,7 @@ async fn a_session_filling_toward_its_limit_is_told_when_and_the_forecast_fades(
     assert_eq!(left % 5, 0, "in steps of 5 s");
     assert!(!held.full, "{held:?}");
 
-    bench.served.capture().stop(&cx).await.expect("it records");
+    bench.served.capture().stop(&cx, None).await.expect("it records");
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert_eq!(storage(&bench).await.full_in, None, "nothing taken in for a minute: no forecast");
 }

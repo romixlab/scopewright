@@ -1,9 +1,9 @@
 //! What the panel asks of the card.
 //!
-//! Its settings, its gain and mute, a probe, and a recording. Each goes through the
-//! session's commands and so passes the gate as an agent's would; the gain and mute setters and the probe are the
-//! card's actuate methods, Record and Stop the session's `capture.record` and `capture.stop`, as the Sources tool
-//! sends them. Where the role is bound and the device's label are the hub's, as the Devices tool sets them.
+//! Its settings, its gain and mute, a probe, and a recording. Each goes through the session's commands and so passes
+//! the gate as an agent's would; the gain and mute setters and the probe are the card's actuate methods, Record and
+//! Stop the session's `capture.record` and `capture.stop` of its samples alone, as the Sources tool sends them. Where
+//! the role is bound and the device's label are the hub's, as the Devices tool sets them.
 
 use crate::place::{self, Label};
 use crate::read::{self, SAMPLES};
@@ -12,7 +12,7 @@ use exact_units::Index;
 use exact_units::units::Channel;
 use sw_api::Caller;
 use sw_api::sw_api_types::{RoleOwned, SourceRefOwned};
-use sw_api::sw_capture_api::{RecordOntoOwned, RecordSpecOwned};
+use sw_api::sw_capture_api::{RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
 use wire_weaver::by_path::PathOp;
 use wire_weaver::derive_shrink_wrap;
 use ww_api::prelude::{MaxLen, SerializeShrinkWrapOwned};
@@ -39,7 +39,7 @@ pub enum Act {
     Probe,
     /// A recording of the card's samples onto the gathering tape, as the Sources tool starts one.
     Record,
-    /// The end of the session's recording.
+    /// The end of the recording of the card's samples; the session's other sources go on.
     Stop,
     /// The role on another endpoint, by the key the hub knows it by; the role moves and opens it.
     Bind(String),
@@ -107,7 +107,7 @@ pub async fn act(api: Caller, role: String, act: Act) -> Result<Acted, String> {
     match act {
         Act::Record => record(&api, role).await,
         Act::Stop => {
-            let stopped = api.capture().stop(&api.cx()).await;
+            let stopped = api.capture().stop(&api.cx(), Some(samples(role)?)).await;
             stopped.map(|_tape| Acted::Stopped).map_err(|e| e.to_string())
         }
         Act::Bind(key) => place::bind(&api, role, key).await.map(|()| Acted::Bound),
@@ -148,12 +148,16 @@ fn request(act: Act) -> Result<(&'static str, PathOp), String> {
 
 /// Starts a recording of the card's samples onto the gathering tape.
 async fn record(api: &Caller, role: String) -> Result<Acted, String> {
-    let role = RoleOwned(MaxLen::new(role).map_err(|e| format!("the role's name is too long: {e:?}"))?);
-    let path = MaxLen::new(SAMPLES.to_owned()).map_err(|e| format!("the source's path is too long: {e:?}"))?;
-    let sources = MaxLen::new(vec![SourceRefOwned { role, path }]).map_err(|e| format!("too many sources: {e:?}"))?;
-    let spec = RecordSpecOwned { sources: Some(sources), onto: RecordOntoOwned::Gathering };
+    let spec = RecordSpecOwned { sources: Some(samples(role)?), onto: RecordOntoOwned::Gathering };
     let recorded = api.capture().record(&api.cx(), spec).await;
     recorded.map(|_tape| Acted::Recording).map_err(|e| e.to_string())
+}
+
+/// The samples of the card of `role`, as the one source a record or a stop names: the other sources go on.
+fn samples(role: String) -> Result<MaxLen<Vec<SourceRefOwned>, RECORD_SOURCES_MAX>, String> {
+    let role = RoleOwned(MaxLen::new(role).map_err(|e| format!("the role's name is too long: {e:?}"))?);
+    let path = MaxLen::new(SAMPLES.to_owned()).map_err(|e| format!("the source's path is too long: {e:?}"))?;
+    MaxLen::new(vec![SourceRefOwned { role, path }]).map_err(|e| format!("too many sources: {e:?}"))
 }
 
 /// `value` as the card decodes it.

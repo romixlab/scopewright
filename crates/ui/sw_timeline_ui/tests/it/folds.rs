@@ -67,7 +67,7 @@ fn a_session_over_three_days_folds_its_gaps() {
             bench.send(tape, at, |pw0| pw0.plug().measure(Fixed::new(milliamps)));
         }
         bench
-            .run(async { bench.commands.clone().served().capture().stop(&CallContext::local()).await })
+            .run(async { bench.commands.clone().served().capture().stop(&CallContext::local(), None).await })
             .expect("it records");
         runs.push(tape);
         settle(&mut h);

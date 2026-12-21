@@ -114,7 +114,9 @@ fn analyse_rate_counts_the_decoded_chunks_of_a_uart_recorded() {
         bench.send(tape, i64::from(at) * 1_000, |_| uart.receive(Second::micro(at), text.as_bytes()));
     }
     let served = bench.commands.clone().served();
-    bench.run(async { served.capture().stop(&CallContext::local()).await }).expect("a recording runs");
+    bench
+        .run(async { served.capture().stop(&CallContext::local(), None).await })
+        .expect("a recording runs");
     let (tracks, _) = bench.tracks(tape);
     let rx = *tracks.first().expect("the rx track");
 

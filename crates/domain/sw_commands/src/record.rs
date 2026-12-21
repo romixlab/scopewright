@@ -1,21 +1,28 @@
 //! `capture.record`: opens the sources asked for and writes their items on the current tape of the caller's session
-//! until the recording stops. A stream another session records is refused, naming that session ([sw_session_host::recorders]).
-//! A sound card's input is opened here too, and recorded onto a run of its own by a take (DEV-19, [crate::sound_take]).
+//! until they or the recording stop. A stream another session records is refused, naming that session
+//! ([sw_session_host::recorders]). A sound card's input is opened here too, and recorded onto a run of its own by a take
+//! (DEV-19, [crate::sound_take]).
+//!
+//! Each source starts and stops on its own (TL-275): sources asked for while a run records join it, and
+//! `capture.stop` of some sources lets the others go on. The run ends with its last source.
 
 use crate::calls::invalid;
 use crate::lines::{self, Lines};
 use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
+use crate::session::tape_name;
 use crate::sources::{Streaming, streaming};
 use crate::state::Session;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use sw_api_types::{LimitError, LookupError, SessionId, SourceRefOwned, TapeRun};
+use sw_api_types::{LimitError, LookupError, SourceRefOwned, TapeRun, TimeRange};
 use sw_capture::{DeviceClock, DeviceSource, Items, Now, OpenStream, Tick};
-use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
+use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned, StoppedTapeOwned};
 use sw_devices::{DeviceStream, device_time};
-use sw_session::{Joins, TapeError};
+use sw_session::{Joins, TapeError, Tapes};
+use sw_session_api::ChangeKind;
+use sw_session_host::recorders::ClaimId;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp};
 use wire_weaver::call::{CallError, Error};
@@ -29,10 +36,10 @@ struct Picked<'a> {
     stream: &'a DeviceStream,
 }
 
-/// The streams a session claimed for its recording; they are let go unless the recording started.
+/// The streams a session claimed to record; they are let go unless they started.
 struct Claimed<'a> {
     process: &'a Process,
-    session: SessionId,
+    id: ClaimId,
     started: bool,
 }
 
@@ -40,9 +47,9 @@ impl Drop for Claimed<'_> {
     fn drop(&mut self) {
         let mut recorders = locked(&self.process.recorders);
         if self.started {
-            recorders.started(self.session);
+            recorders.started(self.id);
         } else {
-            recorders.release(self.session);
+            recorders.release(self.id);
         }
     }
 }
@@ -52,24 +59,26 @@ impl Drop for Claimed<'_> {
 fn claim<'a>(process: &'a Process, session: &Session, picked: &mut Vec<Picked<'_>>, every: bool) -> Result<Claimed<'a>, CaptureError> {
     let wanted: Vec<_> = picked.iter().map(Picked::source_ref).collect();
     let claimed = locked(&process.recorders).claim(session.id, session.recording(), &wanted, every);
-    let claimed = claimed.map_err(|session| CaptureError::Taken { session })?;
+    let (id, claimed) = claimed.map_err(|session| CaptureError::Taken { session })?;
     picked.retain(|source| claimed.contains(&source.source_ref()));
-    Ok(Claimed { process, session: session.id, started: false })
+    Ok(Claimed { process, id, started: false })
 }
 
 /// Records what `spec` asks for in the caller's session; a source it names must open, one of "every live source" that
-/// does not is logged and left out.
+/// does not is logged and left out. While a run records, the sources join it; those it records already are left as
+/// they are.
 pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: RecordSpecOwned) -> Result<TapeRun, CallError<CaptureError>> {
     let session = process.session(cx);
-    if session.tapes().recording().is_some() {
-        return Err(CallError::Api(CaptureError::Recording));
-    }
     let joins = joins(spec.onto)?;
     let devices = streaming(process, cx).await;
     let mut picked = match &spec.sources {
-        Some(sources) => named(&devices, sources).map_err(CallError::Api)?,
-        None => every(&devices).map_err(CallError::Api)?,
-    };
+        Some(sources) => named(&devices, sources),
+        None => every(&devices),
+    }
+    .map_err(CallError::Api)?;
+    if let Some(at) = left_to_record(&session, &joins, &mut picked).map_err(CallError::Api)? {
+        return Ok(at);
+    }
     let mut claimed = claim(process, &session, &mut picked, spec.sources.is_none()).map_err(CallError::Api)?;
     let (sounds, picked): (Vec<_>, Vec<_>) = picked.into_iter().partition(|picked| picked.device.sound.is_some());
     let sounds = open_sounds(sounds, spec.sources.is_some())?;
@@ -80,8 +89,30 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
     Ok(tape)
 }
 
-/// Starts the recording of `streams` in `session` and the takes of `sounds` beside it; a take that does not begin
-/// stops the recording again. Refused when there is nothing to record.
+/// Leaves out of `picked` the sources `session` records already. Gives the run that records when none is left, as
+/// there is nothing to add to it.
+///
+/// # Errors
+///
+/// [CaptureError::Recording] when a run records and `joins` asks for another tape; [CaptureError::Limit] when the
+/// session would record more than [RECORD_SOURCES_MAX] sources.
+fn left_to_record(session: &Session, joins: &Joins, picked: &mut Vec<Picked>) -> Result<Option<TapeRun>, CaptureError> {
+    let recorded = recorded(session);
+    picked.retain(|source| !recorded.contains(&source.source_ref()));
+    if picked.len().saturating_add(recorded.len()) > RECORD_SOURCES_MAX {
+        return Err(too_many(RECORD_SOURCES_MAX));
+    }
+    let Some((at, _)) = session.tapes().recording() else {
+        return Ok(None);
+    };
+    if !matches!(joins, Joins::Gathering) {
+        return Err(CaptureError::Recording);
+    }
+    Ok(picked.is_empty().then_some(at))
+}
+
+/// Starts the recording of `streams` in `session`, or adds them to the one running, and the takes of `sounds` beside
+/// them; a take that does not begin takes them back. Refused when there is nothing to record.
 fn start_with_takes(
     session: &Arc<Session>,
     joins: Joins,
@@ -91,9 +122,9 @@ fn start_with_takes(
     if streams.is_empty() && sounds.is_empty() {
         return Err(CallError::Api(CaptureError::NoSources));
     }
-    let tape = start(session, joins, streams)?;
+    let (tape, started) = start(session, joins, streams)?;
     if let Err(error) = begin_takes(session, tape, sounds) {
-        session.change_tapes(|tapes| tapes.stop_recording(session.clock.now()).is_some());
+        session.change_tapes(|tapes| started.undo(tapes, session.clock.now()));
         return Err(error.into());
     }
     Ok(tape)
@@ -199,19 +230,130 @@ async fn clocks(session: &Session, cx: &CallContext, picked: &[Picked<'_>]) -> B
     clocks
 }
 
-/// Starts writing `streams` on a run of `session` on the tape `joins` names.
-fn start(session: &Session, joins: Joins, streams: Vec<OpenStream>) -> Result<TapeRun, CallError<CaptureError>> {
+/// What [start] began, to take it back.
+enum Started {
+    /// A new recording.
+    Recording,
+    /// These streams joined the recording that ran.
+    Joined(Vec<SourceRefOwned>),
+}
+
+impl Started {
+    /// Stops what it began at `now`.
+    fn undo(&self, tapes: &mut Tapes, now: sw_api_types::SessionTime) {
+        match self {
+            Started::Recording => drop(tapes.stop_recording(now)),
+            Started::Joined(joined) => drop(tapes.stop_streams(now, |source| joined.contains(&source_ref(source)))),
+        }
+    }
+}
+
+/// Starts writing `streams` on a run of `session` on the tape `joins` names, or on the run that records: only
+/// [Joins::Gathering] joins it.
+fn start(session: &Session, joins: Joins, streams: Vec<OpenStream>) -> Result<(TapeRun, Started), CallError<CaptureError>> {
     let clock = session.clock.clone();
     let now: Now = Arc::new(move || Tick(clock.now().raw()));
+    let keys: Vec<SourceRefOwned> = streams.iter().map(|stream| source_ref(&stream.source)).collect();
     session.change_tapes(|tapes| {
-        let (tape, work) = tapes.start_recording(session.clock.now(), joins, streams, now).map_err(tape_error)?;
-        if let Err(error) = session.tasks.spawn(RECORDER, work) {
-            // Nothing writes the tape: it stays, empty, and the session records no more.
-            tapes.stop_recording(session.clock.now());
-            return Err(Error::internal(format!("the recorder did not start: {error}")).into());
+        let at = session.clock.now();
+        let (tape, work, started) = match (tapes.recording(), joins) {
+            (Some(_), Joins::Gathering) => {
+                let (tape, work) = tapes.join_recording(at, streams, now).map_err(tape_error)?;
+                (tape, work, Started::Joined(keys))
+            }
+            (Some(_), _) => return Err(CallError::Api(CaptureError::Recording)),
+            (None, joins) => {
+                let (tape, work) = tapes.start_recording(at, joins, streams, now).map_err(tape_error)?;
+                (tape, work, Started::Recording)
+            }
+        };
+        for task in work {
+            if let Err(error) = session.tasks.spawn(RECORDER, task) {
+                // Nothing writes these streams: their tracks stay, and they record no more.
+                started.undo(tapes, session.clock.now());
+                return Err(Error::internal(format!("the recorder did not start: {error}")).into());
+            }
         }
-        Ok(tape)
+        Ok((tape, started))
     })
+}
+
+/// Stops recording `sources` in the caller's session at once, or every source with `None`; the run ends with its
+/// last source. Refused while none of them records.
+pub(crate) fn stop(
+    process: &Process,
+    cx: &CallContext,
+    sources: Option<&[SourceRefOwned]>,
+) -> Result<StoppedTapeOwned, CallError<CaptureError>> {
+    let session = process.session(cx);
+    let now = session.clock.now();
+    let stopped = match sources {
+        Some(sources) => stop_some(&session, sources, now),
+        None => recorded(&session),
+    };
+    if stopped.is_empty() && sources.is_some() {
+        return Err(CallError::Api(CaptureError::NotRecording));
+    }
+    locked(&process.recorders).let_go(session.id, &stopped);
+    if sources.is_some() && !recorded(&session).is_empty() {
+        let tapes = session.tapes();
+        let (at, _) = tapes.recording().ok_or(CallError::Api(CaptureError::NotRecording))?;
+        let tape = tapes
+            .list()
+            .iter()
+            .find(|tape| tape.id() == at.tape)
+            .ok_or(CallError::Api(CaptureError::NotRecording))?;
+        let start = tape.runs().iter().find(|run| run.id() == at.run).map_or(now, sw_session::Run::start);
+        let range = TimeRange { start, end: now };
+        return Ok(StoppedTapeOwned {
+            tape: at.tape,
+            run: at.run,
+            name: tape_name(tape),
+            range,
+            ended: false,
+        });
+    }
+    let ended = session.change_tapes(|tapes| {
+        tapes.stop_recording(now).map(|(tape, run)| StoppedTapeOwned {
+            tape: tape.id(),
+            run: run.id(),
+            name: tape_name(tape),
+            range: TimeRange { start: run.start(), end: now },
+            ended: true,
+        })
+    });
+    // the sound cards' takes place their runs on the tape once stopped (DEV-19)
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::sound_take::stop(&session);
+    ended.ok_or(CallError::Api(CaptureError::NotRecording))
+}
+
+/// Stops the streams and takes of `sources` at `now`; gives those stopped.
+fn stop_some(session: &Session, sources: &[SourceRefOwned], now: sw_api_types::SessionTime) -> Vec<SourceRefOwned> {
+    let streams = session.change_tapes(|tapes| tapes.stop_streams(now, |source| sources.contains(&source_ref(source))));
+    let mut stopped: Vec<SourceRefOwned> = streams.iter().map(source_ref).collect();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let takes = crate::sound_take::stop_some(session, sources);
+        if !takes.is_empty() {
+            session.note(ChangeKind::Capture);
+        }
+        stopped.extend(takes);
+    }
+    stopped
+}
+
+/// The sources `session` records now: its device streams and its sound cards' takes.
+pub(crate) fn recorded(session: &Session) -> Vec<SourceRefOwned> {
+    let mut recorded: Vec<SourceRefOwned> = session.tapes().recorded().into_iter().map(source_ref).collect();
+    #[cfg(not(target_arch = "wasm32"))]
+    recorded.extend(crate::sound_take::recorded(session));
+    recorded
+}
+
+/// A recorded stream as `session.sources.list` names it.
+fn source_ref(source: &DeviceSource) -> SourceRefOwned {
+    crate::sources::source_ref(&source.role, &source.stream)
 }
 
 impl Picked<'_> {

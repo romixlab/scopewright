@@ -3061,7 +3061,7 @@
       }
     },
     "capture.record": {
-      "description": "Starts recording: a new run on the gathering tape, or on a tape of its own.",
+      "description": "Starts recording: a new run on the gathering tape, or on a tape of its own. While a run records, the sources join it, each on a track of its own; those it records already are left as they are.",
       "effects": [
         "edit"
       ],
@@ -3107,14 +3107,29 @@
       }
     },
     "capture.stop": {
-      "description": "Stops recording.",
+      "description": "Stops recording `sources`, or every source with `None`; the others go on. The run ends with its last source.",
       "effects": [
         "edit"
       ],
       "arguments": {
         "additionalProperties": false,
         "type": "object",
-        "properties": {},
+        "properties": {
+          "sources": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/SourceRef"
+                },
+                "maxItems": 64
+              }
+            ]
+          }
+        },
         "required": []
       },
       "result": {
@@ -3164,6 +3179,50 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/CaptureState"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CaptureError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "capture.recorded": {
+      "description": "The sources the session records now; none while it does not record.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/SourceRef"
+                },
+                "maxItems": 64
               }
             },
             "required": [
@@ -7382,11 +7441,11 @@
         },
         {
           "const": "Recording",
-          "description": "The session already records."
+          "description": "The session already records, onto another tape than the one asked for."
         },
         {
           "const": "NotRecording",
-          "description": "The session does not record."
+          "description": "The session does not record, or none of the sources named."
         },
         {
           "const": "NoSources",
@@ -11210,7 +11269,7 @@
         },
         "onto": {
           "$ref": "#/$defs/RecordOnto",
-          "description": "The tape it goes on."
+          "description": "The tape it goes on; while a run records, only [RecordOnto::Gathering] joins it."
         }
       },
       "required": [
@@ -12400,17 +12459,22 @@
         },
         "range": {
           "$ref": "#/$defs/TimeRange",
-          "description": "The time range the run covers."
+          "description": "The time range the run covers, up to the stop."
+        },
+        "ended": {
+          "type": "boolean",
+          "description": "Whether the run ended: no source of it records any more."
         }
       },
       "required": [
         "tape",
         "run",
         "name",
-        "range"
+        "range",
+        "ended"
       ],
       "additionalProperties": false,
-      "description": "A recording that stopped.",
+      "description": "A recording that stopped, or some of its sources.",
       "title": "StoppedTape"
     },
     "Storage": {

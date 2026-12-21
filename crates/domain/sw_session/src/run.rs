@@ -5,7 +5,7 @@ use crate::buses::BusTracks;
 use crate::who::WhoTrack;
 use sw_api_types::{ActViewOwned, ActorId, ItemRef, RunId, SessionTime, TimeRange, TrackId};
 use sw_capture::eventfull_store::{EventItem, Refused, RunSnapshot, StoreError};
-use sw_capture::{Capture, CaptureError, Captures, ClockKey, DeviceSource, Recorder, RunPlace, TickSpan};
+use sw_capture::{Capture, CaptureError, Captures, ClockKey, DeviceSource, FactRef, Recorder, RunPlace, TickSpan};
 use sw_items::tape::{FILE_NAME_MAX, FileDate};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
@@ -31,6 +31,30 @@ pub struct DeviceTrack {
     pub source: DeviceSource,
 }
 
+/// A device stream the running recording writes: where, and the recorder that writes it until the stream stops.
+pub(crate) struct LiveTrack {
+    pub(crate) stretch: Stretch,
+    pub(crate) recorder: Recorder,
+}
+
+/// Where a stream records: its track, since when, and the open put that shows the track from then on while it
+/// records; `None` when the store refused that put.
+pub(crate) struct Stretch {
+    pub(crate) track: TrackId,
+    pub(crate) since: SessionTime,
+    pub(crate) open: Option<FactRef>,
+}
+
+/// Ends the recorders of `live`: an item that arrives later is not written. Gives where each stream recorded.
+pub(crate) fn end(live: Vec<LiveTrack>) -> Vec<Stretch> {
+    live.into_iter()
+        .map(|LiveTrack { stretch, recorder }| {
+            drop(recorder);
+            stretch
+        })
+        .collect()
+}
+
 /// One run of a tape: being written, or written before.
 pub struct Run {
     id: RunId,
@@ -49,8 +73,8 @@ pub struct Run {
     pub(crate) devices: Vec<DeviceTrack>,
     /// A track per I2C bus the session made calls on.
     pub(crate) buses: BusTracks,
-    /// Writes the device streams, until the recording stops.
-    pub(crate) recorder: Option<Recorder>,
+    /// The device streams the running recording writes, each until it stops.
+    pub(crate) live: Vec<LiveTrack>,
     /// The name of the file a run of [RunKind::File] read (FILE-4).
     pub(crate) file: Option<MaxLen<String, FILE_NAME_MAX>>,
     /// What the file says of when it was made, for a run of [RunKind::File] that stands there (FILE-13).
@@ -84,7 +108,7 @@ impl Run {
             who: None,
             devices: Vec::new(),
             buses: BusTracks::default(),
-            recorder: None,
+            live: Vec::new(),
             file: None,
             dated: None,
         }
@@ -108,7 +132,7 @@ impl Run {
             who,
             devices: Vec::new(),
             buses: BusTracks::default(),
-            recorder: None,
+            live: Vec::new(),
             file: None,
             dated: None,
         }
@@ -192,7 +216,7 @@ impl Run {
             who.close();
         }
         self.buses.close();
-        self.recorder = None;
+        self.live.clear();
         let ended = self.end.is_none();
         self.end.get_or_insert(now);
         capture.close()?;
@@ -214,7 +238,7 @@ impl Run {
     /// is compacted.
     pub(crate) fn drop_from(self, captures: &Captures, why: &str) -> Result<(), CaptureError> {
         let id = self.id;
-        drop((self.who, self.buses, self.recorder));
+        drop((self.who, self.buses, self.live));
         if let Some(capture) = self.capture {
             capture.abort(why)?;
         }

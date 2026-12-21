@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{SessionTime, SourceRefOwned};
-use sw_api::sw_capture_api::{Capture as _, CaptureState, TrackFilterOwned};
+use sw_api::sw_capture_api::{Capture as _, CaptureState};
 use sw_api::sw_session_api::{Session as _, SourceInfoOwned, Sources as _};
 use sw_commands::{Clock, Commands, Served, Threads};
 use sw_fake_device::FakePortwright;
@@ -87,15 +87,10 @@ impl Bench {
         futures_lite::future::block_on(self.served.capture().state(&CallContext::local())).expect("the state reads")
     }
 
-    /// The sources the running recording writes, in the order of its tracks.
+    /// The sources the session records now, in the order they started.
     fn recorded(&self) -> Vec<SourceRefOwned> {
-        let CaptureState::Recording { at, .. } = self.state() else {
-            panic!("nothing records");
-        };
-        let filter = TrackFilterOwned { tape: Some(at.tape), source: None, name: None };
-        let page = futures_lite::future::block_on(self.served.capture().tracks(&CallContext::local(), filter, None, 100));
-        let tracks = page.expect("the tracks read").tracks.into_inner();
-        tracks.into_iter().filter_map(|track| track.source).collect()
+        let recorded = futures_lite::future::block_on(self.served.capture().recorded(&CallContext::local()));
+        recorded.expect("the sources recorded read").into_inner()
     }
 }
 

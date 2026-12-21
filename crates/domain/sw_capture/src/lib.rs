@@ -47,7 +47,7 @@ pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
 pub use compare::{FIT_PAIRS_MAX, Member};
 pub use describing::{Describe, Describers, Description, Field, FieldValue, ItemKind, Row};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
-pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, RunId, TrackHints, TrackId};
+pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, FactRef, RunId, TrackHints, TrackId};
 pub use eventfull_store;
 pub use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
 pub use events::EventsTrack;

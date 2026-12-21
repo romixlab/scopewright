@@ -25,7 +25,7 @@ const RX: &str = "uart[0].rx";
 async fn uart(bench: &Bench) {
     record(bench, of_pw0(&[RX])).await.expect("the port's rx records");
     tokio::time::advance(Duration::from_secs(1)).await;
-    bench.served.capture().stop(&Bench::person()).await.expect("a recording runs");
+    bench.served.capture().stop(&Bench::person(), None).await.expect("a recording runs");
 }
 
 /// The receiver's track in the person's session.

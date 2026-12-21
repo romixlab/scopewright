@@ -12,6 +12,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Changed
 
+- In the Sources tool, each source starts or stops on its own while others record; Stop still ends all (TL-275).
+- `capture.record` adds sources to the running recording; `capture.stop` takes the sources to stop (TL-275).
+- The audio input panel's Stop stops its card alone; the session's other sources go on recording (TL-275).
 - Release packages carry the version: `scopewright-VERSION-TARGET.tar.gz` or `.zip`; the old names are gone (PLAT-45).
 - `install.sh` fetches the package of its own release, by version (PLAT-51).
 - While the demo loop plays, the project is named Demo and the start card says Demo playing (PLAT-56).

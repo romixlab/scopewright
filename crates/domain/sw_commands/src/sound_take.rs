@@ -13,7 +13,7 @@ use crate::marks;
 use crate::state::Session;
 use eventfull_audio_record::{RecorderOptions, Recording};
 use std::sync::{Arc, Weak};
-use sw_api_types::{SessionTime, TapeId};
+use sw_api_types::{SessionTime, SourceRefOwned, TapeId};
 use sw_capture::eventfull_store::{RunOptions, Store};
 use sw_capture::{SoundTake, SoundTakeError, TakeCalls, Taken};
 use sw_devices::{SoundError, SoundInput, SoundOpened};
@@ -167,6 +167,31 @@ impl Place {
 pub(crate) fn stop(session: &Session) {
     let takes = core::mem::take(&mut *locked(&session.takes.0));
     stop_all(takes);
+}
+
+/// Stops the takes of `session` whose source is among `sources` and waits as [stop] does; gives the sources stopped.
+pub(crate) fn stop_some(session: &Session, sources: &[SourceRefOwned]) -> Vec<SourceRefOwned> {
+    let stopping: Vec<(String, SoundTake)> = {
+        let mut takes = locked(&session.takes.0);
+        let (stopping, kept) = core::mem::take(&mut *takes)
+            .into_iter()
+            .partition(|(role, _)| sources.contains(&sound_source(role)));
+        *takes = kept;
+        stopping
+    };
+    let stopped = stopping.iter().map(|(role, _)| sound_source(role)).collect();
+    stop_all(stopping);
+    stopped
+}
+
+/// The sources the takes of `session` record.
+pub(crate) fn recorded(session: &Session) -> Vec<SourceRefOwned> {
+    locked(&session.takes.0).iter().map(|(role, _)| sound_source(role)).collect()
+}
+
+/// The one source of the sound card's input under `role`.
+fn sound_source(role: &str) -> SourceRefOwned {
+    crate::sources::source_ref(role, &crate::sources::samples())
 }
 
 /// Stops `takes`, each waited for.
