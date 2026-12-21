@@ -69,3 +69,33 @@ fn a_watched_batched_stream_shows_each_entry_with_its_time() {
     let last = u64::from(TICKS) - 1;
     h.get_by_label(&format!("Timed {{ t: {}, value: {TICKS} }}", sample_time(last.into()).raw()));
 }
+
+#[test]
+fn a_watched_stream_clears_its_items_and_counts() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    click(&mut h, "Watch ticks");
+    h.get_by_label(&format!("{TICKS} items"));
+    click(&mut h, "Clear ticks");
+    h.get_by_label("0 items");
+    assert!(h.query_by_label(&TICKS.to_string()).is_none(), "the items went");
+}
+
+#[test]
+fn a_paused_stream_holds_what_it_shows_and_counts_on() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    click(&mut h, "Watch console[0].received");
+    bench.device.consoles()[0].receive("boot");
+    h.run_steps(20);
+    h.get_by_label("1 items");
+    let readies = |h: &egui_kittest::Harness<'_, crate::View>| h.query_all_by_label_contains("ready").count();
+    let before = readies(&h);
+    click(&mut h, "Pause console[0].received");
+    bench.device.consoles()[0].receive("ready");
+    h.run_steps(20);
+    h.get_by_label("2 items");
+    assert_eq!(readies(&h), before, "held at the pause");
+    click(&mut h, "Resume console[0].received");
+    assert_eq!(readies(&h), before + 1);
+}

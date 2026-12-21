@@ -167,6 +167,11 @@ impl Places {
         self.places.get(path)
     }
 
+    /// The place at `path` to change, when the view kept one.
+    pub(crate) fn get_mut(&mut self, path: &Path) -> Option<&mut Place> {
+        self.places.get_mut(path)
+    }
+
     /// The place at `path`, made when new.
     pub(crate) fn entry(&mut self, path: &Path) -> &mut Place {
         if self.places.len() >= PLACES_MAX && !self.places.contains_key(path) {
