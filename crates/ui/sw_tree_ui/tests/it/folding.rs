@@ -7,14 +7,6 @@ use egui_kittest::kittest::Queryable as _;
 use sw_fake_device::FakePortwright;
 use ww_self::{ApiItemOwned, ApiLevelLocationOwned};
 
-/// Scrolls to the control `label`, then clicks it.
-fn click_there(h: &mut Harness<'_, View>, label: &str) {
-    h.get_by_label(label).scroll_to_me();
-    h.run_steps(6);
-    click(h, label);
-    h.run_steps(20);
-}
-
 fn shows(h: &Harness<'_, View>, label: &str) -> bool {
     h.query_by_label(label).is_some()
 }
@@ -59,9 +51,11 @@ fn a_trait_folds_with_everything_below_it() {
     let mut h = bench.view();
     assert!(shows(&h, "Read store.plug.vbus"));
     assert!(!shows(&h, "Collapse all in plug"), "a trait of no traits has its header alone");
-    click_there(&mut h, "Collapse all in store");
+    click(&mut h, "Collapse all in store");
+    h.run_steps(20);
     assert!(!shows(&h, "Read store.plug.vbus"));
     assert!(shows(&h, "Read plug.vbus"), "the other traits stay open");
-    click_there(&mut h, "Expand all in store");
+    click(&mut h, "Expand all in store");
+    h.run_steps(20);
     assert!(shows(&h, "Read store.plug.vbus"));
 }

@@ -7,7 +7,7 @@ use crate::question::{self, Guard};
 use crate::request::Ask;
 use crate::state::{Arrays, Indices, Places, Settings};
 use crate::watching::Lives;
-use crate::{dedicated, folding, method, property, stream};
+use crate::{dedicated, docs, folding, method, property, stream};
 use egui::collapsing_header::CollapsingState;
 use egui::{Id, Ui};
 use sw_tree::Path;
@@ -31,6 +31,9 @@ pub(crate) struct Draw<'a> {
 /// Draws the items of `level`, reached at `at`.
 pub(crate) fn level(draw: &mut Draw<'_>, ui: &mut Ui, level: &ApiLevelOwned, at: &Path) {
     for item in &level.items {
+        if !draw.settings.hide_docs {
+            docs::above(ui, item, draw.model);
+        }
         let path = at.item(item.id.0);
         if item.is_array() {
             array(draw, ui, item, &path);

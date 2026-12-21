@@ -7,6 +7,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Added
 
+- The device API view shows each item's doc comments, with a switch to hide them (DEV-29).
 - The device API view expands or collapses the whole tree, or one trait with everything below it (DEV-28).
 - The device API view asks before a destructive, permanent, reset or persist call; Cancel is the default (DEV-27).
 - A header switch in the device API view turns off asking before reset and persist (DEV-27).

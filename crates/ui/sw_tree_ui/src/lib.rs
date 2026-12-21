@@ -11,6 +11,7 @@
 //! `request` and `watching` talk to the session.
 
 mod dedicated;
+mod docs;
 mod editor;
 mod effects;
 mod folding;

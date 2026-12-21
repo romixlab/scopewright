@@ -762,6 +762,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   the same for itself and all below it. Each fold is kept by path, so traits not drawn yet fold too. The walk takes
   the array elements already read, asks the device nothing, and stops at 1,024 traits (`sw_tree_ui/src/folding.rs`).
   Test: `sw_tree_ui/tests/it/folding.rs`.
+- ✅ **DEV-29 API docs**: each item's doc comment shows above it, a trait's definition docs too; the header's
+  "Docs" switch hides them, saved with the view (`sw_tree_ui/src/docs.rs`). Test: `sw_tree_ui/tests/it/tree.rs`.
 
 ## Power (`PWR`)
 

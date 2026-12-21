@@ -23,6 +23,12 @@ pub(crate) fn header(draw: &mut Draw<'_>, ui: &mut Ui, named: &str, walking: boo
         ui.separator();
         values(draw, ui);
         ui.separator();
+        let mut shown = !draw.settings.hide_docs;
+        let about = "Show the API's doc comments above each item and trait";
+        if ui.checkbox(&mut shown, "Docs").on_hover_text(about).changed() {
+            draw.settings.hide_docs = !shown;
+        }
+        ui.separator();
         crate::level::fold_buttons(draw, ui, "", &Path::root());
         open_all(draw, ui, walking);
         ui.separator();

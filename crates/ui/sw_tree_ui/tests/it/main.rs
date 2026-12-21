@@ -144,14 +144,22 @@ impl Bench {
     }
 }
 
+/// Scrolls the one control named `label` into view.
+fn scroll_to(h: &mut Harness<'_, View>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(6);
+}
+
 /// Clicks the one control named `label` and lets what it asked for end.
 fn click(h: &mut Harness<'_, View>, label: &str) {
+    scroll_to(h, label);
     h.get_by_label(label).click();
     h.run_steps(6);
 }
 
 /// Types `text` in place of what the field `label` holds.
 fn type_in(h: &mut Harness<'_, View>, label: &str, text: &str) {
+    scroll_to(h, label);
     h.get_by_label(label).focus();
     h.run_steps(2);
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);

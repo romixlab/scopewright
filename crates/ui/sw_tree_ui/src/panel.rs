@@ -126,9 +126,12 @@ impl TreePanel {
             base: ui.id().with("device-api"),
         };
         crate::header::header(&mut draw, ui, &named, self.walking);
-        ScrollArea::vertical()
-            .auto_shrink(false)
-            .show(ui, |ui| level::level(&mut draw, ui, &model.root, &Path::root()));
+        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            if !draw.settings.hide_docs {
+                crate::docs::draw(ui, &model.root.docs);
+            }
+            level::level(&mut draw, ui, &model.root, &Path::root());
+        });
         if self.walking {
             asks.push(Ask::OpenAll);
         }

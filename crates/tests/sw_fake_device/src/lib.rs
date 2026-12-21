@@ -95,7 +95,7 @@ use ww_si::{Fixed, Millis, Timed};
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_items as _;
 
-ww_codegen!(crate::FakePortwrightApi, bundle = "no_docs");
+ww_codegen!(crate::FakePortwrightApi, bundle = "with_docs");
 
 /// The part of Portwright's API the tests drive.
 #[ww_api_root]

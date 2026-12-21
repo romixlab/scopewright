@@ -49,6 +49,8 @@ pub struct Settings {
     pub arrays: Arrays,
     /// How values are written.
     pub values: Values,
+    /// The API's doc comments are hidden.
+    pub hide_docs: bool,
 }
 
 /// What a request asked of a place.
