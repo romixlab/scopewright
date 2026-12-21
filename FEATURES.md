@@ -210,9 +210,13 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-280 The tile's light warns only while true](features/tl/TL-280-the-tile-s-light.md): The Timeline tile's yellow light warns only while the analyses cannot be read or a command of this project failed.
 - ✅ [TL-281 A sound card's second take shows beside its first](features/tl/TL-281-a-sound-card-s-second-take.md): A sound card's second take in one session draws while it records, and the first stays visible.
 - 🐛 [TL-282 A recording card's wave trails its newest sample](features/tl/TL-282-a-recording-card-s-wave-trails.md): While a card records, its wave can end before the newest sample while its blocks reach it.
+- ✅ [TL-283 Split channels](features/tl/TL-283-split-channels.md): Operators ▸ Split channels makes a track of each channel of any series of several; they follow a recording and are saved.
 - ✅ [TL-284 Spectrogram channel choice](features/tl/TL-284-spectrogram-channel-choice.md): A stereo or multichannel sound's spectrogram reads the channel picked in its lane's menu.
 - ✅ [TL-286 Transport in the bottom bar](features/tl/TL-286-transport-in-the-bottom-bar.md): Record, play or pause, stop, rewind, loop, speed and the playhead's place sit in the bottom bar on every page; playback runs beside a recording.
 - ✅ [TL-291 Spectrum view](features/tl/TL-291-spectrum-view.md): A Spectrum view beside the timeline draws a sound's level against frequency, averaged over the selected span.
+- ✅ [TL-296 Tracks of a sound card's recording](features/tl/TL-296-recording-tracks.md): A sound card's chosen channels go onto one track or a track each, continuing its last tracks or starting new ones.
+- ✅ [TL-298 Blocks lane of a recording hidden](features/tl/TL-298-blocks-lane-hidden.md): The blocks lane of a sound card's recording starts hidden, and a lane's menu shows it again.
+- ✅ [TL-299 Sound card events in words](features/tl/TL-299-sound-events-in-words.md): The events lane of a sound card's recording says what happened in words, with frames and losses as fields, not bytes.
 - ✅ [TL-300 Analyses follow a recording](features/tl/TL-300-analyses-follow-live.md): An analysis of a track still recorded follows it until the recording ends, after a settings change too.
 - ✅ [TL-301 Live level bars](features/tl/TL-301-live-level-bars.md): The audio input panel's level bars follow the signal at the screen's frame rate while the card records.
 - 📋 [TL-303 Spectrum command](features/tl/TL-303-spectrum-command.md): An agent asks for the spectrum of a span of a sound track and gets its peaks, as the Spectrum view shows them.

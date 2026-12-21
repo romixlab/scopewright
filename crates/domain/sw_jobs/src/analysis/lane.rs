@@ -8,7 +8,7 @@
 //! says, and drops the part of a run no longer on the lane. A lane over a span of session time (TL-255) has parts over
 //! the runs that span covers alone, and keeps its span through every start on it.
 
-use super::{Entry, Kind, drop_where, span, store_now};
+use super::{Entry, Kind, On, drop_where, span, store_now};
 use crate::work::{Host, Reply, locked};
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
@@ -24,15 +24,14 @@ pub(crate) fn runs<S>(kind: &Kind<S>, store: &Store, track: TrackId) -> Vec<RunI
 }
 
 /// The runs on the lane of `track` that `kind` reads and that have no part among `parts`; a run still written waits
-/// until it closes.
+/// until it closes, unless `kind` begins it live.
 pub(crate) fn waiting<S>(kind: &Kind<S>, store: &Store, track: TrackId, parts: &[RunId]) -> Vec<RunId> {
     let runs = runs(kind, store, track).into_iter();
-    runs.filter(|run| !parts.contains(run) && !store.is_written(*run)).collect()
+    runs.filter(|run| !parts.contains(run) && (kind.live || !store.is_written(*run))).collect()
 }
 
-/// Begins the part of a lane of a kind over one run of its input track, as a job of the actor: the lane's number, the
-/// span it covers alone and its settings.
-pub(crate) type Part<H, S> = fn((&Arc<H>, ActorId), TrackRef, (ResultLane, Option<TimeRange>, S)) -> Reply<JobId>;
+/// Begins the part of a lane of a kind over one run of its input track, as a job of the actor.
+pub(crate) type Part<H, S> = fn((&Arc<H>, ActorId), TrackRef, On<S>) -> Reply<JobId>;
 
 /// A result lane of `kind`: its input track, its number, the span it covers alone, the runs its parts read and the
 /// settings of its newest part.
@@ -80,9 +79,9 @@ fn lane_of<H: Host, S: Clone>(kind: &Kind<S>, session: &H, (track, lane): (Track
 /// Runs `kind` with `settings` over lane `lane` of `input`'s track, a part per run it reads, each begun by `part`; with
 /// no lane, over a new one beside those the track has (TL-249). A new lane covers `span` alone (TL-255); a lane there
 /// keeps its own. With the lane's own settings only the parts it lacks are begun, if it lacks any; else every part
-/// anew, and a part of a run gone from the lane is dropped. A run still written waits, but `input`'s and one that has
-/// its part. `input`'s part begins first, and its refusal begins none. Answers the job of `input`'s part, else the
-/// first begun.
+/// anew, and a part of a run gone from the lane is dropped. A run still written waits, unless `kind` begins it live, it
+/// is `input`'s or it has its part. `input`'s part begins first, and its refusal begins none. Answers the job of
+/// `input`'s part, else the first begun.
 ///
 /// # Errors
 ///
@@ -128,14 +127,19 @@ pub(crate) fn start<H: Host, S: Clone + PartialEq>(
 }
 
 /// The runs a lane over `span` of `input`'s track has parts over: those of [runs] it covers, but those still written
-/// other than `input`'s and those of `parts`, which follow theirs (TL-300), and `input`'s first where it covers it.
-/// `None` where it covers none.
-fn runs_of<H: Host, S>(kind: &Kind<S>, session: &H, (input, parts): (TrackRef, &[RunId]), span: Option<TimeRange>) -> Option<Vec<RunId>> {
+/// where `kind` begins none live, other than `input`'s and those of `parts`, which follow theirs (TL-300); `input`'s
+/// first where it covers it. `None` where it covers none.
+pub(crate) fn runs_of<H: Host, S>(
+    kind: &Kind<S>,
+    session: &H,
+    (input, parts): (TrackRef, &[RunId]),
+    span: Option<TimeRange>,
+) -> Option<Vec<RunId>> {
     let (_, captures) = store_now(session);
     let store = captures.store();
     let covers = |run: RunId| span::covers(session, &captures, TrackRef { run, track: input.track }, span);
     let mut on = runs(kind, store, input.track);
-    on.retain(|run| (*run == input.run || parts.contains(run) || !store.is_written(*run)) && covers(*run));
+    on.retain(|run| (kind.live || *run == input.run || parts.contains(run) || !store.is_written(*run)) && covers(*run));
     if !on.contains(&input.run) && covers(input.run) {
         on.insert(0, input.run);
     }
@@ -145,11 +149,19 @@ fn runs_of<H: Host, S>(kind: &Kind<S>, session: &H, (input, parts): (TrackRef, &
 /// Brings each lane of `kind` in `session` up to the runs on it: drops the part of a run no longer there, and begins
 /// with `part` the part of a run placed on it later when the kind's setting computes it at once.
 pub(crate) fn fill<H: Host, S: Clone>(kind: &Kind<S>, (session, actor): (&Arc<H>, ActorId), part: Part<H, S>) {
-    let part = |input, settings| part((session, actor), input, settings);
-    let session = &**session;
+    for (input, on) in lacking(kind, &**session) {
+        if let Err(error) = part((session, actor), input, on) {
+            not_begun(kind, &error);
+        }
+    }
+}
+
+/// The parts [fill] begins: each run a lane of `kind` in `session` lacks, with the lane; none where the kind's setting
+/// lets them wait. Drops the part of a run no longer on its lane.
+pub(crate) fn lacking<H: Host, S: Clone>(kind: &Kind<S>, session: &H) -> Vec<(TrackRef, On<S>)> {
     let (store, captures) = store_now(session);
     if captures.store().snapshot().is_err() {
-        return;
+        return Vec::new();
     }
     let lanes = lanes(locked((kind.results)(session.work())).of(kind, (store, &captures)));
     let on: Vec<(TrackId, Vec<RunId>)> = lanes.iter().map(|lane| (lane.track, runs(kind, captures.store(), lane.track))).collect();
@@ -158,23 +170,20 @@ pub(crate) fn fill<H: Host, S: Clone>(kind: &Kind<S>, (session, actor): (&Arc<H>
         gone && entry.running.is_none()
     });
     if (kind.added)(&session.analysis()) == AddedRun::Wait {
-        return;
+        return Vec::new();
     }
+    let mut lacking = Vec::new();
     for lane in lanes {
-        for run in waiting(kind, captures.store(), lane.track, &lane.parts) {
-            let input = TrackRef { run, track: lane.track };
-            if !span::covers(session, &captures, input, lane.span) {
-                continue;
-            }
-            if let Err(error) = part(input, (lane.lane, lane.span, lane.settings.clone())) {
-                not_begun(kind, &error);
-            }
-        }
+        let runs = waiting(kind, captures.store(), lane.track, &lane.parts).into_iter();
+        let inputs = runs.map(|run| TrackRef { run, track: lane.track });
+        let covered = inputs.filter(|input| span::covers(session, &captures, *input, lane.span));
+        lacking.extend(covered.map(|input| (input, (lane.lane, lane.span, lane.settings.clone()))));
     }
+    lacking
 }
 
 /// A part of a lane of `kind` did not begin because of `error`.
-fn not_begun<S>(kind: &Kind<S>, error: &dyn core::fmt::Display) {
+pub(crate) fn not_begun<S>(kind: &Kind<S>, error: &dyn core::fmt::Display) {
     logweaver_marks::warn!(
         name: "analysis.part_not_begun",
         "a part of a lane of {job} did not begin: {error}",

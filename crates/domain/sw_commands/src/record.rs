@@ -6,7 +6,7 @@
 //! Each source starts and stops on its own (TL-275): sources asked for while a run records join it, and
 //! `capture.stop` of some sources lets the others go on. The run ends with its last source.
 
-use crate::calls::invalid;
+use crate::calls::{connection, invalid};
 use crate::lines;
 use crate::lock::locked;
 use crate::marks;
@@ -81,12 +81,20 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
     }
     let mut claimed = claim(process, &session, &mut picked, spec.sources.is_none()).map_err(CallError::Api)?;
     let (sounds, picked): (Vec<_>, Vec<_>) = picked.into_iter().partition(|picked| picked.device.sound.is_some());
-    let sounds = open_sounds(sounds, spec.sources.is_some())?;
+    let sounds = open_sounds(process, sounds, spec.sources.is_some())?;
     let clocks = clocks(&session, cx, &picked).await;
     let streams = open_all(process, cx, picked, &clocks, spec.sources.is_some()).await?;
     let tape = start_with_takes(&session, joins, streams, sounds)?;
     claimed.started = true;
+    follow(process, cx, &session);
     Ok(tape)
+}
+
+/// Begins the parts of the lanes that follow a recording over the run `session` now records (TL-283), as the caller.
+fn follow(process: &Process, cx: &CallContext, session: &Arc<Session>) {
+    if let Ok(me) = process.actors.me(connection(cx)) {
+        sw_jobs::fill(session, me.id);
+    }
 }
 
 /// Leaves out of `picked` the sources `session` records already. Gives the run that records when none is left, as
@@ -141,11 +149,11 @@ type Sounds = Vec<core::convert::Infallible>;
 /// Opens the sound cards' inputs of `picked`. One that does not open ends the call when the sources were `named`;
 /// else it is logged and left out.
 #[cfg(not(target_arch = "wasm32"))]
-fn open_sounds(picked: Vec<Picked<'_>>, named: bool) -> Result<Sounds, CallError<CaptureError>> {
+fn open_sounds(process: &Process, picked: Vec<Picked<'_>>, named: bool) -> Result<Sounds, CallError<CaptureError>> {
     let mut opened = Vec::with_capacity(picked.len());
     for picked in picked {
         let Some(input) = &picked.device.sound else { continue };
-        match crate::sound_take::open(&picked.device.role, input) {
+        match crate::sound_take::open(&picked.device.role, input, crate::take_layout::of(process, &picked.device.role)) {
             Ok(input) => opened.push(input),
             Err(error) if named => return Err(error.into()),
             Err(error) => marks::not_opened(&picked.device.role, &picked.stream.name, &error),
@@ -155,7 +163,7 @@ fn open_sounds(picked: Vec<Picked<'_>>, named: bool) -> Result<Sounds, CallError
 }
 
 #[cfg(target_arch = "wasm32")]
-fn open_sounds(_picked: Vec<Picked<'_>>, _named: bool) -> Result<Sounds, CallError<CaptureError>> {
+fn open_sounds(_process: &Process, _picked: Vec<Picked<'_>>, _named: bool) -> Result<Sounds, CallError<CaptureError>> {
     Ok(Vec::new())
 }
 

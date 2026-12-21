@@ -47,12 +47,16 @@ mod linked;
 mod notes;
 mod onto;
 #[cfg(not(target_arch = "wasm32"))]
+mod operators;
+#[cfg(not(target_arch = "wasm32"))]
 mod play;
 #[cfg(target_arch = "wasm32")]
 mod play_web;
 mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
+#[cfg(not(target_arch = "wasm32"))]
+mod spans;
 #[cfg(not(target_arch = "wasm32"))]
 mod spectrum;
 mod table;

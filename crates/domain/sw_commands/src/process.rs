@@ -63,6 +63,8 @@ pub(crate) struct Process {
     pub(crate) bindings: Mutex<Bindings>,
     /// The line each UART port was last set to.
     pub(crate) lines: Arc<Lines>,
+    /// How each source's next recording is laid out on tracks.
+    pub(crate) take_layouts: sw_devices::TakeLayouts,
     /// The named presets of the analyses' settings, from the app's settings (TL-15).
     pub(crate) analysis_presets: Mutex<Vec<AnalysisPresetOwned>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
@@ -100,6 +102,7 @@ impl Process {
             roles: Mutex::default(),
             bindings: Mutex::new(Bindings::default()),
             lines: Arc::default(),
+            take_layouts: sw_devices::TakeLayouts::default(),
             analysis_presets: Mutex::default(),
             snapshots: common.snapshots.clone(),
             tape_settings: Mutex::default(),

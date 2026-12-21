@@ -1,60 +1,44 @@
 //! An analysis's input while it is still written, such as a recording: a job that read all of it waits here for more.
 
 use crate::jobs::Stop;
-use crate::work::Host;
 use core::task::{Context, Poll};
 use sw_api_types::TrackRef;
 use sw_capture::eventfull_store::store::{ItemsWait, Look};
 use sw_capture::eventfull_store::{Change, Count, Store, Subscription};
-use sw_capture::{Tick, TickSpan};
 
 /// The growth of an input track.
-pub(crate) struct Growth {
+pub(super) struct Growth {
     input: TrackRef,
-    /// Where the ticks the job reads end; `None` for one that reads all the input gets.
-    until: Option<Tick>,
     changes: Subscription,
     /// Whether a wait found that no more comes.
     ended: bool,
 }
 
 impl Growth {
-    /// The growth of `input` in `store` for a job that reads the ticks `read` of it; `None`, all of them.
-    pub(crate) fn of(store: &Store, input: TrackRef, read: Option<TickSpan>) -> Self {
-        Self {
-            input,
-            until: read.map(TickSpan::end),
-            changes: store.subscribe(),
-            ended: false,
-        }
+    /// The growth of `input` in `store` from now on.
+    pub(super) fn of(store: &Store, input: TrackRef) -> Self {
+        Self { input, changes: store.subscribe(), ended: false }
     }
 
-    /// Whether more of what the job reads may come: `store` still writes the input's run, `session` still records it if
-    /// it is a tape's, and not all of the job's span is sealed.
-    pub(crate) fn goes_on<H: Host>(&self, session: &H, store: &Store) -> bool {
-        let grows = !self.ended && store.is_written(self.input.run) && session.tapes().grows(self.input.run);
-        grows && !self.until.is_some_and(|until| self.sealed_to(store, until))
+    /// Whether a wait found that the input's run ended.
+    pub(super) fn ended(&self) -> bool {
+        self.ended
     }
 
-    /// Whether `store` holds the input sealed up to `until`; a run that does not read is not, and the job's step says why.
-    fn sealed_to(&self, store: &Store, until: Tick) -> bool {
-        let TrackRef { run, track } = self.input;
-        let end = store.read_run(run).and_then(|held| held.chain_of(track).sealed_end(track));
-        end.is_ok_and(|end| end.last_tick.is_some_and(|last| last >= until.0))
-    }
-
-    /// Waits until the input may hold more than `read` items sealed, its run ends, or the job is asked to `stop` or to look again.
-    pub(crate) async fn past(&mut self, read: u64, stop: &Stop) {
-        core::future::poll_fn(|cx| self.poll(read, stop, cx)).await;
+    /// Waits until the input may hold more than `sealed` items sealed, its run ends, or one of `stops`, the job's and
+    /// its results', is asked to stop or to look again.
+    pub(super) async fn past(&mut self, sealed: u64, stops: &[Stop]) {
+        core::future::poll_fn(|cx| self.poll(sealed, stops, cx)).await;
         self.changes.cancel_wait();
     }
 
-    fn poll(&mut self, read: u64, stop: &Stop, cx: &mut Context<'_>) -> Poll<()> {
-        if stop.poll_asked(cx) {
+    fn poll(&mut self, sealed: u64, stops: &[Stop], cx: &mut Context<'_>) -> Poll<()> {
+        // each is polled, so that each wakes the task
+        if stops.iter().fold(false, |asked, stop| stop.poll_asked(cx) || asked) {
             return Poll::Ready(());
         }
         let TrackRef { run, track } = self.input;
-        match self.changes.poll_items(run, track, read.saturating_add(1), Count::Sealed, cx) {
+        match self.changes.poll_items(run, track, sealed.saturating_add(1), Count::Sealed, cx) {
             Poll::Pending => return Poll::Pending,
             Poll::Ready(ItemsWait::Reached(_)) => {}
             // the store counts no series' samples: any change of it may have sealed some

@@ -33,6 +33,7 @@ ve_widget = { workspace = true }
 # CallContext and the items of a stream through a local trait
 wire_weaver = { workspace = true, features = ["std"] }
 # the typed bound of the change items taken per frame
+ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 # wgpu's web backend, its types Send on the single-threaded web as eframe's defaults make them: without both,
@@ -45,7 +46,6 @@ wgpu = { workspace = true, features = ["webgpu"] }
 # a widget kind the tests submit, saved as every widget is
 serde = { workspace = true }
 typetag = { workspace = true }
-ww_api = { workspace = true, features = ["std"] }
 # the change feeds the tests make
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }

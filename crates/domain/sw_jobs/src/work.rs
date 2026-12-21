@@ -66,6 +66,8 @@ pub struct Work {
     pub(crate) filters: Mutex<crate::analysis::Results<sw_session_api::FilterSettingsOwned>>,
     /// The heat maps of events tracks (TL-264).
     pub(crate) heat_maps: Mutex<crate::analysis::Results<sw_session_api::HeatMapSettingsOwned>>,
+    /// The operators on series tracks (TL-283).
+    pub(crate) operators: Mutex<crate::analysis::Results<sw_session_api::OperatorSettingsOwned>>,
 }
 
 impl Work {

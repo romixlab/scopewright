@@ -17,6 +17,7 @@ mod kinds;
 mod opener;
 mod panel;
 mod started;
+mod take_layout;
 
 use egui_wgpu::RenderState;
 use std::future::Future;
@@ -31,6 +32,7 @@ pub use kinds::{AUDIO_INPUT, DEVICE_API, TraitName, WidgetKind, device_source, v
 pub use opener::Opener;
 pub use panel::{failed_read, following, outcome, show};
 pub use started::{STARTED_MAX, Started};
+pub use take_layout::{NEW_TRACKS, ONE_TRACK, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout, take_layout_summary};
 
 /// The command API a panel calls: `sw_commands`' root behind its gate, on the connection of the panel's window, its
 /// calls promises on the session runtime.

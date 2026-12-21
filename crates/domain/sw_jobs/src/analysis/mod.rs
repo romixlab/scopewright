@@ -17,23 +17,26 @@
 //! counted in the session's memory, which a save keeps once the setting allows ([keep]), the person keeps from its
 //! lane ([keep_one], TL-242), and an opened project otherwise computes again.
 
+mod begin;
 mod found;
 mod growth;
 mod keep;
 pub(crate) mod lane;
 mod leave;
+mod run;
 pub(crate) mod span;
 
+pub(crate) use begin::{Begun, On, start_all};
 pub(crate) use found::{Found, Recording, found};
 pub use keep::{adopt_unsaved, bound_unsaved};
 pub(crate) use keep::{keep, keep_one};
 pub(crate) use leave::leave;
 pub(crate) use span::Window;
 
-use crate::jobs::{Ended, Stop};
+use crate::jobs::Stop;
 use crate::work::{Host, Reply, Work, locked};
 use eventfull_core::ClockSpan;
-use growth::Growth;
+use run::close;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, LimitError, LookupError, RunId, SessionTime, TimeRange, TrackId, TrackRef};
@@ -47,9 +50,6 @@ use ww_api::prelude::MaxLen;
 use ww_si::Count;
 use ww_si::exact_units::{Fixed, Range, prefix::Milli, units::Ratio};
 
-/// The phase of a job that read all its input holds and waits for more of it.
-const FOLLOWING: &str = "following live";
-
 /// How much of a job is done, in thousandths: 0 to 1000.
 pub(crate) type Done = Fixed<Ratio, Milli, u16, Range<0, 1000>>;
 
@@ -58,6 +58,8 @@ pub(crate) type Done = Fixed<Ratio, Milli, u16, Range<0, 1000>>;
 pub(crate) struct Stepped {
     /// How much of what its input holds sealed it read.
     pub(crate) done: Done,
+    /// What it read, in the input's units: a step that moves it not read nothing.
+    pub(crate) read: u64,
     /// Whether it read all of it.
     pub(crate) all: bool,
     /// How many units its input holds sealed.
@@ -68,12 +70,26 @@ impl Stepped {
     /// `read` of the `sealed` units of the input.
     pub(crate) fn of<U>(read: Count<U, u64>, sealed: Count<U, u64>) -> Self {
         let Some(sealed) = core::num::NonZeroU64::new(sealed.get()) else {
-            return Self { done: Done::bounded(1000), all: true, sealed: 0 };
+            return Self {
+                done: Done::bounded(1000),
+                read: read.get(),
+                all: true,
+                sealed: 0,
+            };
         };
         let read = read.get().min(sealed.get());
         let done = read.saturating_mul(1000) / sealed;
         let done = Done::try_new(u16::try_from(done).unwrap_or(1000)).unwrap_or(Done::bounded(1000));
-        Self { done, all: read == sealed.get(), sealed: sealed.get() }
+        Self { done, read, all: read == sealed.get(), sealed: sealed.get() }
+    }
+
+    /// The one of `self` and `other` that is behind.
+    fn behind(self, other: Self) -> Self {
+        if (other.all, other.read) < (self.all, self.read) {
+            other
+        } else {
+            self
+        }
     }
 }
 
@@ -95,6 +111,16 @@ pub(crate) trait Producer: Send + 'static {
     ///
     /// [Self::Error] when the input cannot be read or the result not written.
     fn step(&mut self) -> Result<Stepped, Self::Error>;
+
+    /// Shows the result over `ranges` of the timeline alone, what its input's run covers now that it ended. A
+    /// producer whose result shows with no end until then does.
+    ///
+    /// # Errors
+    ///
+    /// [Self::Error] when the store refuses it.
+    fn show_over(&mut self, _ranges: &[ClockSpan]) -> Result<(), Self::Error> {
+        Ok(())
+    }
 
     /// Writes what is still open and closes the result's run: what it holds then.
     ///
@@ -126,6 +152,9 @@ pub(crate) struct Kind<S: 'static> {
     pub(crate) added: fn(&AnalysisSettings) -> AddedRun,
     /// Whether the analysis reads a track of a run of a store.
     pub(crate) reads: fn(&Store, TrackRef) -> bool,
+    /// Whether a lane begins the part of a run still written by itself; else that run waits until it closes. Once
+    /// begun, a part of either kind grows with its run and ends once that does (TL-300).
+    pub(crate) live: bool,
 }
 
 /// A result of the session.
@@ -204,57 +233,19 @@ fn store_now<H: Host>(session: &H) -> (u64, Captures) {
 }
 
 /// Runs `kind` over `input` with `settings` on lane `lane` as a job of `actor`, in place of that lane's result before:
-/// `begin` begins its producer in the session's captures, its run written with the options given, over the window
-/// given, and names the result's track. A lane over `span` reads and shows that span of `input` alone (TL-255).
+/// [start_all] of the one lane.
 ///
 /// # Errors
 ///
-/// [span::uncovered] for a span that covers none of `input`'s run; what `begin` answers.
+/// As [start_all].
 pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
     kind: &'static Kind<S>,
-    (session, actor): (&Arc<H>, ActorId),
+    session: (&Arc<H>, ActorId),
     (input, (lane, span), settings): (TrackRef, (ResultLane, Option<TimeRange>), S),
-    begin: impl FnOnce(&Captures, RunOptions, Window) -> Reply<(P, TrackId)>,
+    begin: impl Fn(&Captures, RunOptions, Window) -> Reply<(P, TrackId)>,
 ) -> Reply<JobId> {
-    let (store, captures) = store_now(&**session);
-    room(kind, &mut locked((kind.results)(session.work())), (store, &captures), (input, lane))?;
-    let window = span::window(&**session, &captures, input, span).ok_or_else(span::uncovered)?;
-    let nonce = nonce_of(&**session, &captures, input)?;
-    let storage = keep::storage(kind, &**session, &captures, input);
-    let options = RunOptions { nonce, storage, ..RunOptions::deterministic() };
-    let (producer, track) = begin(&captures, options, window)?;
-    let output = TrackRef { run: producer.run(), track };
-    let Ok((job, stop)) = session.work().jobs().start(kind.path, actor, kind.phase) else {
-        close(kind, &captures, producer, true);
-        return Err(CallError::Api(SessionError::Limit {
-            limit: LimitError::TooMany { max: sw_session_api::JOBS_MAX as u32 },
-        }));
-    };
-    let growth = Growth::of(captures.store(), input, window.read);
-    let entry = Entry {
-        input,
-        lane,
-        settings,
-        span,
-        job: Some(job),
-        output,
-        written: 0,
-        running: Some(stop.clone()),
-        kept: false,
-    };
-    let old = match put(kind, &mut locked((kind.results)(session.work())), (store, &captures), entry) {
-        Ok(old) => old,
-        Err(full) => {
-            close(kind, &captures, producer, true);
-            session.work().jobs().end(job, Ended::Cancelled);
-            return Err(full);
-        }
-    };
-    if let Some(old) = old {
-        retire(&captures, &old);
-    }
-    spawn(kind, (session, actor), captures, (producer, growth), (job, stop));
-    Ok(job)
+    let begin = |captures: &Captures, options, window, _: &On<S>| begin(captures, options, window);
+    start_all(kind, session, (input, vec![(lane, span, settings)]), begin).map(|begun| begun.job)
 }
 
 /// The span of the timeline a result over `input` shows over: that over which `input`'s run shows on its track, else
@@ -281,26 +272,16 @@ fn put_range(captures: &Captures, input: TrackRef) -> Option<ClockSpan> {
     layer.and_then(|layer| layer.range)
 }
 
-/// Refused when a new result, over `input` on a lane, finds the list of store `store` full.
-fn room<S>(kind: &Kind<S>, list: &mut Results<S>, store: (u64, &Captures), (input, lane): (TrackRef, ResultLane)) -> Reply<()> {
+/// Refused when new results over `input` on `lanes`, beside those these replace, pass the most of the list of store
+/// `store`.
+fn room<S>(kind: &Kind<S>, list: &mut Results<S>, store: (u64, &Captures), (input, lanes): (TrackRef, &[ResultLane])) -> Reply<()> {
     let entries = list.of(kind, store);
-    if !entries.iter().any(|e| (e.input, e.lane) == (input, lane)) && entries.len() >= kind.max {
+    let replaced = entries.iter().filter(|e| e.input == input && lanes.contains(&e.lane)).count();
+    if entries.len().saturating_sub(replaced).saturating_add(lanes.len()) > kind.max {
         let max = u32::try_from(kind.max).unwrap_or(u32::MAX);
         return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } }));
     }
     Ok(())
-}
-
-/// Lists `entry` in place of the result of its input on its lane: the one it replaces.
-fn put<S>(kind: &Kind<S>, list: &mut Results<S>, store: (u64, &Captures), entry: Entry<S>) -> Reply<Option<Entry<S>>> {
-    room(kind, list, store, (entry.input, entry.lane))?;
-    let entries = list.of(kind, store);
-    let old = entries
-        .iter()
-        .position(|e| (e.input, e.lane) == (entry.input, entry.lane))
-        .map(|at| entries.remove(at));
-    entries.push(entry);
-    Ok(old)
 }
 
 /// A nonce for a run of the session, refused for an input on a run the session does not hold: a run of its tapes, or
@@ -317,27 +298,6 @@ fn nonce_of<H: Host>(session: &H, captures: &Captures, input: TrackRef) -> Reply
 fn shown_run(captures: &Captures, run: RunId) -> bool {
     let Ok(snapshot) = captures.store().snapshot() else { return false };
     snapshot.layers.values().flatten().any(|layer| layer.run == run)
-}
-
-/// Starts the task that runs job `job` of `actor`; a task that cannot start fails the job.
-fn spawn<H: Host, S: Send + 'static, P: Producer>(
-    kind: &'static Kind<S>,
-    (session, actor): (&Arc<H>, ActorId),
-    captures: Captures,
-    (producer, growth): (P, Growth),
-    (job, stop): (JobId, Stop),
-) {
-    let task = Arc::clone(session);
-    let work = Box::pin(async move {
-        run(kind, &*task, &captures, (producer, growth), (job, &stop)).await;
-        H::job_ended(&task, actor);
-    });
-    if let Err(error) = session.spawn(kind.task, work) {
-        failed(kind, &error);
-        settle(kind, &**session, job, None);
-        session.work().jobs().end(job, Ended::Failed("no task started"));
-    }
-    session.note(ChangeKind::Jobs);
 }
 
 /// The session's results of `kind`, of its store now, each as `info` says it.
@@ -428,94 +388,6 @@ fn retire<S>(captures: &Captures, old: &Entry<S>) {
     match &old.running {
         Some(stop) => stop.ask(),
         None => drop_run(captures, old.output.run),
-    }
-}
-
-/// Runs the job: steps until all of the input is read or the job is asked to stop. An input still written, such as a
-/// recording, is followed until its run ends: caught up, the job waits for more of it (TL-300).
-async fn run<H: Host, S, P: Producer>(
-    kind: &Kind<S>,
-    session: &H,
-    captures: &Captures,
-    (mut producer, mut growth): (P, Growth),
-    (job, stop): (JobId, &Stop),
-) {
-    let ended = loop {
-        if stop.asked() {
-            break Ok(false);
-        }
-        // asked before the step: what the input's writer sealed before it closed is then read by this step
-        let grows = growth.goes_on(session, captures.store());
-        let stepped = match producer.step() {
-            Ok(stepped) => stepped,
-            // asked to stop as its store closed under it
-            Err(_) if stop.asked() => break Ok(false),
-            Err(error) => break Err(error),
-        };
-        set_written(kind, session, job, producer.written());
-        let phase = if stepped.all && grows { FOLLOWING } else { kind.phase };
-        session.work().jobs().progress(job, stepped.done.unbounded(), phase);
-        if stepped.all {
-            if !grows {
-                break Ok(true);
-            }
-            growth.past(stepped.sealed, stop).await;
-        }
-    };
-    let result = producer.run();
-    let written = close(kind, captures, producer, false);
-    if !settle(kind, session, job, written) {
-        drop_run(captures, result);
-    }
-    let end = match &ended {
-        Ok(true) => Ended::Done,
-        Ok(false) => Ended::Cancelled,
-        Err(error) => {
-            failed(kind, error);
-            Ended::Failed(&error.to_string())
-        }
-    };
-    session.work().jobs().end(job, end);
-    session.note(ChangeKind::Jobs);
-}
-
-/// Notes that job `job` no longer runs, its run closed with `written` written: whether its result is still listed, its
-/// run then the list's to drop; else the job drops it.
-fn settle<H: Host, S>(kind: &Kind<S>, session: &H, job: JobId, written: Option<u64>) -> bool {
-    let mut list = locked((kind.results)(session.work()));
-    let entry = list.entries.iter_mut().find(|entry| entry.job == Some(job));
-    entry
-        .map(|entry| {
-            entry.running = None;
-            entry.written = written.unwrap_or(entry.written);
-        })
-        .is_some()
-}
-
-/// Notes what job `job` wrote so far.
-fn set_written<H: Host, S>(kind: &Kind<S>, session: &H, job: JobId, written: u64) {
-    let mut list = locked((kind.results)(session.work()));
-    let entry = list.entries.iter_mut().find(|entry| entry.job == Some(job));
-    if let Some(entry) = entry.filter(|entry| entry.written != written) {
-        entry.written = written;
-        drop(list);
-        session.note(ChangeKind::Jobs);
-    }
-}
-
-/// Closes the run of `producer`, what is still open written, and hides it when `dropped`: what it holds.
-fn close<S, P: Producer>(kind: &Kind<S>, captures: &Captures, producer: P, dropped: bool) -> Option<u64> {
-    let result = producer.run();
-    let closed = producer.finish();
-    if dropped {
-        drop_run(captures, result);
-    }
-    match closed {
-        Ok(written) => Some(written),
-        Err(error) => {
-            failed(kind, &error);
-            None
-        }
     }
 }
 

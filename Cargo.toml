@@ -119,6 +119,8 @@ eventfull_follow = { git = "https://github.com/vhrdtech/eventfull", default-feat
 eventfull_filter = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The events of a track counted per bin of a field and per window, as a grid: CAN frames per ID (TL-264)
 eventfull_histogram = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# One operator over series tracks as a series track of its own: one channel of a sound (TL-283)
+eventfull_series_op = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The events of a track as a table, one row per event, linked to the timeline (TL-18)
 eventfull_table = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names

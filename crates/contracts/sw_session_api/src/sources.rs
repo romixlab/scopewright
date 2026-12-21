@@ -1,6 +1,6 @@
 //! `session.sources`: the sources the caller's session reads, and the decoders attached to them.
 
-use crate::{Attached, AttachmentId, DECODER_ID_MAX, DECODER_INPUTS_MAX, DecoderParams, SOURCES_MAX, SessionError, SourceInfo};
+use crate::{Attached, AttachmentId, DECODER_ID_MAX, DECODER_INPUTS_MAX, DecoderParams, SOURCES_MAX, SessionError, SourceInfo, TakeLayout};
 use sw_api_types::SourceRef;
 use ww_api::prelude::*;
 
@@ -10,6 +10,15 @@ pub trait SourcesApi {
     /// The session's sources, at most [SOURCES_MAX].
     #[effect(read)]
     fn list() -> Result<MaxLen<RefVec<'i, SourceInfo<'i>>, SOURCES_MAX>, SessionError>;
+
+    /// Lays out the next recordings of `source`, one of several channels such as a sound card's input: its channels on one track or a track each, some
+    /// left out, on the last recording's tracks or new ones. Kept with the source's device, by its key.
+    ///
+    /// # Errors
+    ///
+    /// [SessionError::NoChannels] for a source without channels, [SessionError::NoChannelOn] when no channel is left.
+    #[effect(edit)]
+    fn lay_out(source: SourceRef<'i>, layout: TakeLayout<'i>) -> Result<(), SessionError>;
 
     /// Attaches a decoder to sources; decoding stored data runs as a job.
     #[effect(edit, job)]

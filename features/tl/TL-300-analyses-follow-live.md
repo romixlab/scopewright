@@ -3,10 +3,10 @@ id: TL-300
 title: Analyses follow a recording
 status: done
 summary: An analysis of a track still recorded follows it until the recording ends, after a settings change too.
-related: [TL-10, TL-15, TL-17, TL-255]
+related: [TL-10, TL-15, TL-17, TL-255, TL-283]
 code:
   - crates/domain/sw_jobs/src/analysis/growth.rs
-  - crates/domain/sw_jobs/src/analysis/mod.rs
+  - crates/domain/sw_jobs/src/analysis/run.rs
   - crates/domain/sw_jobs/src/analysis/lane.rs
   - crates/domain/sw_session/src/tapes.rs
   - crates/domain/sw_sound/src/spectrogram.rs
@@ -21,7 +21,9 @@ A spectrogram, the bursts, a rate, a filter and a heat map grow with the recordi
 - Done: a job that read all its input holds waits for more of it, its phase "following live", and ends once the
   recording ends and all of it is read. Stop on the job, or a drop of the result, ends it at once.
 - Done: a device recording's run stays open in the store after Stop, until a save, so the session says whether a run
-  still grows (`Tapes::grows`) and Stop has the waiting jobs look again.
+  still grows (`Tapes::grows`).
+- Done: one job loop follows for every kind, the operators (TL-283) included; it waits on the
+  store's changes, no timer.
 - Done: a settings change computes the result again from the recording's start and follows it on (`lane.rs`).
 - Done: an analysis over a span (TL-255) ends once the recording holds its span, not with the recording.
 - Done: the result's lane shows while it is computed; eventfull says an unsaved run is put (its CORE-203).

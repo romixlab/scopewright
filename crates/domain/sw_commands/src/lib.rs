@@ -78,6 +78,7 @@ mod state;
 #[cfg(not(target_arch = "wasm32"))]
 mod suggest;
 mod tabs;
+mod take_layout;
 #[cfg(not(target_arch = "wasm32"))]
 mod tasks;
 mod updates;
@@ -431,10 +432,13 @@ impl Commands {
         self.process.counts.shown.load(Ordering::Acquire)
     }
 
-    /// Keeps the saved layouts and the saved I2C lists in `folders`, and confines an agent's layout files to its
+    /// Keeps the saved layouts, the saved I2C lists and how each source is recorded in `folders`, and confines an agent's layout files to its
     /// layouts folder.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn use_folders(&self, folders: sw_paths::Folders) {
+        if let Err(error) = self.process.take_layouts.keep_in(folders.sources()) {
+            marks::take_layouts_not_read(&error);
+        }
         *locked(&self.process.files) = Some(Arc::new(layouts::Files::new(folders)));
     }
 

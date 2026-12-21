@@ -2,6 +2,8 @@
 
 /// The submenu of analyses on a track's lane.
 pub const ANALYSE: &str = "Analyse";
+/// The submenu of what makes a track of a series lane (TL-283).
+pub const OPERATORS: &str = "Operators";
 
 /// One entry a track's lane offers: a command of the session, or a result's own setting, ticked where it holds.
 #[derive(Debug, Clone, PartialEq, Eq)]

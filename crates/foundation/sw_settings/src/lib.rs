@@ -123,6 +123,8 @@ mod tests {
             "analysis.filter.added",
             "analysis.heat_map.save",
             "analysis.heat_map.added",
+            "analysis.operator.save",
+            "analysis.operator.added",
             "updates.mode",
             "updates.channel",
             "updates.check_interval_hours",
