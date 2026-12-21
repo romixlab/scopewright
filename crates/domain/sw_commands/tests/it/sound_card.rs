@@ -12,6 +12,7 @@ use eventfull_audio_record::Recording;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Scopewright as _;
+use sw_capture::{RunId, TrackId};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_devices::{SOUND_KEY_PREFIX, SoundPort};
 use sw_devices_api::{Hub as _, SoundCardsOwned};
@@ -164,4 +165,79 @@ async fn the_sources_name_the_backend_that_lists_the_sound_cards() {
         matches!(&sources.sound, SoundCardsOwned::Listed { backend, remote: false } if backend.as_str() == "fake"),
         "{sources:?}"
     );
+}
+
+/// A card that goes before its first block leaves no run on the tape, and its clock no place on the session's
+/// (TL-279).
+#[tokio::test]
+async fn a_take_without_a_frame_leaves_nothing_on_the_session() {
+    let bench = Bench::new();
+    let index = card(&bench, FakeEndpoint::umc202hd().with_step(0, FakeStep::Gone)).await;
+    set_format(&bench, index, Some(AT_192K)).await;
+    let captures = bench.commands.captures();
+    let placed = || captures.store().clock_graph().expect("readable").maps().filter(|map| map.manual).count();
+    let before = placed();
+
+    record(&bench, of_card()).await.expect("records");
+    bench.served.capture().stop(&Bench::person(), None).await.expect("stops");
+
+    assert_eq!(placed(), before, "the card's clock has no place left");
+    let tapes = bench.served.session().tapes().list(&Bench::person()).await.expect("the tapes");
+    let takes = tapes.iter().flat_map(|tape| tape.runs.iter()).filter(|run| run.kind == RunKind::File);
+    assert_eq!(takes.count(), 0, "no take on a tape");
+}
+
+/// How many blocks and events take `run` holds, and how many of them the timeline reads on the card's tracks now.
+fn held_and_read(bench: &Bench, run: RunId) -> (usize, usize) {
+    let captures = bench.commands.captures();
+    let store = captures.store();
+    let timeline = store.timeline().expect("the store is readable");
+    let live = store.snapshot().expect("the store is readable").runs.remove(&run);
+    let closed = store.read_run(run).expect("the take is written");
+    let tracks = Recording::open(store, run).expect("a recording").tracks();
+    let of_track = |track: TrackId| {
+        let held = match live.as_ref().and_then(|run| run.tracks.get(&track)) {
+            Some(open) => open.items(None, store.cache()).expect("reads").items.len(),
+            None => closed.chain_of(track).items(track, None).expect("reads").items.len(),
+        };
+        let read = timeline.track(track).and_then(|track| track.items(None)).expect("the track reads").items;
+        (held, read.iter().filter(|item| item.layer == run).count())
+    };
+    [tracks.blocks, tracks.events]
+        .map(of_track)
+        .into_iter()
+        .fold((0, 0), |sum, of| (sum.0 + of.0, sum.1 + of.1))
+}
+
+/// A card's second take in one session draws while it records, and the first stays: each shows over its own span, its
+/// last mark included (TL-281).
+#[tokio::test]
+async fn a_cards_second_take_draws_live_and_leaves_the_first() {
+    let bench = Bench::new();
+    let index = card(&bench, FakeEndpoint::umc202hd()).await;
+    set_format(&bench, index, Some(AT_192K)).await;
+    let mut takes: Vec<RunId> = Vec::new();
+
+    for number in 1..=2 {
+        let before = bench.commands.captures().store().snapshot().expect("the store is readable");
+        record(&bench, of_card()).await.expect("records");
+        while take(&bench, index).await.is_none_or(|take| take.number.get() != number || take.length.get() == 0) {
+            tokio::task::yield_now().await;
+        }
+        let now = bench.commands.captures().store().snapshot().expect("the store is readable");
+        let mut begun = now.runs.iter().filter(|(run, held)| !before.runs.contains_key(run) && !held.tracks.is_empty());
+        let run = *begun.next().expect("the take is written").0;
+        let (held, read) = held_and_read(&bench, run);
+        assert!(read > 0, "take {number} draws while it records: {read} of {held} items");
+        takes.push(run);
+        bench.served.capture().stop(&Bench::person(), None).await.expect("stops");
+        for (nth, run) in takes.iter().enumerate() {
+            let (held, read) = held_and_read(&bench, *run);
+            assert_eq!(read, held, "take {} shows whole after stop {number}", nth + 1);
+        }
+        // the fake delivers faster than the session's clock runs: the next take starts past this one's end
+        let recording = Recording::open(bench.commands.captures().store(), run).expect("a recording");
+        let end = recording.span().expect("a frame came").end();
+        tokio::time::sleep(Duration::from_nanos(end.0.unsigned_abs())).await;
+    }
 }

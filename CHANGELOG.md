@@ -41,6 +41,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Timeline tile's yellow light goes out once the analyses are read again or another project opens (TL-280).
 - A quantity's whole number goes in the narrowest type, so the B135B accepts set_termination(On(120 Ω)) (DEV-23).
 - A device's error says what it means, e.g. that it could not read the arguments (DEV-23).
+- A sound card's lane stands at the session's time while it records, so follow shows its newest sample (TL-279).
+- A sound card's second take in a session draws while it records, and the first stays visible (TL-281).
 
 ## [0.32.0] - 2026-12-21
 
