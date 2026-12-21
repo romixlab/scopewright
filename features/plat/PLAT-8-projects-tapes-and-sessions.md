@@ -41,8 +41,10 @@ code:
   - crates/product/scopewright/src/app/opened.rs
   - crates/domain/sw_session/src/tape_tests.rs
   - crates/domain/sw_session/src/items/tests.rs
+  - crates/ui/sw_timeline_ui/src/glide.rs
 tests:
   - crates/product/scopewright/tests/it/tabs.rs
+  - crates/product/scopewright/tests/it/opens_on_span.rs
   - crates/product/scopewright/tests/it/windows.rs
   - crates/domain/sw_commands/tests/it/windows.rs
   - crates/domain/sw_commands/tests/it/sessions.rs
@@ -60,6 +62,9 @@ time or by a marker (`sw_session`).
 - Done: the window holds one session, the command API behind its gate with the logged-in person as its first
   actor, on the host's clock (`scopewright/src/session.rs`, `sw_commands::SystemClock`).
 - Done: every widget takes its commands from the shared context (`sw_panels`).
+- Done: a timeline first drawn on a session that holds recordings opens on the span they cover, an opened project's too;
+  one drawn while it records keeps the live window (`sw_timeline_ui/src/glide.rs`, `open`; test
+  `scopewright/tests/it/opens_on_span.rs`).
 - Done: tapes are named, renamed and removed (`sw_session/src/tapes.rs`, `sw_commands/src/session.rs`).
 - Done: a new session keeps its data in RAM, up to `session.memory_max`, a share of the machine's RAM; what happens
   there is PLAT-39 ram-limit-mode. It spills to `untitled/<record>-<n>.wwt` under `~/Scopewright` (PLAT-46) on

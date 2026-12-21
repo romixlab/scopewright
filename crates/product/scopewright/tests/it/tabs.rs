@@ -74,28 +74,21 @@ fn records_rx(session: &Session) {
     block_on(session.served().capture().stop(&cx, None)).expect("a recording runs");
 }
 
-/// Whether the timeline shows no lanes.
 /// The accessible label of the info button on the bench's sound lane.
 pub(crate) const SOUND_LANE: &str = "info on Sound";
 
-/// Opens a short hum from a WAV file in `dir` at session time 0: an opened file's run keeps its lane across a save
-/// and a reopen.
-fn hum(session: &Session, dir: &Path) {
-    let file = dir.join("hum.wav");
+/// Opens a short hum of 0.1 s, written to the WAV file `file`, at session time `start`: an opened file's run keeps its
+/// lane across a save and a reopen.
+pub(crate) fn hum(session: &Session, file: &Path, start: SessionTime) {
     let samples = sw_sound_testkit::clicks(16, 4_800, &[1_200, 2_400], 96);
-    Clip { rate: 48_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
+    Clip { rate: 48_000, bytes: 2 }.wav(file, &samples).expect("the clip written");
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
-    let opened = block_on(session.served().session().tapes().open_sound(
-        &CallContext::local(),
-        path,
-        Some(SessionTime::new(Nanos::new(0))),
-        false,
-    ))
-    .expect("opened");
+    let opened = block_on(session.served().session().tapes().open_sound(&CallContext::local(), path, Some(start), false)).expect("opened");
     assert_eq!(ended(session, opened.job), JobStateOwned::Done, "the hum is read");
 }
 
-fn timeline_empty(h: &Harness<'static, Settled>) -> bool {
+/// Whether the timeline shows no lanes.
+pub(crate) fn timeline_empty(h: &Harness<'static, Settled>) -> bool {
     h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_some()
 }
 
@@ -106,7 +99,7 @@ pub(crate) fn two_projects(root: &Path) -> TestSession {
         .expect("an untitled project");
     let cx = CallContext::local();
     let area = session.served().session();
-    hum(&session, root);
+    hum(&session, &root.join("hum.wav"), SessionTime::new(Nanos::new(0)));
     block_on(area.project().save_as(&cx, at(&root.join("bench.wwt")))).expect("saved");
     block_on(area.project().close(&cx)).expect("saved, nothing to ask");
     block_on(area.project().save_as(&cx, at(&root.join("empty.wwt")))).expect("an empty project saves");
