@@ -12,7 +12,7 @@ use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_commands::{Clock, Commands, Served};
 use sw_devices::{HubAt, HubPort as _, Listing, WwHub};
 use sw_devices_api::Hub as _;
-use sw_hub_testkit::{CLOCK, TestHub};
+use sw_hub_testkit::{ANSWER_MAX, CLOCK, TestHub};
 use tokio::sync::watch;
 use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
@@ -43,7 +43,8 @@ impl Clock for StillClock {
 async fn connected(hub: &TestHub) -> (Served, Captures) {
     let actors = Actors::new("roman", Settings::default(), StillClock.now()).expect("the person joins");
     let commands = Commands::new(Arc::new(actors), Arc::new(StillClock), Arc::new(TokioTasks), [7; 16]);
-    let port = Arc::new(WwHub::new(HubAt::Socket(hub.socket())).expect("the port's runtime"));
+    let at = HubAt::Socket { path: hub.socket(), answer_max: ANSWER_MAX };
+    let port = Arc::new(WwHub::new(at).expect("the port's runtime"));
     let (tell, mut lists) = watch::channel(Vec::new());
     port.follow(Arc::new(move |listing: Option<&Listing>| {
         tell.send_replace(listing.into_iter().flat_map(|listing| &listing.found).map(|found| found.key.clone()).collect());

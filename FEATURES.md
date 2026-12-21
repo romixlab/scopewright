@@ -112,6 +112,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DEV-19 Sound cards as devices](features/dev/DEV-19-sound-cards-as-devices.md): Each sound card capture endpoint is listed beside the hub's devices, so the generic view and agents read and set it like a device.
 - ✅ [DEV-20 Audio input panel](features/dev/DEV-20-audio-input-panel.md): The audio input panel shows one sound card's phase, notices, probe, recording settings and levels, and records from it.
 - 📋 [DEV-22 Show a hidden tab's panel from its toast](features/dev/DEV-22-show-a-hidden-tab.md): "Show in audio0" opens a second panel when the role's panel is behind another tab of its tile.
+- ✅ [DEV-31 Hub tests flake under load](features/dev/DEV-31-hub-tests-flake-under.md): Hub tests no longer time out on a loaded PC, as a port's maker sets its call deadline.
 
 ## Power (`PWR`)
 

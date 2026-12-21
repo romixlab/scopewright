@@ -18,13 +18,17 @@ use tokio::task::JoinHandle;
 use ww_hub::{Bound, Exit, HubConfig, Shutdown};
 use ww_si::origins::DeviceMicros;
 use ww_si::units::Item;
-use ww_si::{Count, Timed};
+use ww_si::{Count, Secs, Timed};
 
 /// The firmware line the device's summary gives: its name, version and commit.
 pub const FIRMWARE: &str = "hub_testkit_fw 1.2.3-rc.1 (a1b2c3d-dirty)";
 
 /// What the device's clock reads, always: it stands still.
 pub const CLOCK: DeviceMicros<u32> = DeviceMicros::from_raw(1_000_000);
+
+/// How long a test's call to the device waits: it finds a hang and decides nothing else. A first call through the hub
+/// opens the device and reads its API, which on a loaded PC takes longer than the client's default of 1 s.
+pub const ANSWER_MAX: Secs<u32> = Secs::new(25);
 
 /// Bytes an event of one of the device's streams takes at most.
 const EVENT_MAX: usize = 64;
