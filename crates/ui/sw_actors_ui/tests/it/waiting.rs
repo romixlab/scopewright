@@ -52,12 +52,13 @@ fn a_call_that_starts_to_wait_gives_one_notice_and_the_count() {
 }
 
 #[test]
-fn the_tool_count_blinks_after_a_call_starts_to_wait_then_stays() {
+fn the_count_blinks_after_a_call_starts_to_wait_then_stays() {
     let bench = Bench::new();
     let ctx = egui::Context::default();
     let mut watch = waiting(&bench, &ctx);
     let _call = bench.agent_cycles();
     at(&ctx, 10.0, |ctx| watch.poll(ctx));
-    let counts: Vec<u32> = [10.0, 10.7, 11.3, 30.0].into_iter().map(|t| at(&ctx, t, |ctx| watch.badge(ctx))).collect();
-    assert_eq!(counts, [1, 0, 1, 1], "on, off, on while it blinks; steady after");
+    assert_eq!(watch.count().get(), 1);
+    let lit: Vec<bool> = [10.0, 10.7, 11.3, 30.0].into_iter().map(|t| at(&ctx, t, |ctx| watch.is_lit(ctx))).collect();
+    assert_eq!(lit, [true, false, true, true], "on, off, on while it blinks; steady after");
 }

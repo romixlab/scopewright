@@ -43,6 +43,8 @@ struct Row {
 #[derive(Debug, Default)]
 pub(crate) struct Editor {
     rules: Draft<Vec<Row>>,
+    /// The width the rules take unscrolled, points, as last drawn; `None` while no rule was drawn.
+    pub(crate) rules_width: Option<f32>,
 }
 
 /// What a button under the rules asks for.
@@ -70,7 +72,9 @@ impl Editor {
             "The first rule matching a call's actor, device and effect decides that effect; the strictest effect \
              decides the call. A call no rule matches is refused. The Agents panel's own commands never wait.",
         );
-        self.rules.edit(|draft| rules(ui, draft, &shown.actors));
+        let mut width = None;
+        self.rules.edit(|draft| width = rules(ui, draft, &shown.actors));
+        self.rules_width = width;
         match self.buttons(ui) {
             Some(Act::Undo) => {
                 self.rules.undo();
@@ -175,16 +179,17 @@ fn policy(draft: &[Row]) -> Result<PolicyOwned, String> {
     Ok(PolicyOwned { rules })
 }
 
-/// The rules, one row each: who, device, effects, decision, and the buttons that move or remove it.
-fn rules(ui: &mut Ui, draft: &mut Vec<Row>, actors: &[ActorInfoOwned]) {
+/// The rules, one row each: who, device, effects, decision, and the buttons that move or remove it. Gives the width
+/// they take unscrolled, points.
+fn rules(ui: &mut Ui, draft: &mut Vec<Row>, actors: &[ActorInfoOwned]) -> Option<f32> {
     if draft.is_empty() {
         ve_theme::props::notice(ui, Tone::Warn, "No rules: every call of an agent or tool is refused.");
-        return;
+        return None;
     }
     let mut moved = None;
     let last = draft.len() - 1;
     // the rules are wider than a side panel: they scroll sideways, the rest of the panel wraps
-    ScrollArea::horizontal().id_salt("sw_actors_ui::policy_rules").show(ui, |ui| {
+    let drawn = ScrollArea::horizontal().id_salt("sw_actors_ui::policy_rules").show(ui, |ui| {
         Grid::new("sw_actors_ui::policy").num_columns(COLUMNS).striped(true).show(ui, |ui| {
             ui.strong("Who").on_hover_text("The actors the rule matches");
             ui.strong("Device").on_hover_text("The devices the rule matches: any, the app itself, or one role");
@@ -212,6 +217,7 @@ fn rules(ui: &mut Ui, draft: &mut Vec<Row>, actors: &[ActorInfoOwned]) {
         }
         None => {}
     }
+    Some(drawn.content_size.x)
 }
 
 fn who(ui: &mut Ui, at: usize, row: &mut Row, actors: &[ActorInfoOwned]) {
