@@ -2,13 +2,13 @@
 //! the panel.
 
 use crate::keep::until;
+use crate::settled::TestSession;
 use crate::ui::{Settled, app_on};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use eventfull_audio_in::{Container, FakeEndpoint, FakeInput, FakeStep, Format, UMC202HD_ID};
 use futures_lite::future::block_on;
 use scopewright::pages::Page;
-use scopewright::session::Session;
 use std::sync::Arc;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned};
 use sw_api::sw_devices_api::SOUND_KEY_PREFIX;
@@ -24,8 +24,8 @@ const ROLE: &str = "audio0";
 const AT_96K: Format = Format::int(96_000, 2, Container::bounded(32), 24).with_mask(0x3);
 
 /// A session whose fake card loses 960 frames early in each recording, under [ROLE]; its library is in `root`.
-fn session(root: &tempfile::TempDir) -> Session {
-    let session = Session::new("roman", [1; 16]);
+fn session(root: &tempfile::TempDir) -> TestSession {
+    let session = TestSession::new("roman", [1; 16]);
     session.commands().use_folders(sw_paths::Folders::under(root.path().to_owned()));
     let card = FakeEndpoint::umc202hd().with_step(3, FakeStep::Skip(960));
     let port = SoundPort::new(Arc::new(FakeHub::new()), Arc::new(FakeInput::new(card)));
@@ -39,12 +39,12 @@ fn session(root: &tempfile::TempDir) -> Session {
 }
 
 /// Asks `act` of the card as an agent does.
-fn act(session: &Session, act: Act) {
+fn act(session: &TestSession, act: Act) {
     block_on(sw_audio_in::act::act(session.commands().caller(), ROLE.to_owned(), act)).expect("the card takes it");
 }
 
 /// Records until the window tells of the gap, then clicks its link and waits for the panel.
-fn shown_from_a_toast(h: &mut Harness<'static, Settled>, session: &Session) {
+fn shown_from_a_toast(h: &mut Harness<'static, Settled>, session: &TestSession) {
     act(session, Act::Record);
     until(h, "the gap's toast", |h| h.query_by_label_contains("audio0: 960 frames lost").is_some());
     h.run_steps(2);

@@ -47,11 +47,14 @@ const GAPS: [u32; 7] = [1_000, 2_000, 3_000, 5_000, 10_000, 20_000, 50_000];
 /// Most channels the menu lists; `session.analyses.start` takes any.
 const CHANNELS_MAX: u32 = 64;
 
+/// The name of a bursts job's task.
+pub const TASK: &str = "sw-bursts";
+
 /// The bursts analysis.
 pub(crate) static KIND: Kind<BurstsSettings> = Kind {
     path: "session.analyses.start",
     phase: "finding",
-    task: "sw-bursts",
+    task: TASK,
     producer: eventfull_bursts::PRODUCER,
     max: BURSTS_MAX,
     results: |work| &work.bursts,

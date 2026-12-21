@@ -7,14 +7,13 @@ use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{Project as _, Session as _};
-use sw_commands::{HeldTasks, Limits, OPEN_TASK, Threads};
+use sw_commands::{Limits, OPEN_TASK};
 use wire_weaver::CallContext;
 use wire_weaver::ww_api::prelude::MaxLen;
 
-use scopewright::session::Session;
-
 use crate::keep::{FRAMES_MAX, until, with_data};
 use crate::open::Answers;
+use crate::settled::TestSession;
 use crate::ui::app_on;
 
 /// Ctrl+Shift+S is File, Save as…: the dialog is offered the suggested free name in the projects folder, and the
@@ -23,7 +22,7 @@ use crate::ui::app_on;
 fn save_as_asks_the_dialog_for_a_path_and_saves_there() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let elsewhere = tempfile::tempdir().expect("another folder");
-    let session = Session::on_files("roman", [1; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
+    let session = TestSession::on_files("roman", [1; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
     with_data(&session);
     let mut h = app_on(session);
     let chosen = elsewhere.path().join("bench.wwt");
@@ -45,7 +44,7 @@ fn save_as_asks_the_dialog_for_a_path_and_saves_there() {
 #[test]
 fn closing_the_save_dialog_saves_nothing() {
     let root = tempfile::tempdir().expect("a scratch folder");
-    let session = Session::on_files("roman", [1; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
+    let session = TestSession::on_files("roman", [1; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
     with_data(&session);
     let mut h = app_on(session);
     let picker = Arc::new(Answers::several(Vec::new()));
@@ -63,7 +62,7 @@ fn closing_the_save_dialog_saves_nothing() {
 
 /// A saved project at `root`/projects/`name`.wwt, and an untitled one a crash left: both with a comment.
 fn saved_and_untitled(root: &std::path::Path, name: &str) {
-    let saved = Session::on_files("roman", [3; 16], root.to_owned(), Limits::default()).expect("an untitled project");
+    let saved = TestSession::on_files("roman", [3; 16], root.to_owned(), Limits::default()).expect("an untitled project");
     crate::recover::commented(&saved);
     let file = root.join("projects").join(format!("{name}.wwt"));
     let path = MaxLen::new(file.to_str().expect("text").to_owned())
@@ -76,7 +75,7 @@ fn saved_and_untitled(root: &std::path::Path, name: &str) {
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    let crashed = Session::on_files("roman", [5; 16], root.to_owned(), Limits::default()).expect("an untitled project");
+    let crashed = TestSession::on_files("roman", [5; 16], root.to_owned(), Limits::default()).expect("an untitled project");
     crate::recover::commented(&crashed);
     block_on(crashed.served().session().project().spill(&CallContext::local())).expect("spilled");
 }
@@ -87,7 +86,7 @@ fn file_recent_lists_saved_and_untitled_projects_and_opens_one() {
     let root = tempfile::tempdir().expect("a scratch folder");
     saved_and_untitled(root.path(), "bench");
     assert!(root.path().join("projects/bench.wwt").exists(), "the saved project is on disk");
-    let session = Session::on_files("roman", [6; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
+    let session = TestSession::on_files("roman", [6; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
     let mut h = app_on(session);
     h.run_steps(4);
     h.get_by_label("File").click();
@@ -113,8 +112,7 @@ fn file_recent_lists_saved_and_untitled_projects_and_opens_one() {
 fn frames_go_on_while_a_project_opens_from_recent() {
     let root = tempfile::tempdir().expect("a scratch folder");
     saved_and_untitled(root.path(), "bench");
-    let tasks = Arc::new(HeldTasks::new(OPEN_TASK, Arc::new(Threads)));
-    let session = Session::on_files_running("roman", [6; 16], (root.path().to_owned(), Limits::default()), tasks.clone())
+    let (session, tasks) = TestSession::on_files_holding("roman", [6; 16], (root.path().to_owned(), Limits::default()), OPEN_TASK)
         .expect("an untitled project");
     let mut h = app_on(session);
     h.run_steps(4);
@@ -143,7 +141,7 @@ fn frames_go_on_while_a_project_opens_from_recent() {
 fn double_clicking_the_tab_names_the_project_and_its_save_takes_the_name() {
     use egui::{Event, PointerButton};
     let root = tempfile::tempdir().expect("a scratch folder");
-    let session = Session::on_files("roman", [1; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
+    let session = TestSession::on_files("roman", [1; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
     let mut h = app_on(session.clone());
     h.run_steps(3);
     let at = h

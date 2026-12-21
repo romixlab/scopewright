@@ -24,6 +24,7 @@ use scopewright::session::Session;
 use crate::agents::StillClock;
 use crate::analysis::ended;
 use crate::keep::{asks, until, with_data};
+use crate::settled::TestSession;
 use crate::ui::Settled;
 use crate::ui::app_on;
 
@@ -100,8 +101,8 @@ fn timeline_empty(h: &Harness<'static, Settled>) -> bool {
 
 /// Two projects on disk under `root`: `bench.wwt` with a sound file, `empty.wwt` with nothing. The window
 /// is on `empty.wwt`; `bench.wwt` is closed. A tab is named after its file's stem.
-pub(crate) fn two_projects(root: &Path) -> Session {
-    let session = Session::on_files_at("roman", [1; 16], (root.to_owned(), sw_commands::Limits::default()), Arc::new(StillClock))
+pub(crate) fn two_projects(root: &Path) -> TestSession {
+    let session = TestSession::on_files_at("roman", [1; 16], (root.to_owned(), sw_commands::Limits::default()), Arc::new(StillClock))
         .expect("an untitled project");
     let cx = CallContext::local();
     let area = session.served().session();
@@ -154,7 +155,7 @@ fn opening_an_open_project_again_focuses_its_tab() {
 
 #[test]
 fn closing_an_unsaved_tab_asks_save_discard_or_cancel() {
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     with_data(&session);
     let mut h = app_on(session.clone());
     let unsaved = open(&session)[0].clone();
@@ -179,8 +180,8 @@ fn closing_an_unsaved_tab_asks_save_discard_or_cancel() {
 /// Opens "rig", then "bench" (similar to it, under `root`), until the comparison's tab is focused and its timeline
 /// draws both projects' lanes (PLAT-32). Every invariant of the compare holds on return, so a caller that runs this
 /// many times over checks only what it came for (PLAT-36).
-fn rig_vs_bench(root: &Path) -> (Session, Harness<'static, Settled>) {
-    let session = Session::on_files_at("roman", [1; 16], (root.to_owned(), sw_commands::Limits::default()), Arc::new(StillClock))
+fn rig_vs_bench(root: &Path) -> (TestSession, Harness<'static, Settled>) {
+    let session = TestSession::on_files_at("roman", [1; 16], (root.to_owned(), sw_commands::Limits::default()), Arc::new(StillClock))
         .expect("an untitled project");
     let (area, cx) = (session.served().session(), CallContext::local());
     session.commands().mount("pw0", Arc::new(FakePortwright::new())).expect("pw0 is a role");
@@ -247,7 +248,7 @@ fn a_project_another_window_writes_opens_read_only_and_its_tab_says_so() {
     let writer = two_projects(root.path());
     let cx = CallContext::local();
     block_on(writer.served().session().open(&cx, at(&root.path().join("bench.wwt")))).expect("the writer holds it");
-    let reader = Session::on_files_at("roman", [8; 16], (root.path().to_owned(), sw_commands::Limits::default()), Arc::new(StillClock))
+    let reader = TestSession::on_files_at("roman", [8; 16], (root.path().to_owned(), sw_commands::Limits::default()), Arc::new(StillClock))
         .expect("an untitled project");
     let mut h = app_on(reader.clone());
     until(&mut h, "the untitled tab", |h| focused(h, "untitled"));

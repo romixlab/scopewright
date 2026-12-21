@@ -1,6 +1,7 @@
 //! A lane of several files' runs plays as one: from the cursor in whichever file covers it, silence over a gap, on
 //! into the next file (FILE-7).
 
+use crate::session::TestSession;
 use crate::sound::{RATE, person_at_held, read};
 use crate::{State, harness_of, settle};
 use egui::{Key, Modifiers, PointerButton, Pos2};
@@ -14,7 +15,6 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{FileOpened, FilePathOwned, OntoStart, PROJECT_PATH_MAX, Session as _, Spill, Tapes as _};
 use sw_api_types::{SessionTime, TrackId, TrackRef};
-use sw_commands::{Commands, Threads};
 use sw_sound::SoundShape;
 use sw_sound_testkit::Clip;
 use sw_timeline_ui::TimelinePanel;
@@ -58,9 +58,9 @@ fn clip(dir: &Path, name: &str, value: f32) -> FilePathOwned {
 }
 
 /// A session whose one sound lane holds two files: [FIRST] from [FIRST_NS], [SECOND] from [SECOND_NS], a gap between.
-fn two_files(dir: &Path) -> (Commands, TrackId) {
+fn two_files(dir: &Path) -> (TestSession, TrackId) {
     let (actors, clock) = person_at_held();
-    let commands = Commands::new(actors, clock, Arc::new(Threads), [7; 16]);
+    let commands = TestSession::new(actors, clock);
     let served = commands.clone().served();
     let session = served.session();
     let cx = CallContext::local();

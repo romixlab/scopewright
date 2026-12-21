@@ -14,6 +14,8 @@ use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
+use crate::settled::TestSession;
+
 /// Checks of a job's state at most while it runs on its thread.
 const POLLS_MAX: u32 = 1_000_000;
 
@@ -58,7 +60,7 @@ fn bursts(session: &Session, dir: &std::path::Path) -> TrackRef {
 #[test]
 fn a_rate_filters_on_a_bursts_peak_by_the_embedded_snapshots() {
     let dir = tempfile::tempdir().expect("a scratch folder");
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let input = bursts(&session, dir.path());
     let field = MaxLen::<String, FIELD_PATH_MAX>::new("peak".to_owned()).expect("short");
     let filter = FieldFilterOwned { field, above: Some(0.25), below: None };

@@ -22,6 +22,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Try the demo glides the timeline to its scenes, not the session's first 10 s (PLAT-60).
 - While the demo loop is on, the app starts on the Timeline page, so it plays after a restart (PLAT-56).
 - Closing the demo project names the untitled project that follows untitled again, not Demo (PLAT-60).
+- UI tests wait for the session's saves, spills, reads and analyses each frame, so a slow runner passes (PLAT-62).
 
 ## [0.30.0] - 2026-12-21
 

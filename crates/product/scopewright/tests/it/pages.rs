@@ -6,12 +6,12 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use futures_lite::future::block_on;
 use scopewright::pages::Page;
-use scopewright::session::Session;
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::Session as _;
 use wire_weaver::CallContext;
 
 use crate::open::until;
+use crate::settled::TestSession;
 use crate::ui::Settled;
 use crate::ui::{app, app_on, held_app};
 
@@ -267,7 +267,7 @@ fn a_layout_saved_on_the_session_page_opens_the_timeline() {
 /// timeline shows its tapes, and the view glides to the span its scenes cover.
 #[test]
 fn try_the_demo_opens_the_demo_project() {
-    let session = Session::new("roman", [1; 16]);
+    let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     h.get_by_label("Try the demo").click();
     let names = || {

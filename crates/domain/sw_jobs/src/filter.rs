@@ -30,11 +30,14 @@ pub const REMOVE: &str = "filter.remove";
 /// The id of the entry that says what the filter passes.
 pub const PASSES: &str = "filter.passes";
 
+/// The name of a filter job's task.
+pub const TASK: &str = "sw-filter";
+
 /// The filter analysis.
 pub(crate) static KIND: Kind<FilterSettingsOwned> = Kind {
     path: "session.analyses.start",
     phase: "filtering",
-    task: "sw-filter",
+    task: TASK,
     producer: eventfull_filter::PRODUCER,
     max: FILTERS_MAX,
     results: |work| &work.filters,

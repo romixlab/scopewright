@@ -1,6 +1,7 @@
 //! A sound lane's menu offers Analyse ▸ Spectrogram: the spectrogram is computed in the background and shows as a
 //! heat-map lane right under its sound, its settings ticked in its own lane's menu; a change computes it again (TL-10).
 
+use crate::session::TestSession;
 use crate::sound::{RATE, SECONDS, opened_in, opened_with, person_at_held, press_with};
 use crate::{State, harness_of, settle};
 use egui::PointerButton;
@@ -9,7 +10,6 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use eventfull_timeline::widget::{DISCARD_LABEL, SAVE_LABEL, UNSAVED_TIP};
 use std::path::Path;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{
@@ -17,7 +17,7 @@ use sw_api::sw_session_api::{
     SpectrogramInfo,
 };
 use sw_api_types::TrackId;
-use sw_commands::{Commands, Limits, Threads, Tick};
+use sw_commands::{Commands, Tick};
 use sw_sound::TrackSound;
 use sw_timeline_ui::TimelinePanel;
 use wire_weaver::CallContext;
@@ -256,13 +256,13 @@ fn an_unsaved_spectrogram_shows_the_hatched_band_and_discard_drops_it() {
 
 /// A session on files under `dir` in project `dir/ice.wwt`, saved with the clip and opened again, and the clip's
 /// track: its store lies on disk, where an unsaved run can be saved into the project.
-fn on_disk(dir: &Path) -> (Commands, TrackId) {
+fn on_disk(dir: &Path) -> (TestSession, TrackId) {
     let file = dir.join("ice.wwt").to_str().expect("a scratch path is text").to_owned();
     let path = || ProjectPathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.clone()).expect("a short path"));
     let on_files = |home: &str| {
         let (actors, clock) = person_at_held();
         let folders = sw_paths::Folders::under(dir.join(home));
-        Commands::on_files(actors, clock, Arc::new(Threads), folders, [7; 16], Limits::default()).expect("a session")
+        TestSession::on_files(actors, clock, folders)
     };
     let cx = CallContext::local();
     let first = on_files("first");

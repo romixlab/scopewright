@@ -21,6 +21,7 @@ mod pages;
 mod projects;
 pub(crate) mod recover;
 mod settings;
+mod settled;
 #[cfg(windows)]
 mod sound_card;
 mod tabs;

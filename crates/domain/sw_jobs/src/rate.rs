@@ -40,11 +40,14 @@ const SPANS: [u64; 8] = [
     86_400_000_000_000,
 ];
 
+/// The name of a rate job's task.
+pub const TASK: &str = "sw-rate";
+
 /// The rate analysis.
 pub(crate) static KIND: Kind<RateSettingsOwned> = Kind {
     path: "session.analyses.start",
     phase: "counting",
-    task: "sw-rate",
+    task: TASK,
     producer: eventfull_rate::PRODUCER,
     max: RATES_MAX,
     results: |work| &work.rates,

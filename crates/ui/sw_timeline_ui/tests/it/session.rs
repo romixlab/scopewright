@@ -1,0 +1,62 @@
+//! A test's session whose background work the harness waits for each frame, so a count of frames decides a test the
+//! same on a fast machine and a slow one.
+
+use std::ops::Deref;
+use std::sync::Arc;
+use sw_actors::Actors;
+use sw_commands::{Clock, Commands, Limits, Served, SettledTasks};
+
+/// A session's [Commands] on [SettledTasks]: the harness waits for its disk work, saves, spills, reads and analyses
+/// before each frame ends.
+#[derive(Clone)]
+pub(crate) struct TestSession {
+    commands: Commands,
+    tasks: Arc<SettledTasks>,
+}
+
+impl TestSession {
+    /// [Commands::new] on settled tasks.
+    pub(crate) fn new(actors: Arc<Actors>, clock: Arc<dyn Clock>) -> Self {
+        let tasks = Arc::new(SettledTasks::new());
+        Self {
+            commands: Commands::new(actors, clock, tasks.clone(), [7; 16]),
+            tasks,
+        }
+    }
+
+    /// [Commands::on_files] on settled tasks, its folders under `folders`.
+    pub(crate) fn on_files(actors: Arc<Actors>, clock: Arc<dyn Clock>, folders: sw_paths::Folders) -> Self {
+        let tasks = Arc::new(SettledTasks::new());
+        let commands = Commands::on_files(actors, clock, tasks.clone(), folders, [7; 16], Limits::default()).expect("a session");
+        Self { commands, tasks }
+    }
+
+    /// `commands`, whose background work runs where the test turns it, such as on a runtime the test steps: the
+    /// harness has none of it to wait for.
+    pub(crate) fn driven(commands: Commands) -> Self {
+        Self { commands, tasks: Arc::new(SettledTasks::new()) }
+    }
+
+    /// The tasks the harness waits for.
+    pub(crate) fn tasks(&self) -> &Arc<SettledTasks> {
+        &self.tasks
+    }
+
+    /// [Commands::served].
+    pub(crate) fn served(self) -> Served {
+        self.commands.served()
+    }
+
+    /// The session's commands, for the panel's context.
+    pub(crate) fn into_commands(self) -> Commands {
+        self.commands
+    }
+}
+
+impl Deref for TestSession {
+    type Target = Commands;
+
+    fn deref(&self) -> &Commands {
+        &self.commands
+    }
+}

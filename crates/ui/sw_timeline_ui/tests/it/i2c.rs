@@ -1,6 +1,7 @@
 //! The person's I2C transactions draw on their bus's lane (I2C-2): one span per call, from the request to its answer.
 //! An agent reads a transaction over MCP in the line its tooltip is titled with (AI-20).
 
+use crate::session::TestSession;
 use crate::{PERSON, SteppingClock, harness, settle};
 use egui_kittest::kittest::Queryable as _;
 use rmcp::ServiceExt as _;
@@ -12,7 +13,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned};
 use sw_api_types::{RoleOwned, SourceRefOwned, TrackId};
 use sw_capture_api::{Capture as _, TrackFilterOwned};
-use sw_commands::{Clock as _, Commands, Threads};
+use sw_commands::{Clock as _, Commands};
 use sw_fake_device::FakePortwright;
 use sw_mcp::McpFace;
 use sw_settings::McpSettings;
@@ -35,10 +36,10 @@ const PIPE_BYTES: usize = 64 * 1024;
 
 /// The session with pw0 mounted and a chip on its first bus, after the person read the chip's WHO_AM_I and a chip
 /// that is not there; the lane of the bus.
-fn sent() -> (Commands, TrackId) {
+fn sent() -> (TestSession, TrackId) {
     let clock = Arc::new(SteppingClock::new(0));
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
-    let commands = Commands::new(Arc::new(actors), clock.clone(), Arc::new(Threads), [7; 16]);
+    let commands = TestSession::new(Arc::new(actors), clock.clone());
     let device = Arc::new(FakePortwright::new());
     device.i2cs()[0].add_chip(0x68, &[0x71]);
     let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");
