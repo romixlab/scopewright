@@ -11,7 +11,7 @@ use ve_app::ve_shell;
 use ve_basics::actions::{Action, Source};
 use ve_dash::Item;
 use ve_theme::Tone;
-use ve_theme::window::Window;
+use ve_theme::window::{WINDOW_HEADER_H, Window};
 
 /// *Edit → Agents*: the Agents panel in a floating window.
 pub(crate) const AGENTS: &str = "edit.agents";
@@ -22,8 +22,11 @@ pub(crate) const SETTINGS: &str = "edit.settings";
 /// The bottom bar's entry of the calls that wait, while any does.
 pub(crate) const WAITING: &str = "agents.waiting";
 
-/// The Agents window's size when it first opens, points.
-const AGENTS_SIZE: [f32; 2] = [440.0, 560.0];
+/// Where the Agents window first opens, points: below the top bar, so the Edit menu that closes it stays in reach.
+const AGENTS_POS: [f32; 2] = [64.0, 48.0];
+
+/// The room the largest Agents window leaves in the OS window, points: the edges beside it, the bars above and below.
+const AGENTS_ROOM: egui::Vec2 = egui::vec2(32.0, 88.0);
 
 /// The calls that wait for the person this frame.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -97,18 +100,22 @@ impl AgentsWindow {
         Ok(true)
     }
 
-    /// Draws the window while it is open, its id kept apart from other OS windows' by `scope`.
+    /// Draws the window while it is open, as large as its content and at most the OS window; its id is kept apart from
+    /// other OS windows' by `scope`.
     pub(crate) fn show(&mut self, ctx: &egui::Context, scope: Option<&str>) {
         if !self.open {
             return;
         }
         let panel = &mut self.panel;
+        let chrome = ctx.global_style().spacing.window_margin.sum() + egui::vec2(0.0, WINDOW_HEADER_H);
+        let max = ctx.content_rect().size() - chrome - AGENTS_ROOM;
         Window::new(AGENTS_TITLE)
             .id(ve_shell::scoped_id(egui::Id::new("sw.agents_window"), scope))
             .open(&mut self.open)
             .collapsible(true)
-            .default_size(AGENTS_SIZE)
-            .show(ctx, |ui: &mut Ui| panel.ui(ui));
+            .resizable(false)
+            .default_pos(AGENTS_POS)
+            .show(ctx, |ui: &mut Ui| panel.fitted_ui(ui, max));
     }
 }
 

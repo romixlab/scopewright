@@ -14,11 +14,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The device API view shows each item's doc comments, with a switch to hide them (DEV-29).
 - The device API view expands or collapses the whole tree, or one trait with everything below it (DEV-28).
 - The device API view asks before a destructive, permanent, reset or persist call; Cancel is the default (DEV-27).
+- The Edit menu has Agents, a window sized to its content, and Settings (PLAT-72).
 - A header switch in the device API view turns off asking before reset and persist (DEV-27).
 - The device API view shows each item's effects as badges, their meaning on hover, or that none are declared (DEV-25).
 
 ### Changed
 
+- The Agents button left the left panel's rail; the bottom bar counts waiting calls, a click opens the window (PLAT-72).
 - FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
 - vhrd_egui 0.77.1: the launcher starts on dead handles; a tile's light explains itself on hover (CHR-50, WID-14).
 - The device API view reads and writes values as Rust expressions, quantities as q!(120 Ω), not JSON (DEV-24).
