@@ -20,6 +20,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- eventfull 0.126.0: lane Channels menu, 90 dB heat-map span, a recording's wave reaches its newest sample (TL-290, TL-292, TL-294).
 - FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
 - vhrd_egui 0.77.1: the launcher starts on dead handles; a tile's light explains itself on hover (CHR-50, WID-14).
 - The device API view reads and writes values as Rust expressions, quantities as q!(120 Ω), not JSON (DEV-24).
