@@ -29,6 +29,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - The demo's sound and filtered PWM lanes keep one value axis each, with no widening marks (PLAT-63).
 - The demo loop's lanes stop where the scene stopped recording, not at the scene's time (PLAT-64).
 - UI tests wait for the session's saves, spills, reads and analyses each frame, so a slow runner passes (PLAT-62).
+- The audio input panel's tests wait for the session's work each frame and for the fake card's events (PLAT-65).
 - A growing spectrogram or heat map draws each new time step as a whole column (eventfull TL-231).
 - A growing series lane fits the same value range whenever it was opened (eventfull TL-45).
 

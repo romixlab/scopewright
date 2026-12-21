@@ -139,6 +139,15 @@ This file is the single source of truth for what Scopewright does, what is broke
     `sw_ui_testkit::Calls::settle_with` waits for it and settles the calls it answered at the end of each frame. The
     product's `Settled` harness and `sw_timeline_ui`'s harness run their sessions on it (`tests/it/settled.rs`,
     `tests/it/session.rs`).
+- ✅ **PLAT-65 Audio input panel tests flake under load**: `toasts::a_toast_closes_on_its_cross_and_a_stop_asked_raises_none`
+  of `sw_audio_in_ui` failed once in the full nextest ("audio0: device gone: not within 10000 frames"), and on 2
+  loaded cores `a_gap_and_a_device_gone_raise_a_toast_each` failed 2 runs in 10. The tests counted frames while the
+  session's work and the fake card's thread ran beside them. A gap's toast goes after 12 s of egui time, so a slow
+  device gone came after it had left.
+  - Done: the panel's sessions run on `SettledTasks`, and `sw_ui_testkit::settled_with` settles the calls and the
+    session's work at the end of each frame. A wait on the fake card's own thread (a take's stop, a window's levels)
+    reads the card until it holds, within the wall-clock `CARD_WAIT_MAX`; frames count only after it.
+    Code: `crates/ui/sw_audio_in_ui/tests/it/main.rs` (`Bench::until_card`, `Bench::until_stopped`).
 - 🚧 **PLAT-52 Windows installer and `scopewright self`**: `Scopewright-VERSION-setup.exe`, built with Inno Setup 7
   in the release workflow's Windows job (`deploy/scopewright.iss`). Per user, no administrator: the launcher as
   `Scopewright.exe` in `%LOCALAPPDATA%\Programs\Scopewright`, a Start menu entry, a desktop icon (a task, off by
