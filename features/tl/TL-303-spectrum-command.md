@@ -1,5 +1,5 @@
 ---
-id: TL-292
+id: TL-303
 title: Spectrum command
 status: planned
 summary: An agent asks for the spectrum of a span of a sound track and gets its peaks, as the Spectrum view shows them.
