@@ -135,6 +135,7 @@ use sw_view_api::{ActivityOwned, ViewError};
 use wire_weaver::authorize::Authorized;
 use wire_weaver::slot::MountBackend;
 use ww_self::ApiBundleOwned;
+use ww_si::Nanos;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_decode as _;
@@ -332,11 +333,16 @@ impl Commands {
         Some((run.start(), run.end()?))
     }
 
-    /// Where the closed runs of the shown session start and end together; `None` without one. The timeline glides to an
-    /// opened demo's scenes so (PLAT-60).
+    /// Where the closed runs of the shown session start and end together, those of the projects it compares for a
+    /// comparison (PLAT-32); `None` without one. The timeline opens on this span (PLAT-8), and glides to it for an
+    /// opened demo's scenes (PLAT-60).
     pub fn runs_span(&self) -> Option<(SessionTime, SessionTime)> {
         let session = self.shown();
         let tapes = session.tapes();
+        if tapes.compares() {
+            let (start, end) = tapes.attached_span().ok().flatten()?;
+            return Some((SessionTime::new(Nanos::new(start.0)), SessionTime::new(Nanos::new(end.0))));
+        }
         let spans = tapes
             .list()
             .iter()

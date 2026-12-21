@@ -1,8 +1,11 @@
-//! The timeline glides to the files File, Import read (FILE-5): the app gives their runs ([glide_to_runs]), and the
-//! timeline drawn next fits the span they cover together, over the theme's glide. An opened demo's scenes it glides to
-//! all together ([glide_to_session], PLAT-60).
+//! Where the timeline goes by itself. It opens on the span of its session's recordings ([open], PLAT-8). It glides to
+//! the files File, Import read (FILE-5): the app gives their runs ([glide_to_runs]), and the timeline drawn next fits
+//! the span they cover together, over the theme's glide. An opened demo's scenes it glides to all together
+//! ([glide_to_session], PLAT-60).
 
+use core::time::Duration;
 use eventfull_timeline::theme::Theme;
+use eventfull_view::{ViewContext, ViewState};
 use sw_api_types::RunId;
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
@@ -36,6 +39,18 @@ fn session_id() -> egui::Id {
 /// Asks the timeline drawn next to glide to every closed run of its session, as to an opened demo's scenes.
 pub fn glide_to_session(ctx: &egui::Context) {
     ctx.data_mut(|data| data.insert_temp(session_id(), true));
+}
+
+/// Puts `view`, new, on the recordings of `commands`' session, as an opened project shows them, and links it to
+/// `context`: a window the context has from before, as of a tab come back to, stands instead. A session that records
+/// keeps the live window.
+pub(crate) fn open(view: &mut ViewState, commands: &Commands, context: &ViewContext) -> Result<(), String> {
+    let recorded = if commands.records() { None } else { commands.runs_span() };
+    if let Some(span) = recorded.and_then(|(start, end)| TickSpan::new(Tick(start.raw()), Tick(end.raw()))) {
+        view.set_glide_length(Duration::ZERO);
+        view.fit(span).map_err(|e| e.to_string())?;
+    }
+    view.link(context).map_err(|e| e.to_string())
 }
 
 /// The runs given and not taken yet; they are taken.

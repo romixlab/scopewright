@@ -235,6 +235,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: the window holds one session, the command API behind its gate with the logged-in person as its first
     actor, on the host's clock (`scopewright/src/session.rs`, `sw_commands::SystemClock`).
   - Done: every widget takes its commands from the shared context (`sw_panels`).
+  - Done: a timeline first drawn on a session that holds recordings opens on the span they cover, an opened project's
+    too; one drawn while it records keeps the live window (`sw_timeline_ui/src/glide.rs`, `open`; test
+    `scopewright/tests/it/opens_on_span.rs`).
   - Done: tapes are named, renamed and removed (`sw_session/src/tapes.rs`, `sw_commands/src/session.rs`).
   - Done: a new session keeps its data in RAM, up to `session.memory_max`, a share of the machine's RAM; what happens
     there is PLAT-39 ram-limit-mode. It spills to `untitled/<record>-<n>.wwt` under `~/Scopewright` (PLAT-46) on
@@ -448,7 +451,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   compared sessions add. The timeline draws the comparison's layout and keeps a change of it with
   `session.set_layout`; its tab is named `<a>-vs-<b>` and tagged `compare`. Code: `sw_commands/src/compare.rs`,
   `sw_session/src/compare.rs`, `sw_capture/src/compare.rs`, `sw_session_api/src/compare.rs`,
-  `sw_timeline_ui/src/compared.rs`. Tests: `sw_commands/tests/it/compare.rs`, `scopewright/tests/it/tabs.rs`.
+  `sw_timeline_ui/src/compared.rs`. It opens on the span of the compared projects' recordings
+  (`Tapes::attached_span`). Tests: `sw_commands/tests/it/compare.rs`, `scopewright/tests/it/tabs.rs`,
+  `scopewright/tests/it/opens_on_span.rs`.
 - 🐛 **PLAT-33 Compared project moved**: `session.project.save_as` of a compared project moves its store, and the
   comparison still references the old path until it is relinked (`Store::relink`). Code: `sw_commands/src/compare.rs`.
 - 🐛 **PLAT-34 Shadowed map tracks**: two compared projects of the same device share track ids, so their map tracks

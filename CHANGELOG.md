@@ -21,6 +21,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - A stream recorded again in one session draws its events live, not only after Stop (TL-273).
 - The demo's zooms show the span each step names again, not a spot the glide lagged behind on (PLAT-57).
+- An opened project's timeline shows all its recordings at once, not the first 10 s of session time (PLAT-8).
+- A comparison opens on the recordings of the projects it compares (PLAT-32).
+- Fit all and a double-click fit the recordings, not all the time the session was open (eventfull TL-139).
 
 ## [0.32.0] - 2026-12-21
 
