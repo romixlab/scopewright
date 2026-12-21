@@ -1140,6 +1140,13 @@ This file is the single source of truth for what Scopewright does, what is broke
     the owner of the view's tile (PLAT-68).
   - Tests: `scopewright/tests/it/analysis.rs` (`a_table_keeps_its_project_s_rows_when_another_project_comes_to_the_front`),
     `sw_commands/tests/it/windows.rs`.
+- ✅ **TL-276 Not recording between recordings**: every lane marks the time its source did not record with a quiet
+  hatched band, named "not recording" where it fits: before its first recording, between two, and after a stopped
+  last one up to now (eventfull's TL-273). The playhead and the live edge stay as they were.
+  - Done: the panel gives the timeline the session's now while it is not empty (`TimelinePanel::follow` in
+    `sw_timeline_ui/src/lib.rs`); `TimelinePanel::not_recording` reads a lane's marks.
+  - Tests: `sw_timeline_ui/tests/it/not_recording.rs`; the snapshots `three_days_folded`, `rate_of_uart`,
+    `table_of_uart`, `histogram_of_uart`.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

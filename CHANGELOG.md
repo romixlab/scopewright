@@ -12,6 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A saved project keeps its tabs, tiles and own window, and opens with them beside the other projects' (PLAT-8).
 - A layout keeps the main window's tiles and widgets beside the project windows (PLAT-9).
 - With tiles of several projects open, each tile head carries a band in its project's colour (PLAT-68).
+- Lanes mark the time before, between and after their source's recordings as "not recording" (TL-276).
 
 ### Changed
 
