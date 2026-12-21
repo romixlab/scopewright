@@ -14,7 +14,6 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Changed
 
-- eventfull moves to 0.119 with wire_weaver 0.13 (`process_request_from`) and vhrd_egui with it (DEV-19).
 - A click, key or scroll pauses the demo loop where it is; Play goes on from there (PLAT-56).
 - The demo loop's Stop puts it back to its start; Play then replays it (PLAT-56).
 - The demo loop keeps the newest time at 80% of the view, under a playhead (PLAT-56).
