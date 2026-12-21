@@ -9,15 +9,16 @@ name: Release
 #
 # - A tag vX.Y.Z makes a draft stable release, vX.Y.Z-beta.N a draft beta prerelease. The tag must name the version
 #   in Cargo.toml and a commit of next whose CI run passed.
-# - A push to any branch that changes this file, the installer or the code it runs is a dry run: every package,
-#   checksum, attestation, the manifest, the smoke test and the install checks, kept as the run's artifacts. It creates no release and
-#   pushes no tag.
+# - A push to any branch but main that changes this file, the installer or the code it runs is a dry run: every
+#   package, checksum, attestation, the manifest, the smoke test and the install checks, kept as the run's artifacts.
+#   It creates no release and pushes no tag.
 # - Signing the manifest and publishing the draft is the release signing step on the owner's PC.
 
 on:
   push:
     tags: ["v*"]
-    branches: ["**"]
+    # main only fast-forwards to commits of next, whose dry run already ran
+    branches: ["**", "!main"]
     # path filters hold for branch pushes only: every tag push runs
     paths:
       - ".github/workflows/release.yml"
