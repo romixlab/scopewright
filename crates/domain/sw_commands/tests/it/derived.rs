@@ -18,7 +18,7 @@ use sw_settings::{AnalysisKind, AnalysisSettings, Bytes, SaveData};
 use ww_si::Nanos;
 
 /// The default analysis settings with the spectrogram's data saved as `save` says.
-fn spectrogram_saved(save: SaveData) -> AnalysisSettings {
+pub(crate) fn spectrogram_saved(save: SaveData) -> AnalysisSettings {
     AnalysisSettings {
         spectrogram: AnalysisKind { save, ..AnalysisSettings::default().spectrogram },
         ..AnalysisSettings::default()
@@ -70,7 +70,7 @@ async fn saved_with(settings: AnalysisSettings, file: &Path) -> (SpectrogramInfo
 }
 
 /// A bench with project `file` saved with a sound file and opened again, and the spectrogram computed of its sound.
-async fn on_disk_with_spectrogram(file: &Path) -> (Bench, SpectrogramInfo) {
+pub(crate) async fn on_disk_with_spectrogram(file: &Path) -> (Bench, SpectrogramInfo) {
     let cx = Bench::person();
     {
         let bench = Bench::on_files();
@@ -208,34 +208,6 @@ async fn a_rate_of_unsaved_bursts_is_unsaved() {
     assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
     let rate = analysed(&session, &cx).await.rates.first().expect("one").output;
     assert!(store.is_unsaved(rate.run), "a rate of unsaved bursts is unsaved");
-}
-
-/// A copy of a project on disk leaves its unsaved spectrogram behind, and computes it again in the copy.
-#[tokio::test(start_paused = true)]
-async fn a_copy_of_a_project_on_disk_computes_its_unsaved_spectrogram_again() {
-    let kept = tempfile::tempdir().expect("a folder that outlives the benches");
-    let (file, copy) = (kept.path().join("first.wwt"), kept.path().join("copy.wwt"));
-    let cx = Bench::person();
-    {
-        let bench = Bench::on_files();
-        sound(&bench).await;
-        bench.served.session().project().save_as(&cx, at(&file)).await.expect("saved");
-    }
-    let bench = Bench::on_files();
-    let session = bench.served.session();
-    session.open(&cx, at(&file)).await.expect("opened");
-    let input = crate::spectrogram::sound_of(&bench);
-    let job = session.analyses().start(&cx, input, Some(ResultLane(0)), SMALL.into()).await.expect("begun");
-    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
-    let made = analysed(&session, &cx).await.spectrograms.first().copied().expect("one spectrogram");
-    session.project().save_as(&cx, at(&copy)).await.expect("copied");
-    let listed = analysed(&session, &cx).await.spectrograms;
-    let job = listed.first().and_then(|found| found.job).expect("computed again in the copy");
-    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
-    let again = analysed(&session, &cx).await.spectrograms.first().copied().expect("one");
-    assert_eq!((again.settings, again.steps), (made.settings, made.steps), "the same lane");
-    let store = bench.commands.captures().store().clone();
-    assert!(shows(&store, again.output.run), "its lane shows in the copy");
 }
 
 /// A result a save kept into the project drops at once, before the project opens again.

@@ -4,7 +4,8 @@
 //! The session's store closes, and eventfull joins the pieces into a hidden file beside the folder and reads it back
 //! ([Captures::join_into]). The folder steps aside under a hidden name, the file takes the project's name, the session
 //! goes on in it, and the folder goes to the trash ([Trash]). A step that fails undoes the ones before it and opens
-//! the folder again, so the project stays whole either way. The project's folder of files, `<name>.files/`, is the
+//! the folder again, so the project stays whole either way. The finished unsaved results go along to the store the
+//! session goes on in (TL-278). The project's folder of files, `<name>.files/`, is the
 //! file's as it was the folder's.
 
 use crate::lock::locked;
@@ -13,7 +14,9 @@ use crate::project::{self, NO_FILES};
 use crate::state::Session;
 use std::io;
 use std::path::{Path, PathBuf};
+use sw_capture::eventfull_store::UnsavedRuns;
 use sw_capture::{Captures, project_file};
+use sw_jobs::Host as _;
 use sw_paths::Trash;
 use sw_session::Tapes;
 use sw_session_api::SessionError;
@@ -48,8 +51,10 @@ pub(crate) fn join(session: &Session, captures: &Captures) -> Reply<()> {
     let (joining, aside) = (hidden(&folder, "joining"), hidden(&folder, "pieces"));
     // a join cut short before left it
     project_file::gone(std::fs::remove_file(&joining)).map_err(|e| project::io("cleared", &e))?;
+    // the join closes the store, and its unsaved runs with it
+    let unsaved = captures.store().take_unsaved();
     if let Err(error) = captures.join_into(&joining) {
-        reopen(session, &folder, app_session, captures);
+        reopen(session, (&folder, app_session), (captures, unsaved));
         return Err(project::copy_error(&error));
     }
     let opened = take_name(&folder, &aside, &joining)
@@ -59,14 +64,12 @@ pub(crate) fn join(session: &Session, captures: &Captures) -> Reply<()> {
         Ok(joined) => joined,
         Err(error) => {
             give_name_back(&folder, &aside, &joining);
-            reopen(session, &folder, app_session, captures);
+            reopen(session, (&folder, app_session), (captures, unsaved));
             return Err(error);
         }
     };
-    let mut tapes = session.tapes();
-    *tapes = Tapes::stored(joined, session.record).map_err(project::tape_error)?;
-    session.swapped(&tapes);
-    drop(tapes);
+    let joined = Tapes::stored(joined, session.record).map_err(project::tape_error)?;
+    go_on(session, joined, (captures, unsaved));
     marks::pieces_joined();
     if let Err(error) = to_trash(&trash, &aside) {
         marks::pieces_kept(&*error);
@@ -108,21 +111,27 @@ fn give_name_back(folder: &Path, aside: &Path, joining: &Path) {
     }
 }
 
-/// Opens the folder project at `folder` again for the session, whose store `captures` a failed join may have closed.
-/// A store the join left open holds the folder still, and the session goes on in it.
-fn reopen(session: &Session, folder: &Path, app_session: u64, captures: &Captures) {
+/// The session goes on in `tapes`, whose store takes the results `unsaved` off the one of `left`, which it leaves.
+fn go_on(session: &Session, mut tapes: Tapes, (left, unsaved): (&Captures, UnsavedRuns)) {
+    sw_jobs::adopt_unsaved(tapes.captures(), unsaved, session.memory_max());
+    let mut now = session.tapes();
+    tapes.go_on_from(&now);
+    *now = tapes;
+    session.swapped(&now);
+    drop(now);
+    session.leave(left);
+}
+
+/// Opens the folder project at `folder` again for the session, whose store `captures` a failed join may have closed, and
+/// gives it the results `unsaved` taken off that one. A store the join left open holds the folder still: the session goes
+/// on in it, and it gets them back.
+fn reopen(session: &Session, (folder, app_session): (&Path, u64), (captures, unsaved): (&Captures, UnsavedRuns)) {
     match Captures::open(folder, app_session, captures.session()) {
-        Ok(reopened) => {
-            let mut tapes = session.tapes();
-            match Tapes::stored(reopened, session.record) {
-                Ok(stored) => {
-                    *tapes = stored;
-                    session.swapped(&tapes);
-                }
-                Err(error) => marks::project_failed("opened again", &error),
-            }
-        }
-        Err(error) if error.locked() => {}
+        Ok(reopened) => match Tapes::stored(reopened, session.record) {
+            Ok(stored) => go_on(session, stored, (captures, unsaved)),
+            Err(error) => marks::project_failed("opened again", &error),
+        },
+        Err(error) if error.locked() => sw_jobs::adopt_unsaved(captures, unsaved, session.memory_max()),
         Err(error) => marks::project_failed("opened again", &error),
     }
 }

@@ -21,6 +21,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- eventfull 0.126.0: lane Channels menu, 90 dB heat-map span, a recording's wave reaches its newest sample (TL-290, TL-292, TL-294).
 - FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
 - vhrd_egui 0.77.1: the launcher starts on dead handles; a tile's light explains itself on hover (CHR-50, WID-14).
 - The device API view reads and writes values as Rust expressions, quantities as q!(120 Ω), not JSON (DEV-24).
@@ -44,6 +45,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A device's error says what it means, e.g. that it could not read the arguments (DEV-23).
 - A sound card's lane stands at the session's time while it records, so follow shows its newest sample (TL-279).
 - A sound card's second take in a session draws while it records, and the first stays visible (TL-281).
+- Save As, and the first save of a folder project, keep computed analyses instead of computing them again (TL-278).
+- A project closed and opened again in the same app is writable: its spectrograms draw and new ones compute (TL-278).
+- A choice in a lane's Analyse menu that starts nothing now says so (TL-278).
 
 ## [0.32.0] - 2026-12-21
 

@@ -92,7 +92,7 @@ pub fn keep_derived<H: Host>(session: &H, output: TrackRef) -> Reply<()> {
         .unwrap_or(Err(CallError::Api(SessionError::NotFound)))
 }
 
-/// Computes again, as jobs of `actor`, the results the opened project of `session` lacks the data of, then the part of
+/// Computes again, as jobs of `actor`, the results the store of `session` lacks the data of, then the part of
 /// each run of a lane that has none (TL-244): a recipe names its lane by its input track.
 ///
 /// A recipe that does not begin is logged and left: its result shows what the project holds.
@@ -104,7 +104,9 @@ pub fn resume<H: Host>((session, actor): (&Arc<H>, ActorId)) {
     while let Some(at) = next(&pending) {
         let recipe = pending.swap_remove(at);
         let input = anew.get(&recipe.input_run).copied();
-        if recipe.data == DerivedData::Whole && input.is_none() {
+        // an unsaved result held came along from the store the project lay in before (TL-278)
+        let held = recipe.data == DerivedData::Whole || captures.store().is_unsaved(recipe.run);
+        if held && input.is_none() {
             continue;
         }
         let Some(input_run) = input.unwrap_or(Some(recipe.input_run)) else {

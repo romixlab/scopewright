@@ -48,6 +48,9 @@ use ww_api::prelude::MaxLen;
 /// How long after a read that failed the panel reads again.
 const RETRY: Millis<u32> = Millis::new(1_000);
 
+/// What the panel says of an entry or a button chosen on a lane drawn before its track or its result went.
+const NOTHING_TO_READ: &str = "Nothing started: the track no longer holds what this choice reads";
+
 /// What the menus know of the session's analyses, from the last read.
 pub(crate) type Known = sw_jobs::Known;
 
@@ -125,10 +128,7 @@ impl Analyses {
 
     /// Runs Analyse span entry `id` of the selection's menu over `range`, the selection's, of `store` (TL-255).
     pub(crate) fn analyse_span(&mut self, id: &str, range: TickSpan, store: &Store) {
-        let Some((what, call)) = span_command(self.caller(), (id, range), store) else {
-            return;
-        };
-        self.send(&what, call);
+        self.send_or_say(span_command(self.caller(), (id, range), store));
     }
 
     /// Takes the answers of finished calls, the panel showing `store`; reads again when a job moved. Never blocks.
@@ -191,8 +191,15 @@ impl Analyses {
 
     /// Runs the command of the entry `chosen` in a lane's menu over `store`.
     pub(crate) fn choose(&mut self, chosen: &LaneActionChosen, store: &Store) {
-        let Some((what, call)) = self.command(chosen, store) else { return };
-        self.send(&what, call);
+        self.send_or_say(self.command(chosen, store));
+    }
+
+    /// Sends the call of the menu entry chosen; without one, says why nothing starts.
+    fn send_or_say(&mut self, chosen: Option<(String, Call)>) {
+        match chosen {
+            Some((what, call)) => self.send(&what, call),
+            None => self.warning.failed = Some(NOTHING_TO_READ.to_owned()),
+        }
     }
 
     /// Follows the choice on an unsaved lane's band: a result asked to be saved is kept with `session.analyses.keep`,
@@ -202,9 +209,7 @@ impl Analyses {
             UnsavedChosen::SaveAsked(run) => self.kept(*run),
             UnsavedChosen::DiscardAsked(run) => self.dropped(*run),
         };
-        if let Some((what, call)) = call {
-            self.send(&what, call);
-        }
+        self.send_or_say(call);
     }
 
     /// The command that keeps the result written to run `run` with the project; `None` for a run of no result.
@@ -567,4 +572,42 @@ async fn remove(api: Caller, analysis: Analysis, (input, lane): (TrackRef, Resul
     let (session, cx) = (api.session(), api.cx());
     let result = session.analyses().drop(&cx, input, analysis.kind(), lane).await;
     Done::Sent { what, result: result.map_err(|e| e.to_string()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_api_types::SessionTime;
+    use sw_commands::{SettledTasks, Tick};
+    use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
+
+    /// A clock that stands at session time 0.
+    struct Still;
+
+    impl sw_commands::Clock for Still {
+        fn now(&self) -> SessionTime {
+            SessionTime::new(ww_si::Nanos::new(0))
+        }
+
+        fn wall_zero(&self) -> Tick {
+            Tick(0)
+        }
+
+        fn sleep_until(&self, _at: SessionTime) -> wire_weaver::call::BoxFuture<'static, ()> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    /// A choice made on a lane that went meanwhile says that nothing started (TL-278).
+    #[test]
+    fn a_choice_that_cannot_run_is_never_silent() {
+        let actors =
+            sw_actors::Actors::new("ada", sw_actors::Settings::default(), sw_commands::Clock::now(&Still)).expect("the person joins");
+        let commands = Commands::new(Arc::new(actors), Arc::new(Still), Arc::new(SettledTasks::new()), [7; 16]);
+        let (runtime, _calls) = Runtime::manual(Wake::None, Settings::default());
+        let mut analyses = Analyses::new(commands.caller().promises(runtime));
+        assert_eq!(analyses.failed(), None);
+        analyses.unsaved(&UnsavedChosen::DiscardAsked(RunId { record: [9; 16], nonce: 9 }));
+        assert_eq!(analyses.failed(), Some(NOTHING_TO_READ));
+    }
 }
