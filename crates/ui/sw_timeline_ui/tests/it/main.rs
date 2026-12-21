@@ -23,6 +23,7 @@ mod sound;
 mod sound_card;
 mod span;
 mod spectrogram;
+mod spectrum;
 mod uart;
 mod views;
 mod warning;
@@ -40,7 +41,7 @@ use sw_api::sw_session_api::{Project as _, Session as _};
 use sw_api_types::SessionTime;
 use sw_commands::{Clock, SettledTasks};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
-use sw_timeline_ui::{EventTableWidget, HistogramWidget, TimelinePanel, XyWidget};
+use sw_timeline_ui::{EventTableWidget, HistogramWidget, SpectrumWidget, TimelinePanel, XyWidget};
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use ve_widget::Widget;
 use ve_widget::context::Context;
@@ -182,6 +183,7 @@ enum Side {
     Histogram(Box<HistogramWidget>),
     Timeline(Box<TimelinePanel>),
     Xy(Box<XyWidget>),
+    Spectrum(Box<SpectrumWidget>),
 }
 
 impl Side {
@@ -191,6 +193,7 @@ impl Side {
             Self::Histogram(histogram) => histogram.as_mut(),
             Self::Timeline(timeline) => timeline.as_mut(),
             Self::Xy(xy) => xy.as_mut(),
+            Self::Spectrum(spectrum) => spectrum.as_mut(),
         }
     }
 }

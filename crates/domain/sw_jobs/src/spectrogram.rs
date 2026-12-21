@@ -39,9 +39,24 @@ const THREADS_MAX: usize = 8;
 /// The threads every spectrogram of the process computes on, started with the first and kept: one pool, so
 /// spectrograms side by side share the machine's half instead of each taking it.
 static THREADS: LazyLock<Result<SpectrogramThreads, SpectrogramThreadsError>> = LazyLock::new(|| SpectrogramThreads::new(threads().get()));
-/// The FFT sizes a spectrogram's menu offers, in points.
-const FFT_SIZES: [u32; 16] = [
-    256, 512, 1024, 2048, 4096, 8192, 16_384, 32_768, 65_536, 131_072, 262_144, 524_288, 1_048_576, 2_097_152, 4_194_304, 8_388_608,
+/// The FFT sizes offered wherever one is chosen, in points: a spectrogram's menu and the Spectrum view (TL-291).
+pub const FFT_SIZES: [Count<Sample, u32>; 16] = [
+    Count::new(256),
+    Count::new(512),
+    Count::new(1024),
+    Count::new(2048),
+    Count::new(4096),
+    Count::new(8192),
+    Count::new(16_384),
+    Count::new(32_768),
+    Count::new(65_536),
+    Count::new(131_072),
+    Count::new(262_144),
+    Count::new(524_288),
+    Count::new(1_048_576),
+    Count::new(2_097_152),
+    Count::new(4_194_304),
+    Count::new(8_388_608),
 ];
 /// Most channels a spectrogram's Channel submenu lists.
 const CHANNELS_MAX: u32 = 64;
@@ -243,7 +258,7 @@ pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, (rate, cha
         "A change computes it again."
     };
     let mut entries = Vec::new();
-    for points in FFT_SIZES {
+    for points in FFT_SIZES.map(Count::get) {
         let frame = rate
             .and_then(|rate| frame_words(Count::new(points), rate))
             .map_or_else(String::new, |at| format!(", {at}"));
@@ -536,7 +551,7 @@ mod tests {
             "{}",
             hover(8_388_608)
         );
-        assert_eq!(FFT_SIZES.last().copied(), Some(sw_session_api::FFT_MAX.get()), "the menu reaches the most points");
+        assert_eq!(FFT_SIZES.last().copied(), Some(sw_session_api::FFT_MAX), "the menu reaches the most points");
         let unknown = settings_entries(&info, false, (None, None));
         let plain = unknown.iter().find(|e| e.id == "spectrogram.fft.4096").expect("an FFT size");
         assert!(plain.hover.starts_with("Frames of 4096 samples: 2049"), "{}", plain.hover);
