@@ -96,7 +96,11 @@ fn span_entry(entry: Offer, span: TimeRange, track: TrackId) -> Option<Offer> {
         #[cfg(not(target_arch = "wasm32"))]
         crate::spectrum::SPECTRUM => {
             let hover = crate::spectrum::span_hover(&crate::words::span_words(span));
-            return Some(Offer { id: format!("{SPAN_PREFIX}{}/{}", track.0, entry.id), hover, ..entry });
+            return Some(Offer {
+                id: format!("{SPAN_PREFIX}{}/{}", track.0, entry.id),
+                hover,
+                ..entry
+            });
         }
         bursts::BURSTS => "bursts",
         rate::RATE => "rate",

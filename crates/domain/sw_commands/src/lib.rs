@@ -290,7 +290,11 @@ impl Commands {
     /// # Errors
     ///
     /// When the work cannot be started, or ends without an answer because it panicked.
-    pub async fn blocking<T: Send + 'static>(&self, name: &str, work: impl FnOnce() -> T + Send + 'static) -> Result<T, wire_weaver::call::Error> {
+    pub async fn blocking<T: Send + 'static>(
+        &self,
+        name: &str,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, wire_weaver::call::Error> {
         host::blocking(&*self.process.tasks, name, work).await
     }
 
