@@ -63,7 +63,7 @@ impl ProjectWindow {
         let at = at.unwrap_or_else(|| beside(ctx));
         let commands = connection.commands().clone();
         let key = format!("project-window-{}", connection.connection().0);
-        let cx = sw_panels::context(commands.clone(), calls.clone(), render_state);
+        let cx = sw_panels::context(commands.clone(), calls.clone(), (ctx.clone(), render_state));
         let options = options.persist(false).scope(key.clone());
         let shell = Shell::with_load(ctx, None, cx, options);
         let tabs = match first {

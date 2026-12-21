@@ -78,7 +78,7 @@ use sw_panels::Api;
 use ve_theme::Tokens;
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
-use ve_widget::{FrameSpec, Widget, WidgetInfo};
+use ve_widget::{FrameSpec, Owner, Widget, WidgetInfo};
 
 pub use app_bar::{AppBar, app_bar};
 pub use demo::{allow_demo, demo_plays_over, end_demo};
@@ -150,6 +150,10 @@ pub struct TimelinePanel {
     /// Transient: why the last frame drew nothing.
     #[serde(skip)]
     error: Option<String>,
+    /// Transient: the panel's owner, the project in front, which a band on its head names while a view of
+    /// another project is open (PLAT-68).
+    #[serde(skip)]
+    owned: linked::Owned,
     /// Transient: the sound device and the player of the file played last.
     #[serde(skip)]
     playback: Playback,
@@ -686,6 +690,7 @@ fn analysed(analyses: &mut analyse::Analyses, ctx: &egui::Context, chosen: &Chos
 impl Widget for TimelinePanel {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
+        self.owned.init(cx);
         self.api = sw_panels::api(cx);
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -766,6 +771,11 @@ impl Widget for TimelinePanel {
         if drawn.view.transport().holds() {
             ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
         }
+    }
+
+    fn owner(&self) -> Option<Owner> {
+        let commands = self.commands.as_ref()?;
+        self.owned.owner(commands, commands.focused())
     }
 
     fn frame_spec(&self) -> FrameSpec {

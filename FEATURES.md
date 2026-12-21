@@ -342,6 +342,10 @@ This file is the single source of truth for what Scopewright does, what is broke
     `scopewright/tests/it/windows.rs`.
   - Missing: the shell's own tiles and panels in the arrangement, on vhrd_egui's `Shell::arrangement` and
     `Shell::arrange`; closing a tab closes its layout widget; the menu and palette entries.
+- ✅ **PLAT-68 Tiles name their project**: while tiles of more than one project are open, each tile's head carries a
+  band in its project's colour, named in its tooltip (vhrd_egui's `Widget::owner`). A view of a track belongs to the
+  project that holds the track, the timeline to the project in front (`sw_timeline_ui/src/linked.rs` `Owned`). Test:
+  `scopewright/tests/it/project_layout.rs`.
 - 📋 **PLAT-10 Demo session**: a fake Portwright records into a session, so the app can be tried without a device.
   The empty session's *Try the demo* turns on with it.
 - 📋 **PLAT-11 Captures page**: saved sessions and imported files, to open, compare and export.

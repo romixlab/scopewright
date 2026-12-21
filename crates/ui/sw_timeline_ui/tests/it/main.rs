@@ -224,7 +224,7 @@ fn harness_stepped(commands: TestSession, mut panel: TimelinePanel, (size, step)
     let (builder, render_state) = eventfull_headless::gpu_harness();
     let (runtime, calls) = Runtime::manual(Wake::None, PromiseSettings::default());
     let tasks = Arc::clone(commands.tasks());
-    let cx = sw_panels::context(commands.into_commands(), runtime, Some(render_state));
+    let cx = sw_panels::context(commands.into_commands(), runtime, (egui::Context::default(), Some(render_state)));
     panel.init(&cx);
     let calls = sw_ui_testkit::Calls::new(calls);
     builder.with_size(vec2(size[0], size[1])).with_step_dt(step).build_ui_state(
@@ -252,7 +252,9 @@ fn draw(ui: &mut egui::Ui, s: &mut State) {
         s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
     });
     ui.scope_builder(egui::UiBuilder::new().id_salt("side").max_rect(right), |ui| {
-        side.widget().ui(ui, &s.cx, egui::Id::new("side"))
+        let widget = side.widget();
+        widget.logic(&s.cx);
+        widget.ui(ui, &s.cx, egui::Id::new("side"))
     });
 }
 

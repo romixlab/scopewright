@@ -11,9 +11,9 @@ use eventfull_view::histogram::{Quantity, Scale, Settings, TrackValues};
 use eventfull_view::table::TableError;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
+use sw_api_types::TrackRef;
 use sw_api_types::ww_si::units::Item;
 use sw_api_types::ww_si::{Count, Millis};
-use sw_api_types::{SessionId, TrackRef};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_commands::Commands;
@@ -21,7 +21,7 @@ use sw_panels::WidgetKind;
 use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
-use ve_widget::{FrameSpec, Widget};
+use ve_widget::{FrameSpec, Owner, Widget};
 
 /// The kind of the histogram in a layout.
 pub const EVENT_HISTOGRAM: &str = "event-histogram";
@@ -111,12 +111,6 @@ impl HistogramWidget {
     /// Whether its axes are log-log.
     pub fn is_log_log(&self) -> bool {
         self.log_log
-    }
-
-    /// The session of the project it reads, which its tile belongs to; `None` before it looked, or while no open
-    /// project holds its track.
-    pub fn owner(&self) -> Option<SessionId> {
-        self.follow.owner()
     }
 
     /// Why the histogram could not be read, if it could not.
@@ -257,6 +251,8 @@ fn choices_of(reading: &Reading) -> Result<Vec<Quantity>, StoreError> {
 impl Widget for HistogramWidget {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
+        self.follow.init(cx);
+        self.logic(cx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -268,6 +264,11 @@ impl Widget for HistogramWidget {
             Some(shown) => format!("Histogram of {}", shown.reading.label).into(),
             None => TITLE.into(),
         }
+    }
+
+    /// Follows its project from the start and before every frame, also in a tab behind: its tile has its owner undrawn.
+    fn logic(&mut self, _cx: &Context) {
+        self.follow.look(self.commands.as_ref(), self.bound.map(|bound| bound.track().run), &mut self.shown);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
@@ -283,10 +284,6 @@ impl Widget for HistogramWidget {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this histogram no command API.");
             return;
         };
-        // Its project saved under a new name or closed puts the track in another store, or in none.
-        if self.follow.moved(commands, bound.track().run) {
-            self.shown = None;
-        }
         let wanted = (self.quantity.as_str(), self.log_log);
         let captures = self.follow.captures(commands);
         let shown = self
@@ -301,6 +298,10 @@ impl Widget for HistogramWidget {
                 ve_theme::props::notice(ui, Tone::Crit, format!("The histogram could not be read: {error}"));
             }
         }
+    }
+
+    fn owner(&self) -> Option<Owner> {
+        self.follow.owner(self.commands.as_ref()?)
     }
 
     fn frame_spec(&self) -> FrameSpec {

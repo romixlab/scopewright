@@ -12,9 +12,9 @@ use eventfull_view::decode::Cells;
 use eventfull_view::table::{EventTable, EventTableBuilder, ROWS_MAX, TableError};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
+use sw_api_types::TrackRef;
 use sw_api_types::ww_si::units::Item;
 use sw_api_types::ww_si::{Count, Millis};
-use sw_api_types::{SessionId, TrackRef};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_commands::Commands;
@@ -22,7 +22,7 @@ use sw_panels::WidgetKind;
 use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
-use ve_widget::{FrameSpec, Widget};
+use ve_widget::{FrameSpec, Owner, Widget};
 
 /// The kind of the event table in a layout.
 pub const EVENT_TABLE: &str = "event-table";
@@ -89,12 +89,6 @@ impl EventTableWidget {
     /// The table shown, once one is read.
     pub fn table(&self) -> Option<&EventTable> {
         self.shown.as_ref()?.as_ref().ok()?.view.table()
-    }
-
-    /// The session of the project it reads, which its tile belongs to; `None` before it looked, or while no open
-    /// project holds its track.
-    pub fn owner(&self) -> Option<SessionId> {
-        self.follow.owner()
     }
 
     /// Why the table could not be read, if it could not.
@@ -200,6 +194,8 @@ fn heading(ui: &mut egui::Ui, shown: &Shown) {
 impl Widget for EventTableWidget {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
+        self.follow.init(cx);
+        self.logic(cx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -213,6 +209,11 @@ impl Widget for EventTableWidget {
         }
     }
 
+    /// Follows its project from the start and before every frame, also in a tab behind: its tile has its owner undrawn.
+    fn logic(&mut self, _cx: &Context) {
+        self.follow.look(self.commands.as_ref(), self.bound.map(|bound| bound.track().run), &mut self.shown);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
         let Some(bound) = self.bound else {
             ve_theme::props::notice(ui, Tone::Crit, "This table names no track: open it from an events lane's menu, Analyse ▸ Table.");
@@ -222,10 +223,6 @@ impl Widget for EventTableWidget {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this table no command API.");
             return;
         };
-        // Its project saved under a new name or closed puts the track in another store, or in none.
-        if self.follow.moved(commands, bound.track().run) {
-            self.shown = None;
-        }
         let captures = self.follow.captures(commands);
         let shown = self.shown.get_or_insert_with(|| Shown::open((commands, &captures), ui.ctx(), bound.track()));
         match shown {
@@ -234,6 +231,10 @@ impl Widget for EventTableWidget {
                 ve_theme::props::notice(ui, Tone::Crit, format!("The table could not be read: {error}"));
             }
         }
+    }
+
+    fn owner(&self) -> Option<Owner> {
+        self.follow.owner(self.commands.as_ref()?)
     }
 
     fn frame_spec(&self) -> FrameSpec {

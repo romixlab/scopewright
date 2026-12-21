@@ -16,6 +16,9 @@ use sw_api_types::{RunId, SessionId, TrackId, TrackRef};
 use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
 use sw_capture::{Captures, ClockKey, Ticks};
 use sw_commands::{Commands, Holding};
+use ve_theme::Tokens;
+use ve_widget::Owner;
+use ve_widget::context::Context;
 
 /// Where the shared context on `clock` is kept in egui's memory.
 fn context_id(clock: ClockKey) -> egui::Id {
@@ -29,26 +32,39 @@ pub fn view_context(ctx: &egui::Context, clock: ClockKey) -> ViewContext {
 }
 
 /// The project a view of a run reads, followed as the stores move (PLAT-8): its own session while that holds the run,
-/// whichever project is in front. Transient: found again at start.
+/// whichever project is in front. Its tile's owner is that project, so the tile head carries its band while tiles of
+/// more than one project are open (CHR-64 of vhrd_egui). Transient: found again at start.
 #[derive(Default)]
 pub(crate) struct Follow {
     /// The count of the stores ([Commands::stores]) when it last looked.
     stores: Option<u64>,
     /// The project found then; `None` when no open session held the run.
     held: Option<Holding>,
+    /// The project as its tile's owner.
+    owned: Owned,
 }
 
 impl Follow {
+    /// Follows the project of `run`, once the view has both it and `commands`: what it has `shown` goes when the project
+    /// or its store is another one, as a save under a new name or a close makes it. Call it in the widget's logic.
+    pub(crate) fn look<T>(&mut self, commands: Option<&Commands>, run: Option<RunId>, shown: &mut Option<T>) {
+        if let (Some(commands), Some(run)) = (commands, run)
+            && self.moved(commands, run)
+        {
+            *shown = None;
+        }
+    }
+
     /// Looks for the project of `run` again when the stores moved since the last look. Whether the view opens again:
     /// at the first look, and when its project or that project's store is another one.
-    pub(crate) fn moved(&mut self, commands: &Commands, run: RunId) -> bool {
+    fn moved(&mut self, commands: &Commands, run: RunId) -> bool {
         let count = commands.stores();
         let first = self.stores.is_none();
         if self.stores == Some(count) {
             return false;
         }
         self.stores = Some(count);
-        let found = commands.holding(run, self.owner());
+        let found = commands.holding(run, self.held.as_ref().map(|held| held.session));
         let same = match (&self.held, &found) {
             (Some(was), Some(now)) => was.session == now.session && Arc::ptr_eq(was.captures.store(), now.captures.store()),
             (None, None) => true,
@@ -64,9 +80,44 @@ impl Follow {
         self.held.as_ref().map_or_else(|| commands.captures(), |held| held.captures.clone())
     }
 
-    /// The session of the view's project: the project a band on its tile head names (vhrd_egui's tile owners).
-    pub(crate) fn owner(&self) -> Option<SessionId> {
-        self.held.as_ref().map(|held| held.session)
+    /// Takes what its tile's owner needs from the widgets' context `cx`.
+    pub(crate) fn init(&mut self, cx: &Context) {
+        self.owned.init(cx);
+    }
+
+    /// The tile's owner: the view's project, read through `commands`; `None` before it looked, while no open project
+    /// holds its run, or once its project closed.
+    pub(crate) fn owner(&self, commands: &Commands) -> Option<Owner> {
+        self.owned.owner(commands, self.held.as_ref()?.session)
+    }
+}
+
+/// A project as the owner of a tile (CHR-64 of vhrd_egui), named and coloured as its tab. Read at each ask, so a
+/// project renamed, recoloured or closed shows at once, also on a tile in a tab behind.
+#[derive(Default)]
+pub(crate) struct Owned {
+    /// Where the theme's categorical colours are, which a project's colour indexes; `None` before the widget's init.
+    ctx: Option<egui::Context>,
+}
+
+impl Owned {
+    /// Takes the egui context of the widgets' context `cx`.
+    pub(crate) fn init(&mut self, cx: &Context) {
+        self.ctx = sw_panels::egui_context(cx);
+    }
+
+    /// Session `id` as the owner, read through `commands`; `None` once it closed.
+    pub(crate) fn owner(&self, commands: &Commands, id: SessionId) -> Option<Owner> {
+        let info = commands.session_info(id)?;
+        let owner = Owner::new(id.to_string(), info.name.into_inner());
+        let colour = info.colour.zip(self.ctx.as_ref()).and_then(|(index, ctx)| {
+            let palette = Tokens::of(ctx, ctx.theme()).colors.cat;
+            palette.get(usize::from(index.get())).copied()
+        });
+        Some(match colour {
+            Some(colour) => owner.color(colour),
+            None => owner,
+        })
     }
 }
 

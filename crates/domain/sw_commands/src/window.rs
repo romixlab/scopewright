@@ -12,7 +12,7 @@ use sw_actors::{Connection, JoinError};
 use sw_api::Caller;
 use sw_api_types::{RunId, SessionId};
 use sw_capture::Captures;
-use sw_session_api::SESSIONS_MAX;
+use sw_session_api::{SESSIONS_MAX, SessionInfoOwned};
 use wire_weaver::ConnectionId;
 
 /// The first connection number of a window: above the main window's own, below the tabs' (`tabs`).
@@ -126,6 +126,14 @@ impl Commands {
             let captures = session.tapes().captures().clone();
             captures.store().run_record(run).is_ok().then_some(Holding { session: session.id, captures })
         })
+    }
+}
+
+impl Commands {
+    /// Session `id` as `session.list` shows it, such as its name and colour for the band on its tiles' heads;
+    /// `None` once it closed.
+    pub fn session_info(&self, id: SessionId) -> Option<SessionInfoOwned> {
+        self.process.with_sessions(|sessions| sessions.get(id).cloned()).map(|session| session.info())
     }
 }
 

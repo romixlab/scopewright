@@ -40,13 +40,14 @@ pub type Api = sw_api::ScopewrightPromises;
 struct Shared {
     commands: Commands,
     runtime: Runtime,
+    ctx: egui::Context,
     render_state: Option<RenderState>,
 }
 
-/// The widgets' shared context, holding the session's `commands`, the `runtime` their calls run on and the window's
-/// wgpu `render_state`, when it draws through wgpu.
-pub fn context(commands: Commands, runtime: Runtime, render_state: Option<RenderState>) -> Context {
-    Context::new(Box::new(Shared { commands, runtime, render_state }))
+/// The widgets' shared context, holding the session's `commands`, the `runtime` their calls run on, the egui `ctx`
+/// they draw in and the window's wgpu `render_state`, when it draws through wgpu.
+pub fn context(commands: Commands, runtime: Runtime, (ctx, render_state): (egui::Context, Option<RenderState>)) -> Context {
+    Context::new(Box::new(Shared { commands, runtime, ctx, render_state }))
 }
 
 /// Runs the calls `make` builds on a caller of `api`'s root, in `api`'s context, as one promise on `api`'s runtime, as
@@ -101,6 +102,15 @@ pub fn commands(cx: &Context) -> Option<Commands> {
     user.downcast_ref::<Shared>().map(|shared| shared.commands.clone())
 }
 
+/// The egui context in the widgets' context `cx`, for what a widget says of itself outside its frame, such as a colour
+/// of the theme.
+///
+/// `None` when `cx` was not made by [context], or while something writes it.
+pub fn egui_context(cx: &Context) -> Option<egui::Context> {
+    let user = cx.user.try_read().ok()?;
+    user.downcast_ref::<Shared>().map(|shared| shared.ctx.clone())
+}
+
 /// The window's wgpu render state in the widgets' context `cx`, for what draws on the GPU.
 ///
 /// `None` when the window draws without wgpu, when `cx` was not made by [context], or while something writes it.
@@ -123,12 +133,15 @@ mod tests {
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let made = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
         let (runtime, _manual) = Runtime::manual(Wake::None, im_promise::Settings::default());
-        let shared = context(made.clone(), runtime.clone(), None);
+        let shared = context(made.clone(), runtime.clone(), (egui::Context::default(), None));
         let taken = commands(&shared).expect("the commands");
         assert!(Arc::ptr_eq(taken.actors(), made.actors()), "the same session, not a copy");
         assert!(api(&shared).is_some(), "the panels' client");
         assert!(commands(&Context::new(Box::new(()))).is_none(), "another context holds none");
         assert!(api(&Context::new(Box::new(()))).is_none(), "another context gives no client");
-        assert!(render_state(&context(made, runtime, None)).is_none(), "a window without wgpu has none");
+        assert!(
+            render_state(&context(made, runtime, (egui::Context::default(), None))).is_none(),
+            "a window without wgpu has none"
+        );
     }
 }
