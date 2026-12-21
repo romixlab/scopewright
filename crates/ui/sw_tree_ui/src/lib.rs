@@ -13,6 +13,7 @@
 mod dedicated;
 mod editor;
 mod effects;
+mod folding;
 mod header;
 mod label;
 mod level;

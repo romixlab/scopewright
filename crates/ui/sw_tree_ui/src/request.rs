@@ -44,6 +44,8 @@ pub(crate) enum Ask {
     Answer { approval: ApprovalId, run: bool },
     /// Puts this policy in force: the header's switch changed the person's rule.
     Policy(PolicyOwned),
+    /// Opens (`open`) or folds the trait at `at`, the root for the whole tree, and every trait below it.
+    Fold { at: Path, open: bool },
 }
 
 /// What a finished request gave.

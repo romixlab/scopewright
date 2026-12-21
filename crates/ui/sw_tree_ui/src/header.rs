@@ -6,6 +6,7 @@ use crate::level::Draw;
 use crate::request::Ask;
 use crate::state::{Arrays, Values};
 use egui::{Button, RichText, Ui, WidgetType};
+use sw_tree::Path;
 use ve_theme::UiExt as _;
 use ve_theme::icons::ph;
 
@@ -22,6 +23,7 @@ pub(crate) fn header(draw: &mut Draw<'_>, ui: &mut Ui, named: &str, walking: boo
         ui.separator();
         values(draw, ui);
         ui.separator();
+        crate::level::fold_buttons(draw, ui, "", &Path::root());
         open_all(draw, ui, walking);
         ui.separator();
         crate::question::switch(draw, ui);
@@ -72,7 +74,7 @@ fn arrays(draw: &mut Draw<'_>, ui: &mut Ui) {
         let chosen = ui.selectable_label(draw.settings.arrays == mode, text).on_hover_text(about);
         if chosen.clicked() {
             draw.settings.arrays = mode;
-            draw.set_open = Some(mode == Arrays::Stack);
+            draw.asks.push(Ask::Fold { at: Path::root(), open: mode == Arrays::Stack });
         }
     }
 }

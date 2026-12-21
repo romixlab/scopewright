@@ -2,6 +2,7 @@
 //! its API's tree, and sends what the tree asks for; never blocks.
 
 use crate::dedicated::{self, Walked};
+use crate::folding;
 use crate::level::{self, Draw};
 use crate::question::{self, Guard};
 use crate::request::{self, Ask, Done, Pending};
@@ -122,7 +123,7 @@ impl TreePanel {
             lives: &self.lives,
             asks: &mut asks,
             guard: &self.guard,
-            set_open: None,
+            base: ui.id().with("device-api"),
         };
         crate::header::header(&mut draw, ui, &named, self.walking);
         ScrollArea::vertical()
@@ -132,7 +133,12 @@ impl TreePanel {
             asks.push(Ask::OpenAll);
         }
         for ask in asks {
-            self.ask(ask, &model);
+            match ask {
+                Ask::Fold { at, open } => {
+                    folding::fold(ui.ctx(), ui.id().with("device-api"), &model, &self.places, &at, open);
+                }
+                ask => self.ask(ask, &model),
+            }
         }
     }
 
@@ -199,6 +205,8 @@ impl TreePanel {
             }
             Ask::OpenAll => self.walk(model),
             Ask::Answer { .. } | Ask::Policy(_) => self.give(ask),
+            // The frame folds: it has the context the folds are kept in.
+            Ask::Fold { .. } => {}
         }
     }
 

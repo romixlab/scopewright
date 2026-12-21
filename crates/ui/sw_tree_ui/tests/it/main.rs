@@ -6,6 +6,7 @@
 
 mod dedicated;
 mod effects;
+mod folding;
 mod questions;
 mod requests;
 mod tree;

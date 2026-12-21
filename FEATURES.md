@@ -758,6 +758,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Other callers (the palette, shortcuts, other panels) still run these calls without asking (P2482#21dec-1253).
   - Code: `sw_actors/src/ruling.rs`, `policy.rs`; `sw_commands/src/asking.rs`; `sw_tree_ui/src/question.rs`.
   - Tests: `sw_commands/tests/it/asking.rs`, `sw_tree_ui/tests/it/questions.rs`.
+- ✅ **DEV-28 Expand and collapse all**: the header folds or unfolds the whole tree; a trait that holds traits does
+  the same for itself and all below it. Each fold is kept by path, so traits not drawn yet fold too. The walk takes
+  the array elements already read, asks the device nothing, and stops at 1,024 traits (`sw_tree_ui/src/folding.rs`).
+  Test: `sw_tree_ui/tests/it/folding.rs`.
 
 ## Power (`PWR`)
 
