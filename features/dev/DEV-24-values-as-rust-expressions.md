@@ -1,0 +1,17 @@
+---
+id: DEV-24
+title: Values as Rust expressions
+status: done
+summary: "Arguments, property values, sink items, answers and stream items read and write as Rust: `Ok(Mode::Power)`, `Some(500)`, `q!(120 Ω)` (`sw_tree/src/value.rs`, wire_weaver CLT-103)."
+code:
+  - crates/domain/sw_tree/src/value.rs
+  - crates/domain/sw_tree/src/form.rs
+  - crates/ui/sw_tree_ui/src/editor.rs
+tests:
+  - crates/domain/sw_tree/tests/it/termination.rs
+  - crates/ui/sw_tree_ui/tests/it/requests.rs
+---
+
+JSON is gone: a view saved with it opens with Rust; Debug stays, the model's form with every number's type. A struct has
+an editor per field (`Field::Group`, `sw_tree/src/form.rs`, `sw_tree_ui/src/editor.rs`). Tests:
+`sw_tree/tests/it/termination.rs`, `model.rs`; `sw_tree_ui/tests/it/requests.rs`.

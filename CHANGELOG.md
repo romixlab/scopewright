@@ -1,7 +1,8 @@
 # Changelog
 
 All notable changes to Scopewright. The format follows [Keep a Changelog](https://keepachangelog.com/), versions
-follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURES.md](FEATURES.md).
+follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [features/](features), indexed in
+[FEATURES.md](FEATURES.md).
 
 ## [Unreleased]
 
@@ -9,10 +10,19 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - Lanes mark the time before, between and after their source's recordings as "not recording" (TL-276).
 - A recorded device track keeps its device's serial, firmware and board; track info and tooltip show it (TL-274).
+- A watched stream in the device API view shows its rate and lost items, with Pause and Clear (DEV-30).
+- The device API view shows each item's doc comments, with a switch to hide them (DEV-29).
+- The device API view expands or collapses the whole tree, or one trait with everything below it (DEV-28).
+- The device API view asks before a destructive, permanent, reset or persist call; Cancel is the default (DEV-27).
+- A header switch in the device API view turns off asking before reset and persist (DEV-27).
+- The device API view shows each item's effects as badges, their meaning on hover, or that none are declared (DEV-25).
 
 ### Changed
 
+- FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
 - vhrd_egui 0.77.1: the launcher starts on dead handles; a tile's light explains itself on hover (CHR-50, WID-14).
+- The device API view reads and writes values as Rust expressions, quantities as q!(120 Ω), not JSON (DEV-24).
+- A struct argument in the device API view gets an editor per field (DEV-24).
 - A remote session's Sound cards group says Windows gives it Remote Audio, not this PC's own (DEV-19, eventfull AUD-12).
 - In the Sources tool, each source starts or stops on its own while others record; Stop still ends all (TL-275).
 - `capture.record` adds sources to the running recording; `capture.stop` takes the sources to stop (TL-275).
@@ -24,6 +34,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Windows: an update also replaces the launcher `Scopewright.exe`, once the new release has drawn its window (PLAT-48).
 - A stream recorded again in one session draws its events live, not only after Stop (TL-273).
 - The Timeline tile's yellow light goes out once the analyses are read again or another project opens (TL-280).
+- A quantity's whole number goes in the narrowest type, so the B135B accepts set_termination(On(120 Ω)) (DEV-23).
+- A device's error says what it means, e.g. that it could not read the arguments (DEV-23).
 - A sound card's lane stands at the session's time while it records, so follow shows its newest sample (TL-279).
 - A sound card's second take in a session draws while it records, and the first stays visible (TL-281).
 

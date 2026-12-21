@@ -23,8 +23,23 @@ pub fn counted(effects: Effects) -> Effects {
     }
 }
 
-/// The built-in policy: a person may do everything; an agent or a tool may read, edit and run jobs, is asked for
-/// persist, actuate, reset, destructive and outbound, and is refused permanent.
+/// The effects a call of `kind` counts as. A person's call that declares none runs as it is: older firmware
+/// declares few, and the view shows the item as undeclared (DEV-27). Everything else is [counted].
+pub fn counted_for(kind: ActorKind, effects: Effects) -> Effects {
+    if kind == ActorKind::Person && effects.is_empty() {
+        effects
+    } else {
+        counted(effects)
+    }
+}
+
+/// The effects a person is asked about before a call runs, by [default_policy]: those that lose data or cannot be
+/// undone. Only a caller that shows the question where the call was made holds the call (DEV-27).
+pub const PERSON_ASKED: Effects = Effects::DESTRUCTIVE.union(Effects::PERMANENT).union(Effects::RESET).union(Effects::PERSIST);
+
+/// The built-in policy: a person is asked for destructive, permanent, reset and persist ([PERSON_ASKED]) and may
+/// do the rest; an agent or a tool may read, edit and run jobs, is asked for persist, actuate, reset, destructive
+/// and outbound, and is refused permanent.
 pub fn default_policy() -> PolicyOwned {
     let all = Effects::NAMED.iter().fold(Effects::NONE, |acc, (bit, _)| acc.union(*bit));
     let free = Effects::READ.union(Effects::EDIT).union(Effects::JOB);
@@ -33,7 +48,10 @@ pub fn default_policy() -> PolicyOwned {
         .union(Effects::RESET)
         .union(Effects::DESTRUCTIVE)
         .union(Effects::OUTBOUND);
-    let mut rules = vec![rule(ActorMatch::Kind(ActorKind::Person), all, Decision::Allow)];
+    let mut rules = vec![
+        rule(ActorMatch::Kind(ActorKind::Person), PERSON_ASKED, Decision::Ask),
+        rule(ActorMatch::Kind(ActorKind::Person), all, Decision::Allow),
+    ];
     for kind in [ActorKind::Agent, ActorKind::Tool] {
         rules.push(rule(ActorMatch::Kind(kind), free, Decision::Allow));
         rules.push(rule(ActorMatch::Kind(kind), asked, Decision::Ask));
@@ -102,10 +120,10 @@ fn strictest(a: Decision, b: Decision) -> Decision {
 
 #[cfg(test)]
 mod tests {
-    use super::{Device, counted, decide, default_policy};
+    use super::{Device, PERSON_ASKED, counted, counted_for, decide, default_policy};
     use crate::tests::{agent, person};
-    use sw_api_types::{ActorMatch, Decision, DeviceMatchOwned, Effects, PolicyOwned, RoleOwned, RuleOwned};
-    use ww_api::prelude::MaxLen;
+    use sw_api_types::{ActorKind, ActorMatch, Decision, DeviceMatchOwned, Effects, PolicyOwned, RoleOwned, RuleOwned};
+    use ww_api::prelude::{MaxLen, UNib32};
 
     #[test]
     fn an_item_without_effects_counts_as_destructive() {
@@ -116,10 +134,27 @@ mod tests {
     }
 
     #[test]
-    fn the_default_lets_a_person_do_everything() {
+    fn the_default_asks_a_person_only_before_losing_something() {
         let policy = default_policy();
-        let all = Effects::NAMED.iter().fold(Effects::NONE, |acc, (bit, _)| acc.union(*bit));
-        assert_eq!(decide(&policy, &person(), Device::Role("pw0"), all).decision, Decision::Allow);
+        let free = Effects::READ
+            .union(Effects::EDIT)
+            .union(Effects::ACTUATE)
+            .union(Effects::OUTBOUND)
+            .union(Effects::JOB);
+        assert_eq!(decide(&policy, &person(), Device::Role("pw0"), free).decision, Decision::Allow);
+        for (bit, name) in Effects::NAMED.iter().filter(|(bit, _)| PERSON_ASKED.contains(*bit)) {
+            let decided = decide(&policy, &person(), Device::Role("pw0"), *bit);
+            assert_eq!((decided.decision, decided.asked), (Decision::Ask, *bit), "{name}");
+        }
+        assert_eq!(decide(&policy, &person(), Device::App, Effects::NONE).decision, Decision::Allow, "nothing to ask");
+    }
+
+    #[test]
+    fn a_person_runs_what_declares_no_effect_and_is_asked_about_an_unknown_one() {
+        assert_eq!(counted_for(ActorKind::Person, Effects::NONE), Effects::NONE);
+        assert_eq!(counted_for(ActorKind::Agent, Effects::NONE), Effects::DESTRUCTIVE, "agents as before");
+        let later = Effects(UNib32(Effects::EDIT.bits() | 1 << 12));
+        assert!(counted_for(ActorKind::Person, later).contains(Effects::DESTRUCTIVE));
     }
 
     #[test]

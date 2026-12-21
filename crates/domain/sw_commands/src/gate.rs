@@ -55,7 +55,7 @@ impl Authorize for Gate {
             device: asked.role.as_deref().map_or(Device::App, Device::Role),
             path: &asked.path,
             args: &asked.args,
-            effects: asked.effects,
+            effects: asked.declared,
             rights: asked.rights,
         };
         let ruling = self.process.actors.rule(&call, asked.start);
@@ -85,7 +85,9 @@ pub(crate) struct Asked {
     role: Option<String>,
     path: String,
     args: String,
-    /// What the call counts as.
+    /// What the call declares; the actors count it by who calls.
+    declared: Effects,
+    /// What the call counts as for an agent.
     effects: Effects,
     rights: Rights,
     /// A device call that acts on hardware: it gets an act.
@@ -96,10 +98,11 @@ pub(crate) struct Asked {
 
 impl Asked {
     fn of(process: &Process, cx: &CallContext, resource: &Resource<'_>) -> Self {
-        let effects = counted(match resource.access {
+        let declared = match resource.access {
             Access::Read | Access::Observe | Access::Introspect => Effects::READ,
             Access::Call | Access::Write | Access::Stream => resource.effects(),
-        });
+        };
+        let effects = counted(declared);
         let role = resource.mount.and_then(device_index).and_then(|at| process.devices.role(at));
         let path = match (resource.mount, &role) {
             (Some(mount), Some(role)) => {
@@ -117,6 +120,7 @@ impl Asked {
             key: BindingKey::of(cx, &path),
             role,
             path,
+            declared,
             effects,
             start: process.clock.now(),
         }
