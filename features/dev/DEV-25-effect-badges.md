@@ -2,7 +2,7 @@
 id: DEV-25
 title: Effect badges
 status: done
-summary: Each item shows its effects (wire_weaver API-58) as badges, their meaning on hover, a property's as those of its write; an item without any, as older firmware serves, says `undeclared` (`sw_tree_ui/src/effects.rs`).
+summary: Each item shows its effects (wire_weaver API-58) as badges, their meaning on hover.
 code:
   - crates/ui/sw_tree_ui/src/effects.rs
 tests:

@@ -114,11 +114,11 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 📋 [DEV-22 Show a hidden tab's panel from its toast](features/dev/DEV-22-show-a-hidden-tab.md): "Show in audio0" opens a second panel when the role's panel is behind another tab of its tile.
 - ✅ [DEV-23 A quantity call refused by the B135B](features/dev/DEV-23-a-quantity-call-refused.md): `can[0].set_termination(On(120 Ω))` failed with ArgsDesFailed.
 - ✅ [DEV-24 Values as Rust expressions](features/dev/DEV-24-values-as-rust-expressions.md): Arguments, property values, sink items, answers and stream items read and write as Rust: `Ok(Mode::Power)`, `Some(500)`, `q!(120 Ω)` (`sw_tree/src/value.rs`, wire_weaver CLT-103).
-- ✅ [DEV-25 Effect badges](features/dev/DEV-25-effect-badges.md): Each item shows its effects (wire_weaver API-58) as badges, their meaning on hover, a property's as those of its write; an item without any, as older firmware serves, says `undeclared` (`sw_tree_ui/src/effects.rs`).
+- ✅ [DEV-25 Effect badges](features/dev/DEV-25-effect-badges.md): Each item shows its effects (wire_weaver API-58) as badges, their meaning on hover.
 - ✅ [DEV-27 Ask before dangerous calls](features/dev/DEV-27-ask-before-dangerous-calls.md): In the view, a person's destructive or permanent call, or one with an effect the app doesn't know, asks first.
 - ✅ [DEV-28 Expand and collapse all](features/dev/DEV-28-expand-and-collapse-all.md): The header folds or unfolds the whole tree; a trait that holds traits does the same for itself and all below it.
 - ✅ [DEV-29 API docs](features/dev/DEV-29-api-docs.md): Each item's doc comment shows above it, a trait's definition docs too; the header's "Docs" switch hides them, saved with the view (`sw_tree_ui/src/docs.rs`).
-- ✅ [DEV-30 Stream controls](features/dev/DEV-30-stream-controls.md): A watched stream shows its rate over the last 2 s and the items lost when the view fell behind; Pause holds the items shown while counting on, Clear forgets items and counts (`sw_tree/src/watch.rs`, `sw_tree_ui/src/stream.rs`).
+- ✅ [DEV-30 Stream controls](features/dev/DEV-30-stream-controls.md): A watched stream shows its rate over the last 2 s and the items lost when the view fell behind.
 - ✅ [DEV-31 Hub tests flake under load](features/dev/DEV-31-hub-tests-flake-under.md): Hub tests no longer time out on a loaded PC, as a port's maker sets its call deadline.
 
 ## Power (`PWR`)
