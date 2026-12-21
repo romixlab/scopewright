@@ -20,6 +20,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Fixed
 
 - A stream recorded again in one session draws its events live, not only after Stop (TL-273).
+- The demo's zooms show the span each step names again, not a spot the glide lagged behind on (PLAT-57).
 
 ## [0.32.0] - 2026-12-21
 

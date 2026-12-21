@@ -49,7 +49,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   `scopewright/tests/it/demo_loop.rs`).
 - ✅ **PLAT-57 Demo deep zoom**: the loop zooms into one lit pixel of scene 1's word down to single samples, and the
   word appears again at each level. The column it dives into is marked as scene 1 ends. The director moves the demo's
-  own view on the loop's time, so the zoom pauses with the loop (`crates/domain/sw_demo/src/zoom.rs`).
+  own view on the loop's time, so the zoom pauses with the loop (`crates/domain/sw_demo/src/zoom.rs`). Each frame of a
+  zoom sets the view at once: the camera eases it, not the timeline's glide. Test: `sw_timeline_ui/tests/it/demo.rs`
+  `the_zooms_show_the_span_the_camera_says_in_every_frame`.
 - ✅ **PLAT-58 Demo sound**: scene 3 records a 6 s sound: noise whose loudness follows the letters. Then its
   spectrogram (TL-10), computed as the app computes one, paints the wordmark in 2 s. The sound is an inverse STFT of
   the wordmark's outline rasterized (`crates/domain/sw_demo/src/synth.rs`, `wordmark.rs`, `scene/sound.rs`).
