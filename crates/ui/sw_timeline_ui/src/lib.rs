@@ -536,6 +536,11 @@ impl TimelinePanel {
         self.demo.xy_points()
     }
 
+    /// What drawing the demo loop's XY tile took in the last frame, while its scene shows it (PLAT-59).
+    pub fn demo_xy_cost(&self) -> Option<eventfull_timeline::xy::XyCost> {
+        self.demo.xy_cost()
+    }
+
     /// Where the demo loop's newest time stands across the view, a share of its width from the left (PLAT-56); none
     /// while no scene shows.
     pub fn demo_place(&self) -> Option<f64> {

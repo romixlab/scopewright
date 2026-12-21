@@ -6454,6 +6454,7 @@ dependencies = [
  "ww_i2c",
  "ww_si",
  "ww_snapshots",
+ "ww_tape",
  "ww_uart",
 ]
 

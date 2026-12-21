@@ -4,19 +4,20 @@
 //! A minimized window holds it too. A scene that draws two series against each other gets an XY tile right of the
 //! timeline, beside its lanes (PLAT-59).
 
+use crate::xy::PairRead;
 use crate::{CLOCK_NAME, app_bar, hints, view_on};
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::surface::SurfaceProvider;
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::{Frame, Timeline};
-use eventfull_timeline::xy::XyView;
+use eventfull_timeline::xy::{XyCost, XyView};
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::heatmap::AxisDirection;
 use eventfull_view::xy::{Bounds, XyTransform, YAxis};
 use eventfull_view::{LayoutOwned, Orientation, PlaySource, Selection, Speed, ViewContext, ViewState};
 use std::sync::Arc;
 use std::time::Duration;
-use sw_api_types::ww_si::{Micros, Millis, Secs};
+use sw_api_types::ww_si::{Micros, Secs};
 use sw_api_types::{SeriesChannel, TrackPair};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_demo::{Camera, Director, Lane, LaneKind, XyPair};
@@ -52,9 +53,6 @@ const XY_SHARE: f32 = 0.45;
 
 /// The width the timeline keeps beside the XY tile: the lane headers and the start card at its full width.
 const TIMELINE_MIN_PX: f32 = 580.0;
-
-/// How often the XY tile reads its path again while the path grows.
-const XY_READ_EVERY: Millis<u32> = Millis::new(100);
 
 /// The scene time the view shows while it follows the recording.
 const FOLLOW_SPAN: Secs<u32> = Secs::new(3);
@@ -134,6 +132,11 @@ impl Demo {
     pub(crate) fn xy_points(&self) -> Option<usize> {
         let tile = self.playing.as_ref()?.shown.as_ref()?.tile.as_ref()?;
         Some(tile.view.path().map_or(0, |layer| layer.path.len()))
+    }
+
+    /// What drawing the XY tile took in the last frame, while a scene shows it.
+    pub(crate) fn xy_cost(&self) -> Option<XyCost> {
+        Some(self.playing.as_ref()?.shown.as_ref()?.tile.as_ref()?.view.cost())
     }
 
     /// Time into the loop, while it plays or is paused.
@@ -408,7 +411,7 @@ impl Shown {
             return Ok(());
         };
         let tile = self.tile.get_or_insert_with(|| Tile::new(captures));
-        tile.read(ui.input(|i| i.time), (captures, pair))?;
+        tile.read(captures, pair)?;
         if rect.height() > 0.0 && rect.width() > 0.0 {
             tile.show(ui, rect, theme, pair);
         }
@@ -448,11 +451,11 @@ impl Shown {
     }
 }
 
-/// The XY tile beside the timeline: two series of the scene drawn against each other, read again as they grow.
+/// The XY tile beside the timeline: two series of the scene drawn against each other, read on as they grow.
 struct Tile {
     view: XyView,
-    /// egui's time of the last read, in seconds; none before the first.
-    read_at: Option<f64>,
+    /// The path's read, while it grows.
+    reading: Option<PairRead>,
     /// The last read came once the path stopped growing: it is whole and no read follows.
     whole: bool,
 }
@@ -462,24 +465,29 @@ impl Tile {
     fn new(captures: &Captures) -> Self {
         Self {
             view: XyView::new(&ViewContext::new(captures.clock().key())),
-            read_at: None,
+            reading: None,
             whole: false,
         }
     }
 
-    /// Reads `pair` of `captures` again at egui's time `now` when [XY_READ_EVERY] passed and the path still grew at
-    /// the last read.
-    fn read(&mut self, now: f64, (captures, pair): (&Captures, XyPair)) -> Result<(), String> {
-        let every = f64::from(XY_READ_EVERY.get()) / 1_000.0;
-        if self.whole || self.read_at.is_some_and(|at| now - at < every) {
+    /// Reads what the path of `pair` in `captures` grew by since the last frame, until it is whole.
+    fn read(&mut self, captures: &Captures, pair: XyPair) -> Result<(), String> {
+        if self.whole {
             return Ok(());
         }
-        let channel = |track| SeriesChannel { track, channel: 0 };
-        let tracks = TrackPair { run: pair.run, x: channel(pair.x), y: channel(pair.y) };
-        let layer = crate::xy::read_pair(captures, tracks).map_err(|e| e.to_string())?;
-        self.view.set_path(Some(layer));
-        self.read_at = Some(now);
-        self.whole = !pair.growing;
+        match (&mut self.reading, self.view.path_mut()) {
+            (Some(reading), Some(path)) => reading.read_on(captures, path, pair.growing).map_err(|e| e.to_string())?,
+            _ => {
+                let channel = |track| SeriesChannel { track, channel: 0 };
+                let tracks = TrackPair { run: pair.run, x: channel(pair.x), y: channel(pair.y) };
+                let (reading, layer) = PairRead::begin(captures, tracks, pair.growing).map_err(|e| e.to_string())?;
+                self.view.set_path(Some(layer));
+                self.reading = Some(reading);
+            }
+        }
+        if !pair.growing {
+            (self.reading, self.whole) = (None, true);
+        }
         Ok(())
     }
 

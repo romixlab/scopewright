@@ -1,6 +1,7 @@
 //! A series lane's menu offers Analyse ▸ XY with ▸ each other channel of its run: it opens the XY view bound to the
 //! pair (TL-262). The view draws the first channel across and the second up, and shares the timeline's view context: a
-//! click on the path puts the cursor at that sample's time, on the session's clock.
+//! click on the path puts the cursor at that sample's time, on the session's clock. While its run records, a frame reads
+//! only the samples written since the last (eventfull's TL-271).
 
 use crate::session::TestSession;
 use crate::sound::{opened_at, opened_channels, person_at_held};
@@ -8,11 +9,16 @@ use crate::views::{beside, click, opened_from, shared};
 use crate::{Side, State, harness_of, settle};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
+use eventfull_time::ClockKey;
 use std::f64::consts::TAU;
+use std::num::{NonZeroU16, NonZeroU32};
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::{SeriesChannel, TrackPair};
+use sw_capture::eventfull_store::SeriesWriter;
+use sw_capture::{Capture, SeriesTrack, Tick, TrackHints};
 use sw_timeline_ui::{TimelinePanel, XY_VIEW, XyWidget};
-use ww_si::Nanos;
+use ww_si::{Magnitude, Nanos};
+use ww_tape::Element;
 
 /// The clip's rate, in frames a second.
 const RATE: u32 = 8_000;
@@ -83,6 +89,94 @@ fn analyse_xy_with_draws_a_stereo_clips_channels_as_a_circle_and_a_click_moves_t
         Some(at_ns),
         "the sample's time on the session's clock"
     );
+}
+
+/// Two tracks of a run being written, drawn against each other.
+struct Growing {
+    capture: Capture,
+    x: SeriesWriter,
+    y: SeriesWriter,
+    pair: TrackPair,
+}
+
+/// The two tracks of `capture`, no sample written yet.
+fn growing(mut capture: Capture) -> Growing {
+    let mut add = |label| {
+        let shape = SeriesTrack {
+            label,
+            dimensions: &[],
+            channels: NonZeroU16::MIN,
+            element: Element::F32,
+            rate: NonZeroU32::new(RATE).expect("not 0"),
+            scale: Magnitude::ONE,
+        };
+        capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track")
+    };
+    let ((x_track, x), (y_track, y)) = (add("across"), add("up"));
+    let channel = |track| SeriesChannel { track, channel: 0 };
+    let pair = TrackPair { run: capture.id(), x: channel(x_track), y: channel(y_track) };
+    Growing { capture, x, y, pair }
+}
+
+/// Samples `range` of the circle, as `part` takes them of the angle.
+fn arc(range: std::ops::Range<u32>, part: impl Fn(f32) -> f32) -> Vec<f32> {
+    range.map(|n| part(std::f32::consts::TAU * n as f32 / FRAMES as f32)).collect()
+}
+
+/// The points of the view beside the timeline, and what the last frame traced: paths whole, and samples added.
+fn drawn(h: &Harness<'_, State>) -> (usize, usize, usize) {
+    let cost = xy(h).cost().expect("drawn");
+    (xy(h).path().expect("the path read").path.len(), cost.traced_whole, cost.traced_on)
+}
+
+/// Draws the pair of `run` while it is written and after it ends; the first point's tick is `first_ns`.
+fn follows(commands: &TestSession, run: Growing, first_ns: i64) {
+    let Growing { capture, mut x, mut y, pair } = run;
+    x.push_samples(&arc(0..1_000, f32::cos)).expect("written");
+    y.push_samples(&arc(0..1_000, f32::sin)).expect("written");
+    let mut h = harness_of(commands.clone(), TimelinePanel::default());
+    settle(&mut h);
+    beside(&mut h, Side::Xy(Box::new(XyWidget::on(pair))));
+    assert_eq!(xy(&h).error(), None);
+    assert_eq!(drawn(&h), (1_000, 0, 0), "what was written, and nothing drawn again");
+
+    x.push_samples(&arc(1_000..1_500, f32::cos)).expect("written");
+    y.push_samples(&arc(1_000..1_400, f32::sin)).expect("written");
+    h.step();
+    assert_eq!(drawn(&h), (1_400, 0, 400), "the next frame adds the samples both tracks have, and only those");
+    y.seal().expect("sealed");
+    y.push_samples(&arc(1_400..1_450, f32::sin)).expect("written");
+    h.step();
+    assert_eq!(drawn(&h), (1_450, 0, 50), "across a seal too");
+
+    drop((x, y));
+    capture.close().expect("closed");
+    h.step();
+    assert_eq!(drawn(&h), (1_500, 0, 50), "the run ended: up holds its last value for the rest");
+    h.step();
+    assert_eq!(drawn(&h), (1_500, 0, 0), "and is read no more");
+    let path = &xy(&h).path().expect("the path read").path;
+    assert_eq!(path.tick(0), Some(Tick(first_ns)), "on the session's clock");
+    assert_eq!(path.pieces(), [0], "one line, not cut where a read ended");
+}
+
+#[test]
+fn a_run_that_records_is_read_on_each_frame() {
+    let (actors, clock) = person_at_held();
+    let commands = TestSession::new(actors, clock);
+    let run = growing(commands.captures().begin(1).expect("a run"));
+    follows(&commands, run, 0);
+}
+
+#[test]
+fn a_run_on_a_files_clock_is_read_on_at_its_place_in_the_session() {
+    let (actors, clock) = person_at_held();
+    let commands = TestSession::new(actors, clock);
+    let captures = commands.captures();
+    let file = ClockKey(0x5357_7465_7374);
+    let run = growing(captures.begin_file(1, file, None).expect("a run"));
+    captures.place_file(file, Tick(START_NS)).expect("placed");
+    follows(&commands, run, START_NS);
 }
 
 #[test]

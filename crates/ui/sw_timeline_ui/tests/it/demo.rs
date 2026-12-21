@@ -153,6 +153,12 @@ fn pwm_shows(h: &Harness<'_, State>) -> bool {
 fn the_pwm_scene_draws_the_word_in_its_xy_tile_then_zooms_into_the_carrier() {
     let (mut h, _) = demo_sized(WIDE);
     step_to(&mut h, Micros::new(33_000_000));
+    let before = h.state().panel.demo_xy_points().expect("the XY tile beside the lanes");
+    h.step();
+    let grown = h.state().panel.demo_xy_points().expect("the XY tile beside the lanes") - before;
+    let cost = h.state().panel.demo_xy_cost().expect("the tile drawn");
+    assert!(grown > 0, "a frame reads the samples written since the last");
+    assert_eq!((cost.traced_whole, cost.traced_on), (0, grown), "and draws only those");
     pause(&mut h);
     assert!(pwm_shows(&h) && !sound_shows(&h), "the PWM records in a store of its own");
     let drawn = h.state().panel.demo_xy_points().expect("the XY tile beside the lanes");
