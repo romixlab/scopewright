@@ -53,5 +53,5 @@ about 8 minutes after the download. The app is `target\release\scopewright.exe`.
   standard input and output, so it works as on Linux.
 - The 3D mouse page says that the build has no 3D mouse: the app reads it through spacenavd, which runs only on Linux
   and macOS.
-- `just test` needs cargo-nextest (`cargo install --locked cargo-nextest`). `just lint` needs spirit_level, which
-  runs on Linux only.
+- `just test` needs cargo-nextest (`cargo install --locked cargo-nextest`). `just coverage` also needs
+  cargo-llvm-cov (`cargo install --locked cargo-llvm-cov`). `just lint` needs spirit_level, which runs on Linux only.

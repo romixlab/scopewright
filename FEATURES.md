@@ -459,9 +459,12 @@ This file is the single source of truth for what Scopewright does, what is broke
   REV in Cargo.lock. LIB is eventfull, vhrd_egui, wire_weaver, or any crate of a git dependency. Crates named after
   REV move the git dependencies LIB shares to their newest commit. Cargo moves only the part LIB uses, and nextest
   refuses a repo at two commits. A library runs it in a check checkout before its release tag (`justfile`).
-
-## Agents (`AI`)
-
+- ✅ **PLAT-66 Test coverage**: `just coverage` runs the nextest suite under cargo-llvm-cov, without the doctests
+  (their coverage needs nightly). It writes `target/coverage/lcov.info`, the HTML report in `target/coverage/html`
+  and the line coverage per crate as a Markdown table in `target/coverage/summary.md`, made by eventfull's
+  `eventfull-coverage` from the commit Cargo.lock pins. CI's coverage job, on pushes to next and main and on pull
+  requests, puts the table in the run's summary and keeps the lcov file as an artifact. No outside service, no
+  threshold that fails the run (`justfile`, `.github/workflows/ci.yml`).
 - ✅ **AI-1 Command API**: every action is a command of one wire_weaver API (`sw_api`), with a typed input, a typed
   result and an effect. The panels, the palette, the command line and MCP all call it (`sw_commands`). The shared
   types (`sw_api_types`), the seven areas' traits (`crates/contracts/sw_*_api`) and the root `ScopewrightApi` with
