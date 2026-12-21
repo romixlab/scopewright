@@ -1,7 +1,8 @@
 # Changelog
 
 All notable changes to Scopewright. The format follows [Keep a Changelog](https://keepachangelog.com/), versions
-follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURES.md](FEATURES.md).
+follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [features/](features), indexed in
+[FEATURES.md](FEATURES.md).
 
 ## [Unreleased]
 
@@ -18,6 +19,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Changed
 
+- FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
 - vhrd_egui 0.77.1: the launcher starts on dead handles; a tile's light explains itself on hover (CHR-50, WID-14).
 - The device API view reads and writes values as Rust expressions, quantities as q!(120 Ω), not JSON (DEV-24).
 - A struct argument in the device API view gets an editor per field (DEV-24).
