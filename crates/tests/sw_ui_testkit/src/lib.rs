@@ -6,6 +6,7 @@ use sw_fake_device as _;
 use egui::{Ui, Vec2};
 use egui_kittest::{Harness, SnapshotOptions};
 use im_promise::Manual;
+use std::sync::Arc;
 use sw_commands::SettledTasks;
 
 /// How many times a frame waits for the session's work and runs the calls that work answered, at most: each round may
@@ -77,6 +78,23 @@ pub fn settled<S: 'static>(size: Vec2, manual: Manual, mut ui: impl FnMut(&mut S
     let frame = move |frame_ui: &mut Ui, state: &mut S| {
         calls.frame(frame_ui.ctx());
         ui(state, frame_ui);
+    };
+    Harness::builder().with_size(size).wgpu().build_ui_state(frame, state)
+}
+
+/// [settled], and at the end of each frame [Calls::settle_with] the session's work in `tasks`: a call or a piece of
+/// work a frame starts has ended by the next frame, however slow the machine.
+pub fn settled_with<S: 'static>(
+    size: Vec2,
+    (manual, tasks): (Manual, Arc<SettledTasks>),
+    mut ui: impl FnMut(&mut S, &mut Ui) + 'static,
+    state: S,
+) -> Harness<'static, S> {
+    let mut calls = Calls::new(manual);
+    let frame = move |frame_ui: &mut Ui, state: &mut S| {
+        calls.frame(frame_ui.ctx());
+        ui(state, frame_ui);
+        calls.settle_with(&tasks);
     };
     Harness::builder().with_size(size).wgpu().build_ui_state(frame, state)
 }

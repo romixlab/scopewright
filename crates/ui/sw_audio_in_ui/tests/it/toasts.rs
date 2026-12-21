@@ -4,7 +4,7 @@ use super::{AT_96K, Bench, click, until, until_shown};
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use eventfull_audio_in::{FakeEndpoint, FakeStep};
+use eventfull_audio_in::{FakeEndpoint, FakeStep, StopCauseOwned};
 use sw_audio_in::Act;
 use sw_audio_in_ui::TakeToasts;
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
@@ -26,8 +26,7 @@ fn window(bench: &Bench) -> Harness<'static, Window> {
         assert_eq!(window.toasts.poll(ui.ctx()), None);
         window.asked = window.toasts.show(ui.ctx()).or(window.asked.take());
     };
-    let mut h = sw_ui_testkit::settled(vec2(720.0, 400.0), manual, frame, window);
-    ve_theme::setup(&h.ctx);
+    let mut h = bench.settled(vec2(720.0, 400.0), manual, frame, window);
     h.run_steps(20);
     h
 }
@@ -44,6 +43,7 @@ fn a_gap_and_a_device_gone_raise_a_toast_each() {
     assert!(h.query_by_label_contains("audio0:").is_none(), "nothing happened yet");
 
     bench.act(Act::Record);
+    bench.until_stopped(&StopCauseOwned::DeviceGone);
     until_shown(&mut h, "audio0: device gone");
     until_shown(&mut h, "audio0: 960 frames lost");
     h.run_steps(2);
@@ -61,6 +61,7 @@ fn a_toast_closes_on_its_cross_and_a_stop_asked_raises_none() {
     bench.act(Act::Format(Some(AT_96K)));
     let mut h = window(&bench);
     bench.act(Act::Record);
+    bench.until_stopped(&StopCauseOwned::DeviceGone);
     until_shown(&mut h, "audio0: device gone");
     // an egui area finds its place in its first frames
     h.run_steps(2);
@@ -75,6 +76,7 @@ fn a_toast_closes_on_its_cross_and_a_stop_asked_raises_none() {
     bench.act(Act::Record);
     h.run_steps(10);
     bench.act(Act::Stop);
+    bench.until_stopped(&StopCauseOwned::Caller);
     h.run_steps(20);
     assert!(h.query_by_label_contains("audio0:").is_none(), "the person asked for it");
 }

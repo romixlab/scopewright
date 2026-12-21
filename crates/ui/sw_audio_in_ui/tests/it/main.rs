@@ -12,17 +12,20 @@ use egui::accesskit::Role;
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use eventfull_audio_in::{Consent, Container, FakeEndpoint, FakeInput, Format, Gain, SessionOwned, SessionState, UMC202HD_ID};
+use eventfull_audio_in::{
+    Consent, Container, EventOwned, FakeEndpoint, FakeInput, Format, Gain, SessionOwned, SessionState, StopCauseOwned, UMC202HD_ID,
+};
 use futures_lite::future::block_on;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use sw_actors::{Actors, Settings as Grants};
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned};
 use sw_api::sw_devices_api::Hub as _;
-use sw_audio_in::{Act, Card, Reach};
+use sw_audio_in::{Act, Card, Reach, Readings};
 use sw_audio_in_ui::AudioInPanel;
-use sw_commands::{Clock as _, Commands, SystemClock, Threads};
+use sw_commands::{Clock as _, Commands, SettledTasks, SystemClock};
 use sw_devices::{FakeHub, SOUND_KEY_PREFIX, SoundPort};
-use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
+use ve_basics::calls::im_promise::{Manual, Runtime, Settings as PromiseSettings, Wake};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
@@ -38,8 +41,16 @@ const SIZE: egui::Vec2 = vec2(720.0, 900.0);
 /// The panel's size in the tests that click: every fold in view, so a click lands.
 const TALL: egui::Vec2 = vec2(720.0, 2000.0);
 
-/// Most frames a test waits for a condition: far more than a request through the session's threads takes.
+/// Most frames a test waits for a condition: each frame ends once the session's work it started ended, so a request
+/// answers within a few frames and a read on a timer of the panel within a few hundred.
 const STEPS_MAX: usize = 10_000;
+
+/// Longest a test waits for the fake card's own thread to come to an event, such as its device gone: the thread runs
+/// beside the frames, so only the wall clock bounds it.
+const CARD_WAIT_MAX: Duration = Duration::from_secs(60);
+
+/// How often a test reads the fake card again while it waits for its thread.
+const CARD_READ_EVERY: Duration = Duration::from_millis(2);
 
 /// A level in decibels.
 fn db(level: f32) -> Gain {
@@ -49,6 +60,8 @@ fn db(level: f32) -> Gain {
 /// A session of the person with the fake card `endpoint` under [`ROLE`], its library in a scratch folder.
 struct Bench {
     api: sw_api::Caller,
+    /// The session's background work, which each frame of the harness waits for.
+    tasks: Arc<SettledTasks>,
     _root: tempfile::TempDir,
 }
 
@@ -56,7 +69,8 @@ impl Bench {
     fn new(endpoint: FakeEndpoint) -> Self {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
-        let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
+        let tasks = Arc::new(SettledTasks::new());
+        let commands = Commands::new(Arc::new(actors), clock, tasks.clone(), [1; 16]);
         let root = tempfile::tempdir().expect("a scratch folder");
         commands.use_folders(sw_paths::Folders::under(root.path().to_owned()));
         let mut input = FakeInput::new(endpoint);
@@ -68,7 +82,7 @@ impl Bench {
         let key = DeviceKeyOwned(MaxLen::new(format!("{SOUND_KEY_PREFIX}{UMC202HD_ID}")).expect("short"));
         block_on(api.hub().bind(&cx, role.clone(), key)).expect("the card is found");
         block_on(api.hub().connect(&cx, role)).expect("bound");
-        Self { api, _root: root }
+        Self { api, tasks, _root: root }
     }
 
     /// The card as an agent reads it.
@@ -84,12 +98,52 @@ impl Bench {
         block_on(sw_audio_in::act::act(self.api.clone(), ROLE.to_owned(), act)).expect("the card takes it");
     }
 
-    /// The panel, settled; its calls run on a manual runtime, settled at the start of each frame.
+    /// Waits until the card's readings show what `done` holds of them: what the card's own thread does, such as
+    /// the levels of a window or the end of a take, comes beside the frames.
+    fn until_card(&self, what: &str, done: impl Fn(&Readings) -> bool) {
+        let start = Instant::now();
+        loop {
+            let read = block_on(sw_audio_in::read::readings(self.api.clone(), ROLE.to_owned())).expect("reads");
+            if read.as_ref().is_some_and(&done) {
+                return;
+            }
+            if start.elapsed() > CARD_WAIT_MAX {
+                let take = read.as_ref().map(|read| (read.take.as_ref().map(|take| &take.marks), read.running()));
+                panic!("{what}: not within {CARD_WAIT_MAX:?}; the take's marks, and whether it runs: {take:?}");
+            }
+            std::thread::sleep(CARD_READ_EVERY);
+        }
+    }
+
+    /// Waits until the card's stream stopped for `cause` and, for a cause the take marks, its take holds the mark.
+    fn until_stopped(&self, cause: &StopCauseOwned) {
+        self.until_card(&format!("stopped for {cause:?}"), |read| {
+            let stopped = read.counters.as_ref().and_then(|counters| counters.stopped.as_ref()) == Some(cause);
+            let marks = read.take.as_ref().map_or(&[][..], |take| &take.marks);
+            let marked = marks.iter().any(|mark| matches!(&mark.event, EventOwned::Stopped { cause: told } if told == cause));
+            stopped && (marked || *cause == StopCauseOwned::Caller)
+        });
+    }
+
+    /// A harness of `size` drawing `state` with `ui`; its calls run on `manual`, and each frame ends once the calls
+    /// and the session's work it started ended.
+    fn settled<S: 'static>(
+        &self,
+        size: egui::Vec2,
+        manual: Manual,
+        ui: impl FnMut(&mut S, &mut egui::Ui) + 'static,
+        state: S,
+    ) -> Harness<'static, S> {
+        let h = sw_ui_testkit::settled_with(size, (manual, self.tasks.clone()), ui, state);
+        ve_theme::setup(&h.ctx);
+        h
+    }
+
+    /// The panel, settled; its calls run on a manual runtime, settled at the start and the end of each frame.
     fn panel(&self) -> Harness<'static, AudioInPanel> {
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
         let panel = AudioInPanel::new(self.api.clone().promises(runtime), ROLE.to_owned());
-        let mut h = sw_ui_testkit::settled(TALL, manual, AudioInPanel::ui, panel);
-        ve_theme::setup(&h.ctx);
+        let mut h = self.settled(TALL, manual, AudioInPanel::ui, panel);
         h.run_steps(6);
         h
     }
@@ -192,6 +246,7 @@ fn record_and_stop_in_the_panel_record_the_card_and_show_its_readings() {
     });
     click(&mut h, "Record");
     until(&mut h, "recording", |h| h.state().phase() == sw_audio_in::Phase::Recording);
+    bench.until_card("a window's levels", |read| read.levels.is_some());
     until_shown(&mut h, "Levels, dBFS");
     assert!(
         h.get_by_role_and_label(Role::Button, "Probe again").accesskit_node().is_disabled(),

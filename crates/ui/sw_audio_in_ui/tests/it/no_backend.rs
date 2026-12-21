@@ -11,7 +11,7 @@ use sw_actors::{Actors, Settings as Grants};
 use sw_audio_in::Reach;
 use sw_audio_in::place::Place;
 use sw_audio_in_ui::{AudioInPanel, Form, View, draw};
-use sw_commands::{Clock as _, Commands, SystemClock, Threads};
+use sw_commands::{Clock as _, Commands, SettledTasks, SystemClock};
 use sw_devices::{FakeHub, SoundPort};
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 
@@ -27,14 +27,15 @@ fn linux() -> MissingOwned {
 fn panel(why: MissingOwned) -> (Harness<'static, AudioInPanel>, tempfile::TempDir) {
     let clock = Arc::new(SystemClock::new());
     let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
-    let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
+    let tasks = Arc::new(SettledTasks::new());
+    let commands = Commands::new(Arc::new(actors), clock, tasks.clone(), [1; 16]);
     let root = tempfile::tempdir().expect("a scratch folder");
     commands.use_folders(sw_paths::Folders::under(root.path().to_owned()));
     let port = SoundPort::new(Arc::new(FakeHub::new()), Arc::new(NoBackend::new(why)));
     commands.use_hub(Arc::new(port));
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
     let panel = AudioInPanel::new(commands.caller().promises(runtime), ROLE.to_owned());
-    let mut h = sw_ui_testkit::settled(super::TALL, manual, AudioInPanel::ui, panel);
+    let mut h = sw_ui_testkit::settled_with(super::TALL, (manual, tasks), AudioInPanel::ui, panel);
     ve_theme::setup(&h.ctx);
     h.run_steps(6);
     (h, root)
