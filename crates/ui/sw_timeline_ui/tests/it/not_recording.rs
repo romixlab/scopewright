@@ -16,7 +16,9 @@ const S: i64 = 1_000_000_000;
 fn stop_at(bench: &Bench, at_ns: i64) {
     bench.clock.now_ns.store(at_ns, Ordering::SeqCst);
     let served = bench.commands.clone().served();
-    bench.run(async { served.capture().stop(&CallContext::local(), None).await }).expect("a recording runs");
+    bench
+        .run(async { served.capture().stop(&CallContext::local(), None).await })
+        .expect("a recording runs");
 }
 
 /// Asserts that `got` starts within 10 ms after `from_ns` and ends at `to_ns`.
