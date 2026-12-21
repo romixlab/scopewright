@@ -188,7 +188,8 @@ This file is the single source of truth for what Scopewright does, what is broke
   a setting force one, as rerun's web viewer does.
   - Published per device API version. Every crate but the native binary, the worker and test support compiles for
     wasm32 (`crates.toml`).
-  - Blocked upstream: vhrd_egui's `ve_shell` reaches `rustix` on wasm32.
+  - Left before `scopewright` compiles for wasm32: a browser clock and task runner in place of `SystemClock` and
+    `Threads`, and `sw_devices` as a dependency there too (`crates/product/scopewright/src/session.rs`).
 - ✅ **PLAT-7 Logo**: a rising edge caught by the two trigger arrows, in red, black and grey
   (`assets/logo/trigger/`). `deploy/scopewright.svg` is the window and launcher icon (`just icon`); the README header
   comes in light and dark. The earlier trace S stays in `assets/logo/trace-s/`.
