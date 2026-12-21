@@ -12,8 +12,9 @@ use crate::unsaved::Unsaved;
 use crate::who::{Doer, WhoTrack};
 use logweaver_marks::Text;
 use sw_api_types::eventfull_core::TypedItemOwned;
-use sw_api_types::{ActViewOwned, ActorId, RunId, SessionTime, TAPE_NAME_MAX, TapeId, TapeRun, TimeRange, TrackId};
-use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures, Tick, TickSpan};
+use sw_api_types::{ActViewOwned, ActorId, RunId, SessionTime, TAPE_NAME_MAX, TapeId, TapeRun, TimeRange, TrackId, TrackRef};
+use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures};
+use sw_items::i2c::I2cCallOwned;
 use ww_api::prelude::MaxLen;
 
 /// Most tapes a session holds at once: as many as `session.tapes.list` lists.
@@ -197,8 +198,8 @@ impl Tapes {
     }
 
     /// Stops the recording at `now` and gives its tape and run; the next act opens a bench run. `None` when nothing
-    /// records. An item that arrives later is not written. The run shows over its tracks from its start to the stop,
-    /// over what an earlier recording of them showed there (TL-261).
+    /// records. An item that arrives later is not written. Each track still recorded shows from where its stream
+    /// joined up to the stop, over what an earlier recording of it showed there (TL-261).
     ///
     /// # Panics
     ///
@@ -212,17 +213,11 @@ impl Tapes {
         tape.stored = false;
         let run = tape.runs.iter_mut().find(|run| run.id() == id).expect("located");
         run.end = Some(now);
-        run.recorder = None;
+        let ended = crate::run::end(core::mem::take(&mut run.live));
         if let Some(Err(error)) = run.capture.as_ref().map(Capture::seal) {
             not_shown(&error);
         }
-        let tracks: Vec<TrackId> = run.devices.iter().map(|device| device.id).collect();
-        // what it holds shows from its start up to the stop, the last item included
-        let during = TickSpan::new(Tick(run.start().raw()), Tick(now.raw().saturating_add(1)));
-        let shown = during.map(|span| self.captures.show_over(id, &tracks, (self.captures.session().key(), span)));
-        if let Some(Err(error)) = shown {
-            not_shown(&error);
-        }
+        self.show_ended(id, ended, now);
         let tape = self.tapes.get(at).expect("located");
         Some((tape, tape.run(id).expect("located")))
     }
@@ -376,6 +371,13 @@ impl Tapes {
     }
 
     /// The run `run`, which the session holds.
+    /// Run `run` to write, beside the store it is written to.
+    pub(crate) fn run_in_store(&mut self, run: RunId) -> (&mut Run, &Captures) {
+        let (at, nth) = self.locate(run).expect("a run of the session");
+        let run = self.tapes.get_mut(at).and_then(|tape| tape.runs.get_mut(nth)).expect("located");
+        (run, &self.captures)
+    }
+
     pub(crate) fn run_mut(&mut self, run: RunId) -> &mut Run {
         let (at, nth) = self.locate(run).expect("a run of the session");
         self.tapes.get_mut(at).and_then(|tape| tape.runs.get_mut(nth)).expect("located")
@@ -487,12 +489,28 @@ pub(crate) fn default_name(id: TapeId) -> MaxLen<String, TAPE_NAME_MAX> {
     MaxLen::new(format!("tape-{}", id.0)).expect("tape-N is shorter than TAPE_NAME_MAX")
 }
 
-/// A stopped run is not sealed or not shown over its tracks, because of `error`: its items stay readable from memory,
-/// yet may have no lasting place or no lanes.
-fn not_shown(error: &CaptureError) {
+/// A run is not sealed, not shown over a track, or its open put not taken back, because of `error`: its items stay
+/// readable from memory, yet may have no lasting place or no lanes, or a lane may read as still recording.
+pub(crate) fn not_shown(error: &CaptureError) {
     logweaver_marks::warn!(
         name: "tape.not_shown",
-        "a stopped run is not sealed and shown: {error}",
+        "a run is not sealed or shown as it should: {error}",
         error: str = Text::format(format_args!("{error}")).as_str()
     );
+}
+
+impl Tapes {
+    /// Writes `call` on the track of the bus `bus` of the device of role `device` on the current run, opening a bench
+    /// run when there is none.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError] when a bench run cannot be opened or the call cannot be written.
+    pub fn record_i2c(&mut self, call: &I2cCallOwned, device: &str, bus: &str) -> Result<TrackRef, TapeError> {
+        let at = self.bench_run(sw_api_types::SessionTime::new(call.start))?;
+        let run = self.run_mut(at.run);
+        let capture = run.capture.as_mut().expect("the current run is written");
+        let track = run.buses.push(capture, call, (device, bus)).map_err(|e| TapeError::Track(TrackError::Bus(e)))?;
+        Ok(TrackRef { run: at.run, track })
+    }
 }

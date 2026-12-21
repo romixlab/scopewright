@@ -8,6 +8,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Changed
 
 - A remote session's Sound cards group says Windows gives it Remote Audio, not this PC's own (DEV-19, eventfull AUD-12).
+- In the Sources tool, each source starts or stops on its own while others record; Stop still ends all (TL-275).
+- `capture.record` adds sources to the running recording; `capture.stop` takes the sources to stop (TL-275).
+- The audio input panel's Stop stops its card alone; the session's other sources go on recording (TL-275).
+
+### Fixed
+
+- A stream recorded again in one session draws its events live, not only after Stop (TL-273).
 
 ## [0.32.0] - 2026-12-21
 

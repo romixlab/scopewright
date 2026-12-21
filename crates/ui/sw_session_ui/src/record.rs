@@ -1,4 +1,5 @@
-//! The record controls: Record with the sources picked, or Stop with the length of the recording that runs.
+//! The record controls: Record with the sources picked, or Stop of every source with the length of the recording that
+//! runs.
 
 use crate::model::{Command, Key, Now, Shown};
 use crate::tree::why_not;
@@ -13,7 +14,7 @@ use ww_si::prefix::Nano;
 
 /// The Record button's label.
 pub const RECORD: &str = "Record";
-/// The Stop button's label.
+/// The Stop button's label: it stops every source.
 pub const STOP: &str = "Stop";
 
 /// How often the length of a running recording is drawn anew.
@@ -55,13 +56,17 @@ fn record(ui: &mut Ui, sources: Option<Vec<SourceRefOwned>>, busy: bool) -> Opti
 /// Stop, with how long the recording runs.
 fn stop(ui: &mut Ui, since: SessionTime, busy: bool, now: &Now) -> Option<(Command, String)> {
     let why = busy.then_some("A command of this tab is on its way");
-    let help = "Stops the recording: its tape keeps what was written, and the sources can be picked again";
+    let help = "Stops every source: the tape keeps what was written. To stop one source alone, untick it below";
     let clicked = ui.add(ActionButton::new(STOP, help).primary().disabled_because(why)).clicked();
-    ui.badge("recording", Tone::Crit, "A tape records the sources marked rec below");
+    ui.badge(
+        "recording",
+        Tone::Crit,
+        "A tape records the sources marked rec below; tick or untick one to start or stop it",
+    );
     ui.monospace(length(since, now()))
         .on_hover_text("How long the recording runs, in minutes and seconds of session time");
     ui.ctx().request_repaint_after(TICK.into());
-    clicked.then(|| (Command::Stop, "Stop the recording".to_owned()))
+    clicked.then(|| (Command::Stop(None), "Stop the recording".to_owned()))
 }
 
 /// The sources picked that can be recorded now, in the order the session lists them.

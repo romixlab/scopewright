@@ -32,7 +32,7 @@ async fn record(bench: &Bench, onto: RecordOntoOwned) {
         .record(&Bench::person(), RecordSpecOwned { sources: Some(sources), onto })
         .await
         .expect("recording");
-    capture.stop(&Bench::person()).await.expect("it records");
+    capture.stop(&Bench::person(), None).await.expect("it records");
 }
 
 async fn tapes(bench: &Bench) -> Vec<TapeInfoOwned> {

@@ -853,6 +853,18 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`sw_session_ui`: `tree.rs`, `record.rs`).
   - While a tape records, the tab shows its length and marks the sources it writes, also for a recording an agent
     started. It follows `session.history.changes` (`model.rs`). Tests: `sw_session_ui/tests/it/record.rs`.
+- ✅ **TL-275 Each source records on its own**: in the Sources tool a source starts or stops while others record;
+  picking what to record is no longer one set fixed at Record.
+  - Done: `capture.record` while a run records adds its sources to that run, each on a track of its own; a source
+    recorded already is left as it is. `capture.stop` takes the sources to stop, `None` for all; the run ends with
+    its last source. While a source records, its track shows open from where it joined; once it stops, up to the
+    stop, so a reader tells the gap between two stretches of one run from a recording. `capture.recorded` lists the
+    sources recording now. A recorder per stream (`sw_session/src/record.rs`, `sw_commands/src/record.rs`); a session's claims on
+    streams go per start and are let go per stop (`sw_session_host/src/recorders.rs`).
+  - Done: while a recording runs, a tick in the Sources tree starts its source and an untick stops it; a device's tick
+    does so for all its sources, and Stop ends every source (`sw_session_ui/src/tree.rs`). The audio input panel's
+    Stop stops its card alone (`sw_audio_in/src/act.rs`).
+  - Tests: `sw_commands/tests/it/record.rs`, `sw_session_ui/tests/it/record.rs`, `sw_session_host/src/recorders.rs`.
 - 📋 **TL-6 Device lanes show decoded values**: a lane shows its items as text or hex until eventfull's timeline takes
   a decoder that a device's own API description built. `capture.items` decodes them already.
 - 📋 **TL-7 Reads of a closed tape**: a tape's run closes at a save or an open; its device tracks and lanes then leave
@@ -1146,6 +1158,11 @@ This file is the single source of truth for what Scopewright does, what is broke
     the owner of the view's tile (PLAT-68).
   - Tests: `scopewright/tests/it/analysis.rs` (`a_table_keeps_its_project_s_rows_when_another_project_comes_to_the_front`),
     `sw_commands/tests/it/windows.rs`.
+- ✅ **TL-273 A later recording draws live** (bug, fixed): a stream recorded a second time in one session drew nothing
+  while it recorded, then its whole chunk at Stop. The timeline reads a track's own run only where no put shows the
+  track, and TL-261's put of the first recording showed it. TL-275's open put per track shows a stream's run from
+  where it joined while it records; its stop bounds it (`sw_session/src/record.rs` `write`, `show_ended`).
+  - Tests: `sw_commands/tests/it/record.rs` (`a_later_recording_shows_on_its_track_while_it_records`).
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

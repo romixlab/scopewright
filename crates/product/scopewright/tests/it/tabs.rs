@@ -71,7 +71,7 @@ fn records_rx(session: &Session) {
         onto: RecordOntoOwned::Gathering,
     };
     block_on(session.served().capture().record(&cx, spec)).expect("the receiver records");
-    block_on(session.served().capture().stop(&cx)).expect("a recording runs");
+    block_on(session.served().capture().stop(&cx, None)).expect("a recording runs");
 }
 
 /// Whether the timeline shows no lanes.

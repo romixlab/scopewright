@@ -1,53 +1,62 @@
 //! Which session records each device stream (PLAT-8): one session at a time. A second session that asks for a
 //! stream another records is refused, naming the first.
 //!
-//! A session claims the streams of a recording before it opens them. The claim holds while the recording starts and
-//! then for as long as the session records; a recording that stopped leaves a claim that the next claim drops.
+//! A session claims the streams of a recording before it opens them, and again for the streams that join the
+//! recording later. A claim holds while its streams start and then for as long as the session records; the streams
+//! a session stops are let go at once, and a recording that stopped leaves claims that the next claim drops.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api_types::{SessionId, SourceRefOwned};
-use sw_session_api::SESSIONS_MAX;
+use sw_session_api::{SESSIONS_MAX, SOURCES_MAX};
 
-/// The streams one session records.
+/// One claim of [Recorders]: to start it, or to let it go when its streams did not start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClaimId(u64);
+
+/// Some streams one session records.
 struct Claim {
+    id: ClaimId,
     session: SessionId,
     sources: Vec<SourceRefOwned>,
     /// The session's flag of a running recording.
     recording: Arc<AtomicBool>,
-    /// The recording is still starting: the claim holds whatever the flag says.
+    /// The streams are still starting: the claim holds whatever the flag says.
     starting: bool,
 }
 
 impl Claim {
     fn holds(&self) -> bool {
-        self.starting || self.recording.load(Ordering::Acquire)
+        !self.sources.is_empty() && (self.starting || self.recording.load(Ordering::Acquire))
     }
 }
 
-/// The streams the sessions record, a claim per session.
+/// The streams the sessions record, in claims.
 #[derive(Default)]
 pub struct Recorders {
     claims: Vec<Claim>,
+    next: u64,
 }
 
 impl Recorders {
-    /// Claims `wanted` for `session`, whose flag `recording` tells when it records. With `every`, the streams others
-    /// record are left out and the rest claimed; without, one stream another records refuses them all. Answers the
-    /// streams claimed, or the session that records a stream it could not have.
+    /// Claims `wanted` for `session`, whose flag `recording` tells when it records. A stream the session holds
+    /// already is left out. With `every`, the streams others record are left out and the rest claimed; without, one
+    /// stream another records refuses them all. Answers the claim and the streams claimed, or the session that
+    /// records a stream it could not have.
     pub fn claim(
         &mut self,
         session: SessionId,
         recording: &Arc<AtomicBool>,
         wanted: &[SourceRefOwned],
         every: bool,
-    ) -> Result<Vec<SourceRefOwned>, SessionId> {
-        self.claims.retain(|claim| claim.session != session && claim.holds());
-        let taker = |source: &SourceRefOwned| self.claims.iter().find(|claim| claim.sources.contains(source)).map(|claim| claim.session);
+    ) -> Result<(ClaimId, Vec<SourceRefOwned>), SessionId> {
+        self.claims.retain(Claim::holds);
+        let holder = |source: &SourceRefOwned| self.claims.iter().find(|claim| claim.sources.contains(source)).map(|claim| claim.session);
         let mut free = Vec::with_capacity(wanted.len());
         let mut taken = None;
         for source in wanted {
-            match taker(source) {
+            match holder(source) {
+                Some(own) if own == session => {}
                 Some(other) => taken = taken.or(Some(other)),
                 None => free.push(source.clone()),
             }
@@ -57,26 +66,37 @@ impl Recorders {
         {
             return Err(other);
         }
-        debug_assert!(self.claims.len() < SESSIONS_MAX, "a claim per session");
+        debug_assert!(self.claims.len() < SESSIONS_MAX * SOURCES_MAX, "a claim holds at least one stream");
+        let id = ClaimId(self.next);
+        self.next = self.next.wrapping_add(1);
         self.claims.push(Claim {
+            id,
             session,
             sources: free.clone(),
             recording: Arc::clone(recording),
             starting: true,
         });
-        Ok(free)
+        Ok((id, free))
     }
 
-    /// The recording of `session` started: its claim holds while it records.
-    pub fn started(&mut self, session: SessionId) {
-        for claim in self.claims.iter_mut().filter(|claim| claim.session == session) {
+    /// The streams of `claim` started: the claim holds while its session records.
+    pub fn started(&mut self, claim: ClaimId) {
+        for claim in self.claims.iter_mut().filter(|held| held.id == claim) {
             claim.starting = false;
         }
     }
 
-    /// The recording of `session` did not start: its claim goes.
-    pub fn release(&mut self, session: SessionId) {
-        self.claims.retain(|claim| claim.session != session);
+    /// The streams of `claim` did not start: the claim goes.
+    pub fn release(&mut self, claim: ClaimId) {
+        self.claims.retain(|held| held.id != claim);
+    }
+
+    /// `session` stopped recording `sources`: others may claim them.
+    pub fn let_go(&mut self, session: SessionId, sources: &[SourceRefOwned]) {
+        for claim in self.claims.iter_mut().filter(|claim| claim.session == session) {
+            claim.sources.retain(|source| !sources.contains(source));
+        }
+        self.claims.retain(|claim| !claim.sources.is_empty());
     }
 }
 
@@ -102,29 +122,51 @@ mod tests {
     fn a_stream_another_session_records_is_refused_naming_it() {
         let mut recorders = Recorders::default();
         let (a, b) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-        let claimed = recorders.claim(A, &a, &[source("uart"), source("i2c")], false);
-        assert_eq!(claimed, Ok(vec![source("uart"), source("i2c")]));
+        let (first, claimed) = recorders.claim(A, &a, &[source("uart"), source("i2c")], false).expect("free");
+        assert_eq!(claimed, vec![source("uart"), source("i2c")]);
         assert_eq!(recorders.claim(B, &b, &[source("i2c")], false), Err(A), "held while A starts");
         a.store(true, Ordering::Release);
-        recorders.started(A);
+        recorders.started(first);
         assert_eq!(recorders.claim(B, &b, &[source("uart"), source("gpio")], false), Err(A));
-        assert_eq!(
-            recorders.claim(B, &b, &[source("uart"), source("gpio")], true),
-            Ok(vec![source("gpio")]),
-            "every: the rest"
-        );
-        recorders.release(B);
+        let (rest, claimed) = recorders.claim(B, &b, &[source("uart"), source("gpio")], true).expect("every: the rest");
+        assert_eq!(claimed, vec![source("gpio")]);
+        recorders.release(rest);
         assert_eq!(recorders.claim(B, &b, &[source("uart")], true), Err(A), "every, and all taken");
         a.store(false, Ordering::Release);
-        assert_eq!(recorders.claim(B, &b, &[source("uart")], false), Ok(vec![source("uart")]), "A stopped");
+        assert_eq!(
+            recorders.claim(B, &b, &[source("uart")], false).map(|(_, claimed)| claimed),
+            Ok(vec![source("uart")]),
+            "A stopped"
+        );
     }
 
     #[test]
     fn a_recording_that_did_not_start_frees_its_streams() {
         let mut recorders = Recorders::default();
         let (a, b) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-        recorders.claim(A, &a, &[source("uart")], false).expect("free");
-        recorders.release(A);
+        let (claim, _) = recorders.claim(A, &a, &[source("uart")], false).expect("free");
+        recorders.release(claim);
         assert!(recorders.claim(B, &b, &[source("uart")], false).is_ok());
+    }
+
+    #[test]
+    fn streams_join_and_leave_a_running_recording_one_by_one() {
+        let mut recorders = Recorders::default();
+        let (a, b) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+        let (first, _) = recorders.claim(A, &a, &[source("uart")], false).expect("free");
+        recorders.started(first);
+        let (joined, claimed) = recorders.claim(A, &a, &[source("uart"), source("i2c")], false).expect("its own and a free one");
+        assert_eq!(claimed, vec![source("i2c")], "the stream it records already is left out");
+        recorders.release(joined);
+        assert!(
+            recorders.claim(B, &b, &[source("i2c")], false).is_ok(),
+            "a join that did not start frees only its own"
+        );
+        assert_eq!(recorders.claim(B, &b, &[source("uart")], false), Err(A), "the first claim holds");
+        recorders.let_go(A, &[source("uart")]);
+        assert!(
+            recorders.claim(B, &b, &[source("uart")], false).is_ok(),
+            "a stream A stopped is free while A records on"
+        );
     }
 }

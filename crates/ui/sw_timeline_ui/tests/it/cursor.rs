@@ -20,7 +20,7 @@ fn the_cursor_a_click_puts_is_the_shared_views_playhead() {
     let run = bench.record(&["plug.current"]);
     bench.send(run, 1_000_000_000, |pw0| pw0.plug().measure(Fixed::new(250)));
     let served = bench.commands.clone().served();
-    bench.run(served.capture().stop(&wire_weaver::CallContext::local())).expect("stopped");
+    bench.run(served.capture().stop(&wire_weaver::CallContext::local(), None)).expect("stopped");
     settle(&mut h);
     let (tracks, _) = bench.tracks(run);
     let track = *tracks.first().expect("a lane per stream");

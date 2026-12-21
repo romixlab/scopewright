@@ -246,9 +246,9 @@ async fn a_recording_changes_the_tapes_and_the_capture() {
     let both = [ChangeKind::Tapes, ChangeKind::Capture];
     capture.record(&cx, spec()).await.expect("a tape");
     assert_eq!(follower.seen(), both);
-    capture.record(&cx, spec()).await.expect_err("one recording at a time");
-    assert_eq!(follower.seen(), [], "a refused call");
-    capture.stop(&cx).await.expect("a recording runs");
+    capture.record(&cx, spec()).await.expect("a source recorded already is left as it is");
+    assert_eq!(follower.seen(), [], "nothing changed");
+    capture.stop(&cx, None).await.expect("a recording runs");
     assert_eq!(follower.seen(), both);
 }
 

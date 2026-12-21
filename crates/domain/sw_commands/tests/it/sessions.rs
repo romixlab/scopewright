@@ -105,7 +105,7 @@ async fn a_stream_one_session_records_is_refused_to_another() {
 
     let session = bench.served.session();
     session.attach(&Bench::person(), SESSION).await.expect("an open session");
-    bench.served.capture().stop(&Bench::person()).await.expect("A records");
+    bench.served.capture().stop(&Bench::person(), None).await.expect("A records");
     let c = session.new(&Bench::person(), name("bench C")).await.expect("room for one more");
     assert!(c != b && c != SESSION, "a new session");
     record(&bench, of_pw0(&["console[0].received"])).await.expect("A let it go");

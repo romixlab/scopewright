@@ -17,7 +17,7 @@ async fn similar(bench: &Bench) -> Vec<SessionId> {
 /// The person records pw0's UART receiver in their session and stops.
 async fn uart(bench: &Bench) {
     record(bench, of_pw0(&["uart[0].rx"])).await.expect("the port's rx records");
-    bench.served.capture().stop(&Bench::person()).await.expect("a recording runs");
+    bench.served.capture().stop(&Bench::person(), None).await.expect("a recording runs");
 }
 
 #[tokio::test(start_paused = true)]
