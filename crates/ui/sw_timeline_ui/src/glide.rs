@@ -55,6 +55,7 @@ impl crate::Drawn {
         let Some(span) = TickSpan::new(Tick(start.raw()), Tick(end.raw())) else {
             return Ok(());
         };
-        self.view.fit_gliding(span, theme.motion.glide).map_err(|e| e.to_string())
+        self.view.set_glide_length(theme.motion.glide);
+        self.view.fit(span).map_err(|e| e.to_string())
     }
 }

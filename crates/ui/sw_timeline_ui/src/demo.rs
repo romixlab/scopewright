@@ -494,7 +494,8 @@ impl Shown {
             self.view.set_cursor(None);
             self.view.set_following(false).map_err(|e| e.to_string())?;
             if let Camera::Fit(span) = camera {
-                return self.view.fit_gliding(span, theme.motion.glide).map_err(|e| e.to_string());
+                self.view.set_glide_length(theme.motion.glide);
+                return self.view.fit(span).map_err(|e| e.to_string());
             }
         }
         match camera {
