@@ -5,10 +5,13 @@
 //! overrun or a jump back is marked on the run, never filled or dropped unmarked. What the person must know while it
 //! runs, each [NoticeOwned] a stream event gives, is kept for [SoundTake::notices] and told to the caller, and so is
 //! the take as it stands: its length, its size in the store and its marks ([TakeCalls]).
+//!
+//! The run counts on the device's clock from its first frame, and a device may take a while to deliver it. So the
+//! caller hears twice where that frame stands: as the run begins, and once more as the first block comes.
 
 use crate::locked;
 use eventfull_audio_in::{Captured, NoticeOwned, Rate, RefusalOwned, SourceOwned, TakeOwned};
-use eventfull_audio_record::{Finished, RecordError, Recorder, RecorderOptions};
+use eventfull_audio_record::{Finished, RecordError, Recorder, RecorderOptions, TICKS_PER_SECOND};
 use eventfull_core::RunId;
 use eventfull_store::Store;
 use eventfull_time::ClockKey;
@@ -19,7 +22,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 use sw_devices::SoundStream;
-use ww_si::Millis;
+use ww_si::{Millis, Nanos};
 
 /// How long a take waits for a block before it looks whether it was asked to stop.
 const WAIT: Millis<u64> = Millis::new(20);
@@ -75,8 +78,14 @@ pub struct Taken {
 /// run, or tells why there is none.
 pub type TakeDone = Box<dyn FnOnce(Result<Taken, SoundTakeError>) + Send>;
 
+/// Gets the clock a take's run counts on and how long before the call its tick 0 was, the take's first frame.
+pub type TakeStands = Box<dyn FnMut(ClockKey, Nanos<i64>) + Send>;
+
 /// What a take's thread calls as the take goes on.
 pub struct TakeCalls {
+    /// Gets where the run stands, to place it while it records: as it begins, before the device starts, and once more
+    /// as its first block comes.
+    pub stands: TakeStands,
     /// Gets each notice as it comes: the endpoint's server keeps it for its clients.
     pub notice: Box<dyn Fn(NoticeOwned) + Send>,
     /// Gets the take as it stands: at its start, as it grows, at each mark, and closed, its whole size read.
@@ -111,10 +120,11 @@ impl SoundTake {
         store: &Arc<Store>,
         (mut stream, source): (SoundStream, &SourceOwned),
         options: RecorderOptions,
-        calls: TakeCalls,
+        mut calls: TakeCalls,
     ) -> Result<Self, SoundTakeError> {
         let recorder = Recorder::begin(store, source, options)?;
         let run = recorder.run();
+        (calls.stands)(recorder.clock().key(), Nanos::new(0));
         if let Err(refusal) = stream.start() {
             closed(recorder);
             return Err(SoundTakeError::Refused(refusal));
@@ -122,7 +132,7 @@ impl SoundTake {
         let stop = Arc::new(AtomicBool::new(false));
         let notices = Arc::new(Mutex::new(Vec::new()));
         let (asked, told) = (Arc::clone(&stop), Arc::clone(&notices));
-        let telling = Telling::new(Arc::clone(store), calls.so_far, source.stream.format.rate);
+        let telling = Telling::new(Arc::clone(store), (calls.so_far, calls.stands), source.stream.format.rate);
         let (done, notice) = (calls.done, calls.notice);
         let spawned = std::thread::Builder::new()
             .name(THREAD.to_owned())
@@ -165,6 +175,10 @@ impl Drop for SoundTake {
 struct Telling {
     store: Arc<Store>,
     so_far: Box<dyn Fn(TakeOwned) + Send>,
+    /// Gets where the run stands as its first block comes; `None` once it did.
+    stands: Option<TakeStands>,
+    /// The frames the device delivers a second.
+    rate: Rate,
     /// What the take grows by between two reads of its size, half a second of frames; a new mark is told at once.
     every: Count<Frame, u64>,
     /// The length its size is read at next.
@@ -176,10 +190,12 @@ struct Telling {
 }
 
 impl Telling {
-    fn new(store: Arc<Store>, so_far: Box<dyn Fn(TakeOwned) + Send>, rate: Rate) -> Self {
+    fn new(store: Arc<Store>, (so_far, stands): (Box<dyn Fn(TakeOwned) + Send>, TakeStands), rate: Rate) -> Self {
         Self {
             store,
             so_far,
+            stands: Some(stands),
+            rate,
             every: Count::new(u64::from((rate / 2).get())),
             due: Count::new(0),
             marks: Count::new(0),
@@ -187,9 +203,15 @@ impl Telling {
         }
     }
 
-    /// Tells the take of `recorder` when it has a new mark or grew by [Self::every].
+    /// Tells the take of `recorder` when it has a new mark or grew by [Self::every], and where its run stands as its
+    /// first frames came.
     fn tell(&mut self, recorder: &mut Recorder) {
         let take = recorder.so_far();
+        if take.length.get() > 0
+            && let Some(mut stands) = self.stands.take()
+        {
+            stands(recorder.clock().key(), lasts(take.length, self.rate));
+        }
         let marks = Count::new((take.marks.len() as u64).saturating_add(take.marks_dropped.get()));
         let grown = take.length >= self.due;
         if !grown && marks == self.marks {
@@ -222,6 +244,13 @@ impl Telling {
             );
         }
     }
+}
+
+/// How long `frames` last at `rate`, rounded down as the recorder's ticks are, 1 ns each.
+fn lasts(frames: Count<Frame, u64>, rate: Rate) -> Nanos<i64> {
+    let ticks = u128::from(frames.get()) * u128::from(TICKS_PER_SECOND) / u128::from(rate.get()).max(1);
+    // 292 years of sound pass i64 nanoseconds
+    Nanos::new(i64::try_from(ticks).unwrap_or(i64::MAX))
 }
 
 /// Records `stream` until it is `asked` to stop and the device's last blocks came, keeping each notice in `told`,

@@ -1,29 +1,30 @@
 //! Sound cards' inputs in a recording (DEV-19): `capture.record` opens each one picked through the hub's port, and a
 //! [SoundTake] records it onto a run of its own while the recording runs; a stop of the recording stops the takes.
 //!
-//! A take's run counts on the device's clock from its first frame, set on the session's clock where the take started,
-//! and joins the recording's tape as a file's run does once the take ends: by a stop, or by itself when the device goes.
-//! A take that ended with no frame leaves no run on a tape. What the card is and how it was set goes with the run
-//! twice: the recorder keeps the endpoint's source in the run's settings, and its sound item
-//! ([sw_sound::card_source]) gives the lane its line and names the take: its role and its number, one more than the
-//! highest of the role's takes on the project's tapes. The endpoint's server keeps how the take stands for its clients.
+//! A take's run counts on the device's clock from its first frame, set on the session's clock as the take begins and
+//! once more as its first block comes, so it draws where it stands while it records (TL-279). It joins the recording's
+//! tape as a file's run does once the take ends: by a stop, or by itself when the device goes. A take that ended with no
+//! frame leaves no run on a tape and its clock no place. What the card is and how it was set goes with the run twice:
+//! the recorder keeps the endpoint's source in the run's settings, and its sound item ([sw_sound::card_source]) gives
+//! the lane its line and names the take: its role and its number, one more than the highest of the role's takes on the
+//! project's tapes. The endpoint's server keeps how the take stands for its clients.
 
 use crate::lock::locked;
 use crate::marks;
 use crate::state::Session;
 use eventfull_audio_record::{RecorderOptions, Recording};
-use std::sync::{Arc, Weak};
-use sw_api_types::{SessionTime, SourceRefOwned, TapeId};
+use std::sync::{Arc, OnceLock, Weak};
+use sw_api_types::{SourceRefOwned, TapeId};
 use sw_capture::eventfull_store::{RunOptions, Store};
-use sw_capture::{SoundTake, SoundTakeError, TakeCalls, Taken};
+use sw_capture::{Captures, ClockKey, SoundTake, SoundTakeError, TakeCalls, Taken, Tick};
 use sw_devices::{SoundError, SoundInput, SoundOpened};
 use sw_items::tape::FILE_NAME_MAX;
 use sw_session::{Joins, RunKind};
 use sw_sound::TakeName;
 use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
-use ww_si::Count;
 use ww_si::units::Item;
+use ww_si::{Count, Nanos};
 
 /// A sound card's input picked for a recording, opened.
 pub(crate) struct Opened {
@@ -86,14 +87,13 @@ fn take(
     (input, opened): (Arc<dyn SoundInput>, SoundOpened),
 ) -> Result<SoundTake, SoundTakeError> {
     let SoundOpened { stream, source } = opened;
-    let (nonce, store, wall_zero) = {
+    let (nonce, captures) = {
         let mut tapes = session.tapes();
-        let (store, wall_zero) = (Arc::clone(tapes.captures().store()), tapes.captures().session().wall_zero());
-        (tapes.take_nonce(), store, wall_zero)
+        (tapes.take_nonce(), tapes.captures().clone())
     };
-    let at = session.clock.now();
+    let store = Arc::clone(captures.store());
     // the wall time of the start tells this stream's clock from the endpoint's others
-    let epoch = wall_zero.0.saturating_add(at.raw()).cast_unsigned();
+    let epoch = captures.session().wall_zero().0.saturating_add(session.clock.now().raw()).cast_unsigned();
     let take = TakeName {
         role: role.to_owned(),
         number: next_number(session, &store, role),
@@ -105,17 +105,20 @@ fn take(
     let place = Place {
         session: Arc::downgrade(session),
         tape,
-        at,
+        captures,
+        clock: Arc::new(OnceLock::new()),
         role: role.to_owned(),
         name,
     };
+    let (stands, refused) = (place.clone(), place.clone());
     let keeper = Arc::clone(&input);
     let calls = TakeCalls {
+        stands: Box::new(move |clock, before| stands.stands(clock, before)),
         notice: Box::new(move |notice| input.tell(notice)),
         so_far: Box::new(move |take| keeper.keep_take(take)),
         done: Box::new(move |ended| place.ended(ended)),
     };
-    SoundTake::begin(&store, (stream, &source), options, calls)
+    SoundTake::begin(&store, (stream, &source), options, calls).inspect_err(|_| refused.take_back())
 }
 
 /// The number of the next take of `role`: one more than the highest on the project's tapes, 1 for the first.
@@ -132,32 +135,60 @@ fn next_number(session: &Session, store: &Store, role: &str) -> Count<Item, u32>
     Count::new(numbers.max().unwrap_or(0).saturating_add(1))
 }
 
-/// Where a take's run goes once it ends.
+/// Where a take's run goes: on the session's clock while it records, on a tape once it ends.
+#[derive(Clone)]
 struct Place {
     session: Weak<Session>,
     tape: TapeId,
-    at: SessionTime,
+    /// The captures the run is in.
+    captures: Captures,
+    /// The clock the run counts on, once it is set on the session's.
+    clock: Arc<OnceLock<ClockKey>>,
     role: String,
     name: Option<MaxLen<String, FILE_NAME_MAX>>,
 }
 
 impl Place {
-    /// Places the run of a take that `ended` on its tape, or logs why there is none.
+    /// Sets `clock`, the one the take's run counts on, on the session's: its tick 0 was `before` ago.
+    fn stands(&self, clock: ClockKey, before: Nanos<i64>) {
+        let Some(session) = self.session.upgrade() else { return };
+        let zero = Tick(session.clock.now().raw().saturating_sub(before.get()));
+        match self.captures.place_file(clock, zero) {
+            Ok(()) => {
+                self.clock.get_or_init(|| clock);
+            }
+            Err(error) => marks::sound_not_placed(&self.role, &error),
+        }
+    }
+
+    /// Takes back where the run's clock stands, for a take that leaves no run on a tape.
+    fn take_back(&self) {
+        let Some(&clock) = self.clock.get() else { return };
+        if let Err(error) = self.captures.unplace_file(clock) {
+            marks::sound_not_placed(&self.role, &error);
+        }
+    }
+
+    /// Why the take leaves no run on a tape, logged, its clock's place taken back.
+    fn failed(&self, why: &dyn core::fmt::Display) {
+        marks::sound_not_placed(&self.role, why);
+        self.take_back();
+    }
+
+    /// Adds the run of a take that `ended` to its tape, or logs why there is none.
     fn ended(self, ended: Result<Taken, SoundTakeError>) {
         let Some(session) = self.session.upgrade() else { return };
         let taken = match ended {
             Ok(taken) => taken,
-            Err(error) => return marks::sound_not_placed(&self.role, &error),
+            Err(error) => return self.failed(&error),
         };
         let run = taken.finished.run;
-        let store = Arc::clone(session.tapes().captures().store());
-        let Some(span) = Recording::open(&store, run).ok().and_then(|recording| recording.span()) else {
-            return marks::sound_not_placed(&self.role, &"no frame came before the take ended");
+        let Some(span) = Recording::open(self.captures.store(), run).ok().and_then(|recording| recording.span()) else {
+            return self.failed(&"no frame came before the take ended");
         };
-        let placed = session
-            .change_tapes(|tapes| tapes.add_recorded((run, taken.clock), (self.at, span), Joins::Tape(self.tape), self.name.clone()));
+        let placed = session.change_tapes(|tapes| tapes.add_recorded((run, taken.clock), span, Joins::Tape(self.tape), self.name.clone()));
         if let Err(error) = placed {
-            marks::sound_not_placed(&self.role, &error);
+            self.failed(&error);
         }
     }
 }

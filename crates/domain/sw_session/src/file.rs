@@ -175,31 +175,23 @@ impl Tapes {
     }
 
     /// Adds closed run `id`, written by another writer on the session's store over `span` of its own `clock` (a sound
-    /// card's recording, DEV-19), to the tape `joins` names as a run of kind [RunKind::File] named `name`: its clock
-    /// set on the session's with tick 0 at `at`, it shows over every track it holds and moves as a file's run does.
+    /// card's recording, DEV-19), to the tape `joins` names as a run of kind [RunKind::File] named `name`: it stands
+    /// where its writer set its clock with [Captures::place_file](sw_capture::Captures::place_file), shows over every
+    /// track it holds and moves as a file's run does.
     ///
     /// # Errors
     ///
-    /// [TapeError::TooMany] or [TapeError::Full] when there is no room for it, [TapeError::Capture] when the store
-    /// refuses the place or the put: the run stays in the store, on no tape.
+    /// [TapeError::TooMany] or [TapeError::Full] when there is no room for it, [TapeError::Capture] when its clock
+    /// stands nowhere on the session's or the store refuses the put: the run stays in the store, on no tape.
     pub fn add_recorded(
         &mut self,
         (id, clock): (RunId, ClockKey),
-        (at, span): (SessionTime, TickSpan),
+        span: TickSpan,
         joins: Joins,
         name: Option<MaxLen<String, FILE_NAME_MAX>>,
     ) -> Result<TapeRun, TapeError> {
         let room = self.room_for(&joins)?;
-        self.captures().place_file(clock, sw_capture::Tick(at.raw())).map_err(TapeError::Capture)?;
-        let mut run = match self.shown_file((id, clock), None, span) {
-            Ok(run) => run,
-            Err(error) => {
-                if let Err(left) = self.captures().unplace_file(clock) {
-                    self::left(&left);
-                }
-                return Err(error);
-            }
-        };
+        let mut run = self.shown_file((id, clock), None, span)?;
         run.file = name;
         Ok(self.add_run(room, joins, run))
     }
@@ -398,8 +390,11 @@ mod tests {
         let capture = tapes.captures().begin_file(9_001, clock, None).expect("begun");
         let id = capture.id();
         capture.close().expect("closed by its writer");
+        let refused = tapes.add_recorded((id, clock), own(20), Joins::Own(None), None);
+        assert!(matches!(refused, Err(TapeError::Capture(_))), "it stands nowhere yet: {refused:?}");
+        tapes.captures().place_file(clock, Tick(10)).expect("placed by its writer");
         let placed = tapes
-            .add_recorded((id, clock), (at(10), own(20)), Joins::Own(None), MaxLen::new("UMC".to_owned()).ok())
+            .add_recorded((id, clock), own(20), Joins::Own(None), MaxLen::new("UMC".to_owned()).ok())
             .expect("added");
         let file = tapes.list().first().and_then(|tape| tape.run(placed.run)).expect("its run");
         assert_eq!((file.kind(), file.start(), file.end()), (RunKind::File, at(10), Some(at(30))));

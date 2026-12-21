@@ -1171,6 +1171,17 @@ This file is the single source of truth for what Scopewright does, what is broke
   track, and TL-261's put of the first recording showed it. TL-275's open put per track shows a stream's run from
   where it joined while it records; its stop bounds it (`sw_session/src/record.rs` `write`, `show_ended`).
   - Tests: `sw_commands/tests/it/record.rs` (`a_later_recording_shows_on_its_track_while_it_records`).
+- ✅ **TL-279 Follow stays at a sound card's newest sample** (bug, fixed): while a card recorded, its lane drew from
+  session time 0 and follow ran ahead of it by as long as the session was open before Record. The card's clock got its
+  place on the session's only when the take ended.
+  - Done: the clock is set on the session's as the take begins, and once more as its first block comes, a block's
+    length before that, so a card that starts late stands right too (`sw_capture/src/sound.rs` `Telling`,
+    `sw_commands/src/sound_take.rs` `Place`). Stop leaves it there; a take that fails takes the place back.
+  - Tests: `sw_timeline_ui/tests/it/sound_card.rs`, `sw_capture/tests/it/sound.rs`.
+- 🐛 **TL-281 A sound card's second take hides its first** (bug): a card recorded twice in one session draws nothing
+  while the second take records, then the second alone: the first take's put shows the whole track, and the second's
+  replaces it. A take needs an open put from its first block and one over its own span at Stop, as TL-273 and TL-261
+  give a device's stream.
 - ✅ **TL-276 Not recording between recordings**: every lane marks the time its source did not record with a quiet
   hatched band, named "not recording" where it fits: before its first recording, between two, and after a stopped
   last one up to now (eventfull's TL-277). The playhead and the live edge stay as they were.

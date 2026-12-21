@@ -165,3 +165,23 @@ async fn the_sources_name_the_backend_that_lists_the_sound_cards() {
         "{sources:?}"
     );
 }
+
+/// A card that goes before its first block leaves no run on the tape, and its clock no place on the session's
+/// (TL-279).
+#[tokio::test]
+async fn a_take_without_a_frame_leaves_nothing_on_the_session() {
+    let bench = Bench::new();
+    let index = card(&bench, FakeEndpoint::umc202hd().with_step(0, FakeStep::Gone)).await;
+    set_format(&bench, index, Some(AT_192K)).await;
+    let captures = bench.commands.captures();
+    let placed = || captures.store().clock_graph().expect("readable").maps().filter(|map| map.manual).count();
+    let before = placed();
+
+    record(&bench, of_card()).await.expect("records");
+    bench.served.capture().stop(&Bench::person(), None).await.expect("stops");
+
+    assert_eq!(placed(), before, "the card's clock has no place left");
+    let tapes = bench.served.session().tapes().list(&Bench::person()).await.expect("the tapes");
+    let takes = tapes.iter().flat_map(|tape| tape.runs.iter()).filter(|run| run.kind == RunKind::File);
+    assert_eq!(takes.count(), 0, "no take on a tape");
+}

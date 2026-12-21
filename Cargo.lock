@@ -6429,6 +6429,7 @@ version = "0.32.0"
 dependencies = [
  "egui",
  "egui_kittest",
+ "eventfull_audio_in",
  "eventfull_audio_out",
  "eventfull_gpu",
  "eventfull_headless",
@@ -6449,6 +6450,8 @@ dependencies = [
  "sw_capture_api",
  "sw_commands",
  "sw_demo",
+ "sw_devices",
+ "sw_devices_api",
  "sw_fake_device",
  "sw_i2c",
  "sw_jobs",
