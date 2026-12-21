@@ -14,6 +14,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 ### Fixed
 
 - A session reopened from an autosave stays untitled: Save no longer writes into the untitled folder (PLAT-67).
+- Starting a second Scopewright no longer deletes the autosave of the one already running (PLAT-69).
 
 ## [0.31.0] - 2026-12-21
 

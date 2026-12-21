@@ -74,7 +74,7 @@ fn orphan(files: &Path, paths: &[PathBuf]) -> Option<Recoverable> {
 }
 
 /// The scratch project at `path` as a [Recoverable], or `None` once it is removed: past `keep`, or without tapes or
-/// user items, or not a project any more.
+/// user items, or not a project any more. One another process writes stays and is not offered.
 #[cfg(not(target_arch = "wasm32"))]
 fn scanned(path: &Path, keep: Secs<u64>) -> Option<Recoverable> {
     let age = age_of(path);
@@ -88,7 +88,8 @@ fn scanned(path: &Path, keep: Secs<u64>) -> Option<Recoverable> {
             bytes: Bytes::new(project_file::bytes(path)),
             age,
         }),
-        Err(()) => removed("not a project", path),
+        Err(Unopened::Held) => None,
+        Err(Unopened::NoProject) => removed("not a project", path),
     }
 }
 
@@ -105,12 +106,22 @@ fn removed(why: &'static str, path: &Path) -> Option<Recoverable> {
     None
 }
 
+/// Why a file of the untitled folder does not open.
+#[cfg(not(target_arch = "wasm32"))]
+enum Unopened {
+    /// Another process writes it: the untitled session of an app that runs beside this one.
+    Held,
+    /// It holds no project.
+    NoProject,
+}
+
 /// The scratch project at `path`, its tapes as stored there.
 #[cfg(not(target_arch = "wasm32"))]
-fn opened(path: &Path) -> Result<Tapes, ()> {
+fn opened(path: &Path) -> Result<Tapes, Unopened> {
     let clock = SessionClock::new([0; 16], Tick(0));
-    let captures = Captures::open(path, memory::app_session([0; 16]), clock).map_err(|_| ())?;
-    Tapes::stored(captures, [0; 16]).map_err(|_| ())
+    let captures = Captures::open(path, memory::app_session([0; 16]), clock)
+        .map_err(|error| if error.locked() { Unopened::Held } else { Unopened::NoProject })?;
+    Tapes::stored(captures, [0; 16]).map_err(|_error| Unopened::NoProject)
 }
 
 /// How long ago the project at `path` was last written; now for one with no file.
@@ -142,10 +153,25 @@ fn newest_mtime(path: &Path) -> Option<SystemTime> {
 #[cfg(test)]
 mod tests {
     use super::scan;
+    use crate::memory;
     use std::fs::File;
     use std::time::{Duration, SystemTime};
+    use sw_capture::{Captures, SessionClock, Tick};
     use sw_paths::Folders;
     use ww_si::Secs;
+
+    #[test]
+    fn a_project_another_process_writes_stays_and_is_not_offered() {
+        let root = tempfile::tempdir().expect("a scratch folder");
+        let folders = Folders::under(root.path().to_owned());
+        std::fs::create_dir_all(folders.untitled()).expect("the untitled folder");
+        let file = folders.untitled().join("held.wwt");
+        let clock = SessionClock::new([1; 16], Tick(0));
+        let writer = Captures::open(&file, memory::app_session([1; 16]), clock).expect("a project held open");
+        assert!(scan(&folders, KEEP).is_empty(), "not offered while its app runs");
+        assert!(file.exists(), "the writer's data stays");
+        drop(writer);
+    }
 
     /// The keep duration every test here scans with: 14 days.
     const KEEP: Secs<u64> = Secs::new(1_209_600);

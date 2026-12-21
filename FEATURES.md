@@ -149,6 +149,9 @@ This file is the single source of truth for what Scopewright does, what is broke
     projects folder, so the dialog opens in it on Windows too (`sw_commands/src/suggest.rs`).
   - Tests: `recover::a_recovered_session_stays_untitled_and_saves_only_into_the_projects_folder` (`sw_commands`),
     `projects::save_of_an_untitled_session_asks_the_dialog_in_the_projects_folder` (`scopewright`).
+- ✅ **PLAT-69 A second app removed the first one's autosave**: at start, the recovery scan took a scratch file that a
+  running app holds for no project, and removed it. Now it stays, and is not offered (`sw_commands/src/recovery.rs`).
+  - Test: `recovery::tests::a_project_another_process_writes_stays_and_is_not_offered`.
 - ✅ **PLAT-65 Audio input panel tests flake under load**: `toasts::a_toast_closes_on_its_cross_and_a_stop_asked_raises_none`
   of `sw_audio_in_ui` failed once in the full nextest ("audio0: device gone: not within 10000 frames"), and on 2
   loaded cores `a_gap_and_a_device_gone_raise_a_toast_each` failed 2 runs in 10. The tests counted frames while the
