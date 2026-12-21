@@ -84,6 +84,11 @@ fn two_files(dir: &Path) -> (TestSession, TrackId) {
 
 /// The panel over a session of [two_files], settled, playing on a fake device.
 pub(crate) fn panel(dir: &Path) -> (Harness<'static, State>, Arc<FakeAudioOut>, TrackId) {
+    panel_on(dir, &ManualPlayClock::new())
+}
+
+/// [panel], its playhead moved by `clock` where no lane plays.
+pub(crate) fn panel_on(dir: &Path, clock: &ManualPlayClock) -> (Harness<'static, State>, Arc<FakeAudioOut>, TrackId) {
     let (commands, track) = two_files(dir);
     let shape = SoundShape {
         rate: NonZeroU32::new(DEVICE_RATE).expect("not 0"),
@@ -92,6 +97,7 @@ pub(crate) fn panel(dir: &Path) -> (Harness<'static, State>, Arc<FakeAudioOut>, 
     let device = Arc::new(FakeAudioOut::new(shape, 0, WAIT));
     let mut panel = TimelinePanel::default();
     panel.set_sound_out(device.clone(), Arc::new(ManualPlayClock::new()));
+    panel.set_play_clock(Arc::new(clock.clone()));
     let mut h = harness_of(commands, panel);
     settle(&mut h);
     assert_eq!(h.state().panel.error(), None);

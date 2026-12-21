@@ -114,18 +114,17 @@ fn the_other_pages_say_what_will_appear() {
     }
 }
 
-/// A fresh layout picks the Sources tool on the left panel's rail; a click on it opens the Sources tree with the
-/// record controls, empty without a device.
+/// A fresh layout keeps Sources closed; the bottom bar's record button opens the Sources tree with the record controls,
+/// empty without a device.
 #[test]
 fn a_fresh_layout_opens_the_sources_tool() {
     let mut h = app();
     h.run_steps(4);
     assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none(), "the panel on its rail");
-    crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE).click();
+    crate::ui::record_button(&h).click();
     h.run_steps(4);
     h.get_by_label(sw_session_ui::SOURCES_EMPTY);
     h.get_by_label(sw_session_ui::RECORD);
-    assert!(on(&h, sw_session_ui::SOURCES_TITLE), "Sources is pressed");
     assert_alone(&h, Page::Timeline);
 }
 
@@ -158,23 +157,23 @@ fn on(h: &Harness<'_, Settled>, label: &str) -> bool {
     crate::ui::rail_button(h, label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
 }
 
-/// The tools stand at the rail's foot below the pages: a page leaves the open tool open, a tool leaves the page
-/// shown, and a second press closes it.
+/// A page leaves the open Sources tool open, the tool leaves the page shown and has no icon on the rail, and a second
+/// press of the record button closes it.
 #[test]
 fn a_page_leaves_the_tool_and_a_tool_the_page() {
     let mut h = app();
-    crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE).click();
+    crate::ui::record_button(&h).click();
     h.run_steps(4);
     h.get_by_label(sw_session_ui::SOURCES_EMPTY);
     crate::ui::rail_button(&h, Page::Devices.title()).click();
     h.run_steps(4);
     assert_alone(&h, Page::Devices);
     h.get_by_label(sw_session_ui::SOURCES_EMPTY);
-    assert!(on(&h, Page::Devices.title()) && on(&h, sw_session_ui::SOURCES_TITLE));
+    assert!(on(&h, Page::Devices.title()));
     assert!(!on(&h, Page::Timeline.title()));
-    let top = |label: &str| crate::ui::rail_button(&h, label).rect().top();
-    assert!(top(Page::Captures.title()) < top(sw_session_ui::SOURCES_TITLE), "the pages above the tools");
-    crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE).click();
+    let icon = h.query_by_role_and_label(egui::accesskit::Role::Button, sw_session_ui::SOURCES_TITLE);
+    assert!(icon.is_none(), "Sources has no icon on the rail");
+    crate::ui::record_button(&h).click();
     h.run_steps(4);
     assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none(), "a second press closes the tool");
     assert_alone(&h, Page::Devices);
@@ -185,7 +184,7 @@ fn a_page_leaves_the_tool_and_a_tool_the_page() {
 #[test]
 fn a_saved_layout_keeps_its_open_tool() {
     let mut h = crate::ui::app_saved(None);
-    crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE).click();
+    crate::ui::record_button(&h).click();
     h.run_steps(4);
     let mut storage = crate::ui::MemStorage::default();
     eframe::App::save(h.state_mut(), &mut storage);
@@ -193,9 +192,8 @@ fn a_saved_layout_keeps_its_open_tool() {
     let mut h = crate::ui::app_saved(Some(storage));
     h.run_steps(8);
     h.get_by_label(sw_session_ui::SOURCES_EMPTY);
-    assert!(on(&h, sw_session_ui::SOURCES_TITLE), "Sources is pressed");
 
-    crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE).click();
+    crate::ui::record_button(&h).click();
     h.run_steps(4);
     let mut storage = crate::ui::MemStorage::default();
     eframe::App::save(h.state_mut(), &mut storage);
@@ -203,11 +201,10 @@ fn a_saved_layout_keeps_its_open_tool() {
     let mut h = crate::ui::app_saved(Some(storage));
     h.run_steps(8);
     assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none(), "no tool opens by itself");
-    assert!(!on(&h, sw_session_ui::SOURCES_TITLE));
     assert_alone(&h, Page::Timeline);
 }
 
-/// The open-widget menu offers the app's panels, the timeline among the session's, and none of vhrd_egui's own.
+/// The open-widget menu offers the app's panels, the timeline and the spectrum among the session's, and none of vhrd_egui's own.
 #[test]
 fn the_open_widget_menu_offers_the_app_s_panels() {
     let h = app();
@@ -223,9 +220,10 @@ fn the_open_widget_menu_offers_the_app_s_panels() {
         .collect();
     open.sort();
     assert!(open.contains(&("View/Open widget/session", "Timeline")), "{open:?}");
+    assert!(open.contains(&("View/Open widget/session", "Spectrum")), "{open:?}");
     assert!(open.iter().any(|(_, title)| *title == sw_actors_ui::AGENTS_TITLE), "{open:?}");
     assert!(open.iter().any(|(_, title)| *title == sw_devices_ui::DEVICES_TITLE), "{open:?}");
-    assert_eq!(open.len(), 3, "{open:?}");
+    assert_eq!(open.len(), 4, "{open:?}");
 }
 
 #[test]
@@ -237,7 +235,7 @@ fn page_snapshots() {
         h.snapshot_options(format!("page_{}", page.key()), &sw_ui_testkit::snapshot_options());
     }
     h.state_mut().show_page(Page::Timeline);
-    crate::ui::rail_button(&h, sw_session_ui::SOURCES_TITLE).click();
+    crate::ui::record_button(&h).click();
     h.run_steps(8);
     h.snapshot_options("sources_tool", &sw_ui_testkit::snapshot_options());
 }

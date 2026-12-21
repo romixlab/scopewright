@@ -5,12 +5,16 @@
 //! [`DEMO_TITLE`](crate::DEMO_TITLE). [end_demo] ends it for the rest of the run. A scene that draws two series
 //! against each other gets an XY tile right of the timeline, beside its lanes (PLAT-59).
 
+use crate::drawn::{CLOCK_NAME, view_on};
+use crate::transport::{self, Ask, NOTHING_TO_PLAY, State};
 use crate::xy::PairRead;
-use crate::{CLOCK_NAME, app_bar, hints, view_on};
+use crate::{app_bar, hints};
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::surface::{Body, SurfaceProvider};
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::{Frame, Timeline};
+use eventfull_timeline::window::bar::BarAsk;
+use eventfull_timeline::window::transport::TransportAsk;
 use eventfull_timeline::xy::{XyCost, XyView};
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::heatmap::AxisDirection;
@@ -71,6 +75,9 @@ const FOLLOW_SPAN: Secs<u32> = Secs::new(3);
 
 /// Where the newest time stands across the view while it follows the recording, a share of its width from the left.
 const FOLLOW_PLACE: f64 = 0.8;
+
+/// Why stop, rewind and loop are off while the loop rests between two scenes.
+const BETWEEN_SCENES: &str = "the demo rests between two scenes";
 
 /// Where the window's leave to play the loop is kept, in egui's memory.
 fn allowed_id() -> egui::Id {
@@ -134,11 +141,18 @@ pub(crate) struct Demo {
 impl Demo {
     /// Plays a frame of the loop in `ui` over `session`, `id` the panel's widget; whether it drew, so the panel draws
     /// the session only when it did not. `pointer` is the session's view, which maps the pointer to the session's time
-    /// for a file dropped on the lanes.
-    pub(crate) fn frame(&mut self, ui: &mut egui::Ui, (cx, id): (&Context, egui::Id), session: &Session, pointer: &ViewState) -> bool {
+    /// for a file dropped on the lanes. The loop takes `ask`, a click on the bottom bar's transport, while it plays.
+    pub(crate) fn frame(
+        &mut self,
+        ui: &mut egui::Ui,
+        (cx, id): (&Context, egui::Id),
+        (session, ask): (&Session, &mut Option<Ask>),
+        pointer: &ViewState,
+    ) -> bool {
         let ctx = ui.ctx().clone();
         let Some(playing) = self.start(&ctx, session) else { return false };
-        match playing.frame(ui, (cx, id), pointer) {
+        let asked = ask.take().map_or(Ok(()), |ask| playing.ask(&ctx, ask));
+        match asked.and_then(|()| playing.frame(ui, (cx, id), pointer)) {
             Ok(drew) => drew,
             Err(error) => {
                 self.failed = Some(format!("The demo loop stopped: {error}"));
@@ -166,6 +180,11 @@ impl Demo {
     /// Whether the loop plays, at rest or paused included.
     pub(crate) fn plays(&self) -> bool {
         self.playing.is_some()
+    }
+
+    /// Where the loop's transport stands, for the bottom bar.
+    pub(crate) fn transport(&self) -> State {
+        self.playing.as_ref().map_or_else(|| State::off(NOTHING_TO_PLAY), Playing::transport)
     }
 
     /// Whether the scene drawn shows what its store holds, its reads done; none while no scene is drawn.
@@ -245,6 +264,48 @@ impl Playing {
             held: false,
             shown: None,
         }
+    }
+
+    /// Does what `ask`, a click on the bottom bar's transport, says: a scene drawn takes it through its timeline.
+    fn ask(&mut self, ctx: &egui::Context, ask: Ask) -> Result<(), String> {
+        let plays = self.plays();
+        let transport = match ask {
+            Ask::Rewind => {
+                self.restart()?;
+                self.held = !plays;
+                ctx.request_repaint();
+                return Ok(());
+            }
+            Ask::PlayPause => TransportAsk::PlayPause,
+            Ask::Stop => TransportAsk::Stop,
+            Ask::Loop => TransportAsk::Loop,
+            Ask::Speed(speed) => TransportAsk::Speed(speed),
+        };
+        match &mut self.shown {
+            Some(shown) => shown.timeline.ask_bar(ctx, BarAsk { transport: Some(transport), ..BarAsk::default() }),
+            None if ask == Ask::PlayPause => self.held = plays,
+            None => {}
+        }
+        Ok(())
+    }
+
+    /// Whether the loop moves on: its scene plays, or at rest nothing holds it.
+    fn plays(&self) -> bool {
+        self.shown.as_ref().map_or(!self.held, |shown| shown.view.transport().playing().is_some())
+    }
+
+    /// Where its transport stands: the scene's, and at rest between scenes play and pause alone.
+    fn transport(&self) -> State {
+        let Some(shown) = &self.shown else {
+            let mut state = State::off(BETWEEN_SCENES);
+            state.off.play = None;
+            state.playing = self.plays().then_some(Speed::FORWARD);
+            return state;
+        };
+        let mut state = State::of(&shown.view, TickSpan::new(Tick(0), self.director.run_end()));
+        // the loop starts anew wherever it stands
+        state.off.rewind = None;
+        state
     }
 
     /// Moves the loop on and draws its scene; whether it drew.
@@ -410,11 +471,7 @@ impl Shown {
 
     /// Draws the scene as `director` has it, and the start card under its lanes.
     fn show(&mut self, ui: &mut egui::Ui, id: egui::Id, (director, pointer): (&Director, &ViewState)) -> Result<Drawn, String> {
-        let (hosting, ask) = app_bar::Hosting::start(ui.ctx(), id);
-        self.timeline.set_own_bar(!hosting.hosted());
-        if let Some(ask) = ask {
-            self.timeline.ask_bar(ui.ctx(), ask);
-        }
+        let hosting = app_bar::Hosting::begin(ui.ctx(), id, &mut self.timeline);
         let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
         self.camera(director, &theme)?;
         let frame = Frame {
@@ -459,9 +516,9 @@ impl Shown {
             &theme,
         )?;
         let card = egui::Rect::from_min_max(egui::pos2(area.left(), top.min(area.bottom())), area.max);
-        hints::empty(ui, card, crate::DEMO_TITLE);
+        hints::empty(ui, card, hints::DEMO_TITLE);
         let bar = own_bar.then(|| egui::Rect::from_min_max(egui::pos2(rect.left(), area.bottom()), rect.max));
-        let exempt = bar.into_iter().chain(app_bar::transport_slot(ui.ctx())).collect();
+        let exempt = bar.into_iter().chain(transport::slot(ui.ctx())).collect();
         Ok(Drawn { exempt, stopped })
     }
 

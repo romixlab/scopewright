@@ -268,3 +268,9 @@ pub fn rail_button<'h>(h: &'h Harness<'_, Settled>, label: &'h str) -> egui_kitt
         .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
         .unwrap_or_else(|| panic!("no rail icon {label}"))
 }
+
+/// The bottom bar's record button, whether something records or not.
+pub fn record_button<'h>(h: &'h Harness<'_, Settled>) -> egui_kittest::Node<'h> {
+    let button = h.query_by_label("Record: Sources");
+    button.or_else(|| h.query_by_label("Recording: Sources")).expect("the record button")
+}

@@ -5,6 +5,7 @@ use crate::system::Page;
 use crate::{header, input, notices, place, probe, recording, settings};
 use egui::Ui;
 use eventfull_audio_in::{Format, Period, SetupOwned};
+use sw_audio_in::meter::Bars;
 use sw_audio_in::place::Place;
 use sw_audio_in::{Act, Card, Phase, Reach, Readings};
 use ve_theme::{Tone, UiExt as _};
@@ -22,6 +23,8 @@ pub struct View {
     pub place: Option<Result<Place, String>>,
     /// Its levels, counters and clock as last read: live while it records, the last recording's after.
     pub readings: Option<Readings>,
+    /// The level bars as they move while it records; `None` draws them at the levels of the readings.
+    pub bars: Option<Bars>,
     /// How long a probe asked of it has run, in seconds; `None` while none runs.
     pub probing: Option<f64>,
     /// The request that waits for its answer, by name; `None` while none waits.

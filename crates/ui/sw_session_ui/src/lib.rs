@@ -54,7 +54,7 @@ pub use recover::{Recoverer, UNTITLED};
 pub use sw_panels::Api;
 pub use tabs::{BACK, KEEPS_ONE, NEW_PROJECT, OWN_WINDOW, ProjectTabs, colour_of};
 
-/// The Sources tool's title, in the left panel's header and on its rail.
+/// The Sources tool's title, in the left panel's header.
 pub const SOURCES_TITLE: &str = "Sources";
 
 /// What the empty Sources tree says.

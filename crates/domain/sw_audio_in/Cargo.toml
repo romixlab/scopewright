@@ -14,6 +14,8 @@ publish = false
 eventfull_audio_in = { workspace = true }
 # a channel's index in the gain setter's arguments
 exact_units = { workspace = true }
+# the levels followed as a stream
+futures-lite = { workspace = true }
 # when the probe was taken, in UTC
 jiff = { workspace = true }
 # the session's commands: the card by role through the gate, record and stop
@@ -27,7 +29,6 @@ ww_self = { workspace = true }
 
 [dev-dependencies]
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
-futures-lite = { workspace = true }
 sw_actors = { workspace = true }
 sw_commands = { workspace = true }
 sw_devices = { workspace = true, features = ["test-support"] }

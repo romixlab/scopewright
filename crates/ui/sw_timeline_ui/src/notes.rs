@@ -5,6 +5,7 @@ use eventfull_timeline::widget::{LaneNote, LaneNotes};
 use std::sync::Arc;
 use sw_api::sw_session_api::{FileTimeSource, RunDate};
 use sw_api_types::RunId;
+use sw_capture::ClockKey;
 use sw_capture::eventfull_store::Store;
 use sw_commands::Commands;
 
@@ -49,12 +50,23 @@ fn sound_note(store: &Store, (run, dated): (RunId, Option<RunDate>)) -> Option<L
     Some(LaneNote { line: Some(text.line), groups, ..LaneNote::default() })
 }
 
+/// What the lane of a track on `clock` says of its place: estimated for a project saved before sessions had clocks of
+/// their own (PLAT-19); nothing otherwise.
+fn estimated_note(clock: ClockKey) -> Option<LaneNote> {
+    sw_capture::is_estimated(clock).then(|| LaneNote {
+        text: "Place estimated: the project was saved before sessions kept their start in UTC, so this tape is placed \
+               by the file's time."
+            .to_owned(),
+        ..LaneNote::default()
+    })
+}
+
 /// The host's notes on each lane of `store`, whose runs `commands` lists: where a tape is estimated to lie, what a
 /// sound file said of itself and what dates its run.
 pub(crate) fn lane_notes(store: Arc<Store>, commands: Commands) -> LaneNotes {
     Box::new(move |facts| {
         let sound = sound_note(&store, (facts.run, commands.run_date(facts.run)));
-        match (sound, crate::estimated_note(facts.clock)) {
+        match (sound, estimated_note(facts.clock)) {
             (Some(sound), Some(estimated)) => Some(LaneNote { text: estimated.text, ..sound }),
             (sound, estimated) => sound.or(estimated),
         }
@@ -63,8 +75,16 @@ pub(crate) fn lane_notes(store: Arc<Store>, commands: Commands) -> LaneNotes {
 
 #[cfg(test)]
 mod tests {
-    use super::date_text;
+    use super::{date_text, estimated_note};
     use sw_api::sw_session_api::{FileTimeSource, RunDate};
+    use sw_capture::{HOST_CLOCK, SessionClock, Tick};
+
+    #[test]
+    fn only_a_track_of_a_project_saved_before_clocks_says_its_place_is_estimated() {
+        let note = estimated_note(HOST_CLOCK).expect("a note on the old host clock");
+        assert!(note.summary().starts_with("Place estimated"), "{}", note.summary());
+        assert_eq!(estimated_note(SessionClock::new([1; 16], Tick(0)).key()), None, "a session's own clock");
+    }
 
     #[test]
     fn a_run_says_what_dates_it_and_a_modified_time_may_be_wrong() {

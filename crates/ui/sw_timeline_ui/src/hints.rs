@@ -1,7 +1,6 @@
 //! The empty timeline: the real ruler, time axis and lane area, with the ways to start inside the lane area, and the
 //! time under the pointer there for a file dropped on it (FILE-3).
 
-use crate::{CONNECT, DEMO, IMPORT_FILE, OPEN_PROJECT};
 use eventfull_time::{Rounding, Tick};
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::Frame;
@@ -13,6 +12,19 @@ use eventfull_view::{LayoutOwned, ViewState, Viewport};
 use sw_api_types::SessionTime;
 use sw_api_types::ww_si::Nanos;
 use ve_theme::{EmptyAction, EmptyState};
+
+/// What the panel is headed while the session has no track.
+pub const EMPTY_TITLE: &str = "No tracks yet";
+/// What the panel is headed while the session has no track and the demo loop plays over it.
+pub const DEMO_TITLE: &str = "Demo playing";
+/// Id of the empty timeline's action that connects a device.
+const CONNECT: &str = "timeline.connect";
+/// Id of the empty timeline's action that opens a project.
+const OPEN_PROJECT: &str = "timeline.open_project";
+/// Id of the empty timeline's action that imports a file.
+const IMPORT_FILE: &str = "timeline.import_file";
+/// Id of the empty timeline's action that starts the demo.
+const DEMO: &str = "timeline.demo";
 
 /// What a click on the empty timeline asks of the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,9 +142,9 @@ pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect, title: &str) {
         .scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
             EmptyState::new(title)
                 .text(
-                    "Connect a device, tick its sources in the Sources tool and press Record: its streams show here while \
-                     they are recorded, and so does each act on hardware. Or open a project, import a sound file, or drop \
-                     one here: a sound file starts where you drop it.",
+                    "Connect a device, press Record in the bottom bar and tick its sources: its streams show here while \
+                     they are recorded, and so does each act on hardware. Or open a project, import a file, or drop one \
+                     here: its track starts where you drop it.",
                 )
                 .action(EmptyAction::new(
                     CONNECT,

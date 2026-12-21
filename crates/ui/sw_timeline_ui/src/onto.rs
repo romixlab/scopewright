@@ -89,7 +89,7 @@ fn shown_id() -> egui::Id {
 pub fn onto_at(ctx: &egui::Context, pos: Pos2) -> Option<Onto> {
     let shown = ctx.data(|data| data.get_temp::<Shown>(shown_id()))?;
     let zone = shown.zone(pos)?;
-    let at = crate::time_at(ctx, pos)?;
+    let at = crate::hints::time_at(ctx, pos)?;
     Some(Onto { track: shown.track, zone, at })
 }
 
@@ -205,7 +205,7 @@ mod hover {
             };
             self.ask(api, &file);
             let shown = layout(track, body, orientation);
-            let at = crate::time_at(ui.ctx(), pos);
+            let at = crate::hints::time_at(ui.ctx(), pos);
             let named = if count > 1 {
                 format!("the {count} files")
             } else {

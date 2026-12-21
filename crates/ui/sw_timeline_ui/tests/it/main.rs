@@ -25,6 +25,7 @@ mod span;
 mod spectrogram;
 mod spectrum;
 mod split;
+mod transport;
 mod uart;
 mod views;
 mod warning;
@@ -53,6 +54,8 @@ use ww_si::{Millis, Nanos};
 /// The person at the app.
 const PERSON: &str = "ada";
 const SIZE: [f32; 2] = [900.0, 360.0];
+/// The height of the app's bottom bar.
+const BAR_PX: f32 = 24.0;
 /// Session time when the person cycles pw0: 2 s in.
 const CYCLE_AT_NS: i64 = 2_000_000_000;
 /// How far the session clock moves at each reading: the cycle's span is two steps, from the gate's check to the
@@ -176,6 +179,12 @@ struct State {
     tasks: Arc<SettledTasks>,
     /// A widget beside the timeline, on the right half of the window.
     side: Option<Side>,
+    /// The app's bottom bar with the transport of the window's timeline under the timeline, if the test shows one.
+    bar: bool,
+    /// Whether the page shown is another than the timeline's: its logic runs, and it is not drawn.
+    away: bool,
+    /// Whether egui draws each frame in two passes, as when a widget asks for another.
+    twice: bool,
 }
 
 /// A widget beside the timeline: of a track or a pair, or a second timeline.
@@ -227,25 +236,53 @@ fn harness_of(commands: TestSession, panel: TimelinePanel) -> Harness<'static, S
 }
 
 /// [harness_of] at `size`, each step `step` seconds of egui's time.
-fn harness_stepped(commands: TestSession, mut panel: TimelinePanel, (size, step): ([f32; 2], f32)) -> Harness<'static, State> {
+fn harness_stepped(commands: TestSession, panel: TimelinePanel, (size, step): ([f32; 2], f32)) -> Harness<'static, State> {
     let (builder, render_state) = eventfull_headless::gpu_harness();
     let (runtime, calls) = Runtime::manual(Wake::None, PromiseSettings::default());
     let tasks = Arc::clone(commands.tasks());
-    let cx = sw_panels::context(commands.into_commands(), runtime, (egui::Context::default(), Some(render_state)));
-    panel.init(&cx);
     let calls = sw_ui_testkit::Calls::new(calls);
+    // made in the first frame: the widgets' context holds the egui context that draws them, as in the app
+    let mut shared = Some((commands.into_commands(), runtime, render_state));
     builder.with_size(vec2(size[0], size[1])).with_step_dt(step).build_ui_state(
-        |ui, s: &mut State| {
+        move |ui, s: &mut State| {
+            if let Some((commands, runtime, render_state)) = shared.take() {
+                s.cx = sw_panels::context(commands, runtime, (ui.ctx().clone(), Some(render_state)));
+                s.panel.init(&s.cx);
+            }
             s.calls.settle();
             draw(ui, s);
             s.calls.settle_with(&s.tasks);
         },
-        State { panel, cx, calls, tasks, side: None },
+        State {
+            panel,
+            cx: Context::new(Box::new(())),
+            calls,
+            tasks,
+            side: None,
+            bar: false,
+            away: false,
+            twice: false,
+        },
     )
 }
 
 /// Draws the timeline, and the widget beside it if there is one.
 fn draw(ui: &mut egui::Ui, s: &mut State) {
+    if s.twice && ui.ctx().current_pass_index() == 0 {
+        ui.ctx().request_discard("the test draws each frame twice");
+    }
+    s.panel.logic(&s.cx);
+    if s.bar {
+        // as the app does: the timeline hides its own bar, so one transport shows
+        drop(sw_timeline_ui::app_bar(ui.ctx()));
+        let bar = sw_timeline_ui::transport(ui.ctx());
+        egui::Panel::bottom("bar")
+            .exact_size(BAR_PX)
+            .show(ui, |ui| ui.horizontal_centered(|ui| bar.ui(ui, |_| {})));
+    }
+    if s.away {
+        return;
+    }
     let Some(side) = &mut s.side else {
         // A pane of the app has all of its room, whatever the panel draws in it.
         ui.set_min_size(ui.available_size());

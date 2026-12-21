@@ -58,7 +58,7 @@ fn take(ctx: &egui::Context) -> Vec<RunId> {
     ctx.data_mut(|data| data.remove_temp::<Vec<RunId>>(runs_id())).unwrap_or_default()
 }
 
-impl crate::Drawn {
+impl crate::drawn::Drawn {
     /// Starts a glide to the span the runs given cover, of those `commands`' session lists, as long as `theme` says.
     pub(crate) fn glide_to_given(&mut self, ctx: &egui::Context, commands: &Commands, theme: &Theme) -> Result<(), String> {
         let session = ctx.data_mut(|data| data.remove_temp::<bool>(session_id())).unwrap_or_default();
