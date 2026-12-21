@@ -10,6 +10,8 @@ use crate::state::Session;
 use std::sync::Arc;
 use sw_actors::{Connection, JoinError};
 use sw_api::Caller;
+use sw_api_types::{RunId, SessionId};
+use sw_capture::Captures;
 use sw_session_api::SESSIONS_MAX;
 use wire_weaver::ConnectionId;
 
@@ -110,6 +112,35 @@ impl Commands {
     /// The session this handle's caller acts on.
     pub(crate) fn shown(&self) -> Arc<Session> {
         self.process.session_of(self.caller)
+    }
+
+    /// The project a view of `run`'s tracks reads: session `own` while its store holds the run, else the session this
+    /// handle's caller shows when its store does, else the oldest open session whose store does. `None` when no open
+    /// session holds it, such as after its project closed. Another project brought to the front leaves a view on its
+    /// own.
+    pub fn holding(&self, run: RunId, own: Option<SessionId>) -> Option<Holding> {
+        let shown = self.shown();
+        let mut sessions = self.process.sessions();
+        sessions.sort_by_key(|session| (Some(session.id) != own, session.id != shown.id));
+        sessions.into_iter().find_map(|session| {
+            let captures = session.tapes().captures().clone();
+            captures.store().run_record(run).is_ok().then_some(Holding { session: session.id, captures })
+        })
+    }
+}
+
+/// The session whose store holds a run, and that store: what a view bound to the run's tracks reads.
+#[derive(Clone)]
+pub struct Holding {
+    /// The session: the view's project.
+    pub session: SessionId,
+    /// Its store, where the view reads the run.
+    pub captures: Captures,
+}
+
+impl core::fmt::Debug for Holding {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Holding").field("session", &self.session).finish_non_exhaustive()
     }
 }
 

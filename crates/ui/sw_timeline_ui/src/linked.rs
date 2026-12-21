@@ -1,7 +1,8 @@
 //! What the timeline and the views of a track's events share (TL-18, TL-19): one view context on the session's clock,
 //! so a row selected in a table, a range of bins in a histogram or an event hovered anywhere shows in every view.
 //! A view of a track keeps the track it is bound to as a layout saves it, and reads its events through the decoders
-//! the timeline draws them with.
+//! the timeline draws them with, in the store of its own project ([Follow]): another project brought to the front
+//! leaves it as it was.
 
 use crate::decoders;
 use eventfull_time::Clock;
@@ -11,27 +12,62 @@ use eventfull_view::table::TableError;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use sw_api::sw_api_types::WidgetSourceOwned;
-use sw_api_types::{RunId, TrackId, TrackRef};
+use sw_api_types::{RunId, SessionId, TrackId, TrackRef};
 use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
 use sw_capture::{Captures, ClockKey, Ticks};
-use sw_commands::Commands;
+use sw_commands::{Commands, Holding};
 
-/// Where the shared context is kept in egui's memory.
-fn context_id() -> egui::Id {
-    egui::Id::new("sw_timeline_ui::linked")
+/// Where the shared context on `clock` is kept in egui's memory.
+fn context_id(clock: ClockKey) -> egui::Id {
+    egui::Id::new(("sw_timeline_ui::linked", clock.0))
 }
 
-/// The view context on `clock` that the views of `ctx` share: made at the first call, and made again for a session on
-/// another clock.
+/// The view context on `clock` that the views of `ctx` share: made at the first call for that clock. Views of two
+/// projects on two clocks each keep their own.
 pub fn view_context(ctx: &egui::Context, clock: ClockKey) -> ViewContext {
-    ctx.data_mut(|data| {
-        if let Some(kept) = data.get_temp::<ViewContext>(context_id()).filter(|kept| kept.clock() == clock) {
-            return kept;
+    ctx.data_mut(|data| data.get_temp_mut_or_insert_with(context_id(clock), || ViewContext::new(clock)).clone())
+}
+
+/// The project a view of a run reads, followed as the stores move (PLAT-8): its own session while that holds the run,
+/// whichever project is in front. Transient: found again at start.
+#[derive(Default)]
+pub(crate) struct Follow {
+    /// The count of the stores ([Commands::stores]) when it last looked.
+    stores: Option<u64>,
+    /// The project found then; `None` when no open session held the run.
+    held: Option<Holding>,
+}
+
+impl Follow {
+    /// Looks for the project of `run` again when the stores moved since the last look. Whether the view opens again:
+    /// at the first look, and when its project or that project's store is another one.
+    pub(crate) fn moved(&mut self, commands: &Commands, run: RunId) -> bool {
+        let count = commands.stores();
+        let first = self.stores.is_none();
+        if self.stores == Some(count) {
+            return false;
         }
-        let made = ViewContext::new(clock);
-        data.insert_temp(context_id(), made.clone());
-        made
-    })
+        self.stores = Some(count);
+        let found = commands.holding(run, self.owner());
+        let same = match (&self.held, &found) {
+            (Some(was), Some(now)) => was.session == now.session && Arc::ptr_eq(was.captures.store(), now.captures.store()),
+            (None, None) => true,
+            _ => false,
+        };
+        self.held = found;
+        first || !same
+    }
+
+    /// The store the view reads: its project's; the front session's when no open session holds the run, where the read
+    /// fails and says so.
+    pub(crate) fn captures(&self, commands: &Commands) -> Captures {
+        self.held.as_ref().map_or_else(|| commands.captures(), |held| held.captures.clone())
+    }
+
+    /// The session of the view's project: the project a band on its tile head names (vhrd_egui's tile owners).
+    pub(crate) fn owner(&self) -> Option<SessionId> {
+        self.held.as_ref().map(|held| held.session)
+    }
 }
 
 /// The track a view of events is bound to, as a layout saves it.
@@ -84,14 +120,13 @@ pub(crate) struct Reading {
 }
 
 impl Reading {
-    /// Events track `track` of the session of `commands`.
+    /// Events track `track` of the store of `captures`, its items told by the describers of `commands`.
     ///
     /// # Errors
     ///
     /// The store fails a read, or `track` is no events track of single events or counts another clock than the
     /// session's or a file's.
-    pub(crate) fn open(commands: &Commands, track: TrackRef) -> Result<Self, TableError> {
-        let captures = commands.captures();
+    pub(crate) fn open(commands: &Commands, captures: &Captures, track: TrackRef) -> Result<Self, TableError> {
         let store = Arc::clone(captures.store());
         let clock = captures.clock().clone();
         let described = store.described(track.run)?;
@@ -100,7 +135,7 @@ impl Reading {
             return Err(TableError::NotEvents(track.track));
         }
         let counts = described.clocks.get(&def.clock.get()).map(Clock::key);
-        let shift = shift_of(&captures, counts)?.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
+        let shift = shift_of(captures, counts)?.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
         let held = store.read_run(track.run)?;
         let decoder = decoders(commands.describers()).for_run_track(&def.items, RunAt::new(track.run, &held));
         Ok(Self { store, track, decoder, label: def.label.clone(), clock, shift })

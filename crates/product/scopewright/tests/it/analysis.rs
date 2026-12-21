@@ -1,10 +1,13 @@
 //! The analyses of the app's session (TL-17): a rate's filter on a burst's peak reads the field by the API snapshots
-//! the app embeds, with nothing on disk.
+//! the app embeds, with nothing on disk. A view of an analysis reads its own project's data, whichever project is in
+//! front (PLAT-8).
 
+use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
 use scopewright::session::Session;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::TrackRef;
+use sw_api::sw_api_types::{TrackRef, WidgetSourceOwned};
+use sw_api::sw_layouts_api::Layouts as _;
 use sw_api::sw_session_api::{
     Analyses as _, AnalysesByKind, BurstsSettings, FIELD_PATH_MAX, FieldFilterOwned, FilePathOwned, JobId, JobStateOwned, Jobs as _,
     PROJECT_PATH_MAX, RateSettingsOwned, ResultLane, Session as _, Tapes as _,
@@ -14,7 +17,10 @@ use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
+use crate::keep::until;
 use crate::settled::TestSession;
+use crate::tabs::current;
+use crate::ui::app_on;
 
 /// Checks of a job's state at most while it runs on its thread.
 const POLLS_MAX: u32 = 1_000_000;
@@ -73,4 +79,25 @@ fn a_rate_filters_on_a_bursts_peak_by_the_embedded_snapshots() {
     assert_eq!(ended(&session, job), JobStateOwned::Done);
     let rates = AnalysesByKind::of(block_on(api.analyses().list(&CallContext::local())).expect("the rates").into_inner()).rates;
     assert_eq!(rates.first().expect("one result").windows.get(), 2, "{rates:?}");
+}
+
+/// A table of the bursts of one project keeps its rows when a new project comes to the front: it reads its own
+/// project's store, never the one in front, where its run is not.
+#[test]
+fn a_table_keeps_its_project_s_rows_when_another_project_comes_to_the_front() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let session = TestSession::new("roman", [1; 16]);
+    let output = bursts(&session, dir.path());
+    let mut h = app_on(session.clone());
+    let kind = MaxLen::new(sw_timeline_ui::EVENT_TABLE.to_owned()).expect("short");
+    let source = Some(WidgetSourceOwned::Track(output));
+    block_on(session.served().layouts().open_widget(&CallContext::local(), kind, source)).expect("a known kind");
+    until(&mut h, "the table reads its track", |h| h.query_by_label_contains("Table of").is_some());
+    let first = current(&session);
+
+    h.get_by_label(sw_session_ui::NEW_PROJECT).click();
+    until(&mut h, "a new project in front", |_| current(&session) != first);
+    h.run_steps(4);
+    assert!(h.query_by_label_contains("could not be read").is_none(), "no error for the project in front");
+    assert!(h.query_by_label_contains("Table of").is_some(), "the table keeps its track");
 }

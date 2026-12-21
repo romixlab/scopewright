@@ -4,16 +4,17 @@
 //!
 //! The values are read a share of events per frame, and the histogram follows a track that grows.
 
-use crate::linked::{self, Bound, Reading};
+use crate::linked::{self, Bound, Follow, Reading};
 use eventfull_timeline::histogram::{HistogramResponse, HistogramView};
 use eventfull_timeline::theme::Theme;
 use eventfull_view::histogram::{Quantity, Scale, Settings, TrackValues};
 use eventfull_view::table::TableError;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
-use sw_api_types::TrackRef;
 use sw_api_types::ww_si::units::Item;
 use sw_api_types::ww_si::{Count, Millis};
+use sw_api_types::{SessionId, TrackRef};
+use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_commands::Commands;
 use sw_panels::WidgetKind;
@@ -51,12 +52,12 @@ pub struct HistogramWidget {
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
-    /// Transient: the histogram, or why it could not be opened; opened again when the session's store changes.
+    /// Transient: the histogram, or why it could not be opened; opened again when its project's store changes.
     #[serde(skip)]
     shown: Option<Result<Shown, TableError>>,
-    /// Transient: the count of the session's stores it was opened on ([Commands::stores]).
+    /// Transient: the project it reads, whichever is in front.
     #[serde(skip)]
-    stores: u64,
+    follow: Follow,
 }
 
 /// A histogram on its track.
@@ -112,6 +113,12 @@ impl HistogramWidget {
         self.log_log
     }
 
+    /// The session of the project it reads, which its tile belongs to; `None` before it looked, or while no open
+    /// project holds its track.
+    pub fn owner(&self) -> Option<SessionId> {
+        self.follow.owner()
+    }
+
     /// Why the histogram could not be read, if it could not.
     pub fn error(&self) -> Option<String> {
         linked::error_of(self.shown.as_ref(), |shown| shown.failed.as_ref())
@@ -128,10 +135,15 @@ fn settings(log_log: bool) -> Settings {
 }
 
 impl Shown {
-    /// The histogram of `track` in the session of `commands`, linked to the views of `ctx`, counting the quantity
-    /// named `wanted` where the track offers it; nothing read yet.
-    fn open(commands: &Commands, ctx: &egui::Context, track: TrackRef, (wanted, log_log): (&str, bool)) -> Result<Self, TableError> {
-        let reading = Reading::open(commands, track)?;
+    /// The histogram of `track` in the store of `captures`, its items told by `commands`, linked to the views of
+    /// `ctx`, counting the quantity named `wanted` where the track offers it; nothing read yet.
+    fn open(
+        (commands, captures): (&Commands, &Captures),
+        ctx: &egui::Context,
+        track: TrackRef,
+        (wanted, log_log): (&str, bool),
+    ) -> Result<Self, TableError> {
+        let reading = Reading::open(commands, captures, track)?;
         let choices = choices_of(&reading)?;
         let quantity = choices.iter().find(|q| q.name() == wanted).or_else(|| choices.first()).cloned();
         let quantity = quantity.unwrap_or(Quantity::Duration);
@@ -271,15 +283,15 @@ impl Widget for HistogramWidget {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this histogram no command API.");
             return;
         };
-        // A project opened, saved under a new name or closed puts the tapes in another store.
-        if self.stores != commands.stores() {
+        // Its project saved under a new name or closed puts the track in another store, or in none.
+        if self.follow.moved(commands, bound.track().run) {
             self.shown = None;
         }
         let wanted = (self.quantity.as_str(), self.log_log);
-        let shown = self.shown.get_or_insert_with(|| {
-            self.stores = commands.stores();
-            Shown::open(commands, ui.ctx(), bound.track(), wanted)
-        });
+        let captures = self.follow.captures(commands);
+        let shown = self
+            .shown
+            .get_or_insert_with(|| Shown::open((commands, &captures), ui.ctx(), bound.track(), wanted));
         match shown {
             Ok(shown) => {
                 shown.ui(ui, &mut self.log_log);

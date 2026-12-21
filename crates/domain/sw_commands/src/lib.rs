@@ -117,7 +117,7 @@ pub use sw_jobs::bursts::PresetLeftOut;
 pub use tasks::Threads;
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
-pub use window::{WINDOWS_MAX, Window, WindowError};
+pub use window::{Holding, WINDOWS_MAX, Window, WindowError};
 
 use lock::locked;
 use process::Process;

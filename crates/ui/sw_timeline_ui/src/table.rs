@@ -5,16 +5,17 @@
 //! The table is read a share of rows per frame, so a long track never holds a frame up; while the track grows, the
 //! table is read again and shown once whole.
 
-use crate::linked::{self, Bound, Reading};
+use crate::linked::{self, Bound, Follow, Reading};
 use eventfull_table::EventTableView;
 use eventfull_time::Tick;
 use eventfull_view::decode::Cells;
 use eventfull_view::table::{EventTable, EventTableBuilder, ROWS_MAX, TableError};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
-use sw_api_types::TrackRef;
 use sw_api_types::ww_si::units::Item;
 use sw_api_types::ww_si::{Count, Millis};
+use sw_api_types::{SessionId, TrackRef};
+use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_commands::Commands;
 use sw_panels::WidgetKind;
@@ -48,12 +49,12 @@ pub struct EventTableWidget {
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
-    /// Transient: the table, or why it could not be opened; opened again when the session's store changes.
+    /// Transient: the table, or why it could not be opened; opened again when its project's store changes.
     #[serde(skip)]
     shown: Option<Result<Shown, TableError>>,
-    /// Transient: the count of the session's stores it was opened on ([Commands::stores]).
+    /// Transient: the project it reads, whichever is in front.
     #[serde(skip)]
-    stores: u64,
+    follow: Follow,
 }
 
 /// A table on its track.
@@ -90,6 +91,12 @@ impl EventTableWidget {
         self.shown.as_ref()?.as_ref().ok()?.view.table()
     }
 
+    /// The session of the project it reads, which its tile belongs to; `None` before it looked, or while no open
+    /// project holds its track.
+    pub fn owner(&self) -> Option<SessionId> {
+        self.follow.owner()
+    }
+
     /// Why the table could not be read, if it could not.
     pub fn error(&self) -> Option<String> {
         linked::error_of(self.shown.as_ref(), |shown| shown.failed.as_ref())
@@ -104,9 +111,10 @@ impl EventTableWidget {
 }
 
 impl Shown {
-    /// The table of `track` in the session of `commands`, linked to the views of `ctx`; nothing read yet.
-    fn open(commands: &Commands, ctx: &egui::Context, track: TrackRef) -> Result<Self, TableError> {
-        let reading = Reading::open(commands, track)?;
+    /// The table of `track` in the store of `captures`, its items told by `commands`, linked to the views of `ctx`;
+    /// nothing read yet.
+    fn open((commands, captures): (&Commands, &Captures), ctx: &egui::Context, track: TrackRef) -> Result<Self, TableError> {
+        let reading = Reading::open(commands, captures, track)?;
         let view = EventTableView::new(&reading.context(ctx));
         Ok(Self { reading, view, building: None, read_to: 0, failed: None })
     }
@@ -214,14 +222,12 @@ impl Widget for EventTableWidget {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this table no command API.");
             return;
         };
-        // A project opened, saved under a new name or closed puts the tapes in another store.
-        if self.stores != commands.stores() {
+        // Its project saved under a new name or closed puts the track in another store, or in none.
+        if self.follow.moved(commands, bound.track().run) {
             self.shown = None;
         }
-        let shown = self.shown.get_or_insert_with(|| {
-            self.stores = commands.stores();
-            Shown::open(commands, ui.ctx(), bound.track())
-        });
+        let captures = self.follow.captures(commands);
+        let shown = self.shown.get_or_insert_with(|| Shown::open((commands, &captures), ui.ctx(), bound.track()));
         match shown {
             Ok(shown) => shown.ui(ui),
             Err(error) => {

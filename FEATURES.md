@@ -1118,6 +1118,13 @@ This file is the single source of truth for what Scopewright does, what is broke
   - Done: eventfull's histogram settings keep `low_end_on_top` with the run (its AX-34), read back into the wire
     settings (`sw_jobs/src/heat_map.rs`); the demo's heat map sets it in its settings (`sw_demo/src/scene/can.rs`).
   - Tests: `sw_commands/tests/it/heat_map.rs` (`a_saved_project_opens_with_its_heat_maps_drawn_as_made`).
+- ✅ **TL-272 Analysis views keep their project** (bug, fixed): a table, histogram or XY view said its track could not
+  be read once another project came to the front, since it read the store of the project in front.
+  - Done: a view reads the store of the open session that holds its run, its own first, then the one in front
+    (`sw_commands/src/window.rs` `Commands::holding`, `sw_timeline_ui/src/linked.rs` `Follow`). That session is
+    the owner of the view's tile (PLAT-68).
+  - Tests: `scopewright/tests/it/analysis.rs` (`a_table_keeps_its_project_s_rows_when_another_project_comes_to_the_front`),
+    `sw_commands/tests/it/windows.rs`.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

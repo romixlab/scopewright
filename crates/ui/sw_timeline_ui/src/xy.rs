@@ -3,7 +3,7 @@
 //! context (module `linked`): a click on the path puts the cursor at that sample's time, and the timeline's cursor
 //! shows on the path as a dot. While the run records, each frame reads and draws only the samples the path grew by.
 
-use crate::linked;
+use crate::linked::{self, Follow};
 use eventfull_time::{Clock, ClockKey};
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::xy::{XyCost, XyFrame, XyLayer, XyResponse, XyView};
@@ -14,7 +14,7 @@ use std::time::Duration;
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::ww_si::units::Sample;
 use sw_api_types::ww_si::{Count, Millis};
-use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair};
+use sw_api_types::{RunId, SeriesChannel, SessionId, TrackId, TrackPair};
 use sw_capture::eventfull_store::{Described, HeldRun, StoreError};
 use sw_capture::{Captures, Tick, Ticks};
 use sw_commands::Commands;
@@ -246,12 +246,12 @@ pub struct XyWidget {
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
-    /// Transient: the view, opened again when the session's store changes.
+    /// Transient: the view, opened again when its project's store changes.
     #[serde(skip)]
     shown: Option<Shown>,
-    /// Transient: the count of the session's stores it was opened on ([Commands::stores]).
+    /// Transient: the project it reads, whichever is in front.
     #[serde(skip)]
-    stores: u64,
+    follow: Follow,
 }
 
 /// A view of its pair.
@@ -289,6 +289,12 @@ impl XyWidget {
     /// What drawing the path took in the last frame.
     pub fn cost(&self) -> Option<XyCost> {
         Some(self.shown.as_ref()?.view.cost())
+    }
+
+    /// The session of the project it reads, which its tile belongs to; `None` before it looked, or while no open
+    /// project holds its pair.
+    pub fn owner(&self) -> Option<SessionId> {
+        self.follow.owner()
     }
 
     /// Why the path could not be read, if it could not.
@@ -373,13 +379,12 @@ impl Widget for XyWidget {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this XY view no command API.");
             return;
         };
-        // A project opened, saved under a new name or closed puts the tapes in another store.
-        if self.stores != commands.stores() {
+        // Its project saved under a new name or closed puts the pair in another store, or in none.
+        if self.follow.moved(commands, bound.pair().run) {
             self.shown = None;
         }
-        let captures = commands.captures();
+        let captures = self.follow.captures(commands);
         let shown = self.shown.get_or_insert_with(|| {
-            self.stores = commands.stores();
             let view = XyView::new(&linked::view_context(ui.ctx(), captures.clock().key()));
             Shown {
                 view,

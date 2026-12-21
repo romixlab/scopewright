@@ -22,6 +22,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - A session reopened from an autosave stays untitled: Save no longer writes into the untitled folder (PLAT-67).
 - Starting a second Scopewright no longer deletes the autosave of the one already running (PLAT-69).
+- A table, histogram or XY view keeps reading its own project when another project comes to the front (TL-272).
 
 ## [0.31.0] - 2026-12-21
 
