@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# a job that waits for its input to grow is woken when it is asked to stop (TL-300)
+atomic-waker = { workspace = true }
 # The bursts of a series track found as events (TL-15)
 eventfull_bursts = { workspace = true }
 eventfull_core = { workspace = true, features = ["std"] }

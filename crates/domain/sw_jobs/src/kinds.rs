@@ -4,7 +4,8 @@ use crate::work::Host;
 use std::sync::Arc;
 use sw_api_types::ActorId;
 
-/// The names of every analysis's task: work that ends by itself once its result is complete.
+/// The names of every analysis's task: work that ends by itself once its result is complete. Over a run still
+/// written that is once the run ends (TL-300).
 #[cfg(not(target_arch = "wasm32"))]
 pub const TASKS: [&str; 5] = [
     crate::spectrogram::TASK,

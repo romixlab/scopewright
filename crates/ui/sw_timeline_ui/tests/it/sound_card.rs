@@ -2,7 +2,8 @@
 //! now, shows its newest sample. A second take in one session draws beside the first (TL-281).
 
 use crate::record::Bench;
-use crate::{harness, settle};
+use crate::spectrogram::{choose, open_menu};
+use crate::{harness, harness_stepped, settle};
 use eventfull_audio_in::{
     AudioInput, CaptureStream, Captured, Container, EndpointOwned, FakeEndpoint, FakeInput, FakeStream, Format, Period, ProbeOwned,
     RefusalOwned, StateOwned, StreamInfoOwned, UMC202HD_ID,
@@ -12,13 +13,18 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_api_types::{DeviceKeyOwned, RoleOwned, RunId, SourceRefOwned};
+use sw_api::sw_session_api::{
+    Analyses as _, AnalysesByKind, JobInfoOwned, JobStateOwned, Jobs as _, Session as _, SpectrogramInfo, SpectrogramSettings,
+};
+use sw_api_types::{DeviceKeyOwned, RoleOwned, RunId, SessionTime, SourceRefOwned, TimeRange, TrackId, TrackRef};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_devices::{FakeHub, SOUND_KEY_PREFIX, SoundPort};
 use sw_devices_api::Hub as _;
+use sw_timeline_ui::TimelinePanel;
 use wire_weaver::CallContext;
 use wire_weaver::ww_api::mount::MountNameOwned;
 use ww_api::prelude::{MaxLen, SerializeShrinkWrapOwned as _};
+use ww_si::Nanos;
 
 const S: i64 = 1_000_000_000;
 /// A block of the fake card.
@@ -27,6 +33,8 @@ const BLOCK_NS: i64 = S / 100;
 const BLOCKS: i64 = 300;
 /// How many blocks each of two takes holds, 1.4 s: past its first sealed samples, so the lane draws them all.
 const TAKE_BLOCKS: i64 = 140;
+/// A window with room for the card's lanes and an analysis's under them.
+const TALL: [f32; 2] = [900.0, 640.0];
 /// The role the card is bound to.
 const ROLE: &str = "mic0";
 /// Item id of the format in `AudioInputApi`.
@@ -275,4 +283,143 @@ fn a_second_take_draws_beside_the_first_while_it_records() {
     }
     assert_eq!(h.state().panel.error(), None);
     h.snapshot_options("sound_card_second_take", &sw_ui_testkit::snapshot_options());
+}
+
+/// How many samples a channel of the card's `run` holds sealed: what an analysis can read; its track.
+fn sealed(bench: &Bench, run: RunId) -> (TrackId, u64) {
+    let snapshot = bench.commands.captures().store().snapshot().expect("the store is readable");
+    let held = snapshot.runs.get(&run).expect("the take is written");
+    let (track, series) = held.series.iter().next().expect("the card's samples");
+    (*track, series.samples().start)
+}
+
+/// Lets the session's work go on until its one spectrogram holds every time step of the first `samples` of its input
+/// and, once the input `ended`, its job is done; the spectrogram and its job.
+fn reaches(bench: &Bench, samples: u64, ended: bool) -> (SpectrogramInfo, JobInfoOwned) {
+    let served = bench.commands.clone().served();
+    let cx = CallContext::local();
+    let session = served.session();
+    let started = std::time::Instant::now();
+    loop {
+        let (one, job) = bench.run(async {
+            tokio::task::yield_now().await;
+            let listed = AnalysesByKind::of(session.analyses().list(&cx).await.expect("listed").into_inner());
+            let one = *listed.spectrograms.first().expect("one spectrogram");
+            let job = session.jobs().one(&cx, one.job.expect("of this session")).await.expect("listed");
+            (one, job)
+        });
+        let (fft, overlap) = (u64::from(one.settings.fft.get()), u64::from(one.settings.overlap.get()));
+        let steps = samples.checked_sub(fft).map_or(0, |past| past / (fft - overlap) + 1);
+        let running = job.state == JobStateOwned::Running;
+        if one.steps.get() >= steps && running != ended {
+            assert_eq!(one.steps.get(), steps, "every time step of {samples} samples, no more");
+            return (one, job);
+        }
+        assert!(running, "{} of {steps} time steps, then {:?}", one.steps.get(), job.state);
+        assert!(started.elapsed() < WRITTEN_WITHIN, "{} of {steps} time steps: {job:?}", one.steps.get());
+    }
+}
+
+/// A spectrogram begun while the card records goes on with it, after a change of its FFT size too, and is whole once
+/// the take ends (TL-300).
+#[test]
+fn a_spectrogram_follows_a_card_until_its_take_ends() {
+    let bench = Bench::new();
+    let mut h = harness_stepped(bench.commands.clone(), TimelinePanel::default(), (TALL, 1.0 / 60.0));
+    settle(&mut h);
+    let [blocks] = plug_card(&bench);
+    bench.clock.now_ns.store(S, Ordering::SeqCst);
+    record_card(&bench);
+    let mut delivered = 0;
+    let mut deliver = |count: i64| {
+        for _ in 0..count {
+            delivered += 1;
+            bench.clock.now_ns.store(S + delivered * BLOCK_NS, Ordering::SeqCst);
+            blocks.deliver();
+        }
+    };
+    deliver(TAKE_BLOCKS);
+    settle(&mut h);
+    let run = take(&bench);
+    let (sound, first) = sealed(&bench, run);
+    open_menu(&mut h, sound);
+    choose(&mut h, "Analyse ⏵");
+    choose(&mut h, "Spectrogram");
+    reaches(&bench, first, false);
+    settle(&mut h);
+
+    deliver(TAKE_BLOCKS);
+    let (_, second) = sealed(&bench, run);
+    assert!(second > first, "the take grew");
+    let (one, _) = reaches(&bench, second, false);
+    settle(&mut h);
+    assert!(h.state().panel.lane_rect(one.output.track).is_some(), "its lane draws while the card records");
+    h.snapshot_options("sound_card_spectrogram_live", &sw_ui_testkit::snapshot_options());
+
+    open_menu(&mut h, one.output.track);
+    choose(&mut h, "FFT size ⏵");
+    choose(&mut h, "1024 points");
+    let (again, _) = reaches(&bench, second, false);
+    assert_eq!(again.settings.fft.get(), 1024, "computed again");
+    deliver(TAKE_BLOCKS);
+    let (_, third) = sealed(&bench, run);
+    reaches(&bench, third, false);
+
+    stop(&bench);
+    let samples = u64::from(AT_96K.rate.get()) * u64::try_from(delivered * BLOCK_NS).expect("positive") / S.unsigned_abs();
+    let (_, job) = reaches(&bench, samples, true);
+    assert_eq!(job.state, JobStateOwned::Done);
+    settle(&mut h);
+    assert_eq!(h.state().panel.error(), None);
+    h.snapshot_options("sound_card_spectrogram_ended", &sw_ui_testkit::snapshot_options());
+}
+
+/// An analysis over a span of a take ends once the card holds the span, not with the take (TL-300).
+#[test]
+fn a_spans_spectrogram_ends_while_the_card_records() {
+    let bench = Bench::new();
+    let [blocks] = plug_card(&bench);
+    bench.clock.now_ns.store(S, Ordering::SeqCst);
+    record_card(&bench);
+    let deliver = |blocks_done: core::ops::Range<i64>| {
+        for block in blocks_done {
+            bench.clock.now_ns.store(S + (block + 1) * BLOCK_NS, Ordering::SeqCst);
+            blocks.deliver();
+        }
+    };
+    deliver(0..TAKE_BLOCKS);
+    let run = take(&bench);
+    let (track, first) = sealed(&bench, run);
+    // from inside what is sealed to past it
+    let shift = bench.commands.captures().place_of(run).expect("readable").expect("placed").shift.0;
+    let at = |ns: i64| SessionTime::new(Nanos::new(shift + ns));
+    let span = TimeRange::new(at(S), at(2 * S)).expect("a range");
+    assert!(first < 2 * u64::from(AT_96K.rate.get()), "the span is not whole yet");
+    let served = bench.commands.clone().served();
+    let session = served.session();
+    let job = bench.run(async {
+        let input = TrackRef { run, track };
+        let settings = SpectrogramSettings::DEFAULT;
+        session.analyses().start_span(&CallContext::local(), input, span, settings.into()).await
+    });
+    let job = job.expect("begun over the span");
+    let state = || bench.run(async { session.jobs().one(&CallContext::local(), job).await.expect("listed") });
+    let until = |wanted: &dyn Fn(&JobInfoOwned) -> bool| {
+        let started = std::time::Instant::now();
+        loop {
+            bench.run(tokio::task::yield_now());
+            let now = state();
+            if wanted(&now) {
+                return now;
+            }
+            assert!(started.elapsed() < WRITTEN_WITHIN, "{now:?}");
+        }
+    };
+    let waits = until(&|job| job.phase.as_str() == "following live" || job.state != JobStateOwned::Running);
+    assert_eq!(waits.state, JobStateOwned::Running, "the span is not whole: {waits:?}");
+    deliver(TAKE_BLOCKS..2 * TAKE_BLOCKS);
+    let ended = until(&|job| job.state != JobStateOwned::Running);
+    assert_eq!(ended.state, JobStateOwned::Done);
+    assert!(bench.commands.captures().store().is_written(run), "the card still records");
+    stop(&bench);
 }

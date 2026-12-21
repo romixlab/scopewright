@@ -239,6 +239,15 @@ impl Tapes {
         Some((self.tape_run(run).expect("the recording's run is on a tape"), since))
     }
 
+    /// Whether `run`, still written, may get more: a file's run and one on no tape until they close, any other only
+    /// while it is recorded. Its writer stays open after the stop, until the project is saved or closed.
+    pub fn grows(&self, run: RunId) -> bool {
+        match self.run(run) {
+            Some((_, held)) if held.kind() != RunKind::File => self.recording.is_some() && self.current == Some(run),
+            _ => true,
+        }
+    }
+
     /// Names `tape` `name`.
     ///
     /// # Errors

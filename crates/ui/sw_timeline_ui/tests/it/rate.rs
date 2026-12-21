@@ -12,11 +12,14 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{Analyses as _, AnalysesByKind, JobId, JobStateOwned, Jobs as _, RateInfoOwned, Session as _};
+use sw_api::sw_session_api::{
+    Analyses as _, AnalysesByKind, JobId, JobInfoOwned, JobStateOwned, Jobs as _, RateInfoOwned, RateSettingsOwned, Session as _,
+};
+use sw_api_types::TrackRef;
 use sw_capture_api::Capture as _;
 use sw_commands::Commands;
 use wire_weaver::CallContext;
-use ww_si::Second;
+use ww_si::{Nanos, Second};
 
 /// Against a hang only: the clip's bursts are counted well under a second.
 const WAIT: Duration = Duration::from_secs(60);
@@ -133,4 +136,54 @@ fn analyse_rate_counts_the_decoded_chunks_of_a_uart_recorded() {
     assert_eq!(rate.windows.get(), 3, "the windows from 1 s to 3 s");
     assert!(h.state().panel.lane_rect(rate.output.track).is_some(), "the rate's lane is drawn");
     h.snapshot_options("rate_of_uart", &sw_ui_testkit::snapshot_options());
+}
+
+/// A rate begun while the UART records counts what comes after too, and ends at the stop, though the run stays open in
+/// the store (TL-300).
+#[test]
+fn a_rate_of_a_uart_begun_live_ends_at_the_stop() {
+    let bench = Bench::new();
+    let tape = bench.record(&["uart[0].rx"]);
+    let uart = &bench.device.uarts()[0];
+    let receive = |at_us: u32| bench.send(tape, i64::from(at_us) * 1_000, |_| uart.receive(Second::micro(at_us), b"line\r\n"));
+    receive(1_000_000);
+    let (tracks, _) = bench.tracks(tape);
+    let rx = TrackRef { run: tape, track: *tracks.first().expect("the rx track") };
+    let served = bench.commands.clone().served();
+    let settings = RateSettingsOwned {
+        window: Nanos::new(1_000_000_000),
+        step: Nanos::new(1_000_000_000),
+        filter: None,
+    };
+    let job = bench
+        .run(async { served.session().analyses().start(&CallContext::local(), rx, None, settings.into()).await })
+        .expect("begun");
+    let state = || {
+        bench.run(async {
+            tokio::task::yield_now().await;
+            served.session().jobs().one(&CallContext::local(), job).await.expect("listed")
+        })
+    };
+    let until = |wanted: &dyn Fn(&JobInfoOwned) -> bool| {
+        let started = Instant::now();
+        loop {
+            let now = state();
+            if wanted(&now) {
+                return now;
+            }
+            assert!(started.elapsed() < WAIT, "{now:?}");
+        }
+    };
+    let waits = until(&|job| job.phase.as_str() == "following live" || job.state != JobStateOwned::Running);
+    assert_eq!(waits.state, JobStateOwned::Running, "it records on: {waits:?}");
+    receive(3_000_000);
+    bench
+        .run(async { served.capture().stop(&CallContext::local(), None).await })
+        .expect("a recording runs");
+    let ended = until(&|job| job.state != JobStateOwned::Running);
+    assert_eq!(ended.state, JobStateOwned::Done);
+    assert!(bench.commands.captures().store().is_written(tape), "the run is open until a save");
+    let listed = bench.run(async { served.session().analyses().list(&CallContext::local()).await.expect("listed") });
+    let rates = AnalysesByKind::of(listed.into_inner()).rates;
+    assert_eq!(rates.first().map(|rate| rate.windows.get()), Some(3), "the windows from 1 s to 3 s");
 }

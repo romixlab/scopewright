@@ -94,13 +94,18 @@ impl Bursts {
         self.producer.written()
     }
 
-    /// Reads the input's samples sealed since the last step and writes the bursts they close, sealed, so the store's
-    /// readers find them.
+    /// Reads the input's samples sealed since the last step, those of a run still written included, and writes the
+    /// bursts they close, sealed, so the store's readers find them.
     ///
     /// # Errors
     ///
     /// [Error] when the input cannot be read or a burst not written.
     pub fn step(&mut self) -> Result<BurstsRead, Error> {
+        let chain = match self.held.streams.get_mut(&self.input) {
+            Some(chain) => chain,
+            None => &mut self.held.events,
+        };
+        chain.refresh()?;
         let progress = self.producer.catch_up(self.held.chain_of(self.input))?;
         self.producer.seal()?;
         Ok(BurstsRead {

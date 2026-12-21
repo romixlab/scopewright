@@ -80,8 +80,9 @@ fn lane_of<H: Host, S: Clone>(kind: &Kind<S>, session: &H, (track, lane): (Track
 /// Runs `kind` with `settings` over lane `lane` of `input`'s track, a part per run it reads, each begun by `part`; with
 /// no lane, over a new one beside those the track has (TL-249). A new lane covers `span` alone (TL-255); a lane there
 /// keeps its own. With the lane's own settings only the parts it lacks are begun, if it lacks any; else every part
-/// anew, and a part of a run gone from the lane is dropped. A run still written other than `input`'s waits. `input`'s
-/// part begins first, and its refusal begins none. Answers the job of `input`'s part, else the first begun.
+/// anew, and a part of a run gone from the lane is dropped. A run still written waits, but `input`'s and one that has
+/// its part. `input`'s part begins first, and its refusal begins none. Answers the job of `input`'s part, else the
+/// first begun.
 ///
 /// # Errors
 ///
@@ -97,7 +98,8 @@ pub(crate) fn start<H: Host, S: Clone + PartialEq>(
     let session = &**session;
     let (number, lane) = lane_of(kind, session, (input.track, lane));
     let span = lane.as_ref().map_or(span, |lane| lane.span);
-    let on = runs_of(kind, session, input, span).ok_or_else(span::uncovered)?;
+    let parts = lane.as_ref().map_or(&[][..], |lane| &lane.parts);
+    let on = runs_of(kind, session, (input, parts), span).ok_or_else(span::uncovered)?;
     let lane = lane.filter(|lane| lane.settings == settings);
     let lacking: Vec<RunId> = lane.map_or_else(Vec::new, |lane| {
         let lacking = on.iter().filter(|run| !lane.parts.contains(run));
@@ -126,13 +128,14 @@ pub(crate) fn start<H: Host, S: Clone + PartialEq>(
 }
 
 /// The runs a lane over `span` of `input`'s track has parts over: those of [runs] it covers, but those still written
-/// other than `input`'s, and `input`'s first where it covers it. `None` where it covers none.
-fn runs_of<H: Host, S>(kind: &Kind<S>, session: &H, input: TrackRef, span: Option<TimeRange>) -> Option<Vec<RunId>> {
+/// other than `input`'s and those of `parts`, which follow theirs (TL-300), and `input`'s first where it covers it.
+/// `None` where it covers none.
+fn runs_of<H: Host, S>(kind: &Kind<S>, session: &H, (input, parts): (TrackRef, &[RunId]), span: Option<TimeRange>) -> Option<Vec<RunId>> {
     let (_, captures) = store_now(session);
     let store = captures.store();
     let covers = |run: RunId| span::covers(session, &captures, TrackRef { run, track: input.track }, span);
     let mut on = runs(kind, store, input.track);
-    on.retain(|run| (*run == input.run || !store.is_written(*run)) && covers(*run));
+    on.retain(|run| (*run == input.run || parts.contains(run) || !store.is_written(*run)) && covers(*run));
     if !on.contains(&input.run) && covers(input.run) {
         on.insert(0, input.run);
     }

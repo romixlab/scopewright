@@ -313,6 +313,7 @@ impl Session {
         }
         if moved.recording {
             self.note(ChangeKind::Capture);
+            self.work.jobs().look_again();
         }
         done
     }

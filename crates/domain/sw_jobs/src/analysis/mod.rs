@@ -18,6 +18,7 @@
 //! lane ([keep_one], TL-242), and an opened project otherwise computes again.
 
 mod found;
+mod growth;
 mod keep;
 pub(crate) mod lane;
 mod leave;
@@ -32,6 +33,7 @@ pub(crate) use span::Window;
 use crate::jobs::{Ended, Stop};
 use crate::work::{Host, Reply, Work, locked};
 use eventfull_core::ClockSpan;
+use growth::Growth;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, LimitError, LookupError, RunId, SessionTime, TimeRange, TrackId, TrackRef};
@@ -45,6 +47,9 @@ use ww_api::prelude::MaxLen;
 use ww_si::Count;
 use ww_si::exact_units::{Fixed, Range, prefix::Milli, units::Ratio};
 
+/// The phase of a job that read all its input holds and waits for more of it.
+const FOLLOWING: &str = "following live";
+
 /// How much of a job is done, in thousandths: 0 to 1000.
 pub(crate) type Done = Fixed<Ratio, Milli, u16, Range<0, 1000>>;
 
@@ -55,18 +60,20 @@ pub(crate) struct Stepped {
     pub(crate) done: Done,
     /// Whether it read all of it.
     pub(crate) all: bool,
+    /// How many units its input holds sealed.
+    pub(crate) sealed: u64,
 }
 
 impl Stepped {
     /// `read` of the `sealed` units of the input.
     pub(crate) fn of<U>(read: Count<U, u64>, sealed: Count<U, u64>) -> Self {
         let Some(sealed) = core::num::NonZeroU64::new(sealed.get()) else {
-            return Self { done: Done::bounded(1000), all: true };
+            return Self { done: Done::bounded(1000), all: true, sealed: 0 };
         };
         let read = read.get().min(sealed.get());
         let done = read.saturating_mul(1000) / sealed;
         let done = Done::try_new(u16::try_from(done).unwrap_or(1000)).unwrap_or(Done::bounded(1000));
-        Self { done, all: read == sealed.get() }
+        Self { done, all: read == sealed.get(), sealed: sealed.get() }
     }
 }
 
@@ -81,8 +88,8 @@ pub(crate) trait Producer: Send + 'static {
     /// What it wrote so far: bursts, windows.
     fn written(&self) -> u64;
 
-    /// Reads what the input holds sealed since the last step and writes what it closes, sealed, so the store's readers
-    /// find it.
+    /// Reads what the input holds sealed since the last step, what its writer sealed meanwhile included, and writes
+    /// what it closes, sealed, so the store's readers find it.
     ///
     /// # Errors
     ///
@@ -223,6 +230,7 @@ pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
             limit: LimitError::TooMany { max: sw_session_api::JOBS_MAX as u32 },
         }));
     };
+    let growth = Growth::of(captures.store(), input, window.read);
     let entry = Entry {
         input,
         lane,
@@ -245,7 +253,7 @@ pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
     if let Some(old) = old {
         retire(&captures, &old);
     }
-    spawn(kind, (session, actor), captures, producer, (job, stop));
+    spawn(kind, (session, actor), captures, (producer, growth), (job, stop));
     Ok(job)
 }
 
@@ -316,12 +324,12 @@ fn spawn<H: Host, S: Send + 'static, P: Producer>(
     kind: &'static Kind<S>,
     (session, actor): (&Arc<H>, ActorId),
     captures: Captures,
-    producer: P,
+    (producer, growth): (P, Growth),
     (job, stop): (JobId, Stop),
 ) {
     let task = Arc::clone(session);
     let work = Box::pin(async move {
-        run(kind, &*task, &captures, producer, (job, &stop));
+        run(kind, &*task, &captures, (producer, growth), (job, &stop)).await;
         H::job_ended(&task, actor);
     });
     if let Err(error) = session.spawn(kind.task, work) {
@@ -423,12 +431,21 @@ fn retire<S>(captures: &Captures, old: &Entry<S>) {
     }
 }
 
-/// Runs the job: steps until all the input holds sealed is read or the job is asked to stop.
-fn run<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Captures, mut producer: P, (job, stop): (JobId, &Stop)) {
+/// Runs the job: steps until all of the input is read or the job is asked to stop. An input still written, such as a
+/// recording, is followed until its run ends: caught up, the job waits for more of it (TL-300).
+async fn run<H: Host, S, P: Producer>(
+    kind: &Kind<S>,
+    session: &H,
+    captures: &Captures,
+    (mut producer, mut growth): (P, Growth),
+    (job, stop): (JobId, &Stop),
+) {
     let ended = loop {
         if stop.asked() {
             break Ok(false);
         }
+        // asked before the step: what the input's writer sealed before it closed is then read by this step
+        let grows = growth.goes_on(session, captures.store());
         let stepped = match producer.step() {
             Ok(stepped) => stepped,
             // asked to stop as its store closed under it
@@ -436,9 +453,13 @@ fn run<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Captures
             Err(error) => break Err(error),
         };
         set_written(kind, session, job, producer.written());
-        session.work().jobs().progress(job, stepped.done.unbounded(), kind.phase);
+        let phase = if stepped.all && grows { FOLLOWING } else { kind.phase };
+        session.work().jobs().progress(job, stepped.done.unbounded(), phase);
         if stepped.all {
-            break Ok(true);
+            if !grows {
+                break Ok(true);
+            }
+            growth.past(stepped.sealed, stop).await;
         }
     };
     let result = producer.run();

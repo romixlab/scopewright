@@ -50,6 +50,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Save As, and the first save of a folder project, keep computed analyses instead of computing them again (TL-278).
 - A project closed and opened again in the same app is writable: its spectrograms draw and new ones compute (TL-278).
 - A choice in a lane's Analyse menu that starts nothing now says so (TL-278).
+- A spectrogram or another analysis of a recording track follows it to its end, after a settings change too (TL-300).
 
 ## [0.32.0] - 2026-12-21
 
