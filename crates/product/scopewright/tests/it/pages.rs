@@ -234,8 +234,8 @@ fn a_layout_saved_on_the_session_page_opens_the_timeline() {
     assert_eq!(timeline.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True), "Timeline is lit");
 }
 
-/// Try the demo opens the demo as a new untitled project (PLAT-60): its session takes the empty one's place and the
-/// timeline shows its tapes.
+/// Try the demo opens the demo as a new untitled project (PLAT-60): its session takes the empty one's place, the
+/// timeline shows its tapes, and the view glides to the span its scenes cover.
 #[test]
 fn try_the_demo_opens_the_demo_project() {
     let session = Session::new("roman", [1; 16]);
@@ -247,4 +247,17 @@ fn try_the_demo_opens_the_demo_project() {
     };
     until(&mut h, "the demo session", |_| names() == ["Demo"]);
     until(&mut h, "its tapes on the timeline", |h| h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_none());
+    let spans = crate::onto::spans(&session);
+    let start = spans.iter().map(|(_, start, _)| start.raw()).min().expect("the scenes' runs");
+    let end = spans.iter().filter_map(|(.., end)| end.map(|end| end.raw())).max().expect("closed runs");
+    let room = (end - start) / 5;
+    // The XY view of the PWM outputs opens in front: the timeline glides once its tab shows.
+    let rail = crate::ui::rail_button(&h, Page::Timeline.title()).rect();
+    let tab = h.query_all_by_label(Page::Timeline.title()).find(|n| n.rect() != rail).expect("the timeline's tab");
+    tab.click();
+    until(&mut h, "the view over the scenes", |h| {
+        sw_timeline_ui::shown_span(&h.ctx).is_some_and(|(from, to)| {
+            from.raw() <= start && end <= to.raw() && (to.raw() - from.raw()) - (end - start) <= room
+        })
+    });
 }

@@ -1,5 +1,6 @@
 //! The timeline glides to the files File, Import read (FILE-5): the app gives their runs ([glide_to_runs]), and the
-//! timeline drawn next fits the span they cover together, over the theme's glide.
+//! timeline drawn next fits the span they cover together, over the theme's glide. An opened demo's scenes it glides to
+//! all together ([glide_to_session], PLAT-60).
 
 use eventfull_timeline::theme::Theme;
 use sw_api_types::RunId;
@@ -27,6 +28,16 @@ pub fn glide_to_runs(ctx: &egui::Context, runs: &[RunId]) {
     });
 }
 
+/// Where the ask to glide to every run of the session drawn next is kept.
+fn session_id() -> egui::Id {
+    egui::Id::new("sw_timeline_ui::glide_session")
+}
+
+/// Asks the timeline drawn next to glide to every closed run of its session, as to an opened demo's scenes.
+pub fn glide_to_session(ctx: &egui::Context) {
+    ctx.data_mut(|data| data.insert_temp(session_id(), true));
+}
+
 /// The runs given and not taken yet; they are taken.
 fn take(ctx: &egui::Context) -> Vec<RunId> {
     ctx.data_mut(|data| data.remove_temp::<Vec<RunId>>(runs_id())).unwrap_or_default()
@@ -35,7 +46,9 @@ fn take(ctx: &egui::Context) -> Vec<RunId> {
 impl crate::Drawn {
     /// Starts a glide to the span the runs given cover, of those `commands`' session lists, as long as `theme` says.
     pub(crate) fn glide_to_given(&mut self, ctx: &egui::Context, commands: &Commands, theme: &Theme) -> Result<(), String> {
-        let spans = take(ctx).into_iter().filter_map(|run| commands.run_span(run));
+        let session = ctx.data_mut(|data| data.remove_temp::<bool>(session_id())).unwrap_or_default();
+        let session = session.then(|| commands.runs_span()).flatten();
+        let spans = take(ctx).into_iter().filter_map(|run| commands.run_span(run)).chain(session);
         let Some((start, end)) = spans.reduce(|(s0, e0), (s1, e1)| (s0.min(s1), e0.max(e1))) else {
             return Ok(());
         };

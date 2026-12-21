@@ -326,6 +326,15 @@ impl Commands {
         Some((run.start(), run.end()?))
     }
 
+    /// Where the closed runs of the shown session start and end together; `None` without one. The timeline glides to an
+    /// opened demo's scenes so (PLAT-60).
+    pub fn runs_span(&self) -> Option<(SessionTime, SessionTime)> {
+        let session = self.shown();
+        let tapes = session.tapes();
+        let spans = tapes.list().iter().flat_map(sw_session::Tape::runs).filter_map(|run| Some((run.start(), run.end()?)));
+        spans.reduce(|(s0, e0), (s1, e1)| (s0.min(s1), e0.max(e1)))
+    }
+
     /// Where the last closed run of the shown session ends; `None` without one. A file placed later than the
     /// session's time ends after it (FILE-7): the timeline's run reaches that far.
     pub fn runs_end(&self) -> Option<SessionTime> {

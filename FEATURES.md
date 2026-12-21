@@ -58,7 +58,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     the caller's jobs and opens the XY view of the PWM outputs; the empty session left closes
     (`crates/domain/sw_commands/src/demo.rs`, `crates/domain/sw_demo/src/project.rs`; the button in
     `crates/ui/sw_timeline_ui/src/hints.rs`). Closed, its session takes the name untitled again
-    (`Session::forget_name`; test `sw_commands/tests/it/demo.rs`).
+    (`Session::forget_name`; test `sw_commands/tests/it/demo.rs`). Once it opened, the timeline glides to the span its
+    scenes cover (`glide_to_session`, `Commands::runs_span`; test `scopewright/tests/it/pages.rs`).
 - ✅ **PLAT-61 Demo CAN**: a CAN bus with 8 filter tracks (TL-263) draws the word in frame densities, bursts as
   vertical strokes and dense runs as horizontal ones; the filters then fold into an ID heat map (TL-264).
   - Done: scene 5 records about 10,000 frames at 500 kbit/s over 6 s, a row of the word 4 identifiers, a column

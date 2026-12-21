@@ -82,7 +82,7 @@ use ve_widget::{FrameSpec, Widget, WidgetInfo};
 pub use app_bar::{AppBar, app_bar};
 pub use demo::allow_demo;
 pub use described::decoders;
-pub use glide::glide_to_runs;
+pub use glide::{glide_to_runs, glide_to_session};
 pub use hints::{Start, shown_span, take_start, time_at};
 pub use onto::{Onto, Zone, onto_at};
 pub use puck::{Puck, give_puck, given_puck};

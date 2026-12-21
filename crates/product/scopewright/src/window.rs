@@ -227,6 +227,9 @@ impl Window {
         self.keeper.ask_ui(ui.ctx());
         self.files.dialog_ui(ui.ctx());
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
+        if self.tabs.take_demo_opened() {
+            sw_timeline_ui::glide_to_session(ui.ctx());
+        }
         let connect = self.follow_start(ui.ctx());
         let shell = &self.shell;
         let input = self.inputs.as_mut().and_then(|inputs| inputs.show(ui.ctx(), shell));
