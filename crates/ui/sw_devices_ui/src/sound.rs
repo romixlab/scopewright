@@ -1,6 +1,7 @@
 //! The sound cards of this PC (DEV-19), whichever backend lists them: a card for each capture input, opened as any
 //! device and offering its audio input panel (DEV-20). While none is listed, why, and the panel, which says the same
-//! and waits for a card. A PC no backend serves shows the reason here.
+//! and waits for a card. A PC no backend serves shows the reason here. A Remote Desktop session says so too: its
+//! cards are Remote Audio, not this PC's own (AUD-12).
 
 use crate::list;
 use crate::model::{Command, Open, Shown};
@@ -45,8 +46,15 @@ pub(crate) fn section(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks:
     }
 }
 
+/// Why a remote session's cards are not this PC's own (AUD-12).
+const WHY_REMOTE: &str = "This session runs through a Remote Desktop connection: Windows gives it Remote Audio, not \
+                          this PC's own sound cards.";
+
 /// The notices of the group, above its cards.
 fn notices(ui: &mut Ui, shown: &Shown, cards: &[&DeviceInfoOwned]) {
+    if matches!(shown.sources.sound, SoundCardsOwned::Listed { remote: true, .. }) {
+        ve_theme::props::notice(ui, Tone::Warn, WHY_REMOTE);
+    }
     if cards.is_empty() {
         ve_theme::props::notice(ui, Tone::Warn, why_none(&shown.sources.sound));
     }
@@ -73,7 +81,7 @@ fn audio_input(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks: &mut A
 /// Why the list holds no sound card.
 fn why_none(sound: &SoundCardsOwned) -> String {
     match sound {
-        SoundCardsOwned::Listed { backend } => {
+        SoundCardsOwned::Listed { backend, .. } => {
             format!(
                 "No sound card is listed: {} finds no capture input. Plug one in and it shows here.",
                 backend.as_str()

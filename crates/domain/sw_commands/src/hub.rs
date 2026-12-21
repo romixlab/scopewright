@@ -198,7 +198,7 @@ impl sw_devices_api::Hub for HubArea<'_> {
         let Sources { hub, usb, lan, in_process, rtt, discover, sound } = self.found(port.as_ref()).await?.sources;
         let sound = match sound {
             Sound::Unsearched => SoundCardsOwned::Unsearched,
-            Sound::Listed(backend) => SoundCardsOwned::Listed { backend: fit::<BACKEND_MAX>(&backend)? },
+            Sound::Listed { backend, remote } => SoundCardsOwned::Listed { backend: fit::<BACKEND_MAX>(&backend)?, remote },
             Sound::Off(why) => SoundCardsOwned::Off { why: fit::<REASON_MAX>(&why)? },
         };
         Ok(DeviceSourcesOwned { hub, usb, lan, in_process, rtt, discover, sound })

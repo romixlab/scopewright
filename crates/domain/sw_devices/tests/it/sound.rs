@@ -2,7 +2,7 @@
 
 use eventfull_audio_in::{
     Captured, ChangeKind, ChannelSetupOwned, Container, CountersOwned, FakeEndpoint, FakeInput, Format, Gain, InputKind, MissingOwned,
-    NoBackend, NoticeOwned, ProbeCause, ProbeOwned, Probed, RefusalOwned, SetupOwned, UMC202HD_ID,
+    NoBackend, NoticeOwned, ProbeCause, ProbeOwned, Probed, RefusalOwned, Remote, SetupOwned, UMC202HD_ID,
 };
 use exact_units::Fixed;
 use futures_lite::future::block_on;
@@ -59,7 +59,17 @@ fn an_endpoint_is_listed_as_a_device() {
 fn the_sources_name_the_backend_that_lists_the_sound_cards() {
     let listing = block_on(port(FakeEndpoint::umc202hd()).devices()).expect("lists");
 
-    assert_eq!(listing.sources.sound, Sound::Listed("fake".to_owned()));
+    assert_eq!(listing.sources.sound, Sound::Listed { backend: "fake".to_owned(), remote: false });
+}
+
+#[test]
+fn a_remote_session_s_sources_say_so() {
+    let mut endpoint = FakeEndpoint::umc202hd();
+    endpoint.endpoint.remote = Some(Remote::Session);
+
+    let listing = block_on(port(endpoint).devices()).expect("lists");
+
+    assert_eq!(listing.sources.sound, Sound::Listed { backend: "fake".to_owned(), remote: true });
 }
 
 #[test]

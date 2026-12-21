@@ -6,7 +6,7 @@
 use super::{click, panel, session_on};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use eventfull_audio_in::{FakeEndpoint, FakeInput, MissingOwned, NoBackend};
+use eventfull_audio_in::{FakeEndpoint, FakeInput, MissingOwned, NoBackend, Remote};
 use std::sync::Arc;
 use sw_devices::{FakeHub, NoDevices, SoundPort};
 use sw_devices_ui::DevicesPanel;
@@ -79,6 +79,17 @@ fn a_listed_sound_card_sits_in_the_sound_cards_group() {
     assert!(h.query_by_label_contains("Found (").is_none(), "no other device is found");
     assert!(h.query_by_label("Audio input…").is_none(), "the card's own row leads to its panel");
     assert!(says_on_hover(&mut h, "sound", "opened through fake"), "the badge names the backend");
+}
+
+#[test]
+fn a_remote_session_s_sound_cards_say_so() {
+    let mut endpoint = FakeEndpoint::umc202hd();
+    endpoint.endpoint.remote = Some(Remote::Session);
+    let port = SoundPort::new(Arc::new(FakeHub::new()), Arc::new(FakeInput::new(endpoint)));
+    let h = panel(&session_on(Arc::new(port)));
+
+    h.get_by_label("UMC202HD 192k");
+    h.get_by_label_contains("Remote Desktop connection");
 }
 
 #[test]
