@@ -88,7 +88,7 @@ pub(super) fn spectrum_plot(ui: &mut egui::Ui, spectrum: &Spectrum, look: Look) 
     if names.len() > 1 {
         plot = plot.legend(Legend::default());
     }
-    let lanes = crate::hints::lane_theme(ui).colors.bg;
+    let lanes = crate::linked::lane_theme(ui).colors.bg;
     ui.painter().rect_filled(ui.available_rect_before_wrap(), 0.0, lanes);
     ui.visuals_mut().extreme_bg_color = lanes;
     plot.show(ui, |plot_ui| {

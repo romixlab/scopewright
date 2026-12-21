@@ -332,7 +332,7 @@ impl Shown {
         if let Some(failed) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, format!("The path could not be read: {failed}"));
         }
-        let theme = crate::hints::lane_theme(ui);
+        let theme = linked::lane_theme(ui);
         let rect = ui.available_rect_before_wrap();
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
         self.response = Some(self.view.show(&mut child, rect, &theme, None));

@@ -18,7 +18,7 @@ use sw_capture::eventfull_store::Store;
 use sw_capture::{Captures, TickSpan};
 use sw_commands::Commands;
 use sw_jobs::spectrogram::FFT_SIZES;
-use sw_jobs::spectrum::SPECTRUM_VIEW;
+pub use sw_jobs::spectrum::SPECTRUM_VIEW;
 use sw_panels::{Api, Failed, WidgetKind};
 use sw_sound::{SoundError, Spectrum, SpectrumSettings, WindowKind};
 use ve_basics::calls::im_promise::Promise;

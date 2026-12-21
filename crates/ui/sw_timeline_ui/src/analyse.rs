@@ -248,11 +248,9 @@ impl Analyses {
     fn command(&self, chosen: &LaneActionChosen, store: &Store) -> Option<(String, Call)> {
         let api = self.caller();
         let track = chosen.track.track;
-        if let Some(begun) = begin_spectrogram(api.clone(), store, track, &chosen.id) {
-            return Some(begun);
-        }
-        if let Some(opened) = spectrum_view(api.clone(), store, (track, &chosen.id)) {
-            return Some(opened);
+        let spectral = begin_spectrogram(api.clone(), store, track, &chosen.id);
+        if let Some(call) = spectral.or_else(|| spectrum_view(api.clone(), store, (track, &chosen.id))) {
+            return Some(call);
         }
         match chosen.id.as_str() {
             sw_jobs::bursts::BURSTS => {
