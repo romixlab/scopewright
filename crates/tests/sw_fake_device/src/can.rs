@@ -38,7 +38,10 @@ pub struct FakeCan {
 
 impl Default for FakeCan {
     fn default() -> Self {
-        Self { termination: Mutex::new(Termination::Off), listen_only: Mutex::new(false) }
+        Self {
+            termination: Mutex::new(Termination::Off),
+            listen_only: Mutex::new(false),
+        }
     }
 }
 

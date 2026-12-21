@@ -48,8 +48,8 @@ fn arguments_the_device_cannot_read_are_told_in_words() {
     let model = model();
     let path = Path::parse("can[0].set_termination", &model).expect("a method");
     let (api, _device) = bench(true);
-    let error = block_on(device::request(api, ROLE.to_owned(), path.wire(), PathOp::Call(vec![0xFF])))
-        .expect_err("no termination in one byte");
+    let error =
+        block_on(device::request(api, ROLE.to_owned(), path.wire(), PathOp::Call(vec![0xFF]))).expect_err("no termination in one byte");
     let text = error.to_string();
     assert!(text.contains("could not read the arguments"), "{text}");
 }

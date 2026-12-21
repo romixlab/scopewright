@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use sw_api::sw_api_types::{ApprovalId, Effects};
 use sw_tree::{Field, Form, Path, Piece, Style, Watch};
 
 /// Most places the view keeps; past it, places without an answer or a watch are forgotten.
@@ -84,6 +85,19 @@ pub(crate) enum Answer {
     Bytes(Vec<u8>),
     /// The gate, the slot or the device refused it, or it was not sent.
     Failed(String),
+    /// On its way, held until the person answers the question under its row (DEV-27).
+    Asking(Asked),
+}
+
+/// A call held until the person answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Asked {
+    /// The approval that answers it.
+    pub(crate) approval: ApprovalId,
+    /// What the call counts as, the effects the question names.
+    pub(crate) effects: Effects,
+    /// Cancel took the focus once, so Enter cancels.
+    pub(crate) focused: bool,
 }
 
 /// The last request of a place.
@@ -126,6 +140,8 @@ pub(crate) struct Place {
     /// The value to write to a property or send to a sink.
     pub(crate) field: Option<Result<Field, String>>,
     pub(crate) last: Option<Last>,
+    /// What the last request sent, as Rust: the arguments or the value, for its question.
+    pub(crate) sent: String,
     /// A stream watched now or before.
     pub(crate) watch: Option<Watch>,
 }

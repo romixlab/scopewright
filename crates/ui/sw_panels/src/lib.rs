@@ -2,7 +2,7 @@
 //! context.
 //!
 //! The app builds the widgets' shared context with [context]; a widget of any `_ui` crate takes what it needs in
-//! `Widget::init` with [api], [commands] and [render_state]. A panel calls the command API through [Api], the
+//! `Widget::init` with [api], [asking], [commands] and [render_state]. A panel calls the command API through [Api], the
 //! promise client: each call runs on the session runtime, never in a frame, passes the gate on its window's
 //! connection and fails with [Failed] (PLAT-53); it may read track data from [Commands::captures]. A panel's feed
 //! starts its reads and commands from its frames and takes their answers: on a timer with `ve_basics::calls::Feed`,
@@ -99,6 +99,50 @@ pub fn api(cx: &Context) -> Option<Api> {
 pub fn commands(cx: &Context) -> Option<Commands> {
     let user = cx.user.try_read().ok()?;
     user.downcast_ref::<Shared>().map(|shared| shared.commands.clone())
+}
+
+/// A panel's command API on a caller of its own that asks the person's questions where the panel shows them
+/// (DEV-27): the person's calls on it that the policy asks about wait for their answer. It leaves when dropped,
+/// withdrawing what waits.
+pub struct Asking {
+    api: Api,
+    _held: sw_commands::Asking,
+}
+
+impl Asking {
+    /// A caller of `commands`' person that asks its own questions, its calls promises on `runtime`.
+    ///
+    /// # Errors
+    ///
+    /// [sw_commands::AskingError] when too many are open, or `commands`' caller is no person.
+    pub fn of(commands: &Commands, runtime: Runtime) -> Result<Self, sw_commands::AskingError> {
+        let held = commands.asking()?;
+        Ok(Self { api: held.caller().promises(runtime), _held: held })
+    }
+
+    /// The command API on this caller.
+    pub fn api(&self) -> &Api {
+        &self.api
+    }
+}
+
+impl std::fmt::Debug for Asking {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Asking").field("held", &self._held).finish_non_exhaustive()
+    }
+}
+
+/// A caller of the person in the widgets' context `cx` that asks its own questions, for a panel that shows them.
+///
+/// `None` when `cx` was not made by [context], or while something writes it.
+///
+/// # Errors
+///
+/// [sw_commands::AskingError] when too many are open, or the context's caller is no person.
+pub fn asking(cx: &Context) -> Option<Result<Asking, sw_commands::AskingError>> {
+    let user = cx.user.try_read().ok()?;
+    let shared = user.downcast_ref::<Shared>()?;
+    Some(Asking::of(&shared.commands, shared.runtime.clone()))
 }
 
 /// The window's wgpu render state in the widgets' context `cx`, for what draws on the GPU.

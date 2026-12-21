@@ -70,7 +70,8 @@ fn choice(ui: &mut Ui, choice: &mut Choice, model: &ApiBundleOwned, id: Id, name
 /// A struct: its name, then each field's editor in braces.
 fn group(ui: &mut Ui, group: &mut Group, model: &ApiBundleOwned, id: Id, named: &str) {
     let ident = group.item.ident.split('<').next().unwrap_or_default();
-    ui.label(format!("{ident} {{")).on_hover_text(format!("A struct {}: fill in each field", group.item.ident));
+    ui.label(format!("{ident} {{"))
+        .on_hover_text(format!("A struct {}: fill in each field", group.item.ident));
     for (at, (field_name, inner)) in group.fields.iter_mut().enumerate() {
         ui.label(format!("{field_name}:"));
         field(ui, inner, model, id.with(at), &format!("{named}.{field_name}"));

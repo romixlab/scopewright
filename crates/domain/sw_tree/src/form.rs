@@ -4,8 +4,7 @@
 
 use crate::value::{self, ValueError};
 use ww_self::{
-    ApiBundleOwned, ArgumentOwned, FieldOwned, FieldsOwned, FieldsValueOwned, ItemEnumOwned, ItemStructOwned, TypeOwned,
-    ValueOwned,
+    ApiBundleOwned, ArgumentOwned, FieldOwned, FieldsOwned, FieldsValueOwned, ItemEnumOwned, ItemStructOwned, TypeOwned, ValueOwned,
 };
 
 /// Most fields of one value's form: the fields of nested variants count too.
@@ -109,17 +108,22 @@ impl Field {
         let inline = ty.get_in_line(model).map_err(|error| FormError::Model(error.to_string()))?;
         Ok(match inline {
             TypeOwned::Bool => Self::Bool(false),
-            TypeOwned::Enum(item) => match item.variants.first() {
-                Some(first) => Self::Choice(Choice::of(item, &first.ident.clone(), model, budget)?),
-                None => Self::text(ty, model)?,
-            },
+            TypeOwned::Enum(item) => Self::of_enum(item, ty, model, budget)?,
             TypeOwned::Option { some_ty } => Self::Maybe { some_ty: (**some_ty).clone(), inner: None },
-            TypeOwned::Struct(item) if !is_whole(ty, model) && !matches!(item.fields, FieldsOwned::Unit) => {
+            TypeOwned::Struct(item) if is_group(ty, item, model) => {
                 let (named, fields) = fields_of(&item.fields, model, budget)?;
                 Self::Group(Group { item: item.clone(), fields, named })
             }
             _ => Self::text(ty, model)?,
         })
+    }
+
+    /// A choice of the enum `item`'s variants at its first; text for an enum without variants.
+    fn of_enum(item: &ItemEnumOwned, ty: &TypeOwned, model: &ApiBundleOwned, budget: &mut usize) -> Result<Self, FormError> {
+        match item.variants.first() {
+            Some(first) => Ok(Self::Choice(Choice::of(item, &first.ident.clone(), model, budget)?)),
+            None => Self::text(ty, model),
+        }
     }
 
     fn text(ty: &TypeOwned, model: &ApiBundleOwned) -> Result<Self, FormError> {
@@ -184,23 +188,25 @@ impl Choice {
     }
 
     fn value(&self, model: &ApiBundleOwned) -> Result<ValueOwned, ValueError> {
-        Ok(ValueOwned::Enum { variant: self.variant.clone(), fields: values_of(&self.fields, self.named, model)? })
+        Ok(ValueOwned::Enum {
+            variant: self.variant.clone(),
+            fields: values_of(&self.fields, self.named, model)?,
+        })
     }
 }
 
 /// Whether a struct of type `ty` is written whole: a quantity, or a number of `exact_units` (`Fixed`, `Index`).
+/// Whether the struct `item` of type `ty` gets an editor per field: one with fields that is no quantity.
+fn is_group(ty: &TypeOwned, item: &ItemStructOwned, model: &ApiBundleOwned) -> bool {
+    !is_whole(ty, model) && !matches!(item.fields, FieldsOwned::Unit)
+}
+
 fn is_whole(ty: &TypeOwned, model: &ApiBundleOwned) -> bool {
-    ww_quantity::unit_of(ty, model).is_some()
-        || ww_quantity::is_any_quantity(ty, model)
-        || ww_self::units::wrapper_of(ty, model).is_some()
+    ww_quantity::unit_of(ty, model).is_some() || ww_quantity::is_any_quantity(ty, model) || ww_self::units::wrapper_of(ty, model).is_some()
 }
 
 /// A field for each of `defs`, with whether they are named; a flag is no value and has none.
-fn fields_of(
-    defs: &FieldsOwned,
-    model: &ApiBundleOwned,
-    budget: &mut usize,
-) -> Result<(bool, Vec<(String, Field)>), FormError> {
+fn fields_of(defs: &FieldsOwned, model: &ApiBundleOwned, budget: &mut usize) -> Result<(bool, Vec<(String, Field)>), FormError> {
     let (named, defs): (bool, &[FieldOwned]) = match defs {
         FieldsOwned::Named(defs) => (true, defs),
         FieldsOwned::Unnamed(defs) => (false, defs),
@@ -253,5 +259,18 @@ impl Form {
     pub fn encode(&self, args: &[ArgumentOwned], model: &ApiBundleOwned) -> Result<Vec<u8>, ValueError> {
         let values = self.fields.iter().map(|(_, field)| field.value(model)).collect::<Result<Vec<_>, _>>()?;
         value::encode_args(&values, args, model)
+    }
+
+    /// The arguments filled in, for a call of `args`, as Rust: `mode: Mode::Fast, limit: None`.
+    ///
+    /// # Errors
+    ///
+    /// [ValueError] for a field that holds no value of its type.
+    pub fn text(&self, args: &[ArgumentOwned], model: &ApiBundleOwned) -> Result<String, ValueError> {
+        let texts = self.fields.iter().zip(args).map(|((name, field), arg)| {
+            let value = field.value(model)?;
+            Ok(format!("{name}: {}", value::text_of(&value, &arg.ty, model)?))
+        });
+        Ok(texts.collect::<Result<Vec<_>, ValueError>>()?.join(", "))
     }
 }

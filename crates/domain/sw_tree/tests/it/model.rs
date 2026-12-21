@@ -52,6 +52,7 @@ fn a_form_holds_the_defaults_and_takes_what_is_filled_in() {
     let filled = form.fields[1].1.value(&model).expect("a number");
     assert_eq!(value::text_of(&filled, &args[1].ty, &model).expect("an expression"), "Some(500)");
     assert!(form.encode(args, &model).is_ok_and(|bytes| !bytes.is_empty()));
+    assert_eq!(form.text(args, &model).expect("each field holds a value"), "mode: Mode::Data, limit: Some(500)");
 
     let Field::Maybe { inner: Some(inner), .. } = &mut form.fields[1].1 else {
         panic!("still on");
@@ -99,7 +100,10 @@ fn the_walk_opens_each_known_trait_once_its_array_is_read() {
         Path::root().item(7),
         Path::root().item(8),
     ];
-    assert_eq!(first.unread, arrays, "the banks, the consoles, the I2C buses, the UARTs and the CAN buses, not yet read");
+    assert_eq!(
+        first.unread, arrays,
+        "the banks, the consoles, the I2C buses, the UARTs and the CAN buses, not yet read"
+    );
     assert!(first.open.is_empty());
 
     let valid = [0, 1];

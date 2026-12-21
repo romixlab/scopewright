@@ -3,6 +3,7 @@
 
 use crate::effects;
 use crate::label::{self, Selector};
+use crate::question::{self, Guard};
 use crate::request::Ask;
 use crate::state::{Arrays, Indices, Places, Settings};
 use crate::watching::Lives;
@@ -20,6 +21,8 @@ pub(crate) struct Draw<'a> {
     pub(crate) places: &'a mut Places,
     pub(crate) lives: &'a Lives,
     pub(crate) asks: &'a mut Vec<Ask>,
+    /// Whether calls ask, and the policy.
+    pub(crate) guard: &'a Guard,
     /// Opens (`true`) or folds (`false`) every trait in this frame, as the arrays' mode changes.
     pub(crate) set_open: Option<bool>,
 }
@@ -95,6 +98,7 @@ fn one(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, selec
             ApiItemKindOwned::Trait { .. } => {}
         }
     });
+    question::question(draw, ui, path, &label::named(path, draw.model));
     stream::items(draw, ui, item, path, id);
 }
 

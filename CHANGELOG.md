@@ -7,6 +7,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Added
 
+- The device API view asks before a destructive, permanent, reset or persist call; Cancel is the default (DEV-27).
+- A header switch in the device API view turns off asking before reset and persist (DEV-27).
 - The device API view shows each item's effects as badges, their meaning on hover, or that none are declared (DEV-25).
 - The Devices page shows the `sound` source everywhere, off with the reason where no backend lists sound cards (DEV-19).
 - The audio input panel opens on Linux and the web, saying why no sound card is listed (DEV-20).

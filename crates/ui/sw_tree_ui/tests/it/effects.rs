@@ -15,7 +15,17 @@ fn count(h: &Harness<'_, View>, label: &str) -> usize {
 fn every_effect_has_its_badge_and_its_meaning_on_hover() {
     let bench = Bench::new(true);
     let mut h = bench.view();
-    for name in ["read", "edit", "actuate", "persist", "destructive", "permanent", "reset", "outbound", "job"] {
+    for name in [
+        "read",
+        "edit",
+        "actuate",
+        "persist",
+        "destructive",
+        "permanent",
+        "reset",
+        "outbound",
+        "job",
+    ] {
         assert!(count(&h, name) > 0, "a badge {name}");
     }
     assert_eq!(count(&h, "undeclared"), 0, "the fake declares every item's effects");

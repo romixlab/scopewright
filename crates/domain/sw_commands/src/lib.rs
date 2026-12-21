@@ -12,6 +12,7 @@
 
 mod acting;
 mod actors;
+mod asking;
 mod calls;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
@@ -84,6 +85,7 @@ mod view;
 mod window;
 
 pub use actors::ActorsArea;
+pub use asking::{ASKING_MAX, Asking, AskingError};
 pub use capture::CaptureArea;
 #[cfg(not(target_arch = "wasm32"))]
 pub use clock::SystemClock;
@@ -117,7 +119,7 @@ pub use sw_jobs::bursts::PresetLeftOut;
 pub use tasks::Threads;
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
-pub use window::{WINDOWS_MAX, Window, WindowError};
+pub use window::{ConnectionError, WINDOWS_MAX, Window, WindowError};
 
 use lock::locked;
 use process::Process;

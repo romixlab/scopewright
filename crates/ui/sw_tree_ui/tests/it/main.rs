@@ -6,6 +6,7 @@
 
 mod dedicated;
 mod effects;
+mod questions;
 mod requests;
 mod tree;
 
@@ -66,6 +67,7 @@ struct View {
 /// device found but not connected.
 struct Bench {
     api: sw_api::Caller,
+    commands: Commands,
     device: Arc<FakePortwright>,
 }
 
@@ -85,7 +87,7 @@ impl Bench {
         hub.plug("portwright", "0A1B", device.clone());
         hub.plug("numbers", "0C2D", Arc::new(FakeNumbers::new()));
         commands.use_hub(Arc::new(hub));
-        let bench = Self { api: commands.caller(), device };
+        let bench = Self { api: commands.caller(), commands, device };
         if connected {
             bench.connect();
         }
@@ -117,8 +119,9 @@ impl Bench {
     /// The view of the device under `role`, settled.
     fn view_of(&self, role: &str) -> Harness<'static, View> {
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
+        let asking = sw_panels::Asking::of(&self.commands, runtime).expect("the person's");
         let view = View {
-            panel: TreePanel::new(self.api.promises(runtime), role.to_owned()),
+            panel: TreePanel::asking(asking, role.to_owned()),
             settings: Settings::default(),
         };
         let ui = |view: &mut View, ui: &mut egui::Ui| view.panel.ui(ui, &mut view.settings);

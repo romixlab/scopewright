@@ -17,7 +17,10 @@ pub(crate) fn meaning(name: &str) -> (&'static str, Tone) {
         "actuate" => ("actuate: switches power or outputs, moves things: a rail, a relay, a motor", Tone::Warn),
         "reset" => ("reset: reboots the device or drops the link", Tone::Warn),
         "job" => ("job: starts work that outlives the call", Tone::Accent),
-        _ => ("an effect this build does not know, added to WireWeaver later; it counts as destructive", Tone::Crit),
+        _ => (
+            "an effect this build does not know, added to WireWeaver later; it counts as destructive",
+            Tone::Crit,
+        ),
     }
 }
 
@@ -47,9 +50,10 @@ pub(crate) fn badges(ui: &mut Ui, item: &ApiItemOwned) {
     }
     // A writable property's effects are those of a write; its read changes nothing.
     let of = match item.kind {
-        ApiItemKindOwned::Property { access: PropertyAccess::ReadWrite { .. } | PropertyAccess::WriteOnly, .. } => {
-            "Writing it: "
-        }
+        ApiItemKindOwned::Property {
+            access: PropertyAccess::ReadWrite { .. } | PropertyAccess::WriteOnly,
+            ..
+        } => "Writing it: ",
         _ => "",
     };
     for name in effects.names() {
@@ -61,4 +65,3 @@ pub(crate) fn badges(ui: &mut Ui, item: &ApiItemOwned) {
         ui.badge(format!("bit{bit}"), Tone::Crit, meaning("").0);
     }
 }
-

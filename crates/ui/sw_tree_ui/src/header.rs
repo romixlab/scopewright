@@ -23,6 +23,8 @@ pub(crate) fn header(draw: &mut Draw<'_>, ui: &mut Ui, named: &str, walking: boo
         values(draw, ui);
         ui.separator();
         open_all(draw, ui, walking);
+        ui.separator();
+        crate::question::switch(draw, ui);
     });
 }
 

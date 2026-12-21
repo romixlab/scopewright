@@ -20,6 +20,7 @@ mod method;
 mod outcome;
 mod panel;
 mod property;
+mod question;
 mod request;
 mod state;
 mod stream;
