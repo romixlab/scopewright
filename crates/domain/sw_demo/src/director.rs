@@ -218,6 +218,13 @@ impl Director {
         Tick(i64::from(self.scene_time().get()) * 1_000)
     }
 
+    /// Where the scene's run reaches now, on its store's clock: its time, up to the end of what it records. A lane
+    /// holds its last value up to here, so past the recording it must not follow the scene's time.
+    pub fn run_end(&self) -> Tick {
+        let recorded = self.scene.as_ref().map_or(self.scene_time(), |scene| self.scene_time().min(scene.records_for()));
+        Tick(i64::from(recorded.get()) * 1_000)
+    }
+
     /// How the view shows the scene now: following while the word records, then fitting it whole, then diving into
     /// it in scene 2; following the sound as it records, then fitting it whole while its spectrogram paints; following
     /// the PWM as it records, then zooming into a few of its periods; following the CAN frames as they record, then

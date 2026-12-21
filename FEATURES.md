@@ -74,6 +74,10 @@ This file is the single source of truth for what Scopewright does, what is broke
 - ✅ **PLAT-63 Demo sound axis fixed**: the demo's sound lane stands at -1..1 and the filtered PWM outputs at 0..1
   (`RangeRule::Bounds`) from before the first sample to the end of the scene, with no widening marks
   (`crates/ui/sw_timeline_ui/src/demo.rs`).
+- ✅ **PLAT-64 Demo run ends with its recording**: a scene's run reaches the scene's time only while the scene
+  records, then ends with its last sample, so no lane holds its last value past it (`Director::run_end` in
+  `crates/domain/sw_demo/src/director.rs`, used in `crates/ui/sw_timeline_ui/src/demo.rs`).
+  - Tests: `sw_demo/tests/it/main.rs` (the bits scene's run ends with the word); the `demo_word` snapshot.
 - 📋 **PLAT-3 Translations**: every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then
   denies literals.
 - 📋 **PLAT-4 `--version` on Windows**: a release build has no console, so the line is lost there.

@@ -381,7 +381,7 @@ impl Shown {
             title: &session.name,
             clock_name: CLOCK_NAME,
             markers: &[],
-            run: TickSpan::new(Tick(0), director.now()),
+            run: TickSpan::new(Tick(0), director.run_end()),
             narrow_ruler: NarrowRuler::AsSet,
         };
         let whole = ui.available_rect_before_wrap();

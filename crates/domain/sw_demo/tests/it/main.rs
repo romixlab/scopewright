@@ -52,6 +52,18 @@ fn the_bits_scene_records_then_fits_the_word_then_rests() {
     assert_eq!(director.begun(), 2, "scene 3 begins in a store of its own");
 }
 
+/// Once the word is written the scene's run ends with it: the scene's time goes on, and a lane that held the last
+/// sample up to that time drew the top row's last high level past the word.
+#[test]
+fn the_bits_scenes_run_ends_with_the_word_while_the_scene_goes_on() {
+    let mut director = Director::new(Some(&SNAPSHOTS));
+    step_to(&mut director, Micros::new(3_000_000));
+    assert_eq!(director.run_end(), director.now(), "while the word records, the run reaches the scene's time");
+    step_to(&mut director, Micros::new(8_000_000));
+    assert_eq!(director.run_end().0, 3_072_832 * 2_000, "the run ends with the word's samples, 2 µs each");
+    assert!(director.now() > director.run_end(), "the scene's time goes on past the word");
+}
+
 #[test]
 fn the_sound_scene_records_then_paints_its_spectrogram_then_rests() {
     let mut director = Director::new(Some(&SNAPSHOTS));

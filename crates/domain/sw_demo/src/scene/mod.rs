@@ -136,6 +136,16 @@ impl Scene {
         }
     }
 
+    /// How long the scene records from its tick 0: its tracks hold nothing past it.
+    pub(crate) fn records_for(&self) -> Micros<u32> {
+        match self {
+            Self::Bits(_) => BITS_RECORDING,
+            Self::Sound(_) => RECORDING,
+            Self::Pwm(_) => PWM_RECORDING,
+            Self::Can(_) => crate::can::RECORDING,
+        }
+    }
+
     /// Writes what the scene records up to `into` it.
     pub(crate) fn record(&mut self, into: Micros<u32>) -> Result<(), DemoError> {
         match self {
