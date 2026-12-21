@@ -197,6 +197,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-274 Recording keeps its device](features/tl/TL-274-recording-keeps-its-device.md): A device stream's track keeps the device it was recorded from, with product, serial, label, firmware, port and route.
 - ✅ [TL-275 Each source records on its own](features/tl/TL-275-each-source-records-on.md): In the Sources tool a source starts or stops while others record; picking what to record is no longer one set fixed at Record.
 - ✅ [TL-276 Not recording between recordings](features/tl/TL-276-not-recording-between-recordings.md): Every lane marks the time its source did not record with a quiet hatched band, named "not recording" where it fits.
+- ✅ [TL-280 The tile's light warns only while true](features/tl/TL-280-the-tile-s-light.md): The Timeline tile's yellow light warns only while the analyses cannot be read or a command of this project failed.
 
 ## Decoding (`DEC`)
 

@@ -14,6 +14,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
+- vhrd_egui 0.77.1: the launcher starts on dead handles; a tile's light explains itself on hover (CHR-50, WID-14).
 - A remote session's Sound cards group says Windows gives it Remote Audio, not this PC's own (DEV-19, eventfull AUD-12).
 - In the Sources tool, each source starts or stops on its own while others record; Stop still ends all (TL-275).
 - `capture.record` adds sources to the running recording; `capture.stop` takes the sources to stop (TL-275).
@@ -21,7 +22,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Windows: Restart after an update starts the new release; from 0.31 and 0.32 it still fails once (PLAT-48).
+- Windows: an update also replaces the launcher `Scopewright.exe`, once the new release has drawn its window (PLAT-48).
 - A stream recorded again in one session draws its events live, not only after Stop (TL-273).
+- The Timeline tile's yellow light goes out once the analyses are read again or another project opens (TL-280).
 
 ## [0.32.0] - 2026-12-21
 
