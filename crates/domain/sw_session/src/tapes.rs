@@ -114,6 +114,12 @@ impl Tapes {
         Ok(session)
     }
 
+    /// Goes on from `before`, the same session's tapes in the store it leaves: the runs begun next take nonces none of
+    /// its runs had, as its unsaved results may come along.
+    pub fn go_on_from(&mut self, before: &Self) {
+        self.next_nonce = self.next_nonce.max(before.next_nonce);
+    }
+
     /// The tapes read again from a project another process writes ([Captures::open_read]), as it has them now.
     ///
     /// # Errors

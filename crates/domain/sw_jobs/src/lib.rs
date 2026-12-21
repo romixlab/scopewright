@@ -28,12 +28,12 @@ mod words;
 mod work;
 pub mod xy;
 
-pub use analysis::{bound_unsaved, runs_over};
+pub use analysis::{adopt_unsaved, bound_unsaved, runs_over};
 pub use describe::{BURST_CUT, BURST_WHOLE, BurstDescriber};
 pub use jobs::{Busy, Ended, Jobs, Stop};
 #[cfg(not(target_arch = "wasm32"))]
 pub use kinds::TASKS as ANALYSIS_TASKS;
-pub use kinds::{drop_of_runs, fill};
+pub use kinds::{drop_of_runs, fill, leave};
 pub use offer::Offer;
 pub use offers::Known;
 pub use sw_producers::bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts};

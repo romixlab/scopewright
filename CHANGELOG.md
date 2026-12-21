@@ -43,6 +43,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A device's error says what it means, e.g. that it could not read the arguments (DEV-23).
 - A sound card's lane stands at the session's time while it records, so follow shows its newest sample (TL-279).
 - A sound card's second take in a session draws while it records, and the first stays visible (TL-281).
+- Save As, and the first save of a folder project, keep computed analyses instead of computing them again (TL-278).
+- A project closed and opened again in the same app is writable: its spectrograms draw and new ones compute (TL-278).
+- A choice in a lane's Analyse menu that starts nothing now says so (TL-278).
 
 ## [0.32.0] - 2026-12-21
 

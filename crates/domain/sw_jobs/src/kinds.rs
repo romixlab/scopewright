@@ -24,6 +24,18 @@ pub fn drop_of_runs<H: Host>(host: &H, runs: &[sw_api_types::RunId]) {
     crate::heat_map::drop_of_runs(host, runs);
 }
 
+/// Lets go of the results in `captures`, a store the session left: call it once the session counts another store
+/// ([Host::store]) and before that one closes. The jobs that still write a result there are asked to stop.
+pub fn leave<H: Host>(host: &H, captures: &sw_capture::Captures) {
+    use crate::analysis::leave;
+    #[cfg(not(target_arch = "wasm32"))]
+    leave(&crate::spectrogram::KIND, host, captures);
+    leave(&crate::bursts::KIND, host, captures);
+    leave(&crate::rate::KIND, host, captures);
+    leave(&crate::filter::KIND, host, captures);
+    leave(&crate::heat_map::KIND, host, captures);
+}
+
 /// Brings the lanes of every analysis up to the runs on them, as jobs of `actor` (TL-244): a run placed on a lane later
 /// gets its part as its kind's setting says, and the part of a run gone from it is dropped. Call it once a run is placed
 /// or closed, and from [Host::job_ended], so a result that reads another follows it.
