@@ -355,12 +355,15 @@ fn project_folders(root: std::path::PathBuf) -> (sw_paths::Folders, Option<Strin
 }
 
 /// `hub` with the sound cards' capture endpoints of this PC beside its devices (DEV-19). On Windows each is held in
-/// WASAPI exclusive mode while connected. Where no backend serves the sound cards (Linux, macOS, the web) the port
-/// lists none and says why, so the Devices page and the audio input panel show it.
+/// WASAPI exclusive mode while connected; on Linux a recording takes the card's `hw:` device from PipeWire and gives
+/// it back. Where no backend serves the sound cards (macOS, the web) the port lists none and says why, so the Devices
+/// page and the audio input panel show it.
 fn with_sound(hub: Arc<dyn sw_devices::HubPort>) -> Arc<dyn sw_devices::HubPort> {
     #[cfg(windows)]
     let input = eventfull_audio_wasapi::WasapiInput::new();
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    let input = eventfull_audio_alsa::AlsaInput::new().with_application("Scopewright");
+    #[cfg(not(any(windows, target_os = "linux")))]
     let Some(input) = eventfull_audio_in::NoBackend::here() else {
         return hub;
     };

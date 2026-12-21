@@ -158,6 +158,12 @@ fn row(notice: &NoticeOwned, card: &Card, take: Option<&TakeOwned>) -> Row {
         }
         NoticeOwned::Stream { event } => stream(event, main, card.format.map(|format| format.rate), take),
         NoticeOwned::Changed { .. } => row("changed", Tone::Warn, "The card is probed again once the stream closes.".to_owned(), None),
+        NoticeOwned::Reserved { .. } => row(
+            "reserved",
+            Tone::Neutral,
+            "A recording asks it to let go, and gives the card back when it stops.".to_owned(),
+            None,
+        ),
         NoticeOwned::Unknown(_) => row("notice", Tone::Warn, "This app does not know this notice yet.".to_owned(), None),
     }
 }

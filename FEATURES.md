@@ -685,8 +685,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   opened as a mount of eventfull's `AudioInputApi`, so the generic view and agents read its probe, state and notices
   and set its format, period and hardware setup. `capture.record` takes its `samples` stream: the take runs on a
   thread through `eventfull_audio_record` and joins the recording's tape as a run of its own, what it tells served
-  with the endpoint's notices. On Windows the app lists them through WASAPI exclusive. Its dedicated view is the
-  audio input panel (DEV-20).
+  with the endpoint's notices. On Windows the app lists them through WASAPI exclusive, on Linux through ALSA `hw:`
+  devices (eventfull AUD-10), taking the card from PipeWire through the device reservation while a take runs. Its
+  dedicated view is the audio input panel (DEV-20).
   - `SoundPort` wraps the hub's port: key `sound:<endpoint id>`, product the device's name, location the endpoint's;
     a recording reaches the open endpoint through `HubPort::sound` (`sw_devices/src/sound.rs`). A take opens through
     the server's metered open, so every client reads its levels, counters and clock fit; each endpoint's server
@@ -694,9 +695,9 @@ This file is the single source of truth for what Scopewright does, what is broke
   - The take: `sw_commands/src/sound_take.rs`, `sw_capture/src/sound.rs`; its sound item `sw_sound/src/card.rs`.
   - Tests: `sw_devices/tests/it/sound.rs`, `sw_capture/tests/it/sound.rs`, `sw_commands/tests/it/sound_card.rs` on
     eventfull's `FakeInput`; on the card's PC, `scopewright/tests/it/sound_card.rs` records the UMC202HD (ignored).
-  - The backend: `eventfull_audio_wasapi` in `Session::find_devices` (`scopewright/src/session.rs`). Elsewhere
-    eventfull's `NoBackend` (AUD-9) lists none and says why: Linux has no ALSA or PipeWire backend yet
-    (P2555#19dec-1509), and a browser opens no sound card (`NoDevices` under it on wasm32, `sw_devices/src/none.rs`).
+  - The backend: `eventfull_audio_wasapi` on Windows, `eventfull_audio_alsa` on Linux, in `with_sound`
+    (`scopewright/src/session.rs`). Elsewhere eventfull's `NoBackend` (AUD-9) lists none and says why: macOS has no
+    backend yet, and a browser opens no sound card (`NoDevices` under it on wasm32, `sw_devices/src/none.rs`).
   - The `sound` source on the Devices page: on with its backend, else off with the reason (`DeviceSources.sound`,
     `sw_devices_ui/src/sources.rs`). While none is listed, *Sound cards* says why and "Audio input…" opens the panel
     (`sw_devices_ui/src/sound.rs`). Tests: `sw_devices/tests/it/sound.rs`, `sw_commands/tests/it/sound_card.rs`,

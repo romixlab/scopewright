@@ -114,12 +114,16 @@ wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
-# A sound card's inputs as devices: WASAPI exclusive, the only backend the owner takes (DEV-19)
+# A sound card's inputs as devices: WASAPI exclusive on Windows (DEV-19)
 [target.'cfg(windows)'.dependencies]
 eventfull_audio_wasapi = { workspace = true }
 
-# Where no backend serves the sound cards (Linux, macOS, the web), the reason the Devices page shows (DEV-19)
-[target.'cfg(not(windows))'.dependencies]
+# A sound card's inputs as devices: ALSA hw: on Linux, no plug layer (DEV-19; owner, 21 Dec 2026)
+[target.'cfg(target_os = "linux")'.dependencies]
+eventfull_audio_alsa = { workspace = true }
+
+# Where no backend serves the sound cards (macOS, the web), the reason the Devices page shows (DEV-19)
+[target.'cfg(not(any(windows, target_os = "linux")))'.dependencies]
 eventfull_audio_in = { workspace = true }
 
 # The 3D mouse through spacenavd's Unix socket (TL-247): no socket, no client, on Windows and the web

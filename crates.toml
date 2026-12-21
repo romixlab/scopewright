@@ -205,6 +205,7 @@ eventfull_audio_out = { git = "https://github.com/vhrdtech/eventfull", role = "u
 eventfull_audio_in = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_audio_record = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_audio_wasapi = { git = "https://github.com/vhrdtech/eventfull", role = "product" }
+eventfull_audio_alsa = { git = "https://github.com/vhrdtech/eventfull", role = "product" }
 logweaver = { git = "https://github.com/romixlab/logweaver", role = "product" }
 logweaver_log = { git = "https://github.com/romixlab/logweaver", role = "product" }
 logweaver_marks = { git = "https://github.com/romixlab/logweaver", role = "foundation" }
