@@ -383,7 +383,7 @@ impl Drawn {
         if now.records || now.empty || self.view.transport().holds() {
             self.run_end = now.at;
         }
-        // past a stopped run, each lane marks the time up to now as not recording (TL-273)
+        // past a stopped run, each lane marks the time up to now as not recording (TL-276)
         self.timeline.set_now((!now.empty).then_some(now.at));
         self.fold(now.folds)
     }
@@ -469,7 +469,7 @@ impl TimelinePanel {
         self.drawn.as_ref()?.timeline.lane_rect(track)
     }
 
-    /// The stretches of `track`'s lane the last frame marked not recording, in ticks of the session's clock (TL-273).
+    /// The stretches of `track`'s lane the last frame marked not recording, in ticks of the session's clock (TL-276).
     pub fn not_recording(&self, track: TrackId) -> Vec<TickSpan> {
         let Some(drawn) = &self.drawn else { return Vec::new() };
         drawn.timeline.unrecorded(track).into_iter().map(|m| m.span).collect()

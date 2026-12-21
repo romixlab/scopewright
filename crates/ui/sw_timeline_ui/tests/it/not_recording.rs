@@ -1,4 +1,4 @@
-//! A lane marks the time its stream did not record (TL-273): between two recordings and after the last one stopped,
+//! A lane marks the time its stream did not record (TL-276): between two recordings and after the last one stopped,
 //! up to the session's time, so a stretch without data reads apart from one where nothing recorded.
 
 use crate::record::Bench;

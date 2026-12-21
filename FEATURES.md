@@ -1142,7 +1142,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     `sw_commands/tests/it/windows.rs`.
 - ✅ **TL-276 Not recording between recordings**: every lane marks the time its source did not record with a quiet
   hatched band, named "not recording" where it fits: before its first recording, between two, and after a stopped
-  last one up to now (eventfull's TL-273). The playhead and the live edge stay as they were.
+  last one up to now (eventfull's TL-277). The playhead and the live edge stay as they were.
   - Done: the panel gives the timeline the session's now while it is not empty (`TimelinePanel::follow` in
     `sw_timeline_ui/src/lib.rs`); `TimelinePanel::not_recording` reads a lane's marks.
   - Tests: `sw_timeline_ui/tests/it/not_recording.rs`; the snapshots `three_days_folded`, `rate_of_uart`,
