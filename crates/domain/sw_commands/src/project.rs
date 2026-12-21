@@ -14,7 +14,7 @@
 //! inside the folder unless `agents.write_anywhere` is on. Without `agents.read_anywhere`, a project that refers to a
 //! project outside the folder does not open for an agent either. The untitled folder, which holds the unsaved data
 //! of other sessions, stays out of an agent's reach whatever the settings. A save writes the file the project was
-//! opened from. A path without an extension gets [EXTENSION], unless it already names something there: an untitled
+//! opened from or last saved to; a project opened back from the untitled folder stays untitled. A path without an extension gets [EXTENSION], unless it already names something there: an untitled
 //! project spilled under the untitled folder by 0.28 and earlier (PLAT-20) opens or is discarded by that exact path. A session in
 //! memory, as on the web, has no file: open and save are unavailable there, and a close of the only session starts
 //! a new one in memory.
@@ -167,7 +167,13 @@ impl Project {
     /// Whether the project was opened from or last saved to `file`.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn holds(&self, file: &Path) -> bool {
-        self.saved.as_ref().is_some_and(|saved| same_file(&saved.file, file))
+        let saved = self.saved.as_ref().map(Saved::file);
+        saved.into_iter().chain(self.scratch.as_deref()).any(|held| same_file(held, file))
+    }
+
+    /// The scratch file the untitled project lies in, spilled or recovered.
+    pub(crate) fn scratch(&self) -> Option<&Path> {
+        self.scratch.as_deref()
     }
 
     /// A new scratch project file for the untitled project to spill to, `<record>-<n>.wwt`, not made yet and free
@@ -210,6 +216,26 @@ impl Project {
         self.saved = saved;
         self.scratch = scratch;
         self.read_only = false;
+    }
+
+    /// Goes on in `opened`, the file it was just opened from. One of the untitled folder stays untitled: Save asks for
+    /// a name, never writes there. One another process writes (`read_only`) is that process's scratch file, never this
+    /// session's to remove.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn keep_in(&mut self, opened: Saved, read_only: bool) -> Reply<()> {
+        if !read_only && sw_actors::lies_in(&self.folders.untitled(), opened.file()).map_err(|e| io("read", &e))? {
+            self.settle(None, Some(opened.file));
+        } else {
+            self.settle(Some(opened), None);
+        }
+        self.read_only = read_only;
+        Ok(())
+    }
+
+    /// Whether `tapes`, the project's, hold what no named project has: changes not stored, or anything at all in a
+    /// scratch file, which a close removes.
+    pub(crate) fn unsaved(&self, tapes: &Tapes) -> bool {
+        tapes.unstored() || (self.scratch.is_some() && (!tapes.list().is_empty() || tapes.has_items()))
     }
 
     /// Removes the scratch file of the untitled project and its folder of files; one that stays is logged. A file a
@@ -330,8 +356,7 @@ pub(crate) fn opened(
         references_inside(&captures, folder)?;
     }
     let tapes = Tapes::stored(captures, record).map_err(tape_error)?;
-    project.settle(Some(saved), None);
-    project.read_only = read_only;
+    project.keep_in(saved, read_only)?;
     Ok((tapes, project))
 }
 
@@ -380,7 +405,7 @@ pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()>
         return Err(crate::saving::busy());
     }
     if !discard {
-        unsaved_refused(session)?;
+        unsaved_refused(session, project.as_ref())?;
     }
     let captures = match after {
         After::Untitled => Some(fresh(session)?),
@@ -462,8 +487,10 @@ fn same_file(a: &Path, b: &Path) -> bool {
 }
 
 /// Refuses while the session has changes not saved.
-fn unsaved_refused(session: &Session) -> Reply<()> {
-    if session.tapes().unstored() { Err(unsaved()) } else { Ok(()) }
+fn unsaved_refused(session: &Session, project: Option<&Project>) -> Reply<()> {
+    let tapes = session.tapes();
+    let changed = project.map_or_else(|| tapes.unstored(), |project| project.unsaved(&tapes));
+    if changed { Err(unsaved()) } else { Ok(()) }
 }
 
 /// The refusal of a session with changes not saved.

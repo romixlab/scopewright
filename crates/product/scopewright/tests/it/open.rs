@@ -83,6 +83,19 @@ impl Picker for Answers {
     }
 }
 
+/// A save dialog the person answers by taking the name and folder it suggests.
+pub(crate) struct TakesSuggested;
+
+impl Picker for TakesSuggested {
+    fn pick(&self, _kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>> {
+        Box::pin(async { Vec::new() })
+    }
+
+    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Option<PathBuf>> {
+        Box::pin(async move { Some(suggested) })
+    }
+}
+
 /// A short sound file `name` in `dir`.
 pub(crate) fn sound(dir: &Path, name: &str) -> PathBuf {
     let file = dir.join(name);

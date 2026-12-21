@@ -194,6 +194,16 @@ impl Window {
         }
     }
 
+    /// Runs the File menu's action `id`. An untitled session has no file of its own to save to: Save asks where, as
+    /// Save as does.
+    fn fire(&mut self, id: &str) {
+        let asks = id == sw_session_ui::SAVE && !self.keeper.named();
+        let id = if asks { sw_session_ui::SAVE_AS } else { id };
+        self.keeper.fire(id);
+        self.files.fire(id);
+        self.projects.fire(id);
+    }
+
     /// Draws the window in `ui` and follows what the person did there. `badge` is the Agents tool's count of the
     /// calls waiting for the person; `layered` the settings its Settings window changes.
     pub(crate) fn frame(&mut self, ui: &mut egui::Ui, layered: &mut Layered, badge: u32) -> (ShellOutput, Vec<Asked>) {
@@ -223,9 +233,7 @@ impl Window {
             if fired.id == sw_session_ui::CLOSE {
                 sw_timeline_ui::end_demo(ui.ctx());
             }
-            self.keeper.fire(fired.id);
-            self.files.fire(fired.id);
-            self.projects.fire(fired.id);
+            self.fire(fired.id);
         }
         self.files.take_drops(ui.ctx(), |pos| drop_at(ui.ctx(), pos));
         let asked = self.follow_tabs(ui.ctx(), &out.documents);
@@ -260,11 +268,12 @@ impl Window {
     /// Save, Save as and Open, each off with its reason when it cannot run.
     fn enable_actions(&mut self) {
         let blocked = self.keeper.save_blocked().map(std::borrow::Cow::Owned).map_or(Ok(()), Err);
-        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
-        self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, blocked.clone());
         let no_save_dialog = blocked
             .clone()
             .and(self.projects.save_as_blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err));
+        let save = if self.keeper.named() { blocked } else { no_save_dialog.clone() };
+        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
+        self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, save);
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, no_save_dialog);
         self.shell.actions_mut().set_dynamic(self.projects.menu());

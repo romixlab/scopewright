@@ -1,5 +1,5 @@
-//! The File menu's project commands (PLAT-8): Save as… asks the save dialog for a name and a folder, and saves
-//! there.
+//! The File menu's project commands (PLAT-8): Save as…, and Save of a session never saved, ask the save dialog for a
+//! name and a folder, and save there.
 
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::{NodeT as _, Queryable};
@@ -38,6 +38,30 @@ fn save_as_asks_the_dialog_for_a_path_and_saves_there() {
         "the dialog starts in the projects folder: {suggested:?}"
     );
     assert_eq!(suggested.extension().and_then(|e| e.to_str()), Some("wwt"));
+}
+
+/// Ctrl+S on a session never saved asks the save dialog, which opens in the projects folder that Open projects
+/// folder shows, and saves to the path it answers; nothing is written without the person's pick.
+#[test]
+fn save_of_an_untitled_session_asks_the_dialog_in_the_projects_folder() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let elsewhere = tempfile::tempdir().expect("another folder");
+    let session = TestSession::on_files("roman", [1; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
+    with_data(&session);
+    let mut h = app_on(session.clone());
+    let chosen = elsewhere.path().join("picked.wwt");
+    let picker = Arc::new(Answers::new(chosen.clone()));
+    h.state_mut().use_picker(picker.clone());
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    until(&mut h, "the save reports", |h| h.query_by_label_contains("Saved as").is_some());
+    let [suggested] = picker.suggested().try_into().expect("Save asked the dialog once");
+    let projects = root.path().join("projects");
+    assert_eq!(suggested.parent(), Some(projects.as_path()), "the dialog opens in the projects folder");
+    assert!(projects.is_dir(), "made, so the dialog can open in it");
+    assert!(chosen.exists(), "the project is where the person picked");
+    let current = block_on(session.served().session().current(&CallContext::local())).expect("the one session");
+    assert_eq!(current.path.map(|path| path.0.into_inner()), chosen.to_str().map(str::to_owned), "it goes on there");
 }
 
 /// A dialog closed without a pick saves nothing.

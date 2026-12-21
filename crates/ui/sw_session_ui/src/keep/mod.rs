@@ -3,8 +3,8 @@
 //! [`Keeper`] reads the caller's session when the change feed tells of a change in its data. The bottom bar shows its
 //! size and whether it is in RAM, in the untitled folder or saved. While in RAM an item says what happens at the RAM
 //! limit, when it is due and what was dropped, and offers Save as and Spill to disk (PLAT-39); once it moved to the
-//! untitled folder a quiet item says so and offers Save as there. Save, Save as and Close are actions of the File menu.
-//! Closing the session or the window with unsaved changes asks Save, Discard or Cancel: the app's one modal. A tab's
+//! untitled folder a quiet item says so and offers Save as there. Save, Save as and Close are actions of the File menu:
+//! Save writes where the session was opened or saved; an untitled one goes to Save as, whose dialog asks where. Closing the session or the window with unsaved changes asks Save, Discard or Cancel: the app's one modal. A tab's
 //! close focuses its session first, so the ask names the session it closes. A save runs as a job of the session: the
 //! bar shows how far it got, the window works on, and closing the window waits for its end. Every step is a command of
 //! the session area, sent through the gate as the person at the window.
@@ -48,9 +48,9 @@ pub(crate) fn file_action(id: &'static str, label: &'static str, order: i32) -> 
 /// The File menu's actions on the session: Save and Close; Save as… is in the projects module.
 pub fn actions() -> [Action; 2] {
     [
-        file_action(SAVE, "Save", 20)
-            .keys(&["Ctrl+S"])
-            .help("Save the session where it was opened or saved; a new one under a free name in the projects folder"),
+        file_action(SAVE, "Save", 20).keys(&["Ctrl+S"]).help(
+            "Save the session where it was opened or saved; an untitled one asks for a name in the save dialog, in the projects folder",
+        ),
         file_action(CLOSE, "Close session", 30)
             .keys(&["Ctrl+W"])
             .help("Close the session; with unsaved changes it asks to save, discard or cancel first"),
@@ -124,7 +124,7 @@ impl Keeper {
     /// Runs the action `id` of [actions]; returns whether it was one of them.
     pub fn fire(&mut self, id: &str) -> bool {
         match id {
-            SAVE => self.save(),
+            SAVE if self.named() => self.send(Command::Save),
             CLOSE if self.unsaved() => self.ask = Some(Ask::new(false)),
             CLOSE => self.send(Command::Close { discard: false }),
             _ => return false,
@@ -160,21 +160,10 @@ impl Keeper {
         shown.suggested.as_ref().err().map(String::as_str).map(nowhere)
     }
 
-    /// Saves where the session was opened or saved; a new one under the suggested free name.
-    fn save(&mut self) {
-        match &self.shown {
-            Some(shown) if shown.named() => self.send(Command::Save),
-            _ => self.save_as_new(),
-        }
-    }
-
-    /// Saves under the suggested free name.
-    fn save_as_new(&mut self) {
-        match self.shown.as_ref().map(|shown| shown.suggested.clone()) {
-            Some(Ok(path)) => self.send(Command::SaveAs(path)),
-            Some(Err(why)) => self.notice(Tone::Warn, format!("The session cannot be saved: {why}")),
-            None => self.notice(Tone::Warn, "The session cannot be saved yet: it is still being read".to_owned()),
-        }
+    /// The session was opened from or saved to a file of its own, as last read: Save writes there. An untitled one,
+    /// in RAM or in the untitled folder, is saved with Save as, which asks where.
+    pub fn named(&self) -> bool {
+        self.shown.as_ref().is_some_and(Shown::named)
     }
 
     fn send(&mut self, command: Command) {
