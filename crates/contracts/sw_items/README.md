@@ -3,7 +3,7 @@
 Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses,
 decoded fields, acts on the Who track, the I2C transactions the app sent.
 
-Layer `contracts`, `no_std`. Every type here is stored in tapes, so the crate is on a stable wire line, now `w1.2`
+Layer `contracts`, `no_std`. Every type here is stored in tapes, so the crate is on a stable wire line, now `w1.12`
 (`wire` in `[package.metadata.wire_weaver]`). It names no type of a design-line crate. Written so far:
 
 - `act`, the item type of the Who track (AI-8): one act as a span, one track per actor. The command API's `ActView`
