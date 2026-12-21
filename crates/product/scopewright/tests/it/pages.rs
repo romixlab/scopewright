@@ -256,8 +256,7 @@ fn try_the_demo_opens_the_demo_project() {
     let tab = h.query_all_by_label(Page::Timeline.title()).find(|n| n.rect() != rail).expect("the timeline's tab");
     tab.click();
     until(&mut h, "the view over the scenes", |h| {
-        sw_timeline_ui::shown_span(&h.ctx).is_some_and(|(from, to)| {
-            from.raw() <= start && end <= to.raw() && (to.raw() - from.raw()) - (end - start) <= room
-        })
+        sw_timeline_ui::shown_span(&h.ctx)
+            .is_some_and(|(from, to)| from.raw() <= start && end <= to.raw() && (to.raw() - from.raw()) - (end - start) <= room)
     });
 }

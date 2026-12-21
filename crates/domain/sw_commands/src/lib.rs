@@ -331,7 +331,11 @@ impl Commands {
     pub fn runs_span(&self) -> Option<(SessionTime, SessionTime)> {
         let session = self.shown();
         let tapes = session.tapes();
-        let spans = tapes.list().iter().flat_map(sw_session::Tape::runs).filter_map(|run| Some((run.start(), run.end()?)));
+        let spans = tapes
+            .list()
+            .iter()
+            .flat_map(sw_session::Tape::runs)
+            .filter_map(|run| Some((run.start(), run.end()?)));
         spans.reduce(|(s0, e0), (s1, e1)| (s0.min(s1), e0.max(e1)))
     }
 
