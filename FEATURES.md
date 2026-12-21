@@ -1185,6 +1185,11 @@ This file is the single source of truth for what Scopewright does, what is broke
     track's identity: the same stream from another board stays on its track, each run with its own device.
   - Done: a lane's info window shows it as an Origin group, its head's tooltip in one line (eventfull's sheet).
   - Tests: `sw_commands/tests/it/record.rs` (`a_recorded_track_keeps_the_device_it_came_from`).
+- ✅ **TL-280 The tile's light warns only while true** (bug, fixed): the Timeline tile's yellow light kept warning
+  that the analyses could not be read after they were read again, and named a failed command of the project left.
+  - Done: a failed read's warning ends with the next good read, a failed command's with the next good command or
+    another store (`sw_timeline_ui/src/analyse.rs`, `Warning`, `Analyses::poll`).
+  - Tests: `sw_timeline_ui/tests/it/warning.rs`.
 - 📋 **DEC-1 Decoder host**: a decoder reads tracks and writes tracks; it runs in the app or in a worker process.
 - 📋 **DEC-2 Register decoders** for I2C chips, starting with the TI BQ769x2 direct commands.
 - 📋 **DEC-3 Remote decoder workers**: heavy decoding runs in a worker on another machine, over wire_weaver

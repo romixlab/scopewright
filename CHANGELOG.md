@@ -22,6 +22,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - Windows: Restart after an update starts the new release; from 0.31 and 0.32 it still fails once (PLAT-48).
 - Windows: an update also replaces the launcher `Scopewright.exe`, once the new release has drawn its window (PLAT-48).
 - A stream recorded again in one session draws its events live, not only after Stop (TL-273).
+- The Timeline tile's yellow light goes out once the analyses are read again or another project opens (TL-280).
 
 ## [0.32.0] - 2026-12-21
 

@@ -25,7 +25,7 @@
 use crate::{bursts, rate};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use sw_api::Caller;
 use sw_api::sw_api_types::WidgetSourceOwned;
 #[cfg(not(target_arch = "wasm32"))]
@@ -66,8 +66,25 @@ pub(crate) struct Analyses {
     feed: Feed<Done, Failed, Changes>,
     /// Shared with the menus the timeline draws.
     known: Arc<Mutex<Known>>,
-    /// What the last command that failed, or the last read, came to; shown until the next one succeeds.
+    warning: Warning,
+    /// The store the panel showed at the last poll. Weak: it keeps no closed project open.
+    shown: Weak<Store>,
+}
+
+/// What the tile's LED warns about.
+#[derive(Debug, Default)]
+struct Warning {
+    /// Why the last read failed, until a read succeeds.
+    unread: Option<String>,
+    /// What the last command came to if it failed, until one succeeds or the panel shows another store.
     failed: Option<String>,
+}
+
+impl Warning {
+    /// The words: the failed read's before the failed command's.
+    fn text(&self) -> Option<&str> {
+        self.unread.as_deref().or(self.failed.as_deref())
+    }
 }
 
 impl Analyses {
@@ -77,7 +94,8 @@ impl Analyses {
             feed: sw_panels::following(api.clone(), |what| matches!(what, ChangeKind::Jobs)),
             api,
             known: Arc::default(),
-            failed: None,
+            warning: Warning::default(),
+            shown: Weak::new(),
         }
     }
 
@@ -113,18 +131,26 @@ impl Analyses {
         self.send(&what, call);
     }
 
-    /// Takes the answers of finished calls; reads again when a job moved. Never blocks.
-    pub(crate) fn poll(&mut self, ctx: &egui::Context) {
+    /// Takes the answers of finished calls, the panel showing `store`; reads again when a job moved. Never blocks.
+    pub(crate) fn poll(&mut self, ctx: &egui::Context, store: &Arc<Store>) {
         let api = &self.api;
         for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("session.analyses.read"), read)) {
             match done {
-                Ok(Done::Read(known)) => *self.known.lock().unwrap_or_else(PoisonError::into_inner) = known,
-                Ok(Done::Sent { what, result }) => self.failed = result.err().map(|error| format!("{what} failed: {error}")),
-                Err(failure) => self.failed = Some(format!("A command failed: {failure}")),
+                Ok(Done::Read(known)) => {
+                    *self.known.lock().unwrap_or_else(PoisonError::into_inner) = known;
+                    self.warning.unread = None;
+                }
+                Ok(Done::Sent { what, result }) => self.warning.failed = result.err().map(|error| format!("{what} failed: {error}")),
+                Err(failure) => self.warning.failed = Some(format!("A command failed: {failure}")),
             }
         }
+        // A command that failed says nothing about another project's analyses.
+        if !std::ptr::eq(self.shown.as_ptr(), Arc::as_ptr(store)) {
+            self.shown = Arc::downgrade(store);
+            self.warning.failed = None;
+        }
         if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
-            self.failed = Some(format!("The analyses could not be read: {error}"));
+            self.warning.unread = Some(format!("The analyses could not be read: {error}"));
         }
     }
 
@@ -138,7 +164,7 @@ impl Analyses {
         let runtime = self.api.runtime();
         let sent = self.feed.send(|| Promise::spawn(runtime, "session.analyses.command", sw_panels::answered(call)));
         if sent.is_err() {
-            self.failed = Some(format!("{what} was not sent: too many commands wait"));
+            self.warning.failed = Some(format!("{what} was not sent: too many commands wait"));
         }
     }
 
@@ -160,7 +186,7 @@ impl Analyses {
 
     /// What the last command or read that failed came to.
     pub(crate) fn failed(&self) -> Option<&str> {
-        self.failed.as_deref()
+        self.warning.text()
     }
 
     /// Runs the command of the entry `chosen` in a lane's menu over `store`.
