@@ -10,10 +10,10 @@ use crate::lock::locked;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
-use sw_devices::{Binding, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Roles, RolesError, Sources, Wanted};
+use sw_devices::{Binding, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Roles, RolesError, Sound, Sources, Wanted};
 use sw_devices_api::{
-    API_NAME_MAX, DEVICES_MAX, DeviceInfoOwned, DeviceRoute, DeviceSources, DeviceState, FIRMWARE_MAX, HOLDER_MAX, HubError, LABEL_MAX,
-    LOCATION_MAX, MoveErrorOwned, REASON_MAX, ROLES_MAX, SERIAL_MAX,
+    API_NAME_MAX, BACKEND_MAX, DEVICES_MAX, DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, DeviceState, FIRMWARE_MAX, HOLDER_MAX,
+    HubError, LABEL_MAX, LOCATION_MAX, MoveErrorOwned, REASON_MAX, ROLES_MAX, SERIAL_MAX, SoundCardsOwned,
 };
 use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
@@ -65,7 +65,7 @@ impl Bench {
 fn change<T>(process: &Process, change: impl FnOnce(&mut Bench) -> T) -> T {
     let (done, roles, devices) = {
         let mut bench = locked(&process.roles);
-        let (bindings, devices, reached, sources) = (bench.bindings(), bench.devices(), bench.reached, bench.sources);
+        let (bindings, devices, reached, sources) = (bench.bindings(), bench.devices(), bench.reached, bench.sources.clone());
         let done = change(&mut bench);
         let devices = bench.devices() != devices || bench.reached != reached || bench.sources != sources;
         (done, bench.bindings() != bindings, devices)
@@ -85,7 +85,7 @@ pub(crate) fn arrange(process: &Arc<Process>, listing: &Listing) -> Result<(), M
     let seating = change(process, |bench| {
         bench.roles.resolve(found);
         found.clone_into(&mut bench.found);
-        bench.sources = listing.sources;
+        listing.sources.clone_into(&mut bench.sources);
         bench.reached = true;
         Seating::of(&bench.roles)
     });
@@ -111,7 +111,7 @@ pub(crate) fn want(process: &Process, wanted: &[Wanted]) -> Result<(), RolesErro
 pub(crate) fn rearrange(process: &Arc<Process>) -> Result<(), MountError> {
     let listing = {
         let bench = locked(&process.roles);
-        Listing { found: bench.found.clone(), sources: bench.sources }
+        Listing { found: bench.found.clone(), sources: bench.sources.clone() }
     };
     arrange(process, &listing)
 }
@@ -193,10 +193,15 @@ impl sw_devices_api::Hub for HubArea<'_> {
         MaxLen::new(devices).map_err(|_| limit(DEVICES_MAX))
     }
 
-    async fn sources(&self, _cx: &CallContext) -> Reply<DeviceSources> {
+    async fn sources(&self, _cx: &CallContext) -> Reply<DeviceSourcesOwned> {
         let port = self.port()?;
-        let Sources { hub, usb, lan, in_process, rtt, discover } = self.found(port.as_ref()).await?.sources;
-        Ok(DeviceSources { hub, usb, lan, in_process, rtt, discover })
+        let Sources { hub, usb, lan, in_process, rtt, discover, sound } = self.found(port.as_ref()).await?.sources;
+        let sound = match sound {
+            Sound::Unsearched => SoundCardsOwned::Unsearched,
+            Sound::Listed(backend) => SoundCardsOwned::Listed { backend: fit::<BACKEND_MAX>(&backend)? },
+            Sound::Off(why) => SoundCardsOwned::Off { why: fit::<REASON_MAX>(&why)? },
+        };
+        Ok(DeviceSourcesOwned { hub, usb, lan, in_process, rtt, discover, sound })
     }
 
     async fn discover(&self, _cx: &CallContext) -> Reply<()> {

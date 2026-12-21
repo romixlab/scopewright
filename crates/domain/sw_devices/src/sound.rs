@@ -3,7 +3,7 @@
 //! device, so the generic device view and agents reach its probe, state, notices and settings through the mount, and a
 //! recording reaches the endpoint itself through [HubPort::sound].
 
-use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route};
+use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound};
 use eventfull_audio_in::{
     AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Following, Format, NoticeOwned, Presence as EndpointPresence, ProbeOwned,
     RefusalOwned, SetupOwned, SourceOwned, TakeOwned,
@@ -11,7 +11,7 @@ use eventfull_audio_in::{
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use sw_api::sw_api_types::PRODUCT_MAX;
-use sw_api::sw_devices_api::{FIRMWARE_MAX, LOCATION_MAX};
+use sw_api::sw_devices_api::{BACKEND_MAX, FIRMWARE_MAX, LOCATION_MAX, REASON_MAX};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::MountBackend;
 
@@ -228,28 +228,31 @@ impl<I: AudioInput + Send + Sync + 'static> Shared<I> {
         crate::locked(&self.held)
     }
 
-    /// `listing` with the endpoints added, sorted by key.
+    /// `listing` with the endpoints added, sorted by key, and whether they are listed.
     fn merged(&self, listing: &Listing) -> Listing {
         let open = self.held().open.clone();
         let mut merged = listing.clone();
-        merged
-            .found
-            .extend(self.endpoints().iter().map(|endpoint| found(endpoint, open.contains(&key(endpoint)))));
+        let (endpoints, sound) = self.endpoints();
+        merged.found.extend(endpoints.iter().map(|endpoint| found(endpoint, open.contains(&key(endpoint)))));
         merged.found.sort_by(|a, b| a.key.cmp(&b.key));
+        merged.sources.sound = sound;
         merged
     }
 
-    /// The backend's endpoints, sorted by id, at most [SOUND_ENDPOINTS_MAX]; none when it cannot list them.
-    fn endpoints(&self) -> Vec<EndpointOwned> {
+    /// The backend's endpoints, sorted by id, at most [SOUND_ENDPOINTS_MAX], and whether they are listed; none, and
+    /// why, when the backend cannot list them.
+    fn endpoints(&self) -> (Vec<EndpointOwned>, Sound) {
         match self.input.endpoints() {
             Ok(mut endpoints) => {
                 endpoints.sort_by(|a, b| a.id.cmp(&b.id));
                 endpoints.truncate(SOUND_ENDPOINTS_MAX);
-                endpoints
+                (endpoints, Sound::Listed(clipped::<BACKEND_MAX>(self.input.backend())))
             }
+            // a system no backend serves is a state, not a fault: its reason alone, unlogged
+            Err(RefusalOwned::NoBackend { why }) => (Vec::new(), Sound::Off(clipped::<REASON_MAX>(&why.to_string()))),
             Err(refusal) => {
                 not_listed(&refusal);
-                Vec::new()
+                (Vec::new(), Sound::Off(clipped::<REASON_MAX>(&refusal.to_string())))
             }
         }
     }

@@ -96,6 +96,7 @@ fn place(card: &Card, present: bool) -> Place {
         role: "audio0".to_owned(),
         takes: Some(endpoint.device.clone()),
         endpoints: vec![bound, webcam],
+        unlisted: None,
     }
 }
 

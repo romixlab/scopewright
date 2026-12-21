@@ -1,9 +1,10 @@
 //! The audio input panel, headless through `egui_kittest`, over the real command API behind its gate and eventfull's
 //! fake UMC202HD listed beside a hub in memory: what the person picks and clicks reaches the card, Record and Stop
-//! record it, and each of the seven states of the design draws as its snapshot.
+//! record it, and each of the seven states of the design draws as its snapshot. On a PC no backend serves it says why.
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG files under `tests/snapshots/`.
 
+mod no_backend;
 mod states;
 mod toasts;
 

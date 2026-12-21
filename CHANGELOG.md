@@ -5,6 +5,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ## [Unreleased]
 
+### Added
+
+- The Devices page shows the `sound` source everywhere, off with the reason where no backend lists sound cards (DEV-19).
+- The audio input panel opens on Linux and the web, saying why no sound card is listed (DEV-20).
+
 ### Changed
 
 - A click, key or scroll pauses the demo loop where it is; Play goes on from there (PLAT-56).

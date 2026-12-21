@@ -8338,6 +8338,10 @@
         "discover": {
           "type": "boolean",
           "description": "The servers on the LAN are listed once `discover` is called; it has not been, or the search failed to start."
+        },
+        "sound": {
+          "$ref": "#/$defs/SoundCards",
+          "description": "Whether the sound cards of the session's PC are listed, and why not."
         }
       },
       "required": [
@@ -8346,7 +8350,8 @@
         "lan",
         "in_process",
         "rtt",
-        "discover"
+        "discover",
+        "sound"
       ],
       "additionalProperties": false,
       "description": "Where the devices are looked for; a source that is off is still listed through a running hub.",
@@ -11956,6 +11961,69 @@
       "additionalProperties": false,
       "description": "A session as the session list shows it.",
       "title": "SessionInfo"
+    },
+    "SoundCards": {
+      "oneOf": [
+        {
+          "const": "Unsearched",
+          "description": "The session lists no sound card of its own: it was opened without a port to them."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Listed": {
+              "type": "object",
+              "properties": {
+                "backend": {
+                  "type": "string",
+                  "maxLength": 32,
+                  "description": "The backend and its mode: \"wasapi exclusive\". At most 32 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "backend"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Listed"
+          ],
+          "additionalProperties": false,
+          "description": "The sound cards are listed through a capture backend."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Off": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 192,
+                  "description": "Why, as the backend says it. At most 192 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Off"
+          ],
+          "additionalProperties": false,
+          "description": "The sound cards are not listed: no backend serves this PC, or its backend refused."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Whether the sound cards of the session's PC are listed beside the devices.",
+      "title": "SoundCards"
     },
     "SourceInfo": {
       "type": "object",

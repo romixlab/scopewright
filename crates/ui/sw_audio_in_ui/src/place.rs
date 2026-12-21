@@ -46,6 +46,12 @@ pub(crate) fn label(ui: &mut Ui, view: &View, card: Option<&Card>, asked: &mut O
 pub(crate) fn bind(ui: &mut Ui, view: &View, asked: &mut Option<Asked>) {
     let place = view.place.as_ref().and_then(|place| place.as_ref().ok());
     let off = blocked(view, place);
+    let off = off.map(|why| match unlisted(view) {
+        Some(unlisted) if place.is_some_and(|place| place.others().next().is_none()) => {
+            format!("No sound card is listed: {unlisted}")
+        }
+        _ => why.to_owned(),
+    });
     let button = ActionButton::new(
         "Bind to another endpoint…",
         "Opens the list of this PC's other endpoints: the role moves to the one you pick, its takes stay",
@@ -62,6 +68,11 @@ pub(crate) fn bind(ui: &mut Ui, view: &View, asked: &mut Option<Asked>) {
             }
         }
     });
+}
+
+/// Why the hub lists no sound card of this PC; `None` while it lists them or its list is not read.
+pub(crate) fn unlisted(view: &View) -> Option<&str> {
+    view.place.as_ref()?.as_ref().ok()?.unlisted.as_deref()
 }
 
 /// Why the role cannot move now; `None` when it can.

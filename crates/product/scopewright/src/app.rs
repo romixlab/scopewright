@@ -149,7 +149,6 @@ impl App {
         let limits = sw_commands::Limits::of(&layered.settings().session, machine_ram());
         let calls = crate::session::promise_settings(&layered.settings().calls);
         let (session, calls, no_project) = Session::for_this_user(root, limits, layered.settings().session.threads, calls)?;
-        #[cfg(not(target_arch = "wasm32"))]
         let found = session.find_devices();
         // TODO(PLAT-9): put the shell's own arrangement beside the project windows' (`arrange.rs`), on ve_app's
         // `Shell::arrangement` and `Shell::arrange` once vhrd_egui has them.
@@ -159,13 +158,11 @@ impl App {
         if let Some(error) = no_project {
             app.warn(error);
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            if let Err(error) = found {
-                app.warn(format!("No device is found: the port to the WireWeaver hub did not start: {error}"));
-            }
-            app.take_agents(mcp, sw_serve::socket_dir());
+        if let Err(error) = found {
+            app.warn(format!("No device is found: the port to the WireWeaver hub did not start: {error}"));
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        app.take_agents(mcp, sw_serve::socket_dir());
         // a test's app, made from a session, has no 3D mouse: it would reach the system's spacenavd
         #[cfg(unix)]
         crate::puck::Puck::start_default(&cc.egui_ctx);

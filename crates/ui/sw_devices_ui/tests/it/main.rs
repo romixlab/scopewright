@@ -5,6 +5,7 @@
 
 mod hub;
 mod list;
+mod sound;
 mod widget;
 
 use egui::vec2;

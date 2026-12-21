@@ -102,7 +102,10 @@ fn waits(_name: &'static str) -> &'static str {
 /// Why a recording cannot start now, every reason in one sentence each; `None` when it can.
 fn record_why(view: &View, phase: Phase) -> Option<String> {
     let Some(card) = view.card() else {
-        return Some("No device is connected for this role: plug it in".to_owned());
+        return Some(match crate::place::unlisted(view) {
+            Some(why) => format!("No sound card is listed: {why}"),
+            None => "No device is connected for this role: plug it in".to_owned(),
+        });
     };
     let mut why = Vec::new();
     if phase == Phase::Probing {

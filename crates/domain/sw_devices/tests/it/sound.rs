@@ -1,8 +1,8 @@
 //! Sound cards beside the hub's devices: listed, opened as a mount, and reached by a recording (DEV-19).
 
 use eventfull_audio_in::{
-    Captured, ChangeKind, ChannelSetupOwned, Container, CountersOwned, FakeEndpoint, FakeInput, Format, Gain, InputKind, NoticeOwned,
-    ProbeCause, ProbeOwned, Probed, RefusalOwned, SetupOwned, UMC202HD_ID,
+    Captured, ChangeKind, ChannelSetupOwned, Container, CountersOwned, FakeEndpoint, FakeInput, Format, Gain, InputKind, MissingOwned,
+    NoBackend, NoticeOwned, ProbeCause, ProbeOwned, Probed, RefusalOwned, SetupOwned, UMC202HD_ID,
 };
 use exact_units::Fixed;
 use futures_lite::future::block_on;
@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use sw_api::sw_api_types::PRODUCT_MAX;
 use sw_api::sw_devices_api::LOCATION_MAX;
-use sw_devices::{Follower, Found, HubPort, Listing, PortError, Presence, Route, SOUND_KEY_PREFIX, SoundError, SoundPort};
+use sw_devices::{Found, HubPort, Listing, NoDevices, PortError, Presence, Route, SOUND_KEY_PREFIX, Sound, SoundError, SoundPort};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::BoxFuture;
@@ -21,41 +21,8 @@ use wire_weaver::slot::MountBackend;
 const FORMAT: u32 = 4;
 const SETUP: u32 = 6;
 
-/// A hub with no devices.
-struct NoHub;
-
-impl HubPort for NoHub {
-    fn devices(&self) -> BoxFuture<'_, Result<Listing, PortError>> {
-        Box::pin(async { Ok(Listing::default()) })
-    }
-
-    fn follow(&self, follower: Follower) {
-        follower(Some(&Listing::default()));
-    }
-
-    fn open<'a>(&'a self, _key: &'a str) -> BoxFuture<'a, Result<Arc<dyn MountBackend>, PortError>> {
-        Box::pin(async { Err(PortError::UnknownDevice) })
-    }
-
-    fn close<'a>(&'a self, _key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
-        Box::pin(async { Err(PortError::NotOpen) })
-    }
-
-    fn identify<'a>(&'a self, _key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
-        Box::pin(async { Err(PortError::UnknownDevice) })
-    }
-
-    fn move_to<'a>(&'a self, _key: &'a str, _to: Route) -> BoxFuture<'a, Result<(), PortError>> {
-        Box::pin(async { Err(PortError::UnknownDevice) })
-    }
-
-    fn discover(&self) -> BoxFuture<'_, Result<(), PortError>> {
-        Box::pin(async { Ok(()) })
-    }
-}
-
 fn port(endpoint: FakeEndpoint) -> SoundPort<FakeInput> {
-    SoundPort::new(Arc::new(NoHub), Arc::new(FakeInput::new(endpoint)))
+    SoundPort::new(Arc::new(NoDevices), Arc::new(FakeInput::new(endpoint)))
 }
 
 fn umc_key() -> String {
@@ -87,6 +54,30 @@ fn an_endpoint_is_listed_as_a_device() {
     assert_eq!(found.firmware.as_deref(), Some("USB Audio Class 2 Device 10.0.26100.10248"));
     assert_eq!(found.presence, Presence::Present);
     assert!(found.api.as_deref().is_some_and(|api| api.starts_with("eventfull_audio_in@")), "{:?}", found.api);
+}
+
+#[test]
+fn the_sources_name_the_backend_that_lists_the_sound_cards() {
+    let listing = block_on(port(FakeEndpoint::umc202hd()).devices()).expect("lists");
+
+    assert_eq!(listing.sources.sound, Sound::Listed("fake".to_owned()));
+}
+
+#[test]
+fn where_no_backend_serves_the_sound_cards_none_is_listed_and_the_sources_say_why() {
+    let why = MissingOwned::NotBuilt {
+        system: "Linux".to_owned(),
+        through: "ALSA or PipeWire".to_owned(),
+    };
+    let port = SoundPort::new(Arc::new(NoDevices), Arc::new(NoBackend::new(why.clone())));
+
+    let listing = block_on(port.devices()).expect("lists");
+
+    assert!(listing.found.is_empty(), "{:?}", listing.found);
+    assert_eq!(listing.sources.sound, Sound::Off(why.to_string()));
+    let browser = SoundPort::new(Arc::new(NoDevices), Arc::new(NoBackend::new(MissingOwned::Browser)));
+    let listing = block_on(browser.devices()).expect("lists");
+    assert_eq!(listing.sources.sound, Sound::Off(MissingOwned::Browser.to_string()));
 }
 
 #[test]
@@ -261,7 +252,7 @@ fn a_recording_is_measured_for_every_client_as_it_is_read() {
 #[test]
 fn an_opened_endpoint_is_probed_again_on_a_change_the_system_tells() {
     let input = Arc::new(FakeInput::new(FakeEndpoint::umc202hd()));
-    let port = SoundPort::new(Arc::new(NoHub), Arc::clone(&input));
+    let port = SoundPort::new(Arc::new(NoDevices), Arc::clone(&input));
     let mount = block_on(port.open(&umc_key())).expect("opens");
     assert_eq!(answer::<Option<Probed>>(&mount, PROBED), None, "probed when first asked");
     answer::<ProbeOwned>(&mount, PROBE);

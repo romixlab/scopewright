@@ -1,6 +1,6 @@
 //! A hub in memory: the devices a test plugs in, and what it asked of them.
 
-use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sources, unknown_route};
+use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources, unknown_route};
 use std::sync::{Arc, Mutex, MutexGuard};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::MountBackend;
@@ -28,7 +28,7 @@ impl State {
     fn listing(&self) -> Option<Listing> {
         let mut found: Vec<Found> = self.devices.iter().map(|plugged| plugged.found.clone()).collect();
         found.sort_by(|a, b| a.key.cmp(&b.key));
-        (!self.failing).then_some(Listing { found, sources: self.sources })
+        (!self.failing).then_some(Listing { found, sources: self.sources.clone() })
     }
 }
 
@@ -57,6 +57,7 @@ impl FakeHub {
             in_process: true,
             rtt: false,
             discover: false,
+            sound: Sound::Unsearched,
         };
         let state = State {
             sources,

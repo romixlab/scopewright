@@ -5871,6 +5871,7 @@ version = "0.30.0"
 dependencies = [
  "egui",
  "egui_kittest",
+ "eventfull_audio_in",
  "futures-lite",
  "inventory",
  "serde",
