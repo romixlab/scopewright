@@ -1,0 +1,161 @@
+---
+id: PLAT-8
+title: Projects, tapes and sessions
+status: wip
+summary: A tape is a named group of runs, a project holds tapes, devices, decoders, comments and its last layout.
+code:
+  - crates/product/scopewright/src/session.rs
+  - crates/domain/sw_session/src/tapes.rs
+  - crates/domain/sw_commands/src/memory.rs
+  - crates/domain/sw_commands/src/spilling.rs
+  - crates/domain/sw_commands/src/saving.rs
+  - crates/domain/sw_commands/src/suggest.rs
+  - crates/ui/sw_session_ui/src/keep
+  - crates/product/scopewright/src/app.rs
+  - crates/foundation/sw_settings/src/session.rs
+  - crates/domain/sw_commands/src/process.rs
+  - crates/domain/sw_commands/src/opening.rs
+  - crates/domain/sw_commands/src/following.rs
+  - crates/domain/sw_commands/src/read_only.rs
+  - crates/domain/sw_commands/src/tabs.rs
+  - crates/domain/sw_commands/src/similar.rs
+  - crates/ui/sw_session_ui/src/tabs
+  - crates/foundation/sw_settings/src/projects.rs
+  - crates/product/scopewright/src/window.rs
+  - crates/product/scopewright/src/project_window.rs
+  - crates/domain/sw_commands/src/window.rs
+  - crates/domain/sw_session/src/colour.rs
+  - crates/domain/sw_commands/src/colour.rs
+  - crates/ui/sw_timeline_ui/src/lib.rs
+  - crates/domain/sw_session_host/src/recorders.rs
+  - crates/domain/sw_session/src/stored.rs
+  - crates/domain/sw_session/src/run.rs
+  - crates/domain/sw_commands/src/sound.rs
+  - crates/domain/sw_session/src/extract.rs
+  - crates/domain/sw_commands/src/extract.rs
+  - crates/domain/sw_session/src/items
+  - crates/domain/sw_session/src/layout.rs
+  - crates/product/scopewright/src/own_layout.rs
+  - crates/product/scopewright/src/own_tabs.rs
+  - crates/domain/sw_commands/src/layouts.rs
+  - crates/product/scopewright/src/app/opened.rs
+  - crates/domain/sw_session/src/tape_tests.rs
+  - crates/domain/sw_session/src/items/tests.rs
+tests:
+  - crates/product/scopewright/tests/it/tabs.rs
+  - crates/product/scopewright/tests/it/windows.rs
+  - crates/domain/sw_commands/tests/it/windows.rs
+  - crates/domain/sw_commands/tests/it/sessions.rs
+  - crates/domain/sw_commands/tests/it/layouts.rs
+  - crates/product/scopewright/tests/it/project_layout.rs
+  - crates/domain/sw_commands/tests/it/project.rs
+  - crates/product/scopewright/tests/it/layouts.rs
+  - crates/ui/sw_timeline_ui/tests/it/main.rs
+related: [PLAT-39, PLAT-46, PLAT-67, FILE-12, PLAT-32, TL-11, PLAT-26, PLAT-27, PLAT-28]
+---
+
+Each open project is a session in a tab, or in its own window. One timeline shows tracks of several tapes, aligned by
+time or by a marker (`sw_session`).
+
+- Done: the window holds one session, the command API behind its gate with the logged-in person as its first
+  actor, on the host's clock (`scopewright/src/session.rs`, `sw_commands::SystemClock`).
+- Done: every widget takes its commands from the shared context (`sw_panels`).
+- Done: tapes are named, renamed and removed (`sw_session/src/tapes.rs`, `sw_commands/src/session.rs`).
+- Done: a new session keeps its data in RAM, up to `session.memory_max`, a share of the machine's RAM; what happens
+  there is PLAT-39 ram-limit-mode. It spills to `untitled/<record>-<n>.wwt` under `~/Scopewright` (PLAT-46) on
+  `session.project.spill`, when the session ends with tapes or comments, and, once set, past `session.spill_bytes` or
+  after data sat unsaved for `session.spill_idle`; both are off by default. A recording goes on through the spill.
+  `session.current` tells the size and where the data lies (`sw_commands/src/memory.rs`). A spill copies on a task of
+  its own with no lock of the session held, so the window and the acts go on (`sw_commands/src/spilling.rs`).
+- Done: `session.project.save` stores the project in place while its runs go on, a recording too.
+  `session.project.save_as` of a session in RAM or spilled moves it to one project file there and goes on recording
+  into it; of a project opened from disk it copies the project and goes on in the copy. A save runs as a job of the
+  session on a task of its own: `session.jobs.list` shows its step, the session answers meanwhile, one save runs at a
+  time and to its end, and a close waits for it (`sw_commands/src/saving.rs`).
+- Done: `session.project.suggest_path` names a free file in the projects folder after the first opened file, else the
+  first role, and the date (`sw_commands/src/suggest.rs`).
+- Done: the bottom bar shows the session's size and whether it lies in RAM, in the untitled folder or saved; once
+  spilled, a quiet item says where and offers Save as to a path filled with the suggested one. A spill says when on
+  the session's clock and why (past `session.spill_bytes`, unsaved for `session.spill_idle`, asked, a file opened or a
+  comparison), with the bytes it held, in a notice, that item and `session.current` (`SpillNote`); the log has
+  `session.spilled`. The File menu has Save (Ctrl+S; for an untitled session it asks as Save as does, PLAT-67), Save as… (Ctrl+Shift+S, FILE-12), Open projects folder, Recent and Close session (Ctrl+W). Closing
+  the session or the window with unsaved changes asks Save, Discard or Cancel, the app's one modal. A recording
+  stopped at the RAM limit is a notice. The limits come from the settings and the machine's RAM, and follow a change
+  of them. While a save runs, the bar's Jobs list shows how far it got, with no Cancel, the window works on, and
+  closing the window waits for the save's end (`sw_session_ui/src/keep/`, `scopewright/src/app.rs`).
+- Done: the process holds up to `session.open_max` sessions (default 16, never past the contract's own bound,
+  `sw_session_api::SESSIONS_MAX`), one per open project, apart from its own state: actors, gate, devices, hub,
+  roles, UART lines and layouts (`sw_settings/src/session.rs`, `sw_commands/src/process.rs`, `state.rs`,
+  `sessions.rs`). A call acts on its connection's session; a connection binds to the focused session when it
+  arrives, and the person's tabs are more connections of the person (`Actors::also_on`). `session.list`,
+  `current`, `attach` and `new` act; `session.open` opens a project in a session of its own, or attaches to the
+  one that has it. `close` and `discard_and_close` end the caller's session, or start an untitled project in the
+  only one. A session left empty closes unless a tab of the person is on it (`sw_commands/src/opening.rs`).
+- Done: a change feed follows its connection: once the connection moves, it goes on with the new session's
+  changes (`sw_commands/src/following.rs`). A session opened, closed or saved under another name is
+  `ChangeKind::Sessions`.
+- Done: a project another process writes opens read-only (`SessionInfo::read_only`). The gate refuses every
+  change of it and every act on hardware; the view still moves. Its store follows the file, and the session reads
+  its tapes again and tells its feed what grew (`sw_commands/src/read_only.rs`, `sw_capture::Captures::open_read`).
+- Done: `session.tab` keeps a tab of the caller on a session: a connection of its actor bound there, so an empty
+  session stays open while the person looks at another. The tab ends with its session; a project opened from an
+  empty session takes its place (`sw_commands/src/tabs.rs`).
+- Done: `session.similar` lists the open sessions with the same device and file track keys, Who tracks aside
+  (`sw_commands/src/similar.rs`).
+- Done: a tab per open session at the top of the window, with its unsaved dot and a read-only tag; the panels
+  draw the focused tab's session. A click focuses a tab, `+` opens a new session, a tab's close asks Save,
+  Discard or Cancel when unsaved. A project opened again focuses its tab. The setting `projects.similar_opens`
+  (`tab` or `compare`) says how a similar project opens; `compare` opens it compared with the similar sessions on
+  one timeline (PLAT-32), in a tab tagged `compare` (`sw_session_ui/src/tabs/`, `sw_settings/src/projects.rs`).
+  Tests: `scopewright/tests/it/tabs.rs`.
+- Done: a tab's menu moves its project to an OS window of its own, with its pages and panels, and back; closing
+  that window brings it back too. The window calls on a connection of its own of the person
+  (`Commands::window`, up to `WINDOWS_MAX`), so its panels draw its session while the main window shows another
+  (`sw_api::Caller`). The main window keeps one tab, marks a tab shown elsewhere and raises its window on a click
+  (`scopewright/src/window.rs`, `project_window.rs`, `sw_commands/src/window.rs`). Tests:
+  `scopewright/tests/it/windows.rs`, `sw_commands/tests/it/windows.rs`.
+- Done: each project has its own colour, an index into the host's palette, kept as a user item of the project; a
+  new session's default is picked among the colours the sessions open hold the fewest, lowest index first
+  (`sw_items::colour`, `sw_session/src/colour.rs`, `sw_commands/src/colour.rs`). `session.set_colour` and a tab's
+  menu change it; the colour bands the tab, with a menu entry per colour (`sw_session_ui/src/tabs/`). Tests:
+  `sw_session/src/colour.rs`, `sw_commands/src/colour.rs`, `sw_commands/tests/it/sessions.rs`.
+- Done: through eventfull's project colours (TRK-22), the colour bands a comparison's lane heads and source
+  badges too, read by `Commands::project_colour` across the open sessions (`sw_commands/src/colour.rs`,
+  `sw_timeline_ui/src/lib.rs`). Tests: `scopewright/tests/it/tabs.rs`.
+- Done: a recording and an act on hardware go to the caller's session. A device stream is recorded by one session
+  at a time; another asking for it gets `CaptureError::Taken`, naming the first (`sw_session_host/src/recorders.rs`).
+  Changes of the process (devices, roles, sources, layouts, actors, grants, approvals) reach every session's
+  feed.
+- Done: each tape is a user item of the project (`sw_items::tape`, wire line w1.4), put at a save and deleted with
+  the tape. An opened project lists its tapes, their runs closed, and reads their acts. A project of the line w1.3
+  opens each old tape as a tape of one run that gathers nothing (`sw_session/src/stored.rs`).
+- Done: one tape by default. A tape has its own id and holds runs: a recording, a bench run of acts, an opened
+  file. Tape 1 gathers every new run; a recording continues the open bench run (`sw_session/src/tapes.rs`,
+  `run.rs`, `tape.rs`). `capture.record` with `RecordOnto::Own` starts a tape of its own for a source heavy from
+  its start, and closes the bench run. A growing capture is cut into chain pieces of its run, never into tapes.
+- Done: `session.tapes.open_sound` puts a file on tape 1, or on a tape of its own with `own_tape`. A file at least
+  `session.new_tape_offer_bytes` large (default 4 GiB) comes back with `offer_own_tape`
+  (`sw_settings/src/session.rs`, `sw_commands/src/sound.rs`).
+- Done: `session.tapes.extract` moves whole runs to a new tape as one entry of the caller; `session.history.undo`
+  takes it back. After an undo, a redo or a revert each run follows its tape's item (`sw_session/src/extract.rs`,
+  `sw_commands/src/extract.rs`).
+- A save without a recording closes the tapes' runs, and the next act opens a new run on tape 1. A close is
+  refused while changes are unsaved. The timeline draws the focused session's store (`Commands::stores`).
+- Done: comments and markers are eventfull's own user items, put, changed and deleted as entries of the project
+  track, each by its actor (`sw_session/src/items/`). An actor undoes its own entries; anyone reverts any entry.
+  `session.threads.user_items` lists them. A discard of a saved project takes back the entries since its last save.
+- Done: a project keeps its own layout as a user item of its project track: its tabs in the main window with their
+  tiles, and its own OS window with its place and tiles (`sw_items::layout::ProjectLayout`,
+  `sw_session/src/layout.rs`, `scopewright/src/own_layout.rs` and `own_tabs.rs`). A save asks
+  the shell's `Arranger` for it, waiting at most 2 s. A tab with tiles of several projects is kept with this
+  project's and the shared ones.
+- Done: an opened project adds its tabs beside the tabs open and opens its own window; other projects' tiles stay.
+  The main window's only project opens its window's tiles there (`sw_commands/src/layouts.rs`,
+  `scopewright/src/app/opened.rs`). Tests: `sw_commands/tests/it/layouts.rs`,
+  `scopewright/tests/it/project_layout.rs`.
+- Tests: `sw_commands/tests/it/project.rs`, `saving.rs`, `spilling.rs`, `sessions.rs`, `edits.rs`, `tapes.rs` and
+  `memory.rs`, `sw_session/src/stored.rs`, `tape_tests.rs` and `items/tests.rs`, `scopewright/tests/it/layouts.rs`
+  and `keep.rs`, `sw_timeline_ui/tests/it/main.rs`.
+- Missing: menu, palette and shortcut entries for open; the tab strip, a tab per session bound as its own
+  connection of the person; markers in the window; the bar offering a large file a tape of its own. Comments are
+  TL-11's. A measured rate is PLAT-26, a part of a run extracted is PLAT-27, a rate the device declares is PLAT-28.

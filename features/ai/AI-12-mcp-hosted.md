@@ -1,0 +1,24 @@
+---
+id: AI-12
+title: MCP hosted
+status: done
+summary: A running Scopewright takes agents over MCP.
+code:
+  - crates/faces/sw_serve/src/host.rs
+  - crates/faces/sw_serve/src/bridge.rs
+tests:
+  - crates/faces/sw_serve/tests/it
+  - crates/product/scopewright/tests/it/agents_socket.rs
+---
+
+`claude mcp add scopewright -- scopewright mcp` connects Claude Code.
+
+- Each window listens on a socket of its own, `ww/scopewright/mcp_N.sock` in the user's runtime folder
+  (`sw_serve/src/host.rs`). The setting `mcp.socket` turns it off; it is on by default.
+- Only the same user gets in: a folder of mode 0700, a socket of mode 0600, the peer's user checked at each accept.
+  On Windows it is a named pipe with that user as its one access entry.
+- Each connection is an agent actor of its own, behind the gate with its policies and approvals.
+- `scopewright mcp` carries stdio to a window's socket (`sw_serve/src/bridge.rs`). It holds no session, so it has
+  no way around the gate.
+- Bounds: 32 sessions at once, 30 s to open one, 1 MiB a message.
+- Tests: `sw_serve/tests/it`, `scopewright/tests/it/agents_socket.rs`.

@@ -1,0 +1,29 @@
+---
+id: AI-9
+title: Agent file reach
+status: done
+summary: The file commands (open, save as, export, import) pass an agent's paths through `sw_actors::confine`; a person's path is used as given.
+code:
+  - crates/foundation/sw_settings/src/agents.rs
+  - crates/domain/sw_commands/src/layouts.rs
+  - crates/domain/sw_commands/src/project.rs
+  - crates/domain/sw_actors/src/paths.rs
+  - crates/foundation/sw_settings/src/lib.rs
+---
+
+An agent's relative path lies in the app's folder for the command. Two settings say how far it reaches
+(`sw_settings/src/agents.rs`):
+
+- `agents.read_anywhere`, on by default: an agent opens any file the user can read, a project, a sound file or a
+  layout to import. Off, it reads only inside the app's folders.
+- `agents.write_anywhere`, off by default: a save as and an export stay inside the app's folders. An absolute
+  path, a `..` or a link out of the folder, also one that leads nowhere, is refused. On, it writes anywhere.
+- The section is used whole or not at all: one that a project file sets, or with a key this version does not know,
+  is held, and an agent then reads and writes only inside the app's folders.
+- Layout export and import use the layouts folder (`sw_commands/src/layouts.rs`), sound files the sounds folder.
+- Project open and save-as use `<data>/projects`; a path without an extension gets `.wwt`. Without
+  `agents.read_anywhere`, a project that refers to a project outside the folder (eventfull run references) does
+  not open for an agent. The untitled projects stay out of an agent's reach whatever the settings: they hold other
+  sessions' unsaved data (`sw_commands/src/project.rs`). A save writes the file the project was opened from.
+- Tests: `sw_actors/src/paths.rs`, `sw_settings/src/lib.rs`,
+  `sw_commands/tests/it/{project,sound,layouts,files}.rs`.

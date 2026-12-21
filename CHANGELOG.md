@@ -1,7 +1,8 @@
 # Changelog
 
 All notable changes to Scopewright. The format follows [Keep a Changelog](https://keepachangelog.com/), versions
-follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURES.md](FEATURES.md).
+follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [features/](features), indexed in
+[FEATURES.md](FEATURES.md).
 
 ## [Unreleased]
 
@@ -15,6 +16,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Changed
 
+- FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
 - Takes eventfull 0.123.0: Fit all in the width menu, gliding jumps, whole-column heat maps (TL-139, TL-60, TL-231).
 - Save of an untitled session asks the save dialog, which opens in the projects folder (PLAT-67).
 - Release packages carry the version: `scopewright-VERSION-TARGET.tar.gz` or `.zip`; the old names are gone (PLAT-45).
