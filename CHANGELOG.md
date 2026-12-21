@@ -17,6 +17,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 - eventfull 0.123.0: Fit all in the width menu, jumps glide, heat maps fill by columns (TL-139, TL-60, TL-231).
 - Save of an untitled session asks the save dialog, which opens in the projects folder (PLAT-67).
+- The Devices page lists every backend's sound cards in the Sound cards group, ALSA's too (DEV-19).
 - Release packages carry the version: `scopewright-VERSION-TARGET.tar.gz` or `.zip`; the old names are gone (PLAT-45).
 - `install.sh` fetches the package of its own release, by version (PLAT-51).
 - While the demo loop plays, the project is named Demo and the start card says Demo playing (PLAT-56).
@@ -27,6 +28,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 - A session reopened from an autosave stays untitled: Save no longer writes into the untitled folder (PLAT-67).
 - Starting a second Scopewright no longer deletes the autosave of the one already running (PLAT-69).
 - A table, histogram or XY view keeps reading its own project when another project comes to the front (TL-272).
+
+### Fixed
+
+- Connecting a sound card opens its audio input panel, and its row offers the panel beside Open API (DEV-20).
 
 ## [0.31.0] - 2026-12-21
 

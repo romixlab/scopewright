@@ -63,6 +63,19 @@ pub fn views_of<'a>(krate: &'a str, name: &'a str) -> impl Iterator<Item = &'sta
     widget_kinds().filter(move |known| known.traits.iter().any(|t| t.krate == krate && t.name == name))
 }
 
+/// The dedicated views of the traits of crate `krate`: those a device whose API comes from that crate may have,
+/// before its API is read.
+pub fn views_of_crate(krate: &str) -> impl Iterator<Item = &'static WidgetKind> + '_ {
+    widget_kinds().filter(move |known| known.traits.iter().any(|t| t.krate == krate))
+}
+
+impl WidgetKind {
+    /// Its title, as a new widget of it names its tab: "Audio input".
+    pub fn title(&self) -> &'static str {
+        (self.spawn)(None).base_title()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,6 +111,8 @@ mod tests {
         assert_eq!((kind.spawn)(None).base_title(), "Blank");
         assert_eq!(views_of("ww_gpio", "Bank").map(|k| k.kind).collect::<Vec<_>>(), ["blank-bank"]);
         assert_eq!(views_of("ww_gpio", "Pin").count(), 0, "another trait has none");
+        assert_eq!(views_of_crate("ww_gpio").map(|k| k.title()).collect::<Vec<_>>(), ["Blank"]);
+        assert_eq!(views_of_crate("ww_uart").count(), 0, "another crate has none");
         assert!(widget_kind("radar").is_none());
     }
 }

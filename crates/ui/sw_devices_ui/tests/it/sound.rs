@@ -1,5 +1,6 @@
-//! The sound cards of this PC on the Devices page (DEV-19): the `sound` source on or off with its reason, and while
-//! none is listed, why, and the button that opens the audio input panel (DEV-20). The reasons are those of Linux and
+//! The sound cards of this PC on the Devices page (DEV-19): the `sound` source on or off with its reason, the cards
+//! listed in a group of their own, and while none is listed, why, and the button that opens the audio input panel
+//! (DEV-20). The reasons are those of Linux and
 //! of the web build.
 
 use super::{click, panel, session_on};
@@ -69,12 +70,14 @@ fn audio_input_opens_the_panel_of_a_free_audio_role_without_a_card() {
 }
 
 #[test]
-fn a_listed_sound_card_takes_the_place_of_the_section() {
+fn a_listed_sound_card_sits_in_the_sound_cards_group() {
     let port = SoundPort::new(Arc::new(FakeHub::new()), Arc::new(FakeInput::new(FakeEndpoint::umc202hd())));
     let mut h = panel(&session_on(Arc::new(port)));
 
     h.get_by_label("UMC202HD 192k");
-    assert!(h.query_by_label("Sound cards").is_none(), "a card is listed like any device");
+    h.get_by_label("Sound cards (1)");
+    assert!(h.query_by_label_contains("Found (").is_none(), "no other device is found");
+    assert!(h.query_by_label("Audio input…").is_none(), "the card's own row leads to its panel");
     assert!(says_on_hover(&mut h, "sound", "opened through fake"), "the badge names the backend");
 }
 

@@ -746,8 +746,8 @@ This file is the single source of truth for what Scopewright does, what is broke
     (`scopewright/src/session.rs`). Elsewhere eventfull's `NoBackend` (AUD-9) lists none and says why: macOS has no
     backend yet, and a browser opens no sound card (`NoDevices` under it on wasm32, `sw_devices/src/none.rs`).
   - The `sound` source on the Devices page: on with its backend, else off with the reason (`DeviceSources.sound`,
-    `sw_devices_ui/src/sources.rs`). While none is listed, *Sound cards* says why and "Audio input…" opens the panel
-    (`sw_devices_ui/src/sound.rs`). Tests: `sw_devices/tests/it/sound.rs`, `sw_commands/tests/it/sound_card.rs`,
+    `sw_devices_ui/src/sources.rs`). The cards of every backend sit in the *Sound cards* group, its notices above
+    them; while none is listed, it says why and "Audio input…" opens the panel (`sw_devices_ui/src/sound.rs`). Tests: `sw_devices/tests/it/sound.rs`, `sw_commands/tests/it/sound_card.rs`,
     `sw_devices_ui/tests/it/sound.rs`, `scopewright/tests/it/devices.rs`.
   - A known root trait opens as the whole device (`sw_tree/src/walk.rs`).
 - ✅ **DEV-20 Audio input panel**: the `audio-input` view, the dedicated view of `AudioInputApi`, draws one role's
@@ -759,6 +759,10 @@ This file is the single source of truth for what Scopewright does, what is broke
   changes, its readings every 250 ms while it records.
   - The model: `sw_audio_in` (`read.rs` card and readings, `act.rs` requests, `phase.rs`, `words.rs`).
   - The panel: `sw_audio_in_ui` (`panel.rs` feeds, `view.rs` draw, a module per fold, `system.rs` settings pages).
+  - Connect on the Devices page opens the dedicated view of the root trait of the device's API, unless the layout has
+    one on the role; a device's row offers the views of its API's crate beside Open API (`sw_devices_ui/src/model.rs`,
+    `list.rs`). Test `scopewright/tests/it/audio_input.rs`: a fake card connected, its panel drawn, Record and Stop,
+    the take's run on a track.
   - Tests: `sw_audio_in/tests/it/`; `sw_audio_in_ui/tests/it/main.rs` clicks on the fake card, `states.rs`
     snapshots the design's seven states; on the card's PC, `scopewright/tests/it/audio_panel.rs` records the
     UMC202HD at 96 kHz through the panel's calls (ignored).

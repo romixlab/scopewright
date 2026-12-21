@@ -1,13 +1,15 @@
-//! The sound cards of this PC while none is listed (DEV-19): why, and the audio input panel (DEV-20), which says the
-//! same and waits for a card. A PC no backend serves shows the reason here.
+//! The sound cards of this PC (DEV-19), whichever backend lists them: a card for each capture input, opened as any
+//! device and offering its audio input panel (DEV-20). While none is listed, why, and the panel, which says the same
+//! and waits for a card. A PC no backend serves shows the reason here.
 
+use crate::list;
 use crate::model::{Command, Open, Shown};
 use crate::sources::NO_SOUND;
 use crate::{Asks, role_key};
 use egui::Ui;
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::{ROLE_MAX, RoleOwned};
-use sw_api::sw_devices_api::{SOUND_KEY_PREFIX, SoundCardsOwned};
+use sw_api::sw_devices_api::{DeviceInfoOwned, SOUND_KEY_PREFIX, SoundCardsOwned};
 use ve_theme::{ActionButton, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
@@ -20,13 +22,38 @@ const AUDIO_ROLES_MAX: usize = 32;
 /// Why the button is off while its last request is on its way.
 const OPENING: &str = "The audio input panel is being opened";
 
-/// "Sound cards", while the list holds none: why none is listed, and the button that opens the audio input panel.
+/// Whether `device` is a sound card's capture input.
+pub(crate) fn is_card(device: &DeviceInfoOwned) -> bool {
+    device.key.0.starts_with(SOUND_KEY_PREFIX)
+}
+
+/// "Sound cards": its notices, then a card for each capture input listed, or the button that opens the audio input
+/// panel while none is.
 pub(crate) fn section(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks: &mut Asks) {
-    if shown.devices.iter().any(|device| device.key.0.starts_with(SOUND_KEY_PREFIX)) {
-        return;
+    let cards: Vec<&DeviceInfoOwned> = shown.devices.iter().filter(|device| is_card(device)).collect();
+    let title = if cards.is_empty() {
+        "Sound cards".to_owned()
+    } else {
+        format!("Sound cards ({})", cards.len())
+    };
+    ui.section_header(title, "The sound cards of this PC: each capture input is listed as a device");
+    notices(ui, shown, &cards);
+    if cards.is_empty() {
+        audio_input(ui, shown, busy, asks);
+    } else {
+        list::cards(ui, &cards, shown, busy, asks);
     }
-    ui.section_header("Sound cards", "The sound cards of this PC: each capture input is listed as a device");
-    ve_theme::props::notice(ui, Tone::Warn, why_none(&shown.sources.sound));
+}
+
+/// The notices of the group, above its cards.
+fn notices(ui: &mut Ui, shown: &Shown, cards: &[&DeviceInfoOwned]) {
+    if cards.is_empty() {
+        ve_theme::props::notice(ui, Tone::Warn, why_none(&shown.sources.sound));
+    }
+}
+
+/// The button that opens the audio input panel on a free role, while no card is listed.
+fn audio_input(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks: &mut Asks) {
     let Some(role) = audio_role(shown) else {
         return;
     };

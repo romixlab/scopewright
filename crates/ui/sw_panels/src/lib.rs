@@ -27,7 +27,7 @@ use ve_widget::context::Context;
 
 pub use changes::Changes;
 pub use failed::Failed;
-pub use kinds::{AUDIO_INPUT, DEVICE_API, TraitName, WidgetKind, device_source, views_of, widget_kind, widget_kinds};
+pub use kinds::{AUDIO_INPUT, DEVICE_API, TraitName, WidgetKind, device_source, views_of, views_of_crate, widget_kind, widget_kinds};
 pub use opener::Opener;
 pub use panel::{failed_read, following, outcome, show};
 pub use started::{STARTED_MAX, Started};
