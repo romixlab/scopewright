@@ -8,7 +8,7 @@ use crate::session::{cycle, refused};
 use crate::{Bench, WALL_ZERO};
 use sw_api::Scopewright as _;
 use sw_commands::Limits;
-use sw_session_api::{Project as _, RecentKind, Session as _, SessionError, Threads as _};
+use sw_session_api::{KeptOwned, Project as _, RecentKind, Session as _, SessionError, Threads as _};
 use ww_api::prelude::MaxLen;
 
 /// The record of the bench's first session, so a restart on the same root opens the same one.
@@ -149,4 +149,49 @@ async fn without_a_disk_nothing_is_recent_and_no_folder_is_shown() {
     let session = bench.served.session();
     assert!(session.recent(&cx).await.expect("readable").is_empty(), "no projects folder, no projects");
     assert!(session.open_projects_folder(&cx).await.is_err(), "no folder to show");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recovered_session_stays_untitled_and_saves_only_into_the_projects_folder() {
+    let root = {
+        let bench = Bench::on_files();
+        let cx = Bench::person();
+        cycle(&bench).await;
+        commented(&bench).await;
+        bench.served.session().project().spill(&cx).await.expect("spilled");
+        let Bench { root, .. } = bench;
+        root
+    };
+
+    let bench = Bench::on_files_again(root, RECORD, WALL_ZERO, Limits::default());
+    let cx = Bench::person();
+    let session = bench.served.session();
+    let found = session.untitled(&cx).await.expect("readable");
+    let [recovered] = found.as_slice() else {
+        panic!("one spilled session: {found:?}")
+    };
+    session.open(&cx, recovered.path.clone()).await.expect("opened back");
+
+    let current = session.current(&cx).await.expect("the recovered session");
+    assert_eq!(current.path, None, "no name yet: its file lies in the untitled folder");
+    let storage = session.project().storage(&cx).await.expect("readable");
+    assert!(
+        matches!(storage.kept, KeptOwned::Spilled { .. }),
+        "it lies in the untitled folder: {:?}",
+        storage.kept
+    );
+    assert!(
+        session.project().save(&cx).await.is_err(),
+        "Save asks for a name, it never writes the untitled folder"
+    );
+    let suggested = session.project().suggest_path(&cx).await.expect("a free name");
+    let projects = bench.root.path().join("projects");
+    assert!(
+        std::path::Path::new(suggested.0.as_str()).starts_with(&projects),
+        "suggested in the projects folder: {suggested:?}"
+    );
+
+    session.project().save_as(&cx, suggested.clone()).await.expect("saved under a name");
+    assert_eq!(session.current(&cx).await.expect("the session").path, Some(suggested), "it goes on there");
+    assert!(scratch(&bench).is_empty(), "the untitled file is gone once saved");
 }

@@ -1,4 +1,5 @@
-//! `session.project.suggest_path`: a free path in the projects folder to save a session under (PLAT-8).
+//! `session.project.suggest_path`: a free path in the projects folder to save a session under (PLAT-8). The folder
+//! is made, so a save dialog opens in it.
 //!
 //! The name is the first opened file's, else the first device role's, with the date in UTC: `pw0-2026-12-17.wwt`.
 //! A name the person gave the session ([Session::rename_to]) is used as it is. A name taken already gets a number: `pw0-2026-12-17-2.wwt`.
@@ -28,6 +29,8 @@ const TRIES_MAX: u32 = 99;
 pub(crate) fn path(process: &Process, session: &Session) -> Result<ProjectPathOwned, CallError<SessionError>> {
     let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(NO_FILES))?;
     let folder = folders.projects();
+    // A save dialog opens in the folder only once it is there: elsewhere Windows opens the last folder it used.
+    std::fs::create_dir_all(&folder).map_err(|error| project::io("made", &error))?;
     let stem = session.given_name().unwrap_or_else(|| format!("{}-{}", first_name(process, session), today()));
     let free = free(&folder, &stem).ok_or_else(|| project::io("named", &std::io::Error::other("every numbered name is taken")))?;
     let text = free.to_str().ok_or_else(|| Error::internal("the projects folder's path is not text"))?;

@@ -218,9 +218,15 @@ impl Window {
                 self.projects.pick(fired.id, key);
                 continue;
             }
-            self.keeper.fire(fired.id);
-            self.files.fire(fired.id);
-            self.projects.fire(fired.id);
+            // An untitled session has no file of its own to save to: Save asks where, as Save as does.
+            let id = if fired.id == sw_session_ui::SAVE && !self.keeper.named() {
+                sw_session_ui::SAVE_AS
+            } else {
+                fired.id
+            };
+            self.keeper.fire(id);
+            self.files.fire(id);
+            self.projects.fire(id);
         }
         self.files.take_drops(ui.ctx(), |pos| drop_at(ui.ctx(), pos));
         let asked = self.follow_tabs(&out.documents);
@@ -255,11 +261,12 @@ impl Window {
     /// Save, Save as and Open, each off with its reason when it cannot run.
     fn enable_actions(&mut self) {
         let blocked = self.keeper.save_blocked().map(std::borrow::Cow::Owned).map_or(Ok(()), Err);
-        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
-        self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, blocked.clone());
         let no_save_dialog = blocked
             .clone()
             .and(self.projects.save_as_blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err));
+        let save = if self.keeper.named() { blocked } else { no_save_dialog.clone() };
+        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
+        self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, save);
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, no_save_dialog);
         self.shell.actions_mut().set_dynamic(self.projects.menu());

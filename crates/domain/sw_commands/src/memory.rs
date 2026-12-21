@@ -468,11 +468,13 @@ pub(crate) fn storage(session: &Session, saved: bool) -> StorageOwned {
     let captures = session.tapes().captures().clone();
     let held = captures.held().and_then(Result::ok);
     let in_memory = held.map_or(0, |held| held.bytes.get()).saturating_add(unsaved_bytes(&captures));
-    let note = locked(&session.project).as_ref().and_then(Project::spill_note);
+    let (note, on_files) = locked(&session.project)
+        .as_ref()
+        .map_or((None, KeptOwned::Saved), |project| (project.spill_note(), on_files(project)));
     let full_in = *locked(&session.full_in);
     let (kept, disk) = kept(&captures, saved, note);
     StorageOwned {
-        kept: if held.is_none() && !saved { KeptOwned::Saved } else { kept },
+        kept: if held.is_none() && !saved { on_files } else { kept },
         bytes: Bytes::new(in_memory.saturating_add(disk)),
         in_memory: Bytes::new(in_memory),
         memory_max: captures.memory_max().unwrap_or(Bytes::new(0)),
@@ -493,6 +495,23 @@ fn unsaved_bytes(captures: &Captures) -> u64 {
             0
         }
     }
+}
+
+/// Where the data of the untitled `project` lies when its store writes a file: the scratch file it was opened back
+/// from (PLAT-20), else its own file.
+#[cfg(not(target_arch = "wasm32"))]
+fn on_files(project: &Project) -> KeptOwned {
+    let scratch = project.scratch().and_then(|file| file.to_str().and_then(|path| MaxLen::new(path.to_owned()).ok()));
+    scratch.map_or(KeptOwned::Saved, |path| KeptOwned::Spilled {
+        path: ProjectPathOwned(path),
+        spill: project.spill_note(),
+    })
+}
+
+/// The browser keeps no file.
+#[cfg(target_arch = "wasm32")]
+fn on_files(_project: &Project) -> KeptOwned {
+    KeptOwned::Saved
 }
 
 /// Where the data of `captures` lies, with `note` when spilled, and its bytes on disk; `saved` when its project has a

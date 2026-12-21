@@ -140,6 +140,15 @@ This file is the single source of truth for what Scopewright does, what is broke
     `sw_ui_testkit::Calls::settle_with` waits for it and settles the calls it answered at the end of each frame. The
     product's `Settled` harness and `sw_timeline_ui`'s harness run their sessions on it (`tests/it/settled.rs`,
     `tests/it/session.rs`).
+- ✅ **PLAT-67 Save goes where Open projects folder looks**: on 0.31.0 Save of an untitled session wrote without
+  asking, and one opened back from File, Recent (an autosave, PLAT-20) kept its file in `untitled/` as its own: Save
+  wrote there, outside the projects folder that Open projects folder shows.
+  - Done: a project opened from the untitled folder stays untitled, its file a scratch file
+    (`sw_commands/src/project.rs`, `memory.rs`). Save of an untitled session asks the save dialog as Save as does
+    (`scopewright/src/window.rs`, `sw_session_ui/src/keep/mod.rs`); `session.project.suggest_path` makes the
+    projects folder, so the dialog opens in it on Windows too (`sw_commands/src/suggest.rs`).
+  - Tests: `recover::a_recovered_session_stays_untitled_and_saves_only_into_the_projects_folder` (`sw_commands`),
+    `projects::save_of_an_untitled_session_asks_the_dialog_in_the_projects_folder` (`scopewright`).
 - ✅ **PLAT-65 Audio input panel tests flake under load**: `toasts::a_toast_closes_on_its_cross_and_a_stop_asked_raises_none`
   of `sw_audio_in_ui` failed once in the full nextest ("audio0: device gone: not within 10000 frames"), and on 2
   loaded cores `a_gap_and_a_device_gone_raise_a_toast_each` failed 2 runs in 10. The tests counted frames while the
@@ -233,7 +242,7 @@ This file is the single source of truth for what Scopewright does, what is broke
     spilled, a quiet item says where and offers Save as to a path filled with the suggested one. A spill says when on
     the session's clock and why (past `session.spill_bytes`, unsaved for `session.spill_idle`, asked, a file opened or a
     comparison), with the bytes it held, in a notice, that item and `session.current` (`SpillNote`); the log has
-    `session.spilled`. The File menu has Save (Ctrl+S), Save as… (Ctrl+Shift+S, FILE-12), Open projects folder, Recent and Close session (Ctrl+W). Closing
+    `session.spilled`. The File menu has Save (Ctrl+S; for an untitled session it asks as Save as does, PLAT-67), Save as… (Ctrl+Shift+S, FILE-12), Open projects folder, Recent and Close session (Ctrl+W). Closing
     the session or the window with unsaved changes asks Save, Discard or Cancel, the app's one modal. A recording
     stopped at the RAM limit is a notice. The limits come from the settings and the machine's RAM, and follow a change
     of them. While a save runs, the bar's Jobs list shows how far it got, with no Cancel, the window works on, and
@@ -368,7 +377,7 @@ This file is the single source of truth for what Scopewright does, what is broke
   start, `recovery::scan` removes those without tapes or user items and those left `session.untitled_keep_days`
   or more (14 by default), each logged, and keeps the rest as `Recoverable`s on the process
   (`sw_commands/src/recovery.rs`, `lib.rs`, `process.rs`).
-  - `session.untitled` lists them; `session.open` opens one back as any other project file and drops it from the
+  - `session.untitled` lists them; `session.open` opens one back, still untitled (PLAT-67), and drops it from the
     list; `session.discard_untitled` removes one unopened (`sw_commands/src/session.rs`, `opening.rs`).
   - The bottom bar's `session.untitled` item names how many; a click opens a popover listing each with its name,
     size and age, Open and Discard (`sw_session_ui/src/recover`).

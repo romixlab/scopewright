@@ -51,10 +51,12 @@ pub(crate) fn until(h: &mut Harness<'static, Settled>, what: &str, shown: impl F
     panic!("{what} within {FRAMES_MAX} frames");
 }
 
-/// The app over a session with unsaved data, the ask not open.
+/// The app over a session with unsaved data, the ask not open. A save asks the save dialog, which takes the free
+/// name it suggests.
 fn app_with_data(session: &TestSession) -> Harness<'static, Settled> {
     with_data(session);
     let mut h = app_on(session.clone());
+    h.state_mut().use_picker(Arc::new(crate::open::TakesSuggested));
     until(&mut h, "the bottom bar shows the session in RAM", |h| h.query_by_label_contains("RAM").is_some());
     assert!(h.query_by_label(ASK_TITLE).is_none(), "nothing asks before a close");
     h

@@ -7,8 +7,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURE
 
 ### Changed
 
+- Save of an untitled session asks the save dialog, which opens in the projects folder (PLAT-67).
 - Release packages carry the version: `scopewright-VERSION-TARGET.tar.gz` or `.zip`; the old names are gone (PLAT-45).
 - `install.sh` fetches the package of its own release, by version (PLAT-51).
+
+### Fixed
+
+- A session reopened from an autosave stays untitled: Save no longer writes into the untitled folder (PLAT-67).
 
 ## [0.31.0] - 2026-12-21
 
