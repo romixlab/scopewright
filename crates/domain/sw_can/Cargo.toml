@@ -11,6 +11,7 @@ publish = false
 
 [dependencies]
 sw_capture = { workspace = true }
+sw_describe = { workspace = true }
 sw_devices = { workspace = true }
 sw_items = { workspace = true }
 # the frames: their identifiers, kinds and data, decoded from a track's items

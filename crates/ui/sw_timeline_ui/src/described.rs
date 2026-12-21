@@ -9,7 +9,7 @@ use eventfull_view::Texts;
 use eventfull_view::card::Mark;
 use eventfull_view::decode::{Cells, Decoder, Decoders, ItemType, NumberField, Tooltip};
 use std::sync::Arc;
-use sw_capture::{Describe, Describers, FieldValue};
+use sw_describe::{Describe, Describers, FieldValue};
 
 /// The decoders of the item types `describers` tell.
 pub fn decoders(describers: &Describers) -> Decoders {
@@ -85,7 +85,7 @@ impl Decoder for Described {
 mod tests {
     use super::*;
     use eventfull_view::decode::DecoderKind;
-    use sw_capture::{Description, ItemKind};
+    use sw_describe::{Description, ItemKind};
 
     /// Tells a payload of one byte: odd ones of class 1, with a marked row and a number.
     struct Bytes;
