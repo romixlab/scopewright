@@ -454,7 +454,7 @@ fn second(s: &State) -> &TimelinePanel {
 fn right_half(h: &mut Harness<'_, State>) -> Vec<u8> {
     let image = h.render().expect("the window renders");
     let row = 4 * image.width() as usize;
-    image.as_raw().chunks_exact(row).flat_map(|row| &row[row.len() / 2..]).copied().collect()
+    image.as_raw().chunks_exact(row).flat_map(|row| row.iter().skip(row.len() / 2)).copied().collect()
 }
 
 #[test]
@@ -544,7 +544,7 @@ fn the_start_card_stays_inside_the_lanes_at_every_height() {
             .next()
             .expect("the transport")
             .rect();
-        let mut count = |label: &str| {
+        let count = |label: &str| {
             let rects: Vec<_> = h.query_all_by_label_contains(label).map(|node| node.rect()).collect();
             for rect in &rects {
                 assert!(rect.max.y <= bar.min.y, "{label} at {rect:?} runs over the bar at {bar:?}, {height} high");
@@ -553,7 +553,7 @@ fn the_start_card_stays_inside_the_lanes_at_every_height() {
         };
         let (titles, texts) = (count(DEMO_TITLE).len(), count(text).len());
         let buttons: Vec<_> = ACTIONS.iter().flat_map(|label| count(label).into_iter().take(1)).collect();
-        let in_a_row = buttons.len() == ACTIONS.len() && buttons.iter().all(|b| b.min.y == buttons[0].min.y);
+        let in_a_row = buttons.len() == ACTIONS.len() && buttons.windows(2).all(|two| matches!(two, [a, b] if a.min.y == b.min.y));
         let form = (
             titles,
             texts,
