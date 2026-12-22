@@ -49,6 +49,13 @@ fn seeded(root: &Path, seed: [u8; 16]) -> TestSession {
     TestSession::on_files("roman", seed, root.to_owned(), Limits::default()).expect("an untitled project")
 }
 
+/// Quits the app `h` over `session` as its exit does, so its project files open to write at once. A session only
+/// dropped may be held a moment longer by a thread of its own, and the next open would be read-only.
+pub(crate) fn quit(mut h: Harness<'static, Settled>, session: TestSession) {
+    eframe::App::on_exit(h.state_mut());
+    drop((h, session));
+}
+
 /// The keys of the tiles' owners in the main window.
 fn owners(h: &Harness<'static, Settled>) -> BTreeSet<String> {
     h.state().shell().widgets().filter_map(|widget| widget.owner()).map(|owner| owner.key).collect()
@@ -62,6 +69,7 @@ pub(crate) fn saved_with_a_table(root: &Path, file: &Path) {
     open_table(&session, output);
     until(&mut h, "the table reads its track", |h| h.query_by_label_contains(READ_TABLE).is_some());
     while_drawn(&mut h, session.served().session().project().save_as(&CallContext::local(), at(file))).expect("saved");
+    quit(h, session);
 }
 
 #[test]
@@ -184,7 +192,7 @@ fn a_tab_of_two_projects_is_kept_with_the_saved_one_s_tiles() {
     in_one_tab(&mut h);
     until(&mut h, "a table of each in the tab", |h| tables(h).len() == 2);
     while_drawn(&mut h, session.served().session().project().save(&CallContext::local())).expect("saved");
-    drop((h, session));
+    quit(h, session);
 
     let again = on_files(root.path());
     let mut h = app_on(again.clone());
@@ -201,7 +209,7 @@ fn a_project_without_tiles_of_its_own_opens_on_the_timeline_there() {
     let mut h = app_on(session.clone());
     until(&mut h, "the empty project's tab", |h| focused(h, "empty"));
     while_drawn(&mut h, session.served().session().project().save(&CallContext::local())).expect("saved");
-    drop((h, session));
+    quit(h, session);
 
     let (session, mut h) = beside_another(root.path());
     block_on(session.served().session().open(&CallContext::local(), at(&root.path().join("empty.wwt")))).expect("opened");
@@ -242,7 +250,7 @@ fn saved_in_its_window(root: &Path, file: &Path) {
         h.query_all_by_label_contains(LANE).next().is_some()
     });
     while_drawn(&mut h, session.served().layouts().save(&cx, split())).expect("a new name");
-    drop((h, session));
+    quit(h, session);
 
     // The window opens with the project, so the project's tiles come to it.
     let (session, mut h) = beside_another(root);
@@ -252,6 +260,7 @@ fn saved_in_its_window(root: &Path, file: &Path) {
     let project = h.state().windowed()[0];
     block_on(session.served().session().attach(&cx, project)).expect("open");
     while_drawn(&mut h, session.served().session().project().save(&cx)).expect("saved");
+    quit(h, session);
 }
 
 /// Whether the main window holds a table.
