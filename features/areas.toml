@@ -48,6 +48,10 @@ id = "DEC"
 title = "Decoding"
 
 [[area]]
+id = "LOG"
+title = "Device log"
+
+[[area]]
 id = "CAN"
 title = "CAN bus"
 

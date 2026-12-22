@@ -10,9 +10,13 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_capture = { workspace = true }
-sw_devices = { workspace = true }
-sw_items = { workspace = true }
+sw_tree = { workspace = true }
+# an edge told as text
+sw_describe = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+# the interface of a bank and its pins
+ww_gpio = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

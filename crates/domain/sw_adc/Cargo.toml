@@ -12,7 +12,10 @@ publish = false
 [dependencies]
 sw_capture = { workspace = true }
 sw_devices = { workspace = true }
-sw_items = { workspace = true }
+sw_tree = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+# the interface of a converter
+ww_adc = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

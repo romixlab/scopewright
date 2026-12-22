@@ -10,8 +10,9 @@ code:
   - crates/domain/sw_portwright/src/words.rs
   - crates/ui/sw_panels/src/device.rs
   - crates/ui/sw_panels/src/role.rs
+  - crates/ui/sw_panels/src/view.rs
 tests:
-  - crates/tests/sw_ui_testkit/src/bench.rs
+  - crates/tests/sw_panel_testkit/src/bench.rs
 related: [PWR-2]
 ---
 

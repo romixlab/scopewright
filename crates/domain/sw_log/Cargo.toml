@@ -10,9 +10,12 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_capture = { workspace = true }
-sw_devices = { workspace = true }
-sw_items = { workspace = true }
+# a line told as text
+sw_describe = { workspace = true }
+sw_tree = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+# the interface of a log of defmt frames
+ww_log = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

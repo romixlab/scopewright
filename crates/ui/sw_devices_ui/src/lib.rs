@@ -6,6 +6,7 @@
 //! they or the roles changed (DEV-12): a device plugged in, unplugged, or the hub going away. [DevicesWidget] puts the
 //! panel in the app's tiles.
 
+mod firmware;
 mod list;
 mod model;
 mod roles;
@@ -216,3 +217,4 @@ impl DevicesPanel {
         }
     }
 }
+use ve_device as _;

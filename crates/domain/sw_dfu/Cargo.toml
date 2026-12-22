@@ -1,6 +1,6 @@
 [package]
 name = "sw_dfu"
-description = "Firmware update over a device's own update interface, with the image checked before anything is written"
+description = "Firmware update: what a device says of its firmware, the steps of an update and what each left behind"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -10,7 +10,10 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_devices = { workspace = true }
+sw_tree = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+# what a device says of its firmware
+ww_dfu = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

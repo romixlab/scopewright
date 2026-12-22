@@ -2,5 +2,4 @@
 
 GPIO banks: mode, level, pull and speed per pin, edges on a track.
 
-Layer `domain`. Not written yet: the crate map (`crates.toml` at the root) reserves its name, its layer and its
-dependencies.
+Layer `domain`. `bank` is the model of the GPIO panel (GPIO-1), `edges` tells recorded edges as text (GPIO-2).

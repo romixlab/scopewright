@@ -9,6 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - The Meter panel of a Portwright: current, VBUS and power live, totals with reset, averaging window and deadband (PWR-2).
+- The device list offers a Portwright's panels by name; all but the Meter are still empty (PLAT-75).
 - Properties a device sends at each change can be recorded: numbers as series, others as states (DEV-33).
 - The device view watches such a property: its value now and at each change (DEV-33).
 

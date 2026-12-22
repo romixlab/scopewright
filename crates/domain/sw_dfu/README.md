@@ -1,6 +1,5 @@
 # sw_dfu
 
-Firmware update over a device's own update interface, with the image checked before anything is written.
+Firmware update: what a device says of its firmware, the steps of an update and what each left behind.
 
-Layer `domain`. Not written yet: the crate map (`crates.toml` at the root) reserves its name, its layer and its
-dependencies.
+Layer `domain`. `node` is what a device says of its firmware (DEV-4).

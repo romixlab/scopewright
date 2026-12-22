@@ -22,12 +22,15 @@ exact_units = { workspace = true, features = ["electrical"] }
 # the parts every device panel is drawn with
 ve_device = { workspace = true }
 ve_theme = { workspace = true }
+# the board's drawing
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "electrical", "time"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 sw_mock_portwright = { workspace = true }
-sw_ui_testkit = { workspace = true }
+sw_panel_testkit = { workspace = true }
 
 [lints]
 workspace = true

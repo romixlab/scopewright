@@ -1,4 +1,8 @@
-//! Firmware update over a device's own update interface, with the image checked before anything is written.
+//! Firmware update: what a device says of its firmware, and the steps of an update, each with what it left behind.
+//!
+//! A Portwright takes no image over its API: it restarts into the bootloader of its chip, and the image goes over USB
+//! DFU from the PC.
 
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_devices as _;
+pub mod node;
+
+pub use node::Firmware;

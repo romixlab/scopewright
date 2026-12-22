@@ -10,8 +10,20 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_api = { workspace = true }
+egui = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
 sw_gpio = { workspace = true }
+sw_panels = { workspace = true }
+sw_tree = { workspace = true }
+# the parts every device panel is drawn with
+ve_device = { workspace = true }
+# the types of a pin
+ww_gpio = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+sw_mock_portwright = { workspace = true }
+sw_panel_testkit = { workspace = true }
 
 [lints]
 workspace = true
