@@ -114,7 +114,7 @@ impl Operator {
     }
 
     /// Reads the input's samples since the last step, those its writer added meanwhile included, and writes what they
-    /// make, sealed, so the store's readers find it.
+    /// make: the store's readers find it at once, before a chunk holds it.
     ///
     /// # Errors
     ///
@@ -123,11 +123,7 @@ impl Operator {
         if let Some(error) = self.store.refresh_held(&mut self.held).failed {
             return Err(error.into());
         }
-        let before = self.producer.written();
         let progress = self.producer.catch_up(&[self.held.chain_of(self.input)])?;
-        if self.producer.written() != before {
-            self.producer.seal()?;
-        }
         Ok(OperatorRead {
             read: Count::new(progress.read),
             held: Count::new(progress.sealed),

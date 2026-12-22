@@ -11,9 +11,11 @@ code:
   - crates/domain/sw_session/src/tapes.rs
   - crates/domain/sw_sound/src/spectrogram.rs
   - crates/domain/sw_producers/src/bursts.rs
+  - crates/domain/sw_producers/src/operator.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
   - crates/ui/sw_timeline_ui/tests/it/rate.rs
+  - crates/domain/sw_commands/tests/it/split.rs
 ---
 
 A spectrogram, the bursts, a rate, a filter and a heat map grow with the recording they read.
@@ -27,7 +29,9 @@ A spectrogram, the bursts, a rate, a filter and a heat map grow with the recordi
 - Done: a settings change computes the result again from the recording's start and follows it on (`lane.rs`).
 - Done: an analysis over a span (TL-255) ends once the recording holds its span, not with the recording.
 - Done: the result's lane shows while it is computed; eventfull says an unsaved run is put (its CORE-203).
-- An analysis reads whole chunks, which a recording seals at 1 MiB: at 96 kHz, stereo and 32 bits it trails the newest
-  sample by up to 1.4 s, at 48 kHz, mono and 32 bits by up to 5.5 s.
+- Done: an analysis reads the newest samples before a chunk holds them, and its spectrogram or operator result is
+  drawn before a chunk holds it (eventfull CORE-130, CORE-178). A job goes on at each block a device delivers.
+- Done: the results that are events are sealed at each step that writes some: an analysis of them reads sealed events.
+- Open: an analysis of events trails a recording by the events its writer has not sealed.
 - Tests: `sw_timeline_ui/tests/it/sound_card.rs` (a spectrogram followed over a change of its FFT size to the stop; a
   span's ends while the card records), `rate.rs` (a UART's rate begun live counts what comes after and ends at Stop).

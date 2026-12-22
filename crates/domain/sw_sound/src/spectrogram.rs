@@ -99,7 +99,8 @@ impl Spectrogram {
     }
 
     /// Reads at most `samples_max` more of the sound, those a recording still running added since included, sealed or
-    /// not, and writes the time steps they make, sealed, so the store's readers find them. The result shows over its track once it has one.
+    /// not, and writes the time steps they make: the store's readers find them at once, before a chunk holds them. The
+    /// result shows over its track once it has one.
     ///
     /// # Errors
     ///
@@ -110,7 +111,6 @@ impl Spectrogram {
             return Err(error.into());
         }
         let progress = self.producer.catch_up_by(chain(&self.held, self.input), samples_max.get())?;
-        self.producer.seal()?;
         self.show()?;
         let read = Read {
             read: Count::new(progress.read),

@@ -6,6 +6,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+### Fixed
+
+- A spectrogram of a recording draws columns as samples arrive, up to the newest, after an FFT size change too (TL-300).
+- Bursts and operators of a recording read its newest samples, not only those in whole chunks (TL-300).
+
 ## [0.33.0] - 2026-12-22
 
 ### Added

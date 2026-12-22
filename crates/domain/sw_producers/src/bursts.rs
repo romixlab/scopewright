@@ -96,7 +96,7 @@ impl Bursts {
     }
 
     /// Reads the input's samples since the last step, those the writer of a run still written has not sealed yet
-    /// included, and writes the bursts they close, sealed, so the store's readers find them.
+    /// included, and writes the bursts they close. Those are sealed: an analysis of the bursts reads sealed events.
     ///
     /// # Errors
     ///
@@ -105,8 +105,11 @@ impl Bursts {
         if let Some(error) = self.store.refresh_held(&mut self.held).failed {
             return Err(error.into());
         }
+        let before = self.producer.written();
         let progress = self.producer.catch_up(self.held.chain_of(self.input))?;
-        self.producer.seal()?;
+        if self.producer.written() != before {
+            self.producer.seal()?;
+        }
         Ok(BurstsRead {
             read: Count::new(progress.read),
             sealed: Count::new(progress.sealed),
