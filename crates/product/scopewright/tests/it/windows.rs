@@ -142,7 +142,7 @@ fn a_saved_layout_opens_a_closed_project_in_a_window_after_a_restart() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let (session, mut h, _bench) = bench_in_its_window(root.path());
     save_layout(&mut h, &session, "split");
-    drop((h, session));
+    crate::project_layout::quit(h, session);
 
     let limits = sw_commands::Limits::default();
     let again = TestSession::on_files("roman", [1; 16], root.path().to_owned(), limits).expect("an untitled project");

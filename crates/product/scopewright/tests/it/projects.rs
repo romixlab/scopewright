@@ -102,6 +102,9 @@ pub(crate) fn saved_and_untitled(root: &std::path::Path, name: &str) {
     let crashed = TestSession::on_files("roman", [5; 16], root.to_owned(), Limits::default()).expect("an untitled project");
     crate::recover::commented(&crashed);
     block_on(crashed.served().session().project().spill(&CallContext::local())).expect("spilled");
+    // As the app's exit does: a session only dropped may hold its file a moment longer, and it opens read-only.
+    saved.commands().quit();
+    crashed.commands().quit();
 }
 
 /// File, Recent lists the saved project and the autosaved untitled one, each marked which it is; a click opens it.
