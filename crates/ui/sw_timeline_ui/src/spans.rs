@@ -50,9 +50,9 @@ pub(crate) fn span_command(api: Caller, (id, range): (&str, TickSpan), store: &S
     let (input, settings, what): (TrackRef, AnalysisSettingsOwned, &str) = match analysis {
         #[cfg(not(target_arch = "wasm32"))]
         sw_jobs::spectrogram::SPECTROGRAM => {
-            (sw_jobs::spectrogram::sound_of(store, track)?, SpectrogramSettings::DEFAULT.into(), "Spectrogram")
+            (sw_jobs::series::series_of(store, track)?, SpectrogramSettings::DEFAULT.into(), "Spectrogram")
         }
-        sw_jobs::bursts::BURSTS => (sw_jobs::bursts::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts"),
+        sw_jobs::bursts::BURSTS => (sw_jobs::series::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts"),
         sw_jobs::rate::RATE => (sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate"),
         _ => return None,
     };

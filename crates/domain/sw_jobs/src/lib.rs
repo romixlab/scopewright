@@ -7,7 +7,7 @@
 //! read only the tracks [follows] accepts. A save writes each result's
 //! recipe, and an opened project computes again the results it lacks the data of ([recipes]). [BurstDescriber] tells a
 //! burst as text (AI-20). A track takes an analysis several times, a result lane each, whose [heads] name what
-//! differs (TL-249).
+//! differs (TL-249). Which lanes hold what an analysis reads is asked of [series].
 
 mod analysis;
 pub mod bursts;
@@ -23,6 +23,7 @@ pub mod offers;
 pub mod operator;
 pub mod rate;
 pub mod recipes;
+pub mod series;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrogram;
 #[cfg(not(target_arch = "wasm32"))]

@@ -51,10 +51,10 @@ fn circle(dir: &std::path::Path) -> (Harness<'static, State>, TestSession, Track
         .first()
         .copied()
         .expect("the clip's run");
-    let channel = |channel| SeriesChannel { track, channel };
+    let channel = |channel| SeriesChannel { run, track, channel };
     let mut h = harness_of(commands.clone(), TimelinePanel::default());
     settle(&mut h);
-    (h, commands, TrackPair { run, x: channel(0), y: channel(1) })
+    (h, commands, TrackPair { x: channel(0), y: channel(1) })
 }
 
 fn xy<'h>(h: &'h Harness<'_, State>) -> &'h XyWidget {
@@ -113,8 +113,8 @@ fn growing(mut capture: Capture) -> Growing {
         capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track")
     };
     let ((x_track, x), (y_track, y)) = (add("across"), add("up"));
-    let channel = |track| SeriesChannel { track, channel: 0 };
-    let pair = TrackPair { run: capture.id(), x: channel(x_track), y: channel(y_track) };
+    let channel = |track| SeriesChannel { run: capture.id(), track, channel: 0 };
+    let pair = TrackPair { x: channel(x_track), y: channel(y_track) };
     Growing { capture, x, y, pair }
 }
 

@@ -42,17 +42,26 @@ pub enum Source {
         /// The track's id in its run.
         track: u64,
     },
-    /// Two series tracks of one run of the session's store (TL-262): the XY view's x and y.
+    /// Two series channels of the session's store (TL-262): the XY view's x and y.
     Pair {
-        /// The record hash of the tracks' run.
-        record: [u8; 16],
-        /// The nonce of the tracks' run.
-        nonce: u64,
-        /// The id of the track drawn across and its channel.
-        x: (u64, u16),
-        /// The id of the track drawn up and its channel.
-        y: (u64, u16),
+        /// The channel drawn across.
+        x: Channel,
+        /// The channel drawn up.
+        y: Channel,
     },
+}
+
+/// One channel of a series track of the session's store.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Channel {
+    /// The record hash of the track's run.
+    pub record: [u8; 16],
+    /// The nonce of the track's run.
+    pub nonce: u64,
+    /// The track's id in its run.
+    pub track: u64,
+    /// The channel, from 0.
+    pub channel: u16,
 }
 
 /// A widget of a layout.
@@ -202,7 +211,7 @@ impl Layout {
 
 #[cfg(test)]
 mod tests {
-    use super::{FormatError, Layout, NamedRole, Source, Widget};
+    use super::{Channel, FormatError, Layout, NamedRole, Source, Widget};
 
     #[test]
     fn a_layout_reads_back_as_written() {
@@ -216,9 +225,10 @@ mod tests {
             source: Some(Source::Track { record: [7; 16], nonce: 3, track: 9 }),
             instance: 0,
         };
+        let side = |nonce| Channel { record: [7; 16], nonce, track: 9, channel: 1 };
         let xy = Widget {
             kind: "xy-view".to_owned(),
-            source: Some(Source::Pair { record: [7; 16], nonce: 3, x: (9, 0), y: (9, 1) }),
+            source: Some(Source::Pair { x: side(3), y: side(4) }),
             instance: 0,
         };
         let pinned = NamedRole {

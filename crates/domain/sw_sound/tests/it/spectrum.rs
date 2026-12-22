@@ -19,8 +19,8 @@ fn a_span_past_the_samples_allowed_is_read_in_part_and_says_how_much() {
     capture.close().expect("the run closed");
     let span = TickSpan::new(START, Tick(START.0 + 1_000_000_000)).expect("in order");
     let settings = |max| SpectrumSettings { samples_max: Count::new(max), ..SpectrumSettings::default() };
-    let whole = spectrum(&captures, (run, track), span, settings(u64::from(RATE))).expect("computed");
-    let part = spectrum(&captures, (run, track), span, settings(65_536)).expect("computed");
+    let whole = spectrum(&captures, track, &[(run, span)], settings(u64::from(RATE))).expect("computed");
+    let part = spectrum(&captures, track, &[(run, span)], settings(65_536)).expect("computed");
     assert_eq!(whole.samples, whole.held);
     assert_eq!((part.held, part.span), (whole.held, whole.span));
     assert_eq!(part.samples.get(), 65_536, "all it may read");

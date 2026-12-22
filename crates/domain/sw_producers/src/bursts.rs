@@ -10,7 +10,7 @@
 
 use super::{Recorded, recorded};
 use eventfull_bursts::{Error, PRODUCER, Producer, Settings};
-use eventfull_core::{ClockSpan, ItemsOwned, RunId, TrackId, TrackKindOwned};
+use eventfull_core::{ClockSpan, RunId, TrackId};
 use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
 use std::sync::Arc;
 use ww_si::Count;
@@ -67,16 +67,6 @@ impl Bursts {
         let bursts = Self { held, input, producer, track };
         super::show(store, (bursts.run(), track), range)?;
         Ok(bursts)
-    }
-
-    /// The channels of series track `input` of run `input_run` in `store`: `None` for a track that is no series of
-    /// numbers, or one of a grid of cells such as a spectrogram.
-    pub fn channels_of(store: &Store, (input_run, input): (RunId, TrackId)) -> Option<u32> {
-        let described = store.described(input_run).ok()?;
-        let def = described.track_by_id(input)?;
-        let TrackKindOwned::Series(series) = &def.kind else { return None };
-        let numbers = matches!(def.items, ItemsOwned::Numbers { .. });
-        (numbers && series.axes.is_empty()).then_some(series.channels.0)
     }
 
     /// The result's run.

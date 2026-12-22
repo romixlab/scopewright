@@ -80,7 +80,7 @@ pub(crate) fn computed(h: &mut Harness<'_, State>, commands: &Commands) -> Spect
 
 /// Steps the window until the session's `N` spectrograms are computed and their lanes drawn; those spectrograms, in
 /// the order of their lanes.
-fn computed_n<const N: usize>(h: &mut Harness<'_, State>, commands: &Commands) -> [SpectrogramInfo; N] {
+pub(crate) fn computed_n<const N: usize>(h: &mut Harness<'_, State>, commands: &Commands) -> [SpectrogramInfo; N] {
     let served = commands.clone().served();
     let cx = CallContext::local();
     let started = Instant::now();

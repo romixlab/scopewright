@@ -1,10 +1,13 @@
-//! What a series lane offers to draw against another (TL-262): Analyse ▸ XY with ▸ each other series of the same run,
-//! which opens the XY view bound to the pair.
+//! What a series lane offers to draw against another (TL-262): Analyse ▸ XY with ▸ each other series at the same time
+//! on the same clock, of whatever run (TL-307), which opens the XY view bound to the pair.
 
+use crate::analysis::runs_over;
 use crate::offer::{ANALYSE, Offer};
-use eventfull_core::{Element, ItemsOwned, RunId, TrackId, TrackKindOwned};
-use eventfull_store::{Described, Store, describe};
-use sw_api_types::{SeriesChannel, TrackPair};
+use crate::series::{beside, tracks_of};
+use eventfull_core::{RunId, TrackId, TrackKindOwned};
+use eventfull_store::{Described, Store};
+use sw_api_types::{SeriesChannel, TrackPair, TrackRef};
+use sw_producers::series::Series;
 
 /// The kind of the XY view in a layout.
 pub const XY_VIEW: &str = "xy-view";
@@ -16,12 +19,15 @@ pub const PREFIX: &str = "analyse.xy/";
 pub const CHANNELS_MAX: u16 = 16;
 
 /// The entries Analyse ▸ XY with of the lane of `track`, a series of real numbers: one per other channel of such a
-/// series of its run, by label, the lane's first channel across; one entry, off, where the run holds no other. None for
-/// a lane of another kind.
+/// series at the same time on the same clock, by label, the lane's first channel across; one entry, off, where there is
+/// no other. None for a lane of another kind.
 pub fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
-    let Some(run) = run_of(store, track) else { return Vec::new() };
-    let x = SeriesChannel { track, channel: 0 };
-    let partners: Vec<(SeriesChannel, String)> = channels(store, run).into_iter().filter(|(y, _)| *y != x).collect();
+    let Some(x) = across(store, track) else { return Vec::new() };
+    let partners: Vec<_> = tracks_of(store)
+        .into_iter()
+        .flat_map(|track| channels(store, x, track))
+        .filter(|(y, _)| *y != x)
+        .collect();
     let entry = |id: String, label: String, off: Option<String>| Offer {
         id,
         label,
@@ -33,55 +39,59 @@ pub fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
         checked: None,
     };
     if partners.is_empty() {
-        let off = "The run of this lane holds no other channel of numbers to draw it against.".to_owned();
+        let off = "No other channel of numbers runs beside this lane on its clock: record or split one to draw it against.".to_owned();
         return vec![entry(PREFIX.to_owned(), "No other channel".to_owned(), Some(off))];
     }
     let id = |y: SeriesChannel| format!("{PREFIX}{:016x}/{}", y.track.0, y.channel);
-    partners.into_iter().map(|(y, label)| entry(id(y), label, None)).collect()
+    let labels: Vec<_> = partners.iter().map(|partner| told_apart(partner, &partners)).collect();
+    partners.iter().zip(labels).map(|((y, _), label)| entry(id(*y), label, None)).collect()
+}
+
+/// The label of `partner`, told apart from another of `partners` that reads the same: a channel split off a track is
+/// labelled as the channel it was, and is a track of its own.
+fn told_apart((y, label): &(SeriesChannel, String), partners: &[(SeriesChannel, String)]) -> String {
+    let twice = partners.iter().any(|(other, same)| other.track != y.track && same == label);
+    let alone = !partners.iter().any(|(other, _)| other.track == y.track && other.channel != y.channel);
+    if twice && alone {
+        format!("{label} (own track)")
+    } else {
+        label.clone()
+    }
 }
 
 /// The pair Analyse ▸ XY with entry `id` of the lane of `track` names: the lane's first channel across, the entry's
 /// channel up.
 pub fn pair_of(store: &Store, track: TrackId, id: &str) -> Option<TrackPair> {
     let (hex, channel) = id.strip_prefix(PREFIX)?.split_once('/')?;
-    let y = SeriesChannel {
-        track: TrackId(u64::from_str_radix(hex, 16).ok()?),
-        channel: channel.parse().ok()?,
-    };
-    let run = run_of(store, track)?;
-    let x = SeriesChannel { track, channel: 0 };
-    channels(store, run).iter().any(|(found, _)| *found == y).then_some(TrackPair { run, x, y })
+    let (up, channel) = (TrackId(u64::from_str_radix(hex, 16).ok()?), channel.parse::<u16>().ok()?);
+    let x = across(store, track)?;
+    let (y, _) = channels(store, x, up).into_iter().find(|(y, _)| y.channel == channel)?;
+    Some(TrackPair { x, y })
 }
 
-/// The run that holds `track` as a series of real numbers: the first that is put on it or written to it.
-fn run_of(store: &Store, track: TrackId) -> Option<RunId> {
-    crate::analysis::runs_over(store, track)
-        .into_iter()
-        .find(|run| channels(store, *run).iter().any(|(found, _)| found.track == track))
+/// The first channel of the lane of `track`, over the first run that holds it as a series of real numbers.
+fn across(store: &Store, track: TrackId) -> Option<SeriesChannel> {
+    let run = runs_over(store, track).into_iter().find(|run| real(store, (*run, track)).is_some())?;
+    Some(SeriesChannel { run, track, channel: 0 })
 }
 
-/// Every channel of the series tracks of `run` whose samples are real numbers, not bits, complex values or a grid, with
-/// its label ([channel_label]). A track's first [CHANNELS_MAX] channels at most.
-fn channels(store: &Store, run: RunId) -> Vec<(SeriesChannel, String)> {
-    let Ok(described) = store.described(run) else { return Vec::new() };
-    let real = |items: &ItemsOwned| match items {
-        ItemsOwned::Numbers { element, .. } => element.element().is_some_and(|e| e != Element::Bool && e.scalar() == e),
-        _ => false,
+/// The channels of series `track` to draw against `x`, with their labels ([channel_label]): those of its run at the
+/// time of `x`, the first [CHANNELS_MAX] at most. None for a track of no real numbers, or on another clock.
+fn channels(store: &Store, x: SeriesChannel, track: TrackId) -> Vec<(SeriesChannel, String)> {
+    let Some(run) = beside(store, TrackRef { run: x.run, track: x.track }, track) else {
+        return Vec::new();
     };
-    let mut out = Vec::new();
-    for def in described.tracks.values().filter(|def| real(&def.items)) {
-        let TrackKindOwned::Series(series) = &def.kind else { continue };
-        if !series.axes.is_empty() {
-            continue;
-        }
-        let track = describe::track_def_id(def);
-        let count = u16::try_from(series.channels.0).map_or(CHANNELS_MAX, |count| count.min(CHANNELS_MAX));
-        for channel in 0..count {
-            let c = SeriesChannel { track, channel };
-            out.push((c, channel_label(&described, c).unwrap_or_else(|| def.label.clone())));
-        }
-    }
-    out
+    let (Some(series), Ok(described)) = (real(store, (run, track)), store.described(run)) else {
+        return Vec::new();
+    };
+    let count = u16::try_from(series.channels.get()).map_or(CHANNELS_MAX, |count| count.min(CHANNELS_MAX));
+    let all = (0..count).map(|channel| SeriesChannel { run, track, channel });
+    all.map(|c| (c, channel_label(&described, c).unwrap_or_else(|| series.label.clone()))).collect()
+}
+
+/// Series `track`, a run and a track in it, where its samples are real numbers.
+fn real(store: &Store, track: (RunId, TrackId)) -> Option<Series> {
+    Series::of_numbers(store, track).filter(Series::is_real)
 }
 
 /// The label of channel `c` in `described`: its track's, and the channel's number from 1 where the track has more than

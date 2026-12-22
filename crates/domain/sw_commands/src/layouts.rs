@@ -25,7 +25,7 @@ use sw_api_types::{
     WIDGET_KIND_MAX, WidgetRefOwned, WidgetSourceOwned,
 };
 use sw_devices::{RolesError, Wanted};
-use sw_layouts::{Arrangement, Current, Layout, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
+use sw_layouts::{Arrangement, Channel, Current, Layout, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
 use sw_layouts_api::{LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned};
 use sw_paths::Folders;
 use sw_session_api::ChangeKind;
@@ -322,12 +322,7 @@ fn source_of(source: WidgetSourceOwned, arg: u8) -> Reply<Source> {
     Ok(match source {
         WidgetSourceOwned::Device(source) => Source::Device { role: source.role.0.into_inner(), path: source.path.into_inner() },
         WidgetSourceOwned::Track(TrackRef { run, track }) => Source::Track { record: run.record, nonce: run.nonce, track: track.0 },
-        WidgetSourceOwned::Pair(TrackPair { run, x, y }) => Source::Pair {
-            record: run.record,
-            nonce: run.nonce,
-            x: (x.track.0, x.channel),
-            y: (y.track.0, y.channel),
-        },
+        WidgetSourceOwned::Pair(TrackPair { x, y }) => Source::Pair { x: kept_channel(x), y: kept_channel(y) },
         WidgetSourceOwned::Unknown(_) => return Err(invalid(arg, "a widget's source of a later version")),
     })
 }
@@ -343,12 +338,27 @@ fn widget_source(source: &Source) -> Option<WidgetSourceOwned> {
             run: RunId { record: *record, nonce: *nonce },
             track: TrackId(*track),
         }),
-        Source::Pair { record, nonce, x, y } => WidgetSourceOwned::Pair(TrackPair {
-            run: RunId { record: *record, nonce: *nonce },
-            x: SeriesChannel { track: TrackId(x.0), channel: x.1 },
-            y: SeriesChannel { track: TrackId(y.0), channel: y.1 },
-        }),
+        Source::Pair { x, y } => WidgetSourceOwned::Pair(TrackPair { x: series_channel(*x), y: series_channel(*y) }),
     })
+}
+
+/// `c` as a layout keeps it.
+const fn kept_channel(c: SeriesChannel) -> Channel {
+    Channel {
+        record: c.run.record,
+        nonce: c.run.nonce,
+        track: c.track.0,
+        channel: c.channel,
+    }
+}
+
+/// `c` of a layout as the commands show it.
+const fn series_channel(c: Channel) -> SeriesChannel {
+    SeriesChannel {
+        run: RunId { record: c.record, nonce: c.nonce },
+        track: TrackId(c.track),
+        channel: c.channel,
+    }
 }
 
 /// `widget` of a layout as the commands show it; `None` for one whose kind, role or path a layout file made too long.

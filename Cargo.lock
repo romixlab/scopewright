@@ -6113,6 +6113,7 @@ dependencies = [
  "eventfull_rate",
  "eventfull_series_op",
  "eventfull_store",
+ "eventfull_time",
  "eventfull_view",
  "logweaver_marks",
  "sw_api_types",
@@ -6128,6 +6129,7 @@ dependencies = [
  "ww_api",
  "ww_si",
  "ww_snapshots",
+ "ww_tape",
 ]
 
 [[package]]
@@ -6305,6 +6307,7 @@ dependencies = [
  "wire_weaver",
  "ww_self",
  "ww_si",
+ "ww_tape",
 ]
 
 [[package]]
@@ -6447,6 +6450,7 @@ dependencies = [
  "eventfull_audio_in",
  "eventfull_audio_record",
  "eventfull_core",
+ "eventfull_follow",
  "eventfull_sound",
  "eventfull_spectrogram",
  "eventfull_store",

@@ -20,7 +20,7 @@ const WAIT: Duration = Duration::from_secs(60);
 const RATE: u32 = 8_000;
 
 /// The session's operators once no job runs.
-fn split(commands: &Commands, count: usize) -> Vec<OperatorInfoOwned> {
+pub(crate) fn split(commands: &Commands, count: usize) -> Vec<OperatorInfoOwned> {
     let served = commands.clone().served();
     let cx = CallContext::local();
     let started = Instant::now();

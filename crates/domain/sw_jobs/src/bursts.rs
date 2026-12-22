@@ -11,11 +11,12 @@ use crate::offer::Offer;
 use crate::work::{Host, Reply, settings_refused};
 use eventfull_bursts::Error as BurstsError;
 use std::sync::Arc;
-use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
+use sw_api_types::{ActorId, RunId, TimeRange, TrackRef};
 use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
 use sw_producers::Recorded;
 use sw_producers::bursts::{Bursts, Hysteresis};
+use sw_producers::series::Series;
 use sw_session_api::{
     AnalysisPresetOwned, AnalysisSettingsOwned, BURSTS_MAX, BurstsInfo, BurstsSettings, Db, JobId, PRESETS_MAX, ResultLane, SessionError,
     Thresholds,
@@ -61,7 +62,7 @@ pub(crate) static KIND: Kind<BurstsSettings> = Kind {
     found: analysis::found::<Bursts>,
     save: |settings| settings.bursts.save,
     added: |settings| settings.bursts.added,
-    reads: |store, input| Bursts::channels_of(store, (input.run, input.track)).is_some(),
+    reads: |store, input| Series::of_numbers(store, (input.run, input.track)).is_some(),
     live: false,
 };
 
@@ -167,14 +168,6 @@ pub fn drop_one<H: Host>(session: &H, (input, lane): (TrackRef, ResultLane)) -> 
 /// Drops the bursts of the series tracks of `runs`, the runs of a tape removed.
 pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
     analysis::drop_of_runs(&KIND, session, runs);
-}
-
-/// The series track `track` of a run the store shows; `None` for a track that is no series the bursts read.
-pub fn series_of(store: &Store, track: TrackId) -> Option<TrackRef> {
-    crate::analysis::runs_over(store, track)
-        .into_iter()
-        .find(|run| Bursts::channels_of(store, (*run, track)).is_some())
-        .map(|run| TrackRef { run, track })
 }
 
 /// The entry Analyse ▸ Bursts of a series lane; bursts found again beside those it has are a lane of their own

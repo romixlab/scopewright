@@ -1,4 +1,4 @@
-//! The XY view (TL-262): two series channels of one run drawn against each other, the first across and the second up,
+//! The XY view (TL-262): two series channels on one clock, of one run or two (TL-307), drawn against each other, the first across and the second up,
 //! on eventfull's `XyView`. It shares the cursor, the skim and the selection with the timeline through the view
 //! context (module `linked`): a click on the path puts the cursor at that sample's time, and the timeline's cursor
 //! shows on the path as a dot. While the run records, each frame reads and draws only the samples the path grew by.
@@ -6,7 +6,7 @@
 use crate::linked::{self, Follow};
 use eventfull_time::{Clock, ClockKey};
 use eventfull_timeline::xy::{XyCost, XyFrame, XyLayer, XyResponse, XyView};
-use eventfull_view::xy::{XyChannel, XyError, XyPath, XyRead, XyTracks};
+use eventfull_view::xy::{XyChannel, XyError, XyPath, XyRead, XyRuns, XyTracks};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -35,18 +35,47 @@ pub const SAMPLES_MAX: Count<Sample, u64> = Count::new(8_000_000);
 
 inventory::submit!(WidgetKind {
     kind: XY_VIEW,
-    about: "Two series of one run drawn against each other, linked to the timeline's cursor and selection",
+    about: "Two series on one clock drawn against each other, linked to the timeline's cursor and selection",
     traits: &[],
     spawn: |source| Box::new(XyWidget { bound: PairBound::of(source), ..XyWidget::default() }),
 });
 
-/// The pair an XY view is bound to, as a layout saves it: the run, and each side's track and channel.
+/// The pair an XY view is bound to, as a layout saves it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct PairBound {
+    x: Side,
+    y: Side,
+}
+
+/// One side of a pair, as a layout saves it: its run, its track and its channel.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Side {
     record: [u8; 16],
     nonce: u64,
-    x: (u64, u16),
-    y: (u64, u16),
+    track: u64,
+    channel: u16,
+}
+
+impl Side {
+    /// The channel.
+    const fn channel(self) -> SeriesChannel {
+        SeriesChannel {
+            run: RunId { record: self.record, nonce: self.nonce },
+            track: TrackId(self.track),
+            channel: self.channel,
+        }
+    }
+}
+
+impl From<SeriesChannel> for Side {
+    fn from(c: SeriesChannel) -> Self {
+        Self {
+            record: c.run.record,
+            nonce: c.run.nonce,
+            track: c.track.0,
+            channel: c.channel,
+        }
+    }
 }
 
 impl PairBound {
@@ -59,24 +88,14 @@ impl PairBound {
     }
 
     /// The pair.
-    fn pair(self) -> TrackPair {
-        let channel = |(track, channel): (u64, u16)| SeriesChannel { track: TrackId(track), channel };
-        TrackPair {
-            run: RunId { record: self.record, nonce: self.nonce },
-            x: channel(self.x),
-            y: channel(self.y),
-        }
+    const fn pair(self) -> TrackPair {
+        TrackPair { x: self.x.channel(), y: self.y.channel() }
     }
 }
 
 impl From<TrackPair> for PairBound {
     fn from(pair: TrackPair) -> Self {
-        Self {
-            record: pair.run.record,
-            nonce: pair.run.nonce,
-            x: (pair.x.track.0, pair.x.channel),
-            y: (pair.y.track.0, pair.y.channel),
-        }
+        Self { x: pair.x.into(), y: pair.y.into() }
     }
 }
 
@@ -128,7 +147,10 @@ impl From<StoreError> for XyFailure {
 /// TL-271), so a live path costs what it grew by.
 pub(crate) struct PairRead {
     pair: TrackPair,
+    /// The run of the channel across.
     held: HeldRun,
+    /// The run of the one up, when it is another.
+    up: Option<HeldRun>,
     read: XyRead,
     placed: Option<Placed>,
 }
@@ -153,7 +175,7 @@ impl PairRead {
     /// clock the session cannot place, or the channel across holds more than [SAMPLES_MAX] samples.
     pub(crate) fn begin(captures: &Captures, pair: TrackPair, grows: bool) -> Result<(Self, XyLayer), XyFailure> {
         let store = captures.store();
-        let described = store.described(pair.run)?;
+        let described = store.described(pair.x.run)?;
         let def = described.track_by_id(pair.x.track).ok_or(XyError::NotSeries(pair.x.track))?;
         let counts = described.clocks.get(&def.clock.get()).map(Clock::key);
         let other = XyError::OtherClock { track: pair.x.track, clock: counts };
@@ -164,27 +186,34 @@ impl PairRead {
         let tracks = XyTracks { x: channel(pair.x), y: channel(pair.y), heading: None };
         let mut read = Self {
             pair,
-            held: store.read_run(pair.run)?,
+            held: store.read_run(pair.x.run)?,
+            up: if pair.y.run == pair.x.run {
+                None
+            } else {
+                Some(store.read_run(pair.y.run)?)
+            },
             read: XyRead::new(tracks, clock),
             placed: (shift.0 != 0).then(|| Placed { clock, shift, path: XyPath::new(false) }),
         };
         let mut path = XyPath::new(false);
         read.take(&mut path, grows)?;
-        let name = format!("{} against {}", label_of(&described, pair.x), label_of(&described, pair.y));
+        let name = format!("{} against {}", label_of(&described, pair.x), label_of(&*store.described(pair.y.run)?, pair.y));
         Ok((read, XyLayer { name, path: Arc::new(path) }))
     }
 
-    /// Adds to `path` the points the run of `captures` got since the last read; the rest too once it no longer
+    /// Adds to `path` the points the pair's runs of `captures` got since the last read; the rest too once it no longer
     /// `grows`.
     ///
     /// # Errors
     ///
     /// As [Self::begin]; the path is then read from its start again.
     pub(crate) fn read_on(&mut self, captures: &Captures, path: &mut XyPath, grows: bool) -> Result<(), XyFailure> {
-        match captures.store().refresh_held(&mut self.held).failed {
-            Some(e) => Err(e.into()),
-            None => self.take(path, grows),
+        for held in core::iter::once(&mut self.held).chain(&mut self.up) {
+            if let Some(e) = captures.store().refresh_held(held).failed {
+                return Err(e.into());
+            }
         }
+        self.take(path, grows)
     }
 
     /// Whether the session's clock stands elsewhere on the pair's clock than when the read began, such as a file's
@@ -204,7 +233,8 @@ impl PairRead {
         }
         let from = self.placed.as_ref().map_or(0, |placed| placed.path.len());
         let into = self.placed.as_mut().map_or(&mut *path, |placed| &mut placed.path);
-        self.read.read_on(&self.held, into)?;
+        let y = self.up.as_ref().unwrap_or(&self.held);
+        self.read.read_on(XyRuns { x: &self.held, y, heading: &self.held }, into)?;
         if !grows {
             self.read.settle(into)?;
         }
@@ -301,8 +331,8 @@ impl Shown {
     /// live path that could not be read is read from its start again after [RETRY_AFTER].
     fn read(&mut self, ctx: &egui::Context, captures: &Captures, pair: TrackPair) {
         let now = ctx.input(|i| i.time);
-        // Looked at before the read: a run that ends between the two is read to its end in the next frame.
-        let live = recording(captures, pair.run);
+        // Looked at before the read: runs that end between the two are read to their ends in the next frame.
+        let live = recording(captures, pair.x.run) || recording(captures, pair.y.run);
         if live {
             ctx.request_repaint_after(Duration::from_millis(LIVE_REPAINT.get()));
         }
@@ -366,7 +396,8 @@ impl Widget for XyWidget {
 
     /// Follows its project from the start and before every frame, also in a tab behind: its tile has its owner undrawn.
     fn logic(&mut self, _cx: &Context) {
-        self.follow.look(self.commands.as_ref(), self.bound.map(|bound| bound.pair().run), &mut self.shown);
+        self.follow
+            .look(self.commands.as_ref(), self.bound.map(|bound| bound.pair().x.run), &mut self.shown);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
@@ -401,7 +432,7 @@ impl Widget for XyWidget {
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
             led: self.error().map(|error| (Status::Crit, error)),
-            about: "Two series of one run drawn against each other, a point per sample. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path.".to_owned(),
+            about: "Two series on one clock drawn against each other, a point per sample. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path.".to_owned(),
             ..FrameSpec::default()
         }
     }

@@ -81,8 +81,12 @@ async fn a_widget_on_a_track_keeps_its_track_through_a_save_and_a_load() {
 
 #[tokio::test(start_paused = true)]
 async fn a_widget_on_two_channels_keeps_both_through_a_save_and_a_load() {
-    let (x, y) = (SeriesChannel { track: TrackId(42), channel: 0 }, SeriesChannel { track: TrackId(42), channel: 1 });
-    let pair = TrackPair { run: RunId { record: [5; 16], nonce: 9 }, x, y };
+    let side = |nonce, channel| SeriesChannel {
+        run: RunId { record: [5; 16], nonce },
+        track: TrackId(42),
+        channel,
+    };
+    let pair = TrackPair { x: side(9, 0), y: side(10, 1) };
     keeps_its_source_through_a_save_and_a_load(WidgetSourceOwned::Pair(pair)).await;
 }
 

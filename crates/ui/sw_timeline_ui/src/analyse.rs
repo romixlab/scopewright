@@ -292,7 +292,7 @@ impl Analyses {
 /// where `track` no longer holds what it reads.
 fn begin_on_track(api: Caller, store: &Store, (track, id): (TrackId, &str)) -> Option<(String, Call)> {
     match id {
-        sw_jobs::bursts::BURSTS => Some(begun(api, sw_jobs::bursts::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts")),
+        sw_jobs::bursts::BURSTS => Some(begun(api, sw_jobs::series::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts")),
         sw_jobs::rate::RATE => Some(begun(api, sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate")),
         sw_jobs::operator::SPLIT => Some(operators::split(api, sw_jobs::operator::series_of(store, track)?)),
         _ => None,
@@ -318,14 +318,14 @@ fn compute_or_remove_result(api: Caller, id: &str, known: &Known, track: TrackId
     None
 }
 
-/// The call that opens the Spectrum view of the sound of `track` for entry `id` Spectrum (TL-291); `None` for another
-/// entry, or a track that holds no sound. The view reads the timeline's selection, so the span entry opens the same.
+/// The call that opens the Spectrum view of the series of `track` for entry `id` Spectrum (TL-291); `None` for another
+/// entry, or a track that is no series of numbers. The view reads the timeline's selection, so the span entry opens the same.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn spectrum_view(api: Caller, store: &Store, (track, id): (TrackId, &str)) -> Option<(String, Call)> {
     if id != sw_jobs::spectrum::SPECTRUM {
         return None;
     }
-    let input = sw_jobs::spectrogram::sound_of(store, track)?;
+    let input = sw_jobs::series::series_of(store, track)?;
     Some(opened(api, sw_jobs::spectrum::SPECTRUM_VIEW, WidgetSourceOwned::Track(input), "Spectrum"))
 }
 
@@ -336,7 +336,7 @@ pub(crate) fn spectrum_view(_api: Caller, _store: &Store, _on: (TrackId, &str)) 
 }
 
 /// The call that begins Analyse ▸ Spectrogram of `track`, a lane beside those it has (TL-249); `None` for another
-/// entry's id, or where `track` holds no sound a spectrogram can read. The browser computes no spectrogram.
+/// entry's id, or where `track` is no series of numbers. The browser computes no spectrogram.
 #[cfg(not(target_arch = "wasm32"))]
 fn begin_spectrogram(api: Caller, store: &Store, track: TrackId, id: &str) -> Option<(String, Call)> {
     if id != sw_jobs::spectrogram::SPECTROGRAM {
@@ -344,7 +344,7 @@ fn begin_spectrogram(api: Caller, store: &Store, track: TrackId, id: &str) -> Op
     }
     Some(begun(
         api,
-        sw_jobs::spectrogram::sound_of(store, track)?,
+        sw_jobs::series::series_of(store, track)?,
         SpectrogramSettings::DEFAULT.into(),
         "Spectrogram",
     ))

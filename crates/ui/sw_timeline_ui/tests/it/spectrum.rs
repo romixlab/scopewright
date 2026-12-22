@@ -38,7 +38,7 @@ fn sound(commands: &Commands, track: TrackId) -> TrackRef {
 }
 
 /// Selects 30 % to 50 % of the lane of `track` by a drag; where to right-click on the selection.
-fn select(h: &mut Harness<'_, State>, track: TrackId) -> egui::Pos2 {
+pub(crate) fn select(h: &mut Harness<'_, State>, track: TrackId) -> egui::Pos2 {
     let lane = h.state().panel.lane_rect(track).expect("the sound's lane");
     let x = |f: f32| lane.left() + lane.width() * f;
     drag(h, pos2(x(0.3), lane.center().y), pos2(x(0.5), lane.center().y));

@@ -119,9 +119,8 @@ async fn open_xy(process: &Arc<Process>, cx: &CallContext, written: &[(RunId, Wr
         return Ok(());
     };
     let pair = TrackPair {
-        run,
-        x: SeriesChannel { track: x, channel: 0 },
-        y: SeriesChannel { track: y, channel: 0 },
+        x: SeriesChannel { run, track: x, channel: 0 },
+        y: SeriesChannel { run, track: y, channel: 0 },
     };
     let kind = MaxLen::new(sw_jobs::xy::XY_VIEW.to_owned()).expect("a widget's kind fits");
     match LayoutsArea::new(process).open_widget(cx, kind, Some(WidgetSourceOwned::Pair(pair))).await {
