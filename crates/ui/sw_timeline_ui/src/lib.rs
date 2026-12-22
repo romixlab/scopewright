@@ -44,6 +44,7 @@ mod glide;
 mod head;
 mod hints;
 mod histogram;
+mod lane_entries;
 mod levels;
 mod linked;
 mod notes;

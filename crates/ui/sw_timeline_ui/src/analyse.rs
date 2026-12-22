@@ -28,7 +28,7 @@
 
 use crate::spans::{session_span, span_command, track_name};
 use crate::{bursts, operators, rate};
-use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
+use eventfull_timeline::widget::{LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
 
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use sw_api::Caller;
@@ -44,7 +44,6 @@ use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::TickSpan;
 use sw_capture::eventfull_store::{LaneTrack, Store};
 use sw_commands::Commands;
-use sw_jobs::Offer;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Promise, Spec};
@@ -131,7 +130,7 @@ impl Analyses {
         let known = Arc::clone(&self.known);
         Box::new(move |lane| {
             let known = known.lock().unwrap_or_else(PoisonError::into_inner);
-            sw_jobs::offers::of(&store, lane.track, &known).into_iter().map(lane_action).collect()
+            crate::lane_entries::drawn(sw_jobs::offers::of(&store, lane.track, &known))
         })
     }
 
@@ -146,7 +145,10 @@ impl Analyses {
             let store = captures.store();
             let tracks = selection.tracks().map_or_else(|| store.all_layers().into_keys().collect(), <[TrackId]>::to_vec);
             let named: Vec<(TrackId, String)> = tracks.into_iter().map(|track| (track, track_name(&commands, store, track))).collect();
-            sw_jobs::offers::span_offers(&captures, span, &named).into_iter().map(lane_action).collect()
+            sw_jobs::offers::span_offers(&captures, span, &named)
+                .into_iter()
+                .map(crate::lane_entries::plain)
+                .collect()
         })
     }
 
@@ -436,18 +438,6 @@ fn spectrogram_result(api: Caller, id: &str, known: &Known, track: TrackId) -> O
 #[cfg(target_arch = "wasm32")]
 fn spectrogram_result(_api: Caller, _id: &str, _known: &Known, _track: TrackId) -> Option<(String, Call)> {
     None
-}
-
-/// `offer` as the timeline widget's menu wants it.
-fn lane_action(offer: Offer) -> LaneAction {
-    LaneAction {
-        id: offer.id,
-        label: offer.label,
-        hover: offer.hover,
-        off: offer.off,
-        menu: offer.menu,
-        checked: offer.checked,
-    }
 }
 
 /// The call that opens the table or the histogram `id` on the events of `input`.

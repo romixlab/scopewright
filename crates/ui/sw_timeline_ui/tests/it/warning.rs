@@ -72,7 +72,6 @@ fn the_light_stops_warning_about_the_project_left() {
     settle(&mut h);
     assert_eq!(warning(&h), None, "nothing to warn about");
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     rule_by(&commands, nothing);
     choose(&mut h, "Spectrogram");
     let warned = warning(&h).expect("the command is refused");

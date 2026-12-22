@@ -50,7 +50,6 @@ fn split_channels_shows_a_lane_per_channel_and_remove_takes_one_off() {
     settle(&mut h);
 
     open_menu(&mut h, track);
-    choose(&mut h, "Operators ⏵");
     choose(&mut h, "Split channels");
     h.step();
     let made = split(&commands, 2);
@@ -62,7 +61,6 @@ fn split_channels_shows_a_lane_per_channel_and_remove_takes_one_off() {
     h.snapshot_options("split_channels", &sw_ui_testkit::snapshot_options());
 
     open_menu(&mut h, track);
-    choose(&mut h, "Operators ⏵");
     assert!(h.get_by_label("Split channels").accesskit_node().is_disabled(), "each channel has its track");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
@@ -85,6 +83,5 @@ fn a_lane_of_one_channel_shows_split_channels_off() {
     let mut h = harness_of(commands, TimelinePanel::default());
     settle(&mut h);
     open_menu(&mut h, track);
-    choose(&mut h, "Operators ⏵");
     assert!(h.get_by_label("Split channels").accesskit_node().is_disabled());
 }

@@ -29,7 +29,7 @@ const FRAMES_MAX: usize = 64;
 /// Opens `entry` of the Analyse menu of the lane of `track`, waits until the layout holds a widget of `kind` bound to
 /// it, and checks that kind spawns the widget titled `title`.
 fn opened(h: &mut Harness<'_, State>, commands: &Commands, (track, entry): (TrackRef, &str), (kind, title): (&str, &str)) {
-    let path = ["Analyse ⏵", entry];
+    let path = [entry];
     opened_from(h, commands, (track.track, &path), (kind, title), &WidgetSourceOwned::Track(track));
 }
 

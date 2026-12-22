@@ -4,9 +4,8 @@
 
 use crate::bursts::with_bursts;
 use crate::record::Bench;
-use crate::spectrogram::{choose, open_menu};
+use crate::spectrogram::{choose, open_menu, slide, stop};
 use crate::{HELD_AT_NS, State, harness, settle};
-use egui::accesskit::Toggled;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use std::sync::atomic::Ordering;
@@ -52,11 +51,6 @@ fn counted(h: &mut Harness<'_, State>, commands: &Commands, before: Option<JobId
     panic!("the rate was not counted");
 }
 
-/// Whether the entry `label` of an open menu is ticked.
-fn ticked(h: &Harness<'_, State>, label: &str) -> Option<Toggled> {
-    h.get_by_label(label).accesskit_node().toggled()
-}
-
 #[test]
 fn analyse_rate_counts_the_bursts_per_second_and_a_new_window_counts_again() {
     let dir = tempfile::tempdir().expect("a scratch folder");
@@ -64,7 +58,6 @@ fn analyse_rate_counts_the_bursts_per_second_and_a_new_window_counts_again() {
     let lane = bursts.output.track;
 
     open_menu(&mut h, lane);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Rate");
     let first = counted(&mut h, &commands, None, &|| ());
     assert_eq!(h.state().panel.error(), None);
@@ -74,7 +67,6 @@ fn analyse_rate_counts_the_bursts_per_second_and_a_new_window_counts_again() {
     h.snapshot_options("rate_of_bursts", &sw_ui_testkit::snapshot_options());
 
     open_menu(&mut h, lane);
-    choose(&mut h, "Analyse ⏵");
     assert!(
         !h.get_by_label("Rate").accesskit_node().is_disabled(),
         "an events track takes a rate again (TL-249)"
@@ -83,10 +75,8 @@ fn analyse_rate_counts_the_bursts_per_second_and_a_new_window_counts_again() {
     h.run_steps(2);
 
     open_menu(&mut h, first.output.track);
-    choose(&mut h, "Window ⏵");
-    assert_eq!(ticked(&h, "1 s"), Some(Toggled::True), "the window that holds");
-    assert_eq!(ticked(&h, "10 s"), Some(Toggled::False));
-    choose(&mut h, "10 s");
+    assert_eq!(stop(&h, "Window"), "1 s", "the window that holds");
+    slide(&mut h, "Window", "10 s");
     let second = counted(&mut h, &commands, first.job, &|| ());
     assert_eq!(
         (second.settings.window.get(), second.settings.step.get()),
@@ -127,7 +117,6 @@ fn analyse_rate_counts_the_decoded_chunks_of_a_uart_recorded() {
     bench.clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
     settle(&mut h);
     open_menu(&mut h, rx);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Rate");
     let turn = || bench.run(tokio::task::yield_now());
     let rate = counted(&mut h, &bench.commands, None, &turn);

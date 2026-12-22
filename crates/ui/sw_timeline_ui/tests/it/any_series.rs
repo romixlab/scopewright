@@ -160,7 +160,6 @@ fn a_channel_split_off_a_sound_takes_a_spectrogram_a_spectrum_and_an_xy_view() {
     let mut h = harness_stepped(commands.clone(), TimelinePanel::default(), (TALL, 1.0 / 60.0));
     settle(&mut h);
     open_menu(&mut h, track);
-    choose(&mut h, "Operators ⏵");
     choose(&mut h, "Split channels");
     h.step();
     let made = split(&commands, 2);
@@ -176,7 +175,7 @@ fn a_channel_split_off_a_sound_takes_a_spectrogram_a_spectrum_and_an_xy_view() {
     opened_from(
         &mut h,
         &commands,
-        (left.track, &["Analyse ⏵", "XY with ⏵", name.as_str()]),
+        (left.track, &["XY with", name.as_str()]),
         (XY_VIEW, "XY view"),
         &WidgetSourceOwned::Pair(pair),
     );
@@ -201,7 +200,6 @@ fn a_channel_split_off_a_sound_takes_a_spectrogram_a_spectrum_and_an_xy_view() {
     h.state_mut().side = None;
     settle(&mut h);
     open_menu(&mut h, right.track);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     let info = computed(&mut h, &commands);
     assert_eq!(info.input, right);
@@ -216,7 +214,6 @@ fn a_spectrogram_covers_every_run_of_a_restarted_recording() {
     let mut h = harness_of(commands.clone(), TimelinePanel::default());
     settle(&mut h);
     open_menu(&mut h, runs[0].track);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     let parts: [_; 2] = computed_n(&mut h, &commands);
     for run in runs {

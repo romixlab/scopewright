@@ -38,7 +38,7 @@ pub use jobs::{Busy, Ended, Jobs, Stop};
 #[cfg(not(target_arch = "wasm32"))]
 pub use kinds::TASKS as ANALYSIS_TASKS;
 pub use kinds::{drop_of_runs, fill, leave};
-pub use offer::Offer;
+pub use offer::{ANALYSE, OPERATORS, Offer};
 pub use offers::Known;
 pub use sw_producers::bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts};
 pub use sw_producers::follow::follows;

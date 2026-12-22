@@ -313,7 +313,7 @@ fn the_spectrogram_levels_set_on_the_timeline_page_reach_the_lanes() {
     crate::analysis::spectrogram(&session, dir.path());
     let home = Home::with("");
     let mut h = app_started(session, home.layered(&[], &[]));
-    // tall enough for the whole lane menu, the levels at its end
+    // tall enough for the whole lane menu
     h.set_size(egui::vec2(1100.0, 1500.0));
     h.state_mut().open_settings("timeline");
     h.run_steps(4);
@@ -326,8 +326,9 @@ fn the_spectrogram_levels_set_on_the_timeline_page_reach_the_lanes() {
     h.run_steps(4);
     let lowest = h.get_all_by_label("Lane settings").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
     lowest.expect("the spectrogram's lane").click();
-    crate::keep::until(&mut h, "the lane's menu names the setting", |h| {
-        h.query_by_label("Default (60 dB below the top)").is_some()
+    crate::keep::until(&mut h, "the lane's menu shows the setting", |h| {
+        h.query_by_label("Levels shown")
+            .is_some_and(|bar| bar.accesskit_node().value().as_deref() == Some("60"))
     });
 }
 

@@ -2,7 +2,7 @@
 //! now, shows its newest sample. A second take in one session draws beside the first (TL-281).
 
 use crate::record::Bench;
-use crate::spectrogram::{choose, open_menu};
+use crate::spectrogram::{choose, open_menu, slide};
 use crate::{harness, harness_stepped, settle};
 use eventfull_audio_in::{
     AudioInput, CaptureStream, Captured, Container, EndpointOwned, FakeEndpoint, FakeInput, FakeStream, Format, Period, ProbeOwned,
@@ -359,7 +359,6 @@ fn a_spectrogram_follows_a_card_until_its_take_ends() {
     let (sound, held) = sealed(&bench, take(&bench));
     assert!(held < first, "the last samples are not sealed yet");
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     reaches(&bench, first, false);
     settle(&mut h);
@@ -371,8 +370,7 @@ fn a_spectrogram_follows_a_card_until_its_take_ends() {
     h.snapshot_options("sound_card_spectrogram_live", &sw_ui_testkit::snapshot_options());
 
     open_menu(&mut h, one.output.track);
-    choose(&mut h, "FFT size ⏵");
-    choose(&mut h, "1024 points");
+    slide(&mut h, "FFT size", "1024 ");
     let (again, _) = reaches(&bench, second, false);
     assert_eq!(again.settings.fft.get(), 1024, "computed again");
     let third = deliver(TAKE_BLOCKS);
@@ -411,7 +409,6 @@ fn a_spectrograms_lane_is_there_before_its_first_frame() {
     let (sound, held) = sealed(&bench, take(&bench));
     assert_eq!(held, 0, "nothing is sealed");
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     // the 960 samples of a block are less than the FFT's 4096
     let (one, _) = reaches(&bench, 960, false);

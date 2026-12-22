@@ -69,7 +69,7 @@ fn analyse_xy_with_draws_a_stereo_clips_channels_as_a_circle_and_a_click_moves_t
     let dir = tempfile::tempdir().expect("a scratch folder");
     let (mut h, commands, pair) = circle(dir.path());
     let right = format!("{} · channel 2", sw_sound::LABEL);
-    let menu = ["Analyse ⏵", "XY with ⏵", right.as_str()];
+    let menu = ["XY with", right.as_str()];
     opened_from(&mut h, &commands, (pair.x.track, &menu), (XY_VIEW, "XY view"), &WidgetSourceOwned::Pair(pair));
 
     beside(&mut h, Side::Xy(Box::new(XyWidget::on(pair))));
@@ -187,8 +187,7 @@ fn a_mono_clips_menu_offers_no_xy_and_says_why() {
     let mut h = harness_of(commands, TimelinePanel::default());
     settle(&mut h);
     crate::spectrogram::open_menu(&mut h, track);
-    crate::spectrogram::choose(&mut h, "Analyse ⏵");
-    crate::spectrogram::choose(&mut h, "XY with ⏵");
+    crate::spectrogram::choose(&mut h, "XY with");
     let none = h.get_by_label("No other channel");
     assert!(none.accesskit_node().is_disabled(), "off: the run holds one channel");
 }

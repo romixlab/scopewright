@@ -264,12 +264,14 @@ pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, input: Opt
     };
     let mut entries = Vec::new();
     for points in FFT_SIZES.map(Count::get) {
-        let frame = rate
-            .and_then(|rate| frame_words(Count::new(points), rate))
-            .map_or_else(String::new, |at| format!(", {at}"));
+        let frame = rate.and_then(|rate| frame_words(Count::new(points), rate));
+        let label = frame
+            .as_ref()
+            .map_or_else(|| format!("{points} points"), |(length, _)| format!("{points} · {length}"));
+        let frame = frame.map_or_else(String::new, |(length, rate)| format!(", {length} at {rate}"));
         entries.push(choice(
             format!("spectrogram.fft.{points}"),
-            format!("{points} points"),
+            label,
             format!(
                 "Frames of {points} samples{frame}: {} frequency bins, finer in frequency and coarser in time as it grows. \
                  {again}",
@@ -324,8 +326,8 @@ pub(crate) fn channel_id(channel: u32) -> String {
     format!("spectrogram.channel.{channel}")
 }
 
-/// How long a frame of `points` lasts at `rate`, and that rate: `85.3 ms at 48 kHz`; none at a rate of 0.
-fn frame_words(points: Count<Sample, u32>, rate: Ratio64) -> Option<String> {
+/// How long a frame of `points` lasts at `rate`, and that rate: `85.3 ms` and `48 kHz`; none at a rate of 0.
+fn frame_words(points: Count<Sample, u32>, rate: Ratio64) -> Option<(String, String)> {
     let seconds = Ratio64::int(u64::from(points.get()))?.checked_div(rate)?.to_fraction();
     let length = Format::new().digits(Digits::significant(FRAME_DIGITS)).value(seconds, &Second::EXPR);
     let digits = if rate.parts().1 == 1 {
@@ -334,7 +336,7 @@ fn frame_words(points: Count<Sample, u32>, rate: Ratio64) -> Option<String> {
         Digits::significant(RATE_DIGITS)
     };
     let rate = Format::new().digits(digits).value(rate.to_fraction(), &Hertz::EXPR);
-    Some(format!("{length} at {rate}"))
+    Some((length.to_string(), rate.to_string()))
 }
 
 /// `settings` with the change of entry `id`; `None` for an id of no setting.

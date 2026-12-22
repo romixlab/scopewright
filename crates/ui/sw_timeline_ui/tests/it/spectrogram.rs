@@ -72,6 +72,38 @@ pub(crate) fn choose(h: &mut Harness<'_, State>, label: &str) {
     h.run_steps(2);
 }
 
+/// The slider `name` of an open menu.
+fn slider<'h>(h: &'h Harness<'_, State>, name: &'h str) -> egui_kittest::Node<'h> {
+    h.get_by_role_and_label(egui::accesskit::Role::Slider, name)
+}
+
+/// The stop the slider `name` of an open menu is at.
+pub(crate) fn stop(h: &Harness<'_, State>, name: &str) -> String {
+    slider(h, name).accesskit_node().value().unwrap_or_default()
+}
+
+/// Drags the slider `name` of an open menu from its low end up to the first stop whose text starts with `to`, and lets
+/// it go there.
+pub(crate) fn slide(h: &mut Harness<'_, State>, name: &str, to: &str) {
+    let bar = slider(h, name).rect();
+    let y = bar.center().y;
+    let mut at = egui::pos2(bar.left(), y);
+    h.hover_at(at);
+    press_with(h, at, true, PointerButton::Primary);
+    h.step();
+    while !stop(h, name).starts_with(to) {
+        at.x += SLIDE_STEP_PX;
+        assert!(at.x < bar.right(), "{name} has no stop {to}");
+        h.hover_at(at);
+        h.step();
+    }
+    press_with(h, at, false, PointerButton::Primary);
+    h.run_steps(2);
+}
+
+/// How far [slide] moves the pointer in a frame, less than the room between two stops.
+const SLIDE_STEP_PX: f32 = 2.0;
+
 /// Steps the window until the session's one spectrogram is computed and its lane drawn; that spectrogram.
 pub(crate) fn computed(h: &mut Harness<'_, State>, commands: &Commands) -> SpectrogramInfo {
     let [one] = computed_n(h, commands);
@@ -119,7 +151,6 @@ fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_i
     settle(&mut h);
 
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     let first = computed(&mut h, &commands);
     assert_eq!(h.state().panel.error(), None);
@@ -135,13 +166,11 @@ fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_i
     h.snapshot_options("spectrogram_track", &sw_ui_testkit::snapshot_options());
 
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     assert!(!h.get_by_label("Spectrogram").accesskit_node().is_disabled(), "a sound takes another");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
 
     open_menu(&mut h, output);
-    choose(&mut h, "Analyse ⏵");
     for other in ["Spectrogram", "Bursts", "XY with", "Rate"] {
         assert!(h.get_by_label(other).accesskit_node().is_disabled(), "{other} reads no spectrogram (TL-305)");
     }
@@ -152,11 +181,8 @@ fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_i
     h.run_steps(2);
 
     open_menu(&mut h, output);
-    choose(&mut h, "FFT size ⏵");
-    let ticked = |h: &Harness<'_, State>, label: &str| h.get_by_label(label).accesskit_node().toggled();
-    assert_eq!(ticked(&h, "4096 points"), Some(Toggled::True), "the size that holds");
-    assert_eq!(ticked(&h, "1024 points"), Some(Toggled::False));
-    choose(&mut h, "1024 points");
+    assert_eq!(stop(&h, "FFT size"), "4096 · 85.3 ms", "the size that holds, and its frame's length");
+    slide(&mut h, "FFT size", "1024 ");
     let second = computed(&mut h, &commands);
     assert_eq!(
         (second.settings.fft.get(), second.settings.overlap.get()),
@@ -189,7 +215,6 @@ fn a_second_spectrogram_of_a_sound_is_a_lane_of_its_own_whose_head_names_what_di
     settle(&mut h);
     for _ in 0..2 {
         open_menu(&mut h, sound);
-        choose(&mut h, "Analyse ⏵");
         choose(&mut h, "Spectrogram");
     }
     let [one, two] = computed_n(&mut h, &commands);
@@ -198,8 +223,7 @@ fn a_second_spectrogram_of_a_sound_is_a_lane_of_its_own_whose_head_names_what_di
     assert!(h.query_by_label("FFT 4096").is_none(), "nothing differs yet: no head names a setting");
 
     open_menu(&mut h, two.output.track);
-    choose(&mut h, "FFT size ⏵");
-    choose(&mut h, "1024 points");
+    slide(&mut h, "FFT size", "1024 ");
     let [still, again] = computed_n(&mut h, &commands);
     assert_eq!(still, one, "the first lane untouched");
     assert_eq!(
@@ -237,7 +261,6 @@ fn an_unsaved_spectrogram_shows_the_hatched_band_and_discard_drops_it() {
     assert!(h.query_by_label(UNSAVED_TIP).is_none(), "nothing unsaved yet");
 
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     let made = computed(&mut h, &commands);
     let store = commands.captures().store().clone();
@@ -296,7 +319,6 @@ fn the_bands_save_keeps_an_unsaved_spectrogram_with_the_project() {
     let mut h = harness_of(commands.clone(), TimelinePanel::default());
     settle(&mut h);
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     let made = computed(&mut h, &commands);
     let store = commands.captures().store().clone();
@@ -332,7 +354,6 @@ fn a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour()
     h.set_size(egui::vec2(900.0, MENU_ROOM_PX));
     settle(&mut h);
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     let output = computed(&mut h, &commands).output.track;
     let open_on_body = |h: &mut Harness<'_, State>| {
@@ -344,9 +365,8 @@ fn a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour()
     };
 
     open_on_body(&mut h);
-    assert!(h.query_by_label("FFT size ⏵").is_some(), "the spectrogram's own settings: its lane's menu");
-    assert!(h.query_by_label("own colour").is_none(), "no lane colour: a heat map draws none");
-    assert!(h.query_by_label_contains("Colour map, the theme's: ").is_some(), "the theme's map, named");
+    assert!(h.query_by_label("FFT size").is_some(), "the spectrogram's own settings: its lane's menu");
+    assert!(h.query_by_label("purple").is_none(), "no lane colour: a heat map draws none");
     for map in ["magma", "red-purple", "viridis", "inferno", "plasma", "cividis", "grey"] {
         assert!(h.query_all_by_label_contains(map).next().is_some(), "{map} offered");
     }
@@ -356,7 +376,7 @@ fn a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour()
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
     open_on_body(&mut h);
-    assert!(h.query_by_label("Colour map, chosen here: viridis").is_some(), "kept with the lane");
+    assert_eq!(h.get_by_label("viridis").accesskit_node().toggled(), Some(Toggled::True), "kept with the lane");
     h.key_press(egui::Key::Escape);
     settle(&mut h);
     h.snapshot_options("spectrogram_viridis", &sw_ui_testkit::snapshot_options());
@@ -374,15 +394,13 @@ fn a_stereo_sounds_spectrogram_takes_its_channel_from_its_menu() {
     let mut h = harness_of(commands.clone(), TimelinePanel::default());
     settle(&mut h);
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     let first = computed(&mut h, &commands);
     assert_eq!(first.settings.channel, 0, "the first channel");
 
     open_menu(&mut h, first.output.track);
-    choose(&mut h, "Channel ⏵");
-    assert_eq!(h.get_by_label("Channel 1").accesskit_node().toggled(), Some(Toggled::True), "the one that holds");
-    choose(&mut h, "Channel 2");
+    assert_eq!(h.get_by_label("1").accesskit_node().toggled(), Some(Toggled::True), "the one that holds");
+    choose(&mut h, "2");
     let second = computed(&mut h, &commands);
     assert_eq!(second.settings.channel, 1, "the second channel");
     assert_ne!(second.job, first.job, "computed again");
@@ -401,7 +419,6 @@ fn a_stereo_sounds_spectrogram_switches_its_channel_in_its_head() {
     let mut h = harness_of(commands.clone(), TimelinePanel::default());
     settle(&mut h);
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     let first = computed(&mut h, &commands);
 
@@ -415,10 +432,12 @@ fn a_stereo_sounds_spectrogram_switches_its_channel_in_its_head() {
     assert_eq!(h.state().panel.error(), None);
 }
 
+/// The bar of the levels a heat map's colours cover, in its lane's menu.
+const LEVELS: &str = "Levels shown";
 /// What the head's channel switch is called.
 const CHANNEL_SWITCH: &str = "Spectrogram channel";
 
-/// The levels a spectrogram shows by default are the app's setting, which its lane's menu names; the lane's own choice
+/// The levels a spectrogram shows by default are the app's setting, which its lane's menu shows; the lane's own choice
 /// stands whatever the setting becomes (TL-304).
 #[test]
 fn a_spectrogram_lane_follows_the_levels_setting_until_its_menu_sets_its_own() {
@@ -429,22 +448,22 @@ fn a_spectrogram_lane_follows_the_levels_setting_until_its_menu_sets_its_own() {
     h.set_size(egui::vec2(900.0, 1.5 * MENU_ROOM_PX));
     settle(&mut h);
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     let output = computed(&mut h, &commands).output.track;
-    let ticked = |h: &Harness<'_, State>, label: &str| h.get_by_label(label).accesskit_node().toggled();
+    let quietest = |h: &Harness<'_, State>| h.get_by_label("Quietest area").accesskit_node().toggled();
 
     open_menu(&mut h, output);
-    assert_eq!(ticked(&h, "Default (All)"), Some(Toggled::True), "nothing hidden unless asked");
+    assert_eq!(stop(&h, LEVELS), "all", "nothing hidden unless asked");
+    assert_eq!(quietest(&h), Some(Toggled::False));
     sw_timeline_ui::give_levels(&h.ctx, sw_settings::SpectrogramLevels::Quietest);
     h.run_steps(2);
-    assert_eq!(ticked(&h, "Default (From the quietest area's average)"), Some(Toggled::True), "the setting's");
+    assert_eq!(quietest(&h), Some(Toggled::True), "the setting's");
 
-    choose(&mut h, "60 dB below the top");
+    slide(&mut h, LEVELS, "60");
     sw_timeline_ui::give_levels(&h.ctx, sw_settings::SpectrogramLevels::Db120);
     h.run_steps(2);
-    assert_eq!(ticked(&h, "60 dB below the top"), Some(Toggled::True), "the lane's own stands");
-    assert_eq!(ticked(&h, "Default (120 dB below the top)"), Some(Toggled::False));
+    assert_eq!(stop(&h, LEVELS), "60", "the lane's own stands");
+    assert_eq!(quietest(&h), Some(Toggled::False));
     assert_eq!(h.state().panel.error(), None);
 }
 
@@ -455,12 +474,11 @@ fn a_mono_sounds_spectrogram_has_no_channel_menu() {
     let mut h = harness_of(commands.clone(), TimelinePanel::default());
     settle(&mut h);
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     let made = computed(&mut h, &commands);
     open_menu(&mut h, made.output.track);
-    assert!(h.query_by_label("FFT size ⏵").is_some(), "its menu is open");
-    assert!(h.query_by_label("Channel ⏵").is_none(), "one channel: nothing to choose");
+    assert!(h.query_by_label("FFT size").is_some(), "its menu is open");
+    assert!(h.query_by_label("Channel").is_none(), "one channel: nothing to choose");
     assert!(h.query_by_label(CHANNEL_SWITCH).is_none(), "nor in its head");
 }
 
@@ -473,7 +491,6 @@ fn a_project_saved_closed_and_opened_again_draws_its_spectrogram_and_computes_an
     let mut h = harness_of(commands.clone(), TimelinePanel::default());
     settle(&mut h);
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     let made = computed(&mut h, &commands);
 
@@ -489,7 +506,6 @@ fn a_project_saved_closed_and_opened_again_draws_its_spectrogram_and_computes_an
     assert_eq!((again.input, again.steps), (made.input, made.steps), "computed from its recipe");
     assert!(h.state().panel.lane_rect(again.output.track).is_some(), "drawn again");
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     let [_, other] = computed_n(&mut h, &commands);
     assert!(h.state().panel.lane_rect(other.output.track).is_some(), "the one asked for is drawn");
@@ -511,7 +527,6 @@ fn a_spectrogram_a_read_only_project_refuses_says_so() {
     let mut h = harness_of(reader, TimelinePanel::default());
     settle(&mut h);
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     settle(&mut h);
     let (_, said) = h.state().panel.frame_spec().led.expect("the panel says it");
