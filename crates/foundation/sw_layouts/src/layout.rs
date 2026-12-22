@@ -2,7 +2,8 @@
 //! the app shell keeps.
 
 use core::fmt;
-use serde::{Deserialize, Serialize};
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Deserializer, Serialize};
 use sw_api_types::{PRODUCT_MAX, role_is_valid};
 use ww_si::Bytes;
 
@@ -69,12 +70,32 @@ pub struct Channel {
 pub struct Widget {
     /// The kind of widget: "timeline", "terminal", "inspector".
     pub kind: String,
-    /// The source it is bound to.
-    #[serde(default)]
+    /// The source it is bound to; `None` too for one of a form this version does not read, so the rest of the layout
+    /// opens and the widget says it has no source.
+    #[serde(default, deserialize_with = "readable")]
     pub source: Option<Source>,
     /// Which of the widgets of this kind and source, from 0.
     #[serde(default)]
     pub instance: u16,
+}
+
+/// What a saved field holds, `None` where it is of a form this version does not read, such as one of an earlier
+/// version: for `#[serde(default, deserialize_with = "readable")]`, so one such field does not lose the whole file.
+///
+/// # Errors
+///
+/// When the file itself does not read.
+pub fn readable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(from: D) -> Result<Option<T>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Saved<T> {
+        Read(Option<T>),
+        Unread(IgnoredAny),
+    }
+    Ok(match Saved::deserialize(from)? {
+        Saved::Read(value) => value,
+        Saved::Unread(_) => None,
+    })
 }
 
 /// The app shell's arrangement of windows, pages, tiles and panels, in the shell's own form; only the shell reads it.
@@ -252,6 +273,23 @@ mod tests {
         let layout = Layout::parse(text.as_bytes()).expect("it parses");
         let source = layout.widgets.first().and_then(|widget| widget.source.clone());
         assert_eq!(source, Some(Source::Device { role: "pw0".to_owned(), path: "uart[0]".to_owned() }));
+    }
+
+    #[test]
+    fn a_source_of_a_form_no_longer_read_leaves_its_widget_unbound_and_the_rest_as_it_was() {
+        // the pair of an XY view before TL-307: one run for both sides
+        let record = [7; 16];
+        let pair = serde_json::json!({"record": record, "nonce": 3, "x": [9, 0], "y": [9, 1]});
+        let track = serde_json::json!({"record": record, "nonce": 3, "track": 9});
+        let file = serde_json::json!({
+            "format": "scopewright-layout",
+            "version": 1,
+            "widgets": [{"kind": "xy-view", "source": pair}, {"kind": "event-table", "source": track}],
+        });
+        let layout = Layout::parse(file.to_string().as_bytes()).expect("it parses");
+        let sources: Vec<_> = layout.widgets.into_iter().map(|widget| (widget.kind, widget.source)).collect();
+        let table = Source::Track { record, nonce: 3, track: 9 };
+        assert_eq!(sources, [("xy-view".to_owned(), None), ("event-table".to_owned(), Some(table))]);
     }
 
     #[test]

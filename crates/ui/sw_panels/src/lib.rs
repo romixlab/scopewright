@@ -12,6 +12,7 @@
 pub mod clock;
 
 mod changes;
+mod closing;
 mod failed;
 mod kinds;
 mod opener;
@@ -27,6 +28,7 @@ use ve_basics::calls::im_promise::{Promise, Runtime, Spec};
 use ve_widget::context::Context;
 
 pub use changes::Changes;
+pub use closing::{Closing, ask_to_close, take_closing};
 pub use failed::Failed;
 pub use kinds::{AUDIO_INPUT, DEVICE_API, TraitName, WidgetKind, device_source, views_of, views_of_crate, widget_kind, widget_kinds};
 pub use opener::Opener;

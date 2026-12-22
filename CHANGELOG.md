@@ -6,6 +6,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+### Fixed
+
+- A layout with a widget source it cannot read opens the rest instead of failing (PLAT-9).
+
 ## [0.33.0] - 2026-12-22
 
 ### Added
