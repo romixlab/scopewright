@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The bursts table's column heads say on hover what each column measures and in which unit (TL-18).
 - A click selects timeline lanes, a drag on their heads reorders or regroups them; the project keeps the order (PLAT-8).
 
 ### Changed
@@ -23,6 +24,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - "Not recording" bands of a sound card show between its recordings without moving the mouse (TL-276).
 - "Not recording" bands after a stopped source grow only while another source records (TL-276).
 - A short recording of a sound card no longer reads as long as another recording on its track (TL-296).
+- A burst's energy reads in FS²·s, not seconds, in the table, histogram and tooltip (TL-15, TL-18).
 
 ## [0.33.0] - 2026-12-22
 

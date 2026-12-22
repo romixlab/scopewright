@@ -17,5 +17,6 @@ hover marks both ways.
   the track; an agent opens it the same way. The table is read a share of rows per frame and again as the track
   grows. The timeline and every table and histogram share one view context per clock (`sw_timeline_ui/src/table.rs`,
   `linked.rs`). A burst's cells are its features, a UART chunk's its text, length and line errors, an I2C call's
-  its facts (`burst.rs`, `uart.rs`, `i2c.rs`). Tests: `sw_timeline_ui/tests/it/views.rs` on a bursts lane and a
+  its facts (`burst.rs`, `uart.rs`, `i2c.rs`). A column's head says on hover what it measures: the times and a
+  burst's features, energy in FS²·s (`Describe::about`, from eventfull's `burst_about`). Tests: `sw_timeline_ui/tests/it/views.rs` on a bursts lane and a
   UART's `rx` lane.

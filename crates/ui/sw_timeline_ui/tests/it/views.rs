@@ -158,6 +158,30 @@ fn analyse_table_lists_the_bursts_a_row_each_and_shares_the_selection_and_hover(
     h.snapshot_options("table_of_bursts", &sw_ui_testkit::snapshot_options());
 }
 
+/// What the column `name` of the table shown measures, as its head tells it.
+fn about(h: &Harness<'_, State>, name: &str) -> String {
+    let shown = table(h).table().expect("a table");
+    let head = shown.columns().filter_map(|c| shown.head(c)).find(|head| head.name == name).expect("the column");
+    head.about.to_owned()
+}
+
+#[test]
+fn a_column_head_of_the_bursts_table_says_what_it_measures_under_the_pointer() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, commands, _, bursts) = with_bursts(dir.path());
+    opened(&mut h, &commands, (bursts.output, "Table"), (EVENT_TABLE, "Event table"));
+    beside(&mut h, Side::Table(Box::new(EventTableWidget::on(bursts.output))));
+    for name in ["start", "duration", "gap", "peak", "rise", "energy", "centroid", "ratio", "cut"] {
+        assert!(!about(&h, name).is_empty(), "{name} has no description");
+    }
+    let energy = about(&h, "energy");
+    assert!(h.query_by_label(&energy).is_none(), "hidden until the pointer rests on the head");
+    let at = h.get_by_label("energy").rect().center();
+    h.event(egui::Event::PointerMoved(at));
+    h.run_steps(90);
+    assert!(h.query_by_label(&energy).is_some(), "the description under the pointer");
+}
+
 #[test]
 fn analyse_table_lists_the_decoded_chunks_of_a_uart_with_their_text() {
     let (bench, rx) = uart_lines();
