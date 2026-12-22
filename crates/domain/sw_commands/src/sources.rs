@@ -1,4 +1,4 @@
-//! The session's sources: every stream a device under a role serves, as `session.sources.list` lists them and
+//! The session's sources: every stream a device under a role serves and every property it lets a host observe, as `session.sources.list` lists them and
 //! `capture.record` opens them. A sound card's input under a role (DEV-19) has one source, its samples
 //! ([SOUND_SOURCE]), which a recording takes from the endpoint itself, not through the mount.
 
@@ -12,7 +12,7 @@ use futures_lite::StreamExt as _;
 use std::sync::{Arc, Weak};
 use sw_actors::clipped;
 use sw_api_types::{RoleOwned, SourceRefOwned};
-use sw_devices::{Blocked, DeviceStream, DeviceStreams, SOUND_KEY_PREFIX, SoundInput, device_streams};
+use sw_devices::{Blocked, DeviceStream, DeviceStreams, Feed, SOUND_KEY_PREFIX, SoundInput, device_streams};
 use sw_session_api::{ChangeKind, RecordBlock, SOURCE_NAME_MAX, SourceInfoOwned, SourceKind, SourceTakesOwned};
 use wire_weaver::CallContext;
 use wire_weaver::slot::{MountBackend as _, MountCell};
@@ -67,6 +67,7 @@ pub(crate) fn samples() -> DeviceStream {
         name: SOUND_SOURCE.to_owned(),
         path: Vec::new(),
         keys: Vec::new(),
+        feed: Feed::Stream,
         series: true,
         blocked: None,
     }
@@ -137,7 +138,11 @@ pub(crate) fn source_info(role: &str, stream: &DeviceStream, takes: Option<Sourc
     SourceInfoOwned {
         source: source_ref(role, stream),
         name: MaxLen::new(name).expect("clipped to SOURCE_NAME_MAX"),
-        kind: if stream.series { SourceKind::Meter } else { SourceKind::Port },
+        kind: match stream.feed {
+            _ if stream.series => SourceKind::Meter,
+            Feed::Property { .. } => SourceKind::Property,
+            Feed::Stream => SourceKind::Port,
+        },
         live: true,
         blocked: stream.blocked.map(block),
         takes,

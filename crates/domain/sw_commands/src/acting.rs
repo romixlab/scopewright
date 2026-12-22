@@ -112,7 +112,7 @@ fn transcribe(
     let error;
     let answer = match answer {
         Ok(PathAnswer::Bytes(bytes)) => Answered::Bytes(bytes),
-        Ok(PathAnswer::Stream { .. } | PathAnswer::Positioned { .. }) => return,
+        Ok(PathAnswer::Stream { .. } | PathAnswer::Positioned { .. } | PathAnswer::Observed(_)) => return,
         Err(e) => {
             error = e.to_string();
             Answered::Failed(&error)

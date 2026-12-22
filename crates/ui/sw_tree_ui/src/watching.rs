@@ -1,4 +1,4 @@
-//! The streams the view watches, followed on the session's runtime and taken once per frame without blocking: their
+//! The streams and properties the view watches, followed on the session's runtime and taken once per frame without blocking: their
 //! items go to the watch of their place.
 
 use crate::request::Watched;
@@ -123,6 +123,7 @@ fn take(live: &mut Live, places: &mut Places) -> bool {
                 watch.set(Flow::Failed(error.to_string()));
                 return false;
             }
+            Watched::Missed(items) => watch.skip(items),
             Watched::Refused(why) => {
                 watch.set(Flow::Failed(why.clone()));
                 if let Some(last) = place.last.as_mut().filter(|last| last.ticket == live.ticket) {

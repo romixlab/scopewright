@@ -1,8 +1,8 @@
 //! Calls, reads, writes and watches, each sent to the fake device through the session's gate.
 
-use crate::{Bench, NUMBERS, click, type_in};
+use crate::{Bench, METER, NUMBERS, click, type_in};
 use egui_kittest::kittest::Queryable as _;
-use sw_fake_device::{Mode, TICKS, sample_time};
+use sw_fake_device::{Mode, Supply, TICKS, sample_time};
 
 #[test]
 fn a_call_sends_its_arguments_and_shows_the_answer() {
@@ -98,4 +98,22 @@ fn a_paused_stream_holds_what_it_shows_and_counts_on() {
     assert_eq!(readies(&h), before, "held at the pause");
     click(&mut h, "Pause console[0].received");
     assert_eq!(readies(&h), before + 1);
+}
+
+#[test]
+fn a_watched_property_shows_its_value_and_each_change() {
+    let bench = Bench::new(true);
+    bench.connect_to(METER);
+    let mut h = bench.view_of(METER);
+    assert!(h.query_by_label("Watch number").is_none(), "a property the device does not send cannot be watched");
+    click(&mut h, "Watch supply");
+    h.get_by_label("1 items");
+    bench.meter.set_supply(Supply::Jack);
+    h.run_steps(20);
+    h.get_by_label("2 items");
+    click(&mut h, "Stop supply");
+    h.get_by_label("stopped");
+    bench.meter.set_supply(Supply::Host);
+    h.run_steps(20);
+    h.get_by_label("2 items");
 }

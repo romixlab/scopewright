@@ -26,6 +26,7 @@ mod library;
 mod marks;
 mod memory;
 mod moves;
+mod observed;
 mod onto;
 mod project;
 mod quitting;

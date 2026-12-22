@@ -20,7 +20,7 @@ use sw_actors::{Actors, Settings as Grants};
 use sw_api::sw_api_types::RoleOwned;
 use sw_commands::{Clock as _, Commands, SystemClock, Threads};
 use sw_devices::FakeHub;
-use sw_fake_device::{FakeNumbers, FakePortwright};
+use sw_fake_device::{FakeMeter, FakeNumbers, FakePortwright};
 use sw_panels::{TraitName, WidgetKind};
 use sw_tree_ui::{Settings, TreePanel};
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
@@ -32,6 +32,9 @@ const ROLE: &str = "portwright0";
 
 /// The role the fake hub names the counting device by.
 const NUMBERS: &str = "numbers0";
+
+/// The role the fake hub names the metering device by.
+const METER: &str = "meter0";
 
 /// The kind of the test's dedicated view of a bank.
 const BANK_VIEW: &str = "bank-view";
@@ -65,11 +68,12 @@ struct View {
 }
 
 /// A session of the person with one fake Portwright found, connected under [ROLE] when `connected`, and a counting
-/// device found but not connected.
+/// device and a metering one found but not connected.
 struct Bench {
     api: sw_api::Caller,
     commands: Commands,
     device: Arc<FakePortwright>,
+    meter: Arc<FakeMeter>,
 }
 
 impl Bench {
@@ -87,8 +91,10 @@ impl Bench {
         let device = Arc::new(device);
         hub.plug("portwright", "0A1B", device.clone());
         hub.plug("numbers", "0C2D", Arc::new(FakeNumbers::new()));
+        let meter = Arc::new(FakeMeter::new());
+        hub.plug("meter", "0E3F", meter.clone());
         commands.use_hub(Arc::new(hub));
-        let bench = Self { api: commands.caller(), commands, device };
+        let bench = Self { api: commands.caller(), commands, device, meter };
         if connected {
             bench.connect();
         }

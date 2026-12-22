@@ -4,7 +4,7 @@ use crate::Bench;
 use sw_api::Scopewright as _;
 use sw_session_api::{RecordBlock, Session as _, SourceInfoOwned, SourceKind, Sources as _};
 
-async fn sources(bench: &Bench) -> Vec<SourceInfoOwned> {
+pub(crate) async fn sources(bench: &Bench) -> Vec<SourceInfoOwned> {
     let cx = Bench::agent();
     bench.served.session().sources().list(&cx).await.expect("the sources are listed").into_inner()
 }

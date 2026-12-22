@@ -107,7 +107,7 @@ pub trait CaptureApi {
 /// What to record.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct RecordSpec<'i> {
-    /// The sources to record; `None` records every live source.
+    /// The sources to record; `None` records every live stream. A property is recorded only when it is named.
     pub sources: Option<MaxLen<RefVec<'i, SourceRef<'i>>, RECORD_SOURCES_MAX>>,
     /// The tape it goes on; while a run records, only [RecordOnto::Gathering] joins it.
     pub onto: RecordOnto<'i>,

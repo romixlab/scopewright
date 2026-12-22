@@ -5,7 +5,8 @@
 //!
 //! A counted or reliable stream's items come with their position and the device time of their first unit (the head
 //! time): an item stands at that time ([HeadClock]), and a loss the stream reports is a gap on the track up to the next
-//! item. Each entry of a timed batched stream comes with its own time ([TimedEntries]), which places it the same way.
+//! item. The values of an observed property stand at their device time where they carry one, else at their arrival; where
+//! updates were missed or the link was down, the track has a gap up to the next value. Each entry of a timed batched stream comes with its own time ([TimedEntries]), which places it the same way.
 
 use crate::batched::{Entry, TimedEntries};
 use crate::head::HeadClock;
@@ -18,6 +19,7 @@ use logweaver_marks::Text;
 use std::sync::{Arc, Mutex};
 use sw_clock::{DeviceClock, Stamp};
 use wire_weaver::call::{BoxFuture, ItemStream};
+use wire_weaver::observe::Observed;
 use wire_weaver::stream::{Positioned, Run as Delivered};
 use ww_si::units::Item;
 use ww_si::{Count, Second};
@@ -37,6 +39,13 @@ pub enum Items {
     Plain(ItemStream<Vec<u8>>),
     /// A counted or reliable stream's: each at its position with its head time, the losses, the changes of session.
     Positioned(ItemStream<Positioned<Vec<u8>>>),
+    /// An observed property's: its value now, then its updates.
+    Observed {
+        /// The values, the losses and the state of the link.
+        updates: ItemStream<Observed>,
+        /// It gives every sample the device takes, each with its time: a value without one repeats a sample.
+        sampled: bool,
+    },
 }
 
 /// A device stream opened for a recording.
@@ -164,6 +173,7 @@ enum Taken {
     /// An entry of a plain timed batched stream.
     Timed(Entry),
     Positioned(Positioned<Vec<u8>>),
+    Observed(Observed),
 }
 
 impl Lane {
@@ -202,6 +212,11 @@ impl Lane {
                     track.push(at, end, flags, &value)
                 }
                 Taken::Positioned(item) => self.positioned(track, item, arrived),
+                Taken::Observed(Observed::Ended(_)) => {
+                    stream_ended(&self.name);
+                    return Turn::Ends;
+                }
+                Taken::Observed(update) => self.observed(track, update, arrived),
             };
             if let Err(error) = written {
                 not_written(&self.name, &error);
@@ -217,6 +232,9 @@ impl Lane {
             Items::Positioned(items) => {
                 futures_lite::Stream::poll_next(items.as_mut(), cx).map(|next| next.map(|item| item.map(Taken::Positioned)))
             }
+            Items::Observed { updates, .. } => {
+                futures_lite::Stream::poll_next(updates.as_mut(), cx).map(|next| next.map(|item| item.map(Taken::Observed)))
+            }
         }
     }
 
@@ -230,7 +248,7 @@ impl Lane {
                 let split = item.try_map_timed(|_, entry| entries.split(&entry).map(|Entry { t, value }| (Some(t), value)).ok_or(()));
                 split.ok().map(Taken::Positioned)
             }
-            Taken::Timed(_) => Some(taken),
+            Taken::Timed(_) | Taken::Observed(_) => Some(taken),
         }
     }
 
@@ -277,6 +295,26 @@ impl Lane {
             // A loss in the backfill run lies before the live items: the track keeps no hole behind them.
             // TODO(TL-4): resume the stream from its cursor after a reconnect, filling the backfill run.
             Positioned::Gap { .. } | Positioned::BackfillDone | Positioned::Disconnected | _ => {}
+        }
+        Ok(())
+    }
+}
+
+impl Lane {
+    /// Writes what an observed property gave at `arrived`.
+    fn observed(&mut self, track: &mut EventsWriter, update: Observed, arrived: Tick) -> Result<(), StoreError> {
+        match update {
+            Observed::Value { t: None, .. } if matches!(self.items, Items::Observed { sampled: true, .. }) => {}
+            Observed::Value { t, value, .. } => {
+                let start = self.start_of(t.as_ref(), None, arrived);
+                self.mark_gap(track, start);
+                track.push(start, start, 0, &value)?;
+            }
+            Observed::Missed { .. } | Observed::Disconnected => self.gap = true,
+            // The device may have restarted: its count of time starts over.
+            Observed::Resumed => self.head.restart(),
+            // The caller ends the lane at the end; a kind of a later version tells no value.
+            Observed::Ended(_) | _ => {}
         }
         Ok(())
     }

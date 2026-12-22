@@ -1,14 +1,14 @@
-//! The streams a device serves, found by walking its introspected API: each with its readable path, the path a request
-//! takes, the type of its items, and whether a recording can open it.
+//! What a device sends that a recording can keep, found by walking its introspected API: its streams and the properties
+//! it lets a host observe. Each has its readable path, the path a request takes, and whether a recording can open it.
 
 use crate::clock::now_method;
 use std::sync::Arc;
-use wire_weaver::by_path::{ByPath, PathOp};
+use wire_weaver::by_path::{ByPath, PathOp, item_at};
 use wire_weaver::call::{Error, ErrorKind};
 use wire_weaver::ww_api::prelude::{DeserializeShrinkWrapOwned, ShrinkWrapError, UNib32};
 use wire_weaver::{CallContext, ValidIndicesOwned};
 use ww_self::keys::KEY;
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, TrackLayout};
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, PropertyAccess, SeriesShape, TrackLayout, TypeOwned};
 
 /// Most streams listed of one device.
 pub const STREAMS_MAX: usize = 256;
@@ -52,7 +52,20 @@ pub struct ElementKey {
     pub key: Vec<u8>,
 }
 
-/// One stream of a device.
+/// How a device gives the items of a [DeviceStream].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Feed {
+    /// It is a stream: opened at its path.
+    #[default]
+    Stream,
+    /// It is a property: observed at its level, each item its value after a change.
+    Property {
+        /// The device can send every sample it takes, each with its own time (`+batched`).
+        batched: bool,
+    },
+}
+
+/// One stream of a device, or one property it lets a host observe.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceStream {
     /// Its path in the device's API as a person reads it: `console[0].received`.
@@ -61,18 +74,20 @@ pub struct DeviceStream {
     pub path: Vec<u32>,
     /// The keys of the elements of keyed arrays on the path, in the order of the path.
     pub keys: Vec<ElementKey>,
-    /// Its items are samples of numbers (`#[track(series)]`), not events.
+    /// How the device gives its items.
+    pub feed: Feed,
+    /// Its items are samples of numbers, not events: a stream marked `#[track(series)]`, a property that is a number.
     pub series: bool,
     /// Why a recording cannot open it; `None` when it can.
     pub blocked: Option<Blocked>,
 }
 
-/// The streams of one device, with the API they were found in.
+/// The streams and observable properties of one device, with the API they were found in.
 #[derive(Clone, Debug)]
 pub struct DeviceStreams {
     /// The device's API.
     pub api: Arc<ApiBundleOwned>,
-    /// Its streams, in the order of their paths.
+    /// Its streams and observable properties, in the order of their paths.
     pub streams: Vec<DeviceStream>,
     /// The path of the method that tells the device's time, `ww_timebase::Clock`'s `now`; `None` without a clock.
     pub clock: Option<Vec<u32>>,
@@ -159,7 +174,7 @@ impl Place {
     }
 }
 
-/// Lists the streams `device` serves, reading for `cx` which elements its arrays have.
+/// Lists the streams `device` serves and the properties it lets a host observe, reading for `cx` which elements its arrays have.
 ///
 /// # Errors
 ///
@@ -169,7 +184,7 @@ pub async fn device_streams(device: &(impl ByPath + ?Sized), cx: &CallContext) -
     let mut walk = Walk::new(&api);
     while let Some(at) = walk.next_level()? {
         let present = at.level.items.iter().filter(|item| !at.omitted.contains(&item.id));
-        for item in present.filter(|item| leads_to_streams(&item.kind)) {
+        for item in present.filter(|item| leads_to_streams(item)) {
             for place in places(device, cx, &at, item).await? {
                 walk.take(item, place, at.depth + 1)?;
             }
@@ -232,12 +247,37 @@ impl<'a> Walk<'a> {
     }
 }
 
-/// Whether an item is a stream the device sends, or a level that may hold one.
-fn leads_to_streams(kind: &ApiItemKindOwned) -> bool {
-    matches!(
-        kind,
-        ApiItemKindOwned::Stream { is_up: true, .. } | ApiItemKindOwned::StreamFn { .. } | ApiItemKindOwned::Trait { .. }
-    )
+/// Whether an item is a stream the device sends, a property it lets a host observe, or a level that may hold one.
+fn leads_to_streams(item: &ApiItemOwned) -> bool {
+    match &item.kind {
+        ApiItemKindOwned::Stream { is_up, .. } => *is_up,
+        ApiItemKindOwned::StreamFn { .. } | ApiItemKindOwned::Trait { .. } => true,
+        ApiItemKindOwned::Property { .. } => observed(item).is_some(),
+        _ => false,
+    }
+}
+
+/// How `item` is observed; `None` for one that is no property, or that a host only reads. An array of properties has
+/// no observation.
+fn observed(item: &ApiItemOwned) -> Option<Feed> {
+    let ApiItemKindOwned::Property { access, batched, .. } = &item.kind else {
+        return None;
+    };
+    let observe = matches!(access, PropertyAccess::ReadOnly { observe: true } | PropertyAccess::ReadWrite { observe: true });
+    (observe && !item.is_array()).then_some(Feed::Property { batched: batched.is_some() })
+}
+
+/// The type of what the item at `path` of `api` sends: a stream's items, a property's values; `None` for any other.
+pub fn item_type_at<'a>(api: &'a ApiBundleOwned, path: &[u32]) -> Option<&'a TypeOwned> {
+    match &item_at(api, path)?.kind {
+        ApiItemKindOwned::Stream { ty, .. } | ApiItemKindOwned::StreamFn { ty, .. } | ApiItemKindOwned::Property { ty, .. } => Some(ty),
+        _ => None,
+    }
+}
+
+/// Whether `ty` is one number, with a unit or without: a yes or no is none.
+fn is_number(api: &ApiBundleOwned, ty: &TypeOwned) -> bool {
+    !matches!(ty, TypeOwned::Bool) && matches!(api.series_shape(ty), Ok(SeriesShape::Channels(1)))
 }
 
 /// Where `item` of the level `at` stands: one place, or one per element of an array.
@@ -303,11 +343,22 @@ fn level_of<'a>(api: &'a ApiBundleOwned, item: &'a ApiItemOwned, place: &Place, 
     Ok(Some(Level { level, omitted, place: place.clone(), depth }))
 }
 
-/// `item` as a stream at `place`; `None` for one that is none.
+/// `item` as a stream or an observable property at `place`; `None` for one that is neither.
 fn stream(api: &ApiBundleOwned, item: &ApiItemOwned, place: Place) -> Result<Option<DeviceStream>, StreamsError> {
-    let opens = match &item.kind {
-        ApiItemKindOwned::Stream { is_up: true, .. } => None,
-        ApiItemKindOwned::StreamFn { args, .. } => args.iter().any(|arg| arg.default.is_none()).then_some(Blocked::Arguments),
+    let tracked = || {
+        let track = item.meta.as_ref().and_then(|meta| meta.track.as_ref());
+        track.is_some_and(|track| track.layout == TrackLayout::Series)
+    };
+    let (feed, series, opens) = match &item.kind {
+        ApiItemKindOwned::Stream { is_up: true, .. } => (Feed::Stream, tracked(), None),
+        ApiItemKindOwned::StreamFn { args, .. } => {
+            let missing = args.iter().any(|arg| arg.default.is_none());
+            (Feed::Stream, tracked(), missing.then_some(Blocked::Arguments))
+        }
+        ApiItemKindOwned::Property { ty, .. } => match observed(item) {
+            Some(feed) => (feed, is_number(api, ty), None),
+            None => return Ok(None),
+        },
         _ => return Ok(None),
     };
     let Place { name, path, keys } = place;
@@ -315,11 +366,6 @@ fn stream(api: &ApiBundleOwned, item: &ApiItemOwned, place: Place) -> Result<Opt
         return Err(StreamsError::TooLarge { what: "bytes in a stream's path", max: PATH_MAX });
     }
     let unstable = api.wire.is_none_or(|wire| wire.is_design_line()).then_some(Blocked::WireLine);
-    let series = item
-        .meta
-        .as_ref()
-        .and_then(|meta| meta.track.as_ref())
-        .is_some_and(|track| track.layout == TrackLayout::Series);
     let blocked = unstable.or(opens);
-    Ok(Some(DeviceStream { name, path, keys, series, blocked }))
+    Ok(Some(DeviceStream { name, path, keys, feed, series, blocked }))
 }

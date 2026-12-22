@@ -207,6 +207,7 @@ impl TreePanel {
                 self.places.entry(&path).last = Some(waiting(op, ticket, sent));
             }
             Ask::Watch { path, args } => self.watch(path, args),
+            Ask::Observe(path) => self.observe(path),
             Ask::Stop(path) => self.lives.stop(&path, &mut self.places),
             Ask::Views(views) => {
                 if self.request("tree.views", |api| request::views(api, role, views)).is_err() {
@@ -300,6 +301,21 @@ impl TreePanel {
             }
         });
         place.watch = Some(watch);
+    }
+
+    /// Observes the property at `path` and watches its values, unless as many others are watched as may be. Its last
+    /// answer stays: observing asks nothing of its own place.
+    fn observe(&mut self, path: Path) {
+        let ticket = self.next_ticket();
+        let (caller, role, at) = (sw_panels::caller(&self.api), self.role.clone(), path.clone());
+        let open = move || request::observe(caller.clone(), role.clone(), &at);
+        let runtime = self.api.runtime();
+        let added = self.lives.add(path.clone(), ticket, || Follow::spawn(runtime, "tree.observe", open));
+        let mut watch = Watch::new();
+        if let Err(why) = added {
+            watch.set(Flow::Failed(why));
+        }
+        self.places.entry(&path).watch = Some(watch);
     }
 
     /// Sends the request `make` makes, `name`, once.

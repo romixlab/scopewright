@@ -1,8 +1,8 @@
 //! The streams found by walking a device's API.
 
 use std::sync::Arc;
-use sw_devices::{Blocked, DeviceStream, ELEMENTS_MAX, ElementKey, StreamsError, device_streams};
-use sw_fake_device::{CONSOLE_NAMES, ConsoleNameOwned, FakePortwright};
+use sw_devices::{Blocked, DeviceStream, ELEMENTS_MAX, ElementKey, Feed, StreamsError, device_streams};
+use sw_fake_device::{CONSOLE_NAMES, ConsoleNameOwned, FakeMeter, FakePortwright};
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::ww_api::prelude::{SerializeShrinkWrapOwned as _, UNib32};
@@ -46,6 +46,7 @@ fn stream(name: &str, path: &[u32], blocked: Option<Blocked>) -> DeviceStream {
         name: name.to_owned(),
         path: path.to_vec(),
         keys: Vec::new(),
+        feed: Feed::Stream,
         series: false,
         blocked,
     }
@@ -139,4 +140,21 @@ async fn a_batched_stream_records() {
         stream("burst", &[3], None),
     ];
     assert_eq!(found.streams, expected, "batched streams are recorded entry by entry, nothing blocks them");
+}
+
+/// Every property a host observes is listed at its own path: a number as a series, any other value as a state.
+#[tokio::test]
+async fn observable_properties_are_listed_with_the_streams() {
+    let found = device_streams(&FakeMeter::new(), &CallContext::local()).await.expect("the fake describes itself");
+    let seen: Vec<_> = found.streams.iter().map(|s| (s.name.as_str(), s.path.as_slice(), s.feed, s.series)).collect();
+    let (plain, sampled) = (Feed::Property { batched: false }, Feed::Property { batched: true });
+    let expected: [(&str, &[u32], Feed, bool); 6] = [
+        ("rail[0].voltage", &[0, 0, 0], plain, true),
+        ("rail[0].current", &[0, 0, 1], sampled, true),
+        ("rail[1].voltage", &[0, 1, 0], plain, true),
+        ("rail[1].current", &[0, 1, 1], sampled, true),
+        ("supply", &[1], plain, false),
+        ("limits", &[2], plain, false),
+    ];
+    assert_eq!(seen, expected, "`number`, which is only read, is no source");
 }

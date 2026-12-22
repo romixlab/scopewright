@@ -1,9 +1,9 @@
 //! The time stamp a device puts at the start of each item of a stream, as its API tells it.
 
 use sw_clock::Stamp;
-use wire_weaver::by_path::item_at;
+use sw_devices::item_type_at;
 use ww_self::units::{Wrapper, origin_of, scale_of, storage_of, wrapper_of};
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, FieldsOwned, ItemStructOwned, NumericBaseType, TypeOwned};
+use ww_self::{ApiBundleOwned, FieldsOwned, ItemStructOwned, NumericBaseType, TypeOwned};
 use ww_si::Count;
 use ww_si::exact_units::{MarkerId, Origin as _};
 use ww_si::origins::DeviceBoot;
@@ -20,10 +20,7 @@ pub(crate) fn stamp_of(api: &ApiBundleOwned, path: &[u32]) -> Option<Stamp> {
 
 /// The type of the time in the items of the stream at `path`, the first field of a `ww_si::Timed`.
 fn time_of<'a>(api: &'a ApiBundleOwned, path: &[u32]) -> Option<&'a TypeOwned> {
-    let (ApiItemKindOwned::Stream { ty, .. } | ApiItemKindOwned::StreamFn { ty, .. }) = &item_at(api, path)?.kind else {
-        return None;
-    };
-    match ty.get_in_line(api).ok()? {
+    match item_type_at(api, path)?.get_in_line(api).ok()? {
         TypeOwned::Struct(item) if is_timed(api, item) => match &item.fields {
             FieldsOwned::Named(fields) => Some(&fields.first()?.ty),
             _ => None,

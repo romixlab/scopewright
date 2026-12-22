@@ -442,6 +442,8 @@ pub enum SourceKind {
     Decoded,
     /// A track of a tape that has no live device.
     Tape,
+    /// A property of a device that is observed: a setting or a state, whose value holds until the next.
+    Property,
 }
 
 /// A source of the session.
