@@ -81,7 +81,7 @@ fn load_layout(session: &Session, name: &str) {
 }
 
 /// The app over the two projects of [two_projects] under `root`, the bench open and moved to a window of its own.
-fn bench_in_its_window(root: &std::path::Path) -> (TestSession, Harness<'static, Settled>, sw_api::sw_api_types::SessionId) {
+pub(crate) fn bench_in_its_window(root: &std::path::Path) -> (TestSession, Harness<'static, Settled>, sw_api::sw_api_types::SessionId) {
     let session = two_projects(root);
     let bench = block_on(session.served().session().open(&CallContext::local(), at(&root.join("bench.wwt")))).expect("opened");
     let mut h = app_on(session.clone());

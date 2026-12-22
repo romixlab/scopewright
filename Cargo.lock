@@ -5053,6 +5053,7 @@ dependencies = [
  "ww_api",
  "ww_si",
  "ww_snapshots",
+ "ww_tape",
 ]
 
 [[package]]

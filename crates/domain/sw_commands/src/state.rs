@@ -98,7 +98,10 @@ pub(crate) struct Session {
     pub(crate) nudge: Arc<Nudge>,
     /// Whether a spill runs, one at a time ([crate::spilling]).
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) spilling: crate::spilling::Spilling,
+    pub(crate) spilling: crate::spilling::Moving,
+    /// Whether a save of it runs.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) saving: crate::spilling::Moving,
     /// The sound cards' takes of the recording running (DEV-19).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) takes: crate::sound_take::Takes,
@@ -115,6 +118,8 @@ pub(crate) struct Session {
     pub(crate) project: Mutex<Option<Project>>,
     /// How many times the tapes moved to another store: an open, a save under a new name, a close.
     pub(crate) stores: AtomicU64,
+    /// The session ended with its process: its runs and its store closed ([crate::quitting]).
+    pub(crate) left: AtomicBool,
     pub(crate) view: Mutex<View>,
     /// The callers that follow the presence of actors in the view.
     pub(crate) presence: Mutex<Watchers<PresenceOwned, PRESENCE_WATCHERS_MAX>>,
@@ -134,23 +139,11 @@ pub(crate) struct Session {
 }
 
 impl Drop for Session {
-    /// Removes the scratch folder of an untitled project without tapes, comments and markers; one with some stays to
-    /// be recovered, spilled from RAM to a scratch folder first.
+    /// Closes the project's file, unless the quit did: see [crate::quitting].
     fn drop(&mut self) {
         // The keeper looks again and finds the session gone.
         self.nudge.nudge();
-        // A lock poisoned by a panic leaves the folder.
-        let (Ok(Some(project)), Ok(tapes)) = (self.project.get_mut(), self.tapes.get_mut()) else {
-            return;
-        };
-        if !project.untitled_now() {
-            return;
-        }
-        if project.ended() || (tapes.list().is_empty() && !tapes.has_items()) {
-            project.drop_scratch();
-        } else {
-            memory::kept_at_end(project, tapes.captures());
-        }
+        crate::quitting::dropped(self);
     }
 }
 
@@ -190,7 +183,9 @@ impl Session {
             snapshots,
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
-            spilling: crate::spilling::Spilling::default(),
+            spilling: crate::spilling::Moving::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            saving: crate::spilling::Moving::default(),
             #[cfg(not(target_arch = "wasm32"))]
             takes: crate::sound_take::Takes::default(),
             record,
@@ -200,6 +195,7 @@ impl Session {
             recording: Arc::default(),
             project: Mutex::new(project),
             stores: AtomicU64::new(0),
+            left: AtomicBool::new(false),
             view: Mutex::new(view),
             presence: Mutex::default(),
             work: Work::default(),
@@ -344,9 +340,7 @@ impl Session {
     /// its way out, a frame being drawn.
     pub(crate) fn leave(&self, captures: &Captures) {
         sw_jobs::leave(self, captures);
-        if let Err(error) = captures.close() {
-            marks::project_failed("closed", &error);
-        }
+        crate::quitting::close(captures);
     }
 
     /// Runs `change` on the view, and notes it when the view is another one then.

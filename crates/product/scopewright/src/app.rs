@@ -6,6 +6,7 @@
 
 mod closed;
 mod opened;
+mod quit;
 
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
@@ -575,6 +576,10 @@ impl eframe::App for App {
         self.settings.projects_folder = self.dialogs.folders.of(PickKind::Project);
         self.settings.audio_folder = self.dialogs.folders.of(PickKind::Audio);
         eframe::set_value(storage, eframe::APP_KEY, &self.settings);
+    }
+
+    fn on_exit(&mut self) {
+        self.quit();
     }
 
     fn persist_egui_memory(&self) -> bool {

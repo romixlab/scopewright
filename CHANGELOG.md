@@ -53,6 +53,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - "Not recording" bands after a stopped source grow only while another source records (TL-276).
 - A short recording of a sound card no longer reads as long as another recording on its track (TL-296).
 - A burst's energy reads in FS²·s, not seconds, in the table, histogram and tooltip (TL-15, TL-18).
+- Quitting ends the recordings and closes every open project's file properly, not as after a crash (PLAT-8).
 
 ## [0.33.0] - 2026-12-22
 

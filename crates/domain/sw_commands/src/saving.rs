@@ -19,6 +19,7 @@ use crate::calls::{connection, wrong_state};
 use crate::joining;
 use crate::lock::locked;
 use crate::project::{self, NO_FILES, Saved};
+use crate::spilling::Claim;
 use crate::state::Session;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -73,11 +74,15 @@ pub(crate) async fn save(session: &Arc<Session>, cx: &CallContext, (path, layout
     let actor = me.id;
     let (answer, answered) = futures_channel::oneshot::channel();
     let task = Arc::clone(session);
+    // one save runs at a time, so it is free here
+    let claim = Claim::new(session, |session| &session.saving);
     let work = Box::pin(async move {
         let saved = match task.spilling.ended().await {
             Ok(()) => run(&task, (to, layout.as_ref()), (job, actor)).await,
             Err(error) => Err(error),
         };
+        // before the job ends, which lets the next save start
+        drop(claim);
         ended(&task, job, &saved);
         // A caller gone meanwhile finds the save in the job.
         answer.send(saved).ok();

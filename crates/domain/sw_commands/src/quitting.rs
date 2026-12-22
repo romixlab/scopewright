@@ -1,0 +1,96 @@
+//! The end of a session with its process (PLAT-8): the runs of its project end and the store closes, so its file ends
+//! with its final index, as after a close of the project.
+//!
+//! [quit] ends each session while its work still runs; a session let go of without it ends in [dropped]. Either way a
+//! session ends once. An untitled project with something in it spills to the untitled folder first, to be offered back
+//! at the next start; one with nothing goes with its file. Unlike a close that discards, nothing is taken back.
+
+use crate::lock::locked;
+use crate::process::Process;
+use crate::project::Project;
+use crate::state::Session;
+use crate::{marks, memory};
+use std::sync::MutexGuard;
+use std::sync::atomic::Ordering;
+use sw_capture::Captures;
+use sw_session::Tapes;
+
+/// Ends every open session of `process`, one after the other. A spill or a save that runs goes on to its end first, as
+/// it moves the store.
+pub(crate) fn quit(process: &Process) {
+    for session in process.sessions() {
+        if session.left.swap(true, Ordering::AcqRel) {
+            continue;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            moves_ended(&session);
+            // the sound cards' takes place their runs before the runs close, through the tapes (DEV-19)
+            crate::sound_take::stop(&session);
+        }
+        let mut project = locked(&session.project);
+        end(&session, project.as_mut(), session.tapes(), |captures| session.leave(captures));
+    }
+}
+
+/// Waits until neither a save nor a spill of `session` runs.
+#[cfg(not(target_arch = "wasm32"))]
+fn moves_ended(session: &Session) {
+    for moves in [&session.saving, &session.spilling] {
+        if let Err(error) = futures_lite::future::block_on(moves.ended()) {
+            marks::project_failed("waited for", &error);
+        }
+    }
+}
+
+/// Ends `session` as it drops, unless [quit] did. No job of its own runs any more, as each holds it. After a panic the
+/// file stays as after a crash, since what the panic left half done is not known.
+pub(crate) fn dropped(session: &Session) {
+    if session.left.swap(true, Ordering::AcqRel) || std::thread::panicking() {
+        return;
+    }
+    // Nobody else holds the session, so only a lock a panic poisoned is refused.
+    let (Ok(mut project), Ok(tapes)) = (session.project.try_lock(), session.tapes.try_lock()) else {
+        return;
+    };
+    end(session, project.as_mut(), tapes, close);
+}
+
+/// Ends the recording and the runs of `tapes`, stores and spills an untitled `project` that holds something, and lets go
+/// of the store with `leave`. What a saved project has unsaved stays so: only a save puts it on the project's tapes.
+fn end(session: &Session, project: Option<&mut Project>, mut tapes: MutexGuard<'_, Tapes>, leave: impl FnOnce(&Captures)) {
+    let now = session.clock.now();
+    tapes.stop_recording(now);
+    if let Err(error) = tapes.close_runs(now) {
+        marks::project_failed("ended", &error);
+    }
+    let empty = tapes.list().is_empty() && !tapes.has_items();
+    let untitled = project.filter(|project| project.untitled_now());
+    // its file must list its tapes: the next start removes one that holds none
+    if untitled.is_some()
+        && let Err(error) = tapes.store()
+    {
+        marks::project_failed("stored", &error);
+    }
+    let captures = tapes.captures().clone();
+    session.swapped(&tapes);
+    drop(tapes);
+    let Some(project) = untitled else {
+        return leave(&captures);
+    };
+    let dropped = empty || project.ended();
+    if !dropped {
+        memory::kept_at_end(project, &captures);
+    }
+    leave(&captures);
+    if dropped {
+        project.drop_scratch();
+    }
+}
+
+/// Closes the store of `captures`; one that fails is logged, its file as after a crash.
+pub(crate) fn close(captures: &Captures) {
+    if let Err(error) = captures.close() {
+        marks::project_failed("closed", &error);
+    }
+}
