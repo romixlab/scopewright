@@ -1,0 +1,47 @@
+/* Portwright panel mockups. Tokens of eventfull and vhrd_egui, 1 CSS px = 1 egui point. */
+@font-face { font-family: Mono; src: url(fonts/JetBrainsMonoNL-Regular.ttf); }
+@font-face { font-family: Mono; font-weight: 700; src: url(fonts/JetBrainsMonoNL-Bold.ttf); }
+@font-face { font-family: Sans; src: url(fonts/IBMPlexSans-Regular.ttf); }
+@font-face { font-family: Sans; font-weight: 600; src: url(fonts/IBMPlexSans-SemiBold.ttf); }
+.dark { --bg:#0f0f10; --surface:#161617; --stripe:#131314; --raised:#1e1e20; --well:#101011; --grid:#1f1f21; --line:#2c2c2f; --line2:#48484c; --hover:#2c2c2e;
+  --ink:#ececec; --ink2:#c4c4c6; --ink3:#8e8e92; --ink4:#505054; --accent:#f24c44; --wash:#ffffff14; --on:#0f0f10;
+  --error:#ff6d87; --errorbg:#3a1620; --warn:#e8b46a; --warnbg:#33260f; --good:#58cd78; --goodbg:#58cd7822; --info:#7ab4fe; --infobg:#7ab4fe20; --off:#505054;
+  --volt:#d5ec6e; --amp:#fdb12c; --watt:#b94dfb; --data:#3499ba; --sbu:#9983e9; --cc:#78f1f8; --hdr:#a3876e; --vio:#d266a1; --shadow:0 8px 28px #000a; }
+.light { --bg:#fff; --surface:#f6f6f6; --stripe:#fafafa; --raised:#fff; --well:#fff; --grid:#ededee; --line:#dcdcde; --line2:#b0b0b5; --hover:#e9e9ea;
+  --ink:#1a1a1a; --ink2:#4a4a4c; --ink3:#6e6e72; --ink4:#b4b4b8; --accent:#c8141c; --wash:#00000012; --on:#fff;
+  --error:#a9043e; --errorbg:#fbe3ea; --warn:#775403; --warnbg:#fbecd2; --good:#046e30; --goodbg:#046e3018; --info:#0159ae; --infobg:#0159ae16; --off:#b4b4b8;
+  --volt:#6f7122; --amp:#bf8115; --watt:#6d45a1; --data:#0b98de; --sbu:#763df3; --cc:#076b6f; --hdr:#6b4b3c; --vio:#e832bd; --shadow:0 8px 28px #0003; }
+* { box-sizing:border-box; }
+body { margin:0; padding:20px 24px 28px; background:var(--bg); color:var(--ink); font:13px/18px Sans; width:max-content; min-width:100vw; }
+h1 { font:600 20px/26px Sans; margin:0 0 2px; } h2 { font:600 14px/18px Sans; margin:26px 0 8px; } p { margin:0 0 10px; max-width:880px; color:var(--ink2); }
+.cap { font:11px/15px Sans; color:var(--ink3); } .mono { font-family:Mono; }
+nav { display:flex; gap:2px; margin:0 0 14px; font:12px/18px Sans; } nav a { color:var(--ink3); text-decoration:none; padding:2px 8px; border-bottom:2px solid transparent; } nav a:hover { background:var(--hover); color:var(--ink); } nav a.on { color:var(--ink); border-color:var(--accent); }
+.wrap { display:flex; flex-wrap:wrap; max-width:var(--ww,1320px); gap:22px 20px; align-items:flex-start; }
+.case > .cap { margin-bottom:5px; color:var(--ink2); }
+/* card */
+.card { background:var(--surface); border:1px solid var(--line); border-radius:6px; overflow:hidden; position:relative; }
+.card > header { height:40px; display:flex; align-items:center; gap:9px; padding:0 8px 0 10px; border-bottom:1px solid var(--line); }
+.card > header .mk { width:4px; height:22px; border-radius:1px; flex:none; }
+.card > header .nm { font:12px/15px Mono; } .card > header .sb { font:11px/14px Sans; color:var(--ink3); white-space:nowrap; }
+.card > header .sp { flex:1; }
+.card > footer { min-height:26px; display:flex; align-items:center; gap:8px; padding:4px 10px; border-top:1px solid var(--line); font:11px/16px Sans; color:var(--ink3); white-space:nowrap; }
+.st { display:inline-flex; align-items:center; gap:3px; font:11px/14px Mono; white-space:nowrap; }
+.ib { width:26px; height:26px; border-radius:3px; display:grid; place-items:center; color:var(--ink3); cursor:pointer; flex:none; } .ib:hover { background:var(--hover); color:var(--ink); }
+.why { border-bottom:1px dotted var(--ink3); cursor:help; } .why:hover { color:var(--ink); }
+.t-good { color:var(--good); } .t-error { color:var(--error); } .t-warn { color:var(--warn); } .t-info { color:var(--info); } .t-off { color:var(--ink3); }
+/* segments */
+.seg { display:inline-flex; height:24px; border:1px solid var(--line2); border-radius:3px; background:var(--well); overflow:hidden; font:12px/22px Sans; }
+.seg > span { padding:0 9px; color:var(--ink2); cursor:pointer; position:relative; white-space:nowrap; display:inline-flex; align-items:center; gap:5px; } .seg > span + span { border-left:1px solid var(--line); }
+.seg > span:hover { background:var(--hover); color:var(--ink); } .seg > .on { background:var(--wash); color:var(--ink); } .seg > .on::after { content:""; position:absolute; left:0; right:0; bottom:0; height:2px; background:var(--accent); }
+.seg > .no, .no { background-image:repeating-linear-gradient(135deg,var(--line) 0 1px,transparent 1px 5px); color:var(--ink4) !important; cursor:not-allowed; }
+/* svg text */
+svg { display:block; } svg * { pointer-events:none; } svg .hit { pointer-events:all; fill:transparent; } svg .hit[data-act] { cursor:pointer; } svg .hit[data-drag] { cursor:ew-resize; } svg .hit[data-drag=limit] { cursor:ns-resize; }
+svg .hit:focus { outline:none; } svg .hit:focus-visible { stroke:var(--accent); stroke-width:1.5; }
+svg .hit:hover, svg .hit.hl { fill:var(--ink); fill-opacity:.07; } svg .hit.hl { stroke:var(--ink3); stroke-width:1; }
+svg text { font:11px Mono; fill:var(--ink2); } svg .s { font:12px Sans; } svg .c { font:11px Sans; fill:var(--ink3); } svg .k { font:10px Mono; fill:var(--ink3); } svg .b { font-weight:700; fill:var(--ink); }
+svg .big { font:700 22px Mono; fill:var(--ink); } svg .mid { font:700 13px Mono; fill:var(--ink); } svg .u { fill:var(--ink3); font-weight:400; }
+/* tooltip */
+#tip { position:fixed; z-index:50; background:var(--raised); border:1px solid var(--ink4); border-radius:2px; box-shadow:var(--shadow); padding:6px 9px 7px; font:12px/16px Sans; max-width:320px; pointer-events:none; visibility:hidden; }
+#tip .t { display:flex; font:600 13px/17px Sans; } #tip .t b { margin-left:auto; padding-left:18px; font:700 12px/17px Mono; } #tip .l { color:var(--ink2); } #tip .f { margin-top:5px; padding-top:4px; border-top:1px solid var(--line); color:var(--ink3); font-size:11px; }
+.stip { position:absolute; z-index:5; background:var(--raised); border:1px solid var(--ink4); border-radius:2px; box-shadow:var(--shadow); padding:6px 9px 7px; font:12px/16px Sans; white-space:nowrap; pointer-events:none; }
+.stip .f { margin-top:5px; padding-top:4px; border-top:1px solid var(--line); color:var(--ink3); font-size:11px; } .stip .t { display:flex; align-items:center; font:600 13px/17px Sans; } .stip .t b { margin-left:auto; padding-left:18px; font:700 12px/17px Mono; } .stip .l { color:var(--ink2); } .stip .sq { width:9px; height:9px; margin-right:7px; }

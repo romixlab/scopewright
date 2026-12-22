@@ -1,0 +1,7 @@
+// Small sizes: every panel as a line at the bottom of a window, what goes when room gets short, and the narrow strip.
+const cs = (cap, draw, s, run) => `<div class="case"><div class="cap">${cap}</div>${card(draw, s, { run })}</div>`;
+const keys = Object.keys(CASES), old = { fw: '0.24.0' };
+page('Small sizes', 'A panel folds to one line of 28 points: its light, its lane of the last 8 s, its value and the one control used most, always in the same columns. All lines together are the compact view. A narrow edge gets the strip.',
+  `<h2>One line per panel, at the bottom of a window</h2><div class="wrap">${keys.map((k, j) => cs(CASES[k][0], linesCard, Object.assign(CASES[k][1](), k === 'phone' ? old : {}), j === 0)).join('')}</div>`
+  + `<h2>When room gets short</h2><p>First the second fact goes, then the lane, then the name. The light, the value and the control stay. The rest is in the tooltip.</p><div class="wrap">${[640, 440, 280, 236].map(w => cs(w + ' points', linesCard, Object.assign(CASES.phone[1](), { w }), w === 440)).join('')}</div>`
+  + `<h2>The narrow strip, 64 points</h2><div class="wrap">${keys.map((k, j) => `<div class="case" style="width:112px"><div class="cap">${{ live: 'live', phone: 'with a limit', pd: 'PD contract', cycle: 'power cycle', trip: 'tripped', vin: '9 V: refused', off: 'all off', wait: 'reading', gone: 'gone' }[k]}</div>${card(stripCard, CASES[k][1](), { run: j === 0 })}</div>`).join('')}</div>`);
