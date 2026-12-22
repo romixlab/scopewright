@@ -75,16 +75,21 @@ pub struct SourceText {
     pub tags: Vec<(String, String)>,
 }
 
-/// The text a sound track's lane shows of `source`.
-pub fn source_text(source: &SoundSourceOwned) -> SourceText {
+/// The rate, sample format and channels of `source`, for its lane's head: `48 kHz · 24-bit · 2 channels`.
+pub fn facts_text(source: &SoundSourceOwned) -> String {
     let channels = source.channels.get();
     let channels = if channels == 1 {
         "1 channel".to_owned()
     } else {
         format!("{channels} channels")
     };
+    format!("{} · {} · {channels}", rate_text(source.rate), depth(source))
+}
+
+/// The text a sound track's lane shows of `source`.
+pub fn source_text(source: &SoundSourceOwned) -> SourceText {
     let container = container_name(source.container.as_str());
-    let line = format!("sound · {container} · {} · {} · {channels}", rate_text(source.rate), depth(source));
+    let line = format!("sound · {container} · {}", facts_text(source));
     let mut file = vec![
         ("container".to_owned(), container),
         ("codec".to_owned(), source.codec.as_str().to_owned()),

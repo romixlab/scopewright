@@ -228,6 +228,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-315 A live recording's spectrogram keeps up](features/tl/TL-315-live-spectrogram.md): A spectrogram begun during a recording shows its lane at once and follows the newest sample, for any series.
 - ✅ [TL-316 Several timelines, each its own place](features/tl/TL-316-several-timelines.md): Each timeline of a project keeps its own window, playhead and scroll; keys and the transport go to the active one.
 - ✅ [TL-317 Lane menu panel](features/tl/TL-317-lane-menu-panel.md): Analyses are tiles in the lane's menu, and a result's settings stay open as sliders and choices.
+- ✅ [TL-318 Lane fold settings](features/tl/TL-318-lane-fold-settings.md): Two settings say whether timeline lanes fold to one line and how high a folded lane is.
+- ✅ [TL-320 Lane heads say what the lane holds](features/tl/TL-320-lane-facts.md): Each lane's head says in a few words what the lane holds or how it was made, and explains it on hover.
 
 ## Decoding (`DEC`)
 

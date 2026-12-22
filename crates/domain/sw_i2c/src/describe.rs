@@ -1,7 +1,7 @@
 //! An I2C transaction of a bus's track as a person and an agent read it (I2C-2, AI-20): its bytes as a bus monitor
 //! shows them, its class by outcome, its facts as rows and fields.
 
-use sw_describe::{Describe, Description, ItemKind};
+use sw_describe::{Describe, Description, Holds, ItemKind};
 use sw_items::ITEMS_CRATE;
 use sw_items::i2c::{I2C_CALL_PATH, I2cCallOwned, I2cOutcomeOwned, address_text};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
@@ -28,6 +28,13 @@ fn class_of(outcome: &I2cOutcomeOwned) -> u8 {
 impl Describe for CallDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: ITEMS_CRATE, path: I2C_CALL_PATH }
+    }
+
+    fn holds(&self) -> Option<Holds> {
+        Some(Holds {
+            text: "I2C transactions",
+            hover: "Each transaction this app made on the bus, from the request to its answer.",
+        })
     }
 
     fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {

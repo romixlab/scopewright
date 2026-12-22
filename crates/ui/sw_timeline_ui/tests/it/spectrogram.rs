@@ -222,7 +222,7 @@ fn a_second_spectrogram_of_a_sound_is_a_lane_of_its_own_whose_head_names_what_di
     let [one, two] = computed_n(&mut h, &commands);
     assert_ne!(one.output.track, two.output.track, "a lane each");
     assert!(h.state().panel.lane_rect(two.output.track).is_some(), "the second drawn");
-    assert!(h.query_by_label("FFT 4096").is_none(), "nothing differs yet: no head names a setting");
+    assert!(h.query_by_label("FFT 4096").is_none(), "nothing differs yet: the heads say their numbers");
 
     open_menu(&mut h, two.output.track);
     slide(&mut h, "FFT size", "1024 ");
@@ -249,7 +249,7 @@ fn a_second_spectrogram_of_a_sound_is_a_lane_of_its_own_whose_head_names_what_di
     choose(&mut h, "Remove spectrogram");
     let [left] = computed_n(&mut h, &commands);
     assert_eq!(left, one, "the first lane is left");
-    assert!(h.query_by_label("FFT 4096").is_none(), "alone again: nothing to tell apart");
+    assert!(named(&h, "FFT 4096", one.output.track), "alone again: its head still says its FFT size");
 }
 
 /// A spectrogram is left out of a save by default (TL-230): its lane's head shows the hatched band of a run kept in
@@ -426,6 +426,13 @@ fn a_stereo_sounds_spectrogram_switches_its_channel_in_its_head() {
     choose(&mut h, "Spectrogram");
     let first = computed(&mut h, &commands);
 
+    h.run_steps(2);
+    let head = h.state().panel.head_rect(first.output.track).expect("on screen");
+    let switch = h.get_by_label(CHANNEL_SWITCH).rect();
+    assert!(
+        switch.top() >= head.top() + NAME_LINE_PX,
+        "under the lane's name, which it would cut (TL-215): {switch:?} in {head:?}"
+    );
     choose(&mut h, CHANNEL_SWITCH);
     assert_eq!(h.get_by_label("Channel 1").accesskit_node().toggled(), Some(Toggled::True), "the one that holds");
     choose(&mut h, "Channel 2");
@@ -438,6 +445,10 @@ fn a_stereo_sounds_spectrogram_switches_its_channel_in_its_head() {
 
 /// The bar of the levels a heat map's colours cover, in its lane's menu.
 const LEVELS: &str = "Levels shown";
+
+/// The height of a head's first line, which holds the lane's name.
+const NAME_LINE_PX: f32 = 20.0;
+
 /// What the head's channel switch is called.
 const CHANNEL_SWITCH: &str = "Spectrogram channel";
 

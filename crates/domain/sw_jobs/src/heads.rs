@@ -1,6 +1,6 @@
 //! What the head of a result lane says (TL-249): a track that takes an analysis several times has a result lane per
 //! run of it, and each head names the settings that set it apart from its siblings, "FFT 1024 · Blackman-Harris". A
-//! lane alone says nothing, and one whose siblings differ in nothing says its number. A span analysis's head always
+//! lane alone says the setting that matters most, "FFT 1024", and one whose siblings differ in nothing its number. A span analysis's head always
 //! names its span, "10 ms – 30 ms", and its siblings' say "whole track" (TL-255).
 
 use crate::filter::filtered;
@@ -8,7 +8,9 @@ use crate::offers::Known;
 use crate::words::{span_words, time_words};
 use std::collections::BTreeMap;
 use sw_api_types::{TimeRange, TrackId, TrackRef};
-use sw_session_api::{BurstsSettings, HeatMapSettingsOwned, Operator, OperatorSettingsOwned, RateSettingsOwned, ResultLane, Thresholds};
+use sw_session_api::{
+    BurstsSettings, FieldFilterOwned, HeatMapSettingsOwned, Operator, OperatorSettingsOwned, RateSettingsOwned, ResultLane, Thresholds,
+};
 
 /// What a result lane over every run whole says beside a span analysis's.
 const WHOLE: &str = "whole track";
@@ -59,21 +61,29 @@ pub fn channel_switches(store: &sw_capture::eventfull_store::Store, known: &Know
     switches
 }
 
-/// A result lane of one kind: its input, its number, its output track, whether it covers a span alone, and its span
-/// and settings in words, in the kind's order.
+/// A lane's settings in words.
+struct Said {
+    /// The one that matters most, what the lane says alone; empty: nothing.
+    brief: String,
+    /// All of them, in the kind's order.
+    facets: Vec<String>,
+}
+
+/// A result lane of one kind: its input, its number, its output track, whether it covers a span alone, what it says
+/// alone, and its span and settings in words, in the kind's order.
 struct Lane {
     input: TrackRef,
     lane: ResultLane,
     output: TrackId,
     spans: bool,
+    brief: String,
     facets: Vec<String>,
 }
 
 /// One part of a result lane: its input, its lane, its output track, its span and its settings in words.
-type Part = (TrackRef, ResultLane, TrackId, Option<TimeRange>, Vec<String>);
+type Part = (TrackRef, ResultLane, TrackId, Option<TimeRange>, Said);
 
-/// The heads of the result lanes in `known` that have a sibling, another lane of the same kind over the same track, or
-/// that cover a span alone.
+/// The heads of the result lanes in `known`.
 pub fn of(known: &Known) -> Vec<Head> {
     let mut heads = Vec::new();
     #[cfg(not(target_arch = "wasm32"))]
@@ -88,10 +98,7 @@ pub fn of(known: &Known) -> Vec<Head> {
     heads.extend(siblings("bursts", lanes));
     let lanes = known.rates.iter().map(|r| (r.input, r.lane, r.output.track, r.span, rate(&r.settings)));
     heads.extend(siblings("rate", lanes));
-    let lanes = known
-        .filters
-        .iter()
-        .map(|f| (f.input, f.lane, f.output.track, f.span, vec![filtered(&f.settings.filter)]));
+    let lanes = known.filters.iter().map(|f| (f.input, f.lane, f.output.track, f.span, filter(&f.settings.filter)));
     heads.extend(siblings("filter", lanes));
     let lanes = known.heat_maps.iter().map(|h| (h.input, h.lane, h.output.track, h.span, heat_map(&h.settings)));
     heads.extend(siblings("heat map", lanes));
@@ -100,22 +107,22 @@ pub fn of(known: &Known) -> Vec<Head> {
     heads
 }
 
-/// The heads of the lanes of `kind` among `parts`, a result per run each, where a track has more than one or one
-/// covers a span. The span is the first facet, named wherever a lane of the track has one.
+/// The heads of the lanes of `kind` among `parts`, a result per run each. The span is the first facet, named wherever a lane of the track has one.
 fn siblings(kind: &str, parts: impl Iterator<Item = Part>) -> Vec<Head> {
     let mut by_track: BTreeMap<TrackId, Vec<Lane>> = BTreeMap::new();
-    for (input, lane, output, span, facets) in parts {
+    for (input, lane, output, span, Said { brief, facets }) in parts {
         let lanes = by_track.entry(input.track).or_default();
         if !lanes.iter().any(|known| known.lane == lane) {
             let over = span.map_or_else(|| WHOLE.to_owned(), span_words);
             let facets = core::iter::once(over).chain(facets).collect();
-            lanes.push(Lane { input, lane, output, spans: span.is_some(), facets });
+            lanes.push(Lane { input, lane, output, spans: span.is_some(), brief, facets });
         }
     }
     let mut heads = Vec::new();
     for lanes in by_track.into_values() {
         let spans = lanes.iter().any(|lane| lane.spans);
-        if lanes.len() < 2 && !spans {
+        if let ([lane], false) = (lanes.as_slice(), spans) {
+            heads.extend(alone(kind, lane));
             continue;
         }
         let differ = |at: usize| lanes.iter().any(|lane| lane.facets.get(at) != lanes.first().and_then(|first| first.facets.get(at)));
@@ -125,6 +132,12 @@ fn siblings(kind: &str, parts: impl Iterator<Item = Part>) -> Vec<Head> {
         heads.extend(lanes.iter().map(|lane| head(kind, (lane, lanes.len() < 2), &differing)));
     }
     heads
+}
+
+/// The head of `lane` of `kind`, the only one of its track, over every run whole; none where it has nothing to say.
+fn alone(kind: &str, lane: &Lane) -> Option<Head> {
+    let hover = format!("The settings of this {kind}: {}", lane.facets.join(", "));
+    (!lane.brief.is_empty()).then(|| Head { track: lane.output, text: lane.brief.clone(), hover })
 }
 
 /// The head of `lane` of `kind`, alone on its track or not, naming its settings at `differing`.
@@ -154,7 +167,7 @@ fn head(kind: &str, (lane, alone): (&Lane, bool), differing: &[usize]) -> Head {
 
 /// A spectrogram's settings in words: its FFT size, window, overlap, engine and channel.
 #[cfg(not(target_arch = "wasm32"))]
-fn spectrogram(settings: sw_session_api::SpectrogramSettings) -> Vec<String> {
+fn spectrogram(settings: sw_session_api::SpectrogramSettings) -> Said {
     use crate::spectrogram::{ENGINES, OVERLAPS, WINDOWS};
     let fft = settings.fft.get();
     let eighths = settings.overlap.get().saturating_mul(8) / fft.max(1);
@@ -165,17 +178,26 @@ fn spectrogram(settings: sw_session_api::SpectrogramSettings) -> Vec<String> {
     let window = WINDOWS.iter().find(|w| w.0 == settings.window).map_or("window ?", |w| w.1);
     let engine = ENGINES.iter().find(|e| e.0 == settings.engine).map_or("engine ?", |e| e.1);
     let channel = format!("channel {}", settings.channel.saturating_add(1));
-    vec![format!("FFT {fft}"), window.to_owned(), overlap, engine.to_owned(), channel]
+    let brief = format!("FFT {fft}");
+    Said {
+        facets: vec![brief.clone(), window.to_owned(), overlap, engine.to_owned(), channel],
+        brief,
+    }
 }
 
 /// Bursts' settings in words: the channel, the envelope and background, the criteria, the gap, the longest burst and
 /// the centroid's FFT.
-fn bursts(settings: BurstsSettings) -> Vec<String> {
+fn bursts(settings: BurstsSettings) -> Said {
     let criterion = |name: &str, thresholds: Option<Thresholds>| match thresholds {
         Some(t) => format!("{name} {}/{}", crate::bursts::db(t.on.get()), crate::bursts::db(t.off.get())),
         None => format!("no {name}"),
     };
-    vec![
+    let brief = match (settings.level, settings.ratio) {
+        (Some(level), _) => format!("over {}FS", crate::bursts::db(level.on.get())),
+        (None, Some(ratio)) => format!("{} over background", crate::bursts::db(ratio.on.get())),
+        (None, None) => String::new(),
+    };
+    let facets = vec![
         format!("channel {}", settings.channel),
         format!("envelope {}", crate::bursts::time(settings.short)),
         format!("background {}", crate::bursts::time(settings.long)),
@@ -184,23 +206,31 @@ fn bursts(settings: BurstsSettings) -> Vec<String> {
         format!("gap {}", crate::bursts::time(settings.gap)),
         format!("longest {}", crate::bursts::time(settings.longest)),
         format!("centroid FFT {}", settings.fft.get()),
-    ]
+    ];
+    Said { brief, facets }
 }
 
 /// A rate's settings in words: its window, its step and its filter.
-fn rate(settings: &RateSettingsOwned) -> Vec<String> {
+fn rate(settings: &RateSettingsOwned) -> Said {
     let filter = settings.filter.as_ref().map_or_else(|| "every event".to_owned(), filtered);
-    vec![
-        format!("window {}", time_words(settings.window)),
-        format!("step {}", time_words(settings.step)),
-        filter,
-    ]
+    let window = time_words(settings.window);
+    Said {
+        brief: format!("per {window}"),
+        facets: vec![format!("window {window}"), format!("step {}", time_words(settings.step)), filter],
+    }
+}
+
+/// A filter's settings in words: what it passes.
+fn filter(settings: &FieldFilterOwned) -> Said {
+    let brief = filtered(settings);
+    Said { facets: vec![brief.clone()], brief }
 }
 
 /// A heat map's settings in words: its window, its step and its bins.
-fn heat_map(settings: &HeatMapSettingsOwned) -> Vec<String> {
-    vec![
-        format!("window {}", time_words(settings.window)),
+fn heat_map(settings: &HeatMapSettingsOwned) -> Said {
+    let window = time_words(settings.window);
+    let facets = vec![
+        format!("window {window}"),
         format!("step {}", time_words(settings.step)),
         crate::heat_map::counted(settings),
         if settings.low_end_on_top {
@@ -209,15 +239,18 @@ fn heat_map(settings: &HeatMapSettingsOwned) -> Vec<String> {
             "lowest bin at the bottom"
         }
         .to_owned(),
-    ]
+    ];
+    let brief = format!("{} per {window}", settings.field.as_str());
+    Said { brief, facets }
 }
 
 /// An operator's settings in words: what it takes.
-fn operator(settings: &OperatorSettingsOwned) -> Vec<String> {
-    match settings.operator {
-        Operator::Channel(channel) => vec![format!("channel {}", channel.get().saturating_add(1))],
-        Operator::Unknown(_) => Vec::new(),
-    }
+fn operator(settings: &OperatorSettingsOwned) -> Said {
+    let brief = match settings.operator {
+        Operator::Channel(channel) => format!("channel {}", channel.get().saturating_add(1)),
+        Operator::Unknown(_) => return Said { brief: String::new(), facets: Vec::new() },
+    };
+    Said { facets: vec![brief.clone()], brief }
 }
 
 #[cfg(test)]
@@ -242,12 +275,15 @@ mod tests {
     }
 
     #[test]
-    fn a_lane_alone_says_nothing() {
+    fn a_lane_alone_says_the_setting_that_matters_most() {
         let known = Known {
             bursts: vec![found(0, 2, BurstsSettings::DEFAULT)],
             ..Known::default()
         };
-        assert_eq!(of(&known), []);
+        let heads = of(&known);
+        let [head] = heads.as_slice() else { panic!("one head: {heads:?}") };
+        assert_eq!((head.track, head.text.as_str()), (TrackId(2), "over -70 dBFS"));
+        assert!(head.hover.contains("gap 5 ms"), "every setting on hover: {}", head.hover);
     }
 
     #[test]

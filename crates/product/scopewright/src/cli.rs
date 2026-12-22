@@ -349,6 +349,8 @@ mod tests {
             "updates.stall_timeout",
             "start.demo_loop",
             "timeline.spectrogram_levels",
+            "timeline.fold_lanes",
+            "timeline.folded_height",
         ];
         let sections = [
             "mcp",

@@ -2,7 +2,9 @@
 //! with the session from frame to frame.
 
 use crate::comments::Sending;
+use crate::facts::Facts;
 use crate::head::Heads;
+use crate::lane_folds::LaneFolds;
 use crate::play::Playback;
 use crate::{compared, described, folds, glide, hints, linked, notes, place, transport};
 use eventfull_gpu::GpuLanes;
@@ -20,7 +22,7 @@ use sw_api_types::TrackId;
 use sw_api_types::ww_si::Secs;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_capture::Captures;
-use sw_capture::eventfull_store::LaneTrack;
+use sw_capture::eventfull_store::{LaneTrack, Store};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use ve_theme::Tokens;
@@ -36,6 +38,8 @@ pub(crate) struct Drawn {
     /// The count of the session's stores it was built on ([Commands::stores]); another count rebuilds it.
     pub(crate) stores: u64,
     pub(crate) timeline: Timeline,
+    /// The store the timeline reads.
+    store: Arc<Store>,
     /// The project it draws, as the tile's places tell it from the others.
     pub(crate) home: place::Home,
     /// The captures the timeline reads, where a played file's sound is read too.
@@ -66,6 +70,10 @@ pub(crate) struct Drawn {
     /// The heat-map lanes set falling as they first showed, at most a session's `HEAT_MAPS_MAX` (TL-266): a turn in
     /// a lane's menu after that stands.
     fallen: Vec<TrackId>,
+    /// How lanes fold by the app's settings, as last set in the layout (TL-318).
+    lane_folds: LaneFolds,
+    /// What the lanes' heads were given to say (TL-320).
+    facts: Facts,
     /// The lanes marked failed in the last frame.
     failed: Vec<LaneTrack>,
 }
@@ -108,12 +116,14 @@ impl Drawn {
         timeline.set_comments(Some(CommentView::new(key)));
         timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
-        let (layout, kept) = compared::Kept::of(commands, "session");
+        let lane_folds = LaneFolds::given(ctx);
+        let (layout, kept) = compared::Kept::of(commands, ("session", lane_folds));
         // a lane the project keeps settings of has had its axis set, and a person may have turned it since
         let fallen = layout.lanes.iter().map(|lane| lane.track).collect();
         let mut drawn = Self {
             stores,
             timeline,
+            store: Arc::clone(captures.store()),
             home: place::Home::of(session, &captures),
             #[cfg(not(target_arch = "wasm32"))]
             captures: captures.clone(),
@@ -129,6 +139,8 @@ impl Drawn {
             run_end: Tick(commands.now().raw()),
             folds: None,
             fallen,
+            lane_folds,
+            facts: Facts::new(Arc::clone(commands.describers())),
             failed: Vec::new(),
         };
         if places.put(&mut drawn)? && commands.records() {
@@ -173,6 +185,7 @@ impl Drawn {
     ) -> Result<(Chosen, egui::Rect), String> {
         self.timeline.set_project_colours(Some(project_colours(ui, commands)));
         self.timeline.set_levels_default(crate::levels::given(ui.ctx()));
+        self.lane_folds.follow(ui.ctx(), &mut self.layout);
         #[cfg(not(target_arch = "wasm32"))]
         self.drive(ui.ctx(), playback)?;
         self.follow(now, playback)?;
@@ -199,12 +212,15 @@ impl Drawn {
                 switched = Some(chosen);
             }
         };
-        let named = (!heads.is_empty()).then_some(&mut named as &mut dyn HeadExtras);
+        let named = (!heads.no_switch()).then_some(&mut named as &mut dyn HeadExtras);
         let response = self
             .timeline
             .show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, named)
             .map_err(|e| e.to_string())?;
         ui.advance_cursor_after_rect(rect);
+        if self.facts.give(&mut self.timeline, &self.store, &heads.texts) {
+            ui.ctx().request_repaint();
+        }
         self.lanes_area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
         hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         let spanned = response.selection_action.and_then(|id| Some((id, self.view.selection().range()?)));

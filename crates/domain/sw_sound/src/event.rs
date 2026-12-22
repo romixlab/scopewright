@@ -3,7 +3,7 @@
 //! so a filter and the event table name them.
 
 use eventfull_audio_in::{EventOwned, NoticeOwned, StopCauseOwned};
-use sw_describe::{Describe, Description, FieldValue, ItemKind};
+use sw_describe::{Describe, Description, FieldValue, Holds, ItemKind};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 
 /// The crate that defines a stream's event.
@@ -25,6 +25,13 @@ pub struct EventDescriber;
 impl Describe for EventDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: EVENT_CRATE, path: EVENT_PATH }
+    }
+
+    fn holds(&self) -> Option<Holds> {
+        Some(Holds {
+            text: "recording events",
+            hover: "What happened to the sound card's stream as it was recorded: start and stop, frames lost, gain or mute changed.",
+        })
     }
 
     fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {

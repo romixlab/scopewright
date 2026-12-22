@@ -2,6 +2,7 @@
 //! each compared project in lanes of its own. Kept with `session.set_layout` once a change of it settles, so the
 //! project opens again as it was left.
 
+use crate::lane_folds::LaneFolds;
 use eventfull_view::LayoutOwned;
 use sw_api::sw_session_api::{LAYOUT_BYTES_MAX, ViewLayoutOwned};
 use sw_commands::Commands;
@@ -20,13 +21,14 @@ pub(crate) struct Kept {
 
 impl Kept {
     /// The layout of the project `commands` shows, and its keeper; a project that holds none yet, or none this version
-    /// reads, starts with the layout named `fresh`, not kept until it changes.
-    pub(crate) fn of(commands: &Commands, fresh: &str) -> (LayoutOwned, Self) {
+    /// reads, starts with the layout named `fresh`, its lanes folding as the app's settings say, not kept until it changes.
+    pub(crate) fn of(commands: &Commands, (fresh, folds): (&str, LaneFolds)) -> (LayoutOwned, Self) {
         let held = commands
             .view_layout()
             .and_then(|bytes| Some((LayoutOwned::from_ww_bytes_owned(&bytes).ok()?, bytes)));
         let (layout, sent) = held.unwrap_or_else(|| {
-            let layout = LayoutOwned::new(fresh);
+            let mut layout = LayoutOwned::new(fresh);
+            folds.set(&mut layout);
             let bytes = layout.to_ww_bytes_owned().unwrap_or_default();
             (layout, bytes)
         });

@@ -1,4 +1,4 @@
-//! What the panel puts on a lane's head ([Heads]): the settings that set a result lane apart from its siblings, and a
+//! What the panel puts on a lane's head ([Heads]): the settings of a result lane, on its facts line, and a
 //! spectrogram's channel switch.
 
 use egui::{ScrollArea, Ui, WidgetInfo, WidgetType};
@@ -15,16 +15,16 @@ const SWITCH_PAD: egui::Vec2 = egui::vec2(2.0, 0.0);
 /// The heads' texts and switches in a frame.
 #[derive(Debug, Default)]
 pub(crate) struct Heads {
-    /// What sets each result lane apart from its siblings (TL-249).
+    /// What each result lane says of its settings (TL-249), on its head's facts line (TL-320).
     pub(crate) texts: Vec<Head>,
     /// The channel switch of each spectrogram of a series with several channels (TL-284).
     pub(crate) channels: Vec<ChannelSwitch>,
 }
 
 impl Heads {
-    /// Whether no head has anything on it.
-    pub(crate) fn is_empty(&self) -> bool {
-        self.texts.is_empty() && self.channels.is_empty()
+    /// Whether no head has a switch on it.
+    pub(crate) fn no_switch(&self) -> bool {
+        self.channels.is_empty()
     }
 
     /// Adds what the head of `track` has to `ui`, a right-to-left row; the lane menu's entry that stands for the
@@ -32,9 +32,6 @@ impl Heads {
     pub(crate) fn show(&self, track: LaneTrack, ui: &mut Ui) -> Option<LaneActionChosen> {
         let switch = self.channels.iter().find(|switch| switch.track == track.track);
         let id = switch.and_then(|switch| channel_switch(switch, ui));
-        if let Some(head) = self.texts.iter().find(|head| head.track == track.track) {
-            ui.label(&head.text).on_hover_text(&head.hover);
-        }
         Some(LaneActionChosen { track, id: id? })
     }
 }

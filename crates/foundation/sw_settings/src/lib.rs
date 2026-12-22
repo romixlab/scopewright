@@ -24,7 +24,7 @@ pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
 pub use start::StartSettings;
-pub use timeline::{SpectrogramLevels, TimelineSettings};
+pub use timeline::{FoldedHeight, SpectrogramLevels, TimelineSettings};
 pub use updates::{UpdatesChannel, UpdatesMode, UpdatesSettings};
 
 use schemars::JsonSchema;
@@ -140,6 +140,8 @@ mod tests {
             "updates.stall_timeout",
             "start.demo_loop",
             "timeline.spectrogram_levels",
+            "timeline.fold_lanes",
+            "timeline.folded_height",
         ];
         assert_eq!(names, expected);
         for key in &keys {

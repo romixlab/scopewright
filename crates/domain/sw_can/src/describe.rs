@@ -3,7 +3,7 @@
 //! event table and the histogram name them.
 
 use core::fmt::Write as _;
-use sw_describe::{Describe, Description, FieldValue, ItemKind};
+use sw_describe::{Describe, Description, FieldValue, Holds, ItemKind};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_can_bus::{CanId, FrameKind, RxFrameOwned};
 
@@ -29,6 +29,13 @@ pub struct FrameDescriber;
 impl Describe for FrameDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: FRAME_CRATE, path: FRAME_PATH }
+    }
+
+    fn holds(&self) -> Option<Holds> {
+        Some(Holds {
+            text: "CAN frames",
+            hover: "Each frame received from the bus, with its identifier, length and data.",
+        })
     }
 
     fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {

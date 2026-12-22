@@ -6,6 +6,8 @@
 //! against each other gets an XY tile right of the timeline, beside its lanes (PLAT-59).
 
 use crate::drawn::{CLOCK_NAME, view_on};
+use crate::facts::Facts;
+use crate::lane_folds::LaneFolds;
 use crate::transport::{self, Ask, NOTHING_TO_PLAY, State};
 use crate::xy::PairRead;
 use crate::{app_bar, hints};
@@ -28,6 +30,7 @@ use sw_api_types::ww_si::{Micros, Secs};
 use sw_api_types::{SeriesChannel, SessionId, TrackPair};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_demo::{Camera, Director, Lane, LaneKind, XyPair};
+use sw_jobs::heads::Head;
 use ve_theme::Tokens;
 use ve_widget::context::Context;
 
@@ -67,6 +70,12 @@ const HEAT_MAP_PX: u16 = 160;
 
 /// The share of the width the XY tile takes, right of the timeline, while a scene draws two series against each other.
 const XY_SHARE: f32 = 0.45;
+
+/// The lane headers' width in a timeline of [HEAD_FROM_PX] or wider: the longest name, "Sound spectrogram", is whole
+/// beside its scale.
+const HEAD_PX: u16 = 216;
+/// The narrowest timeline that gives its lane headers [HEAD_PX]; a narrower one keeps eventfull's own width.
+const HEAD_FROM_PX: f32 = 720.0;
 
 /// The width the timeline keeps beside the XY tile: the lane headers and the start card at its full width.
 const TIMELINE_MIN_PX: f32 = 580.0;
@@ -446,6 +455,10 @@ struct Shown {
     timeline: Timeline,
     view: ViewState,
     layout: LayoutOwned,
+    /// What the lanes' heads were given to say (TL-320).
+    facts: Facts,
+    /// How the lanes made from others were made, for their heads.
+    made: Vec<Head>,
     /// The lane bodies' painter; none without a wgpu render state.
     lanes: Option<GpuLanes>,
     /// Whether the view stopped following the recording, to fit or show what the director says.
@@ -491,12 +504,17 @@ impl Shown {
         view.set_following(true).map_err(|e| e.to_string())?;
         let timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
+        let mut layout = LayoutOwned::new("demo");
+        LaneFolds::given(ctx).set(&mut layout);
+        let describers = sw_panels::commands(cx).map(|commands| Arc::clone(commands.describers())).unwrap_or_default();
         Ok(Self {
             begun,
             lanes_sized: Vec::new(),
             timeline,
             view,
-            layout: LayoutOwned::new("demo"),
+            layout,
+            facts: Facts::new(describers),
+            made: Vec::new(),
             lanes,
             fitted: false,
             marked: None,
@@ -519,7 +537,25 @@ impl Shown {
                 def.range = RangeRule::Bounds(range);
             }
         }
+        let made = lanes
+            .iter()
+            .filter_map(|lane| lane.kind.made().map(|(text, hover)| (lane.track, text, hover.to_owned())));
+        self.made = made.map(|(track, text, hover)| Head { track, text, hover }).collect();
         self.lanes_sized = lanes;
+    }
+
+    /// Gives the heads the column that shows the scenes' names whole, where `rect` has the room and no width is set.
+    fn widen_heads(&mut self, rect: egui::Rect) {
+        let heads = &mut self.layout.arrangement.head_px;
+        if heads.is_none() && rect.width() >= HEAD_FROM_PX {
+            *heads = Some(HEAD_PX);
+        }
+    }
+
+    /// Whether a stop took the cursor from `before` back to where play started.
+    fn stopped_since(&self, before: Option<Tick>) -> bool {
+        let cursor = self.view.cursor();
+        self.view.transport().playing().is_none() && cursor != before && cursor == self.view.stop_to()
     }
 
     /// Draws the scene as `director` has it, and the start card under its lanes.
@@ -537,21 +573,19 @@ impl Shown {
         let whole = ui.available_rect_before_wrap();
         let gap = Tokens::of_ui(ui).space.l;
         let xy = director.xy();
-        let rect = match xy {
-            Some(_) => {
-                let tile = (whole.width() * XY_SHARE).min(whole.width() - TIMELINE_MIN_PX - gap).max(0.0);
-                whole.with_max_x(whole.right() - tile - gap)
-            }
-            None => whole,
-        };
+        let rect = if xy.is_some() { beside_tile(whole, gap) } else { whole };
+        self.widen_heads(rect);
         let lanes = self.lanes.as_mut().map(|l| l as &mut dyn SurfaceProvider);
         let before = self.view.cursor();
         let shown = self.timeline.show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, None);
         hosting.end(ui.ctx(), self.timeline.bar_parts());
         let shown = shown.map_err(|e| e.to_string())?;
-        let cursor = self.view.cursor();
-        let paused = self.view.transport().playing().is_none();
-        let stopped = shown.transport_changed && paused && cursor != before && cursor == self.view.stop_to();
+        if let Some(captures) = director.captures()
+            && self.facts.give(&mut self.timeline, captures.store(), &self.made)
+        {
+            ui.ctx().request_repaint();
+        }
+        let stopped = shown.transport_changed && self.stopped_since(before);
         ui.advance_cursor_after_rect(whole);
         let own_bar = self.timeline.own_bar();
         let area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), own_bar);
@@ -631,6 +665,12 @@ impl Shown {
         }
         .map_err(|e| e.to_string())
     }
+}
+
+/// The timeline's part of `whole` with the XY tile `gap` to its right.
+fn beside_tile(whole: egui::Rect, gap: f32) -> egui::Rect {
+    let tile = (whole.width() * XY_SHARE).min(whole.width() - TIMELINE_MIN_PX - gap).max(0.0);
+    whole.with_max_x(whole.right() - tile - gap)
 }
 
 /// The XY tile beside the timeline: two series of the scene drawn against each other, read on as they grow.

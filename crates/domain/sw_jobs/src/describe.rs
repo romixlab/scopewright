@@ -3,7 +3,7 @@
 //! the names a rate's filter reads (TL-17).
 
 use eventfull_view::decode::{BURST_ENERGY_UNIT, burst_about, float};
-use sw_describe::{Describe, Description, FieldValue, ItemKind};
+use sw_describe::{Describe, Description, FieldValue, Holds, ItemKind};
 use sw_producers::bursts::{BURST_CRATE, BURST_PATH, Burst};
 use ww_api::shrink_wrap::DeserializeShrinkWrap as _;
 
@@ -36,6 +36,13 @@ fn fields(burst: &Burst) -> [(&'static str, f64, &'static str); 5] {
 impl Describe for BurstDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: BURST_CRATE, path: BURST_PATH }
+    }
+
+    fn holds(&self) -> Option<Holds> {
+        Some(Holds {
+            text: "bursts",
+            hover: "Each stretch of the signal that stands out by its level.",
+        })
     }
 
     fn describe(&self, payload: &[u8], _flags: u32, digits: u8) -> Option<Description> {

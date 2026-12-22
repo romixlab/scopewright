@@ -15,6 +15,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An XY view that cannot show its pair says why and has a Remove button (TL-262).
 - The spectrogram of a track with several channels switches its channel in its lane's head (TL-284).
 - The setting `timeline.spectrogram_levels` picks the levels spectrograms show; a lane's menu overrides it (TL-304).
+- The settings `timeline.fold_lanes` and `timeline.folded_height` say whether lanes fold and how high they are (TL-318).
+- Each lane's head says what the lane holds or how it was made, with an explanation on hover (TL-320).
 - Several timelines of a project each keep their own window, zoom, playhead and scroll; the project keeps them (TL-316).
 - Lanes fold to one line, and their heads step to names or icons only (eventfull TL-313, TL-314).
 
