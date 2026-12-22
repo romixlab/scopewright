@@ -11,9 +11,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A click selects timeline lanes, a drag on their heads reorders or regroups them; the project keeps the order (PLAT-8).
 - A stereo or multichannel sound's spectrogram switches its channel in its lane's head (TL-284).
 - The setting `timeline.spectrogram_levels` picks the levels spectrograms show; a lane's menu overrides it (TL-304).
+- Several timelines of a project each keep their own window, zoom, playhead and scroll; the project keeps them (TL-316).
 
 ### Changed
 
+- Keys, the SpaceMouse, jumps and the bottom bar go to the active timeline alone, and one timeline sounds at a time (TL-316).
+- A click in another timeline no longer seeks the one that plays (FILE-9).
 - Spectrograms show every level by default, not 90 dB below their top (TL-304).
 - Opening a project, also from Recent, or making a new one replaces an untitled project nobody touched (PLAT-73).
 
