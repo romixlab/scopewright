@@ -18,6 +18,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Every lane ends where the project does, in a torn edge, with a quiet outside past it (eventfull TL-311).
 - The XY view draws the runs that the selection covers; a cleared selection keeps the last (TL-262).
 - Breaking: an XY pair names a run per side; views saved by earlier versions ask to be removed (TL-307).
 - A lane's Analyse and Operators menus list every entry, grey with a reason where its kind does not fit (TL-305).
