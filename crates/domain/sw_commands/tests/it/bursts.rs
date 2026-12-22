@@ -5,6 +5,7 @@ use crate::Bench;
 use crate::analyses::analysed;
 use crate::project::at;
 use crate::session::refused;
+use crate::split::{a_round, converter};
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
@@ -193,4 +194,38 @@ async fn the_presets_of_the_settings_are_listed() {
     };
     let listed: Vec<_> = listed.iter().map(|p| (p.name.as_str(), gap(p))).collect();
     assert_eq!(listed, [("Ice", 2_000)], "settings refused and long names are left out");
+}
+
+/// Bursts of a series still recorded are found in the samples its writer has not sealed, not chunk by chunk (TL-300).
+#[tokio::test(start_paused = true)]
+async fn bursts_follow_a_recording_before_it_seals() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let (capture, mut writer, input) = converter(&bench, 1);
+    // at 1 kHz: 20 ms of a loud tone after the background's 500 ms, then 480 ms of silence
+    let quiet = |count: usize| vec![0_i16; count];
+    let click: Vec<i16> = [20_000, -20_000].repeat(10);
+    writer.push_samples(&[quiet(1_000), click.clone(), quiet(480)].concat()).expect("written");
+
+    let settings = BurstsSettings {
+        short: Micros::new(2_000),
+        ratio: None,
+        ..BurstsSettings::DEFAULT
+    };
+    let job = session.analyses().start(&cx, input, None, settings.into()).await.expect("started");
+    a_round().await;
+    let output = analysed(&session, &cx).await.bursts.first().expect("a result").output;
+    let store = bench.commands.captures().store().clone();
+    assert_eq!(spans(&store, output), 1, "the burst before anything seals");
+
+    writer.push_samples(&[click, quiet(480)].concat()).expect("written");
+    a_round().await;
+    assert_eq!(spans(&store, output), 2, "the next one follows");
+    assert_eq!(session.jobs().one(&cx, job).await.expect("listed").state, JobStateOwned::Running);
+
+    drop(writer);
+    capture.close().expect("closed");
+    assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
+    assert_eq!(spans(&store, output), 2, "each burst once");
 }

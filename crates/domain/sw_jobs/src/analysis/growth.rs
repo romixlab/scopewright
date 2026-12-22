@@ -1,4 +1,7 @@
 //! An analysis's input while it is still written, such as a recording: a job that read all of it waits here for more.
+//!
+//! A series' samples count as soon as its writer has them, before a chunk holds them: a job goes on at each block a
+//! device delivers, and what came meanwhile is read in one step.
 
 use crate::jobs::Stop;
 use core::task::{Context, Poll};
@@ -25,23 +28,23 @@ impl Growth {
         self.ended
     }
 
-    /// Waits until the input may hold more than `sealed` items sealed, its run ends, or one of `stops`, the job's and
-    /// its results', is asked to stop or to look again.
-    pub(super) async fn past(&mut self, sealed: u64, stops: &[Stop]) {
-        core::future::poll_fn(|cx| self.poll(sealed, stops, cx)).await;
+    /// Waits until the input may hold more than the `held` items a step found, its run ends, or one of `stops`, the
+    /// job's and its results', is asked to stop or to look again.
+    pub(super) async fn past(&mut self, held: u64, stops: &[Stop]) {
+        core::future::poll_fn(|cx| self.poll(held, stops, cx)).await;
         self.changes.cancel_wait();
     }
 
-    fn poll(&mut self, sealed: u64, stops: &[Stop], cx: &mut Context<'_>) -> Poll<()> {
+    fn poll(&mut self, held: u64, stops: &[Stop], cx: &mut Context<'_>) -> Poll<()> {
         // each is polled, so that each wakes the task
         if stops.iter().fold(false, |asked, stop| stop.poll_asked(cx) || asked) {
             return Poll::Ready(());
         }
         let TrackRef { run, track } = self.input;
-        match self.changes.poll_items(run, track, sealed.saturating_add(1), Count::Sealed, cx) {
+        match self.changes.poll_items(run, track, held.saturating_add(1), Count::Sealed, cx) {
             Poll::Pending => return Poll::Pending,
             Poll::Ready(ItemsWait::Reached(_)) => {}
-            // the store counts no series' samples: any change of it may have sealed some
+            // the store counts no series' samples: any change of it may have added some
             Poll::Ready(ItemsWait::NoSuchTrack) => return self.poll_change(cx),
             Poll::Ready(_) => self.ended = true,
         }

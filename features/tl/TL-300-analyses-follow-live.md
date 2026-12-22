@@ -14,6 +14,7 @@ code:
 tests:
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
   - crates/ui/sw_timeline_ui/tests/it/rate.rs
+  - crates/domain/sw_commands/tests/it/bursts.rs
 ---
 
 A spectrogram, the bursts, a rate, a filter and a heat map grow with the recording they read.
@@ -27,8 +28,8 @@ A spectrogram, the bursts, a rate, a filter and a heat map grow with the recordi
 - Done: a settings change computes the result again from the recording's start and follows it on (`lane.rs`).
 - Done: an analysis over a span (TL-255) ends once the recording holds its span, not with the recording.
 - Done: the result's lane shows while it is computed; eventfull says an unsaved run is put (its CORE-203).
-- A spectrogram (TL-315) and a channel split (TL-283) keep up with the newest sample. The other analyses read whole
-  chunks, which a recording seals at 1 MiB: at 96 kHz, stereo and 32 bits they trail it by up to 1.4 s, at 48 kHz,
-  mono and 32 bits by up to 5.5 s.
+- Done: a spectrogram (TL-315), a channel split (TL-283) and bursts read the newest samples, before a chunk holds them.
+  A burst shows once it ended.
+- A rate, a filter and a heat map read events, and see those their writer has sealed.
 - Tests: `sw_timeline_ui/tests/it/sound_card.rs` (a spectrogram followed over a change of its FFT size to the stop; a
   span's ends while the card records), `rate.rs` (a UART's rate begun live counts what comes after and ends at Stop).

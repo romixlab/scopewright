@@ -79,7 +79,7 @@ impl analysis::Producer for Bursts {
 
     fn step(&mut self) -> Result<Stepped, BurstsError> {
         let read = Self::step(self)?;
-        Ok(Stepped::of(read.read, read.sealed))
+        Ok(Stepped::of(read.read, read.held))
     }
 
     fn finish(self) -> Result<u64, BurstsError> {
