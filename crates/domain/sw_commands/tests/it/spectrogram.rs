@@ -256,7 +256,7 @@ async fn a_job_cancelled_or_replaced_before_it_runs_stops() {
     assert_eq!(refused(session.jobs().cancel(&cx, JobId(77)).await), Some(SessionError::UnknownJob));
 }
 
-/// Settings out of range, a tape the session doesn't hold and a track that is no sound are refused.
+/// Settings out of range, a tape the session doesn't hold and a track that is no series are refused.
 #[tokio::test(start_paused = true)]
 async fn bad_settings_tapes_and_tracks_are_refused() {
     let bench = Bench::new();
@@ -278,7 +278,7 @@ async fn bad_settings_tapes_and_tracks_are_refused() {
     let no_track = TrackRef { track: sw_api_types::TrackId(0xdead), ..input };
     assert_eq!(
         refused(session.analyses().start(&cx, no_track, Some(ResultLane(0)), SMALL.into()).await),
-        Some(SessionError::NotSound)
+        Some(SessionError::NotSeries)
     );
     let jobs = session.jobs().list(&cx).await.expect("the jobs");
     assert!(

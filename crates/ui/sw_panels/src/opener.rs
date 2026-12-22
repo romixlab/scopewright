@@ -2,13 +2,15 @@
 //! the layout, and the app opens a tab for each widget [Opener] hands it.
 
 use crate::changes::Changes;
-use crate::{Api, Failed, following, widget_kind};
+use crate::{Api, Closing, Failed, Started, following, widget_kind};
 use egui::Context;
 use sw_api::sw_api_types::WidgetRefOwned;
+use sw_api::sw_layouts_api::LayoutError;
 use sw_api::sw_session_api::ChangeKind;
-use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Promise, Spec};
+use ve_basics::calls::{Feed, Full};
 use ve_widget::Widget;
+use wire_weaver::call::CallError;
 
 /// Follows the widgets of the current layout and builds each new one from its kind.
 // TODO(PLAT-9): close a layout's widget when its tab closes, and place the tabs as the layout arranges them.
@@ -17,6 +19,8 @@ pub struct Opener {
     feed: Feed<Vec<WidgetRefOwned>, Failed, Changes>,
     /// The widgets of the layout as last read, each opened once.
     shown: Vec<WidgetRefOwned>,
+    /// The layout's widgets closing.
+    closing: Started<()>,
     /// The failed read was handed over: each failure once.
     told: bool,
 }
@@ -25,14 +29,42 @@ impl Opener {
     /// Follows the layout of `api`'s session from the first frame on.
     pub fn new(api: Api) -> Self {
         let feed = following(api.clone(), |kind| *kind == ChangeKind::Layout);
-        Self { api, feed, shown: Vec::new(), told: false }
+        Self {
+            api,
+            feed,
+            shown: Vec::new(),
+            closing: Started::new(),
+            told: false,
+        }
+    }
+
+    /// Closes `closing` in the layout, if the layout has it: a widget opened from a menu or a saved arrangement is a tile
+    /// alone.
+    ///
+    /// # Errors
+    ///
+    /// [Full] while too many close.
+    pub fn close(&mut self, closing: Closing) -> Result<(), Full> {
+        let api = &self.api;
+        self.closing.start(|| {
+            api.run(Spec::command("layouts.close_widget"), move |root, cx| {
+                let widget = closing.widget.clone();
+                async move {
+                    match root.layouts().close_widget(&cx, widget).await {
+                        Ok(()) | Err(CallError::Api(LayoutError::UnknownWidget)) => Ok(()),
+                        Err(error) => Err(error.into()),
+                    }
+                }
+            })
+        })
     }
 
     /// The widgets added to the layout since the last frame, each built from its kind, not yet initialized; for one
     /// that could not be built, or a read that failed, why. Never blocks.
     pub fn poll(&mut self, ctx: &Context) -> Vec<Result<Box<dyn Widget>, String>> {
         let api = &self.api;
-        let mut opened = Vec::new();
+        let failed = self.closing.poll().into_iter().filter_map(Result::err);
+        let mut opened: Vec<_> = failed.map(|e| Err(format!("The layout still holds a widget removed: {e}"))).collect();
         for read in self.feed.poll(ctx, || widgets(api)) {
             // A read gives the widgets; a command of the feed, none is sent, would end here too.
             if let Ok(listed) = read {

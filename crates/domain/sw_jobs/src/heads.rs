@@ -35,10 +35,11 @@ pub struct ChannelSwitch {
     pub offered: Vec<(u32, String)>,
 }
 
-/// The channel switches of the spectrogram lanes in `known` whose sound in `store` has several channels.
+/// The channel switches of the spectrogram lanes in `known` whose series in `store` has several channels.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn channel_switches(store: &sw_capture::eventfull_store::Store, known: &Known) -> Vec<ChannelSwitch> {
-    use crate::spectrogram::{channel_id, channels_listed, channels_of};
+    use crate::spectrogram::{channel_id, channels_listed};
+    use sw_producers::series::Series;
     let mut switches: Vec<ChannelSwitch> = Vec::new();
     for found in &known.spectrograms {
         let track = found.output.track;
@@ -47,7 +48,8 @@ pub fn channel_switches(store: &sw_capture::eventfull_store::Store, known: &Know
             continue;
         }
         let now = found.settings.channel;
-        let offered: Vec<_> = channels_listed(channels_of(store, found.input), now)
+        let input = Series::of(store, (found.input.run, found.input.track));
+        let offered: Vec<_> = channels_listed(input.map(|input| input.channels.get()), now)
             .map(|channel| (channel, channel_id(channel)))
             .collect();
         if !offered.is_empty() {

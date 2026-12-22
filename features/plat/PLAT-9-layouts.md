@@ -33,4 +33,7 @@ files with their widgets, saved, loaded, exported and imported through the `layo
 - Done: the arrangement holds the main window's tiles and widgets beside the project windows, as vhrd_egui's
   `Shell::arrangement` gives them; a load arranges them in place (`scopewright/src/arrange.rs`). The app answers a
   save's ask at its next frame. Test: `scopewright/tests/it/windows.rs`.
+- Done: a widget whose source is in a form no longer read opens without one and the rest of the layout opens as saved
+  (`sw_layouts::readable`). A widget can remove itself: its tile and the layout's entry go
+  (`sw_panels/src/closing.rs`, `scopewright/src/app/closed.rs`). Test: `scopewright/tests/it/project_layout.rs`.
 - Missing: the panels in the arrangement; closing a tab closes its layout widget; the menu and palette entries.

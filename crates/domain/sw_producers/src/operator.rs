@@ -8,12 +8,12 @@
 //! [Operator::of_run] finds a result again in a project opened later.
 
 use super::{Recorded, recorded};
-use eventfull_core::{ClockSpan, FactRef, ItemsOwned, RunId, TrackId, TrackKindOwned};
+use eventfull_core::{ClockSpan, FactRef, RunId, TrackId};
 use eventfull_series_op::{Error, PRODUCER, Producer};
 use eventfull_store::{Aborted, HeldRun, RunClosed, RunOptions, Store, StoreError, describe};
 use std::sync::Arc;
 use ww_si::Count;
-use ww_si::units::{Item, Sample};
+use ww_si::units::Sample;
 
 pub use eventfull_series_op::{Op, SettingsOwned as OperatorSettings};
 
@@ -24,17 +24,6 @@ pub struct OperatorRead {
     pub read: Count<Sample, u64>,
     /// Samples the input holds, those its writer has not sealed yet included.
     pub held: Count<Sample, u64>,
-}
-
-/// A series track an operator may read.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Input {
-    /// The track's label.
-    pub label: String,
-    /// Its channels.
-    pub channels: Count<Item, u32>,
-    /// Whether the project holds its samples, not a media file beside it: an operator reads those alone.
-    pub held: bool,
 }
 
 /// An operator's result being written.
@@ -81,20 +70,6 @@ impl Operator {
             producer,
             track,
             shown: vec![put],
-        })
-    }
-
-    /// Series track `input` of run `input_run` in `store` as an operator reads it: `None` for a track that is no
-    /// series of numbers, or one of a grid of cells such as a spectrogram.
-    pub fn input_of(store: &Store, (input_run, input): (RunId, TrackId)) -> Option<Input> {
-        let described = store.described(input_run).ok()?;
-        let def = described.track_by_id(input)?;
-        let TrackKindOwned::Series(series) = &def.kind else { return None };
-        let numbers = matches!(def.items, ItemsOwned::Numbers { .. });
-        (numbers && series.axes.is_empty()).then(|| Input {
-            label: def.label.clone(),
-            channels: Count::new(series.channels.0),
-            held: series.media.is_none(),
         })
     }
 

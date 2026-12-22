@@ -66,7 +66,7 @@ pub enum WidgetSource<'i> {
     Device(SourceRef<'i>),
     /// A track of the session: the table or the histogram of its events (TL-20).
     Track(TrackRef),
-    /// Two series tracks of one run: the XY view of one against the other (TL-262).
+    /// Two series tracks on one clock: the XY view of one against the other (TL-262).
     Pair(TrackPair),
 }
 

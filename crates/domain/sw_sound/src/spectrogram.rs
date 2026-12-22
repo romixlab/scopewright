@@ -1,8 +1,8 @@
-//! The spectrogram of a sound track (TL-10): eventfull's producer run over the track, its result a run of the same
+//! The spectrogram of a series track of numbers (TL-10, TL-307): eventfull's producer run over the track, its result a run of the same
 //! store whose grid track the timeline draws as a heat-map lane.
 //!
 //! [Spectrogram::begin] registers the result's run with the store; each [Spectrogram::step] reads a bounded batch of
-//! the sound and seals the time steps it makes, so the caller reports progress and stops between batches. Once the
+//! the track and seals the time steps it makes, so the caller reports progress and stops between batches. Once the
 //! first time step is written the result shows over its track, over the span of the timeline it was begun for, and the
 //! lane grows as the steps come.
 
@@ -16,12 +16,12 @@ use sw_capture::Captures;
 use ww_si::Count;
 use ww_si::units::Sample;
 
-/// How far a spectrogram got: the sound's samples read, of all it holds.
+/// How far a spectrogram got: the track's samples read, of all it holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Read {
     /// Samples read: every time step they make is written.
     pub read: Count<Sample, u64>,
-    /// Samples the sound holds.
+    /// Samples the track holds.
     pub total: Count<Sample, u64>,
     /// Time steps written so far.
     pub steps: u64,
@@ -34,10 +34,10 @@ impl Read {
     }
 }
 
-/// A spectrogram being computed over a sound track of a store.
+/// A spectrogram being computed over a series track of a store.
 pub struct Spectrogram {
     store: Arc<Store>,
-    /// The sound's run, held open while it is read.
+    /// The track's run, held open while it is read.
     held: HeldRun,
     input: TrackId,
     producer: Producer,
@@ -45,7 +45,7 @@ pub struct Spectrogram {
     range: Option<ClockSpan>,
     /// Whether the result shows over its track.
     shown: bool,
-    /// Whether every sample of the sound was read.
+    /// Whether every sample of the track was read.
     whole: bool,
 }
 
@@ -61,21 +61,19 @@ impl core::fmt::Debug for Spectrogram {
 }
 
 impl Spectrogram {
-    /// Begins the spectrogram of sound track `input` of run `input_run` in `captures`, computed with `settings` on
+    /// Begins the spectrogram of series track `input` of run `input_run` in `captures`, computed with `settings` on
     /// `threads`, as a run of its store written with `options` that shows over `range` of the timeline: the
     /// span of its input's file on a lane of several (TL-244); `None` shows it over all of it.
     ///
     /// # Errors
     ///
-    /// [SoundError::NotSound] for a track that is no sound, [SoundError::Spectrogram] for settings the producer
-    /// refuses, [SoundError::Store] when the store refuses the run.
+    /// [SoundError::Spectrogram] for a track that is no series of numbers, or settings the producer refuses, [SoundError::Store] when the store refuses the run.
     pub fn begin(
         captures: &Captures,
         (input_run, input): (RunId, TrackId),
         (settings, options): (Settings, RunOptions),
         (range, threads): (Option<ClockSpan>, Threads),
     ) -> Result<Self, SoundError> {
-        crate::TrackSound::open(captures, input_run, input)?;
         let store = Arc::clone(captures.store());
         let held = store.read_run(input_run)?;
         let reader = chain(&held, input);
@@ -98,7 +96,7 @@ impl Spectrogram {
         eventfull_store::describe::track_def_id(self.producer.def())
     }
 
-    /// Reads at most `samples_max` more of the sound, those a recording still running sealed since included, and writes
+    /// Reads at most `samples_max` more of the track, those a recording still running sealed since included, and writes
     /// the time steps they make, sealed, so the store's readers find them. The result shows over its track once it has one.
     ///
     /// # Errors
