@@ -52,7 +52,7 @@ pub(super) fn toolbar(ui: &mut egui::Ui, look: &mut Look, computing: bool) {
             .on_hover_text("The window each frame is weighed by before its FFT.");
         ui.checkbox(&mut look.log_frequency, "Log frequency").on_hover_text(
             "Frequency on a log axis, each decade as wide: low tones get room. Off, a linear axis from 0 Hz to half \
-             the sample rate.",
+             the sample rate; of complex samples, from minus half of it.",
         );
         if computing {
             ui.spinner().on_hover_text("Computing the spectrum");
@@ -60,8 +60,8 @@ pub(super) fn toolbar(ui: &mut egui::Ui, look: &mut Look, computing: bool) {
     });
 }
 
-/// The level of each channel of `spectrum` against frequency, as `look` draws it.
-pub(super) fn spectrum_plot(ui: &mut egui::Ui, spectrum: &Spectrum, look: Look) {
+/// The level of each channel of `spectrum` against frequency, as `look` draws it; those of a `sound` are named by side.
+pub(super) fn spectrum_plot(ui: &mut egui::Ui, (spectrum, sound): (&Spectrum, bool), look: Look) {
     let tokens = Tokens::of_ui(ui);
     let colours = [tokens.colors.accent, tokens.colors.accent_alt];
     let colour = |channel: usize| {
@@ -71,7 +71,10 @@ pub(super) fn spectrum_plot(ui: &mut egui::Ui, spectrum: &Spectrum, look: Look) 
             .unwrap_or_else(|| tokens.colors.cat[channel % tokens.colors.cat.len()])
     };
     let log = look.log_frequency;
-    let names: Vec<String> = (0..spectrum.channels.len()).map(|c| channel_name(c, spectrum.channels.len())).collect();
+    let count = spectrum.channels.len();
+    let names: Vec<String> = (0..count).map(|c| channel_name(c, (count, sound))).collect();
+    let half = spectrum.hertz() / 2.0;
+    let low = if spectrum.complex && !log { -half } else { spectrum.bin_width() };
     let mut plot = Plot::new(("spectrum.plot", log))
         .y_axis_label("Level (dBFS)")
         .x_axis_formatter(move |mark, _| axis_frequency(mark.value, log))
@@ -80,8 +83,8 @@ pub(super) fn spectrum_plot(ui: &mut egui::Ui, spectrum: &Spectrum, look: Look) 
         .allow_boxed_zoom(true)
         .allow_double_click_reset(true)
         .include_y(0.0)
-        .include_x(axis_of(spectrum.bin_width(), log))
-        .include_x(axis_of(f64::from(spectrum.rate.get()) / 2.0, log));
+        .include_x(axis_of(low, log))
+        .include_x(axis_of(half, log));
     if log {
         plot = plot.x_grid_spacer(log_grid);
     }
@@ -106,10 +109,10 @@ pub(super) fn spectrum_plot(ui: &mut egui::Ui, spectrum: &Spectrum, look: Look) 
     });
 }
 
-/// The name of channel `channel` of `channels`: Left and Right of a stereo sound, else its number from 1.
-fn channel_name(channel: usize, channels: usize) -> String {
+/// The name of channel `channel` of `channels`: Left and Right of a stereo `sound`, else its number from 1.
+fn channel_name(channel: usize, (channels, sound): (usize, bool)) -> String {
     match (channels, STEREO.get(channel)) {
-        (2, Some(name)) => (*name).to_owned(),
+        (2, Some(name)) if sound => (*name).to_owned(),
         (1, _) => "Level".to_owned(),
         _ => format!("Channel {}", channel + 1),
     }
@@ -130,7 +133,7 @@ fn columns_of(width: f32) -> usize {
     columns
 }
 
-/// The points of a channel's `powers` in `view`: frequency (its log10 on a `log` axis, which skips 0 Hz) and level in
+/// The points of a channel's `powers` in `view`: frequency (its log10 on a `log` axis, which starts above 0 Hz) and level in
 /// dBFS. Where a pixel column holds several bins, only its lowest and its highest are given, so an FFT of millions of
 /// points draws as fast as a small one and no peak is lost.
 fn points_of(spectrum: &Spectrum, powers: &[f32], (log, view): (bool, View)) -> Vec<[f64; 2]> {
@@ -138,14 +141,15 @@ fn points_of(spectrum: &Spectrum, powers: &[f32], (log, view): (bool, View)) -> 
         let level = powers.get(bin).map_or(FLOOR_DB, |power| sw_sound::level(*power).max(FLOOR_DB));
         [axis_of(spectrum.frequency(bin), log), level]
     };
-    let first = usize::from(log);
+    let first = if log { spectrum.zero_bin() + 1 } else { 0 };
+    let zero = spectrum.zero_bin() as f64;
     let bin_at = |x: f64| {
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "a float cast saturates; cut to the bins"
         )]
-        let bin = (hertz_of(x, log) / spectrum.bin_width()) as usize;
+        let bin = (hertz_of(x, log) / spectrum.bin_width() + zero) as usize;
         bin.clamp(first, powers.len().max(first))
     };
     // A bin more on each side: the line goes on to the plot's edges.
@@ -234,7 +238,7 @@ fn axis_frequency(x: f64, log: bool) -> String {
 }
 
 /// `value` with [AXIS_DECIMALS] decimals at most and no trailing zeros: a grid's step, free of the float's noise.
-fn trimmed(value: f64) -> String {
+pub(super) fn trimmed(value: f64) -> String {
     let text = format!("{value:.AXIS_DECIMALS$}");
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
@@ -261,6 +265,7 @@ fn log_grid(input: GridInput) -> Vec<GridMark> {
 mod tests {
     use super::*;
     use sw_api_types::ww_si::Count;
+    use sw_api_types::ww_si::exact_units::Ratio64;
     use sw_capture::{Tick, TickSpan};
 
     #[test]
@@ -282,7 +287,8 @@ mod tests {
         let mut powers = vec![1e-6f32; (1 << 22) + 1];
         powers[1_234_567] = 1.0;
         let spectrum = Spectrum {
-            rate: core::num::NonZeroU32::new(48_000).expect("not 0"),
+            rate: Ratio64::int(48_000).expect("a rate"),
+            complex: false,
             fft: Count::new(1 << 23),
             frames: Count::new(1),
             samples: Count::new(1 << 23),

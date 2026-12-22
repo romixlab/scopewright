@@ -80,7 +80,7 @@ pub(crate) fn computed(h: &mut Harness<'_, State>, commands: &Commands) -> Spect
 
 /// Steps the window until the session's `N` spectrograms are computed and their lanes drawn; those spectrograms, in
 /// the order of their lanes.
-fn computed_n<const N: usize>(h: &mut Harness<'_, State>, commands: &Commands) -> [SpectrogramInfo; N] {
+pub(crate) fn computed_n<const N: usize>(h: &mut Harness<'_, State>, commands: &Commands) -> [SpectrogramInfo; N] {
     let served = commands.clone().served();
     let cx = CallContext::local();
     let started = Instant::now();
@@ -137,6 +137,17 @@ fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_i
     open_menu(&mut h, sound);
     choose(&mut h, "Analyse ⏵");
     assert!(!h.get_by_label("Spectrogram").accesskit_node().is_disabled(), "a sound takes another");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+
+    open_menu(&mut h, output);
+    choose(&mut h, "Analyse ⏵");
+    for other in ["Spectrogram", "Bursts", "XY with", "Rate"] {
+        assert!(h.get_by_label(other).accesskit_node().is_disabled(), "{other} reads no spectrogram (TL-305)");
+    }
+    h.get_by_label("Rate").hover();
+    h.run_steps(60);
+    assert!(h.query_by_label_contains("Only events are counted").is_some(), "the reason on hover");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
 
@@ -308,7 +319,7 @@ fn the_bands_save_keeps_an_unsaved_spectrogram_with_the_project() {
 }
 
 /// The window's height that shows a spectrogram lane's whole menu.
-const MENU_ROOM_PX: f32 = 1_000.0;
+const MENU_ROOM_PX: f32 = 1_440.0;
 
 /// A right click on the spectrogram's lane body opens its lane's menu (TL-257). The menu offers colour maps, not a
 /// lane colour; a map picked there stays with the lane's settings and draws the lane anew.

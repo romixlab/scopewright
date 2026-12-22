@@ -1,21 +1,21 @@
-//! `session.analyses.start` of a spectrogram: the spectrogram of a series track as a job (TL-10): a sound, an
-//! ADC, any numbers at a steady rate.
+//! `session.analyses.start` of a spectrogram: the spectrogram of a series track of numbers as a job (TL-10, TL-307).
 //!
-//! The job is one of the analyses (module `analysis`): a spectrogram per run of the track, a part of its lane read in
-//! batches, its time steps shown over its grid track as they come, which the timeline draws as a heat-map lane. Over a
-//! run still recorded it goes on to the newest sample until the run ends (TL-315). A project saved with one lists it
-//! again when opened (TL-13): its run's record names the input and the settings.
+//! The job is one of the analyses (module `analysis`): a spectrogram per run of a track, a part of its lane read
+//! in batches, its time steps shown over its grid track as they come, which the timeline draws as a heat-map lane. Over
+//! a run still recorded it goes on to the newest sample until the run ends (TL-315). A project saved with one lists it
+//! again when opened (TL-13): its run's record names the track and the settings.
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
 use crate::offer::{Offer, choice};
 use crate::work::{Host, Reply, settings_refused};
-use eventfull_core::{ClockSpan, TrackKindOwned};
+use eventfull_core::ClockSpan;
 use std::num::NonZeroUsize;
 use std::sync::{Arc, LazyLock};
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{Store, describe};
 use sw_capture::{Captures, TickSpan};
 use sw_producers::recorded;
+use sw_producers::series::Series;
 use sw_session_api::{
     JobId, ResultLane, SPECTROGRAMS_MAX, SessionError, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow,
 };
@@ -24,7 +24,7 @@ use wire_weaver::call::{CallError, Error};
 use ww_si::Count;
 use ww_si::exact_units::format::{Digits, Format};
 use ww_si::exact_units::units::{Hertz, Second};
-use ww_si::exact_units::{Fraction, Ratio64, Unit as _};
+use ww_si::exact_units::{Ratio64, Unit as _};
 use ww_si::units::Sample;
 
 /// The name of a spectrogram job's task.
@@ -35,7 +35,7 @@ pub const SPECTROGRAM: &str = "analyse.spectrogram";
 pub const COMPUTE: &str = "spectrogram.compute";
 /// The id of Remove on a spectrogram's lane.
 pub const REMOVE: &str = "spectrogram.remove";
-/// Samples of the input a job reads between two looks at its stop flag: about a second at 192 kHz.
+/// Samples of the track a job reads between two looks at its stop flag: about a second at 192 kHz.
 const BATCH: Count<Sample, u64> = Count::new(1 << 18);
 /// Most threads the spectrograms compute on; they take at most half the machine's.
 const THREADS_MAX: usize = 8;
@@ -100,7 +100,7 @@ pub(crate) static KIND: Kind<SpectrogramSettings> = Kind {
     found,
     save: |settings| settings.spectrogram.save,
     added: |settings| settings.spectrogram.added,
-    reads,
+    reads: |store, input| Series::of_numbers(store, (input.run, input.track)).is_some(),
     live: true,
 };
 
@@ -147,8 +147,8 @@ fn found(captures: &Captures, run: RunId) -> Option<Found<SpectrogramSettings>> 
     Found::of((input, settings.span), wire(settings)?, (track, steps), captures)
 }
 
-/// Computes the spectrogram of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per run on
-/// it (TL-244): the parts it lacks with its own settings, else every part anew. No lane: a new one beside those the
+/// Computes the spectrogram of lane `lane` of `input`'s track with `settings` as jobs of `actor`, a part per run
+/// on it (TL-244): the parts it lacks with its own settings, else every part anew. No lane: a new one beside those the
 /// track has (TL-249), over `span` alone where one is given (TL-255). The job of `input`'s part.
 pub fn start<H: Host>(
     session: (&Arc<H>, ActorId),
@@ -169,8 +169,8 @@ pub(crate) fn part<H: Host>(
         return Err(settings_refused(why));
     }
     let captures = session.tapes().captures().clone();
-    let channels = channels_of(captures.store(), input);
-    if channels.is_some_and(|channels| settings.channel >= channels) {
+    let series = Series::of(captures.store(), (input.run, input.track));
+    if series.is_some_and(|series| settings.channel >= series.channels.get()) {
         return Err(settings_refused("the track has no such channel"));
     }
     analysis::start(&KIND, (session, actor), (input, (lane, span), settings), |captures, options, window| {
@@ -229,23 +229,6 @@ pub fn sound_of(store: &Store, track: TrackId) -> Option<TrackRef> {
     runs.map(|run| TrackRef { run, track }).find(|input| is_sound(store, *input))
 }
 
-/// The series track `track` of a run the store shows; `None` for a track that is no series a spectrogram reads.
-pub fn series_of(store: &Store, track: TrackId) -> Option<TrackRef> {
-    let runs = crate::analysis::runs_over(store, track).into_iter();
-    runs.map(|run| TrackRef { run, track }).find(|input| reads(store, *input))
-}
-
-/// Whether `input` is a series a spectrogram reads in `store`.
-fn reads(store: &Store, input: TrackRef) -> bool {
-    let described = store.described(input.run);
-    described.is_ok_and(|described| described.track_by_id(input.track).is_some_and(sw_sound::reads_spectrogram))
-}
-
-/// The channels of series track `input` in `store`; `None` where its run cannot be read.
-pub(crate) fn channels_of(store: &Store, input: TrackRef) -> Option<u32> {
-    sw_producers::bursts::Bursts::channels_of(store, (input.run, input.track))
-}
-
 /// Whether `input` holds a sound file's samples in `store`.
 fn is_sound(store: &Store, input: TrackRef) -> bool {
     let Ok(described) = store.described(input.run) else { return false };
@@ -258,9 +241,9 @@ pub fn analyse_entry() -> Offer {
     Offer {
         id: SPECTROGRAM.to_owned(),
         label: "Spectrogram".to_owned(),
-        hover: "Computes this track's spectrogram in the background, as a heat-map lane right under it: FFT of 4096 \
-                points, Hann window, 75 % overlap. A track still recorded is followed live. Its settings are in that lane's menu. Another beside one it has is \
-                a lane of its own, with its own settings to compare."
+        hover: "Computes this lane's spectrogram in the background, as a heat-map lane right under it: FFT of 4096 \
+                points, Hann window, 75 % overlap. A track still recorded is followed live. Its settings are in that \
+                lane's menu. Another beside one it has is a lane of its own, with its own settings to compare."
             .to_owned(),
         off: None,
         menu: vec![crate::offer::ANALYSE.to_owned()],
@@ -269,9 +252,10 @@ pub fn analyse_entry() -> Offer {
 }
 
 /// A spectrogram lane's entries: its settings, ticked where they hold, and Remove. An FFT size's hover gives its
-/// frame's length at `rate`, the input's in samples a second, where it is known; the Channel submenu lists the input's
-/// `channels` where it has several (TL-284).
-pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, (rate, channels): (Option<Ratio64>, Option<u32>)) -> Vec<Offer> {
+/// frame's length at the rate of `input`, the series it reads, where that is known; the Channel submenu lists the
+/// channels of `input` where it has several (TL-284).
+pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, input: Option<&Series>) -> Vec<Offer> {
+    let (rate, complex) = (input.and_then(|input| input.rate), input.is_some_and(|input| !input.is_real()));
     let now = spectrogram.settings;
     let again = if running {
         "It is being computed: a change starts it again."
@@ -289,7 +273,7 @@ pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, (rate, cha
             format!(
                 "Frames of {points} samples{frame}: {} frequency bins, finer in frequency and coarser in time as it grows. \
                  {again}",
-                points / 2 + 1
+                if complex { points } else { points / 2 + 1 }
             ),
             ("FFT size", now.fft.get() == points),
         ));
@@ -307,7 +291,7 @@ pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, (rate, cha
         let id = format!("spectrogram.engine.{}", engine_key(engine));
         entries.push(choice(id, name.to_owned(), format!("{does}. {again}"), ("Engine", now.engine == engine)));
     }
-    for channel in channels_listed(channels, now.channel) {
+    for channel in channels_listed(input.map(|input| input.channels.get()), now.channel) {
         let hover = format!("Reads channel {} of the track alone. {again}", channel + 1);
         entries.push(choice(
             channel_id(channel),
@@ -319,7 +303,8 @@ pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, (rate, cha
     entries.push(Offer {
         id: REMOVE.to_owned(),
         label: "Remove spectrogram".to_owned(),
-        hover: "Stops computing it and takes its lane off the timeline; Analyse ▸ Spectrogram on the track makes it again".to_owned(),
+        hover: "Stops computing it and takes its lane off the timeline; Analyse ▸ Spectrogram on the lane it reads makes it again"
+            .to_owned(),
         off: None,
         menu: Vec::new(),
         checked: None,
@@ -327,41 +312,29 @@ pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, (rate, cha
     entries
 }
 
-/// The channels a spectrogram reading `now` of a sound of `channels` offers, from 0: none for a sound of one, at most
+/// The channels a spectrogram reading `now` of a track of `channels` offers, from 0: none for a track of one, at most
 /// [CHANNELS_MAX] and `now` past them.
 pub(crate) fn channels_listed(channels: Option<u32>, now: u32) -> impl Iterator<Item = u32> {
     let listed = channels.filter(|channels| *channels > 1).unwrap_or(0).min(CHANNELS_MAX);
     (0..listed).chain((listed > 0 && now >= listed).then_some(now))
 }
 
-/// The id of the entry that has a spectrogram read `channel` of its sound, from 0 ([changed]).
+/// The id of the entry that has a spectrogram read `channel` of its track, from 0 ([changed]).
 pub(crate) fn channel_id(channel: u32) -> String {
     format!("spectrogram.channel.{channel}")
 }
 
-/// How long a frame of `points` lasts at `rate` samples a second, and that rate: `85.3 ms at 48 kHz`.
+/// How long a frame of `points` lasts at `rate`, and that rate: `85.3 ms at 48 kHz`; none at a rate of 0.
 fn frame_words(points: Count<Sample, u32>, rate: Ratio64) -> Option<String> {
-    let (samples, seconds) = rate.parts();
-    let length = Fraction::checked_new(i128::from(points.get()) * i128::from(seconds), u128::from(samples))?;
-    let length = Format::new().digits(Digits::significant(FRAME_DIGITS)).value(length, &Second::EXPR);
-    let digits = if seconds == 1 {
+    let seconds = Ratio64::int(u64::from(points.get()))?.checked_div(rate)?.to_fraction();
+    let length = Format::new().digits(Digits::significant(FRAME_DIGITS)).value(seconds, &Second::EXPR);
+    let digits = if rate.parts().1 == 1 {
         Digits::All
     } else {
         Digits::significant(RATE_DIGITS)
     };
-    let rate = Format::new()
-        .digits(digits)
-        .value(Fraction::checked_new(i128::from(samples), u128::from(seconds))?, &Hertz::EXPR);
+    let rate = Format::new().digits(digits).value(rate.to_fraction(), &Hertz::EXPR);
     Some(format!("{length} at {rate}"))
-}
-
-/// The rate of series track `input` in `store`, in samples a second; `None` where its run cannot be read.
-pub(crate) fn rate_of(store: &Store, input: TrackRef) -> Option<Ratio64> {
-    let described = store.described(input.run).ok()?;
-    let def = described.track_by_id(input.track)?;
-    let TrackKindOwned::Series(series) = &def.kind else { return None };
-    let clock = described.clocks.get(&def.clock.get())?;
-    clock.ticks_per_second().checked_div(series.period)
 }
 
 /// `settings` with the change of entry `id`; `None` for an id of no setting.
@@ -500,6 +473,18 @@ fn refused(error: &SoundError) -> CallError<SessionError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ww_tape::{Element, ElementDesc};
+
+    /// A stereo series of 16-bit samples at 48 kHz.
+    fn stereo() -> Series {
+        Series {
+            label: "Hall".to_owned(),
+            channels: Count::new(2),
+            rate: Ratio64::int(48_000),
+            element: ElementDesc::of(Element::I16),
+            held: true,
+        }
+    }
 
     #[test]
     fn the_wire_reads_back_the_settings_it_gave_the_producer() {
@@ -560,7 +545,7 @@ mod tests {
             steps: Count::new(0),
             output: TrackRef { run: RunId { record: [2; 16], nonce: 2 }, track: TrackId(1) },
         };
-        let entries = settings_entries(&info, false, (Ratio64::int(48_000), Some(2)));
+        let entries = settings_entries(&info, false, Some(&stereo()));
         for menu in ["FFT size", "Overlap", "Window", "Engine", "Channel"] {
             let ticked = entries.iter().filter(|e| e.menu == [menu] && e.checked == Some(true)).count();
             assert_eq!(ticked, 1, "{menu}");
@@ -572,7 +557,7 @@ mod tests {
     }
 
     #[test]
-    fn the_fft_sizes_reach_8m_points_each_hover_giving_its_frame_at_the_sound_rate() {
+    fn the_fft_sizes_reach_8m_points_each_hover_giving_its_frame_at_the_track_rate() {
         let info = SpectrogramInfo {
             span: None,
             input: TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(1) },
@@ -582,7 +567,7 @@ mod tests {
             steps: Count::new(0),
             output: TrackRef { run: RunId { record: [2; 16], nonce: 2 }, track: TrackId(1) },
         };
-        let entries = settings_entries(&info, false, (Ratio64::int(48_000), Some(2)));
+        let entries = settings_entries(&info, false, Some(&stereo()));
         let hover = |points: u32| {
             let id = format!("spectrogram.fft.{points}");
             entries.iter().find(|e| e.id == id).map(|e| e.hover.clone()).expect("an FFT size")
@@ -598,7 +583,7 @@ mod tests {
             hover(8_388_608)
         );
         assert_eq!(FFT_SIZES.last().copied(), Some(sw_session_api::FFT_MAX), "the menu reaches the most points");
-        let unknown = settings_entries(&info, false, (None, None));
+        let unknown = settings_entries(&info, false, None);
         let plain = unknown.iter().find(|e| e.id == "spectrogram.fft.4096").expect("an FFT size");
         assert!(plain.hover.starts_with("Frames of 4096 samples: 2049"), "{}", plain.hover);
     }

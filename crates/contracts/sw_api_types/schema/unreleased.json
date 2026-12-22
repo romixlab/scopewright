@@ -1247,6 +1247,10 @@
     "SeriesChannel": {
       "type": "object",
       "properties": {
+        "run": {
+          "$ref": "#/$defs/RunId",
+          "description": "The run the track is in."
+        },
         "track": {
           "$ref": "#/$defs/TrackId",
           "description": "The series track."
@@ -1259,6 +1263,7 @@
         }
       },
       "required": [
+        "run",
         "track",
         "channel"
       ],
@@ -1531,10 +1536,6 @@
     "TrackPair": {
       "type": "object",
       "properties": {
-        "run": {
-          "$ref": "#/$defs/RunId",
-          "description": "The run both tracks are in."
-        },
         "x": {
           "$ref": "#/$defs/SeriesChannel",
           "description": "The channel drawn across."
@@ -1545,12 +1546,11 @@
         }
       },
       "required": [
-        "run",
         "x",
         "y"
       ],
       "additionalProperties": false,
-      "description": "Two channels of series of one run, drawn against each other: the XY view's x and y (TL-262). The two may be channels of one track, such as the left and right of a stereo sound.",
+      "description": "Two channels of series on one clock, drawn against each other: the XY view's x and y (TL-262). The two may be channels of one track, such as the left and right of a stereo sound, or tracks of two runs, such as channels split off one (TL-307).",
       "title": "TrackPair"
     },
     "TrackRef": {
@@ -1719,7 +1719,7 @@
             "Pair"
           ],
           "additionalProperties": false,
-          "description": "Two series tracks of one run: the XY view of one against the other (TL-262)."
+          "description": "Two series tracks on one clock: the XY view of one against the other (TL-262)."
         },
         {
           "type": "string",

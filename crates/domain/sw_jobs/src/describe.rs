@@ -2,7 +2,7 @@
 //! class by whether it was cut, every feature the detector found. Its fields are those features in their units, by
 //! the names a rate's filter reads (TL-17).
 
-use eventfull_view::decode::float;
+use eventfull_view::decode::{BURST_ENERGY_UNIT, burst_about, float};
 use sw_describe::{Describe, Description, FieldValue, ItemKind};
 use sw_producers::bursts::{BURST_CRATE, BURST_PATH, Burst};
 use ww_api::shrink_wrap::DeserializeShrinkWrap as _;
@@ -22,12 +22,12 @@ fn db_of_amplitude(ratio: f32) -> f64 {
 }
 
 /// A burst's quantities: name, value, unit. Peak is a ratio of full scale; energy is the square at full scale 1 times
-/// seconds, written in seconds.
+/// seconds.
 fn fields(burst: &Burst) -> [(&'static str, f64, &'static str); 5] {
     [
         ("peak", f64::from(burst.peak.get()), ""),
         ("rise", f64::from(burst.rise.get()), "s"),
-        ("energy", f64::from(burst.energy.get()), "s"),
+        ("energy", f64::from(burst.energy.get()), BURST_ENERGY_UNIT),
         ("centroid", f64::from(burst.centroid.get()), "Hz"),
         ("ratio", f64::from(burst.ratio.get()), ""),
     ]
@@ -46,7 +46,7 @@ impl Describe for BurstDescriber {
         let mut told = Description::new(format!("{peak} dBFS, {centroid} kHz"), format!("{peak} dBFS"), class);
         told.row("peak", peak).unit("dBFS");
         told.row("rise", float(f64::from(burst.rise.get()) * 1_000.0, digits).to_string()).unit("ms");
-        told.row("energy", float(f64::from(burst.energy.get()), digits).to_string()).unit("FS² s");
+        told.row("energy", float(f64::from(burst.energy.get()), digits).to_string()).unit(BURST_ENERGY_UNIT);
         told.row("centroid", centroid).unit("kHz");
         let ratio = burst.ratio.get();
         if ratio > 0.0 {
@@ -62,6 +62,10 @@ impl Describe for BurstDescriber {
         }
         told.field("cut", FieldValue::Flag(burst.cut));
         Some(told)
+    }
+
+    fn about(&self, name: &str) -> Option<&str> {
+        burst_about(name)
     }
 }
 
@@ -109,7 +113,20 @@ mod tests {
         let names: Vec<_> = cut.fields().iter().map(|field| field.name).collect();
         assert_eq!(names, ["peak", "rise", "energy", "centroid", "ratio", "cut"]);
         let numbers: Vec<_> = cut.numbers().map(|(name, _, unit)| (name, unit)).collect();
-        assert_eq!(numbers, [("peak", ""), ("rise", "s"), ("energy", "s"), ("centroid", "Hz"), ("ratio", "")]);
+        assert_eq!(numbers, [("peak", ""), ("rise", "s"), ("energy", "FS²·s"), ("centroid", "Hz"), ("ratio", "")]);
         assert_eq!(cut.numbers().next().map(|(_, value, _)| value), Some(0.25));
+    }
+
+    #[test]
+    fn each_of_its_fields_says_what_it_measures() {
+        let cut = told(true);
+        let bare: Vec<_> = cut
+            .fields()
+            .iter()
+            .map(|field| field.name)
+            .filter(|name| BurstDescriber.about(name).is_none())
+            .collect();
+        assert_eq!(bare, Vec::<&str>::new(), "fields with no description");
+        assert_eq!(BurstDescriber.about("no such field"), None);
     }
 }

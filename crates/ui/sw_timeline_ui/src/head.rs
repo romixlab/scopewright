@@ -17,7 +17,7 @@ const SWITCH_PAD: egui::Vec2 = egui::vec2(2.0, 0.0);
 pub(crate) struct Heads {
     /// What sets each result lane apart from its siblings (TL-249).
     pub(crate) texts: Vec<Head>,
-    /// The channel switch of each spectrogram of a track with several channels (TL-284).
+    /// The channel switch of each spectrogram of a series with several channels (TL-284).
     pub(crate) channels: Vec<ChannelSwitch>,
 }
 

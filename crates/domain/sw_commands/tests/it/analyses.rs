@@ -142,8 +142,8 @@ async fn a_stereo_sounds_left_channel_offers_xy_with_its_right_and_a_mono_one_sa
     );
     let store = bench.commands.captures().store().clone();
     let pair = sw_jobs::xy::pair_of(&store, stereo.track, &right.id).expect("the entry names a pair");
-    let channel = |channel| sw_api_types::SeriesChannel { track: stereo.track, channel };
-    assert_eq!(pair, sw_api_types::TrackPair { run: stereo.run, x: channel(0), y: channel(1) });
+    let channel = |channel| sw_api_types::SeriesChannel { run: stereo.run, track: stereo.track, channel };
+    assert_eq!(pair, sw_api_types::TrackPair { x: channel(0), y: channel(1) });
     assert_eq!(sw_jobs::xy::pair_of(&store, stereo.track, "analyse.xy/00000000000000ff/0"), None, "no such track");
 
     let mono = sound(&bench).await;

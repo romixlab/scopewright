@@ -16,7 +16,8 @@ use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{RunOptions, Store};
 use sw_capture::{Captures, TickSpan};
 use sw_producers::Recorded;
-use sw_producers::operator::{Input, Op, Operator as Running};
+use sw_producers::operator::{Op, Operator as Running};
+use sw_producers::series::Series;
 use sw_session_api::{
     JobId, OPERATOR_LABEL_MAX, OPERATORS_MAX, Operator, OperatorInfoOwned, OperatorSettingsOwned, ResultLane, SPLIT_CHANNELS_MAX,
     SessionError,
@@ -48,7 +49,7 @@ pub(crate) static KIND: Kind<OperatorSettingsOwned> = Kind {
     found: analysis::found::<Running>,
     save: |settings| settings.operator.save,
     added: |settings| settings.operator.added,
-    reads: |store, input| Running::input_of(store, (input.run, input.track)).is_some_and(|input| input.held),
+    reads: |store, input| Series::of(store, (input.run, input.track)).is_some_and(|input| input.held),
     live: true,
 };
 
@@ -118,7 +119,7 @@ pub fn start<H: Host>(
 /// channel or more than [SPLIT_CHANNELS_MAX]; what the begin of `input`'s own parts answers.
 pub fn split<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef) -> Reply<MaxLen<Vec<TrackRef>, SPLIT_CHANNELS_MAX>> {
     let captures = session.tapes().captures().clone();
-    let read = Running::input_of(captures.store(), (input.run, input.track)).filter(|read| read.held);
+    let read = Series::of(captures.store(), (input.run, input.track)).filter(|read| read.held);
     let read = read.ok_or(CallError::Api(SessionError::NotSeries))?;
     if !(2..=SPLIT_CHANNELS_MAX as u32).contains(&read.channels.get()) {
         return Err(CallError::Api(SessionError::WrongParams));
@@ -142,7 +143,7 @@ pub fn split<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef) -> 
 
 /// The lane of each channel of `track`, read as `read`, in the channels' order: the one `known` holds over every run
 /// whole, else a new one.
-fn channel_lanes(known: &[OperatorInfoOwned], track: TrackId, read: &Input) -> Vec<On<OperatorSettingsOwned>> {
+fn channel_lanes(known: &[OperatorInfoOwned], track: TrackId, read: &Series) -> Vec<On<OperatorSettingsOwned>> {
     let on: Vec<&OperatorInfoOwned> = known.iter().filter(|part| part.input.track == track).collect();
     let mut next = on.iter().map(|part| part.lane.0.saturating_add(1)).max().unwrap_or(0);
     let channels = (0..read.channels.get()).map(Index::new);
@@ -306,9 +307,9 @@ fn refused(error: &OpError) -> CallError<SessionError> {
 
 /// The run of series track `track` an operator reads first, and what it reads there; `None` for a track that is no
 /// series of numbers.
-fn series_in(store: &Store, track: TrackId) -> Option<(TrackRef, Input)> {
+fn series_in(store: &Store, track: TrackId) -> Option<(TrackRef, Series)> {
     let runs = analysis::runs_over(store, track).into_iter();
-    let mut inputs = runs.filter_map(|run| Some((TrackRef { run, track }, Running::input_of(store, (run, track))?)));
+    let mut inputs = runs.filter_map(|run| Some((TrackRef { run, track }, Series::of(store, (run, track))?)));
     let first = inputs.next()?;
     if first.1.held {
         Some(first)
@@ -324,12 +325,13 @@ pub fn series_of(store: &Store, track: TrackId) -> Option<TrackRef> {
 }
 
 /// The Operators entries of the lane of `track`, given the session's operators `known`: Split channels, off with the
-/// reason where there is nothing to split; none for a lane that is no series.
+/// reason where there is nothing to split or the lane is no series; none for a track the store does not show.
 pub(crate) fn operator_entries(store: &Store, track: TrackId, known: &[OperatorInfoOwned]) -> Vec<Offer> {
-    let Some((_, input)) = series_in(store, track) else {
+    if analysis::runs_over(store, track).is_empty() {
         return Vec::new();
-    };
-    let hover = match input.channels.get() {
+    }
+    let input = series_in(store, track).map(|(_, input)| input);
+    let hover = match input.as_ref().map_or(0, |input| input.channels.get()) {
         0 | 1 => "Makes a track of each channel of this lane, where it has several.".to_owned(),
         channels => format!(
             "Makes {channels} tracks of this lane, one per channel, saved with the project. They follow a recording as it \
@@ -340,14 +342,17 @@ pub(crate) fn operator_entries(store: &Store, track: TrackId, known: &[OperatorI
         id: SPLIT.to_owned(),
         label: "Split channels".to_owned(),
         hover,
-        off: not_split(store, track, (&input, known)),
+        off: match &input {
+            Some(input) => not_split(store, track, (input, known)),
+            None => Some("Only a series has channels: open this menu on a lane that draws samples as a line.".to_owned()),
+        },
         menu: vec![OPERATORS.to_owned()],
         checked: None,
     }]
 }
 
 /// Why `track`, read as `input`, is not split now; `None` when it can be.
-fn not_split(store: &Store, track: TrackId, (input, known): (&Input, &[OperatorInfoOwned])) -> Option<String> {
+fn not_split(store: &Store, track: TrackId, (input, known): (&Series, &[OperatorInfoOwned])) -> Option<String> {
     let channels = input.channels;
     if channels <= Count::new(1) {
         return Some("This lane has one channel: nothing to split.".to_owned());

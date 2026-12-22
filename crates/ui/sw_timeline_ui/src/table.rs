@@ -143,6 +143,7 @@ impl Shown {
             return Ok(false);
         };
         builder.skipped(end - last);
+        builder.describe(|name| self.reading.decoder.about(name));
         self.view.set_table(Some(builder.finish()));
         self.read_to = end;
         Ok(false)

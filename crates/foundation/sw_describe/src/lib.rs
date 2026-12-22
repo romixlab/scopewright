@@ -29,6 +29,12 @@ pub trait Describe: Send + Sync {
     /// The item of `payload`, with the flags of its track, its floats to `digits` significant digits. `None` for a
     /// payload that is no item of [Self::kind].
     fn describe(&self, payload: &[u8], flags: u32, digits: u8) -> Option<Description>;
+
+    /// What the field `name` of its items measures, in plain words: the tooltip over a table's column. `None`, by
+    /// default, leaves the field its name alone.
+    fn about(&self, _name: &str) -> Option<&str> {
+        None
+    }
 }
 
 /// An item as text: its line, its label for a narrow span, its class, the rows of its details and its fields.

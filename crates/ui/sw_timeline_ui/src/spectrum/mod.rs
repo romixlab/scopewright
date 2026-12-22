@@ -1,6 +1,7 @@
-//! The Spectrum view (TL-291): the level of a sound against frequency over the timeline's selection, averaged over the
-//! span (`sw_sound::spectrum`, on the spectrogram's FFT). It opens bound to a sound from Analyse ▸ Spectrum or Analyse
-//! span ▸ Spectrum, or unbound from the open-widget menu, where it takes the first sound the selection covers. It
+//! The Spectrum view (TL-291): the level of a series against frequency over the timeline's selection, averaged over the
+//! span (`sw_sound::spectrum`, on the spectrogram's FFT). Any series of numbers has one (TL-307): a sound, a channel
+//! split off one, an ADC. It shows the first series the selection covers, over every run its lane shows there; opened
+//! from a lane's menu, Analyse ▸ Spectrum or Analyse span ▸ Spectrum, that lane goes before the others selected. It
 //! follows the selection through the view context (module `linked`); Hold keeps the span shown, and a cleared selection
 //! leaves the last one's spectrum, its heading saying so. The FFT runs on the session's pool for blocking work, never
 //! on the UI's thread.
@@ -14,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use sw_api_types::TrackRef;
 use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Sample;
-use sw_capture::eventfull_store::Store;
+use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{Captures, TickSpan};
 use sw_commands::Commands;
 use sw_jobs::spectrogram::FFT_SIZES;
@@ -32,21 +33,21 @@ const TITLE: &str = "Spectrum";
 /// The name of its computation on the session's pool.
 const TASK: &str = "sw-spectrum";
 /// What the view says of itself.
-const ABOUT: &str = "The level of a sound against frequency, averaged over the timeline's selection. Drag to pan, \
+const ABOUT: &str = "The level of a series against frequency, averaged over the timeline's selection. Drag to pan, \
                      Ctrl and scroll to zoom, a right-drag zooms to a box, a double-click fits it all.";
 
 inventory::submit!(WidgetKind {
     kind: SPECTRUM_VIEW,
-    about: "The level of a sound against frequency over the timeline's selection",
+    about: "The level of a series against frequency over the timeline's selection",
     traits: &[],
     spawn: |source| Box::new(SpectrumWidget { bound: Bound::of(source), ..SpectrumWidget::default() }),
 });
 
-/// The view's entry in the open-widget menu: unbound, it takes the first sound the selection covers.
+/// The view's entry in the open-widget menu: unbound, it takes the first series the selection covers.
 const INFO: WidgetInfo = WidgetInfo {
     base_title: TITLE,
     group_path: "session",
-    tags: &["spectrum", "fft", "frequency", "sound", "analyse"],
+    tags: &["spectrum", "fft", "frequency", "series", "sound", "analyse"],
     spawn_fn: || Box::new(SpectrumWidget::default()),
 };
 inventory::submit!(INFO);
@@ -153,7 +154,7 @@ impl Look {
     }
 }
 
-/// What a selection points the view at: a span of a sound.
+/// What a selection points the view at: a span of a series, over every run its lane shows there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Target {
     track: TrackRef,
@@ -167,11 +168,13 @@ struct Ask {
     settings: SpectrumSettings,
 }
 
-/// A computation's answer, with the name of its sound.
+/// A computation's answer, with the name of its series.
 struct Shown {
-    /// The spectrum; `None` where the span holds too little of the sound for one.
+    /// The spectrum; `None` where the span holds too little of the series for one.
     spectrum: Option<Spectrum>,
     name: String,
+    /// Whether the series is a sound, whose two channels are left and right.
+    sound: bool,
     /// What it was asked of.
     target: Target,
 }
@@ -180,7 +183,7 @@ struct Shown {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SpectrumWidget {
-    /// Settings: the sound it is bound to; `None` takes the first the selection covers.
+    /// Settings: the series it was opened on, which goes before the others the selection covers; `None` for none.
     bound: Option<Bound>,
     /// Visual: how it computes and draws.
     look: Look,
@@ -214,7 +217,7 @@ pub struct SpectrumWidget {
 }
 
 impl SpectrumWidget {
-    /// A Spectrum view of the sound `track`.
+    /// A Spectrum view opened on the series `track`.
     pub fn on(track: TrackRef) -> Self {
         Self { bound: Some(Bound::from(track)), ..Self::default() }
     }
@@ -224,7 +227,7 @@ impl SpectrumWidget {
         self.shown.as_ref()?.spectrum.as_ref()
     }
 
-    /// What the heading says of the spectrum shown: the sound, what of the timeline was read, and how.
+    /// What the heading says of the spectrum shown: the series, what of the timeline was read, and how.
     pub fn heading(&self) -> Option<String> {
         let shown = self.shown.as_ref()?;
         Some(heading_of(shown.spectrum.as_ref()?, &shown.name, self.source()))
@@ -269,13 +272,15 @@ impl SpectrumWidget {
         self.selected = self.target(&context.get().1, captures);
     }
 
-    /// The span of the view's sound `shared` selects; `None` without one, or where it covers no sound.
+    /// The span `shared` selects of the series it covers: the one the view was opened on when it is among them, or
+    /// when the selection covers no other; else the first. `None` without a span, or a series.
     fn target(&self, shared: &Shared, captures: &Captures) -> Option<Target> {
         let span = shared.selection.range().filter(|span| !span.is_instant())?;
-        let track = match self.bound {
-            Some(bound) => bound.track(),
-            None => sw_jobs::spectrum::sound_in(captures.store(), shared.selection.tracks())?,
-        };
+        let store = captures.store();
+        let bound = self.bound.and_then(|bound| sw_jobs::series::series_of(store, bound.track().track));
+        let selected = shared.selection.tracks();
+        let covered = bound.filter(|bound| selected.is_none_or(|tracks| tracks.contains(&bound.track)));
+        let track = covered.or_else(|| sw_jobs::series::series_in(store, selected)).or(bound)?;
         Some(Target { track, span })
     }
 
@@ -321,28 +326,29 @@ impl SpectrumWidget {
         if let Some(failed) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, format!("The spectrum could not be computed: {failed}"));
         }
+        let sound = self.shown.as_ref().is_some_and(|shown| shown.sound);
         if let (Some(spectrum), Some(heading)) = (self.spectrum(), self.heading()) {
             ve_theme::props::hint(ui, heading).on_hover_text(
-                "The sound; the span read, in session time, cut to the sound, called the last selection once that is \
+                "The series; the span read, in session time, cut to the samples it holds, called the last selection once that is \
                  cleared or, on Hold, another; how much of it when it is \
                  too long to read whole, in pieces spread evenly over it; the sample rate; and how many frames of the \
                  FFT the level is averaged over.",
             );
-            plot::spectrum_plot(ui, spectrum, self.look);
+            plot::spectrum_plot(ui, (spectrum, sound), self.look);
         } else if let Some(shown) = &self.shown {
             let text = format!("The selection holds too little of {} for a spectrum.", shown.name);
             ve_theme::props::hint(ui, text);
         } else {
             let text = match self.bound {
-                Some(_) => "Select a span on the timeline: drag across this sound's lane.",
-                None => "Select a span on the timeline: drag across a sound's lane.",
+                Some(_) => "Select a span on the timeline: drag across this lane.",
+                None => "Select a span on the timeline: drag across the lane of a series, such as a sound.",
             };
             ve_theme::props::hint(ui, text);
         }
     }
 }
 
-/// `spectrum` of the sound called `name` in words: "Sound, Selection 3.00-5.00 s, 8000 Hz, 6 frames of 4096 points",
+/// `spectrum` of the series called `name` in words: "Sound, Selection 3.00-5.00 s, 8000 Hz, 6 frames of 4096 points",
 /// `source` naming the span, with the share of it read when that is not all.
 fn heading_of(spectrum: &Spectrum, name: &str, source: &str) -> String {
     let share = if spectrum.samples < spectrum.held {
@@ -354,7 +360,7 @@ fn heading_of(spectrum: &Spectrum, name: &str, source: &str) -> String {
         "{name} · {} {}{share} · {} Hz · {} frames of {} points",
         source,
         times_words(spectrum.span),
-        spectrum.rate.get(),
+        plot::trimmed(spectrum.hertz()),
         spectrum.frames.get(),
         spectrum.fft.get()
     )
@@ -379,24 +385,30 @@ fn times_words(span: TickSpan) -> String {
     format!("{:.decimals$}–{:.decimals$} s", seconds(span.start().0), seconds(span.end().0))
 }
 
-/// Computes the spectrum `ask` names of the sound called `name` in `captures` on the pool for blocking work of
+/// Computes the spectrum `ask` names of the series called `name` in `captures` on the pool for blocking work of
 /// `commands`, waited for on `api`'s runtime.
 fn compute(api: &Api, commands: Commands, captures: Captures, (ask, name): (Ask, String)) -> Promise<Shown, Failed> {
     let Target { track, span } = ask.target;
     sw_panels::spawn(api, TASK, move |_caller| async move {
-        let work = move || sw_sound::spectrum(&captures, (track.run, track.track), span, ask.settings);
-        let spectrum = match commands.blocking(TASK, work).await? {
+        let work = move || {
+            let parts = sw_jobs::series::shown_over(&captures, track.track, span)?;
+            let sound = sw_jobs::spectrogram::sound_of(captures.store(), track.track).is_some();
+            Ok((sound, sw_sound::spectrum(&captures, track.track, &parts, ask.settings)))
+        };
+        let read: Result<_, StoreError> = commands.blocking(TASK, work).await?;
+        let (sound, spectrum) = read.map_err(|e| Failed::new(e.to_string()))?;
+        let spectrum = match spectrum {
             Ok(spectrum) => Some(spectrum),
             Err(SoundError::Short { .. }) => None,
             Err(e) => return Err(Failed::new(e.to_string())),
         };
-        Ok(Shown { spectrum, name, target: ask.target })
+        Ok(Shown { spectrum, name, sound, target: ask.target })
     })
 }
 
-/// Whether `store` holds what the view is bound to; an unbound view takes any sound.
+/// Whether `store` holds the series the view was opened on; an unbound view takes any.
 fn holds(store: &Store, bound: Option<Bound>) -> bool {
-    bound.is_none_or(|bound| sw_jobs::spectrogram::sound_of(store, bound.track().track).is_some())
+    bound.is_none_or(|bound| sw_jobs::series::series_of(store, bound.track().track).is_some())
 }
 
 #[typetag::serde]
@@ -436,7 +448,7 @@ impl Widget for SpectrumWidget {
         };
         let captures = self.captures(&commands);
         if !holds(captures.store(), self.bound) {
-            ve_theme::props::notice(ui, Tone::Crit, "The sound this view is bound to is no longer in the project.");
+            ve_theme::props::notice(ui, Tone::Crit, "The series this view was opened on is no longer in the project.");
             return;
         }
         self.look_at_selection(ui.ctx(), &captures);
@@ -464,6 +476,7 @@ impl Widget for SpectrumWidget {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_api_types::ww_si::exact_units::Ratio64;
     use sw_capture::Tick;
 
     #[test]
@@ -484,7 +497,8 @@ mod tests {
     #[test]
     fn the_heading_says_how_much_of_the_span_was_read() {
         let mut spectrum = Spectrum {
-            rate: core::num::NonZeroU32::new(48_000).expect("not 0"),
+            rate: Ratio64::int(48_000).expect("a rate"),
+            complex: false,
             fft: Count::new(4096),
             frames: Count::new(7),
             samples: Count::new(12),

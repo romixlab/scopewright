@@ -4,6 +4,7 @@
 //! *visual* layout state (persisted: the shell keeps each page's tiles and the panels), *transient* caches and
 //! connections (rebuilt at start, never saved).
 
+mod closed;
 mod opened;
 
 use eframe::egui;
@@ -564,6 +565,7 @@ impl eframe::App for App {
         }
         self.show_windows(&ctx, waits);
         self.lay_out_opened(&ctx);
+        self.close_asked(&ctx);
         self.arrangements.answer(&self.main, &self.windows);
     }
 

@@ -117,7 +117,8 @@ async fn a_spectrogram_shows_and_new_settings_replace_it() {
 /// The time steps of grid track `output` a reader finds now, those not sealed yet included.
 fn steps(store: &Store, output: TrackRef) -> u64 {
     let held = store.read_run(output.run).expect("the result reads");
-    held.chain_of(output.track).sealed_end(output.track).expect("a track").items
+    let items = held.chain_of(output.track).grid_index(output.track).expect("a grid").items();
+    items.end - items.start
 }
 
 /// A series that is no sound, a converter's samples still recorded, gets its lane before a frame is whole, and time

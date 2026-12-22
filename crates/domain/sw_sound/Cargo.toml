@@ -15,6 +15,8 @@ eventfull_audio_in = { workspace = true }
 # which of a take's tracks hold its samples (TL-296)
 eventfull_audio_record = { workspace = true }
 eventfull_core = { workspace = true, features = ["std"] }
+# a series' samples of any number type, at full scale (TL-307)
+eventfull_follow = { workspace = true }
 eventfull_sound = { workspace = true }
 eventfull_spectrogram = { workspace = true }
 eventfull_store = { workspace = true }

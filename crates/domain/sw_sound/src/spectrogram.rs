@@ -1,5 +1,5 @@
-//! The spectrogram of a series track (TL-10): a sound, an ADC, any numbers at a steady rate. eventfull's producer runs
-//! over the track, its result a run of the same store whose grid track the timeline draws as a heat-map lane.
+//! The spectrogram of a series track of numbers (TL-10, TL-307): eventfull's producer runs over the track, its result a
+//! run of the same store whose grid track the timeline draws as a heat-map lane.
 //!
 //! [Spectrogram::begin] registers the result's run with the store and shows it at once over its track, over the span
 //! of the timeline it was begun for: an empty lane that grows as the time steps come. Each [Spectrogram::step] reads a
@@ -64,8 +64,8 @@ impl Spectrogram {
     ///
     /// # Errors
     ///
-    /// [SoundError::Spectrogram] for a track that is no series the producer reads ([crate::reads_spectrogram]) or
-    /// settings it refuses, [SoundError::Store] when the store refuses the run or cannot show it.
+    /// [SoundError::Spectrogram] for a track that is no series of numbers or settings the producer refuses,
+    /// [SoundError::Store] when the store refuses the run or cannot show it.
     pub fn begin(
         captures: &Captures,
         (input_run, input): (RunId, TrackId),
