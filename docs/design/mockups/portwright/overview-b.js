@@ -1,33 +1,22 @@
 // Overview B, Board: the dongle as it lies on the bench, its real outline and parts, live values on the parts.
 function boardCard(s) {
   const W = 640, H = 436, K = 8, bx = 104, by = 14, X = mm => bx + mm * K, Y = mm => by + mm * K, dead = s.link !== 'live', on = s.plug.state === 'on', w0 = V('line2');
-  const live = (ok, c) => ok && !dead ? V(c) : w0, pw = live(s.vin != null, 'good'), out = live(on, 'good'), dc = live(s.data, 'data'), f = s.sbu.fn, held = f !== 'off' && f !== 'unknown', sc = live(held, 'sbu'), ct = s.pd.state === 'contract', kc = live(ct, 'cc'), hv = s.hdr.vbus && !dead, hu = s.hdr.fn === 'uart' && !dead;
+  const live = (ok, c) => ok && !dead ? V(c) : w0, pw = inTone(s), out = live(on, 'good'), dc = live(s.data, 'data'), f = s.sbu.fn, held = f !== 'off' && f !== 'unknown', sc = live(held, 'sbu'), ct = s.pd.state === 'contract', kc = live(ct, 'cc'), hv = s.hdr.vbus && !dead, hu = s.hdr.fn === 'uart' && !dead;
   const why = holdsPlug(s), [pt, word, p] = plugTone(s), BIG = ['U601', 'U602', 'U301', 'U201', 'U502', 'U501', 'U701', 'Q702', 'SW202', 'SW201', 'LD201', 'LD202'];
-  let g = HATCH;
-  // the board
-  g += `<g transform="translate(${bx} ${by}) scale(${K})"><path d="${BOARD.outline}" fill="var(--well)" stroke="var(--line2)" stroke-width="${1.4 / K}"/>`;
-  for (const [r, x, y, w, h] of BOARD.parts) if (!BIG.includes(r)) g += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx=".15" fill="var(--grid)"/>`;
-  for (const [x, y, d] of BOARD.holes) g += `<circle cx="${x}" cy="${y}" r="${d / 2}" fill="var(--surface)" stroke="var(--line2)" stroke-width=".1"/>`;
-  g += '</g>';
-  // plug and receptacle
-  g += R(X(-7), Y(13.4), 112, 73, { f: V('raised'), s: V('ink3'), r: 7, w: 1.5 }) + R(X(46.6), Y(14.2), 60, 71, { f: V('raised'), s: V('ink3'), r: 7, w: 1.5 });
-  g += T(8, 126, 'device', 's') + L('M0 163H46', V('ink4'), 9, 'opacity=".5"') + T(98, 160, 'plug', 's', 'middle') + T(98, 175, s.orient, 'k', 'middle') + T(508, 160, 'USB', 's', 'middle') + T(508, 175, 'J401', 'k', 'middle') + T(598, 126, 'computer', 's', 'middle') + L('M544 163H640', V('ink4'), 9, 'opacity=".5"');
+  const edge = { J501: V('ink3'), U601: dead ? w0 : V(pt === 'off' ? 'ink3' : pt), U602: out, Q702: hv ? V('good') : V('ink3'), U701: s.hdr.relay && !dead ? V('good') : V('ink3'), U201: held && !dead ? V('sbu') : V('ink3'), U301: dead ? w0 : V('data'), U501: ct && !dead ? V('cc') : V('ink3'), U502: dc };
+  // copper: VBUS along the lower edge, data and SBU through the middle, all between the parts
+  const cu = L('M476 190H466V262H270', pw, 5, 'stroke-linejoin="round"') + L('M243 262H154V245M154 220V194H162', out, 5, 'stroke-linejoin="round"') + L('M466 190V58H508', pw, 3, 'stroke-linejoin="round"') + L(`M534 50H541V28H533`, hv ? V('good') : w0, 3, 'stroke-linejoin="round"')
+    + L('M474 161H407M474 166H407M357 180H348V222H214V210H206M357 185H343V217H219V205H206', live(s.vin != null, 'data'), 1.6) + L('M187 205H176V167H164M187 210H171V172H164', dc, 1.6) + L('M269 183H226V146H176V157H164M269 188H221V151H181V163H164', sc, 1.6) + L('M186 176H182V178H164', kc, 1.8);
+  let g = HATCH + boardArt(bx, by, K, { under: cu, edge: r => edge[r], pin: pinTone(s) });
+  g += T(8, 126, 'device', 's') + L('M0 163H46', V('ink4'), 9, 'opacity=".5"') + T(50, 220, 'plug', 's') + T(78, 220, s.orient, 'k') + T(598, 126, 'computer', 's', 'middle') + T(598, 142, 'J401', 'k', 'middle') + L('M538 163H640', V('ink4'), 9, 'opacity=".5"');
   const hot = s.vin > s.plug.maxV; g += T(604, 184, num(s.vin, 2), 'mid', 'end', hot ? V('error') : dead ? V('ink3') : '') + T(608, 184, 'V', 'u') + hit(560, 170, 68, 20, tip('VBUS in', num(s.vin, 3) + ' V', hot ? 'Above the limit of 5.5 V: the guard keeps the plug off.' : 'Voltage on the computer side of the switch.'), { l: 'vin' });
-  // copper: VBUS along the lower edge, data and SBU through the middle
-  g += L(`M486 190V262H273`, pw, 5, 'stroke-linejoin="round"') + L(`M241 262H154V240M154 224V190H130`, out, 5, 'stroke-linejoin="round"') + L(`M518 126V72`, pw, 3) + L(`M518 44H482V34`, hv ? V('good') : w0, 3, 'stroke-linejoin="round"');
-  g += L('M476 156H408M476 161H408M358 156H232V203H206M358 161H237V208H206', live(s.vin != null, 'data'), 1.6) + L('M186 203H170V178H160M186 208H165V183H160', dc, 1.6) + L('M268 183H224V148H160M268 188H219V153H160', sc, 1.6) + L('M188 166H160', kc, 1.8);
-  // parts that do something
-  const chip = (x, y, w, h, c, t, sub) => R(x - w / 2, y - h / 2, w, h, { f: V('raised'), s: c, w: 1.4, r: 2 }) + (t ? T(x, y + (sub ? -1 : 4), t, 's', 'middle') : '') + (sub ? T(x, y + 13, sub, 'k', 'middle') : '');
-  g += chip(X(24.3), Y(20.4), 56, 56, held ? sc : V('ink3'), held ? s.sbu.word : 'MCU', held ? s.sbu.detail : f === 'off' ? 'SBU free' : '') + chip(X(34.8), Y(19.7), 48, 48, dead ? w0 : V('data'), 'hub', dead ? s.link === 'gone' ? 'gone' : '–' : '480 Mb');
-  g += chip(196, 206, 22, 18, dc) + (s.data === false ? L('M190 206l11 -6', V('ink2'), 1.8) : L('M190 206h12', dc, 1.8)) + chip(200, 166, 26, 24, ct ? kc : V('ink3'), 'PD');
-  g += R(236, 246, 42, 32, { f: V('raised'), s: dead ? w0 : V(pt === 'off' ? 'ink3' : pt), w: 1.6, r: 2 }) + contact(244, 266, 26, s.plug.state === 'unknown' ? null : on, dead ? V('ink3') : V('good'), 2.5);
-  g += R(142, 222, 24, 20, { f: V('raised'), s: out, w: 1.4, r: 2 }) + `<g transform="translate(147 225)" fill="none" stroke="var(--ink2)" stroke-width="1.300">${P.meter}</g>`;
-  g += R(501, 45, 34, 26, { f: V('raised'), s: hv ? V('good') : V('ink3'), w: 1.4, r: 2 }) + contact(507, 60, 22, s.link === 'wait' ? null : hv, V('good'), 2);
-  g += R(496, 247, 40, 56, { f: V('raised'), s: s.hdr.relay && !dead ? V('good') : V('ink3'), w: 1.4, r: 2 }) + contact(505, 280, 22, s.link === 'wait' ? null : s.hdr.relay, V('good'), 2) + T(517, 304, '', 'k');
-  g += R(194, 40, 26, 34, { f: V('raised'), s: V('ink3'), r: 2 }) + `<circle cx="207" cy="57" r="8" fill="none" stroke="var(--ink3)" stroke-width="1.300"/>` + R(140, 36, 40, 68, { f: V('raised'), s: V('ink4'), r: 2 }) + R(152, 46, 16, 48, { f: V('well'), s: V('ink3'), r: 2 }) + R(153, 47, 14, 22, { f: V('ink3'), r: 1 });
+  // words and contacts on the parts
+  const plate = (x, y, w, h) => R(x - w / 2, y - h / 2, w, h, { f: V('raised'), r: 2 }), say = (x, y, t, sub) => plate(x, y + 1, 46, sub ? 30 : 18) + T(x, y + (sub ? 0 : 5), t, 's', 'middle') + (sub ? T(x, y + 13, sub, 'k', 'middle') : '');
+  g += say(X(24.3), Y(20.35), held ? s.sbu.word : 'MCU', held ? s.sbu.detail.replace(' baud', '') : f === 'off' ? 'SBU free' : '') + plate(X(34.75), Y(19.7) + 1, 38, 30) + T(X(34.75), Y(19.7), 'hub', 's', 'middle') + T(X(34.75), Y(19.7) + 13, dead ? s.link === 'gone' ? 'gone' : '–' : '480 M', 'k', 'middle');
+  g += T(X(11.95), Y(19.05) + 4, 'PD', 'k', 'middle', ct ? kc : '') + contact(X(17.6) + 2, Y(31), 20, s.plug.state === 'unknown' ? null : on, dead ? V('ink3') : V('good'), 2.4) + contact(X(50.85) - 1, Y(5.35), 17, s.link === 'wait' ? null : hv, V('good'), 2) + contact(X(49.45) + 6, Y(32.8), 22, s.link === 'wait' ? null : s.hdr.relay, V('good'), 2) + T(187, 194, s.data === false ? 'cut' : '', 'k');
   // header pins, along the upper edge from pin 1 in the middle to pin 12 at the receptacle
   const px = k => 299 + k * 20.32, names = ['H0', 'H1', 'H2', 'H3', '3V3', 'G', 'D+', 'D−', 'G', 'VB', 'R1', 'R2'];
-  names.forEach((n, k) => { const u = (k === 1 || k === 2) && hu, c = u ? V('hdr') : k === 9 && hv ? V('good') : k > 9 && s.hdr.relay && !dead ? V('good') : 'none'; g += R(px(k) - 6, 22, 12, 12, { r: k ? 6 : 1, f: c, s: c === 'none' ? V('ink3') : c, w: 1.4 }) + T(px(k), 10, n, 'k', 'middle'); });
+  names.forEach((n, k) => g += T(px(k), 10, n, 'k', 'middle'));
   if (hu) g += L(`M${px(1) - 6} 39v5h${px(2) - px(1) + 12}v-5`, V('hdr'), 1.3) + T((px(1) + px(2)) / 2, 56, 'UART', 'k', 'middle', V('hdr'));
   // targets on the parts
   g += hit(X(-7), Y(13.4), 100, 73, tip('Plug', s.orient, 'Goes into the device. Orientation ' + s.orient + ': SBU1 on A8, SBU2 on B8.')) + hit(232, 242, 50, 40, tip('Plug VBUS switch', word, why || (on ? 'On for ' + s.plug.since + '.' : 'The device has no power.'), why ? '' : on ? 'A click cuts the power.' : 'A click gives it power.'), { act: 'plug', l: 'plug' }) + hit(138, 218, 32, 28, tip('Meter', fmtI(s.i).join(' '), 'Measures every milliampere to the device, 1 600 times a second.'), { l: 'amp' });
@@ -41,10 +30,10 @@ function boardCard(s) {
   const can = on && !why, cc = s.cycle ? V('info') : can ? V('ink2') : V('ink4');
   g += box(168, 134) + T(178, 347, 'plug VBUS', 'c') + ledAt(184, 366, dead ? 'off' : pt, 9, p) + T(196, 370, word, 'mid', 'start', V(dead || pt === 'off' ? 'ink3' : pt)) + R(178, 388, 114, 24, { f: s.cycle ? V('infobg') : can ? V('well') : 'url(#hatch)', s: V('line2') }) + L('M186 395h8v10h20v-10h8', cc, 1.4) + T(284, 404, s.off + ' ms', '', 'end', cc);
   g += hit(172, 352, 124, 26, tip('Plug VBUS', word, why || 'The switch on the board, in words.', why ? '' : 'A click switches it.'), { act: 'plug', l: 'plug' }) + hit(178, 388, 114, 24, tip('Power cycle', s.off + ' ms', can ? 'Cuts plug VBUS for this long, then returns to the same mode.' : why || 'Plug VBUS is off, so there is nothing to cycle.'), { act: 'cycle', l: 'plug' });
-  const tr = traceSvg(s, 432, 338, 180, 78), [iv, iu] = fmtI(s.i); g += box(310, 318) + T(320, 347, 'current', 'c') + T(392, 370, iv, 'big', 'end', dead ? V('ink3') : '') + T(396, 370, iu, 'mid', 'start', V('ink3')) + NU(392, 390, fmtP(s.i == null ? null : s.i * s.vin), '') + T(320, 412, s.plug.maxI ? 'cut above' : 'no limit', 'c') + (s.plug.maxI ? T(416, 412, num(s.plug.maxI, 2) + ' A', 'b', 'end') : '') + tr.g;
-  g += `<rect data-plot x="432" y="338" width="192" height="78" class="hit"${s.plug.held || dead ? '' : ' data-drag="limit"'} data-l="amp"${tip('Current to the device', iv + ' ' + iu, 'Last 8 s. The dashed line is the current the guard cuts at.', 'Drag the line to set the limit.')}/>`;
+  const tr = traceSvg(s, 432, 338, 180, 78), [iv, iu] = fmtI(s.i); g += box(310, 318) + T(320, 347, 'current', 'c') + T(392, 370, iv, 'big', 'end', dead ? V('ink3') : '') + T(396, 370, iu, 'mid', 'start', V('ink3')) + NU(392, 390, fmtP(s.i == null ? null : s.i * s.vin), '', 4, dead ? V('ink3') : '') + T(320, 412, s.plug.maxI ? 'cut above' : 'no limit', 'c') + (s.plug.maxI ? T(416, 412, num(s.plug.maxI, 2) + ' A', 'b', 'end') : '') + tr.g;
+  g += `<rect data-plot x="432" y="338" width="192" height="78" class="hit"${s.plug.held || dead ? '' : ' data-drag="limit" tabindex="0"'} data-l="amp"${tip('Current to the device', iv + ' ' + iu, 'Last 8 s. The dashed line is the current the guard cuts at.', 'Drag the line to set the limit.')}/>`;
   const f0 = s.link === 'gone' ? '<span class="t-error">Not on USB since 8 s.</span> The last values stay, greyed.' : s.plug.state === 'trip' ? `<span class="t-error">Cut: ${s.plug.why}, ${s.plug.at}.</span> It stays off until a click on the switch.` : s.note ? `<span class="t-warn">Refused.</span> ${esc(s.note)}` : s.link === 'wait' ? 'Reads the state of every part.' : 'Every part drawn stands where it is on the board.';
   return `<div class="card" style="width:${W + 2}px">${head(s)}<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><footer>${f0}</footer></div>`;
 }
-boardCard.drags = { limit: limitDrag() };
+boardCard.drags = { limit: limitDrag() }; boardCard.keys = { limit: limitKey };
 page('Overview B · Board', 'The dongle as it lies on the bench: its real outline, parts and pins. Copper with power is green, a part that switches is clicked where it sits. The values stand in three boxes under the board.', cases(boardCard, Object.keys(CASES)));

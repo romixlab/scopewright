@@ -41,11 +41,11 @@ const fmtV = v => [num(v, 3), 'V'];
 
 // ---- SVG
 const T = (x, y, s, cls = '', a = 'start', fill) => `<text x="${x}" y="${y}" class="${cls}" text-anchor="${a}"${fill ? ` style="fill:${fill}"` : ''}>${esc(s)}</text>`;
-const NU = (x, y, [v, u], cls = 'mid', gap = 4) => T(x, y, v, cls, 'end') + T(x + gap, y, u, 'u');
+const NU = (x, y, [v, u], cls = 'mid', gap = 4, fill) => T(x, y, v, cls, 'end', fill) + T(x + gap, y, u, 'u');
 const L = (d, c, w = 1.5, x = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" ${x}/>`;
 const R = (x, y, w, h, o = {}) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.r ?? 3}" fill="${o.f ?? 'none'}" stroke="${o.s ?? 'none'}" stroke-width="${o.w ?? 1}" ${o.x ?? ''}/>`;
 const tip = (t, v, lines = [], foot = '') => ` data-tip="${esc(`<div class="t">${esc(t)}${v ? `<b>${esc(v)}</b>` : ''}</div>${[].concat(lines).map(l => `<div class="l">${esc(l)}</div>`).join('')}${foot ? `<div class="f">${esc(foot)}</div>` : ''}`)}"`;
-const hit = (x, y, w, h, tp, o = {}) => `<rect class="hit" x="${x}" y="${y}" width="${w}" height="${h}" rx="3"${tp}${o.act ? ` data-act="${o.act}"` : ''}${o.drag ? ` data-drag="${o.drag}"` : ''}${o.l ? ` data-l="${o.l}"` : ''}/>`;
+const hit = (x, y, w, h, tp, o = {}) => `<rect class="hit" x="${x}" y="${y}" width="${w}" height="${h}" rx="3"${tp}${o.act ? ` data-act="${o.act}" tabindex="0" role="button"` : ''}${o.drag ? ` data-drag="${o.drag}"` : ''}${o.l ? ` data-l="${o.l}"` : ''}/>`;
 const HATCH = '<defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V5" stroke="var(--line2)" stroke-width="1"/></pattern></defs>';
 // a contact between (x,y) and (x+w,y): closed it is the wire, open the lever stands up
 const contact = (x, y, w, on, c, sw = 3) => `<circle cx="${x}" cy="${y}" r="3.500" fill="var(--surface)" stroke="${on ? c : V('ink3')}" stroke-width="1.5"/><circle cx="${x + w}" cy="${y}" r="3.500" fill="var(--surface)" stroke="${on ? c : V('ink3')}" stroke-width="1.5"/>`
@@ -60,6 +60,7 @@ function model(o = {}) {
   seed = 7;
   const s = { link: 'live', label: 'board', serial: '0035002B3133510A37363436', path: '3-2.1', fw: '0.25.0', vin: 5.077, load: 'board', plug: { state: 'on', mode: 'on', maxV: 5.5, maxI: null, since: '12 min' }, off: 500, data: true,
     orient: 'normal', sbu: { fn: 'swd', word: 'SWD', detail: '4.0 MHz', a: 'SWCLK', b: 'SWDIO' }, vio: 3.3, hdr: { fn: 'uart', word: 'UART', detail: '115 200 baud', vbus: false, relay: false }, hub: 'attached', pd: { state: 'off' }, peak: .621, cycle: null, k: N, note: '', ...o };
+  if (s.link === 'wait') s.peak = null;
   s.trace ??= trace(s.load, s.cut); s.i = s.plug.state === 'on' ? s.trace[N - 1] : 0; if (s.vin === null) s.i = null;
   return s;
 }
@@ -76,6 +77,8 @@ const CASES = {
   gone: ['The dongle left USB: the last values stay, greyed', () => model({ link: 'gone' })],
 };
 const LINK = { live: ['good', 'live'], wait: ['info', 'reading'], gone: ['error', 'gone 8 s'], old: ['warn', 'old firmware'] };
+// the wire from the computer: alive, in trouble above the limit, or not known
+const inTone = s => s.vin == null || s.link !== 'live' ? V('line2') : s.vin > (s.plug.maxV ?? 5.5) ? V('error') : V('good');
 const plugTone = s => s.cycle ? ['info', `off ${Math.round(s.cycle.t * s.cycle.off)} ms`, s.cycle.t] : { on: ['good', 'on'], off: ['off', 'off'], trip: ['error', 'tripped'], fault: ['error', 'fault'], unknown: ['off', '–'] }[s.plug.state];
 const holdsPlug = s => s.plug.held ? 'The PD source drives plug VBUS. Switch the source off first.' : s.link === 'gone' ? 'The dongle is not on USB.' : s.link === 'wait' ? 'Waits for the first values.' : s.plug.maxV && s.vin > s.plug.maxV ? `The computer side has ${num(s.vin, 2)} V, above the limit of ${num(s.plug.maxV, 1)} V.` : '';
 const ACTS = {
@@ -105,7 +108,11 @@ const scaleTop = s => { const m = Math.max(s.plug.maxI ?? 0, .04, ...s.trace) * 
 // ---- live cards: a card redraws from its model; a click, a drag and a hover are found by data attributes
 const LIVE = [];
 function card(draw, s, o = {}) { const id = LIVE.length; LIVE.push({ draw, s, run: o.run && !STILL }); return `<div class="live" data-id="${id}">${draw(s)}</div>`; }
-const redraw = id => { const c = LIVE[id], el = document.querySelector(`[data-id="${id}"]`); el.innerHTML = c.draw(c.s); mark(el); };
+const KEYED = '[data-act],[data-drag]';
+function redraw(id) {
+  const c = LIVE[id], el = document.querySelector(`[data-id="${id}"]`), at = [...el.querySelectorAll(KEYED)].indexOf(document.activeElement);
+  el.innerHTML = c.draw(c.s); mark(el); if (at >= 0) el.querySelectorAll(KEYED)[at]?.focus({ preventScroll: true });
+}
 let HL = null, drag = null, over = null;
 const mark = el => el.querySelectorAll('[data-l]').forEach(e => e.classList.toggle('hl', HL != null && e.dataset.l === HL));
 function start() {
@@ -117,6 +124,13 @@ function start() {
     if (t.dataset.drag) { drag = { id, kind: t.dataset.drag }; e.preventDefault(); move(e); } else { (LIVE[id].draw.acts?.[t.dataset.act] ?? ACTS[t.dataset.act])?.(s, t); redraw(id); }
   });
   const move = e => { const c = LIVE[drag.id]; c.draw.drags?.[drag.kind]?.(c.s, e, document.querySelector(`[data-id="${drag.id}"]`)); redraw(drag.id); };
+  addEventListener('keydown', e => { // Enter and Space press a control, the arrows move a mark by one point
+    const t = document.activeElement, box = t?.closest?.('[data-id]'); if (!box || !t.matches(KEYED)) return;
+    const id = +box.dataset.id, c = LIVE[id];
+    if ((e.key === 'Enter' || e.key === ' ') && t.dataset.act) { e.preventDefault(); (c.draw.acts?.[t.dataset.act] ?? ACTS[t.dataset.act])?.(c.s, t); redraw(id); }
+    const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
+    if (step && t.dataset.drag) { e.preventDefault(); c.draw.keys?.[t.dataset.drag]?.(c.s, step); redraw(id); }
+  });
   addEventListener('pointerup', () => drag = null);
   addEventListener('pointermove', e => {
     if (drag) return move(e);
@@ -132,8 +146,10 @@ const limitDrag = (x, y, h) => (s, e, el) => { // the limit follows the pointer 
   s.plug.maxI = Math.max(.02, Math.min(3.3, Math.round(f * top * 100) / 100)); s.plug.maxP = s.plug.maxI * s.plug.maxV; if (s.plug.mode === 'on') s.plug.mode = 'auto';
 };
 
+const limitKey = (s, d) => { s.plug.maxI = Math.max(.02, Math.min(3.3, +((s.plug.maxI ?? 1) + d * .01).toFixed(2))); s.plug.maxP = s.plug.maxI * s.plug.maxV; if (s.plug.mode === 'on') s.plug.mode = 'auto'; };
+
 // ---- the page
-const PAGES = [['overview-a', 'Overview A · Path'], ['overview-b', 'Overview B · Board'], ['overview-c', 'Overview C · Lanes']];
+const PAGES = [['overview-a', 'Overview A · Path'], ['overview-b', 'B · Board'], ['overview-c', 'C · Lanes'], ['power', 'Power'], ['meter', 'Meter'], ['pd', 'PD'], ['pins', 'Pins'], ['device', 'Device'], ['small', 'Small sizes'], ['farm', 'Farm'], ['timeline', 'Beside the timeline'], ['states', 'States']];
 function page(title, text, body) {
   const here = document.documentElement.dataset.page, q = location.search;
   const flip = Q.has('light') ? '?' : '?light';

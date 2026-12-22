@@ -1,7 +1,7 @@
 // Overview A, Path: power, data, SBU and CC drawn as the wires they are; a gap in a wire is the switch.
 function pathCard(s) {
   const W = 640, H = 352, dead = s.link !== 'live', on = s.plug.state === 'on', w0 = V('line2');
-  const powered = s.vin != null && !dead, pw = powered ? V('good') : w0, out = on && !dead ? V('good') : w0;
+  const powered = s.vin != null && !dead, pw = inTone(s), out = on && !dead ? V('good') : w0;
   const y1 = 84, y2 = 178, y3 = 218, y4 = 256, yh = 314, cut = s.plug.state === 'trip' || s.plug.state === 'fault';
   let g = HATCH;
   // the two ends
@@ -20,7 +20,7 @@ function pathCard(s) {
   // cycle: a picture of the off time
   const can = on && !why, cy = y1 + 38, cc = s.cycle ? V('info') : can ? V('ink2') : V('ink4');
   g += R(154, cy, 96, 22, { f: s.cycle ? V('infobg') : can ? V('well') : 'url(#hatch)', s: V('line') }) + L(`M161 ${cy + 6}h7v10h18v-10h7`, cc, 1.4) + (s.cycle ? L(`M168 ${cy + 16}h${18 * s.cycle.t}`, V('info'), 3) : '') + T(243, cy + 15, `${s.off} ms`, '', 'end', cc);
-  g += hit(154, cy, 96, 22, tip('Power cycle', s.off + ' ms', s.cycle ? 'Under way. The dongle times it, so it is exact.' : can ? 'Cuts plug VBUS for this long, then returns to the same mode and limits.' : why || 'Plug VBUS is off, so there is nothing to cycle.', can ? 'A click cycles. The off time is set in the Power panel.' : ''), { act: 'cycle', l: 'plug' });
+  g += hit(154, cy - 1, 96, 24, tip('Power cycle', s.off + ' ms', s.cycle ? 'Under way. The dongle times it, so it is exact.' : can ? 'Cuts plug VBUS for this long, then returns to the same mode and limits.' : why || 'Plug VBUS is off, so there is nothing to cycle.', can ? 'A click cycles. The off time is set in the Power panel.' : ''), { act: 'cycle', l: 'plug' });
   // meter
   const mx = 262, my = 34, mw = 190, mh = 92, old = dead ? V('ink3') : '';
   const tr = traceSvg(s, mx, my + 30, mw, mh - 30);
@@ -28,11 +28,11 @@ function pathCard(s) {
   const [iv, iu] = fmtI(s.i);
   g += T(mx + 80, my + 20, iv, 'big', 'end', old) + T(mx + 85, my + 20, iu, 'mid', 'start', V('ink3'));
   g += T(mx + mw, my + 8, s.plug.maxI ? 'cut above' : 'no current limit', 'c', 'end') + (s.plug.maxI ? T(mx + mw, my + 22, num(s.plug.maxI, 2) + ' A', 'b', 'end', s.plug.state === 'trip' && s.plug.why === 'over-current' ? V('error') : '') : '');
-  g += `<rect data-plot x="${mx}" y="${my + 30}" width="${mw + 12}" height="${mh - 30}" class="hit"${s.plug.held || dead ? '' : ' data-drag="limit"'} data-l="amp"${tip('Current to the device', iv + ' ' + iu, [`Last 8 s, full height ${num(tr.top * 1e3, 0)} mA. Peak since reset ${fmtI(s.peak).join(' ')}.`, 'The dashed line is the current the guard cuts at.'], s.plug.held ? 'The PD source sets the limit: the offer plus 25 %.' : 'Drag the line to set the limit, 0.02 to 3.3 A.')}/>`;
+  g += `<rect data-plot x="${mx}" y="${my + 30}" width="${mw + 12}" height="${mh - 30}" class="hit"${s.plug.held || dead ? '' : ' data-drag="limit" tabindex="0"'} data-l="amp"${tip('Current to the device', iv + ' ' + iu, [`Last 8 s, full height ${num(tr.top * 1e3, 0)} mA. Peak since reset ${fmtI(s.peak).join(' ')}.`, 'The dashed line is the current the guard cuts at.'], s.plug.held ? 'The PD source sets the limit: the offer plus 25 %.' : 'Drag the line to set the limit, 0.02 to 3.3 A.')}/>`;
   if (!s.trace.length) g += T(mx + mw / 2, my + 64, 'waits for the first values', 'c', 'middle');
   // volts and watts after the meter
   const pp = s.i == null ? null : s.vin * s.i;
-  g += NU(530, y1 - 14, fmtP(pp)) + T(484, y1 - 30, 'power', 'c') + hit(480, y1 - 40, 74, 36, tip('Power', fmtP(pp).join(' '), 'VBUS in times the current.'), { l: 'watt' });
+  g += NU(530, y1 - 14, fmtP(pp), 'mid', 4, dead ? V('ink3') : '') + T(484, y1 - 30, 'power', 'c') + hit(480, y1 - 40, 74, 36, tip('Power', fmtP(pp).join(' '), 'VBUS in times the current.'), { l: 'watt' });
   if (on && !dead) g += `<path d="M508 ${y1 - 5}l6 5-6 5" fill="none" stroke="${V('good')}" stroke-width="2"/>`;
   // data: hub, data switch, D+ D-
   const dOn = s.data && !dead, dc = dOn ? V('data') : w0, hc = dead ? w0 : V('data');
@@ -77,5 +77,5 @@ function pathCard(s) {
   const never = `<span class="why"${tip('Not on this board', '', ['SBU to USB: only the Plus hub has port 4 wired.', 'H0 as output at VIO: H0 works at 3.3 V only.'])}>Not here: SBU as USB</span>`;
   return `<div class="card" style="width:${W + 2}px">${head(s)}<svg width="${W}" height="${H - 14}" viewBox="0 14 ${W} ${H - 14}">${g}</svg><footer>${f0}<span style="flex:1"></span>${never}</footer></div>`;
 }
-pathCard.drags = { limit: limitDrag() };
+pathCard.drags = { limit: limitDrag() }; pathCard.keys = { limit: limitKey };
 page('Overview A · Path', 'The dongle as the wires it switches, from the computer to the device. A gap in a wire is the switch: a click on it closes or opens it. The limit is a line on the live current, dragged where it is needed.', cases(pathCard, Object.keys(CASES)));

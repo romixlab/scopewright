@@ -4,11 +4,11 @@
 @font-face { font-family: Sans; src: url(fonts/IBMPlexSans-Regular.ttf); }
 @font-face { font-family: Sans; font-weight: 600; src: url(fonts/IBMPlexSans-SemiBold.ttf); }
 .dark { --bg:#0f0f10; --surface:#161617; --stripe:#131314; --raised:#1e1e20; --well:#101011; --grid:#1f1f21; --line:#2c2c2f; --line2:#48484c; --hover:#2c2c2e;
-  --ink:#ececec; --ink2:#c4c4c6; --ink3:#8e8e92; --ink4:#505054; --accent:#f24c44; --wash:#f24c4418; --on:#0f0f10;
+  --ink:#ececec; --ink2:#c4c4c6; --ink3:#8e8e92; --ink4:#505054; --accent:#f24c44; --wash:#ffffff14; --on:#0f0f10;
   --error:#ff6d87; --errorbg:#3a1620; --warn:#e8b46a; --warnbg:#33260f; --good:#58cd78; --goodbg:#58cd7822; --info:#7ab4fe; --infobg:#7ab4fe20; --off:#505054;
   --volt:#d5ec6e; --amp:#fdb12c; --watt:#b94dfb; --data:#3499ba; --sbu:#9983e9; --cc:#78f1f8; --hdr:#a3876e; --vio:#d266a1; --shadow:0 8px 28px #000a; }
 .light { --bg:#fff; --surface:#f6f6f6; --stripe:#fafafa; --raised:#fff; --well:#fff; --grid:#ededee; --line:#dcdcde; --line2:#b0b0b5; --hover:#e9e9ea;
-  --ink:#1a1a1a; --ink2:#4a4a4c; --ink3:#6e6e72; --ink4:#b4b4b8; --accent:#c8141c; --wash:#c8141c14; --on:#fff;
+  --ink:#1a1a1a; --ink2:#4a4a4c; --ink3:#6e6e72; --ink4:#b4b4b8; --accent:#c8141c; --wash:#00000012; --on:#fff;
   --error:#a9043e; --errorbg:#fbe3ea; --warn:#775403; --warnbg:#fbecd2; --good:#046e30; --goodbg:#046e3018; --info:#0159ae; --infobg:#0159ae16; --off:#b4b4b8;
   --volt:#6f7122; --amp:#bf8115; --watt:#6d45a1; --data:#0b98de; --sbu:#763df3; --cc:#076b6f; --hdr:#6b4b3c; --vio:#e832bd; --shadow:0 8px 28px #0003; }
 * { box-sizing:border-box; }
@@ -36,6 +36,7 @@ nav { display:flex; gap:2px; margin:0 0 14px; font:12px/18px Sans; } nav a { col
 .seg > .no, .no { background-image:repeating-linear-gradient(135deg,var(--line) 0 1px,transparent 1px 5px); color:var(--ink4) !important; cursor:not-allowed; }
 /* svg text */
 svg { display:block; } svg * { pointer-events:none; } svg .hit { pointer-events:all; fill:transparent; } svg .hit[data-act] { cursor:pointer; } svg .hit[data-drag] { cursor:ew-resize; } svg .hit[data-drag=limit] { cursor:ns-resize; }
+svg .hit:focus { outline:none; } svg .hit:focus-visible { stroke:var(--accent); stroke-width:1.5; }
 svg .hit:hover, svg .hit.hl { fill:var(--ink); fill-opacity:.07; }
 svg text { font:11px Mono; fill:var(--ink2); } svg .s { font:12px Sans; } svg .c { font:11px Sans; fill:var(--ink3); } svg .k { font:10px Mono; fill:var(--ink3); } svg .b { font-weight:700; fill:var(--ink); }
 svg .big { font:700 22px Mono; fill:var(--ink); } svg .mid { font:700 13px Mono; fill:var(--ink); } svg .u { fill:var(--ink3); font-weight:400; }
