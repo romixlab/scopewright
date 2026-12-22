@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-22
+
 ### Added
 
 - The bursts table's column heads say on hover what each column measures and in which unit (TL-18).
