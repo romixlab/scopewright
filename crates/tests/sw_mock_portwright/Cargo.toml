@@ -1,0 +1,27 @@
+[package]
+name = "sw_mock_portwright"
+description = "Portwright's own mock in the test's process, mounted as a device, with what the mock does not serve fed by the test"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_tree = { workspace = true }
+futures-lite = { workspace = true }
+portwright-core = { workspace = true, features = ["mock"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+wire_weaver = { workspace = true, features = ["std"] }
+wire_weaver_client = { workspace = true, features = ["in_process"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time"] }
+
+[dev-dependencies]
+portwright_api = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

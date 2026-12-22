@@ -168,6 +168,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_fake_device`](crates/tests/sw_fake_device) | tests | A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware |
 | [`sw_hub_testkit`](crates/tests/sw_hub_testkit) | tests | A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches the hub |
 | [`sw_hub_testkit_api`](crates/tests/sw_hub_testkit_api) | tests | The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it |
+| [`sw_mock_portwright`](crates/tests/sw_mock_portwright) | tests | Portwright's own mock in the test's process, mounted as a device, with what the mock does not serve fed by the test |
 | [`sw_sound_testkit`](crates/tests/sw_sound_testkit) | tests | Short sound clips written as WAV files, for the tests of the code that opens and plays sound files |
 | [`sw_ui_testkit`](crates/tests/sw_ui_testkit) | tests | The headless UI harness: a window with the app's theme, fixed build info, image snapshots |
 <!-- /spirit-level:crates -->

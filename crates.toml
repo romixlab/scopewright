@@ -62,8 +62,10 @@ licence = "MIT OR Apache-2.0"
 
 # A crate must never reach these, directly or through others: the worker and the headless host run without a window.
 [forbid]
-sw_worker = ["egui", "eframe", "wgpu", "winit"]
-sw_serve = ["egui", "eframe", "wgpu", "winit"]
+sw_worker = ["egui", "eframe", "wgpu", "winit", "portwright-core"]
+sw_serve = ["egui", "eframe", "wgpu", "winit", "portwright-core"]
+# Portwright's mock is test support: no release build carries it
+scopewright = ["portwright-core"]
 
 [crates]
 
@@ -166,6 +168,7 @@ sw_worker = { layer = "product", desc = "The decoder worker: a process here or o
 sw_fake_device = { layer = "tests", desc = "A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware", deps = ["sw_items"] }
 sw_hub_testkit = { layer = "tests", desc = "A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches the hub", deps = ["sw_hub_testkit_api"] }
 sw_hub_testkit_api = { layer = "tests", desc = "The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it", deps = [] }
+sw_mock_portwright = { layer = "tests", desc = "Portwright's own mock in the test's process, mounted as a device, with what the mock does not serve fed by the test", deps = ["sw_tree"] }
 sw_sound_testkit = { layer = "tests", desc = "Short sound clips written as WAV files, for the tests of the code that opens and plays sound files", deps = [] }
 sw_ui_testkit = { layer = "tests", tiers = ["ui", "egui"], desc = "The headless UI harness: a window with the app's theme, fixed build info, image snapshots", deps = ["sw_fake_device", "sw_commands"] }
 
@@ -228,6 +231,8 @@ ww_firmware_info = { git = "https://github.com/vhrdtech/ww_stdlib", role = "doma
 ww_i2c = { git = "https://github.com/vhrdtech/ww_stdlib", role = "contracts" }
 ww_uart = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 ww_can_bus = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
+portwright_api = { git = "https://github.com/vhrdtech/portwright", role = "domain" }
+portwright-core = { git = "https://github.com/vhrdtech/portwright", role = "tests" }
 im_promise = { git = "https://github.com/romixlab/im_promise", role = "ui" }
 alacritty_terminal = { git = "https://github.com/alacritty/alacritty", role = "domain" }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" }
