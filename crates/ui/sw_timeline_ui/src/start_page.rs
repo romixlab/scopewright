@@ -44,6 +44,21 @@ struct Page {
     demo: Shared,
 }
 
+impl Page {
+    /// What `timeline` shows of the page, which it takes over if it `takes` it.
+    fn part_of(&mut self, timeline: TimelineId, takes: bool) -> Turn {
+        if takes {
+            self.host = timeline;
+        }
+        let demo = Arc::clone(&self.demo);
+        if self.host == timeline {
+            Turn::Hosts(demo)
+        } else {
+            Turn::Waits(Some(demo))
+        }
+    }
+}
+
 /// The start pages of an egui context, and the timelines that may show them.
 #[derive(Default)]
 struct Pages {
@@ -66,40 +81,48 @@ enum Turn {
 impl Pages {
     /// What `me` shows, whose session is `empty` or not, `active` its window's active timeline.
     fn turn(&mut self, me: Seat, empty: bool, active: Option<TimelineId>) -> Turn {
-        let before = self.seats.iter().position(|seat| seat.timeline == me.timeline).map(|at| self.seats.remove(at));
-        let since = before.filter(|seat| seat.session == me.session).map_or(me.pass, |seat| seat.since);
-        self.seats.push(Seat { since, ..me });
+        let since = self.sit(me);
         if !empty {
             self.pages.retain(|page| page.session != me.session);
             return Turn::None;
         }
-        let over = |timeline| self.seats.iter().any(|seat| seat.timeline == timeline && seat.session == me.session);
         // an active one drawn after this one says which session it shows by the next pass
-        let first = active.is_none_or(|active| active == me.timeline || (!over(active) && since < me.pass));
-        if let Some(page) = self.pages.iter_mut().find(|page| page.session == me.session) {
-            if page.host != me.timeline && !over(page.host) && first {
-                page.host = me.timeline;
-            }
-            return if page.host == me.timeline {
-                Turn::Hosts(Arc::clone(&page.demo))
-            } else {
-                Turn::Waits(Some(Arc::clone(&page.demo)))
-            };
+        let first = active.is_none_or(|active| active == me.timeline || (!self.shows(active, me.session) && since < me.pass));
+        let hosted = |page: &Page| self.shows(page.host, me.session);
+        let vacant = !self.pages.iter().find(|page| page.session == me.session).is_some_and(hosted);
+        match self.pages.iter_mut().find(|page| page.session == me.session) {
+            Some(page) => page.part_of(me.timeline, first && vacant),
+            None if first => Turn::Hosts(self.open(me)),
+            None => Turn::Waits(None),
         }
-        if !first {
-            return Turn::Waits(None);
-        }
+    }
+
+    /// Notes that `me` is drawn; the first pass that drew it over this session.
+    fn sit(&mut self, me: Seat) -> u64 {
+        let before = self.seats.iter().position(|seat| seat.timeline == me.timeline).map(|at| self.seats.remove(at));
+        let since = before.filter(|seat| seat.session == me.session).map_or(me.pass, |seat| seat.since);
+        self.seats.push(Seat { since, ..me });
+        since
+    }
+
+    /// Whether `timeline` shows `session`.
+    fn shows(&self, timeline: TimelineId, session: SessionId) -> bool {
+        self.seats.iter().any(|seat| seat.timeline == timeline && seat.session == session)
+    }
+
+    /// The loop of a page `me` shows from now on.
+    fn open(&mut self, me: Seat) -> Shared {
         // one that moves to another empty session takes its loop along
         if let Some(page) = self.pages.iter_mut().find(|page| page.host == me.timeline) {
             page.session = me.session;
-            return Turn::Hosts(Arc::clone(&page.demo));
+            return Arc::clone(&page.demo);
         }
         if self.pages.len() >= PAGES_MAX {
             self.pages.remove(0);
         }
         let demo = Shared::default();
         self.pages.push(Page { session: me.session, host: me.timeline, demo: Arc::clone(&demo) });
-        Turn::Hosts(demo)
+        demo
     }
 }
 

@@ -23,7 +23,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - Every lane's head has its icon, name, light and scale in the same places (eventfull TL-312).
-- Keys, the SpaceMouse, jumps and the bottom bar go to the active timeline alone, and one timeline sounds at a time (TL-316).
+- Keys, the SpaceMouse, jumps and the bottom bar go to the active timeline alone; only one timeline sounds (TL-316).
 - A click in another timeline no longer seeks the one that plays (FILE-9).
 - Every lane ends where the project does, in a torn edge, with a quiet outside past it (eventfull TL-311).
 - The XY view draws the runs that the selection covers; a cleared selection keeps the last (TL-262).
@@ -31,6 +31,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A lane's Analyse and Operators menus list every entry, grey with a reason where its kind does not fit (TL-305).
 - Spectrograms show every level by default, not 90 dB below their top (TL-304).
 - Opening a project, also from Recent, or making a new one replaces an untitled project nobody touched (PLAT-73).
+- Devices connect through the code of wire_weaver 0.17; the API schema and saved data stay the same (PLAT-53).
 
 ### Fixed
 
