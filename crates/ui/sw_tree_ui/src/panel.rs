@@ -5,7 +5,7 @@ use crate::dedicated::{self, Walked};
 use crate::folding;
 use crate::level::{self, Draw};
 use crate::question::{self, Guard};
-use crate::request::{self, Ask, Done, Pending};
+use crate::request::{self, Ask, Done, Opening, Pending};
 use crate::state::{Answer, Indices, Last, Op, Places, Settings};
 use crate::watching::Lives;
 use egui::{ScrollArea, Ui};
@@ -209,15 +209,19 @@ impl TreePanel {
             Ask::Watch { path, args } => self.watch(path, args),
             Ask::Observe(path) => self.observe(path),
             Ask::Stop(path) => self.lives.stop(&path, &mut self.places),
-            Ask::Views(views) => {
-                if self.request("tree.views", |api| request::views(api, role, views)).is_err() {
-                    self.failed = Some("The views were not opened: too many requests wait".to_owned());
-                }
-            }
+            Ask::Views(views) => self.open_views(views),
             Ask::OpenAll => self.walk(model),
             Ask::Answer { .. } | Ask::Policy(_) => self.give(ask),
             // The frame folds: it has the context the folds are kept in.
             Ask::Fold { .. } => {}
+        }
+    }
+
+    /// Opens `views` of the device beside this one.
+    fn open_views(&mut self, views: Vec<Opening>) {
+        let role = self.role.clone();
+        if self.request("tree.views", |api| request::views(api, role, views)).is_err() {
+            self.failed = Some("The views were not opened: too many requests wait".to_owned());
         }
     }
 

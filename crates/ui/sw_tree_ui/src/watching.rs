@@ -2,7 +2,7 @@
 //! items go to the watch of their place.
 
 use crate::request::Watched;
-use crate::state::{Answer, Places};
+use crate::state::{Answer, Last, Places};
 use std::time::Duration;
 use sw_tree::{Flow, Path, Watch};
 use ve_basics::calls::im_promise::{Follow, FollowEnd};
@@ -114,9 +114,7 @@ fn take(live: &mut Live, places: &mut Places) -> bool {
         match item {
             Watched::Opened(opened) => {
                 watch.set(Flow::Open);
-                if let Some(last) = place.last.as_mut().filter(|last| last.ticket == live.ticket) {
-                    last.answer = Answer::Bytes(opened);
-                }
+                answer(&mut place.last, live.ticket, Answer::Bytes(opened));
             }
             Watched::Item(Ok(item)) => watch.push(item),
             Watched::Item(Err(error)) => {
@@ -126,9 +124,7 @@ fn take(live: &mut Live, places: &mut Places) -> bool {
             Watched::Missed(items) => watch.skip(items),
             Watched::Refused(why) => {
                 watch.set(Flow::Failed(why.clone()));
-                if let Some(last) = place.last.as_mut().filter(|last| last.ticket == live.ticket) {
-                    last.answer = Answer::Failed(why);
-                }
+                answer(&mut place.last, live.ticket, Answer::Failed(why));
                 return false;
             }
         }
@@ -139,6 +135,13 @@ fn take(live: &mut Live, places: &mut Places) -> bool {
             watch.set(ended(end));
             false
         }
+    }
+}
+
+/// Gives `last` the answer to the request `ticket`, unless a later request took its place.
+fn answer(last: &mut Option<Last>, ticket: u64, answer: Answer) {
+    if let Some(last) = last.as_mut().filter(|last| last.ticket == ticket) {
+        last.answer = answer;
     }
 }
 
