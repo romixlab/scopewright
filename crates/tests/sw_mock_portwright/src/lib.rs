@@ -8,7 +8,6 @@
 mod fed;
 
 use core::fmt;
-use core::time::Duration;
 use fed::Fed;
 use futures_lite::StreamExt as _;
 use portwright_core::mock::{MockDevice, MockState};
@@ -26,7 +25,7 @@ use wire_weaver_client::{ClientConfig, DynClient};
 use ww_api::mount::MountPresenceOwned;
 use ww_self::{ApiBundleOwned, Delivery};
 use ww_si::units::Item;
-use ww_si::{Count, Second};
+use ww_si::{Count, Millis, Second};
 
 pub use fed::FED_MAX;
 pub use portwright_core::mock;
@@ -34,10 +33,10 @@ pub use portwright_core::mock::scene::Scene;
 
 /// How long a request or a change of the mock's state takes on the device's clock: the shortest time Portwright grants
 /// between two changes of an observed property, so each change goes out at once.
-pub const REQUEST_TIME: Duration = Duration::from_millis(1);
+pub const REQUEST_TIME: Millis<u32> = Millis::new(1);
 
 /// The longest [MockPortwright::next] waits.
-pub const WAIT_MAX: Duration = Duration::from_secs(5);
+pub const WAIT_MAX: Millis<u32> = Millis::new(5_000);
 
 /// Counts the mocks of this process: each needs a link path of its own.
 static STARTED: AtomicUsize = AtomicUsize::new(0);
@@ -135,7 +134,7 @@ impl MockPortwright {
         let mock = self.dongle.mock.clone();
         self.run(async move {
             let answer = mock.with(change).await;
-            mock.play(REQUEST_TIME).await;
+            mock.play(REQUEST_TIME.into()).await;
             answer
         })
     }
@@ -146,9 +145,9 @@ impl MockPortwright {
     /// # Panics
     ///
     /// When the mock's thread ended.
-    pub fn advance(&self, by: Duration) {
+    pub fn advance(&self, by: Millis<u32>) {
         let mock = self.dongle.mock.clone();
-        self.run(async move { mock.play(by).await });
+        self.run(async move { mock.play(by.into()).await });
     }
 
     /// From now on, whether the dongle leaves every request without an answer, as a stuck one does.
@@ -192,7 +191,7 @@ impl MockPortwright {
     /// When nothing comes within [WAIT_MAX], the stream ended or it answered an error: a test never hangs on it.
     #[track_caller]
     pub fn next<T>(&self, items: &mut ItemStream<T>) -> T {
-        let next = async { tokio::time::timeout(WAIT_MAX, items.next()).await };
+        let next = async { tokio::time::timeout(WAIT_MAX.into(), items.next()).await };
         let item = self.dongle.runtime.block_on(next).expect("the mock sends in time; `advance` moves its clock");
         item.expect("the stream goes on").expect("an item, not an error")
     }
@@ -240,7 +239,7 @@ impl ByPath for Dongle {
         let work = self.runtime.spawn(async move {
             let answer = ByPath::request(&cmd, &cx, &path, op).await;
             // what the request changed reaches its observers
-            mock.play(REQUEST_TIME).await;
+            mock.play(REQUEST_TIME.into()).await;
             answer
         });
         Box::pin(async move { work.await.map_err(Error::internal)? })

@@ -11,7 +11,6 @@ use ww_si::units::Item;
 use ww_si::{Count, Second};
 
 /// Most items and gaps one stream is fed; a test that feeds more panics.
-// spirit-level: allow(exact-units-plain-number) a bound on a list's length, compared with Vec::len
 pub const FED_MAX: usize = 4_096;
 
 /// The session every fed stream is in.
