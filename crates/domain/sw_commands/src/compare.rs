@@ -226,7 +226,7 @@ pub(crate) fn holder(process: &Process, project: ProjectId) -> Option<Arc<Sessio
 pub(crate) fn compared(process: &Process, session: &Session) -> Reply<ComparisonOwned> {
     let (projects, layout, captures) = {
         let tapes = session.tapes();
-        let layout = tapes.view_layout().ok_or(refused(CompareError::NotComparison))?;
+        let layout = tapes.view_layout().filter(|_| tapes.compares()).ok_or(refused(CompareError::NotComparison))?;
         let projects = tapes.compared().map_err(|e| project::io("read", &e))?;
         let start = |project| tapes.member_start(project).map(|start| (project, start));
         let projects = projects.into_iter().take(COMPARED_MAX).map(start).collect::<Result<Vec<_>, _>>();
@@ -266,7 +266,7 @@ pub(crate) fn align(session: &Session, cx: &CallContext, alignment: &AlignmentOw
     Ok(())
 }
 
-/// Keeps `layout` as the layout of comparison `session`'s view.
+/// Keeps `layout` as the layout of `session`'s timeline.
 pub(crate) fn set_layout(session: &Session, layout: &ViewLayoutOwned) -> Reply<()> {
     session.change_tapes(|tapes| tapes.set_layout(&layout.bytes).map_err(|e| fault(&e)))?;
     session.note(ChangeKind::View);

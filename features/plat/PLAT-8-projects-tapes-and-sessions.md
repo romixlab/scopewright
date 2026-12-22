@@ -42,6 +42,9 @@ code:
   - crates/domain/sw_session/src/tape_tests.rs
   - crates/domain/sw_session/src/items/tests.rs
   - crates/ui/sw_timeline_ui/src/glide.rs
+  - crates/contracts/sw_items/src/timeline.rs
+  - crates/domain/sw_session/src/compare.rs
+  - crates/ui/sw_timeline_ui/src/compared.rs
 tests:
   - crates/product/scopewright/tests/it/tabs.rs
   - crates/product/scopewright/tests/it/opens_on_span.rs
@@ -53,6 +56,8 @@ tests:
   - crates/domain/sw_commands/tests/it/project.rs
   - crates/product/scopewright/tests/it/layouts.rs
   - crates/ui/sw_timeline_ui/tests/it/main.rs
+  - crates/ui/sw_timeline_ui/tests/it/lane_order.rs
+  - crates/domain/sw_commands/tests/it/compare.rs
 related: [PLAT-73, PLAT-39, PLAT-46, PLAT-67, FILE-12, PLAT-32, TL-11, PLAT-26, PLAT-27, PLAT-28]
 ---
 
@@ -109,8 +114,8 @@ time or by a marker (`sw_session`).
   (`sw_commands/src/similar.rs`).
 - Done: a tab per open session at the top of the window, with its unsaved dot and a read-only tag; the panels
   draw the focused tab's session. A click focuses a tab, `+` opens a new session in the place of an untouched one
-  (PLAT-73), a tab's close asks Save, Discard or Cancel when unsaved. A project opened again focuses its tab. The setting `projects.similar_opens`
-  (`tab` or `compare`) says how a similar project opens; `compare` opens it compared with the similar sessions on
+  (PLAT-73), a tab's close asks Save, Discard or Cancel when unsaved. A project opened again focuses its tab. The
+  setting `projects.similar_opens` (`tab` or `compare`) says how a similar project opens; `compare` opens it compared with the similar sessions on
   one timeline (PLAT-32), in a tab tagged `compare` (`sw_session_ui/src/tabs/`, `sw_settings/src/projects.rs`).
   Tests: `scopewright/tests/it/tabs.rs`.
 - Done: a tab's menu moves its project to an OS window of its own, with its pages and panels, and back; closing
@@ -158,6 +163,9 @@ time or by a marker (`sw_session`).
   The main window's only project opens its window's tiles there (`sw_commands/src/layouts.rs`,
   `scopewright/src/app/opened.rs`). Tests: `sw_commands/tests/it/layouts.rs`,
   `scopewright/tests/it/project_layout.rs`.
+- Done: a project keeps its timeline's layout as a user item: the lanes' order, groups and sizes as the person left
+  them (`sw_items::timeline`, eventfull TL-18). `session.set_layout` puts it once a change settles; a timeline nobody
+  changed keeps none, and such a change alone does not mark the project unsaved.
 - Tests: `sw_commands/tests/it/project.rs`, `saving.rs`, `spilling.rs`, `sessions.rs`, `edits.rs`, `tapes.rs` and
   `memory.rs`, `sw_session/src/stored.rs`, `tape_tests.rs` and `items/tests.rs`, `scopewright/tests/it/layouts.rs`
   and `keep.rs`, `sw_timeline_ui/tests/it/main.rs`.

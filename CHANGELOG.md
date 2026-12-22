@@ -6,6 +6,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+### Added
+
+- A click selects timeline lanes, a drag on their heads reorders or regroups them; the project keeps the order (PLAT-8).
+
 ### Changed
 
 - Opening a project, also from Recent, or making a new one replaces an untitled project nobody touched (PLAT-73).

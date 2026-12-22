@@ -15,13 +15,18 @@ use std::path::Path;
 use sw_api_types::eventfull_core::{self, CallOwned, EntryRef, FullVersion, ProjectId, ProjectState, TypeRefOwned, TypedItemOwned};
 use sw_api_types::{RunId, TrackRef};
 use sw_capture::{CaptureError, Captures, Member, Tick, Ticks};
+use sw_items::timeline::{TIMELINE_LAYOUT_MAX, TIMELINE_LAYOUT_PATH, TimelineLayoutOwned};
+use sw_items::{ITEMS_CRATE, ITEMS_VERSION, WIRE};
 use sw_session_api::{AlignmentOwned, CompareError, LAYOUT_BYTES_MAX};
+use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 
 const _: () = assert!(
     sw_session_api::FIT_PAIRS_MAX as u64 == sw_capture::FIT_PAIRS_MAX,
     "a fit takes the pairs the contract says"
 );
+
+const _: () = assert!(TIMELINE_LAYOUT_MAX == LAYOUT_BYTES_MAX, "the project's item holds any layout the command takes");
 
 /// The crate of the layout's type.
 const LAYOUT_CRATE: &str = "eventfull_view";
@@ -204,26 +209,39 @@ impl Tapes {
         Ok(span)
     }
 
-    /// The layout of this comparison's view, the bytes of an eventfull `Layout`; `None` for no comparison.
+    /// The layout of this project's timeline, the bytes of an eventfull `Layout`; `None` for a project that keeps
+    /// none yet. A comparison always has one.
     pub fn view_layout(&self) -> Option<Vec<u8>> {
-        layout_of(&self.captures().store().project().state()).map(|(_, bytes)| bytes)
+        let state = self.captures().store().project().state();
+        layout_of(&state).or_else(|| timeline_of(&state)).map(|(_, bytes)| bytes)
     }
 
-    /// Keeps `bytes`, an eventfull `Layout`, as the layout of this comparison's view: an entry of the app's, as a
+    /// Keeps `bytes`, an eventfull `Layout`, as the layout of this project's timeline: an entry of the app's, as a
     /// tape's item is, so that `undo` takes back the person's edits alone.
     ///
     /// # Errors
     ///
-    /// [CompareFault::Refused] for no comparison or bytes that are no layout; [CompareFault::Item] when the project
-    /// refuses.
+    /// [CompareFault::Refused] for bytes that are no layout; [CompareFault::Layout] when the project refuses.
     pub fn set_layout(&mut self, bytes: &[u8]) -> Result<(), CompareFault> {
-        if !self.compares() {
-            return Err(CompareFault::Refused(CompareError::NotComparison));
-        }
         if bytes.len() > LAYOUT_BYTES_MAX || LayoutOwned::from_ww_bytes_owned(bytes).is_err() {
             return Err(CompareFault::Refused(CompareError::NotLayout));
         }
-        self.put_layout(bytes)
+        if self.compares() {
+            return self.put_layout(bytes);
+        }
+        let layout = MaxLen::new(bytes.to_vec()).map_err(|_too_long| CompareFault::Refused(CompareError::NotLayout))?;
+        let value = TimelineLayoutOwned { layout }
+            .to_ww_bytes_owned()
+            .map_err(|e| CompareFault::Layout(TapeError::Encode(e)))?;
+        let ty = TypeRefOwned {
+            bundle: Vec::new(),
+            krate: ITEMS_VERSION.make_owned(),
+            path: TIMELINE_LAYOUT_PATH.into(),
+            wire: Some(WIRE),
+        };
+        let had = timeline_of(&self.captures().store().project().state()).map(|(id, _)| id);
+        put_payload(self.captures(), had, TypedItemOwned { ty, value }).map_err(CompareFault::Layout)?;
+        Ok(())
     }
 
     /// Puts `bytes` as the layout item, its own when there is one.
@@ -328,6 +346,14 @@ pub fn apart(bytes: &[u8]) -> Vec<ProjectId> {
 /// The layout item of the project of `state` and its bytes; `None` for no comparison.
 fn layout_of(state: &ProjectState) -> Option<(EntryRef, Vec<u8>)> {
     item_of(state, LAYOUT_CRATE, LAYOUT_PATH)
+}
+
+/// The timeline's layout item of the project of `state`, no comparison, and the layout's bytes; `None` for a project
+/// that keeps none, or one this version cannot read.
+fn timeline_of(state: &ProjectState) -> Option<(EntryRef, Vec<u8>)> {
+    let (id, value) = item_of(state, ITEMS_CRATE, TIMELINE_LAYOUT_PATH)?;
+    let item = TimelineLayoutOwned::from_ww_bytes_owned(&value).ok()?;
+    Some((id, item.layout.to_vec()))
 }
 
 /// The type of the layout item: eventfull's `Layout` at the wire version the app reads.
