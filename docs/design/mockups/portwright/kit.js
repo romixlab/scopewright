@@ -55,4 +55,4 @@ const never = (what, why) => `<span style="flex:1"></span><span class="why"${tip
 const frame = (s, W, H, g, foot, extra) => `<div class="card" style="width:${W + 2}px">${head(s, extra)}<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${HATCH}${g}</svg><footer>${foot}</footer></div>`;
 const footFor = s => s.link === 'gone' ? '<span class="t-error">Not on USB since 8 s.</span> The last values stay, greyed.' : s.note ? `<span class="t-warn">Refused.</span> ${esc(s.note)}` : s.link === 'wait' ? 'Reads the state of every part.' : '';
 const stOf = s => s.link === 'live' ? 'ok' : s.link;
-const still = (x, y, html) => `<div class="stip" style="left:${x}px;top:${y}px">${html}</div>`; // a tooltip drawn into a picture
+const still = (x, y, html) => `<div class="drawn-tip" style="left:${x}px;top:${y}px">${html}</div>`; // a tooltip drawn into a picture

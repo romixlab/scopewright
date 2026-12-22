@@ -10,23 +10,23 @@ The person looked at three designs of the overview and kept all three, each for 
 
 | Page | Idea | Its place |
 |---|---|---|
-| [A, Path](overview-a.html) | The wires from the computer to the device. A gap in a wire is the switch. | The overview panel |
-| [B, Board](overview-b.html) | The real board with its parts and pins | The top of the Pins panel, and a wide window |
-| [C, Lanes](overview-c.html) | Each part as a lane of the last 8 s, with the switch at now | The compact view and the narrow strip |
+| A, Path (`overview-a.html`) | The wires from the computer to the device. A gap in a wire is the switch. | The overview panel |
+| B, Board (`overview-b.html`) | The real board with its parts and pins | The top of the Pins panel, and a wide window |
+| C, Lanes (`overview-c.html`) | Each part as a lane of the last 8 s, with the switch at now | The compact view and the narrow strip |
 
 ## The panels
 
 | Page | What it draws |
 |---|---|
-| [Power](power.html) | The path, each limit as a mark on the live value, the power cycle and the short pulse as the dip they make |
-| [Meter](meter.html) | Current, voltage and power as lanes, the totals, the averaging window and the smallest move |
-| [PD](pd.html) | Four lights for how far the two sides got, the offer as a bar, the messages as arrows |
-| [Pins](pins.html) | The board, the plug from its front, who holds the SBU pins, VIO, the header |
-| [Device](device.html) | Name, firmware and its update as steps, what it does at power-on, health, log |
-| [Small sizes](small.html) | One line per panel at four widths, and the strip of 64 points |
-| [Farm](farm.html) | Many dongles as tiles by computer, with one row of buttons for all or for the picked ones |
-| [Beside the timeline](timeline.html) | The overview, the strip and the lines next to the lanes of the same dongle |
-| [States](states.html) | Each kind of control in each state, the lights, colours, numbers, the tooltip. Start a style book here |
+| Power (`power.html`) | The path, each limit as a mark on the live value, the power cycle and the short pulse as the dip they make |
+| Meter (`meter.html`) | Current, voltage and power as lanes, the totals, the averaging window and the smallest move |
+| PD (`pd.html`) | Four lights for how far the two sides got, the offer as a bar, the messages as arrows |
+| Pins (`pins.html`) | The board, the plug from its front, who holds the SBU pins, VIO, the header |
+| Device (`device.html`) | Name, firmware and its update as steps, what it does at power-on, health, log |
+| Small sizes (`small.html`) | One line per panel at four widths, and the strip of 64 points |
+| Farm (`farm.html`) | Many dongles as tiles by computer, with one row of buttons for all or for the picked ones |
+| Beside the timeline (`timeline.html`) | The overview, the strip and the lines next to the lanes of the same dongle |
+| States (`states.html`) | Each kind of control in each state, the lights, colours, numbers, the tooltip. Start a style book here |
 
 ## Rules
 
