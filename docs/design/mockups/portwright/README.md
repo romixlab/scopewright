@@ -55,16 +55,13 @@ The person looked at three designs of the overview and kept all three, each for 
 - **When room gets short** a line gives up its second fact first, then the lane, then the name. The icon, the light,
   the number and the switch stay at every width.
 - **A button for many says how many it reaches.** "Cut 5" leaves out the dongles that cannot be cut now.
+- **A button for many asks first** when it cuts or cycles more than one dongle: it names them, with Cut and Cancel. A
+  dongle's own switch acts at once.
+- **Several dongles are updated one after another,** and the first failure stops the rest.
+- **The strip keeps the power cycle** beside the switch and the values.
+- **The button's setting is shown as working.** The firmware's support for it follows.
 
 ## Example data
 
 The values, log lines, PD messages and their times are made up. The limits, modes, phases and pins are Portwright's
 own.
-
-## Open questions
-
-- Should a click on the farm's "Cut" act at once, or ask first when it reaches more than one dongle?
-- The dongle stores what its button does, but firmware 0.25 does not act on it yet. Should the panel show the choice
-  as not possible until then? It is drawn as working.
-- The strip holds the switch, the power cycle and the values. Should the power cycle stay in it?
-- Firmware updates of several dongles: all at once, or one after another?
