@@ -98,19 +98,17 @@ impl Spectrogram {
         eventfull_store::describe::track_def_id(self.producer.def())
     }
 
-    /// Reads at most `samples_max` more of the sound, those a recording still running sealed since included, and writes
-    /// the time steps they make, sealed, so the store's readers find them. The result shows over its track once it has one.
+    /// Reads at most `samples_max` more of the sound, those a recording still running added since included, sealed or
+    /// not, and writes the time steps they make, sealed, so the store's readers find them. The result shows over its track once it has one.
     ///
     /// # Errors
     ///
     /// [SoundError::Spectrogram] when the producer fails to read or write, [SoundError::Store] when the store cannot
     /// show the result.
     pub fn step(&mut self, samples_max: Count<Sample, u64>) -> Result<Read, SoundError> {
-        let input = match self.held.streams.get_mut(&self.input) {
-            Some(input) => input,
-            None => &mut self.held.events,
-        };
-        input.refresh()?;
+        if let Some(error) = self.store.refresh_held(&mut self.held).failed {
+            return Err(error.into());
+        }
         let progress = self.producer.catch_up_by(chain(&self.held, self.input), samples_max.get())?;
         self.producer.seal()?;
         self.show()?;
