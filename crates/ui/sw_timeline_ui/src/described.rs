@@ -69,6 +69,10 @@ impl Decoder for Described {
         true
     }
 
+    fn about(&self, name: &str) -> Option<&str> {
+        self.0.about(name)
+    }
+
     fn numbers(&self, payload: &[u8], flags: u32, out: &mut Vec<NumberField>) {
         if let Some(told) = self.0.describe(payload, flags, 0) {
             out.extend(told.numbers().map(|(name, _, unit)| NumberField::with_unit(name, unit)));

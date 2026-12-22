@@ -64,18 +64,19 @@ pub struct TrackRef {
 /// One channel of a series track: the left of a stereo sound, the only one of a mono track.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
 pub struct SeriesChannel {
+    /// The run the track is in.
+    pub run: RunId,
     /// The series track.
     pub track: TrackId,
     /// The channel, from 0.
     pub channel: u16,
 }
 
-/// Two channels of series of one run, drawn against each other: the XY view's x and y (TL-262). The two may be
-/// channels of one track, such as the left and right of a stereo sound.
+/// Two channels of series on one clock, drawn against each other: the XY view's x and y (TL-262). The two may be
+/// channels of one track, such as the left and right of a stereo sound, or tracks of two runs, such as channels split
+/// off one (TL-307).
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
 pub struct TrackPair {
-    /// The run both tracks are in.
-    pub run: RunId,
     /// The channel drawn across.
     pub x: SeriesChannel,
     /// The channel drawn up.

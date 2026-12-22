@@ -1,29 +1,34 @@
-//! The spectrum of a span of a sound track (TL-291): the power of each frequency bin, averaged over the span (Welch's
+//! The spectrum of a span of a series track (TL-291): the power of each frequency bin, averaged over the span (Welch's
 //! method), computed by the same engine and windows as the spectrogram (TL-10).
 //!
-//! [spectrum] reads the span's samples through [TrackSound], feeds each channel to an `eventfull_spectrogram`
-//! [Stepper] of one frame a time step and averages the time steps' powers per bin. A bin's power is a mean square at
-//! full scale 1, as a spectrogram's cell is, so a full-scale sine reads 1/2 summed over its bins.
+//! [spectrum] reads any series of numbers (TL-307), a sound, a split channel or an ADC, over the runs its track shows
+//! in the span. It feeds each channel to an `eventfull_spectrogram` [Stepper] of one frame a time step and averages the
+//! time steps' powers per bin; no frame spans two runs, or samples lost. A bin's power is a mean square at full scale
+//! 1, as a spectrogram's cell is, so a full-scale sine reads 1/2 summed over its bins.
 
-use crate::{SoundError, TrackSound};
-use eventfull_core::{RunId, TrackId};
-use eventfull_sound::{SoundRead, SoundShape, SoundStream};
+use crate::SoundError;
+use crate::track::chain;
+use core::ops::Range;
+use eventfull_core::{RunId, TrackId, TrackKindOwned};
+use eventfull_follow::{SeriesInput, ValueBufs, pairs, within};
 use eventfull_spectrogram::{EngineKind, Settings, Stepper, Threads, WindowKind};
-use eventfull_time::{TickSpan, Ticks};
-use std::num::NonZeroU32;
+use eventfull_store::{ChainReader, HeldRun, ProjectPieces};
+use eventfull_time::{Tick, TickSpan, Ticks};
+use exact_units::Ratio64;
 use sw_capture::Captures;
 use ww_si::Count;
 use ww_si::units::Sample;
+use ww_tape::{ItemNum, SeriesStretch, SeriesTimeline};
 
 /// Most samples of one channel a spectrum reads, unless asked for fewer: about 87 s at 192 kHz. A longer span is read
 /// in pieces spread evenly over it.
 pub const SPECTRUM_SAMPLES_MAX: Count<Sample, u64> = Count::new(1 << 24);
-/// Most channels a spectrum computes; a sound with more gets its first ones.
+/// Most channels a spectrum computes; a track with more gets its first ones.
 pub const SPECTRUM_CHANNELS_MAX: usize = 8;
 /// The fewest points of an FFT: a span shorter than this has no spectrum.
 pub const FFT_MIN: Count<Sample, u32> = Count::new(16);
-/// Samples of every channel one read takes.
-const READ_BLOCK: usize = 1 << 14;
+/// Samples one read takes.
+const READ_BLOCK: u64 = 1 << 14;
 
 /// What a spectrum is computed with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,11 +52,13 @@ impl Default for SpectrumSettings {
     }
 }
 
-/// The spectrum of a span of a sound track.
+/// The spectrum of a span of a series track.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spectrum {
-    /// The sound's samples a second.
-    pub rate: NonZeroU32,
+    /// The track's samples a second.
+    pub rate: Ratio64,
+    /// Whether its samples are complex: the bins then go from minus half the rate up to half of it.
+    pub complex: bool,
     /// Points of the FFT used: fewer than asked over a short span.
     pub fft: Count<Sample, u32>,
     /// Frames averaged, each `fft` samples, half of each shared with the next.
@@ -60,29 +67,43 @@ pub struct Spectrum {
     pub samples: Count<Sample, u64>,
     /// The samples `span` holds, of each channel: more than `samples` when it was read in pieces.
     pub held: Count<Sample, u64>,
-    /// The span read on the session's clock: the asked one, cut to the sound.
+    /// The span read on the session's clock: the asked one, cut to the samples the track holds.
     pub span: TickSpan,
-    /// Per channel, the power of each bin from 0 Hz to half the rate, `fft / 2 + 1` of them.
+    /// Per channel, the power of each bin: `fft / 2 + 1` of them from 0 Hz to half the rate, or `fft` of complex
+    /// samples.
     pub channels: Vec<Vec<f32>>,
 }
 
 impl Spectrum {
+    /// The samples a second, in hertz.
+    pub fn hertz(&self) -> f64 {
+        let (num, den) = self.rate.parts();
+        #[expect(clippy::cast_precision_loss, reason = "a rate for reading and drawing, to an f64's digits")]
+        let hertz = num as f64 / den as f64;
+        hertz
+    }
+
     /// Hertz from one bin to the next: the rate over the FFT's points.
     pub fn bin_width(&self) -> f64 {
-        f64::from(self.rate.get()) / f64::from(self.fft.get())
+        self.hertz() / f64::from(self.fft.get())
+    }
+
+    /// The bin at 0 Hz: the first, or the middle one of complex samples.
+    pub fn zero_bin(&self) -> usize {
+        if self.complex { self.fft.get() as usize / 2 } else { 0 }
     }
 
     /// The frequency of bin `bin`, in hertz.
     pub fn frequency(&self, bin: usize) -> f64 {
         #[expect(clippy::cast_precision_loss, reason = "a bin index is far below 2^52")]
-        let bin = bin as f64;
-        bin * self.bin_width()
+        let bins = bin as f64 - self.zero_bin() as f64;
+        bins * self.bin_width()
     }
 
-    /// The strongest bin of `channel` past 0 Hz and its power; `None` for a channel it lacks.
+    /// The strongest bin of `channel` but the one at 0 Hz, and its power; `None` for a channel it lacks.
     pub fn peak(&self, channel: usize) -> Option<(usize, f32)> {
-        let powers = self.channels.get(channel)?;
-        powers.iter().copied().enumerate().skip(1).max_by(|a, b| a.1.total_cmp(&b.1))
+        let powers = self.channels.get(channel)?.iter().copied().enumerate();
+        powers.filter(|(bin, _)| *bin != self.zero_bin()).max_by(|a, b| a.1.total_cmp(&b.1))
     }
 }
 
@@ -91,105 +112,214 @@ pub fn level(power: f32) -> f64 {
     10.0 * libm::log10(f64::from(power))
 }
 
-/// The spectrum of sound track `track` of run `run` in `captures` over `span` of the session's clock, cut to the
-/// sound, with `settings`. A span of more samples than `settings` allow is read in pieces spread evenly over it.
+/// The spectrum of series track `track` in `captures` over `parts`, the runs it is read from and the span of the
+/// session's clock each is read over, cut to the samples it holds, with `settings`. Parts of more samples than
+/// `settings` allow are read in pieces spread evenly over them.
 ///
 /// # Errors
 ///
-/// [SoundError::NotSound] for a track that is no sound, [SoundError::Short] for a span that holds fewer than
-/// [FFT_MIN] samples of it, [SoundError::Store] when the store refuses a read, [SoundError::Spectrogram] for settings
-/// the engine refuses.
+/// [SoundError::Series] for a track that is no series of numbers, [SoundError::Rates] for runs of different sample
+/// rates or of real and complex samples, [SoundError::Short] for parts that hold no [FFT_MIN] samples in a row,
+/// [SoundError::Store] when the store refuses a read, [SoundError::Spectrogram] for settings the engine refuses.
 pub fn spectrum(
     captures: &Captures,
-    (run, track): (RunId, TrackId),
-    span: TickSpan,
+    track: TrackId,
+    parts: &[(RunId, TickSpan)],
     settings: SpectrumSettings,
 ) -> Result<Spectrum, SoundError> {
-    let mut sound = TrackSound::open(captures, run, track)?;
-    let span = sound.span().intersect(span).ok_or(SoundError::Short { min: FFT_MIN })?;
-    let shape = sound.info().shape();
-    let held = samples_in(span, shape.rate);
-    let fft = fft_for(settings.fft, held).ok_or(SoundError::Short { min: FFT_MIN })?;
-    let channels = usize::from(shape.channels.get()).min(SPECTRUM_CHANNELS_MAX);
-    let mut averages = Averages::new(fft.get(), settings.window, channels)?;
+    let short = SoundError::Short { min: FFT_MIN };
+    let mut sources = Vec::with_capacity(parts.len());
+    for (run, span) in parts {
+        sources.extend(Source::open(captures, (*run, track), *span)?);
+    }
+    let Some(first) = sources.first().and_then(|source| source.inputs.first()) else {
+        return Err(short);
+    };
+    let (rate, complex) = (first.rate, first.complex);
+    if let Some(other) = sources
+        .iter()
+        .filter_map(|source| source.inputs.first())
+        .find(|i| (i.rate, i.complex) != (rate, complex))
+    {
+        return Err(SoundError::Rates { one: rate, other: other.rate });
+    }
+    let channels = sources.iter().map(|source| source.inputs.len()).min().unwrap_or(0);
+    let span = sources.iter().map(|source| source.span).reduce(around).ok_or(SoundError::Span)?;
+    let ranges: Vec<(usize, Range<u64>)> =
+        sources.iter().enumerate().flat_map(|(i, s)| s.ranges.iter().map(move |r| (i, r.clone()))).collect();
+    let lengths: Vec<u64> = ranges.iter().map(|(_, range)| range.end - range.start).collect();
+    let longest = Count::new(lengths.iter().copied().max().unwrap_or(0));
+    let fft = fft_for(settings.fft, longest).ok_or(short)?;
+    let mut averages = Averages::new(fft.get(), settings.window, (channels, complex))?;
     let mut read = Count::new(0);
-    for (piece, samples) in pieces(span, shape.rate, (fft, settings.samples_max)).ok_or(SoundError::Span)? {
-        averages.restart();
-        read += feed_piece(&mut averages, sound.sound(piece, shape)?, (shape, samples))?;
+    for (at, piece) in pieces(&lengths, (fft, settings.samples_max)) {
+        let Some((source, range)) = ranges.get(at).and_then(|(i, range)| Some((sources.get(*i)?, range))) else {
+            continue;
+        };
+        read += source.feed(&mut averages, range.start + piece.start..range.start + piece.end)?;
     }
     let (frames, powers) = averages.finish();
     Ok(Spectrum {
-        rate: shape.rate,
+        rate,
+        complex,
         fft,
         frames,
         samples: read,
-        held,
+        held: Count::new(lengths.iter().sum()),
         span,
         channels: powers,
     })
 }
 
-/// Feeds `averages` the first `samples` samples of `stream`, whose shape is `shape`; how many it held of them. A
-/// piece's ends are rounded outward to whole samples: what is past its count stays unread.
-fn feed_piece(
-    averages: &mut Averages,
-    mut stream: impl SoundStream<Error = SoundError>,
-    (shape, samples): (SoundShape, Count<Sample, u64>),
-) -> Result<Count<Sample, u64>, SoundError> {
-    let channels = usize::from(shape.channels.get());
-    let mut block = vec![0.0f32; READ_BLOCK * channels];
-    let mut left = usize::try_from(samples.get()).unwrap_or(usize::MAX);
-    let mut read = 0;
-    while left > 0 {
-        let taken = (stream.read(&mut block)? / channels).min(left);
-        if taken == 0 {
-            break;
-        }
-        averages.feed(block.get(..taken * channels).unwrap_or_default(), channels);
-        left -= taken;
-        read += taken;
-    }
-    Ok(Count::new(u64::try_from(read).unwrap_or(u64::MAX)))
-}
-
-/// What of `span` is read: all of it when it holds at most `max` samples at `rate`, else pieces of `max` samples in
-/// all, each with its samples: the first at its start, the last at its end and the others spaced evenly. A piece
-/// holds a frame of `fft` samples, or as many as one read takes when that is more, so a small FFT does not seek for
-/// each frame. `None` past the clock's ticks.
-fn pieces(
+/// What a spectrum reads of one run.
+struct Source {
+    held: HeldRun,
+    track: TrackId,
+    /// Its channels, at most [SPECTRUM_CHANNELS_MAX].
+    inputs: Vec<SeriesInput>,
+    /// The samples read, each range unbroken.
+    ranges: Vec<Range<u64>>,
+    /// Where those stand on the session's clock.
     span: TickSpan,
-    rate: NonZeroU32,
-    (fft, max): (Count<Sample, u32>, Count<Sample, u64>),
-) -> Option<Vec<(TickSpan, Count<Sample, u64>)>> {
-    let held = samples_in(span, rate);
-    if held <= max {
-        return Some(vec![(span, held)]);
+}
+
+impl Source {
+    /// The samples of the series `track` of run `run` over `span` of the session's clock; `None` where it holds none
+    /// there.
+    fn open(captures: &Captures, (run, track): (RunId, TrackId), span: TickSpan) -> Result<Option<Self>, SoundError> {
+        let place = captures.place_of(run)?.ok_or(SoundError::Span)?;
+        let own = moved(span, Ticks(place.shift.0.checked_neg().ok_or(SoundError::Span)?)).ok_or(SoundError::Span)?;
+        let held = captures.store().read_run(run)?;
+        let reader = chain(&held, track);
+        let (inputs, period) = channels_of(reader, track)?;
+        let (timeline, _) = reader.series_timeline(track)?;
+        let (ranges, read) = read_in(&timeline, period, own).ok_or(SoundError::Span)?;
+        let Some(span) = read else { return Ok(None) };
+        let span = moved(span, place.shift).ok_or(SoundError::Span)?;
+        Ok(Some(Self { held, track, inputs, ranges, span }))
     }
-    let piece = u64::from(fft.get()).max(READ_BLOCK as u64).min(held.get());
-    let count = max.checked_div(piece)?.get().max(1);
-    // One sample less: a piece's start is rounded to a sample, and the last still holds whole frames.
-    let room = held.get().saturating_sub(piece).saturating_sub(1);
-    let tick = |sample: u64| span.start().checked_add(ticks_of(Count::new(sample), rate)?);
-    (0..count)
-        .map(|i| {
-            let from = u128::from(room) * u128::from(i) / u128::from((count - 1).max(1));
-            let from = u64::try_from(from).ok()?;
-            Some((TickSpan::new(tick(from)?, tick(from + piece)?)?, Count::new(piece)))
-        })
-        .collect()
+
+    /// Feeds `averages` the samples `range` of each channel; how many it held of them.
+    fn feed(&self, averages: &mut Averages, range: Range<u64>) -> Result<Count<Sample, u64>, SoundError> {
+        let reader = chain(&self.held, self.track);
+        let mut bufs = ValueBufs::default();
+        let mut read = 0;
+        for (channel, input) in self.inputs.iter().enumerate().take(averages.channels()) {
+            averages.restart(channel);
+            let (mut at, mut next) = (range.start, range.start);
+            read = 0;
+            while at < range.end {
+                let to = range.end.min(at.saturating_add(READ_BLOCK));
+                input.visit(reader, at..to, &mut bufs, |first, values| {
+                    if first != next {
+                        averages.restart(channel);
+                    }
+                    let samples = (values.len() / input.parts()) as u64;
+                    next = first + samples;
+                    read += samples;
+                    averages.feed(channel, values);
+                })?;
+                at = to;
+            }
+        }
+        Ok(Count::new(read))
+    }
 }
 
-/// How long `samples` last at `rate` a second, rounded up to a tick; `None` past the clock's ticks.
-fn ticks_of(samples: Count<Sample, u64>, rate: NonZeroU32) -> Option<Ticks> {
-    let ticks = (u128::from(samples.get()) * u128::from(eventfull_sound::TICKS_PER_SECOND.unsigned_abs())).div_ceil(u128::from(rate.get()));
-    i64::try_from(ticks).ok().map(Ticks)
+/// The channels of the series `track` that a spectrum reads, at most [SPECTRUM_CHANNELS_MAX], and the ticks from a
+/// sample to the next.
+fn channels_of(reader: &ChainReader<ProjectPieces>, track: TrackId) -> Result<(Vec<SeriesInput>, Ratio64), SoundError> {
+    let first = SeriesInput::of(reader, track, 0)?;
+    let channels = match &first.def.kind {
+        TrackKindOwned::Series(series) => series.channels.0,
+        _ => 1,
+    };
+    let period = first.period;
+    let mut inputs = vec![first];
+    for channel in (1..channels).take(SPECTRUM_CHANNELS_MAX - 1) {
+        inputs.push(SeriesInput::of(reader, track, channel)?);
+    }
+    Ok((inputs, period))
 }
 
-/// Samples at `rate` a second over `span`, rounded down.
-fn samples_in(span: TickSpan, rate: NonZeroU32) -> Count<Sample, u64> {
-    let ticks = span.len().map_or(0, |len| len.0.unsigned_abs());
-    let held = u128::from(ticks) * u128::from(rate.get()) / u128::from(eventfull_sound::TICKS_PER_SECOND.unsigned_abs());
-    Count::new(u64::try_from(held).unwrap_or(u64::MAX))
+/// The samples of `timeline`, one each `period`, that lie in `own`, each range unbroken, and the span they cover, if
+/// there are any; `None` for a span past the clock's ticks.
+fn read_in(timeline: &SeriesTimeline, period: Ratio64, own: TickSpan) -> Option<(Vec<Range<u64>>, Option<TickSpan>)> {
+    let (mut ranges, mut read) = (Vec::new(), None::<TickSpan>);
+    for stretch in timeline.stretches() {
+        let (from, to) = within(stretch, period, Some(own));
+        if from >= to {
+            continue;
+        }
+        let part = span_of(timeline, (stretch, period), from..to, own)?;
+        read = Some(read.map_or(part, |read| around(read, part)));
+        ranges.push(from..to);
+    }
+    Some((ranges, read))
+}
+
+/// Where the samples `read` of `stretch`, one each `period`, stand within `own`: from the stretch's first tick to the
+/// end of its last sample, or to `own`'s edge where that cuts the stretch.
+fn span_of(timeline: &SeriesTimeline, (stretch, period): (&SeriesStretch, Ratio64), read: Range<u64>, own: TickSpan) -> Option<TickSpan> {
+    let tick = |sample| timeline.tick(ItemNum::new(sample)).map(Tick);
+    let first = tick(read.start).filter(|_| read.start == stretch.first_item.get());
+    let last = tick(read.end.saturating_sub(1)).filter(|_| read.end == stretch.end_item.get());
+    let start = first.map_or(own.start(), |tick| tick.max(own.start()));
+    let after = last.and_then(|tick| tick.checked_add(whole_ticks(period)));
+    let end = after.map_or(own.end(), |tick| tick.min(own.end()));
+    TickSpan::new(start, end.max(start))
+}
+
+/// The span from the first tick of `a` and `b` to their last.
+fn around(a: TickSpan, b: TickSpan) -> TickSpan {
+    TickSpan::new(a.start().min(b.start()), a.end().max(b.end())).unwrap_or(a)
+}
+
+/// `span` with `by` added to its ends; `None` past the clock's ticks.
+fn moved(span: TickSpan, by: Ticks) -> Option<TickSpan> {
+    TickSpan::new(span.start().checked_add(by)?, span.end().checked_add(by)?)
+}
+
+/// The ticks a sample lasts at `period`, rounded up.
+fn whole_ticks(period: Ratio64) -> Ticks {
+    let (num, den) = period.parts();
+    Ticks(i64::try_from(num.div_ceil(den)).unwrap_or(i64::MAX))
+}
+
+/// What is read of ranges of `lengths` samples, each piece as its range's place and the samples of it: all of them
+/// when they hold at most `max` samples together, else pieces of `max` samples in all, spaced evenly over the ranges
+/// laid end to end, the first at their start and the last at their end. A piece holds a frame of `fft` samples, or as
+/// many as one read takes when that is more, so a small FFT does not seek for each frame; one past its range's end is
+/// moved into it, and none overlap. A range shorter than a frame is left out.
+fn pieces(lengths: &[u64], (fft, max): (Count<Sample, u32>, Count<Sample, u64>)) -> Vec<(usize, Range<u64>)> {
+    let (fft, max) = (u64::from(fft.get()), max.get());
+    let held: u64 = lengths.iter().sum();
+    let whole = lengths.iter().enumerate().filter(|(_, length)| **length >= fft);
+    if held <= max {
+        return whole.map(|(at, length)| (at, 0..*length)).collect();
+    }
+    let piece = fft.max(READ_BLOCK).min(held);
+    let count = (max / piece).max(1);
+    let mut out: Vec<(usize, Range<u64>)> = Vec::new();
+    // the ranges in order beside the pieces in order: where the range at hand starts, laid end to end
+    let mut ranges = lengths.iter().copied().enumerate();
+    let (mut now, mut before) = (ranges.next(), 0u64);
+    for i in 0..count {
+        let from = u128::from(held - piece) * u128::from(i) / u128::from((count - 1).max(1));
+        let from = u64::try_from(from).unwrap_or(u64::MAX);
+        while let Some((_, length)) = now.filter(|(_, length)| from >= before + length) {
+            before += length;
+            now = ranges.next();
+        }
+        let Some((at, length)) = now else { break };
+        let read = out.last().filter(|(last, _)| *last == at).map_or(0, |(_, last)| last.end);
+        let start = (from - before).min(length.saturating_sub(piece)).max(read);
+        let end = length.min(start + piece);
+        if end >= start + fft {
+            out.push((at, start..end));
+        }
+    }
+    out
 }
 
 /// The FFT's points over `samples`: `asked`, or the largest power of two `samples` holds when fewer; `None` under
@@ -208,55 +338,65 @@ fn fft_for(asked: Count<Sample, u32>, samples: Count<Sample, u64>) -> Option<Cou
 struct Averages {
     steppers: Vec<Stepper>,
     sums: Vec<Vec<f64>>,
-    /// One channel's samples of the block fed, taken out of the interleaved ones.
-    one: Vec<f32>,
+    /// Whether the samples fed are complex, I and Q in turn.
+    complex: bool,
     /// The powers of the time steps computed, before they are summed.
     out: Vec<f32>,
     frames: Count<Sample, u64>,
 }
 
 impl Averages {
-    /// Sums over `channels` channels of frames of `fft` points weighed by `window`, half of each shared with the next.
-    fn new(fft: u32, window: WindowKind, channels: usize) -> Result<Self, SoundError> {
+    /// Sums over `channels` channels of frames of `fft` points weighed by `window`, half of each shared with the next,
+    /// of `complex` or real samples.
+    fn new(fft: u32, window: WindowKind, (channels, complex): (usize, bool)) -> Result<Self, SoundError> {
         let mut settings = Settings::stft(fft, fft / 2);
         settings.window = window;
         settings.engine = EngineKind::RustFft;
         settings.check().map_err(eventfull_spectrogram::Error::Settings)?;
-        let stepper = || Stepper::new(settings, false, Threads::caller()).map_err(eventfull_spectrogram::Error::Settings);
+        let stepper = || Stepper::new(settings, complex, Threads::caller()).map_err(eventfull_spectrogram::Error::Settings);
         let steppers = (0..channels).map(|_| stepper()).collect::<Result<Vec<_>, _>>()?;
         let bins = steppers.first().map_or(0, Stepper::bins);
         Ok(Self {
             steppers,
             sums: vec![vec![0.0; bins]; channels],
-            one: Vec::new(),
+            complex,
             out: Vec::new(),
             frames: Count::new(0),
         })
     }
 
-    /// Starts a new stretch: no frame spans the samples fed before and those fed next.
-    fn restart(&mut self) {
-        for stepper in &mut self.steppers {
+    /// The channels it sums.
+    fn channels(&self) -> usize {
+        self.steppers.len()
+    }
+
+    /// Starts a new stretch of `channel`: no frame spans the samples fed before and those fed next.
+    fn restart(&mut self, channel: usize) {
+        if let Some(stepper) = self.steppers.get_mut(channel) {
             stepper.restart(0);
         }
     }
 
-    /// Feeds `values`, the samples of `channels` channels interleaved, and sums the frames they complete.
-    fn feed(&mut self, values: &[f32], channels: usize) {
-        let mut steps = 0;
-        for (channel, (stepper, sums)) in self.steppers.iter_mut().zip(&mut self.sums).enumerate() {
-            self.one.clear();
-            self.one.extend(values.iter().skip(channel).step_by(channels));
-            stepper.feed_real(self.one.iter().copied());
-            self.out.clear();
-            steps = stepper.compute(u64::MAX, &mut self.out);
-            for step in self.out.chunks_exact(sums.len()) {
-                for (sum, power) in sums.iter_mut().zip(step) {
-                    *sum += f64::from(*power);
-                }
+    /// Feeds `values`, samples of `channel` alone, and sums the frames they complete. The first channel's are counted.
+    fn feed(&mut self, channel: usize, values: &[f32]) {
+        let (Some(stepper), Some(sums)) = (self.steppers.get_mut(channel), self.sums.get_mut(channel)) else {
+            return;
+        };
+        if self.complex {
+            stepper.feed_complex(pairs(values));
+        } else {
+            stepper.feed_real(values.iter().copied());
+        }
+        self.out.clear();
+        let steps = stepper.compute(u64::MAX, &mut self.out);
+        for step in self.out.chunks_exact(sums.len()) {
+            for (sum, power) in sums.iter_mut().zip(step) {
+                *sum += f64::from(*power);
             }
         }
-        self.frames += Count::new(steps);
+        if channel == 0 {
+            self.frames += Count::new(steps);
+        }
     }
 
     /// The frames summed and the mean power of each bin per channel.
@@ -284,25 +424,27 @@ mod tests {
     }
 
     #[test]
-    fn a_span_past_the_budget_is_read_in_pieces_from_its_start_to_its_end() {
-        let rate = NonZeroU32::new(48_000).expect("not 0");
-        let second = |s: i64| eventfull_time::Tick(s * 1_000_000_000);
-        let span = TickSpan::new(second(5), second(3_605)).expect("in order");
-        let budget = Count::new(1 << 20);
-        let read = pieces(span, rate, (Count::new(4096), budget)).expect("in range");
+    fn ranges_past_the_budget_are_read_in_pieces_from_the_first_start_to_the_last_end() {
+        let hour = 48_000 * 3600;
+        let read = pieces(&[hour], (Count::new(4096), Count::new(1 << 20)));
         assert_eq!(read.len(), 64, "the budget over a read's samples");
-        assert_eq!(read[0].0.start(), span.start());
-        let last = read[63].0.end();
-        assert!(last <= span.end() && span.end().0 - last.0 < 100_000, "to the end: {last:?}");
-        let gaps: Vec<i64> = read.windows(2).map(|two| two[1].0.start().0 - two[0].0.start().0).collect();
+        assert_eq!((read[0].1.start, read[63].1.end), (0, hour));
+        let gaps: Vec<u64> = read.windows(2).map(|two| two[1].1.start - two[0].1.start).collect();
         let (least, most) = (gaps.iter().min().expect("gaps"), gaps.iter().max().expect("gaps"));
-        assert!(most - least < 100_000, "spaced evenly: {least} to {most} ns");
-        assert_eq!(
-            pieces(span, rate, (Count::new(4096), Count::new(u64::MAX))),
-            Some(vec![(span, Count::new(48_000 * 3600))]),
-            "whole within the budget"
+        assert!(most - least <= 1, "spaced evenly: {least} to {most}");
+        assert_eq!(pieces(&[hour, 100, 5000], (Count::new(4096), Count::new(u64::MAX))), [(0, 0..hour), (2, 0..5000)]);
+        assert_eq!(pieces(&[hour], (Count::new(1 << 23), SPECTRUM_SAMPLES_MAX)).len(), 2, "a frame at each end");
+    }
+
+    #[test]
+    fn pieces_stay_inside_their_range_and_apart() {
+        let lengths = [20_000, 100_000, 3000, 40_000];
+        let read = pieces(&lengths, (Count::new(4096), Count::new(120_000)));
+        assert!(
+            read.iter().all(|(at, piece)| piece.end <= lengths[*at] && piece.end - piece.start >= 4096),
+            "{read:?}"
         );
-        let largest = pieces(span, rate, (Count::new(1 << 23), SPECTRUM_SAMPLES_MAX)).expect("in range");
-        assert_eq!(largest.len(), 2, "a frame of the largest FFT at each end");
+        assert!(read.windows(2).all(|two| two[0].0 < two[1].0 || two[0].1.end <= two[1].1.start), "{read:?}");
+        assert_eq!(read.iter().map(|(at, _)| *at).collect::<std::collections::BTreeSet<_>>(), [0, 1, 3].into());
     }
 }

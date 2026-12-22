@@ -1022,7 +1022,7 @@
       }
     },
     "session.analyses.start": {
-      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a sound track (TL-10): a heat-map lane, a part per sound file over that file's span. - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID. - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run still recorded until that ends.",
+      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a series of numbers (TL-10): a heat-map lane, a part per run over that run's span. It follows a run still recorded to its newest sample until that ends (TL-315). - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID. - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run still recorded until that ends.",
       "effects": [
         "edit",
         "job"
@@ -1335,7 +1335,7 @@
       }
     },
     "session.analyses.offers": {
-      "description": "What `track`'s lane offers to analyse: its own settings and Remove where it already holds a result, and the Analyse and Operators submenus' entries where it is a sound, a series or an events track. The same entries a window's lane menu offers (AI-1).",
+      "description": "What `track`'s lane offers to analyse: its own settings and Remove where it already holds a result, and the Analyse and Operators submenus' entries where it is a series or an events track. The same entries a window's lane menu offers (AI-1).",
       "effects": [
         "read"
       ],
@@ -6837,7 +6837,7 @@
       "oneOf": [
         {
           "const": "Spectrogram",
-          "description": "The spectrogram of a sound track (TL-10): a heat-map lane."
+          "description": "The spectrogram of a series track of numbers (TL-10): a heat-map lane."
         },
         {
           "const": "Bursts",
@@ -6965,7 +6965,7 @@
             "Spectrogram"
           ],
           "additionalProperties": false,
-          "description": "A spectrogram of a sound track."
+          "description": "A spectrogram of a series track of numbers."
         },
         {
           "type": "object",
@@ -11959,6 +11959,10 @@
     "SeriesChannel": {
       "type": "object",
       "properties": {
+        "run": {
+          "$ref": "#/$defs/RunId",
+          "description": "The run the track is in."
+        },
         "track": {
           "$ref": "#/$defs/TrackId",
           "description": "The series track."
@@ -11971,6 +11975,7 @@
         }
       },
       "required": [
+        "run",
         "track",
         "channel"
       ],
@@ -13565,10 +13570,6 @@
     "TrackPair": {
       "type": "object",
       "properties": {
-        "run": {
-          "$ref": "#/$defs/RunId",
-          "description": "The run both tracks are in."
-        },
         "x": {
           "$ref": "#/$defs/SeriesChannel",
           "description": "The channel drawn across."
@@ -13579,12 +13580,11 @@
         }
       },
       "required": [
-        "run",
         "x",
         "y"
       ],
       "additionalProperties": false,
-      "description": "Two channels of series of one run, drawn against each other: the XY view's x and y (TL-262). The two may be channels of one track, such as the left and right of a stereo sound.",
+      "description": "Two channels of series on one clock, drawn against each other: the XY view's x and y (TL-262). The two may be channels of one track, such as the left and right of a stereo sound, or tracks of two runs, such as channels split off one (TL-307).",
       "title": "TrackPair"
     },
     "TrackRef": {
@@ -14330,7 +14330,7 @@
             "Pair"
           ],
           "additionalProperties": false,
-          "description": "Two series tracks of one run: the XY view of one against the other (TL-262)."
+          "description": "Two series tracks on one clock: the XY view of one against the other (TL-262)."
         },
         {
           "type": "string",

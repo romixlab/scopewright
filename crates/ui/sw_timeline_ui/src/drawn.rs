@@ -13,6 +13,7 @@ use eventfull_timeline::widget::{ColourHook, Frame, HeadExtras, LaneActionChosen
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::comments::{CommentView, CommentWriter};
 use eventfull_view::heatmap::AxisDirection;
+use eventfull_view::status::LaneState;
 use eventfull_view::{LayoutOwned, PlayClock, ViewState, Window};
 use std::sync::Arc;
 use sw_api_types::TrackId;
@@ -65,6 +66,8 @@ pub(crate) struct Drawn {
     /// The heat-map lanes set falling as they first showed, at most a session's `HEAT_MAPS_MAX` (TL-266): a turn in
     /// a lane's menu after that stands.
     fallen: Vec<TrackId>,
+    /// The lanes marked failed in the last frame.
+    failed: Vec<LaneTrack>,
 }
 
 /// The host's colour for each project open, read through `commands`, resolved against `ui`'s current theme, for
@@ -126,6 +129,7 @@ impl Drawn {
             run_end: Tick(commands.now().raw()),
             folds: None,
             fallen,
+            failed: Vec::new(),
         };
         if places.put(&mut drawn)? && commands.records() {
             // left off the live edge of a recording: the window stays there, and the follow button goes back
@@ -134,6 +138,17 @@ impl Drawn {
             drawn.moved = true;
         }
         Ok(drawn)
+    }
+
+    /// Marks the lanes of `failed` failed, each with why, and those no longer among them not (TL-315).
+    pub(crate) fn mark_failed(&mut self, failed: Vec<(LaneTrack, String)>) {
+        for lane in core::mem::take(&mut self.failed) {
+            self.timeline.set_lane_status(lane, None);
+        }
+        for (lane, reason) in failed {
+            self.timeline.set_lane_status(lane, Some(LaneState::Failed { reason }));
+            self.failed.push(lane);
+        }
     }
 
     /// Sets the axis of each heat-map lane of `falling` falling, once, as it first shows (TL-266).

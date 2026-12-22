@@ -8,8 +8,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The bursts table's column heads say on hover what each column measures and in which unit (TL-18).
 - A click selects timeline lanes, a drag on their heads reorders or regroups them; the project keeps the order (PLAT-8).
-- A stereo or multichannel sound's spectrogram switches its channel in its lane's head (TL-284).
+- Spectrum, spectrogram, bursts and XY take a series of any number type, not only sounds (TL-307).
+- XY with offers every channel on the lane's clock, those of other runs and tracks included (TL-262).
+- An XY view that cannot show its pair says why and has a Remove button (TL-262).
+- The spectrogram of a track with several channels switches its channel in its lane's head (TL-284).
 - The setting `timeline.spectrogram_levels` picks the levels spectrograms show; a lane's menu overrides it (TL-304).
 - Several timelines of a project each keep their own window, zoom, playhead and scroll; the project keeps them (TL-316).
 
@@ -17,11 +21,19 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - Keys, the SpaceMouse, jumps and the bottom bar go to the active timeline alone, and one timeline sounds at a time (TL-316).
 - A click in another timeline no longer seeks the one that plays (FILE-9).
+- Every lane ends where the project does, in a torn edge, with a quiet outside past it (eventfull TL-311).
+- The XY view draws the runs that the selection covers; a cleared selection keeps the last (TL-262).
+- Breaking: an XY pair names a run per side; views saved by earlier versions ask to be removed (TL-307).
+- A lane's Analyse and Operators menus list every entry, grey with a reason where its kind does not fit (TL-305).
 - Spectrograms show every level by default, not 90 dB below their top (TL-304).
 - Opening a project, also from Recent, or making a new one replaces an untitled project nobody touched (PLAT-73).
 
 ### Fixed
 
+- A spectrogram of a live recording shows its lane at once and keeps up with the newest sample (TL-315).
+- A spectrogram that does not start or fails marks its lane with the reason (TL-315).
+- The Spectrum view follows the selection to later runs and other tracks, not only the first recording (TL-291).
+- A layout with a widget source it cannot read opens the rest instead of failing (PLAT-9).
 - A spectrogram keeps its picture steady while a file plays (eventfull TL-299).
 - Closing a project closes its tables, histograms and other tiles instead of leaving them with an error (PLAT-73).
 - A tile whose project is not open says so (PLAT-73).
@@ -31,6 +43,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - "Not recording" bands of a sound card show between its recordings without moving the mouse (TL-276).
 - "Not recording" bands after a stopped source grow only while another source records (TL-276).
 - A short recording of a sound card no longer reads as long as another recording on its track (TL-296).
+- A burst's energy reads in FS²·s, not seconds, in the table, histogram and tooltip (TL-15, TL-18).
 
 ## [0.33.0] - 2026-12-22
 

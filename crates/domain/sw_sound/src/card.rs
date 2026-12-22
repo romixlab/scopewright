@@ -45,7 +45,6 @@ impl TakeName {
 /// What the take `name` of a sound card's input with `source` says of itself, each of its tracks holding `channels` of
 /// the card's; its length is not known while it runs.
 /// `None` for a sample kind newer than this build, which the recorder refuses before a take starts.
-// spirit-level: allow(exact-units-bounds) the card's own count; the cap found is that of a spectrum's channels
 pub fn card_source(source: &SourceOwned, name: &TakeName, channels: Count<Channel, u16>) -> Option<SoundSourceOwned> {
     let format = &source.stream.format;
     let tags = card_tags(source, name).into_iter().take(TAGS_MAX).map(|(tag, value)| SoundTagOwned {

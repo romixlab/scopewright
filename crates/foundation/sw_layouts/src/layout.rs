@@ -2,7 +2,8 @@
 //! the app shell keeps.
 
 use core::fmt;
-use serde::{Deserialize, Serialize};
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Deserializer, Serialize};
 use sw_api_types::{PRODUCT_MAX, role_is_valid};
 use ww_si::Bytes;
 
@@ -42,17 +43,26 @@ pub enum Source {
         /// The track's id in its run.
         track: u64,
     },
-    /// Two series tracks of one run of the session's store (TL-262): the XY view's x and y.
+    /// Two series channels of the session's store (TL-262): the XY view's x and y.
     Pair {
-        /// The record hash of the tracks' run.
-        record: [u8; 16],
-        /// The nonce of the tracks' run.
-        nonce: u64,
-        /// The id of the track drawn across and its channel.
-        x: (u64, u16),
-        /// The id of the track drawn up and its channel.
-        y: (u64, u16),
+        /// The channel drawn across.
+        x: Channel,
+        /// The channel drawn up.
+        y: Channel,
     },
+}
+
+/// One channel of a series track of the session's store.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Channel {
+    /// The record hash of the track's run.
+    pub record: [u8; 16],
+    /// The nonce of the track's run.
+    pub nonce: u64,
+    /// The track's id in its run.
+    pub track: u64,
+    /// The channel, from 0.
+    pub channel: u16,
 }
 
 /// A widget of a layout.
@@ -60,12 +70,32 @@ pub enum Source {
 pub struct Widget {
     /// The kind of widget: "timeline", "terminal", "inspector".
     pub kind: String,
-    /// The source it is bound to.
-    #[serde(default)]
+    /// The source it is bound to; `None` too for one of a form this version does not read, so the rest of the layout
+    /// opens and the widget says it has no source.
+    #[serde(default, deserialize_with = "readable")]
     pub source: Option<Source>,
     /// Which of the widgets of this kind and source, from 0.
     #[serde(default)]
     pub instance: u16,
+}
+
+/// What a saved field holds, `None` where it is of a form this version does not read, such as one of an earlier
+/// version: for `#[serde(default, deserialize_with = "readable")]`, so one such field does not lose the whole file.
+///
+/// # Errors
+///
+/// When the file itself does not read.
+pub fn readable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(from: D) -> Result<Option<T>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Saved<T> {
+        Read(Option<T>),
+        Unread(IgnoredAny),
+    }
+    Ok(match Saved::deserialize(from)? {
+        Saved::Read(value) => value,
+        Saved::Unread(_) => None,
+    })
 }
 
 /// The app shell's arrangement of windows, pages, tiles and panels, in the shell's own form; only the shell reads it.
@@ -202,7 +232,7 @@ impl Layout {
 
 #[cfg(test)]
 mod tests {
-    use super::{FormatError, Layout, NamedRole, Source, Widget};
+    use super::{Channel, FormatError, Layout, NamedRole, Source, Widget};
 
     #[test]
     fn a_layout_reads_back_as_written() {
@@ -216,9 +246,10 @@ mod tests {
             source: Some(Source::Track { record: [7; 16], nonce: 3, track: 9 }),
             instance: 0,
         };
+        let side = |nonce| Channel { record: [7; 16], nonce, track: 9, channel: 1 };
         let xy = Widget {
             kind: "xy-view".to_owned(),
-            source: Some(Source::Pair { record: [7; 16], nonce: 3, x: (9, 0), y: (9, 1) }),
+            source: Some(Source::Pair { x: side(3), y: side(4) }),
             instance: 0,
         };
         let pinned = NamedRole {
@@ -242,6 +273,23 @@ mod tests {
         let layout = Layout::parse(text.as_bytes()).expect("it parses");
         let source = layout.widgets.first().and_then(|widget| widget.source.clone());
         assert_eq!(source, Some(Source::Device { role: "pw0".to_owned(), path: "uart[0]".to_owned() }));
+    }
+
+    #[test]
+    fn a_source_of_a_form_no_longer_read_leaves_its_widget_unbound_and_the_rest_as_it_was() {
+        // the pair of an XY view before TL-307: one run for both sides
+        let record = [7; 16];
+        let pair = serde_json::json!({"record": record, "nonce": 3, "x": [9, 0], "y": [9, 1]});
+        let track = serde_json::json!({"record": record, "nonce": 3, "track": 9});
+        let file = serde_json::json!({
+            "format": "scopewright-layout",
+            "version": 1,
+            "widgets": [{"kind": "xy-view", "source": pair}, {"kind": "event-table", "source": track}],
+        });
+        let layout = Layout::parse(file.to_string().as_bytes()).expect("it parses");
+        let sources: Vec<_> = layout.widgets.into_iter().map(|widget| (widget.kind, widget.source)).collect();
+        let table = Source::Track { record, nonce: 3, track: 9 };
+        assert_eq!(sources, [("xy-view".to_owned(), None), ("event-table".to_owned(), Some(table))]);
     }
 
     #[test]

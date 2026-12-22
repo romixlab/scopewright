@@ -660,8 +660,8 @@ impl Tile {
         match (&mut self.reading, self.view.path_mut()) {
             (Some(reading), Some(path)) => reading.read_on(captures, path, pair.growing).map_err(|e| e.to_string())?,
             _ => {
-                let channel = |track| SeriesChannel { track, channel: 0 };
-                let tracks = TrackPair { run: pair.run, x: channel(pair.x), y: channel(pair.y) };
+                let channel = |track| SeriesChannel { run: pair.run, track, channel: 0 };
+                let tracks = TrackPair { x: channel(pair.x), y: channel(pair.y) };
                 let (reading, layer) = PairRead::begin(captures, tracks, pair.growing).map_err(|e| e.to_string())?;
                 self.view.set_path(Some(layer));
                 self.reading = Some(reading);
