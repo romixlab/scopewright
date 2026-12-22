@@ -112,7 +112,7 @@ pub use linked::{outlived_project, view_context};
 pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;
 pub use table::{EVENT_TABLE, EventTableWidget};
-pub use transport::{REWIND, STOP, TransportBar, transport};
+pub use transport::{RECORD, RECORDING, REWIND, STOP, TransportBar, transport};
 pub use xy::{SAMPLES_MAX, XyFailure, XyWidget};
 
 /// The widget's entry in the open-widget menu.
@@ -524,11 +524,9 @@ impl Widget for TimelinePanel {
         self.places.keep(drawn, now.records);
         hosting.end(ui.ctx(), drawn.timeline.bar_parts());
         // the loop at rest, or in another timeline
-        transport::publish(
-            ui.ctx(),
-            key,
-            self.start.transport().unwrap_or_else(|| transport::State::of(&drawn.view, drawn.run(now))),
-        );
+        let at_rest = self.start.transport();
+        let state = at_rest.unwrap_or_else(|| transport::State::of(&drawn.view, drawn.run(now), now.records));
+        transport::publish(ui.ctx(), key, state);
         let (chosen, not_drawn) = chosen(ui, shown, card);
         let moving = drawn.view.transport().holds() || self.playback.plays();
         let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&drawn.view, moving));

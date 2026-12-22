@@ -21,7 +21,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - Every lane's head has its icon, name, light and scale in the same places (eventfull TL-312).
-- Keys, the SpaceMouse, jumps and the bottom bar go to the active timeline alone, and one timeline sounds at a time (TL-316).
+- Keys, the SpaceMouse, jumps and the bottom bar go to the active timeline alone; only one timeline sounds (TL-316).
 - A click in another timeline no longer seeks the one that plays (FILE-9).
 - A lane's menu is one panel: analyses are tiles, a result's settings are sliders and choices without submenus (TL-317).
 - Every lane ends where the project does, in a torn edge, with a quiet outside past it (eventfull TL-311).
@@ -30,6 +30,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A lane's Analyse and Operators menus list every entry, grey with a reason where its kind does not fit (TL-305).
 - Spectrograms show every level by default, not 90 dB below their top (TL-304).
 - Opening a project, also from Recent, or making a new one replaces an untitled project nobody touched (PLAT-73).
+- Devices connect through the code of wire_weaver 0.17; the API schema and saved data stay the same (PLAT-53).
+- Button groups in the timeline, device tree, spectrum and UART terminal are one segmented control each (PLAT-74).
+- The bottom bar's transport shows the playhead on a strip along the session, green while it plays (PLAT-74).
+- The record button is a light without a word, red while a session records (PLAT-74).
+- The UART terminal picks text or hex with one click (PLAT-74).
 
 ### Fixed
 

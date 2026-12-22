@@ -4,7 +4,8 @@
 use egui::Ui;
 use sw_api::sw_session_api::{SourceTakesOwned, TAKE_CHANNELS_OFF_MAX, TakeLayoutOwned, TakeOnto, TakeSpread};
 use ve_theme::UiExt as _;
-use ve_theme::props::{Segmented, ToggleChip};
+use ve_theme::props::Segmented;
+use ve_theme::segments::{Segment, Segments};
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 use ww_si::exact_units::Index;
@@ -24,6 +25,9 @@ pub const TRACKS: &str = "Tracks";
 
 /// Width of the rows' names, in points: that of the audio input panel's own.
 const NAME_WIDTH: f32 = 92.0;
+
+/// The most channels in one row of their toggles.
+const CHANNEL_ROW: usize = 8;
 
 /// Draws how the next recording of a source is laid out, `takes`, under a heading of its own; the layout a click asks
 /// for. With `why` nothing changes, and each control says it. Every place a source is set up draws this one.
@@ -74,34 +78,45 @@ pub fn take_layout_summary(takes: &SourceTakesOwned) -> String {
     }
 }
 
-/// A chip per channel, on while it is recorded.
+/// A toggle per channel, on while it is recorded, in rows of [CHANNEL_ROW].
 fn channels(ui: &mut Ui, count: Option<Count<Channel, u16>>, layout: &mut TakeLayoutOwned, why: Option<&str>) {
     let Some(count) = count else {
         ui.muted_label("set a format first")
             .on_hover_text("How many channels the source has comes with its sample format: Devices > the source's page > Format");
         return;
     };
-    let on_now = (0..count.get()).filter(|channel| !is_off(layout, *channel)).count();
-    for channel in 0..count.get() {
-        let mut on = !is_off(layout, channel);
-        let number = number(channel);
-        let why = why.or(if on && on_now == 1 {
-            Some("The only channel on: a recording needs one")
-        } else if on && layout.off.len() >= TAKE_CHANNELS_OFF_MAX {
-            Some("As many channels are off as a layout holds")
-        } else {
-            None
-        });
-        let tooltip = if on {
-            format!("Channel {number} is recorded: click to leave it out. The source still sends it")
-        } else {
-            format!("Channel {number} is left out: click to record it")
-        };
-        let chip = ToggleChip::new(&mut on, number.to_string()).tooltip(tooltip).disabled_because(why);
-        if ui.add(chip).changed() {
-            turn(layout, channel, on);
+    let toggles: Vec<_> = (0..count.get())
+        .map(|channel| (channel, toggle(channel, count, layout, why), !is_off(layout, channel)))
+        .collect();
+    ui.vertical(|ui| {
+        for (at, row) in toggles.chunks(CHANNEL_ROW).enumerate() {
+            let out = Segments::new(("take.channels", at)).toggles(row.iter().cloned()).show(ui);
+            if let Some(channel) = out.picked {
+                let on = is_off(layout, channel);
+                turn(layout, channel, on);
+            }
         }
-    }
+    });
+}
+
+/// The toggle of `channel` of the source's `count`.
+fn toggle(channel: u16, count: Count<Channel, u16>, layout: &TakeLayoutOwned, why: Option<&str>) -> Segment {
+    let on = !is_off(layout, channel);
+    let on_now = (0..count.get()).filter(|channel| !is_off(layout, *channel)).count();
+    let why = why.or(if on && on_now == 1 {
+        Some("The only channel on: a recording needs one")
+    } else if on && layout.off.len() >= TAKE_CHANNELS_OFF_MAX {
+        Some("As many channels are off as a layout holds")
+    } else {
+        None
+    });
+    let number = number(channel);
+    let tip = if on {
+        format!("Channel {number} is recorded: click to leave it out. The source still sends it")
+    } else {
+        format!("Channel {number} is left out: click to record it")
+    };
+    Segment::text(number.to_string(), tip).off_because(why)
 }
 
 /// Whether one track holds every channel or each has its own.

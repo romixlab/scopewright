@@ -15,11 +15,12 @@ mod unseen;
 
 use eventfull_time::FloatSecs;
 use eventfull_timeline::active::{self, TimelineId};
-use eventfull_view::arrange::run_offset;
+use eventfull_view::arrange::{RunPlace, run_place};
 use eventfull_view::{Speed, ViewState};
 use sw_capture::{Tick, TickSpan};
+use ve_theme::transport::RecordKey;
 
-pub use bar::{REWIND, STOP, TransportBar};
+pub use bar::{RECORD, RECORDING, REWIND, STOP, TransportBar};
 pub(crate) use unseen::Seen;
 
 /// Why nothing plays while the session holds nothing.
@@ -65,7 +66,7 @@ impl Off {
 }
 
 /// Where a timeline's transport stands.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct State {
     /// The speed while playing.
     pub(crate) playing: Option<Speed>,
@@ -74,8 +75,10 @@ pub(crate) struct State {
     /// The fastest the speed menu offers, in times real time.
     pub(crate) top: u8,
     pub(crate) off: Off,
-    /// The playhead's offset into the run and the run's length.
-    pub(crate) position: Option<(String, String)>,
+    /// The playhead's place in the run and the run's length.
+    pub(crate) place: Option<RunPlace>,
+    /// Whether the timeline follows a recording that runs: the place is the recording's end.
+    pub(crate) live: bool,
 }
 
 impl State {
@@ -86,12 +89,13 @@ impl State {
             looping: false,
             top: Speed::FORWARD.magnitude(),
             off: Off::all(why),
-            position: None,
+            place: None,
+            live: false,
         }
     }
 
-    /// The transport of `view` over `run`, the run shown.
-    pub(crate) fn of(view: &ViewState, run: Option<TickSpan>) -> Self {
+    /// The transport of `view` over `run`, the run shown, while the session `records` or not.
+    pub(crate) fn of(view: &ViewState, run: Option<TickSpan>, records: bool) -> Self {
         let transport = view.transport();
         let playing = transport.playing();
         let Some(run) = run else { return Self::off(NOTHING_TO_PLAY) };
@@ -114,7 +118,8 @@ impl State {
                 rewind: rewind.map(str::to_owned),
                 looping: looping.map(str::to_owned),
             },
-            position: run_offset(view, run),
+            place: run_place(view, run),
+            live: records && playing.is_none() && transport.is_following(),
         }
     }
 }
@@ -137,25 +142,10 @@ pub(crate) fn apply(view: &mut ViewState, ask: Ask, (run, lane): (Option<TickSpa
         }
         Ask::Rewind => {
             let to = lane.filter(|&start| view.cursor().is_some_and(|at| at > start)).unwrap_or(run.start());
-            return rewind(view, to);
+            return view.rewind(to).map_err(|e| e.to_string());
         }
     }
     Ok(())
-}
-
-/// Puts the playhead of `view` at `to`, in view. Paused, follow lets go of the window, so a recording that runs does
-/// not take it off the playhead; playing, the window follows the playhead.
-fn rewind(view: &mut ViewState, to: Tick) -> Result<(), String> {
-    if view.transport().playing().is_some() {
-        view.set_cursor(Some(to));
-    } else {
-        view.scrub(to);
-    }
-    let visible = view.visible().map_err(|e| e.to_string())?;
-    if visible.contains(to) {
-        return Ok(());
-    }
-    view.centre_on(to).map_err(|e| e.to_string())
 }
 
 /// Who holds a view's window while the session records.
@@ -230,8 +220,6 @@ struct Shared {
     ask: Option<Asked>,
     /// Where the bar's slot is this frame, once drawn.
     slot: Option<egui::Rect>,
-    /// The width the slot's content took last, points.
-    width: Option<f32>,
 }
 
 /// Reads and changes the shared state of the viewport `ctx` draws.
@@ -241,12 +229,12 @@ fn shared<R>(ctx: &egui::Context, f: impl FnOnce(&mut Shared) -> R) -> R {
 }
 
 /// The transport of the window's timeline, for its bottom bar: of the active one, and where the window shows none now,
-/// of the one that plays, else of the one shown last.
+/// of the one that plays, else of the one shown last; `record` is the app's own key at its start.
 ///
 /// The window calls it once per frame, before it draws its bar.
-pub fn transport(ctx: &egui::Context) -> TransportBar {
+pub fn transport(ctx: &egui::Context, record: RecordKey) -> TransportBar {
     let active = active::active(ctx);
-    shared(ctx, |s| {
+    let of = shared(ctx, |s| {
         s.slot = None;
         // One frame without a word is a page change: the widget's logic speaks from the next one on.
         s.timelines.retain_mut(|timeline| core::mem::take(&mut timeline.fresh));
@@ -262,8 +250,9 @@ pub fn transport(ctx: &egui::Context) -> TransportBar {
             .or_else(|| s.timelines.first());
         let of = shown.map(|timeline| (timeline.key, timeline.state.clone()));
         s.shown = of.as_ref().map(|(key, _)| *key);
-        TransportBar::new(of, s.width)
-    })
+        of
+    });
+    TransportBar::new(ctx, of, record)
 }
 
 /// Says where the transport of the timeline `key` stands, for the bar of the window `ctx` draws.

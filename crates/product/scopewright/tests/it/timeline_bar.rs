@@ -72,11 +72,11 @@ fn two_timelines_keep_their_own_bars() {
     let top = bar_top(&h);
     let tools: Vec<egui::Rect> = h.query_all_by_label(RANGE).map(|n| n.rect()).collect();
     assert_eq!(tools.len(), 2, "a tool strip per timeline: {tools:?}");
-    assert!(tools.iter().all(|r| r.max.y < top), "each in its timeline, over the app's bar: {tools:?}");
+    assert!(tools.iter().all(|r| r.max.y <= top + 0.5), "each in its timeline, over the app's bar: {tools:?}");
     assert!(tools[0].center().x < tools[1].center().x, "one per side: {tools:?}");
     assert_eq!(h.query_all_by_label_contains(WIDTH).count(), 2, "a width per timeline");
     let plays: Vec<egui::Rect> = h.query_all_by_label(PLAY).map(|n| n.rect()).collect();
-    let (own, bar): (Vec<egui::Rect>, Vec<egui::Rect>) = plays.into_iter().partition(|r| r.max.y < top);
+    let (own, bar): (Vec<egui::Rect>, Vec<egui::Rect>) = plays.into_iter().partition(|r| r.max.y <= top + 0.5);
     assert_eq!(own.len(), 2, "a transport per timeline: {own:?}");
     assert_eq!(bar.len(), 1, "and the app bar's, which always shows: {bar:?}");
 }

@@ -368,9 +368,11 @@ fn a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour()
 
     open_on_body(&mut h);
     assert!(h.query_all_by_label("FFT size").next().is_some(), "the spectrogram's own settings: its lane's menu");
-    assert!(h.query_by_label("purple").is_none(), "no lane colour: a heat map draws none");
-    for map in ["magma", "red-purple", "viridis", "inferno", "plasma", "cividis", "grey"] {
-        assert!(h.query_all_by_label_contains(map).next().is_some(), "{map} offered");
+    assert!(h.query_by_label("own colour").is_none(), "no lane colour: a heat map draws none");
+    let picked = |h: &Harness<'_, State>, map: &str| h.get_by_label(map).accesskit_node().toggled();
+    assert_eq!(picked(&h, "magma"), Some(Toggled::True), "the dark theme's map");
+    for map in ["red-purple", "viridis", "inferno", "plasma", "cividis", "grey"] {
+        assert_eq!(picked(&h, map), Some(Toggled::False), "{map} offered");
     }
     h.snapshot_options("spectrogram_lane_menu", &sw_ui_testkit::snapshot_options());
 
@@ -378,7 +380,7 @@ fn a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour()
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
     open_on_body(&mut h);
-    assert_eq!(h.get_by_label("viridis").accesskit_node().toggled(), Some(Toggled::True), "kept with the lane");
+    assert_eq!(picked(&h, "viridis"), Some(Toggled::True), "kept with the lane");
     h.key_press(egui::Key::Escape);
     settle(&mut h);
     h.snapshot_options("spectrogram_viridis", &sw_ui_testkit::snapshot_options());

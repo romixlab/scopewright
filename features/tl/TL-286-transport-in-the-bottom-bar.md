@@ -16,11 +16,11 @@ tests:
   - crates/domain/sw_sound/tests/it/lane.rs
 media:
   - crates/product/scopewright/tests/snapshots/sources_tool.png
-related: [TL-5, TL-233, PLAT-21]
+related: [TL-5, TL-233, PLAT-21, PLAT-74]
 ---
 
-- The record button is grey while nothing records, and red with the word Recording while any open session does. It
-  opens and closes Sources, docked in the left panel (vhrd_egui CHR-37). It starts and stops nothing itself.
+- The record button is grey while nothing records, and red while any open session does. It opens and closes
+  Sources, docked in the left panel (vhrd_egui CHR-37). It starts and stops nothing itself.
 - The other controls act on playback alone, over any track: a recording goes on. One that cannot act is off and says
   why.
 - They show the timeline that plays, else the one shown last. A timeline on a page not shown plays on.

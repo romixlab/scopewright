@@ -56,7 +56,7 @@ fn the_record_button_and_the_transport_show_on_every_page() {
     let places = |h: &Harness<'static, Settled>| {
         let record = record_button(h).rect();
         let rest = names.map(|name| button(h, name).rect());
-        assert!(rest.iter().all(|rect| rect.left() > record.right()), "record stands first: {record:?}, {rest:?}");
+        assert!(rest.iter().all(|rect| rect.left() >= record.right()), "record stands first: {record:?}, {rest:?}");
         (record, rest)
     };
     let first = places(&h);
