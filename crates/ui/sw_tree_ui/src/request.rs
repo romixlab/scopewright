@@ -12,7 +12,10 @@ use sw_tree::Path;
 use sw_tree::device::{self, Reached};
 use wire_weaver::by_path::{PathAnswer, PathOp};
 use wire_weaver::call::{Error, item_source};
+use wire_weaver::observe::{ObserveMode, ObserveProperty, Observed};
 use ww_api::prelude::MaxLen;
+use ww_si::units::Item;
+use ww_si::{Count, Micros};
 
 /// A request on its way, with what it gives once answered.
 pub(crate) type Pending = Pin<Box<dyn Future<Output = Done> + Send>>;
@@ -34,7 +37,9 @@ pub(crate) enum Ask {
     Request { path: Path, op: Op, bytes: Vec<u8> },
     /// Opens the stream at `path`, with the bytes of its arguments, and watches it.
     Watch { path: Path, args: Vec<u8> },
-    /// Stops watching the stream at the path.
+    /// Observes the property at the path and watches its values.
+    Observe(Path),
+    /// Stops watching the stream or property at the path.
     Stop(Path),
     /// Opens these dedicated views.
     Views(Vec<Opening>),
@@ -137,6 +142,8 @@ pub(crate) enum Watched {
     Opened(Vec<u8>),
     /// One of its items.
     Item(Result<Vec<u8>, Error>),
+    /// The device sent this many items that never came.
+    Missed(Count<Item, u64>),
     /// It did not open, for this reason.
     Refused(String),
 }
@@ -147,10 +154,42 @@ pub(crate) fn watch(api: Caller, role: String, path: &Path, args: Vec<u8>) -> im
     let opened = async move { device::request(api, role, wire, PathOp::Open(args)).await };
     stream::once_future(opened).flat_map(|answer| match answer {
         Ok(PathAnswer::Stream { opened, items }) => stream::once(Watched::Opened(opened)).chain(items.map(Watched::Item)).boxed(),
-        Ok(PathAnswer::Bytes(_)) => refused("the device answered a value, not a stream".to_owned()),
+        Ok(PathAnswer::Bytes(_) | PathAnswer::Observed(_)) => refused("the device answered a value, not a stream".to_owned()),
         Ok(PathAnswer::Positioned { .. }) => refused("a counted or reliable stream; this view shows plain ones".to_owned()),
         Err(error) => refused(error.to_string()),
     })
+}
+
+/// Observes the property at `path`, then gives its value now and at each change.
+pub(crate) fn observe(api: Caller, role: String, path: &Path) -> impl Stream<Item = Watched> + Send + use<> {
+    let mut level = path.wire();
+    let index = level.pop();
+    let observed = async move {
+        let index = index.ok_or_else(|| "the device's root is no property".to_owned())?;
+        let mode = ObserveMode::OnChange { min: Micros::new(0) };
+        let asked = vec![ObserveProperty { index, mode }];
+        let answer = device::observe(api, role, level, asked).await.map_err(|error| error.to_string())?;
+        match answer.refused.first() {
+            Some(refused) => Err(format!("the device does not let it be observed: {:?}", refused.reason)),
+            None => Ok(answer.updates),
+        }
+    };
+    stream::once_future(observed).flat_map(|answer| match answer {
+        Ok(updates) => stream::once(Watched::Opened(Vec::new())).chain(updates.filter_map(update)).boxed(),
+        Err(why) => refused(why),
+    })
+}
+
+/// What an update of an observed property shows. A lost link shows nothing: the view ends its streams when the
+/// device leaves.
+fn update(update: Result<Observed, Error>) -> Option<Watched> {
+    match update {
+        Ok(Observed::Value { value, .. }) => Some(Watched::Item(Ok(value))),
+        Ok(Observed::Missed { updates }) => Some(Watched::Missed(Count::new(updates.into()))),
+        Err(error) => Some(Watched::Item(Err(error))),
+        // Disconnected, Resumed, Ended, and what a later wire_weaver adds.
+        Ok(_) => None,
+    }
 }
 
 fn refused(why: String) -> stream::Boxed<Watched> {

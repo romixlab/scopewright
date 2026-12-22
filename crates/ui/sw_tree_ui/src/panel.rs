@@ -5,7 +5,7 @@ use crate::dedicated::{self, Walked};
 use crate::folding;
 use crate::level::{self, Draw};
 use crate::question::{self, Guard};
-use crate::request::{self, Ask, Done, Pending};
+use crate::request::{self, Ask, Done, Opening, Pending};
 use crate::state::{Answer, Indices, Last, Op, Places, Settings};
 use crate::watching::Lives;
 use egui::{ScrollArea, Ui};
@@ -207,16 +207,21 @@ impl TreePanel {
                 self.places.entry(&path).last = Some(waiting(op, ticket, sent));
             }
             Ask::Watch { path, args } => self.watch(path, args),
+            Ask::Observe(path) => self.observe(path),
             Ask::Stop(path) => self.lives.stop(&path, &mut self.places),
-            Ask::Views(views) => {
-                if self.request("tree.views", |api| request::views(api, role, views)).is_err() {
-                    self.failed = Some("The views were not opened: too many requests wait".to_owned());
-                }
-            }
+            Ask::Views(views) => self.open_views(views),
             Ask::OpenAll => self.walk(model),
             Ask::Answer { .. } | Ask::Policy(_) => self.give(ask),
             // The frame folds: it has the context the folds are kept in.
             Ask::Fold { .. } => {}
+        }
+    }
+
+    /// Opens `views` of the device beside this one.
+    fn open_views(&mut self, views: Vec<Opening>) {
+        let role = self.role.clone();
+        if self.request("tree.views", |api| request::views(api, role, views)).is_err() {
+            self.failed = Some("The views were not opened: too many requests wait".to_owned());
         }
     }
 
@@ -300,6 +305,21 @@ impl TreePanel {
             }
         });
         place.watch = Some(watch);
+    }
+
+    /// Observes the property at `path` and watches its values, unless as many others are watched as may be. Its last
+    /// answer stays: observing asks nothing of its own place.
+    fn observe(&mut self, path: Path) {
+        let ticket = self.next_ticket();
+        let (caller, role, at) = (sw_panels::caller(&self.api), self.role.clone(), path.clone());
+        let open = move || request::observe(caller.clone(), role.clone(), &at);
+        let runtime = self.api.runtime();
+        let added = self.lives.add(path.clone(), ticket, || Follow::spawn(runtime, "tree.observe", open));
+        let mut watch = Watch::new();
+        if let Err(why) = added {
+            watch.set(Flow::Failed(why));
+        }
+        self.places.entry(&path).watch = Some(watch);
     }
 
     /// Sends the request `make` makes, `name`, once.

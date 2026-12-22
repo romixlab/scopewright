@@ -11512,7 +11512,7 @@
               "maxItems": 64
             }
           ],
-          "description": "The sources to record; `None` records every live source."
+          "description": "The sources to record; `None` records every live stream. A property is recorded only when it is named."
         },
         "onto": {
           "$ref": "#/$defs/RecordOnto",
@@ -12419,6 +12419,10 @@
         {
           "const": "Tape",
           "description": "A track of a tape that has no live device."
+        },
+        {
+          "const": "Property",
+          "description": "A property of a device that is observed: a setting or a state, whose value holds until the next."
         },
         {
           "type": "string",

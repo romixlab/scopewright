@@ -10,6 +10,8 @@ use sw_actors::{Ruling, head};
 use sw_devices::StreamsError;
 use sw_session::TapeError;
 use wire_weaver::call::Error;
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Longest path in a mark, in bytes: it shares a mark's 128 bytes of arguments with the other fields.
 const PATH_HEAD_MAX: usize = 96;
@@ -246,6 +248,16 @@ pub(crate) fn no_streams(role: &str, error: &StreamsError) {
         "the streams of {role} are not listed: {error}",
         role: str = role,
         error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// `count` observable properties of the device under `role` are not among its sources: there are too many.
+pub(crate) fn properties_left_out(role: &str, count: Count<Item, u64>) {
+    logweaver_marks::warn!(
+        name: "device.properties_left_out",
+        "{count} observable properties of {role} are not listed, it has too many",
+        count: u64 = count.get(),
+        role: str = role
     );
 }
 

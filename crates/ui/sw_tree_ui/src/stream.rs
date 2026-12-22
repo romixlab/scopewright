@@ -1,5 +1,6 @@
 //! Streams: Watch and Stop for a stream from the device, with the arguments of a stream function and the result of
-//! opening it; the items watched below the row, the latest first and the earlier under a fold; Send for a sink.
+//! opening it, and for a property a host observes; the items watched below the row, the latest first and the earlier
+//! under a fold; Send for a sink.
 
 use crate::level::Draw;
 use crate::property::Action;
@@ -11,7 +12,7 @@ use egui::{Button, Id, Ui, WidgetType};
 use sw_tree::{Flow, Form, Path, RATE_WINDOW, Watch};
 use ve_theme::segments::{Segment, SegmentSize, Segments, picture};
 use ve_theme::{Tone, UiExt as _};
-use ww_self::{ApiBundleOwned, ApiItemOwned, ArgumentOwned, TypeOwned};
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ArgumentOwned, TypeOwned};
 
 /// The arguments of a stream function and the type its opening answers.
 pub(crate) type Call<'a> = (&'a [ArgumentOwned], Option<&'a TypeOwned>);
@@ -20,9 +21,6 @@ pub(crate) type Call<'a> = (&'a [ArgumentOwned], Option<&'a TypeOwned>);
 pub(crate) fn watch(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, call: Option<Call<'_>>, id: Id) {
     let model = draw.model;
     let values = draw.settings.values;
-    let blocked = draw.places.blocked(path);
-    let live = draw.lives.is_live(path);
-    let full = draw.lives.len() >= LIVE_MAX;
     let named = label::named(path, model);
     let place = draw.places.entry(path);
     let mut form = None;
@@ -31,35 +29,54 @@ pub(crate) fn watch(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path:
         method::signature(ui, filled, (args, return_ty), model, id, &named);
         form = Some((filled, args));
     }
-    if live {
-        let stop = ui.button("Stop").on_hover_text(format!("Stop watching {}; the stream closes", item.ident));
+    let unfilled = form.as_ref().is_some_and(|(filled, _)| filled.is_err());
+    let args = match &form {
+        Some((Ok(filled), args)) => filled.encode(args, model),
+        Some((Err(_), _)) | None => Ok(Vec::new()),
+    };
+    let about = format!("Open {} and show its items as they come; at most {LIVE_MAX} streams at once", item.ident);
+    if switch(draw, ui, path, &about, unfilled.then_some("The arguments cannot be filled in")) {
+        match args {
+            Ok(args) => draw.asks.push(Ask::Watch { path: path.clone(), args }),
+            Err(error) => {
+                let refused = Last::refused(Op::Call, format!("The arguments are not valid: {error}"));
+                draw.places.entry(path).last = Some(refused);
+            }
+        }
+    }
+    let place = draw.places.entry(path);
+    if let (Some(last), Some((_, return_ty))) = (&place.last, call) {
+        outcome::last(ui, last, return_ty, model, values);
+    }
+}
+
+/// Watch or Stop for the property `item` at `path`, which a host observes.
+pub(crate) fn observe(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path) {
+    let about = format!("Show {} now and at each change; at most {LIVE_MAX} streams at once", item.ident);
+    if switch(draw, ui, path, &about, None) {
+        draw.asks.push(Ask::Observe(path.clone()));
+    }
+}
+
+/// Stop for what is watched at `path`, else Watch, `about` what it shows; Watch is disabled for the reason `why`.
+/// True once Watch is clicked.
+fn switch(draw: &mut Draw<'_>, ui: &mut Ui, path: &Path, about: &str, why: Option<&'static str>) -> bool {
+    let named = label::named(path, draw.model);
+    if draw.lives.is_live(path) {
+        let stop = ui.button("Stop").on_hover_text(format!("Stop watching {named}; the device sends no more of it"));
         label::name(&stop, WidgetType::Button, &format!("Stop {named}"));
         if stop.clicked() {
             draw.asks.push(Ask::Stop(path.clone()));
         }
-    } else {
-        let unfilled = form.as_ref().is_some_and(|(filled, _)| filled.is_err());
-        let why = blocked
-            .or_else(|| full.then_some("As many streams as may be are watched; stop one first"))
-            .or_else(|| unfilled.then_some("The arguments cannot be filled in"));
-        let start = ui.add_enabled(why.is_none(), Button::new("Watch"));
-        let about = format!("Open {} and show its items as they come; at most {LIVE_MAX} streams at once", item.ident);
-        let start = start.on_hover_text(about).on_disabled_hover_text(why.unwrap_or_default());
-        label::name(&start, WidgetType::Button, &format!("Watch {named}"));
-        if start.clicked() {
-            let args = match &form {
-                Some((Ok(filled), args)) => filled.encode(args, model),
-                Some((Err(_), _)) | None => Ok(Vec::new()),
-            };
-            match args {
-                Ok(args) => draw.asks.push(Ask::Watch { path: path.clone(), args }),
-                Err(error) => place.last = Some(Last::refused(Op::Call, format!("The arguments are not valid: {error}"))),
-            }
-        }
+        return false;
     }
-    if let (Some(last), Some((_, return_ty))) = (&place.last, call) {
-        outcome::last(ui, last, return_ty, model, values);
-    }
+    let full = draw.lives.len() >= LIVE_MAX;
+    let blocked = draw.places.blocked(path);
+    let why = blocked.or_else(|| full.then_some("As many streams as may be are watched; stop one first")).or(why);
+    let start = ui.add_enabled(why.is_none(), Button::new("Watch"));
+    let start = start.on_hover_text(about).on_disabled_hover_text(why.unwrap_or_default());
+    label::name(&start, WidgetType::Button, &format!("Watch {named}"));
+    start.clicked()
 }
 
 /// Send for the sink `item` at `path`, of items of type `ty`, with an editor of the item.
@@ -86,12 +103,15 @@ pub(crate) fn sink(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: 
 }
 
 /// The type of each item of the stream `item` as a request by path gives it: an entry of a batch for a batched
-/// stream. `None` for a stream the model gives no such type.
+/// stream, the value of a property. `None` for a stream the model gives no such type.
 fn item_type(item: &ApiItemOwned, model: &ApiBundleOwned) -> Option<TypeOwned> {
+    if let ApiItemKindOwned::Property { ty, .. } = &item.kind {
+        return Some(ty.clone());
+    }
     item.kind.as_stream_fn()?.path_item_ty(model).ok()
 }
 
-/// Below the row of the stream `item` at `path`: where its watch stands and the items it brought.
+/// Below the row of the stream or property `item` at `path`: where its watch stands and the items it brought.
 pub(crate) fn items(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, id: Id) {
     let named = label::named(path, draw.model);
     let Some(watch) = draw.places.get_mut(path).and_then(|place| place.watch.as_mut()) else {
@@ -145,7 +165,7 @@ fn counts(ui: &mut Ui, watch: &Watch) {
     }
     let lost = watch.lost().get();
     if lost > 0 {
-        let about = "Items that came while the view fell behind; they were counted but never shown";
+        let about = "Items the device or the view fell behind on; they were counted but never shown";
         ui.badge(&format!("{lost} lost"), Tone::Warn, about);
     }
 }

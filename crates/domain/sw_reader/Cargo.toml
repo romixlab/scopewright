@@ -18,7 +18,6 @@ eventfull_view = { workspace = true }
 serde_json = { workspace = true }
 sw_capture = { workspace = true }
 sw_describe = { workspace = true }
-wire_weaver = { workspace = true, features = ["std"] }
 ww_json = { workspace = true }
 ww_quantity = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }

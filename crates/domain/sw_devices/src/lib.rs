@@ -28,8 +28,8 @@ pub use port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presen
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
 pub use sound::{SOUND_ENDPOINTS_MAX, SOUND_KEY_PREFIX, SoundError, SoundInput, SoundOpened, SoundPort, SoundStream};
 pub use streams::{
-    Blocked, DEPTH_MAX, DeviceStream, DeviceStreams, ELEMENTS_MAX, ElementKey, LEVELS_MAX, PATH_MAX, STREAMS_MAX, StreamsError,
-    device_streams,
+    Blocked, DEPTH_MAX, DeviceStream, DeviceStreams, ELEMENTS_MAX, ElementKey, Feed, LEVELS_MAX, PATH_MAX, PROPERTIES_MAX, STREAMS_MAX,
+    StreamsError, device_streams, item_type_at,
 };
 pub use takes::{TAKE_LAYOUTS_MAX, TakeLayouts, TakeLayoutsError};
 #[cfg(not(target_arch = "wasm32"))]

@@ -45,6 +45,7 @@ mod lines;
 mod lock;
 mod marks;
 mod memory;
+mod observing;
 #[cfg(not(target_arch = "wasm32"))]
 mod onto;
 mod opening;

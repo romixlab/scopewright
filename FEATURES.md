@@ -123,6 +123,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [DEV-29 API docs](features/dev/DEV-29-api-docs.md): Each item's doc comment shows above it, a trait's definition docs too; the header's "Docs" switch hides them, saved with the view (`sw_tree_ui/src/docs.rs`).
 - ✅ [DEV-30 Stream controls](features/dev/DEV-30-stream-controls.md): A watched stream shows its rate over the last 2 s and the items lost when the view fell behind.
 - ✅ [DEV-31 Hub tests flake under load](features/dev/DEV-31-hub-tests-flake-under.md): Hub tests no longer time out on a loaded PC, as a port's maker sets its call deadline.
+- ✅ [DEV-33 Observed properties](features/dev/DEV-33-observed-properties.md): Properties a device sends at each change are listed as sources, recorded as tracks and watched in the device view.
 
 ## Power (`PWR`)
 

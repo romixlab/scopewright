@@ -19,7 +19,7 @@ use std::sync::Arc;
 use sw_api_types::{LimitError, LookupError, SourceRefOwned, TapeRun, TimeRange};
 use sw_capture::{DeviceClock, DeviceSource, Items, Now, OpenStream, Tick};
 use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned, StoppedTapeOwned};
-use sw_devices::{DeviceStream, device_time};
+use sw_devices::{DeviceStream, Feed, device_time};
 use sw_session::{Joins, TapeError, Tapes};
 use sw_session_api::ChangeKind;
 use sw_session_host::recorders::ClaimId;
@@ -30,7 +30,7 @@ use wire_weaver::call::{CallError, Error};
 /// What the background work that writes a recording is called.
 const RECORDER: &str = "sw-recorder";
 
-/// A source to record: a stream of a device.
+/// A source to record: a stream of a device, or a property of it to observe.
 struct Picked<'a> {
     device: &'a Streaming,
     stream: &'a DeviceStream,
@@ -384,6 +384,9 @@ impl Picked<'_> {
     }
 
     async fn open(&self, cx: &CallContext) -> Result<Items, Error> {
+        if let Feed::Property { batched } = self.stream.feed {
+            return crate::observing::open(&*self.device.device, cx, &self.stream.path, batched).await;
+        }
         match self.device.device.request(cx, &self.stream.path, PathOp::Open(Vec::new())).await? {
             PathAnswer::Positioned { items, .. } => Ok(Items::Positioned(items)),
             opened => opened.into_stream().map(Items::Plain),
@@ -410,10 +413,12 @@ fn named<'a>(devices: &'a [Streaming], sources: &[SourceRefOwned]) -> Result<Vec
     Ok(picked)
 }
 
-/// Every source that can be recorded.
+/// Every stream that can be recorded: a device has far more properties than a recording asks for, so those are named.
 fn every(devices: &[Streaming]) -> Result<Vec<Picked<'_>>, CaptureError> {
     let streams = devices.iter().flat_map(|device| device.streams.iter().map(move |stream| Picked { device, stream }));
-    let picked: Vec<_> = streams.filter(|source| source.stream.blocked.is_none()).collect();
+    let picked: Vec<_> = streams
+        .filter(|source| source.stream.blocked.is_none() && source.stream.feed == Feed::Stream)
+        .collect();
     if picked.len() > RECORD_SOURCES_MAX {
         return Err(too_many(RECORD_SOURCES_MAX));
     }

@@ -5,7 +5,8 @@
 //!
 //! A counted or reliable stream's items come with their position and the device time of their first unit (the head
 //! time): an item stands at that time ([HeadClock]), and a loss the stream reports is a gap on the track up to the next
-//! item. Each entry of a timed batched stream comes with its own time ([TimedEntries]), which places it the same way.
+//! item. The values of an observed property stand at their device time where they carry one, else at their arrival;
+//! where updates were missed or the link was down, the track has a gap up to the next value. Each entry of a timed batched stream comes with its own time ([TimedEntries]), which places it the same way.
 
 use crate::batched::{Entry, TimedEntries};
 use crate::head::HeadClock;
@@ -18,6 +19,7 @@ use logweaver_marks::Text;
 use std::sync::{Arc, Mutex};
 use sw_clock::{DeviceClock, Stamp};
 use wire_weaver::call::{BoxFuture, ItemStream};
+use wire_weaver::observe::Observed;
 use wire_weaver::stream::{Positioned, Run as Delivered};
 use ww_si::units::Item;
 use ww_si::{Count, Second};
@@ -37,6 +39,13 @@ pub enum Items {
     Plain(ItemStream<Vec<u8>>),
     /// A counted or reliable stream's: each at its position with its head time, the losses, the changes of session.
     Positioned(ItemStream<Positioned<Vec<u8>>>),
+    /// An observed property's: its value now, then its updates.
+    Observed {
+        /// The values, the losses and the state of the link.
+        updates: ItemStream<Observed>,
+        /// It gives every sample the device takes, each with its time where the device tells times.
+        sampled: bool,
+    },
 }
 
 /// A device stream opened for a recording.
@@ -77,12 +86,42 @@ pub struct Input {
     pub entries: Option<TimedEntries>,
 }
 
-/// The writer of one track, until the recording stops.
-type Slot = Arc<Mutex<Option<EventsWriter>>>;
+/// One track, until the recording stops.
+type Slot = Arc<Mutex<Option<Track>>>;
+
+/// A track being written.
+struct Track {
+    writer: EventsWriter,
+    /// The first value of a sampled property, which came without a time, with its arrival: written once the property
+    /// turns out to tell no times, at a loss, or at the stop.
+    first: Option<(Tick, Vec<u8>)>,
+}
+
+impl Track {
+    /// Writes the value held as the first, if one is held.
+    fn write_first(&mut self) -> Result<(), StoreError> {
+        match self.first.take() {
+            Some((arrived, value)) => self.writer.push(arrived, arrived, 0, &value),
+            None => Ok(()),
+        }
+    }
+}
+
+/// What the values of a property without a time are.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Untimed {
+    /// Its values, each at its arrival.
+    Values,
+    /// Not known yet: samples with their times may follow.
+    Open,
+    /// Repeats of a sample that came with its time.
+    Repeats,
+}
 
 /// A running recording: dropping it ends the recorder's future and gives the writers back to their run.
 pub struct Recorder {
-    slots: Vec<Slot>,
+    /// The tracks with the names of their streams.
+    slots: Vec<(String, Slot)>,
     /// Its end wakes the future.
     _running: oneshot::Sender<()>,
 }
@@ -102,10 +141,14 @@ impl Recorder {
         let mut lanes = Vec::with_capacity(inputs.len());
         let mut slots = Vec::with_capacity(inputs.len());
         for Input { name, items, writer, clock, stamp, extent, entries } in inputs {
-            let slot: Slot = Arc::new(Mutex::new(Some(writer)));
-            slots.push(slot.clone());
+            let slot: Slot = Arc::new(Mutex::new(Some(Track { writer, first: None })));
+            slots.push((name.clone(), slot.clone()));
             let taken = clock.zip(stamp);
             let head = HeadClock::new(clock);
+            let untimed = match items {
+                Items::Observed { sampled: true, .. } => Untimed::Open,
+                _ => Untimed::Values,
+            };
             lanes.push(Lane {
                 name,
                 items,
@@ -114,6 +157,7 @@ impl Recorder {
                 head,
                 extent,
                 entries,
+                untimed,
                 gap: false,
                 session: None,
                 epoch: None,
@@ -125,8 +169,11 @@ impl Recorder {
 
 impl Drop for Recorder {
     fn drop(&mut self) {
-        for slot in &self.slots {
-            drop(crate::locked(slot).take());
+        for (name, slot) in &self.slots {
+            let Some(mut track) = crate::locked(slot).take() else { continue };
+            if let Err(error) = track.write_first() {
+                not_written(name, &error);
+            }
         }
     }
 }
@@ -140,6 +187,8 @@ struct Lane {
     head: HeadClock,
     extent: Option<Extent>,
     entries: Option<TimedEntries>,
+    /// What a property's value without a time is.
+    untimed: Untimed,
     /// The live run lost items: the next live item's start ends the gap.
     gap: bool,
     /// The session of a counted stream, once it told it.
@@ -164,6 +213,7 @@ enum Taken {
     /// An entry of a plain timed batched stream.
     Timed(Entry),
     Positioned(Positioned<Vec<u8>>),
+    Observed(Observed),
 }
 
 impl Lane {
@@ -186,22 +236,27 @@ impl Lane {
                 return Turn::Ends;
             };
             let slot = self.slot.clone();
-            let mut writer = crate::locked(&slot);
-            let Some(track) = writer.as_mut() else { return Turn::Ends };
+            let mut slot = crate::locked(&slot);
+            let Some(track) = slot.as_mut() else { return Turn::Ends };
             let arrived = now();
             let written = match taken {
                 Taken::Plain(item) => {
                     let taken = self.taken.as_ref().and_then(|(clock, stamp)| clock.place(stamp, &item, arrived));
                     let at = taken.unwrap_or(arrived);
                     let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(&item, None, at)).unwrap_or((at, 0));
-                    track.push(at, end, flags, &item)
+                    track.writer.push(at, end, flags, &item)
                 }
                 Taken::Timed(Entry { t, value }) => {
                     let at = self.head.place(&t, arrived).unwrap_or(arrived);
                     let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(&value, Some(&t), at)).unwrap_or((at, 0));
-                    track.push(at, end, flags, &value)
+                    track.writer.push(at, end, flags, &value)
                 }
-                Taken::Positioned(item) => self.positioned(track, item, arrived),
+                Taken::Positioned(item) => self.positioned(&mut track.writer, item, arrived),
+                Taken::Observed(Observed::Ended(_)) => {
+                    stream_ended(&self.name);
+                    return Turn::Ends;
+                }
+                Taken::Observed(update) => self.observed(track, update, arrived),
             };
             if let Err(error) = written {
                 not_written(&self.name, &error);
@@ -217,6 +272,9 @@ impl Lane {
             Items::Positioned(items) => {
                 futures_lite::Stream::poll_next(items.as_mut(), cx).map(|next| next.map(|item| item.map(Taken::Positioned)))
             }
+            Items::Observed { updates, .. } => {
+                futures_lite::Stream::poll_next(updates.as_mut(), cx).map(|next| next.map(|item| item.map(Taken::Observed)))
+            }
         }
     }
 
@@ -230,7 +288,7 @@ impl Lane {
                 let split = item.try_map_timed(|_, entry| entries.split(&entry).map(|Entry { t, value }| (Some(t), value)).ok_or(()));
                 split.ok().map(Taken::Positioned)
             }
-            Taken::Timed(_) => Some(taken),
+            Taken::Timed(_) | Taken::Observed(_) => Some(taken),
         }
     }
 
@@ -277,6 +335,49 @@ impl Lane {
             // A loss in the backfill run lies before the live items: the track keeps no hole behind them.
             // TODO(TL-4): resume the stream from its cursor after a reconnect, filling the backfill run.
             Positioned::Gap { .. } | Positioned::BackfillDone | Positioned::Disconnected | _ => {}
+        }
+        Ok(())
+    }
+}
+
+impl Lane {
+    /// Writes the `value` of an observed property that the device took at `t`, if it tells when.
+    fn value(&mut self, track: &mut Track, t: Option<&Second>, value: Vec<u8>, arrived: Tick) -> Result<(), StoreError> {
+        match (self.untimed, t) {
+            (Untimed::Repeats, None) => return Ok(()),
+            (Untimed::Open, None) if track.first.is_none() => {
+                track.first = Some((arrived, value));
+                return Ok(());
+            }
+            // A second value without a time: the device tells none, so they are all its values.
+            (Untimed::Open, None) => {
+                self.untimed = Untimed::Values;
+                track.write_first()?;
+            }
+            // The samples begin: the first value was the last sample before them.
+            (Untimed::Open, Some(_)) => {
+                self.untimed = Untimed::Repeats;
+                track.first = None;
+            }
+            (Untimed::Values, _) | (Untimed::Repeats, Some(_)) => {}
+        }
+        let start = self.start_of(t, None, arrived);
+        self.mark_gap(&mut track.writer, start);
+        track.writer.push(start, start, 0, &value)
+    }
+
+    /// Writes what an observed property gave at `arrived`.
+    fn observed(&mut self, track: &mut Track, update: Observed, arrived: Tick) -> Result<(), StoreError> {
+        match update {
+            Observed::Value { t, value, .. } => self.value(track, t.as_ref(), value, arrived)?,
+            Observed::Missed { .. } | Observed::Disconnected => {
+                track.write_first()?;
+                self.gap = true;
+            }
+            // The device may have restarted: its count of time starts over.
+            Observed::Resumed => self.head.restart(),
+            // The caller ends the lane at the end; a kind of a later version tells no value.
+            Observed::Ended(_) | _ => {}
         }
         Ok(())
     }

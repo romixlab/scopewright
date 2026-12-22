@@ -65,7 +65,7 @@ pub(crate) async fn recorded(bench: &Bench, tape: TapeRun, count: usize) -> Vec<
 }
 
 /// The gaps of every track of the run `at`, in the order of [tracks]: where its stream lost items.
-fn gaps(bench: &Bench, at: TapeRun) -> Vec<Vec<(i64, i64)>> {
+pub(crate) fn gaps(bench: &Bench, at: TapeRun) -> Vec<Vec<(i64, i64)>> {
     let captures = bench.commands.captures();
     let store = captures.store();
     let snapshot = store.snapshot().expect("the store is readable");

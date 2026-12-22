@@ -1,4 +1,4 @@
-//! A property's row: Read, an editor of a new value with Write, and the last answer. A constant or read-only
+//! A property's row: Read, Watch for one a host observes, an editor of a new value with Write, and the last answer. A constant or read-only
 //! property keeps Write disabled with the reason, a write-only one Read.
 
 use crate::editor;
@@ -7,6 +7,7 @@ use crate::level::Draw;
 use crate::outcome;
 use crate::request::Ask;
 use crate::state::{Last, Op, Place};
+use crate::stream;
 use egui::{Button, Id, Ui, WidgetType};
 use sw_tree::{Field, Path};
 use ve_theme::UiExt as _;
@@ -24,14 +25,12 @@ pub(crate) fn property(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, pa
         PropertyAccess::WriteOnly => (false, None),
     };
     let named = label::named(path, model);
-    let why = if readable { blocked } else { Some("The property is write-only") };
-    let read = ui.add_enabled(why.is_none(), Button::new("Read"));
-    let read = read
-        .on_hover_text(format!("Read {} from the device; its value shows after =", item.ident))
-        .on_disabled_hover_text(why.unwrap_or_default());
-    label::name(&read, WidgetType::Button, &format!("Read {named}"));
-    if read.clicked() {
-        draw.asks.push(Ask::Request { path: path.clone(), op: Op::Read, bytes: Vec::new() });
+    let unreadable = if readable { blocked } else { Some("The property is write-only") };
+    read(draw, ui, item, path, unreadable);
+    let observed = matches!(access, PropertyAccess::ReadOnly { observe: true } | PropertyAccess::ReadWrite { observe: true });
+    // The elements of an array of properties are only read.
+    if observed && !path.is_element() {
+        stream::observe(draw, ui, item, path);
     }
     let place = draw.places.entry(path);
     if let Some(why) = unwritable {
@@ -53,6 +52,18 @@ pub(crate) fn property(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, pa
     }
     if let Some(last) = &place.last {
         outcome::last(ui, last, Some(ty), model, values);
+    }
+}
+
+/// Read for the property `item` at `path`, disabled for the reason `why`.
+fn read(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, why: Option<&'static str>) {
+    let read = ui.add_enabled(why.is_none(), Button::new("Read"));
+    let read = read
+        .on_hover_text(format!("Read {} from the device; its value shows after =", item.ident))
+        .on_disabled_hover_text(why.unwrap_or_default());
+    label::name(&read, WidgetType::Button, &format!("Read {}", label::named(path, draw.model)));
+    if read.clicked() {
+        draw.asks.push(Ask::Request { path: path.clone(), op: Op::Read, bytes: Vec::new() });
     }
 }
 

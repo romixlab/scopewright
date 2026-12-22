@@ -108,7 +108,7 @@ pub(crate) async fn follow(
     let (mut reply, opened) = match answer {
         PathAnswer::Positioned { opened, items } => (positioned(items, clock, deadline, &room, item).await, opened),
         PathAnswer::Stream { opened, items } => (plain(items, clock, deadline, &room, item).await, opened),
-        PathAnswer::Bytes(_) => return Err(FaceError::model("the stream answered a value, not items")),
+        PathAnswer::Bytes(_) | PathAnswer::Observed(_) => return Err(FaceError::model("the stream answered a value, not items")),
     };
     if let (Some(ty), false) = (&opening.opened, opened.is_empty()) {
         reply.insert("opened".to_owned(), read(model, ty, &opened)?);

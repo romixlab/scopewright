@@ -1,4 +1,4 @@
-//! A device stream as a track: its key and layout from the device's API, its items as the device sent them.
+//! A device stream, or an observed property, as a track: its key and layout from the device's API, its items as the device sent them.
 
 use crate::DeviceOrigin;
 use crate::Tick;
@@ -6,10 +6,9 @@ use crate::batched::TimedEntries;
 use crate::stamp::stamp_of;
 use std::sync::Arc;
 use sw_clock::Stamp;
-use sw_devices::DeviceStream;
-use wire_weaver::by_path::item_at;
+use sw_devices::{DeviceStream, Feed, item_type_at};
 use wire_weaver::ww_api::prelude::UNib32;
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, TypeLocationOwned, TypeOwned};
+use ww_self::{ApiBundleOwned, TypeLocationOwned, TypeOwned};
 use ww_si::Second;
 use ww_tape::{
     ClockNum, DimensionOwned, Ends, EventsDef, ItemsOwned, KeySegmentOwned, TrackDefOwned, TrackKindOwned, TrackNum, TrackRepeat,
@@ -33,7 +32,7 @@ pub enum TrackShape {
     State,
 }
 
-/// A stream of a device under a role.
+/// A stream or an observed property of a device under a role.
 #[derive(Clone, Debug)]
 pub struct DeviceSource {
     /// The device's role.
@@ -102,6 +101,11 @@ impl DeviceSource {
         TimedEntries::of(&self.api, &self.stream.path)
     }
 
+    /// The type of its items as the device's API states it, by name or not.
+    pub fn value_type(&self) -> Option<&TypeOwned> {
+        item_type_at(&self.api, &self.stream.path)
+    }
+
     /// The type of its items, where it has a name on a stable wire line, as its track names it.
     pub fn item_type(&self) -> Option<TypeRefOwned> {
         item_type(&self.api, &self.hash, &self.stream.path)
@@ -112,6 +116,13 @@ impl DeviceSource {
         if self.extent.is_some() {
             return TrackShape::Spans;
         }
+        if self.is_property() {
+            return if self.stream.series {
+                TrackShape::Series
+            } else {
+                TrackShape::State
+            };
+        }
         match stream_layout(&self.api, &self.stream.path).map(|layout| layout.kind) {
             Ok(StreamKind::State { .. }) => TrackShape::State,
             Ok(StreamKind::Series { .. }) => TrackShape::Series,
@@ -120,23 +131,41 @@ impl DeviceSource {
         }
     }
 
-    /// The definition of its track, number `number` of a run, on clock `clock` of the run.
-    pub(crate) fn def(&self, number: u32, clock: u32) -> Result<TrackDefOwned, DeviceTrackError> {
-        let Self { role, api, hash, stream, extent, .. } = self;
-        let keys: Vec<(usize, &[u8])> = stream.keys.iter().map(|key| (key.at, key.key.as_slice())).collect();
-        let key = key_in_bundle(api, &stream.path, &keys).map_err(DeviceTrackError::Name)?;
-        let layout = stream_layout(api, &stream.path).map_err(DeviceTrackError::Layout)?;
-        let krate = api
-            .crate_version(api.root.crate_idx.0)
-            .map_err(|e| DeviceTrackError::Name(NamePathError::Crate(e)))?;
+    /// Whether it is a property the device lets a host observe.
+    fn is_property(&self) -> bool {
+        matches!(self.stream.feed, Feed::Property { .. })
+    }
+
+    /// How its items repeat and lie on its track. A property's number is a sample at the time it was taken or came;
+    /// any other value of a property holds until the next.
+    fn layout(&self) -> Result<(TrackRepeat, EventsDef), LayoutError> {
         let instants = EventsDef { ends: Ends::Instants, flags: false };
-        let (repeat, kind) = match layout.kind {
+        if self.is_property() {
+            let repeat = if self.stream.series {
+                TrackRepeat::Stream
+            } else {
+                TrackRepeat::STATE
+            };
+            return Ok((repeat, instants));
+        }
+        Ok(match stream_layout(&self.api, &self.stream.path)?.kind {
             StreamKind::State { flags } => (TrackRepeat::STATE, EventsDef { ends: Ends::Instants, flags }),
-            StreamKind::Events(_) if extent.is_some() => (TrackRepeat::Stream, EventsDef { ends: Ends::Spans, flags: true }),
+            StreamKind::Events(_) if self.extent.is_some() => (TrackRepeat::Stream, EventsDef { ends: Ends::Spans, flags: true }),
             StreamKind::Events(events) => (TrackRepeat::Stream, events),
             // The API states no period, so a sample is an item at its arrival.
             StreamKind::Series { .. } => (TrackRepeat::Stream, instants),
-        };
+        })
+    }
+
+    /// The definition of its track, number `number` of a run, on clock `clock` of the run.
+    pub(crate) fn def(&self, number: u32, clock: u32) -> Result<TrackDefOwned, DeviceTrackError> {
+        let Self { role, api, hash, stream, .. } = self;
+        let keys: Vec<(usize, &[u8])> = stream.keys.iter().map(|key| (key.at, key.key.as_slice())).collect();
+        let key = key_in_bundle(api, &stream.path, &keys).map_err(DeviceTrackError::Name)?;
+        let (repeat, kind) = self.layout().map_err(DeviceTrackError::Layout)?;
+        let krate = api
+            .crate_version(api.root.crate_idx.0)
+            .map_err(|e| DeviceTrackError::Name(NamePathError::Crate(e)))?;
         Ok(TrackDefOwned {
             number: TrackNum::new(number),
             key,
@@ -168,10 +197,9 @@ fn key_segment(key: &sw_devices::ElementKey) -> Result<KeySegmentOwned, DeviceTr
 /// The type of the items at `path`, where it has a name on a stable wire line: a tape refuses a type of `w0`. A
 /// primitive, or an instance of a generic type, is told by the path alone.
 fn item_type(api: &ApiBundleOwned, hash: &[u8], path: &[u32]) -> Option<TypeRefOwned> {
-    let (ApiItemKindOwned::Stream { ty, .. } | ApiItemKindOwned::StreamFn { ty, .. }) = &item_at(api, path)?.kind else {
+    let TypeOwned::OutOfLine { type_idx } = item_type_at(api, path)? else {
         return None;
     };
-    let TypeOwned::OutOfLine { type_idx } = ty else { return None };
     let TypeLocationOwned::InLine { ty, crate_idx } = api.types.get(usize::try_from(type_idx.0).ok()?)? else {
         return None;
     };

@@ -168,6 +168,7 @@ fn kind(kind: SourceKind) -> (&'static str, &'static str) {
         SourceKind::Meter => ("meter", "A measurement of the device: power, an ADC channel"),
         SourceKind::Decoded => ("decoded", "The output of a decoder"),
         SourceKind::Tape => ("tape", "A track of a tape whose device is not connected"),
+        SourceKind::Property => ("property", "A property of the device that is observed: its value holds until the next"),
         SourceKind::Unknown(_) => ("other", "A kind of source a newer Scopewright knows"),
     }
 }

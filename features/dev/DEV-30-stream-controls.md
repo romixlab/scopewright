@@ -12,5 +12,6 @@ tests:
 
 A watched stream shows its rate over the last 2 s and the items lost when the view fell behind; Pause holds the items
 shown while counting on, Clear forgets items and counts (`sw_tree/src/watch.rs`, `sw_tree_ui/src/stream.rs`). Tests:
-`sw_tree_ui/tests/it/requests.rs`. Not yet: observing properties, sinks fed several items, keyed and batched streams in
+`sw_tree_ui/tests/it/requests.rs`. Observed
+properties: DEV-33. Not yet: sinks fed several items, keyed and batched streams in
 full (task P2482#21dec-1335).

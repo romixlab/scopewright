@@ -7,10 +7,9 @@ use serde_json::Value as Json;
 use std::sync::Arc;
 use sw_capture::{DeviceSource, END_ESTIMATED, is_timed};
 use sw_describe::{Describe, Describers, Description, FieldValue};
-use wire_weaver::by_path::item_at;
 use ww_json::Codec;
 use ww_quantity::{DynQuantity, DynUnit, parse_quantity};
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, FieldsValueOwned, TypeOwned, ValueOwned};
+use ww_self::{ApiBundleOwned, FieldsValueOwned, TypeOwned, ValueOwned};
 use ww_si::Prefix;
 
 /// Longest name of an item's type, in bytes: a device's API can nest names without end.
@@ -59,15 +58,14 @@ impl ItemDecoder {
         Self { of: ItemType::Untyped, name: UNTYPED.to_owned() }
     }
 
-    /// The decoder of the items of the stream `source`: told by the describer of their type among `describers`, else
+    /// The decoder of the items of `source`, a stream or an observed property: told by the describer of their type among `describers`, else
     /// decoded with the device's API.
     pub fn device(source: &DeviceSource, describers: &Describers) -> Self {
         let told = source.item_type().and_then(|ty| describers.of(&ty.krate.crate_id, &ty.path).cloned());
         if let Some(describer) = told {
             return Self::told(describer);
         }
-        let item = item_at(&source.api, &source.stream.path).map(|item| &item.kind);
-        let Some(ApiItemKindOwned::Stream { ty, .. } | ApiItemKindOwned::StreamFn { ty, .. }) = item else {
+        let Some(ty) = source.value_type() else {
             return Self { of: ItemType::Untyped, name: UNTYPED.to_owned() };
         };
         let api = source.api.clone();

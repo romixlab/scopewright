@@ -5,6 +5,7 @@ use core::fmt;
 use std::sync::Arc;
 use wire_weaver::by_path::{PathAnswer, PathOp};
 use wire_weaver::call::Error;
+use wire_weaver::observe::{Observation, ObserveProperty};
 use wire_weaver::prelude::DeserializeShrinkWrapOwned as _;
 use wire_weaver::ww_api::mount::{MountNameOwned, MountPresenceOwned};
 use wire_weaver::ww_api::prelude::MaxLen;
@@ -106,6 +107,18 @@ pub async fn request(api: Api, role: String, path: Vec<u32>, op: PathOp) -> Resu
     let index = slot_of(&api, &cx, &role).await?.ok_or(DeviceError::NoSlot(role))?;
     let slot = api.devices(&cx, index).await?;
     Ok(slot.request(&cx, &path, op).await?)
+}
+
+/// Observes `properties`, each by its index in the trait level at `level` (`[]` for the root), of the device of `role`:
+/// the value of each now, then its updates, until [Observation::updates] is dropped. Any number of callers share one
+/// observation of a level on the wire, a recording among them.
+///
+/// # Errors
+///
+/// As [request]. A property the device does not let be observed is no error: it is in [Observation::refused].
+pub async fn observe(api: Api, role: String, level: Vec<u32>, properties: Vec<ObserveProperty>) -> Result<Observation, DeviceError> {
+    let answer = request(api, role, level, PathOp::Observe(properties)).await?;
+    Ok(answer.into_observation()?)
 }
 
 /// The valid indices of the array at `path`, ascending, at most [INDICES_MAX].
