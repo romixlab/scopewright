@@ -6,6 +6,7 @@ use crate::edits::{on, text, time};
 use crate::project::at;
 use crate::record::{of_pw0, record};
 use crate::session::{cycle, name, refused};
+use eventfull_view::LayoutOwned;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{EntryRef, MarkerKind, SessionId, SessionTime, TargetOwned, TrackRef};
@@ -17,6 +18,7 @@ use sw_session_api::{
 };
 use sw_view_api::View as _;
 use ww_api::prelude::MaxLen;
+use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
 
 /// The stream both projects record.
 const RX: &str = "uart[0].rx";
@@ -227,4 +229,35 @@ async fn a_session_closed_after_a_save_goes_on_untitled_on_a_clock_of_its_own() 
         .compare(&person, sessions(&[a_id, b_id]), AlignmentOwned::Wall)
         .await
         .expect("not on the same clock");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_project_that_compares_nothing_reopens_with_its_layout() {
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    let person = Bench::person();
+    let (b, ..) = two(&bench).await;
+    session.compare(&person, sessions(&[SESSION, b]), AlignmentOwned::Start).await.expect("compared");
+    let layout = compared(&bench).await.layout;
+    session.project().close(&person).await.expect("nothing to save");
+    session.attach(&person, b).await.expect("open");
+    let commands = &bench.commands;
+    assert_eq!(commands.view_layout(), None);
+    session.set_layout(&person, layout.clone()).await.expect("kept");
+    let file = bench.root.path().join("ordered.wwt");
+    session.project().save_as(&person, at(&file)).await.expect("saved");
+    session.project().close(&person).await.expect("nothing to save");
+    session.open(&person, at(&file)).await.expect("opens");
+    assert_eq!(commands.view_layout(), Some(layout.bytes.to_vec()));
+    assert_eq!(
+        refused(session.compared(&person).await),
+        Some(SessionError::Compare { why: CompareError::NotComparison })
+    );
+}
+
+/// The layout of `bytes` under another name.
+fn renamed(bytes: &[u8]) -> Vec<u8> {
+    let mut layout = LayoutOwned::from_ww_bytes_owned(bytes).expect("a layout");
+    layout.name = "other".into();
+    layout.to_ww_bytes_owned().expect("encodes")
 }

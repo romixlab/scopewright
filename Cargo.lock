@@ -5758,6 +5758,7 @@ version = "0.33.0"
 dependencies = [
  "eventfull_audio_in",
  "eventfull_audio_record",
+ "eventfull_view",
  "futures-channel",
  "futures-lite",
  "logweaver_marks",
