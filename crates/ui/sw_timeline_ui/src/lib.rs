@@ -533,7 +533,8 @@ impl Widget for TimelinePanel {
         if let Some(kept) = &mut drawn.kept {
             kept.frame(ui.ctx(), self.api.as_ref(), &drawn.layout);
         }
-        if drawn.view.transport().holds() {
+        // a recording's lanes grow also in a view that let go of the live edge
+        if now.records || drawn.view.transport().holds() {
             ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
         }
     }

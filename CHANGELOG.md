@@ -6,6 +6,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+### Fixed
+
+- Sources keeps what recorded picked after a stop, so Record is ready for the next recording (TL-275).
+- Recording a sound card no longer says that other programs hold the endpoint when only Scopewright does (DEV-20).
+- "Not recording" bands of a sound card show between its recordings without moving the mouse (TL-276).
+- "Not recording" bands after a stopped source grow only while another source records (TL-276).
+- A short recording of a sound card no longer reads as long as another recording on its track (TL-296).
+
 ## [0.33.0] - 2026-12-22
 
 ### Added

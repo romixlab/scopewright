@@ -212,8 +212,7 @@ impl Drawn {
         if now.records || now.empty || (live && self.view.transport().holds()) {
             self.run_end = now.at;
         }
-        // past a stopped run, each lane marks the time up to now as not recording (TL-276)
-        self.timeline.set_now((!now.empty).then_some(now.at));
+        self.timeline.set_now(now.marks_to());
         self.fold(now.folds)
     }
 
@@ -264,6 +263,19 @@ pub(crate) struct Now {
 }
 
 impl Now {
+    /// How far each lane marks the time after its last stopped run as not recording (TL-276): up to now while the
+    /// session records, else up to where its last run ends, so nothing grows once all stopped. `None`, up to the
+    /// shown run's end, for a session without a closed run of its own, such as a comparison.
+    fn marks_to(&self) -> Option<Tick> {
+        if self.empty {
+            None
+        } else if self.records {
+            Some(self.at)
+        } else {
+            (self.runs_end > Tick(0)).then_some(self.runs_end)
+        }
+    }
+
     /// The start card's title, while the session holds no track.
     pub(crate) fn card(&self) -> Option<&'static str> {
         self.empty.then_some(if self.demo { hints::DEMO_TITLE } else { hints::EMPTY_TITLE })
