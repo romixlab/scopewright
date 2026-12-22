@@ -192,9 +192,11 @@ fn a_click_in_a_frame_drawn_twice_acts_once() {
 fn an_empty_session_leaves_the_controls_shown_and_off() {
     let (_clock, commands) = crate::idle::fresh();
     let h = window(commands, &ManualPlayClock::new());
-    for name in [PLAY, STOP, REWIND, "Loop the selection"] {
+    for name in [PLAY, STOP, REWIND] {
         assert!(button(&h, name).accesskit_node().is_disabled(), "{name} is off");
     }
+    let looping = h.get_by_role_and_label(Role::CheckBox, "Loop the selection");
+    assert!(looping.accesskit_node().is_disabled(), "the loop is off");
 }
 
 /// Play from a time before a file's lane moves on in silence, and the lane's player takes over once the playhead

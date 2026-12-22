@@ -4,8 +4,9 @@
 use crate::level::Draw;
 use crate::state::Arrays;
 use egui::text::LayoutJob;
-use egui::{Button, Color32, DragValue, Label, Response, ScrollArea, TextFormat, TextStyle, Ui, WidgetInfo, WidgetType};
+use egui::{Color32, Label, Response, ScrollArea, TextFormat, TextStyle, Ui, WidgetInfo, WidgetType};
 use sw_tree::{Path, Toward, adjacent};
+use ve_theme::segments::{Segment, SegmentLook, SegmentSize, SegmentValue, Segments, picture};
 use ve_theme::{Tokens, UiExt as _};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, Multiplicity, TypeOwned};
 
@@ -120,39 +121,62 @@ fn index_selector(draw: &Draw<'_>, ui: &mut Ui, element: &Path, selector: Select
         });
         return;
     }
-    step(ui, chosen, valid, Toward::Lower);
-    let dragged = ui
-        .scope(|ui| {
-            if invalid {
-                ui.style_mut().visuals.override_text_color = Some(crit);
-            }
-            ui.add(DragValue::new(chosen))
-        })
-        .inner;
+    let array = element.parent().map_or_else(String::new, |array| named(&array, draw.model));
+    let mut look = SegmentLook::of_ui(ui);
+    if invalid {
+        look.ink = crit;
+    }
+    let steps = |toward| valid.and_then(|valid| adjacent(*chosen, valid, toward));
+    let (lower, higher) = (steps(Toward::Lower), steps(Toward::Higher));
+    let out = stepper((*chosen, &array), invalid, (lower, higher)).look(look).show(ui);
+    if let Some(index) = out.segment(&Step::Index) {
+        index.context_menu(|ui| jump(draw, ui, element, chosen, valid));
+    }
+    let next = match out.picked {
+        Some(Step::Lower) => lower,
+        Some(Step::Higher) => higher,
+        Some(Step::Index) | None => None,
+    };
+    if let Some(index) = next {
+        *chosen = index;
+    } else if let Some((_, entered)) = out.value {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "the segment keeps it whole and within u32"
+        )]
+        let index = entered as u32;
+        *chosen = index;
+    }
+}
+
+/// A segment of the index selector.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// To the next lower valid index.
+    Lower,
+    /// The index.
+    Index,
+    /// To the next higher valid index.
+    Higher,
+}
+
+/// The index `chosen` of `array`, between the buttons to the next valid indices, `lower` and `higher`.
+fn stepper((chosen, array): (u32, &str), invalid: bool, (lower, higher): (Option<u32>, Option<u32>)) -> Segments<Step> {
     let about = if invalid {
         "Index is invalid: the array has no element of it. Right-click lists the valid ones."
     } else {
         "The element shown: drag or type another index. Right-click lists the valid ones."
     };
-    let array = element.parent().map_or_else(String::new, |array| named(&array, draw.model));
-    name(&dragged, WidgetType::DragValue, &format!("Index of {array}"));
-    dragged.on_hover_text(about).context_menu(|ui| jump(draw, ui, element, chosen, valid));
-    step(ui, chosen, valid, Toward::Higher);
-}
-
-/// A button to the next valid index `toward`.
-fn step(ui: &mut Ui, chosen: &mut u32, valid: Option<&[u32]>, toward: Toward) {
-    let next = valid.and_then(|valid| adjacent(*chosen, valid, toward));
-    let (text, about) = match toward {
-        Toward::Lower => ("<", "The next lower valid index"),
-        Toward::Higher => (">", "The next higher valid index"),
-    };
-    let button = ui.add_enabled(next.is_some(), Button::new(text));
-    if button.on_hover_text(about).on_disabled_hover_text("No valid index that way").clicked()
-        && let Some(next) = next
-    {
-        *chosen = next;
-    }
+    let index = Segment::text("", about).named(format!("Index of {array}"));
+    let back = Segment::picture(picture::PREVIOUS, format!("Previous of {array}"), "The next lower valid index");
+    let on = Segment::picture(picture::NEXT, format!("Next of {array}"), "The next higher valid index");
+    let none = |to: Option<u32>, end| to.is_none().then_some(end);
+    Segments::new(("tree.index", array))
+        .size(SegmentSize::Small)
+        .actions([(Step::Lower, back.off_because(none(lower, "No valid index below this one")))])
+        .value(Step::Index, index, SegmentValue::whole(f64::from(chosen), 0.0..=f64::from(u32::MAX), ""))
+        .actions([(Step::Higher, on.off_because(none(higher, "No valid index above this one")))])
 }
 
 /// The list of the valid indices to jump to, each marked when a place inside its element was used.

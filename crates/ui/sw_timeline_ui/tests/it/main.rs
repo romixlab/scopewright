@@ -48,6 +48,7 @@ use sw_commands::{Clock, SettledTasks};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use sw_timeline_ui::{EventTableWidget, HistogramWidget, SpectrumWidget, TimelinePanel, XyWidget};
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
+use ve_theme::transport::{KeyText, RecordKey, RecordLight};
 use ve_widget::Widget;
 use ve_widget::context::Context;
 use wire_weaver::CallContext;
@@ -269,6 +270,15 @@ fn harness_stepped(commands: TestSession, panel: TimelinePanel, (size, step): ([
     )
 }
 
+/// The bar's record key, at rest.
+fn record_key() -> RecordKey {
+    RecordKey {
+        light: RecordLight::Idle,
+        open: false,
+        text: KeyText::new("Record"),
+    }
+}
+
 /// Draws the timeline, and the widget beside it if there is one.
 fn draw(ui: &mut egui::Ui, s: &mut State) {
     if s.twice && ui.ctx().current_pass_index() == 0 {
@@ -278,10 +288,8 @@ fn draw(ui: &mut egui::Ui, s: &mut State) {
     if s.bar {
         // as the app does: the timeline hides its own bar, so one transport shows
         drop(sw_timeline_ui::app_bar(ui.ctx()));
-        let bar = sw_timeline_ui::transport(ui.ctx());
-        egui::Panel::bottom("bar")
-            .exact_size(BAR_PX)
-            .show(ui, |ui| ui.horizontal_centered(|ui| bar.ui(ui, |_| {})));
+        let bar = sw_timeline_ui::transport(ui.ctx(), record_key());
+        egui::Panel::bottom("bar").exact_size(BAR_PX).show(ui, |ui| ui.horizontal_centered(|ui| bar.ui(ui)));
     }
     if s.away {
         return;

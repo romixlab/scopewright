@@ -30,6 +30,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Spectrograms show every level by default, not 90 dB below their top (TL-304).
 - Opening a project, also from Recent, or making a new one replaces an untitled project nobody touched (PLAT-73).
 - Devices connect through the code of wire_weaver 0.17; the API schema and saved data stay the same (PLAT-53).
+- Button groups in the timeline, device tree, spectrum and UART terminal are one segmented control each (PLAT-74).
+- The bottom bar's transport shows the playhead on a strip along the session, green while it plays (PLAT-74).
+- The record button is a light without a word, red while a session records (PLAT-74).
+- The UART terminal picks text or hex with one click (PLAT-74).
 
 ### Fixed
 

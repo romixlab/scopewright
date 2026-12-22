@@ -346,9 +346,10 @@ fn a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour()
     open_on_body(&mut h);
     assert!(h.query_by_label("FFT size ⏵").is_some(), "the spectrogram's own settings: its lane's menu");
     assert!(h.query_by_label("own colour").is_none(), "no lane colour: a heat map draws none");
-    assert!(h.query_by_label_contains("Colour map, the theme's: ").is_some(), "the theme's map, named");
-    for map in ["magma", "red-purple", "viridis", "inferno", "plasma", "cividis", "grey"] {
-        assert!(h.query_all_by_label_contains(map).next().is_some(), "{map} offered");
+    let picked = |h: &Harness<'_, State>, map: &str| h.get_by_label(map).accesskit_node().toggled();
+    assert_eq!(picked(&h, "magma"), Some(Toggled::True), "the dark theme's map");
+    for map in ["red-purple", "viridis", "inferno", "plasma", "cividis", "grey"] {
+        assert_eq!(picked(&h, map), Some(Toggled::False), "{map} offered");
     }
     h.snapshot_options("spectrogram_lane_menu", &sw_ui_testkit::snapshot_options());
 
@@ -356,10 +357,15 @@ fn a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour()
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
     open_on_body(&mut h);
-    assert!(h.query_by_label("Colour map, chosen here: viridis").is_some(), "kept with the lane");
+    assert_eq!(picked(&h, "viridis"), Some(Toggled::True), "kept with the lane");
     h.key_press(egui::Key::Escape);
     settle(&mut h);
     h.snapshot_options("spectrogram_viridis", &sw_ui_testkit::snapshot_options());
+}
+
+/// The stop of the open lane menu's bar of levels, dB below the top; none: from the quietest area's average.
+fn levels_shown(h: &Harness<'_, State>) -> Option<String> {
+    h.get_by_label("Levels shown").accesskit_node().value()
 }
 
 /// A stereo sound's spectrogram reads channel 1 until its menu's Channel says another; the choice computes it
@@ -435,16 +441,22 @@ fn a_spectrogram_lane_follows_the_levels_setting_until_its_menu_sets_its_own() {
     let ticked = |h: &Harness<'_, State>, label: &str| h.get_by_label(label).accesskit_node().toggled();
 
     open_menu(&mut h, output);
-    assert_eq!(ticked(&h, "Default (All)"), Some(Toggled::True), "nothing hidden unless asked");
+    assert_eq!(levels_shown(&h).as_deref(), Some("all"), "nothing hidden unless asked");
     sw_timeline_ui::give_levels(&h.ctx, sw_settings::SpectrogramLevels::Quietest);
     h.run_steps(2);
-    assert_eq!(ticked(&h, "Default (From the quietest area's average)"), Some(Toggled::True), "the setting's");
+    assert_eq!(ticked(&h, "Quietest area"), Some(Toggled::True), "the setting's");
 
-    choose(&mut h, "60 dB below the top");
+    // the bar of levels runs from 150 dB below the top to the top
+    let bar = h.get_by_label("Levels shown").rect();
+    let sixty = egui::pos2(bar.left() + bar.width() * (1.0 - 60.0 / 150.0), bar.center().y);
+    h.hover_at(sixty);
+    press_with(&mut h, sixty, true, PointerButton::Primary);
+    press_with(&mut h, sixty, false, PointerButton::Primary);
+    h.run_steps(2);
+    assert_eq!(levels_shown(&h).as_deref(), Some("60"), "chosen on the bar");
     sw_timeline_ui::give_levels(&h.ctx, sw_settings::SpectrogramLevels::Db120);
     h.run_steps(2);
-    assert_eq!(ticked(&h, "60 dB below the top"), Some(Toggled::True), "the lane's own stands");
-    assert_eq!(ticked(&h, "Default (120 dB below the top)"), Some(Toggled::False));
+    assert_eq!(levels_shown(&h).as_deref(), Some("60"), "the lane's own stands");
     assert_eq!(h.state().panel.error(), None);
 }
 

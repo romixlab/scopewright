@@ -361,6 +361,7 @@ impl Window {
     /// The shell with the window's slots.
     fn show(&mut self, ui: &mut egui::Ui, layered: &mut Layered, waits: Waits) -> ShellOutput {
         self.toggle_sources(ui.ctx());
+        let sources_open = self.is_sources_open();
         let (storage, place) = (self.keeper.storage_item(), self.keeper.place_item());
         let untitled = self.recoverer.as_ref().and_then(Recoverer::item);
         let keeper = &mut self.keeper;
@@ -381,10 +382,10 @@ impl Window {
             .settings(|s| settings::declare(layered, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
         // the first of the bar's left, on every page
-        let transport = sw_timeline_ui::transport(ui.ctx());
+        let transport = sw_timeline_ui::transport(ui.ctx(), record::key(commands, sources_open));
         let slots = slots
             .bottom_left(record::item(&transport))
-            .bottom_content(record::TRANSPORT, |ui| transport.ui(ui, |ui| pressed.set(record::button(ui, commands))));
+            .bottom_content(record::TRANSPORT, |ui| pressed.set(transport.ui(ui)));
         let slots = with_timeline_bar(slots, timeline, ui.ctx());
         let slots = storage.into_iter().chain(edit::waiting_item(waits)).fold(slots, Slots::bottom_right);
         let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
@@ -410,15 +411,22 @@ impl Window {
         out
     }
 
-    /// After the record button was pressed in an earlier frame: closes the Sources tool where the left panel shows it,
+    /// Whether the left panel shows the Sources tool.
+    fn is_sources_open(&mut self) -> bool {
+        let shell = self.shell.chrome_mut();
+        shell.tool() == Some(SOURCES_TOOL) && shell.left_panel_state().shown == Shown::Open
+    }
+
+    /// After the record key was pressed in an earlier frame: closes the Sources tool where the left panel shows it,
     /// else opens it there.
     fn toggle_sources(&mut self, ctx: &egui::Context) {
         let frame = ctx.cumulative_frame_nr();
         if self.record_pressed.take_if(|pressed| *pressed != frame).is_none() {
             return;
         }
+        let open = self.is_sources_open();
         let shell = self.shell.chrome_mut();
-        if shell.tool() == Some(SOURCES_TOOL) && shell.left_panel_state().shown == Shown::Open {
+        if open {
             shell.close_tool();
         } else {
             shell.open_tool(SOURCES_TOOL);
@@ -493,7 +501,7 @@ fn with_bottom_item<'a>(slots: Slots<'a>, item: Option<Item>, id: &'static str, 
 fn with_timeline_bar<'a>(slots: Slots<'a>, bar: Option<sw_timeline_ui::AppBar>, ctx: &egui::Context) -> Slots<'a> {
     let Some(bar) = bar else { return slots };
     let tools = bar.clone();
-    let item = Item::slot(TIMELINE_TOOLS, "Timeline tools", bar.tools_width(ctx));
+    let item = Item::slot(TIMELINE_TOOLS, "Timeline tools", bar.tools_width(ctx)).flush();
     let slots = slots.bottom_right(item).bottom_content(TIMELINE_TOOLS, move |ui| tools.tools_ui(ui));
     match bar.readout_width(ctx) {
         Some(width) => slots

@@ -72,6 +72,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-70 Feature files](features/plat/PLAT-70-feature-files.md): Each feature is a Markdown file under features/ with its status, summary, code, tests and media; FEATURES.md is their generated index.
 - ✅ [PLAT-72 Edit menu](features/plat/PLAT-72-edit-menu.md): The top bar's Edit menu opens the Agents window and Settings.
 - ✅ [PLAT-73 A closed project's tiles, an untouched untitled project](features/plat/PLAT-73-tiles-of-a-closed-project.md): Closing a project closes its tiles; a project opened or made replaces an untitled one nobody touched.
+- ✅ [PLAT-74 Button groups as segmented controls](features/plat/PLAT-74-segmented-controls.md): Every group of buttons is one piece, vhrd_egui's segmented control, and the bottom bar's transport is its transport widget.
 
 ## Agents and the command API (`AI`)
 

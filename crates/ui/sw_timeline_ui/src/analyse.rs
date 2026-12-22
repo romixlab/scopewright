@@ -447,6 +447,7 @@ fn lane_action(offer: Offer) -> LaneAction {
         off: offer.off,
         menu: offer.menu,
         checked: offer.checked,
+        ..LaneAction::default()
     }
 }
 

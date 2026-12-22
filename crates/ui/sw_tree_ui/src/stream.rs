@@ -9,6 +9,7 @@ use crate::watching::LIVE_MAX;
 use crate::{label, method, outcome, property};
 use egui::{Button, Id, Ui, WidgetType};
 use sw_tree::{Flow, Form, Path, RATE_WINDOW, Watch};
+use ve_theme::segments::{Segment, SegmentSize, Segments, picture};
 use ve_theme::{Tone, UiExt as _};
 use ww_self::{ApiBundleOwned, ApiItemOwned, ArgumentOwned, TypeOwned};
 
@@ -149,26 +150,39 @@ fn counts(ui: &mut Ui, watch: &Watch) {
     }
 }
 
-/// Pause or Resume, and Clear, of the items shown for the stream `named`.
+/// A segment of a stream's controls.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Control {
+    /// Holds the items shown.
+    Pause,
+    /// Forgets the items shown.
+    Clear,
+}
+
+/// Pause and Clear of the items shown for the stream `named`.
 fn controls(ui: &mut Ui, watch: &mut Watch, named: &str) {
-    let (text, about) = if watch.is_paused() {
-        ("Resume", "Show the items as they come again")
+    let paused = watch.is_paused();
+    let about = if paused {
+        "Show the items as they come again"
     } else {
-        ("Pause", "Hold the items shown; the stream stays open and its items are still counted")
+        "Hold the items shown; the stream stays open and its items are still counted"
     };
-    if watch.is_live() || watch.is_paused() {
-        let pause = ui.small_button(text).on_hover_text(about);
-        label::name(&pause, WidgetType::Button, &format!("{text} {named}"));
-        if pause.clicked() {
-            if watch.is_paused() { watch.resume() } else { watch.pause() }
-        }
-    }
-    let clear = ui
-        .small_button("Clear")
-        .on_hover_text("Forget the items shown and the counts; the stream stays open");
-    label::name(&clear, WidgetType::Button, &format!("Clear {named}"));
-    if clear.clicked() {
-        watch.clear();
+    let over = !watch.is_live() && !paused;
+    let pause = Segment::text("Pause", about)
+        .with_picture(picture::PAUSE)
+        .named(format!("Pause {named}"))
+        .off_because(over.then_some("No items come any more: the stream is not open"));
+    let clear = Segment::text("Clear", "Forget the items shown and the counts; the stream stays open").named(format!("Clear {named}"));
+    let out = Segments::new(("tree.stream", named))
+        .size(SegmentSize::Small)
+        .toggles([(Control::Pause, pause, paused)])
+        .actions([(Control::Clear, clear)])
+        .show(ui);
+    match out.picked {
+        Some(Control::Pause) if paused => watch.resume(),
+        Some(Control::Pause) => watch.pause(),
+        Some(Control::Clear) => watch.clear(),
+        None => {}
     }
 }
 

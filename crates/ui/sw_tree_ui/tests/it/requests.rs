@@ -96,6 +96,6 @@ fn a_paused_stream_holds_what_it_shows_and_counts_on() {
     h.run_steps(20);
     h.get_by_label("2 items");
     assert_eq!(readies(&h), before, "held at the pause");
-    click(&mut h, "Resume console[0].received");
+    click(&mut h, "Pause console[0].received");
     assert_eq!(readies(&h), before + 1);
 }
