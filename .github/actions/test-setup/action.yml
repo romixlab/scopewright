@@ -10,10 +10,7 @@ runs:
     - name: Install lavapipe, the CPU Vulkan rasteriser of the snapshot tests
       shell: bash
       run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libxkbcommon-dev libwayland-dev pkg-config
-    - name: Install the toolchain of rust-toolchain.toml
-      shell: bash
-      run: rustup toolchain install
-    - uses: Swatinem/rust-cache@v2
-    - uses: taiki-e/install-action@v2
+    - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+    - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
       with:
         tool: ${{ inputs.tools }}
