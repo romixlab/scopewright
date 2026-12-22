@@ -549,6 +549,7 @@ impl eframe::App for App {
         self.take_news(&ctx);
         crate::puck::frame(&ctx);
         sw_timeline_ui::allow_demo(&ctx, self.layered.settings().start.demo_loop);
+        sw_timeline_ui::give_levels(&ctx, self.layered.settings().timeline.spectrogram_levels);
         let waits = crate::edit::Waits { count: self.waiting.count(), lit: self.waiting.is_lit(&ctx) };
         self.main.tabs.set_elsewhere(self.windowed());
         let (_, asked) = self.main.frame(ui, &mut self.layered, waits);

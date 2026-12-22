@@ -143,6 +143,7 @@ impl Drawn {
         (commands, heads): (&Commands, &Heads),
     ) -> Result<(Chosen, egui::Rect), String> {
         self.timeline.set_project_colours(Some(project_colours(ui, commands)));
+        self.timeline.set_levels_default(crate::levels::given(ui.ctx()));
         #[cfg(not(target_arch = "wasm32"))]
         self.drive(ui.ctx(), playback)?;
         self.follow(now, playback)?;
