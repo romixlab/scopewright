@@ -15,9 +15,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An XY view that cannot show its pair says why and has a Remove button (TL-262).
 - The spectrogram of a track with several channels switches its channel in its lane's head (TL-284).
 - The setting `timeline.spectrogram_levels` picks the levels spectrograms show; a lane's menu overrides it (TL-304).
+- Several timelines of a project each keep their own window, zoom, playhead and scroll; the project keeps them (TL-316).
+- Lanes fold to one line, and their heads step to names or icons only (eventfull TL-313, TL-314).
 
 ### Changed
 
+- Every lane's head has its icon, name, light and scale in the same places (eventfull TL-312).
+- Keys, the SpaceMouse, jumps and the bottom bar go to the active timeline alone, and one timeline sounds at a time (TL-316).
+- A click in another timeline no longer seeks the one that plays (FILE-9).
 - A lane's menu is one panel: analyses are tiles, a result's settings are sliders and choices without submenus (TL-317).
 - Every lane ends where the project does, in a torn edge, with a quiet outside past it (eventfull TL-311).
 - The XY view draws the runs that the selection covers; a cleared selection keeps the last (TL-262).
@@ -35,6 +40,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A spectrogram keeps its picture steady while a file plays (eventfull TL-299).
 - Closing a project closes its tables, histograms and other tiles instead of leaving them with an error (PLAT-73).
 - A tile whose project is not open says so (PLAT-73).
+- An empty session with several timelines plays one demo, and its start card stays inside the lanes (PLAT-56).
 - Sources keeps what recorded picked after a stop, so Record is ready for the next recording (TL-275).
 - Recording a sound card no longer says that other programs hold the endpoint when only Scopewright does (DEV-20).
 - "Not recording" bands of a sound card show between its recordings without moving the mouse (TL-276).

@@ -2,7 +2,7 @@
 //! an agent reads with `view.get`, as File, Import does to place a file at the cursor (FILE-13). While a file plays
 //! or the view follows, the cursor moves every frame: it is sent once it rests.
 
-use eventfull_time::Tick;
+use eventfull_view::ViewState;
 use sw_api::sw_api_types::ww_si::Nanos;
 use sw_api::sw_api_types::{CursorId, SessionTime};
 use sw_panels::{Api, Failed, Started};
@@ -16,15 +16,20 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
-    /// Sends `cursor`, a tick of the session's clock, to the view through `api` when it moved and rests, `moving`
-    /// false; why the last send failed, once.
-    pub(crate) fn frame(&mut self, ctx: &egui::Context, api: Option<&Api>, (cursor, moving): (Option<Tick>, bool)) -> Option<String> {
+    /// Sends the cursor of `view`, on the session's clock, through `api` when it moved and rests, `moving` false; why
+    /// the last send failed, once. Of a project's timelines the active one sends its own.
+    pub(crate) fn frame(&mut self, ctx: &egui::Context, api: Option<&Api>, (view, moving): (&ViewState, bool)) -> Option<String> {
         let failed = self.calls.poll().into_iter().find_map(Result::err);
         let failed = failed.map(|failure| format!("the view did not take the cursor: {failure}"));
         if !self.calls.is_empty() {
             ctx.request_repaint();
         }
-        let at = cursor.map(|tick| SessionTime::new(Nanos::new(tick.0)));
+        if !view.leads() {
+            // another timeline's cursor is the session's now: this one's is sent anew once it leads again
+            self.sent = None;
+            return failed;
+        }
+        let at = view.cursor().map(|tick| SessionTime::new(Nanos::new(tick.0)));
         if moving || self.sent == Some(at) {
             return failed;
         }

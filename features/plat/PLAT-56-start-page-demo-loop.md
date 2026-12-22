@@ -6,6 +6,8 @@ summary: While the session has no track, the Timeline page plays a loop of scene
 code:
   - crates/domain/sw_demo
   - crates/ui/sw_timeline_ui/src/demo.rs
+  - crates/ui/sw_timeline_ui/src/start_page.rs
+  - crates/ui/sw_timeline_ui/src/hints.rs
   - crates/product/scopewright/src/window.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/demo.rs
@@ -23,3 +25,9 @@ s of the plain start page follow (`crates/domain/sw_demo`, `crates/ui/sw_timelin
 Demo, and the start card says *Demo playing*; the session keeps its own name. New project or the project's Close ends it
 for the rest of the run and leaves one empty untitled project. The setting stays, so the next start plays it again
 (`end_demo`, `ProjectTabs::set_stand_in`, `scopewright/src/window.rs`; tests in `scopewright/tests/it/demo_loop.rs`).
+
+A session has one loop and one start card, however many timelines show it (`sw_timeline_ui/src/start_page.rs`). The
+active timeline has them, else the first shown, and keeps them while it shows; closed or hidden, it hands them to the
+next one where they stood. The others keep empty lanes and one line that says the session's tracks will show there. The
+start card stays inside the lanes: with little height it drops its text, then sets its buttons in one row, then keeps
+its title alone (`sw_timeline_ui/src/hints.rs`).

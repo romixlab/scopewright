@@ -4,9 +4,10 @@
 use crate::comments::Sending;
 use crate::head::Heads;
 use crate::play::Playback;
-use crate::{compared, described, folds, glide, hints, linked, notes, transport};
+use crate::{compared, described, folds, glide, hints, linked, notes, place, transport};
 use eventfull_gpu::GpuLanes;
 use eventfull_time::{Clock, FloatSecs};
+use eventfull_timeline::active::TimelineId;
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::{ColourHook, Frame, HeadExtras, LaneActionChosen, LaneActions, SelectionActions, Timeline, UnsavedChosen};
 use eventfull_view::arrange::NarrowRuler;
@@ -35,6 +36,8 @@ pub(crate) struct Drawn {
     /// The count of the session's stores it was built on ([Commands::stores]); another count rebuilds it.
     pub(crate) stores: u64,
     pub(crate) timeline: Timeline,
+    /// The project it draws, as the tile's places tell it from the others.
+    pub(crate) home: place::Home,
     /// The captures the timeline reads, where a played file's sound is read too.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) captures: Captures,
@@ -80,11 +83,12 @@ impl Drawn {
         commands: &Commands,
         (ctx, cx): (&egui::Context, &Context),
         ((actions, spans), sending): (Menus, &Sending),
-        clock: Arc<dyn PlayClock>,
+        (clock, id): (Arc<dyn PlayClock>, TimelineId),
+        places: &place::Places,
     ) -> Result<Self, String> {
         // Counted first: a store taken after a move is drawn again at the next frame, never missed.
         let stores = commands.stores();
-        let captures = commands.captures();
+        let (captures, session) = (commands.captures(), commands.focused());
         let key = captures.clock().key();
         let mut view = view_on(captures.clock().clone(), WINDOW_SPAN)?;
         // Nothing moves until the session records or a file plays: an idle session holds the view still.
@@ -92,6 +96,8 @@ impl Drawn {
         glide::open(&mut view, commands, &linked::view_context(ctx, key))?;
         // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched.
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
+        // a tile that shows another project stays the active one
+        timeline.set_id(id);
         timeline.set_play_clock(Arc::clone(&clock));
         timeline.set_decoders(Arc::new(described::decoders(commands.describers())));
         timeline.set_lane_actions(actions);
@@ -105,9 +111,10 @@ impl Drawn {
         let (layout, kept) = compared::Kept::of(commands, "session");
         // a lane the project keeps settings of has had its axis set, and a person may have turned it since
         let fallen = layout.lanes.iter().map(|lane| lane.track).collect();
-        Ok(Self {
+        let mut drawn = Self {
             stores,
             timeline,
+            home: place::Home::of(session, &captures),
             #[cfg(not(target_arch = "wasm32"))]
             captures: captures.clone(),
             view,
@@ -123,7 +130,14 @@ impl Drawn {
             folds: None,
             fallen,
             failed: Vec::new(),
-        })
+        };
+        if places.put(&mut drawn)? && commands.records() {
+            // left off the live edge of a recording: the window stays there, and the follow button goes back
+            drawn.view.set_following(true).map_err(|e| e.to_string())?;
+            drawn.view.pan(FloatSecs::of(0.0)).map_err(|e| e.to_string())?;
+            drawn.moved = true;
+        }
+        Ok(drawn)
     }
 
     /// Marks the lanes of `failed` failed, each with why, and those no longer among them not (TL-315).
@@ -192,7 +206,7 @@ impl Drawn {
             .map_err(|e| e.to_string())?;
         ui.advance_cursor_after_rect(rect);
         self.lanes_area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
-        hints::publish_pointer(ui.ctx(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
+        hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         let spanned = response.selection_action.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((response.lane_action.or(switched), response.unsaved, spanned), self.lanes_area))
     }
@@ -292,11 +306,6 @@ impl Now {
         } else {
             (self.runs_end > Tick(0)).then_some(self.runs_end)
         }
-    }
-
-    /// The start card's title, while the session holds no track.
-    pub(crate) fn card(&self) -> Option<&'static str> {
-        self.empty.then_some(if self.demo { hints::DEMO_TITLE } else { hints::EMPTY_TITLE })
     }
 }
 

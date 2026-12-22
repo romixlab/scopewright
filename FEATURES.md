@@ -225,6 +225,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-305 Lane menu applicability](features/tl/TL-305-lane-menu-applicability.md): A lane's Analyse and Operators menus grey the entries its kind does not take, with the reason on hover.
 - ✅ [TL-307 Analyses of any series](features/tl/TL-307-analyses-of-any-series.md): Spectrum, spectrogram, bursts and XY take a series of any number type, and the views follow the selection to every run.
 - ✅ [TL-315 A live recording's spectrogram keeps up](features/tl/TL-315-live-spectrogram.md): A spectrogram begun during a recording shows its lane at once and follows the newest sample, for any series.
+- ✅ [TL-316 Several timelines, each its own place](features/tl/TL-316-several-timelines.md): Each timeline of a project keeps its own window, playhead and scroll; keys and the transport go to the active one.
 - ✅ [TL-317 Lane menu panel](features/tl/TL-317-lane-menu-panel.md): Analyses are tiles in the lane's menu, and a result's settings stay open as sliders and choices.
 
 ## Decoding (`DEC`)
@@ -249,7 +250,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-6 Sound file metadata](features/file/FILE-6-sound-file-metadata.md): A sound track keeps what its file said of itself, and its info shows the track as a sound, not a bare series.
 - ✅ [FILE-7 Play across a lane of files](features/file/FILE-7-play-across-a-lane.md): Space plays the files' runs on a lane as one.
 - ✅ [FILE-8 Dialogs open where the last pick was](features/file/FILE-8-dialogs-open-where-the.md): File, Open and File, Import open their dialog in the folder of the last pick of their kind, kept over a restart.
-- ✅ [FILE-9 Seek a playing lane from a linked view](features/file/FILE-9-seek-a-playing-lane.md): A cursor put in another timeline, a table or a histogram seeks the lane playing.
+- ✅ [FILE-9 Seek a playing lane from a linked view](features/file/FILE-9-seek-a-playing-lane.md): A cursor put in the timeline that plays, a table or a histogram seeks the lane playing.
 - ✅ [FILE-10 A file of another sample type joins a track whole](features/file/FILE-10-a-file-of-another.md): A 32-bit file placed onto a 16-bit track hid the older run behind "holds samples of another shape".
 - 🐛 [FILE-11 A 64-bit float file loses bits](features/file/FILE-11-a-64-bit-float.md): A 64-bit float file is read and stored as 32-bit floats (`sw_sound::Stored::of`), because the file reader decodes no wider float.
 - ✅ [FILE-12 File menu: Save as…, projects folder, Recent](features/file/FILE-12-file-menu-save-as.md): The File menu saves through the system's dialog, shows the projects folder, and lists recent saved and autosaved projects to open.
