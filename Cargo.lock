@@ -6454,6 +6454,9 @@ dependencies = [
 [[package]]
 name = "sw_describe"
 version = "0.34.0"
+dependencies = [
+ "inventory",
+]
 
 [[package]]
 name = "sw_devices"
@@ -7130,6 +7133,7 @@ dependencies = [
  "sw_devices",
  "sw_fake_device",
  "wire_weaver",
+ "wire_weaver_client",
  "ww_quantity",
  "ww_self",
  "ww_si",

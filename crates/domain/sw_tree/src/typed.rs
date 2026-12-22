@@ -1,0 +1,317 @@
+//! A device's items by name, with their own types: what a panel asks of a device whose API crate it knows.
+//!
+//! [Device::reach] finds the device of a role; its methods read, write, call, observe and open by an item's name
+//! (`plug.vbus`, `gpio[1].pin[0].pull`), each through the gate as [device::request](crate::device::request) does. The
+//! types are the caller's to name, as the API crate declares them.
+
+use crate::Path;
+use crate::device::{self, Api, DeviceError, Reached};
+use core::fmt;
+use futures_lite::StreamExt as _;
+use std::sync::Arc;
+use wire_weaver::by_path::{self, PathOp};
+use wire_weaver::call::{CallError, Error, ItemStream};
+use wire_weaver::observe::{ObserveMode, ObserveProperty, Observed};
+use wire_weaver::prelude::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
+use wire_weaver::stream::Positioned;
+use wire_weaver_client::Error as ClientError;
+use wire_weaver_client::ww_client_server::ErrorKindOwned;
+use ww_self::ApiBundleOwned;
+use ww_si::units::Item;
+use ww_si::{Count, Second};
+
+/// The connected device of a role, and the model its items are named by.
+#[derive(Clone)]
+pub struct Device {
+    api: Api,
+    role: String,
+    named: String,
+    model: Arc<ApiBundleOwned>,
+}
+
+impl fmt::Debug for Device {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Device")
+            .field("role", &self.role)
+            .field("api", &self.named)
+            .finish_non_exhaustive()
+    }
+}
+
+/// One change of the properties a caller follows.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Followed {
+    /// A value of a property.
+    Value(Value),
+    /// Updates were lost on the way.
+    Missed(Count<Item, u64>),
+    /// The link went down: the values so far are old.
+    Disconnected,
+    /// The link is back: each property's value now follows.
+    Resumed,
+    /// The device or the element is gone: the last change.
+    Ended,
+}
+
+/// The properties of one level as [Device::follow] observes them.
+pub struct Following {
+    /// The values now, then their changes, until it is dropped.
+    pub changes: ItemStream<Followed>,
+    /// The full names of the properties the device does not let be observed, each with the reason.
+    pub refused: Vec<(String, String)>,
+}
+
+/// A value of a device's item, not yet read as its type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Value {
+    /// The item's full name: `plug.vbus`.
+    pub name: String,
+    /// When the device took it, on its own clock, where it says so.
+    pub at: Option<Second>,
+    bytes: Vec<u8>,
+}
+
+impl Value {
+    /// The value `value` of the item `name`: what a test gives a [Model](crate::live::Model).
+    ///
+    /// # Errors
+    ///
+    /// When `value` is larger than a message holds.
+    pub fn of<T: SerializeShrinkWrapOwned>(name: &str, at: Option<Second>, value: &T) -> Result<Self, Error> {
+        Ok(Self { name: name.to_owned(), at, bytes: by_path::encode(value)? })
+    }
+
+    /// The value.
+    ///
+    /// # Errors
+    ///
+    /// When the item is of another type.
+    pub fn read<T: DeserializeShrinkWrapOwned>(&self) -> Result<T, Error> {
+        by_path::decode(&self.bytes)
+    }
+}
+
+impl Device {
+    /// The device connected under `role`; `None` when none is.
+    ///
+    /// # Errors
+    ///
+    /// The gate's refusal, or a device that answers no introspection.
+    pub async fn reach(api: Api, role: String) -> Result<Option<Self>, Error> {
+        match device::reach(api.clone(), role.clone()).await? {
+            Reached::Absent => Ok(None),
+            Reached::Up { model: None, .. } => {
+                Err(Error::unimplemented("the device answers no introspection of its API"))
+            }
+            Reached::Up { api: named, model: Some(model) } => Ok(Some(Self { api, role, named, model })),
+        }
+    }
+
+    /// The role it is connected under.
+    pub fn role(&self) -> &str {
+        &self.role
+    }
+
+    /// Its API's crate and version: "portwright_api 0.13.1".
+    pub fn api(&self) -> &str {
+        &self.named
+    }
+
+    /// Whether its API has the item `name`: an older firmware lacks newer items.
+    pub fn has(&self, name: &str) -> bool {
+        Path::parse(name, &self.model).is_ok()
+    }
+
+    /// Reads the property `name`.
+    ///
+    /// # Errors
+    ///
+    /// The gate's or the device's refusal, or a value that is no `T`.
+    pub async fn read<T: DeserializeShrinkWrapOwned>(&self, name: &str) -> Result<T, Error> {
+        by_path::decode(&self.bytes(name, PathOp::Read).await?)
+    }
+
+    /// Reads the property `name`, or calls the method `name` that takes no arguments, into a [Value].
+    ///
+    /// # Errors
+    ///
+    /// The gate's or the device's refusal.
+    pub(crate) async fn value(&self, name: &str, called: bool) -> Result<Value, Error> {
+        let op = if called { PathOp::Call(Vec::new()) } else { PathOp::Read };
+        let bytes = self.bytes(name, op).await?;
+        Ok(Value { name: name.to_owned(), at: None, bytes })
+    }
+
+    /// Writes `value` to the property `name`, whose error type is `E`.
+    ///
+    /// # Errors
+    ///
+    /// [CallError::Api] when the device refused the value, the other variants when the write failed on its way.
+    pub async fn write<T, E>(&self, name: &str, value: &T) -> Result<(), CallError<E>>
+    where
+        T: SerializeShrinkWrapOwned,
+        E: DeserializeShrinkWrapOwned,
+    {
+        let written = self.bytes(name, PathOp::Write(by_path::encode(value)?)).await;
+        match written {
+            Ok(bytes) if bytes.is_empty() => Ok(()),
+            // an API in this process answers the write's result
+            Ok(bytes) => by_path::decode::<Result<(), E>>(&bytes)?.map_err(CallError::Api),
+            Err(error) => Err(refusal(&error).map_or_else(|| error.into(), CallError::Api)),
+        }
+    }
+
+    /// Writes `value` to the property `name`, declared without an error type of its own.
+    ///
+    /// # Errors
+    ///
+    /// The gate's or the device's refusal.
+    pub async fn set<T: SerializeShrinkWrapOwned>(&self, name: &str, value: &T) -> Result<(), Error> {
+        self.bytes(name, PathOp::Write(by_path::encode(value)?)).await.map(drop)
+    }
+
+    /// Calls the method `name` declared without a `Result`, with `args`: one struct or tuple of all of them, `()` for
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// The gate's or the device's refusal, or an answer that is no `T`.
+    pub async fn call<A, T>(&self, name: &str, args: &A) -> Result<T, Error>
+    where
+        A: SerializeShrinkWrapOwned,
+        T: DeserializeShrinkWrapOwned,
+    {
+        by_path::decode(&self.bytes(name, PathOp::Call(by_path::encode(args)?)).await?)
+    }
+
+    /// Calls the method `name` declared `-> Result<T, E>`, with `args` as [Self::call] takes them.
+    ///
+    /// # Errors
+    ///
+    /// [CallError::Api] with the method's own error, the other variants when the call failed on its way.
+    pub async fn ask<A, T, E>(&self, name: &str, args: &A) -> Result<T, CallError<E>>
+    where
+        A: SerializeShrinkWrapOwned,
+        T: DeserializeShrinkWrapOwned,
+        E: DeserializeShrinkWrapOwned,
+    {
+        self.call::<A, Result<T, E>>(name, args).await?.map_err(CallError::Api)
+    }
+
+    /// Follows the properties `names` of the level `level` (`plug`, `""` for the root): each one's value now, then its
+    /// changes, until the stream is dropped. Panels and recordings that follow a level share one observation of it.
+    ///
+    /// # Errors
+    ///
+    /// The gate's refusal, or a name the level lacks.
+    pub async fn follow<N: AsRef<str>>(&self, level: &str, names: &[N], mode: ObserveMode) -> Result<Following, Error> {
+        let path = if level.is_empty() { Vec::new() } else { self.path(level)? };
+        let mut known = Vec::with_capacity(names.len());
+        for name in names {
+            let full = full_name(level, name.as_ref());
+            let index = self.path(&full)?.last().copied();
+            known.push((index.ok_or_else(|| Error::internal("a property's path names it"))?, full));
+        }
+        let asked = known.iter().map(|&(index, _)| ObserveProperty { index, mode }).collect();
+        let observation = device::observe(self.api.clone(), self.role.clone(), path, asked).await?;
+        let refused = observation.refused.iter().filter_map(|refused| {
+            let (_, name) = known.iter().find(|(index, _)| *index == refused.index)?;
+            Some((name.clone(), format!("it cannot be observed: {:?}", refused.reason)))
+        });
+        let refused = refused.collect();
+        let changes = observation.updates.filter_map(move |change| match change {
+            Ok(change) => followed(change, &known).map(Ok),
+            Err(error) => Some(Err(error)),
+        });
+        Ok(Following { changes: Box::pin(changes), refused })
+    }
+
+    /// Opens the counted or reliable stream `name` with `args` as [Self::call] takes them: its items with their
+    /// positions, and the gaps between them.
+    ///
+    /// # Errors
+    ///
+    /// The gate's or the device's refusal, or a plain stream.
+    pub async fn open<A, T>(&self, name: &str, args: &A) -> Result<ItemStream<Positioned<T>>, Error>
+    where
+        A: SerializeShrinkWrapOwned,
+        T: DeserializeShrinkWrapOwned + Send + 'static,
+    {
+        let items = self.items(name, by_path::encode(args)?).await?;
+        Ok(Box::pin(items.map(|item| item?.try_map(|bytes| by_path::decode(&bytes)))))
+    }
+
+    /// The items of the stream `name`, opened with the bytes `args`, not yet read as their type.
+    pub(crate) async fn items(&self, name: &str, args: Vec<u8>) -> Result<ItemStream<Positioned<Vec<u8>>>, Error> {
+        let op = PathOp::Open(args);
+        let answer = device::request(self.api.clone(), self.role.clone(), self.path(name)?, op).await?;
+        answer.into_positioned()
+    }
+
+    /// The valid indices of the array `name`, ascending.
+    ///
+    /// # Errors
+    ///
+    /// As [device::indices].
+    pub async fn indices(&self, name: &str) -> Result<Vec<u32>, Error> {
+        Ok(device::indices(self.api.clone(), self.role.clone(), self.path(name)?).await?)
+    }
+
+    /// Does `op` at the item `name`; the answer's bytes.
+    async fn bytes(&self, name: &str, op: PathOp) -> Result<Vec<u8>, Error> {
+        let answer = device::request(self.api.clone(), self.role.clone(), self.path(name)?, op).await?;
+        answer.into_bytes()
+    }
+
+    /// The ids of the item `name`.
+    fn path(&self, name: &str) -> Result<Vec<u32>, Error> {
+        let path = Path::parse(name, &self.model).map_err(|why| Error::unimplemented(format!("{name}: {why}")))?;
+        Ok(path.wire())
+    }
+}
+
+/// The full name of the item `name` of the level `level`: `plug.vbus`.
+pub(crate) fn full_name(level: &str, name: &str) -> String {
+    if level.is_empty() { name.to_owned() } else { format!("{level}.{name}") }
+}
+
+/// An item of the stream `name` as a [Value], taken at `at`.
+pub(crate) fn item(name: &str, at: Option<Second>, bytes: Vec<u8>) -> Value {
+    Value { name: name.to_owned(), at, bytes }
+}
+
+/// `change` with the name of its property out of `known`; `None` for what this version of the app does not know.
+fn followed(change: Observed, known: &[(u32, String)]) -> Option<Followed> {
+    match change {
+        Observed::Value { index, t, value } => {
+            let (_, name) = known.iter().find(|(known, _)| *known == index)?;
+            Some(Followed::Value(Value { name: name.clone(), at: t, bytes: value }))
+        }
+        Observed::Missed { updates } => Some(Followed::Missed(Count::new(updates))),
+        Observed::Disconnected => Some(Followed::Disconnected),
+        Observed::Resumed => Some(Followed::Resumed),
+        Observed::Ended(_) => Some(Followed::Ended),
+        _ => None,
+    }
+}
+
+/// The error a device refused a property's write with: a connection keeps its bytes in the client's own error.
+fn refusal<E: DeserializeShrinkWrapOwned>(error: &Error) -> Option<E> {
+    let ClientError::RemoteError(remote) = error.cause()?.downcast_ref::<ClientError>()? else {
+        return None;
+    };
+    let ErrorKindOwned::UserBytes(bytes) = &remote.kind else {
+        return None;
+    };
+    E::from_ww_bytes_owned(bytes).ok()
+}
+
+impl From<DeviceError> for Error {
+    fn from(error: DeviceError) -> Self {
+        match error {
+            DeviceError::Call(error) => error,
+            DeviceError::NoSlot(_) => Self::unavailable(error),
+            DeviceError::Indices(_) => Self::internal(error),
+        }
+    }
+}
