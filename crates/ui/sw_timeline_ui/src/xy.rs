@@ -352,6 +352,7 @@ impl XyWidget {
     }
 
     /// Offers to remove the view, which cannot show its pair.
+    // spirit-level: allow(ui-destructive-unconfirmed) it closes a view that shows nothing; the recorded data stays
     fn remove_ui(&self, ui: &mut egui::Ui) {
         let remove = ui
             .button("Remove")

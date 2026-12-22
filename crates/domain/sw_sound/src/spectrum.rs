@@ -12,13 +12,13 @@ use core::ops::Range;
 use eventfull_core::{RunId, TrackId, TrackKindOwned};
 use eventfull_follow::{SeriesInput, ValueBufs, pairs, within};
 use eventfull_spectrogram::{EngineKind, Settings, Stepper, Threads, WindowKind};
-use eventfull_store::HeldRun;
+use eventfull_store::{ChainReader, HeldRun, ProjectPieces};
 use eventfull_time::{Tick, TickSpan, Ticks};
 use exact_units::Ratio64;
 use sw_capture::Captures;
 use ww_si::Count;
 use ww_si::units::Sample;
-use ww_tape::ItemNum;
+use ww_tape::{ItemNum, SeriesStretch, SeriesTimeline};
 
 /// Most samples of one channel a spectrum reads, unless asked for fewer: about 87 s at 192 kHz. A longer span is read
 /// in pieces spread evenly over it.
@@ -191,16 +191,7 @@ impl Source {
         let own = moved(span, Ticks(place.shift.0.checked_neg().ok_or(SoundError::Span)?)).ok_or(SoundError::Span)?;
         let held = captures.store().read_run(run)?;
         let reader = chain(&held, track);
-        let first = SeriesInput::of(reader, track, 0)?;
-        let channels = match &first.def.kind {
-            TrackKindOwned::Series(series) => series.channels.0,
-            _ => 1,
-        };
-        let period = first.period;
-        let mut inputs = vec![first];
-        for channel in (1..channels).take(SPECTRUM_CHANNELS_MAX - 1) {
-            inputs.push(SeriesInput::of(reader, track, channel)?);
-        }
+        let (inputs, period) = channels_of(reader, track)?;
         let (timeline, _) = reader.series_timeline(track)?;
         let (mut ranges, mut read) = (Vec::new(), None::<TickSpan>);
         for stretch in timeline.stretches() {
@@ -208,12 +199,7 @@ impl Source {
             if from >= to {
                 continue;
             }
-            // a stretch cut by the span is read up to the span's edge, one inside it to its own
-            let starts = timeline.tick(ItemNum::new(from)).filter(|_| from == stretch.first_item.get());
-            let ends = timeline.tick(ItemNum::new(to - 1)).filter(|_| to == stretch.end_item.get());
-            let start = starts.map_or(own.start(), |tick| Tick(tick).max(own.start()));
-            let end = ends.map_or(own.end(), |tick| Tick(tick.saturating_add(whole_ticks(period))).min(own.end()));
-            let part = TickSpan::new(start, end.max(start)).ok_or(SoundError::Span)?;
+            let part = span_of(&timeline, (stretch, period), from..to, own).ok_or(SoundError::Span)?;
             read = Some(read.map_or(part, |read| around(read, part)));
             ranges.push(from..to);
         }
@@ -249,6 +235,34 @@ impl Source {
     }
 }
 
+/// The channels of the series `track` that a spectrum reads, at most [SPECTRUM_CHANNELS_MAX], and the ticks from a
+/// sample to the next.
+fn channels_of(reader: &ChainReader<ProjectPieces>, track: TrackId) -> Result<(Vec<SeriesInput>, Ratio64), SoundError> {
+    let first = SeriesInput::of(reader, track, 0)?;
+    let channels = match &first.def.kind {
+        TrackKindOwned::Series(series) => series.channels.0,
+        _ => 1,
+    };
+    let period = first.period;
+    let mut inputs = vec![first];
+    for channel in (1..channels).take(SPECTRUM_CHANNELS_MAX - 1) {
+        inputs.push(SeriesInput::of(reader, track, channel)?);
+    }
+    Ok((inputs, period))
+}
+
+/// Where the samples `read` of `stretch`, one each `period`, stand within `own`: from the stretch's first tick to the
+/// end of its last sample, or to `own`'s edge where that cuts the stretch.
+fn span_of(timeline: &SeriesTimeline, (stretch, period): (&SeriesStretch, Ratio64), read: Range<u64>, own: TickSpan) -> Option<TickSpan> {
+    let tick = |sample| timeline.tick(ItemNum::new(sample)).map(Tick);
+    let first = tick(read.start).filter(|_| read.start == stretch.first_item.get());
+    let last = tick(read.end.saturating_sub(1)).filter(|_| read.end == stretch.end_item.get());
+    let start = first.map_or(own.start(), |tick| tick.max(own.start()));
+    let after = last.and_then(|tick| tick.checked_add(whole_ticks(period)));
+    let end = after.map_or(own.end(), |tick| tick.min(own.end()));
+    TickSpan::new(start, end.max(start))
+}
+
 /// The span from the first tick of `a` and `b` to their last.
 fn around(a: TickSpan, b: TickSpan) -> TickSpan {
     TickSpan::new(a.start().min(b.start()), a.end().max(b.end())).unwrap_or(a)
@@ -260,9 +274,9 @@ fn moved(span: TickSpan, by: Ticks) -> Option<TickSpan> {
 }
 
 /// The ticks a sample lasts at `period`, rounded up.
-fn whole_ticks(period: Ratio64) -> i64 {
+fn whole_ticks(period: Ratio64) -> Ticks {
     let (num, den) = period.parts();
-    i64::try_from(num.div_ceil(den)).unwrap_or(i64::MAX)
+    Ticks(i64::try_from(num.div_ceil(den)).unwrap_or(i64::MAX))
 }
 
 /// What is read of ranges of `lengths` samples, each piece as its range's place and the samples of it: all of them
@@ -271,14 +285,14 @@ fn whole_ticks(period: Ratio64) -> i64 {
 /// many as one read takes when that is more, so a small FFT does not seek for each frame; one past its range's end is
 /// moved into it, and none overlap. A range shorter than a frame is left out.
 fn pieces(lengths: &[u64], (fft, max): (Count<Sample, u32>, Count<Sample, u64>)) -> Vec<(usize, Range<u64>)> {
-    let fft = u64::from(fft.get());
+    let (fft, max) = (u64::from(fft.get()), max.get());
     let held: u64 = lengths.iter().sum();
     let whole = lengths.iter().enumerate().filter(|(_, length)| **length >= fft);
-    if held <= max.get() {
+    if held <= max {
         return whole.map(|(at, length)| (at, 0..*length)).collect();
     }
     let piece = fft.max(READ_BLOCK).min(held);
-    let count = (max.get() / piece).max(1);
+    let count = (max / piece).max(1);
     let mut out: Vec<(usize, Range<u64>)> = Vec::new();
     // the ranges in order beside the pieces in order: where the range at hand starts, laid end to end
     let mut ranges = lengths.iter().copied().enumerate();
