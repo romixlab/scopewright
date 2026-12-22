@@ -79,13 +79,16 @@ pub(crate) fn attach(process: &Process, cx: &CallContext, id: SessionId) -> Repl
     process.attach(connection(cx), id).ok_or_else(|| invalid(0, "no such session"))
 }
 
-/// Opens a new, untitled session named `name` and binds the caller to it.
+/// Opens a new, untitled session named `name` and binds the caller to it; it takes the place of an empty one the caller
+/// was on.
 pub(crate) fn new(process: &Process, cx: &CallContext, name: MaxLen<String, SESSION_NAME_MAX>) -> Reply<SessionId> {
     if name.trim().is_empty() {
         return Err(invalid(0, "a session name is not blank"));
     }
+    let left = process.session(cx);
     let session = make(process, name, |record| untitled(process, record, core::convert::identity))?;
     attach(process, cx, session.id)?;
+    replace_empty(process, &left, session.id);
     Ok(session.id)
 }
 
@@ -114,6 +117,8 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     let left = process.session(cx);
     let (id, fresh) = session_for(process, &folders, (&file, references_in.as_deref()))?;
     attach(process, cx, id)?;
+    // Before the window lays the project out: one moved to its own window would leave the main one on the empty session.
+    replace_empty(process, &left, id);
     if let Some(session) = process.with_sessions(|sessions| sessions.get(id).cloned()) {
         if fresh {
             resume(process, cx, &session)?;
@@ -121,7 +126,6 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         }
         crate::compare::opened(process, cx, &folders, &session)?;
     }
-    replace_empty(process, &left, id);
     Ok(id)
 }
 
@@ -150,8 +154,8 @@ fn resume(process: &Process, cx: &CallContext, session: &Arc<Session>) -> Reply<
     Ok(())
 }
 
-/// The project opened in session `id` takes the place of the empty session `left` it was opened from, also when a tab
-/// holds that one.
+/// The project opened or made in session `id` takes the place of the empty session `left` the caller was on, also when
+/// a tab holds that one.
 pub(crate) fn replace_empty(process: &Process, left: &Session, id: SessionId) {
     if left.id != id && left.pristine() {
         crate::tabs::end(process, left.id);

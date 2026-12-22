@@ -100,7 +100,7 @@ pub fn is_timeline(widget: &dyn Widget) -> bool {
     widget.base_title() == INFO.base_title
 }
 pub use histogram::{EVENT_HISTOGRAM, HistogramWidget};
-pub use linked::view_context;
+pub use linked::{outlived_project, view_context};
 #[cfg(not(target_arch = "wasm32"))]
 pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;
@@ -531,7 +531,8 @@ impl Widget for TimelinePanel {
         #[cfg(target_arch = "wasm32")]
         debug_assert!(chosen.2.is_none(), "the web build puts no entries in the selection's menu");
         drawn.kept.frame(ui.ctx(), self.api.as_ref(), &drawn.layout);
-        if drawn.view.transport().holds() {
+        // a recording's lanes grow also in a view that let go of the live edge
+        if now.records || drawn.view.transport().holds() {
             ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
         }
     }

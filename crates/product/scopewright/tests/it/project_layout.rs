@@ -40,7 +40,7 @@ pub(crate) fn open_table(session: &Session, track: TrackRef) {
 
 /// A session on files under `root`, its untitled project at first. Its runs are its own, not those of
 /// [saved_with_a_table]'s project, as with two starts of the app.
-fn on_files(root: &Path) -> TestSession {
+pub(crate) fn on_files(root: &Path) -> TestSession {
     seeded(root, [2; 16])
 }
 
@@ -55,7 +55,7 @@ fn owners(h: &Harness<'static, Settled>) -> BTreeSet<String> {
 }
 
 /// A project at `file` saved with a table of its bursts open in the main window.
-fn saved_with_a_table(root: &Path, file: &Path) {
+pub(crate) fn saved_with_a_table(root: &Path, file: &Path) {
     let session = seeded(root, [1; 16]);
     let output = bursts(&session, root);
     let mut h = app_on(session.clone());
@@ -117,7 +117,7 @@ fn an_xy_view_saved_with_a_pair_no_longer_read_says_why_and_is_removed_by_its_bu
 }
 
 /// The owners of the main window's tables, by project.
-fn tables(h: &Harness<'static, Settled>) -> Vec<String> {
+pub(crate) fn tables(h: &Harness<'static, Settled>) -> Vec<String> {
     let tables = h.state().shell().widgets().filter(|widget| widget.base_title() == TABLE);
     let mut owners: Vec<String> = tables.filter_map(|widget| widget.owner()).map(|owner| owner.key).collect();
     owners.sort();
@@ -125,7 +125,7 @@ fn tables(h: &Harness<'static, Settled>) -> Vec<String> {
 }
 
 /// How many tables the main window holds, those of a project not open among them.
-fn tables_held(h: &Harness<'static, Settled>) -> usize {
+pub(crate) fn tables_held(h: &Harness<'static, Settled>) -> usize {
     h.state().shell().widgets().filter(|widget| widget.base_title() == TABLE).count()
 }
 
@@ -146,7 +146,7 @@ fn in_one_tab(h: &mut Harness<'static, Settled>) {
 }
 
 /// How many timelines the main window holds.
-fn timelines(h: &Harness<'static, Settled>) -> usize {
+pub(crate) fn timelines(h: &Harness<'static, Settled>) -> usize {
     h.state().shell().widgets().filter(|widget| sw_timeline_ui::is_timeline(*widget)).count()
 }
 

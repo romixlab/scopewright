@@ -17,11 +17,19 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - The XY view draws the runs that the selection covers; a cleared selection keeps the last (TL-262).
 - Breaking: an XY pair names a run per side; views saved by earlier versions ask to be removed (TL-307).
+- Opening a project, also from Recent, or making a new one replaces an untitled project nobody touched (PLAT-73).
 
 ### Fixed
 
 - The Spectrum view follows the selection to later runs and other tracks, not only the first recording (TL-291).
 - A layout with a widget source it cannot read opens the rest instead of failing (PLAT-9).
+- Closing a project closes its tables, histograms and other tiles instead of leaving them with an error (PLAT-73).
+- A tile whose project is not open says so (PLAT-73).
+- Sources keeps what recorded picked after a stop, so Record is ready for the next recording (TL-275).
+- Recording a sound card no longer says that other programs hold the endpoint when only Scopewright does (DEV-20).
+- "Not recording" bands of a sound card show between its recordings without moving the mouse (TL-276).
+- "Not recording" bands after a stopped source grow only while another source records (TL-276).
+- A short recording of a sound card no longer reads as long as another recording on its track (TL-296).
 
 ## [0.33.0] - 2026-12-22
 

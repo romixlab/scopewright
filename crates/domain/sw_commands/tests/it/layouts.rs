@@ -311,6 +311,49 @@ async fn a_project_keeps_its_windows_arrangement_and_opens_with_it() {
     assert!(shell.arranged.lock().expect("not poisoned").is_empty(), "the app's other windows stay as they are");
 }
 
+/// A shell that notes which sessions are open when a project's arrangement comes.
+struct Noting {
+    commands: sw_commands::Commands,
+    open: std::sync::Mutex<Vec<SessionId>>,
+}
+
+impl sw_commands::Arranger for Noting {
+    fn arrangement(&self) -> wire_weaver::call::BoxFuture<'static, Option<serde_json::Value>> {
+        Box::pin(async { Some(serde_json::json!({"desks": {}})) })
+    }
+
+    fn arrange(&self, _arrangement: serde_json::Value) {}
+
+    fn project_arrangement(&self, _id: SessionId) -> wire_weaver::call::BoxFuture<'static, Option<serde_json::Value>> {
+        self.arrangement()
+    }
+
+    fn arrange_project(&self, id: SessionId, _arrangement: serde_json::Value) {
+        let known = (1..=id.0).map(SessionId).filter(|known| self.commands.session_info(*known).is_some());
+        *self.open.lock().expect("not poisoned") = known.collect();
+    }
+}
+
+/// A project that opens a window of its own does so once the empty session it replaces is gone, so the main window is
+/// not left on that one (PLAT-73).
+#[tokio::test(start_paused = true)]
+async fn an_untouched_untitled_project_is_gone_before_the_opened_one_is_laid_out() {
+    let bench = Bench::on_files();
+    let shell = Arc::new(Noting {
+        commands: bench.commands.clone(),
+        open: std::sync::Mutex::default(),
+    });
+    bench.commands.use_arranger(shell.clone());
+    let (cx, session) = (Bench::person(), bench.served.session());
+    let file = bench.root.path().join("laid_out.wwt");
+    session.project().save_as(&cx, at(&file)).await.expect("saved");
+    session.project().close(&cx).await.expect("nothing to save");
+    let left = session.current(&cx).await.expect("readable").id;
+    session.tab(&cx, left).await.expect("a tab");
+    let opened = session.open(&cx, at(&file)).await.expect("opened");
+    assert_eq!(*shell.open.lock().expect("not poisoned"), [opened]);
+}
+
 /// A save whose window does not answer keeps the project's data all the same, with the layout it had.
 #[tokio::test(start_paused = true)]
 async fn a_project_saves_when_its_window_does_not_answer() {

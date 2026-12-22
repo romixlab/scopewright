@@ -78,6 +78,22 @@ fn a_recording_started_over_the_api_shows_and_stops_here() {
     assert_eq!(bench.state(), CaptureState::Idle);
 }
 
+/// Picks last through a recording: once one started elsewhere stops, Record takes what it recorded, not greyed out
+/// with nothing picked (TL-275).
+#[test]
+fn what_recorded_is_picked_once_the_recording_stopped() {
+    let bench = Bench::new();
+    let mut h = bench.harness();
+    let every = RecordSpecOwned { sources: None, onto: RecordOntoOwned::Gathering };
+    futures_lite::future::block_on(bench.served.capture().record(&CallContext::local(), every)).expect("a tape records");
+    until(&mut h, "Stop", |h| h.query_by_label(STOP).is_some());
+    let recorded = bench.recorded().len();
+    futures_lite::future::block_on(bench.served.capture().stop(&CallContext::local(), None)).expect("it stops");
+    until(&mut h, "Record", |h| h.query_by_label(RECORD).is_some());
+    h.get_by_label(format!("{recorded} picked").as_str());
+    assert!(!disabled(&h, RECORD), "the same sources record again");
+}
+
 /// While a recording runs, a tick starts its source and an untick stops it, the others going on (TL-275).
 #[test]
 fn a_tick_starts_or_stops_its_source_while_others_record() {

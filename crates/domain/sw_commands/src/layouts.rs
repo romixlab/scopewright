@@ -187,7 +187,9 @@ pub(crate) fn arrange_project(process: &Process, session: &Session) {
     let Some(arranger) = locked(&process.arranger).clone() else {
         return;
     };
-    match session.tapes().project_layout() {
+    // Read first: the tapes' lock ends before the shell is called.
+    let layout = session.tapes().project_layout();
+    match layout {
         Ok(Some(layout)) if !layout.shell.is_null() => arranger.arrange_project(session.id, layout.shell),
         Ok(_) => {}
         Err(error) => {

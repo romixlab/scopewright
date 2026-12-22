@@ -11,6 +11,11 @@ use sw_session_api::{Project as _, Session as _};
 async fn a_window_shows_its_own_session_beside_the_main_one() {
     let bench = Bench::new();
     let session = bench.served.session();
+    session
+        .project()
+        .rename(&Bench::person(), name("bench A"))
+        .await
+        .expect("a name keeps it beside a new one");
     session.tab(&Bench::person(), SESSION).await.expect("the main window's tab keeps session 1 open");
     let b = session.new(&Bench::person(), name("bench B")).await.expect("room for one more");
     session.tab(&Bench::person(), b).await.expect("B's tab keeps it open");
@@ -38,6 +43,11 @@ async fn a_window_shows_its_own_session_beside_the_main_one() {
 async fn a_window_takes_the_session_of_a_closed_project_from_the_focus() {
     let bench = Bench::new();
     let session = bench.served.session();
+    session
+        .project()
+        .rename(&Bench::person(), name("bench A"))
+        .await
+        .expect("a name keeps it beside a new one");
     session.tab(&Bench::person(), SESSION).await.expect("the main window's tab keeps session 1 open");
     let b = session.new(&Bench::person(), name("bench B")).await.expect("room for one more");
     let window = bench.commands.window().expect("a window opens");

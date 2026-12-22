@@ -159,6 +159,7 @@ impl Window {
         self.keeper.poll(ctx, self.shell.jobs());
         self.files.poll(ctx, self.shell.jobs());
         self.projects.poll(ctx);
+        self.sources.poll(ctx);
         if let Some(why) = self.inputs.as_mut().and_then(|inputs| inputs.poll(ctx)) {
             self.warn(why);
         }
@@ -207,6 +208,13 @@ impl Window {
         own_tabs::add(&mut self.shell, &id.to_string(), tabs)
     }
 
+    /// Closes the tiles, on every page, whose project closed; those of no project stay.
+    pub(crate) fn close_outlived(&mut self) {
+        if self.shell.widgets().any(sw_timeline_ui::outlived_project) {
+            self.shell.retain(|widget, _| !sw_timeline_ui::outlived_project(widget));
+        }
+    }
+
     /// Opens the widget the page shown always holds when none of its tiles, floating windows or OS windows has it:
     /// after a close, or in a layout saved without it.
     fn keep_anchor(&mut self, ctx: &egui::Context) {
@@ -242,6 +250,8 @@ impl Window {
         let demo = self.tabs.current().filter(|&id| sw_timeline_ui::demo_plays_over(ui.ctx(), id));
         self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));
         let out = self.show(ui, layered, waits);
+        // a project window's tiles look for their projects as it draws
+        self.close_outlived();
         self.agents.show(ui.ctx(), self.shell.chrome().scope());
         self.follow_bar(&out.bottom);
         self.follow_fired(ui.ctx(), &out.fired);

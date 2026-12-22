@@ -76,7 +76,6 @@ trash = { workspace = true }
 
 [dev-dependencies]
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
-eventfull_view = { workspace = true }
 logweaver_marks = { workspace = true, features = ["fakes"] }
 serde_json = { workspace = true }
 sw_commands = { workspace = true, features = ["test-support"] }
