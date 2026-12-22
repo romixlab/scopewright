@@ -4,8 +4,8 @@
 //! An item type is named as eventfull names one, by crate and path ([ITEMS_CRATE] and the type's path). Written so
 //! far: the [act] on hardware, a span item of the Who track (AI-8), the [tape], a user item of the project per tape
 //! (PLAT-8), the [derived] track's recipe, a user item of the project per result of an analysis, the [colour] and
-//! the [layout] of the project itself (PLAT-8), the layout of its [timeline] (TL-18 of eventfull), the [i2c] call, a span item of a bus's I2C track (I2C-2), and the
-//! [sound] source, the application item of the run a sound file was read onto (FILE-6).
+//! the [layout] of the project itself and that of its [timeline] (PLAT-8), the [i2c] call, a span item of a bus's I2C
+//! track (I2C-2), and the [sound] source, the application item of the run a sound file was read onto (FILE-6).
 //!
 //! Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes
 //! only as wire_weaver's evolution rules allow (its docs, `evolution/versions.md`). It names no type of a crate on
@@ -38,4 +38,4 @@ pub const ITEMS_VERSION: FullVersion<'static> = ww_api::full_version!();
 pub const WIRE: WireVersion = ww_api::wire_version!();
 
 /// The contract's version: raised with every change of its schema snapshot (`schema/v{VERSION}.json`).
-pub const VERSION: u32 = 13;
+pub const VERSION: u32 = 12;
