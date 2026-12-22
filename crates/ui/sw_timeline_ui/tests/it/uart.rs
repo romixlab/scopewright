@@ -3,6 +3,7 @@
 
 use crate::record::Bench;
 use crate::{HELD_AT_NS, harness, settle};
+use egui_kittest::kittest::Queryable as _;
 use eventfull_view::Texts;
 use std::sync::atomic::Ordering;
 use sw_api::Scopewright as _;

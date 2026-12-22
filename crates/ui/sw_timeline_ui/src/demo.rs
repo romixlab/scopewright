@@ -71,6 +71,12 @@ const HEAT_MAP_PX: u16 = 160;
 /// The share of the width the XY tile takes, right of the timeline, while a scene draws two series against each other.
 const XY_SHARE: f32 = 0.45;
 
+/// The lane headers' width in a timeline of [HEAD_FROM_PX] or wider: the longest name, "Sound spectrogram", is whole
+/// beside its scale.
+const HEAD_PX: u16 = 216;
+/// The narrowest timeline that gives its lane headers [HEAD_PX]; a narrower one keeps eventfull's own width.
+const HEAD_FROM_PX: f32 = 720.0;
+
 /// The width the timeline keeps beside the XY tile: the lane headers and the start card at its full width.
 const TIMELINE_MIN_PX: f32 = 580.0;
 
@@ -562,6 +568,10 @@ impl Shown {
         };
         let lanes = self.lanes.as_mut().map(|l| l as &mut dyn SurfaceProvider);
         let before = self.view.cursor();
+        let heads = &mut self.layout.arrangement.head_px;
+        if heads.is_none() && rect.width() >= HEAD_FROM_PX {
+            *heads = Some(HEAD_PX);
+        }
         let shown = self.timeline.show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, None);
         hosting.end(ui.ctx(), self.timeline.bar_parts());
         let shown = shown.map_err(|e| e.to_string())?;

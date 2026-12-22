@@ -405,6 +405,13 @@ fn a_stereo_sounds_spectrogram_switches_its_channel_in_its_head() {
     choose(&mut h, "Spectrogram");
     let first = computed(&mut h, &commands);
 
+    h.run_steps(2);
+    let head = h.state().panel.head_rect(first.output.track).expect("on screen");
+    let switch = h.get_by_label(CHANNEL_SWITCH).rect();
+    assert!(
+        switch.top() >= head.top() + NAME_LINE_PX,
+        "under the lane's name, which it would cut (TL-215): {switch:?} in {head:?}"
+    );
     choose(&mut h, CHANNEL_SWITCH);
     assert_eq!(h.get_by_label("Channel 1").accesskit_node().toggled(), Some(Toggled::True), "the one that holds");
     choose(&mut h, "Channel 2");
@@ -414,6 +421,9 @@ fn a_stereo_sounds_spectrogram_switches_its_channel_in_its_head() {
     assert_eq!(second.output.track, first.output.track, "the same lane");
     assert_eq!(h.state().panel.error(), None);
 }
+
+/// The height of a head's first line, which holds the lane's name.
+const NAME_LINE_PX: f32 = 20.0;
 
 /// What the head's channel switch is called.
 const CHANNEL_SWITCH: &str = "Spectrogram channel";

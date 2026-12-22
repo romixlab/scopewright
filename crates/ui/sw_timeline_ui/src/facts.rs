@@ -5,10 +5,10 @@
 use eventfull_timeline::widget::{HeadFacts, Timeline};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use sw_api::sw_api_types::eventfull_core::ItemsOwned;
 use sw_capture::eventfull_store::{LaneTrack, Store, TrackFacts};
 use sw_describe::Describers;
 use sw_jobs::heads::Head;
-use ww_tape::ItemsOwned;
 
 /// The dimension that names the bus a track's items are of.
 const BUS_DIMENSION: &str = "bus";
@@ -78,7 +78,7 @@ fn of(store: &Store, describers: &Describers, track: &TrackFacts) -> Option<Head
             let hover = "What the sound file this track was imported from says of itself.".to_owned();
             Some(HeadFacts { text: sw_sound::facts_text(&source), hover })
         }
-        ItemsOwned::ShrinkWrap(item) => {
+        ItemsOwned::ShrinkWrap(item) | ItemsOwned::WireWeaver { item: Some(item), .. } => {
             let holds = describers.of(item.krate.crate_id.as_str(), item.path.as_str())?.holds()?;
             let bus = track.dimensions.iter().find(|(name, _)| name == BUS_DIMENSION);
             let text = match bus.filter(|(_, bus)| !track.path.contains(bus)) {
