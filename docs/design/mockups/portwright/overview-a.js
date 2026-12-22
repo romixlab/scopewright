@@ -78,4 +78,4 @@ function pathCard(s) {
   return `<div class="card" style="width:${W + 2}px">${head(s)}<svg width="${W}" height="${H - 14}" viewBox="0 14 ${W} ${H - 14}">${g}</svg><footer>${f0}<span style="flex:1"></span>${never}</footer></div>`;
 }
 pathCard.drags = { limit: limitDrag() }; pathCard.keys = { limit: limitKey };
-page('Overview A · Path', 'The dongle as the wires it switches, from the computer to the device. A gap in a wire is the switch: a click on it closes or opens it. The limit is a line on the live current, dragged where it is needed.', cases(pathCard, Object.keys(CASES)));
+if (document.documentElement.dataset.page === 'overview-a') page('Overview A · Path', 'The dongle as the wires it switches, from the computer to the device. A gap in a wire is the switch: a click on it closes or opens it. The limit is a line on the live current, dragged where it is needed.', cases(pathCard, Object.keys(CASES)));

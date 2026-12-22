@@ -37,9 +37,11 @@ nav { display:flex; gap:2px; margin:0 0 14px; font:12px/18px Sans; } nav a { col
 /* svg text */
 svg { display:block; } svg * { pointer-events:none; } svg .hit { pointer-events:all; fill:transparent; } svg .hit[data-act] { cursor:pointer; } svg .hit[data-drag] { cursor:ew-resize; } svg .hit[data-drag=limit] { cursor:ns-resize; }
 svg .hit:focus { outline:none; } svg .hit:focus-visible { stroke:var(--accent); stroke-width:1.5; }
-svg .hit:hover, svg .hit.hl { fill:var(--ink); fill-opacity:.07; }
+svg .hit:hover, svg .hit.hl { fill:var(--ink); fill-opacity:.07; } svg .hit.hl { stroke:var(--ink3); stroke-width:1; }
 svg text { font:11px Mono; fill:var(--ink2); } svg .s { font:12px Sans; } svg .c { font:11px Sans; fill:var(--ink3); } svg .k { font:10px Mono; fill:var(--ink3); } svg .b { font-weight:700; fill:var(--ink); }
 svg .big { font:700 22px Mono; fill:var(--ink); } svg .mid { font:700 13px Mono; fill:var(--ink); } svg .u { fill:var(--ink3); font-weight:400; }
 /* tooltip */
 #tip { position:fixed; z-index:50; background:var(--raised); border:1px solid var(--ink4); border-radius:2px; box-shadow:var(--shadow); padding:6px 9px 7px; font:12px/16px Sans; max-width:320px; pointer-events:none; visibility:hidden; }
 #tip .t { display:flex; font:600 13px/17px Sans; } #tip .t b { margin-left:auto; padding-left:18px; font:700 12px/17px Mono; } #tip .l { color:var(--ink2); } #tip .f { margin-top:5px; padding-top:4px; border-top:1px solid var(--line); color:var(--ink3); font-size:11px; }
+.stip { position:absolute; z-index:5; background:var(--raised); border:1px solid var(--ink4); border-radius:2px; box-shadow:var(--shadow); padding:6px 9px 7px; font:12px/16px Sans; white-space:nowrap; pointer-events:none; }
+.stip .f { margin-top:5px; padding-top:4px; border-top:1px solid var(--line); color:var(--ink3); font-size:11px; } .stip .t { display:flex; align-items:center; font:600 13px/17px Sans; } .stip .t b { margin-left:auto; padding-left:18px; font:700 12px/17px Mono; } .stip .l { color:var(--ink2); } .stip .sq { width:9px; height:9px; margin-right:7px; }

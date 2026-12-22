@@ -28,4 +28,4 @@ async function shot(page, theme, scale) {
   const name = `${page}-${theme}${scale === 1 ? '' : '@' + scale}.png`; writeFileSync(join(out, name), Buffer.from(data, 'base64')); console.log(name, width, height);
   await send('Target.closeTarget', { targetId });
 }
-try { await Promise.all(pages.flatMap(p => ['dark', 'light'].flatMap(t => scales.map(z => shot(p, t, z))))); } finally { ws.close(); chrome.kill(); await new Promise(r => chrome.once('exit', r)); rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+try { await Promise.all(pages.flatMap(p => ['dark', 'light'].flatMap(t => scales.map(z => shot(p, t, z))))); } finally { ws.close(); chrome.kill(); await new Promise(r => chrome.once('exit', r)); rmSync(profile, { recursive: true, force: true, maxRetries: 9, retryDelay: 100, maxRetries: 5, retryDelay: 200 }); }

@@ -8,7 +8,7 @@ const dragX = (name, set) => (s, e, el) => { const b = el.querySelector(`[data-p
 const area = (x, y, w, h, tp, o = {}) => `<rect class="hit" x="${x}" y="${y}" width="${w}" height="${h}" rx="2"${tp}${o.p ? ` data-p="${o.p}"` : ''}${o.act ? ` data-act="${o.act}" tabindex="0" role="button"` : ''}${o.v != null ? ` data-v="${o.v}"` : ''}${o.drag ? ` data-drag="${o.drag}" tabindex="0" role="slider"` : ''}${o.l ? ` data-l="${o.l}"` : ''}${o.no ? ' style="cursor:not-allowed"' : ''}/>`;
 const wide = s => String(s).length * 6.05;
 // a section: a hairline, an icon in the first column, its name
-const sec = (y, W, ic, name, tone, right = '') => L(`M0 ${y + .5}H${W}`, V('line'), 1) + iconAt(ic, 10, y + 6, V(tone)) + T(32, y + 17, name, 's') + right;
+const sec = (y, W, ic, name, tone, right = '') => L(`M0 ${y + .5}H${W}`, V('line'), 1) + iconAt(ic, 10, y + 8, V(tone)) + T(32, y + 19, name, 's') + right;
 // a button that does something once
 function btn(x, y, w, label, tp, o = {}) {
   const st = o.st ?? 'ok', c = { ok: V('ink'), busy: V('info'), warn: V('warn'), bad: V('error') }[st] ?? V('ink4'), h = o.h ?? 24;
@@ -55,3 +55,4 @@ const never = (what, why) => `<span style="flex:1"></span><span class="why"${tip
 const frame = (s, W, H, g, foot, extra) => `<div class="card" style="width:${W + 2}px">${head(s, extra)}<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${HATCH}${g}</svg><footer>${foot}</footer></div>`;
 const footFor = s => s.link === 'gone' ? '<span class="t-error">Not on USB since 8 s.</span> The last values stay, greyed.' : s.note ? `<span class="t-warn">Refused.</span> ${esc(s.note)}` : s.link === 'wait' ? 'Reads the state of every part.' : '';
 const stOf = s => s.link === 'live' ? 'ok' : s.link;
+const still = (x, y, html) => `<div class="stip" style="left:${x}px;top:${y}px">${html}</div>`; // a tooltip drawn into a picture

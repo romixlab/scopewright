@@ -14,7 +14,7 @@ const P = {
   plug: '<rect x="1.500" y="4.500" width="11" height="5" rx="2.500"/><path d="M4.500 7h5"/>', chip: '<rect x="3.500" y="3.500" width="7" height="7"/><path d="M5.500 3.500v-2M8.500 3.500v-2M5.500 12.500v-2M8.500 12.500v-2M3.500 5.500h-2M3.500 8.500h-2M12.500 5.500h-2M12.500 8.500h-2"/>',
   gear: '<circle cx="7" cy="7" r="2"/><circle cx="7" cy="7" r="4.300" stroke-dasharray="1.900 1.480" stroke-width="2"/>', find: '<circle cx="7" cy="7" r="1.500" fill="currentColor"/><path d="M4 4a4.200 4.200 0 0 0 0 6M10 4a4.200 4.200 0 0 1 0 6M2 2.300a7 7 0 0 0 0 9.400M12 2.300a7 7 0 0 1 0 9.400"/>',
   cycle: '<path d="M1.500 4h3v6h5V4h3"/>', relay: '<path d="M1.500 9.500h3l5-5M9.500 9.500h3"/>', log: '<path d="M2 3.500h10M2 7h7M2 10.500h9"/>', fold: '<path d="M4 5.500 7 8.500l3-3"/>',
-  reset: '<path d="M3 5a4.700 4.700 0 1 1-.6 3.200M2.500 2v3.300h3.300"/>', update: '<path d="M7 2v7M4 6l3 3 3-3M2.500 12h9"/>', warn: '<path d="M7 2 12.500 11.500h-11ZM7 5.500v3M7 9.800v.6"/>',
+  watt: '<path d="M1.800 12V9l3.200-4 3 3 4.200-5.500V12Z"/>', reset: '<path d="M3 5a4.700 4.700 0 1 1-.6 3.200M2.500 2v3.300h3.300"/>', update: '<path d="M7 2v7M4 6l3 3 3-3M2.500 12h9"/>', warn: '<path d="M7 2 12.500 11.500h-11ZM7 5.500v3M7 9.800v.6"/>',
 };
 const icon = (k, c = 'currentColor', s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" style="color:${c};flex:none">${P[k]}</svg>`;
 const iconAt = (k, x, y, c = V('ink3')) => `<g transform="translate(${x} ${y})" fill="none" stroke="currentColor" stroke-width="1.3" style="color:${c}">${P[k]}</g>`;
@@ -139,7 +139,7 @@ function start() {
     tipEl.innerHTML = t.dataset.tip; const b = t.getBoundingClientRect(), r = tipEl.getBoundingClientRect();
     tipEl.style.left = Math.max(6, Math.min(b.left, innerWidth - r.width - 6)) + 'px'; tipEl.style.top = (b.bottom + 6 + r.height > innerHeight ? b.top - r.height - 6 : b.bottom + 6) + 'px'; tipEl.style.visibility = 'visible';
   });
-  if (!STILL) setInterval(() => LIVE.forEach((c, id) => { if (c.run) { tick(c.s); redraw(id); } }), 50);
+  if (!STILL) setInterval(() => LIVE.forEach((c, id) => { if (c.run) { (c.draw.tick ?? tick)(c.s); redraw(id); } }), 50);
 }
 const limitDrag = (x, y, h) => (s, e, el) => { // the limit follows the pointer on the trace's own scale, up to the 3.3 A the guard takes
   const b = el.querySelector('[data-plot]').getBoundingClientRect(), top = s.top0 ?? scaleTop(s), f = 1 - (e.clientY - b.top - 5) / (b.height - 8);
