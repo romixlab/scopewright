@@ -123,7 +123,8 @@ fn a_stopped_lanes_mark_grows_only_while_another_source_records() {
     let [since] = marks.as_slice() else {
         panic!("up to where the port stopped: {marks:?}")
     };
-    after_to(*since, (2 * S, 6 * S));
+    // the project ends past the tick of its last item, the stop at 6 s (eventfull TL-311)
+    after_to(*since, (2 * S, 6 * S + 1));
     assert_eq!(h.state().panel.not_recording(port), [], "the port recorded to the end");
 }
 

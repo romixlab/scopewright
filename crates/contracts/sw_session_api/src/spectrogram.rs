@@ -1,4 +1,4 @@
-//! The spectrogram of a sound track (TL-10): its settings, and what `session.analyses.list` lists of it.
+//! The spectrogram of a series track (TL-10): its settings, and what `session.analyses.list` lists of it.
 
 use crate::JobId;
 use sw_api_types::{TimeRange, TrackRef};

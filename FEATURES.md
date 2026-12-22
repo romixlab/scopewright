@@ -224,6 +224,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-304 Spectrogram levels setting](features/tl/TL-304-spectrogram-levels-setting.md): A setting picks the levels spectrograms show unless a lane's menu sets its own; all by default.
 - ✅ [TL-305 Lane menu applicability](features/tl/TL-305-lane-menu-applicability.md): A lane's Analyse and Operators menus grey the entries its kind does not take, with the reason on hover.
 - ✅ [TL-307 Analyses of any series](features/tl/TL-307-analyses-of-any-series.md): Spectrum, spectrogram, bursts and XY take a series of any number type, and the views follow the selection to every run.
+- ✅ [TL-315 A live recording's spectrogram keeps up](features/tl/TL-315-live-spectrogram.md): A spectrogram begun during a recording shows its lane at once and follows the newest sample, for any series.
 
 ## Decoding (`DEC`)
 
