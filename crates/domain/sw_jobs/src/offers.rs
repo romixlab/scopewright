@@ -51,7 +51,7 @@ pub struct Known {
 }
 
 /// The entries the lane of `track` offers, of `store`: a result's own settings and Remove where `track` is one, and
-/// the Analyse and Operators submenus' entries where `track` is a sound, a series or an events track.
+/// the Analyse and Operators submenus' entries, those that do not apply to `track`'s kind off with the reason.
 pub fn of(store: &Store, track: TrackId, known: &Known) -> Vec<Offer> {
     let mut entries = own_entries(known, store, track);
     entries.extend(analyse_entries(store, track));
@@ -73,7 +73,8 @@ pub fn span_offers(captures: &Captures, span: TimeRange, named: &[(TrackId, Stri
         let covered = runs_over(store, *track)
             .into_iter()
             .any(|run| crate::analysis::span::shown_covers(captures, TrackRef { run, track: *track }, span));
-        let analyses = analyse_entries(store, *track).into_iter().filter_map(|entry| span_entry(entry, span, *track));
+        let applies = analyse_entries(store, *track).into_iter().filter(|entry| entry.off.is_none());
+        let analyses = applies.filter_map(|entry| span_entry(entry, span, *track));
         entries.extend(analyses.map(|entry| {
             Offer {
                 menu: menu.clone(),
@@ -206,27 +207,45 @@ fn compute_entry<S>((id, kind): (&str, &Kind<S>), (store, track): (&Store, Track
     }
 }
 
-/// The Analyse entries of the lane of `track`: Spectrogram and Spectrum of a sound, Bursts and XY with of a series, Rate, Filter and Heat map of
-/// events. One the lane
-/// has already is offered again: another result lane beside it (TL-249).
+/// Why a sound's analyses are off on a lane of another kind.
+#[cfg(not(target_arch = "wasm32"))]
+const SOUND_ONLY: &str = "Only a sound has a spectrum: open this menu on the lane of a sound file or a recording.";
+/// Why a series' analyses are off on a lane of another kind.
+const SERIES_ONLY: &str = "Only a series has bursts: open this menu on a lane that draws samples as a line.";
+/// Why an events track's analyses are off on a lane of another kind.
+const EVENTS_ONLY: &str = "Only events are counted and listed: open this menu on an events lane.";
+
+/// The Analyse entries of the lane of `track`: Spectrogram and Spectrum of a sound, Bursts and XY with of a series,
+/// Rate, Filter, Heat map, Table and Histogram of events. Those of another kind of lane are off, saying which lane
+/// takes them; none for a track the store does not show. One the lane has already is offered again: another result
+/// lane beside it (TL-249).
 fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
+    if runs_over(store, track).is_empty() {
+        return Vec::new();
+    }
     let mut entries = Vec::new();
     #[cfg(not(target_arch = "wasm32"))]
-    if crate::spectrogram::sound_of(store, track).is_some() {
-        entries.push(crate::spectrogram::analyse_entry());
-        entries.push(crate::spectrum::analyse_entry());
+    {
+        let off = crate::spectrogram::sound_of(store, track).is_none().then_some(SOUND_ONLY);
+        entries.push(applied(crate::spectrogram::analyse_entry(), off));
+        entries.push(applied(crate::spectrum::analyse_entry(), off));
     }
-    if bursts::series_of(store, track).is_some() {
-        entries.push(bursts::analyse_entry());
-    }
+    let off = bursts::series_of(store, track).is_none().then_some(SERIES_ONLY);
+    entries.push(applied(bursts::analyse_entry(), off));
     entries.extend(crate::xy::analyse_entries(store, track));
-    if rate::events_of(store, track).is_some() {
-        entries.push(rate::analyse_entry());
-        entries.push(crate::filter::analyse_entry());
-        entries.push(crate::heat_map::analyse_entry());
-        entries.extend(view_entries());
-    }
+    let off = rate::events_of(store, track).is_none().then_some(EVENTS_ONLY);
+    let events = [
+        rate::analyse_entry(),
+        crate::filter::analyse_entry(),
+        crate::heat_map::analyse_entry(),
+    ];
+    entries.extend(events.into_iter().chain(view_entries()).map(|entry| applied(entry, off)));
     entries
+}
+
+/// `entry`, off for the reason `off` gives where its lane's kind does not take it.
+fn applied(entry: Offer, off: Option<&str>) -> Offer {
+    Offer { off: off.map(str::to_owned).or(entry.off), ..entry }
 }
 
 /// An events lane's Analyse ▸ Table and Histogram: each opens a widget bound to the track.

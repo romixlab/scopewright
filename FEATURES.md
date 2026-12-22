@@ -222,6 +222,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-301 Live level bars](features/tl/TL-301-live-level-bars.md): The audio input panel's level bars follow the signal at the screen's frame rate while the card records.
 - 📋 [TL-303 Spectrum command](features/tl/TL-303-spectrum-command.md): An agent asks for the spectrum of a span of a sound track and gets its peaks, as the Spectrum view shows them.
 - ✅ [TL-304 Spectrogram levels setting](features/tl/TL-304-spectrogram-levels-setting.md): A setting picks the levels spectrograms show unless a lane's menu sets its own; all by default.
+- ✅ [TL-305 Lane menu applicability](features/tl/TL-305-lane-menu-applicability.md): A lane's Analyse and Operators menus grey the entries its kind does not take, with the reason on hover.
 
 ## Decoding (`DEC`)
 

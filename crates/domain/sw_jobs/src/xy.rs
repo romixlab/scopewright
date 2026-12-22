@@ -16,10 +16,21 @@ pub const PREFIX: &str = "analyse.xy/";
 pub const CHANNELS_MAX: u16 = 16;
 
 /// The entries Analyse ▸ XY with of the lane of `track`, a series of real numbers: one per other channel of such a
-/// series of its run, by label, the lane's first channel across; one entry, off, where the run holds no other. None for
-/// a lane of another kind.
+/// series of its run, by label, the lane's first channel across; one entry, off, where the run holds no other, and
+/// one, off, for a lane of another kind.
 pub fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
-    let Some(run) = run_of(store, track) else { return Vec::new() };
+    let Some(run) = run_of(store, track) else {
+        return vec![Offer {
+            id: PREFIX.to_owned(),
+            label: XY_WITH.to_owned(),
+            hover: String::new(),
+            off: Some(
+                "Only a series of real numbers draws against another: open this menu on a lane that draws samples as a line.".to_owned(),
+            ),
+            menu: vec![ANALYSE.to_owned()],
+            checked: None,
+        }];
+    };
     let x = SeriesChannel { track, channel: 0 };
     let partners: Vec<(SeriesChannel, String)> = channels(store, run).into_iter().filter(|(y, _)| *y != x).collect();
     let entry = |id: String, label: String, off: Option<String>| Offer {

@@ -324,12 +324,13 @@ pub fn series_of(store: &Store, track: TrackId) -> Option<TrackRef> {
 }
 
 /// The Operators entries of the lane of `track`, given the session's operators `known`: Split channels, off with the
-/// reason where there is nothing to split; none for a lane that is no series.
+/// reason where there is nothing to split or the lane is no series; none for a track the store does not show.
 pub(crate) fn operator_entries(store: &Store, track: TrackId, known: &[OperatorInfoOwned]) -> Vec<Offer> {
-    let Some((_, input)) = series_in(store, track) else {
+    if analysis::runs_over(store, track).is_empty() {
         return Vec::new();
-    };
-    let hover = match input.channels.get() {
+    }
+    let input = series_in(store, track).map(|(_, input)| input);
+    let hover = match input.as_ref().map_or(0, |input| input.channels.get()) {
         0 | 1 => "Makes a track of each channel of this lane, where it has several.".to_owned(),
         channels => format!(
             "Makes {channels} tracks of this lane, one per channel, saved with the project. They follow a recording as it \
@@ -340,7 +341,10 @@ pub(crate) fn operator_entries(store: &Store, track: TrackId, known: &[OperatorI
         id: SPLIT.to_owned(),
         label: "Split channels".to_owned(),
         hover,
-        off: not_split(store, track, (&input, known)),
+        off: match &input {
+            Some(input) => not_split(store, track, (input, known)),
+            None => Some("Only a series has channels: open this menu on a lane that draws samples as a line.".to_owned()),
+        },
         menu: vec![OPERATORS.to_owned()],
         checked: None,
     }]
