@@ -14330,7 +14330,7 @@
             "Pair"
           ],
           "additionalProperties": false,
-          "description": "Two series tracks of one run: the XY view of one against the other (TL-262)."
+          "description": "Two series tracks on one clock: the XY view of one against the other (TL-262)."
         },
         {
           "type": "string",
