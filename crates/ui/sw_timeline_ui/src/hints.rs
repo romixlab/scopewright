@@ -127,6 +127,7 @@ pub(crate) fn lanes_rect(theme: &Theme, rect: egui::Rect, (layout, frame): (&Lay
         size: [rect.width(), rect.height()],
         sizes: &sizes,
         lanes: &lanes,
+        motion: None,
         lane: &|_, px| no_lane((), px),
         scroll: 0.0,
         markers: !frame.markers.is_empty(),

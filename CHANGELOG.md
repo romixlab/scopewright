@@ -16,9 +16,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The spectrogram of a track with several channels switches its channel in its lane's head (TL-284).
 - The setting `timeline.spectrogram_levels` picks the levels spectrograms show; a lane's menu overrides it (TL-304).
 - Several timelines of a project each keep their own window, zoom, playhead and scroll; the project keeps them (TL-316).
+- Lanes fold to one line, and their heads step to names or icons only (eventfull TL-313, TL-314).
 
 ### Changed
 
+- Every lane's head has its icon, name, light and scale in the same places (eventfull TL-312).
 - Keys, the SpaceMouse, jumps and the bottom bar go to the active timeline alone, and one timeline sounds at a time (TL-316).
 - A click in another timeline no longer seeks the one that plays (FILE-9).
 - Every lane ends where the project does, in a torn edge, with a quiet outside past it (eventfull TL-311).
