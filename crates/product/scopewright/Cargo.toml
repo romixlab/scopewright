@@ -11,6 +11,8 @@ publish = false
 # build.rs sets GIT_SHA and BUILD_TIME for --version and the build-info label
 
 [dependencies]
+# the decoders the app links, submitted to their host
+inventory = { workspace = true }
 eframe = { workspace = true, features = [
     "wgpu",          # the rendering backend: eventfull draws on wgpu only
     "default_fonts", # egui's built-in faces stay as the fallback behind the brand fonts

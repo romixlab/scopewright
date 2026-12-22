@@ -21,6 +21,7 @@ mod colour;
 mod compare;
 #[cfg(feature = "test-support")]
 mod counting_updater;
+mod decoders;
 mod demo;
 mod describe;
 mod devices;
@@ -60,6 +61,7 @@ mod reading;
 mod recent;
 mod record;
 mod recovery;
+mod regmaps;
 #[cfg(not(target_arch = "wasm32"))]
 mod renaming;
 mod root;
@@ -143,9 +145,6 @@ use wire_weaver::authorize::Authorized;
 use wire_weaver::slot::MountBackend;
 use ww_self::ApiBundleOwned;
 use ww_si::Nanos;
-
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_decode as _;
 
 /// The id of the process's first session, which it starts with.
 pub const SESSION: SessionId = SessionId(1);

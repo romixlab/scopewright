@@ -11,6 +11,8 @@ publish = false
 
 [dependencies]
 sw_items = { workspace = true }
+# the time of an item, a count of lost ones
+ww_si = { workspace = true, features = ["time", "counting"] }
 
 [lints]
 workspace = true

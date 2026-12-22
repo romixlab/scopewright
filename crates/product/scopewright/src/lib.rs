@@ -8,6 +8,7 @@
 
 pub mod app;
 mod arrange;
+mod decoders;
 mod edit;
 mod inputs;
 #[cfg(not(target_arch = "wasm32"))]
@@ -47,11 +48,8 @@ use sw_actors_ui as _;
 use sw_adc as _;
 use sw_audio_in_ui as _;
 use sw_can_ui as _;
-use sw_decode as _;
-use sw_decode_bq769x2 as _;
 use sw_decode_dbc as _;
 use sw_decode_ui as _;
-use sw_decode_usb_pd as _;
 use sw_devices_ui as _;
 use sw_gpio_ui as _;
 use sw_i2c_ui as _;

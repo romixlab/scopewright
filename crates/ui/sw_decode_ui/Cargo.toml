@@ -10,9 +10,21 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_api = { workspace = true }
+egui = { workspace = true }
+# the panel as a widget of the app's tiles: its entry in the open-widget menu, its saved form
+inventory = { workspace = true }
+serde = { workspace = true }
+typetag = { workspace = true }
+ve_widget = { workspace = true }
+# the parts a panel is drawn with
+ve_device = { workspace = true }
+sw_panels = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
 sw_capture = { workspace = true }
 sw_decode = { workspace = true }
+
+[dev-dependencies]
+sw_panel_testkit = { workspace = true }
 
 [lints]
 workspace = true

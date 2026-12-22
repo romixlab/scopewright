@@ -223,7 +223,8 @@ fn the_open_widget_menu_offers_the_app_s_panels() {
     assert!(open.contains(&("View/Open widget/session", "Spectrum")), "{open:?}");
     assert!(open.iter().any(|(_, title)| *title == sw_actors_ui::AGENTS_TITLE), "{open:?}");
     assert!(open.iter().any(|(_, title)| *title == sw_devices_ui::DEVICES_TITLE), "{open:?}");
-    assert_eq!(open.len(), 4, "{open:?}");
+    assert!(open.contains(&("View/Open widget", "Decoders")), "{open:?}");
+    assert_eq!(open.len(), 5, "{open:?}");
 }
 
 #[test]

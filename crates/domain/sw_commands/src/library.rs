@@ -1,6 +1,5 @@
-//! `library`: the I2C transaction lists saved per bus (I2C-1), in the library's I2C folder of `sw_i2c`'s shelf.
-// TODO(PLAT-12): serve the decoders from sw_decode once the decoder contract exists (DEC-1).
-// TODO(PLAT-12): serve the register maps from sw_regmap once it models bit fields, enumerations and scaling.
+//! `library`: the I2C transaction lists saved per bus (I2C-1), in the library's I2C folder of `sw_i2c`'s shelf; the
+//! decoders and the register maps from their own modules.
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lock::locked;
@@ -92,21 +91,26 @@ impl LibraryArea<'_> {
     }
 }
 
+/// `all` as the answer of a list, which holds at most `N`.
+fn listed<T, const N: usize>(all: Vec<T>) -> Reply<MaxLen<Vec<T>, N>> {
+    MaxLen::new(all).map_err(|_| Error::internal(format!("the library has more than {N}")).into())
+}
+
 impl sw_library_api::Library for LibraryArea<'_> {
     async fn decoders(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<DecoderInfoOwned>, 256>> {
-        Err(Error::unimplemented("library.decoders").into())
+        listed(crate::decoders::list()?)
     }
 
-    async fn decoder(&self, _cx: &CallContext, _id: MaxLen<String, 64>) -> Reply<DecoderDetailOwned> {
-        Err(Error::unimplemented("library.decoder").into())
+    async fn decoder(&self, _cx: &CallContext, id: MaxLen<String, 64>) -> Reply<DecoderDetailOwned> {
+        crate::decoders::detail(&id)
     }
 
     async fn regmaps(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<RegmapInfoOwned>, 256>> {
-        Err(Error::unimplemented("library.regmaps").into())
+        listed(crate::regmaps::list()?)
     }
 
-    async fn regmap(&self, _cx: &CallContext, _id: MaxLen<String, 64>, _from: Option<MaxLen<String, 64>>) -> Reply<RegmapPageOwned> {
-        Err(Error::unimplemented("library.regmap").into())
+    async fn regmap(&self, _cx: &CallContext, id: MaxLen<String, 64>, from: Option<MaxLen<String, 64>>) -> Reply<RegmapPageOwned> {
+        crate::regmaps::page(&id, from.as_ref().map(|from| from.as_str()))
     }
 
     async fn i2c_lists(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<SourceRefOwned>, I2C_LISTS_MAX>> {

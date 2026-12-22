@@ -2,5 +2,4 @@
 
 Decoders attached to tracks, their parameters, and decoded items as tables.
 
-Layer `ui`. Not written yet: the crate map (`crates.toml` at the root) reserves its name, its layer and its
-dependencies.
+Layer `ui`. `panel` is the Decoders panel (DEC-1).

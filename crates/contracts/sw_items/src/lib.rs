@@ -22,6 +22,8 @@ pub mod i2c;
 #[cfg(feature = "std")]
 mod i2c_text;
 pub mod layout;
+pub mod pd;
+pub mod registers;
 pub mod sound;
 pub mod tape;
 pub mod timeline;

@@ -10,7 +10,10 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# the decoders the app links
+inventory = { workspace = true }
 sw_capture = { workspace = true }
+sw_describe = { workspace = true }
 sw_decode_api = { workspace = true }
 sw_items = { workspace = true }
 sw_link = { workspace = true }
