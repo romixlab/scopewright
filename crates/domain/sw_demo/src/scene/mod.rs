@@ -73,6 +73,25 @@ pub enum LaneKind {
     FramesPerId,
 }
 
+impl LaneKind {
+    /// How the lane was made, in a few words and in a sentence, where its items do not tell.
+    pub fn made(self) -> Option<(String, &'static str)> {
+        match self {
+            Self::Spectrogram => Some((
+                format!("FFT {}", crate::synth::FFT),
+                "The spectrogram of the sound above: each column is an FFT of that many samples.",
+            )),
+            Self::Filtered => Some(("low-pass filter".to_owned(), "The PWM output's level through a low-pass filter.")),
+            Self::FilteredFrames => Some(("filter by ID".to_owned(), "The frames of the bus above whose identifier is in this range.")),
+            Self::FramesPerId => Some((
+                format!("{} IDs a row", crate::can::IDS_A_ROW),
+                "How many frames of each few identifiers the bus carried, over time.",
+            )),
+            Self::Bits | Self::Sound | Self::Pwm | Self::Frames => None,
+        }
+    }
+}
+
 /// Two series the scene draws against each other in an XY view: scene 4's filtered outputs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct XyPair {

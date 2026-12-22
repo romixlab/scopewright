@@ -77,5 +77,8 @@ fn received_chunks_draw_as_spans_labelled_by_their_text() {
     assert_eq!(h.state().panel.error(), None);
     let (tracks, _) = bench.tracks(tape);
     assert!(h.state().panel.lane_rect(tracks[0]).is_some(), "the rx lane is on screen");
+    let head = h.get_by_label("UART bytes").rect();
+    let lane = h.state().panel.lane_rect(tracks[0]).expect("on screen");
+    assert!(lane.y_range().contains(head.center().y), "TL-320: its head says what the lane holds");
     h.snapshot_options("uart_rx_track", &sw_ui_testkit::snapshot_options());
 }

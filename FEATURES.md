@@ -225,6 +225,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-305 Lane menu applicability](features/tl/TL-305-lane-menu-applicability.md): A lane's Analyse and Operators menus grey the entries its kind does not take, with the reason on hover.
 - ✅ [TL-307 Analyses of any series](features/tl/TL-307-analyses-of-any-series.md): Spectrum, spectrogram, bursts and XY take a series of any number type, and the views follow the selection to every run.
 - ✅ [TL-315 A live recording's spectrogram keeps up](features/tl/TL-315-live-spectrogram.md): A spectrogram begun during a recording shows its lane at once and follows the newest sample, for any series.
+- ✅ [TL-318 Lane fold settings](features/tl/TL-318-lane-fold-settings.md): Two settings say whether timeline lanes fold to one line and how high a folded lane is.
+- ✅ [TL-320 Lane heads say what the lane holds](features/tl/TL-320-lane-facts.md): Each lane's head says in a few words what the lane holds or how it was made, and explains it on hover.
 
 ## Decoding (`DEC`)
 

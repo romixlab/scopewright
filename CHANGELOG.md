@@ -15,9 +15,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An XY view that cannot show its pair says why and has a Remove button (TL-262).
 - The spectrogram of a track with several channels switches its channel in its lane's head (TL-284).
 - The setting `timeline.spectrogram_levels` picks the levels spectrograms show; a lane's menu overrides it (TL-304).
+- The settings `timeline.fold_lanes` and `timeline.folded_height` say whether lanes fold and how high they are (TL-318).
+- Each lane's head says what the lane holds or how it was made, with an explanation on hover (TL-320).
 
 ### Changed
 
+- Lane heads share one grid: a kind icon, the name and a line of facts; the head column narrows to icons (eventfull TL-312).
 - Every lane ends where the project does, in a torn edge, with a quiet outside past it (eventfull TL-311).
 - The XY view draws the runs that the selection covers; a cleared selection keeps the last (TL-262).
 - Breaking: an XY pair names a run per side; views saved by earlier versions ask to be removed (TL-307).

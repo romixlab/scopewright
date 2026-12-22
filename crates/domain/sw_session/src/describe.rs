@@ -1,7 +1,7 @@
 //! An act of the Who track as a person and an agent read it (AI-8, AI-20): its command, its class by outcome, who
 //! acted and on what authority.
 
-use sw_describe::{Describe, Description, ItemKind};
+use sw_describe::{Describe, Description, Holds, ItemKind};
 use sw_items::ITEMS_CRATE;
 use sw_items::act::{ACT_PATH, ActOwned, OutcomeOwned};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
@@ -33,6 +33,13 @@ fn class_of(outcome: &OutcomeOwned) -> u8 {
 impl Describe for ActDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: ITEMS_CRATE, path: ACT_PATH }
+    }
+
+    fn holds(&self) -> Option<Holds> {
+        Some(Holds {
+            text: "commands to hardware",
+            hover: "Each act of this actor on hardware: what it asked for, when, and what came of it.",
+        })
     }
 
     fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {

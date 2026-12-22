@@ -30,11 +30,25 @@ pub trait Describe: Send + Sync {
     /// payload that is no item of [Self::kind].
     fn describe(&self, payload: &[u8], flags: u32, digits: u8) -> Option<Description>;
 
+    /// What a lane of its items holds: the line in the lane's head. `None`, by default, shows the type's name there.
+    fn holds(&self) -> Option<Holds> {
+        None
+    }
+
     /// What the field `name` of its items measures, in plain words: the tooltip over a table's column. `None`, by
     /// default, leaves the field its name alone.
     fn about(&self, _name: &str) -> Option<&str> {
         None
     }
+}
+
+/// What a lane of one type of items holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Holds {
+    /// In a word or three: `CAN frames`.
+    pub text: &'static str,
+    /// In a sentence, on hover.
+    pub hover: &'static str,
 }
 
 /// An item as text: its line, its label for a narrow span, its class, the rows of its details and its fields.

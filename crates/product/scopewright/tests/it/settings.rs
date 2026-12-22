@@ -124,6 +124,8 @@ fn config_show_names_the_origin_of_each_value() {
         "updates.stall_timeout = 30  # default".to_owned(),
         "start.demo_loop = true  # default".to_owned(),
         r#"timeline.spectrogram_levels = "all"  # default"#.to_owned(),
+        "timeline.fold_lanes = true  # default".to_owned(),
+        "timeline.folded_height = 22  # default".to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }
@@ -329,6 +331,23 @@ fn the_spectrogram_levels_set_on_the_timeline_page_reach_the_lanes() {
     crate::keep::until(&mut h, "the lane's menu names the setting", |h| {
         h.query_by_label("Default (60 dB below the top)").is_some()
     });
+}
+
+/// The Timeline page sets how high a folded lane is (TL-318): 16 to 32 points, anything else is refused and kept out of
+/// the file.
+#[test]
+fn a_folded_lanes_height_set_on_the_timeline_page_stays_within_its_limits() {
+    let home = Home::with("");
+    let mut h = agents_page(home.layered(&[], &[]));
+    h.state_mut().open_settings("timeline");
+    h.run_steps(4);
+    enter(&mut h, "22", "28");
+    h.run_steps(4);
+    assert_eq!(h.state().settings().settings().timeline.folded_height.points(), 28);
+    assert_eq!(home.text(), "[timeline]\nfolded_height = 28\n");
+    enter(&mut h, "28", "90");
+    h.run_steps(4);
+    assert_eq!(home.text(), "[timeline]\nfolded_height = 28\n", "90 is refused");
 }
 
 #[test]
