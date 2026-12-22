@@ -52,6 +52,7 @@ mod notes;
 mod onto;
 #[cfg(not(target_arch = "wasm32"))]
 mod operators;
+mod place;
 #[cfg(not(target_arch = "wasm32"))]
 mod play;
 #[cfg(target_arch = "wasm32")]
@@ -63,6 +64,7 @@ mod rate;
 mod spans;
 #[cfg(not(target_arch = "wasm32"))]
 mod spectrum;
+mod start_page;
 mod table;
 mod transport;
 mod xy;
@@ -71,10 +73,10 @@ use comments::Sending;
 use drawn::{Chosen, Drawn, Menus, Now};
 use eventfull_timeline::theme;
 use eventfull_view::comments::CommentView;
-use eventfull_view::series::ValueAxis;
 use eventfull_view::status::LaneState;
 use eventfull_view::{PlayClock, Window};
 use head::Heads;
+use hints::Card;
 use play::Playback;
 #[cfg(target_arch = "wasm32")]
 use play_web as play;
@@ -82,7 +84,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::TrackId;
-use sw_api_types::ww_si::{Micros, Millis};
+use sw_api_types::ww_si::Millis;
 use sw_capture::eventfull_store::{LaneTrack, Store, StoreError};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
@@ -95,11 +97,11 @@ pub use app_bar::{AppBar, app_bar};
 pub use demo::{allow_demo, demo_plays_over, end_demo};
 pub use described::decoders;
 pub use glide::{glide_to_runs, glide_to_session};
-pub use hints::{DEMO_TITLE, EMPTY_TITLE, Start, shown_span, take_start, time_at};
+pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_start, time_at};
 pub use lane_folds::give_lane_folds;
 pub use levels::give_levels;
 pub use onto::{Onto, Zone, onto_at};
-pub use puck::{Puck, give_puck, given_puck};
+pub use puck::{Puck, forget_puck, give_puck, given_puck};
 pub use sw_demo::NAME as DEMO_NAME;
 
 /// Whether `widget` is the timeline panel.
@@ -131,6 +133,9 @@ const NOT_DRAWN: &str = "The timeline could not draw";
 /// The timeline panel: every track of the session's store, following the session's time while it records.
 #[derive(Default, Serialize, Deserialize)]
 pub struct TimelinePanel {
+    /// Where it stands in each project it showed: its window, playhead and lane scroll.
+    #[serde(default)]
+    places: place::Places,
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
@@ -167,21 +172,21 @@ pub struct TimelinePanel {
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     onto: onto::Hover,
-    /// Transient: the start page's demo loop while the session holds no track (PLAT-56).
+    /// Transient: its part in the start page, the demo loop included, while the session holds no track (PLAT-56).
     #[serde(skip)]
-    demo: demo::Demo,
+    start: start_page::StartPage,
     /// Transient: whether it is drawn, and its name with the bottom bar's transport (TL-286).
     #[serde(skip)]
     seen: transport::Seen,
 }
 
 /// What the person chose in a frame `shown` drew, and why it was not drawn; over the lanes of a session that holds no
-/// track yet, the hints under `card`, their title.
-fn chosen(ui: &mut egui::Ui, shown: Result<(Chosen, egui::Rect), String>, card: Option<&str>) -> (Chosen, Option<String>) {
+/// track yet, `card`.
+fn chosen(ui: &mut egui::Ui, shown: Result<(Chosen, egui::Rect), String>, card: Option<Card>) -> (Chosen, Option<String>) {
     match shown {
         Ok((chosen, lanes)) => {
-            if let Some(title) = card {
-                hints::empty(ui, lanes, title);
+            if let Some(card) = card {
+                card.show(ui, lanes);
                 ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
             }
             (chosen, None)
@@ -258,7 +263,7 @@ impl TimelinePanel {
 
     /// Whether the last frame drew what the store holds, its reads done.
     pub fn settled(&self) -> bool {
-        if let Some(settled) = self.demo.settled() {
+        if let Some(settled) = self.start.settled() {
             return settled;
         }
         self.drawn.as_ref().map_or(self.empty, |d| d.timeline.settled())
@@ -300,34 +305,6 @@ impl TimelinePanel {
         self.empty
     }
 
-    /// Time into the start page's demo loop while it plays (PLAT-56); none once it stopped or before it began.
-    pub fn demo_at(&self) -> Option<Micros<u32>> {
-        self.demo.at()
-    }
-
-    /// The points of the path the demo loop's XY tile draws, while its scene shows it (PLAT-59).
-    pub fn demo_xy_points(&self) -> Option<usize> {
-        self.demo.xy_points()
-    }
-
-    /// What drawing the demo loop's XY tile took in the last frame, while its scene shows it (PLAT-59).
-    pub fn demo_xy_cost(&self) -> Option<eventfull_timeline::xy::XyCost> {
-        self.demo.xy_cost()
-    }
-
-    /// The value axis each of the demo loop's lanes of `kind` was last drawn on, and how many marks the lane draws
-    /// where that axis widened (PLAT-63); empty while no scene shows such a lane.
-    pub fn demo_axes(&self, kind: sw_demo::LaneKind) -> Vec<(ValueAxis, usize)> {
-        let lanes = self.demo.series_lanes(kind);
-        lanes.filter_map(|lane| Some((lane.axis?, lane.widenings.len()))).collect()
-    }
-
-    /// Where the demo loop's newest time stands across the view, a share of its width from the left (PLAT-56); none
-    /// while no scene shows.
-    pub fn demo_place(&self) -> Option<f64> {
-        self.demo.place()
-    }
-
     /// Whether a sound file plays.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn plays(&self) -> bool {
@@ -361,7 +338,10 @@ impl TimelinePanel {
             let none = holds_none(commands.captures().store()).map_err(|e| e.to_string());
             self.empty = none == Ok(true);
             let menus = self.menus(commands);
-            self.drawn = Some(none.and_then(|_| Drawn::new(commands, (ctx, cx), (menus, &self.sending), self.seen.clock()))?);
+            self.drawn = Some(none.and_then(|_| {
+                let named = (self.seen.clock(), self.seen.id());
+                Drawn::new(commands, (ctx, cx), (menus, &self.sending), named, &self.places)
+            })?);
         }
         Ok(())
     }
@@ -378,7 +358,7 @@ impl TimelinePanel {
             empty: self.empty,
             runs_end: commands.runs_end().map_or(Tick(0), |end| Tick(end.raw())),
             folds: folds::Folds::of(commands),
-            demo: self.demo.plays(),
+            demo: self.start.plays(),
         }
     }
 
@@ -503,7 +483,7 @@ impl Widget for TimelinePanel {
             ui.ctx().request_repaint();
             return;
         }
-        let key = self.seen.draw(ui.ctx());
+        let key = self.seen.draw();
         if let Err(error) = self.rebuild(ui.ctx(), cx, &commands) {
             ui.label(format!("{NOT_DRAWN}: {error}"));
             self.error = Some(error);
@@ -520,29 +500,40 @@ impl Widget for TimelinePanel {
             records: now.records,
             id: commands.focused(),
             snapshots: commands.snapshots(),
+            timeline: key,
         };
         let mut ask = transport::take(ui.ctx(), key);
-        if self.demo.frame(ui, (cx, id), (&session, &mut ask), &drawn.view) {
-            transport::publish(ui.ctx(), key, self.demo.transport());
+        if self.start.frame(ui, (cx, id), (&session, &mut ask), &drawn.view) {
+            transport::publish(
+                ui.ctx(),
+                key,
+                self.start.transport().unwrap_or_else(|| transport::State::off(transport::NOTHING_TO_PLAY)),
+            );
             return;
         }
         // the loop starts and ends in its frame
-        let now = Now { demo: self.demo.plays(), ..now };
-        let card = now.card();
+        let now = Now { demo: self.start.plays(), ..now };
+        let card = self.start.card();
         let hosting = app_bar::Hosting::begin(ui.ctx(), id, &mut drawn.timeline);
-        let steered = drawn.steer(ui.ctx(), id);
+        let steered = drawn.steer(ui.ctx());
         let asked = drawn.asked(ask, (now, self.playback.lane_start()));
         drawn.fall(&falling);
         drawn.mark_failed(failed);
         let shown = drawn.show(ui, (now, &mut self.playback), (&commands, &heads));
         // the timeline's own keys play, pause and stop too
         let asked = asked.and(drawn.hold(now));
+        self.seen.play_alone(ui.ctx(), &mut drawn.view);
+        self.places.keep(drawn, now.records);
         hosting.end(ui.ctx(), drawn.timeline.bar_parts());
-        let at_rest = self.demo.plays().then(|| self.demo.transport());
-        transport::publish(ui.ctx(), key, at_rest.unwrap_or_else(|| transport::State::of(&drawn.view, drawn.run(now))));
+        // the loop at rest, or in another timeline
+        transport::publish(
+            ui.ctx(),
+            key,
+            self.start.transport().unwrap_or_else(|| transport::State::of(&drawn.view, drawn.run(now))),
+        );
         let (chosen, not_drawn) = chosen(ui, shown, card);
-        let rests = (drawn.view.cursor(), drawn.view.transport().holds() || self.playback.plays());
-        let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), rests);
+        let moving = drawn.view.transport().holds() || self.playback.plays();
+        let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&drawn.view, moving));
         self.error = unshared.or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {
@@ -580,7 +571,7 @@ impl Widget for TimelinePanel {
                 .map(|fault| (Status::Warn, format!("{fault}: sound files play without sound")))
                 .or_else(|| self.analysis_failed().map(|failed| (Status::Warn, failed.to_owned())))
                 .or_else(|| self.layout_failed().map(|failed| (Status::Warn, failed.to_owned())))
-                .or_else(|| self.demo.failed().map(|failed| (Status::Warn, failed.to_owned()))),
+                .or_else(|| self.start.failed().map(|failed| (Status::Warn, failed))),
         };
         FrameSpec {
             led,

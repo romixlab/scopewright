@@ -4,7 +4,7 @@
 //! then in a heat map of frames per identifier.
 
 use super::sound::press_with;
-use super::{PERSON, State, SteppingClock, harness_stepped};
+use super::{PERSON, Side, State, SteppingClock, harness_stepped};
 use crate::session::TestSession;
 use egui::{Event, Key, Modifiers, PointerButton, pos2};
 use egui_kittest::Harness;
@@ -17,7 +17,7 @@ use sw_api::sw_session_api::{SESSION_NAME_MAX, Session as _};
 use sw_api_types::ww_si::Micros;
 use sw_commands::Clock as _;
 use sw_demo::{Camera, Director};
-use sw_timeline_ui::{DEMO_TITLE, Start, TimelinePanel, take_start};
+use sw_timeline_ui::{DEMO_TITLE, ELSEWHERE, Start, TimelinePanel, take_start};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_snapshots::Resolver;
@@ -422,4 +422,153 @@ fn the_loop_follows_the_recording_at_four_fifths_of_the_view() {
     step_to(&mut h, Micros::new(4_000_000));
     let place = h.state().panel.demo_place().expect("a scene shows");
     assert!((place - 0.8).abs() < 0.05, "the newest time at {place}");
+}
+
+/// The labels of the start card's buttons.
+const ACTIONS: [&str; 4] = ["Connect a device", "Open a project", "Import a file", "Try the demo"];
+
+/// Opens a timeline beside the first; the demo records on, so nothing waits for its reads.
+fn open_second(h: &mut Harness<'_, State>) {
+    let mut side = Side::Timeline(Box::default());
+    side.widget().init(&h.state().cx);
+    h.state_mut().side = Some(side);
+    h.run_steps(2);
+}
+
+/// Two timelines side by side over an empty session, the demo loop allowed.
+fn demo_in_two() -> Harness<'static, State> {
+    let mut h = demo_sized(WIDE).0;
+    open_second(&mut h);
+    h
+}
+
+/// The timeline beside the first.
+fn second(s: &State) -> &TimelinePanel {
+    match &s.side {
+        Some(Side::Timeline(timeline)) => timeline,
+        _ => panic!("a second timeline beside the first"),
+    }
+}
+
+/// The pixels of the window's right half, where the second timeline is.
+fn right_half(h: &mut Harness<'_, State>) -> Vec<u8> {
+    let image = h.render().expect("the window renders");
+    let row = 4 * image.width() as usize;
+    image.as_raw().chunks_exact(row).flat_map(|row| row.iter().skip(row.len() / 2)).copied().collect()
+}
+
+#[test]
+fn two_timelines_of_an_empty_session_show_one_demo_and_one_card() {
+    let mut h = demo_in_two();
+    step_to(&mut h, Micros::new(1_000_000));
+    assert_eq!(second(h.state()).demo_at(), None, "the second plays no demo");
+    assert_eq!(h.query_all_by_label(DEMO_TITLE).count(), 1, "one start card");
+    assert_eq!(h.query_all_by_label(ELSEWHERE).count(), 1, "the second says what it will show");
+    for label in ACTIONS {
+        assert_eq!(h.query_all_by_label(label).count(), 1, "{label} once");
+    }
+
+    let (at, still) = (h.state().panel.demo_at(), right_half(&mut h));
+    for _ in 0..5 {
+        h.step();
+        assert!(right_half(&mut h) == still, "the second timeline stays still");
+    }
+    assert!(h.state().panel.demo_at() > at, "while the demo plays in the first");
+    h.snapshot_options("demo_two_timelines", &sw_ui_testkit::snapshot_options());
+}
+
+#[test]
+fn a_demo_goes_on_in_the_other_timeline_once_its_own_closes() {
+    let mut h = demo_in_two();
+    step_to(&mut h, Micros::new(20_000_000));
+    let at = h.state().panel.demo_at().expect("the demo plays in the first");
+    let Some(Side::Timeline(other)) = h.state_mut().side.take() else {
+        panic!("a second timeline beside the first")
+    };
+    h.state_mut().panel = *other;
+    until(&mut h, "the demo in the other", |h| h.state().panel.demo_at().is_some());
+    let now = h.state().panel.demo_at().expect("just asked");
+    assert!(now >= at && now.get() < at.get() + 500_000, "it goes on from {at:?}: {now:?}");
+    assert!(sound_shows(&h), "in the scene it was in");
+
+    // a paused one is handed on paused
+    open_second(&mut h);
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+    let held = h.state().panel.demo_at();
+    let Some(Side::Timeline(other)) = h.state_mut().side.take() else {
+        panic!("a second timeline beside the first")
+    };
+    h.state_mut().panel = *other;
+    h.run_steps(20);
+    assert_eq!(h.state().panel.demo_at(), held, "held where it was");
+}
+
+#[test]
+fn the_bottom_bar_drives_the_demo_while_the_other_timeline_is_active() {
+    let mut h = demo_in_two();
+    h.state_mut().bar = true;
+    h.run_steps(2);
+    press_with(&mut h, pos2(WIDE[0] * 0.75, 300.0), true, PointerButton::Primary);
+    press_with(&mut h, pos2(WIDE[0] * 0.75, 300.0), false, PointerButton::Primary);
+    h.run_steps(3);
+    let held = h.state().panel.demo_at().expect("a click pauses the demo");
+    h.run_steps(5);
+    assert_eq!(h.state().panel.demo_at(), Some(held), "paused");
+    // the bar's button is the lowest one: each timeline has its own bar above it
+    let bar = h
+        .query_all_by_label("Play")
+        .max_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y))
+        .expect("the bar's Play")
+        .rect();
+    press_with(&mut h, bar.center(), true, PointerButton::Primary);
+    press_with(&mut h, bar.center(), false, PointerButton::Primary);
+    h.run_steps(5);
+    assert!(h.state().panel.demo_at() > Some(held), "the bar plays it on");
+}
+
+/// With less height the start card leaves out its text, then sets its buttons in one row, then keeps its title alone.
+/// No part of it leaves the lanes.
+#[test]
+fn the_start_card_stays_inside_the_lanes_at_every_height() {
+    let mut h = demo();
+    let text = "Connect a device, press Record";
+    let mut seen = Vec::new();
+    for height in (120..=640).rev().step_by(20) {
+        h.set_size(egui::vec2(SIZE[0], height as f32));
+        h.run_steps(3);
+        // the timeline's own bar is under its lanes, the transport in it
+        let bar = h
+            .query_all_by_label("Play")
+            .chain(h.query_all_by_label("Pause"))
+            .next()
+            .expect("the transport")
+            .rect();
+        let count = |label: &str| {
+            let rects: Vec<_> = h.query_all_by_label_contains(label).map(|node| node.rect()).collect();
+            for rect in &rects {
+                assert!(rect.max.y <= bar.min.y, "{label} at {rect:?} runs over the bar at {bar:?}, {height} high");
+            }
+            rects
+        };
+        let (titles, texts) = (count(DEMO_TITLE).len(), count(text).len());
+        let buttons: Vec<_> = ACTIONS.iter().flat_map(|label| count(label).into_iter().take(1)).collect();
+        let in_a_row = buttons.len() == ACTIONS.len() && buttons.windows(2).all(|two| matches!(two, [a, b] if a.min.y == b.min.y));
+        let form = (
+            titles,
+            texts,
+            if in_a_row {
+                "row"
+            } else if buttons.is_empty() {
+                "none"
+            } else {
+                "stack"
+            },
+        );
+        if seen.last() != Some(&form) {
+            seen.push(form);
+        }
+    }
+    let forms = [(1, 1, "stack"), (1, 0, "stack"), (1, 0, "row"), (1, 0, "none")];
+    assert!(seen.starts_with(&forms), "text, then stack, then row go first: {seen:?}");
 }

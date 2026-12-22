@@ -1,7 +1,9 @@
 //! The empty timeline: the real ruler, time axis and lane area, with the ways to start inside the lane area, and the
 //! time under the pointer there for a file dropped on it (FILE-3).
 
+use egui::{RichText, TextStyle, TextWrapMode, WidgetText};
 use eventfull_time::{Rounding, Tick};
+use eventfull_timeline::active::{self, TimelineId};
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::Frame;
 use eventfull_timeline::window;
@@ -11,7 +13,7 @@ use eventfull_view::lanes::Lanes;
 use eventfull_view::{LayoutOwned, ViewState, Viewport};
 use sw_api_types::SessionTime;
 use sw_api_types::ww_si::Nanos;
-use ve_theme::{EmptyAction, EmptyState};
+use ve_theme::{EMPTY_STATE_WIDTH_MAX, EmptyAction, EmptyState, Tokens};
 
 /// What the panel is headed while the session has no track.
 pub const EMPTY_TITLE: &str = "No tracks yet";
@@ -54,9 +56,13 @@ pub fn take_start(ctx: &egui::Context) -> Option<Start> {
     ctx.data_mut(|data| data.remove_temp::<Option<Start>>(start_id()).flatten())
 }
 
-/// The lane area of the last frame, and the time along it.
+/// A timeline's lane area as last drawn, and the time along it.
 #[derive(Clone, Copy)]
 struct Mapped {
+    timeline: TimelineId,
+    /// The window that drew it, and the pass it did in.
+    viewport: egui::ViewportId,
+    pass: u64,
     /// Where the lanes are on screen.
     area: egui::Rect,
     /// Which way time runs.
@@ -67,19 +73,26 @@ struct Mapped {
     to: Tick,
 }
 
-/// The session time at the start and end edge of the timeline's lanes of the last frame; `None` when no timeline drew.
+/// The timelines drawn in the window `ctx` draws, the last drawn last.
+fn mapped(ctx: &egui::Context) -> Vec<Mapped> {
+    let all = ctx.data(|data| data.get_temp::<Vec<Mapped>>(time_id())).unwrap_or_default();
+    let viewport = ctx.viewport_id();
+    all.into_iter().filter(|mapped| mapped.viewport == viewport).collect()
+}
+
+/// The session time at the start and end edge of the active timeline's lanes, of the one drawn last while the window
+/// shows none; `None` when no timeline drew.
 pub fn shown_span(ctx: &egui::Context) -> Option<(SessionTime, SessionTime)> {
-    let mapped = ctx.data(|data| data.get_temp::<Mapped>(time_id()))?;
+    let (all, active) = (mapped(ctx), active::active(ctx));
+    let mapped = all.iter().find(|mapped| Some(mapped.timeline) == active).or(all.last())?;
     Some((SessionTime::new(Nanos::new(mapped.from.0)), SessionTime::new(Nanos::new(mapped.to.0))))
 }
 
-/// The session time under `pos` on the timeline's lanes of the last frame; `None` when `pos` is not over them, or
+/// The session time under `pos` on the lanes of the timeline there in the last frame; `None` when `pos` is over none, or
 /// no timeline drew.
 pub fn time_at(ctx: &egui::Context, pos: egui::Pos2) -> Option<SessionTime> {
-    let mapped = ctx.data(|data| data.get_temp::<Mapped>(time_id()))?;
-    if !mapped.area.contains(pos) {
-        return None;
-    }
+    let pass = ctx.cumulative_pass_nr();
+    let mapped = mapped(ctx).into_iter().rfind(|mapped| mapped.pass + 1 >= pass && mapped.area.contains(pos))?;
     let (along, len) = match mapped.orientation {
         Orientation::Horizontal => (pos.x - mapped.area.min.x, mapped.area.width()),
         Orientation::Vertical => (pos.y - mapped.area.min.y, mapped.area.height()),
@@ -124,8 +137,8 @@ pub(crate) fn lanes_rect(theme: &Theme, rect: egui::Rect, (layout, frame): (&Lay
     egui::Rect::from_min_max(rect.min + egui::vec2(area.x0, area.y0), rect.min + egui::vec2(area.x1, area.y1))
 }
 
-/// Keeps the time at the edges of `area` for [time_at].
-pub(crate) fn publish_pointer(ctx: &egui::Context, view: &ViewState, area: egui::Rect, orientation: Orientation) {
+/// Keeps the time at the edges of `area`, the lanes of `timeline`, for [time_at].
+pub(crate) fn publish_pointer(ctx: &egui::Context, timeline: TimelineId, view: &ViewState, area: egui::Rect, orientation: Orientation) {
     let len = match orientation {
         Orientation::Horizontal => area.width(),
         Orientation::Vertical => area.height(),
@@ -133,44 +146,181 @@ pub(crate) fn publish_pointer(ctx: &egui::Context, view: &ViewState, area: egui:
     let Some(vp) = Viewport::new(f64::from(len)) else { return };
     let edge = |along: f64| view.tick_at_px(along, vp, Rounding::NearestEven);
     if let (Ok(from), Ok(to)) = (edge(0.0), edge(f64::from(len))) {
-        ctx.data_mut(|data| data.insert_temp(time_id(), Mapped { area, orientation, from, to }));
+        let (viewport, pass) = (ctx.viewport_id(), ctx.cumulative_pass_nr());
+        let drawn = Mapped { timeline, viewport, pass, area, orientation, from, to };
+        ctx.data_mut(|data| {
+            let all = data.get_temp_mut_or_default::<Vec<Mapped>>(time_id());
+            // one closed or moved to another window goes
+            all.retain(|m| m.timeline != timeline && (m.viewport != viewport || m.pass + 1 >= pass));
+            all.push(drawn);
+        });
     }
 }
 
-/// What the lane area says while the session has no track: the ways to start, under `title`.
+/// What stands over the lanes of a session without a track.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Card {
+    /// The ways to start, under this title.
+    Start(&'static str),
+    /// A line: another timeline of the session shows the ways to start.
+    Elsewhere,
+}
+
+impl Card {
+    /// Draws it over `area`, the lanes.
+    pub(crate) fn show(self, ui: &mut egui::Ui, area: egui::Rect) {
+        match self {
+            Self::Start(title) => empty(ui, area, title),
+            Self::Elsewhere => elsewhere(ui, area),
+        }
+    }
+}
+
+/// What an empty timeline says while another one of its session shows the ways to start.
+pub const ELSEWHERE: &str = "The session's tracks show here too once there are some";
+
+/// The line [ELSEWHERE] in the middle of `area`, wrapped to it; nothing where it has no room.
+fn elsewhere(ui: &mut egui::Ui, area: egui::Rect) {
+    let t = Tokens::of_ui(ui);
+    let text = RichText::new(ELSEWHERE).font(t.type_scale.caption.font_id()).color(t.colors.text_muted);
+    let galley = WidgetText::from(text).into_galley(ui, Some(TextWrapMode::Wrap), area.width() - 2.0 * t.space.l, TextStyle::Body);
+    let rect = egui::Align2::CENTER_CENTER.align_size_within_rect(galley.size(), area);
+    if area.contains_rect(rect) {
+        ui.put(rect, egui::Label::new(galley));
+    }
+}
+
+/// What will show in the empty timeline, and how it gets there.
+const TEXT: &str = "Connect a device, press Record in the bottom bar and tick its sources: its streams show here while they are \
+                    recorded, and so does each act on hardware. Or open a project, import a file, or drop one here: its track \
+                    starts where you drop it.";
+
+/// The ways to start: each action's id, its label and what a click does.
+const ACTIONS: [(&str, &str, &str); 4] = [
+    (CONNECT, "Connect a device", "Shows the Devices page: pick a device the WireWeaver hub finds"),
+    (OPEN_PROJECT, "Open a project", "Pick a project (.wwt) to open; Ctrl+O does the same"),
+    (
+        IMPORT_FILE,
+        "Import a file",
+        "Pick a sound file (WAV, FLAC) to add as a track; File, Import has the other importers",
+    ),
+    (
+        DEMO,
+        "Try the demo",
+        "Opens every scene of the demo as a new untitled project, each scene a tape, with no hardware",
+    ),
+];
+
+/// How much of the start card the lanes have room for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fit {
+    /// The title, the text and the buttons one under the other.
+    Whole,
+    /// Without the text.
+    NoText,
+    /// The title over the buttons in one row.
+    Row,
+    /// The title alone.
+    Title,
+    /// Not even the title.
+    Nothing,
+}
+
+/// The sizes of the start card's parts, in points.
+struct Parts {
+    title: egui::Vec2,
+    /// The text's height, wrapped to the card's width.
+    text: f32,
+    /// The size of each button on its own.
+    buttons: Vec<egui::Vec2>,
+    /// The height of a button in the stack.
+    row: f32,
+    gap: egui::Vec2,
+}
+
+impl Parts {
+    /// Measures them for a card as wide as `room`, headed `title`.
+    fn of(ui: &egui::Ui, t: &Tokens, (title, room): (&str, f32)) -> Self {
+        let pad = ui.spacing().button_padding;
+        let size =
+            |text: RichText, wrap: f32| WidgetText::from(text).into_galley(ui, Some(TextWrapMode::Wrap), wrap, TextStyle::Body).size();
+        let wide = room.min(EMPTY_STATE_WIDTH_MAX);
+        let button = |label: &str| {
+            let text = WidgetText::from(label).into_galley(ui, Some(TextWrapMode::Extend), f32::INFINITY, TextStyle::Button);
+            let least = egui::vec2(0.0, ui.spacing().interact_size.y);
+            (text.size() + 2.0 * pad).max(least)
+        };
+        let buttons: Vec<_> = ACTIONS.iter().map(|(_, label, _)| button(label)).collect();
+        Self {
+            title: size(title_text(t, title), wide),
+            text: size(RichText::new(TEXT), wide).y,
+            row: buttons.iter().map(|b| b.y).fold(t.chrome.row, f32::max),
+            buttons,
+            gap: ui.spacing().item_spacing,
+        }
+    }
+
+    /// The size of the buttons side by side.
+    fn side_by_side(&self) -> egui::Vec2 {
+        let gaps = self.gap.x * (self.buttons.len() as f32 - 1.0);
+        let height = self.buttons.iter().map(|b| b.y).fold(0.0, f32::max);
+        egui::vec2(self.buttons.iter().map(|b| b.x).sum::<f32>() + gaps, height)
+    }
+
+    /// The height of the title over the buttons side by side.
+    fn row_card(&self, t: &Tokens) -> f32 {
+        self.title.y + t.space.s + self.side_by_side().y
+    }
+
+    /// The most of the card that `area` has room for.
+    fn fit(&self, t: &Tokens, area: egui::Vec2) -> Fit {
+        let stacked = self.buttons.len() as f32 * (self.row + self.gap.y + t.space.m);
+        // the stack starts a share down its room, so it fits only in more than its own height
+        let bare = (area.y * TOP_SHARE).max(t.space.l) + self.title.y + self.gap.y + t.space.l + stacked;
+        if bare + t.space.s + self.text + self.gap.y <= area.y {
+            Fit::Whole
+        } else if bare <= area.y {
+            Fit::NoText
+        } else if self.row_card(t) <= area.y && self.side_by_side().x <= area.x {
+            Fit::Row
+        } else if self.title.y <= area.y && self.title.x <= area.x {
+            Fit::Title
+        } else {
+            Fit::Nothing
+        }
+    }
+}
+
+/// How far down its room an [EmptyState] starts, as a share of its height.
+const TOP_SHARE: f32 = 0.22;
+
+/// The start card's title `title` in its font.
+fn title_text(t: &Tokens, title: &str) -> RichText {
+    RichText::new(title).font(t.type_scale.title.font_id()).color(t.colors.title)
+}
+
+/// What the lane area says while the session has no track: the ways to start, under `title`. With less height it
+/// leaves out its text, then sets its buttons in one row, then keeps the title alone; it never leaves `area`.
 pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect, title: &str) {
-    let shown = ui
+    let t = Tokens::of_ui(ui);
+    let parts = Parts::of(ui, &t, (title, area.width()));
+    let fit = parts.fit(&t, area.size());
+    let clicked = ui
         .scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
-            EmptyState::new(title)
-                .text(
-                    "Connect a device, press Record in the bottom bar and tick its sources: its streams show here while \
-                     they are recorded, and so does each act on hardware. Or open a project, import a file, or drop one \
-                     here: its track starts where you drop it.",
-                )
-                .action(EmptyAction::new(
-                    CONNECT,
-                    "Connect a device",
-                    "Shows the Devices page: pick a device the WireWeaver hub finds",
-                ))
-                .action(EmptyAction::new(
-                    OPEN_PROJECT,
-                    "Open a project",
-                    "Pick a project (.wwt) to open; Ctrl+O does the same",
-                ))
-                .action(EmptyAction::new(
-                    IMPORT_FILE,
-                    "Import a file",
-                    "Pick a sound file (WAV, FLAC) to add as a track; File, Import has the other importers",
-                ))
-                .action(EmptyAction::new(
-                    DEMO,
-                    "Try the demo",
-                    "Opens every scene of the demo as a new untitled project, each scene a tape, with no hardware",
-                ))
-                .show(ui)
+            ui.set_clip_rect(ui.clip_rect().intersect(area));
+            match fit {
+                Fit::Whole => stack(ui, EmptyState::new(title).text(TEXT)),
+                Fit::NoText => stack(ui, EmptyState::new(title)),
+                Fit::Row => row(ui, &t, (title, area), &parts),
+                Fit::Title => {
+                    ui.put(area, egui::Label::new(title_text(&t, title)));
+                    None
+                }
+                Fit::Nothing => None,
+            }
         })
         .inner;
-    let start = match shown.clicked.as_deref() {
+    let start = match clicked.as_deref() {
         Some(CONNECT) => Some(Start::Connect),
         Some(OPEN_PROJECT) => Some(Start::OpenProject),
         Some(IMPORT_FILE) => Some(Start::ImportAudio),
@@ -180,4 +330,26 @@ pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect, title: &str) {
     if start.is_some() {
         ui.ctx().data_mut(|data| data.insert_temp(start_id(), start));
     }
+}
+
+/// Draws `card` with its buttons one under the other; the id of the one clicked.
+fn stack(ui: &mut egui::Ui, card: EmptyState) -> Option<String> {
+    let actions = ACTIONS.into_iter().map(|(id, label, help)| EmptyAction::new(id, label, help));
+    actions.fold(card, EmptyState::action).show(ui).clicked
+}
+
+/// Draws the title over the buttons in one row, in the middle of `area`; the id of the one clicked.
+fn row(ui: &mut egui::Ui, t: &Tokens, (title, area): (&str, egui::Rect), parts: &Parts) -> Option<String> {
+    let top = area.center().y - parts.row_card(t) / 2.0;
+    let head = egui::Rect::from_center_size(egui::pos2(area.center().x, top + parts.title.y / 2.0), parts.title);
+    ui.put(head, egui::Label::new(title_text(t, title)));
+    let mut at = egui::pos2(area.center().x - parts.side_by_side().x / 2.0, head.bottom() + t.space.s);
+    let mut clicked = None;
+    for ((id, label, help), size) in ACTIONS.into_iter().zip(&parts.buttons) {
+        if ui.put(egui::Rect::from_min_size(at, *size), egui::Button::new(label)).on_hover_text(help).clicked() {
+            clicked = Some(id.to_owned());
+        }
+        at.x += size.x + parts.gap.x;
+    }
+    clicked
 }

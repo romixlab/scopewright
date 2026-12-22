@@ -1,9 +1,10 @@
 //! Where the timeline goes by itself. It opens on the span of its session's recordings ([open], PLAT-8). It glides to
-//! the files File, Import read (FILE-5): the app gives their runs ([glide_to_runs]), and the timeline drawn next fits
+//! the files File, Import read (FILE-5): the app gives their runs ([glide_to_runs]), and the active timeline fits
 //! the span they cover together, over the theme's glide. An opened demo's scenes it glides to all together
 //! ([glide_to_session], PLAT-60).
 
 use core::time::Duration;
+use eventfull_timeline::active;
 use eventfull_timeline::theme::Theme;
 use eventfull_view::{ViewContext, ViewState};
 use sw_api_types::RunId;
@@ -18,7 +19,7 @@ fn runs_id() -> egui::Id {
     egui::Id::new("sw_timeline_ui::glide_runs")
 }
 
-/// Gives the timelines `runs` to glide to: the next one drawn fits the span they cover with the runs given before it.
+/// Gives the timelines `runs` to glide to: the active one fits the span they cover with the runs given before it.
 /// Past 64 waiting, the rest are not glided to.
 pub fn glide_to_runs(ctx: &egui::Context, runs: &[RunId]) {
     if runs.is_empty() {
@@ -36,20 +37,21 @@ fn session_id() -> egui::Id {
     egui::Id::new("sw_timeline_ui::glide_session")
 }
 
-/// Asks the timeline drawn next to glide to every closed run of its session, as to an opened demo's scenes.
+/// Asks the active timeline to glide to every closed run of its session, as to an opened demo's scenes.
 pub fn glide_to_session(ctx: &egui::Context) {
     ctx.data_mut(|data| data.insert_temp(session_id(), true));
 }
 
 /// Puts `view`, new, on the recordings of `commands`' session, as an opened project shows them, and links it to
-/// `context`: a window the context has from before, as of a tab come back to, stands instead. A session that records
-/// keeps the live window.
+/// `context` with a window and a playhead of its own: where the context has a window, as of the timeline active
+/// beside it, `view` starts there instead. A session that records keeps the live window.
 pub(crate) fn open(view: &mut ViewState, commands: &Commands, context: &ViewContext) -> Result<(), String> {
     let recorded = if commands.records() { None } else { commands.runs_span() };
     if let Some(span) = recorded.and_then(|(start, end)| TickSpan::new(Tick(start.raw()), Tick(end.raw()))) {
         view.set_glide_length(Duration::ZERO);
         view.fit(span).map_err(|e| e.to_string())?;
     }
+    view.set_own_place(true);
     view.link(context).map_err(|e| e.to_string())
 }
 
@@ -59,8 +61,12 @@ fn take(ctx: &egui::Context) -> Vec<RunId> {
 }
 
 impl crate::drawn::Drawn {
-    /// Starts a glide to the span the runs given cover, of those `commands`' session lists, as long as `theme` says.
+    /// Starts a glide to the span the runs given cover, of those `commands`' session lists, as long as `theme` says:
+    /// the active timeline of the window alone.
     pub(crate) fn glide_to_given(&mut self, ctx: &egui::Context, commands: &Commands, theme: &Theme) -> Result<(), String> {
+        if active::active(ctx).is_some_and(|id| id != self.timeline.id()) {
+            return Ok(());
+        }
         let session = ctx.data_mut(|data| data.remove_temp::<bool>(session_id())).unwrap_or_default();
         let session = session.then(|| commands.runs_span()).flatten();
         let spans = take(ctx).into_iter().filter_map(|run| commands.run_span(run)).chain(session);

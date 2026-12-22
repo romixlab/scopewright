@@ -1,5 +1,5 @@
 //! The transport of the app's bottom bar (TL-286): play or pause, stop, rewind, loop, speed and the playhead's place,
-//! shown on every page and tab, whichever timeline plays.
+//! shown on every page and tab, of the active timeline.
 //!
 //! The window's bar and its timelines meet in egui's data, per viewport. Each timeline of the window says each frame
 //! where its transport stands ([publish]), drawn or not; the bar shows one of them ([transport]) and a click comes
@@ -14,6 +14,7 @@ mod bar;
 mod unseen;
 
 use eventfull_time::FloatSecs;
+use eventfull_timeline::active::{self, TimelineId};
 use eventfull_view::arrange::run_offset;
 use eventfull_view::{Speed, ViewState};
 use sw_capture::{Tick, TickSpan};
@@ -200,25 +201,10 @@ impl Replay {
     }
 }
 
-/// A timeline's name between it and its window's bar, given once.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Key(u64);
-
-impl Key {
-    /// A name no other timeline of `ctx` has.
-    pub(crate) fn new(ctx: &egui::Context) -> Self {
-        ctx.data_mut(|d| {
-            let next = d.get_temp_mut_or_default::<u64>(egui::Id::new("sw_timeline_ui::transport_key"));
-            *next = next.wrapping_add(1);
-            Self(*next)
-        })
-    }
-}
-
 /// A timeline's transport as it last said.
 #[derive(Debug, Clone)]
 struct Published {
-    key: Key,
+    key: TimelineId,
     state: State,
     /// Whether it said so since the bar last drew.
     fresh: bool,
@@ -227,7 +213,7 @@ struct Published {
 /// A click on the bar.
 #[derive(Debug, Clone, Copy)]
 struct Asked {
-    of: Key,
+    of: TimelineId,
     ask: Ask,
     /// The viewport's frame of the click, as egui counts them.
     frame: u64,
@@ -239,7 +225,7 @@ struct Shared {
     /// The timelines that said where their transport stands in this frame or the one before.
     timelines: Vec<Published>,
     /// The timeline the bar shows.
-    shown: Option<Key>,
+    shown: Option<TimelineId>,
     /// A click on the bar, until the timeline takes it.
     ask: Option<Asked>,
     /// Where the bar's slot is this frame, once drawn.
@@ -254,18 +240,23 @@ fn shared<R>(ctx: &egui::Context, f: impl FnOnce(&mut Shared) -> R) -> R {
     ctx.data_mut(|d| f(d.get_temp_mut_or_default::<Shared>(key)))
 }
 
-/// The transport of the window's timeline, for its bottom bar: of the one that plays, else of the one shown last.
+/// The transport of the window's timeline, for its bottom bar: of the active one, and where the window shows none now,
+/// of the one that plays, else of the one shown last.
 ///
 /// The window calls it once per frame, before it draws its bar.
 pub fn transport(ctx: &egui::Context) -> TransportBar {
+    let active = active::active(ctx);
     shared(ctx, |s| {
         s.slot = None;
         // One frame without a word is a page change: the widget's logic speaks from the next one on.
         s.timelines.retain_mut(|timeline| core::mem::take(&mut timeline.fresh));
         s.ask = s.ask.filter(|asked| s.timelines.iter().any(|timeline| timeline.key == asked.of));
         let kept = s.timelines.iter().find(|timeline| Some(timeline.key) == s.shown);
-        let shown = kept
-            .filter(|timeline| timeline.state.playing.is_some())
+        let shown = s
+            .timelines
+            .iter()
+            .find(|timeline| Some(timeline.key) == active)
+            .or_else(|| kept.filter(|timeline| timeline.state.playing.is_some()))
             .or_else(|| s.timelines.iter().find(|timeline| timeline.state.playing.is_some()))
             .or(kept)
             .or_else(|| s.timelines.first());
@@ -276,7 +267,7 @@ pub fn transport(ctx: &egui::Context) -> TransportBar {
 }
 
 /// Says where the transport of the timeline `key` stands, for the bar of the window `ctx` draws.
-pub(crate) fn publish(ctx: &egui::Context, key: Key, state: State) {
+pub(crate) fn publish(ctx: &egui::Context, key: TimelineId, state: State) {
     shared(ctx, |s| match s.timelines.iter_mut().find(|timeline| timeline.key == key) {
         Some(timeline) => (timeline.state, timeline.fresh) = (state, true),
         None => s.timelines.push(Published { key, state, fresh: true }),
@@ -285,7 +276,7 @@ pub(crate) fn publish(ctx: &egui::Context, key: Key, state: State) {
 
 /// What a click on the bar in an earlier frame asked of the timeline `key`, once: a frame egui draws in two passes
 /// sees its click in both, so the click's own frame gives nothing.
-pub(crate) fn take(ctx: &egui::Context, key: Key) -> Option<Ask> {
+pub(crate) fn take(ctx: &egui::Context, key: TimelineId) -> Option<Ask> {
     let frame = ctx.cumulative_frame_nr();
     shared(ctx, |s| {
         let ask = s.ask.filter(|asked| asked.of == key && asked.frame != frame).map(|asked| asked.ask);
