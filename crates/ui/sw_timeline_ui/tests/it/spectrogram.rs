@@ -141,6 +141,17 @@ fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_i
     h.run_steps(2);
 
     open_menu(&mut h, output);
+    choose(&mut h, "Analyse ⏵");
+    for other in ["Spectrogram", "Bursts", "XY with", "Rate"] {
+        assert!(h.get_by_label(other).accesskit_node().is_disabled(), "{other} reads no spectrogram (TL-305)");
+    }
+    h.get_by_label("Rate").hover();
+    h.run_steps(60);
+    assert!(h.query_by_label_contains("Only events are counted").is_some(), "the reason on hover");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+
+    open_menu(&mut h, output);
     choose(&mut h, "FFT size ⏵");
     let ticked = |h: &Harness<'_, State>, label: &str| h.get_by_label(label).accesskit_node().toggled();
     assert_eq!(ticked(&h, "4096 points"), Some(Toggled::True), "the size that holds");
@@ -308,7 +319,7 @@ fn the_bands_save_keeps_an_unsaved_spectrogram_with_the_project() {
 }
 
 /// The window's height that shows a spectrogram lane's whole menu.
-const MENU_ROOM_PX: f32 = 1_000.0;
+const MENU_ROOM_PX: f32 = 1_440.0;
 
 /// A right click on the spectrogram's lane body opens its lane's menu (TL-257). The menu offers colour maps, not a
 /// lane colour; a map picked there stays with the lane's settings and draws the lane anew.

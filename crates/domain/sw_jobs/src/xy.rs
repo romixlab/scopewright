@@ -22,9 +22,20 @@ pub const CHANNELS_MAX: u16 = 16;
 
 /// The entries Analyse ▸ XY with of the lane of `track`, a series of real numbers: one per other channel of such a
 /// series at the same time on the same clock, by label, the lane's first channel across; one entry, off, where there is
-/// no other. None for a lane of another kind.
+/// no other, and one, off, for a lane of another kind.
 pub fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
-    let Some(x) = across(store, track) else { return Vec::new() };
+    let Some(x) = across(store, track) else {
+        return vec![Offer {
+            id: PREFIX.to_owned(),
+            label: XY_WITH.to_owned(),
+            hover: String::new(),
+            off: Some(
+                "Only a series of real numbers draws against another: open this menu on a lane that draws samples as a line.".to_owned(),
+            ),
+            menu: vec![ANALYSE.to_owned()],
+            checked: None,
+        }];
+    };
     let partners: Vec<_> = tracks_of(store)
         .into_iter()
         .flat_map(|track| channels(store, x, track))

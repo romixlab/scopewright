@@ -20,6 +20,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - The XY view draws the runs that the selection covers; a cleared selection keeps the last (TL-262).
 - Breaking: an XY pair names a run per side; views saved by earlier versions ask to be removed (TL-307).
+- A lane's Analyse and Operators menus list every entry, grey with a reason where its kind does not fit (TL-305).
 - Spectrograms show every level by default, not 90 dB below their top (TL-304).
 - Opening a project, also from Recent, or making a new one replaces an untitled project nobody touched (PLAT-73).
 
