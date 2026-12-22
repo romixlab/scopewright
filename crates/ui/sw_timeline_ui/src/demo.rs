@@ -350,7 +350,7 @@ impl Playing {
             state.playing = self.plays(scene).then_some(Speed::FORWARD);
             return state;
         };
-        let mut state = State::of(&shown.view, TickSpan::new(Tick(0), self.director.run_end()));
+        let mut state = State::of(&shown.view, TickSpan::new(Tick(0), self.director.run_end()), false);
         // the loop starts anew wherever it stands
         state.off.rewind = None;
         state

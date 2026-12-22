@@ -137,7 +137,7 @@ impl TimelinePanel {
             self.error = Some(error);
         }
         if let Some(drawn) = &self.drawn {
-            publish(ctx, key, State::of(&drawn.view, drawn.run(now)));
+            publish(ctx, key, State::of(&drawn.view, drawn.run(now), now.records));
         }
     }
 

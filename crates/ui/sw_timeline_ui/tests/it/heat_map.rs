@@ -62,9 +62,9 @@ fn started(h: &mut Harness<'_, State>, commands: &Commands, bursts: TrackRef) ->
     panic!("the heat map was not counted");
 }
 
-/// Whether the lane menu's "Low end on top" is ticked.
+/// Whether the lane menu's Low end stands at "Top".
 fn on_top(h: &Harness<'_, State>) -> Option<Toggled> {
-    h.get_by_label("Low end on top").accesskit_node().toggled()
+    h.get_by_label("Top").accesskit_node().toggled()
 }
 
 #[test]
@@ -77,9 +77,9 @@ fn a_heat_map_with_its_low_end_on_top_draws_so_until_its_menu_turns_it() {
 
     open_menu(&mut h, lane);
     assert_eq!(on_top(&h), Some(Toggled::True), "the settings set it as the lane first showed");
-    h.get_by_label("Low end on top").scroll_to_me();
+    h.get_by_label("Bottom").scroll_to_me();
     h.run_steps(4);
-    h.get_by_label("Low end on top").click();
+    h.get_by_label("Bottom").click();
     h.run_steps(2);
     assert_eq!(on_top(&h), Some(Toggled::False), "turned in the menu");
     h.key_press(egui::Key::Escape);

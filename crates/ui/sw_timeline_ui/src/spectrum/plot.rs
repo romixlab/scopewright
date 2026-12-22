@@ -5,6 +5,7 @@ use super::{FftSize, Look, Window};
 use egui_plot::{GridInput, GridMark, HoverPosition, Legend, Line, Plot, PlotPoints};
 use sw_sound::Spectrum;
 use ve_theme::Tokens;
+use ve_theme::segments::{self, Segment, Segments};
 
 /// The lowest level drawn, in dB at full scale: a bin of no power, digital silence, sits on it.
 const FLOOR_DB: f64 = -160.0;
@@ -19,45 +20,86 @@ const COLUMNS_MAX: f32 = 16_384.0;
 /// The multiples of a decade a log axis labels.
 const LOG_LABELS: [f64; 3] = [1.0, 2.0, 5.0];
 
+/// Height of the toolbar's rows, points.
+const TOOLBAR_PX: f32 = 24.0;
+
+/// A segment of the toolbar.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tool {
+    /// Keeps the span shown.
+    Hold,
+    /// The FFT's size.
+    Fft,
+    /// The window of each frame.
+    Window,
+    /// Frequency on a log axis.
+    LogFrequency,
+}
+
 /// The toolbar: Hold, the FFT's size, the window and the log axis, each with what it does. `computing` says that a
 /// change shows once the computation ends.
 pub(super) fn toolbar(ui: &mut egui::Ui, look: &mut Look, computing: bool) {
-    ui.horizontal_wrapped(|ui| {
-        ui.toggle_value(&mut look.hold, "Hold").on_hover_text(
-            "Keeps the span shown while you select others on the timeline. Off, the view computes the spectrum of each \
-             new selection.",
-        );
-        egui::ComboBox::from_id_salt("spectrum.fft")
-            .selected_text(format!("FFT {}", look.fft.points().get()))
-            .show_ui(ui, |ui| {
-                for size in FftSize::all() {
-                    let points = size.points().get();
-                    ui.selectable_value(&mut look.fft, size, format!("{points} points")).on_hover_text(format!(
-                        "Frames of {points} samples: {} frequency bins, finer in frequency as it grows. A span shorter \
-                         than a frame takes the largest power of two it holds.",
-                        points / 2 + 1
-                    ));
-                }
-            })
-            .response
-            .on_hover_text("The FFT's size in points: the frequency resolution is the sample rate over it.");
-        egui::ComboBox::from_id_salt("spectrum.window")
-            .selected_text(look.window.name())
-            .show_ui(ui, |ui| {
+    let tokens = Tokens::of_ui(ui);
+    let foot = egui::Stroke::new(tokens.stroke.thin, tokens.colors.line);
+    segments::strip(ui, TOOLBAR_PX, (tokens.colors.surface, foot), |ui| {
+        let out = tools(*look).show(ui);
+        match out.picked {
+            Some(Tool::Hold) => look.hold = !look.hold,
+            Some(Tool::LogFrequency) => look.log_frequency = !look.log_frequency,
+            Some(Tool::Fft | Tool::Window) | None => {}
+        }
+        if let Some(button) = out.segment(&Tool::Fft) {
+            egui::Popup::menu(button).show(|ui| fft_menu(ui, &mut look.fft));
+        }
+        if let Some(button) = out.segment(&Tool::Window) {
+            egui::Popup::menu(button).show(|ui| {
                 for window in Window::ALL {
                     ui.selectable_value(&mut look.window, window, window.name()).on_hover_text(window.hover());
                 }
-            })
-            .response
-            .on_hover_text("The window each frame is weighed by before its FFT.");
-        ui.checkbox(&mut look.log_frequency, "Log frequency").on_hover_text(
-            "Frequency on a log axis, each decade as wide: low tones get room. Off, a linear axis from 0 Hz to half \
-             the sample rate; of complex samples, from minus half of it.",
-        );
+            });
+        }
         if computing {
-            ui.spinner().on_hover_text("Computing the spectrum");
+            ui.add_space(tokens.space.s);
+            ui.add(egui::Spinner::new().size(TOOLBAR_PX - tokens.space.s))
+                .on_hover_text("Computing the spectrum");
         }
     });
+}
+
+/// The toolbar's segments as `look` stands.
+fn tools(look: Look) -> Segments<Tool> {
+    let hold = Segment::text(
+        "Hold",
+        "Keeps the span shown while you select others on the timeline. Off, the view computes the spectrum of each new \
+         selection.",
+    );
+    let fft = Segment::text(
+        format!("FFT {}", look.fft.points().get()),
+        "The FFT's size in points: the frequency resolution is the sample rate over it.",
+    );
+    let window = Segment::text(look.window.name(), "The window each frame is weighed by before its FFT.");
+    let log = Segment::text(
+        "Log frequency",
+        "Frequency on a log axis, each decade as wide: low tones get room. Off, a linear axis from 0 Hz to half the \
+         sample rate; of complex samples, from minus half of it.",
+    );
+    Segments::new("spectrum.tools")
+        .toggles([(Tool::Hold, hold, look.hold)])
+        .menus([(Tool::Fft, fft), (Tool::Window, window)])
+        .toggles([(Tool::LogFrequency, log, look.log_frequency)])
+        .in_bar(TOOLBAR_PX)
+}
+
+/// The FFT's sizes, `picked` marked.
+fn fft_menu(ui: &mut egui::Ui, picked: &mut FftSize) {
+    for size in FftSize::all() {
+        let points = size.points().get();
+        ui.selectable_value(picked, size, format!("{points} points")).on_hover_text(format!(
+            "Frames of {points} samples: {} frequency bins, finer in frequency as it grows. A span shorter than a \
+             frame takes the largest power of two it holds.",
+            points / 2 + 1
+        ));
+    }
 }
 
 /// The level of each channel of `spectrum` against frequency, as `look` draws it; those of a `sound` are named by side.

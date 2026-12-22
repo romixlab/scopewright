@@ -286,7 +286,7 @@ fn the_agents_switch_writes_the_user_file_and_keeps_its_comments() {
     let mut h = agents_page(home.layered(&[], &[]));
     assert!(!h.state().settings().settings().mcp.socket, "the file turned it off");
     h.get_by_label("mcp.socket");
-    h.get_by_role(Role::CheckBox).click();
+    crate::ui::setting_switch(&h).click();
     h.run_steps(4);
     assert!(h.state().settings().settings().mcp.socket, "on again");
     assert_eq!(home.text(), "# mine\n[mcp]\nsocket = true # off on this laptop\n");
@@ -328,8 +328,9 @@ fn the_spectrogram_levels_set_on_the_timeline_page_reach_the_lanes() {
     h.run_steps(4);
     let lowest = h.get_all_by_label("Lane settings").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
     lowest.expect("the spectrogram's lane").click();
-    crate::keep::until(&mut h, "the lane's menu names the setting", |h| {
-        h.query_by_label("Default (60 dB below the top)").is_some()
+    crate::keep::until(&mut h, "the lane's menu shows the setting", |h| {
+        let bar = h.query_by_label("Levels shown");
+        bar.and_then(|bar| bar.accesskit_node().value()).as_deref() == Some("60")
     });
 }
 
@@ -364,7 +365,7 @@ fn a_value_the_setting_does_not_take_is_a_warning_and_nothing_is_written() {
 fn a_setting_a_later_layer_decides_is_shown_with_why_it_cannot_change_here() {
     let home = Home::with("");
     let h = agents_page(home.layered(&[("SCOPEWRIGHT_MCP_SOCKET", "false")], &[("mcp.batch_max", "4")]));
-    assert!(h.get_by_role(Role::CheckBox).accesskit_node().is_disabled(), "the variable decides it");
+    assert!(crate::ui::setting_switch(&h).accesskit_node().is_disabled(), "the variable decides it");
     h.get_by_label_contains("Comes from the environment SCOPEWRIGHT_MCP_SOCKET");
     h.get_by_label_contains("Comes from the flag --set");
     assert_eq!(h.state().settings().settings().mcp.batch_max.get(), 4);

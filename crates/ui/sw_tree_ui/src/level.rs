@@ -11,7 +11,7 @@ use crate::{dedicated, docs, folding, method, property, stream};
 use egui::collapsing_header::CollapsingState;
 use egui::{Id, Ui};
 use sw_tree::Path;
-use ve_theme::icons::ph;
+use ve_theme::segments::{Segment, SegmentSize, Segments, picture};
 use ve_theme::{Tone, UiExt as _};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned};
 
@@ -123,35 +123,48 @@ fn trait_item(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path
             label::label(draw, ui, item, path, selector);
             dedicated::menu(draw, ui, item, inner, path);
             if folding::has_traits(inner) {
-                fold_buttons(draw, ui, &label::named(path, draw.model), path);
+                fold_buttons(draw, ui, (&label::named(path, draw.model), path), None);
             }
         })
         .body(|ui| level(draw, ui, inner, path));
 }
 
-/// Expand all and collapse all of the trait `named` at `path`, the root for the whole tree, and everything below it.
-pub(crate) fn fold_buttons(draw: &mut Draw<'_>, ui: &mut Ui, named: &str, path: &Path) {
-    let below = if *path == Path::root() {
+/// A button of [fold_buttons].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fold {
+    /// Expand all.
+    Unfold,
+    /// Collapse all.
+    Fold,
+    /// Opens every dedicated view.
+    OpenAll,
+}
+
+/// Expand all and collapse all of the trait `named` at `path`, the root for the whole tree, and everything below it;
+/// the root's header adds the `wand` that opens the dedicated views.
+pub(crate) fn fold_buttons(draw: &mut Draw<'_>, ui: &mut Ui, (named, path): (&str, &Path), wand: Option<Segment>) {
+    let root = *path == Path::root();
+    let below = if root {
         "the whole tree".to_owned()
     } else {
         format!("{named} and every trait below it")
     };
-    let buttons = [
-        (ph::ARROWS_OUT_SIMPLE, true, "Expand all", format!("Unfold {below}")),
-        (ph::ARROWS_IN_SIMPLE, false, "Collapse all", format!("Fold {below}")),
-    ];
-    for (icon, open, name, about) in buttons {
-        let button = ui
-            .small_button(icon)
-            .on_hover_text(format!("{about}; arrays show the elements already read, at most {} traits", folding::FOLDED_MAX));
-        let name = if *path == Path::root() {
-            name.to_owned()
-        } else {
-            format!("{name} in {named}")
-        };
-        label::name(&button, egui::WidgetType::Button, &name);
-        if button.clicked() {
-            draw.asks.push(Ask::Fold { at: path.clone(), open });
-        }
+    let segment = |picture, name: &str, about: String| {
+        let name = if root { name.to_owned() } else { format!("{name} in {named}") };
+        let most = folding::FOLDED_MAX;
+        Segment::picture(picture, name, format!("{about}; arrays show the elements already read, at most {most} traits"))
+    };
+    let out = Segments::new(("tree.fold", path))
+        .size(if root { SegmentSize::Medium } else { SegmentSize::Small })
+        .actions([
+            (Fold::Unfold, segment(picture::UNFOLD, "Expand all", format!("Unfold {below}"))),
+            (Fold::Fold, segment(picture::FOLD, "Collapse all", format!("Fold {below}"))),
+        ])
+        .actions(wand.map(|wand| (Fold::OpenAll, wand)))
+        .show(ui);
+    match out.picked {
+        Some(Fold::OpenAll) => draw.asks.push(Ask::OpenAll),
+        Some(fold) => draw.asks.push(Ask::Fold { at: path.clone(), open: fold == Fold::Unfold }),
+        None => {}
     }
 }

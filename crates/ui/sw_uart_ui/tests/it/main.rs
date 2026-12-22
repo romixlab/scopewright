@@ -113,7 +113,7 @@ fn typed_text_goes_out_with_its_line_ending_and_hex_exactly() {
     assert_eq!(bench.device.uarts()[0].sent(), b"AT+GMR\n");
     assert!(h.query_by_label("Sent 7 B").is_some(), "the outcome shows");
 
-    pick(&mut h, "Encoding", "hex");
+    click(&mut h, "hex");
     assert!(disabled(&h, "Line ending"), "hex sends no line ending");
     assert!(disabled(&h, "Send"), "no hex bytes typed yet");
     type_draft(&mut h, "01 a0 ff");
