@@ -21,6 +21,15 @@ sw_commands = { workspace = true, features = ["test-support"] }
 # the runtime a test settles by hand before each frame; this crate exists for tests and never ships
 # spirit-level: allow(C0015) a *_testkit crate, which test-crates exempts from the rest of the lint
 im_promise = { workspace = true, features = ["test-support"] }
+# a panel on the mock dongle: Bench
+sw_actors = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+sw_mock_portwright = { workspace = true }
+sw_panels = { workspace = true }
+ve_theme = { workspace = true, features = ["fonts"] }
+ve_widget = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time"] }
 
 [lints]
 workspace = true

@@ -3,6 +3,10 @@
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_fake_device as _;
 
+mod bench;
+
+pub use bench::{Bench, Opened, ROLE, WAIT_MAX, shows, texts, until};
+
 use egui::{Ui, Vec2};
 use egui_kittest::{Harness, SnapshotOptions};
 use im_promise::Manual;

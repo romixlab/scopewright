@@ -1,0 +1,137 @@
+//! A panel on the mock dongle, opened as the app opens it: by its kind, on a role, over the command API and its gate.
+
+use egui::{Id, Vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::{By, NodeT as _, Queryable as _};
+use im_promise::{Runtime, Settings as PromiseSettings, Wake};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use sw_actors::{Actors, Settings as Grants};
+use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WidgetSourceOwned};
+use sw_commands::{Clock as _, Commands, SystemClock, Threads};
+use sw_mock_portwright::MockPortwright;
+use ve_widget::Widget;
+use ve_widget::context::Context;
+use ww_api::prelude::MaxLen;
+use ww_si::Millis;
+
+/// The role the mock dongle is mounted under.
+pub const ROLE: &str = "portwright0";
+
+/// The longest [until] waits.
+pub const WAIT_MAX: Millis<u32> = Millis::new(5_000);
+
+/// How long [until] lets the mock's thread work between two frames.
+const FRAME: Millis<u32> = Millis::new(5);
+
+/// A session of the person with one mock dongle under [ROLE].
+pub struct Bench {
+    /// The session's commands.
+    pub commands: Commands,
+    /// The dongle: a test changes it and reads what the panel asked of it.
+    pub mock: MockPortwright,
+}
+
+/// A panel as the app holds it.
+pub struct Opened {
+    widget: Box<dyn Widget>,
+    cx: Context,
+}
+
+impl Bench {
+    /// A session with a dongle as it comes up.
+    ///
+    /// # Panics
+    ///
+    /// When the mock or the session does not start.
+    #[must_use]
+    pub fn start() -> Self {
+        Self::on(MockPortwright::start())
+    }
+
+    /// A session with `mock` under [ROLE].
+    ///
+    /// # Panics
+    ///
+    /// When the session does not start.
+    #[must_use]
+    pub fn on(mock: MockPortwright) -> Self {
+        let clock = Arc::new(SystemClock::new());
+        let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
+        let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
+        commands.mount(ROLE, mock.api()).expect("the role is free");
+        Self { commands, mock }
+    }
+
+    /// Takes the dongle off USB.
+    pub fn unplug(&self) {
+        self.commands.unmount(ROLE);
+    }
+
+    /// Puts the dongle back.
+    ///
+    /// # Panics
+    ///
+    /// When the session refuses the role.
+    pub fn plug(&self) {
+        self.commands.mount(ROLE, self.mock.api()).expect("the role is known");
+    }
+
+    /// The panel `kind` in a window of `size`, on `path` of the dongle's API: `gpio[0]`, `""` for the whole dongle.
+    ///
+    /// # Panics
+    ///
+    /// When no linked crate submits the kind.
+    #[must_use]
+    pub fn open(&self, kind: &str, path: &str, size: Vec2) -> Harness<'static, Opened> {
+        let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
+        let source = WidgetSourceOwned::Device(SourceRefOwned {
+            role: RoleOwned(MaxLen::new(ROLE.to_owned()).expect("a short role")),
+            path: MaxLen::new(path.to_owned()).expect("a short path"),
+        });
+        let known = sw_panels::widget_kind(kind).unwrap_or_else(|| panic!("no linked crate submits the kind {kind}"));
+        let mut widget = (known.spawn)(Some(&source));
+        let cx = sw_panels::context(self.commands.clone(), runtime, (egui::Context::default(), None));
+        widget.init(&cx);
+        let draw = |opened: &mut Opened, ui: &mut egui::Ui| {
+            ve_theme::setup(ui.ctx());
+            opened.widget.ui(ui, &opened.cx, Id::new("panel"));
+        };
+        crate::settled(size, manual, draw, Opened { widget, cx })
+    }
+}
+
+/// Draws frames until `done` holds: the mock answers from a thread of its own. `what` names the wait in the panic.
+///
+/// # Panics
+///
+/// When `done` does not hold within [WAIT_MAX].
+pub fn until<S>(h: &mut Harness<'_, S>, what: &str, done: impl Fn(&Harness<'_, S>) -> bool) {
+    let end = Instant::now() + Duration::from(WAIT_MAX);
+    loop {
+        h.step();
+        if done(h) {
+            return;
+        }
+        assert!(Instant::now() < end, "waited for {what}; the window shows:\n{}", texts(h).join("\n"));
+        std::thread::sleep(FRAME.into());
+    }
+}
+
+/// What the window says, one line per widget: its label, and its value where it has one: `current: 120 mA`.
+pub fn texts<S>(h: &Harness<'_, S>) -> Vec<String> {
+    let all = h.query_all(By::new().predicate(|_| true));
+    let said = all.filter_map(|node| {
+        let node = node.accesskit_node();
+        match (node.label(), node.value()) {
+            (Some(label), Some(value)) => Some(format!("{label}: {value}")),
+            (label, value) => label.or(value),
+        }
+    });
+    said.collect()
+}
+
+/// Whether a line of [texts] holds `text`.
+pub fn shows<S>(h: &Harness<'_, S>, text: &str) -> bool {
+    texts(h).iter().any(|line| line.contains(text))
+}

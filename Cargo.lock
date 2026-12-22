@@ -6872,17 +6872,30 @@ dependencies = [
 name = "sw_portwright"
 version = "0.34.0"
 dependencies = [
- "sw_capture",
- "sw_devices",
- "sw_items",
+ "portwright_api",
+ "sw_describe",
+ "sw_tree",
+ "wire_weaver",
+ "ww_si",
 ]
 
 [[package]]
 name = "sw_portwright_ui"
 version = "0.34.0"
 dependencies = [
+ "egui",
+ "egui_kittest",
+ "exact_units",
+ "portwright_api",
  "sw_api",
+ "sw_mock_portwright",
+ "sw_panels",
  "sw_portwright",
+ "sw_tree",
+ "sw_ui_testkit",
+ "ve_device",
+ "ve_theme",
+ "ww_si",
 ]
 
 [[package]]
@@ -7226,8 +7239,16 @@ dependencies = [
  "egui",
  "egui_kittest",
  "im_promise",
+ "sw_actors",
+ "sw_api",
  "sw_commands",
  "sw_fake_device",
+ "sw_mock_portwright",
+ "sw_panels",
+ "ve_theme",
+ "ve_widget",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
