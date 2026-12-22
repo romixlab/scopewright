@@ -33,6 +33,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The audio input panel's level bars move at the screen's frame rate, not 4 times a second (TL-301).
 - The Agents button left the left panel's rail; the bottom bar counts waiting calls, a click opens the window (PLAT-72).
 - eventfull 0.126.0: lane Channels menu, 90 dB heat-map span, a recording's wave reaches its end (TL-290, TL-292, TL-294).
+- eventfull 0.127.0: series operator, lane jumps, moving selection, channel routing, 20 ms levels (AX-35, TL-297, TL-295, AUD-13, AUD-8).
 - FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
 - vhrd_egui 0.78.0: launcher starts on dead handles, tile lights explained, tools dock off the rail (CHR-50, WID-14, CHR-37).
 - The device API view reads and writes values as Rust expressions, quantities as q!(120 Ω), not JSON (DEV-24).
