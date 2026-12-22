@@ -378,6 +378,65 @@ fn a_stereo_sounds_spectrogram_takes_its_channel_from_its_menu() {
     assert_eq!(h.state().panel.error(), None);
 }
 
+/// The switch in a stereo sound's spectrogram's head picks the channel without the menu (TL-284): the spectrogram is
+/// computed again from it, and a mono sound's head has no switch.
+#[test]
+fn a_stereo_sounds_spectrogram_switches_its_channel_in_its_head() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (actors, clock) = person_at_held();
+    let commands = TestSession::new(actors, clock);
+    let both: Vec<i64> = crackling().into_iter().flat_map(|left| [left, left / 2]).collect();
+    let sound = opened_channels(&commands, dir.path(), (RATE, 2), &both, Nanos::new(0));
+    let mut h = harness_of(commands.clone(), TimelinePanel::default());
+    settle(&mut h);
+    open_menu(&mut h, sound);
+    choose(&mut h, "Analyse ⏵");
+    choose(&mut h, "Spectrogram");
+    let first = computed(&mut h, &commands);
+
+    choose(&mut h, CHANNEL_SWITCH);
+    assert_eq!(h.get_by_label("Channel 1").accesskit_node().toggled(), Some(Toggled::True), "the one that holds");
+    choose(&mut h, "Channel 2");
+    let second = computed(&mut h, &commands);
+    assert_eq!(second.settings.channel, 1, "the second channel");
+    assert_ne!(second.job, first.job, "computed again");
+    assert_eq!(second.output.track, first.output.track, "the same lane");
+    assert_eq!(h.state().panel.error(), None);
+}
+
+/// What the head's channel switch is called.
+const CHANNEL_SWITCH: &str = "Spectrogram channel";
+
+/// The levels a spectrogram shows by default are the app's setting, which its lane's menu names; the lane's own choice
+/// stands whatever the setting becomes (TL-304).
+#[test]
+fn a_spectrogram_lane_follows_the_levels_setting_until_its_menu_sets_its_own() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (commands, sound) = opened_with(dir.path(), &crackling());
+    let mut h = harness_of(commands.clone(), TimelinePanel::default());
+    // the levels follow the colour maps
+    h.set_size(egui::vec2(900.0, 1.5 * MENU_ROOM_PX));
+    settle(&mut h);
+    open_menu(&mut h, sound);
+    choose(&mut h, "Analyse ⏵");
+    choose(&mut h, "Spectrogram");
+    let output = computed(&mut h, &commands).output.track;
+    let ticked = |h: &Harness<'_, State>, label: &str| h.get_by_label(label).accesskit_node().toggled();
+
+    open_menu(&mut h, output);
+    assert_eq!(ticked(&h, "Default (All)"), Some(Toggled::True), "nothing hidden unless asked");
+    sw_timeline_ui::give_levels(&h.ctx, sw_settings::SpectrogramLevels::Quietest);
+    h.run_steps(2);
+    assert_eq!(ticked(&h, "Default (From the quietest area's average)"), Some(Toggled::True), "the setting's");
+
+    choose(&mut h, "60 dB below the top");
+    sw_timeline_ui::give_levels(&h.ctx, sw_settings::SpectrogramLevels::Db120);
+    h.run_steps(2);
+    assert_eq!(ticked(&h, "60 dB below the top"), Some(Toggled::True), "the lane's own stands");
+    assert_eq!(ticked(&h, "Default (120 dB below the top)"), Some(Toggled::False));
+    assert_eq!(h.state().panel.error(), None);
+}
+
 #[test]
 fn a_mono_sounds_spectrogram_has_no_channel_menu() {
     let dir = tempfile::tempdir().expect("a scratch folder");
@@ -391,6 +450,7 @@ fn a_mono_sounds_spectrogram_has_no_channel_menu() {
     open_menu(&mut h, made.output.track);
     assert!(h.query_by_label("FFT size ⏵").is_some(), "its menu is open");
     assert!(h.query_by_label("Channel ⏵").is_none(), "one channel: nothing to choose");
+    assert!(h.query_by_label(CHANNEL_SWITCH).is_none(), "nor in its head");
 }
 
 /// The person's way (TL-278): a spectrogram computed, the project saved, closed and opened again in the same app. The

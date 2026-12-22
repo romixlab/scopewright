@@ -10,13 +10,17 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - The bursts table's column heads say on hover what each column measures and in which unit (TL-18).
 - A click selects timeline lanes, a drag on their heads reorders or regroups them; the project keeps the order (PLAT-8).
+- A stereo or multichannel sound's spectrogram switches its channel in its lane's head (TL-284).
+- The setting `timeline.spectrogram_levels` picks the levels spectrograms show; a lane's menu overrides it (TL-304).
 
 ### Changed
 
+- Spectrograms show every level by default, not 90 dB below their top (TL-304).
 - Opening a project, also from Recent, or making a new one replaces an untitled project nobody touched (PLAT-73).
 
 ### Fixed
 
+- A spectrogram keeps its picture steady while a file plays (eventfull TL-299).
 - Closing a project closes its tables, histograms and other tiles instead of leaving them with an error (PLAT-73).
 - A tile whose project is not open says so (PLAT-73).
 - Sources keeps what recorded picked after a stop, so Record is ready for the next recording (TL-275).

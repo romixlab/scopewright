@@ -123,6 +123,7 @@ fn config_show_names_the_origin_of_each_value() {
         "updates.manifest_timeout = 30  # default".to_owned(),
         "updates.stall_timeout = 30  # default".to_owned(),
         "start.demo_loop = true  # default".to_owned(),
+        r#"timeline.spectrogram_levels = "all"  # default"#.to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }
@@ -301,6 +302,33 @@ fn a_number_typed_on_the_page_is_saved_and_reset_takes_it_out() {
     h.run_steps(4);
     assert_eq!(h.state().settings().settings().mcp, McpSettings::default());
     assert!(!home.text().contains("batch_max"), "{}", home.text());
+}
+
+/// The Timeline page of the Settings window sets the levels spectrograms show (TL-304): the file holds the choice, and
+/// the lane's menu names it.
+#[test]
+fn the_spectrogram_levels_set_on_the_timeline_page_reach_the_lanes() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let session = TestSession::new("roman", [1; 16]);
+    crate::analysis::spectrogram(&session, dir.path());
+    let home = Home::with("");
+    let mut h = app_started(session, home.layered(&[], &[]));
+    // tall enough for the whole lane menu, the levels at its end
+    h.set_size(egui::vec2(1100.0, 1500.0));
+    h.state_mut().open_settings("timeline");
+    h.run_steps(4);
+    enter(&mut h, "all", "60 dB");
+    h.run_steps(4);
+    assert_eq!(home.text(), "[timeline]\nspectrogram_levels = \"60 dB\"\n");
+    // the window covers the lanes: its own Close, the topmost one
+    let close = h.get_all_by_label("Close").min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+    close.expect("the Settings window's").click();
+    h.run_steps(4);
+    let lowest = h.get_all_by_label("Lane settings").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+    lowest.expect("the spectrogram's lane").click();
+    crate::keep::until(&mut h, "the lane's menu names the setting", |h| {
+        h.query_by_label("Default (60 dB below the top)").is_some()
+    });
 }
 
 #[test]
