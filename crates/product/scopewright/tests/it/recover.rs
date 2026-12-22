@@ -45,6 +45,8 @@ fn a_spilled_session_is_opened_back_from_the_bottom_bar() {
             TestSession::on_files("roman", [3; 16], root.path().to_owned(), sw_commands::Limits::default()).expect("an untitled project");
         commented(&crashed);
         block_on(crashed.served().session().project().spill(&CallContext::local())).expect("spilled");
+        // Dropped alone, its file may be held a moment longer, and it opens read-only.
+        crashed.commands().quit();
     }
 
     let session =
