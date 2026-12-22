@@ -6,6 +6,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+### Fixed
+
+- Closing a project closes its tables, histograms and other tiles instead of leaving them with an error (PLAT-73).
+- A tile whose project is not open says so (PLAT-73).
+
 ## [0.33.0] - 2026-12-22
 
 ### Added

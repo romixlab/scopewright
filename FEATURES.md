@@ -71,6 +71,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-69 A second app removed the first one's autosave](features/plat/PLAT-69-a-second-app-removed.md): At start, the recovery scan took a scratch file that a running app holds for no project, and removed it.
 - ✅ [PLAT-70 Feature files](features/plat/PLAT-70-feature-files.md): Each feature is a Markdown file under features/ with its status, summary, code, tests and media; FEATURES.md is their generated index.
 - ✅ [PLAT-72 Edit menu](features/plat/PLAT-72-edit-menu.md): The top bar's Edit menu opens the Agents window and Settings.
+- ✅ [PLAT-73 A closed project's tiles](features/plat/PLAT-73-tiles-of-a-closed-project.md): Closing a project closes its tiles, in every window.
 
 ## Agents and the command API (`AI`)
 

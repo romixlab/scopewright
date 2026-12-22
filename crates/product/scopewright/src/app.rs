@@ -537,6 +537,7 @@ impl eframe::App for App {
         self.take_opened();
         self.main.shell.host_frame(frame);
         self.main.shell.logic(ctx);
+        self.main.close_outlived();
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {

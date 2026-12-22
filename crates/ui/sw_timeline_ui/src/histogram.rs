@@ -115,7 +115,7 @@ impl HistogramWidget {
 
     /// Why the histogram could not be read, if it could not.
     pub fn error(&self) -> Option<String> {
-        linked::error_of(self.shown.as_ref(), |shown| shown.failed.as_ref())
+        self.follow.error_or(linked::error_of(self.shown.as_ref(), |shown| shown.failed.as_ref()))
     }
 
     fn open(&self) -> Option<&Shown> {
@@ -285,6 +285,10 @@ impl Widget for HistogramWidget {
             return;
         };
         let wanted = (self.quantity.as_str(), self.log_log);
+        if let Some(missing) = self.follow.missing() {
+            ve_theme::props::notice(ui, Tone::Crit, missing);
+            return;
+        }
         let captures = self.follow.captures(commands);
         let shown = self
             .shown
