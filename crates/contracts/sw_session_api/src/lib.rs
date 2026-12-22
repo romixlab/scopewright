@@ -720,7 +720,7 @@ pub trait SessionApi {
     #[effect(edit)]
     fn align(alignment: Alignment<'i>) -> Result<(), SessionError>;
 
-    /// Keeps `layout` as the layout of the caller's comparison's view, in its file.
+    /// Keeps `layout` as the layout of the timeline of the caller's session, a comparison's too, in its project.
     #[effect(edit)]
     fn set_layout(layout: ViewLayout<'i>) -> Result<(), SessionError>;
 
