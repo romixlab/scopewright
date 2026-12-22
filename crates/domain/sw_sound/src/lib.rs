@@ -15,34 +15,43 @@
 //!
 //! [source] gives what a sound file says of itself, its format and tags, which [source_item] keeps as the application
 //! item of the record of the run the file is read onto and [source_of] reads back; [source_text] is what a sound
-//! track's lane shows of it (FILE-6).
+//! track's lane shows of it (FILE-6). [card_source] gives the same item for a sound card's take (DEV-19).
+//!
+//! [EventDescriber] tells what happened to a sound card's stream while it was recorded (TL-299).
 //!
 //! [TrackSound] reads such a track back as a [SoundRead] at its own rate and channels. [LaneSound] reads every run of
 //! files on one track as one, silence between them, at any shape: the player takes it at the sound device's (FILE-7).
 //!
 //! [Spectrogram] computes the spectrogram of such a track in batches, its result a run of the same store shown as it
-//! grows (TL-10).
+//! grows (TL-10). [spectrum()] computes the spectrum of a span of such a track with the same engine (TL-291).
 
 mod bext;
+mod card;
 mod error;
+mod event;
 mod lane;
 mod made;
 mod source;
 mod spectrogram;
+mod spectrum;
 mod track;
 mod widen;
 mod write;
 
 pub use bext::origination;
+pub use card::{TakeName, card_source};
 pub use error::SoundError;
+pub use event::{EVENT_CHANGE, EVENT_LOSS, EVENT_NOTE, EventDescriber};
 pub use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream};
 pub use eventfull_spectrogram::{
-    EngineKind, Error as SpectrogramError, PRODUCER as SPECTROGRAM_PRODUCER, Settings as SpectrogramSettings, WindowKind,
+    EngineKind, Error as SpectrogramError, PRODUCER as SPECTROGRAM_PRODUCER, Settings as SpectrogramSettings,
+    Threads as SpectrogramThreads, ThreadsError as SpectrogramThreadsError, WindowKind,
 };
 pub use eventfull_symphonia::{Encoding, Reshape, SoundFile};
 pub use lane::{LaneSound, LaneStream};
 pub use made::{MadeSource, header_made, made};
-pub use source::{SourceText, source, source_item, source_of, source_text};
+pub use source::{SourceText, facts_text, source, source_item, source_of, source_text};
 pub use spectrogram::{Read, Spectrogram};
-pub use track::{TrackSound, TrackStream, sound_track};
-pub use write::{FILE, LABEL, Opened, Pace, SAMPLES_MAX, Stored, rewrite, samples, stored_bytes, write, write_paced};
+pub use spectrum::{FFT_MIN, SPECTRUM_CHANNELS_MAX, SPECTRUM_SAMPLES_MAX, Spectrum, SpectrumSettings, level, spectrum};
+pub use track::{TrackSound, TrackStream, sound_track, sound_tracks};
+pub use write::{FILE, LABEL, Opened, Pace, SAMPLES_MAX, Stored, is_sound, rewrite, samples, stored_bytes, write, write_paced};

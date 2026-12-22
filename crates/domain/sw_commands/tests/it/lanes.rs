@@ -92,6 +92,9 @@ fn added(added: AddedRun) -> AnalysisSettings {
         spectrogram: AnalysisKind { added, ..defaults.spectrogram },
         bursts: AnalysisKind { added, ..defaults.bursts },
         rate: AnalysisKind { added, ..defaults.rate },
+        filter: AnalysisKind { added, ..defaults.filter },
+        heat_map: AnalysisKind { added, ..defaults.heat_map },
+        operator: AnalysisKind { added, ..defaults.operator },
     }
 }
 

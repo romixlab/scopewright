@@ -1,13 +1,22 @@
 //! Where the devices are looked for (DEV-8): the hub, while it runs, and the sources this app reads itself; Discover
-//! starts the search of the local network where it waits for it (DEV-18).
+//! starts the search of the local network where it waits for it (DEV-18). The sound cards of this PC (DEV-19) are one
+//! of them, off with the reason where no backend serves them. In a browser every source is off, and says so.
 
 use crate::Asks;
 use egui::Ui;
-use sw_api::sw_devices_api::DeviceSources;
+use sw_api::sw_devices_api::{DeviceSourcesOwned, SoundCardsOwned};
 use ve_theme::{ActionButton, Tone, UiExt as _};
 
 /// Why debug probes are not searched by this app (DEV-16).
 pub(crate) const NO_RTT: &str = "RTT devices show only through a running hub: this app does not search debug probes itself";
+
+/// Whether the app runs in a web browser, whose page reaches no hub, USB device, network search or debug probe.
+const WEB: bool = cfg!(target_arch = "wasm32");
+
+/// `native`, or `web` in a browser.
+const fn off(native: &'static str, web: &'static str) -> &'static str {
+    if WEB { web } else { native }
+}
 
 /// One source: its badge, its tone while on, and what its tooltip says on and off.
 struct Source {
@@ -24,7 +33,7 @@ const DISCOVER_HELP: &str = "Searches the local network for WireWeaver devices f
 
 /// "Looked for on", then a badge per source and Discover; a source that is off is drawn off and its tooltip says why.
 /// `starting` is true while a Discover is on its way.
-pub(crate) fn line(ui: &mut Ui, sources: &DeviceSources, starting: bool, asks: &mut Asks) {
+pub(crate) fn line(ui: &mut Ui, sources: &DeviceSourcesOwned, starting: bool, asks: &mut Asks) {
     ui.horizontal_wrapped(|ui| {
         ui.muted_label("Looked for on")
             .on_hover_text("Where this app looks for devices; the list follows each of them live");
@@ -36,6 +45,7 @@ pub(crate) fn line(ui: &mut Ui, sources: &DeviceSources, starting: bool, asks: &
             };
             ui.badge(source.name, tone, help);
         }
+        sound(ui, &sources.sound);
         if ui
             .add(ActionButton::new("Discover", DISCOVER_HELP).disabled_because(why_not_discover(sources, starting)))
             .clicked()
@@ -46,7 +56,7 @@ pub(crate) fn line(ui: &mut Ui, sources: &DeviceSources, starting: bool, asks: &
 }
 
 /// Why Discover is off, `None` while it starts the search of the local network.
-fn why_not_discover(sources: &DeviceSources, starting: bool) -> Option<&'static str> {
+fn why_not_discover(sources: &DeviceSourcesOwned, starting: bool) -> Option<&'static str> {
     if starting {
         Some("The search of the local network is starting")
     } else if sources.discover {
@@ -59,23 +69,48 @@ fn why_not_discover(sources: &DeviceSources, starting: bool) -> Option<&'static 
 }
 
 /// Why the local network is not searched in a session that does not wait for Discover.
-const NO_LAN: &str = "This session does not search the local network: it lists a hub of its own";
+const NO_LAN: &str = off(
+    "This session does not search the local network: it lists a hub of its own",
+    "A browser page does not search the local network: the native app does",
+);
 
-fn all(sources: &DeviceSources) -> [Source; 5] {
+/// The badge of the sound cards of this PC: on with the backend that lists them, else off with the reason.
+fn sound(ui: &mut Ui, sound: &SoundCardsOwned) {
+    let (tone, help) = match sound {
+        SoundCardsOwned::Listed { backend, .. } => (
+            Tone::Neutral,
+            format!("Sound cards of this PC, each capture input listed as a device; opened through {}", backend.as_str()),
+        ),
+        SoundCardsOwned::Off { why } => (Tone::Off, format!("Sound cards are not listed: {}", why.as_str())),
+        SoundCardsOwned::Unsearched | SoundCardsOwned::Unknown(_) => (Tone::Off, format!("Sound cards are not listed: {NO_SOUND}")),
+    };
+    ui.badge("sound", tone, help);
+}
+
+/// Why a session lists no sound card where it has no port to them.
+pub(crate) const NO_SOUND: &str = "this session was opened without a port to the sound cards";
+
+fn all(sources: &DeviceSourcesOwned) -> [Source; 5] {
     [
         Source {
             name: if sources.hub { "hub" } else { "no hub" },
             on: sources.hub,
             tone: Tone::Good,
             help: "The WireWeaver hub runs: the devices it has show, debug probes included, and a device can move into it",
-            why_off: "No WireWeaver hub runs: the devices are found directly. Moving a device to the hub starts one",
+            why_off: off(
+                "No WireWeaver hub runs: the devices are found directly. Moving a device to the hub starts one",
+                "A browser page reaches no WireWeaver hub: the native app does",
+            ),
         },
         Source {
             name: "USB",
             on: sources.usb,
             tone: Tone::Neutral,
             help: "WireWeaver devices on this PC's USB ports",
-            why_off: "USB is not searched: this session lists a hub of its own",
+            why_off: off(
+                "USB is not searched: this session lists a hub of its own",
+                "A browser page reaches no USB device: the native app does",
+            ),
         },
         Source {
             name: "LAN",
@@ -100,7 +135,7 @@ fn all(sources: &DeviceSources) -> [Source; 5] {
             on: sources.rtt,
             tone: Tone::Neutral,
             help: "Debug probes, read over RTT",
-            why_off: NO_RTT,
+            why_off: off(NO_RTT, "A browser page reaches no debug probe: the native app does"),
         },
     ]
 }

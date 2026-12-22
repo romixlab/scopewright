@@ -23,16 +23,28 @@ ww_self = { workspace = true, features = ["std"] }
 ww_firmware_info = { workspace = true, features = ["std"] }
 ww_indication = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
+# Sound cards' capture endpoints listed and mounted as devices (DEV-19)
+eventfull_audio_in = { workspace = true, features = ["serve"] }
 
 # The running WireWeaver hub and the devices behind it, which a browser page cannot reach
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 futures-lite = { workspace = true }
 logweaver_marks = { workspace = true }
+# how each source is recorded, kept in a file (TL-296)
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 # The LAN through DNS-SD and WebSocket, and devices served in this process, listed and opened without a hub
 wire_weaver_client = { workspace = true, features = ["dns_sd", "hub", "in_process", "usb", "ws"] }
 
 [dev-dependencies]
+# Sound cards in memory
+eventfull_audio_in = { workspace = true, features = ["fakes", "serve"] }
+# Exact numbers of the fake's formats and gains
+exact_units = { workspace = true }
+# Calls of the port and the mount, waited on in a test
+futures-lite = { workspace = true }
 # A device with streams to list
 sw_fake_device = { workspace = true }
 

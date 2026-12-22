@@ -23,7 +23,13 @@ fn producers() -> Vec<&'static str> {
     let mut producers = Vec::new();
     #[cfg(not(target_arch = "wasm32"))]
     producers.push(crate::spectrogram::KIND.producer);
-    producers.extend([crate::bursts::KIND.producer, crate::rate::KIND.producer]);
+    producers.extend([
+        crate::bursts::KIND.producer,
+        crate::rate::KIND.producer,
+        crate::filter::KIND.producer,
+        crate::heat_map::KIND.producer,
+        crate::operator::KIND.producer,
+    ]);
     producers
 }
 
@@ -39,6 +45,9 @@ impl Recipes {
         recipes.extend(analysis::recipes(&crate::spectrogram::KIND, session));
         recipes.extend(analysis::recipes(&crate::bursts::KIND, session));
         recipes.extend(analysis::recipes(&crate::rate::KIND, session));
+        recipes.extend(analysis::recipes(&crate::filter::KIND, session));
+        recipes.extend(analysis::recipes(&crate::heat_map::KIND, session));
+        recipes.extend(analysis::recipes(&crate::operator::KIND, session));
         Self(recipes)
     }
 
@@ -63,7 +72,10 @@ pub fn keep<H: Host>(session: &H) -> bool {
         saved |= analysis::keep(&crate::spectrogram::KIND, session, &settings);
     }
     saved |= analysis::keep(&crate::bursts::KIND, session, &settings);
-    saved | analysis::keep(&crate::rate::KIND, session, &settings)
+    saved |= analysis::keep(&crate::rate::KIND, session, &settings);
+    saved |= analysis::keep(&crate::filter::KIND, session, &settings);
+    saved |= analysis::keep(&crate::heat_map::KIND, session, &settings);
+    saved | analysis::keep(&crate::operator::KIND, session, &settings)
 }
 
 /// Saves derived track `output` into the project of `session` from now on, whatever its kind's setting says (TL-242).
@@ -78,10 +90,13 @@ pub fn keep_derived<H: Host>(session: &H, output: TrackRef) -> Reply<()> {
     }
     analysis::keep_one(&crate::bursts::KIND, session, output)
         .or_else(|| analysis::keep_one(&crate::rate::KIND, session, output))
+        .or_else(|| analysis::keep_one(&crate::filter::KIND, session, output))
+        .or_else(|| analysis::keep_one(&crate::heat_map::KIND, session, output))
+        .or_else(|| analysis::keep_one(&crate::operator::KIND, session, output))
         .unwrap_or(Err(CallError::Api(SessionError::NotFound)))
 }
 
-/// Computes again, as jobs of `actor`, the results the opened project of `session` lacks the data of, then the part of
+/// Computes again, as jobs of `actor`, the results the store of `session` lacks the data of, then the part of
 /// each run of a lane that has none (TL-244): a recipe names its lane by its input track.
 ///
 /// A recipe that does not begin is logged and left: its result shows what the project holds.
@@ -93,7 +108,9 @@ pub fn resume<H: Host>((session, actor): (&Arc<H>, ActorId)) {
     while let Some(at) = next(&pending) {
         let recipe = pending.swap_remove(at);
         let input = anew.get(&recipe.input_run).copied();
-        if recipe.data == DerivedData::Whole && input.is_none() {
+        // an unsaved result held came along from the store the project lay in before (TL-278)
+        let held = |recipe: &DerivedOwned| recipe.data == DerivedData::Whole || captures.store().is_unsaved(recipe.run);
+        if held(&recipe) && input.is_none() {
             continue;
         }
         let Some(input_run) = input.unwrap_or(Some(recipe.input_run)) else {
@@ -101,9 +118,21 @@ pub fn resume<H: Host>((session, actor): (&Arc<H>, ActorId)) {
             continue;
         };
         let input = TrackRef { run: input_run, track: recipe.input_track };
+        if recipe.producer.as_str() == crate::operator::KIND.producer {
+            // the channels of one run are one job, as a split begins them
+            let of_run = |other: &mut DerivedOwned| {
+                let same =
+                    other.producer == recipe.producer && (other.input_run, other.input_track) == (recipe.input_run, recipe.input_track);
+                same && (anew.contains_key(&recipe.input_run) || !held(other))
+            };
+            let mut together: Vec<DerivedOwned> = pending.extract_if(.., of_run).collect();
+            together.push(recipe);
+            anew.extend(operators_again((session, actor), &together, input));
+            continue;
+        }
         anew.insert(recipe.run, again((session, actor), &recipe, input));
     }
-    crate::work::fill(session, actor);
+    crate::kinds::fill(session, actor);
 }
 
 /// The recipe of `pending` to run first: one whose input no other pending recipe writes. `None` once none is left.
@@ -125,10 +154,35 @@ fn again<H: Host>(session: (&Arc<H>, ActorId), recipe: &DerivedOwned, input: Tra
         return output(&crate::bursts::KIND, session, |s| crate::bursts::again(s, input, settings));
     }
     if producer == crate::rate::KIND.producer {
-        return output(&crate::rate::KIND, session, |s| crate::rate::again(s, (input, settings)));
+        return output(&crate::rate::KIND, session, |s| {
+            crate::follow::again::<eventfull_rate::Producer, _>(s, (input, settings))
+        });
+    }
+    if producer == crate::filter::KIND.producer {
+        return output(&crate::filter::KIND, session, |s| {
+            crate::follow::again::<eventfull_filter::Producer, _>(s, (input, settings))
+        });
+    }
+    if producer == crate::heat_map::KIND.producer {
+        return output(&crate::heat_map::KIND, session, |s| {
+            crate::follow::again::<eventfull_histogram::Producer, _>(s, (input, settings))
+        });
     }
     not_resumed(producer, &"a producer this build does not run");
     None
+}
+
+/// Begins the operators of `recipes` over `input` again, as one job: the run each was written to before, and the run it
+/// writes now, `None` when they did not begin.
+fn operators_again<H: Host>(session: (&Arc<H>, ActorId), recipes: &[DerivedOwned], input: TrackRef) -> Vec<(RunId, Option<RunId>)> {
+    let settings: Vec<&[u8]> = recipes.iter().map(|recipe| recipe.settings.as_slice()).collect();
+    match crate::operator::again(session, input, &settings) {
+        Ok(runs) => recipes.iter().zip(runs).map(|(recipe, run)| (recipe.run, Some(run))).collect(),
+        Err(error) => {
+            not_resumed(crate::operator::KIND.producer, &error);
+            recipes.iter().map(|recipe| (recipe.run, None)).collect()
+        }
+    }
 }
 
 /// Runs `begin` and gives the run of the result of `kind` it began.

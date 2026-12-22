@@ -2,9 +2,8 @@
 
 use super::{RATE, START, wav};
 use eventfull_store::RunOptions;
-use std::num::NonZeroUsize;
 use sw_capture::Captures;
-use sw_sound::{EngineKind, SoundError, SoundFile, Spectrogram, SpectrogramSettings, write};
+use sw_sound::{EngineKind, SoundError, SoundFile, Spectrogram, SpectrogramSettings, SpectrogramThreads, write};
 use ww_si::Count;
 
 /// The sine's period in samples: 12 kHz at [super::RATE].
@@ -13,7 +12,7 @@ const PERIOD: u32 = 16;
 const FFT: u32 = 1024;
 
 /// A sine of 12 kHz, half the full scale of 16 bits.
-fn sine(samples: u32) -> Vec<i64> {
+pub(crate) fn sine(samples: u32) -> Vec<i64> {
     (0..samples)
         .map(|k| {
             let phase = std::f64::consts::TAU * f64::from(k % PERIOD) / f64::from(PERIOD);
@@ -71,10 +70,15 @@ fn a_sine_peaks_at_its_bin_over_batches() {
         ..SpectrogramSettings::stft(FFT, FFT / 2)
     };
     let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
-    let threads = NonZeroUsize::new(2).expect("not 0");
+    let threads = SpectrogramThreads::new(2).expect("a pool of 2 threads");
     let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
     let mut spectrogram = begun.expect("begun");
-    assert_eq!(spectrogram.track(), None, "no track before a step");
+    let (run, track) = (spectrogram.run(), spectrogram.track());
+    let shown = || {
+        let snapshot = captures.store().snapshot().expect("a snapshot");
+        snapshot.layers.get(&track).is_some_and(|l| l.iter().any(|l| l.run == run))
+    };
+    assert!(shown(), "its empty lane is there before a step");
     let mut batches = 0;
     loop {
         let read = spectrogram.step(Count::new(4096)).expect("a batch");
@@ -85,9 +89,7 @@ fn a_sine_peaks_at_its_bin_over_batches() {
         }
     }
     assert!(batches > 1, "read in batches: {batches}");
-    let (run, track) = (spectrogram.run(), spectrogram.track().expect("a grid track"));
-    let shown = captures.store().snapshot().expect("a snapshot");
-    assert!(shown.layers.get(&track).is_some_and(|l| l.iter().any(|l| l.run == run)), "shown while it grows");
+    assert!(shown(), "shown while it grows");
     spectrogram.finish().expect("closed");
     let (bin, steps) = peak(&captures, run, track);
     assert_eq!(bin, FFT / PERIOD, "the sine's bin");
@@ -111,11 +113,10 @@ fn a_clip_shorter_than_one_frame_shows_an_empty_track_with_a_note() {
         ..SpectrogramSettings::stft(FFT, FFT / 2)
     };
     let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
-    let threads = NonZeroUsize::new(2).expect("not 0");
+    let threads = SpectrogramThreads::new(2).expect("a pool of 2 threads");
     let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
     let mut spectrogram = begun.expect("begun");
     while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
-    assert_eq!(spectrogram.track(), None, "no time step, no track while it reads");
     let run = spectrogram.run();
     spectrogram.finish().expect("closed");
     let described = captures.store().described(run).expect("the result described");
@@ -140,6 +141,97 @@ fn refused_settings_begin_no_run() {
     let opened = write(&mut capture, &mut file, "sine.wav", START).expect("the clip written");
     capture.close().expect("the run closed");
     let settings = SpectrogramSettings::stft(1000, 1000);
-    let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, RunOptions::deterministic()), (None, NonZeroUsize::MIN));
+    let begun = Spectrogram::begin(
+        &captures,
+        (input, opened.track),
+        (settings, RunOptions::deterministic()),
+        (None, SpectrogramThreads::caller()),
+    );
     assert!(matches!(begun, Err(SoundError::Spectrogram(_))), "{begun:?}");
+}
+
+/// Every cell of grid track `track` of `run`, in the order the store reads them.
+fn cells(captures: &Captures, run: eventfull_core::RunId, track: eventfull_core::TrackId) -> Vec<i16> {
+    let held = captures.store().read_run(run).expect("the result reads");
+    let chain = held.chain_of(track);
+    let index = chain.grid_index(track).expect("a grid");
+    let mut all = Vec::new();
+    chain
+        .grid_cells::<i16>(&index, i64::MIN..i64::MAX, &[0..FFT / 2 + 1], 0, |c| {
+            if let eventfull_store::read::GridValues::Cells(values) = c.values {
+                all.extend_from_slice(values);
+            }
+        })
+        .expect("the cells read");
+    all
+}
+
+/// The sine's spectrogram on `threads` worker threads, read whole: its cells.
+fn sine_on(threads: usize) -> Vec<i16> {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let path = wav(dir.path(), "sine.wav", 2, &sine(RATE / 8));
+    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
+    let mut capture = captures.begin(1).expect("a run");
+    let input = capture.id();
+    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let opened = write(&mut capture, &mut file, "sine.wav", START).expect("the clip written");
+    capture.close().expect("the run closed");
+    let settings = SpectrogramSettings {
+        engine: EngineKind::RustFft,
+        ..SpectrogramSettings::stft(FFT, FFT / 2)
+    };
+    let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
+    let threads = SpectrogramThreads::new(threads).expect("a pool of that many threads");
+    let mut spectrogram = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads)).expect("begun");
+    while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
+    let (run, track) = (spectrogram.run(), spectrogram.track());
+    spectrogram.finish().expect("closed");
+    cells(&captures, run, track)
+}
+
+/// The threads asked start as the producer's pool: one thread or three compute the same cells, bit for bit.
+#[test]
+fn one_thread_or_three_compute_the_same_cells() {
+    let one = sine_on(1);
+    assert!(!one.is_empty(), "cells written");
+    assert_eq!(one, sine_on(3), "the pool's size changes no cell");
+}
+
+/// The bin a spectrogram of `channel` of a stereo clip peaks at: a sine of [PERIOD] on the left, of twice that period
+/// on the right.
+fn stereo_peak(channel: u32) -> u32 {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let samples = RATE / 8;
+    let left = sine(samples);
+    let right = sine(samples * 2);
+    let frames: Vec<i64> = (0..samples as usize).flat_map(|k| [left[k], right[2 * k]]).collect();
+    let path = dir.path().join("stereo.wav");
+    sw_sound_testkit::Clip { rate: RATE, bytes: 2 }
+        .wav_channels(&path, 2, &frames)
+        .expect("the clip written");
+    let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
+    let mut capture = captures.begin(1).expect("a run");
+    let input = capture.id();
+    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let opened = write(&mut capture, &mut file, "stereo.wav", START).expect("the clip written");
+    capture.close().expect("the run closed");
+    let settings = SpectrogramSettings {
+        engine: EngineKind::RustFft,
+        channel,
+        ..SpectrogramSettings::stft(FFT, FFT / 2)
+    };
+    let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
+    let threads = SpectrogramThreads::new(2).expect("a pool of 2 threads");
+    let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
+    let mut spectrogram = begun.expect("begun");
+    while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
+    let (run, track) = (spectrogram.run(), spectrogram.track());
+    spectrogram.finish().expect("closed");
+    peak(&captures, run, track).0
+}
+
+#[test]
+fn a_stereo_spectrogram_reads_one_channel() {
+    assert_eq!(stereo_peak(0), FFT / PERIOD, "the left sine");
+    assert_eq!(stereo_peak(1), FFT / PERIOD * 2, "the right sine");
 }

@@ -107,17 +107,20 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_session_api`](crates/contracts/sw_session_api) | contracts | Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed |
 | [`sw_updates_api`](crates/contracts/sw_updates_api) | contracts | Update commands: the running and kept releases, check, download, switch and restart |
 | [`sw_view_api`](crates/contracts/sw_view_api) | contracts | The shared view: selection, cursors, visible range, markers and pointers, the same for a person and an agent |
+| [`sw_describe`](crates/foundation/sw_describe) | foundation | What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type |
 | [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_paths`](crates/foundation/sw_paths) | foundation | Config, data and cache folders per release channel |
 | [`sw_regmap`](crates/foundation/sw_regmap) | foundation | Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor |
 | [`sw_settings`](crates/foundation/sw_settings) | foundation | Typed app settings, saved and loaded so that old files keep loading |
 | [`sw_actors`](crates/domain/sw_actors) | domain | Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch |
 | [`sw_adc`](crates/domain/sw_adc) | domain | Analog-to-digital converter channels as series tracks |
+| [`sw_audio_in`](crates/domain/sw_audio_in) | domain | A sound card's input as the audio input panel sees it: its card and readings over the API, what the panel asks of it, its phase |
 | [`sw_can`](crates/domain/sw_can) | domain | CAN buses: frames on a track, send, periodic messages |
 | [`sw_capture`](crates/domain/sw_capture) | domain | A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items |
 | [`sw_clock`](crates/domain/sw_clock) | domain | Device time mapped onto the host clock, so tracks of several devices align |
 | [`sw_commands`](crates/domain/sw_commands) | domain | Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor |
 | [`sw_decode`](crates/domain/sw_decode) | domain | The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine |
+| [`sw_demo`](crates/domain/sw_demo) | domain | The start page's demo loop: scenes whose signals draw the word SCOPEWRIGHT, written into a store of its own |
 | [`sw_devices`](crates/domain/sw_devices) | domain | Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves |
 | [`sw_dfu`](crates/domain/sw_dfu) | domain | Firmware update over a device's own update interface, with the image checked before anything is written |
 | [`sw_gpio`](crates/domain/sw_gpio) | domain | GPIO banks: mode, level, pull and speed per pin, edges on a track |
@@ -129,6 +132,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_net`](crates/domain/sw_net) | domain | Network traffic over dissected layers: flows by their 5-tuple, reassembly, display filters |
 | [`sw_pcap`](crates/domain/sw_pcap) | domain | pcap and pcapng files read into a track of frames |
 | [`sw_portwright`](crates/domain/sw_portwright) | domain | Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers |
+| [`sw_producers`](crates/domain/sw_producers) | domain | The eventfull producers run over a track of the store, such as the bursts of a series and the rate of an events track, each writing its result as a run of its own |
 | [`sw_reader`](crates/domain/sw_reader) | domain | Reads a capture's tracks: items in time order, their values as fields and text, a series as a signal |
 | [`sw_session`](crates/domain/sw_session) | domain | Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file |
 | [`sw_session_host`](crates/domain/sw_session_host) | domain | The process side of the open sessions: which are open and bound to whom, which records each stream, how fast each store fills |
@@ -139,6 +143,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_decode_dbc`](crates/decoders/sw_decode_dbc) | decoders | CAN signals decoded from frames with a DBC file |
 | [`sw_decode_usb_pd`](crates/decoders/sw_decode_usb_pd) | decoders | USB Power Delivery: messages and their data objects decoded from raw frames |
 | [`sw_actors_ui`](crates/ui/sw_actors_ui) | ui | The Agents panel: connected agents, their commands, pending approvals, grants and the stop button |
+| [`sw_audio_in_ui`](crates/ui/sw_audio_in_ui) | ui | The audio input panel: a sound card's input, probe, recording settings, live readings and notices |
 | [`sw_can_ui`](crates/ui/sw_can_ui) | ui | CAN panels: the frame table, send and periodic messages |
 | [`sw_decode_ui`](crates/ui/sw_decode_ui) | ui | Decoders attached to tracks, their parameters, and decoded items as tables |
 | [`sw_devices_ui`](crates/ui/sw_devices_ui) | ui | The device list with identify, the info panel, the settings editor and firmware update |

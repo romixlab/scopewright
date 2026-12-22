@@ -1,5 +1,6 @@
 //! The session's sources: every stream a device under a role serves, as `session.sources.list` lists them and
-//! `capture.record` opens them.
+//! `capture.record` opens them. A sound card's input under a role (DEV-19) has one source, its samples
+//! ([SOUND_SOURCE]), which a recording takes from the endpoint itself, not through the mount.
 
 use crate::devices::Presences;
 use crate::marks;
@@ -11,8 +12,8 @@ use futures_lite::StreamExt as _;
 use std::sync::{Arc, Weak};
 use sw_actors::clipped;
 use sw_api_types::{RoleOwned, SourceRefOwned};
-use sw_devices::{Blocked, DeviceStream, DeviceStreams, device_streams};
-use sw_session_api::{ChangeKind, RecordBlock, SOURCE_NAME_MAX, SourceInfoOwned, SourceKind};
+use sw_devices::{Blocked, DeviceStream, DeviceStreams, SOUND_KEY_PREFIX, SoundInput, device_streams};
+use sw_session_api::{ChangeKind, RecordBlock, SOURCE_NAME_MAX, SourceInfoOwned, SourceKind, SourceTakesOwned};
 use wire_weaver::CallContext;
 use wire_weaver::slot::{MountBackend as _, MountCell};
 use wire_weaver::ww_api::mount::MountPresenceOwned;
@@ -29,19 +30,46 @@ pub(crate) struct Streaming {
     pub(crate) streams: Vec<DeviceStream>,
     /// The path of the method that tells the device's time.
     pub(crate) clock: Option<Vec<u32>>,
+    /// The endpoint of a sound card's input: its one stream is [SOUND_SOURCE].
+    pub(crate) sound: Option<Arc<dyn SoundInput>>,
 }
+
+/// The one source of a sound card's input: its samples.
+pub(crate) const SOUND_SOURCE: &str = "samples";
 
 /// The devices under a role that tell their streams; one that does not is logged and left out, so it hides no other.
 pub(crate) async fn streaming(process: &Process, cx: &CallContext) -> Vec<Streaming> {
     let mut all = Vec::new();
     for (role, device) in process.devices.mounted() {
         let Some(hash) = api_hash(&device) else { continue };
+        let sound = sound_of(process, &role);
         match device_streams(&*device, cx).await {
-            Ok(DeviceStreams { api, streams, clock }) => all.push(Streaming { role, device, api, hash, streams, clock }),
+            Ok(DeviceStreams { api, streams, clock }) => {
+                let streams = if sound.is_some() { vec![samples()] } else { streams };
+                all.push(Streaming { role, device, api, hash, streams, clock, sound });
+            }
             Err(e) => marks::no_streams(&role, &e),
         }
     }
     all
+}
+
+/// The sound card's input under `role`, while the hub's port has it open.
+pub(crate) fn sound_of(process: &Process, role: &str) -> Option<Arc<dyn SoundInput>> {
+    let key = process.devices.key_of(role).filter(|key| key.starts_with(SOUND_KEY_PREFIX))?;
+    let hub = crate::lock::locked(&process.hub).clone()?;
+    hub.sound(&key)
+}
+
+/// The samples of a sound card's input, as its one stream.
+pub(crate) fn samples() -> DeviceStream {
+    DeviceStream {
+        name: SOUND_SOURCE.to_owned(),
+        path: Vec::new(),
+        keys: Vec::new(),
+        series: true,
+        blocked: None,
+    }
 }
 
 /// The name of the work of [follow].
@@ -102,8 +130,9 @@ fn served(presence: MountPresenceOwned) -> Option<Vec<u8>> {
     }
 }
 
-/// `stream` of the device under `role`, as `session.sources.list` lists it.
-pub(crate) fn source_info(role: &str, stream: &DeviceStream) -> SourceInfoOwned {
+/// `stream` of the device under `role`, as `session.sources.list` lists it, `takes` telling how its
+/// channels are recorded.
+pub(crate) fn source_info(role: &str, stream: &DeviceStream, takes: Option<SourceTakesOwned>) -> SourceInfoOwned {
     let name = clipped(&format!("{role} {}", stream.name), SOURCE_NAME_MAX);
     SourceInfoOwned {
         source: source_ref(role, stream),
@@ -111,6 +140,7 @@ pub(crate) fn source_info(role: &str, stream: &DeviceStream) -> SourceInfoOwned 
         kind: if stream.series { SourceKind::Meter } else { SourceKind::Port },
         live: true,
         blocked: stream.blocked.map(block),
+        takes,
     }
 }
 

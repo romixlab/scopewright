@@ -7,21 +7,21 @@
 //! `sw_commands`).
 
 use crate::analysis::{self, Entry, Kind, Stepped};
-use crate::offers::Offer;
-use crate::producer::Recorded;
-use crate::producer::bursts::{Bursts, Hysteresis};
-use crate::work::{Host, Reply, UNREAD, settings_refused};
+use crate::offer::Offer;
+use crate::work::{Host, Reply, settings_refused};
 use eventfull_bursts::Error as BurstsError;
 use std::sync::Arc;
-use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
+use sw_api_types::{ActorId, RunId, TimeRange, TrackRef};
 use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
+use sw_producers::Recorded;
+use sw_producers::bursts::{Bursts, Hysteresis};
+use sw_producers::series::Series;
 use sw_session_api::{
     AnalysisPresetOwned, AnalysisSettingsOwned, BURSTS_MAX, BurstsInfo, BurstsSettings, Db, JobId, PRESETS_MAX, ResultLane, SessionError,
     Thresholds,
 };
 use wire_weaver::call::{CallError, Error};
-use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_api::prelude::MaxLen;
 use ww_si::{Count, Micros, Nanos};
 
@@ -62,7 +62,8 @@ pub(crate) static KIND: Kind<BurstsSettings> = Kind {
     found: analysis::found::<Bursts>,
     save: |settings| settings.bursts.save,
     added: |settings| settings.bursts.added,
-    reads: |store, input| Bursts::channels_of(store, (input.run, input.track)).is_some(),
+    reads: |store, input| Series::of_numbers(store, (input.run, input.track)).is_some(),
+    live: false,
 };
 
 impl analysis::Producer for Bursts {
@@ -88,18 +89,18 @@ impl analysis::Producer for Bursts {
 }
 
 impl analysis::Recording for Bursts {
-    type Settings = crate::producer::bursts::BurstsSettings;
+    type Settings = sw_producers::bursts::BurstsSettings;
     type Wire = BurstsSettings;
 
-    fn recorded(store: &Store, run: RunId) -> Option<Recorded<crate::producer::bursts::BurstsSettings>> {
+    fn recorded(store: &Store, run: RunId) -> Option<Recorded<sw_producers::bursts::BurstsSettings>> {
         Self::of_run(store, run)
     }
 
-    fn read(settings: &crate::producer::bursts::BurstsSettings) -> Option<TickSpan> {
+    fn read(settings: &sw_producers::bursts::BurstsSettings) -> Option<TickSpan> {
         settings.span
     }
 
-    fn wire(settings: crate::producer::bursts::BurstsSettings) -> Option<(ResultLane, BurstsSettings)> {
+    fn wire(settings: sw_producers::bursts::BurstsSettings) -> Option<(ResultLane, BurstsSettings)> {
         wire(settings)
     }
 }
@@ -136,11 +137,8 @@ pub(crate) fn part<H: Host>(
 /// Finds again the part of a lane a project's recipe names: its producer's `settings` in shrink_wrap bytes, over
 /// `input`, on the lane they name.
 pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: &[u8]) -> Reply<JobId> {
-    let settings = crate::producer::bursts::BurstsSettings::from_ww_bytes_owned(settings)
-        .ok()
-        .ok_or_else(|| settings_refused(UNREAD))?;
-    let span = analysis::span::of_recipe(&**session.0, input.run, settings.span)?;
-    let (lane, settings) = wire(settings).ok_or_else(|| settings_refused(UNREAD))?;
+    let read = |settings: &sw_producers::bursts::BurstsSettings| settings.span;
+    let (lane, span, settings) = analysis::span::of_recipe_settings(&**session.0, (input.run, settings), (read, wire))?;
     part(session, input, (lane, span, settings))
 }
 
@@ -172,14 +170,6 @@ pub(crate) fn drop_of_runs<H: Host>(session: &H, runs: &[RunId]) {
     analysis::drop_of_runs(&KIND, session, runs);
 }
 
-/// The series track `track` of a run the store shows; `None` for a track that is no series the bursts read.
-pub fn series_of(store: &Store, track: TrackId) -> Option<TrackRef> {
-    crate::offers::runs_over(store, track)
-        .into_iter()
-        .find(|run| Bursts::channels_of(store, (*run, track)).is_some())
-        .map(|run| TrackRef { run, track })
-}
-
 /// The entry Analyse ▸ Bursts of a series lane; bursts found again beside those it has are a lane of their own
 /// (TL-249).
 pub fn analyse_entry() -> Offer {
@@ -191,7 +181,7 @@ pub fn analyse_entry() -> Offer {
                 lane's menu. Bursts found again beside those it has are a lane of their own, with their own settings."
             .to_owned(),
         off: None,
-        menu: vec![crate::offers::ANALYSE.to_owned()],
+        menu: vec![crate::offer::ANALYSE.to_owned()],
         checked: None,
     }
 }
@@ -424,7 +414,7 @@ pub(crate) fn db(tenths: i16) -> String {
 
 /// `time` in words: "250 µs", "5 ms", "1.5 s".
 pub(crate) fn time(time: Micros<u32>) -> String {
-    crate::offers::time_words(Nanos::new(u64::from(time.get()) * 1_000))
+    crate::words::time_words(Nanos::new(u64::from(time.get()) * 1_000))
 }
 
 /// What `settings` set, in words.
@@ -448,9 +438,9 @@ fn described(settings: BurstsSettings) -> String {
 }
 
 /// The detector's settings for those of the wire, of the result on lane `lane` that reads `span` of its input alone.
-fn producer(settings: BurstsSettings, (lane, span): (ResultLane, Option<TickSpan>)) -> crate::producer::bursts::BurstsSettings {
+fn producer(settings: BurstsSettings, (lane, span): (ResultLane, Option<TickSpan>)) -> sw_producers::bursts::BurstsSettings {
     let hysteresis = |t: Thresholds| Hysteresis { on: t.on, off: t.off };
-    crate::producer::bursts::BurstsSettings {
+    sw_producers::bursts::BurstsSettings {
         channel: settings.channel,
         short: settings.short,
         long: settings.long,
@@ -466,7 +456,7 @@ fn producer(settings: BurstsSettings, (lane, span): (ResultLane, Option<TickSpan
 
 /// The wire's settings for those of the detector and the result lane their instance names; `None` for those the wire
 /// refuses.
-fn wire(settings: crate::producer::bursts::BurstsSettings) -> Option<(ResultLane, BurstsSettings)> {
+fn wire(settings: sw_producers::bursts::BurstsSettings) -> Option<(ResultLane, BurstsSettings)> {
     let thresholds = |h: Hysteresis| Thresholds { on: h.on, off: h.off };
     let wire = BurstsSettings {
         channel: settings.channel,

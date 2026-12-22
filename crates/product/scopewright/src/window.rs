@@ -6,6 +6,7 @@
 //! brings its project back to a tab of the main window.
 
 use eframe::egui;
+use std::cell::Cell;
 use std::sync::Arc;
 use sw_actors_ui::AgentsPanel;
 use sw_api::sw_api_types::SessionId;
@@ -13,13 +14,17 @@ use sw_commands::Commands;
 use sw_session_ui::{Dialogs, Files, Keeper, Notice, ProjectTabs, Projects, Recoverer, SourcesPanel};
 use ve_app::prelude::Widget;
 use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Slots};
-use ve_dash::{Item, Message};
+use ve_basics::actions::Fired;
+use ve_dash::{BarOutput, Item, Message};
+use ve_theme::panel::Shown;
 
-use crate::pages::{self, AGENTS_TOOL, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
+use crate::edit::{self, AgentsWindow, Waits};
+use crate::inputs::Inputs;
+use crate::own_tabs;
+use crate::pages::{self, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
+use crate::record;
 use crate::settings::{self, Layered};
 
-/// The bottom bar's slot of the only timeline's transport (TL-233, TL-237).
-const TIMELINE_TRANSPORT: &str = "timeline.transport";
 /// The bottom bar's slot of the only timeline's readout (TL-233).
 const TIMELINE_READOUT: &str = "timeline.readout";
 /// The bottom bar's slot of the only timeline's selection tools and width (TL-233).
@@ -80,12 +85,19 @@ pub(crate) struct Window {
     pub(crate) projects: Projects,
     /// The window's project tabs.
     pub(crate) tabs: ProjectTabs,
-    /// The Sources tool, its picks rebuilt each start.
+    /// The Sources tool the record button opens, its picks rebuilt each start (TL-286).
     sources: SourcesPanel,
-    /// The Agents tool, read again at each start.
-    agents_tool: AgentsPanel,
+    /// The frame the record button was pressed in, until the next one opens or closes the Sources tool: egui may draw a
+    /// frame in two passes, and both see the click.
+    record_pressed: Option<u64>,
+    /// What the record button reads: whether a session records.
+    commands: Commands,
+    /// The Agents window of the Edit menu, read again at each start.
+    agents: AgentsWindow,
     /// The spilled untitled projects left to recover (PLAT-20); the main window's alone.
     recoverer: Option<Recoverer>,
+    /// The toasts of the sound inputs' takes (DEV-20); the main window's alone, so each shows once.
+    inputs: Option<Inputs>,
     /// The updates in the top bar's badge (PLAT-48); the main window's alone, once the app gave it a source.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) updates: Option<crate::updates::Updates>,
@@ -115,8 +127,11 @@ impl Window {
             files: Files::new(caller.clone(), dialogs),
             tabs,
             sources: SourcesPanel::new(caller.clone(), now(commands)),
-            agents_tool: AgentsPanel::new(caller, now(commands)),
+            record_pressed: None,
+            commands: commands.clone(),
+            agents: AgentsWindow::new(AgentsPanel::new(caller, now(commands))),
             recoverer: None,
+            inputs: None,
             #[cfg(not(target_arch = "wasm32"))]
             updates: None,
         }
@@ -125,6 +140,12 @@ impl Window {
     /// The window, also offering the spilled untitled projects left to recover (PLAT-20), calling through `api`.
     pub(crate) fn recovering(mut self, api: sw_panels::Api) -> Self {
         self.recoverer = Some(Recoverer::new(api));
+        self
+    }
+
+    /// The window, also telling of what happens in the sound inputs' takes (DEV-20), calling through `api`.
+    pub(crate) fn telling_takes(mut self, api: sw_panels::Api) -> Self {
+        self.inputs = Some(Inputs::new(api));
         self
     }
 
@@ -138,6 +159,10 @@ impl Window {
         self.keeper.poll(ctx, self.shell.jobs());
         self.files.poll(ctx, self.shell.jobs());
         self.projects.poll(ctx);
+        self.sources.poll(ctx);
+        if let Some(why) = self.inputs.as_mut().and_then(|inputs| inputs.poll(ctx)) {
+            self.warn(why);
+        }
         let tabbed = self.tabs.poll(ctx);
         let recovered = self.recoverer.as_mut().map_or_else(Vec::new, |recoverer| {
             recoverer.poll(ctx);
@@ -169,6 +194,27 @@ impl Window {
         self.shell.chrome_mut().pick_place(page.key());
     }
 
+    /// The tabs of session `id`'s project, for the project to keep; `None` when the window shows nothing of it.
+    pub(crate) fn tabs_of(&self, id: SessionId) -> Option<serde_json::Value> {
+        own_tabs::of(&self.shell, &id.to_string(), self.tabs.current() == Some(id))
+    }
+
+    /// Adds `tabs`, the tabs session `id`'s project kept, beside the tabs open.
+    ///
+    /// # Errors
+    ///
+    /// As [`own_tabs::add`].
+    pub(crate) fn add_tabs(&mut self, id: SessionId, tabs: Vec<serde_json::Value>) -> Result<(), ve_app::ArrangementError> {
+        own_tabs::add(&mut self.shell, &id.to_string(), tabs)
+    }
+
+    /// Closes the tiles, on every page, whose project closed; those of no project stay.
+    pub(crate) fn close_outlived(&mut self) {
+        if self.shell.widgets().any(sw_timeline_ui::outlived_project) {
+            self.shell.retain(|widget, _| !sw_timeline_ui::outlived_project(widget));
+        }
+    }
+
     /// Opens the widget the page shown always holds when none of its tiles, floating windows or OS windows has it:
     /// after a close, or in a layout saved without it.
     fn keep_anchor(&mut self, ctx: &egui::Context) {
@@ -181,47 +227,46 @@ impl Window {
         }
     }
 
-    /// Draws the window in `ui` and follows what the person did there. `badge` is the Agents tool's count of the
-    /// calls waiting for the person; `layered` the settings its Settings window changes.
-    pub(crate) fn frame(&mut self, ui: &mut egui::Ui, layered: &mut Layered, badge: u32) -> (ShellOutput, Vec<Asked>) {
+    /// Runs the File menu's action `id`. An untitled session has no file of its own to save to: Save asks where, as
+    /// Save as does.
+    fn fire(&mut self, id: &str) {
+        let asks = id == sw_session_ui::SAVE && !self.keeper.named();
+        let id = if asks { sw_session_ui::SAVE_AS } else { id };
+        self.keeper.fire(id);
+        self.files.fire(id);
+        self.projects.fire(id);
+    }
+
+    /// Draws the window in `ui` and follows what the person did there. `waits` are the calls waiting for the person;
+    /// `layered` the settings its Settings window changes.
+    pub(crate) fn frame(&mut self, ui: &mut egui::Ui, layered: &mut Layered, waits: Waits) -> (ShellOutput, Vec<Asked>) {
         let shown = self.page();
         for page in Page::ALL {
             self.shell.actions_mut().set_checked(page.action_id(), page == shown);
         }
         self.keep_anchor(ui.ctx());
         self.enable_actions();
-        let out = self.show(ui, layered, badge);
-        if let Some(clicked) = &out.bottom.clicked {
-            self.files.answer(clicked);
-        }
-        // a choice of the bottom bar lists a few places: one past u8 is none of them
-        if let Some((id, index)) = &out.bottom.chosen
-            && let Ok(index) = u8::try_from(*index)
-        {
-            self.files.choose(id, sw_api::sw_api_types::ww_si::Index::new(index));
-        }
-        for fired in &out.fired {
-            if let Some(key) = &fired.key {
-                self.projects.pick(fired.id, key);
-                continue;
-            }
-            self.keeper.fire(fired.id);
-            self.files.fire(fired.id);
-            self.projects.fire(fired.id);
-        }
+        self.agents.check(&mut self.shell);
+        let demo = self.tabs.current().filter(|&id| sw_timeline_ui::demo_plays_over(ui.ctx(), id));
+        self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));
+        let out = self.show(ui, layered, waits);
+        // a project window's tiles look for their projects as it draws
+        self.close_outlived();
+        self.agents.show(ui.ctx(), self.shell.chrome().scope());
+        self.follow_bar(&out.bottom);
+        self.follow_fired(ui.ctx(), &out.fired);
         self.files.take_drops(ui.ctx(), |pos| drop_at(ui.ctx(), pos));
-        let asked = self.follow_tabs(&out.documents);
+        let asked = self.follow_tabs(ui.ctx(), &out.documents);
         self.keeper.ask_ui(ui.ctx());
         self.files.dialog_ui(ui.ctx());
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
-        let start = sw_timeline_ui::take_start(ui.ctx());
-        match start {
-            Some(sw_timeline_ui::Start::OpenProject) => self.files.ask_project(),
-            Some(sw_timeline_ui::Start::ImportAudio) => self.files.ask_audio(),
-            Some(sw_timeline_ui::Start::Connect) | None => {}
+        if self.tabs.take_demo_opened() {
+            sw_timeline_ui::glide_to_session(ui.ctx());
         }
-        let connect = (start == Some(sw_timeline_ui::Start::Connect)).then_some(Page::Devices);
-        if let Some(page) = picked(&out).or(connect) {
+        let connect = self.follow_start(ui.ctx());
+        let shell = &self.shell;
+        let input = self.inputs.as_mut().and_then(|inputs| inputs.show(ui.ctx(), shell));
+        if let Some(page) = picked(&out).or(connect).or(input) {
             self.show_page(page);
             // This frame's centre still shows the page left.
             ui.ctx().request_repaint();
@@ -229,14 +274,68 @@ impl Window {
         (out, asked)
     }
 
+    /// Follows a click or a choice on the bottom bar.
+    fn follow_bar(&mut self, did: &BarOutput) {
+        if let Some(clicked) = &did.clicked {
+            if clicked == edit::WAITING {
+                self.agents.open();
+            }
+            self.files.answer(clicked);
+        }
+        // a choice of the bottom bar lists a few places: one past u8 is none of them
+        if let Some((id, index)) = &did.chosen
+            && let Ok(index) = u8::try_from(*index)
+        {
+            self.files.choose(id, sw_api::sw_api_types::ww_si::Index::new(index));
+        }
+    }
+
+    /// Runs the actions `fired` in the menus, by a key or in the palette.
+    fn follow_fired(&mut self, ctx: &egui::Context, fired: &[Fired]) {
+        for fired in fired {
+            if let Some(key) = &fired.key {
+                self.projects.pick(fired.id, key);
+                continue;
+            }
+            match self.agents.fire(fired.id, &mut self.shell) {
+                Ok(true) => {
+                    // this frame drew the windows as they were
+                    ctx.request_repaint();
+                    continue;
+                }
+                Ok(false) => {}
+                Err(why) => {
+                    self.warn(format!("Settings did not open: {why}"));
+                    continue;
+                }
+            }
+            if fired.id == sw_session_ui::CLOSE {
+                sw_timeline_ui::end_demo(ctx);
+            }
+            self.fire(fired.id);
+        }
+    }
+
+    /// Follows a click on the empty timeline's ways to start; the page it shows, if any.
+    fn follow_start(&mut self, ctx: &egui::Context) -> Option<Page> {
+        match sw_timeline_ui::take_start(ctx)? {
+            sw_timeline_ui::Start::OpenProject => self.files.ask_project(),
+            sw_timeline_ui::Start::ImportAudio => self.files.ask_audio(),
+            sw_timeline_ui::Start::Demo => self.tabs.open_demo(),
+            sw_timeline_ui::Start::Connect => return Some(Page::Devices),
+        }
+        None
+    }
+
     /// Save, Save as and Open, each off with its reason when it cannot run.
     fn enable_actions(&mut self) {
         let blocked = self.keeper.save_blocked().map(std::borrow::Cow::Owned).map_or(Ok(()), Err);
-        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
-        self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, blocked.clone());
         let no_save_dialog = blocked
             .clone()
             .and(self.projects.save_as_blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err));
+        let save = if self.keeper.named() { blocked } else { no_save_dialog.clone() };
+        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
+        self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, save);
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, no_save_dialog);
         self.shell.actions_mut().set_dynamic(self.projects.menu());
@@ -260,28 +359,35 @@ impl Window {
     }
 
     /// The shell with the window's slots.
-    fn show(&mut self, ui: &mut egui::Ui, layered: &mut Layered, badge: u32) -> ShellOutput {
+    fn show(&mut self, ui: &mut egui::Ui, layered: &mut Layered, waits: Waits) -> ShellOutput {
+        self.toggle_sources(ui.ctx());
+        let sources_open = self.is_sources_open();
         let (storage, place) = (self.keeper.storage_item(), self.keeper.place_item());
         let untitled = self.recoverer.as_ref().and_then(Recoverer::item);
         let keeper = &mut self.keeper;
         let recoverer = &mut self.recoverer;
-        let sources = &mut self.sources;
-        let agents = &mut self.agents_tool;
+        let (sources, commands) = (&mut self.sources, &self.commands);
+        let pressed = Cell::new(false);
         let places = pages::places(|key| self.shell.is_page_empty(key));
         let timeline = sw_timeline_ui::app_bar(ui.ctx());
         let slots = Slots::new()
             .documents(self.tabs.strip(ui))
             .nav(PAGES_TITLE, places, pages::empty)
-            .tools(pages::tools(badge), |ui, tool| match tool {
-                SOURCES_TOOL => sources.ui(ui),
-                AGENTS_TOOL => agents.ui(ui),
-                _ => {}
+            .tools(pages::tools(), |ui, tool| {
+                if tool == SOURCES_TOOL {
+                    sources.ui(ui);
+                }
             })
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
             .settings(|s| settings::declare(layered, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
+        // the first of the bar's left, on every page
+        let transport = sw_timeline_ui::transport(ui.ctx(), record::key(commands, sources_open));
+        let slots = slots
+            .bottom_left(record::item(&transport))
+            .bottom_content(record::TRANSPORT, |ui| pressed.set(transport.ui(ui)));
         let slots = with_timeline_bar(slots, timeline, ui.ctx());
-        let slots = storage.into_iter().fold(slots, Slots::bottom_right);
+        let slots = storage.into_iter().chain(edit::waiting_item(waits)).fold(slots, Slots::bottom_right);
         let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
         let slots = match place {
             Some((id, item)) => with_bottom_item(slots, Some(item), id, |ui| keeper.place_ui(ui)),
@@ -297,12 +403,39 @@ impl Window {
             Some(updates) => slots.badge(updates.badge(ui.ctx())),
             None => slots,
         };
-        self.shell.show(ui, slots)
+        let out = self.shell.show(ui, slots);
+        if pressed.get() {
+            self.record_pressed = Some(ui.ctx().cumulative_frame_nr());
+            ui.ctx().request_repaint();
+        }
+        out
+    }
+
+    /// Whether the left panel shows the Sources tool.
+    fn is_sources_open(&mut self) -> bool {
+        let shell = self.shell.chrome_mut();
+        shell.tool() == Some(SOURCES_TOOL) && shell.left_panel_state().shown == Shown::Open
+    }
+
+    /// After the record key was pressed in an earlier frame: closes the Sources tool where the left panel shows it,
+    /// else opens it there.
+    fn toggle_sources(&mut self, ctx: &egui::Context) {
+        let frame = ctx.cumulative_frame_nr();
+        if self.record_pressed.take_if(|pressed| *pressed != frame).is_none() {
+            return;
+        }
+        let open = self.is_sources_open();
+        let shell = self.shell.chrome_mut();
+        if open {
+            shell.close_tool();
+        } else {
+            shell.open_tool(SOURCES_TOOL);
+        }
     }
 
     /// Follows what the person did with the project tabs: focus one, close one (asking when unsaved), open one,
-    /// move one to a window of its own or back.
-    fn follow_tabs(&mut self, did: &ve_theme::topbar::DocTabsOutput) -> Vec<Asked> {
+    /// move one to a window of its own or back. A close or a new project ends the demo loop for the run.
+    fn follow_tabs(&mut self, ctx: &egui::Context, did: &ve_theme::topbar::DocTabsOutput) -> Vec<Asked> {
         let mut asked = Vec::new();
         if let Some(key) = &did.picked {
             match self.tabs.session_of(key) {
@@ -311,6 +444,7 @@ impl Window {
             }
         }
         if let Some(key) = &did.close {
+            sw_timeline_ui::end_demo(ctx);
             match self.tabs.session_of(key) {
                 Some(id) => self.keeper.close_tab(id),
                 None => self.warn(format!("The tab {key} is gone: its session closed")),
@@ -320,7 +454,12 @@ impl Window {
             self.tabs.rename(&rename.document, &rename.name);
         }
         if did.new {
-            self.tabs.open_new();
+            // The empty untitled session the loop played in is the new project: no second one opens beside it.
+            let in_demo = self.tabs.current().is_some_and(|id| sw_timeline_ui::demo_plays_over(ctx, id));
+            sw_timeline_ui::end_demo(ctx);
+            if !in_demo {
+                self.tabs.open_new();
+            }
         }
         if let Some(pick) = &did.menu {
             asked.extend(self.follow_tab_menu(pick));
@@ -356,20 +495,14 @@ fn with_bottom_item<'a>(slots: Slots<'a>, item: Option<Item>, id: &'static str, 
     }
 }
 
-/// `slots` with the readout bar of the window's only timeline (TL-233): its transport and cursor readout first on the
-/// bottom bar's left, its selection tools and width first on the right; `slots` as they are while the window shows
+/// `slots` with the readout bar of the window's only timeline (TL-233): its cursor readout on the bottom
+/// bar's left after the transport, its selection tools and width first on the right; `slots` as they are while the window shows
 /// none or several.
 fn with_timeline_bar<'a>(slots: Slots<'a>, bar: Option<sw_timeline_ui::AppBar>, ctx: &egui::Context) -> Slots<'a> {
     let Some(bar) = bar else { return slots };
-    let (tools, transport) = (bar.clone(), bar.clone());
-    let item = Item::slot(TIMELINE_TOOLS, "Timeline tools", bar.tools_width(ctx));
+    let tools = bar.clone();
+    let item = Item::slot(TIMELINE_TOOLS, "Timeline tools", bar.tools_width(ctx)).flush();
     let slots = slots.bottom_right(item).bottom_content(TIMELINE_TOOLS, move |ui| tools.tools_ui(ui));
-    let slots = match bar.transport_width(ctx) {
-        Some(width) => slots
-            .bottom_left(Item::slot(TIMELINE_TRANSPORT, "Timeline transport", width))
-            .bottom_content(TIMELINE_TRANSPORT, move |ui| transport.transport_ui(ui)),
-        None => slots,
-    };
     match bar.readout_width(ctx) {
         Some(width) => slots
             .bottom_left(Item::slot(TIMELINE_READOUT, "Timeline readout", width))

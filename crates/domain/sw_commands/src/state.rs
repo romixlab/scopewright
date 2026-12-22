@@ -11,7 +11,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_actors::Actors;
 use sw_api_types::{ActViewOwned, ActorKind, SessionId, TimeRange, TrackRef};
-use sw_capture::Describers;
+use sw_capture::Captures;
+use sw_describe::Describers;
 use sw_items::i2c::I2cCallOwned;
 use sw_jobs::{Host, Work};
 use sw_session::{Doer, TapeError, Tapes, View};
@@ -97,7 +98,13 @@ pub(crate) struct Session {
     pub(crate) nudge: Arc<Nudge>,
     /// Whether a spill runs, one at a time ([crate::spilling]).
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) spilling: crate::spilling::Spilling,
+    pub(crate) spilling: crate::spilling::Moving,
+    /// Whether a save of it runs.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) saving: crate::spilling::Moving,
+    /// The sound cards' takes of the recording running (DEV-19).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) takes: crate::sound_take::Takes,
     /// The record of the session: see [record_of].
     pub(crate) record: [u8; 16],
     /// The name `session.new` gave it, shown while its project is untitled.
@@ -111,6 +118,8 @@ pub(crate) struct Session {
     pub(crate) project: Mutex<Option<Project>>,
     /// How many times the tapes moved to another store: an open, a save under a new name, a close.
     pub(crate) stores: AtomicU64,
+    /// The session ended with its process: its runs and its store closed ([crate::quitting]).
+    pub(crate) left: AtomicBool,
     pub(crate) view: Mutex<View>,
     /// The callers that follow the presence of actors in the view.
     pub(crate) presence: Mutex<Watchers<PresenceOwned, PRESENCE_WATCHERS_MAX>>,
@@ -118,6 +127,8 @@ pub(crate) struct Session {
     pub(crate) feed: Feed,
     /// The long commands running in the background, those that ended last, and the results of its analyses.
     pub(crate) work: Work,
+    /// Whether the person gave its project a colour, over the default one.
+    pub(crate) coloured: AtomicBool,
     /// The session is a comparison of other projects (PLAT-32).
     pub(crate) compares: AtomicBool,
     /// A comparison attaches the session's project (PLAT-32).
@@ -128,23 +139,11 @@ pub(crate) struct Session {
 }
 
 impl Drop for Session {
-    /// Removes the scratch folder of an untitled project without tapes, comments and markers; one with some stays to
-    /// be recovered, spilled from RAM to a scratch folder first.
+    /// Closes the project's file, unless the quit did: see [crate::quitting].
     fn drop(&mut self) {
         // The keeper looks again and finds the session gone.
         self.nudge.nudge();
-        // A lock poisoned by a panic leaves the folder.
-        let (Ok(Some(project)), Ok(tapes)) = (self.project.get_mut(), self.tapes.get_mut()) else {
-            return;
-        };
-        if !project.untitled_now() {
-            return;
-        }
-        if project.ended() || (tapes.list().is_empty() && !tapes.has_items()) {
-            project.drop_scratch();
-        } else {
-            memory::kept_at_end(project, tapes.captures());
-        }
+        crate::quitting::dropped(self);
     }
 }
 
@@ -184,7 +183,11 @@ impl Session {
             snapshots,
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
-            spilling: crate::spilling::Spilling::default(),
+            spilling: crate::spilling::Moving::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            saving: crate::spilling::Moving::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            takes: crate::sound_take::Takes::default(),
             record,
             name: Mutex::new(name),
             named: AtomicBool::new(false),
@@ -192,9 +195,11 @@ impl Session {
             recording: Arc::default(),
             project: Mutex::new(project),
             stores: AtomicU64::new(0),
+            left: AtomicBool::new(false),
             view: Mutex::new(view),
             presence: Mutex::default(),
             work: Work::default(),
+            coloured: AtomicBool::new(false),
             compares: AtomicBool::new(false),
             compared: AtomicBool::new(false),
             full_in: Mutex::new(None),
@@ -220,6 +225,14 @@ impl Session {
         self.named.store(true, Ordering::Release);
     }
 
+    /// Names the session [UNTITLED](crate::UNTITLED) again, as no name was given: the untitled project that takes a
+    /// closed one's place keeps no name of the one before, and none of its colour counts as given.
+    pub(crate) fn forget_name(&self) {
+        self.coloured.store(false, Ordering::Release);
+        *locked(&self.name) = MaxLen::new(crate::UNTITLED.to_owned()).expect("the name is short");
+        self.named.store(false, Ordering::Release);
+    }
+
     /// The name the person gave the session, if they did.
     pub(crate) fn given_name(&self) -> Option<String> {
         self.named.load(Ordering::Acquire).then(|| locked(&self.name).as_str().to_owned())
@@ -227,11 +240,14 @@ impl Session {
 
     /// The session as `session.list` shows it.
     pub(crate) fn info(&self) -> SessionInfoOwned {
-        let saved = locked(&self.project).as_ref().and_then(|project| project.saved().cloned());
-        // One lock of `tapes`: two live in the same struct literal would deadlock on each other.
-        let (unsaved, colour, zero) = {
+        // One lock of `tapes`: two live in the same struct literal would deadlock on each other. The project's lock
+        // comes first, as in a close.
+        let (saved, unsaved, colour, zero) = {
+            let project = locked(&self.project);
             let tapes = self.tapes();
-            (tapes.unstored(), tapes.colour(), tapes.captures().session().wall_zero())
+            let unsaved = project.as_ref().map_or_else(|| tapes.unstored(), |project| project.unsaved(&tapes));
+            let saved = project.as_ref().and_then(|project| project.saved().cloned());
+            (saved, unsaved, tapes.colour(), tapes.captures().session().wall_zero())
         };
         SessionInfoOwned {
             id: self.id,
@@ -278,8 +294,12 @@ impl Session {
         locked(&self.project).as_ref().is_some_and(Project::read_only)
     }
 
-    /// Whether the session holds nothing to keep: an untitled project without tapes, comments and markers.
+    /// Whether the session holds nothing to keep: an untitled project without tapes, comments and markers, which the
+    /// person gave no name and no colour, and no comparison.
     pub(crate) fn pristine(&self) -> bool {
+        if self.named.load(Ordering::Acquire) || self.coloured.load(Ordering::Acquire) || self.compares() {
+            return false;
+        }
         let untitled = locked(&self.project).as_ref().is_none_or(Project::untitled_now);
         let tapes = self.tapes();
         untitled && tapes.list().is_empty() && !tapes.has_items() && !tapes.unstored()
@@ -298,6 +318,7 @@ impl Session {
         }
         if moved.recording {
             self.note(ChangeKind::Capture);
+            self.work.jobs().look_again();
         }
         done
     }
@@ -312,6 +333,14 @@ impl Session {
         self.settled(tapes);
         self.stores.fetch_add(1, Ordering::Release);
         self.counts.shown.fetch_add(1, Ordering::Release);
+    }
+
+    /// Lets go of `captures`, whose store the session's project lay in before [Self::swapped]: the jobs that still write
+    /// to it are asked to stop, and it closes. So its file opens again at once, whoever still holds the store: a job on
+    /// its way out, a frame being drawn.
+    pub(crate) fn leave(&self, captures: &Captures) {
+        sw_jobs::leave(self, captures);
+        crate::quitting::close(captures);
     }
 
     /// Runs `change` on the view, and notes it when the view is another one then.
@@ -403,6 +432,10 @@ impl Host for Session {
 
     fn snapshots(&self) -> Option<&'static ww_snapshots::Resolver> {
         *locked(&self.snapshots)
+    }
+
+    fn job_ended(session: &Arc<Self>, actor: sw_api_types::ActorId) {
+        sw_jobs::fill(session, actor);
     }
 }
 

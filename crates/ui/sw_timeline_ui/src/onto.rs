@@ -7,6 +7,7 @@
 //! under a drop with [`onto_at`] and sends the command it stands for.
 
 use egui::{Pos2, Rect};
+use eventfull_timeline::active::TimelineId;
 use sw_api_types::{SessionTime, TrackRef};
 
 /// Where on a sound lane a file is dropped.
@@ -48,6 +49,12 @@ pub struct Onto {
 /// The zones of the lane a file hovered at the last frame, kept in egui's memory for [`onto_at`].
 #[derive(Clone, Copy)]
 struct Shown {
+    /// The timeline that shows the lane.
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(dead_code, reason = "the browser takes no dropped paths: no lane is shown")
+    )]
+    timeline: TimelineId,
     /// The track the lane shows.
     track: TrackRef,
     /// The lane's body.
@@ -89,14 +96,14 @@ fn shown_id() -> egui::Id {
 pub fn onto_at(ctx: &egui::Context, pos: Pos2) -> Option<Onto> {
     let shown = ctx.data(|data| data.get_temp::<Shown>(shown_id()))?;
     let zone = shown.zone(pos)?;
-    let at = crate::time_at(ctx, pos)?;
+    let at = crate::hints::time_at(ctx, pos)?;
     Some(Onto { track: shown.track, zone, at })
 }
 
 /// Where the zones lie on `body`, the lane of `track` whose time runs as `orientation` says: the three at its end in
 /// one column where the lane is wide enough across for them, else side by side along it.
 #[cfg(not(target_arch = "wasm32"))]
-fn layout(track: TrackRef, body: Rect, orientation: eventfull_view::Orientation) -> Shown {
+fn layout((timeline, track): (TimelineId, TrackRef), body: Rect, orientation: eventfull_view::Orientation) -> Shown {
     const ENDS: [Zone; 3] = [Zone::Append, Zone::FileTime, Zone::NewTrack];
     // In points along time and across it, from the body's end and its top or left edge.
     let (along, across) = match orientation {
@@ -123,7 +130,7 @@ fn layout(track: TrackRef, body: Rect, orientation: eventfull_view::Orientation)
         *slot = (zone, rect);
     }
     let down = matches!(orientation, eventfull_view::Orientation::Vertical);
-    Shown { track, body, ends, down }
+    Shown { timeline, track, body, ends, down }
 }
 
 /// The widest a zone at the lane's end is along time, in points.
@@ -200,12 +207,17 @@ mod hover {
             let pos = ui.ctx().input(|input| input.pointer.hover_pos());
             let lane = pos.and_then(|pos| lane_under(timeline, store, pos).map(|(track, body)| (track, body, pos)));
             let (Some(file), Some((track, body, pos))) = (hovered, lane) else {
-                ui.ctx().data_mut(|data| data.remove::<Shown>(shown_id()));
+                // the lane hovered may be another timeline's
+                ui.ctx().data_mut(|data| {
+                    if data.get_temp::<Shown>(shown_id()).is_some_and(|shown| shown.timeline == timeline.id()) {
+                        data.remove::<Shown>(shown_id());
+                    }
+                });
                 return;
             };
             self.ask(api, &file);
-            let shown = layout(track, body, orientation);
-            let at = crate::time_at(ui.ctx(), pos);
+            let shown = layout((timeline.id(), track), body, orientation);
+            let at = crate::hints::time_at(ui.ctx(), pos);
             let named = if count > 1 {
                 format!("the {count} files")
             } else {

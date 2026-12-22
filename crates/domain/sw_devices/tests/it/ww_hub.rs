@@ -1,11 +1,17 @@
 //! The port to a real WireWeaver hub, with a device of the test's own behind it, served in the test's process.
 
+use std::path::PathBuf;
 use sw_devices::{Found, HubAt, HubPort, Listing, MoveRefusal, PortError, Presence, Route, WwHub};
-use sw_hub_testkit::{FIRMWARE, TestHub};
+use sw_hub_testkit::{ANSWER_MAX, FIRMWARE, TestHub};
 use tokio::sync::watch;
 
 fn port(hub: &TestHub) -> WwHub {
-    WwHub::new(HubAt::Socket(hub.socket())).expect("the port's runtime")
+    port_at(hub.socket())
+}
+
+fn port_at(path: PathBuf) -> WwHub {
+    let at = HubAt::Socket { path, answer_max: ANSWER_MAX };
+    WwHub::new(at).expect("the port's runtime")
 }
 
 /// The listings the port tells, the latest kept; `None` before the first and while the devices cannot be read.
@@ -82,7 +88,7 @@ async fn a_device_blinks_open_or_not() {
 async fn without_a_hub_the_devices_of_this_process_are_listed() {
     let hub = TestHub::start("port-no-hub");
     let nowhere = tempfile::tempdir().expect("a directory without a hub");
-    let port = WwHub::new(HubAt::Socket(nowhere.path().join("hub.sock"))).expect("the port's runtime");
+    let port = port_at(nowhere.path().join("hub.sock"));
     let listing = port.devices().await.expect("no hub is needed");
     assert!(!listing.sources.hub, "no hub runs there");
     let device = listing.found.iter().find(|device| device.key == hub.key());

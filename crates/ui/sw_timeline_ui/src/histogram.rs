@@ -4,7 +4,7 @@
 //!
 //! The values are read a share of events per frame, and the histogram follows a track that grows.
 
-use crate::linked::{self, Bound, Reading};
+use crate::linked::{self, Bound, Follow, Reading};
 use eventfull_timeline::histogram::{HistogramResponse, HistogramView};
 use eventfull_timeline::theme::Theme;
 use eventfull_view::histogram::{Quantity, Scale, Settings, TrackValues};
@@ -14,13 +14,14 @@ use std::time::Duration;
 use sw_api_types::TrackRef;
 use sw_api_types::ww_si::units::Item;
 use sw_api_types::ww_si::{Count, Millis};
+use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_commands::Commands;
 use sw_panels::WidgetKind;
 use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
-use ve_widget::{FrameSpec, Widget};
+use ve_widget::{FrameSpec, Owner, Widget};
 
 /// The kind of the histogram in a layout.
 pub const EVENT_HISTOGRAM: &str = "event-histogram";
@@ -51,12 +52,12 @@ pub struct HistogramWidget {
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
-    /// Transient: the histogram, or why it could not be opened; opened again when the session's store changes.
+    /// Transient: the histogram, or why it could not be opened; opened again when its project's store changes.
     #[serde(skip)]
     shown: Option<Result<Shown, TableError>>,
-    /// Transient: the count of the session's stores it was opened on ([Commands::stores]).
+    /// Transient: the project it reads, whichever is in front.
     #[serde(skip)]
-    stores: u64,
+    follow: Follow,
 }
 
 /// A histogram on its track.
@@ -114,7 +115,7 @@ impl HistogramWidget {
 
     /// Why the histogram could not be read, if it could not.
     pub fn error(&self) -> Option<String> {
-        linked::error_of(self.shown.as_ref(), |shown| shown.failed.as_ref())
+        self.follow.error_or(linked::error_of(self.shown.as_ref(), |shown| shown.failed.as_ref()))
     }
 
     fn open(&self) -> Option<&Shown> {
@@ -128,10 +129,15 @@ fn settings(log_log: bool) -> Settings {
 }
 
 impl Shown {
-    /// The histogram of `track` in the session of `commands`, linked to the views of `ctx`, counting the quantity
-    /// named `wanted` where the track offers it; nothing read yet.
-    fn open(commands: &Commands, ctx: &egui::Context, track: TrackRef, (wanted, log_log): (&str, bool)) -> Result<Self, TableError> {
-        let reading = Reading::open(commands, track)?;
+    /// The histogram of `track` in the store of `captures`, its items told by `commands`, linked to the views of
+    /// `ctx`, counting the quantity named `wanted` where the track offers it; nothing read yet.
+    fn open(
+        (commands, captures): (&Commands, &Captures),
+        ctx: &egui::Context,
+        track: TrackRef,
+        (wanted, log_log): (&str, bool),
+    ) -> Result<Self, TableError> {
+        let reading = Reading::open(commands, captures, track)?;
         let choices = choices_of(&reading)?;
         let quantity = choices.iter().find(|q| q.name() == wanted).or_else(|| choices.first()).cloned();
         let quantity = quantity.unwrap_or(Quantity::Duration);
@@ -245,6 +251,8 @@ fn choices_of(reading: &Reading) -> Result<Vec<Quantity>, StoreError> {
 impl Widget for HistogramWidget {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
+        self.follow.init(cx);
+        self.logic(cx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -256,6 +264,11 @@ impl Widget for HistogramWidget {
             Some(shown) => format!("Histogram of {}", shown.reading.label).into(),
             None => TITLE.into(),
         }
+    }
+
+    /// Follows its project from the start and before every frame, also in a tab behind: its tile has its owner undrawn.
+    fn logic(&mut self, _cx: &Context) {
+        self.follow.look(self.commands.as_ref(), self.bound.map(|bound| bound.track().run), &mut self.shown);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
@@ -271,15 +284,15 @@ impl Widget for HistogramWidget {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this histogram no command API.");
             return;
         };
-        // A project opened, saved under a new name or closed puts the tapes in another store.
-        if self.stores != commands.stores() {
-            self.shown = None;
-        }
         let wanted = (self.quantity.as_str(), self.log_log);
-        let shown = self.shown.get_or_insert_with(|| {
-            self.stores = commands.stores();
-            Shown::open(commands, ui.ctx(), bound.track(), wanted)
-        });
+        if let Some(missing) = self.follow.missing() {
+            ve_theme::props::notice(ui, Tone::Crit, missing);
+            return;
+        }
+        let captures = self.follow.captures(commands);
+        let shown = self
+            .shown
+            .get_or_insert_with(|| Shown::open((commands, &captures), ui.ctx(), bound.track(), wanted));
         match shown {
             Ok(shown) => {
                 shown.ui(ui, &mut self.log_log);
@@ -289,6 +302,10 @@ impl Widget for HistogramWidget {
                 ve_theme::props::notice(ui, Tone::Crit, format!("The histogram could not be read: {error}"));
             }
         }
+    }
+
+    fn owner(&self) -> Option<Owner> {
+        self.follow.owner(self.commands.as_ref()?)
     }
 
     fn frame_spec(&self) -> FrameSpec {

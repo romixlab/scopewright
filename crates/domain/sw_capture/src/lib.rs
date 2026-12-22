@@ -7,25 +7,25 @@
 //! [Capture] is one run being written, to which a track is added at any time: one of the session's own items
 //! ([Capture::add_events]), a device stream's ([Capture::add_device]), or samples on a fixed grid, such as a sound
 //! file's ([Capture::add_series]).
-//! [Recorder] writes the items of the streams of a recording on their tracks. [Describe] tells an item as text, for a
-//! person and an agent alike.
+//! [Recorder] writes the items of the streams of a recording on their tracks; [SoundTake] records a sound card's
+//! stream onto a run of its own through `eventfull_audio_record`.
 
 mod batched;
 mod clocks;
 mod compare;
-mod describing;
 mod device;
+mod events;
 mod files;
 mod head;
+mod origin;
 pub mod project_file;
 mod record;
 mod series;
 mod shown;
+mod sound;
 mod stamp;
 
-use eventfull_core::{
-    Ends, EventsDef, ItemsOwned, ProducerOwned, RunId, RunRecordOwned, TrackId, TrackKindOwned, TypeRefOwned, TypedItemOwned, WireVersion,
-};
+use eventfull_core::{ProducerOwned, RunRecordOwned, TypedItemOwned};
 use eventfull_store::{
     CloseAs, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, RunOptions, SeriesChain, SeriesWriter, Store, StoreError, StoreOptions,
     StoreWriter, describe,
@@ -35,7 +35,6 @@ use std::sync::{Arc, PoisonError, RwLock};
 use ww_si::Count;
 use ww_si::exact_units::{Bytes, Ratio64};
 use ww_si::units::Byte;
-use ww_tape::{ClockNum, DimensionOwned, Segment, TrackDefOwned, TrackNum, TrackRepeat};
 use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 #[cfg(not(target_arch = "wasm32"))]
 use {
@@ -45,13 +44,15 @@ use {
 
 pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
 pub use compare::{FIT_PAIRS_MAX, Member};
-pub use describing::{Describe, Describers, Description, Field, FieldValue, ItemKind, Row};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
-pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, TrackHints};
+pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, FactRef, RunId, TrackHints, TrackId};
 pub use eventfull_store;
 pub use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
+pub use events::EventsTrack;
+pub use origin::DeviceOrigin;
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use series::SeriesTrack;
+pub use sound::{SOUND_NOTICES_MAX, SoundTake, SoundTakeError, TakeCalls, TakeDone, Taken};
 pub use stamp::is_timed;
 pub use sw_clock::DeviceClock;
 
@@ -66,6 +67,11 @@ pub(crate) const APP: ActorId = ActorId(0);
 const TRACK_KEY_ROOT: u64 = 0x5357_5472_6163_6b73;
 /// The producer every run of a session names.
 const PRODUCER: &str = "scopewright";
+
+/// `mutex` locked: the crate's one way to take a lock.
+pub(crate) fn locked<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().expect("a panic while a writer or a take's notices were held poisoned them")
+}
 
 /// A capture could not be made or written.
 #[derive(Debug)]
@@ -103,6 +109,11 @@ impl core::error::Error for CaptureError {
 }
 
 impl CaptureError {
+    /// Whether the store refused because it is closed ([Captures::close]).
+    pub fn closed(&self) -> bool {
+        matches!(self, Self::Store(StoreError::Refused(eventfull_store::Refused::ProjectClosed)))
+    }
+
     /// Whether the project file was refused because another writer holds it, in this process or another.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn locked(&self) -> bool {
@@ -150,6 +161,8 @@ pub struct Captures {
     memory_max: Option<Count<Byte, u64>>,
     /// A store of [Self::kept] drops its oldest pieces at `memory_max`, until it spills.
     drops: bool,
+    /// The API bundles every run carries: those of the item crates the app writes.
+    bundles: Vec<Carried>,
 }
 
 impl Captures {
@@ -298,6 +311,18 @@ impl Captures {
         Ok(())
     }
 
+    /// Closes the store: its runs end, and its project file opens to write again, also while others hold these captures.
+    /// They read what the file held; every write is refused ([CaptureError::closed]). The unsaved runs are lost, unless
+    /// another store took them before ([Store::take_unsaved]).
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when a run's end or the file's last piece cannot be written.
+    pub fn close(&self) -> Result<(), CaptureError> {
+        self.store.close()?;
+        Ok(())
+    }
+
     /// Who makes the store's own calls: the app, in this session.
     pub fn actor(&self) -> Actor {
         self.actor
@@ -323,7 +348,20 @@ impl Captures {
             actor,
             memory_max: None,
             drops: false,
+            bundles: Vec::new(),
         })
+    }
+
+    /// These captures, each run they begin carrying `bundle`, the API bundle of item crate `krate` of API hash `hash`.
+    /// An events track of the crate's items names the bundle, so a reader knows their fields without the crate. A
+    /// crate carried already keeps its first bundle.
+    #[must_use]
+    pub fn carrying(mut self, krate: FullVersion<'_>, hash: &[u8], bundle: &[u8]) -> Self {
+        let krate = krate.make_owned();
+        if self.bundles.iter().all(|carried| carried.krate != krate) {
+            self.bundles.push(Carried { krate, hash: hash.to_vec(), bundle: bundle.to_vec() });
+        }
+        self
     }
 
     /// The session's clock and its anchor in UTC.
@@ -378,13 +416,24 @@ impl Captures {
     ///
     /// As [Self::begin].
     pub fn begin_holding(&self, nonce: u64, application: Option<TypedItemOwned>) -> Result<Capture, CaptureError> {
-        let options = RunOptions { nonce, ..RunOptions::deterministic() };
+        let options = self.run_options(nonce);
         let mut writer = self.store.begin_run(&record(application), options)?;
         let clock = writer.add_clock(&self.clock)?;
         writer.add_clock(&self.wall)?;
         writer.add_map(&self.session.anchor())?;
         let ticks_per_second = self.clock.ticks_per_second();
-        Ok(Capture { writer, clock, ticks_per_second })
+        Ok(Capture { writer, clock, ticks_per_second, bundles: self.hashes() })
+    }
+
+    /// The options of a run told by `nonce`, carrying the bundles.
+    fn run_options(&self, nonce: u64) -> RunOptions {
+        let bundles = self.bundles.iter().map(|carried| (carried.hash.clone(), carried.bundle.clone())).collect();
+        RunOptions { nonce, bundles, ..RunOptions::deterministic() }
+    }
+
+    /// The API hash of each item crate's carried bundle, as a run's tracks name it.
+    fn hashes(&self) -> Vec<(FullVersionOwned, Vec<u8>)> {
+        self.bundles.iter().map(|carried| (carried.krate.clone(), carried.hash.clone())).collect()
     }
 
     /// Names `actor` in the store, so items and lanes show its name.
@@ -428,53 +477,15 @@ fn record(application: Option<TypedItemOwned>) -> RunRecordOwned {
     }
 }
 
-/// The shape of an events track: where it sits, what it holds.
-#[derive(Clone, Copy, Debug)]
-pub struct EventsTrack<'a> {
-    /// The track's label, also the first segment of its key.
-    pub label: &'a str,
-    /// What tells it from the other tracks of its label, in ascending order of name.
-    pub dimensions: &'a [(&'a str, &'a str)],
-    /// The crate of its item type, with that crate's version.
-    pub item_crate: FullVersion<'a>,
-    /// The item type's path in that crate.
-    pub item_path: &'a str,
-    /// The wire version of the item type's crate: a stable line, `w1.0` or later, as the store refuses `w0`.
-    pub item_wire: WireVersion,
-    /// Spans (start and end) or instants.
-    pub spans: bool,
-}
-
-impl EventsTrack<'_> {
-    fn def(&self, number: u32, clock: u32) -> TrackDefOwned {
-        let mut segments = vec![Segment::Name(self.label)];
-        segments.extend(self.dimensions.iter().map(|(_, value)| Segment::Name(value)));
-        TrackDefOwned {
-            number: TrackNum::new(number),
-            key: ww_tape::track_key(TRACK_KEY_ROOT, &segments),
-            clock: ClockNum::new(clock),
-            dimensions: self
-                .dimensions
-                .iter()
-                .map(|(name, value)| DimensionOwned { name: (*name).into(), value: (*value).into() })
-                .collect(),
-            items: ItemsOwned::ShrinkWrap(TypeRefOwned {
-                bundle: Vec::new(),
-                krate: self.item_crate.make_owned(),
-                path: self.item_path.into(),
-                wire: Some(self.item_wire),
-            }),
-            label: self.label.into(),
-            repeat: TrackRepeat::Stream,
-            kind: TrackKindOwned::Events(EventsDef {
-                ends: if self.spans { Ends::Spans } else { Ends::Instants },
-                flags: false,
-            }),
-            owner: [0; 32],
-            relations: Vec::new(),
-            defined_twice: false,
-        }
-    }
+/// An API bundle every run carries.
+#[derive(Clone, Debug)]
+struct Carried {
+    /// The item crate it defines.
+    krate: FullVersionOwned,
+    /// Its API hash, as a track names it.
+    hash: Vec<u8>,
+    /// The bundle, encoded.
+    bundle: Vec<u8>,
 }
 
 /// One run being written.
@@ -483,6 +494,8 @@ pub struct Capture {
     clock: u32,
     /// Ticks a second of the run's clock, the host clock.
     ticks_per_second: Ratio64,
+    /// The API hash of the bundle the run carries for each item crate.
+    bundles: Vec<(FullVersionOwned, Vec<u8>)>,
 }
 
 impl Capture {
@@ -497,7 +510,9 @@ impl Capture {
     ///
     /// [CaptureError::Store] when the store refuses the track, such as one of the same label and dimensions.
     pub fn add_events(&mut self, shape: &EventsTrack<'_>, hints: TrackHints) -> Result<(TrackId, EventsWriter), CaptureError> {
-        let def = shape.def(self.writer.next_track_number()?, self.clock);
+        let carried = self.bundles.iter().find(|(krate, _)| *krate == shape.item_crate.make_owned());
+        let bundle = carried.map_or(&[][..], |(_, hash)| hash.as_slice());
+        let def = shape.def(self.writer.next_track_number()?, self.clock, bundle);
         let id = describe::track_def_id(&def);
         self.writer.hint(id, hints)?;
         let events = self.writer.add_events_track(&def)?;
@@ -529,13 +544,13 @@ impl Capture {
         Ok(())
     }
 
-    /// Adds the track of the device stream `source`. Returns its id and its writer; a track the run has already goes
-    /// on.
+    /// Adds the track of the device stream `source`, with the device it comes from where `source` tells it (TL-274).
+    /// Returns its id and its writer; a track the run has already goes on, its device the one given last.
     ///
     /// # Errors
     ///
     /// [CaptureError::Device] when the device's API does not tell the track. [CaptureError::Store] when the store
-    /// refuses it, or something writes it already.
+    /// refuses it or its device, or something writes it already.
     pub fn add_device(&mut self, source: &DeviceSource) -> Result<(TrackId, EventsWriter), CaptureError> {
         let def = source.def(self.writer.next_track_number()?, self.clock).map_err(CaptureError::Device)?;
         let id = describe::track_def_id(&def);
@@ -544,6 +559,9 @@ impl Capture {
             Some(events) => events,
             None => self.writer.add_events_track(&def)?,
         };
+        if let Some(origin) = &source.origin {
+            self.writer.origin(id, &origin.rows())?;
+        }
         Ok((id, events))
     }
 

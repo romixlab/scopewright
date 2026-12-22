@@ -58,7 +58,7 @@ fn the_view_opens_its_device_when_it_connects_and_waits_while_it_is_away() {
     h.get_by_label("FakePortwrightApi");
     assert!(h.query_by_label(&waiting()).is_none());
 
-    h.get_all_by_label(">").next().expect("an index selector").click();
+    h.get_by_label("Next of bank").click();
     h.run_steps(6);
     h.get_by_label("Read bank[1].threshold");
     bench.disconnect();
@@ -91,12 +91,27 @@ fn unrolled_arrays_show_every_bank_folded_and_stacked_one_open() {
 fn the_index_selector_steps_to_the_next_valid_bank() {
     let bench = Bench::new(true);
     let mut h = bench.view();
-    // The banks' selector comes before the UARTs'.
-    let lower = h.get_all_by_label("<").next().expect("an index selector");
+    let lower = h.get_by_label("Previous of bank");
     assert!(lower.accesskit_node().is_disabled(), "no bank below the first");
-    h.get_all_by_label(">").next().expect("an index selector").click();
+    h.get_by_label("Next of bank").click();
     h.run_steps(6);
     h.get_by_label("Read bank[1].threshold");
-    let higher = h.get_all_by_label(">").next().expect("an index selector");
+    let higher = h.get_by_label("Next of bank");
     assert!(higher.accesskit_node().is_disabled(), "no bank past the last");
+}
+
+#[test]
+fn a_view_saved_with_json_values_opens_with_rust() {
+    let settings: sw_tree_ui::Settings = serde_json::from_str(r#"{"arrays":"Stack","values":"Json"}"#).expect("the old setting reads");
+    assert_eq!(settings.values, sw_tree_ui::Values::Rust);
+}
+
+#[test]
+fn the_docs_show_above_their_items_until_switched_off() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    assert!(h.query_by_label("The USB plug.").is_some());
+    click(&mut h, "Docs");
+    assert!(h.query_by_label("The USB plug.").is_none());
+    assert!(h.state().settings.hide_docs, "saved with the view");
 }

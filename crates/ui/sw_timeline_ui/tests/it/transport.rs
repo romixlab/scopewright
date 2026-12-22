@@ -1,0 +1,223 @@
+//! The transport of the app's bottom bar (TL-286): playback is the timeline's alone, so it runs, pauses, stops and
+//! rewinds while the session records, and goes on while another page shows. The playhead moves by a clock the test
+//! holds.
+
+use crate::record::Bench;
+use crate::runs::{FIRST_NS, panel_on};
+use crate::session::TestSession;
+use crate::{State, harness_of, settle};
+use egui::accesskit::Role;
+use egui::pos2;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use eventfull_time::FloatSecs;
+use eventfull_view::{ManualPlayClock, Window};
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use sw_timeline_ui::{REWIND, STOP, TimelinePanel};
+use ww_si::Fixed;
+
+const PLAY: &str = "Play";
+const PAUSE: &str = "Pause";
+/// Nanoseconds in a second.
+const SEC_NS: i64 = 1_000_000_000;
+/// Where the recording stands before play.
+const RECORDED_NS: i64 = 8 * SEC_NS;
+/// How far one [play_on] takes the playhead.
+const PLAYED_NS: i64 = SEC_NS;
+/// How far a playhead may lie off a whole second: a step of the clock in f64 seconds, rounded to a tick.
+const ROUND_NS: i64 = 1_000;
+
+/// The timeline with the app's bar over the session `commands`, its playhead on `clock`.
+fn window(commands: TestSession, clock: &ManualPlayClock) -> Harness<'static, State> {
+    let mut panel = TimelinePanel::default();
+    panel.set_play_clock(Arc::new(clock.clone()));
+    let mut h = harness_of(commands, panel);
+    h.state_mut().bar = true;
+    settle(&mut h);
+    h
+}
+
+/// A recording of a device's current that runs, up to [RECORDED_NS], in a window with the bar.
+fn recording(clock: &ManualPlayClock) -> (Bench, Harness<'static, State>) {
+    let bench = Bench::new();
+    let tape = bench.record(&["plug.current"]);
+    for (nth, at) in (SEC_NS..=RECORDED_NS).step_by(1_000_000_000).enumerate() {
+        let current = i32::try_from(nth).expect("few samples");
+        bench.send(tape, at, |pw0| pw0.plug().measure(Fixed::new(100 * current)));
+    }
+    let h = window(bench.commands.clone(), clock);
+    (bench, h)
+}
+
+/// Presses the bar's button `name`, and gives the timeline the frames to follow.
+fn press(h: &mut Harness<'static, State>, name: &str) {
+    button(h, name).click();
+    h.run_steps(3);
+}
+
+/// The bar's button `name`.
+fn button<'h>(h: &'h Harness<'static, State>, name: &'h str) -> egui_kittest::Node<'h> {
+    h.get_by_role_and_label(Role::Button, name)
+}
+
+/// Clicks the lanes a third of the way across: where that puts the playhead.
+fn put_playhead(h: &mut Harness<'static, State>) -> i64 {
+    let lanes = h.state().panel.lanes_rect().expect("the lanes are drawn");
+    let at = pos2(lanes.left() + lanes.width() * 0.33, lanes.center().y);
+    h.hover_at(at);
+    h.step();
+    for pressed in [true, false] {
+        let (button, modifiers) = (egui::PointerButton::Primary, egui::Modifiers::NONE);
+        h.event(egui::Event::PointerButton { pos: at, button, pressed, modifiers });
+        h.step();
+    }
+    h.step();
+    playhead(h)
+}
+
+/// Where the playhead stands, nanoseconds of session time.
+fn playhead(h: &Harness<'static, State>) -> i64 {
+    h.state().panel.cursor().expect("a playhead").0
+}
+
+/// What the view shows.
+fn view(h: &Harness<'static, State>) -> Window {
+    h.state().panel.window().expect("the view is drawn")
+}
+
+/// The playhead's clock goes on by [PLAYED_NS].
+fn play_on(h: &mut Harness<'static, State>, clock: &ManualPlayClock) {
+    clock.step(FloatSecs::of(1.0));
+    h.run_steps(2);
+}
+
+/// Whether the playhead stands [PLAYED_NS] past `from`.
+fn went_on(h: &Harness<'static, State>, from: i64) -> bool {
+    (playhead(h) - from - PLAYED_NS).abs() <= ROUND_NS
+}
+
+/// The recording goes on by a second; whether the view went with it.
+fn recording_moves_the_view(h: &mut Harness<'static, State>, bench: &Bench) -> bool {
+    let before = view(h);
+    bench.clock.now_ns.fetch_add(SEC_NS, Ordering::SeqCst);
+    h.run_steps(2);
+    view(h) != before
+}
+
+/// Play holds the view at the playhead, pause leaves it there and stop gives it back to the recording, which none of
+/// them ends.
+#[test]
+fn playback_runs_and_ends_while_the_session_records() {
+    let clock = ManualPlayClock::new();
+    let (bench, mut h) = recording(&clock);
+    assert!(h.state().panel.follows(), "the view follows the recording");
+    let from = put_playhead(&mut h);
+    assert!(from < RECORDED_NS, "the playhead stands in what is recorded: {from}");
+
+    press(&mut h, PLAY);
+    play_on(&mut h, &clock);
+    assert!(went_on(&h, from), "play moves the playhead from {from}: {}", playhead(&h));
+    assert!(!recording_moves_the_view(&mut h, &bench), "the view stays with the playhead");
+
+    press(&mut h, PAUSE);
+    let paused = playhead(&h);
+    play_on(&mut h, &clock);
+    assert_eq!(playhead(&h), paused, "pause holds the playhead");
+    assert!(!recording_moves_the_view(&mut h, &bench), "paused, the view stays at the playhead");
+
+    press(&mut h, STOP);
+    assert_eq!(playhead(&h), from, "stop puts the playhead back where play began");
+    assert!(recording_moves_the_view(&mut h, &bench), "stopped, the view follows the recording again");
+    assert!(bench.commands.records(), "the recording runs through it all");
+    assert_eq!(h.state().panel.error(), None);
+}
+
+/// Rewind puts the playhead at the start: play goes on from there, and while nothing plays the view goes with it.
+#[test]
+fn rewind_plays_on_from_the_start() {
+    let clock = ManualPlayClock::new();
+    let (bench, mut h) = recording(&clock);
+    put_playhead(&mut h);
+    press(&mut h, PLAY);
+    play_on(&mut h, &clock);
+    press(&mut h, REWIND);
+    assert_eq!(playhead(&h), 0, "the playhead is at the start");
+    play_on(&mut h, &clock);
+    assert!(went_on(&h, 0), "play goes on from the start: {}", playhead(&h));
+
+    press(&mut h, PAUSE);
+    press(&mut h, REWIND);
+    assert_eq!(playhead(&h), 0);
+    assert!(button(&h, REWIND).accesskit_node().is_disabled(), "at the start there is nothing to rewind");
+    assert!(!recording_moves_the_view(&mut h, &bench), "the view stays at the start");
+}
+
+/// On a page not shown the timeline plays on, and the bar's buttons reach it.
+#[test]
+fn playback_goes_on_while_another_page_shows() {
+    let clock = ManualPlayClock::new();
+    let (_bench, mut h) = recording(&clock);
+    let from = put_playhead(&mut h);
+    press(&mut h, PLAY);
+    h.state_mut().away = true;
+    h.run_steps(3);
+    let left = playhead(&h);
+    play_on(&mut h, &clock);
+    assert!(went_on(&h, left), "the playhead moves unseen: {left} to {}", playhead(&h));
+    press(&mut h, PAUSE);
+    let paused = playhead(&h);
+    play_on(&mut h, &clock);
+    assert_eq!(playhead(&h), paused, "the bar pauses the timeline unseen");
+    press(&mut h, STOP);
+    assert_eq!(playhead(&h), from);
+}
+
+/// egui may draw a frame in two passes, and both see its click: the timeline does what it asked once.
+#[test]
+fn a_click_in_a_frame_drawn_twice_acts_once() {
+    let clock = ManualPlayClock::new();
+    let (_bench, mut h) = recording(&clock);
+    put_playhead(&mut h);
+    h.state_mut().twice = true;
+    h.run_steps(2);
+    press(&mut h, PLAY);
+    assert!(h.query_by_role_and_label(Role::Button, PAUSE).is_some(), "it plays, not paused by the second pass");
+    press(&mut h, PAUSE);
+    assert!(h.query_by_role_and_label(Role::Button, PLAY).is_some(), "it rests, not played by the second pass");
+}
+
+/// The bar's controls say why they cannot act: all of them while the session holds nothing.
+#[test]
+fn an_empty_session_leaves_the_controls_shown_and_off() {
+    let (_clock, commands) = crate::idle::fresh();
+    let h = window(commands, &ManualPlayClock::new());
+    for name in [PLAY, STOP, REWIND] {
+        assert!(button(&h, name).accesskit_node().is_disabled(), "{name} is off");
+    }
+    let looping = h.get_by_role_and_label(Role::CheckBox, "Loop the selection");
+    assert!(looping.accesskit_node().is_disabled(), "the loop is off");
+}
+
+/// Play from a time before a file's lane moves on in silence, and the lane's player takes over once the playhead
+/// plays into it.
+#[test]
+fn play_from_before_a_lane_plays_into_it() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let clock = ManualPlayClock::new();
+    let (mut h, _device, _track) = panel_on(dir.path(), &clock);
+    h.state_mut().bar = true;
+    h.run_steps(2);
+    press(&mut h, PLAY);
+    assert!(!h.state().panel.plays(), "no lane where play began");
+    let from = playhead(&h);
+    assert!(from < FIRST_NS, "play began before the first file: {from}");
+    #[expect(clippy::cast_precision_loss, reason = "a few seconds")]
+    let ahead = (FIRST_NS - from) as f64 / 1e9;
+    clock.step(FloatSecs::of(ahead - 0.1));
+    h.run_steps(2);
+    assert!(!h.state().panel.plays(), "still before the file");
+    clock.step(FloatSecs::of(0.2));
+    h.run_steps(4);
+    assert!(h.state().panel.plays(), "the file's lane plays: {}", playhead(&h));
+}

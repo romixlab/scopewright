@@ -9,6 +9,7 @@
 mod list;
 mod model;
 mod roles;
+mod sound;
 mod sources;
 mod widget;
 
@@ -169,6 +170,7 @@ impl DevicesPanel {
             Some(shown) => {
                 list::devices(ui, shown, busy, &mut asks);
                 roles::waiting(ui, shown, busy, &mut asks);
+                sound::section(ui, shown, busy, &mut asks);
             }
             None if unread.is_none() => {
                 ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The devices on USB, the LAN and the hub"));

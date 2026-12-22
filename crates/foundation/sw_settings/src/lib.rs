@@ -12,6 +12,8 @@ mod calls;
 mod mcp;
 mod projects;
 mod session;
+mod start;
+mod timeline;
 mod updates;
 
 pub use agents::AgentsSettings;
@@ -21,6 +23,8 @@ pub use calls::{CallsSettings, SlowFrame};
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
+pub use start::StartSettings;
+pub use timeline::{FoldedHeight, SpectrogramLevels, TimelineSettings};
 pub use updates::{UpdatesChannel, UpdatesMode, UpdatesSettings};
 
 use schemars::JsonSchema;
@@ -53,6 +57,10 @@ pub struct Settings {
     pub analysis: AnalysisSettings,
     /// How the app looks for a newer release and keeps the releases before it (PLAT-48).
     pub updates: UpdatesSettings,
+    /// What the start page shows while the session has no track (PLAT-56).
+    pub start: StartSettings,
+    /// How the timeline draws its lanes where a lane sets nothing of its own (TL-304).
+    pub timeline: TimelineSettings,
 }
 
 impl Settings {
@@ -115,6 +123,12 @@ mod tests {
             "analysis.bursts.added",
             "analysis.rate.save",
             "analysis.rate.added",
+            "analysis.filter.save",
+            "analysis.filter.added",
+            "analysis.heat_map.save",
+            "analysis.heat_map.added",
+            "analysis.operator.save",
+            "analysis.operator.added",
             "updates.mode",
             "updates.channel",
             "updates.check_interval_hours",
@@ -124,6 +138,10 @@ mod tests {
             "updates.connect_timeout",
             "updates.manifest_timeout",
             "updates.stall_timeout",
+            "start.demo_loop",
+            "timeline.spectrogram_levels",
+            "timeline.fold_lanes",
+            "timeline.folded_height",
         ];
         assert_eq!(names, expected);
         for key in &keys {

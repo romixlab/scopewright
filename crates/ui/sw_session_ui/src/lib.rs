@@ -11,8 +11,10 @@
 //!
 //! [`SourcesPanel`] draws the Sources tool of the left panel (TL-5): the record controls on top, then the devices of
 //! the session by role, each with its sources as check boxes. Record starts a recording of the sources picked,
-//! Stop ends it; both are commands of the capture area, sent through the gate as the person at the window, so an
-//! agent can do the same. The tab reads the sources and the capture state when the session's change feed tells of
+//! Stop ends it and leaves its sources picked; while it runs, a tick starts or stops its source alone (TL-275).
+//! Under a sound card's source stands how its next recording is laid out on tracks (TL-296). Each is a command of
+//! the capture area, sent through the gate as the person at the window, so an agent can do the same. The tab reads
+//! the sources and the capture state when the session's change feed tells of
 //! a change in them.
 
 mod keep;
@@ -28,6 +30,7 @@ mod tree;
 use egui::{ScrollArea, Ui};
 use model::{Command, Done, Key, Shown};
 use std::collections::BTreeSet;
+use sw_api::sw_capture_api::CaptureState;
 use sw_panels::{Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Spec};
@@ -38,7 +41,7 @@ use ww_si::Millis;
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_session as _;
 
-pub use keep::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE, CLOSE, Keeper, MEMORY, SAVE, SAVE_AS, SPILLED, STORAGE, actions};
+pub use keep::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE, CLOSE, Keeper, MEMORY, QuitAnswer, SAVE, SAVE_AS, SPILLED, STORAGE, actions};
 pub use model::Now;
 pub use notice::Notice;
 #[cfg(not(target_arch = "wasm32"))]
@@ -54,7 +57,7 @@ pub use recover::{Recoverer, UNTITLED};
 pub use sw_panels::Api;
 pub use tabs::{BACK, KEEPS_ONE, NEW_PROJECT, OWN_WINDOW, ProjectTabs, colour_of};
 
-/// The Sources tool's title, in the left panel's header and on its rail.
+/// The Sources tool's title, in the left panel's header.
 pub const SOURCES_TITLE: &str = "Sources";
 
 /// What the empty Sources tree says.
@@ -74,6 +77,8 @@ pub struct SourcesPanel {
     shown: Option<Shown>,
     /// The sources ticked for the next recording; kept while their device is away.
     picked: BTreeSet<Key>,
+    /// The sources the running recording was last seen to record: ticked once it ends, so Record starts them again.
+    ran: BTreeSet<Key>,
     read_error: Option<String>,
     /// What the last command that failed came to, shown until the next one succeeds.
     failed: Option<String>,
@@ -88,23 +93,29 @@ impl SourcesPanel {
             now,
             shown: None,
             picked: BTreeSet::new(),
+            ran: BTreeSet::new(),
             read_error: None,
             failed: None,
         }
     }
 
-    /// A frame of the tab: reads when something changed, takes the answers of finished commands, and draws; never
-    /// blocks.
-    pub fn ui(&mut self, ui: &mut Ui) {
+    /// Reads when something changed and takes the answers of finished commands; never blocks. A host calls it each
+    /// frame the tab is hidden too, so the tab knows what recorded meanwhile.
+    pub fn poll(&mut self, ctx: &egui::Context) {
         let api = &self.api;
-        for done in self.feed.poll(ui.ctx(), || sw_panels::run(api, Spec::read("sources.read"), model::read)) {
+        for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("sources.read"), model::read)) {
             self.finish(done);
         }
-        if let Some(error) = sw_panels::failed_read(&mut self.feed, ui.ctx(), RETRY) {
+        if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
             self.read_error = Some(error);
         }
+    }
+
+    /// A frame of the tab: [Self::poll], then draws; never blocks.
+    pub fn ui(&mut self, ui: &mut Ui) {
+        self.poll(ui.ctx());
         let busy = self.feed.commands_waiting() > 0;
-        let ask = record::controls(ui, self.shown.as_ref(), &self.picked, busy, &self.now);
+        let mut ask = record::controls(ui, self.shown.as_ref(), &self.picked, busy, &self.now);
         let Self { feed, shown, picked, read_error, failed, .. } = self;
         if let Some(failed) = failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
@@ -122,7 +133,8 @@ impl SourcesPanel {
             }
             Some(shown) if shown.sources.is_empty() => empty(ui),
             Some(shown) => {
-                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| tree::tree(ui, shown, picked));
+                let ticked = ScrollArea::vertical().auto_shrink(false).show(ui, |ui| tree::tree(ui, shown, picked)).inner;
+                ask = ask.or(ticked);
             }
         }
         if let Some((command, what)) = ask {
@@ -139,10 +151,20 @@ impl SourcesPanel {
         }
     }
 
+    /// Ticks what the recording that ended recorded, whoever started or stopped it: Record starts the same again.
+    fn pick_again(&mut self, shown: &Shown) {
+        if !shown.recorded.is_empty() {
+            self.ran.clone_from(&shown.recorded);
+        } else if shown.state == CaptureState::Idle {
+            self.picked.append(&mut self.ran);
+        }
+    }
+
     fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
         match done {
             Ok(Done::Read(shown)) => {
                 self.read_error = None;
+                self.pick_again(&shown);
                 self.shown = Some(shown);
             }
             Ok(Done::Sent { what, result }) => {

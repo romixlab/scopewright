@@ -175,8 +175,10 @@ level = "deny"
 # pushed history is never rewritten: 30cc5bdb7c40 and b0782c6d07f5 on next fix without a test, and take no trailer
 # now; b0782c6d07f5's test is heads::tests::at_words_rounds_to_the_nearest_microsecond_ties_away_from_zero
 # (crates/domain/sw_jobs/src/heads.rs), added after the fact since the typed-units change it made is behaviour-
-# preserving and has no case that fails against the plain-constant code it replaced
-after = "b0782c6d07f56dd3af56100d3db6d2825defb220"
+# preserving and has no case that fails against the plain-constant code it replaced; fee38ed584a5 (pushed) fixes
+# without a test too, and its test is sw_sound's one_thread_or_three_compute_the_same_cells, added after it in
+# cc771d19 (crates/domain/sw_sound/tests/it/spectrogram.rs)
+after = "fee38ed584a52431331045d7d3bd6e4369755b74"
 reason = "tests: raised from the tier level for a workspace without a backlog"
 
 [lints.test-lines]

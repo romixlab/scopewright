@@ -12,6 +12,7 @@
 
 mod acting;
 mod actors;
+mod asking;
 mod calls;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
@@ -20,6 +21,7 @@ mod colour;
 mod compare;
 #[cfg(feature = "test-support")]
 mod counting_updater;
+mod demo;
 mod describe;
 mod devices;
 mod edits;
@@ -48,6 +50,7 @@ mod onto;
 mod opening;
 mod process;
 mod project;
+mod quitting;
 mod read;
 mod read_only;
 #[cfg(not(target_arch = "wasm32"))]
@@ -67,6 +70,8 @@ mod settled_tasks;
 mod similar;
 #[cfg(not(target_arch = "wasm32"))]
 mod sound;
+#[cfg(not(target_arch = "wasm32"))]
+mod sound_take;
 mod sources;
 #[cfg(not(target_arch = "wasm32"))]
 mod spilling;
@@ -74,6 +79,7 @@ mod state;
 #[cfg(not(target_arch = "wasm32"))]
 mod suggest;
 mod tabs;
+mod take_layout;
 #[cfg(not(target_arch = "wasm32"))]
 mod tasks;
 mod updates;
@@ -81,11 +87,13 @@ mod view;
 mod window;
 
 pub use actors::ActorsArea;
+pub use asking::{ASKING_MAX, Asking, AskingError};
 pub use capture::CaptureArea;
 #[cfg(not(target_arch = "wasm32"))]
 pub use clock::SystemClock;
 #[cfg(feature = "test-support")]
 pub use counting_updater::CountingUpdater;
+pub use demo::DEMO_TASK;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
@@ -97,6 +105,7 @@ pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use library::LibraryArea;
 pub use memory::Limits;
 pub use project::{EXTENSION, ProjectError};
+pub use quitting::Unfinished;
 #[cfg(not(target_arch = "wasm32"))]
 pub use reading::TASK as READ_TASK;
 #[cfg(not(target_arch = "wasm32"))]
@@ -113,7 +122,7 @@ pub use sw_jobs::bursts::PresetLeftOut;
 pub use tasks::Threads;
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
-pub use window::{WINDOWS_MAX, Window, WindowError};
+pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
 
 use lock::locked;
 use process::Process;
@@ -123,7 +132,8 @@ use std::sync::{Arc, OnceLock};
 use sw_actors::Actors;
 use sw_api_types::eventfull_core::AnchorOwned;
 use sw_api_types::{ActorId, RunId, SessionId, SessionTime, TargetOwned, TrackId};
-use sw_capture::{Captures, Describers, SessionClock};
+use sw_capture::{Captures, SessionClock};
+use sw_describe::Describers;
 use sw_devices::HubPort;
 use sw_session::Tapes;
 use sw_session_api::ChangeKind;
@@ -131,6 +141,7 @@ use sw_view_api::{ActivityOwned, ViewError};
 use wire_weaver::authorize::Authorized;
 use wire_weaver::slot::MountBackend;
 use ww_self::ApiBundleOwned;
+use ww_si::Nanos;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_decode as _;
@@ -208,7 +219,7 @@ impl Commands {
         record: [u8; 16],
         limits: Limits,
     ) -> Result<Self, ProjectError> {
-        let (tapes, project) = project::untitled(&folders, (record, clock.wall_zero()), &limits)?;
+        let (tapes, project) = project::untitled(&folders, (record, clock.wall_zero()), (&limits, core::convert::identity))?;
         let common = Common::new(actors, clock, tasks, limits);
         let commands = Self::starting(&common, tapes, record, Some(project));
         *locked(&commands.process.folders) = Some(folders.clone());
@@ -278,6 +289,20 @@ impl Commands {
         &self.process.clock
     }
 
+    /// Runs `work`, called `name`, on the session's pool for work that blocks, never on a thread that serves calls nor
+    /// the UI's: a view's computation over a track, such as a span's spectrum (TL-291). Ready with its answer.
+    ///
+    /// # Errors
+    ///
+    /// When the work cannot be started, or ends without an answer because it panicked.
+    pub async fn blocking<T: Send + 'static>(
+        &self,
+        name: &str,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, wire_weaver::call::Error> {
+        host::blocking(&*self.process.tasks, name, work).await
+    }
+
     /// The sessions' time now, on their clock.
     pub fn now(&self) -> SessionTime {
         self.process.clock.now()
@@ -328,6 +353,24 @@ impl Commands {
         Some((run.start(), run.end()?))
     }
 
+    /// Where the closed runs of the shown session start and end together, those of the projects it compares for a
+    /// comparison (PLAT-32); `None` without one. The timeline opens on this span (PLAT-8), and glides to it for an
+    /// opened demo's scenes (PLAT-60).
+    pub fn runs_span(&self) -> Option<(SessionTime, SessionTime)> {
+        let session = self.shown();
+        let tapes = session.tapes();
+        if tapes.compares() {
+            let (start, end) = tapes.attached_span().ok().flatten()?;
+            return Some((SessionTime::new(Nanos::new(start.0)), SessionTime::new(Nanos::new(end.0))));
+        }
+        let spans = tapes
+            .list()
+            .iter()
+            .flat_map(sw_session::Tape::runs)
+            .filter_map(|run| Some((run.start(), run.end()?)));
+        spans.reduce(|(s0, e0), (s1, e1)| (s0.min(s1), e0.max(e1)))
+    }
+
     /// Where the last closed run of the shown session ends; `None` without one. A file placed later than the
     /// session's time ends after it (FILE-7): the timeline's run reaches that far.
     pub fn runs_end(&self) -> Option<SessionTime> {
@@ -363,6 +406,19 @@ impl Commands {
         self.process.records()
     }
 
+    /// The open sessions a quit asks about first, as they have unsaved changes, or waits for, as a save of them runs
+    /// (PLAT-8); oldest first.
+    pub fn unfinished(&self) -> Vec<Unfinished> {
+        quitting::unfinished(&self.process)
+    }
+
+    /// Ends every open session as the process quits, once (PLAT-8): its recording and runs end, the jobs that write to
+    /// its store are asked to stop, and its file closes with its final index. An untitled project with something in it
+    /// spills to the untitled folder first. Waits for a save or a spill that runs. What fails is logged.
+    pub fn quit(&self) {
+        quitting::quit(&self.process);
+    }
+
     /// Whether the shown session records: the timeline follows its time while it does. Takes no lock of the session.
     pub fn records(&self) -> bool {
         self.shown().recording().load(Ordering::Acquire)
@@ -378,8 +434,8 @@ impl Commands {
         &self.process.describers
     }
 
-    /// The layout of the comparison the window shows, the bytes of an eventfull `Layout`; `None` for a session that is
-    /// no comparison (PLAT-32).
+    /// The layout of the timeline the window shows, the bytes of an eventfull `Layout`; `None` for a project that keeps
+    /// none yet. A comparison (PLAT-32) always has one.
     pub fn view_layout(&self) -> Option<Vec<u8>> {
         self.shown().tapes().view_layout()
     }
@@ -391,10 +447,13 @@ impl Commands {
         self.process.counts.shown.load(Ordering::Acquire)
     }
 
-    /// Keeps the saved layouts and the saved I2C lists in `folders`, and confines an agent's layout files to its
+    /// Keeps the saved layouts, the saved I2C lists and how each source is recorded in `folders`, and confines an agent's layout files to its
     /// layouts folder.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn use_folders(&self, folders: sw_paths::Folders) {
+        if let Err(error) = self.process.take_layouts.keep_in(folders.sources()) {
+            marks::take_layouts_not_read(&error);
+        }
         *locked(&self.process.files) = Some(Arc::new(layouts::Files::new(folders)));
     }
 
@@ -461,6 +520,12 @@ impl Commands {
     /// field of a quantity type needs them (TL-17). Without one, such a filter is refused.
     pub fn set_snapshots(&self, resolver: &'static ww_snapshots::Resolver) {
         *locked(&self.process.snapshots) = Some(resolver);
+    }
+
+    /// What finds the API snapshots that the bundle of a track's items leaves out: the one [Self::set_snapshots] gave,
+    /// if any. The start page's demo reads its CAN frames' fields with it (PLAT-61).
+    pub fn snapshots(&self) -> Option<&'static ww_snapshots::Resolver> {
+        *locked(&self.process.snapshots)
     }
 
     /// Acts that could not be written because the tapes were full, in every session.

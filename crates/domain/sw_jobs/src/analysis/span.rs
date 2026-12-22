@@ -9,8 +9,9 @@ use crate::work::{Host, Reply, UNREAD, settings_refused};
 use eventfull_core::ClockSpan;
 use sw_api_types::{RunId, SessionTime, TimeRange, TrackRef};
 use sw_capture::{Captures, Tick, TickSpan};
-use sw_session_api::SessionError;
+use sw_session_api::{ResultLane, SessionError};
 use wire_weaver::call::CallError;
+use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_si::Nanos;
 
 /// Where a part shows and what of its input its producer reads.
@@ -53,6 +54,30 @@ fn cut(captures: &Captures, input: TrackRef, (range, span): (Option<ClockSpan>, 
     })
 }
 
+/// Where the puts of `input`'s run show it on its track, once the run ended; none where one shows it over all of the
+/// timeline. A put with no end, of a recording whose end is not set yet, ends with the last sample the run holds.
+pub(super) fn covered(captures: &Captures, input: TrackRef) -> Vec<ClockSpan> {
+    let store = captures.store();
+    let Ok(snapshot) = store.snapshot() else { return Vec::new() };
+    let layers = snapshot.layers(input.track).iter().filter(|layer| layer.run == input.run);
+    let Some(mut ranges) = layers.map(|layer| layer.range).collect::<Option<Vec<ClockSpan>>>() else {
+        return Vec::new();
+    };
+    if ranges.iter().any(open_ended) {
+        let ends = store.read_run(input.run).ok().and_then(|run| run.ends().ok()).unwrap_or_default();
+        for range in ranges.iter_mut().filter(|range| open_ended(range)) {
+            let end = ends.get(&range.clock).map(|last| Tick(last.0.saturating_add(1)));
+            range.span = end.and_then(|end| TickSpan::new(range.span.start(), end)).unwrap_or(range.span);
+        }
+    }
+    ranges
+}
+
+/// Whether `range` has no end: a recording's, while it runs.
+fn open_ended(range: &ClockSpan) -> bool {
+    range.span.end() == Tick(i64::MAX)
+}
+
 /// Whether a lane over `span` has a part over `input`: every run without a span, else the runs it covers.
 pub(crate) fn covers<H: Host>(session: &H, captures: &Captures, input: TrackRef, span: Option<TimeRange>) -> bool {
     window(session, captures, input, span).is_some()
@@ -74,6 +99,24 @@ pub(crate) fn of_read(captures: &Captures, run: RunId, read: Option<TickSpan>) -
 /// [settings_refused] for a span the session cannot place.
 pub(crate) fn of_recipe<H: Host>(session: &H, run: RunId, read: Option<TickSpan>) -> Reply<Option<TimeRange>> {
     of_read(&super::store_now(session).1, run, read).ok_or_else(|| settings_refused(UNREAD))
+}
+
+/// The lane, span and command settings of a part a project's recipe names over a track of run `run`: its producer's
+/// `settings` in shrink_wrap bytes, the span its producer read found with `read`, the command's settings made with
+/// `wire`.
+///
+/// # Errors
+///
+/// [settings_refused] for settings this version cannot read or say, or a span the session cannot place.
+pub(crate) fn of_recipe_settings<H: Host, P: DeserializeShrinkWrapOwned, W>(
+    session: &H,
+    (run, settings): (RunId, &[u8]),
+    (read, wire): (fn(&P) -> Option<TickSpan>, fn(P) -> Option<(ResultLane, W)>),
+) -> Reply<(ResultLane, Option<TimeRange>, W)> {
+    let settings = P::from_ww_bytes_owned(settings).ok().ok_or_else(|| settings_refused(UNREAD))?;
+    let span = of_recipe(session, run, read(&settings))?;
+    let (lane, settings) = wire(settings).ok_or_else(|| settings_refused(UNREAD))?;
+    Ok((lane, span, settings))
 }
 
 /// The answer to a span analysis whose span covers no run of its track.

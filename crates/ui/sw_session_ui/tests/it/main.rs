@@ -4,6 +4,7 @@
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
 mod record;
+mod takes;
 
 use egui::vec2;
 use egui_kittest::Harness;
@@ -13,7 +14,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{SessionTime, SourceRefOwned};
-use sw_api::sw_capture_api::{Capture as _, CaptureState, TrackFilterOwned};
+use sw_api::sw_capture_api::{Capture as _, CaptureState};
 use sw_api::sw_session_api::{Session as _, SourceInfoOwned, Sources as _};
 use sw_commands::{Clock, Commands, Served, Threads};
 use sw_fake_device::FakePortwright;
@@ -68,11 +69,16 @@ impl Bench {
     /// The tab over the gated API, once it shows the sources of pw0. Its calls run on a manual runtime, settled at
     /// the start of each frame: what a call answers by then shows in that frame.
     fn harness(&self) -> Harness<'static, SourcesPanel> {
+        self.harness_of(SIZE)
+    }
+
+    /// [Self::harness] in a panel of `size`.
+    fn harness_of(&self, size: [f32; 2]) -> Harness<'static, SourcesPanel> {
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
         let api: Api = sw_api::Caller::local(self.served.clone()).promises(runtime);
         let commands = self.commands.clone();
         let panel = SourcesPanel::new(api, Arc::new(move || commands.now()));
-        let mut h = sw_ui_testkit::settled(vec2(SIZE[0], SIZE[1]), manual, SourcesPanel::ui, panel);
+        let mut h = sw_ui_testkit::settled(vec2(size[0], size[1]), manual, SourcesPanel::ui, panel);
         ve_theme::setup(&h.ctx);
         until(&mut h, "the sources of pw0", |h| h.query_by_label("pw0").is_some());
         h
@@ -87,15 +93,10 @@ impl Bench {
         futures_lite::future::block_on(self.served.capture().state(&CallContext::local())).expect("the state reads")
     }
 
-    /// The sources the running recording writes, in the order of its tracks.
+    /// The sources the session records now, in the order they started.
     fn recorded(&self) -> Vec<SourceRefOwned> {
-        let CaptureState::Recording { at, .. } = self.state() else {
-            panic!("nothing records");
-        };
-        let filter = TrackFilterOwned { tape: Some(at.tape), source: None, name: None };
-        let page = futures_lite::future::block_on(self.served.capture().tracks(&CallContext::local(), filter, None, 100));
-        let tracks = page.expect("the tracks read").tracks.into_inner();
-        tracks.into_iter().filter_map(|track| track.source).collect()
+        let recorded = futures_lite::future::block_on(self.served.capture().recorded(&CallContext::local()));
+        recorded.expect("the sources recorded read").into_inner()
     }
 }
 

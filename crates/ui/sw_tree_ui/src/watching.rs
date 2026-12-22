@@ -3,9 +3,10 @@
 
 use crate::request::Watched;
 use crate::state::{Answer, Places};
+use std::time::Duration;
 use sw_tree::{Flow, Path, Watch};
 use ve_basics::calls::im_promise::{Follow, FollowEnd};
-use ww_si::Count;
+use ww_si::{Count, Millis};
 
 /// Most streams watched at once; one more is refused and the view says so.
 pub(crate) const LIVE_MAX: usize = 16;
@@ -13,6 +14,9 @@ pub(crate) const LIVE_MAX: usize = 16;
 /// Most items of one stream taken in a frame; the rest come in the next one.
 // spirit-level: allow(exact-units-plain-number) a bound on the turns of a loop over the ready items
 const ITEMS_PER_FRAME_MAX: usize = 256;
+
+/// How often a frame comes while streams are watched, to keep their rates even when no item comes.
+const RATE_EVERY: Millis<u32> = Millis::new(500);
 
 /// A stream being watched.
 struct Live {
@@ -72,10 +76,22 @@ impl Lives {
     }
 
     /// Takes the items that came since the last frame into the watches of `places`; more than a frame takes ask
-    /// `ctx` for another.
+    /// `ctx` for another. While any is watched, a frame comes at least every [RATE_EVERY] to keep the rates.
     pub(crate) fn poll(&mut self, ctx: &egui::Context, places: &mut Places) {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "seconds since start, not negative"
+        )]
+        let now = Millis::new((ctx.input(|input| input.time).max(0.0) * 1_000.0) as u64);
+        if !self.live.is_empty() {
+            ctx.request_repaint_after(Duration::from_millis(u64::from(RATE_EVERY.get())));
+        }
         self.live.retain_mut(|live| {
             let kept = take(live, places);
+            if let Some(watch) = places.entry(&live.path).watch.as_mut() {
+                watch.mark(now);
+            }
             if kept && live.follow.has_items() {
                 ctx.request_repaint();
             }

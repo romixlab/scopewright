@@ -6,6 +6,7 @@
 //! ended makes room for a new one.
 
 use crate::work::bounded;
+use atomic_waker::AtomicWaker;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api_types::ActorId;
@@ -13,18 +14,39 @@ use sw_session_api::{JOB_PHASE_MAX, JOBS_MAX, JobId, JobInfoOwned, JobStateOwned
 use ww_api::prelude::MaxLen;
 use ww_si::Permille;
 
-/// A job's flag that it is to stop, checked between its steps.
+/// A job's flag that it is to stop, checked between its steps; it wakes a job that waits for its input ([Jobs::look_again]).
 #[derive(Clone, Debug, Default)]
-pub struct Stop(Arc<AtomicBool>);
+pub struct Stop(Arc<Asked>);
+
+/// Whether a job was asked to stop or to look at its input again, and its task while it waits.
+#[derive(Debug, Default)]
+struct Asked {
+    asked: AtomicBool,
+    look: AtomicBool,
+    task: AtomicWaker,
+}
 
 impl Stop {
     /// Whether the job is to stop.
     pub fn asked(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        self.0.asked.load(Ordering::Acquire)
     }
 
     pub(crate) fn ask(&self) {
-        self.0.store(true, Ordering::Relaxed);
+        self.0.asked.store(true, Ordering::Release);
+        self.0.task.wake();
+    }
+
+    fn look_again(&self) {
+        self.0.look.store(true, Ordering::Release);
+        self.0.task.wake();
+    }
+
+    /// Whether the job is to stop or to look at its input again; if not yet, `cx`'s task is woken once it is. One
+    /// task waits at a time.
+    pub(crate) fn poll_asked(&self, cx: &core::task::Context<'_>) -> bool {
+        self.0.task.register(cx.waker());
+        self.0.look.swap(false, Ordering::AcqRel) || self.asked()
     }
 }
 
@@ -106,6 +128,13 @@ impl Jobs {
         let Some(job) = self.job(id) else { return false };
         job.stop.ask();
         true
+    }
+
+    /// Has every running job that waits for its input look whether more of it comes: a recording stopped (TL-300).
+    pub fn look_again(&self) {
+        for job in self.jobs.iter().filter(|job| job.info.state == JobStateOwned::Running) {
+            job.stop.look_again();
+        }
     }
 
     fn job(&self, id: JobId) -> Option<&Job> {

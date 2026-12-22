@@ -2,6 +2,7 @@
 
 mod device;
 mod model;
+mod termination;
 
 use std::sync::Arc;
 use sw_actors::{Actors, Settings};

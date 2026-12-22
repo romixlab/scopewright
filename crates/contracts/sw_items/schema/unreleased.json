@@ -42,6 +42,12 @@
       "value": {
         "$ref": "#/$defs/SoundSource"
       }
+    },
+    "sw_items::layout::ProjectLayout": {
+      "description": "A project's own layout: the layout file of the window that showed it at its last save. A user item of the project without anchors, one per project.",
+      "value": {
+        "$ref": "#/$defs/ProjectLayout"
+      }
     }
   },
   "$defs": {
@@ -800,6 +806,27 @@
       "additionalProperties": false,
       "description": "A tag of a sound file: a plain name where one fits (title, date, originator), else the file's own key. Since w1.8.",
       "title": "SoundTag"
+    },
+    "ProjectLayout": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 1048576,
+          "description": "The layout file's bytes. At most 1048576."
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false,
+      "title": "ProjectLayout",
+      "description": "A project's layout, as it stores it. Since w1.11."
     }
   }
 }

@@ -1,5 +1,5 @@
 //! The four pages on the left panel's rail (`vhrd_egui` CHR-36): Timeline, Devices, Library and Captures; the
-//! Sources and Agents tools at the rail's foot (`vhrd_egui` CHR-37), each opened in the left panel's lower split.
+//! Sources tool, docked in the left panel's lower split (`vhrd_egui` CHR-37) by the bottom bar's record button.
 //!
 //! Each page has tiles of its own (`ve_app` WID-15). The Timeline page always holds the timeline, which offers the
 //! ways to start while nothing is recorded, and the Devices page the device list; the app opens either again where a
@@ -17,11 +17,8 @@ pub(crate) const PAGES_TITLE: &str = "Pages";
 /// The command palette's group of pages, which `@` narrows to.
 pub(crate) const PAGES_GROUP: &str = "Pages";
 
-/// The Sources tool's id at the rail's foot; a fresh layout opens it.
+/// The Sources tool's id; a fresh layout picks it, closed.
 pub(crate) const SOURCES_TOOL: &str = "sources";
-
-/// The Agents tool's id at the rail's foot.
-pub(crate) const AGENTS_TOOL: &str = "agents";
 
 /// A page: an icon on the left panel's rail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,14 +159,13 @@ pub(crate) fn places(is_empty: impl Fn(&str) -> bool) -> Vec<Tab> {
         .collect()
 }
 
-/// The tools at the rail's foot: the Sources tree, and the Agents panel with the count of calls that wait.
-pub(crate) fn tools(waiting: u32) -> Vec<Tab> {
+/// The left panel's tools: the Sources tree, which the record button opens ([crate::record]), so it has no toggle on
+/// the rail. The Agents panel opens from the Edit menu ([crate::edit]).
+pub(crate) fn tools() -> Vec<Tab> {
     vec![
         Tab::new(SOURCES_TOOL, ph::TREE_STRUCTURE, sw_session_ui::SOURCES_TITLE)
-            .summary("The session's devices and captures, with their interfaces and tracks"),
-        Tab::new(AGENTS_TOOL, ph::ROBOT, sw_actors_ui::AGENTS_TITLE)
-            .summary("The agents and tools connected to the session, the calls that wait for your answer, the stop")
-            .count(waiting),
+            .summary("The session's devices and captures, with their interfaces and tracks")
+            .off_rail(),
     ]
 }
 

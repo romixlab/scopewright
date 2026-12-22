@@ -4,12 +4,10 @@
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
-use scopewright::{Layered, Sources};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{KeptOwned, Project as _, Session as _};
 use sw_commands::{HeldTasks, Limits, READ_TASK};
-use vc_settings::Files;
 
 use crate::open::{drop_at, over_lanes, sound, starts, until};
 use crate::settled::TestSession;
@@ -21,9 +19,7 @@ use crate::ui::app_started;
 fn app(root: &std::path::Path) -> (TestSession, Arc<HeldTasks>, Harness<'static, Settled>) {
     let (session, held) =
         TestSession::on_files_holding("roman", [1; 16], (root.to_owned(), Limits::default()), READ_TASK).expect("an untitled project");
-    let sets = vec![("session.import_spill_bytes".to_owned(), "1024".to_owned())];
-    let sources = Sources::new(&sw_settings::tool("0.0.0"), Files::default(), |_| None, sets);
-    let layered = Layered::load(sw_settings::tool("0.0.0"), sources);
+    let layered = crate::ui::layered(&[("session.import_spill_bytes", "1024")]);
     let h = app_started(session.clone(), layered);
     (session, held, h)
 }

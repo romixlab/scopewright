@@ -11,6 +11,8 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
+# the Spectrum view's plot (TL-291)
+egui_plot = { workspace = true }
 eventfull_gpu = { workspace = true }
 eventfull_table = { workspace = true }
 eventfull_time = { workspace = true }
@@ -22,17 +24,26 @@ sw_api = { workspace = true }
 sw_actors = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
+sw_describe = { workspace = true }
 # the bursts and the rate a lane shows (TL-15, TL-17)
 sw_jobs = { workspace = true }
 sw_commands = { workspace = true }
+# the start page's demo loop and its store (PLAT-56)
+sw_demo = { workspace = true }
+# a saved view whose source no longer reads (TL-307)
+sw_layouts = { workspace = true }
 sw_panels = { workspace = true }
+# the levels a spectrogram lane shows unless it sets its own (TL-304)
+sw_settings = { workspace = true }
 # what a sound file said of itself, on its lane (FILE-6); the player below plays it
 sw_sound = { workspace = true }
 typetag = { workspace = true }
 ve_basics = { workspace = true }
-ve_theme = { workspace = true }
+ve_theme = { workspace = true, features = ["icons"] }
 ve_widget = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
+# the app's API snapshots, passed to the demo loop's CAN scene (PLAT-61)
+ww_snapshots = { workspace = true }
 
 # sound files played through the sound device (FILE-2); the player reads and plays on threads, which the web lacks
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -41,6 +52,8 @@ eventfull_player = { workspace = true }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+# a sound card that records on the timeline (TL-279)
+eventfull_audio_in = { workspace = true, features = ["fakes"] }
 eventfull_headless = { workspace = true }
 eventfull_player = { workspace = true, features = ["fakes"] }
 futures-lite = { workspace = true }
@@ -48,11 +61,11 @@ futures-lite = { workspace = true }
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 serde_json = { workspace = true }
 sw_capture_api = { workspace = true, features = ["std"] }
+sw_devices = { workspace = true, features = ["test-support"] }
+sw_devices_api = { workspace = true, features = ["std"] }
 sw_fake_device = { workspace = true }
 # the folders of a session on disk, for the band's Save of a project opened from its file (TL-242)
 sw_paths = { workspace = true }
-# the presets of the bursts' thresholds the app gives the session (TL-15)
-sw_settings = { workspace = true }
 sw_i2c = { workspace = true }
 sw_mcp = { workspace = true }
 sw_sound_testkit = { workspace = true }
@@ -63,6 +76,7 @@ tokio = { workspace = true, features = ["rt", "io-util"] }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_i2c = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
+ww_tape = { workspace = true }
 ww_uart = { workspace = true, features = ["std"] }
 
 [lints]

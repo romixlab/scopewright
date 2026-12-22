@@ -45,6 +45,8 @@ sw_api = { workspace = true, features = ["local"] }
 # a layout's arrangement of the project windows (PLAT-9); in tests, the answers of `config show --json` and
 # `config schema`, read back
 serde_json = { workspace = true }
+# the answer to the session's ask for an arrangement, sent at the next frame (PLAT-9)
+futures-channel = { workspace = true }
 sw_panels = { workspace = true }
 sw_decode = { workspace = true }
 sw_decode_bq769x2 = { workspace = true }
@@ -64,6 +66,9 @@ sw_session_ui = { workspace = true }
 sw_timeline_ui = { workspace = true }
 sw_tree_ui = { workspace = true }
 sw_uart_ui = { workspace = true }
+sw_audio_in_ui = { workspace = true }
+# the frames a panel has to draw itself before its toast opens another (DEV-20)
+exact_units = { workspace = true }
 # The settings in layers, and their pages in the Settings window with the origin of each value (PLAT-18)
 sw_settings = { workspace = true }
 vc_settings = { workspace = true }
@@ -111,6 +116,18 @@ wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
+# A sound card's inputs as devices: WASAPI exclusive on Windows (DEV-19)
+[target.'cfg(windows)'.dependencies]
+eventfull_audio_wasapi = { workspace = true }
+
+# A sound card's inputs as devices: ALSA hw: on Linux, no plug layer (DEV-19; owner, 21 Dec 2026)
+[target.'cfg(target_os = "linux")'.dependencies]
+eventfull_audio_alsa = { workspace = true }
+
+# Where no backend serves the sound cards (macOS, the web), the reason the Devices page shows (DEV-19)
+[target.'cfg(not(any(windows, target_os = "linux")))'.dependencies]
+eventfull_audio_in = { workspace = true }
+
 # The 3D mouse through spacenavd's Unix socket (TL-247): no socket, no client, on Windows and the web
 [target.'cfg(unix)'.dependencies]
 ve_spacemouse = { workspace = true }
@@ -123,7 +140,7 @@ sw_commands = { workspace = true, features = ["test-support"] }
 # a hub in memory, for the Devices page
 sw_devices = { workspace = true, features = ["test-support"] }
 egui_kittest = { workspace = true, features = ["eframe", "snapshot", "wgpu"] }
-# an agent's call that waits for the person, polled by the Agents tool's test
+# an agent's call that waits for the person, polled by the Agents window's test
 futures-lite = { workspace = true }
 # a library that logs through `log`, and the log's run read back from a scratch folder
 log = { workspace = true }
@@ -134,6 +151,8 @@ sw_fake_device = { workspace = true }
 sw_capture = { workspace = true }
 sw_sound_testkit = { workspace = true }
 sw_ui_testkit = { workspace = true }
+# the tail of a project file the app closed as it quit (PLAT-8)
+ww_tape = { workspace = true, features = ["std"] }
 # a test pair of release keys for a build that carries them (PLAT-48)
 minisign = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
@@ -142,6 +161,13 @@ ww_si = { workspace = true, features = ["std"] }
 ve_basics = { workspace = true, features = ["test-support"] }
 # a fake resume probe and prefetcher, so neither the process's faults nor its memory decide a test
 ve_os = { workspace = true, features = ["fakes"] }
+# a fake sound card that loses frames, for the toasts of its takes (DEV-20); on Windows also the real card's panel calls
+eventfull_audio_in = { workspace = true, features = ["fakes"] }
+sw_audio_in = { workspace = true }
+
+# the UMC202HD recorded on its PC: the format asked, the take read back (DEV-19)
+[target.'cfg(windows)'.dev-dependencies]
+eventfull_audio_record = { workspace = true }
 
 [lints]
 workspace = true

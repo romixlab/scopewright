@@ -1,7 +1,7 @@
 //! A lane's sound: the runs of files on one track played as one, silence between them (FILE-7).
 
 use crate::track::div_ceil;
-use crate::{LABEL, SoundError, TrackSound, TrackStream};
+use crate::{SoundError, TrackSound, TrackStream};
 use eventfull_core::TrackId;
 use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream, TICKS_PER_SECOND};
 use eventfull_store::{Store, describe};
@@ -56,6 +56,22 @@ impl LaneSound {
     ///
     /// [SoundError::Store] when the store refuses a read.
     pub fn at(captures: &Captures, at: Tick) -> Result<Option<Self>, SoundError> {
+        Ok(Self::all(captures)?.into_iter().find(|lane| lane.span.contains(at)))
+    }
+
+    /// The sound of the lane that starts first after `at` on the session's clock of `captures`; of lanes that start
+    /// together, the first as for [Self::at]. None where no lane starts later.
+    ///
+    /// # Errors
+    ///
+    /// [SoundError::Store] when the store refuses a read.
+    pub fn after(captures: &Captures, at: Tick) -> Result<Option<Self>, SoundError> {
+        let later = Self::all(captures)?.into_iter().filter(|lane| lane.span.start() > at);
+        Ok(later.min_by_key(|lane| lane.span.start()))
+    }
+
+    /// Every lane with sound of files, by its first run in the order of their ids.
+    fn all(captures: &Captures) -> Result<Vec<Self>, SoundError> {
         let sounds = sounds(captures)?;
         let mut tracks: Vec<TrackId> = Vec::new();
         for sound in &sounds {
@@ -63,13 +79,11 @@ impl LaneSound {
                 tracks.push(sound.track());
             }
         }
-        for track in tracks {
+        let lane = |track| {
             let on = sounds.iter().filter(|sound| sound.track() == track).cloned().collect();
-            if let Some(lane) = Self::of(captures.store(), track, on).filter(|lane| lane.span.contains(at)) {
-                return Ok(Some(lane));
-            }
-        }
-        Ok(None)
+            Self::of(captures.store(), track, on)
+        };
+        Ok(tracks.into_iter().filter_map(lane).collect())
     }
 
     /// The lane of `track` in `store` holding `sounds`, stacked as the lane draws its layers; none for no sound.
@@ -103,7 +117,7 @@ fn sounds(captures: &Captures) -> Result<Vec<TrackSound>, SoundError> {
     let mut sounds = Vec::new();
     for (run, _) in state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed) {
         let described = store.described(*run)?;
-        for def in described.tracks.values().filter(|def| def.label == LABEL) {
+        for def in described.tracks.values().filter(|def| crate::is_sound(def)) {
             match TrackSound::open(captures, *run, describe::track_def_id(def)) {
                 Ok(sound) => sounds.push(sound),
                 Err(SoundError::NotSound(_)) => {}

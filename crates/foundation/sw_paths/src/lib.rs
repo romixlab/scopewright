@@ -114,6 +114,11 @@ impl Folders {
         self.root.join("library").join("i2c")
     }
 
+    /// How each source is recorded, kept by its device (TL-296): one file.
+    pub fn sources(&self) -> PathBuf {
+        self.root.join("library").join("sources.json")
+    }
+
     /// The app's own logs, one logweaver project per process that logs at the same time.
     pub fn logs(&self) -> PathBuf {
         self.root.join("logs")

@@ -103,7 +103,10 @@ pub(crate) fn value_form(
     }
     let encoded = field.value(model).and_then(|value| sw_tree::value::encode(&value, ty, model));
     match encoded {
-        Ok(bytes) => Some(bytes),
+        Ok(bytes) => {
+            place.sent = field.value(model).and_then(|value| sw_tree::value::text_of(&value, ty, model)).unwrap_or_default();
+            Some(bytes)
+        }
         Err(error) => {
             place.last = Some(Last::refused(op, format!("The value is not valid: {error}")));
             None

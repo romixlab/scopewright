@@ -1,7 +1,7 @@
 //! A sound file's track read back from the store as sound, at its own rate and channels.
 
 use crate::widen::{Blocks, Value};
-use crate::{LABEL, SoundError, Stored};
+use crate::{SoundError, Stored};
 use eventfull_core::{ItemsOwned, RunId, TrackId, TrackKindOwned};
 use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream, TICKS_PER_SECOND};
 use eventfull_store::read::ChainReader;
@@ -88,8 +88,8 @@ impl TrackSound {
         })
     }
 
-    /// The sound of a file that stands at `at` on the session's clock of `captures`: the first track labelled
-    /// [LABEL], of the runs the project shows in the order of their ids, whose span holds `at`. None where no file's
+    /// The sound of a file that stands at `at` on the session's clock of `captures`: the first track of
+    /// sound ([crate::is_sound]), of the runs the project shows in the order of their ids, whose span holds `at`. None where no file's
     /// sound stands.
     ///
     /// # Errors
@@ -100,7 +100,7 @@ impl TrackSound {
         let state = store.project().state();
         for (run, _) in state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed) {
             let described = store.described(*run)?;
-            for def in described.tracks.values().filter(|def| def.label == LABEL) {
+            for def in described.tracks.values().filter(|def| crate::is_sound(def)) {
                 match Self::open(captures, *run, describe::track_def_id(def)) {
                     Ok(sound) if sound.span.contains(at) => return Ok(Some(sound)),
                     Ok(_) | Err(SoundError::NotSound(_)) => {}
@@ -199,12 +199,20 @@ impl<T: Value> Blocks<T> for StoredBlocks {
 ///
 /// [SoundError::Store] when the store refuses the read.
 pub fn sound_track(store: &Store, run: RunId) -> Result<Option<(TrackId, String)>, SoundError> {
+    Ok(sound_tracks(store, run)?.into_iter().next())
+}
+
+/// The tracks of sound on `run`, each with the name of its file, empty for a take's: a take whose channels have a
+/// track each holds several (TL-296).
+///
+/// # Errors
+///
+/// [SoundError::Store] when the store refuses the read.
+pub fn sound_tracks(store: &Store, run: RunId) -> Result<Vec<(TrackId, String)>, SoundError> {
     let described = store.described(run)?;
-    let Some(def) = described.tracks.values().find(|def| def.label == LABEL) else {
-        return Ok(None);
-    };
-    let file = def.dimensions.iter().find(|d| d.name == crate::FILE).map_or_else(String::new, |d| d.value.clone());
-    Ok(Some((describe::track_def_id(def), file)))
+    let sounds = described.tracks.values().filter(|def| crate::is_sound(def));
+    let file = |def: &TrackDefOwned| def.dimensions.iter().find(|d| d.name == crate::FILE).map_or_else(String::new, |d| d.value.clone());
+    Ok(sounds.map(|def| (describe::track_def_id(def), file(def))).collect())
 }
 
 /// How a series track holds sound: its values, its rate and channels, and what a stored number is worth.

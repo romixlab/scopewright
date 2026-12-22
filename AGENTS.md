@@ -6,17 +6,17 @@ Scopewright is a protocol analyzer and device bench for WireWeaver devices. It r
 USB PD traffic, shows it on one timeline, decodes it, and sends commands back. The first scope is everything the
 Portwright dongle supports. The app is at its start; see FEATURES.md.
 
-## FEATURES.md is the source of truth
+## features/ is the source of truth
 
-[FEATURES.md](FEATURES.md) lists every feature with its status, every known bug and what is planned, with stable
-IDs per area (`DEV-2`, `I2C-1`).
+[features/](features) holds one file per feature, `features/<area>/<ID>-<slug>.md`; clips in `features/media/` go
+through Git LFS. [FEATURES.md](FEATURES.md) is the index `spl features index` generates; never edit it by hand.
 
-- Read the relevant area before starting.
+- Read the relevant area's files before starting.
 - Name IDs with a short slug when talking to a person (`DEV-1 device-list`, never a bare `DEV-1`). Commit
   messages, CHANGELOG and code `TODO`s keep the bare ID.
-- Update it in the same commit as the code: mark the item and point at the code.
-- A bug found but not fixed gets the next free ID of its area. An obsolete item moves to *Dropped and superseded*.
-  Never renumber or reuse IDs.
+- Update the feature's file in the same commit as the code: status, summary, paths. Then regenerate the index.
+- A new feature or an unfixed bug gets the next free ID of its area (`DEV-2`, `I2C-1`). An obsolete one gets
+  `status: dropped`, with `superseded_by` when another replaces it. Never renumber or reuse IDs.
 - Status is tracked nowhere else. A code `TODO` references an ID: `// TODO(DEV-3): ...`.
 
 ## CHANGELOG.md records every change

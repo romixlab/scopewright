@@ -15,7 +15,7 @@ use ve_widget::{Widget as _, WidgetInfo};
 /// The widget over `commands`, whose calls run on a manual runtime settled at the start of each frame.
 fn shown(commands: Commands) -> Harness<'static, DevicesWidget> {
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
-    shown_in(sw_panels::context(commands, runtime, None), manual)
+    shown_in(sw_panels::context(commands, runtime, (egui::Context::default(), None)), manual)
 }
 
 /// The widget in the widgets' context `cx`, `manual` settled at the start of each frame.

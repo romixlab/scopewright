@@ -2,6 +2,7 @@
 
 use eventfull_store::StoreError;
 use eventfull_symphonia::{ReshapeError, SymphoniaError};
+use exact_units::Ratio64;
 use sw_capture::CaptureError;
 use ww_si::Count;
 use ww_si::units::Sample;
@@ -33,9 +34,26 @@ pub enum SoundError {
     Stopped,
     /// A run's sound could not be mixed or resampled to the shape asked (FILE-7).
     Reshape(Box<ReshapeError<SoundError>>),
+    /// The spectrogram's worker threads could not be started (TL-10).
+    Threads(eventfull_spectrogram::ThreadsError),
+    /// The track is no series of numbers a spectrum reads (TL-307).
+    Series(eventfull_follow::InputError),
+    /// The runs under the span are sampled at different rates, or one real and the other complex: they share no bins.
+    Rates {
+        /// The first run's samples a second.
+        one: Ratio64,
+        /// Another run's.
+        other: Ratio64,
+    },
+    /// The span holds too few samples in a row for a spectrum.
+    Short {
+        /// The fewest samples a spectrum reads.
+        min: Count<Sample, u32>,
+    },
 }
 
 impl core::fmt::Display for SoundError {
+    // spirit-level: allow(function-complexity) one message per variant, a split would scatter them
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::File(_) => f.write_str("the sound file could not be read"),
@@ -48,6 +66,15 @@ impl core::fmt::Display for SoundError {
             Self::Spectrogram(e) => write!(f, "the spectrogram failed: {e}"),
             Self::Stopped => f.write_str("the sound file's read was stopped"),
             Self::Reshape(e) => write!(f, "the sound could not be reshaped: {e}"),
+            Self::Threads(e) => write!(f, "the spectrogram's threads did not start: {e}"),
+            Self::Series(e) => write!(f, "the track cannot be read: {e}"),
+            Self::Rates { one, other } if one == other => {
+                f.write_str("one run holds real samples, another complex ones: select one of them")
+            }
+            Self::Rates { one, other } => {
+                write!(f, "the runs under the span have different sample rates, {one} and {other} Hz: select one of them")
+            }
+            Self::Short { min } => write!(f, "the span holds fewer than {} samples in a row", min.get()),
         }
     }
 }
@@ -60,7 +87,15 @@ impl core::error::Error for SoundError {
             Self::Store(e) => Some(e),
             Self::Spectrogram(e) => Some(e),
             Self::Reshape(e) => Some(e),
-            Self::TooLong { .. } | Self::Shape | Self::Span | Self::NotSound(_) | Self::Stopped => None,
+            Self::Threads(e) => Some(e),
+            Self::Series(e) => Some(e),
+            Self::TooLong { .. }
+            | Self::Short { .. }
+            | Self::Rates { .. }
+            | Self::Shape
+            | Self::Span
+            | Self::NotSound(_)
+            | Self::Stopped => None,
         }
     }
 }
@@ -86,6 +121,18 @@ impl From<StoreError> for SoundError {
 impl From<eventfull_spectrogram::Error> for SoundError {
     fn from(e: eventfull_spectrogram::Error) -> Self {
         Self::Spectrogram(e)
+    }
+}
+
+impl From<eventfull_spectrogram::ThreadsError> for SoundError {
+    fn from(e: eventfull_spectrogram::ThreadsError) -> Self {
+        Self::Threads(e)
+    }
+}
+
+impl From<eventfull_follow::InputError> for SoundError {
+    fn from(e: eventfull_follow::InputError) -> Self {
+        Self::Series(e)
     }
 }
 

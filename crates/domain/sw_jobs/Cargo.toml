@@ -10,18 +10,32 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# a job that waits for its input to grow is woken when it is asked to stop (TL-300)
+atomic-waker = { workspace = true }
 # The bursts of a series track found as events (TL-15)
 eventfull_bursts = { workspace = true }
 eventfull_core = { workspace = true, features = ["std"] }
+# The trait the rate and the filter run through (TL-263)
+eventfull_follow = { workspace = true }
+# The events of a track whose field passes a filter (TL-263)
+eventfull_filter = { workspace = true }
+# The events of a track counted per bin of a field and per window: CAN frames per ID (TL-264)
+eventfull_histogram = { workspace = true }
 # The rate of an events track as a series (TL-17)
 eventfull_rate = { workspace = true }
+# One channel of a series track as a series of its own (TL-283)
+eventfull_series_op = { workspace = true }
 eventfull_store = { workspace = true }
+eventfull_time = { workspace = true }
 # a burst's floats written to a lane's digits, as the timeline writes them (AI-20)
 eventfull_view = { workspace = true }
 # a warning in the app's own log when an analysis fails (PLAT-15)
 logweaver_marks = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
+sw_describe = { workspace = true }
+# the eventfull producers the analyses run (TL-15, TL-17, TL-263, TL-264)
+sw_producers = { workspace = true }
 # the recipes of the derived tracks a save writes and an opened project computes again
 sw_items = { workspace = true, features = ["std"] }
 sw_session = { workspace = true }
@@ -30,10 +44,12 @@ sw_session_api = { workspace = true, features = ["std"] }
 sw_settings = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
-ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 # the API snapshots a rate's filter needs (TL-17)
 ww_snapshots = { workspace = true }
+
+[dev-dependencies]
+ww_tape = { workspace = true, features = ["std"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # the spectrograms of sound tracks (TL-10); the browser computes none

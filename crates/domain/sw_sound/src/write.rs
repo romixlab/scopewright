@@ -14,11 +14,16 @@ use eventfull_time::{Tick, TickSpan};
 use sw_capture::{Capture, SeriesTrack};
 use ww_si::units::{Byte, Sample};
 use ww_si::{Count, Magnitude};
-use ww_tape::Element;
 use ww_tape::samples::Scalar;
+use ww_tape::{Element, TrackDefOwned};
 
 /// The label of a sound file's track; its dimension [FILE] names the file.
 pub const LABEL: &str = "Sound";
+
+/// Whether `def` is a track of sound: a file's, or one of a sound card's take, whose label tells its channels (TL-296).
+pub fn is_sound(def: &TrackDefOwned) -> bool {
+    def.label == LABEL || eventfull_audio_record::is_samples(def)
+}
 
 /// The dimension of a sound file's track that names the file.
 pub const FILE: &str = "file";

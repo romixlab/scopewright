@@ -3,10 +3,10 @@
 //! [`Keeper`] reads the caller's session when the change feed tells of a change in its data. The bottom bar shows its
 //! size and whether it is in RAM, in the untitled folder or saved. While in RAM an item says what happens at the RAM
 //! limit, when it is due and what was dropped, and offers Save as and Spill to disk (PLAT-39); once it moved to the
-//! untitled folder a quiet item says so and offers Save as there. Save, Save as and Close are actions of the File menu.
-//! Closing the session or the window with unsaved changes asks Save, Discard or Cancel: the app's one modal. A tab's
+//! untitled folder a quiet item says so and offers Save as there. Save, Save as and Close are actions of the File menu:
+//! Save writes where the session was opened or saved; an untitled one goes to Save as, whose dialog asks where. Closing the session or the app with unsaved changes asks Save, Discard or Cancel: the app's one modal. A tab's
 //! close focuses its session first, so the ask names the session it closes. A save runs as a job of the session: the
-//! bar shows how far it got, the window works on, and closing the window waits for its end. Every step is a command of
+//! bar shows how far it got, the window works on, and quitting waits for its end. Every step is a command of
 //! the session area, sent through the gate as the person at the window.
 
 mod ask;
@@ -25,7 +25,7 @@ use ve_basics::calls::im_promise::Failure;
 use ve_theme::Tone;
 use ww_si::Millis;
 
-pub use ask::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE};
+pub use ask::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE, QuitAnswer};
 pub use bar::{SPILLED, STORAGE};
 pub(crate) use model::shows;
 pub use ram::MEMORY;
@@ -48,9 +48,9 @@ pub(crate) fn file_action(id: &'static str, label: &'static str, order: i32) -> 
 /// The File menu's actions on the session: Save and Close; Save as… is in the projects module.
 pub fn actions() -> [Action; 2] {
     [
-        file_action(SAVE, "Save", 20)
-            .keys(&["Ctrl+S"])
-            .help("Save the session where it was opened or saved; a new one under a free name in the projects folder"),
+        file_action(SAVE, "Save", 20).keys(&["Ctrl+S"]).help(
+            "Save the session where it was opened or saved; an untitled one asks for a name in the save dialog, in the projects folder",
+        ),
         file_action(CLOSE, "Close session", 30)
             .keys(&["Ctrl+W"])
             .help("Close the session; with unsaved changes it asks to save, discard or cancel first"),
@@ -67,14 +67,14 @@ pub struct Keeper {
     path: Option<String>,
     /// The close ask, while it is open.
     ask: Option<Ask>,
-    /// The person answered the ask: the window's next close goes through.
-    may_quit: bool,
+    /// The person's answer to the ask before a quit, until the app takes it.
+    quit_answer: Option<QuitAnswer>,
+    /// The session a quit asks about, while the caller is bound to it.
+    focusing: Option<SessionId>,
     /// The session of a tab to close, once the caller is bound to it.
     closing: Option<SessionId>,
     /// A save this window sent waits for its answer.
     sending_save: bool,
-    /// The window was asked to close while a save ran: it closes once a read shows the save ended.
-    quit_when_saved: bool,
     notices: Vec<Notice>,
     /// The save's entry in the bar's jobs, while one runs; dropped, it leaves.
     job: Option<ve_dash::Job>,
@@ -90,10 +90,10 @@ impl Keeper {
             read_error: None,
             path: None,
             ask: None,
-            may_quit: false,
+            quit_answer: None,
+            focusing: None,
             closing: None,
             sending_save: false,
-            quit_when_saved: false,
             notices: Vec::new(),
             job: None,
         }
@@ -103,7 +103,7 @@ impl Keeper {
     /// once per frame, before the bar is built. A save that runs is shown in `jobs`, with its progress and no Cancel.
     pub fn poll(&mut self, ctx: &egui::Context, jobs: &ve_dash::Jobs) {
         for done in poll_feed((&mut self.feed, &mut self.read_error), ctx, &self.api, "session.keep.read", model::read) {
-            self.finish(ctx, done);
+            self.finish(done);
         }
         // The text is kept by the poll; a failed read is due again after RETRY.
         sw_panels::failed_read(&mut self.feed, ctx, RETRY);
@@ -116,6 +116,11 @@ impl Keeper {
         std::mem::take(&mut self.notices)
     }
 
+    /// The caller's session, once read.
+    fn session(&self) -> Option<SessionId> {
+        self.shown.as_ref().map(|shown| shown.info.id)
+    }
+
     /// The session has changes not saved, as last read.
     pub fn unsaved(&self) -> bool {
         self.shown.as_ref().is_some_and(|shown| shown.info.unsaved)
@@ -124,9 +129,11 @@ impl Keeper {
     /// Runs the action `id` of [actions]; returns whether it was one of them.
     pub fn fire(&mut self, id: &str) -> bool {
         match id {
-            SAVE => self.save(),
-            CLOSE if self.unsaved() => self.ask = Some(Ask::new(false)),
-            CLOSE => self.send(Command::Close { discard: false }),
+            SAVE if self.named() => self.send(Command::Save),
+            CLOSE => match self.session().filter(|_| self.unsaved()) {
+                Some(id) => self.ask = Some(Ask::new(id, false)),
+                None => self.send(Command::Close { discard: false }),
+            },
             _ => return false,
         }
         true
@@ -135,7 +142,7 @@ impl Keeper {
     /// Closes the session `id` of a tab: focuses it first when it is not the caller's, then closes it as
     /// [CLOSE] does, asking when it has unsaved changes.
     pub fn close_tab(&mut self, id: SessionId) {
-        if self.shown.as_ref().is_some_and(|shown| shown.info.id == id) {
+        if self.session() == Some(id) {
             self.fire(CLOSE);
             return;
         }
@@ -146,6 +153,11 @@ impl Keeper {
     /// A save of the session runs: one this window sent, or one the session lists.
     pub fn saving(&self) -> bool {
         self.sending_save || self.shown.as_ref().is_some_and(|shown| shown.saving.is_some())
+    }
+
+    /// The session shown while [`Self::saving`], `None` while no save of it runs.
+    pub fn saves(&self) -> Option<SessionId> {
+        self.session().filter(|_| self.saving())
     }
 
     /// Why Save cannot run now, or `None` when it can.
@@ -160,21 +172,10 @@ impl Keeper {
         shown.suggested.as_ref().err().map(String::as_str).map(nowhere)
     }
 
-    /// Saves where the session was opened or saved; a new one under the suggested free name.
-    fn save(&mut self) {
-        match &self.shown {
-            Some(shown) if shown.named() => self.send(Command::Save),
-            _ => self.save_as_new(),
-        }
-    }
-
-    /// Saves under the suggested free name.
-    fn save_as_new(&mut self) {
-        match self.shown.as_ref().map(|shown| shown.suggested.clone()) {
-            Some(Ok(path)) => self.send(Command::SaveAs(path)),
-            Some(Err(why)) => self.notice(Tone::Warn, format!("The session cannot be saved: {why}")),
-            None => self.notice(Tone::Warn, "The session cannot be saved yet: it is still being read".to_owned()),
-        }
+    /// The session was opened from or saved to a file of its own, as last read: Save writes there. An untitled one,
+    /// in RAM or in the untitled folder, is saved with Save as, which asks where.
+    pub fn named(&self) -> bool {
+        self.shown.as_ref().is_some_and(Shown::named)
     }
 
     fn send(&mut self, command: Command) {
@@ -211,10 +212,10 @@ impl Keeper {
         }
     }
 
-    fn finish(&mut self, ctx: &egui::Context, done: Result<Done, Failure<Failed>>) {
+    fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
         let done = match done {
             Ok(done) => done,
-            Err(failure) => return self.lost(ctx, failure.to_string()),
+            Err(failure) => return self.lost(failure.to_string()),
         };
         match done {
             Done::Read(shown) => {
@@ -227,18 +228,20 @@ impl Keeper {
                 self.notice_limit(&shown);
                 self.read_error = None;
                 let close = self.closing.take_if(|id| *id == shown.info.id).is_some();
+                if self.session() != Some(shown.info.id) {
+                    // typed for the session shown before
+                    self.path = None;
+                }
                 self.shown = Some(shown);
                 if close {
                     self.fire(CLOSE);
                 }
-                self.quit_after_save(ctx);
             }
             Done::Sent { command, result } => {
                 let saved = command.saves();
-                self.answered(ctx, command, result);
+                self.answered(command, result);
                 if saved {
                     self.sending_save = false;
-                    self.quit_after_save(ctx);
                 }
             }
         }
@@ -246,28 +249,35 @@ impl Keeper {
 
     /// A command ended without its answer, its runtime stopped or full: the ask or the save that waits for one gives
     /// up on it.
-    fn lost(&mut self, ctx: &egui::Context, error: String) {
+    fn lost(&mut self, error: String) {
         if let Some(command) = self.ask.as_ref().and_then(|ask| ask.waiting().cloned()) {
-            return self.ask_answered(ctx, command, Err(error));
+            return self.ask_answered(command, Err(error));
         }
         self.notice(Tone::Crit, format!("A command failed: {error}"));
-        if self.sending_save {
-            self.sending_save = false;
-            self.quit_after_save(ctx);
+        self.sending_save = false;
+        self.not_focused();
+    }
+
+    /// The caller was not bound to the session a quit asks about: the app stays open.
+    fn not_focused(&mut self) {
+        if self.focusing.take().is_some() {
+            self.quit_answer = Some(QuitAnswer::Cancelled);
         }
     }
 
     /// A command ended: the ask goes on to its next step, else a save or a failure is a notice.
-    fn answered(&mut self, ctx: &egui::Context, command: Command, result: Result<(), String>) {
+    fn answered(&mut self, command: Command, result: Result<(), String>) {
         if self.ask.as_ref().is_some_and(|ask| ask.waits_for(&command)) {
-            return self.ask_answered(ctx, command, result);
+            return self.ask_answered(command, result);
         }
         match (result, &command) {
             (Ok(()), Command::SaveAs(path)) => self.notice(Tone::Good, format!("Saved as {path}")),
             (Ok(()), Command::Save) => self.notice(Tone::Good, "Saved".to_owned()),
-            (Ok(()), Command::Close { .. } | Command::Attach(_) | Command::Spill) => {}
+            (Ok(()), Command::Attach(_)) => self.focusing = None,
+            (Ok(()), Command::Close { .. } | Command::Spill) => {}
             (Err(error), Command::Attach(_)) => {
                 self.closing = None;
+                self.not_focused();
                 self.notice(Tone::Crit, format!("{} failed: {error}", command.what()));
             }
             (Err(error), _) => self.notice(Tone::Crit, format!("{} failed: {error}", command.what())),

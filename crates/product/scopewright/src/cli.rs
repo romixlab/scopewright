@@ -332,6 +332,12 @@ mod tests {
             "analysis.bursts.added",
             "analysis.rate.save",
             "analysis.rate.added",
+            "analysis.filter.save",
+            "analysis.filter.added",
+            "analysis.heat_map.save",
+            "analysis.heat_map.added",
+            "analysis.operator.save",
+            "analysis.operator.added",
             "updates.mode",
             "updates.channel",
             "updates.check_interval_hours",
@@ -341,6 +347,10 @@ mod tests {
             "updates.connect_timeout",
             "updates.manifest_timeout",
             "updates.stall_timeout",
+            "start.demo_loop",
+            "timeline.spectrogram_levels",
+            "timeline.fold_lanes",
+            "timeline.folded_height",
         ];
         let sections = [
             "mcp",
@@ -352,7 +362,12 @@ mod tests {
             "analysis.spectrogram",
             "analysis.bursts",
             "analysis.rate",
+            "analysis.filter",
+            "analysis.heat_map",
+            "analysis.operator",
             "updates",
+            "start",
+            "timeline",
         ];
         assert_eq!(shown, [&sections[..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();

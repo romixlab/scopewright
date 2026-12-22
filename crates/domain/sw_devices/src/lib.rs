@@ -2,7 +2,8 @@
 //! connection state.
 //!
 //! - [HubPort]: how the session reaches the devices. `WwHub` lists them through wire_weaver's device list, the hub's
-//!   and those of this PC, absent on the web; with feature `test-support`, `FakeHub` is a hub in memory.
+//!   and those of this PC, absent on the web; [NoDevices] finds none; with feature `test-support`, `FakeHub` is a hub
+//!   in memory. A [SoundPort] adds the sound cards of this PC to any of them, or says why it lists none.
 //! - [device_streams]: the streams an open device serves, found by walking its API.
 //! - [device_time]: the time of a device that serves a clock.
 //! - [Roles]: the session's roles, which device each is bound to, pins, and the project's labels of devices.
@@ -10,23 +11,35 @@
 mod clock;
 #[cfg(any(test, feature = "test-support"))]
 mod fake;
+mod none;
 mod port;
 mod roles;
+mod sound;
 mod streams;
+mod takes;
 #[cfg(not(target_arch = "wasm32"))]
 mod ww_hub;
 
 pub use clock::{ClockError, device_time};
 #[cfg(any(test, feature = "test-support"))]
 pub use fake::FakeHub;
-pub use port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sources};
+pub use none::NoDevices;
+pub use port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
+pub use sound::{SOUND_ENDPOINTS_MAX, SOUND_KEY_PREFIX, SoundError, SoundInput, SoundOpened, SoundPort, SoundStream};
 pub use streams::{
     Blocked, DEPTH_MAX, DeviceStream, DeviceStreams, ELEMENTS_MAX, ElementKey, LEVELS_MAX, PATH_MAX, STREAMS_MAX, StreamsError,
     device_streams,
 };
+pub use takes::{TAKE_LAYOUTS_MAX, TakeLayouts, TakeLayoutsError};
 #[cfg(not(target_arch = "wasm32"))]
 pub use ww_hub::{HubAt, LanStart, WwHub};
+
+/// The state behind `mutex`, the crate's one lock helper; a panic while another holder had it poisoned it, and this one
+/// panics too.
+pub(crate) fn locked<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().expect("a panic while a port's state was held poisoned it")
+}
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_settings as _;

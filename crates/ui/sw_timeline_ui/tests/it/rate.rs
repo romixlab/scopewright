@@ -4,19 +4,21 @@
 
 use crate::bursts::with_bursts;
 use crate::record::Bench;
-use crate::spectrogram::{choose, open_menu};
+use crate::spectrogram::{choose, open_menu, slide, stop};
 use crate::{HELD_AT_NS, State, harness, settle};
-use egui::accesskit::Toggled;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{Analyses as _, AnalysesByKind, JobId, JobStateOwned, Jobs as _, RateInfoOwned, Session as _};
+use sw_api::sw_session_api::{
+    Analyses as _, AnalysesByKind, JobId, JobInfoOwned, JobStateOwned, Jobs as _, RateInfoOwned, RateSettingsOwned, Session as _,
+};
+use sw_api_types::TrackRef;
 use sw_capture_api::Capture as _;
 use sw_commands::Commands;
 use wire_weaver::CallContext;
-use ww_si::Second;
+use ww_si::{Nanos, Second};
 
 /// Against a hang only: the clip's bursts are counted well under a second.
 const WAIT: Duration = Duration::from_secs(60);
@@ -49,11 +51,6 @@ fn counted(h: &mut Harness<'_, State>, commands: &Commands, before: Option<JobId
     panic!("the rate was not counted");
 }
 
-/// Whether the entry `label` of an open menu is ticked.
-fn ticked(h: &Harness<'_, State>, label: &str) -> Option<Toggled> {
-    h.get_by_label(label).accesskit_node().toggled()
-}
-
 #[test]
 fn analyse_rate_counts_the_bursts_per_second_and_a_new_window_counts_again() {
     let dir = tempfile::tempdir().expect("a scratch folder");
@@ -61,7 +58,6 @@ fn analyse_rate_counts_the_bursts_per_second_and_a_new_window_counts_again() {
     let lane = bursts.output.track;
 
     open_menu(&mut h, lane);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Rate");
     let first = counted(&mut h, &commands, None, &|| ());
     assert_eq!(h.state().panel.error(), None);
@@ -71,7 +67,6 @@ fn analyse_rate_counts_the_bursts_per_second_and_a_new_window_counts_again() {
     h.snapshot_options("rate_of_bursts", &sw_ui_testkit::snapshot_options());
 
     open_menu(&mut h, lane);
-    choose(&mut h, "Analyse ⏵");
     assert!(
         !h.get_by_label("Rate").accesskit_node().is_disabled(),
         "an events track takes a rate again (TL-249)"
@@ -80,10 +75,8 @@ fn analyse_rate_counts_the_bursts_per_second_and_a_new_window_counts_again() {
     h.run_steps(2);
 
     open_menu(&mut h, first.output.track);
-    choose(&mut h, "Window ⏵");
-    assert_eq!(ticked(&h, "1 s"), Some(Toggled::True), "the window that holds");
-    assert_eq!(ticked(&h, "10 s"), Some(Toggled::False));
-    choose(&mut h, "10 s");
+    assert_eq!(stop(&h, "Window"), "1 s", "the window that holds");
+    slide(&mut h, "Window", "10 s");
     let second = counted(&mut h, &commands, first.job, &|| ());
     assert_eq!(
         (second.settings.window.get(), second.settings.step.get()),
@@ -114,7 +107,9 @@ fn analyse_rate_counts_the_decoded_chunks_of_a_uart_recorded() {
         bench.send(tape, i64::from(at) * 1_000, |_| uart.receive(Second::micro(at), text.as_bytes()));
     }
     let served = bench.commands.clone().served();
-    bench.run(async { served.capture().stop(&CallContext::local()).await }).expect("a recording runs");
+    bench
+        .run(async { served.capture().stop(&CallContext::local(), None).await })
+        .expect("a recording runs");
     let (tracks, _) = bench.tracks(tape);
     let rx = *tracks.first().expect("the rx track");
 
@@ -122,7 +117,6 @@ fn analyse_rate_counts_the_decoded_chunks_of_a_uart_recorded() {
     bench.clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
     settle(&mut h);
     open_menu(&mut h, rx);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Rate");
     let turn = || bench.run(tokio::task::yield_now());
     let rate = counted(&mut h, &bench.commands, None, &turn);
@@ -131,4 +125,54 @@ fn analyse_rate_counts_the_decoded_chunks_of_a_uart_recorded() {
     assert_eq!(rate.windows.get(), 3, "the windows from 1 s to 3 s");
     assert!(h.state().panel.lane_rect(rate.output.track).is_some(), "the rate's lane is drawn");
     h.snapshot_options("rate_of_uart", &sw_ui_testkit::snapshot_options());
+}
+
+/// A rate begun while the UART records counts what comes after too, and ends at the stop, though the run stays open in
+/// the store (TL-300).
+#[test]
+fn a_rate_of_a_uart_begun_live_ends_at_the_stop() {
+    let bench = Bench::new();
+    let tape = bench.record(&["uart[0].rx"]);
+    let uart = &bench.device.uarts()[0];
+    let receive = |at_us: u32| bench.send(tape, i64::from(at_us) * 1_000, |_| uart.receive(Second::micro(at_us), b"line\r\n"));
+    receive(1_000_000);
+    let (tracks, _) = bench.tracks(tape);
+    let rx = TrackRef { run: tape, track: *tracks.first().expect("the rx track") };
+    let served = bench.commands.clone().served();
+    let settings = RateSettingsOwned {
+        window: Nanos::new(1_000_000_000),
+        step: Nanos::new(1_000_000_000),
+        filter: None,
+    };
+    let job = bench
+        .run(async { served.session().analyses().start(&CallContext::local(), rx, None, settings.into()).await })
+        .expect("begun");
+    let state = || {
+        bench.run(async {
+            tokio::task::yield_now().await;
+            served.session().jobs().one(&CallContext::local(), job).await.expect("listed")
+        })
+    };
+    let until = |wanted: &dyn Fn(&JobInfoOwned) -> bool| {
+        let started = Instant::now();
+        loop {
+            let now = state();
+            if wanted(&now) {
+                return now;
+            }
+            assert!(started.elapsed() < WAIT, "{now:?}");
+        }
+    };
+    let waits = until(&|job| job.phase.as_str() == "following live" || job.state != JobStateOwned::Running);
+    assert_eq!(waits.state, JobStateOwned::Running, "it records on: {waits:?}");
+    receive(3_000_000);
+    bench
+        .run(async { served.capture().stop(&CallContext::local(), None).await })
+        .expect("a recording runs");
+    let ended = until(&|job| job.state != JobStateOwned::Running);
+    assert_eq!(ended.state, JobStateOwned::Done);
+    assert!(bench.commands.captures().store().is_written(tape), "the run is open until a save");
+    let listed = bench.run(async { served.session().analyses().list(&CallContext::local()).await.expect("listed") });
+    let rates = AnalysesByKind::of(listed.into_inner()).rates;
+    assert_eq!(rates.first().map(|rate| rate.windows.get()), Some(3), "the windows from 1 s to 3 s");
 }

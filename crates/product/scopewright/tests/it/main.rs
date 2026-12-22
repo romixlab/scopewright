@@ -4,9 +4,15 @@ mod agents;
 #[cfg(unix)]
 mod agents_socket;
 mod analysis;
+mod audio_input;
+#[cfg(windows)]
+mod audio_panel;
+mod closed_tiles;
 mod dated;
+mod demo_loop;
 mod devices;
 mod import;
+mod inputs;
 #[cfg(target_os = "linux")]
 mod install;
 mod keep;
@@ -14,13 +20,21 @@ mod layouts;
 mod log;
 mod onto;
 mod open;
+mod opens_on_span;
 mod pages;
+mod project_layout;
 mod projects;
+mod quit_ask;
+mod quitting;
 pub(crate) mod recover;
+mod replaced;
 mod settings;
 mod settled;
+#[cfg(windows)]
+mod sound_card;
 mod tabs;
 mod timeline_bar;
+mod transport;
 mod ui;
 mod updates;
 mod windows;

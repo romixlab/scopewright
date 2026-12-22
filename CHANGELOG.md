@@ -1,9 +1,218 @@
 # Changelog
 
 All notable changes to Scopewright. The format follows [Keep a Changelog](https://keepachangelog.com/), versions
-follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [FEATURES.md](FEATURES.md).
+follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [features/](features), indexed in
+[FEATURES.md](FEATURES.md).
 
 ## [Unreleased]
+
+## [0.34.0] - 2026-12-22
+
+### Added
+
+- The bursts table's column heads say on hover what each column measures and in which unit (TL-18).
+- A click selects timeline lanes, a drag on their heads reorders or regroups them; the project keeps the order (PLAT-8).
+- Spectrum, spectrogram, bursts and XY take a series of any number type, not only sounds (TL-307).
+- XY with offers every channel on the lane's clock, those of other runs and tracks included (TL-262).
+- An XY view that cannot show its pair says why and has a Remove button (TL-262).
+- The spectrogram of a track with several channels switches its channel in its lane's head (TL-284).
+- The setting `timeline.spectrogram_levels` picks the levels spectrograms show; a lane's menu overrides it (TL-304).
+- The settings `timeline.fold_lanes` and `timeline.folded_height` say whether lanes fold and how high they are (TL-318).
+- Each lane's head says what the lane holds or how it was made, with an explanation on hover (TL-320).
+- Several timelines of a project each keep their own window, zoom, playhead and scroll; the project keeps them (TL-316).
+- Lanes fold to one line, and their heads step to names or icons only (eventfull TL-313, TL-314).
+
+### Changed
+
+- Every lane's head has its icon, name, light and scale in the same places (eventfull TL-312).
+- Keys, the SpaceMouse, jumps and the bottom bar go to the active timeline alone; only one timeline sounds (TL-316).
+- A click in another timeline no longer seeks the one that plays (FILE-9).
+- A lane's menu is one panel: analyses are tiles, a result's settings are sliders and choices without submenus (TL-317).
+- Every lane ends where the project does, in a torn edge, with a quiet outside past it (eventfull TL-311).
+- The XY view draws the runs that the selection covers; a cleared selection keeps the last (TL-262).
+- Breaking: an XY pair names a run per side; views saved by earlier versions ask to be removed (TL-307).
+- A lane's Analyse and Operators menus list every entry, grey with a reason where its kind does not fit (TL-305).
+- Spectrograms show every level by default, not 90 dB below their top (TL-304).
+- Opening a project, also from Recent, or making a new one replaces an untitled project nobody touched (PLAT-73).
+- Devices connect through the code of wire_weaver 0.17; the API schema and saved data stay the same (PLAT-53).
+- Button groups in the timeline, device tree, spectrum and UART terminal are one segmented control each (PLAT-74).
+- The bottom bar's transport shows the playhead on a strip along the session, green while it plays (PLAT-74).
+- The record button is a light without a word, red while a session records (PLAT-74).
+- The UART terminal picks text or hex with one click (PLAT-74).
+
+### Fixed
+
+- Opening a project finds every recording its file holds, also in projects with hundreds of them (eventfull CORE-165).
+- A spectrogram of a live recording shows its lane at once and keeps up with the newest sample (TL-315).
+- A spectrogram that does not start or fails marks its lane with the reason (TL-315).
+- The Spectrum view follows the selection to later runs and other tracks, not only the first recording (TL-291).
+- A layout with a widget source it cannot read opens the rest instead of failing (PLAT-9).
+- A spectrogram keeps its picture steady while a file plays (eventfull TL-299).
+- Closing a project closes its tables, histograms and other tiles instead of leaving them with an error (PLAT-73).
+- A tile whose project is not open says so (PLAT-73).
+- An empty session with several timelines plays one demo, and its start card stays inside the lanes (PLAT-56).
+- Sources keeps what recorded picked after a stop, so Record is ready for the next recording (TL-275).
+- Recording a sound card no longer says that other programs hold the endpoint when only Scopewright does (DEV-20).
+- "Not recording" bands of a sound card show between its recordings without moving the mouse (TL-276).
+- "Not recording" bands after a stopped source grow only while another source records (TL-276).
+- A short recording of a sound card no longer reads as long as another recording on its track (TL-296).
+- A burst's energy reads in FS²·s, not seconds, in the table, histogram and tooltip (TL-15, TL-18).
+- Quitting ends the recordings and closes every open project's file properly, not as after a crash (PLAT-8).
+- Quitting asks to save every open project with unsaved changes, one by one, not only the one shown (PLAT-8).
+
+## [0.33.0] - 2026-12-22
+
+### Added
+
+- A sound card's channels record onto one track or a track each, and unwanted channels are left out (TL-296).
+- A new recording of a sound card continues its last tracks or starts new ones, as set per source (TL-296).
+- The events lane of a sound card's recording says what happened in words, not bytes (TL-299).
+- Operators ▸ Split channels makes a saved track of each channel of any series; the tracks grow with a recording (TL-283).
+- A Spectrum view plots a sound's level against frequency over the selected span, with zoom, pan and hover (TL-291).
+- A spectrogram of a stereo or multichannel sound reads the channel chosen in its lane's Channel menu (TL-284).
+- Lanes mark the time before, between and after their source's recordings as "not recording" (TL-276).
+- A recorded device track keeps its device's serial, firmware and board; track info and tooltip show it (TL-274).
+- A watched stream in the device API view shows its rate and lost items, with Pause and Clear (DEV-30).
+- The device API view shows each item's doc comments, with a switch to hide them (DEV-29).
+- The device API view expands or collapses the whole tree, or one trait with everything below it (DEV-28).
+- The device API view asks before a destructive, permanent, reset or persist call; Cancel is the default (DEV-27).
+- Record, play, stop, rewind, loop, speed and the playhead's time sit in the bottom bar on every page (TL-286).
+- Playback runs while the session records, and goes on while another page shows (TL-286).
+- The Edit menu has Agents, a window sized to its content, and Settings (PLAT-72).
+- A header switch in the device API view turns off asking before reset and persist (DEV-27).
+- The device API view shows each item's effects as badges, their meaning on hover, or that none are declared (DEV-25).
+
+### Changed
+
+- The blocks lane of a sound card's recording starts hidden; a lane's menu shows it (TL-298, eventfull TRK-25).
+- The Sources button left the left panel's rail; the bottom bar's record button opens and closes Sources (TL-286).
+- The audio input panel's level bars move at the screen's frame rate, not 4 times a second (TL-301).
+- The Agents button left the left panel's rail; the bottom bar counts waiting calls, a click opens the window (PLAT-72).
+- eventfull 0.126.0: lane Channels menu, 90 dB heat-map span, a recording's wave reaches its end (TL-290, TL-292, TL-294).
+- eventfull 0.127.0: series operator, lane jumps, moving selection, channel routing, 20 ms levels (AX-35, TL-297, TL-295, AUD-13, AUD-8).
+- FEATURES.md became features/, one Markdown file per feature, with FEATURES.md as the generated index (PLAT-70).
+- vhrd_egui 0.78.0: launcher starts on dead handles, tile lights explained, tools dock off the rail (CHR-50, WID-14, CHR-37).
+- The device API view reads and writes values as Rust expressions, quantities as q!(120 Ω), not JSON (DEV-24).
+- A struct argument in the device API view gets an editor per field (DEV-24).
+- A remote session's Sound cards group says Windows gives it Remote Audio, not this PC's own (DEV-19, eventfull AUD-12).
+- In the Sources tool, each source starts or stops on its own while others record; Stop still ends all (TL-275).
+- `capture.record` adds sources to the running recording; `capture.stop` takes the sources to stop (TL-275).
+- The audio input panel's Stop stops its card alone; the session's other sources go on recording (TL-275).
+
+### Fixed
+
+- Play from a place before a sound file plays the file once the playhead reaches it (TL-286).
+- Windows: Restart after an update starts the new release; from 0.31 and 0.32 it still fails once (PLAT-48).
+- Windows: an update also replaces the launcher `Scopewright.exe`, once the new release has drawn its window (PLAT-48).
+- A stream recorded again in one session draws its events live, not only after Stop (TL-273).
+- The demo's zooms show the span each step names again, not a spot the glide lagged behind on (PLAT-57).
+- An opened project's timeline shows all its recordings at once, not the first 10 s of session time (PLAT-8).
+- A comparison opens on the recordings of the projects it compares (PLAT-32).
+- Fit all and a double-click fit the recordings, not all the time the session was open (eventfull TL-139).
+- The Timeline tile's yellow light goes out once the analyses are read again or another project opens (TL-280).
+- A quantity's whole number goes in the narrowest type, so the B135B accepts set_termination(On(120 Ω)) (DEV-23).
+- A device's error says what it means, e.g. that it could not read the arguments (DEV-23).
+- A sound card's lane stands at the session's time while it records, so follow shows its newest sample (TL-279).
+- A sound card's second take in a session draws while it records, and the first stays visible (TL-281).
+- Save As, and the first save of a folder project, keep computed analyses instead of computing them again (TL-278).
+- A project closed and opened again in the same app is writable: its spectrograms draw and new ones compute (TL-278).
+- A choice in a lane's Analyse menu that starts nothing now says so (TL-278).
+- A spectrogram or another analysis of a recording track follows it to its end, after a settings change too (TL-300).
+
+## [0.32.0] - 2026-12-21
+
+### Added
+
+- `just coverage` measures the nextest suite with cargo-llvm-cov: lcov file, HTML report, line coverage per crate (PLAT-66).
+- CI puts the line coverage per crate in the run's summary and keeps the lcov file as an artifact (PLAT-66).
+- A saved project keeps its tabs, tiles and own window, and opens with them beside the other projects' (PLAT-8).
+- A layout keeps the main window's tiles and widgets beside the project windows (PLAT-9).
+- With tiles of several projects open, each tile head carries a band in its project's colour (PLAT-68).
+
+### Changed
+
+- eventfull 0.123.0: Fit all in the width menu, jumps glide, heat maps fill by columns (TL-139, TL-60, TL-231).
+- Save of an untitled session asks the save dialog, which opens in the projects folder (PLAT-67).
+- The Devices page lists every backend's sound cards in the Sound cards group, ALSA's too (DEV-19).
+- Release packages carry the version: `scopewright-VERSION-TARGET.tar.gz` or `.zip`; the old names are gone (PLAT-45).
+- `install.sh` fetches the package of its own release, by version (PLAT-51).
+- While the demo loop plays, the project is named Demo and the start card says Demo playing (PLAT-56).
+- New project or Close ends the demo loop for the run and leaves an empty untitled project (PLAT-56).
+
+### Fixed
+
+- A session reopened from an autosave stays untitled: Save no longer writes into the untitled folder (PLAT-67).
+- Starting a second Scopewright no longer deletes the autosave of the one already running (PLAT-69).
+- A table, histogram or XY view keeps reading its own project when another project comes to the front (TL-272).
+
+### Fixed
+
+- Connecting a sound card opens its audio input panel, and its row offers the panel beside Open API (DEV-20).
+
+## [0.31.0] - 2026-12-21
+
+### Added
+
+- The Devices page shows the `sound` source everywhere, off with the reason where no backend lists sound cards (DEV-19).
+- The audio input panel opens on Linux and the web, saying why no sound card is listed (DEV-20).
+- Linux lists its sound cards' capture devices through ALSA `hw:`, the card taken from PipeWire while a take runs (DEV-19).
+- The audio input panel says which program holds a card's reservation (DEV-20).
+
+### Changed
+
+- A click, key or scroll pauses the demo loop where it is; Play goes on from there (PLAT-56).
+- The demo loop's Stop puts it back to its start; Play then replays it (PLAT-56).
+- The demo loop keeps the newest time at 80% of the view, under a playhead (PLAT-56).
+- A fresh layout starts with the left panel on its rail and the right panel hidden (PLAT-2).
+- An XY view of a recording run follows it each frame and reads only the new samples (TL-262).
+
+### Fixed
+
+- Try the demo glides the timeline to its scenes, not the session's first 10 s (PLAT-60).
+- While the demo loop is on, the app starts on the Timeline page, so it plays after a restart (PLAT-56).
+- Closing the demo project names the untitled project that follows untitled again, not Demo (PLAT-60).
+- The demo's sound and filtered PWM lanes keep one value axis each, with no widening marks (PLAT-63).
+- The demo loop's lanes stop where the scene stopped recording, not at the scene's time (PLAT-64).
+- UI tests wait for the session's saves, spills, reads and analyses each frame, so a slow runner passes (PLAT-62).
+- The audio input panel's tests wait for the session's work each frame and for the fake card's events (PLAT-65).
+- A growing spectrogram or heat map draws each new time step as a whole column (eventfull TL-231).
+- A growing series lane fits the same value range whenever it was opened (eventfull TL-45).
+
+## [0.30.0] - 2026-12-21
+
+### Added
+
+- A USB device without a serial number opens directly, found by its port (DEV-9).
+- A sound card's input records with the session: its take joins the recording's tape as its own run (DEV-19).
+- On Windows the Devices page lists sound cards' inputs, opened in WASAPI exclusive mode (DEV-19).
+- A sound card view shows the card's notices and sets its format and the setup of its inputs (DEV-19).
+- The empty Timeline page plays a demo loop: bit lanes draw SCOPEWRIGHT; any input stops it (PLAT-56).
+- `start.demo_loop` setting turns the start page's demo loop off (PLAT-56).
+- The demo loop zooms into one pixel of the word: the word again, twice, down to samples (PLAT-57).
+- The demo loop records a sound whose spectrogram paints the wordmark (PLAT-58).
+- `layouts.open_widget` binds a widget to two series channels of one run, and a layout keeps both (TL-262).
+- Analyse ▸ XY with opens the XY view: two channels drawn against each other, linked to the cursor (TL-262).
+- The demo loop records two filtered PWM outputs whose XY view traces the wordmark (PLAT-59).
+- A CAN bus's received frames read as identifier and data, with fields to filter and count (CAN-2).
+- A CAN bus's frame track carries its frames' type, so a filter reads their fields (CAN-2).
+- The audio input panel: a card's probe, settings, gain and mute, live readings, notices, Record and Stop (DEV-20).
+- A sound card serves its levels, counters and clock while it records, and probes again on system changes (DEV-19).
+- `session.analyses.start` copies the events whose field is in a range to a labelled lane of their own (TL-263).
+- `session.analyses.start` counts events per bin of a field and per window as a heat-map lane (TL-264).
+- The demo loop records CAN frames through 8 filter lanes, then folds them into an ID heat map (PLAT-61).
+- A role's takes are numbered, kept with the take, and the card serves its take's size and marks (DEV-20).
+- The audio input panel shows the take's size and number, and a strip of its gaps and gain changes (DEV-20).
+- The audio input panel labels the role's device and binds the role to another endpoint (DEV-20).
+- Toasts tell of gaps, gain changes and a lost device while a sound card records (DEV-20).
+- *Try the demo* opens every scene as an untitled project, a tape each, with its analyses (PLAT-60).
+- `session.demo` opens the demo project in a new session and binds the caller (PLAT-60).
+- A heat map's settings put its lowest bin on top; its lane first shows so (TL-266).
+- A project opened again keeps its heat maps' lowest bin on top (TL-267).
+
+### Changed
+
+- Timeline lanes grow in and shrink out as tracks come and go (eventfull TL-269).
+- Spectrograms compute on one kept thread pool, shared by all of them (eventfull AX-19).
 
 ## [0.29.0] - 2026-12-20
 

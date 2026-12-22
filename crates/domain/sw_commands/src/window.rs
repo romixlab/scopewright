@@ -10,7 +10,9 @@ use crate::state::Session;
 use std::sync::Arc;
 use sw_actors::{Connection, JoinError};
 use sw_api::Caller;
-use sw_session_api::SESSIONS_MAX;
+use sw_api_types::{RunId, SessionId};
+use sw_capture::Captures;
+use sw_session_api::{SESSIONS_MAX, SessionInfoOwned};
 use wire_weaver::ConnectionId;
 
 /// The first connection number of a window: above the main window's own, below the tabs' (`tabs`).
@@ -19,28 +21,32 @@ const WINDOW_FIRST: u32 = 1 << 14;
 /// Most windows beside the main one: one per open session.
 pub const WINDOWS_MAX: usize = SESSIONS_MAX;
 
-/// Why a window cannot open.
+/// Why a further connection of the caller's actor cannot be made: a window, or a caller that asks its own questions
+/// ([crate::Asking]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WindowError {
-    /// [WINDOWS_MAX] windows are open.
-    TooMany,
-    /// The caller's connection does not take one more.
+pub enum ConnectionError {
+    /// `max` of them, `what`, are open: "windows".
+    TooMany { what: &'static str, max: usize },
+    /// The caller's connection does not take one more, or is not a person's where one must be.
     Join(JoinError),
 }
 
-impl core::fmt::Display for WindowError {
+/// Why a window cannot open.
+pub type WindowError = ConnectionError;
+
+impl core::fmt::Display for ConnectionError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::TooMany => write!(f, "{WINDOWS_MAX} windows are open"),
-            Self::Join(error) => write!(f, "the window's connection does not join: {error}"),
+            Self::TooMany { what, max } => write!(f, "{max} {what} are open"),
+            Self::Join(error) => write!(f, "the connection does not join: {error}"),
         }
     }
 }
 
-impl core::error::Error for WindowError {
+impl core::error::Error for ConnectionError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::TooMany => None,
+            Self::TooMany { .. } => None,
             Self::Join(error) => Some(error),
         }
     }
@@ -102,7 +108,7 @@ impl Commands {
         let max = u32::try_from(WINDOWS_MAX).expect("the limit fits u32");
         let taken = self.process.actors.connections();
         let free = (WINDOW_FIRST..WINDOW_FIRST + max).map(Connection).find(|free| !taken.contains(free));
-        let connection = free.ok_or(WindowError::TooMany)?;
+        let connection = free.ok_or(WindowError::TooMany { what: "windows", max: WINDOWS_MAX })?;
         self.process.actors.also_on(of, connection).map_err(WindowError::Join)?;
         Ok(Window { commands: self.on(ConnectionId(connection.0)), connection })
     }
@@ -110,6 +116,51 @@ impl Commands {
     /// The session this handle's caller acts on.
     pub(crate) fn shown(&self) -> Arc<Session> {
         self.process.session_of(self.caller)
+    }
+
+    /// The project a view of `run`'s tracks reads: session `own` while its store holds the run, else the session this
+    /// handle's caller shows when its store does, else the oldest open session whose store does. `None` when no open
+    /// session holds it, such as after its project closed. Another project brought to the front leaves a view on its
+    /// own.
+    pub fn holding(&self, run: RunId, own: Option<SessionId>) -> Option<Holding> {
+        let shown = self.shown();
+        let mut sessions = self.process.sessions();
+        sessions.sort_by_key(|session| (Some(session.id) != own, session.id != shown.id));
+        sessions.into_iter().find_map(|session| {
+            let captures = session.tapes().captures().clone();
+            captures.store().run_record(run).is_ok().then_some(Holding { session: session.id, captures })
+        })
+    }
+}
+
+impl Commands {
+    /// The store session `id` keeps its tapes in now; `None` once it closed. The only session's close leaves it open on
+    /// a new, untitled project in another store.
+    pub fn captures_of(&self, id: SessionId) -> Option<Captures> {
+        let session = self.process.with_sessions(|sessions| sessions.get(id).cloned())?;
+        let captures = session.tapes().captures().clone();
+        Some(captures)
+    }
+
+    /// Session `id` as `session.list` shows it, such as its name and colour for the band on its tiles' heads;
+    /// `None` once it closed.
+    pub fn session_info(&self, id: SessionId) -> Option<SessionInfoOwned> {
+        self.process.with_sessions(|sessions| sessions.get(id).cloned()).map(|session| session.info())
+    }
+}
+
+/// The session whose store holds a run, and that store: what a view bound to the run's tracks reads.
+#[derive(Clone)]
+pub struct Holding {
+    /// The session: the view's project.
+    pub session: SessionId,
+    /// Its store, where the view reads the run.
+    pub captures: Captures,
+}
+
+impl core::fmt::Debug for Holding {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Holding").field("session", &self.session).finish_non_exhaustive()
     }
 }
 

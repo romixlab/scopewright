@@ -4,7 +4,7 @@ use super::{Kind, store_now};
 use crate::work::{Host, Reply, bounded, locked};
 use sw_api_types::{RunId, TrackRef};
 use sw_capture::Captures;
-use sw_capture::eventfull_store::{MEMORY_BYTES_MIN, Storage};
+use sw_capture::eventfull_store::{MEMORY_BYTES_MIN, Storage, UnsavedRuns};
 use sw_session_api::SessionError;
 use sw_settings::{AnalysisSettings, Bytes, SaveData};
 use wire_weaver::call::CallError;
@@ -37,6 +37,20 @@ pub fn bound_unsaved(captures: &Captures, memory_max: Bytes) {
         logweaver_marks::warn!(
             name: "analysis.not_bounded",
             "the unsaved results were not bounded: {error}",
+            error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
+        );
+    }
+}
+
+/// Holds in `captures` the unsaved results `taken` off the store the project lay in before, bounded by `memory_max`: they
+/// show on as they did, under the same runs. When the store refuses them they are lost, and [crate::recipes::resume]
+/// computes them again.
+pub fn adopt_unsaved(captures: &Captures, taken: UnsavedRuns, memory_max: Bytes) {
+    bound_unsaved(captures, memory_max);
+    if let Err(error) = captures.store().adopt_unsaved(taken) {
+        logweaver_marks::warn!(
+            name: "analysis.not_moved",
+            "the unsaved results did not move to the project's new file: {error}",
             error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
         );
     }

@@ -28,6 +28,9 @@ fn connect_a_device_leads_to_the_device_list() {
     h.get_by_label("Connect").click();
     h.run_steps(4);
     h.get_by_label("connected");
+    crate::ui::record_button(&h).click();
+    // the sources come from the device's description, a few frames after it connects
+    crate::keep::until(&mut h, "the device's sources listed", |h| h.query_by_label("plug.current").is_some());
     h.snapshot_options("devices_connected", &sw_ui_testkit::snapshot_options());
 }
 
@@ -167,6 +170,7 @@ fn device_api() -> egui_kittest::Harness<'static, crate::ui::Settled> {
 #[test]
 fn unroll_after_calls_leaves_every_row_in_view() {
     let mut h = device_api();
+    crate::ui::open_inspector(&mut h);
     let root = h.get_by_label("FakePortwrightApi").rect();
     for asked in [
         "Read plug.vbus",
@@ -201,8 +205,33 @@ fn unroll_after_calls_leaves_every_row_in_view() {
         last.rect()
     );
     assert!(last.rect().right() < right, "{:?} ends before the right panel at {right}", last.rect());
-    last.click();
+    last.scroll_to_me();
+    h.run_steps(6);
+    h.get_by_label("Dedicated views of uart[1]").click();
     h.run_steps(4);
     h.get_by_label("Open dedicated view");
     h.snapshot_options("device_api_unrolled", &sw_ui_testkit::snapshot_options());
+}
+
+/// On a PC no capture backend serves (macOS), the Devices page says why no sound card is listed, and "Audio input…"
+/// opens the audio input panel, which says the same (DEV-19, DEV-20).
+#[test]
+fn audio_input_opens_from_the_devices_page_where_no_backend_lists_sound_cards() {
+    use eventfull_audio_in::{MissingOwned, NoBackend};
+    let why = MissingOwned::NotBuilt { system: "macOS".to_owned(), through: "Core Audio".to_owned() };
+    let session = TestSession::new("roman", [1; 16]);
+    let port = sw_devices::SoundPort::new(Arc::new(FakeHub::new()), Arc::new(NoBackend::new(why.clone())));
+    session.commands().use_hub(Arc::new(port));
+    let mut h = app_on(session);
+    h.state_mut().show_page(Page::Devices);
+    h.run_steps(4);
+    let said = format!("No sound card is listed: {why}.");
+    h.get_by_label(&said);
+
+    h.get_by_label("Audio input…").click();
+    crate::keep::until(&mut h, "the panel drawn", |h| sw_audio_in_ui::was_drawn(&h.ctx, "audio0"));
+    crate::keep::until(&mut h, "the panel's role without a card", |h| {
+        h.query_by_label("No sound card connected.").is_some()
+    });
+    assert!(h.query_all_by_label(&said).next().is_some(), "the reason stays in view");
 }

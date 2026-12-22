@@ -1,8 +1,9 @@
 //! A 3D mouse steers the timeline (TL-247): the app reads the puck and gives each frame what it asks the content to
-//! do ([give_puck]). The timeline under the pointer takes it, else the one that had the pointer last, else the first
-//! drawn. Along time the puck pans, across it scrolls the lanes, and a push or pull zooms.
+//! do ([give_puck]). The active timeline of the window with the focus takes it, as it takes the keys. Along time the puck
+//! pans, across it scrolls the lanes, and a push or pull zooms.
 
 use eventfull_time::FloatSecs;
+use eventfull_timeline::active;
 use eventfull_timeline::widget::Timeline;
 use eventfull_view::{Orientation, ViewState, Viewport};
 
@@ -19,20 +20,9 @@ pub struct Puck {
     pub zoom_per_s: f32,
 }
 
-/// The timeline that steers by the puck: its id and the frame it last drew in.
-#[derive(Clone, Copy)]
-struct Owner {
-    id: egui::Id,
-    frame: u64,
-}
-
 /// The puck given for a frame, one for the app's windows: the app gives it only while it has the focus.
 fn puck_id() -> egui::Id {
     egui::Id::new("sw_timeline_ui::puck")
-}
-
-fn owner_id() -> egui::Id {
-    puck_id().with("owner")
 }
 
 /// Gives the timelines what the puck asks of this frame. The app calls it before they draw.
@@ -40,32 +30,24 @@ pub fn give_puck(ctx: &egui::Context, puck: Puck) {
     ctx.data_mut(|data| data.insert_temp(puck_id(), puck));
 }
 
+/// Forgets what the app gave and no timeline took. The app calls it before it gives a frame's puck.
+pub fn forget_puck(ctx: &egui::Context) {
+    ctx.data_mut(|data| data.remove_temp::<Puck>(puck_id()));
+}
+
 /// What the app gave for this frame and no timeline took yet.
 pub fn given_puck(ctx: &egui::Context) -> Option<Puck> {
     ctx.data(|data| data.get_temp::<Puck>(puck_id()))
 }
 
-/// This frame's puck for the timeline `id` with its lanes in `lanes`: it takes the puck with the pointer over its
-/// lanes, while it had the pointer last, or while the one that had it is gone.
-fn take(ctx: &egui::Context, id: egui::Id, lanes: egui::Rect) -> Option<Puck> {
-    let over = ctx.pointer_hover_pos().is_some_and(|p| lanes.contains(p));
-    let frame = ctx.cumulative_frame_nr();
-    ctx.data_mut(|data| {
-        let owner = data.get_temp::<Owner>(owner_id());
-        let gone = owner.is_none_or(|o| o.frame + 1 < frame);
-        if !(over || gone || owner.is_some_and(|o| o.id == id)) {
-            return None;
+impl crate::drawn::Drawn {
+    /// Moves the view and the lanes as this frame's puck asks, about where the lanes were last frame, while the
+    /// timeline is the active one of the window with the focus.
+    pub(crate) fn steer(&mut self, ctx: &egui::Context) -> Result<(), String> {
+        if !active::takes_keys(ctx, self.timeline.id()) {
+            return Ok(());
         }
-        data.insert_temp(owner_id(), Owner { id, frame });
-        data.remove_temp::<Puck>(puck_id())
-    })
-}
-
-impl crate::Drawn {
-    /// Moves the view and the lanes of the timeline `id` as this frame's puck asks, about where the lanes were last
-    /// frame.
-    pub(crate) fn steer(&mut self, ctx: &egui::Context, id: egui::Id) -> Result<(), String> {
-        let Some(puck) = take(ctx, id, self.lanes_area) else {
+        let Some(puck) = ctx.data_mut(|data| data.remove_temp::<Puck>(puck_id())) else {
             return Ok(());
         };
         steer(

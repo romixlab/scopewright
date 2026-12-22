@@ -5,6 +5,7 @@
 //! it marks the project as a comparison. Each line-up is a map segment per clock of a project that moves
 //! ([sw_capture::Member]), an entry of the person that `undo` takes back.
 
+use crate::item::{item_of, put_payload};
 use crate::items::{Editor, ItemError};
 use crate::stored;
 use crate::tape_error::TapeError;
@@ -14,13 +15,18 @@ use std::path::Path;
 use sw_api_types::eventfull_core::{self, CallOwned, EntryRef, FullVersion, ProjectId, ProjectState, TypeRefOwned, TypedItemOwned};
 use sw_api_types::{RunId, TrackRef};
 use sw_capture::{CaptureError, Captures, Member, Tick, Ticks};
+use sw_items::timeline::{TIMELINE_LAYOUT_MAX, TIMELINE_LAYOUT_PATH, TimelineLayoutOwned};
+use sw_items::{ITEMS_CRATE, ITEMS_VERSION, WIRE};
 use sw_session_api::{AlignmentOwned, CompareError, LAYOUT_BYTES_MAX};
+use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 
 const _: () = assert!(
     sw_session_api::FIT_PAIRS_MAX as u64 == sw_capture::FIT_PAIRS_MAX,
     "a fit takes the pairs the contract says"
 );
+
+const _: () = assert!(TIMELINE_LAYOUT_MAX == LAYOUT_BYTES_MAX, "the project's item holds any layout the command takes");
 
 /// The crate of the layout's type.
 const LAYOUT_CRATE: &str = "eventfull_view";
@@ -187,33 +193,62 @@ impl Tapes {
         Ok(start)
     }
 
-    /// The layout of this comparison's view, the bytes of an eventfull `Layout`; `None` for no comparison.
-    pub fn view_layout(&self) -> Option<Vec<u8>> {
-        layout_of(&self.captures().store().project().state()).map(|(_, bytes)| bytes)
+    /// Where the runs of every compared project start and end together, in session time; `None` without one placed, as
+    /// for no comparison.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when a project or the graph cannot be read.
+    pub fn attached_span(&self) -> Result<Option<(Tick, Tick)>, CaptureError> {
+        let mut span: Option<(Tick, Tick)> = None;
+        for run in self.captures().members()?.iter().flat_map(|member| &member.runs) {
+            if let Some((start, end)) = self.attached_run(*run)? {
+                span = Some(span.map_or((start, end), |(s, e)| (s.min(start), e.max(end))));
+            }
+        }
+        Ok(span)
     }
 
-    /// Keeps `bytes`, an eventfull `Layout`, as the layout of this comparison's view: an entry of the app's, as a
+    /// The layout of this project's timeline, the bytes of an eventfull `Layout`; `None` for a project that keeps
+    /// none yet. A comparison always has one.
+    pub fn view_layout(&self) -> Option<Vec<u8>> {
+        let state = self.captures().store().project().state();
+        layout_of(&state).or_else(|| timeline_of(&state)).map(|(_, bytes)| bytes)
+    }
+
+    /// Keeps `bytes`, an eventfull `Layout`, as the layout of this project's timeline: an entry of the app's, as a
     /// tape's item is, so that `undo` takes back the person's edits alone.
     ///
     /// # Errors
     ///
-    /// [CompareFault::Refused] for no comparison or bytes that are no layout; [CompareFault::Item] when the project
-    /// refuses.
+    /// [CompareFault::Refused] for bytes that are no layout; [CompareFault::Layout] when the project refuses.
     pub fn set_layout(&mut self, bytes: &[u8]) -> Result<(), CompareFault> {
-        if !self.compares() {
-            return Err(CompareFault::Refused(CompareError::NotComparison));
-        }
         if bytes.len() > LAYOUT_BYTES_MAX || LayoutOwned::from_ww_bytes_owned(bytes).is_err() {
             return Err(CompareFault::Refused(CompareError::NotLayout));
         }
-        self.put_layout(bytes)
+        if self.compares() {
+            return self.put_layout(bytes);
+        }
+        let layout = MaxLen::new(bytes.to_vec()).map_err(|_too_long| CompareFault::Refused(CompareError::NotLayout))?;
+        let value = TimelineLayoutOwned { layout }
+            .to_ww_bytes_owned()
+            .map_err(|e| CompareFault::Layout(TapeError::Encode(e)))?;
+        let ty = TypeRefOwned {
+            bundle: Vec::new(),
+            krate: ITEMS_VERSION.make_owned(),
+            path: TIMELINE_LAYOUT_PATH.into(),
+            wire: Some(WIRE),
+        };
+        let had = timeline_of(&self.captures().store().project().state()).map(|(id, _)| id);
+        put_payload(self.captures(), had, TypedItemOwned { ty, value }).map_err(CompareFault::Layout)?;
+        Ok(())
     }
 
     /// Puts `bytes` as the layout item, its own when there is one.
     fn put_layout(&mut self, bytes: &[u8]) -> Result<(), CompareFault> {
         let payload = TypedItemOwned { ty: layout_type(), value: bytes.to_vec() };
         let had = layout_of(&self.captures().store().project().state()).map(|(id, _)| id);
-        stored::put_payload(self.captures(), had, payload).map_err(CompareFault::Layout)?;
+        put_payload(self.captures(), had, payload).map_err(CompareFault::Layout)?;
         Ok(())
     }
 
@@ -310,10 +345,15 @@ pub fn apart(bytes: &[u8]) -> Vec<ProjectId> {
 
 /// The layout item of the project of `state` and its bytes; `None` for no comparison.
 fn layout_of(state: &ProjectState) -> Option<(EntryRef, Vec<u8>)> {
-    state.items.iter().find_map(|(id, item)| {
-        let ty = &item.payload.ty;
-        (ty.krate.crate_id == LAYOUT_CRATE && ty.path == LAYOUT_PATH).then(|| (*id, item.payload.value.clone()))
-    })
+    item_of(state, LAYOUT_CRATE, LAYOUT_PATH)
+}
+
+/// The timeline's layout item of the project of `state`, no comparison, and the layout's bytes; `None` for a project
+/// that keeps none, or one this version cannot read.
+fn timeline_of(state: &ProjectState) -> Option<(EntryRef, Vec<u8>)> {
+    let (id, value) = item_of(state, ITEMS_CRATE, TIMELINE_LAYOUT_PATH)?;
+    let item = TimelineLayoutOwned::from_ww_bytes_owned(&value).ok()?;
+    Some((id, item.layout.to_vec()))
 }
 
 /// The type of the layout item: eventfull's `Layout` at the wire version the app reads.

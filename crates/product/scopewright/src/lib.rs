@@ -8,11 +8,16 @@
 
 pub mod app;
 mod arrange;
+mod edit;
+mod inputs;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
+mod own_layout;
+mod own_tabs;
 pub mod pages;
 mod project_window;
 mod puck;
+mod record;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod runtime;
 pub mod session;
@@ -40,6 +45,7 @@ pub const DISPLAY_NAME: &str = "Scopewright";
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_actors_ui as _;
 use sw_adc as _;
+use sw_audio_in_ui as _;
 use sw_can_ui as _;
 use sw_decode as _;
 use sw_decode_bq769x2 as _;

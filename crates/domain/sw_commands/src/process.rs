@@ -17,7 +17,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, Connection, Moved};
 use sw_api_types::{ActorKind, SessionId};
-use sw_capture::Describers;
+use sw_describe::Describers;
 use sw_devices::HubPort;
 use sw_layouts::Current;
 use sw_session_api::{AnalysisPresetOwned, ChangeKind};
@@ -63,6 +63,8 @@ pub(crate) struct Process {
     pub(crate) bindings: Mutex<Bindings>,
     /// The line each UART port was last set to.
     pub(crate) lines: Arc<Lines>,
+    /// How each source's next recording is laid out on tracks.
+    pub(crate) take_layouts: sw_devices::TakeLayouts,
     /// The named presets of the analyses' settings, from the app's settings (TL-15).
     pub(crate) analysis_presets: Mutex<Vec<AnalysisPresetOwned>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
@@ -100,6 +102,7 @@ impl Process {
             roles: Mutex::default(),
             bindings: Mutex::new(Bindings::default()),
             lines: Arc::default(),
+            take_layouts: sw_devices::TakeLayouts::default(),
             analysis_presets: Mutex::default(),
             snapshots: common.snapshots.clone(),
             tape_settings: Mutex::default(),
@@ -211,12 +214,18 @@ impl Process {
         self.actors.me(connection).is_ok_and(|me| me.kind == ActorKind::Person)
     }
 
-    /// Closes session `id` when it holds nothing, is not focused and none of the person's connections is bound to it.
+    /// Whether `connection` keeps the session it is bound to open while that holds nothing: a tab or a window of the
+    /// person does, a panel that asks its own questions (`asking`) does not, as it shows no session.
+    fn keeps_open(&self, connection: Connection) -> bool {
+        self.is_person(connection) && !self.actors.asks_on(connection)
+    }
+
+    /// Closes session `id` when it holds nothing, is not focused and no tab or window of the person is bound to it.
     pub(crate) fn close_if_unused(&self, id: SessionId) {
         // Read before the lock: the actors take their own.
-        let people: Vec<Connection> = self.actors.connections().into_iter().filter(|connection| self.is_person(*connection)).collect();
-        let tab = |connection| people.contains(&connection);
-        let unused = |sessions: &Sessions<Session>| sessions.unused(id, tab);
+        let keeping: Vec<Connection> = self.actors.connections().into_iter().filter(|connection| self.keeps_open(*connection)).collect();
+        let keeps = |connection| keeping.contains(&connection);
+        let unused = |sessions: &Sessions<Session>| sessions.unused(id, keeps);
         let Some(session) = self.with_sessions(|sessions| unused(sessions).then(|| sessions.get(id).cloned()).flatten()) else {
             return;
         };

@@ -9,16 +9,12 @@ use ve_basics::perf::{ManualClock, Recorder, RingRecorder, Settings};
 
 use im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use scopewright::session::Session;
-use scopewright::{App, DISPLAY_NAME, Layered};
+use scopewright::{App, DISPLAY_NAME, Layered, Sources};
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 use sw_commands::SettledTasks;
 
 use crate::settled::TestSession;
-
-/// How many times a frame waits for the session's work and settles the calls that work answered, at most: each round
-/// may start more work.
-const SETTLE_ROUNDS_MAX: usize = 100;
 
 /// A build that never changes, so the snapshot does not move with the commit or the clock.
 pub const BUILD: ve_basics::BuildInfo = ve_basics::BuildInfo {
@@ -85,19 +81,6 @@ impl Settled {
             tasks: Arc::clone(session.tasks()),
         }
     }
-
-    /// Settles the calls, then waits for the work they started and settles the calls it answered, until none runs.
-    fn settle(&self) {
-        self.calls.settle();
-        for _ in 0..SETTLE_ROUNDS_MAX {
-            if !self.tasks.busy() {
-                return;
-            }
-            self.tasks.settle();
-            self.calls.settle();
-        }
-        panic!("the session's work goes on after {SETTLE_ROUNDS_MAX} rounds of a frame");
-    }
 }
 
 impl Deref for Settled {
@@ -122,11 +105,15 @@ impl eframe::App for Settled {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.app.ui(ui, frame);
-        self.settle();
+        self.calls.settle_with(&self.tasks);
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         self.app.save(storage);
+    }
+
+    fn on_exit(&mut self) {
+        self.app.on_exit();
     }
 
     fn persist_egui_memory(&self) -> bool {
@@ -142,13 +129,34 @@ impl eframe::App for Settled {
     }
 }
 
+/// The flag every app test sets: the start page's demo loop off, which moves on each frame and puts the start card
+/// under its lane.
+pub const NO_DEMO: (&str, &str) = ("start.demo_loop", "false");
+
+/// The settings of an app test: the defaults with the flags `sets`, the demo loop off.
+pub fn layered(sets: &[(&str, &str)]) -> Layered {
+    let sets = sets.iter().chain([&NO_DEMO]).map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+    let sources = Sources::new(&sw_settings::tool("0.0.0"), vc_settings::Files::default(), |_| None, sets);
+    Layered::load(sw_settings::tool("0.0.0"), sources)
+}
+
+/// The settings of a first start: the defaults, the demo loop on.
+pub fn defaults() -> Layered {
+    let sources = Sources::new(&sw_settings::tool("0.0.0"), vc_settings::Files::default(), |_| None, Default::default());
+    Layered::load(sw_settings::tool("0.0.0"), sources)
+}
+
 /// The app with its layout saved: restored from `storage` where given, else as on a first start.
 pub fn app_saved(storage: Option<&'static MemStorage>) -> Harness<'static, Settled> {
+    app_saved_with(storage, layered(&[]))
+}
+
+/// [app_saved] with the settings `layered`.
+pub fn app_saved_with(storage: Option<&'static MemStorage>, layered: Layered) -> Harness<'static, Settled> {
     let mut h = Harness::builder().with_size(vec2(1100.0, 700.0)).build_eframe(move |cc| {
         if let Some(s) = storage {
             cc.storage = Some(s);
         }
-        let layered = Layered::defaults(sw_settings::tool("0.0.0"));
         let session = TestSession::new("roman", [1; 16]);
         Settled::new(&session, |session, calls| {
             App::with_session(cc, None, || fixed().persist(true), (session, calls), layered)
@@ -171,13 +179,13 @@ pub fn held_app() -> Harness<'static, Settled> {
 
 /// [app] over `session`, such as one an agent joined.
 pub fn app_on(session: TestSession) -> Harness<'static, Settled> {
-    app_started(session, Layered::defaults(sw_settings::tool("0.0.0")))
+    app_started(session, layered(&[]))
 }
 
 /// [app] with the Timeline page laid out as `layout`, as on a first start.
 pub fn app_laid(layout: fn() -> ve_app::Layout) -> Harness<'static, Settled> {
     let mut h = Harness::builder().with_size(vec2(1100.0, 700.0)).build_eframe(move |cc| {
-        let layered = Layered::defaults(sw_settings::tool("0.0.0"));
+        let layered = layered(&[]);
         let options = move || fixed().page_layout(scopewright::pages::Page::Timeline.key(), layout);
         let session = TestSession::new("roman", [1; 16]);
         Settled::new(&session, |session, calls| App::with_session(cc, None, options, (session, calls), layered))
@@ -196,6 +204,28 @@ pub fn app_started(session: TestSession, layered: Layered) -> Harness<'static, S
 }
 
 #[test]
+fn the_start_page_plays_the_demo_loop_by_default() {
+    let mut h = app_started(TestSession::new("roman", [1; 16]), defaults());
+    h.run_steps(4);
+    // The label of the scene's track (sw_demo's GPIO_LABEL).
+    assert!(h.query_by_label("GPIO port").is_some(), "the scene's lane shows above the start card");
+}
+
+/// The app starts on the Timeline page while the demo loop is on, so the loop plays whichever page was left.
+#[test]
+fn a_start_plays_the_demo_loop_whichever_page_was_left() {
+    let mut h = app_saved_with(None, defaults());
+    h.state_mut().show_page(scopewright::pages::Page::Captures);
+    h.run_steps(4);
+    let mut storage = MemStorage::default();
+    eframe::App::save(h.state_mut(), &mut storage);
+    let storage: &'static MemStorage = Box::leak(Box::new(storage));
+    let mut h = app_saved_with(Some(storage), defaults());
+    h.run_steps(4);
+    assert!(h.query_by_label("GPIO port").is_some(), "the loop plays on the Timeline page");
+}
+
+#[test]
 fn shows_name_and_build_info() {
     let mut h = app();
     h.get_by_label(DISPLAY_NAME);
@@ -209,7 +239,8 @@ fn shows_name_and_build_info() {
 /// The right panel is the inspector, empty with nothing selected.
 #[test]
 fn the_inspector_says_nothing_is_selected() {
-    let h = app();
+    let mut h = app();
+    open_inspector(&mut h);
     h.get_by_label(sw_inspector_ui::INSPECTOR_TITLE);
     h.get_by_label("Nothing selected");
 }
@@ -223,10 +254,38 @@ fn the_widgets_context_holds_the_sessions_commands() {
     assert!(std::sync::Arc::ptr_eq(commands.actors(), session.actors()), "the one session, not a copy");
 }
 
+/// Shows the right panel, hidden in a fresh layout, by its toggle at the top bar's end.
+pub fn open_inspector(h: &mut Harness<'_, Settled>) {
+    rail_button(h, "Right panel").click();
+    h.run_steps(4);
+    assert_eq!(
+        h.state().shell().chrome().right_panel_state().shown,
+        ve_theme::panel::Shown::Open,
+        "one click opens it"
+    );
+}
+
 /// The left panel's rail icon labelled `label`, not the panel's header that repeats the picked tab's name.
 pub fn rail_button<'h>(h: &'h Harness<'_, Settled>, label: &'h str) -> egui_kittest::Node<'h> {
     use egui_kittest::kittest::NodeT;
     h.query_all_by_label(label)
         .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
         .unwrap_or_else(|| panic!("no rail icon {label}"))
+}
+
+/// The bottom bar's record button, whether something records or not.
+pub fn record_button<'h>(h: &'h Harness<'_, Settled>) -> egui_kittest::Node<'h> {
+    let button = h.query_by_label("Record: Sources");
+    button.or_else(|| h.query_by_label("Recording: Sources")).expect("the record button")
+}
+
+/// The one checkbox of the settings page shown; the bottom bar's loop key is a checkbox too.
+pub fn setting_switch<'h>(h: &'h Harness<'_, Settled>) -> egui_kittest::Node<'h> {
+    use egui_kittest::kittest::NodeT;
+    let mut switches = h
+        .query_all_by_role(egui::accesskit::Role::CheckBox)
+        .filter(|n| n.accesskit_node().label().as_deref() != Some("Loop the selection"));
+    let switch = switches.next().expect("a setting's checkbox");
+    assert!(switches.next().is_none(), "one checkbox on the page");
+    switch
 }

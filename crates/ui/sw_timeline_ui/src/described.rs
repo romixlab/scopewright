@@ -1,5 +1,6 @@
 //! How the timeline draws an item its type's [Describe] tells (AI-20): the act of the Who track (AI-8), the
-//! transaction of a bus's I2C track (I2C-2), a UART's received chunk (UART-2) and a burst of a bursts lane (TL-15).
+//! transaction of a bus's I2C track (I2C-2), a UART's received chunk (UART-2), a burst of a bursts lane (TL-15) and a
+//! CAN bus's received frame (CAN-2).
 //! Its label is the line, its colour the class, its tooltip's title the line again: what `capture.items` gives an
 //! agent. Its cells are its fields, for the event table (TL-18), and its numbers those fields that count, for the
 //! histogram (TL-19) and a rate's filter (TL-17).
@@ -8,7 +9,7 @@ use eventfull_view::Texts;
 use eventfull_view::card::Mark;
 use eventfull_view::decode::{Cells, Decoder, Decoders, ItemType, NumberField, Tooltip};
 use std::sync::Arc;
-use sw_capture::{Describe, Describers, FieldValue};
+use sw_describe::{Describe, Describers, FieldValue};
 
 /// The decoders of the item types `describers` tell.
 pub fn decoders(describers: &Describers) -> Decoders {
@@ -68,6 +69,10 @@ impl Decoder for Described {
         true
     }
 
+    fn about(&self, name: &str) -> Option<&str> {
+        self.0.about(name)
+    }
+
     fn numbers(&self, payload: &[u8], flags: u32, out: &mut Vec<NumberField>) {
         if let Some(told) = self.0.describe(payload, flags, 0) {
             out.extend(told.numbers().map(|(name, _, unit)| NumberField::with_unit(name, unit)));
@@ -84,7 +89,7 @@ impl Decoder for Described {
 mod tests {
     use super::*;
     use eventfull_view::decode::DecoderKind;
-    use sw_capture::{Description, ItemKind};
+    use sw_describe::{Description, ItemKind};
 
     /// Tells a payload of one byte: odd ones of class 1, with a marked row and a number.
     struct Bytes;

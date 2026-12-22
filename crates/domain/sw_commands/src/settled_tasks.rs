@@ -5,8 +5,8 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use wire_weaver::call::BoxFuture;
 
 /// Background work on threads, whose pieces that end by themselves a test waits for with [Self::settle]: the disk
-/// work, a save, a spill, a file's read and an analysis. A recording or a follower runs as long as its session and is
-/// not counted.
+/// work, a save, a spill, a file's read and an analysis. An analysis of a run still written ends with that run, so a
+/// test settles it only after the stop. A recording or a follower runs as long as its session and is not counted.
 ///
 /// A harness that settles its calls, then this, then its calls again until nothing runs, sees each piece answered by
 /// the next frame, however slow the machine's disk or scheduler.
@@ -64,8 +64,7 @@ impl SettledTasks {
 
 /// Whether the spawned work named `name` ends by itself.
 fn ends_by_itself(name: &str) -> bool {
-    let analyses = [sw_jobs::bursts::TASK, sw_jobs::rate::TASK, sw_jobs::spectrogram::TASK];
-    [SAVE_TASK, SPILL_TASK, READ_TASK].contains(&name) || analyses.contains(&name)
+    [SAVE_TASK, SPILL_TASK, READ_TASK].contains(&name) || sw_jobs::ANALYSIS_TASKS.contains(&name)
 }
 
 impl Tasks for SettledTasks {

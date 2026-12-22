@@ -2,6 +2,7 @@
 //! the items of the tapes they leave changed, so one undo takes it all back. After any entry that may change the
 //! tapes' items, an undo, a redo or a revert, [Tapes::resync] puts each run on the tape whose item lists it.
 
+use crate::item::item as user_item;
 use crate::items::{ArgumentError, Editor, ItemError};
 use crate::run::Run;
 use crate::stored::{self, Parts};
@@ -59,12 +60,12 @@ impl Tapes {
                 ItemEditOwned::Delete(DeleteItem { id: item })
             } else {
                 let parts = Parts { id: tape.id(), name: tape.name(), gathers: tape.gathers() };
-                ItemEditOwned::Put(stored::item(item, stored::payload_of(parts, &stay).map_err(ItemError::Tape)?))
+                ItemEditOwned::Put(user_item(item, stored::payload_of(parts, &stay).map_err(ItemError::Tape)?))
             });
         }
         let entry = self.edit(by, |_, at| {
             let item = at.item_id(0).ok_or(ItemError::ItemIds)?;
-            let mut edits = vec![ItemEditOwned::Put(stored::item(item, new))];
+            let mut edits = vec![ItemEditOwned::Put(user_item(item, new))];
             edits.extend(left);
             Ok(CallOwned::EditItems(EditItemsOwned { edits }))
         })?;

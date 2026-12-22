@@ -1,17 +1,20 @@
 //! A mounted device seen through the process: a call the gate let act on hardware leaves its act on the Who track of
 //! the caller's session, a call on an I2C bus its transaction on the bus's track there (I2C-2), and a UART port's
-//! `configure` its line (UART-2).
+//! `configure` its line (UART-2). A setting written to a sound card tells that the sources changed: its format says
+//! how many channels it records (TL-296).
 
 use crate::gate::{BindingKey, device_path};
 use crate::lines::{configure_of, configured};
 use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
+use crate::sources::sound_of;
 use crate::state::Session;
 use std::sync::{Arc, Weak};
 use sw_actors::clipped;
 use sw_api_types::{OutcomeOwned, REASON_MAX, SessionTime, TimeRange};
 use sw_i2c::{Answered, BusCall};
+use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
@@ -51,6 +54,7 @@ impl ByPath for Acting {
         let text = device_path(&self.role, api.as_deref(), path);
         let binding = locked(&process.bindings).take(&BindingKey::of(cx, &text));
         let line = configure_of(api.as_deref(), path);
+        let sets_card = matches!(op, PathOp::Write(_)) && sound_of(&process, &self.role).is_some();
         let i2c = api.and_then(|api| sw_i2c::bus_call(&api, path)).zip(match &op {
             PathOp::Call(args) => Some(args.clone()),
             _ => None,
@@ -66,6 +70,9 @@ impl ByPath for Acting {
             let answered = process.clock.now();
             if let Some(port) = line {
                 configured(&process.lines, &self.role, port, &answer);
+            }
+            if sets_card && answer.is_ok() {
+                process.note(ChangeKind::Sources);
             }
             if let Some((call, args)) = i2c {
                 transcribe(&session, (&self.role, call), &args, &answer, (sent, answered));

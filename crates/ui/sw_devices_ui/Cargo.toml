@@ -22,6 +22,8 @@ sw_panels = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_devices = { workspace = true }
 sw_dfu = { workspace = true }
+# the root trait of a connected device's API, whose dedicated view Connect opens
+sw_tree = { workspace = true }
 # the feed of the panel's reads and commands
 ve_basics = { workspace = true }
 # the brand fonts and Phosphor
@@ -34,6 +36,8 @@ ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+# a sound card listed, and the reasons no backend lists one on Linux and on the web (DEV-19)
+eventfull_audio_in = { workspace = true, features = ["fakes"] }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
 sw_commands = { workspace = true }

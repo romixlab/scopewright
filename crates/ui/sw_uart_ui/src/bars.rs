@@ -6,6 +6,7 @@ use egui::{Button, ComboBox, Response, TextEdit, Ui, WidgetInfo, WidgetType};
 use sw_uart::line;
 use sw_uart::send::{self, Encoding, LineEnding};
 use ve_theme::UiExt as _;
+use ve_theme::segments::{Segment, Segments};
 use ww_si::Bytes;
 use ww_uart::{CapabilitiesOwned, DataBits, Mode, Parity, StopBits, UartConfig};
 
@@ -196,30 +197,53 @@ pub(crate) fn send(ui: &mut Ui, (draft, settings): (&mut String, &mut SendSettin
         name(&edit, WidgetType::TextEdit, "Text to send");
         let entered = edit.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
         edit.on_hover_text("What to send: Enter or Send sends it");
-        encoding(ui, &mut settings.encoding);
-        ending(ui, settings);
-        let button = send_button(ui, (draft, settings), bar);
-        if button.clicked() || (entered && button.enabled()) {
+        written(ui, settings);
+        let (can_send, can_break) = (send_segment((draft, settings), bar), break_segment(bar));
+        let out = Segments::new("uart.send").actions([(Act::Send, can_send), (Act::Break, can_break)]).show(ui);
+        let ready = out.segment(&Act::Send).is_some_and(Response::enabled);
+        if out.picked == Some(Act::Send) || (entered && ready) {
             asks.push(Ask::Send);
         }
-        if break_button(ui, bar).clicked() {
+        if out.picked == Some(Act::Break) {
             asks.push(Ask::Break);
         }
     });
 }
 
+/// What the send bar does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Act {
+    /// Sends the text.
+    Send,
+    /// Holds the line low.
+    Break,
+}
+
+/// Why nothing goes to the port now; none while it takes requests.
+fn busy(bar: &Send) -> Option<String> {
+    let why = match (bar.up, bar.waiting) {
+        (false, _) => "The port cannot be reached",
+        (true, Some(_)) => "A request to the port waits for its answer",
+        (true, None) => return None,
+    };
+    Some(why.to_owned())
+}
+
 /// Send, usable when the port is reached, nothing waits and the text gives bytes; Enter in the text clicks it.
-fn send_button(ui: &mut Ui, (draft, settings): (&str, &SendSettings), bar: &Send) -> Response {
+fn send_segment((draft, settings): (&str, &SendSettings), bar: &Send) -> Segment {
     let encoded = send::encode(draft, settings.encoding, settings.ending);
-    let ready = bar.up && bar.waiting.is_none() && encoded.as_ref().is_ok_and(|bytes| !bytes.is_empty());
-    let button = ui.add_enabled(ready, Button::new("Send"));
-    match (&encoded, bar.up, bar.waiting) {
-        (_, false, _) => button.on_disabled_hover_text("The port cannot be reached"),
-        (_, true, Some(_)) => button.on_disabled_hover_text("A request to the port waits for its answer"),
-        (Err(why), true, None) => button.on_disabled_hover_text(format!("Nothing to send: {why}")),
-        (Ok(bytes), true, None) if bytes.is_empty() => button.on_disabled_hover_text("Nothing to send"),
-        (Ok(bytes), true, None) => button.on_hover_text(format!("Send these {} on the port", length(bytes))),
-    }
+    let (tip, empty) = match &encoded {
+        Err(why) => (String::new(), Some(format!("Nothing to send: {why}"))),
+        Ok(bytes) if bytes.is_empty() => (String::new(), Some("Nothing to send".to_owned())),
+        Ok(bytes) => (format!("Send these {} on the port", length(bytes)), None),
+    };
+    Segment::text("Send", tip).off_because(busy(bar).or(empty))
+}
+
+fn break_segment(bar: &Send) -> Segment {
+    let length = crate::panel::break_length();
+    let about = format!("Hold TX low for {length}: a break, which resets many devices");
+    Segment::text("Break", about).off_because(busy(bar))
 }
 
 /// The length of `bytes`, typed.
@@ -234,45 +258,39 @@ fn hint(encoding: Encoding) -> &'static str {
     }
 }
 
-fn encoding(ui: &mut Ui, encoding: &mut Encoding) {
-    let names = |encoding| match encoding {
-        Encoding::Text => "text",
-        Encoding::Hex => "hex",
-    };
-    combo(
-        ui,
-        ("as", "Encoding"),
-        names(*encoding).to_owned(),
-        "Send the text as UTF-8, or the bytes written in hex",
-        |ui| {
-            for each in [Encoding::Text, Encoding::Hex] {
-                choice(ui, encoding, each, names(each), None);
-            }
-        },
-    );
+/// A segment of how the text is sent.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Written {
+    /// The text as these bytes.
+    As(Encoding),
+    /// What ends it.
+    Ending,
 }
 
-fn ending(ui: &mut Ui, settings: &mut SendSettings) {
-    let text = settings.encoding == Encoding::Text;
-    ui.add_enabled_ui(text, |ui| {
-        let about = "What is sent after the text";
-        combo(ui, ("end", "Line ending"), settings.ending.name().to_owned(), about, |ui| {
+/// How the text becomes bytes, and what ends it.
+fn written(ui: &mut Ui, settings: &mut SendSettings) {
+    let about = "Send the text as UTF-8, or the bytes written in hex";
+    ui.muted_label("as").on_hover_text(about);
+    let encodings = [
+        (Written::As(Encoding::Text), Segment::text("text", "Send the text as UTF-8")),
+        (Written::As(Encoding::Hex), Segment::text("hex", "Send the bytes written in hex")),
+    ];
+    let hex = settings.encoding == Encoding::Hex;
+    let ending = Segment::text(settings.ending.name(), "What is sent after the text")
+        .named("Line ending")
+        .off_because(hex.then_some("Hex sends exactly the bytes written, with no line ending"));
+    let out = Segments::new("uart.written")
+        .choice(&Written::As(settings.encoding), encodings)
+        .menus([(Written::Ending, ending)])
+        .show(ui);
+    if let Some(Written::As(encoding)) = out.picked {
+        settings.encoding = encoding;
+    }
+    if let Some(button) = out.segment(&Written::Ending) {
+        egui::Popup::menu(button).show(|ui| {
             for ending in LineEnding::ALL {
                 choice(ui, &mut settings.ending, ending, ending.name(), None);
             }
         });
-    })
-    .response
-    .on_disabled_hover_text("Hex sends exactly the bytes written, with no line ending");
-}
-
-fn break_button(ui: &mut Ui, bar: &Send) -> Response {
-    let length = crate::panel::break_length();
-    let button = ui.add_enabled(bar.up && bar.waiting.is_none(), Button::new("Break"));
-    name(&button, WidgetType::Button, "Break");
-    match (bar.up, bar.waiting) {
-        (false, _) => button.on_disabled_hover_text("The port cannot be reached"),
-        (true, Some(_)) => button.on_disabled_hover_text("A request to the port waits for its answer"),
-        (true, None) => button.on_hover_text(format!("Hold TX low for {length}: a break, which resets many devices")),
     }
 }

@@ -1,0 +1,23 @@
+//! What the start of the app gives the session: the settings read from their files.
+
+use sw_commands::Commands;
+use ve_app::Shell;
+use ve_dash::Message;
+use ve_theme::Tone;
+
+use crate::settings::Layered;
+
+/// Gives `commands` the settings of `layered`. Each problem of a setting is a warning in the bottom bar of `shell`.
+pub(super) fn give_settings(commands: &Commands, layered: &Layered, shell: &Shell) {
+    let warn = |problem: String| shell.messages().push(Message::new(Tone::Warn, format!("Settings: {problem}")));
+    for problem in layered.problems() {
+        warn(problem.to_string());
+    }
+    let settings = layered.settings();
+    for problem in commands.use_bursts_presets(&settings.bursts) {
+        warn(problem.to_string());
+    }
+    commands.use_session_settings(settings.session);
+    commands.use_analysis_settings(settings.analysis);
+    commands.use_agents_settings(settings.agents());
+}

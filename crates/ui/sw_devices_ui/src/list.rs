@@ -1,8 +1,8 @@
 //! The devices, a card each: its role and label to edit, what it is, where it stands, and its commands.
 
 use crate::Asks;
-use crate::model::{Command, Label, Shown};
-use crate::sources;
+use crate::model::{Command, Label, Open, Shown};
+use crate::{sound, sources};
 use egui::{Response, RichText, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::{ROLE_MAX, RoleOwned};
@@ -26,7 +26,8 @@ const ROLE_WIDTH_POINTS: f32 = 90.0;
 /// The width of a device's label field.
 const LABEL_WIDTH_POINTS: f32 = 130.0;
 
-/// "Devices": where they are looked for, and a card per device found.
+/// "Devices": where they are looked for, and a card per device found; the sound cards have a group of their own
+/// (`sound::section`).
 pub(crate) fn devices(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks: &mut Asks) {
     sources::line(ui, &shown.sources, busy.contains(crate::DISCOVER_KEY), asks);
     if shown.devices.is_empty() {
@@ -36,11 +37,20 @@ pub(crate) fn devices(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks:
         debug_assert!(out.clicked.is_none(), "the empty device list offers no action");
         return;
     }
+    let found: Vec<&DeviceInfoOwned> = shown.devices.iter().filter(|device| !sound::is_card(device)).collect();
+    if found.is_empty() {
+        return;
+    }
     ui.section_header(
-        format!("Found ({})", shown.devices.len()),
+        format!("Found ({})", found.len()),
         "The devices found through the hub and directly, and the ones unplugged since they were found",
     );
-    for device in &shown.devices {
+    cards(ui, &found, shown, busy, asks);
+}
+
+/// A card for each of `devices`.
+pub(crate) fn cards(ui: &mut Ui, devices: &[&DeviceInfoOwned], shown: &Shown, busy: &BTreeSet<String>, asks: &mut Asks) {
+    for device in devices {
         let working = busy.contains(device.key.0.as_str());
         ui.push_id(device.key.0.as_str(), |ui| card(ui, device, shown, working, asks));
         ui.add_space(Tokens::of_ui(ui).space.s);
@@ -164,7 +174,7 @@ fn why_off(device: &DeviceInfoOwned, working: bool) -> Option<&'static str> {
     }
 }
 
-/// Identify, Connect or Disconnect, Open API, and the pin.
+/// Identify, Connect or Disconnect, Open API, the dedicated views of its API, and the pin.
 fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool, asks: &mut Asks) {
     let why_not = why_off(device, working);
     let mut send = |command: fn(RoleOwned) -> Command, what: &str| {
@@ -185,7 +195,13 @@ fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool,
     }
     let help = "Opens a tab with its whole API: call its methods, read and write its properties, watch its streams";
     if button(ui, "Open API", help, why_not).clicked() {
-        send(Command::OpenApi, "Opening the API of");
+        send(|role| Command::Open(Open::Api(role)), "Opening the API of");
+    }
+    for view in sw_panels::views_of_crate(api_crate(device)) {
+        let help = format!("Opens its dedicated view, connecting it first. {}", view.about);
+        if button(ui, view.title(), &help, why_not).clicked() {
+            send(|role| Command::Open(Open::View(role)), "Opening the view of");
+        }
     }
     moving(ui, device, why_not, asks);
     keep_role(ui, device, shown, why_not, asks);
@@ -230,6 +246,12 @@ fn keep_role(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, why_not: Opti
     if let (true, Some(role)) = (pin.clicked(), role) {
         asks.send(device, Command::Pin(role.clone(), pinned), format!("Pinning {name}"));
     }
+}
+
+/// The crate of the API `device` speaks: its `api` is the crate and the version, `eventfull_audio_in@0.4.0`.
+fn api_crate(device: &DeviceInfoOwned) -> &str {
+    let api = device.api.as_str();
+    api.split_once('@').map_or(api, |(krate, _version)| krate)
 }
 
 /// A button, off while `why_not` gives a reason.

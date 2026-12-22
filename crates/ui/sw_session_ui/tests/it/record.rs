@@ -27,7 +27,7 @@ fn the_sources_ticked_record_until_stop() {
     until(&mut h, "Stop", |h| h.query_by_label(STOP).is_some());
     let paths: Vec<String> = bench.recorded().iter().map(|source| source.path.as_str().to_owned()).collect();
     assert_eq!(paths, ["plug.current", "console[0].received"], "a track for each source ticked, none other");
-    assert!(disabled(&h, "plug.current"), "a recording keeps the sources it started with");
+    assert!(!disabled(&h, "plug.current"), "a source recorded can be stopped alone");
     assert_eq!(h.query_all_by_label("rec").count(), 2, "the sources recorded are marked");
     bench.clock.nanos.store(LATER_NS, Ordering::SeqCst);
     until(&mut h, "the recording's length", |h| h.query_by_label("1:15").is_some());
@@ -76,4 +76,46 @@ fn a_recording_started_over_the_api_shows_and_stops_here() {
     h.get_by_label(STOP).click();
     until(&mut h, "Record", |h| h.query_by_label(RECORD).is_some());
     assert_eq!(bench.state(), CaptureState::Idle);
+}
+
+/// Picks last through a recording: once one started elsewhere stops, Record takes what it recorded, not greyed out
+/// with nothing picked (TL-275).
+#[test]
+fn what_recorded_is_picked_once_the_recording_stopped() {
+    let bench = Bench::new();
+    let mut h = bench.harness();
+    let every = RecordSpecOwned { sources: None, onto: RecordOntoOwned::Gathering };
+    futures_lite::future::block_on(bench.served.capture().record(&CallContext::local(), every)).expect("a tape records");
+    until(&mut h, "Stop", |h| h.query_by_label(STOP).is_some());
+    let recorded = bench.recorded().len();
+    futures_lite::future::block_on(bench.served.capture().stop(&CallContext::local(), None)).expect("it stops");
+    until(&mut h, "Record", |h| h.query_by_label(RECORD).is_some());
+    h.get_by_label(format!("{recorded} picked").as_str());
+    assert!(!disabled(&h, RECORD), "the same sources record again");
+}
+
+/// While a recording runs, a tick starts its source and an untick stops it, the others going on (TL-275).
+#[test]
+fn a_tick_starts_or_stops_its_source_while_others_record() {
+    let bench = Bench::new();
+    let mut h = bench.harness();
+    h.get_by_label("plug.current").click();
+    h.run_steps(2);
+    h.get_by_label(RECORD).click();
+    until(&mut h, "Stop", |h| h.query_by_label(STOP).is_some());
+    assert!(!disabled(&h, "console[0].received"), "a source not recorded can start while another records");
+
+    h.get_by_label("console[0].received").click();
+    until(&mut h, "two sources recorded", |h| h.query_all_by_label("rec").count() == 2);
+    let paths = |bench: &Bench| bench.recorded().iter().map(|source| source.path.as_str().to_owned()).collect::<Vec<_>>();
+    assert_eq!(paths(&bench), ["plug.current", "console[0].received"], "it joined the recording");
+
+    h.get_by_label("plug.current").click();
+    until(&mut h, "one source recorded", |h| h.query_all_by_label("rec").count() == 1);
+    assert_eq!(paths(&bench), ["console[0].received"], "the other source records on");
+    assert!(matches!(bench.state(), CaptureState::Recording { .. }), "the recording goes on");
+
+    h.get_by_label("console[0].received").click();
+    until(&mut h, "Record", |h| h.query_by_label(RECORD).is_some());
+    assert_eq!(bench.state(), CaptureState::Idle, "the recording ended with its last source");
 }

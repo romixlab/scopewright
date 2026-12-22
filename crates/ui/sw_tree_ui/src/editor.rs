@@ -1,9 +1,10 @@
-//! The editor of one value: a check box for a bool, a choice of variants with their fields for an enum, a
-//! Some/None switch for an `Option`, and JSON text for any other type, red while it is no value of it.
+//! The editor of one value: a check box for a bool, a choice of variants with their fields for an enum, the fields of
+//! a struct, a Some/None switch for an `Option`, and a Rust expression for any other type, red while it is no value
+//! of it.
 
 use crate::label::name;
 use egui::{ComboBox, Id, TextEdit, Ui, WidgetType};
-use sw_tree::{Choice, Field, value};
+use sw_tree::{Choice, Field, Group, value};
 use ve_theme::UiExt as _;
 use ww_self::ApiBundleOwned;
 
@@ -18,6 +19,7 @@ pub(crate) fn field(ui: &mut Ui, field: &mut Field, model: &ApiBundleOwned, id: 
             name(&check, WidgetType::Checkbox, named);
         }
         Field::Choice(choice) => self::choice(ui, choice, model, id, named),
+        Field::Group(group) => self::group(ui, group, model, id, named),
         Field::Maybe { .. } => maybe(ui, field, model, id, named),
         Field::Text { ty, text } => {
             let parsed = value::parse(text, ty, model);
@@ -30,7 +32,9 @@ pub(crate) fn field(ui: &mut Ui, field: &mut Field, model: &ApiBundleOwned, id: 
             name(&edit.inner, WidgetType::TextEdit, named);
             let ty = ty.human_name(false, model).unwrap_or_default();
             match parsed {
-                Ok(_) => edit.inner.on_hover_text(format!("A value of {ty}, written as JSON")),
+                Ok(_) => edit.inner.on_hover_text(format!(
+                    "A value of {ty}, written as a Rust expression; a quantity as q!(120 Ω) or a number in its unit"
+                )),
                 Err(error) => edit.inner.on_hover_text(format!("Not a value of {ty}: {error}")),
             };
         }
@@ -61,6 +65,18 @@ fn choice(ui: &mut Ui, choice: &mut Choice, model: &ApiBundleOwned, id: Id, name
         ui.label(format!("{field_name}:"));
         field(ui, inner, model, id.with(at), &format!("{named}.{field_name}"));
     }
+}
+
+/// A struct: its name, then each field's editor in braces.
+fn group(ui: &mut Ui, group: &mut Group, model: &ApiBundleOwned, id: Id, named: &str) {
+    let ident = group.item.ident.split('<').next().unwrap_or_default();
+    ui.label(format!("{ident} {{"))
+        .on_hover_text(format!("A struct {}: fill in each field", group.item.ident));
+    for (at, (field_name, inner)) in group.fields.iter_mut().enumerate() {
+        ui.label(format!("{field_name}:"));
+        field(ui, inner, model, id.with(at), &format!("{named}.{field_name}"));
+    }
+    ui.label("}");
 }
 
 /// An `Option`: a button that switches it between `Some` and `None`, then the value inside.

@@ -1,7 +1,7 @@
 [workspace.package]
 authors = ["Roman Isaikin <roman@vhrd.tech>"]
 edition = "2024"
-version = "0.29.0"
+version = "0.34.0"
 rust-version = "1.100"
 repository = "https://github.com/romixlab/scopewright"
 license = "MIT OR Apache-2.0"
@@ -16,6 +16,8 @@ default-members = ["crates/product/scopewright"]
 jiff = { version = "1.1", default-features = false, features = ["alloc"] }
 eframe = { version = "0.36", default-features = false }
 egui = { version = "0.36", default-features = false }
+# The Spectrum view's plot (TL-291): zoom, pan and a hover readout; 0.37 is the release on egui 0.36
+egui_plot = { version = "0.37", default-features = false }
 # The wgpu render state eframe hands out, for what draws on the GPU
 egui-wgpu = { version = "0.36", default-features = false }
 # Its backend on the web, where eframe's defaults are off
@@ -52,7 +54,7 @@ log = { version = "0.4", default-features = false }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "ansi", "std"] }
 # The panels' calls as promises on the session runtime, never on the GUI thread (PLAT-53); the version ve_basics uses
-im_promise = { git = "https://github.com/romixlab/im_promise", branch = "next", default-features = false }
+im_promise = { git = "https://github.com/romixlab/im_promise", default-features = false }
 # vhrd_egui by git: one egui version for the whole stack (vhrd_egui PLT-1), Cargo.lock pins the commit; on the
 # tool panels branch (CHR-37) until it lands
 ve_app = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
@@ -92,12 +94,33 @@ eventfull_sound = { git = "https://github.com/vhrdtech/eventfull", default-featu
 eventfull_symphonia = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_player = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_audio_out = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# Sound cards' capture endpoints as devices (DEV-19): the contract, its fake and its mountable API
+eventfull_audio_in = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# a sound card's stream recorded onto a run as delivered, gaps marked (DEV-19)
+eventfull_audio_record = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# WASAPI exclusive capture, the sound cards of the Windows app (DEV-19); empty elsewhere
+eventfull_audio_wasapi = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# ALSA hw: capture, the sound cards of the Linux app (DEV-19): the card's own formats, the device reservation taken
+# from PipeWire over D-Bus; empty elsewhere
+eventfull_audio_alsa = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The spectrogram of a sound track as a grid track the heat-map lane draws (TL-10)
 eventfull_spectrogram = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# The FFT and windows the start page's demo builds its sound with, the same bits on every machine (PLAT-58)
+eventfull_dsp = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# Sine and cosine with the same bits on every machine, for the demo's random phases (PLAT-58)
+libm = { version = "0.2", default-features = false }
 # The bursts of a series track as an events track: cracks, clicks, hits (TL-15)
 eventfull_bursts = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The rate of an events track as a series track: events per window (TL-17)
 eventfull_rate = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# What eventfull's producers over a track share: one trait runs the rate, the filter and the histogram (TL-263)
+eventfull_follow = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# The events of a track whose field passes a filter, as a track of their own: CAN frames of an ID range (TL-263)
+eventfull_filter = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# The events of a track counted per bin of a field and per window, as a grid: CAN frames per ID (TL-264)
+eventfull_histogram = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# One operator over series tracks as a series track of its own: one channel of a sound (TL-283)
+eventfull_series_op = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The events of a track as a table, one row per event, linked to the timeline (TL-18)
 eventfull_table = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names
@@ -121,6 +144,8 @@ ww_i2c = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = fal
 alacritty_terminal = { git = "https://github.com/alacritty/alacritty", default-features = false }
 # A serial port: its line settings, received chunks and the send sink, as Portwright serves it (UART-1)
 ww_uart = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+# A CAN bus: its frames as a track's items and the bit timing they take on the wire (CAN-2)
+ww_can_bus = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # The standard device clock, served by the test hub's device
 ww_date_time = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
@@ -138,8 +163,9 @@ atomic-waker = { version = "1", default-features = false }
 futures-lite = { version = "2", default-features = false, features = ["std"] }
 # The system's file dialog (FILE-3): on Linux through the desktop portal, in pure Rust; native builds only
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
-# The system's trash, where a project's folder of pieces goes once joined into one file (PLAT-54); native builds only
-trash = { version = "5", default-features = false, features = ["freedesktop"] }
+# The system's trash, where a project's folder of pieces goes once joined into one file (PLAT-54); native builds only.
+# On Windows it joins COM's multithreaded apartment: it runs on the session's worker threads, never on the window's
+trash = { version = "5", default-features = false, features = ["freedesktop", "coinit_multithreaded"] }
 # The runtime of the hub port, the races of the MCP face, and tests of async code; each crate names what it uses
 tokio = { version = "1", default-features = false, features = ["rt"] }
 # Scratch folders in tests
@@ -172,8 +198,10 @@ sw_decode = { path = "crates/domain/sw_decode" }
 sw_decode_api = { path = "crates/contracts/sw_decode_api" }
 sw_decode_bq769x2 = { path = "crates/decoders/sw_decode_bq769x2" }
 sw_decode_dbc = { path = "crates/decoders/sw_decode_dbc" }
+sw_demo = { path = "crates/domain/sw_demo" }
 sw_decode_ui = { path = "crates/ui/sw_decode_ui" }
 sw_decode_usb_pd = { path = "crates/decoders/sw_decode_usb_pd" }
+sw_audio_in = { path = "crates/domain/sw_audio_in" }
 sw_devices = { path = "crates/domain/sw_devices" }
 sw_devices_api = { path = "crates/contracts/sw_devices_api", default-features = false }
 sw_devices_ui = { path = "crates/ui/sw_devices_ui" }
@@ -194,6 +222,7 @@ sw_launch = { path = "crates/product/sw_launch" }
 sw_layouts = { path = "crates/foundation/sw_layouts" }
 sw_layouts_api = { path = "crates/contracts/sw_layouts_api", default-features = false }
 sw_library_api = { path = "crates/contracts/sw_library_api", default-features = false }
+sw_producers = { path = "crates/domain/sw_producers" }
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
 sw_log = { path = "crates/domain/sw_log" }
@@ -201,6 +230,7 @@ sw_log_ui = { path = "crates/ui/sw_log_ui" }
 sw_mcp = { path = "crates/faces/sw_mcp" }
 sw_net = { path = "crates/domain/sw_net" }
 sw_net_ui = { path = "crates/ui/sw_net_ui" }
+sw_describe = { path = "crates/foundation/sw_describe" }
 sw_paths = { path = "crates/foundation/sw_paths" }
 sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }
@@ -223,6 +253,7 @@ sw_sound_testkit = { path = "crates/tests/sw_sound_testkit" }
 sw_ui_testkit = { path = "crates/tests/sw_ui_testkit" }
 sw_uart = { path = "crates/domain/sw_uart" }
 sw_uart_ui = { path = "crates/ui/sw_uart_ui" }
+sw_audio_in_ui = { path = "crates/ui/sw_audio_in_ui" }
 sw_view_api = { path = "crates/contracts/sw_view_api", default-features = false }
 
 [profile.dev]

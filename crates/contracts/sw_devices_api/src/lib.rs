@@ -10,6 +10,8 @@ use sw_api_types::{DeviceKey, LimitError, LookupError, PRODUCT_MAX, Role, RoleBi
 use sw_api_types::{DeviceKeyOwned, RoleOwned};
 use ww_api::prelude::*;
 
+/// What the key of a sound card's endpoint starts with: an endpoint of the session's own PC, served in its process.
+pub const SOUND_KEY_PREFIX: &str = "sound:";
 /// Most devices the hub lists.
 pub const DEVICES_MAX: usize = 64;
 /// Most roles of a session.
@@ -26,7 +28,10 @@ pub const LABEL_MAX: usize = 64;
 pub const FIRMWARE_MAX: usize = 96;
 /// Longest name of a program that holds a device, in bytes.
 pub const HOLDER_MAX: usize = 64;
-/// Longest reason a move was refused for, in bytes: it names the programs that use the device.
+/// Longest name of a sound capture backend, in bytes: "wasapi exclusive".
+pub const BACKEND_MAX: usize = 32;
+/// Longest reason, in bytes: why a move was refused, naming the programs that use the device, or why the sound cards
+/// are not listed.
 pub const REASON_MAX: usize = 192;
 
 /// Commands on the devices found, through the WireWeaver hub and directly, and the roles bound to them.
@@ -38,7 +43,7 @@ pub trait HubApi {
 
     /// Where the devices are looked for.
     #[effect(read)]
-    fn sources() -> Result<DeviceSources, HubError>;
+    fn sources() -> Result<DeviceSources<'i>, HubError>;
 
     /// Starts the search of the local network for devices, for the rest of the session. A session whose sources say
     /// `discover` opens no network socket before it. Does nothing while the search runs.
@@ -106,8 +111,8 @@ pub enum DeviceRoute {
 }
 
 /// Where the devices are looked for; a source that is off is still listed through a running hub.
-#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
-pub struct DeviceSources {
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct DeviceSources<'i> {
     /// The WireWeaver hub runs, and its devices are listed.
     pub hub: bool,
     /// The USB devices of this PC are listed directly.
@@ -120,6 +125,28 @@ pub struct DeviceSources {
     pub rtt: bool,
     /// The servers on the LAN are listed once `discover` is called; it has not been, or the search failed to start.
     pub discover: bool,
+    /// Whether the sound cards of the session's PC are listed, and why not.
+    pub sound: SoundCards<'i>,
+}
+
+/// Whether the sound cards of the session's PC are listed beside the devices.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
+pub enum SoundCards<'i> {
+    /// The session lists no sound card of its own: it was opened without a port to them.
+    Unsearched,
+    /// The sound cards are listed through a capture backend.
+    Listed {
+        /// The backend and its mode: "wasapi exclusive".
+        backend: MaxLen<&'i str, BACKEND_MAX>,
+        /// Whether this session runs on a Windows Remote Desktop session: the cards listed are Remote Audio, not
+        /// this PC's own (AUD-12).
+        remote: bool,
+    },
+    /// The sound cards are not listed: no backend serves this PC, or its backend refused.
+    Off {
+        /// Why, as the backend says it.
+        why: MaxLen<&'i str, REASON_MAX>,
+    },
 }
 
 /// A device found.

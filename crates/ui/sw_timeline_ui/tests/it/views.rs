@@ -29,16 +29,36 @@ const FRAMES_MAX: usize = 64;
 /// Opens `entry` of the Analyse menu of the lane of `track`, waits until the layout holds a widget of `kind` bound to
 /// it, and checks that kind spawns the widget titled `title`.
 fn opened(h: &mut Harness<'_, State>, commands: &Commands, (track, entry): (TrackRef, &str), (kind, title): (&str, &str)) {
+    let path = [entry];
+    opened_from(h, commands, (track.track, &path), (kind, title), &WidgetSourceOwned::Track(track));
+}
+
+/// Opens the entry at the end of `path` in the menu of the lane of `track`, waits until the layout holds a widget of
+/// `kind` bound to `source`, and checks that kind spawns the widget titled `title`.
+pub(crate) fn opened_from(
+    h: &mut Harness<'_, State>,
+    commands: &Commands,
+    (track, path): (TrackId, &[&str]),
+    (kind, title): (&str, &str),
+    source: &WidgetSourceOwned,
+) {
     commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
-    open_menu(h, track.track);
-    choose(h, "Analyse ⏵");
-    choose(h, entry);
+    open_menu(h, track);
+    for entry in path {
+        choose(h, entry);
+    }
+    widget_opened(h, commands, (kind, title), source);
+}
+
+/// Steps until the layout holds a widget of `kind` bound to `source`, and checks that kind spawns the widget titled
+/// `title`.
+pub(crate) fn widget_opened(h: &mut Harness<'_, State>, commands: &Commands, (kind, title): (&str, &str), source: &WidgetSourceOwned) {
     let served = commands.clone().served();
     for _ in 0..FRAMES_MAX {
         h.step();
         let widgets = futures_lite::future::block_on(served.layouts().widgets(&CallContext::local())).expect("listed");
         if let Some(widget) = widgets.iter().find(|widget| widget.kind.as_str() == kind) {
-            assert_eq!(widget.source, Some(WidgetSourceOwned::Track(track)), "bound to the lane's track");
+            assert_eq!(widget.source.as_ref(), Some(source), "bound to what the lane's menu named");
             let known = sw_panels::widget_kind(kind).expect("a kind the app has");
             assert_eq!((known.spawn)(widget.source.as_ref()).base_title(), title);
             return;
@@ -57,6 +77,8 @@ pub(crate) fn beside(h: &mut Harness<'_, State>, mut side: Side) {
             Some(Side::Table(table)) => table.whole(),
             Some(Side::Histogram(histogram)) => histogram.whole(),
             Some(Side::Timeline(timeline)) => timeline.settled(),
+            Some(Side::Xy(xy)) => xy.path().is_some(),
+            Some(Side::Spectrum(spectrum)) => !spectrum.computing(),
             None => false,
         };
         if whole && h.state().panel.settled() {
@@ -82,7 +104,7 @@ fn histogram<'h>(h: &'h Harness<'_, State>) -> &'h HistogramWidget {
 }
 
 /// What the views of the window share now.
-fn shared(h: &Harness<'_, State>, commands: &Commands) -> Shared {
+pub(crate) fn shared(h: &Harness<'_, State>, commands: &Commands) -> Shared {
     sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key()).get().1
 }
 
@@ -94,7 +116,7 @@ fn row_at(h: &Harness<'_, State>, r: usize) -> Pos2 {
 }
 
 /// A click of the primary button at `at`.
-fn click(h: &mut Harness<'_, State>, at: Pos2) {
+pub(crate) fn click(h: &mut Harness<'_, State>, at: Pos2) {
     h.event(egui::Event::PointerMoved(at));
     h.step();
     for pressed in [true, false] {
@@ -134,6 +156,30 @@ fn analyse_table_lists_the_bursts_a_row_each_and_shares_the_selection_and_hover(
     beside(&mut h, Side::Table(Box::new(EventTableWidget::on(bursts.output))));
     table_links(&mut h, &commands, bursts.output, (4, "peak"));
     h.snapshot_options("table_of_bursts", &sw_ui_testkit::snapshot_options());
+}
+
+/// What the column `name` of the table shown measures, as its head tells it.
+fn about(h: &Harness<'_, State>, name: &str) -> String {
+    let shown = table(h).table().expect("a table");
+    let head = shown.columns().filter_map(|c| shown.head(c)).find(|head| head.name == name).expect("the column");
+    head.about.to_owned()
+}
+
+#[test]
+fn a_column_head_of_the_bursts_table_says_what_it_measures_under_the_pointer() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, commands, _, bursts) = with_bursts(dir.path());
+    opened(&mut h, &commands, (bursts.output, "Table"), (EVENT_TABLE, "Event table"));
+    beside(&mut h, Side::Table(Box::new(EventTableWidget::on(bursts.output))));
+    for name in ["start", "duration", "gap", "peak", "rise", "energy", "centroid", "ratio", "cut"] {
+        assert!(!about(&h, name).is_empty(), "{name} has no description");
+    }
+    let energy = about(&h, "energy");
+    assert!(h.query_by_label(&energy).is_none(), "hidden until the pointer rests on the head");
+    let at = h.get_by_label("energy").rect().center();
+    h.event(egui::Event::PointerMoved(at));
+    h.run_steps(90);
+    assert!(h.query_by_label(&energy).is_some(), "the description under the pointer");
 }
 
 #[test]
@@ -223,7 +269,9 @@ fn uart_lines() -> (Bench, TrackRef) {
         bench.send(tape, i64::from(at) * 1_000, |_| uart.receive(Second::micro(at), text.as_bytes()));
     }
     let served = bench.commands.clone().served();
-    bench.run(async { served.capture().stop(&CallContext::local()).await }).expect("a recording runs");
+    bench
+        .run(async { served.capture().stop(&CallContext::local(), None).await })
+        .expect("a recording runs");
     let (tracks, _) = bench.tracks(tape);
     let rx: TrackId = *tracks.first().expect("the rx track");
     (bench, TrackRef { run: tape, track: rx })

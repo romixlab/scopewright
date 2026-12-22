@@ -1,0 +1,20 @@
+---
+id: DEV-1
+title: Device list
+status: done
+summary: The device list shows devices found through the WireWeaver hub and directly, with role, serial, firmware and state, and connects or identifies them.
+code:
+  - crates/domain/sw_commands/src/hub.rs
+  - crates/domain/sw_devices/src/ww_hub
+  - crates/domain/sw_devices/src/roles.rs
+related: [DEV-8, DEV-12]
+---
+
+Devices found through the WireWeaver hub and directly (DEV-8), with role, label, serial number, firmware, state and
+route; identify a device by its LEDs; connect and disconnect.
+
+- The Devices panel, which the Devices page always holds (`sw_devices_ui`). Every action is a `hub` command
+  (`sw_commands/src/hub.rs`). It follows the devices live (DEV-12).
+- The port over wire_weaver's device list (`sw_devices/src/ww_hub`). No hub is started to list or open a device.
+- Roles are named on arrival, `pw0`, `pw1` and on; an open device is mounted under the role it has then
+  (`sw_devices/src/roles.rs`).

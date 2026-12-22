@@ -8,7 +8,7 @@
 use crate::clocks::{self, WALL_CLOCK};
 use crate::{Capture, CaptureError, Captures, PRODUCER, record};
 use eventfull_core::{CallOwned, DropMapSegment, TypedItemOwned};
-use eventfull_store::{RunOptions, StoreError};
+use eventfull_store::StoreError;
 use eventfull_time::{Clock, ClockKey, ClockMap, ClockOrigin, Tick};
 use std::sync::{Arc, PoisonError};
 use ww_tape::Segment;
@@ -35,8 +35,7 @@ impl Captures {
     ///
     /// [CaptureError::Store] when the store refuses the run, such as one of the same nonce.
     pub fn begin_file(&self, nonce: u64, clock: ClockKey, application: Option<TypedItemOwned>) -> Result<Capture, CaptureError> {
-        let options = RunOptions { nonce, ..RunOptions::deterministic() };
-        let mut writer = self.store.begin_run(&record(application), options)?;
+        let mut writer = self.store.begin_run(&record(application), self.run_options(nonce))?;
         let clock = Clock::with_tick_resolution(clock, ClockOrigin::MediaStart, clocks::nanoseconds(), "file".into())
             .map_err(CaptureError::Clock)?;
         let number = writer.add_clock(&clock)?;
@@ -44,6 +43,7 @@ impl Captures {
             writer,
             clock: number,
             ticks_per_second: clock.ticks_per_second(),
+            bundles: self.hashes(),
         })
     }
 

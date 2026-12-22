@@ -18,7 +18,7 @@ pub use approvals::{Settled, Waiter};
 #[cfg(not(target_arch = "wasm32"))]
 pub use paths::lies_in;
 pub use paths::{Access, PathRefused, Reach, confine};
-pub use policy::{Device, counted, default_policy};
+pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
 pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};
 pub use ruling::{Call, Refusal, Rights, Ruling, clipped, head};
 pub use watch::{Follower, Moved};
@@ -157,10 +157,18 @@ impl Actors {
         self.change(|state| state.registry.also_on(of, connection))
     }
 
-    /// Unbinds `connection`. When it was its actor's last, the actor's open approvals are withdrawn and an agent's or
-    /// a tool's grants end.
+    /// Binds `connection` to the person on `of` as a caller that shows a held call's question where it was made, as
+    /// the device API view does (DEV-27): only on such a connection is a person's call held for an answer. An
+    /// agent's or a tool's connection is refused.
+    pub fn also_asking_on(&self, of: Connection, connection: Connection) -> Result<ActorId, JoinError> {
+        self.change(|state| state.registry.also_asking_on(of, connection))
+    }
+
+    /// Unbinds `connection`: the approvals of the calls it made are withdrawn. When it was its actor's last, the
+    /// actor's open approvals are withdrawn too and an agent's or a tool's grants end.
     pub fn leave(&self, connection: Connection) {
         self.change(|state| {
+            state.approvals.end_connection(connection, &ApprovalStateOwned::Withdrawn);
             let Some(id) = state.registry.leave(connection) else { return };
             state.approvals.end_actor(id, &ApprovalStateOwned::Withdrawn);
             if state.registry.get(id).is_some_and(|a| a.kind != ActorKind::Person) {
@@ -172,6 +180,11 @@ impl Actors {
     /// The actor on `connection`.
     pub fn me(&self, connection: Connection) -> Result<ActorInfoOwned, ActorsError> {
         self.lock().registry.on(connection).cloned().ok_or(ActorsError::UnknownActor)
+    }
+
+    /// Whether the caller on `connection` shows a held call's question itself, as [Self::also_asking_on] joins one.
+    pub fn asks_on(&self, connection: Connection) -> bool {
+        self.lock().registry.asks_on(connection)
     }
 
     /// An actor known to the process, connected or departed.

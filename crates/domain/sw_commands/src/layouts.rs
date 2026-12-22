@@ -9,19 +9,23 @@
 //! them back to it, and the roles find their devices again. It keeps the shell's arrangement too: a save asks the
 //! [Arranger] for it, a load hands it over. Without an arranger, as in a headless session, the arrangement stays as
 //! it was loaded.
+//!
+//! A project keeps a layout of its own (PLAT-8): a project's save asks the arranger for the arrangement of the window
+//! that shows it, and an open hands the one it kept to the window that will show it.
 
 use crate::calls::{connection, invalid};
 use crate::hub;
 use crate::lock::locked;
 use crate::process::Process;
+use crate::state::Session;
 use std::sync::Arc;
 use sw_actors::Access;
 use sw_api_types::{
-    LAYOUT_NAME_MAX, LimitError, RoleOwned, RunId, SessionSpan, SourceRefOwned, TrackId, TrackRef, WIDGET_KIND_MAX, WidgetRefOwned,
-    WidgetSourceOwned,
+    LAYOUT_NAME_MAX, LimitError, RoleOwned, RunId, SeriesChannel, SessionId, SessionSpan, SourceRefOwned, TrackId, TrackPair, TrackRef,
+    WIDGET_KIND_MAX, WidgetRefOwned, WidgetSourceOwned,
 };
 use sw_devices::{RolesError, Wanted};
-use sw_layouts::{Arrangement, Current, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
+use sw_layouts::{Arrangement, Channel, Current, Layout, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
 use sw_layouts_api::{LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned};
 use sw_paths::Folders;
 use sw_session_api::ChangeKind;
@@ -46,6 +50,14 @@ pub trait Arranger: Send + Sync {
 
     /// Arranges the shell as `arrangement` says, on the shell's next frame.
     fn arrange(&self, arrangement: Arrangement);
+
+    /// The arrangement of the window that shows session `id`'s project, its tiles, tabs and widgets, for the
+    /// project to keep at a save (PLAT-8); `None` when no window shows it.
+    fn project_arrangement(&self, id: SessionId) -> BoxFuture<'static, Option<Arrangement>>;
+
+    /// Arranges the window that shows session `id`'s project as `arrangement`, the layout the project kept at its
+    /// last save, once a window shows it (PLAT-8).
+    fn arrange_project(&self, id: SessionId, arrangement: Arrangement);
 }
 
 // A layout holds every role a session may have, each with a serial the hub may send.
@@ -122,13 +134,7 @@ impl<'a> LayoutsArea<'a> {
     /// Takes the shell's arrangement into the current layout, waiting at most [ARRANGEMENT_WAIT_MAX].
     async fn take_arrangement(&self) -> Reply<()> {
         let Some(arranger) = self.arranger() else { return Ok(()) };
-        let given = async { Some(arranger.arrangement().await) };
-        let expired = self.process.clock.sleep_until(self.process.clock.now() + ARRANGEMENT_WAIT_MAX);
-        let waited = futures_lite::future::or(given, async {
-            expired.await;
-            None
-        });
-        match waited.await {
+        match waited(self.process, arranger.arrangement()).await {
             Some(Some(shell)) => self.current().set_shell(shell),
             Some(None) => {}
             None => return Err(Error::unavailable("the window did not give its arrangement in time").into()),
@@ -152,6 +158,44 @@ impl<'a> LayoutsArea<'a> {
         self.current().saved(name);
         self.changed();
         Ok(())
+    }
+}
+
+/// What `given` answers, `None` once [ARRANGEMENT_WAIT_MAX] passed on `process`'s clock without an answer.
+async fn waited(process: &Process, given: BoxFuture<'static, Option<Arrangement>>) -> Option<Option<Arrangement>> {
+    let given = async { Some(given.await) };
+    let expired = process.clock.sleep_until(process.clock.now() + ARRANGEMENT_WAIT_MAX);
+    futures_lite::future::or(given, async {
+        expired.await;
+        None
+    })
+    .await
+}
+
+/// The layout for session `id`'s project to keep at a save: the arrangement of the window that shows it (PLAT-8).
+/// `None` without an arranger, while no window shows it, or once [ARRANGEMENT_WAIT_MAX] passed: the project then
+/// keeps the layout it had.
+pub(crate) async fn project_layout(process: &Process, id: SessionId) -> Option<Layout> {
+    let arranger = locked(&process.arranger).clone()?;
+    let shell = waited(process, arranger.project_arrangement(id)).await.flatten()?;
+    Some(Layout { shell, ..Layout::default() })
+}
+
+/// Hands the layout `session`'s project kept to the window that will show it (PLAT-8). A layout this version
+/// does not read, or none, leaves the window as it is.
+pub(crate) fn arrange_project(process: &Process, session: &Session) {
+    let Some(arranger) = locked(&process.arranger).clone() else {
+        return;
+    };
+    // Read first: the tapes' lock ends before the shell is called.
+    let layout = session.tapes().project_layout();
+    match layout {
+        Ok(Some(layout)) if !layout.shell.is_null() => arranger.arrange_project(session.id, layout.shell),
+        Ok(_) => {}
+        Err(error) => {
+            let why = error.to_string();
+            logweaver_marks::warn!(name: "layouts.project_unread", "the project's layout is not read: {why}", why: str = &why);
+        }
     }
 }
 
@@ -280,6 +324,7 @@ fn source_of(source: WidgetSourceOwned, arg: u8) -> Reply<Source> {
     Ok(match source {
         WidgetSourceOwned::Device(source) => Source::Device { role: source.role.0.into_inner(), path: source.path.into_inner() },
         WidgetSourceOwned::Track(TrackRef { run, track }) => Source::Track { record: run.record, nonce: run.nonce, track: track.0 },
+        WidgetSourceOwned::Pair(TrackPair { x, y }) => Source::Pair { x: kept_channel(x), y: kept_channel(y) },
         WidgetSourceOwned::Unknown(_) => return Err(invalid(arg, "a widget's source of a later version")),
     })
 }
@@ -295,7 +340,27 @@ fn widget_source(source: &Source) -> Option<WidgetSourceOwned> {
             run: RunId { record: *record, nonce: *nonce },
             track: TrackId(*track),
         }),
+        Source::Pair { x, y } => WidgetSourceOwned::Pair(TrackPair { x: series_channel(*x), y: series_channel(*y) }),
     })
+}
+
+/// `c` as a layout keeps it.
+const fn kept_channel(c: SeriesChannel) -> Channel {
+    Channel {
+        record: c.run.record,
+        nonce: c.run.nonce,
+        track: c.track.0,
+        channel: c.channel,
+    }
+}
+
+/// `c` of a layout as the commands show it.
+const fn series_channel(c: Channel) -> SeriesChannel {
+    SeriesChannel {
+        run: RunId { record: c.record, nonce: c.nonce },
+        track: TrackId(c.track),
+        channel: c.channel,
+    }
 }
 
 /// `widget` of a layout as the commands show it; `None` for one whose kind, role or path a layout file made too long.

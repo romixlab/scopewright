@@ -1,0 +1,74 @@
+//! An analysis's input while it is still written, such as a recording: a job that read all of it waits here for more.
+
+use crate::jobs::Stop;
+use core::task::{Context, Poll};
+use sw_api_types::TrackRef;
+use sw_capture::eventfull_store::store::{ItemsWait, Look};
+use sw_capture::eventfull_store::{Change, Count, Store, Subscription};
+
+/// The growth of an input track.
+pub(super) struct Growth {
+    input: TrackRef,
+    changes: Subscription,
+    /// Whether a wait found that no more comes.
+    ended: bool,
+}
+
+impl Growth {
+    /// The growth of `input` in `store` from now on.
+    pub(super) fn of(store: &Store, input: TrackRef) -> Self {
+        Self { input, changes: store.subscribe(), ended: false }
+    }
+
+    /// Whether a wait found that the input's run ended.
+    pub(super) fn ended(&self) -> bool {
+        self.ended
+    }
+
+    /// Waits until the input may hold more than `sealed` items sealed, its run ends, or one of `stops`, the job's and
+    /// its results', is asked to stop or to look again.
+    pub(super) async fn past(&mut self, sealed: u64, stops: &[Stop]) {
+        core::future::poll_fn(|cx| self.poll(sealed, stops, cx)).await;
+        self.changes.cancel_wait();
+    }
+
+    fn poll(&mut self, sealed: u64, stops: &[Stop], cx: &mut Context<'_>) -> Poll<()> {
+        // each is polled, so that each wakes the task
+        if stops.iter().fold(false, |asked, stop| stop.poll_asked(cx) || asked) {
+            return Poll::Ready(());
+        }
+        let TrackRef { run, track } = self.input;
+        match self.changes.poll_items(run, track, sealed.saturating_add(1), Count::Sealed, cx) {
+            Poll::Pending => return Poll::Pending,
+            Poll::Ready(ItemsWait::Reached(_)) => {}
+            // the store counts no series' samples: any change of it may have sealed some
+            Poll::Ready(ItemsWait::NoSuchTrack) => return self.poll_change(cx),
+            Poll::Ready(_) => self.ended = true,
+        }
+        Poll::Ready(())
+    }
+
+    /// Ready at a change of the input's track or of its run's writer.
+    fn poll_change(&mut self, cx: &mut Context<'_>) -> Poll<()> {
+        loop {
+            match self.changes.poll_changed(cx) {
+                Poll::Pending => return Poll::Pending,
+                Poll::Ready(Look::Changed(changes)) if !changes.iter().any(|change| self.concerns(change)) => {}
+                Poll::Ready(Look::Changed(_)) => return Poll::Ready(()),
+                Poll::Ready(Look::StoreGone) => {
+                    self.ended = true;
+                    return Poll::Ready(());
+                }
+            }
+        }
+    }
+
+    /// Whether `change` is one of the input.
+    fn concerns(&self, change: &Change) -> bool {
+        match *change {
+            Change::Run { run, .. } => run == self.input.run,
+            Change::Track { run, track, .. } => TrackRef { run, track } == self.input,
+            Change::Project { .. } => false,
+        }
+    }
+}

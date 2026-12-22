@@ -19,7 +19,9 @@ mod extract;
 mod file;
 #[cfg(test)]
 mod fixtures;
+mod item;
 mod items;
+mod layout;
 pub mod recipes;
 mod record;
 mod run;
@@ -29,6 +31,7 @@ mod tape_error;
 #[cfg(test)]
 mod tape_tests;
 mod tapes;
+mod unsaved;
 mod view;
 mod who;
 
@@ -37,10 +40,10 @@ pub use changes::{Changes, Position, Reading};
 pub use compare::{CompareFault, apart};
 pub use describe::{ACT_DENIED, ACT_FAILED, ACT_OK, ActDescriber};
 pub use extract::Extracted;
-pub use file::FileRun;
+pub use file::{FileRun, Recorded};
 pub use items::{ArgumentError, Editor, ItemError, Placed, TakeBackError, ThreadError};
-pub use record::DeviceTrack;
-pub use run::{Run, RunKind};
+pub use layout::ProjectLayoutError;
+pub use run::{DeviceTrack, Run, RunKind};
 pub use tape::{RUNS_MAX, Tape};
 pub use tape_error::{TapeError, TrackError};
 pub use tapes::{ActRef, Joins, TAPES_MAX, Tapes, TapesMoved};
@@ -50,4 +53,3 @@ pub use who::{Doer, WhoError, WhoTrack};
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_decode as _;
 use sw_devices as _;
-use sw_layouts as _;

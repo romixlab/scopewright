@@ -83,6 +83,7 @@ sw_actors_api = { layer = "contracts", no_std = true, wasm = true, desc = "Actor
 sw_updates_api = { layer = "contracts", no_std = true, wasm = true, desc = "Update commands: the running and kept releases, check, download, switch and restart", deps = [] }
 
 # --- foundation
+sw_describe = { layer = "foundation", wasm = true, desc = "What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type", deps = [] }
 sw_paths = { layer = "foundation", wasm = true, desc = "Config, data and cache folders per release channel", deps = [] }
 sw_settings = { layer = "foundation", wasm = true, desc = "Typed app settings, saved and loaded so that old files keep loading", deps = ["sw_paths"] }
 sw_layouts = { layer = "foundation", wasm = true, desc = "Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses", deps = ["sw_paths", "sw_api_types", "sw_layouts_api"] }
@@ -99,25 +100,28 @@ sw_capture = { layer = "domain", wasm = true, desc = "A capture: the eventfull r
 sw_decode = { layer = "domain", wasm = true, desc = "The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine", deps = ["sw_decode_api", "sw_items", "sw_capture", "sw_link"] }
 
 # --- domain: sessions, actors and commands (PLAT, AI)
-sw_session = { layer = "domain", wasm = true, desc = "Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file", deps = ["sw_api_types", "sw_session_api", "sw_view_api", "sw_items", "sw_capture", "sw_devices", "sw_decode", "sw_layouts"] }
+sw_session = { layer = "domain", wasm = true, desc = "Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file", deps = ["sw_api_types", "sw_session_api", "sw_view_api", "sw_items", "sw_capture", "sw_describe", "sw_devices", "sw_decode", "sw_layouts"] }
 sw_actors = { layer = "domain", wasm = true, desc = "Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch", deps = ["sw_actors_api", "sw_api_types"] }
 sw_session_host = { layer = "domain", wasm = true, desc = "The process side of the open sessions: which are open and bound to whom, which records each stream, how fast each store fills", deps = ["sw_api_types", "sw_actors", "sw_capture", "sw_session_api", "sw_settings"] }
-sw_commands = { layer = "domain", wasm = true, desc = "Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor", deps = ["sw_api", "sw_api_types", "sw_actors", "sw_actors_api", "sw_session", "sw_session_api", "sw_session_host", "sw_capture", "sw_capture_api", "sw_devices", "sw_devices_api", "sw_decode", "sw_layouts", "sw_layouts_api", "sw_library_api", "sw_paths", "sw_settings", "sw_updates_api", "sw_view_api", "sw_i2c", "sw_items", "sw_jobs", "sw_reader", "sw_sound", "sw_sound_testkit", "sw_uart"] }
-sw_reader = { layer = "domain", wasm = true, desc = "Reads a capture's tracks: items in time order, their values as fields and text, a series as a signal", deps = ["sw_capture", "sw_items"] }
-sw_jobs = { layer = "domain", wasm = true, desc = "A session's jobs: long commands run in the background, their progress and limits, and the analyses of tracks run as jobs", deps = ["sw_api_types", "sw_capture", "sw_items", "sw_session", "sw_session_api", "sw_settings", "sw_sound"] }
+sw_commands = { layer = "domain", wasm = true, desc = "Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor", deps = ["sw_api", "sw_api_types", "sw_actors", "sw_actors_api", "sw_session", "sw_session_api", "sw_session_host", "sw_capture", "sw_describe", "sw_capture_api", "sw_devices", "sw_devices_api", "sw_decode", "sw_layouts", "sw_layouts_api", "sw_library_api", "sw_paths", "sw_settings", "sw_updates_api", "sw_view_api", "sw_i2c", "sw_items", "sw_jobs", "sw_reader", "sw_sound", "sw_sound_testkit", "sw_uart", "sw_can", "sw_demo"] }
+sw_reader = { layer = "domain", wasm = true, desc = "Reads a capture's tracks: items in time order, their values as fields and text, a series as a signal", deps = ["sw_capture", "sw_describe", "sw_items"] }
+sw_jobs = { layer = "domain", wasm = true, desc = "A session's jobs: long commands run in the background, their progress and limits, and the analyses of tracks run as jobs", deps = ["sw_api_types", "sw_capture", "sw_describe", "sw_items", "sw_session", "sw_session_api", "sw_settings", "sw_sound", "sw_producers"] }
+sw_producers = { layer = "domain", wasm = true, desc = "The eventfull producers run over a track of the store: the bursts of a series, and the rate, filter and heat map of an events track, each writing its result as a run of its own", deps = ["sw_capture", "sw_items"] }
+sw_demo = { layer = "domain", wasm = true, desc = "The start page's demo loop: scenes whose signals draw the word SCOPEWRIGHT, written into a store of its own", deps = ["sw_capture", "sw_sound", "sw_can", "sw_producers"] }
 sw_link = { layer = "domain", wasm = true, desc = "Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another machine, later a session served elsewhere", deps = ["sw_decode_api"] }
 
 # --- domain: one crate per standard interface (UART, I2C, GPIO, ADC) and per device
-sw_uart = { layer = "domain", wasm = true, desc = "UART ports: line settings, send, received bytes as chunks on a track", deps = ["sw_devices", "sw_capture", "sw_items"] }
-sw_i2c = { layer = "domain", wasm = true, desc = "I2C buses: read, write and write-read transactions, saved command lists, transactions on a track", deps = ["sw_capture", "sw_items", "sw_library_api"] }
+sw_uart = { layer = "domain", wasm = true, desc = "UART ports: line settings, send, received bytes as chunks on a track", deps = ["sw_devices", "sw_capture", "sw_describe", "sw_items"] }
+sw_i2c = { layer = "domain", wasm = true, desc = "I2C buses: read, write and write-read transactions, saved command lists, transactions on a track", deps = ["sw_describe", "sw_items", "sw_library_api"] }
 sw_gpio = { layer = "domain", wasm = true, desc = "GPIO banks: mode, level, pull and speed per pin, edges on a track", deps = ["sw_devices", "sw_capture", "sw_items"] }
 sw_adc = { layer = "domain", wasm = true, desc = "Analog-to-digital converter channels as series tracks", deps = ["sw_devices", "sw_capture", "sw_items"] }
+sw_audio_in = { layer = "domain", wasm = true, desc = "A sound card's input as the audio input panel sees it: its card and readings over the API, what the panel asks of it, its phase", deps = ["sw_api", "sw_tree"] }
 sw_log = { layer = "domain", wasm = true, desc = "Device logs as a text track, defmt frames decoded with the firmware's table", deps = ["sw_devices", "sw_capture", "sw_items"] }
 sw_portwright = { layer = "domain", wasm = true, desc = "Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers", deps = ["sw_devices", "sw_capture", "sw_items"] }
 
 # --- domain: later areas (CAN, FILE, NET)
-sw_can = { layer = "domain", wasm = true, desc = "CAN buses: frames on a track, send, periodic messages", deps = ["sw_devices", "sw_capture", "sw_items"] }
-sw_sound = { layer = "domain", wasm = true, desc = "Sound files (WAV, FLAC) read in pure Rust onto a series track of a tape with what the file says of itself, and such a track read back as sound to play", deps = ["sw_capture", "sw_items", "sw_sound_testkit"] }
+sw_can = { layer = "domain", wasm = true, desc = "CAN buses: frames on a track, send, periodic messages", deps = ["sw_devices", "sw_capture", "sw_describe", "sw_items"] }
+sw_sound = { layer = "domain", wasm = true, desc = "Sound files (WAV, FLAC) read in pure Rust onto a series track of a tape with what the file says of itself, and such a track read back as sound to play", deps = ["sw_capture", "sw_describe", "sw_items", "sw_sound_testkit"] }
 sw_import_csv = { layer = "domain", wasm = true, desc = "Captures from CSV files: column mapping with a preview, rows written as items", deps = ["sw_capture", "sw_items"] }
 sw_pcap = { layer = "domain", wasm = true, desc = "pcap and pcapng files read into a track of frames", deps = ["sw_capture", "sw_items"] }
 sw_net = { layer = "domain", wasm = true, desc = "Network traffic over dissected layers: flows by their 5-tuple, reassembly, display filters", deps = ["sw_capture", "sw_decode", "sw_items"] }
@@ -132,9 +136,9 @@ sw_panels = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "What ev
 sw_session_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The Sources tree, the record controls and the session tabs", deps = ["sw_session", "sw_api", "sw_panels", "sw_settings"] }
 sw_inspector_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The inspector of the selection and the item table, driven by the shared view", deps = ["sw_capture", "sw_api"] }
 sw_actors_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The Agents panel: connected agents, their commands, pending approvals, grants and the stop button", deps = ["sw_actors", "sw_api", "sw_panels"] }
-sw_devices_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device list with identify, the info panel, the settings editor and firmware update", deps = ["sw_devices", "sw_dfu", "sw_api", "sw_panels"] }
+sw_devices_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device list with identify, the info panel, the settings editor and firmware update", deps = ["sw_devices", "sw_dfu", "sw_api", "sw_panels", "sw_tree"] }
 sw_tree_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The generic device view: the interface tree with calls, property editors and stream watchers", deps = ["sw_tree", "sw_api", "sw_panels"] }
-sw_timeline_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The timeline panel: tracks of every source on one time axis, and an events track's table and histogram", deps = ["sw_capture", "sw_capture_api", "sw_api", "sw_api_types", "sw_commands", "sw_jobs", "sw_panels", "sw_actors", "sw_fake_device", "sw_i2c", "sw_mcp", "sw_paths", "sw_settings", "sw_sound", "sw_sound_testkit", "sw_uart"] }
+sw_timeline_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The timeline panel: tracks of every source on one time axis, and an events track's table and histogram", deps = ["sw_capture", "sw_describe", "sw_capture_api", "sw_api", "sw_api_types", "sw_commands", "sw_demo", "sw_devices", "sw_devices_api", "sw_jobs", "sw_layouts", "sw_panels", "sw_actors", "sw_fake_device", "sw_i2c", "sw_mcp", "sw_paths", "sw_settings", "sw_sound", "sw_sound_testkit", "sw_uart"] }
 sw_decode_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Decoders attached to tracks, their parameters, and decoded items as tables", deps = ["sw_decode", "sw_capture", "sw_api"] }
 sw_regmap_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The register and bit-field editor over a register map", deps = ["sw_regmap"] }
 sw_uart_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The UART terminal: received text with escape codes, send, line settings", deps = ["sw_uart", "sw_api", "sw_tree", "sw_panels"] }
@@ -142,6 +146,7 @@ sw_i2c_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The I2C
 sw_gpio_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The GPIO pin table: mode, level, pull and speed per pin, read and set", deps = ["sw_gpio", "sw_api"] }
 sw_log_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device log view: lines with level and source, filters, jump to the timeline", deps = ["sw_log", "sw_api"] }
 sw_portwright_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers", deps = ["sw_portwright", "sw_api"] }
+sw_audio_in_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The audio input panel: a sound card's input, probe, recording settings, live readings and notices", deps = ["sw_api", "sw_panels", "sw_audio_in"] }
 
 # --- ui: later areas
 sw_can_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "CAN panels: the frame table, send and periodic messages", deps = ["sw_can", "sw_api"] }
@@ -153,7 +158,7 @@ sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and ba
 sw_serve = { layer = "faces", desc = "The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window", deps = ["sw_commands", "sw_mcp", "sw_link"] }
 
 # --- product
-scopewright = { layer = "product", tiers = ["ui", "egui"], deps = ["sw_actors", "sw_actors_ui", "sw_api", "sw_capture", "sw_commands", "sw_inspector_ui", "sw_panels", "sw_paths", "sw_serve", "sw_session_ui", "sw_adc", "sw_can_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_devices", "sw_devices_ui", "sw_gpio_ui", "sw_i2c_ui", "sw_import_ui", "sw_log_ui", "sw_mcp", "sw_net_ui", "sw_portwright_ui", "sw_regmap_ui", "sw_settings", "sw_sound_testkit", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui", "sw_launch"] }
+scopewright = { layer = "product", tiers = ["ui", "egui"], deps = ["sw_actors", "sw_actors_ui", "sw_api", "sw_capture", "sw_commands", "sw_inspector_ui", "sw_panels", "sw_paths", "sw_serve", "sw_session_ui", "sw_adc", "sw_can_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_devices", "sw_devices_ui", "sw_gpio_ui", "sw_i2c_ui", "sw_import_ui", "sw_log_ui", "sw_mcp", "sw_net_ui", "sw_portwright_ui", "sw_regmap_ui", "sw_settings", "sw_sound_testkit", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui", "sw_audio_in_ui", "sw_launch"] }
 sw_launch = { layer = "product", desc = "The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one", deps = [] }
 sw_worker = { layer = "product", desc = "The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session", deps = ["sw_decode_api", "sw_items", "sw_link", "sw_decode_usb_pd", "sw_decode_bq769x2", "sw_decode_dbc"] }
 
@@ -162,7 +167,7 @@ sw_fake_device = { layer = "tests", desc = "A fake device in memory that serves 
 sw_hub_testkit = { layer = "tests", desc = "A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches the hub", deps = ["sw_hub_testkit_api"] }
 sw_hub_testkit_api = { layer = "tests", desc = "The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it", deps = [] }
 sw_sound_testkit = { layer = "tests", desc = "Short sound clips written as WAV files, for the tests of the code that opens and plays sound files", deps = [] }
-sw_ui_testkit = { layer = "tests", tiers = ["ui", "egui"], desc = "The headless UI harness: a window with the app's theme, fixed build info, image snapshots", deps = ["sw_fake_device"] }
+sw_ui_testkit = { layer = "tests", tiers = ["ui", "egui"], desc = "The headless UI harness: a window with the app's theme, fixed build info, image snapshots", deps = ["sw_fake_device", "sw_commands"] }
 
 # Sibling repos by git, no pin (Cargo.lock fixes the commit); role: the lowest layer that may use the crate
 [external]
@@ -189,11 +194,20 @@ eventfull_time = { git = "https://github.com/vhrdtech/eventfull", role = "contra
 eventfull_sound = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_symphonia = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_spectrogram = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_dsp = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_bursts = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_rate = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_filter = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_histogram = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_series_op = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_follow = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_table = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
 eventfull_player = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_audio_out = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }
+eventfull_audio_in = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_audio_record = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_audio_wasapi = { git = "https://github.com/vhrdtech/eventfull", role = "product" }
+eventfull_audio_alsa = { git = "https://github.com/vhrdtech/eventfull", role = "product" }
 logweaver = { git = "https://github.com/romixlab/logweaver", role = "product" }
 logweaver_log = { git = "https://github.com/romixlab/logweaver", role = "product" }
 logweaver_marks = { git = "https://github.com/romixlab/logweaver", role = "foundation" }
@@ -213,6 +227,7 @@ ww_indication = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain"
 ww_firmware_info = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 ww_i2c = { git = "https://github.com/vhrdtech/ww_stdlib", role = "contracts" }
 ww_uart = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
+ww_can_bus = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 im_promise = { git = "https://github.com/romixlab/im_promise", role = "ui" }
 alacritty_terminal = { git = "https://github.com/alacritty/alacritty", role = "domain" }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" }

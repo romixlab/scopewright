@@ -1,13 +1,15 @@
 //! The window's only timeline puts its readout bar in the app's bottom bar (TL-233).
 //!
 //! The timeline's own bar holds the transport and the cursor readout at its left and the selection's tools and the
-//! window's width at its right. While a window shows one timeline, the app's bar holds those parts instead: the
-//! transport and the readout at its left, the tools and the width at its right, and the timeline hides its own bar. While it shows two or more, each keeps its
+//! window's width at its right. While a window shows one timeline, the app's bar holds the readout at its left and the
+//! tools and the width at its right instead, and the timeline hides its own bar; the app's transport (module
+//! `transport`) stands for the timeline's. While it shows two or more, each keeps its
 //! own. The window's bar and its timelines meet in egui's data, per viewport: each frame the window takes the
 //! timelines the frame before showed ([app_bar]), each timeline shown says so and gives its parts ([Hosting]), and a
 //! click on the app bar's copy comes back to the timeline as an ask.
 
 use eventfull_timeline::theme::Theme;
+use eventfull_timeline::widget::Timeline;
 use eventfull_timeline::window::bar::{BarAsk, BarParts};
 
 /// The longest the readout's slot in the app's bar gets; the fields drop by rank to fit it.
@@ -93,20 +95,6 @@ pub struct AppBar {
 }
 
 impl AppBar {
-    /// The width of the transport's slot: play, stop, loop, the speed and the playhead's place (TL-237); none where
-    /// the timeline shows no transport.
-    pub fn transport_width(&self, ctx: &egui::Context) -> Option<f32> {
-        self.parts.transport()?;
-        let painter = ctx.layer_painter(egui::LayerId::background());
-        Some(self.parts.transport_width(&painter, &theme(ctx)))
-    }
-
-    /// Draws the transport into `ui`, the transport's slot; a click goes to the timeline.
-    pub fn transport_ui(&self, ui: &mut egui::Ui) {
-        let ask = self.parts.transport_ui(ui, &theme(ui.ctx()));
-        ask_timeline(ui.ctx(), ask);
-    }
-
     /// The width of the readout's slot: room for every field up to the longest the slot gets; none without a field.
     pub fn readout_width(&self, ctx: &egui::Context) -> Option<f32> {
         self.parts.fields().next()?;
@@ -145,24 +133,24 @@ fn ask_timeline(ctx: &egui::Context, ask: BarAsk) {
 pub(crate) struct Hosting {
     /// The timeline's widget.
     id: egui::Id,
-    /// The app's bar holds its readout bar this frame.
-    hosted: bool,
 }
 
 impl Hosting {
-    /// Counts the timeline `id` shown this frame; whether the app's bar holds its bar, and what its copy asked.
-    pub(crate) fn start(ctx: &egui::Context, id: egui::Id) -> (Self, Option<BarAsk>) {
-        shared(ctx, |s| {
+    /// Counts `timeline`, the widget `id`, shown this frame: it hides its bar while the app's bar holds it, and takes
+    /// what a click there asked.
+    pub(crate) fn begin(ctx: &egui::Context, id: egui::Id, timeline: &mut Timeline) -> Self {
+        let (hosted, ask) = shared(ctx, |s| {
             s.showing = s.showing.and(id);
             let hosted = s.hosted == Some(id);
-            let ask = hosted.then(|| core::mem::take(&mut s.ask));
-            (Self { id, hosted }, ask)
-        })
-    }
-
-    /// Whether the app's bar holds the timeline's bar this frame.
-    pub(crate) const fn hosted(&self) -> bool {
-        self.hosted
+            (hosted, hosted.then(|| core::mem::take(&mut s.ask)))
+        });
+        timeline.set_own_bar(!hosted);
+        // the app's bar holds one transport for every timeline (module `transport`)
+        timeline.set_transport_bar(!hosted);
+        if let Some(ask) = ask {
+            timeline.ask_bar(ctx, ask);
+        }
+        Self { id }
     }
 
     /// Keeps the timeline's `parts` for the app's bar of the next frame.

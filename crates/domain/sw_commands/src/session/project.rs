@@ -28,7 +28,11 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn save(&self, cx: &CallContext) -> Reply<()> {
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::saving::save(&self.process.session(cx), cx, None).await;
+        return {
+            let session = self.process.session(cx);
+            let layout = crate::layouts::project_layout(self.process, session.id).await;
+            crate::saving::save(&session, cx, (None, layout)).await
+        };
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }
@@ -36,9 +40,13 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn save_as(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<()> {
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::saving::save(&self.process.session(cx), cx, Some(&path.0))
-            .await
-            .inspect(|()| self.process.note(ChangeKind::Sessions));
+        return {
+            let session = self.process.session(cx);
+            let layout = crate::layouts::project_layout(self.process, session.id).await;
+            crate::saving::save(&session, cx, (Some(&path.0), layout))
+                .await
+                .inspect(|()| self.process.note(ChangeKind::Sessions))
+        };
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }

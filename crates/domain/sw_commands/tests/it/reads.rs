@@ -91,7 +91,7 @@ async fn recording(bench: &Bench, paths: &[&str], items: usize, feed: impl Fn(us
         recorded(bench, tape, nth + 1).await;
     }
     tokio::time::advance(Duration::from_millis(10 - items as u64)).await;
-    bench.served.capture().stop(&Bench::person()).await.expect("it records");
+    bench.served.capture().stop(&Bench::person(), None).await.expect("it records");
     tape
 }
 
@@ -102,7 +102,7 @@ async fn of_acts(bench: &Bench, paths: &[&str]) -> TapeRun {
     let plug = bench.served.devices(&cx, bench.index).await.expect("pw0 is mounted");
     let args = vbus_cycle_args(Millis::new(500)).expect("the arguments serialize");
     plug.call(&cx, &vbus_cycle_path(), args).await.expect("a person is not held");
-    bench.served.capture().stop(&cx).await.expect("it records");
+    bench.served.capture().stop(&cx, None).await.expect("it records");
     tape
 }
 
@@ -388,7 +388,7 @@ async fn live_tells_growth_at_most_once_per_interval_until_the_stop() {
         assert!(refused.is_err(), "an interval of {every} ms is an argument error");
     }
 
-    capture.stop(&Bench::person()).await.expect("it records");
+    capture.stop(&Bench::person(), None).await.expect("it records");
     assert!(ticks.next().await.is_none(), "a stopped recording grows no more");
 }
 

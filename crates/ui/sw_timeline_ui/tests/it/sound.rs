@@ -2,6 +2,7 @@
 //! through eventfull's player, a second Space pauses it (FILE-2). A fake device and a manual wall clock: what plays
 //! follows from the steps the test takes.
 
+use crate::session::TestSession;
 use crate::{HELD_AT_NS, PERSON, State, SteppingClock, harness_of, settle};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
@@ -16,7 +17,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{FilePathOwned, JobId, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _, Tapes as _};
 use sw_api_types::{SessionTime, TrackId};
 use sw_capture::Tick;
-use sw_commands::{Clock, Commands, Threads};
+use sw_commands::{Clock, Commands};
 use sw_sound::{SoundShape, TrackSound};
 use sw_sound_testkit::Clip;
 use sw_timeline_ui::TimelinePanel;
@@ -40,20 +41,20 @@ const RAMP_SAMPLES: i64 = 8_192;
 
 /// A session holding a 16-bit clip of [SECONDS] opened at session time 0, and the clip's track: a ramp over full scale
 /// that repeats, so its waveform shows its shape.
-fn opened(dir: &std::path::Path) -> (Commands, TrackId) {
+fn opened(dir: &std::path::Path) -> (TestSession, TrackId) {
     let ramps: Vec<i64> = (0..i64::from(RATE * SECONDS)).map(|k| (k % RAMP_SAMPLES) * 8 - 32_768).collect();
     opened_with(dir, &ramps)
 }
 
 /// A session holding a 16-bit clip of `samples` at [RATE] opened at session time 0, and the clip's track.
-pub(crate) fn opened_with(dir: &std::path::Path, samples: &[i64]) -> (Commands, TrackId) {
+pub(crate) fn opened_with(dir: &std::path::Path, samples: &[i64]) -> (TestSession, TrackId) {
     opened_at(dir, RATE, samples)
 }
 
 /// A session holding a 16-bit clip of `samples` at `rate` opened at session time 0, and the clip's track.
-pub(crate) fn opened_at(dir: &std::path::Path, rate: u32, samples: &[i64]) -> (Commands, TrackId) {
+pub(crate) fn opened_at(dir: &std::path::Path, rate: u32, samples: &[i64]) -> (TestSession, TrackId) {
     let (actors, clock) = person_at_held();
-    let commands = Commands::new(actors, clock, Arc::new(Threads), [7; 16]);
+    let commands = TestSession::new(actors, clock);
     let track = opened_in(&commands, dir, rate, samples);
     (commands, track)
 }
@@ -73,17 +74,40 @@ pub(crate) fn opened_in(commands: &Commands, dir: &std::path::Path, rate: u32, s
     read_in(commands, &file)
 }
 
+/// Opens a 16-bit clip of `frames`, `channels` samples each interleaved, at `rate`, written to `dir`, into the session
+/// of `commands` at session time `start`: its track.
+pub(crate) fn opened_channels(
+    commands: &Commands,
+    dir: &std::path::Path,
+    (rate, channels): (u32, u16),
+    frames: &[i64],
+    start: Nanos<i64>,
+) -> TrackId {
+    let file = dir.join("stereo.wav");
+    Clip { rate, bytes: 2 }.wav_channels(&file, channels, frames).expect("the clip written");
+    read_at(commands, &file, start)
+}
+
 /// Opens the sound file at `file` into the session of `commands` at session time 0 and waits until it is read: its
 /// track.
 fn read_in(commands: &Commands, file: &std::path::Path) -> TrackId {
+    read_at(commands, file, Nanos::new(0))
+}
+
+/// Opens the sound file at `file` into the session of `commands` at session time `start` and waits until it is read:
+/// its track.
+fn read_at(commands: &Commands, file: &std::path::Path, start: Nanos<i64>) -> TrackId {
     let path = file.to_str().expect("a scratch path is text").to_owned();
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(path).expect("a short path"));
     let served = commands.clone().served();
-    let start = Some(SessionTime::new(Nanos::new(0)));
     let session = served.session();
-    let opened = futures_lite::future::block_on(session.tapes().open_sound(&CallContext::local(), path, start, false)).expect("opened");
+    let opened =
+        futures_lite::future::block_on(session.tapes().open_sound(&CallContext::local(), path, Some(SessionTime::new(start)), false))
+            .expect("opened");
     read(commands, opened.job);
-    let sound = TrackSound::at(&commands.captures(), Tick(1)).expect("a read").expect("the clip is there");
+    let sound = TrackSound::at(&commands.captures(), Tick(start.get() + 1))
+        .expect("a read")
+        .expect("the clip is there");
     sound.track()
 }
 
@@ -160,7 +184,7 @@ fn a_sound_file_draws_as_a_waveform_and_plays_on_space() {
 fn a_sound_files_info_shows_it_as_sound_with_what_the_file_said() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let (actors, clock) = person_at_held();
-    let commands = Commands::new(actors, clock, Arc::new(Threads), [7; 16]);
+    let commands = TestSession::new(actors, clock);
     let file = dir.path().join("ice.wav");
     let samples: Vec<i64> = (0..i64::from(RATE)).map(|k| (k % RAMP_SAMPLES) * 8 - 32_768).collect();
     Clip { rate: RATE, bytes: 2 }.wav_created(&file, &samples, "2026-12-18").expect("the clip written");

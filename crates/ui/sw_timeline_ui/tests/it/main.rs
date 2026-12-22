@@ -4,25 +4,39 @@
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
+mod any_series;
 mod bursts;
 mod comments;
 mod cursor;
+mod demo;
 mod folds;
+mod heat_map;
 mod i2c;
 mod idle;
+mod lane_order;
 mod linked;
+mod not_recording;
 mod puck;
 mod rate;
 mod record;
 mod runs;
+mod session;
 mod sound;
+mod sound_card;
 mod span;
 mod spectrogram;
+mod spectrum;
+mod split;
+mod transport;
+mod two_timelines;
 mod uart;
 mod views;
+mod warning;
+mod xy;
 
 use egui::vec2;
 use egui_kittest::Harness;
+use session::TestSession;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::ThreadId;
@@ -30,10 +44,11 @@ use sw_actors::{Actors, Settings, actor_id};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{Project as _, Session as _};
 use sw_api_types::SessionTime;
-use sw_commands::{Clock, Commands, Threads};
+use sw_commands::{Clock, SettledTasks};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
-use sw_timeline_ui::{EventTableWidget, HistogramWidget, TimelinePanel};
-use ve_basics::calls::im_promise::{Manual, Runtime, Settings as PromiseSettings, Wake};
+use sw_timeline_ui::{EventTableWidget, HistogramWidget, SpectrumWidget, TimelinePanel, XyWidget};
+use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
+use ve_theme::transport::{KeyText, RecordKey, RecordLight};
 use ve_widget::Widget;
 use ve_widget::context::Context;
 use wire_weaver::CallContext;
@@ -43,6 +58,8 @@ use ww_si::{Millis, Nanos};
 /// The person at the app.
 const PERSON: &str = "ada";
 const SIZE: [f32; 2] = [900.0, 360.0];
+/// The height of the app's bottom bar.
+const BAR_PX: f32 = 24.0;
 /// Session time when the person cycles pw0: 2 s in.
 const CYCLE_AT_NS: i64 = 2_000_000_000;
 /// How far the session clock moves at each reading: the cycle's span is two steps, from the gate's check to the
@@ -160,17 +177,27 @@ fn the_driving_thread_steps_alone_however_hard_another_thread_reads() {
 struct State {
     panel: TimelinePanel,
     cx: Context,
-    /// The runtime of the panels' calls, settled at the start of each frame.
-    calls: Manual,
+    /// The runtime of the panels' calls, settled at the start of each frame and after it.
+    calls: sw_ui_testkit::Calls,
+    /// The session's background work, waited for at the end of each frame.
+    tasks: Arc<SettledTasks>,
     /// A widget beside the timeline, on the right half of the window.
     side: Option<Side>,
+    /// The app's bottom bar with the transport of the window's timeline under the timeline, if the test shows one.
+    bar: bool,
+    /// Whether the page shown is another than the timeline's: its logic runs, and it is not drawn.
+    away: bool,
+    /// Whether egui draws each frame in two passes, as when a widget asks for another.
+    twice: bool,
 }
 
-/// A widget beside the timeline: of a track, or a second timeline.
+/// A widget beside the timeline: of a track or a pair, or a second timeline.
 enum Side {
     Table(Box<EventTableWidget>),
     Histogram(Box<HistogramWidget>),
     Timeline(Box<TimelinePanel>),
+    Xy(Box<XyWidget>),
+    Spectrum(Box<SpectrumWidget>),
 }
 
 impl Side {
@@ -179,15 +206,17 @@ impl Side {
             Self::Table(table) => table.as_mut(),
             Self::Histogram(histogram) => histogram.as_mut(),
             Self::Timeline(timeline) => timeline.as_mut(),
+            Self::Xy(xy) => xy.as_mut(),
+            Self::Spectrum(spectrum) => spectrum.as_mut(),
         }
     }
 }
 
 /// The session with pw0 mounted, the person's cycle of it done, and the clock held after it.
-fn cycled() -> Commands {
+fn cycled() -> TestSession {
     let clock = Arc::new(SteppingClock::new(0));
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
-    let commands = Commands::new(Arc::new(actors), clock.clone(), Arc::new(Threads), [7; 16]);
+    let commands = TestSession::new(Arc::new(actors), clock.clone());
     let index = commands.mount("pw0", Arc::new(FakePortwright::new())).expect("pw0 is a role");
     let served = commands.clone().served();
     let cx = CallContext::local();
@@ -201,37 +230,87 @@ fn cycled() -> Commands {
     commands
 }
 
-fn harness(commands: Commands) -> Harness<'static, State> {
+fn harness(commands: TestSession) -> Harness<'static, State> {
     harness_of(commands, TimelinePanel::default())
 }
 
 /// The headless window with `panel` over the session of `commands`.
-fn harness_of(commands: Commands, mut panel: TimelinePanel) -> Harness<'static, State> {
+fn harness_of(commands: TestSession, panel: TimelinePanel) -> Harness<'static, State> {
+    harness_stepped(commands, panel, (SIZE, 1.0 / 60.0))
+}
+
+/// [harness_of] at `size`, each step `step` seconds of egui's time.
+fn harness_stepped(commands: TestSession, panel: TimelinePanel, (size, step): ([f32; 2], f32)) -> Harness<'static, State> {
     let (builder, render_state) = eventfull_headless::gpu_harness();
     let (runtime, calls) = Runtime::manual(Wake::None, PromiseSettings::default());
-    let cx = sw_panels::context(commands, runtime, Some(render_state));
-    panel.init(&cx);
-    builder.with_size(vec2(SIZE[0], SIZE[1])).with_step_dt(1.0 / 60.0).build_ui_state(
-        |ui, s: &mut State| {
+    let tasks = Arc::clone(commands.tasks());
+    let calls = sw_ui_testkit::Calls::new(calls);
+    // made in the first frame: the widgets' context holds the egui context that draws them, as in the app
+    let mut shared = Some((commands.into_commands(), runtime, render_state));
+    builder.with_size(vec2(size[0], size[1])).with_step_dt(step).build_ui_state(
+        move |ui, s: &mut State| {
+            if let Some((commands, runtime, render_state)) = shared.take() {
+                s.cx = sw_panels::context(commands, runtime, (ui.ctx().clone(), Some(render_state)));
+                s.panel.init(&s.cx);
+            }
             s.calls.settle();
-            let Some(side) = &mut s.side else {
-                // A pane of the app has all of its room, whatever the panel draws in it.
-                ui.set_min_size(ui.available_size());
-                s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
-                return;
-            };
-            let (left, right) = ui.available_rect_before_wrap().split_left_right_at_fraction(0.5);
-            // Each half its own id, so two timelines' widgets do not share theirs.
-            ui.scope_builder(egui::UiBuilder::new().id_salt("timeline").max_rect(left), |ui| {
-                ui.set_min_size(ui.available_size());
-                s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
-            });
-            ui.scope_builder(egui::UiBuilder::new().id_salt("side").max_rect(right), |ui| {
-                side.widget().ui(ui, &s.cx, egui::Id::new("side"))
-            });
+            draw(ui, s);
+            s.calls.settle_with(&s.tasks);
         },
-        State { panel, cx, calls, side: None },
+        State {
+            panel,
+            cx: Context::new(Box::new(())),
+            calls,
+            tasks,
+            side: None,
+            bar: false,
+            away: false,
+            twice: false,
+        },
     )
+}
+
+/// The bar's record key, at rest.
+fn record_key() -> RecordKey {
+    RecordKey {
+        light: RecordLight::Idle,
+        open: false,
+        text: KeyText::new("Record"),
+    }
+}
+
+/// Draws the timeline, and the widget beside it if there is one.
+fn draw(ui: &mut egui::Ui, s: &mut State) {
+    if s.twice && ui.ctx().current_pass_index() == 0 {
+        ui.ctx().request_discard("the test draws each frame twice");
+    }
+    s.panel.logic(&s.cx);
+    if s.bar {
+        // as the app does: the timeline hides its own bar, so one transport shows
+        drop(sw_timeline_ui::app_bar(ui.ctx()));
+        let bar = sw_timeline_ui::transport(ui.ctx(), record_key());
+        egui::Panel::bottom("bar").exact_size(BAR_PX).show(ui, |ui| ui.horizontal_centered(|ui| bar.ui(ui)));
+    }
+    if s.away {
+        return;
+    }
+    let Some(side) = &mut s.side else {
+        // A pane of the app has all of its room, whatever the panel draws in it.
+        ui.set_min_size(ui.available_size());
+        s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
+        return;
+    };
+    let (left, right) = ui.available_rect_before_wrap().split_left_right_at_fraction(0.5);
+    // Each half its own id, so two timelines' widgets do not share theirs.
+    ui.scope_builder(egui::UiBuilder::new().id_salt("timeline").max_rect(left), |ui| {
+        ui.set_min_size(ui.available_size());
+        s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
+    });
+    ui.scope_builder(egui::UiBuilder::new().id_salt("side").max_rect(right), |ui| {
+        let widget = side.widget();
+        widget.logic(&s.cx);
+        widget.ui(ui, &s.cx, egui::Id::new("side"))
+    });
 }
 
 /// Steps until the timeline drew what the store holds.

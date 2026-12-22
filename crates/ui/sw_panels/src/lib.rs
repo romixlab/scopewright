@@ -2,7 +2,7 @@
 //! context.
 //!
 //! The app builds the widgets' shared context with [context]; a widget of any `_ui` crate takes what it needs in
-//! `Widget::init` with [api], [commands] and [render_state]. A panel calls the command API through [Api], the
+//! `Widget::init` with [api], [asking], [commands] and [render_state]. A panel calls the command API through [Api], the
 //! promise client: each call runs on the session runtime, never in a frame, passes the gate on its window's
 //! connection and fails with [Failed] (PLAT-53); it may read track data from [Commands::captures]. A panel's feed
 //! starts its reads and commands from its frames and takes their answers: on a timer with `ve_basics::calls::Feed`,
@@ -12,11 +12,13 @@
 pub mod clock;
 
 mod changes;
+mod closing;
 mod failed;
 mod kinds;
 mod opener;
 mod panel;
 mod started;
+mod take_layout;
 
 use egui_wgpu::RenderState;
 use std::future::Future;
@@ -26,11 +28,13 @@ use ve_basics::calls::im_promise::{Promise, Runtime, Spec};
 use ve_widget::context::Context;
 
 pub use changes::Changes;
+pub use closing::{Closing, ask_to_close, take_closing};
 pub use failed::Failed;
-pub use kinds::{DEVICE_API, TraitName, WidgetKind, device_source, views_of, widget_kind, widget_kinds};
+pub use kinds::{AUDIO_INPUT, DEVICE_API, TraitName, WidgetKind, device_source, views_of, views_of_crate, widget_kind, widget_kinds};
 pub use opener::Opener;
-pub use panel::{failed_read, following, show};
+pub use panel::{failed_read, following, outcome, show};
 pub use started::{STARTED_MAX, Started};
+pub use take_layout::{NEW_TRACKS, ONE_TRACK, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout, take_layout_summary};
 
 /// The command API a panel calls: `sw_commands`' root behind its gate, on the connection of the panel's window, its
 /// calls promises on the session runtime.
@@ -40,13 +44,14 @@ pub type Api = sw_api::ScopewrightPromises;
 struct Shared {
     commands: Commands,
     runtime: Runtime,
+    ctx: egui::Context,
     render_state: Option<RenderState>,
 }
 
-/// The widgets' shared context, holding the session's `commands`, the `runtime` their calls run on and the window's
-/// wgpu `render_state`, when it draws through wgpu.
-pub fn context(commands: Commands, runtime: Runtime, render_state: Option<RenderState>) -> Context {
-    Context::new(Box::new(Shared { commands, runtime, render_state }))
+/// The widgets' shared context, holding the session's `commands`, the `runtime` their calls run on, the egui `ctx`
+/// they draw in and the window's wgpu `render_state`, when it draws through wgpu.
+pub fn context(commands: Commands, runtime: Runtime, (ctx, render_state): (egui::Context, Option<RenderState>)) -> Context {
+    Context::new(Box::new(Shared { commands, runtime, ctx, render_state }))
 }
 
 /// Runs the calls `make` builds on a caller of `api`'s root, in `api`'s context, as one promise on `api`'s runtime, as
@@ -101,6 +106,59 @@ pub fn commands(cx: &Context) -> Option<Commands> {
     user.downcast_ref::<Shared>().map(|shared| shared.commands.clone())
 }
 
+/// The egui context in the widgets' context `cx`, for what a widget says of itself outside its frame, such as a colour
+/// of the theme.
+///
+/// `None` when `cx` was not made by [context], or while something writes it.
+pub fn egui_context(cx: &Context) -> Option<egui::Context> {
+    let user = cx.user.try_read().ok()?;
+    user.downcast_ref::<Shared>().map(|shared| shared.ctx.clone())
+}
+
+/// A panel's command API on a caller of its own that asks the person's questions where the panel shows them
+/// (DEV-27): the person's calls on it that the policy asks about wait for their answer. It leaves when dropped,
+/// withdrawing what waits.
+pub struct Asking {
+    api: Api,
+    _held: sw_commands::Asking,
+}
+
+impl Asking {
+    /// A caller of `commands`' person that asks its own questions, its calls promises on `runtime`.
+    ///
+    /// # Errors
+    ///
+    /// [sw_commands::AskingError] when too many are open, or `commands`' caller is no person.
+    pub fn of(commands: &Commands, runtime: Runtime) -> Result<Self, sw_commands::AskingError> {
+        let held = commands.asking()?;
+        Ok(Self { api: held.caller().promises(runtime), _held: held })
+    }
+
+    /// The command API on this caller.
+    pub fn api(&self) -> &Api {
+        &self.api
+    }
+}
+
+impl std::fmt::Debug for Asking {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Asking").field("held", &self._held).finish_non_exhaustive()
+    }
+}
+
+/// A caller of the person in the widgets' context `cx` that asks its own questions, for a panel that shows them.
+///
+/// `None` when `cx` was not made by [context], or while something writes it.
+///
+/// # Errors
+///
+/// [sw_commands::AskingError] when too many are open, or the context's caller is no person.
+pub fn asking(cx: &Context) -> Option<Result<Asking, sw_commands::AskingError>> {
+    let user = cx.user.try_read().ok()?;
+    let shared = user.downcast_ref::<Shared>()?;
+    Some(Asking::of(&shared.commands, shared.runtime.clone()))
+}
+
 /// The window's wgpu render state in the widgets' context `cx`, for what draws on the GPU.
 ///
 /// `None` when the window draws without wgpu, when `cx` was not made by [context], or while something writes it.
@@ -123,12 +181,15 @@ mod tests {
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let made = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
         let (runtime, _manual) = Runtime::manual(Wake::None, im_promise::Settings::default());
-        let shared = context(made.clone(), runtime.clone(), None);
+        let shared = context(made.clone(), runtime.clone(), (egui::Context::default(), None));
         let taken = commands(&shared).expect("the commands");
         assert!(Arc::ptr_eq(taken.actors(), made.actors()), "the same session, not a copy");
         assert!(api(&shared).is_some(), "the panels' client");
         assert!(commands(&Context::new(Box::new(()))).is_none(), "another context holds none");
         assert!(api(&Context::new(Box::new(()))).is_none(), "another context gives no client");
-        assert!(render_state(&context(made, runtime, None)).is_none(), "a window without wgpu has none");
+        assert!(
+            render_state(&context(made, runtime, (egui::Context::default(), None))).is_none(),
+            "a window without wgpu has none"
+        );
     }
 }

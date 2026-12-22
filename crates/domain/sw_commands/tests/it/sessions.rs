@@ -13,8 +13,8 @@ use sw_api_types::{ActorId, LimitError, MarkerKind, SessionId};
 use sw_capture_api::{Capture as _, CaptureError};
 use sw_commands::{SESSION, UNTITLED};
 use sw_session_api::{
-    Change, ChangeKind, History as _, PROJECT_COLOURS_MAX, SESSIONS_MAX, Session as _, SessionError, Tapes as _, Threads as _,
-    UserItemKindOwned,
+    Change, ChangeKind, History as _, PROJECT_COLOURS_MAX, Project as _, SESSIONS_MAX, Session as _, SessionError, Tapes as _,
+    Threads as _, UserItemKindOwned,
 };
 use sw_settings::SessionSettings;
 use sw_view_api::View as _;
@@ -105,7 +105,7 @@ async fn a_stream_one_session_records_is_refused_to_another() {
 
     let session = bench.served.session();
     session.attach(&Bench::person(), SESSION).await.expect("an open session");
-    bench.served.capture().stop(&Bench::person()).await.expect("A records");
+    bench.served.capture().stop(&Bench::person(), None).await.expect("A records");
     let c = session.new(&Bench::person(), name("bench C")).await.expect("room for one more");
     assert!(c != b && c != SESSION, "a new session");
     record(&bench, of_pw0(&["console[0].received"])).await.expect("A let it go");
@@ -200,8 +200,10 @@ async fn three_new_sessions_take_distinct_default_colours() {
     let bench = Bench::new();
     let person = Bench::person();
     let session = bench.served.session();
+    session.project().rename(&person, name("bench A")).await.expect("a name keeps it beside a new one");
     session.tab(&person, SESSION).await.expect("a tab on session 1");
     let b = session.new(&person, name("bench B")).await.expect("room for one more");
+    session.project().rename(&person, name("bench B")).await.expect("a name keeps it too");
     session.tab(&person, b).await.expect("a tab on B");
     let c = session.new(&person, name("bench C")).await.expect("room for one more");
     session.tab(&person, c).await.expect("a tab on C");

@@ -1,5 +1,6 @@
 //! A recording of a fake Portwright's streams draws on a lane each while it runs.
 
+use crate::session::TestSession;
 use crate::{HELD_AT_NS, PERSON, SteppingClock, harness, settle};
 use egui_kittest::kittest::Queryable as _;
 use std::future::Future;
@@ -43,7 +44,8 @@ impl Tasks for OnTest {
 pub(crate) struct Bench {
     runtime: Runtime,
     pub(crate) clock: Arc<SteppingClock>,
-    pub(crate) commands: Commands,
+    /// The session, its background work run by the test on [Self::run]: the harness waits for none of it.
+    pub(crate) commands: TestSession,
     pub(crate) device: Arc<FakePortwright>,
     /// Where pw0 is mounted.
     pub(crate) index: u32,
@@ -64,7 +66,7 @@ impl Bench {
         let clock = Arc::new(clock);
         let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
         let tasks = Arc::new(OnTest(runtime.handle().clone()));
-        let commands = Commands::new(Arc::new(actors), clock.clone(), tasks, [7; 16]);
+        let commands = TestSession::driven(Commands::new(Arc::new(actors), clock.clone(), tasks, [7; 16]));
         let device = Arc::new(FakePortwright::new());
         let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");
         Self { runtime, clock, commands, device, index }

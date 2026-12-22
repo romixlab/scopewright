@@ -2,12 +2,12 @@
 
 use crate::process::Process;
 use crate::read;
-use crate::session::tape_name;
 use std::sync::Arc;
-use sw_api_types::{SessionTime, TapeRun, TimeRange, TrackRef};
+use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
     CaptureError, CaptureState, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned, LIVE_TRACKS_MAX, Measure,
-    MeasurementOwned, RecordSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick,
+    MeasurementOwned, RECORD_SOURCES_MAX, RecordSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned,
+    TrackTick,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -33,18 +33,8 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
         crate::record::record(self.process, cx, spec).await
     }
 
-    async fn stop(&self, cx: &CallContext) -> Reply<StoppedTapeOwned> {
-        let session = self.process.session(cx);
-        let now = session.clock.now();
-        let stopped = session.change_tapes(|tapes| {
-            tapes.stop_recording(now).map(|(tape, run)| StoppedTapeOwned {
-                tape: tape.id(),
-                run: run.id(),
-                name: tape_name(tape),
-                range: TimeRange { start: run.start(), end: now },
-            })
-        });
-        stopped.ok_or(CallError::Api(CaptureError::NotRecording))
+    async fn stop(&self, cx: &CallContext, sources: Option<MaxLen<Vec<SourceRefOwned>, RECORD_SOURCES_MAX>>) -> Reply<StoppedTapeOwned> {
+        crate::record::stop(self.process, cx, sources.as_ref().map(|sources| sources.as_slice()))
     }
 
     async fn state(&self, cx: &CallContext) -> Reply<CaptureState> {
@@ -53,6 +43,12 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
             Some((at, since)) => CaptureState::Recording { at, since },
             None => CaptureState::Idle,
         })
+    }
+
+    async fn recorded(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SourceRefOwned>, RECORD_SOURCES_MAX>> {
+        let session = self.process.session(cx);
+        let recorded = MaxLen::new(crate::record::recorded(&session));
+        Ok(recorded.expect("a session records at most RECORD_SOURCES_MAX sources: a record of more is refused"))
     }
 
     async fn tracks(&self, cx: &CallContext, filter: TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {

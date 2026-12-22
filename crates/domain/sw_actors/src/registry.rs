@@ -5,9 +5,9 @@ use ww_api::prelude::MaxLen;
 
 /// Most actors kept, the departed included, so the acts of a departed actor still name it.
 pub const ACTORS_KEPT_MAX: usize = 256;
-/// Most connections one actor is on: the person's main window, and per session the process may open (16) a tab and an
-/// OS window of its own.
-pub const CONNECTIONS_PER_ACTOR_MAX: usize = 33;
+/// Most connections one actor is on: the person's main window, per session the process may open (16) a tab and an
+/// OS window of its own, and 32 views that ask their own questions (DEV-27).
+pub const CONNECTIONS_PER_ACTOR_MAX: usize = 65;
 
 /// A connection of a face, by wire_weaver's `ConnectionId` number; the app's own windows use 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -51,6 +51,8 @@ pub enum JoinError {
     NoActor,
     /// The actor is on [CONNECTIONS_PER_ACTOR_MAX] connections already.
     TooManyConnections,
+    /// Only a person's connection may ask its own questions.
+    NotAPerson,
 }
 
 impl core::fmt::Display for JoinError {
@@ -63,6 +65,7 @@ impl core::fmt::Display for JoinError {
             Self::ConnectionInUse => f.write_str("the connection already has an actor"),
             Self::NoActor => f.write_str("no actor is on that connection"),
             Self::TooManyConnections => write!(f, "the actor is on {CONNECTIONS_PER_ACTOR_MAX} connections already"),
+            Self::NotAPerson => f.write_str("only a person's caller asks its own questions"),
         }
     }
 }
@@ -80,6 +83,9 @@ struct Entry {
     info: ActorInfoOwned,
     /// The connections the actor is on; none once it departed.
     connections: Vec<Connection>,
+    /// Those of [Entry::connections] whose caller shows a held call's question where the call was made: only a
+    /// person's (DEV-27).
+    asking: Vec<Connection>,
 }
 
 /// The actors known to the process, connected or departed.
@@ -121,7 +127,7 @@ impl Registry {
         };
         self.entries.retain(|e| e.info.id != id);
         self.forget_departed();
-        self.entries.push(Entry { info, connections: vec![connection] });
+        self.entries.push(Entry { info, connections: vec![connection], asking: Vec::new() });
         self.moved = true;
         Ok(id)
     }
@@ -138,6 +144,23 @@ impl Registry {
         entry.connections.push(connection);
         self.moved = true;
         Ok(entry.info.id)
+    }
+
+    /// Binds `connection` to the person on `of` as a caller that shows a held call's question itself.
+    pub(crate) fn also_asking_on(&mut self, of: Connection, connection: Connection) -> Result<ActorId, JoinError> {
+        if self.on(of).is_some_and(|actor| actor.kind != ActorKind::Person) {
+            return Err(JoinError::NotAPerson);
+        }
+        let id = self.also_on(of, connection)?;
+        if let Some(entry) = self.entries.iter_mut().find(|e| e.info.id == id) {
+            entry.asking.push(connection);
+        }
+        Ok(id)
+    }
+
+    /// Whether the caller on `connection` shows a held call's question itself.
+    pub(crate) fn asks_on(&self, connection: Connection) -> bool {
+        self.entries.iter().any(|e| e.asking.contains(&connection))
     }
 
     /// The name an arriving actor gets: a person's as given, unique among the connected; an agent's or a tool's
@@ -183,6 +206,7 @@ impl Registry {
     pub(crate) fn leave(&mut self, connection: Connection) -> Option<ActorId> {
         let entry = self.entries.iter_mut().find(|e| e.connections.contains(&connection))?;
         entry.connections.retain(|c| *c != connection);
+        entry.asking.retain(|c| *c != connection);
         self.moved = true;
         entry.connections.is_empty().then_some(entry.info.id)
     }

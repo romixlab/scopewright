@@ -4,7 +4,7 @@
 //! opens. A result is named by its producer
 //! and the track it reads: the session keeps one result of each producer per track.
 
-use crate::stored::{delete, put_payload};
+use crate::item::{delete, put_payload};
 use crate::tape_error::TapeError;
 use std::collections::BTreeMap;
 use sw_api_types::eventfull_core::{EntryRef, ProjectState, RunId, TrackId, TypeRefOwned, TypedItemOwned};

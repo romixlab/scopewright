@@ -2,7 +2,7 @@
 //! works on, a notice of when and why it spilled, and closing it with unsaved changes asks Save, Discard or Cancel,
 //! from the File menu's Close session and from the window's close button.
 
-use egui::{Key, Modifiers, ViewportEvent, ViewportId};
+use egui::{Key, Modifiers, ViewportCommand, ViewportEvent, ViewportId};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use futures_lite::future::block_on;
@@ -24,13 +24,52 @@ use crate::ui::app_on;
 /// How many frames an answer of the session may take.
 pub(crate) const FRAMES_MAX: usize = 40;
 
+/// The longest a call that waits on the app's frames may take, such as a save that asks for the arrangement.
+const DRAWN_CALL_MAX: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Runs `call` on a thread of its own while the app draws, for a call the app answers at a frame, such as a save
+/// asking for the windows' arrangement; its answer.
+pub(crate) fn while_drawn<T: Send>(h: &mut Harness<'static, Settled>, call: impl Future<Output = T> + Send) -> T {
+    let deadline = std::time::Instant::now() + DRAWN_CALL_MAX;
+    std::thread::scope(|scope| {
+        let running = scope.spawn(|| block_on(call));
+        while !running.is_finished() {
+            assert!(std::time::Instant::now() < deadline, "the call answers within {DRAWN_CALL_MAX:?}");
+            h.step();
+            std::thread::yield_now();
+        }
+        running.join().expect("the call ends")
+    })
+}
+
 /// `session` with a fake Portwright under role `pw0`, cycled once by the person: a tape not saved.
 pub(crate) fn with_data(session: &Session) {
-    let index = session.commands().mount("pw0", Arc::new(FakePortwright::new())).expect("pw0 is a role");
+    cycled(session, mounted(session));
+}
+
+/// The place of a fake Portwright mounted under role `pw0`.
+pub(crate) fn mounted(session: &Session) -> u32 {
+    session.commands().mount("pw0", Arc::new(FakePortwright::new())).expect("pw0 is a role")
+}
+
+/// The person cycles the device at `index` once, in the window's session.
+pub(crate) fn cycled(session: &Session, index: u32) {
     let cx = CallContext::local();
     let slot = block_on(session.served().devices(&cx, index)).expect("pw0 is there");
     let args = vbus_cycle_args(Millis::new(200)).expect("the arguments serialize");
     block_on(slot.call(&cx, &vbus_cycle_path(), args)).expect("the cycle runs");
+}
+
+/// The person closes the main window: one frame.
+pub(crate) fn close_window(h: &mut Harness<'static, Settled>) {
+    h.input_mut().viewports.entry(ViewportId::ROOT).or_default().events.push(ViewportEvent::Close);
+    h.step();
+}
+
+/// What the last frame sent the main window's system window.
+pub(crate) fn window_commands(h: &Harness<'static, Settled>) -> Vec<ViewportCommand> {
+    let root = h.output().viewport_output.get(&ViewportId::ROOT);
+    root.map(|out| out.commands.clone()).unwrap_or_default()
 }
 
 /// Whether the session of `session` has unsaved changes.
@@ -51,10 +90,12 @@ pub(crate) fn until(h: &mut Harness<'static, Settled>, what: &str, shown: impl F
     panic!("{what} within {FRAMES_MAX} frames");
 }
 
-/// The app over a session with unsaved data, the ask not open.
+/// The app over a session with unsaved data, the ask not open. A save asks the save dialog, which takes the free
+/// name it suggests.
 fn app_with_data(session: &TestSession) -> Harness<'static, Settled> {
     with_data(session);
     let mut h = app_on(session.clone());
+    h.state_mut().use_picker(Arc::new(crate::open::TakesSuggested));
     until(&mut h, "the bottom bar shows the session in RAM", |h| h.query_by_label_contains("RAM").is_some());
     assert!(h.query_by_label(ASK_TITLE).is_none(), "nothing asks before a close");
     h
@@ -90,8 +131,7 @@ fn closing_an_unsaved_session_asks_save_discard_or_cancel() {
 fn closing_the_window_with_unsaved_changes_asks_first() {
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_with_data(&session);
-    h.input_mut().viewports.entry(ViewportId::ROOT).or_default().events.push(ViewportEvent::Close);
-    h.step();
+    close_window(&mut h);
     asks(&mut h);
     let without_disk = h.get_by_label(ASK_SAVE);
     assert!(without_disk.accesskit_node().is_disabled(), "a session without a disk has nowhere to save");
@@ -124,7 +164,7 @@ fn shows(h: &Harness<'static, Settled>, text: &str) -> bool {
 }
 
 /// The save held by `tasks`, run to its end on the test's thread.
-fn run_held_save(tasks: &HeldTasks) {
+pub(crate) fn run_held_save(tasks: &HeldTasks) {
     let mut work = tasks.take().expect("a save is held");
     while futures_lite::future::block_on(futures_lite::future::poll_once(work.as_mut())).is_none() {}
 }
@@ -166,22 +206,14 @@ fn closing_the_window_while_a_save_runs_waits_for_its_end() {
     let mut h = app_with_data(&session);
     h.key_press_modifiers(Modifiers::COMMAND, Key::S);
     until(&mut h, "the jobs show the save", |h| shows(h, "Saving the session"));
-    h.input_mut().viewports.entry(ViewportId::ROOT).or_default().events.push(ViewportEvent::Close);
-    h.step();
-    let commands = |h: &Harness<'static, Settled>| {
-        h.output()
-            .viewport_output
-            .get(&ViewportId::ROOT)
-            .map(|out| out.commands.clone())
-            .unwrap_or_default()
-    };
-    assert!(commands(&h).contains(&egui::ViewportCommand::CancelClose), "the window stays while the save runs");
+    close_window(&mut h);
+    assert!(window_commands(&h).contains(&ViewportCommand::CancelClose), "the window stays while the save runs");
     assert!(h.query_by_label(ASK_TITLE).is_none(), "nothing to ask: the save is on its way");
 
     run_held_save(&tasks);
     for _ in 0..FRAMES_MAX {
         h.step();
-        if commands(&h).contains(&egui::ViewportCommand::Close) {
+        if window_commands(&h).contains(&ViewportCommand::Close) {
             assert!(!unsaved(&session), "the window closes on a saved session");
             return;
         }

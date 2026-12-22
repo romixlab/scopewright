@@ -8,7 +8,8 @@
 //! spill does not start while it runs, and a close is refused meanwhile. A save runs to its end: half of one would
 //! leave the session neither here nor there.
 //!
-//! A copy of a project on disk closes its runs, copies the store, then opens the copy in place of the tapes. Was
+//! A copy of a project on disk closes its runs, copies the store, then opens the copy in place of the tapes, takes the
+//! finished unsaved results along (TL-278) and closes the store it left. Was
 //! anything written to the tapes during the copy, the copy is made again with the tapes held, so nothing is lost.
 //!
 //! A project kept as a folder of pieces, saved by 0.28 and earlier, is joined into one file under its name first
@@ -18,14 +19,16 @@ use crate::calls::{connection, wrong_state};
 use crate::joining;
 use crate::lock::locked;
 use crate::project::{self, NO_FILES, Saved};
+use crate::spilling::Claim;
 use crate::state::Session;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_actors::Access;
 use sw_api_types::{ActorId, LimitError, SessionTime};
 use sw_capture::{Captures, project_file};
-use sw_jobs::Ended;
 use sw_jobs::recipes::Recipes;
+use sw_jobs::{Ended, Host as _};
+use sw_layouts::Layout;
 use sw_session::Tapes;
 use sw_session_api::{ChangeKind, JOBS_MAX, JobId, JobStateOwned, SessionError};
 use wire_weaver::CallContext;
@@ -59,8 +62,9 @@ enum To {
 }
 
 /// Saves `session`'s project as a job of the caller of `cx`: to its own file, or to a new one at `path` where it goes
-/// on. Answers once the job ends; a path the caller may not write is refused before the job starts.
-pub(crate) async fn save(session: &Arc<Session>, cx: &CallContext, path: Option<&str>) -> Reply<()> {
+/// on, keeping `layout` as its own where there is one. Answers once the job ends; a path the caller may not write is
+/// refused before the job starts.
+pub(crate) async fn save(session: &Arc<Session>, cx: &CallContext, (path, layout): (Option<&str>, Option<Layout>)) -> Reply<()> {
     let me = session.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let (command, to) = match path {
         None => (SAVE, To::Same),
@@ -70,11 +74,15 @@ pub(crate) async fn save(session: &Arc<Session>, cx: &CallContext, path: Option<
     let actor = me.id;
     let (answer, answered) = futures_channel::oneshot::channel();
     let task = Arc::clone(session);
+    // one save runs at a time, so it is free here
+    let claim = Claim::new(session, |session| &session.saving);
     let work = Box::pin(async move {
         let saved = match task.spilling.ended().await {
-            Ok(()) => run(&task, to, (job, actor)).await,
+            Ok(()) => run(&task, (to, layout.as_ref()), (job, actor)).await,
             Err(error) => Err(error),
         };
+        // before the job ends, which lets the next save start
+        drop(claim);
         ended(&task, job, &saved);
         // A caller gone meanwhile finds the save in the job.
         answer.send(saved).ok();
@@ -146,17 +154,27 @@ async fn step(session: &Session, job: JobId, (phase, done): (&str, u16)) {
     futures_lite::future::yield_now().await;
 }
 
-async fn run(session: &Arc<Session>, to: To, (job, actor): (JobId, ActorId)) -> Reply<()> {
+async fn run(session: &Arc<Session>, (to, layout): (To, Option<&Layout>), (job, actor): (JobId, ActorId)) -> Reply<()> {
     match to {
-        To::Same => same(session, (job, actor)).await,
-        To::New(file) => new(session, (job, actor), file).await,
+        To::Same => same(session, (job, actor), layout).await,
+        To::New(file) => new(session, (job, actor), (file, layout)).await,
+    }
+}
+
+/// Gives the project of `session` `layout`, the arrangement of the window that shows it, to keep with the save. A
+/// layout the project cannot keep leaves the one it had: the save goes on.
+fn keep_layout(session: &Session, layout: Option<&Layout>) {
+    let Some(layout) = layout else { return };
+    if let Err(error) = session.tapes().set_project_layout(layout) {
+        let why = error.to_string();
+        logweaver_marks::warn!(name: "save.layout_unkept", "the project's layout is not kept: {why}", why: str = &why);
     }
 }
 
 /// Saves the project to its file: the tapes stored, what their runs and their store hold sealed. The runs go on.
-/// A project kept as a folder of pieces is joined into one file once no recording runs; its unsaved results are
-/// computed again there, as jobs of `actor`.
-async fn same(session: &Arc<Session>, (job, actor): (JobId, ActorId)) -> Reply<()> {
+/// A project kept as a folder of pieces is joined into one file once no recording runs; its finished unsaved results go
+/// along, and those still computed are computed again there, as jobs of `actor`.
+async fn same(session: &Arc<Session>, (job, actor): (JobId, ActorId), layout: Option<&Layout>) -> Reply<()> {
     {
         let project = locked(&session.project);
         let project = project.as_ref().ok_or_else(|| Error::unavailable(NO_FILES))?;
@@ -164,6 +182,7 @@ async fn same(session: &Arc<Session>, (job, actor): (JobId, ActorId)) -> Reply<(
             return Err(wrong_state("an untitled project is saved with session.project.save_as"));
         }
     }
+    keep_layout(session, layout);
     let now = session.clock.now();
     sw_jobs::recipes::keep(&**session);
     let recipes = Recipes::of(&**session);
@@ -179,9 +198,9 @@ async fn same(session: &Arc<Session>, (job, actor): (JobId, ActorId)) -> Reply<(
     Ok(())
 }
 
-/// Saves the project to the new project file `file` and goes on in it. A copy of a project on disk leaves its unsaved
-/// results behind: they are computed again in the copy, as jobs of `actor` (TL-230).
-async fn new(session: &Arc<Session>, (job, actor): (JobId, ActorId), file: PathBuf) -> Reply<()> {
+/// Saves the project to the new project file `file` and goes on in it. A copy of a project on disk takes its finished
+/// unsaved results along; those still computed are computed again in the copy, as jobs of `actor` (TL-230).
+async fn new(session: &Arc<Session>, (job, actor): (JobId, ActorId), (file, layout): (PathBuf, Option<&Layout>)) -> Reply<()> {
     let app_session = {
         let project = locked(&session.project);
         project.as_ref().ok_or_else(|| Error::unavailable(NO_FILES))?.app_session()
@@ -190,6 +209,7 @@ async fn new(session: &Arc<Session>, (job, actor): (JobId, ActorId), file: PathB
     if !project_file::is_free(saved.file()).map_err(|e| project::io("read", &e))? {
         return Err(CallError::Api(SessionError::Exists));
     }
+    keep_layout(session, layout);
     let in_memory = session.tapes().captures().held().is_some();
     if in_memory {
         moved_to(session, job, saved.file()).await?;
@@ -235,14 +255,21 @@ async fn copied_tapes(session: &Session, job: JobId, to: &Path, app_session: u64
     let mut copy = project::copied(&captures, to, app_session)?;
     step(session, job, OPENING).await;
     let recipes = Recipes::of(session);
+    let memory_max = session.memory_max();
     let mut tapes = session.tapes();
     if tapes.unstored() || tapes.recording().is_some() {
         // Written to during the copy: the copy misses it.
         drop(copy);
         copy = copied_again(&mut tapes, (session.clock.now(), &recipes), to, app_session)?;
     }
-    *tapes = Tapes::stored(copy, session.record).map_err(project::tape_error)?;
+    let mut copied = Tapes::stored(copy, session.record).map_err(project::tape_error)?;
+    let left = tapes.captures().clone();
+    sw_jobs::adopt_unsaved(copied.captures(), left.store().take_unsaved(), memory_max);
+    copied.go_on_from(&tapes);
+    *tapes = copied;
     session.swapped(&tapes);
+    drop(tapes);
+    session.leave(&left);
     Ok(())
 }
 

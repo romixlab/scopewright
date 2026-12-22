@@ -4,7 +4,7 @@
 //! Every action is a command of the actors area, sent through the gate as the person at the window, the same way
 //! an agent's calls go; the panel never changes the domain itself. It draws nothing over the work: a call that
 //! waits blinks its card here, and the app's shell follows the waiting calls with [Waiting] for its notices and
-//! the count on the Agents tool. The app draws the panel as its Agents tool; [AgentsWidget] puts it in the tiles.
+//! their count on the bottom bar. The app draws the panel in its Agents window; [AgentsWidget] puts it in the tiles.
 //!
 //! The panel reads the area when the session's change feed tells of a change in it, and when a call or a grant runs
 //! out (AI-13).
@@ -18,7 +18,7 @@ mod text;
 mod waiting;
 mod widget;
 
-use egui::{Context, ScrollArea, Ui};
+use egui::{Context, ScrollArea, Ui, Vec2};
 use model::{Command, Done, Shown};
 use sw_api::sw_api_types::ApprovalStateOwned;
 use sw_panels::{Changes, Failed};
@@ -38,6 +38,9 @@ pub const AGENTS_TITLE: &str = "Agents";
 
 /// Placeholder rows while the first read of the actors runs.
 const READING_ROWS: usize = 3;
+
+/// The width of the panel fitted to its content until the policy's rules are measured, points.
+const FITTED_WIDTH_DEFAULT: f32 = 440.0;
 
 /// How long after a failed read the panel reads again.
 const RETRY: Millis<u32> = Millis::new(1_000);
@@ -73,6 +76,8 @@ pub struct AgentsPanel {
     failed: Option<String>,
     reasons: approvals::Reasons,
     policy: policy::Editor,
+    /// The size [`Self::fitted_ui`] last drew at.
+    fitted: Vec2,
 }
 
 impl AgentsPanel {
@@ -87,6 +92,7 @@ impl AgentsPanel {
             failed: None,
             reasons: approvals::Reasons::default(),
             policy: policy::Editor::default(),
+            fitted: Vec2::ZERO,
         }
     }
 
@@ -95,8 +101,31 @@ impl AgentsPanel {
         self.shown.as_ref().map_or(0, |s| s.approvals.iter().filter(|a| is_pending(&a.state)).count())
     }
 
-    /// A frame of the panel: reads when something changed, takes the answers of finished commands, and draws; never blocks.
+    /// A frame of the panel filling `ui`: reads when something changed, takes the answers of finished commands, and
+    /// draws; never blocks.
     pub fn ui(&mut self, ui: &mut Ui) {
+        self.draw(ui, ScrollArea::vertical().auto_shrink(false));
+    }
+
+    /// [`Self::ui`] as large as its content, for a window that follows it: as wide as the policy's rules, as high as
+    /// the sections. Past `max` it scrolls.
+    pub fn fitted_ui(&mut self, ui: &mut Ui, max: Vec2) {
+        let bar = ui.spacing().scroll.allocated_width();
+        let width = |panel: &Self| panel.policy.rules_width.map_or(FITTED_WIDTH_DEFAULT, |rules| rules + bar).min(max.x);
+        let drawn = width(self);
+        ui.set_width(drawn);
+        ui.set_max_height(max.y);
+        self.draw(ui, ScrollArea::vertical().auto_shrink([false, true]));
+        let size = Vec2::new(width(self), ui.min_size().y);
+        if (size - self.fitted).abs().max_elem() > 0.5 {
+            self.fitted = size;
+            // the window takes the new size a pass later: this one would show it cut
+            ui.ctx().request_discard("the Agents panel changed its size");
+        }
+    }
+
+    /// The panel's frame, its sections in `scroll`.
+    fn draw(&mut self, ui: &mut Ui, scroll: ScrollArea) {
         let api = &self.api;
         for done in self.feed.poll(ui.ctx(), || sw_panels::run(api, Spec::read("actors.read"), model::read)) {
             self.finish(ui.ctx(), done);
@@ -125,7 +154,7 @@ impl AgentsPanel {
         if shown.next_end().is_some() {
             ui.ctx().request_repaint_after(COUNTDOWN.into());
         }
-        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        scroll.show(ui, |ui| {
             approvals::waiting(ui, shown, at, reasons, &mut asks);
             actors::connected(ui, shown, &mut asks);
             grants::list(ui, shown, at, &mut asks);

@@ -1,38 +1,160 @@
 //! What the timeline and the views of a track's events share (TL-18, TL-19): one view context on the session's clock,
 //! so a row selected in a table, a range of bins in a histogram or an event hovered anywhere shows in every view.
 //! A view of a track keeps the track it is bound to as a layout saves it, and reads its events through the decoders
-//! the timeline draws them with.
+//! the timeline draws them with, in the store of its own project ([Follow]): another project brought to the front
+//! leaves it as it was.
 
 use crate::decoders;
 use eventfull_time::Clock;
+use eventfull_timeline::theme::Theme;
 use eventfull_view::ViewContext;
 use eventfull_view::decode::{RunAt, TrackDecoder};
 use eventfull_view::table::TableError;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use sw_api::sw_api_types::WidgetSourceOwned;
-use sw_api_types::{RunId, TrackId, TrackRef};
+use sw_api_types::{RunId, SessionId, TrackId, TrackRef};
 use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
-use sw_capture::{ClockKey, Ticks};
-use sw_commands::Commands;
-use sw_jobs::Rate;
+use sw_capture::{Captures, ClockKey, Ticks};
+use sw_commands::{Commands, Holding};
+use ve_theme::Tokens;
+use ve_widget::context::Context;
+use ve_widget::{Owner, Widget};
 
-/// Where the shared context is kept in egui's memory.
-fn context_id() -> egui::Id {
-    egui::Id::new("sw_timeline_ui::linked")
+/// The owner's key of a tile whose project closed; a project's own is its session's number.
+const CLOSED: &str = "closed";
+
+/// What a view says when no open project holds its run.
+const MISSING: &str = "What this view shows is in no open project: its project is not open, or its tape was removed.";
+
+/// Whether the project `widget` belonged to closed, so its tile closes too (PLAT-8). A view whose run left a project
+/// still open, such as with a tape removed, stays: an undo brings the run back.
+pub fn outlived_project(widget: &dyn Widget) -> bool {
+    widget.owner().is_some_and(|owner| owner.key == CLOSED)
 }
 
-/// The view context on `clock` that the views of `ctx` share: made at the first call, and made again for a session on
-/// another clock.
+/// Where the shared context on `clock` is kept in egui's memory.
+fn context_id(clock: ClockKey) -> egui::Id {
+    egui::Id::new(("sw_timeline_ui::linked", clock.0))
+}
+
+/// The view context on `clock` that the views of `ctx` share: made at the first call for that clock. Views of two
+/// projects on two clocks each keep their own.
 pub fn view_context(ctx: &egui::Context, clock: ClockKey) -> ViewContext {
-    ctx.data_mut(|data| {
-        if let Some(kept) = data.get_temp::<ViewContext>(context_id()).filter(|kept| kept.clock() == clock) {
-            return kept;
+    ctx.data_mut(|data| data.get_temp_mut_or_insert_with(context_id(clock), || ViewContext::new(clock)).clone())
+}
+
+/// The project a view of a run reads, followed as the stores move (PLAT-8): its own session while that holds the run,
+/// whichever project is in front. Its tile's owner is that project, so the tile head carries its band while tiles of
+/// more than one project are open (CHR-64 of vhrd_egui). Transient: found again at start.
+#[derive(Default)]
+pub(crate) struct Follow {
+    /// The count of the stores ([Commands::stores]) when it last looked.
+    stores: Option<u64>,
+    /// The project found then; `None` when no open session held the run.
+    held: Option<Holding>,
+    /// Whether the project it followed closed; it stays so, as the tile closes.
+    closed: bool,
+    /// The project as its tile's owner.
+    owned: Owned,
+}
+
+impl Follow {
+    /// Follows the project of `run`, once the view has both it and `commands`: what it has `shown` goes when the project
+    /// or its store is another one, as a save under a new name or a close makes it. Call it in the widget's logic.
+    pub(crate) fn look<T>(&mut self, commands: Option<&Commands>, run: Option<RunId>, shown: &mut Option<T>) {
+        if let (Some(commands), Some(run)) = (commands, run)
+            && self.moved(commands, run)
+        {
+            *shown = None;
         }
-        let made = ViewContext::new(clock);
-        data.insert_temp(context_id(), made.clone());
-        made
-    })
+    }
+
+    /// Looks for the project of `run` again when the stores moved since the last look. Whether the view opens again:
+    /// at the first look, and when its project or that project's store is another one.
+    fn moved(&mut self, commands: &Commands, run: RunId) -> bool {
+        let count = commands.stores();
+        let first = self.stores.is_none();
+        if self.stores == Some(count) {
+            return false;
+        }
+        self.stores = Some(count);
+        let found = commands.holding(run, self.held.as_ref().map(|held| held.session));
+        let same = match (&self.held, &found) {
+            (Some(was), Some(now)) => was.session == now.session && Arc::ptr_eq(was.captures.store(), now.captures.store()),
+            (None, None) => true,
+            _ => false,
+        };
+        let left = self.held.as_ref().filter(|was| found.as_ref().is_none_or(|now| now.session != was.session));
+        self.closed |= left.is_some_and(|was| has_closed(commands, was));
+        self.held = found;
+        first || !same
+    }
+
+    /// The store the view reads: its project's; the front session's when no open session holds the run, which
+    /// [Self::missing] says.
+    pub(crate) fn captures(&self, commands: &Commands) -> Captures {
+        self.held.as_ref().map_or_else(|| commands.captures(), |held| held.captures.clone())
+    }
+
+    /// What the view says in place of its content when it looked and no open project holds its run.
+    pub(crate) fn missing(&self) -> Option<&'static str> {
+        (self.stores.is_some() && self.held.is_none()).then_some(MISSING)
+    }
+
+    /// Why the view shows nothing: [Self::missing], else its `failed` read.
+    pub(crate) fn error_or(&self, failed: Option<String>) -> Option<String> {
+        self.missing().map(str::to_owned).or(failed)
+    }
+
+    /// Takes what its tile's owner needs from the widgets' context `cx`.
+    pub(crate) fn init(&mut self, cx: &Context) {
+        self.owned.init(cx);
+    }
+
+    /// The tile's owner: the view's project, read through `commands`; `None` before it looked, or while no open project
+    /// holds its run. Once its project closed, an owner [outlived_project] tells.
+    pub(crate) fn owner(&self, commands: &Commands) -> Option<Owner> {
+        if self.closed {
+            return Some(Owner::new(CLOSED, "Closed project"));
+        }
+        self.owned.owner(commands, self.held.as_ref()?.session)
+    }
+}
+
+/// Whether the project `was` closed: its session is gone, or goes on with another project in another store.
+fn has_closed(commands: &Commands, was: &Holding) -> bool {
+    let now = commands.captures_of(was.session);
+    now.is_none_or(|now| !Arc::ptr_eq(was.captures.store(), now.store()))
+}
+
+/// A project as the owner of a tile (CHR-64 of vhrd_egui), named and coloured as its tab. Read at each ask, so a
+/// project renamed, recoloured or closed shows at once, also on a tile in a tab behind.
+#[derive(Default)]
+pub(crate) struct Owned {
+    /// Where the theme's categorical colours are, which a project's colour indexes; `None` before the widget's init.
+    ctx: Option<egui::Context>,
+}
+
+impl Owned {
+    /// Takes the egui context of the widgets' context `cx`.
+    pub(crate) fn init(&mut self, cx: &Context) {
+        self.ctx = sw_panels::egui_context(cx);
+    }
+
+    /// Session `id` as the owner, read through `commands`; `None` once it closed.
+    pub(crate) fn owner(&self, commands: &Commands, id: SessionId) -> Option<Owner> {
+        let info = commands.session_info(id)?;
+        let owner = Owner::new(id.to_string(), info.name.into_inner());
+        let colour = info.colour.zip(self.ctx.as_ref()).and_then(|(index, ctx)| {
+            let palette = Tokens::of(ctx, ctx.theme()).colors.cat;
+            palette.get(usize::from(index.get())).copied()
+        });
+        Some(match colour {
+            Some(colour) => owner.color(colour),
+            None => owner,
+        })
+    }
 }
 
 /// The track a view of events is bound to, as a layout saves it.
@@ -48,7 +170,7 @@ impl Bound {
     pub(crate) fn of(source: Option<&WidgetSourceOwned>) -> Option<Self> {
         match source? {
             WidgetSourceOwned::Track(track) => Some(Self::from(*track)),
-            WidgetSourceOwned::Device(_) | WidgetSourceOwned::Unknown(_) => None,
+            WidgetSourceOwned::Device(_) | WidgetSourceOwned::Pair(_) | WidgetSourceOwned::Unknown(_) => None,
         }
     }
 
@@ -85,27 +207,22 @@ pub(crate) struct Reading {
 }
 
 impl Reading {
-    /// Events track `track` of the session of `commands`.
+    /// Events track `track` of the store of `captures`, its items told by the describers of `commands`.
     ///
     /// # Errors
     ///
     /// The store fails a read, or `track` is no events track of single events or counts another clock than the
     /// session's or a file's.
-    pub(crate) fn open(commands: &Commands, track: TrackRef) -> Result<Self, TableError> {
-        let captures = commands.captures();
+    pub(crate) fn open(commands: &Commands, captures: &Captures, track: TrackRef) -> Result<Self, TableError> {
         let store = Arc::clone(captures.store());
         let clock = captures.clock().clone();
         let described = store.described(track.run)?;
         let def = described.track_by_id(track.track).ok_or(TableError::NotEvents(track.track))?;
-        if !Rate::reads(&store, (track.run, track.track)) {
+        if !sw_jobs::follows(&store, (track.run, track.track)) {
             return Err(TableError::NotEvents(track.track));
         }
         let counts = described.clocks.get(&def.clock.get()).map(Clock::key);
-        let placed = match counts {
-            Some(key) if key == clock.key() || captures.is_file_clock(key)? => captures.placement().shift(key),
-            _ => None,
-        };
-        let shift = placed.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
+        let shift = shift_of(captures, counts)?.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
         let held = store.read_run(track.run)?;
         let decoder = decoders(commands.describers()).for_run_track(&def.items, RunAt::new(track.run, &held));
         Ok(Self { store, track, decoder, label: def.label.clone(), clock, shift })
@@ -127,10 +244,28 @@ impl Reading {
     }
 }
 
+/// The ticks to add to a tick of clock `counts` to place it on the session's clock of `captures`: none on the session's
+/// own, a file's start on a file's (FILE-13); `None` for another clock or none.
+///
+/// # Errors
+///
+/// [StoreError] when the project's clocks cannot be read.
+pub(crate) fn shift_of(captures: &Captures, counts: Option<ClockKey>) -> Result<Option<Ticks>, StoreError> {
+    Ok(match counts {
+        Some(key) if key == captures.clock().key() || captures.is_file_clock(key)? => captures.placement().shift(key),
+        _ => None,
+    })
+}
+
 /// Why a table or histogram could not be read: the error of its build, or the one `failed` finds in what it shows.
 pub(crate) fn error_of<S>(shown: Option<&Result<S, TableError>>, failed: impl Fn(&S) -> Option<&StoreError>) -> Option<String> {
     match shown? {
         Ok(shown) => failed(shown).map(ToString::to_string),
         Err(error) => Some(error.to_string()),
     }
+}
+
+/// The timeline's theme for `ui`: what a view beside it takes its background from, to look like the lanes.
+pub(crate) fn lane_theme(ui: &egui::Ui) -> Theme {
+    if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT }
 }

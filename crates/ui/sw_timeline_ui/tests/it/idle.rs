@@ -2,12 +2,13 @@
 //! and the lines under the pointer stay where they are. A recording takes the view along (TL-231).
 
 use crate::record::Bench;
+use crate::session::TestSession;
 use crate::{PERSON, SteppingClock, harness, settle};
 use egui::pos2;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_actors::{Actors, Settings};
-use sw_commands::{Clock as _, Commands, Threads};
+use sw_commands::Clock as _;
 
 /// How far the session's clock moves between two looks at the panel: past the fresh window's 10 s in a few looks.
 const LOOK_NS: i64 = 4_000_000_000;
@@ -15,10 +16,10 @@ const LOOK_NS: i64 = 4_000_000_000;
 const LOOKS: i64 = 5;
 
 /// A fresh session: nothing mounted, nothing recorded, on a clock the test moves.
-pub(crate) fn fresh() -> (Arc<SteppingClock>, Commands) {
+pub(crate) fn fresh() -> (Arc<SteppingClock>, TestSession) {
     let clock = Arc::new(SteppingClock::new(0));
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
-    let commands = Commands::new(Arc::new(actors), clock.clone(), Arc::new(Threads), [7; 16]);
+    let commands = TestSession::new(Arc::new(actors), clock.clone());
     (clock, commands)
 }
 

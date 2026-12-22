@@ -1,6 +1,7 @@
 //! The port to the devices: those the WireWeaver hub finds and those this PC reaches directly, opening and closing
 //! one, blinking one.
 
+use crate::SoundInput;
 use core::fmt;
 use std::sync::Arc;
 pub use sw_api::sw_devices_api::DeviceRoute as Route;
@@ -46,7 +47,7 @@ pub struct Found {
 }
 
 /// Where the port looks for devices. A source that is off is still listed through a running hub.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Sources {
     /// The WireWeaver hub runs and its devices are listed.
     pub hub: bool,
@@ -61,6 +62,28 @@ pub struct Sources {
     /// The servers on the LAN are listed once [HubPort::discover] is called; it has not been, or the search failed to
     /// start.
     pub discover: bool,
+    /// Whether the sound cards of this PC are listed.
+    pub sound: Sound,
+}
+
+/// Whether the port lists the sound cards of this PC (DEV-19).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Sound {
+    /// The port has no sound backend: it lists no sound card.
+    #[default]
+    Unsearched,
+    /// They are listed through the backend of this name, at most `BACKEND_MAX` bytes: "wasapi exclusive"; `remote`
+    /// says whether this session runs through a Windows Remote Desktop session, so the cards listed are Remote
+    /// Audio, not this PC's own (AUD-12).
+    Listed {
+        /// The backend and its mode.
+        backend: String,
+        /// Whether this session runs through a Remote Desktop session.
+        remote: bool,
+    },
+    /// They are not listed: the backend's refusal in words, at most `REASON_MAX` bytes, such as why no backend serves
+    /// this PC.
+    Off(String),
 }
 
 /// The devices the port lists, and where it looked.
@@ -175,4 +198,9 @@ pub trait HubPort: Send + Sync {
     /// Starts the search of the local network where [Sources::discover] says it waits; does nothing while it runs.
     /// The listing then holds the servers found there, and the followers hear of it.
     fn discover(&self) -> BoxFuture<'_, Result<(), PortError>>;
+
+    /// The sound card's capture endpoint of `key`, while it is open; `None` for every other device (DEV-19).
+    fn sound(&self, _key: &str) -> Option<Arc<dyn SoundInput>> {
+        None
+    }
 }

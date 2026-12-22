@@ -2,9 +2,7 @@
 //! track per bus (I2C-2). The calls come from the session's own sends, so the track holds what the app did to the
 //! bus, whoever asked.
 
-use crate::tape_error::{TapeError, TrackError};
-use crate::tapes::Tapes;
-use sw_api_types::{TrackId, TrackRef};
+use sw_api_types::TrackId;
 use sw_capture::eventfull_store::{EventsWriter, StoreError};
 use sw_capture::{Capture, EventsTrack, Tick, TrackHints};
 use sw_items::i2c::{BUS_DIMENSION, DEVICE_DIMENSION, I2C_CALL_PATH, I2C_LABEL, I2cCallOwned};
@@ -89,7 +87,7 @@ impl BusTracks {
     /// # Errors
     ///
     /// [BusError] when the track cannot be added or the item cannot be written.
-    fn push(&mut self, capture: &mut Capture, call: &I2cCallOwned, (device, bus): (&str, &str)) -> Result<TrackId, BusError> {
+    pub(crate) fn push(&mut self, capture: &mut Capture, call: &I2cCallOwned, (device, bus): (&str, &str)) -> Result<TrackId, BusError> {
         let payload = call.to_ww_bytes_owned().map_err(BusError::Encode)?;
         let at = match self.tracks.iter().position(|kept| kept.device == device && kept.bus == bus) {
             Some(at) => at,
@@ -127,21 +125,5 @@ impl BusTracks {
     /// Each bus's track, with the device's role and the bus's path.
     pub fn tracks(&self) -> impl Iterator<Item = (TrackId, &str, &str)> {
         self.tracks.iter().map(|kept| (kept.track, kept.device.as_str(), kept.bus.as_str()))
-    }
-}
-
-impl Tapes {
-    /// Writes `call` on the track of the bus `bus` of the device of role `device` on the current run, opening a bench
-    /// run when there is none.
-    ///
-    /// # Errors
-    ///
-    /// [TapeError] when a bench run cannot be opened or the call cannot be written.
-    pub fn record_i2c(&mut self, call: &I2cCallOwned, device: &str, bus: &str) -> Result<TrackRef, TapeError> {
-        let at = self.bench_run(sw_api_types::SessionTime::new(call.start))?;
-        let run = self.run_mut(at.run);
-        let capture = run.capture.as_mut().expect("the current run is written");
-        let track = run.buses.push(capture, call, (device, bus)).map_err(|e| TapeError::Track(TrackError::Bus(e)))?;
-        Ok(TrackRef { run: at.run, track })
     }
 }

@@ -4,6 +4,11 @@
 //! *visual* layout state (persisted: the shell keeps each page's tiles and the panels), *transient* caches and
 //! connections (rebuilt at start, never saved).
 
+mod closed;
+mod opened;
+mod quit;
+mod start;
+
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 use egui::load::SizedTexture;
@@ -12,10 +17,11 @@ use ve_app::{Shell, ShellOptions};
 use ve_basics::{BuildInfo, StartupGuard};
 use ve_dash::Message;
 use ve_theme::Tone;
+use ve_theme::panel::Shown;
 use ve_theme::topbar::Logo;
 
 use crate::DISPLAY_NAME;
-use crate::arrange::{Arrangements, Kept};
+use crate::arrange::{self, Arrangements, Kept};
 use crate::pages::{self, Page, SOURCES_TOOL};
 use crate::project_window::{First, Placed, ProjectWindow};
 use crate::session::Session;
@@ -43,8 +49,8 @@ pub struct Settings {
     pub last_release: Option<String>,
 }
 
-/// The shell's options for Scopewright: the pages' actions, both side panels from the app; the open-widget menu
-/// offers every widget the app links.
+/// The shell's options for Scopewright: the pages' actions, both side panels from the app, a fresh layout's left one on
+/// its rail and its right one hidden; the open-widget menu offers every widget the app links.
 pub fn options(build: BuildInfo) -> ShellOptions {
     let options = ShellOptions::new(DISPLAY_NAME, build)
         .description(
@@ -52,11 +58,14 @@ pub fn options(build: BuildInfo) -> ShellOptions {
              timeline.",
         )
         .actions(pages::actions())
+        .actions(crate::edit::actions())
         .actions(sw_session_ui::actions())
         .actions(sw_session_ui::open_actions())
         .actions(sw_session_ui::project_actions())
         .slot_panels(true, true)
-        .first_tool(SOURCES_TOOL);
+        .first_tool(SOURCES_TOOL)
+        // A fresh layout leaves the timeline the room: the left panel on its rail, the right one hidden.
+        .panels_shown(Shown::Rail, Shown::Hidden);
     anchored(options)
 }
 
@@ -78,15 +87,16 @@ pub struct App {
     main: Window,
     /// Transient: the projects shown in OS windows of their own (PLAT-8).
     windows: Vec<ProjectWindow>,
-    /// Transient: the project windows a layout saves and restores.
+    /// Transient: the arrangements a layout or a project saves and restores.
     arrangements: Arrangements,
+    /// Transient: the projects opened anew and the layouts they kept, until they are laid out.
+    opened: Vec<(SessionId, serde_json::Value)>,
     /// The shell's options, for a project window's shell.
     options: MakeOptions,
     /// The wgpu render state a project window's widgets draw through.
     render_state: Option<RenderState>,
     /// Transient: the runtime every window's panels' calls run on (PLAT-53).
     calls: im_promise::Runtime,
-    /// Asks for a file in place of the system's dialog, such as a test's answer.
     /// How every window asks for files, and where each kind's dialog opens.
     dialogs: Dialogs,
     settings: Settings,
@@ -94,11 +104,13 @@ pub struct App {
     layered: Layered,
     /// Transient: a new session each start.
     session: Session,
-    /// Transient: the calls that wait for the person, for the Agents tool's count and the bottom bar.
+    /// Transient: the calls that wait for the person, for their entry on the bottom bar.
     waiting: Waiting,
     /// Transient: the widgets the layout gains, such as a device's view an agent opened, each opened as a tab.
     opener: Opener,
     guard: Option<StartupGuard>,
+    /// Transient: a close of the main window that asks about the unsaved projects first (PLAT-8).
+    quitting: Option<quit::Quitting>,
     /// Transient: the socket agents connect to, open as long as the window.
     #[cfg(not(target_arch = "wasm32"))]
     agents: Option<sw_serve::McpHost>,
@@ -146,23 +158,18 @@ impl App {
         let limits = sw_commands::Limits::of(&layered.settings().session, machine_ram());
         let calls = crate::session::promise_settings(&layered.settings().calls);
         let (session, calls, no_project) = Session::for_this_user(root, limits, layered.settings().session.threads, calls)?;
-        #[cfg(not(target_arch = "wasm32"))]
         let found = session.find_devices();
-        // TODO(PLAT-9): put the shell's own arrangement beside the project windows' (`arrange.rs`), on ve_app's
-        // `Shell::arrangement` and `Shell::arrange` once vhrd_egui has them.
         #[cfg(not(target_arch = "wasm32"))]
         let mcp = layered.settings().mcp;
         let mut app = Self::with_session(cc, guard, options, (session, calls), layered);
         if let Some(error) = no_project {
             app.warn(error);
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            if let Err(error) = found {
-                app.warn(format!("No device is found: the port to the WireWeaver hub did not start: {error}"));
-            }
-            app.take_agents(mcp, sw_serve::socket_dir());
+        if let Err(error) = found {
+            app.warn(format!("No device is found: the port to the WireWeaver hub did not start: {error}"));
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        app.take_agents(mcp, sw_serve::socket_dir());
         // a test's app, made from a session, has no 3D mouse: it would reach the system's spacenavd
         #[cfg(unix)]
         crate::puck::Puck::start_default(&cc.egui_ctx);
@@ -184,7 +191,7 @@ impl App {
         let (options, logo) = shell_options(&cc.egui_ctx, options, calls.clone(), slow_frame);
         let settings: Settings = cc.storage.and_then(|s| eframe::get_value(s, eframe::APP_KEY)).unwrap_or_default();
         // Every widget takes the session's commands and the render state from the shared context.
-        let cx = sw_panels::context(session.commands().clone(), calls.clone(), cc.wgpu_render_state.clone());
+        let cx = sw_panels::context(session.commands().clone(), calls.clone(), (cc.egui_ctx.clone(), cc.wgpu_render_state.clone()));
         let shell = Shell::new(cc, cx, options());
         if let Some(moved) = guard.as_ref().and_then(|g| g.recovered.as_ref()) {
             shell.messages().push(Message::new(
@@ -196,18 +203,10 @@ impl App {
                 ),
             ));
         }
-        for problem in layered.problems() {
-            shell.messages().push(Message::new(Tone::Warn, format!("Settings: {problem}")));
-        }
         let bursts_given = layered.settings().bursts.clone();
         let session_given = (layered.settings().session, machine_ram());
-        for problem in session.commands().use_bursts_presets(&bursts_given) {
-            shell.messages().push(Message::new(Tone::Warn, format!("Settings: {problem}")));
-        }
         let commands = session.commands().clone();
-        commands.use_session_settings(layered.settings().session);
-        commands.use_analysis_settings(layered.settings().analysis);
-        commands.use_agents_settings(layered.settings().agents());
+        start::give_settings(&commands, &layered, &shell);
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         #[cfg(not(target_arch = "wasm32"))]
         let picker = Some(Arc::new(sw_session_ui::Dialog) as Arc<dyn Picker>);
@@ -220,8 +219,13 @@ impl App {
             picker,
             folders: Folders::new(settings.projects_folder.clone(), settings.audio_folder.clone()),
         };
-        let main =
-            Window::new(shell, (&commands, &calls), tabs, dialogs.clone(), &layered).recovering(commands.caller().promises(calls.clone()));
+        let mut main = Window::new(shell, (&commands, &calls), tabs, dialogs.clone(), &layered)
+            .recovering(commands.caller().promises(calls.clone()))
+            .telling_takes(commands.caller().promises(calls.clone()));
+        // The app starts on an empty session: the demo loop plays on the Timeline page, whichever page was left.
+        if layered.settings().start.demo_loop {
+            main.show_page(Page::Timeline);
+        }
         let now = Arc::new(move || commands.now());
         let waiting = Waiting::new(session.commands().actors().clone(), now, &cc.egui_ctx);
         let opener = Opener::new(session.commands().caller().promises(calls.clone()));
@@ -229,6 +233,7 @@ impl App {
             main,
             windows: Vec::new(),
             arrangements,
+            opened: Vec::new(),
             options,
             render_state: cc.wgpu_render_state.clone(),
             calls,
@@ -239,6 +244,7 @@ impl App {
             session,
             waiting,
             guard,
+            quitting: None,
             #[cfg(not(target_arch = "wasm32"))]
             agents: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -368,6 +374,11 @@ impl App {
         &self.main.shell
     }
 
+    /// The main window's shell, to arrange its tiles.
+    pub fn shell_mut(&mut self) -> &mut Shell {
+        &mut self.main.shell
+    }
+
     /// The page the main window shows; the first until one is picked.
     pub fn page(&self) -> Page {
         self.main.page()
@@ -412,9 +423,15 @@ impl App {
         self.main.tabs.set_elsewhere(self.windowed());
     }
 
-    /// Opens each project of `kept` that no window shows in a window of its own, as a layout's load asks.
-    fn restore(&mut self, ctx: &egui::Context, kept: Vec<Kept>) {
-        for Kept { project, rect } in kept {
+    /// Arranges the main window's tiles as a layout's `arrangement` keeps them, and opens each project it keeps in a
+    /// window of its own that no window shows.
+    fn restore(&mut self, ctx: &egui::Context, arrangement: &serde_json::Value) {
+        if let Some(shell) = arrange::shell_of(arrangement)
+            && let Err(error) = self.main.shell.arrange(shell)
+        {
+            self.warn(format!("The layout's tiles could not be restored: {error}"));
+        }
+        for Kept { project, rect } in arrange::kept(arrangement) {
             if self.windows.iter().any(|window| window.path() == Some(project.as_str())) {
                 continue;
             }
@@ -464,10 +481,10 @@ impl App {
     }
 
     /// Draws each project window; one whose project closed, or that the person sent back, closes.
-    fn show_windows(&mut self, ctx: &egui::Context, badge: u32) {
+    fn show_windows(&mut self, ctx: &egui::Context, waits: crate::edit::Waits) {
         let mut index = 0;
         while let Some(window) = self.windows.get_mut(index) {
-            let asked = window.show(ctx, &mut self.layered, badge);
+            let asked = window.show(ctx, &mut self.layered, waits);
             if window.ended() {
                 let early = window.take_early();
                 self.main.tell(early);
@@ -514,8 +531,10 @@ fn shell_options(
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         let _logic = logweaver_marks::span!("app.logic");
+        self.take_opened();
         self.main.shell.host_frame(frame);
         self.main.shell.logic(ctx);
+        self.main.close_outlived();
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -526,20 +545,26 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         self.take_news(&ctx);
         crate::puck::frame(&ctx);
-        let badge = self.waiting.badge(&ctx);
+        sw_timeline_ui::allow_demo(&ctx, self.layered.settings().start.demo_loop);
+        sw_timeline_ui::give_levels(&ctx, self.layered.settings().timeline.spectrogram_levels);
+        sw_timeline_ui::give_lane_folds(&ctx, self.layered.settings().timeline);
+        let waits = crate::edit::Waits { count: self.waiting.count(), lit: self.waiting.is_lit(&ctx) };
         self.main.tabs.set_elsewhere(self.windowed());
-        let (_, asked) = self.main.frame(ui, &mut self.layered, badge);
+        let (_, asked) = self.main.frame(ui, &mut self.layered, waits);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(news) = self.main.updates.as_mut().and_then(|u| u.take_start(&mut self.settings.last_release)) {
             self.main.shell.messages().push(Message::new(Tone::Good, news));
         }
         self.follow_settings();
         self.follow_asked(&ctx, asked);
-        if let Some(kept) = self.arrangements.take() {
-            self.restore(&ctx, kept);
+        if let Some(arrangement) = self.arrangements.take() {
+            self.restore(&ctx, &arrangement);
         }
-        self.show_windows(&ctx, badge);
-        self.arrangements.tell(self.windows.iter().filter_map(ProjectWindow::kept).collect());
+        self.show_windows(&ctx, waits);
+        self.lay_out_opened(&ctx);
+        self.close_asked(&ctx);
+        self.ask_before_quit(&ctx);
+        self.arrangements.answer(&self.main, &self.windows);
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
@@ -547,6 +572,10 @@ impl eframe::App for App {
         self.settings.projects_folder = self.dialogs.folders.of(PickKind::Project);
         self.settings.audio_folder = self.dialogs.folders.of(PickKind::Audio);
         eframe::set_value(storage, eframe::APP_KEY, &self.settings);
+    }
+
+    fn on_exit(&mut self) {
+        self.quit();
     }
 
     fn persist_egui_memory(&self) -> bool {

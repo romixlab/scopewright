@@ -1,22 +1,24 @@
 name: Release
 
 # The release packages of Scopewright (PLAT-45): the app and its launcher for x86_64 and aarch64 Linux and x86_64
-# Windows, each with a .sha256 and a build attestation, and the channel's manifest, not signed yet. Windows also gets
-# its installer, Scopewright-VERSION-setup.exe (PLAT-52), which a smoke job installs, updates, switches back and
-# uninstalls on windows-latest before any release is drafted. install.sh (PLAT-51) goes beside them, after it
-# installed the x86_64 Linux package in clean Ubuntu and Arch containers.
+# Windows, scopewright-VERSION-TARGET.tar.gz or .zip, each with a .sha256 and a build attestation, and the channel's
+# manifest, not signed yet. Windows also gets its installer, Scopewright-VERSION-setup.exe (PLAT-52), which a smoke
+# job installs, updates, switches back and uninstalls on windows-latest before any release is drafted. install.sh
+# (PLAT-51), stamped with the version, goes beside them, after it installed the x86_64 Linux package in clean Ubuntu
+# and Arch containers.
 #
 # - A tag vX.Y.Z makes a draft stable release, vX.Y.Z-beta.N a draft beta prerelease. The tag must name the version
 #   in Cargo.toml and a commit of next whose CI run passed.
-# - A push to any branch that changes this file, the installer or the code it runs is a dry run: every package,
-#   checksum, attestation, the manifest, the smoke test and the install checks, kept as the run's artifacts. It creates no release and
-#   pushes no tag.
+# - A push to any branch but main that changes this file, the installer or the code it runs is a dry run: every
+#   package, checksum, attestation, the manifest, the smoke test and the install checks, kept as the run's artifacts.
+#   It creates no release and pushes no tag.
 # - Signing the manifest and publishing the draft is the release signing step on the owner's PC.
 
 on:
   push:
     tags: ["v*"]
-    branches: ["**"]
+    # main only fast-forwards to commits of next, whose dry run already ran
+    branches: ["**", "!main"]
     # path filters hold for branch pushes only: every tag push runs
     paths:
       - ".github/workflows/release.yml"
@@ -102,7 +104,7 @@ jobs:
       run:
         shell: bash
     env:
-      PACKAGE: scopewright-${{ matrix.target }}.${{ matrix.archive }}
+      PACKAGE: scopewright-${{ needs.meta.outputs.version }}-${{ matrix.target }}.${{ matrix.archive }}
       SETUP: Scopewright-${{ needs.meta.outputs.version }}-setup.exe
       VERSION: ${{ needs.meta.outputs.version }}
       EXE: ${{ matrix.exe }}
@@ -196,11 +198,11 @@ jobs:
           cargo test --locked -p sw_launch --test it --
           --ignored --exact installer::the_installer_installs_updates_switches_and_uninstalls
 
-  # install.sh in a clean system, from the package just built: the self-check through the launcher, the menu entry
-  # and icon in place, and an uninstall that leaves none of them (PLAT-51)
+  # The stamped install.sh in a clean system, from the package just built: the self-check through the launcher, the
+  # menu entry and icon in place, and an uninstall that leaves none of them (PLAT-51)
   install:
     name: install on ${{ matrix.image }}
-    needs: build
+    needs: [build, manifest]
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}
     permissions:
@@ -225,8 +227,12 @@ jobs:
         with:
           name: package-x86_64-unknown-linux-gnu
           path: dist
-      - name: Run install.sh as a person would, fetching from the downloaded packages
-        run: SCOPEWRIGHT_DOWNLOAD="file://$PWD/dist" sh deploy/install.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: manifest
+          path: dist
+      - name: Run the release's install.sh as a person would, fetching from the downloaded packages
+        run: SCOPEWRIGHT_DOWNLOAD="file://$PWD/dist" sh dist/install.sh
       - name: Start the self-check and the version through the launcher on PATH
         run: |
           export PATH="$HOME/.local/bin:$PATH"
@@ -276,14 +282,15 @@ jobs:
           --serial "$GITHUB_RUN_NUMBER" --base-url "$REPO_URL/releases/download/$TAG"
           --notes-url "$REPO_URL/blob/$TAG/CHANGELOG.md" --published "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           --out "dist/$CHANNEL.json"
-          x86_64-unknown-linux-gnu=dist/scopewright-x86_64-unknown-linux-gnu.tar.gz
-          aarch64-unknown-linux-gnu=dist/scopewright-aarch64-unknown-linux-gnu.tar.gz
-          x86_64-pc-windows-msvc=dist/scopewright-x86_64-pc-windows-msvc.zip
+          x86_64-unknown-linux-gnu=dist/scopewright-$VERSION-x86_64-unknown-linux-gnu.tar.gz
+          aarch64-unknown-linux-gnu=dist/scopewright-$VERSION-aarch64-unknown-linux-gnu.tar.gz
+          x86_64-pc-windows-msvc=dist/scopewright-$VERSION-x86_64-pc-windows-msvc.zip
       - name: Check every package against its checksum
         run: cd dist && sha256sum -c ./*.sha256 && cat "$CHANNEL.json"
-      # releases/latest/download/install.sh then fetches the script of the newest stable release
-      - name: Add install.sh beside the packages
-        run: cp deploy/install.sh dist/
+      # releases/latest/download/install.sh then fetches the script of the newest stable release, which fetches
+      # that release's package by its version
+      - name: Add install.sh beside the packages, stamped with the version
+        run: sed "s/@VERSION@/$VERSION/" deploy/install.sh > dist/install.sh && ! grep -q @VERSION@ dist/install.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: manifest

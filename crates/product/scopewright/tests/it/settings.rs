@@ -7,7 +7,7 @@ use scopewright::{Layered, Sources};
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::{Command, Output};
-use sw_settings::{McpSettings, Settings};
+use sw_settings::{McpSettings, Settings, StartSettings};
 use vc_settings::Files;
 
 use crate::settled::TestSession;
@@ -107,6 +107,12 @@ fn config_show_names_the_origin_of_each_value() {
         r#"analysis.bursts.added = "compute"  # default"#.to_owned(),
         r#"analysis.rate.save = "always"  # default"#.to_owned(),
         r#"analysis.rate.added = "compute"  # default"#.to_owned(),
+        r#"analysis.filter.save = "always"  # default"#.to_owned(),
+        r#"analysis.filter.added = "compute"  # default"#.to_owned(),
+        r#"analysis.heat_map.save = "always"  # default"#.to_owned(),
+        r#"analysis.heat_map.added = "compute"  # default"#.to_owned(),
+        r#"analysis.operator.save = "always"  # default"#.to_owned(),
+        r#"analysis.operator.added = "compute"  # default"#.to_owned(),
         r#"updates.mode = "download"  # default"#.to_owned(),
         r#"updates.channel = "stable"  # default"#.to_owned(),
         "updates.check_interval_hours = 24  # default".to_owned(),
@@ -116,6 +122,10 @@ fn config_show_names_the_origin_of_each_value() {
         "updates.connect_timeout = 10  # default".to_owned(),
         "updates.manifest_timeout = 30  # default".to_owned(),
         "updates.stall_timeout = 30  # default".to_owned(),
+        "start.demo_loop = true  # default".to_owned(),
+        r#"timeline.spectrogram_levels = "all"  # default"#.to_owned(),
+        "timeline.fold_lanes = true  # default".to_owned(),
+        "timeline.folded_height = 22  # default".to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }
@@ -241,7 +251,7 @@ impl Home {
         let files = Files { user: Some(self.file()), ..Files::default() };
         let env: Vec<(String, OsString)> = env.iter().map(|(k, v)| ((*k).to_owned(), (*v).into())).collect();
         let var = |name: &str| env.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
-        let sets = sets.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+        let sets = sets.iter().chain([&crate::ui::NO_DEMO]).map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
         let sources = Sources::new(&tool, files, var, sets);
         Layered::load(tool, sources)
     }
@@ -276,7 +286,7 @@ fn the_agents_switch_writes_the_user_file_and_keeps_its_comments() {
     let mut h = agents_page(home.layered(&[], &[]));
     assert!(!h.state().settings().settings().mcp.socket, "the file turned it off");
     h.get_by_label("mcp.socket");
-    h.get_by_role(Role::CheckBox).click();
+    crate::ui::setting_switch(&h).click();
     h.run_steps(4);
     assert!(h.state().settings().settings().mcp.socket, "on again");
     assert_eq!(home.text(), "# mine\n[mcp]\nsocket = true # off on this laptop\n");
@@ -296,6 +306,51 @@ fn a_number_typed_on_the_page_is_saved_and_reset_takes_it_out() {
     assert!(!home.text().contains("batch_max"), "{}", home.text());
 }
 
+/// The Timeline page of the Settings window sets the levels spectrograms show (TL-304): the file holds the choice, and
+/// the lane's menu names it.
+#[test]
+fn the_spectrogram_levels_set_on_the_timeline_page_reach_the_lanes() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let session = TestSession::new("roman", [1; 16]);
+    crate::analysis::spectrogram(&session, dir.path());
+    let home = Home::with("");
+    let mut h = app_started(session, home.layered(&[], &[]));
+    // tall enough for the whole lane menu
+    h.set_size(egui::vec2(1100.0, 1500.0));
+    h.state_mut().open_settings("timeline");
+    h.run_steps(4);
+    enter(&mut h, "all", "60 dB");
+    h.run_steps(4);
+    assert_eq!(home.text(), "[timeline]\nspectrogram_levels = \"60 dB\"\n");
+    // the window covers the lanes: its own Close, the topmost one
+    let close = h.get_all_by_label("Close").min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+    close.expect("the Settings window's").click();
+    h.run_steps(4);
+    let lowest = h.get_all_by_label("Lane settings").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+    lowest.expect("the spectrogram's lane").click();
+    crate::keep::until(&mut h, "the lane's menu shows the setting", |h| {
+        h.query_by_label("Levels shown")
+            .is_some_and(|bar| bar.accesskit_node().value().as_deref() == Some("60"))
+    });
+}
+
+/// The Timeline page sets how high a folded lane is (TL-318): 16 to 32 points, anything else is refused and kept out of
+/// the file.
+#[test]
+fn a_folded_lanes_height_set_on_the_timeline_page_stays_within_its_limits() {
+    let home = Home::with("");
+    let mut h = agents_page(home.layered(&[], &[]));
+    h.state_mut().open_settings("timeline");
+    h.run_steps(4);
+    enter(&mut h, "22", "28");
+    h.run_steps(4);
+    assert_eq!(h.state().settings().settings().timeline.folded_height.points(), 28);
+    assert_eq!(home.text(), "[timeline]\nfolded_height = 28\n");
+    enter(&mut h, "28", "90");
+    h.run_steps(4);
+    assert_eq!(home.text(), "[timeline]\nfolded_height = 28\n", "90 is refused");
+}
+
 #[test]
 fn a_value_the_setting_does_not_take_is_a_warning_and_nothing_is_written() {
     let home = Home::with("[mcp]\nbatch_max = 77\n");
@@ -310,7 +365,7 @@ fn a_value_the_setting_does_not_take_is_a_warning_and_nothing_is_written() {
 fn a_setting_a_later_layer_decides_is_shown_with_why_it_cannot_change_here() {
     let home = Home::with("");
     let h = agents_page(home.layered(&[("SCOPEWRIGHT_MCP_SOCKET", "false")], &[("mcp.batch_max", "4")]));
-    assert!(h.get_by_role(Role::CheckBox).accesskit_node().is_disabled(), "the variable decides it");
+    assert!(crate::ui::setting_switch(&h).accesskit_node().is_disabled(), "the variable decides it");
     h.get_by_label_contains("Comes from the environment SCOPEWRIGHT_MCP_SOCKET");
     h.get_by_label_contains("Comes from the flag --set");
     assert_eq!(h.state().settings().settings().mcp.batch_max.get(), 4);
@@ -320,7 +375,8 @@ fn a_setting_a_later_layer_decides_is_shown_with_why_it_cannot_change_here() {
 fn a_bad_value_at_the_start_is_a_warning_and_the_default_stays() {
     let home = Home::with("[mcp]\nbatch_max = 0\n");
     let layered = home.layered(&[], &[]);
-    assert_eq!(*layered.settings(), Settings::default(), "the bad value is left out");
+    let quiet = Settings { start: StartSettings { demo_loop: false }, ..Settings::default() };
+    assert_eq!(*layered.settings(), quiet, "the bad value is left out; the demo loop is off in every app test");
     let mut h = app_started(TestSession::new("roman", [1; 16]), layered);
     h.run_steps(4);
     h.get_by_label_contains(&format!("Settings: {}:2: `mcp.batch_max`", home.file().display()));

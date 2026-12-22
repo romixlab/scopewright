@@ -29,7 +29,7 @@ fn beside(ctx: &egui::Context) -> Placed {
 pub(crate) struct ProjectWindow {
     window: Window,
     /// The window's connection, which leaves when this drops.
-    _connection: sw_commands::Window,
+    connection: sw_commands::Window,
     viewport: egui::ViewportId,
     /// Where to open, until the window was drawn once.
     at: Option<Placed>,
@@ -63,7 +63,7 @@ impl ProjectWindow {
         let at = at.unwrap_or_else(|| beside(ctx));
         let commands = connection.commands().clone();
         let key = format!("project-window-{}", connection.connection().0);
-        let cx = sw_panels::context(commands.clone(), calls.clone(), render_state);
+        let cx = sw_panels::context(commands.clone(), calls.clone(), (ctx.clone(), render_state));
         let options = options.persist(false).scope(key.clone());
         let shell = Shell::with_load(ctx, None, cx, options);
         let tabs = match first {
@@ -72,7 +72,7 @@ impl ProjectWindow {
         };
         Self {
             window: Window::new(shell, (&commands, &calls), tabs, dialogs, layered),
-            _connection: connection,
+            connection,
             viewport: egui::ViewportId::from_hash_of(&key),
             at: Some(at),
             rect: Some(at),
@@ -89,6 +89,33 @@ impl ProjectWindow {
     /// The session the window shows.
     pub(crate) fn session(&self) -> Option<SessionId> {
         self.window.tabs.only_session()
+    }
+
+    /// Whether the window shows session `id`, or opened its project and reads it now.
+    pub(crate) fn shows(&self, id: SessionId) -> bool {
+        // Until its caller joined the session it was made for, the window is bound to another.
+        let bound = self.session().is_none() || self.window.tabs.joined();
+        self.session() == Some(id) || (bound && self.connection.commands().focused() == id)
+    }
+
+    /// Where the window was last, as the system said.
+    pub(crate) fn rect(&self) -> Option<Placed> {
+        self.rect
+    }
+
+    /// The window's shell, which holds its tiles.
+    pub(crate) fn shell(&self) -> &Shell {
+        &self.window.shell
+    }
+
+    /// The window's shell, to arrange its tiles.
+    pub(crate) fn shell_mut(&mut self) -> &mut Shell {
+        &mut self.window.shell
+    }
+
+    /// The keeping of the window's session, which asks before the app quits.
+    pub(crate) fn keeper_mut(&mut self) -> &mut sw_session_ui::Keeper {
+        &mut self.window.keeper
     }
 
     /// Whether the window's session closed.
@@ -118,7 +145,7 @@ impl ProjectWindow {
 
     /// Takes the window's news and draws it in its viewport, once its connection joined its session; what the
     /// person asked of the app there. A close of the OS window asks [Asked::Back].
-    pub(crate) fn show(&mut self, ctx: &egui::Context, layered: &mut Layered, badge: u32) -> Vec<Asked> {
+    pub(crate) fn show(&mut self, ctx: &egui::Context, layered: &mut Layered, waits: crate::edit::Waits) -> Vec<Asked> {
         let notices = self.window.poll(ctx);
         let (Some(id), true) = (self.session(), self.window.tabs.joined()) else {
             self.early.extend(notices);
@@ -132,9 +159,10 @@ impl ProjectWindow {
             builder = builder.with_position(at.min).with_inner_size(at.size());
         }
         let window = &mut self.window;
-        let (asked, rect) = ctx.show_viewport_immediate(self.viewport, builder, |ui, _class| {
-            let (out, mut asked) = window.frame(ui, layered, badge);
-            if out.closing {
+        let (asked, rect) = ctx.show_viewport_immediate(self.viewport, builder, |ui, class| {
+            let (out, mut asked) = window.frame(ui, layered, waits);
+            // drawn inside the main window, it sees that window's close, which is the app's
+            if out.closing && class != egui::ViewportClass::EmbeddedWindow {
                 asked.push(Asked::Back);
             }
             (asked, ui.ctx().input(|input| input.viewport().outer_rect))

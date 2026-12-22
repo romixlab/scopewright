@@ -1,5 +1,5 @@
 //! `session.analyses`: the analyses of the caller's session's tracks, run as jobs: spectrograms (TL-10), bursts
-//! (TL-15) and rates (TL-17), one set of commands for every kind.
+//! (TL-15), rates (TL-17), filter tracks (TL-263) heat maps (TL-264) and operators on a series (TL-283), one set of commands for every kind.
 
 use super::{Reply, SessionArea};
 use crate::lock::locked;
@@ -12,7 +12,7 @@ use sw_jobs::Offer;
 use sw_session_api::SessionError;
 use sw_session_api::{
     ANALYSES_MAX, AnalysisInfoOwned, AnalysisKind, AnalysisOfferOwned, AnalysisPresetOwned, AnalysisSettingsOwned, JobId, JobStateOwned,
-    OFFERS_MAX, PRESETS_MAX, ResultLane, SpectrogramInfo,
+    OFFERS_MAX, PRESETS_MAX, ResultLane, SPLIT_CHANNELS_MAX, SpectrogramInfo,
 };
 use wire_weaver::CallContext;
 #[cfg(target_arch = "wasm32")]
@@ -51,13 +51,21 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         self.begin(cx, (track, None, Some(span)), settings)
     }
 
+    async fn split(&self, cx: &CallContext, track: TrackRef) -> Reply<MaxLen<Vec<TrackRef>, SPLIT_CHANNELS_MAX>> {
+        let session = self.area.analysed(cx, track)?;
+        sw_jobs::operator::split((&session, self.area.me(cx)?), track)
+    }
+
     async fn list(&self, cx: &CallContext) -> Reply<MaxLen<Vec<AnalysisInfoOwned>, ANALYSES_MAX>> {
         let session = self.area.session(cx);
         let list = spectrograms(&session)
             .into_iter()
             .map(AnalysisInfoOwned::Spectrogram)
             .chain(sw_jobs::bursts::list(&*session).into_iter().map(AnalysisInfoOwned::Bursts))
-            .chain(sw_jobs::rate::list(&*session).into_iter().map(AnalysisInfoOwned::Rate));
+            .chain(sw_jobs::rate::list(&*session).into_iter().map(AnalysisInfoOwned::Rate))
+            .chain(sw_jobs::filter::list(&*session).into_iter().map(AnalysisInfoOwned::Filter))
+            .chain(sw_jobs::heat_map::list(&*session).into_iter().map(AnalysisInfoOwned::HeatMap))
+            .chain(sw_jobs::operator::list(&*session).into_iter().map(AnalysisInfoOwned::Operator));
         Ok(MaxLen::new(list.collect()).expect("the session keeps at most ANALYSES_MAX"))
     }
 
@@ -67,6 +75,9 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
             AnalysisKind::Spectrogram => drop_spectrogram(&session, (track, lane)),
             AnalysisKind::Bursts => sw_jobs::bursts::drop_one(&*session, (track, lane)),
             AnalysisKind::Rate => sw_jobs::rate::drop_one(&*session, (track, lane)),
+            AnalysisKind::Filter => sw_jobs::filter::drop_one(&*session, (track, lane)),
+            AnalysisKind::HeatMap => sw_jobs::heat_map::drop_one(&*session, (track, lane)),
+            AnalysisKind::Operator => sw_jobs::operator::drop_one(&*session, (track, lane)),
             AnalysisKind::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
         }
     }
@@ -85,6 +96,9 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
             bursts: sw_jobs::bursts::list(&*session),
             presets: locked(&self.area.process.analysis_presets).clone(),
             rates: sw_jobs::rate::list(&*session),
+            filters: sw_jobs::filter::list(&*session),
+            heat_maps: sw_jobs::heat_map::list(&*session),
+            operators: sw_jobs::operator::list(&*session),
             running: session
                 .work
                 .jobs()
@@ -117,6 +131,9 @@ impl AnalysesLevel<'_> {
             AnalysisSettingsOwned::Spectrogram(settings) => spectrogram(me, on, settings),
             AnalysisSettingsOwned::Bursts(settings) => sw_jobs::bursts::start(me, on, settings),
             AnalysisSettingsOwned::Rate(settings) => sw_jobs::rate::start(me, on, settings),
+            AnalysisSettingsOwned::Filter(settings) => sw_jobs::filter::start(me, on, settings),
+            AnalysisSettingsOwned::HeatMap(settings) => sw_jobs::heat_map::start(me, on, settings),
+            AnalysisSettingsOwned::Operator(settings) => sw_jobs::operator::start(me, on, settings),
             AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
         }
     }

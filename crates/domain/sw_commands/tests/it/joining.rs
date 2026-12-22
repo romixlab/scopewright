@@ -14,7 +14,7 @@ use sw_session_api::{Project as _, Session as _, Tapes as _};
 const PIECES: usize = 2;
 
 /// Creates an empty project kept as a folder of pieces at `folder`, as Scopewright 0.28 and earlier made them.
-fn folder_project(folder: &Path) {
+pub(crate) fn folder_project(folder: &Path) {
     let mut options = ProjectOptions::new(Actor { id: ActorId(0), session: 0 }, "scopewright");
     options.layout = ProjectLayout::Pieces;
     ProjectFile::create(folder, options).expect("a folder project");

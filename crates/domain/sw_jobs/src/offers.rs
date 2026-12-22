@@ -1,4 +1,5 @@
-//! What a track's lane offers to analyse (TL-10, TL-15, TL-17): the Analyse submenu's entries, also for a track that
+//! What a track's lane offers to analyse (TL-10, TL-15, TL-17): the Analyse submenu's entries and a series lane's
+//! Operators (TL-283), also for a track that
 //! has a result of that kind already (TL-249), and a result's own entries — its settings, ticked where they hold,
 //! Compute for the runs that wait (TL-244) and Remove — for a track that is one.
 //!
@@ -8,18 +9,18 @@
 //! A selection's menu offers Analyse span (TL-255): [span_offers] lists, per track the selection covers, the analyses
 //! its lane offers, each to run over the selected span alone with `session.analyses.start_span`.
 
-use crate::analysis::{Kind, lane};
+use crate::analysis::{Kind, lane, runs_over};
+use crate::offer::{ANALYSE, Offer};
 use crate::{bursts, rate};
-use std::collections::BTreeSet;
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::Store;
-use sw_session_api::{AnalysisPresetOwned, BurstsInfo, JobId, RateInfoOwned, ResultLane, SpectrogramInfo};
-use ww_si::Nanos;
-use ww_si::exact_units::prefix::Micro;
+use sw_producers::series::Series;
+use sw_session_api::{
+    AnalysisPresetOwned, BurstsInfo, FilterInfoOwned, HeatMapInfoOwned, JobId, OperatorInfoOwned, RateInfoOwned, ResultLane,
+    SpectrogramInfo,
+};
 
-/// The submenu of analyses on a track's lane.
-pub const ANALYSE: &str = "Analyse";
 /// The submenu of a selection's analyses (TL-255).
 pub const ANALYSE_SPAN: &str = "Analyse span";
 /// What begins the id of an Analyse span entry; the track's id and the analysis' own id follow: `span/<track>/<id>`.
@@ -28,23 +29,6 @@ pub const SPAN_PREFIX: &str = "span/";
 pub const TABLE: &str = "analyse.table";
 /// The id of Analyse ▸ Histogram.
 pub const HISTOGRAM: &str = "analyse.histogram";
-
-/// One entry a track's lane offers: a command of the session, or a result's own setting, ticked where it holds.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Offer {
-    /// The host's name of the command, reported back when it is chosen.
-    pub id: String,
-    /// What the entry says, a verb first.
-    pub label: String,
-    /// What it does, shown on hover.
-    pub hover: String,
-    /// Why it does nothing now and what would let it; `None`: it can be chosen.
-    pub off: Option<String>,
-    /// The submenus it sits in, outermost first (`["Analyse"]`); empty: the menu itself.
-    pub menu: Vec<String>,
-    /// For a choice among others, whether it holds now: shown ticked; `None`: a command.
-    pub checked: Option<bool>,
-}
 
 /// What the session's analyses are, for a lane's menu and `session.analyses.offers` alike.
 #[derive(Debug, Default, Clone)]
@@ -57,15 +41,22 @@ pub struct Known {
     pub presets: Vec<AnalysisPresetOwned>,
     /// The session's rates.
     pub rates: Vec<RateInfoOwned>,
+    /// The session's filter tracks.
+    pub filters: Vec<FilterInfoOwned>,
+    /// The session's heat maps.
+    pub heat_maps: Vec<HeatMapInfoOwned>,
+    /// The session's operators on series tracks.
+    pub operators: Vec<OperatorInfoOwned>,
     /// The jobs that run.
     pub running: Vec<JobId>,
 }
 
 /// The entries the lane of `track` offers, of `store`: a result's own settings and Remove where `track` is one, and
-/// the Analyse submenu's entries where `track` is a sound, a series or an events track.
+/// the Analyse and Operators submenus' entries, those that do not apply to `track`'s kind off with the reason.
 pub fn of(store: &Store, track: TrackId, known: &Known) -> Vec<Offer> {
     let mut entries = own_entries(known, store, track);
     entries.extend(analyse_entries(store, track));
+    entries.extend(crate::operator::operator_entries(store, track, &known.operators));
     entries
 }
 
@@ -83,7 +74,8 @@ pub fn span_offers(captures: &Captures, span: TimeRange, named: &[(TrackId, Stri
         let covered = runs_over(store, *track)
             .into_iter()
             .any(|run| crate::analysis::span::shown_covers(captures, TrackRef { run, track: *track }, span));
-        let analyses = analyse_entries(store, *track).into_iter().filter_map(|entry| span_entry(entry, span, *track));
+        let applies = analyse_entries(store, *track).into_iter().filter(|entry| entry.off.is_none());
+        let analyses = applies.filter_map(|entry| span_entry(entry, span, *track));
         entries.extend(analyses.map(|entry| {
             Offer {
                 menu: menu.clone(),
@@ -103,16 +95,25 @@ pub fn span_chosen(id: &str) -> Option<(TrackId, &str)> {
 }
 
 /// The Analyse span entry over `span` of `track` that stands for its lane's Analyse `entry`; `None` for an entry that
-/// opens a view, such as a table.
+/// opens a view, such as a table, but the Spectrum view, which reads the selection.
 fn span_entry(entry: Offer, span: TimeRange, track: TrackId) -> Option<Offer> {
     let what = match entry.id.as_str() {
         #[cfg(not(target_arch = "wasm32"))]
         crate::spectrogram::SPECTROGRAM => "spectrogram",
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::spectrum::SPECTRUM => {
+            let hover = crate::spectrum::span_hover(&crate::words::span_words(span));
+            return Some(Offer {
+                id: format!("{SPAN_PREFIX}{}/{}", track.0, entry.id),
+                hover,
+                ..entry
+            });
+        }
         bursts::BURSTS => "bursts",
         rate::RATE => "rate",
         _ => return None,
     };
-    let over = crate::heads::span_words(span);
+    let over = crate::words::span_words(span);
     Some(Offer {
         id: format!("{SPAN_PREFIX}{}/{}", track.0, entry.id),
         hover: format!(
@@ -123,16 +124,6 @@ fn span_entry(entry: Offer, span: TimeRange, track: TrackId) -> Option<Offer> {
     })
 }
 
-/// The runs that draw on the lane of `track` in `store`: those its puts show, then those this process writes that
-/// hold it, such as a recording that runs.
-pub fn runs_over(store: &Store, track: TrackId) -> Vec<RunId> {
-    let Ok(shown) = store.snapshot() else { return Vec::new() };
-    let put: BTreeSet<_> = shown.layers(track).iter().map(|layer| layer.run).collect();
-    let written = shown.runs.iter().filter(|(run, written)| !put.contains(run) && written.tracks.contains_key(&track));
-    let written: Vec<RunId> = written.map(|(run, _)| *run).collect();
-    put.into_iter().chain(written).collect()
-}
-
 /// The entries of the lane of `track` that is an analysis' result: its settings, Compute and Remove. None for another
 /// lane.
 fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
@@ -140,14 +131,14 @@ fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(spectrogram) = known.spectrograms.iter().find(|s| s.output.track == track) {
         let parts = parts(known.spectrograms.iter().map(|s| (s.input, s.lane)), (spectrogram.input.track, spectrogram.lane));
-        let rate = crate::spectrogram::rate_of(store, spectrogram.input);
-        let mut entries = crate::spectrogram::settings_entries(spectrogram, running(spectrogram.job), rate);
+        let input = Series::of(store, (spectrogram.input.run, spectrogram.input.track));
+        let mut entries = crate::spectrogram::settings_entries(spectrogram, running(spectrogram.job), input.as_ref());
         let compute = (crate::spectrogram::COMPUTE, &crate::spectrogram::KIND);
         entries.push(compute_entry(compute, (store, spectrogram.input.track), &parts));
         return entries;
     }
     if let Some(found) = known.bursts.iter().find(|b| b.output.track == track) {
-        let channels = crate::Bursts::channels_of(store, (found.input.run, found.input.track));
+        let channels = Series::of(store, (found.input.run, found.input.track)).map(|series| series.channels.get());
         let parts = parts(known.bursts.iter().map(|b| (b.input, b.lane)), (found.input.track, found.lane));
         let mut entries = bursts::settings_entries(found, &known.presets, running(found.job), channels);
         entries.push(compute_entry((bursts::COMPUTE, &bursts::KIND), (store, found.input.track), &parts));
@@ -157,6 +148,26 @@ fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
         let parts = parts(known.rates.iter().map(|r| (r.input, r.lane)), (found.input.track, found.lane));
         let mut entries = rate::settings_entries(found, running(found.job));
         entries.push(compute_entry((rate::COMPUTE, &rate::KIND), (store, found.input.track), &parts));
+        return entries;
+    }
+    if let Some(found) = known.filters.iter().find(|f| f.output.track == track) {
+        let parts = parts(known.filters.iter().map(|f| (f.input, f.lane)), (found.input.track, found.lane));
+        let mut entries = crate::filter::settings_entries(found);
+        entries.push(compute_entry((crate::filter::COMPUTE, &crate::filter::KIND), (store, found.input.track), &parts));
+        return entries;
+    }
+    if let Some(found) = known.heat_maps.iter().find(|h| h.output.track == track) {
+        let parts = parts(known.heat_maps.iter().map(|h| (h.input, h.lane)), (found.input.track, found.lane));
+        let mut entries = crate::heat_map::settings_entries(found);
+        let compute = (crate::heat_map::COMPUTE, &crate::heat_map::KIND);
+        entries.push(compute_entry(compute, (store, found.input.track), &parts));
+        return entries;
+    }
+    if let Some(found) = known.operators.iter().find(|o| o.output.track == track) {
+        let parts = parts(known.operators.iter().map(|o| (o.input, o.lane)), (found.input.track, found.lane));
+        let mut entries = crate::operator::settings_entries();
+        let compute = (crate::operator::COMPUTE, &crate::operator::KIND);
+        entries.push(compute_entry(compute, (store, found.input.track), &parts));
         return entries;
     }
     Vec::new()
@@ -194,22 +205,41 @@ fn compute_entry<S>((id, kind): (&str, &Kind<S>), (store, track): (&Store, Track
     }
 }
 
-/// The Analyse entries of the lane of `track`: Spectrogram of a sound, Bursts of a series, Rate of events. One the lane
-/// has already is offered again: another result lane beside it (TL-249).
+/// Why a series' analyses are off on a lane of another kind.
+const SERIES_ONLY: &str = "Only a series of numbers has a spectrum or bursts: open this menu on a lane that draws samples as a line.";
+/// Why an events track's analyses are off on a lane of another kind.
+const EVENTS_ONLY: &str = "Only events are counted and listed: open this menu on an events lane.";
+
+/// The Analyse entries of the lane of `track`: Spectrogram, Spectrum, Bursts and XY with of a series, Rate, Filter,
+/// Heat map, Table and Histogram of events. Those of another kind of lane are off, saying which lane takes them; none
+/// for a track the store does not show. One the lane has already is offered again: another result lane beside it
+/// (TL-249).
 fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
+    if runs_over(store, track).is_empty() {
+        return Vec::new();
+    }
     let mut entries = Vec::new();
+    let off = crate::series::series_of(store, track).is_none().then_some(SERIES_ONLY);
     #[cfg(not(target_arch = "wasm32"))]
-    if crate::spectrogram::sound_of(store, track).is_some() {
-        entries.push(crate::spectrogram::analyse_entry());
+    {
+        entries.push(applied(crate::spectrogram::analyse_entry(), off));
+        entries.push(applied(crate::spectrum::analyse_entry(), off));
     }
-    if bursts::series_of(store, track).is_some() {
-        entries.push(bursts::analyse_entry());
-    }
-    if rate::events_of(store, track).is_some() {
-        entries.push(rate::analyse_entry());
-        entries.extend(view_entries());
-    }
+    entries.push(applied(bursts::analyse_entry(), off));
+    entries.extend(crate::xy::analyse_entries(store, track));
+    let off = rate::events_of(store, track).is_none().then_some(EVENTS_ONLY);
+    let events = [
+        rate::analyse_entry(),
+        crate::filter::analyse_entry(),
+        crate::heat_map::analyse_entry(),
+    ];
+    entries.extend(events.into_iter().chain(view_entries()).map(|entry| applied(entry, off)));
     entries
+}
+
+/// `entry`, off for the reason `off` gives where its lane's kind does not take it.
+fn applied(entry: Offer, off: Option<&str>) -> Offer {
+    Offer { off: off.map(str::to_owned).or(entry.off), ..entry }
 }
 
 /// An events lane's Analyse ▸ Table and Histogram: each opens a widget bound to the track.
@@ -236,41 +266,4 @@ fn view_entries() -> [Offer; 2] {
              with log-log axes on a tick. A drag across the bars highlights their events here.",
         ),
     ]
-}
-
-/// An entry of submenu `menu` that is ticked when `holds`.
-pub(crate) fn choice(id: String, label: String, hover: String, (menu, holds): (&str, bool)) -> Offer {
-    Offer {
-        id,
-        label,
-        hover,
-        off: None,
-        menu: vec![menu.to_owned()],
-        checked: Some(holds),
-    }
-}
-
-/// `time` in words: "250 µs", "5 ms", "1.5 s", "10 min", "1 h"; a time of no whole microsecond in nanoseconds.
-pub fn time_words(time: Nanos<u64>) -> String {
-    let Some(micros) = time.to::<Micro, u64>() else {
-        return format!("{} ns", time.get());
-    };
-    let micros = micros.get();
-    for (unit, scale) in [("h", 3_600_000_000), ("min", 60_000_000)] {
-        if micros >= scale && micros.is_multiple_of(scale) {
-            return format!("{} {unit}", micros / scale);
-        }
-    }
-    let (unit, scale) = match micros {
-        1_000_000.. => ("s", 1_000_000),
-        1_000.. => ("ms", 1_000),
-        _ => return format!("{micros} µs"),
-    };
-    let whole = micros / scale;
-    let rest = micros % scale;
-    if rest == 0 {
-        return format!("{whole} {unit}");
-    }
-    let fraction = format!("{:0width$}", rest, width = if scale == 1_000 { 3 } else { 6 });
-    format!("{whole}.{} {unit}", fraction.trim_end_matches('0'))
 }

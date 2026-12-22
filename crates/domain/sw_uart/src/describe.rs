@@ -2,7 +2,8 @@
 //! line errors, whether its end was measured. Its fields are its text, its length and its line errors.
 
 use crate::chunks::{errors, text};
-use sw_capture::{Describe, Description, END_ESTIMATED, FieldValue, ItemKind};
+use sw_capture::END_ESTIMATED;
+use sw_describe::{Describe, Description, FieldValue, Holds, ItemKind};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_uart::RxChunkOwned;
 
@@ -26,6 +27,13 @@ pub struct ChunkDescriber;
 impl Describe for ChunkDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: CHUNK_CRATE, path: CHUNK_PATH }
+    }
+
+    fn holds(&self) -> Option<Holds> {
+        Some(Holds {
+            text: "UART bytes",
+            hover: "What the UART received, in the chunks the device sent.",
+        })
     }
 
     fn describe(&self, payload: &[u8], flags: u32, _digits: u8) -> Option<Description> {

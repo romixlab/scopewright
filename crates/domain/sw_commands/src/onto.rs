@@ -226,12 +226,11 @@ fn target(session: &Arc<Session>, track: TrackRef) -> Reply<Target> {
     let not_sound = || CallError::Api(SessionError::NotSound);
     let unknown = || CallError::Api(SessionError::Lookup { lookup: sw_api_types::LookupError::UnknownTrack });
     let (tape, _) = tapes.run(track.run).ok_or_else(unknown)?;
-    let (id, file) = sw_sound::sound_track(store, track.run).map_err(|e| sound::refused(&e))?.ok_or_else(not_sound)?;
-    if id != track.track {
-        return Err(not_sound());
-    }
+    let on_run = sw_sound::sound_tracks(store, track.run).map_err(|e| sound::refused(&e))?;
+    let (_, file) = on_run.into_iter().find(|(id, _)| *id == track.track).ok_or_else(not_sound)?;
     let sound = TrackSound::open(tapes.captures(), track.run, track.track).map_err(|e| sound::refused(&e))?;
-    let on_track = |run: &&sw_session::Run| sw_sound::sound_track(store, run.id()).ok().flatten().is_some_and(|(on, _)| on == id);
+    let on_track =
+        |run: &&sw_session::Run| sw_sound::sound_tracks(store, run.id()).is_ok_and(|on| on.iter().any(|(id, _)| *id == track.track));
     let runs = tapes.list().iter().flat_map(|tape| tape.runs());
     let end = runs.filter(on_track).filter_map(sw_session::Run::end).max().ok_or_else(not_sound)?;
     let file = MaxLen::new(calls::cut(&file, TAPE_NAME_MAX).to_owned()).expect("cut to TAPE_NAME_MAX");

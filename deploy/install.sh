@@ -1,12 +1,15 @@
 #!/bin/sh
 # Installs Scopewright into the home folder, no root needed (PLAT-51):
 #   curl -sSfL https://github.com/romixlab/scopewright/releases/latest/download/install.sh | sh
-# It downloads the release package for this machine and its checksum, checks it, unpacks it into a temporary folder
-# and runs `scopewright self install` from there; a shared library the app needs but the system lacks stops it
-# first. SCOPEWRIGHT_DOWNLOAD names another URL to fetch from, such as file:///path/to/packages.
+# It downloads its own release's package for this machine and its checksum, checks it, unpacks it into a temporary
+# folder and runs `scopewright self install` from there; a shared library the app needs but the system lacks stops
+# it first. SCOPEWRIGHT_DOWNLOAD names another URL to fetch from, such as file:///path/to/packages.
 set -eu
 
-base=${SCOPEWRIGHT_DOWNLOAD:-https://github.com/romixlab/scopewright/releases/latest/download}
+# the release workflow writes the release's version here into the install.sh it attaches
+version=@VERSION@
+case $version in @*) echo "scopewright: use the install.sh attached to a release, it names the version" >&2; exit 1 ;; esac
+base=${SCOPEWRIGHT_DOWNLOAD:-https://github.com/romixlab/scopewright/releases/download/v$version}
 case "$(uname -s) $(uname -m)" in
     "Linux x86_64") target=x86_64-unknown-linux-gnu ;;
     "Linux aarch64" | "Linux arm64") target=aarch64-unknown-linux-gnu ;;
@@ -14,7 +17,7 @@ case "$(uname -s) $(uname -m)" in
 esac
 command -v sha256sum >/dev/null || { echo "scopewright: sha256sum is missing, so the download cannot be checked" >&2; exit 1; }
 
-package=scopewright-$target.tar.gz
+package=scopewright-$version-$target.tar.gz
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 curl -sSfL -o "$tmp/$package" "$base/$package"

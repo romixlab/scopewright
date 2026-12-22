@@ -16,10 +16,16 @@ const SAMPLES: u32 = 9600;
 
 /// A sound file of a sawtooth opened as a run of the bench's session; its sound track.
 async fn sound(bench: &Bench) -> TrackRef {
+    sound_of(bench, "ice.wav", 1).await
+}
+
+/// A sound file `name` of `channels` sawtooths, interleaved, opened as a run of the bench's session; its sound track.
+async fn sound_of(bench: &Bench, name: &str, channels: u16) -> TrackRef {
     let session = bench.served.session();
-    let file = bench.root.path().join("ice.wav");
-    let samples: Vec<i64> = sw_sound_testkit::saw(16).take(usize::try_from(SAMPLES).expect("a few")).collect();
-    Clip { rate: 192_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
+    let file = bench.root.path().join(name);
+    let len = usize::try_from(SAMPLES).expect("a few") * usize::from(channels);
+    let samples: Vec<i64> = sw_sound_testkit::saw(16).take(len).collect();
+    Clip { rate: 192_000, bytes: 2 }.wav_channels(&file, channels, &samples).expect("the clip written");
     let file = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
     let opened = session.tapes().open_sound(&Bench::person(), file, None, false).await.expect("opened");
     let run = bench.read(opened).await.run;
@@ -36,15 +42,24 @@ pub(crate) async fn analysed(session: &impl sw_session_api::Session, cx: &CallCo
     AnalysesByKind::of(session.analyses().list(cx).await.expect("the analyses").into_inner())
 }
 
-/// What the session's spectrograms, bursts, their presets, the rates and the running jobs are, read the way a
-/// lane's menu reads them.
+/// What the session's spectrograms, bursts, their presets, the rates, the filters, the heat maps, the operators and the running
+/// jobs are, read the way a lane's menu reads them.
 async fn known(bench: &Bench, cx: &CallContext) -> sw_jobs::Known {
     let session = bench.served.session();
-    let AnalysesByKind { spectrograms, bursts, rates } = analysed(&session, cx).await;
+    let AnalysesByKind { spectrograms, bursts, rates, filters, heat_maps, operators } = analysed(&session, cx).await;
     let presets = session.analyses().presets(cx).await.expect("read").into_inner();
     let jobs = session.jobs().list(cx).await.expect("read").into_inner();
     let running = jobs.iter().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
-    sw_jobs::Known { spectrograms, bursts, presets, rates, running }
+    sw_jobs::Known {
+        spectrograms,
+        bursts,
+        presets,
+        rates,
+        filters,
+        heat_maps,
+        operators,
+        running,
+    }
 }
 
 /// `track`'s entries as `sw_jobs::offers::of` gives them over `bench`'s store and session, read the same way a
@@ -108,4 +123,34 @@ async fn a_sound_tracks_analyses_are_the_lanes_menu() {
         bench.served.session().analyses().offers(&cx, elsewhere).await.expect("read").is_empty(),
         "no lane, no entries"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stereo_sounds_left_channel_offers_xy_with_its_right_and_a_mono_one_says_why_not() {
+    let bench = Bench::new();
+    let cx = Bench::person();
+    let stereo = sound_of(&bench, "stereo.wav", 2).await;
+    assert_matches_the_menu(&bench, &cx, stereo.track).await;
+    let offers = menu(&bench, &cx, stereo.track).await;
+    let xy: Vec<_> = offers.iter().filter(|o| o.menu.last().map(String::as_str) == Some(sw_jobs::xy::XY_WITH)).collect();
+    let [right] = xy.as_slice() else {
+        panic!("one other channel: {offers:?}")
+    };
+    assert_eq!(
+        (right.label.as_str(), right.off.as_ref()),
+        (format!("{} · channel 2", sw_sound::LABEL).as_str(), None)
+    );
+    let store = bench.commands.captures().store().clone();
+    let pair = sw_jobs::xy::pair_of(&store, stereo.track, &right.id).expect("the entry names a pair");
+    let channel = |channel| sw_api_types::SeriesChannel { run: stereo.run, track: stereo.track, channel };
+    assert_eq!(pair, sw_api_types::TrackPair { x: channel(0), y: channel(1) });
+    assert_eq!(sw_jobs::xy::pair_of(&store, stereo.track, "analyse.xy/00000000000000ff/0"), None, "no such track");
+
+    let mono = sound(&bench).await;
+    let offers = menu(&bench, &cx, mono.track).await;
+    let xy: Vec<_> = offers.iter().filter(|o| o.menu.last().map(String::as_str) == Some(sw_jobs::xy::XY_WITH)).collect();
+    let [none] = xy.as_slice() else {
+        panic!("one entry that says why: {offers:?}")
+    };
+    assert!(none.off.is_some(), "off: its run holds one channel: {none:?}");
 }

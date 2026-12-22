@@ -313,6 +313,7 @@ async fn a_suggested_path_names_the_first_role_and_is_free() {
     let first = session.project().suggest_path(&cx).await.expect("a suggestion");
     let file = PathBuf::from(first.0.as_str());
     assert_eq!(file.parent(), Some(bench.root.path().join("projects").as_path()), "in the projects folder");
+    assert!(bench.root.path().join("projects").is_dir(), "made, so the save dialog opens in it");
     let name = file.file_name().and_then(|name| name.to_str()).expect("a name");
     assert!(name.starts_with("pw0-") && name.ends_with(".wwt"), "the role and the date: {name}");
     session.project().save_as(&cx, first.clone()).await.expect("saved there");

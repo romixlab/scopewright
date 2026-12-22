@@ -37,6 +37,19 @@ pub struct FileRun {
     layer_of: Option<TrackId>,
 }
 
+/// A closed run that another writer wrote on the session's store, a sound card's recording (DEV-19).
+#[derive(Debug, Clone, Copy)]
+pub struct Recorded<'a> {
+    /// The run.
+    pub run: RunId,
+    /// The tracks it holds, each shown.
+    pub tracks: &'a [TrackId],
+    /// The clock it counts on.
+    pub clock: ClockKey,
+    /// What it was written over, on its clock.
+    pub span: TickSpan,
+}
+
 impl core::fmt::Debug for FileRun {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("FileRun").field("run", &self.capture.id()).finish_non_exhaustive()
@@ -172,6 +185,31 @@ impl Tapes {
         closed.file = file;
         closed.dated = dated;
         Ok(self.add_run(at, joins, closed))
+    }
+
+    /// Adds the run `recorded` (a sound card's recording, DEV-19) to the tape `joins` names as a run of kind
+    /// [RunKind::File] named `name`: it stands where its writer set its clock with
+    /// [Captures::place_file](sw_capture::Captures::place_file), shows over its own span alone, so another recording of
+    /// the card shows beside it (TL-281), and moves as a file's run does.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError::TooMany] or [TapeError::Full] when there is no room for it, [TapeError::Capture] when its clock
+    /// stands nowhere on the session's or the store refuses the put: the run stays in the store, on no tape.
+    pub fn add_recorded(
+        &mut self,
+        recorded: Recorded<'_>,
+        joins: Joins,
+        name: Option<MaxLen<String, FILE_NAME_MAX>>,
+    ) -> Result<TapeRun, TapeError> {
+        let room = self.room_for(&joins)?;
+        let Recorded { run: id, tracks, clock, span } = recorded;
+        let mut run = file_run(self.captures(), (id, clock), span)?;
+        // its last mark stands at its end, which a span leaves out
+        let shown = TickSpan::new(span.start(), sw_capture::Tick(span.end().0.saturating_add(1))).unwrap_or(span);
+        self.captures().show_over(id, tracks, (clock, shown)).map_err(TapeError::Capture)?;
+        run.file = name;
+        Ok(self.add_run(room, joins, run))
     }
 
     /// Shows closed file run `id`, written over `span` of its own `clock`: over that span alone on track `layer_of`,
@@ -330,10 +368,11 @@ fn left(error: &CaptureError) {
 #[cfg(test)]
 mod tests {
     use crate::fixtures::{at, name, start};
-    use crate::{Joins, RunKind, TapeError, Tapes};
+    use crate::{Joins, Recorded, RunKind, TapeError, Tapes};
     use sw_api_types::{RunId, SessionTime};
     use sw_capture::{Captures, Tick, TickSpan};
     use sw_items::tape::FileDate;
+    use ww_api::prelude::MaxLen;
 
     fn tapes() -> Tapes {
         Tapes::new(Captures::in_memory(crate::fixtures::clock([7; 16])).expect("a store in memory"), [7; 16])
@@ -358,6 +397,26 @@ mod tests {
         assert!(!file.is_written(), "its run is closed");
         assert!(tapes.current.is_none(), "it is not the current run");
         assert!(tapes.unstored(), "a save stores it");
+    }
+
+    #[test]
+    fn a_run_recorded_elsewhere_joins_a_tape_placed_and_movable() {
+        let mut tapes = tapes();
+        let clock = tapes.captures().file_clock(9_001);
+        let capture = tapes.captures().begin_file(9_001, clock, None).expect("begun");
+        let id = capture.id();
+        capture.close().expect("closed by its writer");
+        let recorded = Recorded { run: id, tracks: &[], clock, span: own(20) };
+        let refused = tapes.add_recorded(recorded, Joins::Own(None), None);
+        assert!(matches!(refused, Err(TapeError::Capture(_))), "it stands nowhere yet: {refused:?}");
+        tapes.captures().place_file(clock, Tick(10)).expect("placed by its writer");
+        let placed = tapes.add_recorded(recorded, Joins::Own(None), MaxLen::new("UMC".to_owned()).ok()).expect("added");
+        let file = tapes.list().first().and_then(|tape| tape.run(placed.run)).expect("its run");
+        assert_eq!((file.kind(), file.start(), file.end()), (RunKind::File, at(10), Some(at(30))));
+        assert_eq!(file.file.as_ref().map(|n| n.as_str()), Some("UMC"));
+        tapes.move_file_runs(&[id], at(50)).expect("moves as a file's run");
+        let file = tapes.list().first().and_then(|tape| tape.run(placed.run)).expect("its run");
+        assert_eq!((file.start(), file.end()), (at(50), Some(at(70))));
     }
 
     #[test]

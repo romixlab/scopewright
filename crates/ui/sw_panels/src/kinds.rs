@@ -12,6 +12,10 @@ use ve_widget::Widget;
 /// crate.
 pub const DEVICE_API: &str = "device-api";
 
+/// The kind of the audio input panel (DEV-20) on a sound card's role: the Devices panel opens it without depending on
+/// its crate, also for a role without a card.
+pub const AUDIO_INPUT: &str = "audio-input";
+
 /// A kind of widget that a layout opens on a source.
 pub struct WidgetKind {
     /// Its name in a layout and in `layouts.open_widget`: "device-api". At most `WIDGET_KIND_MAX` bytes.
@@ -29,7 +33,7 @@ pub struct WidgetKind {
 pub fn device_source(source: Option<&WidgetSourceOwned>) -> Option<&SourceRefOwned> {
     match source? {
         WidgetSourceOwned::Device(source) => Some(source),
-        WidgetSourceOwned::Track(_) | WidgetSourceOwned::Unknown(_) => None,
+        WidgetSourceOwned::Track(_) | WidgetSourceOwned::Pair(_) | WidgetSourceOwned::Unknown(_) => None,
     }
 }
 
@@ -57,6 +61,19 @@ pub fn widget_kind(kind: &str) -> Option<&'static WidgetKind> {
 /// The dedicated views of the trait `name` of crate `krate`.
 pub fn views_of<'a>(krate: &'a str, name: &'a str) -> impl Iterator<Item = &'static WidgetKind> + 'a {
     widget_kinds().filter(move |known| known.traits.iter().any(|t| t.krate == krate && t.name == name))
+}
+
+/// The dedicated views of the traits of crate `krate`: those a device whose API comes from that crate may have,
+/// before its API is read.
+pub fn views_of_crate(krate: &str) -> impl Iterator<Item = &'static WidgetKind> + '_ {
+    widget_kinds().filter(move |known| known.traits.iter().any(|t| t.krate == krate))
+}
+
+impl WidgetKind {
+    /// Its title, as a new widget of it names its tab: "Audio input".
+    pub fn title(&self) -> &'static str {
+        (self.spawn)(None).base_title()
+    }
 }
 
 #[cfg(test)]
@@ -94,6 +111,8 @@ mod tests {
         assert_eq!((kind.spawn)(None).base_title(), "Blank");
         assert_eq!(views_of("ww_gpio", "Bank").map(|k| k.kind).collect::<Vec<_>>(), ["blank-bank"]);
         assert_eq!(views_of("ww_gpio", "Pin").count(), 0, "another trait has none");
+        assert_eq!(views_of_crate("ww_gpio").map(|k| k.title()).collect::<Vec<_>>(), ["Blank"]);
+        assert_eq!(views_of_crate("ww_uart").count(), 0, "another crate has none");
         assert!(widget_kind("radar").is_none());
     }
 }

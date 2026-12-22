@@ -1,6 +1,7 @@
 //! Where a device's API reaches traits that have a dedicated view: the walk behind "open all known traits".
 //!
-//! A known trait is not walked into, so a bank's pins open with their bank and not each in a view of its own. An
+//! A known trait is not walked into, so a bank's pins open with their bank and not each in a view of its own; a known
+//! root, such as a sound card's `AudioInputApi`, opens as the whole device. An
 //! array is walked once its valid indices are known; until then the walk names it, and is done again with them.
 
 use crate::path::{Path, PathError};
@@ -50,7 +51,7 @@ pub fn walk<'a>(
 ) -> Result<Walk, PathError> {
     let mut found = Walk::default();
     let mut walker = Walker { model, known, indices, found: &mut found };
-    walker.level(&model.root, &Path::root())?;
+    walker.place(&model.root, Path::root())?;
     Ok(found)
 }
 

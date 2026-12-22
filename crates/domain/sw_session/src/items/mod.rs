@@ -19,6 +19,7 @@ mod threads;
 pub use error::{ArgumentError, ItemError, TakeBackError, ThreadError};
 
 use crate::tapes::Tapes;
+use crate::unsaved::Unsaved;
 use crate::who::Doer;
 use note::Note;
 use std::collections::BTreeSet;
@@ -47,13 +48,6 @@ pub struct Placed {
     pub item: EntryRef,
     /// The entry of the project track, which a revert names.
     pub entry: EntryRef,
-}
-
-/// The project entries of actors that no save has sealed yet: the first of them and the last.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Unsaved {
-    first: ProjectRef,
-    last: ProjectRef,
 }
 
 impl Tapes {

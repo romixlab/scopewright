@@ -33,13 +33,29 @@ use ww_si::units::{Byte, Entry, Event, Item};
 use ww_si::{Count, Index, Millis, Nanos, Permille, Secs, Seq};
 
 mod bursts;
+mod filter;
+mod heat_map;
+mod operator;
 mod rate;
 mod spectrogram;
+mod takes;
 pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
-pub use rate::{FIELD_NAMES_MAX, FIELD_PATH_MAX, RATES_MAX, RateFilter, RateInfo, RateSettings};
+pub use filter::{FIELD_NAMES_MAX, FIELD_PATH_MAX, FILTER_LABEL_MAX, FILTERS_MAX, FieldFilter, FilterInfo, FilterSettings};
 #[cfg(feature = "std")]
-pub use rate::{RateFilterOwned, RateInfoOwned, RateSettingsOwned};
+pub use filter::{FieldFilterOwned, FilterInfoOwned, FilterSettingsOwned};
+pub use heat_map::{HEAT_MAP_BINS_MAX, HEAT_MAP_FIELD_MAX, HEAT_MAP_LABEL_MAX, HEAT_MAPS_MAX, HeatMapInfo, HeatMapSettings};
+#[cfg(feature = "std")]
+pub use heat_map::{HeatMapInfoOwned, HeatMapSettingsOwned};
+pub use operator::{OPERATOR_LABEL_MAX, OPERATORS_MAX, Operator, OperatorInfo, OperatorSettings, SPLIT_CHANNELS_MAX};
+#[cfg(feature = "std")]
+pub use operator::{OperatorInfoOwned, OperatorSettingsOwned};
+pub use rate::{RATES_MAX, RateInfo, RateSettings};
+#[cfg(feature = "std")]
+pub use rate::{RateInfoOwned, RateSettingsOwned};
 pub use spectrogram::{FFT_MAX, FFT_MIN, SPECTROGRAMS_MAX, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
+pub use takes::{SourceTakes, TAKE_CHANNELS_OFF_MAX, TakeLayout, TakeOnto, TakeSpread};
+#[cfg(feature = "std")]
+pub use takes::{SourceTakesOwned, TakeLayoutOwned};
 
 /// Most sessions one process keeps open.
 pub const SESSIONS_MAX: usize = 16;
@@ -441,6 +457,8 @@ pub struct SourceInfo<'i> {
     pub live: bool,
     /// Why `capture.record` cannot record it; `None` when it can.
     pub blocked: Option<RecordBlock>,
+    /// How a source of several channels is recorded onto tracks; `None` for one without a choice.
+    pub takes: Option<SourceTakes<'i>>,
 }
 
 /// Why a source cannot be recorded.
@@ -676,6 +694,12 @@ pub trait SessionApi {
     #[effect(edit)]
     fn new(name: MaxLen<&'i str, SESSION_NAME_MAX>) -> Result<SessionId, SessionError>;
 
+    /// Opens the start page's demo as a new, untitled session and binds the caller to it (PLAT-60): each scene of the
+    /// loop a tape of its own, written whole, and what the loop shows over it run as the caller's analyses. The empty
+    /// session the caller leaves closes.
+    #[effect(edit)]
+    fn demo() -> Result<SessionId, SessionError>;
+
     /// Opens a project file in a new session and binds the caller to it; also opens one of `session.untitled`'s.
     #[effect(edit)]
     fn open(path: ProjectPath<'i>) -> Result<SessionId, SessionError>;
@@ -696,7 +720,7 @@ pub trait SessionApi {
     #[effect(edit)]
     fn align(alignment: Alignment<'i>) -> Result<(), SessionError>;
 
-    /// Keeps `layout` as the layout of the caller's comparison's view, in its file.
+    /// Keeps `layout` as the layout of the timeline of the caller's session, a comparison's too, in its project.
     #[effect(edit)]
     fn set_layout(layout: ViewLayout<'i>) -> Result<(), SessionError>;
 
@@ -814,6 +838,10 @@ pub enum SessionError {
     NotFileRun,
     /// The file holds no date, so it starts nowhere of its own: say where, at a time or after a track's end.
     Undated,
+    /// The source has no channels to lay out on tracks.
+    NoChannels,
+    /// Every channel of the source is off: a recording needs one.
+    NoChannelOn,
 }
 ww_api::api_error!(SessionError);
 

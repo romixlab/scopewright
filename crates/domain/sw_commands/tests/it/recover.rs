@@ -3,12 +3,13 @@
 //! `session.discard_untitled` removes one unopened (PLAT-20).
 
 use crate::edits::{on, text, time};
-use crate::project::scratch;
+use crate::project::{at, scratch};
 use crate::session::{cycle, refused};
-use crate::{Bench, WALL_ZERO};
+use crate::{Bench, TokioTasks, WALL_ZERO};
+use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_commands::Limits;
-use sw_session_api::{Project as _, RecentKind, Session as _, SessionError, Threads as _};
+use sw_commands::{Commands, Limits};
+use sw_session_api::{KeptOwned, Project as _, RecentKind, Session as _, SessionError, Threads as _};
 use ww_api::prelude::MaxLen;
 
 /// The record of the bench's first session, so a restart on the same root opens the same one.
@@ -95,12 +96,15 @@ async fn an_old_or_empty_spilled_session_is_not_offered_back() {
         cycle(&bench).await;
         bench.served.session().project().spill(&cx).await.expect("spilled");
         let [spilled] = scratch(&bench).try_into().expect("one scratch file");
-        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2_419_200);
-        let file = std::fs::File::options().write(true).open(&spilled).expect("opened");
-        file.set_modified(old).expect("the mtime moves");
         let Bench { root, .. } = bench;
-        root
+        (root, spilled)
     };
+    // once the app is gone, as its quit writes the file
+    let (root, spilled) = root;
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2_419_200);
+    let file = std::fs::File::options().write(true).open(&spilled).expect("opened");
+    file.set_modified(old).expect("the mtime moves");
+    drop(file);
 
     let bench = Bench::on_files_again(root, RECORD, WALL_ZERO, Limits::default());
     let cx = Bench::person();
@@ -149,4 +153,92 @@ async fn without_a_disk_nothing_is_recent_and_no_folder_is_shown() {
     let session = bench.served.session();
     assert!(session.recent(&cx).await.expect("readable").is_empty(), "no projects folder, no projects");
     assert!(session.open_projects_folder(&cx).await.is_err(), "no folder to show");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recovered_session_stays_untitled_and_saves_only_into_the_projects_folder() {
+    let root = {
+        let bench = Bench::on_files();
+        let cx = Bench::person();
+        cycle(&bench).await;
+        commented(&bench).await;
+        bench.served.session().project().spill(&cx).await.expect("spilled");
+        let Bench { root, .. } = bench;
+        root
+    };
+
+    let bench = Bench::on_files_again(root, RECORD, WALL_ZERO, Limits::default());
+    let cx = Bench::person();
+    let session = bench.served.session();
+    let found = session.untitled(&cx).await.expect("readable");
+    let [recovered] = found.as_slice() else {
+        panic!("one spilled session: {found:?}")
+    };
+    session.open(&cx, recovered.path.clone()).await.expect("opened back");
+
+    let current = session.current(&cx).await.expect("the recovered session");
+    assert_eq!(current.path, None, "no name yet: its file lies in the untitled folder");
+    let storage = session.project().storage(&cx).await.expect("readable");
+    assert!(
+        matches!(storage.kept, KeptOwned::Spilled { .. }),
+        "it lies in the untitled folder: {:?}",
+        storage.kept
+    );
+    assert!(
+        session.project().save(&cx).await.is_err(),
+        "Save asks for a name, it never writes the untitled folder"
+    );
+    let suggested = session.project().suggest_path(&cx).await.expect("a free name");
+    let projects = bench.root.path().join("projects");
+    assert!(
+        std::path::Path::new(suggested.0.as_str()).starts_with(&projects),
+        "suggested in the projects folder: {suggested:?}"
+    );
+
+    session.project().save_as(&cx, suggested.clone()).await.expect("saved under a name");
+    assert_eq!(session.current(&cx).await.expect("the session").path, Some(suggested), "it goes on there");
+    assert!(scratch(&bench).is_empty(), "the untitled file is gone once saved");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recovered_session_closes_only_once_its_data_is_discarded() {
+    let root = {
+        let bench = Bench::on_files();
+        let cx = Bench::person();
+        cycle(&bench).await;
+        commented(&bench).await;
+        bench.served.session().project().spill(&cx).await.expect("spilled");
+        let Bench { root, .. } = bench;
+        root
+    };
+    let bench = Bench::on_files_again(root, RECORD, WALL_ZERO, Limits::default());
+    let cx = Bench::person();
+    let session = bench.served.session();
+    let [file] = scratch(&bench).try_into().expect("one scratch file");
+    session.open(&cx, at(&file)).await.expect("opened back");
+
+    assert!(session.current(&cx).await.expect("the session").unsaved, "the app asks before a close");
+    assert!(session.project().close(&cx).await.is_err(), "refused: a close would remove the only copy");
+    assert!(file.exists(), "the data stays");
+    session.project().discard_and_close(&cx).await.expect("discarded");
+    assert!(!file.exists(), "gone once the person said so");
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_a_scratch_file_another_process_writes_leaves_it() {
+    let writer = Bench::on_files();
+    let cx = Bench::person();
+    cycle(&writer).await;
+    writer.served.session().project().spill(&cx).await.expect("spilled");
+    let [file] = scratch(&writer).try_into().expect("one scratch file");
+
+    let folders = sw_paths::Folders::under(writer.root.path().to_owned());
+    let reader = Bench::made_on(tempfile::tempdir().expect("a scratch folder"), WALL_ZERO, |actors, clock, _root| {
+        Commands::on_files(actors, clock, Arc::new(TokioTasks), folders, [8; 16], Limits::default()).expect("an untitled project")
+    });
+    let session = reader.served.session();
+    session.open(&cx, at(&file)).await.expect("opened to read");
+    assert!(session.current(&cx).await.expect("the session").read_only);
+    session.project().discard_and_close(&cx).await.expect("closed");
+    assert!(file.exists(), "the writer's data stays");
 }

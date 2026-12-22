@@ -36,9 +36,14 @@ rfd = { workspace = true }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+# A sound card in memory: a source of several channels
+eventfull_audio_in = { workspace = true, features = ["fakes"] }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
+# sets the card's format as the audio input page does
+sw_audio_in = { workspace = true }
 sw_commands = { workspace = true }
+sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
 sw_ui_testkit = { workspace = true }
 

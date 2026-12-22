@@ -2,8 +2,9 @@
 //! right under the series, a span per burst. Its thresholds are ticked in its own lane's menu, a change finds them
 //! again, and a preset of the settings applies all of them at once (TL-15).
 
+use crate::session::TestSession;
 use crate::sound::opened_at;
-use crate::spectrogram::{choose, open_menu};
+use crate::spectrogram::{choose, open_menu, slide, stop};
 use crate::{State, harness_of, settle};
 use egui::accesskit::Toggled;
 use egui_kittest::Harness;
@@ -61,7 +62,7 @@ fn ticked(h: &Harness<'_, State>, label: &str) -> Option<Toggled> {
 
 /// The timeline over a sound file in `dir` of a click at 2, 4, 6 and 8 s, with the app's default presets, whose
 /// bursts were found from its lane's menu: the window, the session, the sound's track and the bursts.
-pub(crate) fn with_bursts(dir: &std::path::Path) -> (Harness<'static, State>, Commands, TrackId, BurstsInfo) {
+pub(crate) fn with_bursts(dir: &std::path::Path) -> (Harness<'static, State>, TestSession, TrackId, BurstsInfo) {
     let at: Vec<usize> = CLICKS.iter().map(|s| s * RATE as usize).collect();
     let samples = sw_sound_testkit::clicks(16, SECONDS * RATE as usize, &at, CLICK);
     let (commands, sound) = opened_at(dir, RATE, &samples);
@@ -71,7 +72,6 @@ pub(crate) fn with_bursts(dir: &std::path::Path) -> (Harness<'static, State>, Co
     settle(&mut h);
 
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Bursts");
     let first = found(&mut h, &commands, None);
     assert_eq!(h.state().panel.error(), None);
@@ -96,16 +96,13 @@ fn analyse_bursts_shows_a_span_per_click_under_the_sound_and_its_thresholds_and_
     h.snapshot_options("bursts_track", &sw_ui_testkit::snapshot_options());
 
     open_menu(&mut h, sound);
-    choose(&mut h, "Analyse ⏵");
     assert!(!h.get_by_label("Bursts").accesskit_node().is_disabled(), "a series takes bursts again (TL-249)");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
 
     open_menu(&mut h, output);
-    choose(&mut h, "Ratio on ⏵");
-    assert_eq!(ticked(&h, "12 dB"), Some(Toggled::True), "the threshold that holds");
-    assert_eq!(ticked(&h, "15 dB"), Some(Toggled::False));
-    choose(&mut h, "15 dB");
+    assert_eq!(stop(&h, "Ratio on"), "12 dB", "the threshold that holds");
+    slide(&mut h, "Ratio on", "15 dB");
     let second = found(&mut h, &commands, first.job);
     let ratio = second.settings.ratio.expect("a ratio criterion");
     assert_eq!((ratio.on.get(), ratio.off.get()), (150, 60), "a new start, the end kept");

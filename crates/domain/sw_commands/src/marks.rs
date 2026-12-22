@@ -125,6 +125,36 @@ pub(crate) fn sound_failed(what: &'static str, error: &dyn core::error::Error) {
     );
 }
 
+/// A scene of the demo project was not written (PLAT-60), because of `error`.
+pub(crate) fn demo_failed(error: &dyn core::error::Error) {
+    logweaver_marks::warn!(
+        name: "demo.failed",
+        "a scene of the demo was not written: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// How each source is recorded was not read from its file (TL-296), because of `error`: the sources take the defaults.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn take_layouts_not_read(error: &dyn core::fmt::Display) {
+    logweaver_marks::warn!(
+        name: "sources.not_read",
+        "how the sources are recorded was not read: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// The take of the sound card's input under `role` placed no run on a tape (DEV-19), because of `error`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn sound_not_placed(role: &str, error: &dyn core::fmt::Display) {
+    logweaver_marks::warn!(
+        name: "record.sound_not_placed",
+        "the take of {role} is on no tape: {error}",
+        role: str = role,
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
 /// An agent's or a tool's path of a project or a sound file was refused, because of `refused`.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn path_refused(refused: &PathRefused) {

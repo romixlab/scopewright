@@ -3,12 +3,13 @@
 
 use crate::Bench;
 use crate::hub::{key, plug, role};
-use crate::project::reach;
+use crate::project::{at, reach};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{RoleOwned, RunId, SourceRefOwned, TrackId, TrackRef, WidgetSourceOwned};
+use sw_api::sw_api_types::{RoleOwned, RunId, SeriesChannel, SessionId, SourceRefOwned, TrackId, TrackPair, TrackRef, WidgetSourceOwned};
 use sw_devices_api::Hub as _;
 use sw_layouts_api::{LayoutError, Layouts as _};
+use sw_session_api::{Project as _, Session as _};
 use sw_view_api::View as _;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -74,19 +75,32 @@ async fn the_widgets_of_the_current_layout_are_listed_in_the_order_they_opened()
 
 #[tokio::test(start_paused = true)]
 async fn a_widget_on_a_track_keeps_its_track_through_a_save_and_a_load() {
+    let track = TrackRef { run: RunId { record: [5; 16], nonce: 9 }, track: TrackId(42) };
+    keeps_its_source_through_a_save_and_a_load(WidgetSourceOwned::Track(track)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_widget_on_two_channels_keeps_both_through_a_save_and_a_load() {
+    let side = |nonce, channel| SeriesChannel {
+        run: RunId { record: [5; 16], nonce },
+        track: TrackId(42),
+        channel,
+    };
+    let pair = TrackPair { x: side(9, 0), y: side(10, 1) };
+    keeps_its_source_through_a_save_and_a_load(WidgetSourceOwned::Pair(pair)).await;
+}
+
+/// Opens a widget on `source`, saves the layout, closes the widget and loads the layout: the widget is back on `source`.
+async fn keeps_its_source_through_a_save_and_a_load(source: WidgetSourceOwned) {
     let bench = Bench::new();
     let layouts = bench.served.layouts();
     let cx = Bench::person();
-    let track = TrackRef { run: RunId { record: [5; 16], nonce: 9 }, track: TrackId(42) };
-    let opened = layouts
-        .open_widget(&cx, text("terminal"), Some(WidgetSourceOwned::Track(track)))
-        .await
-        .expect("a known kind");
-    assert_eq!(opened.source, Some(WidgetSourceOwned::Track(track)));
+    let opened = layouts.open_widget(&cx, text("terminal"), Some(source.clone())).await.expect("a known kind");
+    assert_eq!(opened.source, Some(source));
     layouts.save(&cx, text("cracks")).await.expect("a new name");
     layouts.close_widget(&cx, opened.clone()).await.expect("open");
     layouts.load(&cx, text("cracks")).await.expect("saved");
-    assert_eq!(layouts.widgets(&cx).await.expect("readable").into_inner(), [opened], "bound to the same track");
+    assert_eq!(layouts.widgets(&cx).await.expect("readable").into_inner(), [opened], "bound to the same source");
 }
 
 #[tokio::test(start_paused = true)]
@@ -242,6 +256,8 @@ async fn a_pinned_role_of_a_layout_waits_for_its_device() {
 struct FakeShell {
     now: std::sync::Mutex<serde_json::Value>,
     arranged: std::sync::Mutex<Vec<serde_json::Value>>,
+    /// The projects' arrangements handed over, by session.
+    projects: std::sync::Mutex<Vec<(SessionId, serde_json::Value)>>,
     hung: bool,
 }
 
@@ -257,6 +273,95 @@ impl sw_commands::Arranger for FakeShell {
     fn arrange(&self, arrangement: serde_json::Value) {
         self.arranged.lock().expect("not poisoned").push(arrangement);
     }
+
+    fn project_arrangement(&self, _id: SessionId) -> wire_weaver::call::BoxFuture<'static, Option<serde_json::Value>> {
+        self.arrangement()
+    }
+
+    fn arrange_project(&self, id: SessionId, arrangement: serde_json::Value) {
+        self.projects.lock().expect("not poisoned").push((id, arrangement));
+    }
+}
+
+/// A project saved where a window shows it keeps that window's arrangement, and an open hands it to the window that
+/// will show it (PLAT-8).
+#[tokio::test(start_paused = true)]
+async fn a_project_keeps_its_windows_arrangement_and_opens_with_it() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("laid_out.wwt");
+    let cx = Bench::person();
+    {
+        let bench = Bench::on_files();
+        let shell = Arc::new(FakeShell::default());
+        *shell.now.lock().expect("not poisoned") = serde_json::json!({"desks": {"session": ["event-table"]}});
+        bench.commands.use_arranger(shell);
+        bench.served.session().project().save_as(&cx, at(&file)).await.expect("saved");
+    }
+
+    let bench = Bench::on_files();
+    let shell = Arc::new(FakeShell::default());
+    bench.commands.use_arranger(shell.clone());
+    let opened = bench.served.session().open(&cx, at(&file)).await.expect("opened");
+    let projects = shell.projects.lock().expect("not poisoned").clone();
+    assert_eq!(
+        projects,
+        vec![(opened, serde_json::json!({"desks": {"session": ["event-table"]}}))],
+        "once, for its session"
+    );
+    assert!(shell.arranged.lock().expect("not poisoned").is_empty(), "the app's other windows stay as they are");
+}
+
+/// A shell that notes which sessions are open when a project's arrangement comes.
+struct Noting {
+    commands: sw_commands::Commands,
+    open: std::sync::Mutex<Vec<SessionId>>,
+}
+
+impl sw_commands::Arranger for Noting {
+    fn arrangement(&self) -> wire_weaver::call::BoxFuture<'static, Option<serde_json::Value>> {
+        Box::pin(async { Some(serde_json::json!({"desks": {}})) })
+    }
+
+    fn arrange(&self, _arrangement: serde_json::Value) {}
+
+    fn project_arrangement(&self, _id: SessionId) -> wire_weaver::call::BoxFuture<'static, Option<serde_json::Value>> {
+        self.arrangement()
+    }
+
+    fn arrange_project(&self, id: SessionId, _arrangement: serde_json::Value) {
+        let known = (1..=id.0).map(SessionId).filter(|known| self.commands.session_info(*known).is_some());
+        *self.open.lock().expect("not poisoned") = known.collect();
+    }
+}
+
+/// A project that opens a window of its own does so once the empty session it replaces is gone, so the main window is
+/// not left on that one (PLAT-73).
+#[tokio::test(start_paused = true)]
+async fn an_untouched_untitled_project_is_gone_before_the_opened_one_is_laid_out() {
+    let bench = Bench::on_files();
+    let shell = Arc::new(Noting {
+        commands: bench.commands.clone(),
+        open: std::sync::Mutex::default(),
+    });
+    bench.commands.use_arranger(shell.clone());
+    let (cx, session) = (Bench::person(), bench.served.session());
+    let file = bench.root.path().join("laid_out.wwt");
+    session.project().save_as(&cx, at(&file)).await.expect("saved");
+    session.project().close(&cx).await.expect("nothing to save");
+    let left = session.current(&cx).await.expect("readable").id;
+    session.tab(&cx, left).await.expect("a tab");
+    let opened = session.open(&cx, at(&file)).await.expect("opened");
+    assert_eq!(*shell.open.lock().expect("not poisoned"), [opened]);
+}
+
+/// A save whose window does not answer keeps the project's data all the same, with the layout it had.
+#[tokio::test(start_paused = true)]
+async fn a_project_saves_when_its_window_does_not_answer() {
+    let kept = tempfile::tempdir().expect("a scratch folder");
+    let bench = Bench::on_files();
+    bench.commands.use_arranger(Arc::new(FakeShell { hung: true, ..FakeShell::default() }));
+    let saved = bench.served.session().project().save_as(&Bench::person(), at(&kept.path().join("hung.wwt"))).await;
+    assert!(saved.is_ok(), "saved without a layout: {saved:?}");
 }
 
 #[tokio::test(start_paused = true)]

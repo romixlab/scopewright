@@ -1,23 +1,38 @@
-//! The windows a layout keeps (PLAT-8): each project shown in an OS window of its own, by its saved path, and where
-//! the window was. A save takes them from the frame before; a load opens each project in a window again.
+//! The arrangements a layout and a project keep (PLAT-9, PLAT-8), which the session asks for at a save and hands over
+//! at a load or an open. The session asks on a task of its own; the app answers at its next frame.
 //!
-//! The arrangement is a JSON object: `{"windows": [{"project": "/path/to/a.wwt", "rect": [x, y, width, height]}]}`,
-//! the rect in points on the desktop and left out where the system did not say. A project never saved has no path
-//! and stays out.
+//! A layout's arrangement is a JSON object: `{"windows": [{"project": "/path/to/a.wwt", "rect": [x, y, width,
+//! height]}], "shell": {...}}`. Each project shown in an OS window of its own is kept by its saved path, with the rect
+//! in points on the desktop, left out where the system did not say; a project never saved stays out. `shell` is the
+//! main window's tiles and widgets as `ve_app`'s `Shell::arrangement` gives them.
+//!
+//! A project's arrangement is an [OwnLayout](crate::own_layout::OwnLayout).
 
 use eframe::egui;
+use futures_channel::oneshot;
 use serde_json::{Value, json};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, Weak};
+use sw_api::sw_api_types::SessionId;
 
-use crate::project_window::Placed;
+use crate::project_window::{Placed, ProjectWindow};
+use crate::window::Window;
 
 /// The shell's arrangement in a layout, in the shell's own form.
 type Arrangement = Value;
 
+/// An arrangement on its way from the app's next frame.
+type Answer = Pin<Box<dyn Future<Output = Option<Arrangement>> + Send + 'static>>;
+
 /// The most project windows a layout keeps and a load opens; the rest stay out.
 pub(crate) const KEPT_WINDOWS_MAX: usize = sw_commands::WINDOWS_MAX;
+
+/// Most asks for an arrangement waiting for a frame: a save of each open project and a layout's.
+const WANTED_MAX: usize = sw_commands::WINDOWS_MAX + 1;
+
+/// Most projects opened anew whose arrangements wait to be laid out: one per open session.
+pub(crate) const PROJECTS_MAX: usize = sw_commands::WINDOWS_MAX;
 
 /// A project window as a layout keeps it.
 #[derive(Debug, Clone, PartialEq)]
@@ -26,15 +41,6 @@ pub(crate) struct Kept {
     pub(crate) project: String,
     /// Where the window was.
     pub(crate) rect: Option<Placed>,
-}
-
-/// The arrangement of `kept`.
-fn arrangement(kept: &[Kept]) -> Arrangement {
-    let windows = kept.iter().take(KEPT_WINDOWS_MAX).map(|kept| match kept.rect {
-        Some(r) => json!({"project": kept.project, "rect": [r.min.x, r.min.y, r.width(), r.height()]}),
-        None => json!({"project": kept.project}),
-    });
-    json!({ "windows": windows.collect::<Vec<_>>() })
 }
 
 /// The project windows `arrangement` keeps; an entry it cannot read stays out.
@@ -46,71 +52,153 @@ pub(crate) fn kept(arrangement: &Arrangement) -> Vec<Kept> {
 /// One entry of the arrangement's windows.
 fn read_kept(entry: &Value) -> Option<Kept> {
     let project = entry.get("project")?.as_str()?.to_owned();
-    let rect = entry.get("rect").and_then(Value::as_array).and_then(|rect| {
-        let numbers: Vec<f32> = rect.iter().filter_map(Value::as_f64).map(|n| n as f32).collect();
-        match numbers[..] {
-            [x, y, width, height] if width > 0.0 && height > 0.0 => {
-                Some(egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(width, height)))
-            }
-            _ => None,
-        }
+    Some(Kept { project, rect: entry.get("rect").and_then(read_rect) })
+}
+
+/// The window's rect `value` keeps as `[x, y, width, height]`; `None` for one without room.
+pub(crate) fn read_rect(value: &Value) -> Option<Placed> {
+    let numbers: Vec<f32> = value.as_array()?.iter().filter_map(Value::as_f64).map(|n| n as f32).collect();
+    match numbers[..] {
+        [x, y, width, height] if width > 0.0 && height > 0.0 => Some(Placed::from_min_size(egui::pos2(x, y), egui::vec2(width, height))),
+        _ => None,
+    }
+}
+
+/// `rect` as [read_rect] reads it.
+pub(crate) fn write_rect(rect: Placed) -> Value {
+    json!([rect.min.x, rect.min.y, rect.width(), rect.height()])
+}
+
+/// The arrangement of the project windows `kept` beside the main window's `shell`.
+fn arrangement(kept: &[Kept], shell: Option<Arrangement>) -> Arrangement {
+    let windows = kept.iter().take(KEPT_WINDOWS_MAX).map(|kept| match kept.rect {
+        Some(r) => json!({"project": kept.project, "rect": write_rect(r)}),
+        None => json!({"project": kept.project}),
     });
-    Some(Kept { project, rect })
+    json!({ "windows": windows.collect::<Vec<_>>(), "shell": shell })
+}
+
+/// The main window's shell `arrangement` keeps; `None` for one that keeps the project windows alone.
+pub(crate) fn shell_of(arrangement: &Arrangement) -> Option<Arrangement> {
+    arrangement.get("shell").filter(|shell| !shell.is_null()).cloned()
+}
+
+/// What an ask for an arrangement wants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wanted {
+    /// A layout's: the project windows and the main window's shell.
+    Layout,
+    /// The project of a session: the shell of the window that shows it.
+    Project(SessionId),
 }
 
 /// What the app and its arranger share.
 #[derive(Default)]
 struct Shared {
-    /// The project windows as of the last frame.
-    shown: Vec<Kept>,
-    /// The windows a load asked for, until the next frame takes them.
-    asked: Option<Vec<Kept>>,
+    /// The asks for an arrangement, until the next frame answers them.
+    wanted: Vec<(Wanted, oneshot::Sender<Option<Arrangement>>)>,
+    /// What a layout's load asked for, until the next frame takes it.
+    asked: Option<Arrangement>,
+    /// The arrangements of projects opened anew, until the next frame takes them.
+    projects: Vec<(SessionId, Arrangement)>,
 }
 
-/// The app's side: it tells the windows each frame and takes what a load asked for.
+/// The app's side: it answers the asks for arrangements at each frame and takes what a load or an open handed over.
 pub(crate) struct Arrangements {
     shared: Arc<Mutex<Shared>>,
 }
 
 impl Arrangements {
-    /// The app's side, and the arranger to give the session's commands, which wakes `ctx` on a load.
+    /// The app's side, and the arranger to give the session's commands, which wakes `ctx` at each ask.
     pub(crate) fn new(ctx: &egui::Context) -> (Self, Arc<dyn sw_commands::Arranger>) {
         let shared = Arc::new(Mutex::new(Shared::default()));
         let arranger = WindowsArranger { shared: Arc::downgrade(&shared), ctx: ctx.clone() };
         (Self { shared }, Arc::new(arranger))
     }
 
-    /// The project windows shown now.
-    pub(crate) fn tell(&self, shown: Vec<Kept>) {
-        if let Ok(mut shared) = self.shared.lock() {
-            shared.shown = shown;
+    /// The arrangement a layout's load asked for since the last call.
+    pub(crate) fn take(&self) -> Option<Arrangement> {
+        self.shared.lock().ok()?.asked.take()
+    }
+
+    /// Answers each ask since the last frame from the windows as drawn: a layout's with `main`'s shell and the project
+    /// windows of `windows`, a project's with its own tabs and window.
+    pub(crate) fn answer(&self, main: &Window, windows: &[ProjectWindow]) {
+        let Some(wanted) = self.shared.lock().ok().map(|mut shared| std::mem::take(&mut shared.wanted)) else {
+            return;
+        };
+        for (wanted, answer) in wanted {
+            let arrangement = match wanted {
+                Wanted::Layout => {
+                    let kept: Vec<Kept> = windows.iter().filter_map(ProjectWindow::kept).collect();
+                    Some(arrangement(&kept, main.shell.arrangement().ok()))
+                }
+                Wanted::Project(id) => crate::own_layout::of(id, main, windows),
+            };
+            // An ask that stopped waiting dropped its receiver: there is no one to tell.
+            let _unheard = answer.send(arrangement);
         }
     }
 
-    /// The windows a load asked for since the last call.
-    pub(crate) fn take(&self) -> Option<Vec<Kept>> {
-        self.shared.lock().ok()?.asked.take()
+    /// The arrangements of the projects opened anew since the last call, each with its session.
+    pub(crate) fn take_projects(&self) -> Vec<(SessionId, Arrangement)> {
+        self.shared.lock().map(|mut shared| std::mem::take(&mut shared.projects)).unwrap_or_default()
     }
 }
 
-/// The session's side: a layout's save and load reach the app's windows through it.
+/// The session's side: a layout's or a project's save and load reach the app's windows through it.
 struct WindowsArranger {
     shared: Weak<Mutex<Shared>>,
     ctx: egui::Context,
 }
 
+impl WindowsArranger {
+    /// What `wanted` wants, answered at the next frame; `None` once the app is gone, or past [WANTED_MAX] asks.
+    fn ask(&self, wanted: Wanted) -> Answer {
+        let (answer, answered) = oneshot::channel();
+        let asked = self.shared.upgrade().is_some_and(|shared| {
+            shared.lock().is_ok_and(|mut shared| {
+                let room = shared.wanted.len() < WANTED_MAX;
+                if room {
+                    shared.wanted.push((wanted, answer));
+                }
+                room
+            })
+        });
+        self.ctx.request_repaint();
+        Box::pin(async move { if asked { answered.await.ok().flatten() } else { None } })
+    }
+
+    /// Hands `change` the shared state and wakes the app for it.
+    fn hand(&self, change: impl FnOnce(&mut Shared)) {
+        let Some(shared) = self.shared.upgrade() else { return };
+        if let Ok(mut shared) = shared.lock() {
+            change(&mut shared);
+        }
+        self.ctx.request_repaint();
+    }
+}
+
 impl sw_commands::Arranger for WindowsArranger {
-    fn arrangement(&self) -> Pin<Box<dyn Future<Output = Option<Arrangement>> + Send + 'static>> {
-        let shown = self.shared.upgrade().and_then(|shared| shared.lock().ok().map(|shared| arrangement(&shared.shown)));
-        Box::pin(async move { shown })
+    fn arrangement(&self) -> Answer {
+        self.ask(Wanted::Layout)
     }
 
     fn arrange(&self, arrangement: Arrangement) {
-        let Some(shared) = self.shared.upgrade() else { return };
-        if let Ok(mut shared) = shared.lock() {
-            shared.asked = Some(kept(&arrangement));
-        }
-        self.ctx.request_repaint();
+        self.hand(|shared| shared.asked = Some(arrangement));
+    }
+
+    fn project_arrangement(&self, id: SessionId) -> Answer {
+        self.ask(Wanted::Project(id))
+    }
+
+    fn arrange_project(&self, id: SessionId, arrangement: Arrangement) {
+        self.hand(|shared| {
+            shared.projects.retain(|(held, _)| *held != id);
+            shared.projects.push((id, arrangement));
+            let over = shared.projects.len().saturating_sub(PROJECTS_MAX);
+            shared.projects.drain(..over);
+        });
     }
 }
 
@@ -127,7 +215,10 @@ mod tests {
             },
             Kept { project: "/p/b.wwt".to_owned(), rect: None },
         ];
-        assert_eq!(kept(&arrangement(&shown)), shown);
+        let arranged = arrangement(&shown, Some(json!({"desks": {}})));
+        assert_eq!(kept(&arranged), shown);
+        assert_eq!(shell_of(&arranged), Some(json!({"desks": {}})), "the main window's shell beside them");
+        assert_eq!(shell_of(&arrangement(&shown, None)), None, "a shell that could not be read stays out");
     }
 
     #[test]

@@ -1,0 +1,26 @@
+---
+id: PLAT-60
+title: Demo project
+status: done
+summary: The empty timeline's *Try the demo* stops the loop and opens every scene as an untitled project to explore, each scene a tape.
+code:
+  - crates/domain/sw_commands/src/demo.rs
+  - crates/domain/sw_demo/src/project.rs
+  - crates/ui/sw_timeline_ui/src/hints.rs
+tests:
+  - crates/domain/sw_commands/tests/it/demo.rs
+  - crates/product/scopewright/tests/it/pages.rs
+  - crates/product/scopewright/tests/it/demo_loop.rs
+related: [PLAT-10]
+---
+
+The live fake Portwright stays PLAT-10.
+
+- Done: `session.demo` makes a session named Demo whose store carries the CAN frames' bundle, writes each scene
+  whole on a tape of its own, one after another, then starts the spectrogram, the 8 filter lanes and the heat map as
+  the caller's jobs and opens the XY view of the PWM outputs; the empty session left closes
+  (`crates/domain/sw_commands/src/demo.rs`, `crates/domain/sw_demo/src/project.rs`; the button in
+  `crates/ui/sw_timeline_ui/src/hints.rs`). Closed, its session takes the name untitled again
+  (`Session::forget_name`; test `sw_commands/tests/it/demo.rs`). Once it opened, the timeline glides to the span its
+  scenes cover (`glide_to_session`, `Commands::runs_span`; test `scopewright/tests/it/pages.rs`). Its Close ends the
+  loop too, so the untitled project left stays empty (test `scopewright/tests/it/demo_loop.rs`).
