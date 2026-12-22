@@ -20,4 +20,4 @@ stay as they were.
   without input, also in a view that let go of the live edge (`src/lib.rs`). `TimelinePanel::not_recording` reads a
   lane's marks.
 - Tests: `sw_timeline_ui/tests/it/not_recording.rs`; the snapshots `three_days_folded`, `rate_of_uart`,
-  `table_of_uart`, `histogram_of_uart`.
+  `table_of_uart`, `histogram_of_uart`, `sound_card_second_take`.

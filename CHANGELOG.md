@@ -6,6 +6,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+### Added
+
+- A click selects timeline lanes, a drag on their heads reorders or regroups them; the project keeps the order (PLAT-8).
+
 ### Fixed
 
 - Sources keeps what recorded picked after a stop, so Record is ready for the next recording (TL-275).

@@ -415,9 +415,9 @@ impl TimelinePanel {
         return None;
     }
 
-    /// What the last keep of a comparison's layout that failed came to.
+    /// What the last keep of the timeline's layout that failed came to.
     fn layout_failed(&self) -> Option<&str> {
-        self.drawn.as_ref()?.kept.as_ref()?.failed()
+        self.drawn.as_ref()?.kept.failed()
     }
 
     /// Why the last frame drew nothing, if it did not.
@@ -530,9 +530,7 @@ impl Widget for TimelinePanel {
         debug_assert!(chosen.0.is_none(), "the web build puts no entries in a lane's menu");
         #[cfg(target_arch = "wasm32")]
         debug_assert!(chosen.2.is_none(), "the web build puts no entries in the selection's menu");
-        if let Some(kept) = &mut drawn.kept {
-            kept.frame(ui.ctx(), self.api.as_ref(), &drawn.layout);
-        }
+        drawn.kept.frame(ui.ctx(), self.api.as_ref(), &drawn.layout);
         // a recording's lanes grow also in a view that let go of the live edge
         if now.records || drawn.view.transport().holds() {
             ui.ctx().request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));

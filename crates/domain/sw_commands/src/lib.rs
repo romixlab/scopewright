@@ -419,8 +419,8 @@ impl Commands {
         &self.process.describers
     }
 
-    /// The layout of the comparison the window shows, the bytes of an eventfull `Layout`; `None` for a session that is
-    /// no comparison (PLAT-32).
+    /// The layout of the timeline the window shows, the bytes of an eventfull `Layout`; `None` for a project that keeps
+    /// none yet. A comparison (PLAT-32) always has one.
     pub fn view_layout(&self) -> Option<Vec<u8>> {
         self.shown().tapes().view_layout()
     }

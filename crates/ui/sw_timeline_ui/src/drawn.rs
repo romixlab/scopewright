@@ -43,8 +43,8 @@ pub(crate) struct Drawn {
     pub(crate) layout: LayoutOwned,
     /// The session's name, which heads the window.
     name: String,
-    /// The keeper of a comparison's layout; `None` for a session that is no comparison.
-    pub(crate) kept: Option<compared::Kept>,
+    /// The keeper of the layout in the project.
+    pub(crate) kept: compared::Kept,
     /// The span bars' painter; none without a wgpu render state, when only the labels draw.
     pub(crate) lanes: Option<GpuLanes>,
     /// Where the lanes were on screen in the last frame.
@@ -99,8 +99,9 @@ impl Drawn {
         timeline.set_comments(Some(CommentView::new(key)));
         timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
         let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
-        let (layout, kept) =
-            compared::Kept::of(commands).map_or_else(|| (LayoutOwned::new("session"), None), |(layout, kept)| (layout, Some(kept)));
+        let (layout, kept) = compared::Kept::of(commands, "session");
+        // a lane the project keeps settings of has had its axis set, and a person may have turned it since
+        let fallen = layout.lanes.iter().map(|lane| lane.track).collect();
         Ok(Self {
             stores,
             timeline,
@@ -117,7 +118,7 @@ impl Drawn {
             replay: transport::Replay::default(),
             run_end: Tick(commands.now().raw()),
             folds: None,
-            fallen: Vec::new(),
+            fallen,
         })
     }
 
