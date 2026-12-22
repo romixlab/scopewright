@@ -129,7 +129,7 @@ impl TimelinePanel {
         let ask = take(ctx, key);
         self.error = self.rebuild(ctx, cx, &commands).err();
         let now = self.now(&commands);
-        if now.demo && now.empty {
+        if now.empty && self.start.transport().is_some() {
             publish(ctx, key, State::off(DEMO_UNSEEN));
             return;
         }

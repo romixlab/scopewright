@@ -292,11 +292,6 @@ impl Now {
             (self.runs_end > Tick(0)).then_some(self.runs_end)
         }
     }
-
-    /// The start card's title, while the session holds no track.
-    pub(crate) fn card(&self) -> Option<&'static str> {
-        self.empty.then_some(if self.demo { hints::DEMO_TITLE } else { hints::EMPTY_TITLE })
-    }
 }
 
 /// A view on `clock` that shows `span` from time 0.
