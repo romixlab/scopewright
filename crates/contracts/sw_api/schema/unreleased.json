@@ -528,7 +528,7 @@
       }
     },
     "session.set_layout": {
-      "description": "Keeps `layout` as the layout of the caller's comparison's view, in its file.",
+      "description": "Keeps `layout` as the layout of the timeline of the caller's session, a comparison's too, in its project.",
       "effects": [
         "edit"
       ],

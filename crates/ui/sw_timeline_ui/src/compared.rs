@@ -1,5 +1,6 @@
-//! A comparison's view (PLAT-32): the layout its project holds, each compared project in lanes of its own, kept with
-//! `session.set_layout` once a change of it settles, so the comparison opens again as it was left.
+//! The timeline's layout as its project holds it: the lanes' order, sizes and groups, and of a comparison (PLAT-32)
+//! each compared project in lanes of its own. Kept with `session.set_layout` once a change of it settles, so the
+//! project opens again as it was left.
 
 use eventfull_view::LayoutOwned;
 use sw_api::sw_session_api::{LAYOUT_BYTES_MAX, ViewLayoutOwned};
@@ -8,7 +9,7 @@ use sw_panels::{Api, Failed, Started};
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 
-/// The layout of the comparison the panel draws, as its project holds it or as it was last sent.
+/// The layout the panel draws, as its project holds it or as it was last sent.
 pub(crate) struct Kept {
     /// The layout's bytes as last read or sent.
     sent: Vec<u8>,
@@ -18,11 +19,18 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
-    /// The layout of the comparison `commands` shows, and its keeper; `None` for a session that is no comparison.
-    pub(crate) fn of(commands: &Commands) -> Option<(LayoutOwned, Self)> {
-        let bytes = commands.view_layout()?;
-        let layout = LayoutOwned::from_ww_bytes_owned(&bytes).ok()?;
-        Some((layout, Self { sent: bytes, calls: Started::new(), failed: None }))
+    /// The layout of the project `commands` shows, and its keeper; a project that holds none yet, or none this version
+    /// reads, starts with the layout named `fresh`, not kept until it changes.
+    pub(crate) fn of(commands: &Commands, fresh: &str) -> (LayoutOwned, Self) {
+        let held = commands
+            .view_layout()
+            .and_then(|bytes| Some((LayoutOwned::from_ww_bytes_owned(&bytes).ok()?, bytes)));
+        let (layout, sent) = held.unwrap_or_else(|| {
+            let layout = LayoutOwned::new(fresh);
+            let bytes = layout.to_ww_bytes_owned().unwrap_or_default();
+            (layout, bytes)
+        });
+        (layout, Self { sent, calls: Started::new(), failed: None })
     }
 
     /// Takes the answer of the last keep, and keeps `layout` through `api` when it changed and no button is held: a

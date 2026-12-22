@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A click selects timeline lanes, a drag on their heads reorders or regroups them; the project keeps the order (PLAT-8).
 - Spectrum, spectrogram, bursts and XY take a series of any number type, not only sounds (TL-307).
 - XY with offers every channel on the lane's clock, those of other runs and tracks included (TL-262).
 - An XY view that cannot show its pair says why and has a Remove button (TL-262).
