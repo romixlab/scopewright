@@ -319,7 +319,7 @@ fn the_bands_save_keeps_an_unsaved_spectrogram_with_the_project() {
 }
 
 /// The window's height that shows a spectrogram lane's whole menu.
-const MENU_ROOM_PX: f32 = 1_300.0;
+const MENU_ROOM_PX: f32 = 1_440.0;
 
 /// A right click on the spectrogram's lane body opens its lane's menu (TL-257). The menu offers colour maps, not a
 /// lane colour; a map picked there stays with the lane's settings and draws the lane anew.
