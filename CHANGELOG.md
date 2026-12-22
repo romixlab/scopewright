@@ -40,6 +40,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Opening a project finds every recording its file holds, also in projects with hundreds of them (eventfull CORE-165).
 - A spectrogram of a live recording shows its lane at once and keeps up with the newest sample (TL-315).
 - A spectrogram that does not start or fails marks its lane with the reason (TL-315).
 - The Spectrum view follows the selection to later runs and other tracks, not only the first recording (TL-291).
