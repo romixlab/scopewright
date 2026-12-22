@@ -544,6 +544,20 @@ impl Shown {
         self.lanes_sized = lanes;
     }
 
+    /// Gives the heads the column that shows the scenes' names whole, where `rect` has the room and no width is set.
+    fn widen_heads(&mut self, rect: egui::Rect) {
+        let heads = &mut self.layout.arrangement.head_px;
+        if heads.is_none() && rect.width() >= HEAD_FROM_PX {
+            *heads = Some(HEAD_PX);
+        }
+    }
+
+    /// Whether a stop took the cursor from `before` back to where play started.
+    fn stopped_since(&self, before: Option<Tick>) -> bool {
+        let cursor = self.view.cursor();
+        self.view.transport().playing().is_none() && cursor != before && cursor == self.view.stop_to()
+    }
+
     /// Draws the scene as `director` has it, and the start card under its lanes.
     fn show(&mut self, ui: &mut egui::Ui, id: egui::Id, (director, pointer): (&Director, &ViewState)) -> Result<Drawn, String> {
         let hosting = app_bar::Hosting::begin(ui.ctx(), id, &mut self.timeline);
@@ -559,19 +573,10 @@ impl Shown {
         let whole = ui.available_rect_before_wrap();
         let gap = Tokens::of_ui(ui).space.l;
         let xy = director.xy();
-        let rect = match xy {
-            Some(_) => {
-                let tile = (whole.width() * XY_SHARE).min(whole.width() - TIMELINE_MIN_PX - gap).max(0.0);
-                whole.with_max_x(whole.right() - tile - gap)
-            }
-            None => whole,
-        };
+        let rect = if xy.is_some() { beside_tile(whole, gap) } else { whole };
+        self.widen_heads(rect);
         let lanes = self.lanes.as_mut().map(|l| l as &mut dyn SurfaceProvider);
         let before = self.view.cursor();
-        let heads = &mut self.layout.arrangement.head_px;
-        if heads.is_none() && rect.width() >= HEAD_FROM_PX {
-            *heads = Some(HEAD_PX);
-        }
         let shown = self.timeline.show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, None);
         hosting.end(ui.ctx(), self.timeline.bar_parts());
         let shown = shown.map_err(|e| e.to_string())?;
@@ -580,9 +585,7 @@ impl Shown {
         {
             ui.ctx().request_repaint();
         }
-        let cursor = self.view.cursor();
-        let paused = self.view.transport().playing().is_none();
-        let stopped = shown.transport_changed && paused && cursor != before && cursor == self.view.stop_to();
+        let stopped = shown.transport_changed && self.stopped_since(before);
         ui.advance_cursor_after_rect(whole);
         let own_bar = self.timeline.own_bar();
         let area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), own_bar);
@@ -662,6 +665,12 @@ impl Shown {
         }
         .map_err(|e| e.to_string())
     }
+}
+
+/// The timeline's part of `whole` with the XY tile `gap` to its right.
+fn beside_tile(whole: egui::Rect, gap: f32) -> egui::Rect {
+    let tile = (whole.width() * XY_SHARE).min(whole.width() - TIMELINE_MIN_PX - gap).max(0.0);
+    whole.with_max_x(whole.right() - tile - gap)
 }
 
 /// The XY tile beside the timeline: two series of the scene drawn against each other, read on as they grow.
