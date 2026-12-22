@@ -106,8 +106,7 @@ impl<M: Model> DevicePanel<M> {
         let known = self.device.as_ref().is_some_and(|known| known.api() == device.api());
         if !known || self.follow.is_none() {
             let of = device.clone();
-            self.follow =
-                Some(Follow::spawn(self.api.runtime(), "device.follow", move || live::changes::<M>(of.clone())));
+            self.follow = Some(Follow::spawn(self.api.runtime(), "device.follow", move || live::changes::<M>(of.clone())));
             self.read_due = M::READ_EVERY.map(|every| window_time(ctx).saturating_add(widened(every)));
             self.refused.clear();
         }
@@ -137,7 +136,9 @@ impl<M: Model> DevicePanel<M> {
     /// Reads what is read once again when it is due.
     fn read_when_due(&mut self, ctx: &Context) {
         let now = window_time(ctx);
-        let (Some(due), Some(device)) = (self.read_due, &self.device) else { return };
+        let (Some(due), Some(device)) = (self.read_due, &self.device) else {
+            return;
+        };
         if now < due {
             return ctx.request_repaint_after(due.saturating_sub(now).into());
         }

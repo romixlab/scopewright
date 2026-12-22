@@ -1,5 +1,6 @@
 //! Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers.
+//!
+//! Each module is one panel, a widget kind of the app's layouts. [meter] is the one to copy from; `docs/wave.md`
+//! walks through it.
 
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_api as _;
-use sw_portwright as _;
+pub mod meter;

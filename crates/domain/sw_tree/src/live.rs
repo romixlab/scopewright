@@ -172,8 +172,7 @@ pub async fn read_again<M: Model>(device: &Device) -> Vec<Change> {
 
 /// The changes of the properties of `level` that `device` has; the others go to `first` as missing.
 async fn observed(device: &Device, level: &Level, first: &mut Vec<Change>) -> Result<Option<stream::Boxed<Change>>, Error> {
-    let (has, lacks): (Vec<_>, Vec<_>) =
-        level.properties.iter().partition(|name| device.has(&full_name(&level.name, name)));
+    let (has, lacks): (Vec<_>, Vec<_>) = level.properties.iter().partition(|name| device.has(&full_name(&level.name, name)));
     first.extend(lacks.iter().map(|name| lacking(full_name(&level.name, name))));
     if has.is_empty() {
         return Ok(None);

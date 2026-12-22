@@ -89,11 +89,12 @@ pub struct RoleWidget {
 impl RoleWidget {
     /// The widget of the panel `kind` on `source`; the panel is made once the app gives the widget the session.
     pub fn new(kind: &str, source: Option<&WidgetSourceOwned>) -> Self {
-        let place = device_source(source).map(|source| Place {
-            role: source.role.0.to_string(),
-            path: source.path.to_string(),
-        });
-        Self { panel_kind: kind.to_owned(), place: place.unwrap_or_default(), panel: None }
+        let place = device_source(source).map(|source| Place { role: source.role.0.to_string(), path: source.path.to_string() });
+        Self {
+            panel_kind: kind.to_owned(),
+            place: place.unwrap_or_default(),
+            panel: None,
+        }
     }
 
     /// The panel's kind; `None` for a layout of another version of the app.
@@ -118,10 +119,11 @@ impl Widget for RoleWidget {
     fn widget_text(&self) -> WidgetText {
         let title = self.base_title();
         let Place { role, path } = &self.place;
-        match (role.is_empty(), path.is_empty()) {
+        match (role.is_empty(), path.ends_with(']')) {
             (true, _) => title.into(),
-            (false, true) => format!("{role} {title}").into(),
-            (false, false) => format!("{role} {title} {path}").into(),
+            // the meter has one path, a bank is told from its neighbours by its own
+            (false, false) => format!("{role} {title}").into(),
+            (false, true) => format!("{role} {title} {path}").into(),
         }
     }
 

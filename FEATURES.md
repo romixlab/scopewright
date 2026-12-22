@@ -73,6 +73,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-72 Edit menu](features/plat/PLAT-72-edit-menu.md): The top bar's Edit menu opens the Agents window and Settings.
 - ✅ [PLAT-73 A closed project's tiles, an untouched untitled project](features/plat/PLAT-73-tiles-of-a-closed-project.md): Closing a project closes its tiles; a project opened or made replaces an untitled one nobody touched.
 - ✅ [PLAT-74 Button groups as segmented controls](features/plat/PLAT-74-segmented-controls.md): Every group of buttons is one piece, vhrd_egui's segmented control, and the bottom bar's transport is its transport widget.
+- 🚧 [PLAT-75 Base of the device panels](features/plat/PLAT-75-device-panels.md): A panel of a device under a role follows typed values, sends requests and shows refusals, in one way for every panel.
 
 ## Agents and the command API (`AI`)
 
@@ -128,7 +129,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 ## Power (`PWR`)
 
 - 📋 [PWR-1 Power switches](features/pwr/PWR-1-power-switches.md): Plug VBUS, header VBUS and the relay; power cycle with an off time.
-- 📋 [PWR-2 Power meter](features/pwr/PWR-2-power-meter.md): Voltage, current and power as live tracks; totals with reset; window and deadband.
+- 🚧 [PWR-2 Power meter](features/pwr/PWR-2-power-meter.md): Voltage, current and power as live tracks; totals with reset; window and deadband.
 - 📋 [PWR-3 Plug state](features/pwr/PWR-3-plug-state.md): Data path, orientation, CC, SBU owner and level, hub state.
 - 📋 [PWR-4 USB PD](features/pwr/PWR-4-usb-pd.md): Source offers, the contract in force, PD messages as a decoded track.
 

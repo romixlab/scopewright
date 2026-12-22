@@ -31,10 +31,7 @@ pub struct Device {
 
 impl fmt::Debug for Device {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Device")
-            .field("role", &self.role)
-            .field("api", &self.named)
-            .finish_non_exhaustive()
+        f.debug_struct("Device").field("role", &self.role).field("api", &self.named).finish_non_exhaustive()
     }
 }
 
@@ -100,9 +97,7 @@ impl Device {
     pub async fn reach(api: Api, role: String) -> Result<Option<Self>, Error> {
         match device::reach(api.clone(), role.clone()).await? {
             Reached::Absent => Ok(None),
-            Reached::Up { model: None, .. } => {
-                Err(Error::unimplemented("the device answers no introspection of its API"))
-            }
+            Reached::Up { model: None, .. } => Err(Error::unimplemented("the device answers no introspection of its API")),
             Reached::Up { api: named, model: Some(model) } => Ok(Some(Self { api, role, named, model })),
         }
     }
@@ -272,7 +267,11 @@ impl Device {
 
 /// The full name of the item `name` of the level `level`: `plug.vbus`.
 pub(crate) fn full_name(level: &str, name: &str) -> String {
-    if level.is_empty() { name.to_owned() } else { format!("{level}.{name}") }
+    if level.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{level}.{name}")
+    }
 }
 
 /// An item of the stream `name` as a [Value], taken at `at`.

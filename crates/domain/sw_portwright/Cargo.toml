@@ -10,9 +10,14 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_capture = { workspace = true }
-sw_devices = { workspace = true }
-sw_items = { workspace = true }
+# what a panel's model wants of the dongle, kept up to date
+sw_tree = { workspace = true }
+# the dongle's values in words, for tracks and lists
+sw_describe = { workspace = true }
+# the dongle's API: the types it sends and the errors it refuses with
+portwright_api = { workspace = true, features = ["std"] }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "electrical", "time"] }
 
 [lints]
 workspace = true

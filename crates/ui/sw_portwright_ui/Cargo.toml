@@ -10,8 +10,24 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_api = { workspace = true }
+egui = { workspace = true }
+# each panel as a widget of the app's tiles
+sw_panels = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
 sw_portwright = { workspace = true }
+sw_tree = { workspace = true }
+portwright_api = { workspace = true, features = ["std"] }
+# a number with its unit and its prefix
+exact_units = { workspace = true, features = ["electrical"] }
+# the parts every device panel is drawn with
+ve_device = { workspace = true }
+ve_theme = { workspace = true }
+ww_si = { workspace = true, features = ["std", "electrical", "time"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+sw_mock_portwright = { workspace = true }
+sw_ui_testkit = { workspace = true }
 
 [lints]
 workspace = true

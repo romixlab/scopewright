@@ -3,5 +3,5 @@
 Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch
 events, USB Power Delivery offers.
 
-Layer `domain`. Not written yet: the crate map (`crates.toml` at the root) reserves its name, its layer and its
-dependencies.
+Layer `domain`. Each module is the model of one panel, a `sw_tree::live::Model`; `words` says the dongle's refusals as
+text. [docs/wave.md](../../../docs/wave.md) says which module belongs to which feature.
