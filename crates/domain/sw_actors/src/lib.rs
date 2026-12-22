@@ -182,6 +182,11 @@ impl Actors {
         self.lock().registry.on(connection).cloned().ok_or(ActorsError::UnknownActor)
     }
 
+    /// Whether the caller on `connection` shows a held call's question itself, as [Self::also_asking_on] joins one.
+    pub fn asks_on(&self, connection: Connection) -> bool {
+        self.lock().registry.asks_on(connection)
+    }
+
     /// An actor known to the process, connected or departed.
     pub fn get(&self, id: ActorId) -> Option<ActorInfoOwned> {
         self.lock().registry.get(id).cloned()

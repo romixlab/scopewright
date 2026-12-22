@@ -93,7 +93,7 @@ impl EventTableWidget {
 
     /// Why the table could not be read, if it could not.
     pub fn error(&self) -> Option<String> {
-        linked::error_of(self.shown.as_ref(), |shown| shown.failed.as_ref())
+        self.follow.error_or(linked::error_of(self.shown.as_ref(), |shown| shown.failed.as_ref()))
     }
 
     /// Whether the table holds every event its track held at the last look.
@@ -223,6 +223,10 @@ impl Widget for EventTableWidget {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this table no command API.");
             return;
         };
+        if let Some(missing) = self.follow.missing() {
+            ve_theme::props::notice(ui, Tone::Crit, missing);
+            return;
+        }
         let captures = self.follow.captures(commands);
         let shown = self.shown.get_or_insert_with(|| Shown::open((commands, &captures), ui.ctx(), bound.track()));
         match shown {

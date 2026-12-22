@@ -134,6 +134,14 @@ impl Commands {
 }
 
 impl Commands {
+    /// The store session `id` keeps its tapes in now; `None` once it closed. The only session's close leaves it open on
+    /// a new, untitled project in another store.
+    pub fn captures_of(&self, id: SessionId) -> Option<Captures> {
+        let session = self.process.with_sessions(|sessions| sessions.get(id).cloned())?;
+        let captures = session.tapes().captures().clone();
+        Some(captures)
+    }
+
     /// Session `id` as `session.list` shows it, such as its name and colour for the band on its tiles' heads;
     /// `None` once it closed.
     pub fn session_info(&self, id: SessionId) -> Option<SessionInfoOwned> {

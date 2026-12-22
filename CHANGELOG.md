@@ -10,8 +10,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - A click selects timeline lanes, a drag on their heads reorders or regroups them; the project keeps the order (PLAT-8).
 
+### Changed
+
+- Opening a project, also from Recent, or making a new one replaces an untitled project nobody touched (PLAT-73).
+
 ### Fixed
 
+- Closing a project closes its tables, histograms and other tiles instead of leaving them with an error (PLAT-73).
+- A tile whose project is not open says so (PLAT-73).
 - Sources keeps what recorded picked after a stop, so Record is ready for the next recording (TL-275).
 - Recording a sound card no longer says that other programs hold the endpoint when only Scopewright does (DEV-20).
 - "Not recording" bands of a sound card show between its recordings without moving the mouse (TL-276).

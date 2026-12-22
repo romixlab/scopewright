@@ -40,6 +40,7 @@ pub(crate) fn set_colour(process: &Process, id: SessionId, index: Index<Entry, u
         .with_sessions(|sessions| sessions.get(id).cloned())
         .ok_or_else(|| invalid(0, "no such session"))?;
     session.change_tapes(|tapes| tapes.set_colour(index)).map_err(tape_error)?;
+    session.coloured.store(true, std::sync::atomic::Ordering::Release);
     process.note(ChangeKind::Sessions);
     Ok(())
 }

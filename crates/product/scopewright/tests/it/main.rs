@@ -7,6 +7,7 @@ mod analysis;
 mod audio_input;
 #[cfg(windows)]
 mod audio_panel;
+mod closed_tiles;
 mod dated;
 mod demo_loop;
 mod devices;
@@ -24,6 +25,7 @@ mod pages;
 mod project_layout;
 mod projects;
 pub(crate) mod recover;
+mod replaced;
 mod settings;
 mod settled;
 #[cfg(windows)]

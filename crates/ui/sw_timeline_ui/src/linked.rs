@@ -18,8 +18,20 @@ use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
 use sw_capture::{Captures, ClockKey, Ticks};
 use sw_commands::{Commands, Holding};
 use ve_theme::Tokens;
-use ve_widget::Owner;
 use ve_widget::context::Context;
+use ve_widget::{Owner, Widget};
+
+/// The owner's key of a tile whose project closed; a project's own is its session's number.
+const CLOSED: &str = "closed";
+
+/// What a view says when no open project holds its run.
+const MISSING: &str = "What this view shows is in no open project: its project is not open, or its tape was removed.";
+
+/// Whether the project `widget` belonged to closed, so its tile closes too (PLAT-8). A view whose run left a project
+/// still open, such as with a tape removed, stays: an undo brings the run back.
+pub fn outlived_project(widget: &dyn Widget) -> bool {
+    widget.owner().is_some_and(|owner| owner.key == CLOSED)
+}
 
 /// Where the shared context on `clock` is kept in egui's memory.
 fn context_id(clock: ClockKey) -> egui::Id {
@@ -41,6 +53,8 @@ pub(crate) struct Follow {
     stores: Option<u64>,
     /// The project found then; `None` when no open session held the run.
     held: Option<Holding>,
+    /// Whether the project it followed closed; it stays so, as the tile closes.
+    closed: bool,
     /// The project as its tile's owner.
     owned: Owned,
 }
@@ -71,14 +85,26 @@ impl Follow {
             (None, None) => true,
             _ => false,
         };
+        let left = self.held.as_ref().filter(|was| found.as_ref().is_none_or(|now| now.session != was.session));
+        self.closed |= left.is_some_and(|was| has_closed(commands, was));
         self.held = found;
         first || !same
     }
 
-    /// The store the view reads: its project's; the front session's when no open session holds the run, where the read
-    /// fails and says so.
+    /// The store the view reads: its project's; the front session's when no open session holds the run, which
+    /// [Self::missing] says.
     pub(crate) fn captures(&self, commands: &Commands) -> Captures {
         self.held.as_ref().map_or_else(|| commands.captures(), |held| held.captures.clone())
+    }
+
+    /// What the view says in place of its content when it looked and no open project holds its run.
+    pub(crate) fn missing(&self) -> Option<&'static str> {
+        (self.stores.is_some() && self.held.is_none()).then_some(MISSING)
+    }
+
+    /// Why the view shows nothing: [Self::missing], else its `failed` read.
+    pub(crate) fn error_or(&self, failed: Option<String>) -> Option<String> {
+        self.missing().map(str::to_owned).or(failed)
     }
 
     /// Takes what its tile's owner needs from the widgets' context `cx`.
@@ -86,11 +112,20 @@ impl Follow {
         self.owned.init(cx);
     }
 
-    /// The tile's owner: the view's project, read through `commands`; `None` before it looked, while no open project
-    /// holds its run, or once its project closed.
+    /// The tile's owner: the view's project, read through `commands`; `None` before it looked, or while no open project
+    /// holds its run. Once its project closed, an owner [outlived_project] tells.
     pub(crate) fn owner(&self, commands: &Commands) -> Option<Owner> {
+        if self.closed {
+            return Some(Owner::new(CLOSED, "Closed project"));
+        }
         self.owned.owner(commands, self.held.as_ref()?.session)
     }
+}
+
+/// Whether the project `was` closed: its session is gone, or goes on with another project in another store.
+fn has_closed(commands: &Commands, was: &Holding) -> bool {
+    let now = commands.captures_of(was.session);
+    now.is_none_or(|now| !Arc::ptr_eq(was.captures.store(), now.store()))
 }
 
 /// A project as the owner of a tile (CHR-64 of vhrd_egui), named and coloured as its tab. Read at each ask, so a

@@ -292,7 +292,8 @@ impl XyWidget {
 
     /// Why the path could not be read, if it could not.
     pub fn error(&self) -> Option<String> {
-        self.shown.as_ref()?.failed.as_ref().map(ToString::to_string)
+        let failed = self.shown.as_ref().and_then(|shown| shown.failed.as_ref());
+        self.follow.error_or(failed.map(ToString::to_string))
     }
 }
 
@@ -379,6 +380,10 @@ impl Widget for XyWidget {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this XY view no command API.");
             return;
         };
+        if let Some(missing) = self.follow.missing() {
+            ve_theme::props::notice(ui, Tone::Crit, missing);
+            return;
+        }
         let captures = self.follow.captures(commands);
         let shown = self.shown.get_or_insert_with(|| {
             let view = XyView::new(&linked::view_context(ui.ctx(), captures.clock().key()));
