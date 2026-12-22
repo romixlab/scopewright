@@ -4,7 +4,7 @@
 //!
 //! [Bursts::begin] registers the result's run with the store and shows it over its track at once, over the span of the
 //! timeline it was begun for; each
-//! [Bursts::step] reads what the input holds sealed and writes the bursts it closes, so the caller reports progress
+//! [Bursts::step] reads what the input holds, sealed or not, and writes the bursts it closes, so the caller reports progress
 //! and stops between steps. [Bursts::of_run] finds a result again in a project opened later: its run's record names
 //! the input and the settings.
 
@@ -22,17 +22,18 @@ pub use eventfull_core::{BURST_PATH, Burst};
 /// The crate whose type a bursts track's items are: [Burst] at [BURST_PATH].
 pub const BURST_CRATE: &str = "eventfull_core";
 
-/// How far a result got: the input's samples read, of those it holds sealed.
+/// How far a result got: the input's samples read, of those it holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BurstsRead {
     /// Samples read: every burst they close is written.
     pub read: Count<Sample, u64>,
-    /// Samples the input holds sealed.
-    pub sealed: Count<Sample, u64>,
+    /// Samples the input holds, those its writer has not sealed yet included.
+    pub held: Count<Sample, u64>,
 }
 
 /// The bursts of a series track being found.
 pub struct Bursts {
+    store: Arc<Store>,
     /// The input's run, held open while it is read.
     held: HeldRun,
     input: TrackId,
@@ -64,7 +65,7 @@ impl Bursts {
         let held = store.read_run(input_run)?;
         let producer = Producer::begin(store, input_run, held.chain_of(input), input, settings, options)?;
         let track = describe::track_def_id(producer.def());
-        let bursts = Self { held, input, producer, track };
+        let bursts = Self { store: Arc::clone(store), held, input, producer, track };
         super::show(store, (bursts.run(), track), range)?;
         Ok(bursts)
     }
@@ -84,23 +85,24 @@ impl Bursts {
         self.producer.written()
     }
 
-    /// Reads the input's samples sealed since the last step, those of a run still written included, and writes the
-    /// bursts they close, sealed, so the store's readers find them.
+    /// Reads the input's samples since the last step, those the writer of a run still written has not sealed yet
+    /// included, and writes the bursts they close. Those are sealed: an analysis of the bursts reads sealed events.
     ///
     /// # Errors
     ///
     /// [Error] when the input cannot be read or a burst not written.
     pub fn step(&mut self) -> Result<BurstsRead, Error> {
-        let chain = match self.held.streams.get_mut(&self.input) {
-            Some(chain) => chain,
-            None => &mut self.held.events,
-        };
-        chain.refresh()?;
+        if let Some(error) = self.store.refresh_held(&mut self.held).failed {
+            return Err(error.into());
+        }
+        let before = self.producer.written();
         let progress = self.producer.catch_up(self.held.chain_of(self.input))?;
-        self.producer.seal()?;
+        if self.producer.written() != before {
+            self.producer.seal()?;
+        }
         Ok(BurstsRead {
             read: Count::new(progress.read),
-            sealed: Count::new(progress.sealed),
+            held: Count::new(progress.sealed),
         })
     }
 

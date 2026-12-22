@@ -127,8 +127,11 @@ where
             None => &mut self.held.events,
         };
         chain.refresh()?;
+        let before = self.producer.written();
         let followed = self.producer.catch_up_by(self.held.chain_of(self.input), STEP_EVENTS_MAX)?.into();
-        self.producer.seal()?;
+        if self.producer.written() != before {
+            self.producer.seal()?;
+        }
         if !self.shown && self.producer.written() > 0 {
             super::show(&self.store, (self.run(), self.track), self.range)?;
             self.shown = true;

@@ -11,6 +11,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Properties a device sends at each change can be recorded: numbers as series, others as states (DEV-33).
 - The device view watches such a property: its value now and at each change (DEV-33).
 
+### Fixed
+
+- Bursts of a running recording show as soon as they end, not up to 5.5 s later (TL-300).
+- The tracks split from a recording are kept in whole chunks, not one for each block read (TL-283).
+
 ## [0.34.0] - 2026-12-22
 
 ### Added
