@@ -13,6 +13,7 @@ pub(crate) fn describers() -> Describers {
     all.register(Arc::new(sw_uart::ChunkDescriber));
     all.register(Arc::new(sw_jobs::BurstDescriber));
     all.register(Arc::new(sw_can::FrameDescriber));
+    all.register_linked();
     // a sound card records natively only, as `sw_sound` is a dependency there
     #[cfg(not(target_arch = "wasm32"))]
     all.register(Arc::new(sw_sound::EventDescriber));

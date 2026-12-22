@@ -191,6 +191,15 @@ impl Description {
     }
 }
 
+/// A [Describe] of the crate that owns its item type, linked into the app: the crate submits it with
+/// `inventory::submit!`, so no list names it.
+pub struct Linked {
+    /// Makes the describer.
+    pub make: fn() -> Arc<dyn Describe>,
+}
+
+inventory::collect!(Linked);
+
 /// The [Describe] of each item type the app tells: one per type, the first registered.
 #[derive(Clone, Default)]
 pub struct Describers {
@@ -209,6 +218,13 @@ impl Describers {
         let kind = describer.kind();
         if self.all.iter().all(|known| known.kind() != kind) {
             self.all.push(describer);
+        }
+    }
+
+    /// Adds each describer a linked crate submitted as a [Linked].
+    pub fn register_linked(&mut self) {
+        for linked in inventory::iter::<Linked> {
+            self.register((linked.make)());
         }
     }
 
@@ -244,6 +260,15 @@ mod tests {
             told.text("first", format!("{:?}", payload.first()));
             Some(told)
         }
+    }
+
+    inventory::submit!(Linked { make: || Arc::new(Lengths) });
+
+    #[test]
+    fn a_describer_a_crate_submitted_is_found() {
+        let mut all = Describers::default();
+        all.register_linked();
+        assert!(all.of("tests", "inner::Length").is_some());
     }
 
     #[test]
