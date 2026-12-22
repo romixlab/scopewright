@@ -8,7 +8,7 @@ use eventfull_time::{AxisAnchor, FloatSecs, Rounding};
 use eventfull_view::Window;
 use serde::{Deserialize, Serialize};
 use sw_api_types::SessionId;
-use sw_api_types::ww_si::Nanos;
+use sw_api_types::ww_si::{Nanos, Secs};
 use sw_capture::{Captures, Tick};
 
 /// The most projects a tile keeps a place in; the one shown longest ago goes first.
@@ -95,7 +95,9 @@ impl Places {
         let on_session = |utc: Nanos<i64>| utc.get().checked_sub(drawn.home.zero.0).map(Tick);
         let Some(start) = on_session(place.start) else { return Ok(false) };
         let anchor = AxisAnchor::new(drawn.view.clock().key(), start);
-        let span = FloatSecs::of(place.span.get() as f64 / NS_PER_S);
+        let span: Option<Secs<f64>> = place.span.to_rounded(Rounding::NearestEven);
+        let Some(span) = span else { return Ok(false) };
+        let span = FloatSecs::of(span.get());
         let window = Window::new(anchor, FloatSecs::of(0.0), span).map_err(|e| e.to_string())?;
         drawn.view.set_window(window).map_err(|e| e.to_string())?;
         drawn.view.set_cursor(place.playhead.and_then(on_session));
@@ -104,20 +106,18 @@ impl Places {
     }
 }
 
-/// Nanoseconds in a second.
-const NS_PER_S: f64 = 1e9;
-
 /// Where `drawn` stands in its project; `None` where its window is past what a tick counts.
 fn place_of(drawn: &Drawn) -> Option<Place> {
     let (home, view) = (drawn.home, &drawn.view);
     let window = view.window();
     let start = window.tick_at(view.clock(), window.start(), Rounding::NearestEven).ok()?;
     let utc = |tick: Tick| tick.0.checked_add(home.zero.0).map(Nanos::new);
+    let span: Nanos<u64> = window.span().to_rounded(Rounding::NearestEven)?;
     Some(Place {
         project: home.project,
         session: Some(home.session),
         start: utc(start)?,
-        span: Nanos::new((window.span().get() * NS_PER_S).round().max(1.0) as u64),
+        span: span.max(Nanos::new(1)),
         playhead: view.cursor().and_then(utc),
         lanes_px: drawn.timeline.lane_scroll(),
     })
