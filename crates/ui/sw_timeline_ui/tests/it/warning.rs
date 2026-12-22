@@ -6,6 +6,7 @@ use crate::sound::{RATE, opened_in, person_at_held};
 use crate::spectrogram::{choose, crackling, open_menu};
 use crate::{State, harness_stepped, settle};
 use egui_kittest::Harness;
+use eventfull_view::status::LaneState;
 use sw_actors::Connection;
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::Session as _;
@@ -76,6 +77,9 @@ fn the_light_stops_warning_about_the_project_left() {
     choose(&mut h, "Spectrogram");
     let warned = warning(&h).expect("the command is refused");
     assert!(warned.starts_with("Spectrogram failed: "), "{warned}");
+    h.step();
+    let state = h.state().panel.lane_state(sound);
+    assert_eq!(state, Some(&LaneState::Failed { reason: warned.clone() }), "the lane it was chosen on says so too");
     rule_by(&commands, policy);
     h.run_steps(12);
     assert_eq!(warning(&h), Some(warned), "the command did not run since");
@@ -85,4 +89,6 @@ fn the_light_stops_warning_about_the_project_left() {
     futures_lite::future::block_on(served.session().new(&CallContext::local(), name)).expect("a new session");
     settle(&mut h);
     assert_eq!(warning(&h), None, "the new project's analyses did not fail");
+    let state = h.state().panel.lane_state(sound);
+    assert!(!matches!(state, Some(LaneState::Failed { .. })), "{state:?}");
 }

@@ -70,6 +70,7 @@ use drawn::{Chosen, Drawn, Menus, Now};
 use eventfull_timeline::theme;
 use eventfull_view::comments::CommentView;
 use eventfull_view::series::ValueAxis;
+use eventfull_view::status::LaneState;
 use eventfull_view::{PlayClock, Window};
 use head::Heads;
 use play::Playback;
@@ -80,7 +81,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::TrackId;
 use sw_api_types::ww_si::{Micros, Millis};
-use sw_capture::eventfull_store::{Store, StoreError};
+use sw_capture::eventfull_store::{LaneTrack, Store, StoreError};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_panels::Api;
@@ -202,6 +203,12 @@ impl TimelinePanel {
     /// Where `track`'s lane is on screen, when the last frame drew it.
     pub fn lane_rect(&self, track: TrackId) -> Option<egui::Rect> {
         self.drawn.as_ref()?.timeline.lane_rect(track)
+    }
+
+    /// The state the light of `track`'s lane showed in the last frame; none for a lane without a light, or off screen.
+    pub fn lane_state(&self, track: TrackId) -> Option<&LaneState> {
+        let (_, status) = self.drawn.as_ref()?.timeline.lane_light(track)?;
+        status.top()
     }
 
     /// The stretches of `track`'s lane the last frame marked not recording, in ticks of the session's clock (TL-276).
@@ -393,6 +400,18 @@ impl TimelinePanel {
         self.analyses.as_ref().map(analyse::Analyses::falling).unwrap_or_default()
     }
 
+    /// The lanes whose analysis failed, and why (TL-315).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn failed_lanes(&self) -> Vec<(LaneTrack, String)> {
+        self.analyses.as_ref().map(analyse::Analyses::failed_lanes).unwrap_or_default()
+    }
+
+    /// The web build analyses nothing: no analysis fails.
+    #[cfg(target_arch = "wasm32")]
+    fn failed_lanes(&self) -> Vec<(LaneTrack, String)> {
+        Vec::new()
+    }
+
     /// The web build makes no heat map.
     #[cfg(target_arch = "wasm32")]
     fn falling(&self) -> Vec<TrackId> {
@@ -489,6 +508,7 @@ impl Widget for TimelinePanel {
         }
         let heads = self.heads(&commands);
         let falling = self.falling();
+        let failed = self.failed_lanes();
         let now = self.now(&commands);
         let Some(drawn) = &mut self.drawn else { return };
         self.sending.frame(ui, self.api.as_ref());
@@ -510,6 +530,7 @@ impl Widget for TimelinePanel {
         let steered = drawn.steer(ui.ctx(), id);
         let asked = drawn.asked(ask, (now, self.playback.lane_start()));
         drawn.fall(&falling);
+        drawn.mark_failed(failed);
         let shown = drawn.show(ui, (now, &mut self.playback), (&commands, &heads));
         // the timeline's own keys play, pause and stop too
         let asked = asked.and(drawn.hold(now));

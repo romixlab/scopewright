@@ -21,10 +21,10 @@ use ww_si::{Magnitude, Nanos};
 use ww_tape::Element;
 
 /// Channels of the converter.
-const CHANNELS: u16 = 4;
+pub(crate) const CHANNELS: u16 = 4;
 
 /// A converter's samples of `channels` channels being recorded onto a run of `bench`'s session, none written yet.
-fn converter(bench: &Bench, channels: u16) -> (Capture, SeriesWriter, TrackRef) {
+pub(crate) fn converter(bench: &Bench, channels: u16) -> (Capture, SeriesWriter, TrackRef) {
     let captures = bench.commands.captures();
     // on a clock of its own that stands on the session's, as a device's recording does
     let clock = captures.file_clock(u64::from(channels));
@@ -45,7 +45,7 @@ fn converter(bench: &Bench, channels: u16) -> (Capture, SeriesWriter, TrackRef) 
 }
 
 /// Samples `range` of the converter: channel `c` of sample `n` is worth `1000 c + n`.
-fn samples(range: std::ops::Range<i16>) -> Vec<i16> {
+pub(crate) fn samples(range: std::ops::Range<i16>) -> Vec<i16> {
     range.flat_map(|n| (0..CHANNELS as i16).map(move |c| 1_000 * c + n)).collect()
 }
 
@@ -62,7 +62,7 @@ async fn operators(bench: &Bench) -> Vec<OperatorInfoOwned> {
 }
 
 /// Lets the jobs that follow a recording take another round.
-async fn a_round() {
+pub(crate) async fn a_round() {
     for _ in 0..40 {
         tokio::task::yield_now().await;
     }

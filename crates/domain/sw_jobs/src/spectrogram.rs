@@ -1,12 +1,14 @@
 //! `session.analyses.start` of a spectrogram: the spectrogram of a series track of numbers as a job (TL-10, TL-307).
 //!
 //! The job is one of the analyses (module `analysis`): a spectrogram per run of a track, a part of its lane read
-//! in batches, its time steps shown over its grid track as they come, which the timeline draws as a heat-map lane. A
-//! project saved with one lists it again when opened (TL-13): its run's record names the track and the settings.
+//! in batches, its time steps shown over its grid track as they come, which the timeline draws as a heat-map lane. Over
+//! a run still recorded it goes on to the newest sample until the run ends (TL-315). A project saved with one lists it
+//! again when opened (TL-13): its run's record names the track and the settings.
 
 use crate::analysis::{self, Entry, Found, Kind, Stepped};
 use crate::offer::{Offer, choice};
 use crate::work::{Host, Reply, settings_refused};
+use eventfull_core::ClockSpan;
 use std::num::NonZeroUsize;
 use std::sync::{Arc, LazyLock};
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
@@ -63,6 +65,8 @@ pub const FFT_SIZES: [Count<Sample, u32>; 16] = [
 pub const CHANNELS_MAX: u32 = 64;
 /// Significant digits of a frame's length in an FFT size's hover.
 const FRAME_DIGITS: u8 = 3;
+/// Significant digits of a rate that is no whole number of hertz there.
+const RATE_DIGITS: u8 = 6;
 /// The overlaps a spectrogram's menu offers, in eighths of its FFT, with their names.
 pub(crate) const OVERLAPS: [(u32, &str); 4] = [(0, "None"), (4, "50 %"), (6, "75 %"), (7, "87.5 %")];
 /// The windows a spectrogram's menu offers, with their names and what they do.
@@ -97,7 +101,7 @@ pub(crate) static KIND: Kind<SpectrogramSettings> = Kind {
     save: |settings| settings.spectrogram.save,
     added: |settings| settings.spectrogram.added,
     reads: |store, input| Series::of_numbers(store, (input.run, input.track)).is_some(),
-    live: false,
+    live: true,
 };
 
 /// A spectrogram being computed, and the time steps it wrote.
@@ -121,6 +125,10 @@ impl analysis::Producer for Computing {
         let read = self.spectrogram.step(BATCH)?;
         self.steps = read.steps;
         Ok(Stepped::of(read.read, read.total))
+    }
+
+    fn show_over(&mut self, ranges: &[ClockSpan]) -> Result<(), SoundError> {
+        self.spectrogram.show_over(ranges)
     }
 
     fn finish(self) -> Result<u64, SoundError> {
@@ -171,7 +179,7 @@ pub(crate) fn part<H: Host>(
         let threads = THREADS.as_ref().map_err(threads_refused)?.clone();
         let begun = Spectrogram::begin(captures, input, settings, (window.range, threads));
         let spectrogram = begun.map_err(|error| refused(&error))?;
-        let track = spectrogram.output();
+        let track = spectrogram.track();
         Ok((Computing { spectrogram, steps: 0 }, track))
     })
 }
@@ -234,8 +242,8 @@ pub fn analyse_entry() -> Offer {
         id: SPECTROGRAM.to_owned(),
         label: "Spectrogram".to_owned(),
         hover: "Computes this lane's spectrogram in the background, as a heat-map lane right under it: FFT of 4096 \
-                points, Hann window, 75 % overlap. Its settings are in that lane's menu. Another beside one it has is \
-                a lane of its own, with its own settings to compare."
+                points, Hann window, 75 % overlap. A track still recorded is followed live. Its settings are in that \
+                lane's menu. Another beside one it has is a lane of its own, with its own settings to compare."
             .to_owned(),
         off: None,
         menu: vec![crate::offer::ANALYSE.to_owned()],
@@ -320,7 +328,12 @@ pub(crate) fn channel_id(channel: u32) -> String {
 fn frame_words(points: Count<Sample, u32>, rate: Ratio64) -> Option<String> {
     let seconds = Ratio64::int(u64::from(points.get()))?.checked_div(rate)?.to_fraction();
     let length = Format::new().digits(Digits::significant(FRAME_DIGITS)).value(seconds, &Second::EXPR);
-    let rate = Format::new().digits(Digits::All).value(rate.to_fraction(), &Hertz::EXPR);
+    let digits = if rate.parts().1 == 1 {
+        Digits::All
+    } else {
+        Digits::significant(RATE_DIGITS)
+    };
+    let rate = Format::new().digits(digits).value(rate.to_fraction(), &Hertz::EXPR);
     Some(format!("{length} at {rate}"))
 }
 

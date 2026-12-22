@@ -73,7 +73,12 @@ fn a_sine_peaks_at_its_bin_over_batches() {
     let threads = SpectrogramThreads::new(2).expect("a pool of 2 threads");
     let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
     let mut spectrogram = begun.expect("begun");
-    assert_eq!(spectrogram.track(), None, "no track before a step");
+    let (run, track) = (spectrogram.run(), spectrogram.track());
+    let shown = || {
+        let snapshot = captures.store().snapshot().expect("a snapshot");
+        snapshot.layers.get(&track).is_some_and(|l| l.iter().any(|l| l.run == run))
+    };
+    assert!(shown(), "its empty lane is there before a step");
     let mut batches = 0;
     loop {
         let read = spectrogram.step(Count::new(4096)).expect("a batch");
@@ -84,9 +89,7 @@ fn a_sine_peaks_at_its_bin_over_batches() {
         }
     }
     assert!(batches > 1, "read in batches: {batches}");
-    let (run, track) = (spectrogram.run(), spectrogram.track().expect("a grid track"));
-    let shown = captures.store().snapshot().expect("a snapshot");
-    assert!(shown.layers.get(&track).is_some_and(|l| l.iter().any(|l| l.run == run)), "shown while it grows");
+    assert!(shown(), "shown while it grows");
     spectrogram.finish().expect("closed");
     let (bin, steps) = peak(&captures, run, track);
     assert_eq!(bin, FFT / PERIOD, "the sine's bin");
@@ -114,7 +117,6 @@ fn a_clip_shorter_than_one_frame_shows_an_empty_track_with_a_note() {
     let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
     let mut spectrogram = begun.expect("begun");
     while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
-    assert_eq!(spectrogram.track(), None, "no time step, no track while it reads");
     let run = spectrogram.run();
     spectrogram.finish().expect("closed");
     let described = captures.store().described(run).expect("the result described");
@@ -182,7 +184,7 @@ fn sine_on(threads: usize) -> Vec<i16> {
     let threads = SpectrogramThreads::new(threads).expect("a pool of that many threads");
     let mut spectrogram = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads)).expect("begun");
     while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
-    let (run, track) = (spectrogram.run(), spectrogram.track().expect("a grid track"));
+    let (run, track) = (spectrogram.run(), spectrogram.track());
     spectrogram.finish().expect("closed");
     cells(&captures, run, track)
 }
@@ -223,7 +225,7 @@ fn stereo_peak(channel: u32) -> u32 {
     let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
     let mut spectrogram = begun.expect("begun");
     while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
-    let (run, track) = (spectrogram.run(), spectrogram.track().expect("a grid track"));
+    let (run, track) = (spectrogram.run(), spectrogram.track());
     spectrogram.finish().expect("closed");
     peak(&captures, run, track).0
 }

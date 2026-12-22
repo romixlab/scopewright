@@ -1,27 +1,27 @@
-//! The spectrogram of a series track of numbers (TL-10, TL-307): eventfull's producer run over the track, its result a run of the same
-//! store whose grid track the timeline draws as a heat-map lane.
+//! The spectrogram of a series track of numbers (TL-10, TL-307): eventfull's producer runs over the track, its result a
+//! run of the same store whose grid track the timeline draws as a heat-map lane.
 //!
-//! [Spectrogram::begin] registers the result's run with the store; each [Spectrogram::step] reads a bounded batch of
-//! the track and seals the time steps it makes, so the caller reports progress and stops between batches. Once the
-//! first time step is written the result shows over its track, over the span of the timeline it was begun for, and the
-//! lane grows as the steps come.
+//! [Spectrogram::begin] registers the result's run with the store and shows it at once over its track, over the span
+//! of the timeline it was begun for: an empty lane that grows as the time steps come. Each [Spectrogram::step] reads a
+//! bounded batch of the track, the samples its writer has not sealed yet included, so the caller reports progress and
+//! stops between batches, and a recording is followed to its newest sample (TL-315). Once the recording ended,
+//! [Spectrogram::show_over] shows it over what the run covers.
 
 use crate::SoundError;
-use crate::track::chain;
-use eventfull_core::{ClockSpan, RunId, TrackId};
+use eventfull_core::{ClockSpan, FactRef, RunId, TrackId};
 use eventfull_spectrogram::{Producer, Settings, Threads};
-use eventfull_store::{Aborted, HeldRun, RunOptions, Store};
+use eventfull_store::{Aborted, HeldRun, RunOptions, Store, StoreError};
 use std::sync::Arc;
 use sw_capture::Captures;
 use ww_si::Count;
 use ww_si::units::Sample;
 
-/// How far a spectrogram got: the track's samples read, of all it holds.
+/// How far a spectrogram got: its input's samples read, of all it holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Read {
     /// Samples read: every time step they make is written.
     pub read: Count<Sample, u64>,
-    /// Samples the track holds.
+    /// Samples the input holds, those its writer has not sealed yet included.
     pub total: Count<Sample, u64>,
     /// Time steps written so far.
     pub steps: u64,
@@ -37,15 +37,13 @@ impl Read {
 /// A spectrogram being computed over a series track of a store.
 pub struct Spectrogram {
     store: Arc<Store>,
-    /// The track's run, held open while it is read.
+    /// The input's run, held open while it is read.
     held: HeldRun,
     input: TrackId,
     producer: Producer,
-    /// The span of the timeline the result shows over; `None`: all of it, over what lies below.
-    range: Option<ClockSpan>,
-    /// Whether the result shows over its track.
-    shown: bool,
-    /// Whether every sample of the track was read.
+    /// The puts that show the result.
+    shown: Vec<FactRef>,
+    /// Whether every sample of the input was read.
     whole: bool,
 }
 
@@ -54,7 +52,6 @@ impl core::fmt::Debug for Spectrogram {
         f.debug_struct("Spectrogram")
             .field("input", &self.input)
             .field("run", &self.run())
-            .field("shown", &self.shown)
             .field("whole", &self.whole)
             .finish_non_exhaustive()
     }
@@ -62,12 +59,13 @@ impl core::fmt::Debug for Spectrogram {
 
 impl Spectrogram {
     /// Begins the spectrogram of series track `input` of run `input_run` in `captures`, computed with `settings` on
-    /// `threads`, as a run of its store written with `options` that shows over `range` of the timeline: the
+    /// `threads`, as a run of its store written with `options` that shows from now on over `range` of the timeline: the
     /// span of its input's file on a lane of several (TL-244); `None` shows it over all of it.
     ///
     /// # Errors
     ///
-    /// [SoundError::Spectrogram] for a track that is no series of numbers, or settings the producer refuses, [SoundError::Store] when the store refuses the run.
+    /// [SoundError::Spectrogram] for a track that is no series of numbers or settings the producer refuses,
+    /// [SoundError::Store] when the store refuses the run or cannot show it.
     pub fn begin(
         captures: &Captures,
         (input_run, input): (RunId, TrackId),
@@ -76,9 +74,10 @@ impl Spectrogram {
     ) -> Result<Self, SoundError> {
         let store = Arc::clone(captures.store());
         let held = store.read_run(input_run)?;
-        let reader = chain(&held, input);
+        let reader = held.chain_of(input);
         let producer = Producer::begin_on(&store, input_run, reader, input, settings, options, threads)?;
-        Ok(Self { store, held, input, producer, range, shown: false, whole: false })
+        let shown = store.put(producer.run().id(), &[producer.track()], range, Aborted::Refuse)?;
+        Ok(Self { store, held, input, producer, shown: vec![shown], whole: false })
     }
 
     /// The result's run.
@@ -86,32 +85,23 @@ impl Spectrogram {
         self.producer.run().id()
     }
 
-    /// The result's grid track, once the first time step is written.
-    pub fn track(&self) -> Option<TrackId> {
+    /// The result's grid track, empty until the first time step.
+    pub fn track(&self) -> TrackId {
         self.producer.track()
     }
 
-    /// The result's grid track, as it will be named once the first time step is written.
-    pub fn output(&self) -> TrackId {
-        eventfull_store::describe::track_def_id(self.producer.def())
-    }
-
-    /// Reads at most `samples_max` more of the track, those a recording still running sealed since included, and writes
-    /// the time steps they make, sealed, so the store's readers find them. The result shows over its track once it has one.
+    /// Reads at most `samples_max` more of the input, those a recording still running added since included, sealed or
+    /// not, and writes the time steps they make: the store's readers see them at once.
     ///
     /// # Errors
     ///
-    /// [SoundError::Spectrogram] when the producer fails to read or write, [SoundError::Store] when the store cannot
-    /// show the result.
+    /// [SoundError::Spectrogram] when the producer fails to read or write, [SoundError::Store] when the input's run no
+    /// longer reads.
     pub fn step(&mut self, samples_max: Count<Sample, u64>) -> Result<Read, SoundError> {
-        let input = match self.held.streams.get_mut(&self.input) {
-            Some(input) => input,
-            None => &mut self.held.events,
-        };
-        input.refresh()?;
-        let progress = self.producer.catch_up_by(chain(&self.held, self.input), samples_max.get())?;
-        self.producer.seal()?;
-        self.show()?;
+        if let Some(error) = self.store.refresh_held(&mut self.held).failed {
+            return Err(error.into());
+        }
+        let progress = self.producer.catch_up_by(self.held.chain_of(self.input), samples_max.get())?;
         let read = Read {
             read: Count::new(progress.read),
             total: Count::new(progress.sealed),
@@ -121,27 +111,34 @@ impl Spectrogram {
         Ok(read)
     }
 
-    /// Shows the result over its track once it has one.
-    fn show(&mut self) -> Result<(), SoundError> {
-        if let Some(track) = self.producer.track().filter(|_| !self.shown) {
-            self.store.put(self.run(), &[track], self.range, Aborted::Refuse)?;
-            self.shown = true;
+    /// Shows the result over `ranges` of the timeline alone, in place of where it shows now; none leaves it as it is.
+    ///
+    /// # Errors
+    ///
+    /// [SoundError::Store] when the store refuses a put.
+    pub fn show_over(&mut self, ranges: &[ClockSpan]) -> Result<(), SoundError> {
+        if ranges.is_empty() {
+            return Ok(());
+        }
+        let (run, track) = (self.run(), self.track());
+        let puts = ranges.iter().map(|range| self.store.put(run, &[track], Some(*range), Aborted::Refuse));
+        let puts = puts.collect::<Result<Vec<_>, StoreError>>()?;
+        for put in core::mem::replace(&mut self.shown, puts) {
+            self.store.withdraw(put, &[track])?;
         }
         Ok(())
     }
 
-    /// Closes the result's run: what is written is the whole result. A sound read whole that is shorter than one
-    /// frame gets a track without a time step, shown with the producer's note on why. A spectrogram stopped early
-    /// closes so too; the caller drops its run where it is not wanted.
+    /// Closes the result's run: what is written is the whole result. An input read whole that is shorter than one
+    /// frame leaves its track without a time step, with the producer's note on why. A spectrogram stopped early closes
+    /// so too; the caller drops its run where it is not wanted.
     ///
     /// # Errors
     ///
-    /// [SoundError::Spectrogram] when the run does not close, [SoundError::Store] when the store cannot show the
-    /// result.
+    /// [SoundError::Spectrogram] when the run does not close.
     pub fn finish(mut self) -> Result<(), SoundError> {
         if self.whole {
             self.producer.end()?;
-            self.show()?;
         }
         self.producer.finish()?;
         Ok(())

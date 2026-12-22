@@ -18,6 +18,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Every lane ends where the project does, in a torn edge, with a quiet outside past it (eventfull TL-311).
 - The XY view draws the runs that the selection covers; a cleared selection keeps the last (TL-262).
 - Breaking: an XY pair names a run per side; views saved by earlier versions ask to be removed (TL-307).
 - A lane's Analyse and Operators menus list every entry, grey with a reason where its kind does not fit (TL-305).
@@ -26,6 +27,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A spectrogram of a live recording shows its lane at once and keeps up with the newest sample (TL-315).
+- A spectrogram that does not start or fails marks its lane with the reason (TL-315).
 - The Spectrum view follows the selection to later runs and other tracks, not only the first recording (TL-291).
 - A layout with a widget source it cannot read opens the rest instead of failing (PLAT-9).
 - A spectrogram keeps its picture steady while a file plays (eventfull TL-299).

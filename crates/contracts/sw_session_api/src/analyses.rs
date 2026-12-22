@@ -216,7 +216,8 @@ pub trait AnalysesApi {
     /// it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run;
     /// other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the
     /// job of `track`'s part.
-    /// - A spectrogram reads a series of numbers (TL-10): a heat-map lane, a part per run over that run's span.
+    /// - A spectrogram reads a series of numbers (TL-10): a heat-map lane, a part per run over that run's span. It
+    ///   follows a run still recorded to its newest sample until that ends (TL-315).
     /// - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid.
     /// - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines;
     ///   with a filter only those whose field is in its range.

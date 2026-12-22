@@ -8,6 +8,7 @@ use eventfull_audio_in::{
     AudioInput, CaptureStream, Captured, Container, EndpointOwned, FakeEndpoint, FakeInput, FakeStream, Format, Period, ProbeOwned,
     RefusalOwned, StateOwned, StreamInfoOwned, UMC202HD_ID,
 };
+use eventfull_view::status::LaneState;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -40,8 +41,12 @@ const ROLE: &str = "mic0";
 /// Item id of the format in `AudioInputApi`.
 const FORMAT: u32 = 4;
 const AT_96K: Format = Format::int(96_000, 2, Container::bounded(32), 24).with_mask(0x3);
+/// The format of a card of three channels.
+const THREE_CHANNELS: Format = Format::int(96_000, 3, Container::bounded(32), 24).with_mask(0x7);
 /// How long the card's thread may take to write a block before the test gives up.
 const WRITTEN_WITHIN: Duration = Duration::from_secs(30);
+/// Frames a new lane may take to show, 100 ms at 60 frames a second.
+const LANE_WITHIN_FRAMES: usize = 6;
 
 /// The test's end of a [SlowCard]'s stream.
 struct Blocks {
@@ -68,8 +73,8 @@ struct SlowCard {
 }
 
 impl SlowCard {
-    /// The card and the blocks of each of its `TAKES` streams, in the order they open.
-    fn new<const TAKES: usize>() -> (Self, [Blocks; TAKES]) {
+    /// The card, which takes `format` too, and the blocks of each of its `TAKES` streams, in the order they open.
+    fn new<const TAKES: usize>(format: Format) -> (Self, [Blocks; TAKES]) {
         let mut gates = Vec::new();
         let blocks = std::array::from_fn(|_| {
             let ((due, wait), (told, written)) = (channel(), channel());
@@ -77,7 +82,11 @@ impl SlowCard {
             Blocks { due, written }
         });
         gates.reverse();
-        let card = FakeInput::new(FakeEndpoint::umc202hd());
+        let mut endpoint = FakeEndpoint::umc202hd();
+        if !endpoint.formats.contains(&format) {
+            endpoint.formats.push(format);
+        }
+        let card = FakeInput::new(endpoint);
         (Self { card, gates: Mutex::new(gates) }, blocks)
     }
 }
@@ -165,9 +174,14 @@ fn role() -> RoleOwned {
     RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"))
 }
 
-/// Binds the card to [ROLE] and mounts it, its format set, for `TAKES` takes.
+/// Binds the card to [ROLE] and mounts it, its format [AT_96K], for `TAKES` takes.
 fn plug_card<const TAKES: usize>(bench: &Bench) -> [Blocks; TAKES] {
-    let (card, blocks) = SlowCard::new();
+    plug_card_at(bench, AT_96K)
+}
+
+/// [plug_card] with the card set to `format`.
+fn plug_card_at<const TAKES: usize>(bench: &Bench, format: Format) -> [Blocks; TAKES] {
+    let (card, blocks) = SlowCard::new(format);
     bench.commands.use_hub(Arc::new(SoundPort::new(Arc::new(FakeHub::new()), Arc::new(card))));
     let served = bench.commands.clone().served();
     let cx = CallContext::local();
@@ -177,7 +191,7 @@ fn plug_card<const TAKES: usize>(bench: &Bench) -> [Blocks; TAKES] {
         served.hub().connect(&cx, role()).await.expect("bound");
         let name = MountNameOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
         let index = served.devices_index_of(&cx, name).await.expect("readable").expect("mounted");
-        let format = Some(AT_96K).to_ww_bytes_owned().expect("encodes");
+        let format = Some(format).to_ww_bytes_owned().expect("encodes");
         let slot = served.devices(&cx, index).await.expect("mounted");
         slot.write(&cx, &[FORMAT], format).await.expect("the format is set");
     });
@@ -320,8 +334,8 @@ fn reaches(bench: &Bench, samples: u64, ended: bool) -> (SpectrogramInfo, JobInf
     }
 }
 
-/// A spectrogram begun while the card records goes on with it, after a change of its FFT size too, and is whole once
-/// the take ends (TL-300).
+/// A spectrogram begun while the card records holds every time step of the samples the card delivered, sealed or
+/// not, after a change of its FFT size too, and is whole once the take ends (TL-300, TL-315).
 #[test]
 fn a_spectrogram_follows_a_card_until_its_take_ends() {
     let bench = Bench::new();
@@ -331,26 +345,26 @@ fn a_spectrogram_follows_a_card_until_its_take_ends() {
     bench.clock.now_ns.store(S, Ordering::SeqCst);
     record_card(&bench);
     let mut delivered = 0;
+    // the samples delivered so far
     let mut deliver = |count: i64| {
         for _ in 0..count {
             delivered += 1;
             bench.clock.now_ns.store(S + delivered * BLOCK_NS, Ordering::SeqCst);
             blocks.deliver();
         }
+        u64::from(AT_96K.rate.get()) * u64::try_from(delivered * BLOCK_NS).expect("positive") / S.unsigned_abs()
     };
-    deliver(TAKE_BLOCKS);
+    let first = deliver(TAKE_BLOCKS);
     settle(&mut h);
-    let run = take(&bench);
-    let (sound, first) = sealed(&bench, run);
+    let (sound, held) = sealed(&bench, take(&bench));
+    assert!(held < first, "the last samples are not sealed yet");
     open_menu(&mut h, sound);
     choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     reaches(&bench, first, false);
     settle(&mut h);
 
-    deliver(TAKE_BLOCKS);
-    let (_, second) = sealed(&bench, run);
-    assert!(second > first, "the take grew");
+    let second = deliver(TAKE_BLOCKS);
     let (one, _) = reaches(&bench, second, false);
     settle(&mut h);
     assert!(h.state().panel.lane_rect(one.output.track).is_some(), "its lane draws while the card records");
@@ -361,17 +375,57 @@ fn a_spectrogram_follows_a_card_until_its_take_ends() {
     choose(&mut h, "1024 points");
     let (again, _) = reaches(&bench, second, false);
     assert_eq!(again.settings.fft.get(), 1024, "computed again");
-    deliver(TAKE_BLOCKS);
-    let (_, third) = sealed(&bench, run);
+    let third = deliver(TAKE_BLOCKS);
     reaches(&bench, third, false);
+    // a block at a time
+    let mut last = third;
+    for _ in 0..10 {
+        last = deliver(1);
+        reaches(&bench, last, false);
+    }
 
     stop(&bench);
-    let samples = u64::from(AT_96K.rate.get()) * u64::try_from(delivered * BLOCK_NS).expect("positive") / S.unsigned_abs();
-    let (_, job) = reaches(&bench, samples, true);
+    let (_, job) = reaches(&bench, last, true);
     assert_eq!(job.state, JobStateOwned::Done);
     settle(&mut h);
     assert_eq!(h.state().panel.error(), None);
     h.snapshot_options("sound_card_spectrogram_ended", &sw_ui_testkit::snapshot_options());
+}
+
+/// A spectrogram begun on a card of three channels before a sample is sealed or an FFT frame is full has its lane in
+/// the next frames, its light computing, and its first time step once the first frame's samples came (TL-315).
+#[test]
+fn a_spectrograms_lane_is_there_before_its_first_frame() {
+    let bench = Bench::new();
+    let mut h = harness_stepped(bench.commands.clone(), TimelinePanel::default(), (TALL, 1.0 / 60.0));
+    settle(&mut h);
+    let [blocks] = plug_card_at(&bench, THREE_CHANNELS);
+    bench.clock.now_ns.store(S, Ordering::SeqCst);
+    record_card(&bench);
+    let deliver = |block: i64| {
+        bench.clock.now_ns.store(S + block * BLOCK_NS, Ordering::SeqCst);
+        blocks.deliver();
+    };
+    deliver(1);
+    settle(&mut h);
+    let (sound, held) = sealed(&bench, take(&bench));
+    assert_eq!(held, 0, "nothing is sealed");
+    open_menu(&mut h, sound);
+    choose(&mut h, "Analyse ⏵");
+    choose(&mut h, "Spectrogram");
+    // the 960 samples of a block are less than the FFT's 4096
+    let (one, _) = reaches(&bench, 960, false);
+    h.run_steps(LANE_WITHIN_FRAMES);
+    let panel = &h.state().panel;
+    assert!(panel.lane_rect(one.output.track).is_some(), "its lane is there");
+    let state = panel.lane_state(one.output.track);
+    assert!(matches!(state, Some(LaneState::Computing { .. })), "{state:?}");
+    for block in 2..=5 {
+        deliver(block);
+    }
+    let (one, _) = reaches(&bench, 5 * 960, false);
+    assert_eq!(one.steps.get(), 1, "the first frame");
+    stop(&bench);
 }
 
 /// An analysis over a span of a take ends once the card holds the span, not with the take (TL-300).
